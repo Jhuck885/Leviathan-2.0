@@ -6,156 +6,227 @@
 <title>MCI O&M Builder – Leviathan</title>
 <style>
 *{box-sizing:border-box;margin:0;padding:0}
-body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;color:#1a1a1a;background:#f5f5f5}
-:root{--mci-red:#C41230;--mci-charcoal:#1C1C1C;--mci-border:#E0E0E0}
-.mci-header{background:var(--mci-charcoal);display:flex;align-items:center;padding:0 20px;height:56px;border-bottom:3px solid var(--mci-red)}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;color:#1a1a1a;background:#f0f2f5}
+:root{--mci-red:#C41230;--mci-charcoal:#1C1C1C;--mci-border:#E0E0E0;--mci-blue:#1565A3}
+.mci-header{background:var(--mci-charcoal);display:flex;align-items:center;padding:0 20px;height:56px;border-bottom:3px solid var(--mci-red);position:sticky;top:0;z-index:100}
 .mci-header .title{color:#fff;font-size:15px;font-weight:600;flex:1}
-.mci-header .docnum{font-family:'Courier New',monospace;font-size:13px;color:#FFD180;background:rgba(255,255,255,0.08);padding:6px 12px;border-radius:4px}
-.page{max-width:920px;margin:0 auto;padding:20px 16px 80px}
-.back-link{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#666;text-decoration:none;margin-bottom:16px}
+.mci-header .docnum{font-family:'Courier New',monospace;font-size:12px;color:#FFD180;background:rgba(255,255,255,0.08);padding:5px 10px;border-radius:4px}
+.page{max-width:960px;margin:0 auto;padding:16px 14px 100px}
+.back-link{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#666;text-decoration:none;margin-bottom:14px}
 .back-link:hover{color:var(--mci-red)}
-.meta-card{background:#fff;border:1px solid var(--mci-border);border-radius:6px;padding:16px;margin-bottom:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
-.meta-item label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#888;display:block;margin-bottom:3px}
-.meta-item .value{font-size:14px;font-weight:500}
-.section{background:#fff;border:1px solid var(--mci-border);border-radius:6px;margin-bottom:12px;overflow:hidden}
-.section-header{background:#fafafa;padding:12px 16px;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
-.section-header h3{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--mci-charcoal)}
-.section-header .toggle{font-size:16px;color:#999}
-.section.open .toggle{transform:rotate(180deg)}
-.section-body{padding:16px;display:none}
-.section.open .section-body{display:block}
-.field{margin-bottom:14px}
-.field label{font-size:11px;font-weight:600;color:#666;text-transform:uppercase;letter-spacing:0.04em;display:block;margin-bottom:5px}
-.field .hint{font-size:11px;color:#aaa;margin-top:4px}
-textarea{width:100%;font-size:13px;padding:10px;border:1px solid var(--mci-border);border-radius:4px;font-family:inherit;resize:vertical}
+.meta-card{background:#fff;border:1px solid var(--mci-border);border-radius:6px;padding:14px;margin-bottom:16px;display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.meta-item label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#888;display:block;margin-bottom:2px}
+.meta-item .value{font-size:13px;font-weight:500}
+.maj{background:#fff;border:1px solid var(--mci-border);border-radius:6px;margin-bottom:10px;overflow:hidden}
+.maj-header{background:#1C1C1C;color:#fff;padding:11px 14px;display:flex;align-items:center;justify-content:space-between;cursor:pointer;user-select:none}
+.maj-header h2{font-size:13px;font-weight:700;letter-spacing:0.04em;text-transform:uppercase}
+.maj-header .chev{font-size:14px;opacity:0.7;transition:transform .15s}
+.maj.open .maj-header .chev{transform:rotate(180deg)}
+.maj-body{display:none;padding:0}
+.maj.open .maj-body{display:block}
+.sub{border-bottom:1px solid #f0f0f0}
+.sub:last-child{border-bottom:none}
+.sub-header{padding:10px 14px;background:#fafafa;display:flex;align-items:center;justify-content:space-between;cursor:pointer;font-size:12px;font-weight:600;color:#333}
+.sub-header:hover{background:#f5f5f5}
+.sub-body{display:none;padding:12px 14px 14px}
+.sub.open .sub-body{display:block}
+.field{margin-bottom:12px}
+.field label{font-size:11px;font-weight:600;color:#555;display:block;margin-bottom:4px}
+textarea{width:100%;font-size:13px;padding:9px 10px;border:1px solid var(--mci-border);border-radius:4px;font-family:inherit;resize:vertical;min-height:70px}
 textarea:focus{outline:none;border-color:var(--mci-red);box-shadow:0 0 0 2px rgba(196,18,48,0.08)}
-.btn{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:8px 16px;border-radius:4px;border:1.5px solid var(--mci-border);background:#fff;color:#1C1C1C;cursor:pointer;height:36px;text-transform:uppercase;letter-spacing:0.04em}
+.insert-row{display:flex;align-items:center;gap:8px;padding:8px 14px;background:#f8f9fa;border-top:1px dashed #ddd;border-bottom:1px dashed #ddd;margin:4px 0}
+.insert-row input{flex:1;font-size:12px;padding:6px 10px;border:1px solid #ccc;border-radius:4px}
+.insert-row button{font-size:11px;font-weight:600;padding:6px 12px;border-radius:4px;border:1px solid var(--mci-blue);background:#E3F2FD;color:var(--mci-blue);cursor:pointer;white-space:nowrap}
+.insert-row button:hover{background:var(--mci-blue);color:#fff}
+.custom-sec{background:#fff;border:1px solid #90CAF9;border-radius:6px;margin-bottom:10px;overflow:hidden}
+.custom-sec .maj-header{background:#1565A3}
+.custom-sec .remove-btn{font-size:11px;color:#ffcdd2;background:transparent;border:1px solid rgba(255,255,255,0.3);padding:2px 8px;border-radius:3px;cursor:pointer;margin-left:10px}
+.btn{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:8px 16px;border-radius:4px;border:1.5px solid var(--mci-border);background:#fff;color:#1C1C1C;cursor:pointer;height:36px;text-transform:uppercase;letter-spacing:0.03em}
 .btn-primary{background:var(--mci-red);color:#fff;border-color:var(--mci-red)}
 .btn-ghost{background:transparent;color:#888}
-.btn-row{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
-#previewArea{display:none;background:#fff;border:1px solid var(--mci-border);border-radius:6px;padding:48px 56px;margin-top:24px;font-family:'Times New Roman',Times,serif}
-#previewArea .cover{text-align:center;margin-bottom:40px;padding-bottom:30px;border-bottom:3px solid var(--mci-red)}
-#previewArea .cover h1{font-size:26px;margin-bottom:8px;color:var(--mci-charcoal)}
-#previewArea .cover .subtitle{font-size:16px;color:#555;margin-bottom:20px}
-#previewArea .cover .meta-line{font-size:13px;color:#666;margin:4px 0}
-#previewArea .toc{margin:30px 0 40px}
-#previewArea .toc h2{font-size:18px;margin-bottom:14px;color:var(--mci-charcoal);border-bottom:1px solid #ccc;padding-bottom:6px}
-#previewArea .toc-item{display:flex;justify-content:space-between;font-size:13px;padding:4px 0;border-bottom:1px dotted #ddd}
-#previewArea .toc-item .dots{flex:1;border-bottom:1px dotted #bbb;margin:0 8px 4px}
-#previewArea h2{font-size:16px;margin:28px 0 10px;color:var(--mci-red)}
-#previewArea h3{font-size:14px;margin:16px 0 8px;color:#333}
-#previewArea p{font-size:13px;line-height:1.65;margin-bottom:8px}
+.btn-row{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap;position:sticky;bottom:0;background:#f0f2f5;padding:12px 0;z-index:50}
+#previewArea{display:none;background:#fff;border:1px solid var(--mci-border);border-radius:6px;padding:40px 48px;margin-top:24px;font-family:'Times New Roman',Times,serif;color:#111}
+#previewArea .cover{text-align:center;margin-bottom:36px;padding-bottom:24px;border-bottom:3px solid var(--mci-red)}
+#previewArea .cover h1{font-size:24px;margin-bottom:6px}
+#previewArea .cover .meta-line{font-size:12px;color:#555;margin:3px 0}
+#previewArea .toc{margin:24px 0 36px}
+#previewArea .toc h2{font-size:16px;margin-bottom:12px;text-align:center;letter-spacing:0.08em;text-transform:uppercase}
+#previewArea .toc-line{display:flex;align-items:baseline;font-size:12px;padding:2px 0;line-height:1.4}
+#previewArea .toc-line .dots{flex:1;border-bottom:1px dotted #999;margin:0 6px 3px;min-width:20px}
+#previewArea .toc-line.l1{font-weight:700;margin-top:6px}
+#previewArea .toc-line.l2{padding-left:18px}
+#previewArea .toc-line.l3{padding-left:36px;font-size:11px}
+#previewArea h2{font-size:15px;margin:26px 0 8px;color:var(--mci-red)}
+#previewArea h3{font-size:13px;margin:14px 0 6px;color:#222}
+#previewArea h4{font-size:12px;margin:10px 0 4px;color:#444}
+#previewArea p{font-size:12px;line-height:1.6;margin-bottom:7px}
 </style>
 </head>
 <body>
-<div class="mci-header">
-  <div class="title">O&M Document Builder</div>
-  <div class="docnum" id="headerDocNum">—</div>
-</div>
+<div class="mci-header"><div class="title">O&M Document Builder</div><div class="docnum" id="headerDocNum">—</div></div>
 <div class="page">
-  <a href="index.html" class="back-link">← Back to Document Number Generator</a>
-  <div class="meta-card">
-    <div class="meta-item"><label>Document Number</label><div class="value" id="metaNum">—</div></div>
-    <div class="meta-item"><label>Document Type</label><div class="value" id="metaType">—</div></div>
-    <div class="meta-item"><label>Client</label><div class="value" id="metaClient">—</div></div>
-    <div class="meta-item"><label>Project</label><div class="value" id="metaProj">—</div></div>
-  </div>
-  <div class="section open">
-    <div class="section-header" onclick="toggleSection(this)"><h3>1. Purpose & Scope</h3><span class="toggle">▾</span></div>
-    <div class="section-body">
-      <div class="field"><label>Purpose</label><textarea id="fldPurpose" rows="3" placeholder="Describe the purpose of this O&M Manual..."></textarea></div>
-      <div class="field"><label>Scope</label><textarea id="fldScope" rows="3" placeholder="Systems, equipment, and boundaries covered by this manual..."></textarea></div>
-    </div>
-  </div>
-  <div class="section open">
-    <div class="section-header" onclick="toggleSection(this)"><h3>2. System Description</h3><span class="toggle">▾</span></div>
-    <div class="section-body">
-      <div class="field"><label>System Overview</label><textarea id="fldSystem" rows="4" placeholder="High-level description of the treatment system..."></textarea></div>
-      <div class="field"><label>Key Equipment / Components</label><textarea id="fldEquipment" rows="5" placeholder="List major equipment items with tags..."></textarea><div class="hint">Reference released drawings and RFQ.</div></div>
-    </div>
-  </div>
-  <div class="section">
-    <div class="section-header" onclick="toggleSection(this)"><h3>3. Operating Procedures</h3><span class="toggle">▾</span></div>
-    <div class="section-body">
-      <div class="field"><label>Normal Operation</label><textarea id="fldOpsNormal" rows="4"></textarea></div>
-      <div class="field"><label>Start-up Sequence</label><textarea id="fldOpsStart" rows="4"></textarea></div>
-      <div class="field"><label>Shutdown Sequence</label><textarea id="fldOpsStop" rows="4"></textarea></div>
-    </div>
-  </div>
-  <div class="section">
-    <div class="section-header" onclick="toggleSection(this)"><h3>4. Maintenance</h3><span class="toggle">▾</span></div>
-    <div class="section-body">
-      <div class="field"><label>Preventive Maintenance</label><textarea id="fldMaintPrev" rows="4"></textarea></div>
-      <div class="field"><label>Corrective Maintenance</label><textarea id="fldMaintCorr" rows="3"></textarea></div>
-    </div>
-  </div>
-  <div class="section">
-    <div class="section-header" onclick="toggleSection(this)"><h3>5. Troubleshooting</h3><span class="toggle">▾</span></div>
-    <div class="section-body">
-      <div class="field"><label>Common Issues, Causes & Corrective Actions</label><textarea id="fldTrouble" rows="6" placeholder="Symptom → Possible Cause → Corrective Action"></textarea></div>
-    </div>
-  </div>
-  <div class="section">
-    <div class="section-header" onclick="toggleSection(this)"><h3>6. Recommended Spare Parts</h3><span class="toggle">▾</span></div>
-    <div class="section-body">
-      <div class="field"><label>Spare Parts List</label><textarea id="fldSpares" rows="5" placeholder="Part number | Description | Qty | Notes"></textarea></div>
-    </div>
-  </div>
-  <div class="section">
-    <div class="section-header" onclick="toggleSection(this)"><h3>7. Safety Notes</h3><span class="toggle">▾</span></div>
-    <div class="section-body">
-      <div class="field"><label>Safety Precautions & Warnings</label><textarea id="fldSafety" rows="4" placeholder="LOTO, PPE, chemical handling, electrical hazards..."></textarea></div>
-    </div>
-  </div>
-  <div class="section">
-    <div class="section-header" onclick="toggleSection(this)"><h3>8. Appendices – Manufacturer Datasheets</h3><span class="toggle">▾</span></div>
-    <div class="section-body">
-      <p style="font-size:12px;color:#666;margin-bottom:12px">Per TW-SOP-OM-001: Collect cut sheets, then combine in Acrobat after Word export.</p>
-      <div class="field"><label>Cut Sheet Index / Notes</label><textarea id="fldCutSheets" rows="4" placeholder="List of datasheets to include..."></textarea></div>
-    </div>
-  </div>
-  <div class="btn-row">
-    <button class="btn btn-primary" onclick="generatePreview()">Preview Document</button>
-    <button class="btn btn-primary" onclick="generatePDF()">Generate PDF</button>
-    <button class="btn btn-ghost" onclick="saveDraft()">Save Draft</button>
-  </div>
-  <div id="previewArea"></div>
+<a href="index.html" class="back-link">← Back to Document Number Generator</a>
+<div class="meta-card">
+<div class="meta-item"><label>Document Number</label><div class="value" id="metaNum">—</div></div>
+<div class="meta-item"><label>Document Type</label><div class="value" id="metaType">—</div></div>
+<div class="meta-item"><label>Client</label><div class="value" id="metaClient">—</div></div>
+<div class="meta-item"><label>Project</label><div class="value" id="metaProj">—</div></div>
+</div>
+
+<div class="maj open" data-sec="1"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 1 — Introduction</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">1.1 Purpose</div><div class="sub-body">
+<div class="field"><label>1.1 Purpose</label><textarea id="s1_1" rows="3"></textarea></div>
+<div class="field"><label>1.1.1 Disclaimer and Limitations</label><textarea id="s1_1_1" rows="3"></textarea></div>
+<div class="field"><label>1.1.2 Document Structure and Individual O&M Manuals</label><textarea id="s1_1_2" rows="3"></textarea></div>
+</div></div>
+<div class="sub"><div class="sub-header" onclick="toggleSub(this)">1.2 Safety Information</div><div class="sub-body">
+<div class="field"><label>1.2.1 Safety Instructions</label><textarea id="s1_2_1" rows="3"></textarea></div>
+<div class="field"><label>1.2.2 Required Safety Apparel</label><textarea id="s1_2_2" rows="2"></textarea></div>
+<div class="field"><label>1.2.3 Coupling Guard Precautions</label><textarea id="s1_2_3" rows="2"></textarea></div>
+<div class="field"><label>1.2.4 Maintenance Safety</label><textarea id="s1_2_4" rows="2"></textarea></div>
+<div class="field"><label>1.2.5 Pressure Safety</label><textarea id="s1_2_5" rows="2"></textarea></div>
+<div class="field"><label>1.2.6 Electrical Safety</label><textarea id="s1_2_6" rows="2"></textarea></div>
+<div class="field"><label>1.2.7 Chemical Safety</label><textarea id="s1_2_7" rows="2"></textarea></div>
+</div></div></div></div>
+
+<div class="insert-row" data-after="1"><input type="text" placeholder="Custom section name" id="ins1"><button onclick="addCustomSection(1)">+ Add Section</button></div>
+<div id="custom-after-1"></div>
+
+<div class="maj open" data-sec="2"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 2 — System Description</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">2.1 System Description</div><div class="sub-body"><div class="field"><label>2.1 System / Process Description</label><textarea id="s2_1" rows="4"></textarea></div></div></div>
+<div class="sub"><div class="sub-header" onclick="toggleSub(this)">2.2 System Components</div><div class="sub-body">
+<div class="field"><label>2.2.1 Structural Fabrication</label><textarea id="s2_2_1" rows="2"></textarea></div>
+<div class="field"><label>2.2.2 Piping</label><textarea id="s2_2_2" rows="2"></textarea></div>
+<div class="field"><label>2.2.3 Valves</label><textarea id="s2_2_3" rows="2"></textarea></div>
+<div class="field"><label>2.2.4 Control Panel</label><textarea id="s2_2_4" rows="2"></textarea></div>
+<div class="field"><label>2.2.5 Membranes / Process Equipment</label><textarea id="s2_2_5" rows="2"></textarea></div>
+</div></div>
+<div class="sub"><div class="sub-header" onclick="toggleSub(this)">2.3 Auxiliary Components</div><div class="sub-body">
+<div class="field"><label>2.3.1 Master Control Panel (MCP)</label><textarea id="s2_3_1" rows="2"></textarea></div>
+<div class="field"><label>2.3.2 Local Control Panel</label><textarea id="s2_3_2" rows="2"></textarea></div>
+</div></div></div></div>
+
+<div class="insert-row" data-after="2"><input type="text" placeholder="Custom section name" id="ins2"><button onclick="addCustomSection(2)">+ Add Section</button></div>
+<div id="custom-after-2"></div>
+
+<div class="maj" data-sec="3"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 3 — Installation</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">3.1 – 3.7 Installation Steps</div><div class="sub-body">
+<div class="field"><label>3.1 Receiving the System</label><textarea id="s3_1" rows="2"></textarea></div>
+<div class="field"><label>3.2 Temporary Storage</label><textarea id="s3_2" rows="2"></textarea></div>
+<div class="field"><label>3.3 System Installation</label><textarea id="s3_3" rows="2"></textarea></div>
+<div class="field"><label>3.4 Pipe Installation</label><textarea id="s3_4" rows="2"></textarea></div>
+<div class="field"><label>3.5 Electrical Wiring Connections</label><textarea id="s3_5" rows="2"></textarea></div>
+<div class="field"><label>3.6 Membrane / Module Installation</label><textarea id="s3_6" rows="2"></textarea></div>
+<div class="field"><label>3.7 System Start-Up</label><textarea id="s3_7" rows="3"></textarea></div>
+</div></div></div></div>
+
+<div class="insert-row" data-after="3"><input type="text" placeholder="Custom section name" id="ins3"><button onclick="addCustomSection(3)">+ Add Section</button></div>
+<div id="custom-after-3"></div>
+
+<div class="maj" data-sec="4"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 4 — Operation</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">4.1 Normal Operation</div><div class="sub-body"><div class="field"><label>4.1 Normal Operation</label><textarea id="s4_1" rows="4"></textarea></div></div></div>
+<div class="sub"><div class="sub-header" onclick="toggleSub(this)">4.2 Backwash / Cleaning Cycles</div><div class="sub-body">
+<div class="field"><label>4.2.1 Backwash Initiation</label><textarea id="s4_2_1" rows="2"></textarea></div>
+<div class="field"><label>4.2.2 Backwash Sequence</label><textarea id="s4_2_2" rows="2"></textarea></div>
+<div class="field"><label>4.2.3 Manual Operation</label><textarea id="s4_2_3" rows="2"></textarea></div>
+<div class="field"><label>4.2.4 Fault Reset</label><textarea id="s4_2_4" rows="2"></textarea></div>
+<div class="field"><label>4.2.5 Emergency Stop</label><textarea id="s4_2_5" rows="2"></textarea></div>
+</div></div>
+<div class="sub"><div class="sub-header" onclick="toggleSub(this)">4.3 – 4.5 Alarms & Automation</div><div class="sub-body">
+<div class="field"><label>4.3 PLC Alarms</label><textarea id="s4_3" rows="3"></textarea></div>
+<div class="field"><label>4.4 Remote Monitoring Package</label><textarea id="s4_4" rows="2"></textarea></div>
+<div class="field"><label>4.5 Automation Sequences</label><textarea id="s4_5" rows="5"></textarea></div>
+</div></div>
+<div class="sub"><div class="sub-header" onclick="toggleSub(this)">4.6 Manual Operation & Safety</div><div class="sub-body">
+<div class="field"><label>4.6.1 Fault Reset Button</label><textarea id="s4_6_1" rows="2"></textarea></div>
+<div class="field"><label>4.6.2 Emergency Stop</label><textarea id="s4_6_2" rows="2"></textarea></div>
+<div class="field"><label>4.6.3 Safety Devices</label><textarea id="s4_6_3" rows="2"></textarea></div>
+<div class="field"><label>4.7 PLC Alarms (detail)</label><textarea id="s4_7" rows="2"></textarea></div>
+<div class="field"><label>4.8 Remote Monitoring and Diagnostics</label><textarea id="s4_8" rows="2"></textarea></div>
+</div></div></div></div>
+
+<div class="insert-row" data-after="4"><input type="text" placeholder="Custom section name" id="ins4"><button onclick="addCustomSection(4)">+ Add Section</button></div>
+<div id="custom-after-4"></div>
+
+<div class="maj" data-sec="5"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 5 — General Maintenance</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">5.1 – 5.8 Maintenance</div><div class="sub-body">
+<div class="field"><label>5.1 Sound and Visual Checks</label><textarea id="s5_1" rows="2"></textarea></div>
+<div class="field"><label>5.2 Control Panel Maintenance</label><textarea id="s5_2" rows="2"></textarea></div>
+<div class="field"><label>5.3 Preventative Maintenance</label><textarea id="s5_3" rows="3"></textarea></div>
+<div class="field"><label>5.4 Membrane / Equipment Maintenance</label><textarea id="s5_4" rows="2"></textarea></div>
+<div class="field"><label>5.5 Instrumentation and Sensors</label><textarea id="s5_5" rows="2"></textarea></div>
+<div class="field"><label>5.6 Operator Log</label><textarea id="s5_6" rows="2"></textarea></div>
+<div class="field"><label>5.7 Inspection Checklist</label><textarea id="s5_7" rows="3"></textarea></div>
+<div class="field"><label>5.8 Maintenance Schedule</label><textarea id="s5_8" rows="3"></textarea></div>
+</div></div></div></div>
+
+<div class="insert-row" data-after="5"><input type="text" placeholder="Custom section name" id="ins5"><button onclick="addCustomSection(5)">+ Add Section</button></div>
+<div id="custom-after-5"></div>
+
+<div class="maj" data-sec="6"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 6 — Troubleshooting Guide</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">6.1 Troubleshooting</div><div class="sub-body">
+<div class="field"><label>6.1 Instrumentation / General Troubleshooting</label><textarea id="s6_1" rows="6" placeholder="Symptom → Cause → Action"></textarea></div>
+</div></div></div></div>
+
+<div class="insert-row" data-after="6"><input type="text" placeholder="Custom section name" id="ins6"><button onclick="addCustomSection(6)">+ Add Section</button></div>
+<div id="custom-after-6"></div>
+
+<div class="maj" data-sec="7"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 7 — Mechanical Components</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">7 Mechanical</div><div class="sub-body"><div class="field"><label>Mechanical Components</label><textarea id="s7" rows="4"></textarea></div></div></div></div></div>
+
+<div class="insert-row" data-after="7"><input type="text" placeholder="Custom section name" id="ins7"><button onclick="addCustomSection(7)">+ Add Section</button></div>
+<div id="custom-after-7"></div>
+
+<div class="maj" data-sec="8"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 8 — Electrical Components</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">8 Electrical</div><div class="sub-body"><div class="field"><label>Electrical Components</label><textarea id="s8" rows="4"></textarea></div></div></div></div></div>
+
+<div class="insert-row" data-after="8"><input type="text" placeholder="Custom section name" id="ins8"><button onclick="addCustomSection(8)">+ Add Section</button></div>
+<div id="custom-after-8"></div>
+
+<div class="maj" data-sec="9"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 9 — Instrumentation</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">9 Instrumentation</div><div class="sub-body"><div class="field"><label>Instrumentation</label><textarea id="s9" rows="4"></textarea></div></div></div></div></div>
+
+<div class="insert-row" data-after="9"><input type="text" placeholder="Custom section name" id="ins9"><button onclick="addCustomSection(9)">+ Add Section</button></div>
+<div id="custom-after-9"></div>
+
+<div class="maj" data-sec="10"><div class="maj-header" onclick="toggleMaj(this)"><h2>Section 10 — Mechanical and Electrical Drawings</h2><span class="chev">▾</span></div><div class="maj-body">
+<div class="sub open"><div class="sub-header" onclick="toggleSub(this)">10 Drawings</div><div class="sub-body"><div class="field"><label>Drawing Index / Notes</label><textarea id="s10" rows="3"></textarea></div></div></div></div></div>
+
+<div class="insert-row" data-after="10"><input type="text" placeholder="Custom section (Appendix, Spare Parts, etc.)" id="ins10"><button onclick="addCustomSection(10)">+ Add Section</button></div>
+<div id="custom-after-10"></div>
+
+<div class="btn-row">
+<button class="btn btn-primary" onclick="generatePreview()">Preview Document</button>
+<button class="btn btn-primary" onclick="generatePDF()">Generate PDF</button>
+<button class="btn btn-ghost" onclick="saveDraft()">Save Draft</button>
+</div>
+<div id="previewArea"></div>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
 <script>
-let ctx=null;
-function loadContext(){try{const raw=localStorage.getItem('mci_om_context');if(!raw){alert('No document context. Generate a document number first.');window.location.href='index.html';return;}ctx=JSON.parse(raw);document.getElementById('headerDocNum').textContent=ctx.num;document.getElementById('metaNum').textContent=ctx.num;document.getElementById('metaType').textContent=(ctx.type||'')+' – '+(ctx.typeName||'');document.getElementById('metaClient').textContent=ctx.client||'—';document.getElementById('metaProj').textContent=(ctx.proj||'')+' '+(ctx.projNum||'')+(ctx.desc?' · '+ctx.desc:'');}catch(e){alert('Could not load context.');window.location.href='index.html';}}
-function toggleSection(h){h.parentElement.classList.toggle('open');}
-function getVal(id){return (document.getElementById(id)?.value||'').trim();}
+let ctx=null, customSections={};
+function loadContext(){try{const raw=localStorage.getItem('mci_om_context');if(!raw){alert('Generate a document number first.');window.location.href='index.html';return;}ctx=JSON.parse(raw);document.getElementById('headerDocNum').textContent=ctx.num;document.getElementById('metaNum').textContent=ctx.num;document.getElementById('metaType').textContent=(ctx.type||'')+' – '+(ctx.typeName||'');document.getElementById('metaClient').textContent=ctx.client||'—';document.getElementById('metaProj').textContent=(ctx.proj||'')+' '+(ctx.projNum||'')+(ctx.desc?' · '+ctx.desc:'');}catch(e){window.location.href='index.html';}}
+function toggleMaj(el){el.parentElement.classList.toggle('open');}
+function toggleSub(el){el.parentElement.classList.toggle('open');}
+function getVal(id){const el=document.getElementById(id);return el?el.value.trim():'';}
+function addCustomSection(after){const input=document.getElementById('ins'+after);const title=(input.value||'').trim();if(!title){alert('Enter a section name first.');return;}const id='c'+Date.now();if(!customSections[after])customSections[after]=[];customSections[after].push({id,title,content:''});input.value='';renderCustomSections(after);}
+function removeCustom(after,id){customSections[after]=(customSections[after]||[]).filter(s=>s.id!==id);renderCustomSections(after);}
+function renderCustomSections(after){const container=document.getElementById('custom-after-'+after);const list=customSections[after]||[];container.innerHTML=list.map(s=>`<div class="custom-sec maj open" id="${s.id}"><div class="maj-header" onclick="toggleMaj(this)"><h2>${s.title} <button class="remove-btn" onclick="event.stopPropagation();removeCustom(${after},'${s.id}')">Remove</button></h2><span class="chev">▾</span></div><div class="maj-body"><div class="sub open"><div class="sub-body" style="display:block"><div class="field"><label>${s.title}</label><textarea id="ta_${s.id}" rows="4" oninput="updateCustomContent('${s.id}',this.value)">${s.content||''}</textarea></div></div></div></div></div>`).join('');}
+function updateCustomContent(id,val){Object.keys(customSections).forEach(k=>{const item=(customSections[k]||[]).find(s=>s.id===id);if(item)item.content=val;});}
+const FIXED=[['s1_1',2,'1.1','Purpose'],['s1_1_1',3,'1.1.1','Disclaimer and Limitations'],['s1_1_2',3,'1.1.2','Document Structure'],['s1_2_1',3,'1.2.1','Safety Instructions'],['s1_2_2',3,'1.2.2','Required Safety Apparel'],['s1_2_3',3,'1.2.3','Coupling Guard Precautions'],['s1_2_4',3,'1.2.4','Maintenance Safety'],['s1_2_5',3,'1.2.5','Pressure Safety'],['s1_2_6',3,'1.2.6','Electrical Safety'],['s1_2_7',3,'1.2.7','Chemical Safety'],['s2_1',2,'2.1','System Description'],['s2_2_1',3,'2.2.1','Structural Fabrication'],['s2_2_2',3,'2.2.2','Piping'],['s2_2_3',3,'2.2.3','Valves'],['s2_2_4',3,'2.2.4','Control Panel'],['s2_2_5',3,'2.2.5','Membranes / Process Equipment'],['s2_3_1',3,'2.3.1','Master Control Panel (MCP)'],['s2_3_2',3,'2.3.2','Local Control Panel'],['s3_1',2,'3.1','Receiving the System'],['s3_2',2,'3.2','Temporary Storage'],['s3_3',2,'3.3','System Installation'],['s3_4',2,'3.4','Pipe Installation'],['s3_5',2,'3.5','Electrical Wiring Connections'],['s3_6',2,'3.6','Membrane / Module Installation'],['s3_7',2,'3.7','System Start-Up'],['s4_1',2,'4.1','Normal Operation'],['s4_2_1',3,'4.2.1','Backwash Initiation'],['s4_2_2',3,'4.2.2','Backwash Sequence'],['s4_2_3',3,'4.2.3','Manual Operation'],['s4_2_4',3,'4.2.4','Fault Reset'],['s4_2_5',3,'4.2.5','Emergency Stop'],['s4_3',2,'4.3','PLC Alarms'],['s4_4',2,'4.4','Remote Monitoring Package'],['s4_5',2,'4.5','Automation'],['s4_6_1',3,'4.6.1','Fault Reset Button'],['s4_6_2',3,'4.6.2','Emergency Stop'],['s4_6_3',3,'4.6.3','Safety Devices'],['s4_7',2,'4.7','PLC Alarms (detail)'],['s4_8',2,'4.8','Remote Monitoring and Diagnostics'],['s5_1',2,'5.1','Sound and Visual Checks'],['s5_2',2,'5.2','Control Panel Maintenance'],['s5_3',2,'5.3','Preventative Maintenance'],['s5_4',2,'5.4','Membrane / Equipment Maintenance'],['s5_5',2,'5.5','Instrumentation and Sensors'],['s5_6',2,'5.6','Operator Log'],['s5_7',2,'5.7','Inspection Checklist'],['s5_8',2,'5.8','Maintenance Schedule'],['s6_1',2,'6.1','Instrumentation / Troubleshooting'],['s7',1,'7','Mechanical Components'],['s8',1,'8','Electrical Components'],['s9',1,'9','Instrumentation'],['s10',1,'10','Mechanical and Electrical Drawings']];
+const majorTitles={1:'Introduction',2:'System Description',3:'Installation',4:'Operation',5:'General Maintenance',6:'Troubleshooting Guide',7:'Mechanical Components',8:'Electrical Components',9:'Instrumentation',10:'Mechanical and Electrical Drawings'};
+function majorHasContent(n){return FIXED.some(([id])=>(id.startsWith('s'+n+'_')||id==='s'+n)&&getVal(id))||(customSections[n]||[]).some(s=>s.content.trim());}
 function buildPreviewHTML(){
-  const purpose=getVal('fldPurpose'),scope=getVal('fldScope'),system=getVal('fldSystem'),equipment=getVal('fldEquipment');
-  const opsNormal=getVal('fldOpsNormal'),opsStart=getVal('fldOpsStart'),opsStop=getVal('fldOpsStop');
-  const maintPrev=getVal('fldMaintPrev'),maintCorr=getVal('fldMaintCorr'),trouble=getVal('fldTrouble');
-  const spares=getVal('fldSpares'),safety=getVal('fldSafety'),cutSheets=getVal('fldCutSheets');
-  let html=`<div class="cover"><h1>Operation & Maintenance Manual</h1><div class="subtitle">${ctx.typeName||'O&M Manual'}</div><div class="meta-line"><strong>${ctx.num}</strong></div><div class="meta-line">Client: ${ctx.client||'—'}</div><div class="meta-line">Project: ${ctx.proj||''} ${ctx.projNum||''}${ctx.desc?' — '+ctx.desc:''}</div><div class="meta-line">Revision: ${ctx.rev||'—'}</div><div class="meta-line" style="margin-top:16px;font-size:12px">Motor Controls, Inc.</div></div>`;
-  const toc=[];
-  if(purpose||scope)toc.push({n:'1',t:'Purpose & Scope'});
-  if(system||equipment)toc.push({n:'2',t:'System Description'});
-  if(opsNormal||opsStart||opsStop)toc.push({n:'3',t:'Operating Procedures'});
-  if(maintPrev||maintCorr)toc.push({n:'4',t:'Maintenance'});
-  if(trouble)toc.push({n:'5',t:'Troubleshooting'});
-  if(spares)toc.push({n:'6',t:'Recommended Spare Parts'});
-  if(safety)toc.push({n:'7',t:'Safety Notes'});
-  if(cutSheets)toc.push({n:'8',t:'Appendix A – Manufacturer Datasheets'});
-  if(toc.length){html+=`<div class="toc"><h2>Table of Contents</h2>`;toc.forEach(i=>{html+=`<div class="toc-item"><span>${i.n}. ${i.t}</span><span class="dots"></span><span></span></div>`;});html+=`</div>`;}
-  if(purpose||scope){html+=`<h2>1. Purpose & Scope</h2>`;if(purpose)html+=`<h3>1.1 Purpose</h3><p>${purpose.replace(/\n/g,'<br>')}</p>`;if(scope)html+=`<h3>1.2 Scope</h3><p>${scope.replace(/\n/g,'<br>')}</p>`;}
-  if(system||equipment){html+=`<h2>2. System Description</h2>`;if(system)html+=`<h3>2.1 System Overview</h3><p>${system.replace(/\n/g,'<br>')}</p>`;if(equipment)html+=`<h3>2.2 Key Equipment</h3><p>${equipment.replace(/\n/g,'<br>')}</p>`;}
-  if(opsNormal||opsStart||opsStop){html+=`<h2>3. Operating Procedures</h2>`;if(opsNormal)html+=`<h3>3.1 Normal Operation</h3><p>${opsNormal.replace(/\n/g,'<br>')}</p>`;if(opsStart)html+=`<h3>3.2 Start-up Sequence</h3><p>${opsStart.replace(/\n/g,'<br>')}</p>`;if(opsStop)html+=`<h3>3.3 Shutdown Sequence</h3><p>${opsStop.replace(/\n/g,'<br>')}</p>`;}
-  if(maintPrev||maintCorr){html+=`<h2>4. Maintenance</h2>`;if(maintPrev)html+=`<h3>4.1 Preventive Maintenance</h3><p>${maintPrev.replace(/\n/g,'<br>')}</p>`;if(maintCorr)html+=`<h3>4.2 Corrective Maintenance</h3><p>${maintCorr.replace(/\n/g,'<br>')}</p>`;}
-  if(trouble)html+=`<h2>5. Troubleshooting</h2><p>${trouble.replace(/\n/g,'<br>')}</p>`;
-  if(spares)html+=`<h2>6. Recommended Spare Parts</h2><p>${spares.replace(/\n/g,'<br>')}</p>`;
-  if(safety)html+=`<h2>7. Safety Notes</h2><p>${safety.replace(/\n/g,'<br>')}</p>`;
-  if(cutSheets)html+=`<h2>8. Appendix A – Manufacturer Datasheets</h2><p style="font-size:12px;color:#555;font-style:italic">Per TW-SOP-OM-001: Cut sheets appended via Acrobat after Word body.</p><p>${cutSheets.replace(/\n/g,'<br>')}</p>`;
-  return html;
-}
+let html=`<div class="cover"><h1>Operation & Maintenance Manual</h1><div class="meta-line"><strong>${ctx.num}</strong></div><div class="meta-line">Client: ${ctx.client||'—'}</div><div class="meta-line">Project: ${ctx.proj||''} ${ctx.projNum||''}${ctx.desc?' — '+ctx.desc:''}</div><div class="meta-line">Revision: ${ctx.rev||'—'}</div><div class="meta-line" style="margin-top:14px;font-size:11px">Motor Controls, Inc.</div></div>`;
+html+=`<div class="toc"><h2>Table of Contents</h2>`;
+for(let n=1;n<=10;n++){if(majorHasContent(n)||(customSections[n]&&customSections[n].length)){html+=`<div class="toc-line l1"><span>Section ${n} ${majorTitles[n]}</span><span class="dots"></span></div>`;}FIXED.filter(([id])=>id.startsWith('s'+n+'_')||id==='s'+n).forEach(([id,lvl,num,title])=>{if(getVal(id))html+=`<div class="toc-line l${Math.min(lvl+1,3)}"><span>Section ${num} ${title}</span><span class="dots"></span></div>`;});(customSections[n]||[]).forEach(s=>{if(s.content.trim())html+=`<div class="toc-line l2"><span>${s.title}</span><span class="dots"></span></div>`;});}
+html+=`</div>`;
+function addHeading(level,text){if(level===1)html+=`<h2>${text}</h2>`;else if(level===2)html+=`<h3>${text}</h3>`;else html+=`<h4>${text}</h4>`;}
+for(let n=1;n<=10;n++){const hasFixed=FIXED.some(([id])=>(id.startsWith('s'+n+'_')||id==='s'+n)&&getVal(id));const customs=(customSections[n]||[]).filter(s=>s.content.trim());if(!hasFixed&&!customs.length)continue;addHeading(1,`Section ${n} ${majorTitles[n]}`);FIXED.filter(([id])=>id.startsWith('s'+n+'_')||id==='s'+n).forEach(([id,lvl,num,title])=>{const val=getVal(id);if(!val)return;addHeading(lvl,`Section ${num} ${title}`);html+=`<p>${val.replace(/\n/g,'<br>')}</p>`;});customs.forEach(s=>{addHeading(2,s.title);html+=`<p>${s.content.replace(/\n/g,'<br>')}</p>`;});}
+return html;}
 function generatePreview(){const a=document.getElementById('previewArea');a.innerHTML=buildPreviewHTML();a.style.display='block';a.scrollIntoView({behavior:'smooth'});}
 function generatePDF(){const a=document.getElementById('previewArea');a.innerHTML=buildPreviewHTML();a.style.display='block';html2pdf().set({margin:[0.6,0.6,0.6,0.6],filename:(ctx.num||'OM').replace(/[–—]/g,'-')+'.pdf',image:{type:'jpeg',quality:0.98},html2canvas:{scale:2,useCORS:true},jsPDF:{unit:'in',format:'letter',orientation:'portrait'}}).from(a).save();}
-function saveDraft(){const d={ctx,fields:{purpose:getVal('fldPurpose'),scope:getVal('fldScope'),system:getVal('fldSystem'),equipment:getVal('fldEquipment'),opsNormal:getVal('fldOpsNormal'),opsStart:getVal('fldOpsStart'),opsStop:getVal('fldOpsStop'),maintPrev:getVal('fldMaintPrev'),maintCorr:getVal('fldMaintCorr'),trouble:getVal('fldTrouble'),spares:getVal('fldSpares'),safety:getVal('fldSafety'),cutSheets:getVal('fldCutSheets')},savedAt:new Date().toISOString()};localStorage.setItem('mci_om_draft_'+(ctx.num||'unknown'),JSON.stringify(d));alert('Draft saved locally.');}
+function saveDraft(){const fields={};FIXED.forEach(([id])=>{fields[id]=getVal(id);});localStorage.setItem('mci_om_draft_'+(ctx.num||'unknown'),JSON.stringify({ctx,fields,customSections,savedAt:new Date().toISOString()}));alert('Draft saved locally.');}
 loadContext();
 </script>
 </body>
