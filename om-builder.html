@@ -1,0 +1,364 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>MCI O&M Builder – Leviathan</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;font-size:14px;color:#1a1a1a;background:#f5f5f5}
+:root{--mci-red:#C41230;--mci-red-dark:#9E0E26;--mci-red-light:#FAE8EC;--mci-charcoal:#1C1C1C;--mci-border:#E0E0E0}
+
+.mci-header{background:var(--mci-charcoal);display:flex;align-items:center;padding:0 20px;height:56px;border-bottom:3px solid var(--mci-red)}
+.mci-header img{height:32px;margin-right:16px}
+.mci-header .title{color:#fff;font-size:15px;font-weight:600;flex:1}
+.mci-header .docnum{font-family:'Courier New',monospace;font-size:13px;color:#FFD180;background:rgba(255,255,255,0.08);padding:6px 12px;border-radius:4px}
+
+.page{max-width:900px;margin:0 auto;padding:20px 16px 60px}
+.back-link{display:inline-flex;align-items:center;gap:6px;font-size:13px;color:#666;text-decoration:none;margin-bottom:16px}
+.back-link:hover{color:var(--mci-red)}
+
+.meta-card{background:#fff;border:1px solid var(--mci-border);border-radius:6px;padding:16px;margin-bottom:16px;display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.meta-item label{font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.06em;color:#888;display:block;margin-bottom:3px}
+.meta-item .value{font-size:14px;font-weight:500;color:#1a1a1a}
+
+.section{background:#fff;border:1px solid var(--mci-border);border-radius:6px;margin-bottom:12px;overflow:hidden}
+.section-header{background:#fafafa;padding:12px 16px;border-bottom:1px solid #f0f0f0;display:flex;align-items:center;justify-content:space-between;cursor:pointer}
+.section-header h3{font-size:13px;font-weight:700;text-transform:uppercase;letter-spacing:0.05em;color:var(--mci-charcoal)}
+.section-header .toggle{font-size:18px;color:#999}
+.section-body{padding:16px;display:none}
+.section.open .section-body{display:block}
+.section.open .toggle{transform:rotate(180deg)}
+
+textarea,input[type=text]{width:100%;font-size:13px;padding:10px;border:1px solid var(--mci-border);border-radius:4px;font-family:inherit;resize:vertical}
+textarea:focus,input[type=text]:focus{outline:none;border-color:var(--mci-red);box-shadow:0 0 0 2px rgba(196,18,48,0.08)}
+.field{margin-bottom:14px}
+.field label{font-size:11px;font-weight:600;color:#666;text-transform:uppercase;letter-spacing:0.04em;display:block;margin-bottom:5px}
+.hint{font-size:11px;color:#aaa;margin-top:4px}
+
+.btn{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;padding:8px 16px;border-radius:4px;border:1.5px solid var(--mci-border);background:#fff;color:#1C1C1C;cursor:pointer;height:36px;text-transform:uppercase;letter-spacing:0.04em}
+.btn-primary{background:var(--mci-red);color:#fff;border-color:var(--mci-red)}
+.btn-primary:hover{background:var(--mci-red-dark)}
+.btn-ghost{background:transparent;color:#888}
+.btn-row{display:flex;gap:8px;margin-top:20px;flex-wrap:wrap}
+
+.attach-list{margin-top:8px}
+.attach-item{display:flex;align-items:center;gap:10px;padding:8px 10px;background:#f9f9f9;border-radius:4px;margin-bottom:6px;font-size:13px}
+.attach-item .name{flex:1}
+.attach-item button{font-size:11px;padding:2px 8px;height:24px}
+
+#previewArea{display:none;background:#fff;border:1px solid var(--mci-border);border-radius:6px;padding:40px;margin-top:20px}
+#previewArea h1{font-size:22px;margin-bottom:8px;color:var(--mci-charcoal)}
+#previewArea .doc-meta{font-size:12px;color:#666;margin-bottom:24px;padding-bottom:12px;border-bottom:2px solid var(--mci-red)}
+#previewArea h2{font-size:16px;margin:20px 0 8px;color:var(--mci-red)}
+#previewArea p,#previewArea li{font-size:13px;line-height:1.6;margin-bottom:6px}
+</style>
+</head>
+<body>
+
+<div class="mci-header">
+  <div class="title">O&M Document Builder</div>
+  <div class="docnum" id="headerDocNum">—</div>
+</div>
+
+<div class="page">
+  <a href="index.html" class="back-link">← Back to Document Number Generator</a>
+
+  <div class="meta-card" id="metaCard">
+    <div class="meta-item"><label>Document Number</label><div class="value" id="metaNum">—</div></div>
+    <div class="meta-item"><label>Document Type</label><div class="value" id="metaType">—</div></div>
+    <div class="meta-item"><label>Client</label><div class="value" id="metaClient">—</div></div>
+    <div class="meta-item"><label>Project</label><div class="value" id="metaProj">—</div></div>
+  </div>
+
+  <div class="section open" id="sec-purpose">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h3>1. Purpose & Scope</h3>
+      <span class="toggle">▾</span>
+    </div>
+    <div class="section-body">
+      <div class="field">
+        <label>Purpose</label>
+        <textarea id="fldPurpose" rows="3" placeholder="Describe the purpose of this O&M manual..."></textarea>
+      </div>
+      <div class="field">
+        <label>Scope</label>
+        <textarea id="fldScope" rows="3" placeholder="What systems / equipment are covered..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="section open" id="sec-system">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h3>2. System Description</h3>
+      <span class="toggle">▾</span>
+    </div>
+    <div class="section-body">
+      <div class="field">
+        <label>System Overview</label>
+        <textarea id="fldSystem" rows="4" placeholder="High-level description of the system..."></textarea>
+      </div>
+      <div class="field">
+        <label>Key Equipment</label>
+        <textarea id="fldEquipment" rows="4" placeholder="List major equipment items, tags, and functions..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="section" id="sec-ops">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h3>3. Operating Procedures</h3>
+      <span class="toggle">▾</span>
+    </div>
+    <div class="section-body">
+      <div class="field">
+        <label>Normal Operation</label>
+        <textarea id="fldOpsNormal" rows="4" placeholder="Step-by-step normal operating procedure..."></textarea>
+      </div>
+      <div class="field">
+        <label>Start-up</label>
+        <textarea id="fldOpsStart" rows="3" placeholder="Start-up sequence..."></textarea>
+      </div>
+      <div class="field">
+        <label>Shutdown</label>
+        <textarea id="fldOpsStop" rows="3" placeholder="Shutdown sequence..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="section" id="sec-maint">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h3>4. Maintenance</h3>
+      <span class="toggle">▾</span>
+    </div>
+    <div class="section-body">
+      <div class="field">
+        <label>Preventive Maintenance</label>
+        <textarea id="fldMaintPrev" rows="4" placeholder="Scheduled PM tasks, frequencies..."></textarea>
+      </div>
+      <div class="field">
+        <label>Corrective Maintenance</label>
+        <textarea id="fldMaintCorr" rows="3" placeholder="Common corrective actions..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="section" id="sec-trouble">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h3>5. Troubleshooting</h3>
+      <span class="toggle">▾</span>
+    </div>
+    <div class="section-body">
+      <div class="field">
+        <label>Common Issues & Solutions</label>
+        <textarea id="fldTrouble" rows="5" placeholder="Symptom → Possible Cause → Corrective Action..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="section" id="sec-spares">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h3>6. Spare Parts</h3>
+      <span class="toggle">▾</span>
+    </div>
+    <div class="section-body">
+      <div class="field">
+        <label>Recommended Spares</label>
+        <textarea id="fldSpares" rows="4" placeholder="Part number, description, recommended quantity..."></textarea>
+      </div>
+    </div>
+  </div>
+
+  <div class="section" id="sec-attach">
+    <div class="section-header" onclick="toggleSection(this)">
+      <h3>7. Attachments / Reference PDFs</h3>
+      <span class="toggle">▾</span>
+    </div>
+    <div class="section-body">
+      <p class="hint" style="margin-bottom:10px">For the prototype you can upload local PDF files. Later this will search SharePoint libraries.</p>
+      <input type="file" id="pdfInput" accept=".pdf" multiple onchange="handlePdfUpload(event)">
+      <div class="attach-list" id="attachList"></div>
+    </div>
+  </div>
+
+  <div class="btn-row">
+    <button class="btn btn-primary" onclick="generatePreview()">Preview Document</button>
+    <button class="btn btn-primary" onclick="generatePDF()">Generate PDF</button>
+    <button class="btn btn-ghost" onclick="saveDraft()">Save Draft (local)</button>
+  </div>
+
+  <div id="previewArea"></div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+<script>
+let ctx = null;
+let attachments = [];
+
+function loadContext() {
+  try {
+    const raw = localStorage.getItem('mci_om_context');
+    if (!raw) {
+      alert('No document context found. Please generate a document number first.');
+      window.location.href = 'index.html';
+      return;
+    }
+    ctx = JSON.parse(raw);
+    document.getElementById('headerDocNum').textContent = ctx.num;
+    document.getElementById('metaNum').textContent = ctx.num;
+    document.getElementById('metaType').textContent = ctx.type + ' – ' + ctx.typeName;
+    document.getElementById('metaClient').textContent = ctx.client || '—';
+    document.getElementById('metaProj').textContent = (ctx.proj || '') + ' ' + (ctx.projNum || '') + (ctx.desc ? ' · ' + ctx.desc : '');
+  } catch(e) {
+    alert('Could not load document context.');
+    window.location.href = 'index.html';
+  }
+}
+
+function toggleSection(header) {
+  header.parentElement.classList.toggle('open');
+}
+
+function handlePdfUpload(e) {
+  const files = Array.from(e.target.files);
+  files.forEach(f => {
+    attachments.push({ name: f.name, file: f, size: f.size });
+  });
+  renderAttachments();
+  e.target.value = '';
+}
+
+function renderAttachments() {
+  const list = document.getElementById('attachList');
+  if (!attachments.length) {
+    list.innerHTML = '';
+    return;
+  }
+  list.innerHTML = attachments.map((a, i) => `
+    <div class="attach-item">
+      <span class="name">📄 ${a.name} <span style="color:#aaa;font-size:11px">(${(a.size/1024).toFixed(0)} KB)</span></span>
+      <button class="btn btn-ghost" onclick="removeAttachment(${i})">Remove</button>
+    </div>
+  `).join('');
+}
+
+function removeAttachment(i) {
+  attachments.splice(i, 1);
+  renderAttachments();
+}
+
+function buildPreviewHTML() {
+  const purpose = document.getElementById('fldPurpose').value.trim();
+  const scope = document.getElementById('fldScope').value.trim();
+  const system = document.getElementById('fldSystem').value.trim();
+  const equipment = document.getElementById('fldEquipment').value.trim();
+  const opsNormal = document.getElementById('fldOpsNormal').value.trim();
+  const opsStart = document.getElementById('fldOpsStart').value.trim();
+  const opsStop = document.getElementById('fldOpsStop').value.trim();
+  const maintPrev = document.getElementById('fldMaintPrev').value.trim();
+  const maintCorr = document.getElementById('fldMaintCorr').value.trim();
+  const trouble = document.getElementById('fldTrouble').value.trim();
+  const spares = document.getElementById('fldSpares').value.trim();
+
+  let html = `
+    <h1>${ctx.typeName || 'O&M Manual'}</h1>
+    <div class="doc-meta">
+      <strong>${ctx.num}</strong><br>
+      Client: ${ctx.client || '—'} &nbsp;|&nbsp; Project: ${ctx.proj || ''} ${ctx.projNum || ''}<br>
+      ${ctx.desc || ''}<br>
+      Revision: ${ctx.rev} (${ctx.revLabel || ''})
+    </div>
+  `;
+
+  if (purpose || scope) {
+    html += `<h2>1. Purpose & Scope</h2>`;
+    if (purpose) html += `<p><strong>Purpose:</strong><br>${purpose.replace(/\n/g,'<br>')}</p>`;
+    if (scope) html += `<p><strong>Scope:</strong><br>${scope.replace(/\n/g,'<br>')}</p>`;
+  }
+
+  if (system || equipment) {
+    html += `<h2>2. System Description</h2>`;
+    if (system) html += `<p>${system.replace(/\n/g,'<br>')}</p>`;
+    if (equipment) html += `<p><strong>Key Equipment:</strong><br>${equipment.replace(/\n/g,'<br>')}</p>`;
+  }
+
+  if (opsNormal || opsStart || opsStop) {
+    html += `<h2>3. Operating Procedures</h2>`;
+    if (opsNormal) html += `<p><strong>Normal Operation:</strong><br>${opsNormal.replace(/\n/g,'<br>')}</p>`;
+    if (opsStart) html += `<p><strong>Start-up:</strong><br>${opsStart.replace(/\n/g,'<br>')}</p>`;
+    if (opsStop) html += `<p><strong>Shutdown:</strong><br>${opsStop.replace(/\n/g,'<br>')}</p>`;
+  }
+
+  if (maintPrev || maintCorr) {
+    html += `<h2>4. Maintenance</h2>`;
+    if (maintPrev) html += `<p><strong>Preventive Maintenance:</strong><br>${maintPrev.replace(/\n/g,'<br>')}</p>`;
+    if (maintCorr) html += `<p><strong>Corrective Maintenance:</strong><br>${maintCorr.replace(/\n/g,'<br>')}</p>`;
+  }
+
+  if (trouble) {
+    html += `<h2>5. Troubleshooting</h2><p>${trouble.replace(/\n/g,'<br>')}</p>`;
+  }
+
+  if (spares) {
+    html += `<h2>6. Spare Parts</h2><p>${spares.replace(/\n/g,'<br>')}</p>`;
+  }
+
+  if (attachments.length) {
+    html += `<h2>7. Attachments</h2><ul>`;
+    attachments.forEach(a => { html += `<li>${a.name}</li>`; });
+    html += `</ul>`;
+  }
+
+  return html;
+}
+
+function generatePreview() {
+  const area = document.getElementById('previewArea');
+  area.innerHTML = buildPreviewHTML();
+  area.style.display = 'block';
+  area.scrollIntoView({behavior:'smooth'});
+}
+
+function generatePDF() {
+  const area = document.getElementById('previewArea');
+  area.innerHTML = buildPreviewHTML();
+  area.style.display = 'block';
+
+  const opt = {
+    margin:       [0.6, 0.6, 0.6, 0.6],
+    filename:     (ctx.num || 'O&M').replace(/[–—]/g,'-') + '.pdf',
+    image:        { type: 'jpeg', quality: 0.98 },
+    html2canvas:  { scale: 2, useCORS: true },
+    jsPDF:        { unit: 'in', format: 'letter', orientation: 'portrait' }
+  };
+
+  html2pdf().set(opt).from(area).save();
+}
+
+function saveDraft() {
+  const draft = {
+    ctx,
+    fields: {
+      purpose: document.getElementById('fldPurpose').value,
+      scope: document.getElementById('fldScope').value,
+      system: document.getElementById('fldSystem').value,
+      equipment: document.getElementById('fldEquipment').value,
+      opsNormal: document.getElementById('fldOpsNormal').value,
+      opsStart: document.getElementById('fldOpsStart').value,
+      opsStop: document.getElementById('fldOpsStop').value,
+      maintPrev: document.getElementById('fldMaintPrev').value,
+      maintCorr: document.getElementById('fldMaintCorr').value,
+      trouble: document.getElementById('fldTrouble').value,
+      spares: document.getElementById('fldSpares').value
+    },
+    savedAt: new Date().toISOString()
+  };
+  localStorage.setItem('mci_om_draft_' + (ctx.num || 'unknown'), JSON.stringify(draft));
+  alert('Draft saved locally.');
+}
+
+// Init
+loadContext();
+</script>
+</body>
+</html>
