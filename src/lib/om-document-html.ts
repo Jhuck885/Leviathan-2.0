@@ -46,10 +46,10 @@ const MAJOR_TITLES: Record<number, string> = {
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
@@ -108,12 +108,19 @@ export function buildOmDocumentHtml(opts: {
   html += renderTocPageEnd();
 
   // —— Body sections ——
+  // Major sections 1–10 each start on a new page.
+  // Dotted subsections (1.2, 1.2.1, etc.) flow on the same page.
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
   const addHeading = (level: number, text: string) => {
-    if (level === 1) html += `<h2>${text}</h2>`;
-    else if (level === 2) html += `<h3>${text}</h3>`;
-    else html += `<h4>${text}</h4>`;
+    if (level === 1) {
+      // Major section title — always starts a new page
+      html += `<h2 class="om-major-heading" style="page-break-before:always;break-before:page;">${text}</h2>`;
+    } else if (level === 2) {
+      html += `<h3>${text}</h3>`;
+    } else {
+      html += `<h4>${text}</h4>`;
+    }
   };
 
   for (let n = 1; n <= 10; n++) {
@@ -127,22 +134,34 @@ export function buildOmDocumentHtml(opts: {
     );
     if (!hasFixed && !customs.length) continue;
 
-    addHeading(1, `Section ${n} ${MAJOR_TITLES[n]}`);
+    // Wrap major section so page-break is reliable in html2pdf
+    html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
+    html += `<h2 class="om-major-heading">Section ${n} ${MAJOR_TITLES[n]}</h2>`;
+
     fixed
       .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
       .forEach(([id, lvl, num, title]) => {
         const val = getVal(id);
         const hasMedia = sectionHasMedia(mediaMap, id);
         if (!val && !hasMedia) return;
+        // level 1 fixed entries (7–10) are the major itself — skip duplicate heading
+        if (lvl === 1) {
+          if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+          return;
+        }
         addHeading(lvl, `Section ${num} ${title}`);
         if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
         html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
       });
+
     customs.forEach((s) => {
       addHeading(s.level, `Section ${s.sectionNum} ${s.title}`);
       if (s.content.trim()) html += `<p>${esc(s.content).replace(/\n/g, '<br>')}</p>`;
       html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
     });
+
+    html += `</div>`;
   }
 
   html += `</div>`;
