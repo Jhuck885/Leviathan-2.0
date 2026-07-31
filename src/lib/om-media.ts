@@ -6,17 +6,18 @@ export const FLOWTRONEX_TABLE_BLUE = '#00468B';
 /** WET placeholder — refine when WET table sample is locked */
 export const WET_TABLE_BLUE = '#0D47A1';
 
+/** Primary document font for all O&M output */
+export const OM_FONT_STACK =
+  "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
+
 export function tableHeaderBlue(projectType: string): string {
-  // TRT → WET; PS / CP / FB → Flowtronex
   if (projectType === 'TRT') return WET_TABLE_BLUE;
   return FLOWTRONEX_TABLE_BLUE;
 }
 
 export interface SectionImage {
   id: string;
-  /** data URL (base64) for MVP client-side storage */
   dataUrl: string;
-  /** Text after "Figure – N" */
   caption: string;
 }
 
@@ -24,8 +25,9 @@ export interface SectionTable {
   id: string;
   headers: string[];
   rows: string[][];
-  /** Optional table title above the grid */
   title?: string;
+  /** Column widths as percentages; length matches headers */
+  colWidths?: number[];
 }
 
 export interface SectionMedia {
@@ -43,12 +45,20 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
   return map[key] || emptyMedia();
 }
 
-/** Assign sequential figure numbers in document order */
+export function equalColWidths(count: number): number[] {
+  if (count <= 0) return [];
+  const w = Math.floor((100 / count) * 100) / 100;
+  const widths = Array.from({ length: count }, () => w);
+  // fix rounding so sum ≈ 100
+  const sum = widths.reduce((a, b) => a + b, 0);
+  widths[widths.length - 1] = Math.round((widths[widths.length - 1] + (100 - sum)) * 100) / 100;
+  return widths;
+}
+
 export function assignFigureNumbers(
   orderedKeys: string[],
   map: MediaMap
 ): Map<string, number> {
-  // key = `${sectionKey}::${imageId}` → figure number
   const out = new Map<string, number>();
   let n = 0;
   orderedKeys.forEach((sectionKey) => {
@@ -71,9 +81,11 @@ export function newTableId(): string {
 }
 
 export function defaultTable(): Omit<SectionTable, 'id'> {
+  const headers = ['Column 1', 'Column 2', 'Column 3'];
   return {
     title: '',
-    headers: ['Column 1', 'Column 2', 'Column 3'],
+    headers,
+    colWidths: equalColWidths(headers.length),
     rows: [
       ['', '', ''],
       ['', '', ''],
