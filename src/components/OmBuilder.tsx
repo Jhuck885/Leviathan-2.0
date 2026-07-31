@@ -112,7 +112,6 @@ function emptyFields(): FieldMap {
 }
 
 function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null {
-  // Support both original keys and new generator keys
   const documentNumber = String(raw.documentNumber || raw.num || '');
   if (!documentNumber) return null;
   return {
@@ -146,7 +145,6 @@ export function OmBuilder() {
         const parsed = normalizeContext(JSON.parse(raw));
         setCtx(parsed);
         if (parsed) {
-          // Load draft if present
           const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
           if (draftRaw) {
             const draft = JSON.parse(draftRaw);
@@ -220,7 +218,6 @@ export function OmBuilder() {
     html += `<div class="meta-line">Revision: ${ctx.revision || '—'}${ctx.revisionLabel ? ' — ' + ctx.revisionLabel : ''}</div>`;
     html += `<div class="meta-line" style="margin-top:14px;font-size:11px">Motor Controls, Inc.</div></div>`;
 
-    // TOC
     html += `<div class="toc"><h2>Table of Contents</h2>`;
     for (let n = 1; n <= 10; n++) {
       if (majorHasContent(n) || (customSections[n] && customSections[n].length)) {
@@ -239,7 +236,6 @@ export function OmBuilder() {
     }
     html += `</div>`;
 
-    // Body
     const addHeading = (level: number, text: string) => {
       if (level === 1) html += `<h2>${text}</h2>`;
       else if (level === 2) html += `<h3>${text}</h3>`;
@@ -279,12 +275,10 @@ export function OmBuilder() {
 
   const generatePDF = async () => {
     setShowPreview(true);
-    // Wait for DOM update then run html2pdf
     await new Promise((r) => setTimeout(r, 100));
     const el = previewRef.current;
     if (!el || !ctx) return;
 
-    // Load html2pdf from CDN if needed
     // @ts-expect-error dynamic
     if (typeof window.html2pdf === 'undefined') {
       await new Promise<void>((resolve, reject) => {
@@ -343,7 +337,7 @@ export function OmBuilder() {
           <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center">
             <h1 className="text-lg font-bold text-mci-charcoal mb-2">Document number required</h1>
             <p className="text-sm text-gray-600 mb-6">
-              Generate a document number first (O&amp;M category), then open the O&amp;M Builder from the generator or register.
+              Generate a document number first (O&M category), then open the O&M Builder from the generator or register.
             </p>
             <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark">
               ← Document Number Generator
@@ -354,7 +348,6 @@ export function OmBuilder() {
     );
   }
 
-  // Section field groups for rendering
   const sectionGroups: {
     major: number;
     subs: { key: string; label: string; fields: [string, string][] }[];
@@ -389,11 +382,7 @@ export function OmBuilder() {
     {
       major: 2,
       subs: [
-        {
-          key: '2.1',
-          label: '2.1 System Description',
-          fields: [['s2_1', '2.1 System / Process Description']],
-        },
+        { key: '2.1', label: '2.1 System Description', fields: [['s2_1', '2.1 System / Process Description']] },
         {
           key: '2.2',
           label: '2.2 System Components',
@@ -499,29 +488,13 @@ export function OmBuilder() {
     {
       major: 6,
       subs: [
-        {
-          key: '6',
-          label: '6.1 Troubleshooting',
-          fields: [['s6_1', '6.1 Instrumentation / General Troubleshooting']],
-        },
+        { key: '6', label: '6.1 Troubleshooting', fields: [['s6_1', '6.1 Instrumentation / General Troubleshooting']] },
       ],
     },
-    {
-      major: 7,
-      subs: [{ key: '7', label: '7 Mechanical', fields: [['s7', 'Mechanical Components']] }],
-    },
-    {
-      major: 8,
-      subs: [{ key: '8', label: '8 Electrical', fields: [['s8', 'Electrical Components']] }],
-    },
-    {
-      major: 9,
-      subs: [{ key: '9', label: '9 Instrumentation', fields: [['s9', 'Instrumentation']] }],
-    },
-    {
-      major: 10,
-      subs: [{ key: '10', label: '10 Drawings', fields: [['s10', 'Drawing Index / Notes']] }],
-    },
+    { major: 7, subs: [{ key: '7', label: '7 Mechanical', fields: [['s7', 'Mechanical Components']] }] },
+    { major: 8, subs: [{ key: '8', label: '8 Electrical', fields: [['s8', 'Electrical Components']] }] },
+    { major: 9, subs: [{ key: '9', label: '9 Instrumentation', fields: [['s9', 'Instrumentation']] }] },
+    { major: 10, subs: [{ key: '10', label: '10 Drawings', fields: [['s10', 'Drawing Index / Notes']] }] },
   ];
 
   return (
@@ -540,7 +513,6 @@ export function OmBuilder() {
           ← Back to Document Number Generator
         </Link>
 
-        {/* Meta card */}
         <div className="bg-white border border-mci-border rounded-md p-3.5 mb-4 grid grid-cols-2 gap-2.5">
           <div>
             <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Document Number</label>
@@ -563,10 +535,9 @@ export function OmBuilder() {
           </div>
         </div>
 
-        {/* Sections */}
         {sectionGroups.map(({ major, subs }) => (
           <div key={major}>
-            <div className={`bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden ${openMajors[major] ? '' : ''}`}>
+            <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
               <div
                 className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none"
                 onClick={() => toggleMajor(major)}
@@ -609,7 +580,6 @@ export function OmBuilder() {
               )}
             </div>
 
-            {/* Custom sections after this major */}
             {(customSections[major] || []).map((s) => (
               <div key={s.id} className="bg-white border border-blue-300 rounded-md mb-2.5 overflow-hidden">
                 <div className="bg-[#1565A3] text-white px-3.5 py-2.5 flex items-center justify-between">
@@ -636,7 +606,6 @@ export function OmBuilder() {
               </div>
             ))}
 
-            {/* Insert row */}
             <div className="flex items-center gap-2 px-3.5 py-2 bg-gray-50 border border-dashed border-gray-300 rounded mb-2.5">
               <input
                 type="text"
@@ -656,7 +625,6 @@ export function OmBuilder() {
           </div>
         ))}
 
-        {/* Action bar */}
         <div className="flex gap-2 flex-wrap sticky bottom-0 bg-[#f0f2f5] py-3 z-40">
           <button
             type="button"
@@ -681,30 +649,30 @@ export function OmBuilder() {
           </button>
         </div>
 
-        {/* Preview */}
         {showPreview && (
           <div
             ref={previewRef}
-            className="bg-white border border-mci-border rounded-md p-10 mt-6 font-serif text-[#111]"
+            className="om-preview bg-white border border-mci-border rounded-md p-10 mt-6"
             dangerouslySetInnerHTML={{ __html: buildPreviewHTML() }}
-            style={{
-              // Preview styles matching original
-            }}
           />
         )}
 
-        {/* Preview CSS injected via style tag for TOC etc. */}
         <style jsx global>{`
-          .cover { text-align: center; margin-bottom: 36px; padding-bottom: 24px; border-bottom: 3px solid #C41230; }
-          .cover h1 { font-size: 24px; margin-bottom: 6px; font-family: 'Times New Roman', Times, serif; }
-          .meta-line { font-size: 12px; color: #555; margin: 3px 0; }
-          .toc { margin: 24px 0 36px; }
-          .toc h2 { font-size: 16px; margin-bottom: 12px; text-align: center; letter-spacing: 0.08em; text-transform: uppercase; }
-          .toc-line { display: flex; align-items: baseline; font-size: 12px; padding: 2px 0; line-height: 1.4; }
-          .toc-line .dots { flex: 1; border-bottom: 1px dotted #999; margin: 0 6px 3px; min-width: 20px; }
-          .toc-line.l1 { font-weight: 700; margin-top: 6px; }
-          .toc-line.l2 { padding-left: 18px; }
-          .toc-line.l3 { padding-left: 36px; font-size: 11px; }
+          .om-preview { font-family: 'Times New Roman', Times, serif; color: #111; }
+          .om-preview .cover { text-align: center; margin-bottom: 36px; padding-bottom: 24px; border-bottom: 3px solid #C41230; }
+          .om-preview .cover h1 { font-size: 24px; margin-bottom: 6px; }
+          .om-preview .meta-line { font-size: 12px; color: #555; margin: 3px 0; }
+          .om-preview .toc { margin: 24px 0 36px; }
+          .om-preview .toc h2 { font-size: 16px; margin-bottom: 12px; text-align: center; letter-spacing: 0.08em; text-transform: uppercase; color: #111; }
+          .om-preview .toc-line { display: flex; align-items: baseline; font-size: 12px; padding: 2px 0; line-height: 1.4; }
+          .om-preview .toc-line .dots { flex: 1; border-bottom: 1px dotted #999; margin: 0 6px 3px; min-width: 20px; }
+          .om-preview .toc-line.l1 { font-weight: 700; margin-top: 6px; }
+          .om-preview .toc-line.l2 { padding-left: 18px; }
+          .om-preview .toc-line.l3 { padding-left: 36px; font-size: 11px; }
+          .om-preview h2 { font-size: 15px; margin: 26px 0 8px; color: #C41230; }
+          .om-preview h3 { font-size: 13px; margin: 14px 0 6px; color: #222; }
+          .om-preview h4 { font-size: 12px; margin: 10px 0 4px; color: #444; }
+          .om-preview p { font-size: 12px; line-height: 1.6; margin-bottom: 7px; }
         `}</style>
       </div>
     </div>
