@@ -5,9 +5,16 @@ import Link from 'next/link';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
+import { OmCoverPanel } from './OmCoverPanel';
 import { type MediaMap, type SectionMedia, OM_FONT_STACK } from '@/lib/om-media';
-import { renderMediaHtml, buildFigureMap } from '@/lib/om-preview-media';
 import { exportOmPdf } from '@/lib/om-pdf-export';
+import {
+  type OmCoverData,
+  type RevisionRow,
+  emptyCover,
+  defaultRevisionRows,
+} from '@/lib/om-front-matter';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
 
 const LOGO_SRC =
   'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
@@ -101,8 +108,6 @@ const FIXED: [string, number, string, string][] = [
   ['s10', 1, '10', 'Mechanical and Electrical Drawings'],
 ];
 
-const FIXED_IDS = FIXED.map(([id]) => id);
-
 function emptyFields(): FieldMap {
   const m: FieldMap = {};
   FIXED.forEach(([id]) => {
@@ -149,17 +154,14 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   return out;
 }
 
-function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
-  const m = mediaMap[key];
-  return !!(m && (m.images.length || m.tables.length));
-}
-
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
   const [fields, setFields] = useState<FieldMap>(emptyFields);
   const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
+  const [cover, setCover] = useState<OmCoverData>(emptyCover);
+  const [revisionRows, setRevisionRows] = useState<RevisionRow[]>([]);
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>({ 1: true, 2: true });
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>({ '1.1': true, '2.1': true });
   const [showPreview, setShowPreview] = useState(false);
@@ -179,6 +181,14 @@ export function OmBuilder() {
             if (draft.fields) setFields({ ...emptyFields(), ...draft.fields });
             if (draft.customSections) setCustomSections(migrateCustoms(draft.customSections));
             if (draft.mediaMap && typeof draft.mediaMap === 'object') setMediaMap(draft.mediaMap);
+            if (draft.cover && typeof draft.cover === 'object') setCover({ ...emptyCover(), ...draft.cover });
+            if (Array.isArray(draft.revisionRows) && draft.revisionRows.length) {
+              setRevisionRows(draft.revisionRows);
+            } else {
+              setRevisionRows(defaultRevisionRows(parsed));
+            }
+          } else {
+            setRevisionRows(defaultRevisionRows(parsed));
           }
         }
       }
@@ -193,10 +203,7 @@ export function OmBuilder() {
   }, []);
 
   const onMediaChange = useCallback((key: string, media: SectionMedia) => {
-    setMediaMap((prev) => ({
-      ...prev,
-      [key]: media,
-    }));
+    setMediaMap((prev) => ({ ...prev, [key]: media }));
   }, []);
 
   const toggleMajor = (n: number) => {
@@ -227,87 +234,17 @@ export function OmBuilder() {
     }));
   };
 
-  const getVal = (id: string) => (fields[id] || '').trim();
-
-  const majorHasContent = (n: number) => {
-    return (
-      FIXED.some(
-        ([id]) =>
-          (id.startsWith('s' + n + '_') || id === 's' + n) &&
-          (getVal(id) || sectionHasMedia(mediaMap, id))
-      ) ||
-      (customSections[n] || []).some(
-        (s) => s.content.trim() || sectionHasMedia(mediaMap, s.id)
-      )
-    );
-  };
-
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
-    const figureNums = buildFigureMap(mediaMap, FIXED_IDS, customSections);
-
-    let html = `<div class="cover"><h1>Operation & Maintenance Manual</h1>`;
-    html += `<div class="meta-line"><strong>${ctx.documentNumber}</strong></div>`;
-    html += `<div class="meta-line">Client: ${ctx.client || '—'}</div>`;
-    html += `<div class="meta-line">Project: ${ctx.projectType} ${ctx.projectNumber}${ctx.description ? ' — ' + ctx.description : ''}</div>`;
-    html += `<div class="meta-line">Revision: ${ctx.revision || '—'}${ctx.revisionLabel ? ' — ' + ctx.revisionLabel : ''}</div>`;
-    html += `<div class="meta-line" style="margin-top:14px;font-size:11px">Motor Controls, Inc.</div></div>`;
-
-    html += `<div class="toc"><h2>Table of Contents</h2>`;
-    for (let n = 1; n <= 10; n++) {
-      if (majorHasContent(n) || (customSections[n] && customSections[n].length)) {
-        html += `<div class="toc-line l1"><span>Section ${n} ${MAJOR_TITLES[n]}</span><span class="dots"></span></div>`;
-      }
-      FIXED.filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n).forEach(
-        ([id, lvl, num, title]) => {
-          if (getVal(id) || sectionHasMedia(mediaMap, id))
-            html += `<div class="toc-line l${Math.min(lvl + 1, 3)}"><span>Section ${num} ${title}</span><span class="dots"></span></div>`;
-        }
-      );
-      (customSections[n] || []).forEach((s) => {
-        if (s.content.trim() || sectionHasMedia(mediaMap, s.id)) {
-          const tocLevel = s.level === 3 ? 3 : 2;
-          html += `<div class="toc-line l${tocLevel}"><span>Section ${s.sectionNum} ${s.title}</span><span class="dots"></span></div>`;
-        }
-      });
-    }
-    html += `</div>`;
-
-    const addHeading = (level: number, text: string) => {
-      if (level === 1) html += `<h2>${text}</h2>`;
-      else if (level === 2) html += `<h3>${text}</h3>`;
-      else html += `<h4>${text}</h4>`;
-    };
-
-    for (let n = 1; n <= 10; n++) {
-      const hasFixed = FIXED.some(
-        ([id]) =>
-          (id.startsWith('s' + n + '_') || id === 's' + n) &&
-          (getVal(id) || sectionHasMedia(mediaMap, id))
-      );
-      const customs = (customSections[n] || []).filter(
-        (s) => s.content.trim() || sectionHasMedia(mediaMap, s.id)
-      );
-      if (!hasFixed && !customs.length) continue;
-
-      addHeading(1, `Section ${n} ${MAJOR_TITLES[n]}`);
-      FIXED.filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n).forEach(
-        ([id, lvl, num, title]) => {
-          const val = getVal(id);
-          const hasMedia = sectionHasMedia(mediaMap, id);
-          if (!val && !hasMedia) return;
-          addHeading(lvl, `Section ${num} ${title}`);
-          if (val) html += `<p>${val.replace(/\n/g, '<br>')}</p>`;
-          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-        }
-      );
-      customs.forEach((s) => {
-        addHeading(s.level, `Section ${s.sectionNum} ${s.title}`);
-        if (s.content.trim()) html += `<p>${s.content.replace(/\n/g, '<br>')}</p>`;
-        html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
-      });
-    }
-    return html;
+    return buildOmDocumentHtml({
+      ctx,
+      cover,
+      revisionRows: revisionRows.length ? revisionRows : defaultRevisionRows(ctx),
+      fields,
+      fixed: FIXED,
+      customSections,
+      mediaMap,
+    });
   };
 
   const generatePreview = () => {
@@ -322,13 +259,13 @@ export function OmBuilder() {
     try {
       const body = buildPreviewHTML();
       if (!body || body.length < 20) {
-        alert('Nothing to export yet. Add section text, an image, or a table first.');
+        alert('Nothing to export yet. Add cover data, section text, an image, or a table first.');
         return;
       }
       await exportOmPdf(body, (ctx.documentNumber || 'OM') + '.pdf');
     } catch (err) {
       console.error(err);
-      alert('PDF export failed. Try a smaller image (under 4MB) and try again.');
+      alert('PDF export failed. Try a smaller image and try again.');
     } finally {
       setPdfBusy(false);
     }
@@ -343,6 +280,8 @@ export function OmBuilder() {
         fields,
         customSections,
         mediaMap,
+        cover,
+        revisionRows,
         savedAt: new Date().toISOString(),
       })
     );
@@ -565,6 +504,16 @@ export function OmBuilder() {
           </div>
         </div>
 
+        <div className="mb-4">
+          <OmCoverPanel
+            cover={cover}
+            onCoverChange={setCover}
+            revisionRows={revisionRows.length ? revisionRows : defaultRevisionRows(ctx)}
+            onRevisionChange={setRevisionRows}
+            documentNumber={ctx.documentNumber}
+          />
+        </div>
+
         {sectionGroups.map(({ major, subs }) => (
           <div key={major}>
             <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
@@ -616,9 +565,7 @@ export function OmBuilder() {
               major={major}
               fixedNums={fixedNumsForMajor(major)}
               sections={customSections[major] || []}
-              onChange={(next) =>
-                setCustomSections((prev) => ({ ...prev, [major]: next }))
-              }
+              onChange={(next) => setCustomSections((prev) => ({ ...prev, [major]: next }))}
               mediaMap={mediaMap}
               onMediaChange={onMediaChange}
               projectType={ctx.projectType}
@@ -661,7 +608,7 @@ export function OmBuilder() {
         {showPreview && (
           <div
             ref={previewRef}
-            className="om-preview bg-white border border-mci-border rounded-md p-10 mt-6"
+            className="om-preview bg-white border border-mci-border rounded-md p-6 mt-6"
             style={{ fontFamily: OM_FONT_STACK }}
             dangerouslySetInnerHTML={{ __html: buildPreviewHTML() }}
           />
@@ -672,11 +619,10 @@ export function OmBuilder() {
             font-family: 'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif;
             color: #111;
           }
-          .om-preview .cover { text-align: center; margin-bottom: 36px; padding-bottom: 24px; border-bottom: 3px solid #C41230; }
-          .om-preview .cover h1 { font-size: 24px; margin-bottom: 6px; }
-          .om-preview .meta-line { font-size: 12px; color: #555; margin: 3px 0; }
-          .om-preview .toc { margin: 24px 0 36px; }
-          .om-preview .toc h2 { font-size: 16px; margin-bottom: 12px; text-align: center; letter-spacing: 0.08em; text-transform: uppercase; color: #111; }
+          .om-preview .om-page { box-sizing: border-box; }
+          .om-preview .om-cover,
+          .om-preview .om-revision,
+          .om-preview .om-toc { page-break-after: always; break-after: page; }
           .om-preview .toc-line { display: flex; align-items: baseline; font-size: 12px; padding: 2px 0; line-height: 1.4; }
           .om-preview .toc-line .dots { flex: 1; border-bottom: 1px dotted #999; margin: 0 6px 3px; min-width: 20px; }
           .om-preview .toc-line.l1 { font-weight: 700; margin-top: 6px; }
