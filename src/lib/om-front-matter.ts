@@ -89,6 +89,24 @@ function shortDocTitle(ctx: {
   return ctx.description || 'O&M Manual';
 }
 
+/**
+ * Cover line matches official sample: MCI-PS-166249
+ * (MCI + project type + project number only — not the full register number)
+ */
+export function coverProjectNumberLine(ctx: {
+  projectType: string;
+  projectNumber: string;
+  documentNumber: string;
+}): string {
+  const type = (ctx.projectType || '').trim();
+  const num = (ctx.projectNumber || '').trim();
+  if (type && num) return `MCI-${type}-${num}`;
+  // Fallback: first three segments of full document number
+  const parts = ctx.documentNumber.split(/[–—-]/).filter(Boolean);
+  if (parts.length >= 3) return parts.slice(0, 3).join('-');
+  return ctx.documentNumber;
+}
+
 export function renderCoverPageHtml(
   ctx: {
     documentNumber: string;
@@ -103,6 +121,7 @@ export function renderCoverPageHtml(
   const title = cover.projectTitle.trim() || ctx.description || ctx.client || 'Project';
   const specs = cover.systemSpecs.trim();
   const imgW = Math.min(200, Math.max(10, cover.systemImageWidthPercent || 70));
+  const coverNumber = coverProjectNumberLine(ctx);
 
   let html = `<div class="om-page om-cover" style="page-break-after:always;font-family:${OM_FONT_STACK};text-align:center;min-height:9.5in;display:flex;flex-direction:column;box-sizing:border-box;padding:0.2in 0.3in;">`;
   html += `<div style="margin-bottom:18px;"><img src="${logo}" alt="MCI" style="height:48px;width:auto;" /></div>`;
@@ -117,7 +136,8 @@ export function renderCoverPageHtml(
   html += `<p style="font-size:16px;font-weight:700;margin:0 0 14px;color:#111;">Operation and Maintenance Manual</p>`;
   html += `<p style="font-size:14px;font-weight:700;margin:0 0 10px;color:#111;">${esc(title)}</p>`;
   if (specs) html += `<p style="font-size:13px;margin:0 0 14px;color:#222;">${esc(specs)}</p>`;
-  html += `<p style="font-size:13px;font-weight:600;margin:0 0 28px;color:#111;letter-spacing:0.02em;">${esc(ctx.documentNumber)}</p>`;
+  // Official sample: MCI-PS-166249 (project number line — not full register string)
+  html += `<p style="font-size:13px;font-weight:600;margin:0 0 28px;color:#111;letter-spacing:0.02em;">${esc(coverNumber)}</p>`;
   html += `<p style="font-size:10px;color:#555;margin:0;">${footerHtml(ctx.projectType)}</p>`;
   html += `</div></div>`;
   return html;
