@@ -2,8 +2,10 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
-  // Preserve static assets from the original prototype during migration
-  // Legacy HTML pages remain available until full cut-over
+  images: {
+    // Logo is a simple PNG; unoptimized avoids extra loader config during migration
+    unoptimized: true,
+  },
 };
 
 export default nextConfig;
