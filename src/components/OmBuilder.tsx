@@ -2,11 +2,11 @@
 
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
+import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 
 const LOGO_SRC =
   'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
 
-/** Normalized context from Document Number Generator */
 export interface OmBuilderContext {
   documentNumber: string;
   projectType: string;
@@ -20,12 +20,6 @@ export interface OmBuilderContext {
 }
 
 type FieldMap = Record<string, string>;
-
-interface CustomSection {
-  id: string;
-  title: string;
-  content: string;
-}
 
 const MAJOR_TITLES: Record<number, string> = {
   1: 'Introduction',
@@ -111,6 +105,11 @@ function emptyFields(): FieldMap {
   return m;
 }
 
+function fixedNumsForMajor(major: number): string[] {
+  return FIXED.filter(([, , num]) => num === String(major) || num.startsWith(major + '.'))
+    .map(([, , num]) => num);
+}
+
 function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null {
   const documentNumber = String(raw.documentNumber || raw.num || '');
   if (!documentNumber) return null;
@@ -127,6 +126,24 @@ function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null
   };
 }
 
+/** Migrate old drafts that only had {id,title,content} */
+function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
+  if (!raw || typeof raw !== 'object') return {};
+  const out: Record<number, CustomSection[]> = {};
+  Object.entries(raw as Record<string, unknown[]>).forEach(([k, list]) => {
+    const major = parseInt(k, 10);
+    if (!Array.isArray(list)) return;
+    out[major] = list.map((item: any, i: number) => ({
+      id: String(item.id || 'c' + Date.now() + i),
+      sectionNum: String(item.sectionNum || `${major}.${10 + i}`),
+      title: String(item.title || 'Custom'),
+      content: String(item.content || ''),
+      level: (item.level === 3 ? 3 : 2) as 2 | 3,
+    }));
+  });
+  return out;
+}
+
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
@@ -134,7 +151,6 @@ export function OmBuilder() {
   const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>({ 1: true, 2: true });
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>({ '1.1': true, '2.1': true });
-  const [insertNames, setInsertNames] = useState<Record<number, string>>({});
   const [showPreview, setShowPreview] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
 
@@ -149,7 +165,7 @@ export function OmBuilder() {
           if (draftRaw) {
             const draft = JSON.parse(draftRaw);
             if (draft.fields) setFields({ ...emptyFields(), ...draft.fields });
-            if (draft.customSections) setCustomSections(draft.customSections);
+            if (draft.customSections) setCustomSections(migrateCustoms(draft.customSections));
           }
         }
       }
@@ -171,18 +187,24 @@ export function OmBuilder() {
     setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const addCustomSection = (after: number) => {
-    const title = (insertNames[after] || '').trim();
-    if (!title) {
-      alert('Enter a section name first.');
-      return;
-    }
+  const handleAddSection = (
+    major: number,
+    data: Omit<CustomSection, 'id' | 'content'> & { content?: string }
+  ) => {
     const id = 'c' + Date.now();
     setCustomSections((prev) => ({
       ...prev,
-      [after]: [...(prev[after] || []), { id, title, content: '' }],
+      [major]: [
+        ...(prev[major] || []),
+        {
+          id,
+          sectionNum: data.sectionNum,
+          title: data.title,
+          content: data.content || '',
+          level: data.level,
+        },
+      ],
     }));
-    setInsertNames((prev) => ({ ...prev, [after]: '' }));
   };
 
   const removeCustom = (after: number, id: string) => {
@@ -230,8 +252,10 @@ export function OmBuilder() {
         }
       );
       (customSections[n] || []).forEach((s) => {
-        if (s.content.trim())
-          html += `<div class="toc-line l2"><span>${s.title}</span><span class="dots"></span></div>`;
+        if (s.content.trim()) {
+          const tocLevel = s.level === 3 ? 3 : 2;
+          html += `<div class="toc-line l${tocLevel}"><span>Section ${s.sectionNum} ${s.title}</span><span class="dots"></span></div>`;
+        }
       });
     }
     html += `</div>`;
@@ -259,7 +283,7 @@ export function OmBuilder() {
         }
       );
       customs.forEach((s) => {
-        addHeading(2, s.title);
+        addHeading(s.level, `Section ${s.sectionNum} ${s.title}`);
         html += `<p>${s.content.replace(/\n/g, '<br>')}</p>`;
       });
     }
@@ -268,9 +292,7 @@ export function OmBuilder() {
 
   const generatePreview = () => {
     setShowPreview(true);
-    setTimeout(() => {
-      previewRef.current?.scrollIntoView({ behavior: 'smooth' });
-    }, 50);
+    setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
 
   const generatePDF = async () => {
@@ -487,9 +509,7 @@ export function OmBuilder() {
     },
     {
       major: 6,
-      subs: [
-        { key: '6', label: '6.1 Troubleshooting', fields: [['s6_1', '6.1 Instrumentation / General Troubleshooting']] },
-      ],
+      subs: [{ key: '6', label: '6.1 Troubleshooting', fields: [['s6_1', '6.1 Instrumentation / General Troubleshooting']] }],
     },
     { major: 7, subs: [{ key: '7', label: '7 Mechanical', fields: [['s7', 'Mechanical Components']] }] },
     { major: 8, subs: [{ key: '8', label: '8 Electrical', fields: [['s8', 'Electrical Components']] }] },
@@ -580,11 +600,13 @@ export function OmBuilder() {
               )}
             </div>
 
+            {/* Numbered custom sections */}
             {(customSections[major] || []).map((s) => (
               <div key={s.id} className="bg-white border border-blue-300 rounded-md mb-2.5 overflow-hidden">
                 <div className="bg-[#1565A3] text-white px-3.5 py-2.5 flex items-center justify-between">
                   <h2 className="text-[13px] font-bold tracking-wide uppercase flex items-center gap-2">
-                    {s.title}
+                    <span className="font-mono">{s.sectionNum}</span>
+                    <span>{s.title}</span>
                     <button
                       type="button"
                       onClick={() => removeCustom(major, s.id)}
@@ -595,7 +617,9 @@ export function OmBuilder() {
                   </h2>
                 </div>
                 <div className="px-3.5 py-3">
-                  <label className="text-[11px] font-semibold text-gray-600 block mb-1">{s.title}</label>
+                  <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+                    {s.sectionNum} {s.title}
+                  </label>
                   <textarea
                     value={s.content}
                     onChange={(e) => updateCustomContent(major, s.id, e.target.value)}
@@ -606,22 +630,13 @@ export function OmBuilder() {
               </div>
             ))}
 
-            <div className="flex items-center gap-2 px-3.5 py-2 bg-gray-50 border border-dashed border-gray-300 rounded mb-2.5">
-              <input
-                type="text"
-                value={insertNames[major] || ''}
-                onChange={(e) => setInsertNames((prev) => ({ ...prev, [major]: e.target.value }))}
-                placeholder={major === 10 ? 'Custom section (Appendix, Spare Parts, etc.)' : 'Custom section name'}
-                className="flex-1 text-xs px-2.5 py-1.5 border border-gray-300 rounded"
-              />
-              <button
-                type="button"
-                onClick={() => addCustomSection(major)}
-                className="text-[11px] font-semibold px-3 py-1.5 rounded border border-[#1565A3] bg-blue-50 text-[#1565A3] whitespace-nowrap hover:bg-[#1565A3] hover:text-white"
-              >
-                + Add Section
-              </button>
-            </div>
+            {/* Smart insert: next / extend / customize */}
+            <OmSectionInsert
+              major={major}
+              fixedNums={fixedNumsForMajor(major)}
+              existing={customSections[major] || []}
+              onAdd={(data) => handleAddSection(major, data)}
+            />
           </div>
         ))}
 
