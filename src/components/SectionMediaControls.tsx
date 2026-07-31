@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, useCallback } from 'react';
 import {
   type SectionImage,
   type SectionTable,
@@ -9,14 +9,156 @@ import {
   newImageId,
   newTableId,
   defaultTable,
+  equalColWidths,
 } from '@/lib/om-media';
 
 interface Props {
   media: SectionMedia;
   headerBlue?: string;
   onChange: (next: SectionMedia) => void;
-  /** Preview figure numbers for images already in this section (optional display) */
-  figureStartHint?: number;
+}
+
+/** Drag handle on column border to adjust width % */
+function ColumnResizeHandle({
+  onDrag,
+}: {
+  onDrag: (deltaPx: number, containerWidth: number) => void;
+}) {
+  const startX = useRef(0);
+  const containerW = useRef(0);
+
+  const onPointerDown = (e: React.PointerEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    startX.current = e.clientX;
+    const table = (e.target as HTMLElement).closest('table');
+    containerW.current = table?.getBoundingClientRect().width || 1;
+    (e.target as HTMLElement).setPointerCapture(e.pointerId);
+
+    const onMove = (ev: PointerEvent) => {
+      const dx = ev.clientX - startX.current;
+      startX.current = ev.clientX;
+      onDrag(dx, containerW.current);
+    };
+    const onUp = () => {
+      window.removeEventListener('pointermove', onMove);
+      window.removeEventListener('pointerup', onUp);
+    };
+    window.addEventListener('pointermove', onMove);
+    window.addEventListener('pointerup', onUp);
+  };
+
+  return (
+    <span
+      onPointerDown={onPointerDown}
+      className="absolute top-0 right-0 h-full w-1.5 cursor-col-resize bg-white/0 hover:bg-white/40 z-10"
+      style={{ touchAction: 'none' }}
+      title="Drag to resize column"
+    />
+  );
+}
+
+function ResizableTable({
+  tbl,
+  headerBlue,
+  onUpdate,
+  onAddRow,
+  onRemove,
+  onCell,
+}: {
+  tbl: SectionTable;
+  headerBlue: string;
+  onUpdate: (next: SectionTable) => void;
+  onAddRow: () => void;
+  onRemove: () => void;
+  onCell: (ri: number, ci: number, value: string) => void;
+}) {
+  const widths =
+    tbl.colWidths && tbl.colWidths.length === tbl.headers.length
+      ? tbl.colWidths
+      : equalColWidths(tbl.headers.length);
+
+  const resizeCol = useCallback(
+    (colIndex: number, deltaPx: number, containerWidth: number) => {
+      if (colIndex >= widths.length - 1) return;
+      const deltaPct = (deltaPx / containerWidth) * 100;
+      const next = [...widths];
+      const min = 8;
+      let left = next[colIndex] + deltaPct;
+      let right = next[colIndex + 1] - deltaPct;
+      if (left < min) {
+        right -= min - left;
+        left = min;
+      }
+      if (right < min) {
+        left -= min - right;
+        right = min;
+      }
+      next[colIndex] = Math.round(left * 10) / 10;
+      next[colIndex + 1] = Math.round(right * 10) / 10;
+      onUpdate({ ...tbl, colWidths: next });
+    },
+    [widths, tbl, onUpdate]
+  );
+
+  return (
+    <div className="border border-gray-300 rounded overflow-hidden">
+      <div className="flex items-center justify-between px-2 py-1.5 bg-gray-100 border-b border-gray-200">
+        <span className="text-[11px] font-semibold text-gray-700">{tbl.title || 'Table'}</span>
+        <div className="flex gap-1">
+          <button type="button" onClick={onAddRow} className="text-[10px] px-2 py-0.5 rounded border border-gray-300 bg-white">
+            + Row
+          </button>
+          <button type="button" onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600 bg-white">
+            Delete Table
+          </button>
+        </div>
+      </div>
+      <div className="overflow-x-auto">
+        <table className="w-full text-[11px] border-collapse table-fixed" style={{ fontFamily: "'Century Gothic', CenturyGothic, sans-serif" }}>
+          <colgroup>
+            {widths.map((w, i) => (
+              <col key={i} style={{ width: `${w}%` }} />
+            ))}
+          </colgroup>
+          <thead>
+            <tr>
+              {tbl.headers.map((h, i) => (
+                <th
+                  key={i}
+                  className="text-white font-semibold px-2 py-1.5 border border-white/20 relative"
+                  style={{ backgroundColor: headerBlue, textAlign: 'center' }}
+                >
+                  {h}
+                  {i < tbl.headers.length - 1 && (
+                    <ColumnResizeHandle onDrag={(dx, cw) => resizeCol(i, dx, cw)} />
+                  )}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {tbl.rows.map((row, ri) => (
+              <tr key={ri} className={ri % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                {row.map((cell, ci) => (
+                  <td key={ci} className="border border-gray-200 p-0">
+                    <input
+                      type="text"
+                      value={cell}
+                      onChange={(e) => onCell(ri, ci, e.target.value)}
+                      className="w-full px-2 py-1 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50 text-left"
+                      style={{ fontFamily: "'Century Gothic', CenturyGothic, sans-serif" }}
+                    />
+                  </td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-[10px] text-gray-400 px-2 py-1">Drag the edge between header cells to resize columns</p>
+    </div>
+  );
 }
 
 export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE, onChange }: Props) {
@@ -35,6 +177,11 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       alert('Please select an image file.');
+      return;
+    }
+    // Cap very large images to keep drafts/PDF stable
+    if (file.size > 4 * 1024 * 1024) {
+      alert('Image is larger than 4MB. Please use a smaller file for reliable PDF export.');
       return;
     }
     const reader = new FileReader();
@@ -82,14 +229,26 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
       while (next.length < cols) next.push('');
       return next;
     });
+    const colWidths =
+      tableDraft.colWidths && tableDraft.colWidths.length === cols
+        ? tableDraft.colWidths
+        : equalColWidths(cols);
     const tbl: SectionTable = {
       id: newTableId(),
       title: (tableDraft.title || '').trim(),
       headers,
       rows,
+      colWidths,
     };
     onChange({ ...media, tables: [...media.tables, tbl] });
     setShowTableEditor(false);
+  }
+
+  function updateTable(id: string, next: SectionTable) {
+    onChange({
+      ...media,
+      tables: media.tables.map((t) => (t.id === id ? next : t)),
+    });
   }
 
   function removeTable(id: string) {
@@ -121,7 +280,6 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
 
   return (
     <div className="mt-2 space-y-2">
-      {/* Existing images */}
       {media.images.map((img, idx) => (
         <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50">
           <div className="flex items-start gap-2">
@@ -137,7 +295,7 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
                 className="w-full text-xs px-2 py-1 border border-gray-300 rounded"
               />
               <p className="text-[10px] text-gray-500 mt-1">
-                Renders as <span className="font-mono">Figure – {idx + 1}</span> (final number assigned in document order)
+                Renders as <span className="font-mono">Figure – {idx + 1}</span> (final number in document order)
               </p>
             </div>
             <button
@@ -151,7 +309,6 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
         </div>
       ))}
 
-      {/* Pending image */}
       {pendingFile && (
         <div className="border border-[#1565A3] rounded p-2 bg-blue-50 space-y-2">
           <div className="flex gap-2 items-start">
@@ -186,65 +343,18 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
         </div>
       )}
 
-      {/* Existing tables */}
       {media.tables.map((tbl) => (
-        <div key={tbl.id} className="border border-gray-300 rounded overflow-hidden">
-          <div className="flex items-center justify-between px-2 py-1.5 bg-gray-100 border-b border-gray-200">
-            <span className="text-[11px] font-semibold text-gray-700">{tbl.title || 'Table'}</span>
-            <div className="flex gap-1">
-              <button
-                type="button"
-                onClick={() => addTableRow(tbl.id)}
-                className="text-[10px] px-2 py-0.5 rounded border border-gray-300 bg-white"
-              >
-                + Row
-              </button>
-              <button
-                type="button"
-                onClick={() => removeTable(tbl.id)}
-                className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600 bg-white"
-              >
-                Delete Table
-              </button>
-            </div>
-          </div>
-          <div className="overflow-x-auto">
-            <table className="w-full text-[11px] border-collapse">
-              <thead>
-                <tr>
-                  {tbl.headers.map((h, i) => (
-                    <th
-                      key={i}
-                      className="text-white font-semibold px-2 py-1.5 text-left border border-white/20"
-                      style={{ backgroundColor: headerBlue }}
-                    >
-                      {h}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {tbl.rows.map((row, ri) => (
-                  <tr key={ri} className={ri % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                    {row.map((cell, ci) => (
-                      <td key={ci} className="border border-gray-200 p-0">
-                        <input
-                          type="text"
-                          value={cell}
-                          onChange={(e) => updateTableCell(tbl.id, ri, ci, e.target.value)}
-                          className="w-full px-2 py-1 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <ResizableTable
+          key={tbl.id}
+          tbl={tbl}
+          headerBlue={headerBlue}
+          onUpdate={(next) => updateTable(tbl.id, next)}
+          onAddRow={() => addTableRow(tbl.id)}
+          onRemove={() => removeTable(tbl.id)}
+          onCell={(ri, ci, v) => updateTableCell(tbl.id, ri, ci, v)}
+        />
       ))}
 
-      {/* New table editor */}
       {showTableEditor && (
         <div className="border border-[#1565A3] rounded p-3 bg-blue-50 space-y-2">
           <div className="text-[11px] font-bold uppercase text-[#1565A3]">New table</div>
@@ -268,9 +378,11 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
               onChange={(e) => {
                 const headers = e.target.value.split(',').map((s) => s.trim());
                 const cols = Math.max(headers.length, 1);
+                const finalHeaders = headers.length ? headers : ['Column 1'];
                 setTableDraft((d) => ({
                   ...d,
-                  headers: headers.length ? headers : ['Column 1'],
+                  headers: finalHeaders,
+                  colWidths: equalColWidths(finalHeaders.length),
                   rows: d.rows.map((r) => {
                     const next = r.slice(0, cols);
                     while (next.length < cols) next.push('');
@@ -283,14 +395,19 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
             />
           </div>
           <div className="overflow-x-auto border border-gray-200 rounded">
-            <table className="w-full text-[11px] border-collapse">
+            <table className="w-full text-[11px] border-collapse table-fixed">
+              <colgroup>
+                {(tableDraft.colWidths || equalColWidths(tableDraft.headers.length)).map((w, i) => (
+                  <col key={i} style={{ width: `${w}%` }} />
+                ))}
+              </colgroup>
               <thead>
                 <tr>
                   {tableDraft.headers.map((h, i) => (
                     <th
                       key={i}
-                      className="text-white font-semibold px-2 py-1.5 text-left"
-                      style={{ backgroundColor: headerBlue }}
+                      className="text-white font-semibold px-2 py-1.5"
+                      style={{ backgroundColor: headerBlue, textAlign: 'center' }}
                     >
                       {h || `Col ${i + 1}`}
                     </th>
@@ -314,7 +431,7 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
                               ),
                             }));
                           }}
-                          className="w-full px-2 py-1 text-[11px] bg-white"
+                          className="w-full px-2 py-1 text-[11px] bg-white text-left"
                         />
                       </td>
                     ))}
@@ -350,7 +467,6 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
         </div>
       )}
 
-      {/* Actions */}
       {!pendingFile && !showTableEditor && (
         <div className="flex flex-wrap gap-2">
           <button
