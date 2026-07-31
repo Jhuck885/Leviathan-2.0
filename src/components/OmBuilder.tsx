@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
+import { CustomSectionsBlock } from './CustomSectionsBlock';
 
 const LOGO_SRC =
   'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
@@ -126,7 +127,6 @@ function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null
   };
 }
 
-/** Migrate old drafts that only had {id,title,content} */
 function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<number, CustomSection[]> = {};
@@ -204,20 +204,6 @@ export function OmBuilder() {
           level: data.level,
         },
       ],
-    }));
-  };
-
-  const removeCustom = (after: number, id: string) => {
-    setCustomSections((prev) => ({
-      ...prev,
-      [after]: (prev[after] || []).filter((s) => s.id !== id),
-    }));
-  };
-
-  const updateCustomContent = (after: number, id: string, content: string) => {
-    setCustomSections((prev) => ({
-      ...prev,
-      [after]: (prev[after] || []).map((s) => (s.id === id ? { ...s, content } : s)),
     }));
   };
 
@@ -600,37 +586,15 @@ export function OmBuilder() {
               )}
             </div>
 
-            {/* Numbered custom sections */}
-            {(customSections[major] || []).map((s) => (
-              <div key={s.id} className="bg-white border border-blue-300 rounded-md mb-2.5 overflow-hidden">
-                <div className="bg-[#1565A3] text-white px-3.5 py-2.5 flex items-center justify-between">
-                  <h2 className="text-[13px] font-bold tracking-wide uppercase flex items-center gap-2">
-                    <span className="font-mono">{s.sectionNum}</span>
-                    <span>{s.title}</span>
-                    <button
-                      type="button"
-                      onClick={() => removeCustom(major, s.id)}
-                      className="text-[11px] text-red-200 border border-white/30 px-2 py-0.5 rounded"
-                    >
-                      Remove
-                    </button>
-                  </h2>
-                </div>
-                <div className="px-3.5 py-3">
-                  <label className="text-[11px] font-semibold text-gray-600 block mb-1">
-                    {s.sectionNum} {s.title}
-                  </label>
-                  <textarea
-                    value={s.content}
-                    onChange={(e) => updateCustomContent(major, s.id, e.target.value)}
-                    rows={4}
-                    className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y"
-                  />
-                </div>
-              </div>
-            ))}
+            <CustomSectionsBlock
+              major={major}
+              fixedNums={fixedNumsForMajor(major)}
+              sections={customSections[major] || []}
+              onChange={(next) =>
+                setCustomSections((prev) => ({ ...prev, [major]: next }))
+              }
+            />
 
-            {/* Smart insert: next / extend / customize */}
             <OmSectionInsert
               major={major}
               fixedNums={fixedNumsForMajor(major)}
