@@ -5,11 +5,9 @@ import Link from 'next/link';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
-import {
-  type MediaMap,
-  type SectionMedia,
-} from '@/lib/om-media';
+import { type MediaMap, type SectionMedia, OM_FONT_STACK } from '@/lib/om-media';
 import { renderMediaHtml, buildFigureMap } from '@/lib/om-preview-media';
+import { exportOmPdf } from '@/lib/om-pdf-export';
 
 const LOGO_SRC =
   'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
@@ -165,6 +163,7 @@ export function OmBuilder() {
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>({ 1: true, 2: true });
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>({ '1.1': true, '2.1': true });
   const [showPreview, setShowPreview] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -317,33 +316,22 @@ export function OmBuilder() {
   };
 
   const generatePDF = async () => {
+    if (!ctx) return;
     setShowPreview(true);
-    await new Promise((r) => setTimeout(r, 100));
-    const el = previewRef.current;
-    if (!el || !ctx) return;
-
-    // @ts-expect-error dynamic
-    if (typeof window.html2pdf === 'undefined') {
-      await new Promise<void>((resolve, reject) => {
-        const s = document.createElement('script');
-        s.src = 'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js';
-        s.onload = () => resolve();
-        s.onerror = () => reject(new Error('Failed to load html2pdf'));
-        document.head.appendChild(s);
-      });
+    setPdfBusy(true);
+    try {
+      const body = buildPreviewHTML();
+      if (!body || body.length < 20) {
+        alert('Nothing to export yet. Add section text, an image, or a table first.');
+        return;
+      }
+      await exportOmPdf(body, (ctx.documentNumber || 'OM') + '.pdf');
+    } catch (err) {
+      console.error(err);
+      alert('PDF export failed. Try a smaller image (under 4MB) and try again.');
+    } finally {
+      setPdfBusy(false);
     }
-
-    // @ts-expect-error dynamic
-    window.html2pdf()
-      .set({
-        margin: [0.6, 0.6, 0.6, 0.6],
-        filename: (ctx.documentNumber || 'OM').replace(/[–—]/g, '-') + '.pdf',
-        image: { type: 'jpeg', quality: 0.98 },
-        html2canvas: { scale: 2, useCORS: true },
-        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-      })
-      .from(el)
-      .save();
   };
 
   const saveDraft = () => {
@@ -656,9 +644,10 @@ export function OmBuilder() {
           <button
             type="button"
             onClick={generatePDF}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark"
+            disabled={pdfBusy}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark disabled:opacity-60"
           >
-            Generate PDF
+            {pdfBusy ? 'Generating…' : 'Generate PDF'}
           </button>
           <button
             type="button"
@@ -673,12 +662,16 @@ export function OmBuilder() {
           <div
             ref={previewRef}
             className="om-preview bg-white border border-mci-border rounded-md p-10 mt-6"
+            style={{ fontFamily: OM_FONT_STACK }}
             dangerouslySetInnerHTML={{ __html: buildPreviewHTML() }}
           />
         )}
 
         <style jsx global>{`
-          .om-preview { font-family: 'Times New Roman', Times, serif; color: #111; }
+          .om-preview {
+            font-family: 'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif;
+            color: #111;
+          }
           .om-preview .cover { text-align: center; margin-bottom: 36px; padding-bottom: 24px; border-bottom: 3px solid #C41230; }
           .om-preview .cover h1 { font-size: 24px; margin-bottom: 6px; }
           .om-preview .meta-line { font-size: 12px; color: #555; margin: 3px 0; }
@@ -693,6 +686,8 @@ export function OmBuilder() {
           .om-preview h3 { font-size: 13px; margin: 14px 0 6px; color: #222; }
           .om-preview h4 { font-size: 12px; margin: 10px 0 4px; color: #444; }
           .om-preview p { font-size: 12px; line-height: 1.6; margin-bottom: 7px; }
+          .om-preview table { font-family: 'Century Gothic', CenturyGothic, AppleGothic, sans-serif; }
+          .om-preview img { max-width: 100%; height: auto; }
         `}</style>
       </div>
     </div>
