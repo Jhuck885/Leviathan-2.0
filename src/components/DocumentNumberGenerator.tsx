@@ -1,8 +1,6 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
-import Link from 'next/link';
-import Image from 'next/image';
 import type {
   ProjectTypeCode,
   DocumentCategory,
@@ -18,7 +16,6 @@ import {
   ENGINEERING_TYPES,
   PROCEDURE_TYPES,
   OM_DOC_TYPES,
-  REVISION_LABELS,
   IFR_REVISIONS,
   IFA_REVISIONS,
 } from '@/domain/config/taxonomies';
@@ -30,6 +27,10 @@ import {
 import { getDocumentRegisterRepository } from '@/lib/repositories';
 
 const EM = '\u2013';
+
+// Logo: served from repo until we permanently place it in /public
+const LOGO_SRC =
+  'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
 
 export function DocumentNumberGenerator() {
   const [projectType, setProjectType] = useState<ProjectTypeCode | null>(null);
@@ -165,6 +166,7 @@ export function DocumentNumberGenerator() {
   }
 
   function openOMFromRegister(entry: DocumentRegisterEntry) {
+    if (entry.category !== 'om' || entry.status !== 'Current') return;
     const ctx = {
       documentNumber: entry.documentNumber,
       projectType: entry.projectType,
@@ -250,7 +252,6 @@ export function DocumentNumberGenerator() {
     URL.revokeObjectURL(url);
   }
 
-  // Format bar segments
   const formatParts = [
     { label: 'MCI', value: 'MCI', filled: true },
     { label: 'TYPE', value: projectType, filled: !!projectType },
@@ -263,26 +264,15 @@ export function DocumentNumberGenerator() {
 
   return (
     <div className="min-h-screen bg-[#f5f5f5]">
-      {/* Header – MCI logo, exact original feel */}
+      {/* Header – exact original layout */}
       <header className="bg-mci-charcoal">
         <div className="flex items-stretch border-b-[3px] border-mci-red">
           <div className="flex items-center px-5 py-3 border-r border-gray-700 shrink-0">
-            <Image
-              src="/MCI_Primary_Red_Logo.png"
-              alt="MCI"
-              width={140}
-              height={36}
-              className="h-9 w-auto"
-              priority
-            />
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src={LOGO_SRC} alt="MCI" className="h-9 w-auto" />
           </div>
           <div className="flex-1 flex items-center px-4">
             <span className="text-white text-sm font-medium">Document Number Generator</span>
-          </div>
-          <div className="flex items-center px-4">
-            <Link href="/" className="text-xs text-gray-400 hover:text-white">
-              Home
-            </Link>
           </div>
         </div>
 
@@ -295,9 +285,7 @@ export function DocumentNumberGenerator() {
             {formatParts.map((p, i) => (
               <span key={p.label}>
                 {i > 0 && (
-                  <span className="text-white/40 mx-0.5">
-                    {i === 2 ? '-' : EM}
-                  </span>
+                  <span className="text-white/40 mx-0.5">{i === 2 ? '-' : EM}</span>
                 )}
                 {p.filled ? (
                   <span className="text-white font-bold">{p.value}</span>
@@ -316,7 +304,7 @@ export function DocumentNumberGenerator() {
       </header>
 
       <div className="max-w-[980px] mx-auto p-3.5 space-y-3">
-        {/* Step 1 – Project Type */}
+        {/* Step 1 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">
@@ -336,18 +324,10 @@ export function DocumentNumberGenerator() {
                     : 'border-mci-border bg-gray-50 hover:border-mci-red'
                 }`}
               >
-                <span
-                  className={`font-mono text-lg font-bold ${
-                    projectType === pt.code ? 'text-mci-red' : 'text-mci-charcoal'
-                  }`}
-                >
+                <span className={`font-mono text-lg font-bold ${projectType === pt.code ? 'text-mci-red' : 'text-mci-charcoal'}`}>
                   {pt.code}
                 </span>
-                <span
-                  className={`text-[11px] font-medium ${
-                    projectType === pt.code ? 'text-mci-red-dark' : 'text-gray-500'
-                  }`}
-                >
+                <span className={`text-[11px] font-medium ${projectType === pt.code ? 'text-mci-red-dark' : 'text-gray-500'}`}>
                   {pt.name}
                 </span>
               </button>
@@ -355,18 +335,14 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
 
-        {/* Step 2 – Project Number */}
+        {/* Step 2 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-              2
-            </div>
+            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">2</div>
             <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Enter Project Number</h2>
           </div>
           <div className="max-w-xs">
-            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
-              Project Number
-            </label>
+            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Number</label>
             <input
               type="text"
               value={projectNumber}
@@ -382,21 +358,15 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
 
-        {/* Step 3 – Client & Description */}
+        {/* Step 3 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-              3
-            </div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">
-              Client & Project Description
-            </h2>
+            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">3</div>
+            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Client & Project Description</h2>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
-                Client Name
-              </label>
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Client Name</label>
               <input
                 type="text"
                 value={client}
@@ -406,9 +376,7 @@ export function DocumentNumberGenerator() {
               />
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
-                Project Description
-              </label>
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Description</label>
               <input
                 type="text"
                 value={description}
@@ -420,15 +388,11 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
 
-        {/* Step 4 – Category & Type */}
+        {/* Step 4 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-              4
-            </div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">
-              Select Document Category & Type
-            </h2>
+            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">4</div>
+            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Select Document Category & Type</h2>
           </div>
 
           <div className="flex gap-1.5 mb-3.5 flex-wrap">
@@ -452,9 +416,7 @@ export function DocumentNumberGenerator() {
           {category === 'eng' && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
-                  Discipline
-                </label>
+                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Discipline</label>
                 <select
                   value={discipline}
                   onChange={(e) => {
@@ -465,16 +427,12 @@ export function DocumentNumberGenerator() {
                 >
                   <option value="">Select discipline…</option>
                   {Object.entries(DISCIPLINE_NAMES).map(([k, v]) => (
-                    <option key={k} value={k}>
-                      {k} – {v}
-                    </option>
+                    <option key={k} value={k}>{k} – {v}</option>
                   ))}
                 </select>
               </div>
               <div>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
-                  Document Type
-                </label>
+                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Document Type</label>
                 <select
                   value={docType}
                   onChange={(e) => setDocType(e.target.value)}
@@ -483,9 +441,7 @@ export function DocumentNumberGenerator() {
                 >
                   <option value="">{discipline ? 'Select type…' : 'Select discipline first…'}</option>
                   {(ENGINEERING_TYPES[discipline] || []).map(([c, n]) => (
-                    <option key={c} value={c}>
-                      {c} – {n}
-                    </option>
+                    <option key={c} value={c}>{c} – {n}</option>
                   ))}
                 </select>
               </div>
@@ -494,9 +450,7 @@ export function DocumentNumberGenerator() {
 
           {category === 'proc' && (
             <div className="max-w-md">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
-                Procedure Type
-              </label>
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Procedure Type</label>
               <select
                 value={docType}
                 onChange={(e) => setDocType(e.target.value)}
@@ -504,9 +458,7 @@ export function DocumentNumberGenerator() {
               >
                 <option value="">Select type…</option>
                 {PROCEDURE_TYPES.map(([c, n]) => (
-                  <option key={c} value={c}>
-                    {c} – {n}
-                  </option>
+                  <option key={c} value={c}>{c} – {n}</option>
                 ))}
               </select>
             </div>
@@ -514,9 +466,7 @@ export function DocumentNumberGenerator() {
 
           {category === 'om' && (
             <div className="max-w-md">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
-                O&M Document Type
-              </label>
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">O&M Document Type</label>
               <select
                 value={docType}
                 onChange={(e) => setDocType(e.target.value)}
@@ -524,28 +474,22 @@ export function DocumentNumberGenerator() {
               >
                 <option value="">Select type…</option>
                 {OM_DOC_TYPES.map(([c, n]) => (
-                  <option key={c} value={c}>
-                    {c} – {n}
-                  </option>
+                  <option key={c} value={c}>{c} – {n}</option>
                 ))}
               </select>
             </div>
           )}
         </div>
 
-        {/* Step 5 – Revision */}
+        {/* Step 5 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-              5
-            </div>
+            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">5</div>
             <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Select Revision</h2>
           </div>
 
           <div className="mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-blue-50 text-blue-700">
-              Issued for Review
-            </span>
+            <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-blue-50 text-blue-700">Issued for Review</span>
             <span className="text-[11px] text-gray-400 ml-1.5">— internal / client review drafts</span>
           </div>
           <div className="flex flex-wrap gap-1.5 mb-3">
@@ -556,9 +500,7 @@ export function DocumentNumberGenerator() {
                 disabled={!projectType}
                 onClick={() => selectRev(r, 'review')}
                 className={`font-mono text-sm font-bold px-4 py-1.5 rounded border-[1.5px] transition-all disabled:opacity-30 ${
-                  revision === r
-                    ? 'bg-blue-50 text-blue-700 border-blue-600 border-2'
-                    : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
+                  revision === r ? 'bg-blue-50 text-blue-700 border-blue-600 border-2' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
                 }`}
               >
                 {r}
@@ -569,9 +511,7 @@ export function DocumentNumberGenerator() {
           <div className="h-px bg-gray-100 my-2.5" />
 
           <div className="mb-2">
-            <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-green-50 text-green-700">
-              Issued for Approval / Construction
-            </span>
+            <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-green-50 text-green-700">Issued for Approval / Construction</span>
             <span className="text-[11px] text-gray-400 ml-1.5">— formally approved revisions</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -582,9 +522,7 @@ export function DocumentNumberGenerator() {
                 disabled={!projectType}
                 onClick={() => selectRev(r, 'approval')}
                 className={`font-mono text-sm font-bold px-4 py-1.5 rounded border-[1.5px] transition-all disabled:opacity-30 ${
-                  revision === r
-                    ? 'bg-green-50 text-green-700 border-green-600 border-2'
-                    : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
+                  revision === r ? 'bg-green-50 text-green-700 border-green-600 border-2' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
                 }`}
               >
                 {r}
@@ -594,11 +532,7 @@ export function DocumentNumberGenerator() {
 
           {revision && (
             <div className="mt-2.5 text-xs p-1.5 bg-gray-50 rounded border-l-[3px] border-mci-red text-gray-600">
-              <span
-                className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded ${
-                  revisionType === 'review' ? 'bg-blue-50 text-blue-700' : 'bg-green-50 text-green-700'
-                }`}
-              >
+              <span className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded ${revisionType === 'review' ? 'bg-blue-50 text-blue-700' : 'bg-green-50 text-green-700'}`}>
                 {revision}
               </span>
               &nbsp;&nbsp;{getRevisionLabel(revision)}
@@ -606,34 +540,22 @@ export function DocumentNumberGenerator() {
           )}
         </div>
 
-        {/* Step 6 – Generated Number */}
+        {/* Step 6 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-              6
-            </div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">
-              Generated Document Number
-            </h2>
+            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">6</div>
+            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Generated Document Number</h2>
           </div>
 
           <div className="bg-mci-charcoal rounded-md px-5 py-4 mb-3 flex items-center justify-between relative overflow-hidden">
             <div className="absolute left-0 top-0 bottom-0 w-1 bg-mci-red" />
-            <span
-              className={`font-mono text-[15px] font-bold tracking-wide flex-1 pr-3 break-all ${
-                fullNumber ? 'text-white' : 'text-gray-500 font-normal text-sm'
-              }`}
-            >
+            <span className={`font-mono text-[15px] font-bold tracking-wide flex-1 pr-3 break-all ${fullNumber ? 'text-white' : 'text-gray-500 font-normal text-sm'}`}>
               {fullNumber || 'Complete all selections above'}
             </span>
             <div className="flex items-center shrink-0">
               {copyToast && <span className="text-[11px] text-green-400 font-semibold mr-2">✓ Copied!</span>}
               {fullNumber && (
-                <button
-                  type="button"
-                  onClick={copyNum}
-                  className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-500 bg-white text-gray-800"
-                >
+                <button type="button" onClick={copyNum} className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-500 bg-white text-gray-800">
                   📋 Copy
                 </button>
               )}
@@ -672,27 +594,17 @@ export function DocumentNumberGenerator() {
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
-              <span className="text-[13px] font-bold uppercase tracking-wider text-mci-charcoal">
-                Document Register
-              </span>
+              <span className="text-[13px] font-bold uppercase tracking-wider text-mci-charcoal">Document Register</span>
               <span className="text-xs text-gray-400 font-semibold bg-gray-100 px-2 py-0.5 rounded-full">
                 {register.length} document{register.length !== 1 ? 's' : ''}
               </span>
             </div>
             {register.length > 0 && (
               <div className="flex gap-1.5">
-                <button
-                  type="button"
-                  onClick={exportCSV}
-                  className="text-xs font-semibold px-3 py-1.5 rounded border border-mci-border bg-white"
-                >
+                <button type="button" onClick={exportCSV} className="text-xs font-semibold px-3 py-1.5 rounded border border-mci-border bg-white">
                   ↓ Export CSV
                 </button>
-                <button
-                  type="button"
-                  onClick={clearAll}
-                  className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-300 text-gray-500"
-                >
+                <button type="button" onClick={clearAll} className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-300 text-gray-500">
                   🗑 Clear all
                 </button>
               </div>
@@ -710,16 +622,9 @@ export function DocumentNumberGenerator() {
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b-2 border-gray-100">
-                    {['#', 'Document Number', 'Status', 'Client', 'Description', 'Proj. Type', 'Category', 'Doc Type', 'Revision', ''].map(
-                      (h) => (
-                        <th
-                          key={h}
-                          className="text-[10px] font-bold text-gray-400 uppercase tracking-wider py-1.5 px-2 whitespace-nowrap"
-                        >
-                          {h}
-                        </th>
-                      )
-                    )}
+                    {['#', 'Document Number', 'Status', 'Client', 'Description', 'Proj. Type', 'Category', 'Doc Type', 'Revision', ''].map((h) => (
+                      <th key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider py-1.5 px-2 whitespace-nowrap">{h}</th>
+                    ))}
                   </tr>
                 </thead>
                 <tbody>
@@ -733,10 +638,7 @@ export function DocumentNumberGenerator() {
                     };
                     const catLabel = { eng: 'Engineering', proc: 'Procedure', om: 'O&M' }[r.category] || r.category;
                     return (
-                      <tr
-                        key={r.id}
-                        className={`border-b border-gray-50 hover:bg-gray-50 ${r.status === 'Superseded' ? 'opacity-55' : ''}`}
-                      >
+                      <tr key={r.id} className={`border-b border-gray-50 hover:bg-gray-50 ${r.status === 'Superseded' ? 'opacity-55' : ''}`}>
                         <td className="text-[11px] text-gray-300 px-2 py-2">{i}</td>
                         <td className="px-2 py-2">
                           <span className="font-mono text-[11px] font-bold text-mci-red bg-mci-red-light px-2 py-0.5 rounded border border-mci-red-mid whitespace-nowrap">
@@ -744,41 +646,23 @@ export function DocumentNumberGenerator() {
                           </span>
                         </td>
                         <td className="px-2 py-2">
-                          <span
-                            className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
-                              r.status === 'Current'
-                                ? 'bg-green-50 text-green-700'
-                                : 'bg-gray-100 text-gray-400'
-                            }`}
-                          >
+                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${r.status === 'Current' ? 'bg-green-50 text-green-700' : 'bg-gray-100 text-gray-400'}`}>
                             {r.status}
                           </span>
                         </td>
                         <td className="px-2 py-2 text-xs text-purple-800 font-medium">{r.client || '—'}</td>
-                        <td className="px-2 py-2 text-xs text-cyan-800 max-w-[140px] truncate" title={r.description}>
-                          {r.description || '—'}
-                        </td>
+                        <td className="px-2 py-2 text-xs text-cyan-800 max-w-[140px] truncate" title={r.description}>{r.description || '—'}</td>
                         <td className="px-2 py-2">
                           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${projCls[r.projectType] || ''}`}>
                             {r.projectType} – {r.projectTypeName}
                           </span>
                         </td>
                         <td className="px-2 py-2">
-                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-violet-50 text-violet-800">
-                            {catLabel}
-                          </span>
+                          <span className="text-[10px] font-semibold px-2 py-0.5 rounded bg-violet-50 text-violet-800">{catLabel}</span>
                         </td>
-                        <td className="px-2 py-2 text-xs text-gray-600">
-                          {r.docType} – {r.docTypeName}
-                        </td>
+                        <td className="px-2 py-2 text-xs text-gray-600">{r.docType} – {r.docTypeName}</td>
                         <td className="px-2 py-2">
-                          <span
-                            className={`text-[10px] font-semibold px-2 py-0.5 rounded ${
-                              r.revisionType === 'review'
-                                ? 'bg-blue-50 text-blue-700'
-                                : 'bg-green-50 text-green-700'
-                            }`}
-                          >
+                          <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${r.revisionType === 'review' ? 'bg-blue-50 text-blue-700' : 'bg-green-50 text-green-700'}`}>
                             {r.revision}
                           </span>
                         </td>
@@ -792,11 +676,7 @@ export function DocumentNumberGenerator() {
                               O&M
                             </button>
                           )}
-                          <button
-                            type="button"
-                            onClick={() => removeEntry(r.id)}
-                            className="text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400"
-                          >
+                          <button type="button" onClick={() => removeEntry(r.id)} className="text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400">
                             ×
                           </button>
                         </td>
@@ -811,8 +691,8 @@ export function DocumentNumberGenerator() {
       </div>
 
       <footer className="bg-mci-charcoal px-5 py-2 flex justify-between text-[10px] text-gray-500 uppercase tracking-wider mt-4">
-        <span>MCI Document Control System · Leviathan</span>
-        <span className="font-mono">v0.4</span>
+        <span>MCI Document Control System</span>
+        <span className="font-mono">Leviathan</span>
       </footer>
     </div>
   );
