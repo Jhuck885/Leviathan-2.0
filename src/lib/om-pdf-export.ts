@@ -1,13 +1,25 @@
 import { OM_FONT_STACK } from './om-media';
 
+type Html2PdfWorker = {
+  set: (opts: Record<string, unknown>) => Html2PdfWorker;
+  from: (el: HTMLElement) => Html2PdfWorker;
+  save: () => Promise<void>;
+};
+
+type Html2PdfFn = () => Html2PdfWorker;
+
+declare global {
+  interface Window {
+    html2pdf?: Html2PdfFn;
+  }
+}
+
 /**
  * Export O&M HTML to PDF.
  * Builds an off-DOM letter-size container, waits for images, then runs html2pdf.
  * Avoids blank PDFs caused by capturing a React node before paint / with broken layout.
  */
 export async function exportOmPdf(htmlBody: string, filename: string): Promise<void> {
-  // Ensure html2pdf is loaded
-  // @ts-expect-error dynamic CDN
   if (typeof window.html2pdf === 'undefined') {
     await new Promise<void>((resolve, reject) => {
       const existing = document.querySelector('script[data-html2pdf]');
@@ -23,6 +35,11 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
       s.onerror = () => reject(new Error('Failed to load html2pdf'));
       document.head.appendChild(s);
     });
+  }
+
+  const html2pdf = window.html2pdf;
+  if (!html2pdf) {
+    throw new Error('html2pdf failed to load');
   }
 
   const wrapper = document.createElement('div');
@@ -44,7 +61,6 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
   document.body.appendChild(wrapper);
 
   try {
-    // Wait for all images to load (or error)
     const imgs = Array.from(wrapper.querySelectorAll('img'));
     await Promise.all(
       imgs.map(
@@ -57,20 +73,16 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
             const done = () => resolve();
             img.onload = done;
             img.onerror = done;
-            // safety timeout
             setTimeout(done, 8000);
           })
       )
     );
 
-    // Extra frame for layout
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
-    // @ts-expect-error dynamic
-    await window
-      .html2pdf()
+    await html2pdf()
       .set({
-        margin: [0.5, 0.5, 0.5, 0.5], // narrow margins on letter
+        margin: [0.5, 0.5, 0.5, 0.5],
         filename: filename.replace(/[–—]/g, '-'),
         image: { type: 'jpeg', quality: 0.95 },
         html2canvas: {
