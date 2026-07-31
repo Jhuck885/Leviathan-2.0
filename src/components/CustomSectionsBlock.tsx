@@ -1,16 +1,37 @@
 'use client';
 
 import type { CustomSection } from './OmSectionInsert';
+import { SectionMediaControls } from './SectionMediaControls';
 import { deleteAndRenumber } from '@/lib/om-section-numbering';
+import {
+  type MediaMap,
+  type SectionMedia,
+  getMedia,
+  emptyMedia,
+  tableHeaderBlue,
+} from '@/lib/om-media';
 
 interface Props {
   major: number;
   fixedNums: string[];
   sections: CustomSection[];
   onChange: (next: CustomSection[]) => void;
+  mediaMap: MediaMap;
+  onMediaChange: (sectionId: string, media: SectionMedia) => void;
+  projectType: string;
 }
 
-export function CustomSectionsBlock({ major, fixedNums, sections, onChange }: Props) {
+export function CustomSectionsBlock({
+  major,
+  fixedNums,
+  sections,
+  onChange,
+  mediaMap,
+  onMediaChange,
+  projectType,
+}: Props) {
+  const headerBlue = tableHeaderBlue(projectType);
+
   function handleDelete(id: string) {
     const target = sections.find((s) => s.id === id);
     if (!target) return;
@@ -62,6 +83,11 @@ export function CustomSectionsBlock({ major, fixedNums, sections, onChange }: Pr
               onChange={(e) => handleContent(s.id, e.target.value)}
               rows={4}
               className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y"
+            />
+            <SectionMediaControls
+              media={getMedia(mediaMap, s.id)}
+              headerBlue={headerBlue}
+              onChange={(m) => onMediaChange(s.id, m)}
             />
           </div>
         </div>
