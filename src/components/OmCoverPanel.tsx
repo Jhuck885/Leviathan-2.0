@@ -1,0 +1,230 @@
+'use client';
+
+import { useRef } from 'react';
+import {
+  type OmCoverData,
+  type RevisionRow,
+} from '@/lib/om-front-matter';
+import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX } from '@/lib/om-media';
+
+interface Props {
+  cover: OmCoverData;
+  onCoverChange: (next: OmCoverData) => void;
+  revisionRows: RevisionRow[];
+  onRevisionChange: (rows: RevisionRow[]) => void;
+  documentNumber: string;
+}
+
+export function OmCoverPanel({
+  cover,
+  onCoverChange,
+  revisionRows,
+  onRevisionChange,
+  documentNumber,
+}: Props) {
+  const fileRef = useRef<HTMLInputElement>(null);
+
+  function onImagePick(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file.');
+      return;
+    }
+    if (file.size > 6 * 1024 * 1024) {
+      alert('Image is larger than 6MB. Please use a smaller file.');
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      onCoverChange({
+        ...cover,
+        systemImageDataUrl: String(reader.result || ''),
+      });
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  }
+
+  function setRow(idx: number, patch: Partial<RevisionRow>) {
+    onRevisionChange(revisionRows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
+  }
+
+  function addRow() {
+    onRevisionChange([
+      ...revisionRows,
+      { issue: '', revision: '', date: '', revisedSections: '', description: '' },
+    ]);
+  }
+
+  function removeRow(idx: number) {
+    if (revisionRows.length <= 1) return;
+    onRevisionChange(revisionRows.filter((_, i) => i !== idx));
+  }
+
+  const imgW = clampFigureWidth(cover.systemImageWidthPercent);
+
+  return (
+    <div className="space-y-3">
+      {/* Cover */}
+      <div className="bg-white border border-mci-border rounded-md overflow-hidden">
+        <div className="bg-mci-charcoal text-white px-3.5 py-2.5">
+          <h2 className="text-[13px] font-bold tracking-wide uppercase">Cover Page</h2>
+        </div>
+        <div className="px-3.5 py-3 space-y-3">
+          <p className="text-[11px] text-gray-500">
+            Matches the official O&amp;M cover: logo, system image, title, specs, document number.
+            Document number is fixed from the generator: <span className="font-mono text-gray-700">{documentNumber}</span>
+          </p>
+
+          <div>
+            <label className="text-[11px] font-semibold text-gray-600 block mb-1">Project / site title</label>
+            <input
+              type="text"
+              value={cover.projectTitle}
+              onChange={(e) => onCoverChange({ ...cover, projectTitle: e.target.value })}
+              placeholder="e.g. City of Manvel WRF Pump Station"
+              className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold text-gray-600 block mb-1">System specs line</label>
+            <input
+              type="text"
+              value={cover.systemSpecs}
+              onChange={(e) => onCoverChange({ ...cover, systemSpecs: e.target.value })}
+              placeholder="e.g. 340 GPM @ 85 PSI"
+              className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
+            />
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold text-gray-600 block mb-1">System image (cover)</label>
+            <div className="flex flex-wrap items-start gap-3">
+              {cover.systemImageDataUrl ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={cover.systemImageDataUrl}
+                  alt="System"
+                  className="object-contain border border-gray-200 bg-white rounded"
+                  style={{ maxWidth: 180, maxHeight: 120 }}
+                />
+              ) : (
+                <div className="w-[180px] h-[100px] border border-dashed border-gray-300 rounded flex items-center justify-center text-[11px] text-gray-400">
+                  No image
+                </div>
+              )}
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileRef.current?.click()}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:border-[#1565A3]"
+                >
+                  {cover.systemImageDataUrl ? 'Replace Image' : '+ Add System Image'}
+                </button>
+                {cover.systemImageDataUrl && (
+                  <button
+                    type="button"
+                    onClick={() => onCoverChange({ ...cover, systemImageDataUrl: '' })}
+                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-600"
+                  >
+                    Remove
+                  </button>
+                )}
+                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onImagePick} />
+              </div>
+            </div>
+            {cover.systemImageDataUrl && (
+              <div className="mt-2 flex items-center gap-2">
+                <span className="text-[10px] text-gray-500">Image size</span>
+                <input
+                  type="range"
+                  min={FIGURE_WIDTH_MIN}
+                  max={FIGURE_WIDTH_MAX}
+                  step={1}
+                  value={imgW}
+                  onChange={(e) =>
+                    onCoverChange({ ...cover, systemImageWidthPercent: Number(e.target.value) })
+                  }
+                  className="flex-1 h-1.5 accent-[#1565A3]"
+                />
+                <input
+                  type="number"
+                  min={FIGURE_WIDTH_MIN}
+                  max={FIGURE_WIDTH_MAX}
+                  value={imgW}
+                  onChange={(e) =>
+                    onCoverChange({
+                      ...cover,
+                      systemImageWidthPercent: clampFigureWidth(Number(e.target.value)),
+                    })
+                  }
+                  className="w-14 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
+                />
+                <span className="text-[10px] text-gray-500">%</span>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Revision History */}
+      <div className="bg-white border border-mci-border rounded-md overflow-hidden">
+        <div className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between">
+          <h2 className="text-[13px] font-bold tracking-wide uppercase">Revision History (Page 2)</h2>
+          <button
+            type="button"
+            onClick={addRow}
+            className="text-[11px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10"
+          >
+            + Row
+          </button>
+        </div>
+        <div className="px-3.5 py-3 overflow-x-auto">
+          <p className="text-[11px] text-gray-500 mb-2">
+            Appears on page 2 with Issue Legend. Issue Legend is standard and not edited here.
+          </p>
+          <table className="w-full text-[11px] border-collapse min-w-[640px]">
+            <thead>
+              <tr className="bg-[#00468B] text-white">
+                <th className="px-2 py-1.5 text-center font-semibold">Issue</th>
+                <th className="px-2 py-1.5 text-center font-semibold">Revision</th>
+                <th className="px-2 py-1.5 text-center font-semibold">Date</th>
+                <th className="px-2 py-1.5 text-center font-semibold">Revised Sections</th>
+                <th className="px-2 py-1.5 text-center font-semibold">Amendment / Description</th>
+                <th className="px-1 py-1.5 w-8" />
+              </tr>
+            </thead>
+            <tbody>
+              {revisionRows.map((r, i) => (
+                <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                  {(['issue', 'revision', 'date', 'revisedSections', 'description'] as const).map((key) => (
+                    <td key={key} className="border border-gray-200 p-0">
+                      <input
+                        type="text"
+                        value={r[key]}
+                        onChange={(e) => setRow(i, { [key]: e.target.value })}
+                        className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
+                      />
+                    </td>
+                  ))}
+                  <td className="border border-gray-200 text-center">
+                    <button
+                      type="button"
+                      onClick={() => removeRow(i)}
+                      className="text-[10px] text-red-500 px-1"
+                      title="Remove row"
+                    >
+                      ×
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </div>
+  );
+}
