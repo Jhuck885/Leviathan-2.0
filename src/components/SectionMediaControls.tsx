@@ -13,12 +13,68 @@ import {
   clampFigureWidth,
   DEFAULT_FIGURE_WIDTH_PCT,
   FIGURE_SIZE_PRESETS,
+  FIGURE_WIDTH_MIN,
+  FIGURE_WIDTH_MAX,
 } from '@/lib/om-media';
 
 interface Props {
   media: SectionMedia;
   headerBlue?: string;
   onChange: (next: SectionMedia) => void;
+}
+
+function FigureSizeControl({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (pct: number) => void;
+}) {
+  const w = clampFigureWidth(value);
+  return (
+    <div>
+      <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">
+        Image size (10% – 200%)
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {FIGURE_SIZE_PRESETS.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={() => onChange(p.pct)}
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+              w === p.pct
+                ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                : 'bg-white text-gray-600 border-gray-300'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2 mt-1.5">
+        <input
+          type="range"
+          min={FIGURE_WIDTH_MIN}
+          max={FIGURE_WIDTH_MAX}
+          step={1}
+          value={w}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="flex-1 min-w-[120px] h-1.5 accent-[#1565A3]"
+        />
+        <input
+          type="number"
+          min={FIGURE_WIDTH_MIN}
+          max={FIGURE_WIDTH_MAX}
+          step={1}
+          value={w}
+          onChange={(e) => onChange(clampFigureWidth(Number(e.target.value)))}
+          className="w-14 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
+        />
+        <span className="text-[10px] text-gray-500">%</span>
+      </div>
+    </div>
+  );
 }
 
 function ColumnResizeHandle({
@@ -319,35 +375,10 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
               </button>
             </div>
 
-            <div>
-              <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">Image size</div>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {FIGURE_SIZE_PRESETS.map((p) => (
-                  <button
-                    key={p.label}
-                    type="button"
-                    onClick={() => updateImage(img.id, { widthPercent: p.pct })}
-                    className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
-                      w === p.pct
-                        ? 'bg-[#1565A3] text-white border-[#1565A3]'
-                        : 'bg-white text-gray-600 border-gray-300'
-                    }`}
-                  >
-                    {p.label}
-                  </button>
-                ))}
-                <input
-                  type="range"
-                  min={15}
-                  max={100}
-                  step={5}
-                  value={w}
-                  onChange={(e) => updateImage(img.id, { widthPercent: Number(e.target.value) })}
-                  className="flex-1 min-w-[100px] h-1.5 accent-[#1565A3]"
-                />
-                <span className="text-[10px] font-mono text-gray-600 w-9 text-right">{w}%</span>
-              </div>
-            </div>
+            <FigureSizeControl
+              value={w}
+              onChange={(pct) => updateImage(img.id, { widthPercent: pct })}
+            />
           </div>
         );
       })}
@@ -373,35 +404,7 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
               />
             </div>
           </div>
-          <div>
-            <div className="text-[10px] font-bold uppercase text-gray-500 mb-1">Image size</div>
-            <div className="flex flex-wrap items-center gap-1.5">
-              {FIGURE_SIZE_PRESETS.map((p) => (
-                <button
-                  key={p.label}
-                  type="button"
-                  onClick={() => setPendingWidth(p.pct)}
-                  className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
-                    pendingWidth === p.pct
-                      ? 'bg-[#1565A3] text-white border-[#1565A3]'
-                      : 'bg-white text-gray-600 border-gray-300'
-                  }`}
-                >
-                  {p.label}
-                </button>
-              ))}
-              <input
-                type="range"
-                min={15}
-                max={100}
-                step={5}
-                value={pendingWidth}
-                onChange={(e) => setPendingWidth(Number(e.target.value))}
-                className="flex-1 min-w-[100px] h-1.5 accent-[#1565A3]"
-              />
-              <span className="text-[10px] font-mono text-gray-600 w-9 text-right">{pendingWidth}%</span>
-            </div>
-          </div>
+          <FigureSizeControl value={pendingWidth} onChange={setPendingWidth} />
           <div className="flex gap-2">
             <button type="button" onClick={confirmImage} className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white">
               Add Figure
