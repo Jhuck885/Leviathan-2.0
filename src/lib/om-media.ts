@@ -10,14 +10,18 @@ export const WET_TABLE_BLUE = '#0D47A1';
 export const OM_FONT_STACK =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
 
-/** Default figure width as % of content area (not full page) */
+/** Default figure width as % of content area */
 export const DEFAULT_FIGURE_WIDTH_PCT = 50;
 
+export const FIGURE_WIDTH_MIN = 10;
+export const FIGURE_WIDTH_MAX = 200;
+
 export const FIGURE_SIZE_PRESETS: { label: string; pct: number }[] = [
-  { label: 'S', pct: 30 },
-  { label: 'M', pct: 50 },
-  { label: 'L', pct: 70 },
-  { label: 'Full', pct: 100 },
+  { label: '25%', pct: 25 },
+  { label: '50%', pct: 50 },
+  { label: '75%', pct: 75 },
+  { label: '100%', pct: 100 },
+  { label: '150%', pct: 150 },
 ];
 
 export function tableHeaderBlue(projectType: string): string {
@@ -29,7 +33,7 @@ export interface SectionImage {
   id: string;
   dataUrl: string;
   caption: string;
-  /** Display width as percent of content column (15–100). Default 50. */
+  /** Display width as percent of content column (10–200). Default 50. */
   widthPercent?: number;
 }
 
@@ -59,7 +63,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
 
 export function clampFigureWidth(pct: number | undefined): number {
   const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_FIGURE_WIDTH_PCT;
-  return Math.min(100, Math.max(15, Math.round(n)));
+  return Math.min(FIGURE_WIDTH_MAX, Math.max(FIGURE_WIDTH_MIN, Math.round(n)));
 }
 
 export function equalColWidths(count: number): number[] {
