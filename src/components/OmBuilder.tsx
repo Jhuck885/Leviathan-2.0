@@ -4,6 +4,12 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
+import { OmFieldBlock } from './OmFieldBlock';
+import {
+  type MediaMap,
+  type SectionMedia,
+} from '@/lib/om-media';
+import { renderMediaHtml, buildFigureMap } from '@/lib/om-preview-media';
 
 const LOGO_SRC =
   'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
@@ -35,7 +41,6 @@ const MAJOR_TITLES: Record<number, string> = {
   10: 'Mechanical and Electrical Drawings',
 };
 
-/** Fixed fields: [id, headingLevel, sectionNum, title] */
 const FIXED: [string, number, string, string][] = [
   ['s1_1', 2, '1.1', 'Purpose'],
   ['s1_1_1', 3, '1.1.1', 'Disclaimer and Limitations'],
@@ -98,6 +103,8 @@ const FIXED: [string, number, string, string][] = [
   ['s10', 1, '10', 'Mechanical and Electrical Drawings'],
 ];
 
+const FIXED_IDS = FIXED.map(([id]) => id);
+
 function emptyFields(): FieldMap {
   const m: FieldMap = {};
   FIXED.forEach(([id]) => {
@@ -144,11 +151,17 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   return out;
 }
 
+function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
+  const m = mediaMap[key];
+  return !!(m && (m.images.length || m.tables.length));
+}
+
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
   const [fields, setFields] = useState<FieldMap>(emptyFields);
   const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
+  const [mediaMap, setMediaMap] = useState<MediaMap>({});
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>({ 1: true, 2: true });
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>({ '1.1': true, '2.1': true });
   const [showPreview, setShowPreview] = useState(false);
@@ -166,6 +179,7 @@ export function OmBuilder() {
             const draft = JSON.parse(draftRaw);
             if (draft.fields) setFields({ ...emptyFields(), ...draft.fields });
             if (draft.customSections) setCustomSections(migrateCustoms(draft.customSections));
+            if (draft.mediaMap && typeof draft.mediaMap === 'object') setMediaMap(draft.mediaMap);
           }
         }
       }
@@ -177,6 +191,13 @@ export function OmBuilder() {
 
   const setField = useCallback((id: string, value: string) => {
     setFields((prev) => ({ ...prev, [id]: value }));
+  }, []);
+
+  const onMediaChange = useCallback((key: string, media: SectionMedia) => {
+    setMediaMap((prev) => ({
+      ...prev,
+      [key]: media,
+    }));
   }, []);
 
   const toggleMajor = (n: number) => {
@@ -212,13 +233,20 @@ export function OmBuilder() {
   const majorHasContent = (n: number) => {
     return (
       FIXED.some(
-        ([id]) => (id.startsWith('s' + n + '_') || id === 's' + n) && getVal(id)
-      ) || (customSections[n] || []).some((s) => s.content.trim())
+        ([id]) =>
+          (id.startsWith('s' + n + '_') || id === 's' + n) &&
+          (getVal(id) || sectionHasMedia(mediaMap, id))
+      ) ||
+      (customSections[n] || []).some(
+        (s) => s.content.trim() || sectionHasMedia(mediaMap, s.id)
+      )
     );
   };
 
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
+    const figureNums = buildFigureMap(mediaMap, FIXED_IDS, customSections);
+
     let html = `<div class="cover"><h1>Operation & Maintenance Manual</h1>`;
     html += `<div class="meta-line"><strong>${ctx.documentNumber}</strong></div>`;
     html += `<div class="meta-line">Client: ${ctx.client || '—'}</div>`;
@@ -233,12 +261,12 @@ export function OmBuilder() {
       }
       FIXED.filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n).forEach(
         ([id, lvl, num, title]) => {
-          if (getVal(id))
+          if (getVal(id) || sectionHasMedia(mediaMap, id))
             html += `<div class="toc-line l${Math.min(lvl + 1, 3)}"><span>Section ${num} ${title}</span><span class="dots"></span></div>`;
         }
       );
       (customSections[n] || []).forEach((s) => {
-        if (s.content.trim()) {
+        if (s.content.trim() || sectionHasMedia(mediaMap, s.id)) {
           const tocLevel = s.level === 3 ? 3 : 2;
           html += `<div class="toc-line l${tocLevel}"><span>Section ${s.sectionNum} ${s.title}</span><span class="dots"></span></div>`;
         }
@@ -254,23 +282,30 @@ export function OmBuilder() {
 
     for (let n = 1; n <= 10; n++) {
       const hasFixed = FIXED.some(
-        ([id]) => (id.startsWith('s' + n + '_') || id === 's' + n) && getVal(id)
+        ([id]) =>
+          (id.startsWith('s' + n + '_') || id === 's' + n) &&
+          (getVal(id) || sectionHasMedia(mediaMap, id))
       );
-      const customs = (customSections[n] || []).filter((s) => s.content.trim());
+      const customs = (customSections[n] || []).filter(
+        (s) => s.content.trim() || sectionHasMedia(mediaMap, s.id)
+      );
       if (!hasFixed && !customs.length) continue;
 
       addHeading(1, `Section ${n} ${MAJOR_TITLES[n]}`);
       FIXED.filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n).forEach(
         ([id, lvl, num, title]) => {
           const val = getVal(id);
-          if (!val) return;
+          const hasMedia = sectionHasMedia(mediaMap, id);
+          if (!val && !hasMedia) return;
           addHeading(lvl, `Section ${num} ${title}`);
-          html += `<p>${val.replace(/\n/g, '<br>')}</p>`;
+          if (val) html += `<p>${val.replace(/\n/g, '<br>')}</p>`;
+          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
         }
       );
       customs.forEach((s) => {
         addHeading(s.level, `Section ${s.sectionNum} ${s.title}`);
-        html += `<p>${s.content.replace(/\n/g, '<br>')}</p>`;
+        if (s.content.trim()) html += `<p>${s.content.replace(/\n/g, '<br>')}</p>`;
+        html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
       });
     }
     return html;
@@ -319,6 +354,7 @@ export function OmBuilder() {
         ctx,
         fields,
         customSections,
+        mediaMap,
         savedAt: new Date().toISOString(),
       })
     );
@@ -567,16 +603,18 @@ export function OmBuilder() {
                       {openSubs[sub.key] && (
                         <div className="px-3.5 py-3 space-y-3">
                           {sub.fields.map(([id, label]) => (
-                            <div key={id}>
-                              <label className="text-[11px] font-semibold text-gray-600 block mb-1">{label}</label>
-                              <textarea
-                                value={fields[id] || ''}
-                                onChange={(e) => setField(id, e.target.value)}
-                                rows={id === 's6_1' ? 6 : 3}
-                                placeholder={id === 's6_1' ? 'Symptom → Cause → Action' : undefined}
-                                className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]"
-                              />
-                            </div>
+                            <OmFieldBlock
+                              key={id}
+                              id={id}
+                              label={label}
+                              value={fields[id] || ''}
+                              onChange={(v) => setField(id, v)}
+                              rows={id === 's6_1' ? 6 : 3}
+                              placeholder={id === 's6_1' ? 'Symptom → Cause → Action' : undefined}
+                              mediaMap={mediaMap}
+                              onMediaChange={onMediaChange}
+                              projectType={ctx.projectType}
+                            />
                           ))}
                         </div>
                       )}
@@ -593,6 +631,9 @@ export function OmBuilder() {
               onChange={(next) =>
                 setCustomSections((prev) => ({ ...prev, [major]: next }))
               }
+              mediaMap={mediaMap}
+              onMediaChange={onMediaChange}
+              projectType={ctx.projectType}
             />
 
             <OmSectionInsert
