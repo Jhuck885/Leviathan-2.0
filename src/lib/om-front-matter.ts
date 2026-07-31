@@ -57,9 +57,9 @@ const ISSUE_LEGEND: [string, string][] = [
 const FTX_LOGO =
   'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
 const FTX_FOOTER =
-  '+1 (800) 735-1097 &nbsp;|&nbsp; Fax: 972-247-8991 &nbsp;|&nbsp; <a href="https://mciflowtronex.com/" style="color:#1565A3;text-decoration:none;">https://mciflowtronex.com/</a>';
+  '+1 (800) 735-1097 | Fax: 972-247-8991 | https://mciflowtronex.com/';
 const WET_FOOTER =
-  '+1 (800) 735-1097 &nbsp;|&nbsp; Fax: 972-247-8991 &nbsp;|&nbsp; <a href="https://mciflowtronex.com/" style="color:#1565A3;text-decoration:none;">https://mciflowtronex.com/</a>';
+  '+1 (800) 735-1097 | Fax: 972-247-8991 | https://mciflowtronex.com/';
 
 function esc(s: string): string {
   return s
@@ -89,10 +89,6 @@ function shortDocTitle(ctx: {
   return ctx.description || 'O&M Manual';
 }
 
-/**
- * Cover line matches official sample: MCI-PS-166249
- * (MCI + project type + project number only — not the full register number)
- */
 export function coverProjectNumberLine(ctx: {
   projectType: string;
   projectNumber: string;
@@ -101,7 +97,6 @@ export function coverProjectNumberLine(ctx: {
   const type = (ctx.projectType || '').trim();
   const num = (ctx.projectNumber || '').trim();
   if (type && num) return `MCI-${type}-${num}`;
-  // Fallback: first three segments of full document number
   const parts = ctx.documentNumber.split(/[–—-]/).filter(Boolean);
   if (parts.length >= 3) return parts.slice(0, 3).join('-');
   return ctx.documentNumber;
@@ -120,26 +115,25 @@ export function renderCoverPageHtml(
   const logo = brandLogoUrl(ctx.projectType);
   const title = cover.projectTitle.trim() || ctx.description || ctx.client || 'Project';
   const specs = cover.systemSpecs.trim();
-  const imgW = Math.min(200, Math.max(10, cover.systemImageWidthPercent || 70));
+  const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
   const coverNumber = coverProjectNumberLine(ctx);
 
-  let html = `<div class="om-page om-cover" style="page-break-after:always;font-family:${OM_FONT_STACK};text-align:center;min-height:9.5in;display:flex;flex-direction:column;box-sizing:border-box;padding:0.2in 0.3in;">`;
-  html += `<div style="margin-bottom:18px;"><img src="${logo}" alt="MCI" style="height:48px;width:auto;" /></div>`;
-  html += `<div style="flex:1;display:flex;align-items:center;justify-content:center;margin:12px 0 24px;">`;
+  // Simple block layout — avoid flex min-height which blows up in html2canvas
+  let html = `<div class="om-page om-cover" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};text-align:center;width:100%;box-sizing:border-box;padding:12px 0 24px;">`;
+  html += `<div style="margin-bottom:20px;"><img src="${logo}" alt="MCI" style="height:44px;width:auto;max-width:100%;" /></div>`;
   if (cover.systemImageDataUrl) {
-    html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:${imgW}%;height:auto;display:block;margin:0 auto;" />`;
+    html += `<div style="margin:16px auto 28px;text-align:center;">`;
+    html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:100%;height:auto;display:inline-block;" />`;
+    html += `</div>`;
   } else {
-    html += `<div style="width:70%;max-width:420px;height:220px;border:1px dashed #bbb;display:flex;align-items:center;justify-content:center;color:#999;font-size:12px;margin:0 auto;">System image</div>`;
+    html += `<div style="width:65%;max-width:380px;height:180px;border:1px dashed #bbb;margin:20px auto 28px;line-height:180px;color:#999;font-size:12px;">System image</div>`;
   }
-  html += `</div>`;
-  html += `<div style="margin-top:auto;padding-bottom:28px;">`;
-  html += `<p style="font-size:16px;font-weight:700;margin:0 0 14px;color:#111;">Operation and Maintenance Manual</p>`;
+  html += `<p style="font-size:16px;font-weight:700;margin:0 0 12px;color:#111;">Operation and Maintenance Manual</p>`;
   html += `<p style="font-size:14px;font-weight:700;margin:0 0 10px;color:#111;">${esc(title)}</p>`;
-  if (specs) html += `<p style="font-size:13px;margin:0 0 14px;color:#222;">${esc(specs)}</p>`;
-  // Official sample: MCI-PS-166249 (project number line — not full register string)
-  html += `<p style="font-size:13px;font-weight:600;margin:0 0 28px;color:#111;letter-spacing:0.02em;">${esc(coverNumber)}</p>`;
-  html += `<p style="font-size:10px;color:#555;margin:0;">${footerHtml(ctx.projectType)}</p>`;
-  html += `</div></div>`;
+  if (specs) html += `<p style="font-size:13px;margin:0 0 12px;color:#222;">${esc(specs)}</p>`;
+  html += `<p style="font-size:13px;font-weight:600;margin:0 0 24px;color:#111;">${esc(coverNumber)}</p>`;
+  html += `<p style="font-size:10px;color:#555;margin:0;">${esc(footerHtml(ctx.projectType))}</p>`;
+  html += `</div>`;
   return html;
 }
 
@@ -155,47 +149,68 @@ export function renderRevisionPageHtml(
   const logo = brandLogoUrl(ctx.projectType);
   const headerTitle = shortDocTitle(ctx);
 
-  let html = `<div class="om-page om-revision" style="page-break-after:always;font-family:${OM_FONT_STACK};box-sizing:border-box;padding:0.15in 0.2in;min-height:9.5in;position:relative;">`;
-  html += `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:28px;padding-bottom:8px;border-bottom:1px solid #ddd;">`;
-  html += `<img src="${logo}" alt="MCI" style="height:32px;width:auto;" /><span style="font-size:11px;color:#444;">${esc(headerTitle)}</span></div>`;
-  html += `<h2 style="text-align:center;font-size:14px;font-weight:700;margin:0 0 12px;color:#111;">Revision History</h2>`;
-  html += `<table style="width:100%;border-collapse:collapse;font-size:11px;margin-bottom:28px;table-layout:fixed;"><thead><tr>`;
+  let html = `<div class="om-page om-revision" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;">`;
+
+  // Header — no flex overflow
+  html += `<div style="margin-bottom:20px;padding-bottom:8px;border-bottom:1px solid #ddd;overflow:hidden;">`;
+  html += `<img src="${logo}" alt="MCI" style="height:28px;width:auto;max-width:40%;vertical-align:middle;" />`;
+  html += `<span style="float:right;font-size:10px;color:#444;line-height:28px;max-width:55%;text-align:right;overflow:hidden;">${esc(headerTitle)}</span>`;
+  html += `<div style="clear:both;"></div></div>`;
+
+  html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
+  html += `<table style="width:100%;border-collapse:collapse;font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
+  html += `<colgroup>`;
+  ['10%', '10%', '12%', '16%', '52%'].forEach((w) => {
+    html += `<col style="width:${w};" />`;
+  });
+  html += `</colgroup><thead><tr>`;
   const headers = ['Issue', 'Revision', 'Date', 'Revised Sections', 'Amendment / Description Of Change'];
-  const colW = ['12%', '12%', '14%', '18%', '44%'];
-  headers.forEach((h, i) => {
-    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:7px 8px;text-align:center;border:1px solid ${blue};width:${colW[i]};">${h}</th>`;
+  headers.forEach((h) => {
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${blue};word-wrap:break-word;">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
   rows.forEach((r) => {
     html += `<tr>`;
     [r.issue, r.revision, r.date, r.revisedSections, r.description].forEach((cell) => {
-      html += `<td style="padding:6px 8px;border:1px solid #ccc;text-align:left;">${esc(cell || '')}</td>`;
+      html += `<td style="padding:5px 4px;border:1px solid #ccc;text-align:left;word-wrap:break-word;overflow-wrap:break-word;">${esc(cell || '')}&nbsp;</td>`;
     });
     html += `</tr>`;
   });
   html += `</tbody></table>`;
-  html += `<h2 style="text-align:center;font-size:14px;font-weight:700;margin:24px 0 12px;color:#111;">Issue Legend</h2>`;
-  html += `<table style="width:70%;margin:0 auto;border-collapse:collapse;font-size:11px;"><thead><tr>`;
-  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:7px 8px;text-align:center;border:1px solid ${blue};width:28%;">Revision Type</th>`;
-  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:7px 8px;text-align:center;border:1px solid ${blue};">Definition</th>`;
+
+  html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">Issue Legend</h2>`;
+  html += `<table style="width:72%;margin:0 auto 24px;border-collapse:collapse;font-size:9px;table-layout:fixed;">`;
+  html += `<thead><tr>`;
+  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${blue};width:28%;">Revision Type</th>`;
+  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${blue};">Definition</th>`;
   html += `</tr></thead><tbody>`;
   ISSUE_LEGEND.forEach(([code, def]) => {
-    html += `<tr><td style="padding:6px 8px;border:1px solid #ccc;text-align:left;font-weight:600;">${code}</td>`;
-    html += `<td style="padding:6px 8px;border:1px solid #ccc;text-align:left;">${def}</td></tr>`;
+    html += `<tr>`;
+    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;font-weight:600;">${esc(code)}</td>`;
+    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;word-wrap:break-word;">${esc(def)}</td>`;
+    html += `</tr>`;
   });
   html += `</tbody></table>`;
-  html += `<div style="position:absolute;bottom:0.15in;left:0.2in;right:0.2in;display:flex;justify-content:space-between;align-items:center;font-size:9px;color:#555;border-top:1px solid #ddd;padding-top:6px;">`;
-  html += `<span>${footerHtml(ctx.projectType)}</span><span>1</span></div></div>`;
+
+  // Footer in normal flow (absolute footers break html2canvas page geometry)
+  html += `<div style="margin-top:32px;padding-top:6px;border-top:1px solid #ddd;font-size:9px;color:#555;overflow:hidden;">`;
+  html += `<span style="float:left;">${esc(footerHtml(ctx.projectType))}</span>`;
+  html += `<span style="float:right;">1</span>`;
+  html += `<div style="clear:both;"></div></div>`;
+
+  html += `</div>`;
   return html;
 }
 
 export function renderTocPageStart(projectType: string, description: string, _documentNumber: string): string {
   const logo = brandLogoUrl(projectType);
   const headerTitle = description || 'O&M Manual';
-  let html = `<div class="om-page om-toc" style="page-break-after:always;font-family:${OM_FONT_STACK};box-sizing:border-box;padding:0.15in 0.2in;">`;
-  html += `<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:24px;padding-bottom:8px;border-bottom:1px solid #ddd;">`;
-  html += `<img src="${logo}" alt="MCI" style="height:32px;width:auto;" /><span style="font-size:11px;color:#444;">${esc(headerTitle)}</span></div>`;
-  html += `<h2 style="text-align:center;font-size:15px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;margin:0 0 18px;color:#111;">Table of Contents</h2>`;
+  let html = `<div class="om-page om-toc" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;">`;
+  html += `<div style="margin-bottom:18px;padding-bottom:8px;border-bottom:1px solid #ddd;overflow:hidden;">`;
+  html += `<img src="${logo}" alt="MCI" style="height:28px;width:auto;max-width:40%;vertical-align:middle;" />`;
+  html += `<span style="float:right;font-size:10px;color:#444;line-height:28px;max-width:55%;text-align:right;">${esc(headerTitle)}</span>`;
+  html += `<div style="clear:both;"></div></div>`;
+  html += `<h2 style="text-align:center;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin:0 0 16px;color:#111;">Table of Contents</h2>`;
   return html;
 }
 
