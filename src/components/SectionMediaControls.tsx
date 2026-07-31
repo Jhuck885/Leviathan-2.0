@@ -10,6 +10,9 @@ import {
   newTableId,
   defaultTable,
   equalColWidths,
+  clampFigureWidth,
+  DEFAULT_FIGURE_WIDTH_PCT,
+  FIGURE_SIZE_PRESETS,
 } from '@/lib/om-media';
 
 interface Props {
@@ -18,7 +21,6 @@ interface Props {
   onChange: (next: SectionMedia) => void;
 }
 
-/** Drag handle on column border to adjust width % */
 function ColumnResizeHandle({
   onDrag,
 }: {
@@ -165,6 +167,7 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
   const fileRef = useRef<HTMLInputElement>(null);
   const [captionDraft, setCaptionDraft] = useState('');
   const [pendingFile, setPendingFile] = useState<string | null>(null);
+  const [pendingWidth, setPendingWidth] = useState(DEFAULT_FIGURE_WIDTH_PCT);
   const [showTableEditor, setShowTableEditor] = useState(false);
   const [tableDraft, setTableDraft] = useState<Omit<SectionTable, 'id'>>(defaultTable);
 
@@ -179,7 +182,6 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
       alert('Please select an image file.');
       return;
     }
-    // Cap very large images to keep drafts/PDF stable
     if (file.size > 4 * 1024 * 1024) {
       alert('Image is larger than 4MB. Please use a smaller file for reliable PDF export.');
       return;
@@ -188,6 +190,7 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
     reader.onload = () => {
       setPendingFile(String(reader.result || ''));
       setCaptionDraft('');
+      setPendingWidth(DEFAULT_FIGURE_WIDTH_PCT);
     };
     reader.readAsDataURL(file);
     e.target.value = '';
@@ -199,20 +202,22 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
       id: newImageId(),
       dataUrl: pendingFile,
       caption: captionDraft.trim() || 'Untitled',
+      widthPercent: clampFigureWidth(pendingWidth),
     };
     onChange({ ...media, images: [...media.images, img] });
     setPendingFile(null);
     setCaptionDraft('');
+    setPendingWidth(DEFAULT_FIGURE_WIDTH_PCT);
   }
 
   function removeImage(id: string) {
     onChange({ ...media, images: media.images.filter((i) => i.id !== id) });
   }
 
-  function updateImageCaption(id: string, caption: string) {
+  function updateImage(id: string, patch: Partial<SectionImage>) {
     onChange({
       ...media,
-      images: media.images.map((i) => (i.id === id ? { ...i, caption } : i)),
+      images: media.images.map((i) => (i.id === id ? { ...i, ...patch } : i)),
     });
   }
 
@@ -280,40 +285,83 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
 
   return (
     <div className="mt-2 space-y-2">
-      {media.images.map((img, idx) => (
-        <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50">
-          <div className="flex items-start gap-2">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={img.dataUrl} alt={img.caption} className="h-20 w-auto max-w-[140px] object-contain border border-gray-200 bg-white" />
-            <div className="flex-1 min-w-0">
-              <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">Figure caption</div>
-              <input
-                type="text"
-                value={img.caption}
-                onChange={(e) => updateImageCaption(img.id, e.target.value)}
-                placeholder="e.g. Personal Protective Equipment"
-                className="w-full text-xs px-2 py-1 border border-gray-300 rounded"
+      {media.images.map((img, idx) => {
+        const w = clampFigureWidth(img.widthPercent);
+        return (
+          <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50 space-y-2">
+            <div className="flex items-start gap-2">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={img.dataUrl}
+                alt={img.caption}
+                className="object-contain border border-gray-200 bg-white"
+                style={{ width: `${Math.min(w, 40)}%`, maxWidth: 140, height: 'auto' }}
               />
-              <p className="text-[10px] text-gray-500 mt-1">
-                Renders as <span className="font-mono">Figure – {idx + 1}</span> (final number in document order)
-              </p>
+              <div className="flex-1 min-w-0">
+                <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">Figure caption</div>
+                <input
+                  type="text"
+                  value={img.caption}
+                  onChange={(e) => updateImage(img.id, { caption: e.target.value })}
+                  placeholder="e.g. Personal Protective Equipment"
+                  className="w-full text-xs px-2 py-1 border border-gray-300 rounded"
+                />
+                <p className="text-[10px] text-gray-500 mt-1">
+                  Renders as <span className="font-mono">Figure – {idx + 1}</span> · width {w}%
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => removeImage(img.id)}
+                className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0"
+              >
+                Remove
+              </button>
             </div>
-            <button
-              type="button"
-              onClick={() => removeImage(img.id)}
-              className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0"
-            >
-              Remove
-            </button>
+
+            <div>
+              <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">Image size</div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {FIGURE_SIZE_PRESETS.map((p) => (
+                  <button
+                    key={p.label}
+                    type="button"
+                    onClick={() => updateImage(img.id, { widthPercent: p.pct })}
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+                      w === p.pct
+                        ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                        : 'bg-white text-gray-600 border-gray-300'
+                    }`}
+                  >
+                    {p.label}
+                  </button>
+                ))}
+                <input
+                  type="range"
+                  min={15}
+                  max={100}
+                  step={5}
+                  value={w}
+                  onChange={(e) => updateImage(img.id, { widthPercent: Number(e.target.value) })}
+                  className="flex-1 min-w-[100px] h-1.5 accent-[#1565A3]"
+                />
+                <span className="text-[10px] font-mono text-gray-600 w-9 text-right">{w}%</span>
+              </div>
+            </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
 
       {pendingFile && (
         <div className="border border-[#1565A3] rounded p-2 bg-blue-50 space-y-2">
           <div className="flex gap-2 items-start">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={pendingFile} alt="Pending" className="h-20 w-auto max-w-[140px] object-contain bg-white border" />
+            <img
+              src={pendingFile}
+              alt="Pending"
+              className="object-contain bg-white border"
+              style={{ width: `${Math.min(pendingWidth, 40)}%`, maxWidth: 140, height: 'auto' }}
+            />
             <div className="flex-1">
               <label className="text-[10px] font-bold uppercase text-gray-500 block mb-1">Figure description</label>
               <input
@@ -325,6 +373,35 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
               />
             </div>
           </div>
+          <div>
+            <div className="text-[10px] font-bold uppercase text-gray-500 mb-1">Image size</div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {FIGURE_SIZE_PRESETS.map((p) => (
+                <button
+                  key={p.label}
+                  type="button"
+                  onClick={() => setPendingWidth(p.pct)}
+                  className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+                    pendingWidth === p.pct
+                      ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                      : 'bg-white text-gray-600 border-gray-300'
+                  }`}
+                >
+                  {p.label}
+                </button>
+              ))}
+              <input
+                type="range"
+                min={15}
+                max={100}
+                step={5}
+                value={pendingWidth}
+                onChange={(e) => setPendingWidth(Number(e.target.value))}
+                className="flex-1 min-w-[100px] h-1.5 accent-[#1565A3]"
+              />
+              <span className="text-[10px] font-mono text-gray-600 w-9 text-right">{pendingWidth}%</span>
+            </div>
+          </div>
           <div className="flex gap-2">
             <button type="button" onClick={confirmImage} className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white">
               Add Figure
@@ -334,6 +411,7 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
               onClick={() => {
                 setPendingFile(null);
                 setCaptionDraft('');
+                setPendingWidth(DEFAULT_FIGURE_WIDTH_PCT);
               }}
               className="text-[11px] px-3 py-1 rounded border border-gray-300 text-gray-600"
             >
