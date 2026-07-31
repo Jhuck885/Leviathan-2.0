@@ -1,0 +1,53 @@
+// Leviathan Prisma schema
+// Maps 1:1 to the TypeScript domain interfaces.
+// Designed so the same fields can later be flattened into SharePoint lists.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model DocumentRegisterEntry {
+  id              String   @id @default(cuid())
+  documentNumber  String   @unique
+  baseKey         String
+  projectType     String
+  projectTypeName String
+  projectNumber   String
+  client          String
+  description     String
+  category        String
+  docType         String
+  docTypeName     String
+  revision        String
+  revisionType    String
+  revisionLabel   String
+  status          String   // Current | Superseded
+  supersededBy    String?
+  createdBy       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  @@index([baseKey])
+  @@index([status])
+  @@index([projectType, projectNumber])
+}
+
+model OmManualDraft {
+  id              String   @id @default(cuid())
+  documentNumber  String   @unique
+  templateId      String
+  sections        Json     // Record<string, string>
+  customSections  Json     // CustomSection[]
+  status          String   // draft | final
+  createdBy       String?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+}
+
+// Future: User model for NextAuth + audit
+// model User { ... }
