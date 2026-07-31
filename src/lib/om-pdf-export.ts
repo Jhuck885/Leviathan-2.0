@@ -34,7 +34,6 @@ function loadScript(src: string): Promise<void> {
 async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
   if (typeof window.html2pdf === 'function') return window.html2pdf;
 
-  // Wait if a previous script tag is still loading
   const existing = document.querySelector('script[data-html2pdf]') as HTMLScriptElement | null;
   if (existing) {
     await new Promise<void>((resolve, reject) => {
@@ -87,9 +86,11 @@ function waitForImages(root: HTMLElement, timeoutMs = 10000): Promise<void> {
 }
 
 /**
- * Export O&M HTML to a letter-size PDF.
- * Renders into a real on-page container (not off-screen) so html2canvas paints correctly.
+ * Letter = 8.5in wide. With 0.5in left+right margins the printable width is 7.5in.
+ * Capture element MUST be ≤ 7.5in and must not overflow horizontally.
  */
+const CONTENT_WIDTH_IN = 7.5;
+
 export async function exportOmPdf(htmlBody: string, filename: string): Promise<void> {
   if (!htmlBody || htmlBody.length < 10) {
     throw new Error('Nothing to export.');
@@ -97,48 +98,109 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
 
   const html2pdf = await ensureHtml2Pdf();
 
-  // Clean any prior export root
   document.getElementById('om-pdf-export-root')?.remove();
+
+  // Scroll to top so html2canvas coordinate space is clean
+  const prevScrollX = window.scrollX;
+  const prevScrollY = window.scrollY;
+  window.scrollTo(0, 0);
 
   const wrapper = document.createElement('div');
   wrapper.id = 'om-pdf-export-root';
-  // Must be in the layout tree with real dimensions — off-screen (-9999px) often yields blank PDFs
   wrapper.style.cssText = [
-    'position:fixed',
+    'position:absolute',
     'left:0',
     'top:0',
-    'width:8.5in',
-    'max-width:8.5in',
+    `width:${CONTENT_WIDTH_IN}in`,
+    'max-width:' + CONTENT_WIDTH_IN + 'in',
     'padding:0',
     'margin:0',
     `font-family:${OM_FONT_STACK}`,
-    'font-size:12px',
-    'line-height:1.5',
+    'font-size:11px',
+    'line-height:1.45',
     'color:#111',
     'background:#ffffff',
     'box-sizing:border-box',
+    'overflow:hidden', // clip any accidental overflow
     'z-index:2147483000',
-    'opacity:0.01', // nearly invisible but still painted by canvas engines
+    'opacity:0.015',
     'pointer-events:none',
-    'overflow:visible',
   ].join(';');
 
+  // Contain every child so tables/images cannot push past 7.5in
+  const style = document.createElement('style');
+  style.textContent = `
+    #om-pdf-export-root, #om-pdf-export-root * {
+      box-sizing: border-box !important;
+      max-width: 100% !important;
+    }
+    #om-pdf-export-root table {
+      width: 100% !important;
+      table-layout: fixed !important;
+      word-wrap: break-word !important;
+      overflow-wrap: break-word !important;
+    }
+    #om-pdf-export-root td,
+    #om-pdf-export-root th {
+      word-wrap: break-word !important;
+      overflow-wrap: anywhere !important;
+      white-space: normal !important;
+    }
+    #om-pdf-export-root img {
+      max-width: 100% !important;
+      height: auto !important;
+    }
+    #om-pdf-export-root .om-page {
+      width: 100% !important;
+      max-width: 100% !important;
+      overflow: hidden !important;
+      position: relative !important;
+    }
+    #om-pdf-export-root .om-cover,
+    #om-pdf-export-root .om-revision,
+    #om-pdf-export-root .om-toc,
+    #om-pdf-export-root .om-major-section {
+      page-break-before: auto;
+    }
+    #om-pdf-export-root .om-cover {
+      page-break-after: always;
+      break-after: page;
+      min-height: auto !important;
+      height: auto !important;
+    }
+    #om-pdf-export-root .om-revision {
+      page-break-after: always;
+      break-after: page;
+      min-height: auto !important;
+      height: auto !important;
+    }
+    #om-pdf-export-root .om-toc {
+      page-break-after: always;
+      break-after: page;
+    }
+    #om-pdf-export-root .om-major-section {
+      page-break-before: always;
+      break-before: page;
+    }
+  `;
+  wrapper.appendChild(style);
+
   const inner = document.createElement('div');
-  inner.style.cssText = 'width:7.5in;margin:0 auto;box-sizing:border-box;';
+  inner.style.cssText = `width:${CONTENT_WIDTH_IN}in;max-width:${CONTENT_WIDTH_IN}in;margin:0;padding:0;overflow:hidden;`;
   inner.innerHTML = htmlBody;
   wrapper.appendChild(inner);
   document.body.appendChild(wrapper);
 
   try {
     await waitForImages(wrapper);
-    // Two frames so layout/paint settle
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await new Promise((r) => setTimeout(r, 150));
+    await new Promise((r) => setTimeout(r, 200));
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
 
     await html2pdf()
       .set({
+        // 0.5in narrow margins on letter → content area 7.5 × 10 in
         margin: [0.5, 0.5, 0.5, 0.5],
         filename: safeName.endsWith('.pdf') ? safeName : safeName + '.pdf',
         image: { type: 'jpeg', quality: 0.98 },
@@ -150,17 +212,19 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
           backgroundColor: '#ffffff',
           scrollX: 0,
           scrollY: 0,
-          windowWidth: Math.ceil(8.5 * 96),
+          // Match content width in CSS pixels (96dpi assumption)
+          windowWidth: Math.ceil(CONTENT_WIDTH_IN * 96),
+          width: Math.ceil(CONTENT_WIDTH_IN * 96),
         },
         jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'table', 'tr'] },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr'] },
       })
       .from(inner)
       .save();
   } finally {
-    // Delay removal slightly so save() can finish reading the node in some browsers
+    window.scrollTo(prevScrollX, prevScrollY);
     setTimeout(() => {
       document.getElementById('om-pdf-export-root')?.remove();
-    }, 500);
+    }, 400);
   }
 }
