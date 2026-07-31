@@ -1,5 +1,6 @@
-import { DocumentNumberGenerator } from '@/components/DocumentNumberGenerator';
+import { redirect } from 'next/navigation';
 
-export default function GeneratorPage() {
-  return <DocumentNumberGenerator />;
+/** Generator lives at / — keep this route as a redirect for bookmarks. */
+export default function GeneratorRedirect() {
+  redirect('/');
 }
