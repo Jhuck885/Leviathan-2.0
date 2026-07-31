@@ -10,6 +10,16 @@ export const WET_TABLE_BLUE = '#0D47A1';
 export const OM_FONT_STACK =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
 
+/** Default figure width as % of content area (not full page) */
+export const DEFAULT_FIGURE_WIDTH_PCT = 50;
+
+export const FIGURE_SIZE_PRESETS: { label: string; pct: number }[] = [
+  { label: 'S', pct: 30 },
+  { label: 'M', pct: 50 },
+  { label: 'L', pct: 70 },
+  { label: 'Full', pct: 100 },
+];
+
 export function tableHeaderBlue(projectType: string): string {
   if (projectType === 'TRT') return WET_TABLE_BLUE;
   return FLOWTRONEX_TABLE_BLUE;
@@ -19,6 +29,8 @@ export interface SectionImage {
   id: string;
   dataUrl: string;
   caption: string;
+  /** Display width as percent of content column (15–100). Default 50. */
+  widthPercent?: number;
 }
 
 export interface SectionTable {
@@ -45,11 +57,15 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
   return map[key] || emptyMedia();
 }
 
+export function clampFigureWidth(pct: number | undefined): number {
+  const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_FIGURE_WIDTH_PCT;
+  return Math.min(100, Math.max(15, Math.round(n)));
+}
+
 export function equalColWidths(count: number): number[] {
   if (count <= 0) return [];
   const w = Math.floor((100 / count) * 100) / 100;
   const widths = Array.from({ length: count }, () => w);
-  // fix rounding so sum ≈ 100
   const sum = widths.reduce((a, b) => a + b, 0);
   widths[widths.length - 1] = Math.round((widths[widths.length - 1] + (100 - sum)) * 100) / 100;
   return widths;

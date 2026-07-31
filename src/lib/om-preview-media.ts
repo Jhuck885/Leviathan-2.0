@@ -4,6 +4,7 @@ import {
   tableHeaderBlue,
   getMedia,
   equalColWidths,
+  clampFigureWidth,
   OM_FONT_STACK,
 } from './om-media';
 
@@ -29,8 +30,9 @@ export function renderMediaHtml(
 
   media.images.forEach((img) => {
     const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;
+    const w = clampFigureWidth(img.widthPercent);
     html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;">`;
-    html += `<img src="${img.dataUrl}" alt="${esc(img.caption)}" style="max-width:100%;height:auto;display:block;margin:0 auto 6px;" />`;
+    html += `<img src="${img.dataUrl}" alt="${esc(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`;
     html += `<p class="om-figure-caption" style="text-align:center;font-size:11px;font-style:italic;margin:0;font-family:${OM_FONT_STACK};">Figure – ${n} ${esc(img.caption)}</p>`;
     html += `</div>`;
   });
