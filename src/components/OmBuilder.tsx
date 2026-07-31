@@ -166,6 +166,7 @@ export function OmBuilder() {
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>({ '1.1': true, '2.1': true });
   const [showPreview, setShowPreview] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [draftStatus, setDraftStatus] = useState('');
   const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -256,26 +257,32 @@ export function OmBuilder() {
     if (!ctx) return;
     setShowPreview(true);
     setPdfBusy(true);
+    setDraftStatus('');
     try {
       const body = buildPreviewHTML();
       if (!body || body.length < 20) {
-        alert('Nothing to export yet. Add cover data, section text, an image, or a table first.');
+        alert('Nothing to export yet. Fill cover fields or at least one section first.');
         return;
       }
       await exportOmPdf(body, (ctx.documentNumber || 'OM') + '.pdf');
+      setDraftStatus('PDF downloaded.');
+      setTimeout(() => setDraftStatus(''), 4000);
     } catch (err) {
-      console.error(err);
-      alert('PDF export failed. Try a smaller image and try again.');
+      console.error('PDF export error:', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      alert('PDF export failed: ' + msg);
     } finally {
       setPdfBusy(false);
     }
   };
 
   const saveDraft = () => {
-    if (!ctx) return;
-    localStorage.setItem(
-      'mci_om_draft_' + ctx.documentNumber,
-      JSON.stringify({
+    if (!ctx) {
+      alert('No document context — open O&M from the generator first.');
+      return;
+    }
+    try {
+      const payload = {
         ctx,
         fields,
         customSections,
@@ -283,9 +290,21 @@ export function OmBuilder() {
         cover,
         revisionRows,
         savedAt: new Date().toISOString(),
-      })
-    );
-    alert('Draft saved locally.');
+      };
+      localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(payload));
+      // Also keep context fresh
+      localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+      setDraftStatus('Draft saved at ' + new Date().toLocaleTimeString());
+      setTimeout(() => setDraftStatus(''), 5000);
+    } catch (err) {
+      console.error('Save draft failed:', err);
+      const msg = err instanceof Error ? err.message : String(err);
+      if (msg.toLowerCase().includes('quota')) {
+        alert('Save failed: browser storage is full (images may be too large). Remove some images and try again.');
+      } else {
+        alert('Save draft failed: ' + msg);
+      }
+    }
   };
 
   if (!checked) {
@@ -477,7 +496,7 @@ export function OmBuilder() {
         </div>
       </header>
 
-      <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-28">
+      <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-24">
         <Link href="/" className="inline-flex items-center gap-1.5 text-[13px] text-gray-500 hover:text-mci-red mb-3.5">
           ← Back to Document Number Generator
         </Link>
@@ -580,35 +599,10 @@ export function OmBuilder() {
           </div>
         ))}
 
-        <div className="flex gap-2 flex-wrap sticky bottom-0 bg-[#f0f2f5] py-3 z-40">
-          <button
-            type="button"
-            onClick={generatePreview}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark"
-          >
-            Preview Document
-          </button>
-          <button
-            type="button"
-            onClick={generatePDF}
-            disabled={pdfBusy}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark disabled:opacity-60"
-          >
-            {pdfBusy ? 'Generating…' : 'Generate PDF'}
-          </button>
-          <button
-            type="button"
-            onClick={saveDraft}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-transparent text-gray-500 border-gray-300 uppercase tracking-wide h-9 hover:bg-gray-50"
-          >
-            Save Draft
-          </button>
-        </div>
-
         {showPreview && (
           <div
             ref={previewRef}
-            className="om-preview bg-white border border-mci-border rounded-md p-6 mt-6"
+            className="om-preview bg-white border border-mci-border rounded-md p-6 mt-6 mb-4"
             style={{ fontFamily: OM_FONT_STACK }}
             dangerouslySetInnerHTML={{ __html: buildPreviewHTML() }}
           />
@@ -623,18 +617,50 @@ export function OmBuilder() {
           .om-preview .om-cover,
           .om-preview .om-revision,
           .om-preview .om-toc { page-break-after: always; break-after: page; }
+          .om-preview .om-major-section { page-break-before: always; break-before: page; }
           .om-preview .toc-line { display: flex; align-items: baseline; font-size: 12px; padding: 2px 0; line-height: 1.4; }
           .om-preview .toc-line .dots { flex: 1; border-bottom: 1px dotted #999; margin: 0 6px 3px; min-width: 20px; }
           .om-preview .toc-line.l1 { font-weight: 700; margin-top: 6px; }
           .om-preview .toc-line.l2 { padding-left: 18px; }
           .om-preview .toc-line.l3 { padding-left: 36px; font-size: 11px; }
-          .om-preview h2 { font-size: 15px; margin: 26px 0 8px; color: #C41230; }
+          .om-preview h2 { font-size: 15px; margin: 26px 0 8px; color: #1C1C1C; }
           .om-preview h3 { font-size: 13px; margin: 14px 0 6px; color: #222; }
           .om-preview h4 { font-size: 12px; margin: 10px 0 4px; color: #444; }
           .om-preview p { font-size: 12px; line-height: 1.6; margin-bottom: 7px; }
           .om-preview table { font-family: 'Century Gothic', CenturyGothic, AppleGothic, sans-serif; }
           .om-preview img { max-width: 100%; height: auto; }
         `}</style>
+      </div>
+
+      {/* Fixed action bar — always clickable above page content */}
+      <div className="fixed bottom-0 left-0 right-0 z-[60] border-t border-gray-200 bg-white/95 backdrop-blur-sm shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
+        <div className="max-w-[960px] mx-auto px-3.5 py-2.5 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={generatePreview}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark cursor-pointer"
+          >
+            Preview Document
+          </button>
+          <button
+            type="button"
+            onClick={generatePDF}
+            disabled={pdfBusy}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark disabled:opacity-60 cursor-pointer disabled:cursor-wait"
+          >
+            {pdfBusy ? 'Generating…' : 'Generate PDF'}
+          </button>
+          <button
+            type="button"
+            onClick={saveDraft}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-charcoal text-white border-mci-charcoal uppercase tracking-wide h-9 hover:bg-black cursor-pointer"
+          >
+            Save Draft
+          </button>
+          {draftStatus ? (
+            <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span>
+          ) : null}
+        </div>
       </div>
     </div>
   );
