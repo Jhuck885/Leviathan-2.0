@@ -15,6 +15,13 @@ import {
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import {
+  MAJOR_TITLES,
+  FIXED,
+  SECTION_GROUPS,
+  emptyFieldMap,
+  fixedNumsForMajor,
+} from '@/lib/om-template';
 
 const LOGO_SRC =
   'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
@@ -32,94 +39,6 @@ export interface OmBuilderContext {
 }
 
 type FieldMap = Record<string, string>;
-
-const MAJOR_TITLES: Record<number, string> = {
-  1: 'Introduction',
-  2: 'System Description',
-  3: 'Installation',
-  4: 'Operation',
-  5: 'General Maintenance',
-  6: 'Troubleshooting Guide',
-  7: 'Mechanical Components',
-  8: 'Electrical Components',
-  9: 'Instrumentation',
-  10: 'Mechanical and Electrical Drawings',
-};
-
-const FIXED: [string, number, string, string][] = [
-  ['s1_1', 2, '1.1', 'Purpose'],
-  ['s1_1_1', 3, '1.1.1', 'Disclaimer and Limitations'],
-  ['s1_1_2', 3, '1.1.2', 'Document Structure and Individual O&M Manuals'],
-  ['s1_2_1', 3, '1.2.1', 'Safety Instructions'],
-  ['s1_2_2', 3, '1.2.2', 'Required Safety Apparel'],
-  ['s1_2_3', 3, '1.2.3', 'Coupling Guard Precautions'],
-  ['s1_2_4', 3, '1.2.4', 'Maintenance Safety'],
-  ['s1_2_5', 3, '1.2.5', 'Pressure Safety'],
-  ['s1_2_6', 3, '1.2.6', 'Electrical Safety'],
-  ['s1_2_7', 3, '1.2.7', 'Chemical Safety'],
-  ['s2_1', 2, '2.1', 'System / Process Description'],
-  ['s2_2_1', 3, '2.2.1', 'Structural Fabrication'],
-  ['s2_2_2', 3, '2.2.2', 'Piping'],
-  ['s2_2_3', 3, '2.2.3', 'Valves'],
-  ['s2_2_4', 3, '2.2.4', 'Control Panel'],
-  ['s2_2_5', 3, '2.2.5', 'Membranes / Process Equipment'],
-  ['s2_3_1', 3, '2.3.1', 'Master Control Panel (MCP)'],
-  ['s2_3_2', 3, '2.3.2', 'Local Control Panel'],
-  ['s3_1', 2, '3.1', 'Receiving the System'],
-  ['s3_2', 2, '3.2', 'Temporary Storage'],
-  ['s3_3', 2, '3.3', 'System Installation'],
-  ['s3_4', 2, '3.4', 'Pipe Installation'],
-  ['s3_5', 2, '3.5', 'Electrical Wiring Connections'],
-  ['s3_6', 2, '3.6', 'Membrane / Module Installation'],
-  ['s3_7', 2, '3.7', 'System Start-Up'],
-  ['s4_1', 2, '4.1', 'Normal Operation'],
-  ['s4_2_1', 3, '4.2.1', 'Backwash Initiation'],
-  ['s4_2_2', 3, '4.2.2', 'Backwash Sequence'],
-  ['s4_2_3', 3, '4.2.3', 'Manual Operation'],
-  ['s4_2_4', 3, '4.2.4', 'Fault Reset Push Button Switch'],
-  ['s4_2_5', 3, '4.2.5', 'Emergency Stop Push Button Switch'],
-  ['s4_3', 2, '4.3', 'UF PLC Alarms'],
-  ['s4_4', 2, '4.4', 'Remote Monitoring Package'],
-  ['s4_5_1', 3, '4.5.1', 'Priority Scour Alarm'],
-  ['s4_5_2', 3, '4.5.2', 'Filtration Sequence'],
-  ['s4_5_3', 3, '4.5.3', 'Air Scouring'],
-  ['s4_5_4', 3, '4.5.4', 'Maintenance Clean'],
-  ['s4_5_5', 3, '4.5.5', 'Recovery Clean'],
-  ['s4_5_6', 3, '4.5.6', 'Membrane Integrity Test'],
-  ['s4_5_7', 3, '4.5.7', 'System Off Sequence'],
-  ['s4_5_8', 3, '4.5.8', 'Feed Valve & Skid Pipe Fill'],
-  ['s4_6_1', 3, '4.6.1', 'Fault Reset Button'],
-  ['s4_6_2', 3, '4.6.2', 'Emergency Stop Push Button'],
-  ['s4_6_3', 3, '4.6.3', 'Safety Devices'],
-  ['s4_7', 2, '4.7', 'The UF System PLC Alarms'],
-  ['s4_8', 2, '4.8', 'Remote Monitoring and Diagnostics'],
-  ['s5_1', 2, '5.1', 'Sound and Visual Checks'],
-  ['s5_2', 2, '5.2', 'Control Panel Maintenance'],
-  ['s5_3', 2, '5.3', 'Preventative Maintenance'],
-  ['s5_4', 2, '5.4', 'Membrane / Equipment Maintenance'],
-  ['s5_5', 2, '5.5', 'Instrumentation and Sensors'],
-  ['s5_6', 2, '5.6', 'Operator Log'],
-  ['s5_7', 2, '5.7', 'Inspection Checklist'],
-  ['s5_8', 2, '5.8', 'Maintenance Schedule'],
-  ['s6_1', 2, '6.1', 'Instrumentation / General Troubleshooting'],
-  ['s7', 1, '7', 'Mechanical Components'],
-  ['s8', 1, '8', 'Electrical Components'],
-  ['s9', 1, '9', 'Instrumentation'],
-  ['s10', 1, '10', 'Mechanical and Electrical Drawings'],
-];
-
-function emptyFields(): FieldMap {
-  const m: FieldMap = {};
-  FIXED.forEach(([id]) => {
-    m[id] = '';
-  });
-  return m;
-}
-
-function fixedNumsForMajor(major: number): string[] {
-  return FIXED.filter(([, , num]) => num === String(major) || num.startsWith(major + '.'))
-    .map(([, , num]) => num);
-}
 
 function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null {
   const documentNumber = String(raw.documentNumber || raw.num || '');
@@ -157,13 +76,13 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
-  const [fields, setFields] = useState<FieldMap>(emptyFields);
+  const [fields, setFields] = useState<FieldMap>(emptyFieldMap);
   const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
   const [cover, setCover] = useState<OmCoverData>(emptyCover);
   const [revisionRows, setRevisionRows] = useState<RevisionRow[]>([]);
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>({ 1: true, 2: true });
-  const [openSubs, setOpenSubs] = useState<Record<string, boolean>>({ '1.1': true, '2.1': true });
+  const [openSubs, setOpenSubs] = useState<Record<string, boolean>>({ '1.1': true, '1.3': true });
   const [showPreview, setShowPreview] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState('');
@@ -179,7 +98,7 @@ export function OmBuilder() {
           const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
           if (draftRaw) {
             const draft = JSON.parse(draftRaw);
-            if (draft.fields) setFields({ ...emptyFields(), ...draft.fields });
+            if (draft.fields) setFields({ ...emptyFieldMap(), ...draft.fields });
             if (draft.customSections) setCustomSections(migrateCustoms(draft.customSections));
             if (draft.mediaMap && typeof draft.mediaMap === 'object') setMediaMap(draft.mediaMap);
             if (draft.cover && typeof draft.cover === 'object') setCover({ ...emptyCover(), ...draft.cover });
@@ -292,7 +211,6 @@ export function OmBuilder() {
         savedAt: new Date().toISOString(),
       };
       localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(payload));
-      // Also keep context fresh
       localStorage.setItem('mci_om_context', JSON.stringify(ctx));
       setDraftStatus('Draft saved at ' + new Date().toLocaleTimeString());
       setTimeout(() => setDraftStatus(''), 5000);
@@ -337,153 +255,6 @@ export function OmBuilder() {
       </div>
     );
   }
-
-  const sectionGroups: {
-    major: number;
-    subs: { key: string; label: string; fields: [string, string][] }[];
-  }[] = [
-    {
-      major: 1,
-      subs: [
-        {
-          key: '1.1',
-          label: '1.1 Purpose',
-          fields: [
-            ['s1_1', '1.1 Purpose'],
-            ['s1_1_1', '1.1.1 Disclaimer and Limitations'],
-            ['s1_1_2', '1.1.2 Document Structure and Individual O&M Manuals'],
-          ],
-        },
-        {
-          key: '1.2',
-          label: '1.2 Safety Information',
-          fields: [
-            ['s1_2_1', '1.2.1 Safety Instructions'],
-            ['s1_2_2', '1.2.2 Required Safety Apparel'],
-            ['s1_2_3', '1.2.3 Coupling Guard Precautions'],
-            ['s1_2_4', '1.2.4 Maintenance Safety'],
-            ['s1_2_5', '1.2.5 Pressure Safety'],
-            ['s1_2_6', '1.2.6 Electrical Safety'],
-            ['s1_2_7', '1.2.7 Chemical Safety'],
-          ],
-        },
-      ],
-    },
-    {
-      major: 2,
-      subs: [
-        { key: '2.1', label: '2.1 System Description', fields: [['s2_1', '2.1 System / Process Description']] },
-        {
-          key: '2.2',
-          label: '2.2 System Components',
-          fields: [
-            ['s2_2_1', '2.2.1 Structural Fabrication'],
-            ['s2_2_2', '2.2.2 Piping'],
-            ['s2_2_3', '2.2.3 Valves'],
-            ['s2_2_4', '2.2.4 Control Panel'],
-            ['s2_2_5', '2.2.5 Membranes / Process Equipment'],
-          ],
-        },
-        {
-          key: '2.3',
-          label: '2.3 Auxiliary Components',
-          fields: [
-            ['s2_3_1', '2.3.1 Master Control Panel (MCP)'],
-            ['s2_3_2', '2.3.2 Local Control Panel'],
-          ],
-        },
-      ],
-    },
-    {
-      major: 3,
-      subs: [
-        {
-          key: '3',
-          label: '3.1 – 3.7 Installation Steps',
-          fields: [
-            ['s3_1', '3.1 Receiving the System'],
-            ['s3_2', '3.2 Temporary Storage'],
-            ['s3_3', '3.3 System Installation'],
-            ['s3_4', '3.4 Pipe Installation'],
-            ['s3_5', '3.5 Electrical Wiring Connections'],
-            ['s3_6', '3.6 Membrane / Module Installation'],
-            ['s3_7', '3.7 System Start-Up'],
-          ],
-        },
-      ],
-    },
-    {
-      major: 4,
-      subs: [
-        { key: '4.1', label: '4.1 Normal Operation', fields: [['s4_1', '4.1 Normal Operation']] },
-        {
-          key: '4.2',
-          label: '4.2 Backwash',
-          fields: [
-            ['s4_2_1', '4.2.1 Backwash Initiation'],
-            ['s4_2_2', '4.2.2 Backwash Sequence'],
-            ['s4_2_3', '4.2.3 Manual Operation'],
-            ['s4_2_4', '4.2.4 Fault Reset Push Button Switch'],
-            ['s4_2_5', '4.2.5 Emergency Stop Push Button Switch'],
-          ],
-        },
-        { key: '4.3', label: '4.3 UF PLC Alarms', fields: [['s4_3', '4.3 UF PLC Alarms']] },
-        { key: '4.4', label: '4.4 Remote Monitoring Package', fields: [['s4_4', '4.4 Remote Monitoring Package']] },
-        {
-          key: '4.5',
-          label: '4.5 Automation',
-          fields: [
-            ['s4_5_1', '4.5.1 Priority Scour Alarm'],
-            ['s4_5_2', '4.5.2 Filtration Sequence'],
-            ['s4_5_3', '4.5.3 Air Scouring'],
-            ['s4_5_4', '4.5.4 Maintenance Clean'],
-            ['s4_5_5', '4.5.5 Recovery Clean'],
-            ['s4_5_6', '4.5.6 Membrane Integrity Test'],
-            ['s4_5_7', '4.5.7 System Off Sequence'],
-            ['s4_5_8', '4.5.8 Feed Valve & Skid Pipe Fill'],
-          ],
-        },
-        {
-          key: '4.6',
-          label: '4.6 Manual Operation',
-          fields: [
-            ['s4_6_1', '4.6.1 Fault Reset Button'],
-            ['s4_6_2', '4.6.2 Emergency Stop Push Button'],
-            ['s4_6_3', '4.6.3 Safety Devices'],
-          ],
-        },
-        { key: '4.7', label: '4.7 The UF System PLC Alarms', fields: [['s4_7', '4.7 The UF System PLC Alarms']] },
-        { key: '4.8', label: '4.8 Remote Monitoring and Diagnostics', fields: [['s4_8', '4.8 Remote Monitoring and Diagnostics']] },
-      ],
-    },
-    {
-      major: 5,
-      subs: [
-        {
-          key: '5',
-          label: '5.1 – 5.8 Maintenance',
-          fields: [
-            ['s5_1', '5.1 Sound and Visual Checks'],
-            ['s5_2', '5.2 Control Panel Maintenance'],
-            ['s5_3', '5.3 Preventative Maintenance'],
-            ['s5_4', '5.4 Membrane / Equipment Maintenance'],
-            ['s5_5', '5.5 Instrumentation and Sensors'],
-            ['s5_6', '5.6 Operator Log'],
-            ['s5_7', '5.7 Inspection Checklist'],
-            ['s5_8', '5.8 Maintenance Schedule'],
-          ],
-        },
-      ],
-    },
-    {
-      major: 6,
-      subs: [{ key: '6', label: '6.1 Troubleshooting', fields: [['s6_1', '6.1 Instrumentation / General Troubleshooting']] }],
-    },
-    { major: 7, subs: [{ key: '7', label: '7 Mechanical', fields: [['s7', 'Mechanical Components']] }] },
-    { major: 8, subs: [{ key: '8', label: '8 Electrical', fields: [['s8', 'Electrical Components']] }] },
-    { major: 9, subs: [{ key: '9', label: '9 Instrumentation', fields: [['s9', 'Instrumentation']] }] },
-    { major: 10, subs: [{ key: '10', label: '10 Drawings', fields: [['s10', 'Drawing Index / Notes']] }] },
-  ];
 
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
@@ -533,7 +304,7 @@ export function OmBuilder() {
           />
         </div>
 
-        {sectionGroups.map(({ major, subs }) => (
+        {SECTION_GROUPS.map(({ major, subs }) => (
           <div key={major}>
             <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
               <div
@@ -565,8 +336,8 @@ export function OmBuilder() {
                               label={label}
                               value={fields[id] || ''}
                               onChange={(v) => setField(id, v)}
-                              rows={id === 's6_1' ? 6 : 3}
-                              placeholder={id === 's6_1' ? 'Symptom → Cause → Action' : undefined}
+                              rows={id === 's5_1' ? 6 : 3}
+                              placeholder={id === 's5_1' ? 'Symptom → Cause → Action' : undefined}
                               mediaMap={mediaMap}
                               onMediaChange={onMediaChange}
                               projectType={ctx.projectType}
@@ -623,16 +394,18 @@ export function OmBuilder() {
           .om-preview .toc-line.l1 { font-weight: 700; margin-top: 6px; }
           .om-preview .toc-line.l2 { padding-left: 18px; }
           .om-preview .toc-line.l3 { padding-left: 36px; font-size: 11px; }
-          .om-preview h2 { font-size: 15px; margin: 26px 0 8px; color: #1C1C1C; }
-          .om-preview h3 { font-size: 13px; margin: 14px 0 6px; color: #222; }
-          .om-preview h4 { font-size: 12px; margin: 10px 0 4px; color: #444; }
-          .om-preview p { font-size: 12px; line-height: 1.6; margin-bottom: 7px; }
+          .om-preview h2 { font-size: 15px; margin: 26px 0 8px; color: #1C1C1C; font-weight: 700; }
+          .om-preview h3 { font-size: 13px; margin: 14px 0 6px; color: #222; font-weight: 700; }
+          .om-preview h4 { font-size: 12px; margin: 10px 0 4px; color: #333; font-weight: 700; }
+          .om-preview h2 strong,
+          .om-preview h3 strong,
+          .om-preview h4 strong { font-weight: 700; }
+          .om-preview p { font-size: 12px; line-height: 1.6; margin-bottom: 7px; font-weight: 400; }
           .om-preview table { font-family: 'Century Gothic', CenturyGothic, AppleGothic, sans-serif; }
           .om-preview img { max-width: 100%; height: auto; }
         `}</style>
       </div>
 
-      {/* Fixed action bar — always clickable above page content */}
       <div className="fixed bottom-0 left-0 right-0 z-[60] border-t border-gray-200 bg-white/95 backdrop-blur-sm shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
         <div className="max-w-[960px] mx-auto px-3.5 py-2.5 flex flex-wrap items-center gap-2">
           <button
