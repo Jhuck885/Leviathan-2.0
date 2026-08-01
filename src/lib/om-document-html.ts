@@ -9,6 +9,7 @@ import {
   renderRevisionPageHtml,
   renderTocPageStart,
   renderTocPageEnd,
+  pageHeaderHtml,
 } from './om-front-matter';
 import {
   MAJOR_TITLES,
@@ -39,10 +40,10 @@ export interface CustomSec {
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '\u0026amp;')
+    .replace(/</g, '\u0026lt;')
+    .replace(/>/g, '\u0026gt;')
+    .replace(/"/g, '\u0026quot;');
 }
 
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
@@ -127,6 +128,7 @@ export function buildOmDocumentHtml(opts: {
     if (!hasFixed && !customs.length && n !== 1) continue;
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
+    html += pageHeaderHtml(ctx.projectType, ctx.description || 'O&M Manual');
     addHeading(1, String(n), MAJOR_TITLES[n]);
 
     const safetyKids = ['s1_3_1', 's1_3_2', 's1_3_3', 's1_3_4', 's1_3_5', 's1_3_6'];
@@ -136,7 +138,6 @@ export function buildOmDocumentHtml(opts: {
     let warrantyParentDone = false;
 
     if (n === 1) {
-      // Always: 1.3 Safety Information + master legend
       addHeading(2, '1.3', 'Safety Information');
       html += renderSafetyLegendHtml();
       safetyParentDone = true;
@@ -155,7 +156,6 @@ export function buildOmDocumentHtml(opts: {
           return;
         }
 
-        // Skip re-emitting 1.3 parent (already done with legend)
         if (num.startsWith('1.3') && !safetyParentDone) {
           addHeading(2, '1.3', 'Safety Information');
           html += renderSafetyLegendHtml();
@@ -174,7 +174,6 @@ export function buildOmDocumentHtml(opts: {
         html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
       });
 
-    // Ensure safety kids under 1.3 still list even when only legend was forced
     void safetyKids;
 
     customs.forEach((s) => {
