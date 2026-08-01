@@ -85,11 +85,8 @@ function waitForImages(root: HTMLElement, timeoutMs = 10000): Promise<void> {
   ).then(() => undefined);
 }
 
-/**
- * Letter = 8.5in wide. With 0.5in left+right margins the printable width is 7.5in.
- * Capture element MUST be ≤ 7.5in and must not overflow horizontally.
- */
-const CONTENT_WIDTH_IN = 7.5;
+/** Full letter width — margins removed for diagnostic / tighter fit */
+const PAGE_WIDTH_IN = 8.5;
 
 export async function exportOmPdf(htmlBody: string, filename: string): Promise<void> {
   if (!htmlBody || htmlBody.length < 10) {
@@ -100,34 +97,36 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
 
   document.getElementById('om-pdf-export-root')?.remove();
 
-  // Scroll to top so html2canvas coordinate space is clean
   const prevScrollX = window.scrollX;
   const prevScrollY = window.scrollY;
   window.scrollTo(0, 0);
 
+  /*
+   * Place the capture root in normal document flow at the end of <body>.
+   * Avoid position:absolute / opacity tricks — those cause html2canvas to
+   * shift content off the page (left edge clipped).
+   */
   const wrapper = document.createElement('div');
   wrapper.id = 'om-pdf-export-root';
-  wrapper.style.cssText = [
-    'position:absolute',
-    'left:0',
-    'top:0',
-    `width:${CONTENT_WIDTH_IN}in`,
-    'max-width:' + CONTENT_WIDTH_IN + 'in',
-    'padding:0',
-    'margin:0',
-    `font-family:${OM_FONT_STACK}`,
-    'font-size:11px',
-    'line-height:1.45',
-    'color:#111',
-    'background:#ffffff',
-    'box-sizing:border-box',
-    'overflow:hidden', // clip any accidental overflow
-    'z-index:2147483000',
-    'opacity:0.015',
-    'pointer-events:none',
-  ].join(';');
+  wrapper.setAttribute(
+    'style',
+    [
+      'display:block',
+      'position:static',
+      'width:' + PAGE_WIDTH_IN + 'in',
+      'max-width:' + PAGE_WIDTH_IN + 'in',
+      'margin:0',
+      'padding:0.4in',
+      'box-sizing:border-box',
+      'font-family:' + OM_FONT_STACK,
+      'font-size:11px',
+      'line-height:1.45',
+      'color:#111',
+      'background:#ffffff',
+      'overflow:hidden',
+    ].join(';')
+  );
 
-  // Contain every child so tables/images cannot push past 7.5in
   const style = document.createElement('style');
   style.textContent = `
     #om-pdf-export-root, #om-pdf-export-root * {
@@ -136,6 +135,7 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
     }
     #om-pdf-export-root table {
       width: 100% !important;
+      max-width: 100% !important;
       table-layout: fixed !important;
       word-wrap: break-word !important;
       overflow-wrap: break-word !important;
@@ -155,12 +155,7 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
       max-width: 100% !important;
       overflow: hidden !important;
       position: relative !important;
-    }
-    #om-pdf-export-root .om-cover,
-    #om-pdf-export-root .om-revision,
-    #om-pdf-export-root .om-toc,
-    #om-pdf-export-root .om-major-section {
-      page-break-before: auto;
+      float: none !important;
     }
     #om-pdf-export-root .om-cover {
       page-break-after: always;
@@ -186,7 +181,10 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
   wrapper.appendChild(style);
 
   const inner = document.createElement('div');
-  inner.style.cssText = `width:${CONTENT_WIDTH_IN}in;max-width:${CONTENT_WIDTH_IN}in;margin:0;padding:0;overflow:hidden;`;
+  inner.setAttribute(
+    'style',
+    'width:100%;max-width:100%;margin:0;padding:0;overflow:hidden;'
+  );
   inner.innerHTML = htmlBody;
   wrapper.appendChild(inner);
   document.body.appendChild(wrapper);
@@ -194,14 +192,14 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
   try {
     await waitForImages(wrapper);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 250));
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
 
+    // ZERO margins — full letter page is the content area
     await html2pdf()
       .set({
-        // 0.5in narrow margins on letter → content area 7.5 × 10 in
-        margin: [0.5, 0.5, 0.5, 0.5],
+        margin: 0,
         filename: safeName.endsWith('.pdf') ? safeName : safeName + '.pdf',
         image: { type: 'jpeg', quality: 0.98 },
         html2canvas: {
@@ -211,15 +209,13 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
           logging: false,
           backgroundColor: '#ffffff',
           scrollX: 0,
-          scrollY: 0,
-          // Match content width in CSS pixels (96dpi assumption)
-          windowWidth: Math.ceil(CONTENT_WIDTH_IN * 96),
-          width: Math.ceil(CONTENT_WIDTH_IN * 96),
+          scrollY: -window.scrollY,
+          windowWidth: document.documentElement.offsetWidth,
         },
         jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
         pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr'] },
       })
-      .from(inner)
+      .from(wrapper)
       .save();
   } finally {
     window.scrollTo(prevScrollX, prevScrollY);
