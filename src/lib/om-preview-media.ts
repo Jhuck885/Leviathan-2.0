@@ -7,13 +7,14 @@ import {
   clampFigureWidth,
   OM_FONT_STACK,
 } from './om-media';
+import { MAJOR_SECTION_COUNT } from './om-template';
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 export function renderMediaHtml(
@@ -76,7 +77,7 @@ export function orderedMediaKeys(
   customByMajor: Record<number, { id: string }[]>
 ): string[] {
   const keys: string[] = [];
-  for (let major = 1; major <= 10; major++) {
+  for (let major = 1; major <= MAJOR_SECTION_COUNT; major++) {
     fixedIds
       .filter((id) => id === 's' + major || id.startsWith('s' + major + '_'))
       .forEach((id) => keys.push(id));
