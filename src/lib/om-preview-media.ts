@@ -8,6 +8,7 @@ import {
   OM_FONT_STACK,
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
+import { renderSafetyAlertsHtml } from './om-safety';
 
 function esc(s: string): string {
   return s
@@ -24,10 +25,13 @@ export function renderMediaHtml(
   projectType: string
 ): string {
   const media = getMedia(mediaMap, sectionKey);
-  if (!media.images.length && !media.tables.length) return '';
+  if (!media.images.length && !media.tables.length && !media.alerts.length) return '';
 
   const blue = tableHeaderBlue(projectType);
   let html = '';
+
+  // Safety alerts first (often appear above figures in official manuals)
+  html += renderSafetyAlertsHtml(media.alerts);
 
   media.images.forEach((img) => {
     const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;
