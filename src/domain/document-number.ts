@@ -5,6 +5,10 @@
  * Format (non-negotiable):
  * MCI–[TYPE]-[PROJ NO.]–[CLIENT]–[DESCRIPTION]–[DOC TYPE]–[REVISION]
  *
+ * Revision segment is always REV + code with NO spaces:
+ *   0.1 → REV0.1
+ *   A   → REVA
+ *
  * Uses en-dash (–) between major segments and hyphen (-) between TYPE and PROJ NO.
  */
 
@@ -26,12 +30,27 @@ export interface DocumentNumberParts {
 }
 
 /**
+ * Format revision for document titles / numbers: REV + code, no spaces.
+ *   formatRevisionTag('0.1') → 'REV0.1'
+ *   formatRevisionTag('A')   → 'REVA'
+ *   formatRevisionTag('REV0.1') → 'REV0.1' (idempotent)
+ */
+export function formatRevisionTag(revision: string): string {
+  const r = (revision || '').trim().replace(/\s+/g, '');
+  if (!r) return '';
+  if (/^REV/i.test(r)) return 'REV' + r.slice(3);
+  return 'REV' + r;
+}
+
+/**
  * Build the full MCI document number.
  * Returns null if required parts are missing.
  */
 export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
   const { projectType, projectNumber, client, description, docType, revision } = parts;
   if (!projectType || !projectNumber.trim() || !docType || !revision) return null;
+
+  const revTag = formatRevisionTag(revision);
 
   return [
     'MCI',
@@ -46,7 +65,7 @@ export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
     EM,
     docType,
     EM,
-    revision,
+    revTag,
   ].join('');
 }
 
@@ -65,5 +84,7 @@ export function buildBaseKey(
 }
 
 export function getRevisionLabel(revision: string): string {
-  return REVISION_LABELS[revision] ?? revision;
+  // Labels keyed by bare code (0.1, A, …)
+  const bare = revision.replace(/^REV/i, '').trim();
+  return REVISION_LABELS[bare] ?? REVISION_LABELS[revision] ?? revision;
 }
