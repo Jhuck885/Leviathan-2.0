@@ -23,12 +23,12 @@ import {
   buildDocumentNumber,
   buildBaseKey,
   getRevisionLabel,
+  formatRevisionTag,
 } from '@/domain/document-number';
 import { getDocumentRegisterRepository } from '@/lib/repositories';
 
 const EM = '\u2013';
 
-// Logo: served from repo until we permanently place it in /public
 const LOGO_SRC =
   'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
 
@@ -236,7 +236,7 @@ export function DocumentNumberGenerator() {
       r.description,
       { eng: 'Engineering', proc: 'Procedure', om: 'O&M' }[r.category] || r.category,
       `${r.docType} - ${r.docTypeName}`,
-      r.revision,
+      formatRevisionTag(r.revision),
       r.createdAt,
     ]);
     let csv = headers.join(',') + '\n';
@@ -259,12 +259,15 @@ export function DocumentNumberGenerator() {
     { label: 'CLIENT', value: client || null, filled: !!client },
     { label: 'DESCRIPTION', value: description || null, filled: !!description },
     { label: 'DOC TYPE', value: currentDocType || null, filled: !!currentDocType },
-    { label: 'REVISION', value: revision, filled: !!revision },
+    {
+      label: 'REVISION',
+      value: revision ? formatRevisionTag(revision) : null,
+      filled: !!revision,
+    },
   ];
 
   return (
     <div className="min-h-screen bg-[#f5f5f5]">
-      {/* Header – exact original layout */}
       <header className="bg-mci-charcoal">
         <div className="flex items-stretch border-b-[3px] border-mci-red">
           <div className="flex items-center px-5 py-3 border-r border-gray-700 shrink-0">
@@ -276,7 +279,6 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
 
-        {/* Format bar */}
         <div className="bg-mci-red flex items-stretch min-h-[34px]">
           <div className="text-[10px] font-bold text-white/70 tracking-widest uppercase px-3.5 flex items-center border-r border-white/20 shrink-0">
             Format
@@ -304,7 +306,6 @@ export function DocumentNumberGenerator() {
       </header>
 
       <div className="max-w-[980px] mx-auto p-3.5 space-y-3">
-        {/* Step 1 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">
@@ -335,7 +336,6 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
 
-        {/* Step 2 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">2</div>
@@ -358,7 +358,6 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
 
-        {/* Step 3 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">3</div>
@@ -388,7 +387,6 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
 
-        {/* Step 4 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">4</div>
@@ -481,7 +479,6 @@ export function DocumentNumberGenerator() {
           )}
         </div>
 
-        {/* Step 5 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">5</div>
@@ -503,7 +500,7 @@ export function DocumentNumberGenerator() {
                   revision === r ? 'bg-blue-50 text-blue-700 border-blue-600 border-2' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
                 }`}
               >
-                {r}
+                {formatRevisionTag(r)}
               </button>
             ))}
           </div>
@@ -525,7 +522,7 @@ export function DocumentNumberGenerator() {
                   revision === r ? 'bg-green-50 text-green-700 border-green-600 border-2' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
                 }`}
               >
-                {r}
+                {formatRevisionTag(r)}
               </button>
             ))}
           </div>
@@ -533,14 +530,13 @@ export function DocumentNumberGenerator() {
           {revision && (
             <div className="mt-2.5 text-xs p-1.5 bg-gray-50 rounded border-l-[3px] border-mci-red text-gray-600">
               <span className={`inline-block text-[10px] font-semibold px-2 py-0.5 rounded ${revisionType === 'review' ? 'bg-blue-50 text-blue-700' : 'bg-green-50 text-green-700'}`}>
-                {revision}
+                {formatRevisionTag(revision)}
               </span>
               &nbsp;&nbsp;{getRevisionLabel(revision)}
             </div>
           )}
         </div>
 
-        {/* Step 6 */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">6</div>
@@ -590,7 +586,6 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
 
-        {/* Register */}
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
@@ -663,7 +658,7 @@ export function DocumentNumberGenerator() {
                         <td className="px-2 py-2 text-xs text-gray-600">{r.docType} – {r.docTypeName}</td>
                         <td className="px-2 py-2">
                           <span className={`text-[10px] font-semibold px-2 py-0.5 rounded ${r.revisionType === 'review' ? 'bg-blue-50 text-blue-700' : 'bg-green-50 text-green-700'}`}>
-                            {r.revision}
+                            {formatRevisionTag(r.revision)}
                           </span>
                         </td>
                         <td className="px-2 py-2 whitespace-nowrap">
