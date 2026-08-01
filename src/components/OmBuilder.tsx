@@ -13,6 +13,7 @@ import {
   type RevisionRow,
   emptyCover,
   defaultRevisionRows,
+  coverProjectNumberLine,
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import {
@@ -256,6 +257,13 @@ export function OmBuilder() {
     );
   }
 
+  // Official short project number: MCI–[TYPE]–[PROJ NO.]
+  const projectNumberDisplay = coverProjectNumberLine({
+    projectType: ctx.projectType,
+    projectNumber: ctx.projectNumber,
+    documentNumber: ctx.documentNumber,
+  });
+
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
       <header className="bg-mci-charcoal border-b-[3px] border-mci-red px-5 h-14 flex items-center sticky top-0 z-50">
@@ -286,11 +294,8 @@ export function OmBuilder() {
             <div className="text-[13px] font-medium">{ctx.client || '—'}</div>
           </div>
           <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Project</label>
-            <div className="text-[13px] font-medium">
-              {ctx.projectType} {ctx.projectNumber}
-              {ctx.description ? ` · ${ctx.description}` : ''}
-            </div>
+            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Project Number</label>
+            <div className="text-[13px] font-medium font-mono">{projectNumberDisplay}</div>
           </div>
         </div>
 
