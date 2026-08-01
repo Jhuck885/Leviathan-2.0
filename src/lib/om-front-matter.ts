@@ -1,6 +1,11 @@
 /** Cover page + revision history front matter for O&M manuals */
 
 import { OM_FONT_STACK, tableHeaderBlue } from './om-media';
+import {
+  brandLogoDataUrl,
+  HEADER_LOGO_HEIGHT,
+  COVER_LOGO_HEIGHT,
+} from './brand-logos';
 
 export interface OmCoverData {
   projectTitle: string;
@@ -54,8 +59,6 @@ const ISSUE_LEGEND: [string, string][] = [
   ['AS-BUILT', 'RECORD COPY WITH FIELD CHANGES'],
 ];
 
-const FTX_LOGO =
-  'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
 const FTX_FOOTER =
   '+1 (800) 735-1097 | Fax: 972-247-8991 | https://mciflowtronex.com/';
 const WET_FOOTER =
@@ -63,18 +66,29 @@ const WET_FOOTER =
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '\u0026amp;')
+    .replace(/</g, '\u0026lt;')
+    .replace(/>/g, '\u0026gt;')
+    .replace(/"/g, '\u0026quot;');
 }
 
 function isWet(projectType: string): boolean {
   return projectType === 'TRT';
 }
 
-function brandLogoUrl(_projectType: string): string {
-  return FTX_LOGO;
+/** Page header: division logo (left) + document name (right) */
+export function pageHeaderHtml(projectType: string, docTitle: string): string {
+  const logo = brandLogoDataUrl(projectType);
+  const h = HEADER_LOGO_HEIGHT;
+  return (
+    '<div class="om-page-header" style="margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #ccc;overflow:hidden;font-family:' +
+    OM_FONT_STACK +
+    ';">' +
+    '<img src="' + logo + '" alt="Logo" style="height:' + h + 'px;width:auto;max-width:42%;float:left;display:block;" />' +
+    '<span style="float:right;font-size:10px;color:#333;line-height:' + h + 'px;max-width:55%;text-align:right;font-weight:600;">' +
+    esc(docTitle) +
+    '</span><div style="clear:both;"></div></div>'
+  );
 }
 
 function footerHtml(projectType: string): string {
@@ -112,15 +126,15 @@ export function renderCoverPageHtml(
   },
   cover: OmCoverData
 ): string {
-  const logo = brandLogoUrl(ctx.projectType);
+  const logo = brandLogoDataUrl(ctx.projectType);
   const title = cover.projectTitle.trim() || ctx.description || ctx.client || 'Project';
   const specs = cover.systemSpecs.trim();
   const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
   const coverNumber = coverProjectNumberLine(ctx);
 
-  // Simple block layout — avoid flex min-height which blows up in html2canvas
-  let html = `<div class="om-page om-cover" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};text-align:center;width:100%;box-sizing:border-box;padding:12px 0 24px;">`;
-  html += `<div style="margin-bottom:20px;"><img src="${logo}" alt="MCI" style="height:44px;width:auto;max-width:100%;" /></div>`;
+  let html = `<div class="om-page om-cover" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:12px 0 24px;">`;
+  html += `<div style="text-align:left;margin-bottom:16px;"><img src="${logo}" alt="Logo" style="height:${COVER_LOGO_HEIGHT}px;width:auto;max-width:160px;" /></div>`;
+  html += `<div style="text-align:center;">`;
   if (cover.systemImageDataUrl) {
     html += `<div style="margin:16px auto 28px;text-align:center;">`;
     html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:100%;height:auto;display:inline-block;" />`;
@@ -132,7 +146,8 @@ export function renderCoverPageHtml(
   html += `<p style="font-size:14px;font-weight:700;margin:0 0 10px;color:#111;">${esc(title)}</p>`;
   if (specs) html += `<p style="font-size:13px;margin:0 0 12px;color:#222;">${esc(specs)}</p>`;
   html += `<p style="font-size:13px;font-weight:600;margin:0 0 24px;color:#111;">${esc(coverNumber)}</p>`;
-  html += `<p style="font-size:10px;color:#555;margin:0;">${esc(footerHtml(ctx.projectType))}</p>`;
+  html += `</div>`;
+  html += `<p style="font-size:10px;color:#555;margin:24px 0 0;text-align:center;">${esc(footerHtml(ctx.projectType))}</p>`;
   html += `</div>`;
   return html;
 }
@@ -146,16 +161,10 @@ export function renderRevisionPageHtml(
   rows: RevisionRow[]
 ): string {
   const blue = tableHeaderBlue(ctx.projectType);
-  const logo = brandLogoUrl(ctx.projectType);
   const headerTitle = shortDocTitle(ctx);
 
   let html = `<div class="om-page om-revision" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;">`;
-
-  // Header — no flex overflow
-  html += `<div style="margin-bottom:20px;padding-bottom:8px;border-bottom:1px solid #ddd;overflow:hidden;">`;
-  html += `<img src="${logo}" alt="MCI" style="height:28px;width:auto;max-width:40%;vertical-align:middle;" />`;
-  html += `<span style="float:right;font-size:10px;color:#444;line-height:28px;max-width:55%;text-align:right;overflow:hidden;">${esc(headerTitle)}</span>`;
-  html += `<div style="clear:both;"></div></div>`;
+  html += pageHeaderHtml(ctx.projectType, headerTitle);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   html += `<table style="width:100%;border-collapse:collapse;font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
@@ -163,17 +172,21 @@ export function renderRevisionPageHtml(
   ['10%', '10%', '12%', '16%', '52%'].forEach((w) => {
     html += `<col style="width:${w};" />`;
   });
-  html += `</colgroup><thead><tr>`;
+  html += `</colgroup>`;
+  html += `<thead><tr>`;
   const headers = ['Issue', 'Revision', 'Date', 'Revised Sections', 'Amendment / Description Of Change'];
   headers.forEach((h) => {
-    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${blue};word-wrap:break-word;">${esc(h)}</th>`;
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${blue};">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
-  rows.forEach((r) => {
-    html += `<tr>`;
-    [r.issue, r.revision, r.date, r.revisedSections, r.description].forEach((cell) => {
-      html += `<td style="padding:5px 4px;border:1px solid #ccc;text-align:left;word-wrap:break-word;overflow-wrap:break-word;">${esc(cell || '')}&nbsp;</td>`;
-    });
+  rows.forEach((r, i) => {
+    const bg = i % 2 === 0 ? '#fff' : '#f5f5f5';
+    html += `<tr style="background:${bg};">`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;">${esc(r.issue)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;">${esc(r.revision)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;">${esc(r.date)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;">${esc(r.revisedSections)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;word-wrap:break-word;">${esc(r.description)}</td>`;
     html += `</tr>`;
   });
   html += `</tbody></table>`;
@@ -192,7 +205,6 @@ export function renderRevisionPageHtml(
   });
   html += `</tbody></table>`;
 
-  // Footer in normal flow (absolute footers break html2canvas page geometry)
   html += `<div style="margin-top:32px;padding-top:6px;border-top:1px solid #ddd;font-size:9px;color:#555;overflow:hidden;">`;
   html += `<span style="float:left;">${esc(footerHtml(ctx.projectType))}</span>`;
   html += `<span style="float:right;">1</span>`;
@@ -203,13 +215,9 @@ export function renderRevisionPageHtml(
 }
 
 export function renderTocPageStart(projectType: string, description: string, _documentNumber: string): string {
-  const logo = brandLogoUrl(projectType);
   const headerTitle = description || 'O&M Manual';
   let html = `<div class="om-page om-toc" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;">`;
-  html += `<div style="margin-bottom:18px;padding-bottom:8px;border-bottom:1px solid #ddd;overflow:hidden;">`;
-  html += `<img src="${logo}" alt="MCI" style="height:28px;width:auto;max-width:40%;vertical-align:middle;" />`;
-  html += `<span style="float:right;font-size:10px;color:#444;line-height:28px;max-width:55%;text-align:right;">${esc(headerTitle)}</span>`;
-  html += `<div style="clear:both;"></div></div>`;
+  html += pageHeaderHtml(projectType, headerTitle);
   html += `<h2 style="text-align:center;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin:0 0 16px;color:#111;">Table of Contents</h2>`;
   return html;
 }
