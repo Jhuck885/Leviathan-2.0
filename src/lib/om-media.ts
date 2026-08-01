@@ -1,4 +1,4 @@
-/** Media (figures + tables) attached to O&M section fields */
+/** Media (figures + tables + safety alerts) attached to O&M section fields */
 
 /** Flowtronex table header blue — sampled from FTX O&M Revision History table */
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
@@ -46,19 +46,75 @@ export interface SectionTable {
   colWidths?: number[];
 }
 
+/** Predefined safety callout types — icons/labels locked; message is free text */
+export type SafetyAlertType = 'WARNING' | 'CAUTION' | 'NOTE' | 'DANGER';
+
+export interface SectionSafetyAlert {
+  id: string;
+  type: SafetyAlertType;
+  message: string;
+}
+
+export const SAFETY_ALERT_DEFS: Record<
+  SafetyAlertType,
+  { label: string; definition: string; iconBg: string; iconColor: string; border: string }
+> = {
+  WARNING: {
+    label: 'WARNING',
+    definition:
+      'An operation, procedure, practice, or condition which if not strictly observed could result in injury, death, or long-term health hazards to personnel.',
+    iconBg: '#F5C518',
+    iconColor: '#1a1a1a',
+    border: '#1a1a1a',
+  },
+  CAUTION: {
+    label: 'CAUTION',
+    definition:
+      'An operation, procedure, practice, or condition which if not strictly observed could result in minor or moderate injury or damage to equipment.',
+    iconBg: '#E53935',
+    iconColor: '#ffffff',
+    border: '#1a1a1a',
+  },
+  NOTE: {
+    label: 'NOTE',
+    definition:
+      'An operation, procedure or condition which is essential to observe for proper operation of equipment.',
+    iconBg: '#1E88E5',
+    iconColor: '#ffffff',
+    border: '#1a1a1a',
+  },
+  DANGER: {
+    label: 'DANGER',
+    definition: 'Dangerous or energized machine or equipment.',
+    iconBg: '#F57C00',
+    iconColor: '#ffffff',
+    border: '#1a1a1a',
+  },
+};
+
+export const SAFETY_ALERT_TYPES: SafetyAlertType[] = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'];
+
 export interface SectionMedia {
   images: SectionImage[];
   tables: SectionTable[];
+  alerts: SectionSafetyAlert[];
 }
 
 export type MediaMap = Record<string, SectionMedia>;
 
 export function emptyMedia(): SectionMedia {
-  return { images: [], tables: [] };
+  return { images: [], tables: [], alerts: [] };
 }
 
+/** Normalize older drafts that lack alerts[] */
 export function getMedia(map: MediaMap, key: string): SectionMedia {
-  return map[key] || emptyMedia();
+  const m = map[key];
+  if (!m) return emptyMedia();
+  return {
+    images: m.images || [],
+    tables: m.tables || [],
+    alerts: m.alerts || [],
+  };
 }
 
 export function clampFigureWidth(pct: number | undefined): number {
@@ -84,7 +140,7 @@ export function assignFigureNumbers(
   orderedKeys.forEach((sectionKey) => {
     const media = map[sectionKey];
     if (!media) return;
-    media.images.forEach((img) => {
+    (media.images || []).forEach((img) => {
       n += 1;
       out.set(`${sectionKey}::${img.id}`, n);
     });
@@ -98,6 +154,10 @@ export function newImageId(): string {
 
 export function newTableId(): string {
   return 'tbl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+export function newAlertId(): string {
+  return 'alrt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
 }
 
 export function defaultTable(): Omit<SectionTable, 'id'> {
