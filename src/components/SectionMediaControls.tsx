@@ -5,9 +5,14 @@ import {
   type SectionImage,
   type SectionTable,
   type SectionMedia,
+  type SafetyAlertType,
+  type SectionSafetyAlert,
   FLOWTRONEX_TABLE_BLUE,
+  SAFETY_ALERT_TYPES,
+  SAFETY_ALERT_DEFS,
   newImageId,
   newTableId,
+  newAlertId,
   defaultTable,
   equalColWidths,
   clampFigureWidth,
@@ -21,6 +26,14 @@ interface Props {
   media: SectionMedia;
   headerBlue?: string;
   onChange: (next: SectionMedia) => void;
+}
+
+function normalizeMedia(m: SectionMedia): SectionMedia {
+  return {
+    images: m.images || [],
+    tables: m.tables || [],
+    alerts: m.alerts || [],
+  };
 }
 
 function FigureSizeControl({
@@ -219,13 +232,17 @@ function ResizableTable({
   );
 }
 
-export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE, onChange }: Props) {
+export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_TABLE_BLUE, onChange }: Props) {
+  const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
   const [captionDraft, setCaptionDraft] = useState('');
   const [pendingFile, setPendingFile] = useState<string | null>(null);
   const [pendingWidth, setPendingWidth] = useState(DEFAULT_FIGURE_WIDTH_PCT);
   const [showTableEditor, setShowTableEditor] = useState(false);
   const [tableDraft, setTableDraft] = useState<Omit<SectionTable, 'id'>>(defaultTable);
+  const [showAlertEditor, setShowAlertEditor] = useState(false);
+  const [alertType, setAlertType] = useState<SafetyAlertType>('WARNING');
+  const [alertMessage, setAlertMessage] = useState('');
 
   function startImagePick() {
     fileRef.current?.click();
@@ -339,8 +356,82 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
     });
   }
 
+  function openNewAlert() {
+    setAlertType('WARNING');
+    setAlertMessage('');
+    setShowAlertEditor(true);
+  }
+
+  function saveAlert() {
+    const alert: SectionSafetyAlert = {
+      id: newAlertId(),
+      type: alertType,
+      message: alertMessage.trim() || SAFETY_ALERT_DEFS[alertType].definition,
+    };
+    onChange({ ...media, alerts: [...media.alerts, alert] });
+    setShowAlertEditor(false);
+    setAlertMessage('');
+  }
+
+  function updateAlert(id: string, patch: Partial<SectionSafetyAlert>) {
+    onChange({
+      ...media,
+      alerts: media.alerts.map((a) => (a.id === id ? { ...a, ...patch } : a)),
+    });
+  }
+
+  function removeAlert(id: string) {
+    onChange({ ...media, alerts: media.alerts.filter((a) => a.id !== id) });
+  }
+
+  const busy = !!(pendingFile || showTableEditor || showAlertEditor);
+
   return (
     <div className="mt-2 space-y-2">
+      {/* Existing safety alerts */}
+      {media.alerts.map((al) => {
+        const def = SAFETY_ALERT_DEFS[al.type];
+        return (
+          <div key={al.id} className="border border-gray-800 rounded overflow-hidden bg-white">
+            <div className="flex items-stretch text-[11px]">
+              <div
+                className="w-10 flex items-center justify-center shrink-0 font-bold text-sm"
+                style={{ backgroundColor: def.iconBg, color: def.iconColor }}
+              >
+                {al.type === 'NOTE' ? 'i' : al.type === 'DANGER' ? '⚙' : '!'}
+              </div>
+              <div className="w-24 flex items-center px-2 font-bold tracking-wide border-r border-gray-300 shrink-0">
+                <select
+                  value={al.type}
+                  onChange={(e) => updateAlert(al.id, { type: e.target.value as SafetyAlertType })}
+                  className="w-full text-[11px] font-bold bg-transparent border-0 focus:outline-none cursor-pointer"
+                >
+                  {SAFETY_ALERT_TYPES.map((t) => (
+                    <option key={t} value={t}>{t}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="flex-1 p-0">
+                <textarea
+                  value={al.message}
+                  onChange={(e) => updateAlert(al.id, { message: e.target.value })}
+                  rows={2}
+                  className="w-full text-[11px] px-2 py-1.5 border-0 focus:outline-none focus:bg-yellow-50 resize-y"
+                  placeholder="Custom safety message…"
+                />
+              </div>
+              <button
+                type="button"
+                onClick={() => removeAlert(al.id)}
+                className="text-[10px] text-red-600 px-2 border-l border-gray-200 shrink-0 hover:bg-red-50"
+              >
+                Remove
+              </button>
+            </div>
+          </div>
+        );
+      })}
+
       {media.images.map((img, idx) => {
         const w = clampFigureWidth(img.widthPercent);
         return (
@@ -374,11 +465,7 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
                 Remove
               </button>
             </div>
-
-            <FigureSizeControl
-              value={w}
-              onChange={(pct) => updateImage(img.id, { widthPercent: pct })}
-            />
+            <FigureSizeControl value={w} onChange={(pct) => updateImage(img.id, { widthPercent: pct })} />
           </div>
         );
       })}
@@ -475,64 +562,6 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
               className="w-full text-xs px-2 py-1 border border-gray-300 rounded font-mono"
             />
           </div>
-          <div className="overflow-x-auto border border-gray-200 rounded">
-            <table className="w-full text-[11px] border-collapse table-fixed">
-              <colgroup>
-                {(tableDraft.colWidths || equalColWidths(tableDraft.headers.length)).map((w, i) => (
-                  <col key={i} style={{ width: `${w}%` }} />
-                ))}
-              </colgroup>
-              <thead>
-                <tr>
-                  {tableDraft.headers.map((h, i) => (
-                    <th
-                      key={i}
-                      className="text-white font-semibold px-2 py-1.5"
-                      style={{ backgroundColor: headerBlue, textAlign: 'center' }}
-                    >
-                      {h || `Col ${i + 1}`}
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {tableDraft.rows.map((row, ri) => (
-                  <tr key={ri}>
-                    {row.map((cell, ci) => (
-                      <td key={ci} className="border border-gray-200 p-0">
-                        <input
-                          type="text"
-                          value={cell}
-                          onChange={(e) => {
-                            const val = e.target.value;
-                            setTableDraft((d) => ({
-                              ...d,
-                              rows: d.rows.map((r, rii) =>
-                                rii === ri ? r.map((c, cii) => (cii === ci ? val : c)) : r
-                              ),
-                            }));
-                          }}
-                          className="w-full px-2 py-1 text-[11px] bg-white text-left"
-                        />
-                      </td>
-                    ))}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <button
-            type="button"
-            onClick={() =>
-              setTableDraft((d) => ({
-                ...d,
-                rows: [...d.rows, d.headers.map(() => '')],
-              }))
-            }
-            className="text-[10px] px-2 py-1 rounded border border-gray-300 bg-white"
-          >
-            + Row
-          </button>
           <div className="flex gap-2">
             <button type="button" onClick={saveTable} className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white">
               Add Table
@@ -548,8 +577,59 @@ export function SectionMediaControls({ media, headerBlue = FLOWTRONEX_TABLE_BLUE
         </div>
       )}
 
-      {!pendingFile && !showTableEditor && (
+      {showAlertEditor && (
+        <div className="border border-gray-800 rounded p-3 bg-gray-50 space-y-2">
+          <div className="text-[11px] font-bold uppercase text-gray-700">New Safety Alert</div>
+          <div>
+            <label className="text-[10px] font-semibold text-gray-500 block mb-0.5">Type</label>
+            <select
+              value={alertType}
+              onChange={(e) => setAlertType(e.target.value as SafetyAlertType)}
+              className="w-full text-xs font-bold px-2 py-1.5 border border-gray-300 rounded"
+            >
+              {SAFETY_ALERT_TYPES.map((t) => (
+                <option key={t} value={t}>
+                  {t} — {SAFETY_ALERT_DEFS[t].definition.slice(0, 60)}…
+                </option>
+              ))}
+            </select>
+          </div>
+          <div>
+            <label className="text-[10px] font-semibold text-gray-500 block mb-0.5">
+              Message (third column — customize for this location)
+            </label>
+            <textarea
+              value={alertMessage}
+              onChange={(e) => setAlertMessage(e.target.value)}
+              rows={3}
+              placeholder={SAFETY_ALERT_DEFS[alertType].definition}
+              className="w-full text-xs px-2 py-1.5 border border-gray-300 rounded"
+            />
+          </div>
+          <div className="flex gap-2">
+            <button type="button" onClick={saveAlert} className="text-[11px] font-semibold px-3 py-1 rounded bg-mci-charcoal text-white">
+              Add Safety Alert
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowAlertEditor(false)}
+              className="text-[11px] px-3 py-1 rounded border border-gray-300 text-gray-600"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
+
+      {!busy && (
         <div className="flex flex-wrap gap-2">
+          <button
+            type="button"
+            onClick={openNewAlert}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white text-gray-800 hover:bg-gray-100"
+          >
+            + Add Safety Alert
+          </button>
           <button
             type="button"
             onClick={startImagePick}
