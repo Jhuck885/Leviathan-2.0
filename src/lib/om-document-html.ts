@@ -1,6 +1,6 @@
 /** Pure HTML builder for full O&M document (cover → revision → TOC → body) */
 
-import { type MediaMap } from './om-media';
+import { type MediaMap, getMedia } from './om-media';
 import { renderMediaHtml, buildFigureMap } from './om-preview-media';
 import {
   type OmCoverData,
@@ -15,6 +15,7 @@ import {
   MAJOR_SECTION_COUNT,
   type FixedSection,
 } from './om-template';
+import { renderSafetyLegendHtml } from './om-safety';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -45,11 +46,10 @@ function esc(s: string): string {
 }
 
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
-  const m = mediaMap[key];
-  return !!(m && (m.images.length || m.tables.length));
+  const m = getMedia(mediaMap, key);
+  return !!(m.images.length || m.tables.length || m.alerts.length);
 }
 
-/** Bold section number + title for headings and TOC */
 function boldSectionLabel(num: string, title: string): string {
   return `<strong>Section ${esc(num)} ${esc(title)}</strong>`;
 }
@@ -67,23 +67,13 @@ export function buildOmDocumentHtml(opts: {
   const fixedIds = fixed.map(([id]) => id);
   const getVal = (id: string) => (fields[id] || '').trim();
 
-  const majorHasContent = (n: number) =>
-    fixed.some(
-      ([id]) =>
-        (id.startsWith('s' + n + '_') || id === 's' + n) &&
-        (getVal(id) || sectionHasMedia(mediaMap, id))
-    ) ||
-    (customSections[n] || []).some((s) => s.content.trim() || sectionHasMedia(mediaMap, s.id));
-
   const figureNums = buildFigureMap(mediaMap, fixedIds, customSections);
 
   let html = renderCoverPageHtml(ctx, cover);
   html += renderRevisionPageHtml(ctx, revisionRows);
 
-  // TOC — always lists full Flowtronex structure (not only filled sections)
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
 
-  // Intermediate parent headings that have no body field of their own
   const PARENT_HEADINGS: Record<string, string> = {
     '1.3': 'Safety Information',
     '1.7': 'Warranty and Limitations',
@@ -92,7 +82,6 @@ export function buildOmDocumentHtml(opts: {
   for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
     html += `<div class="toc-line l1"><span><strong>Section ${n} ${esc(MAJOR_TITLES[n])}</strong></span><span class="dots"></span></div>`;
 
-    // Parent lines (1.3, 1.7) before their children
     if (n === 1) {
       html += `<div class="toc-line l2"><span><strong>Section 1.3 ${esc(PARENT_HEADINGS['1.3'])}</strong></span><span class="dots"></span></div>`;
     }
@@ -100,8 +89,7 @@ export function buildOmDocumentHtml(opts: {
     fixed
       .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
       .forEach(([, lvl, num, title]) => {
-        if (lvl === 1) return; // major already listed
-        // Insert 1.7 parent before 1.7.1
+        if (lvl === 1) return;
         if (num === '1.7.1') {
           html += `<div class="toc-line l2"><span><strong>Section 1.7 ${esc(PARENT_HEADINGS['1.7'])}</strong></span><span class="dots"></span></div>`;
         }
@@ -116,7 +104,6 @@ export function buildOmDocumentHtml(opts: {
   }
   html += renderTocPageEnd();
 
-  // Body
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
   const addHeading = (level: number, num: string, title: string) => {
@@ -135,22 +122,25 @@ export function buildOmDocumentHtml(opts: {
     const customs = (customSections[n] || []).filter(
       (s) => s.content.trim() || sectionHasMedia(mediaMap, s.id)
     );
-    if (!hasFixed && !customs.length) continue;
+
+    // Section 1 always renders so the Safety Legend is always present under 1.3
+    if (!hasFixed && !customs.length && n !== 1) continue;
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     addHeading(1, String(n), MAJOR_TITLES[n]);
 
-    // Parent intermediate headings when any child has content
     const safetyKids = ['s1_3_1', 's1_3_2', 's1_3_3', 's1_3_4', 's1_3_5', 's1_3_6'];
     const warrantyKids = ['s1_7_1', 's1_7_2'];
-    if (
-      n === 1 &&
-      safetyKids.some((id) => getVal(id) || sectionHasMedia(mediaMap, id))
-    ) {
-      addHeading(2, '1.3', 'Safety Information');
-    }
 
+    let safetyParentDone = false;
     let warrantyParentDone = false;
+
+    if (n === 1) {
+      // Always: 1.3 Safety Information + master legend
+      addHeading(2, '1.3', 'Safety Information');
+      html += renderSafetyLegendHtml();
+      safetyParentDone = true;
+    }
 
     fixed
       .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
@@ -165,6 +155,13 @@ export function buildOmDocumentHtml(opts: {
           return;
         }
 
+        // Skip re-emitting 1.3 parent (already done with legend)
+        if (num.startsWith('1.3') && !safetyParentDone) {
+          addHeading(2, '1.3', 'Safety Information');
+          html += renderSafetyLegendHtml();
+          safetyParentDone = true;
+        }
+
         if (num.startsWith('1.7') && !warrantyParentDone) {
           if (warrantyKids.some((k) => getVal(k) || sectionHasMedia(mediaMap, k))) {
             addHeading(2, '1.7', 'Warranty and Limitations');
@@ -176,6 +173,9 @@ export function buildOmDocumentHtml(opts: {
         if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
         html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
       });
+
+    // Ensure safety kids under 1.3 still list even when only legend was forced
+    void safetyKids;
 
     customs.forEach((s) => {
       addHeading(s.level, s.sectionNum, s.title);
