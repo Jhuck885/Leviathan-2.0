@@ -11,10 +11,10 @@ import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '\u0026amp;')
+    .replace(/</g, '\u0026lt;')
+    .replace(/>/g, '\u0026gt;')
+    .replace(/"/g, '\u0026quot;');
 }
 
 function iconHtml(type: SafetyAlertType): string {
@@ -49,7 +49,7 @@ export function renderSafetyLegendHtml(): string {
 /** Inline callout used throughout the body when a writer inserts an alert */
 export function renderSafetyAlertHtml(alert: SectionSafetyAlert): string {
   const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
-  const msg = (alert.message || '').trim() || '—';
+  const msg = (alert.message || '').trim() || '\u2014';
   let html = `<div class="om-safety-alert" style="margin:12px 0 14px;font-family:${OM_FONT_STACK};">`;
   html += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #222;font-size:11px;">`;
   html += `<colgroup><col style="width:48px;" /><col style="width:88px;" /><col /></colgroup>`;
