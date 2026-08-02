@@ -1,6 +1,7 @@
 'use client';
 
 import { SectionMediaControls } from './SectionMediaControls';
+import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import {
   type MediaMap,
   type SectionMedia,
@@ -18,6 +19,13 @@ interface Props {
   mediaMap: MediaMap;
   onMediaChange: (key: string, media: SectionMedia) => void;
   projectType: string;
+  /** Major section number for Add Section */
+  major: number;
+  /** This field's section number e.g. "1.2" or "1.3.1" */
+  sectionNum: string;
+  fixedNums: string[];
+  existingCustoms: CustomSection[];
+  onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
 }
 
 export function OmFieldBlock({
@@ -30,6 +38,11 @@ export function OmFieldBlock({
   mediaMap,
   onMediaChange,
   projectType,
+  major,
+  sectionNum,
+  fixedNums,
+  existingCustoms,
+  onAddSection,
 }: Props) {
   return (
     <div>
@@ -45,6 +58,16 @@ export function OmFieldBlock({
         media={getMedia(mediaMap, id)}
         headerBlue={tableHeaderBlue(projectType)}
         onChange={(m) => onMediaChange(id, m)}
+        extraActions={
+          <OmSectionInsert
+            variant="inline"
+            major={major}
+            contextNum={sectionNum}
+            fixedNums={fixedNums}
+            existing={existingCustoms}
+            onAdd={onAddSection}
+          />
+        }
       />
     </div>
   );
