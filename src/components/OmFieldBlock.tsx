@@ -19,9 +19,7 @@ interface Props {
   mediaMap: MediaMap;
   onMediaChange: (key: string, media: SectionMedia) => void;
   projectType: string;
-  /** Major section number for Add Section */
   major: number;
-  /** This field's section number e.g. "1.2" or "1.3.1" */
   sectionNum: string;
   fixedNums: string[];
   existingCustoms: CustomSection[];
@@ -58,17 +56,18 @@ export function OmFieldBlock({
         media={getMedia(mediaMap, id)}
         headerBlue={tableHeaderBlue(projectType)}
         onChange={(m) => onMediaChange(id, m)}
-        extraActions={
-          <OmSectionInsert
-            variant="inline"
-            major={major}
-            contextNum={sectionNum}
-            fixedNums={fixedNums}
-            existing={existingCustoms}
-            onAdd={onAddSection}
-          />
-        }
       />
+      {/* Add Section sits with media actions for every field; blank body allowed */}
+      <div className="mt-1.5">
+        <OmSectionInsert
+          variant="inline"
+          major={major}
+          contextNum={sectionNum}
+          fixedNums={fixedNums}
+          existing={existingCustoms}
+          onAdd={onAddSection}
+        />
+      </div>
     </div>
   );
 }
