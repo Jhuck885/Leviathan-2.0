@@ -120,9 +120,8 @@ export function buildOmDocumentHtml(opts: {
         (id.startsWith('s' + n + '_') || id === 's' + n) &&
         (getVal(id) || sectionHasMedia(mediaMap, id))
     );
-    const customs = (customSections[n] || []).filter(
-      (s) => s.content.trim() || sectionHasMedia(mediaMap, s.id)
-    );
+    // Include custom sections even when blank (structural additions to existing)
+    const customs = customSections[n] || [];
 
     // Section 1 always renders so the Safety Legend is always present under 1.3
     if (!hasFixed && !customs.length && n !== 1) continue;
