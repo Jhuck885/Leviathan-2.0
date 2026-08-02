@@ -1,7 +1,7 @@
 /**
  * Flowtronex HMI Touch Screen Interface — Section 3.5 content pack.
  * Source: FTX Standard Turf MPC O&M Manual (HMI pages).
- * Visuals: embedded page plates via hmi-images-*.ts data URLs (when real assets loaded)
+ * Visuals: page plates via HMI_PAGE_DATA_URLS (hosted or data URLs)
  * // SHAREPOINT ADAPTER POINT — later: list items + document library assets
  */
 
@@ -167,7 +167,7 @@ function esc(s: string): string {
 
 /**
  * Render Section 3.5 HMI pack HTML.
- * Catalog is always present. Visual plates render only when real assets are loaded.
+ * Catalog is always present. Visual plates render when plate URLs/assets are loaded.
  */
 export function renderHmiPresetHtml(): string {
   const blue = FLOWTRONEX_HMI_BLUE;
@@ -189,7 +189,7 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
 
   const realPlates = HMI_PAGE_PLATES.filter((plate) => {
     const src = HMI_PAGE_DATA_URLS[plate.page];
-    return !!src && src.length > 500;
+    return !!src && (src.startsWith('http') || src.startsWith('data:') || src.length > 500);
   });
   if (realPlates.length) {
     html += `<div style="margin-top:18px;">`;
@@ -198,7 +198,7 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
       const src = HMI_PAGE_DATA_URLS[plate.page];
       html += `<div class="hmi-plate" style="margin:0 0 18px;page-break-inside:avoid;">`;
       html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:6px 10px;margin:0 0 6px;">${esc(plate.label)}</div>`;
-      html += `<img src="${src}" alt="${esc(plate.label)}" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" />`;
+      html += `<img src="${src}" alt="${esc(plate.label)}" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" />`;
       html += `</div>`;
     });
     html += `</div>`;
