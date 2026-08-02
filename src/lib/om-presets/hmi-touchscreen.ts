@@ -1,7 +1,7 @@
 /**
  * Flowtronex HMI Touch Screen Interface — Section 3.5 content pack.
  * Source: FTX Standard Turf MPC O&M Manual (HMI pages).
- * Visuals: embedded page plates via hmi-images-*.ts data URLs
+ * Visuals: embedded page plates via hmi-images-*.ts data URLs (when real assets loaded)
  * // SHAREPOINT ADAPTER POINT — later: list items + document library assets
  */
 
@@ -17,7 +17,6 @@ export interface HmiScreenEntry {
   id: string;
   title: string;
   description: string;
-  /** 1-based page plate index matching hmi-page-XX.jpg */
   page: number;
 }
 
@@ -121,7 +120,6 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   { id: 'pc_reboot', title: 'PC Reboot', description: 'PC Reboot screen.', page: 29 },
 ];
 
-/** Cropped visual plates (header/footer stripped) — one per source manual page */
 export const HMI_PAGE_PLATES: HmiPagePlate[] = [
   { page: 1, label: 'HMI Reference Plate 1' },
   { page: 2, label: 'HMI Reference Plate 2' },
@@ -169,8 +167,7 @@ function esc(s: string): string {
 
 /**
  * Render Section 3.5 HMI pack HTML.
- * Primary visual = cropped page plates (exact FTX layout).
- * Catalog list follows for searchable/structured reference.
+ * Catalog is always present. Visual plates render only when real assets are loaded.
  */
 export function renderHmiPresetHtml(): string {
   const blue = FLOWTRONEX_HMI_BLUE;
@@ -180,19 +177,8 @@ The following screens document the Flowtronex remote operations / HMI touch-scre
 Screen titles, layout, and descriptions match the standard FTX Turf MPC reference.
 </p>`;
 
-  HMI_PAGE_PLATES.forEach((plate) => {
-    const src = HMI_PAGE_DATA_URLS[plate.page];
-    if (!src) return;
-    html += `<div class="hmi-plate" style="margin:0 0 18px;page-break-inside:avoid;">`;
-    html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:11px;font-weight:700;padding:6px 10px;margin:0 0 6px;">`;
-    html += `${esc(plate.label)}</div>`;
-    html += `<img src="${src}" alt="${esc(plate.label)}" `;
-    html += `style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" />`;
-    html += `</div>`;
-  });
-
-  html += `<div style="margin-top:20px;">`;
-  html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:12px;font-weight:700;padding:7px 10px;margin:0 0 10px;">HMI Screen Index</div>`;
+  html += `<div style="margin-top:4px;">`;
+  html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:12px;font-weight:700;padding:7px 10px;margin:0 0 10px;">HMI Screen Reference</div>`;
   HMI_ENTRIES.forEach((e) => {
     html += `<div style="margin:0 0 10px;page-break-inside:avoid;">`;
     html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:5px 10px;">${esc(e.title)}</div>`;
@@ -200,5 +186,23 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
     html += `</div>`;
   });
   html += `</div>`;
+
+  const realPlates = HMI_PAGE_PLATES.filter((plate) => {
+    const src = HMI_PAGE_DATA_URLS[plate.page];
+    return !!src && src.length > 500;
+  });
+  if (realPlates.length) {
+    html += `<div style="margin-top:18px;">`;
+    html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:12px;font-weight:700;padding:7px 10px;margin:0 0 10px;">HMI Screen Plates</div>`;
+    realPlates.forEach((plate) => {
+      const src = HMI_PAGE_DATA_URLS[plate.page];
+      html += `<div class="hmi-plate" style="margin:0 0 18px;page-break-inside:avoid;">`;
+      html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:6px 10px;margin:0 0 6px;">${esc(plate.label)}</div>`;
+      html += `<img src="${src}" alt="${esc(plate.label)}" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" />`;
+      html += `</div>`;
+    });
+    html += `</div>`;
+  }
+
   return html;
 }
