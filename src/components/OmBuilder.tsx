@@ -74,6 +74,10 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   return out;
 }
 
+const FIXED_NUM_BY_ID: Record<string, string> = Object.fromEntries(
+  FIXED.map(([id, _level, num]) => [id, num])
+);
+
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
@@ -257,7 +261,6 @@ export function OmBuilder() {
     );
   }
 
-  // Official short project number: MCI–[TYPE]–[PROJ NO.]
   const projectNumberDisplay = coverProjectNumberLine({
     projectType: ctx.projectType,
     projectNumber: ctx.projectNumber,
@@ -346,6 +349,11 @@ export function OmBuilder() {
                               mediaMap={mediaMap}
                               onMediaChange={onMediaChange}
                               projectType={ctx.projectType}
+                              major={major}
+                              sectionNum={FIXED_NUM_BY_ID[id] || sub.key}
+                              fixedNums={fixedNumsForMajor(major)}
+                              existingCustoms={customSections[major] || []}
+                              onAddSection={(data) => handleAddSection(major, data)}
                             />
                           ))}
                         </div>
@@ -364,6 +372,7 @@ export function OmBuilder() {
               mediaMap={mediaMap}
               onMediaChange={onMediaChange}
               projectType={ctx.projectType}
+              onAddSection={(data) => handleAddSection(major, data)}
             />
 
             <OmSectionInsert
