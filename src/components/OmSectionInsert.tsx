@@ -15,18 +15,15 @@ export interface CustomSection {
 
 interface Props {
   major: number;
-  /** Fixed section numbers already in this major */
   fixedNums: string[];
-  /** Existing custom sections for this major */
   existing: CustomSection[];
   onAdd: (section: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
   /** When set, 3-level option continues under this section number */
   contextNum?: string;
-  /** inline = compact button matching media controls; block = full-width dashed bar */
+  /** inline = compact button in media row; block = full-width dashed bar */
   variant?: 'block' | 'inline';
 }
 
-/** Parse "1.2.7" → [1, 2, 7] */
 function parseNum(s: string): number[] {
   return s
     .split('.')
@@ -34,10 +31,6 @@ function parseNum(s: string): number[] {
     .filter((n) => !isNaN(n));
 }
 
-/**
- * Next TWO-decimal number past the last used under this major.
- * Counts the second digit from both X.Y and X.Y.Z (so after 1.2.7 → 1.3).
- */
 function nextTwoDecimal(major: number, allNums: string[]): string {
   let maxSecond = 0;
   allNums.forEach((n) => {
@@ -49,10 +42,6 @@ function nextTwoDecimal(major: number, allNums: string[]): string {
   return `${major}.${maxSecond + 1}`;
 }
 
-/**
- * Next THREE-decimal under a specific parent (major.second).
- * contextNum "1.2" or "1.2.3" → parent 1.2, next 1.2.N
- */
 function nextThreeUnder(contextNum: string, allNums: string[]): { parent: string; next: string } {
   const p = parseNum(contextNum);
   const major = p[0] || 1;
@@ -68,9 +57,6 @@ function nextThreeUnder(contextNum: string, allNums: string[]): { parent: string
   return { parent, next: `${parent}.${maxThird + 1}` };
 }
 
-/**
- * Next THREE-decimal under the highest two-decimal parent in the major.
- */
 function nextThreeDecimal(
   major: number,
   allNums: string[]
@@ -82,7 +68,6 @@ function nextThreeDecimal(
       maxSecond = Math.max(maxSecond, p[1]);
     }
   });
-
   if (maxSecond === 0) {
     return { parent: `${major}.1`, next: `${major}.1.1` };
   }
@@ -118,7 +103,7 @@ export function OmSectionInsert({
   }, [major, allNums, contextNum]);
 
   function handleAdd() {
-    // Title optional — blank sections allowed as structural additions
+    // Title optional — blank sections allowed as structural additions to existing
     const name = title.trim() || 'Untitled';
 
     if (mode === 'two') {
@@ -288,8 +273,9 @@ export function OmSectionInsert({
     </div>
   );
 
+  // basis-full so panel drops to its own row inside the media-controls flex wrap
   if (variant === 'inline') {
-    return <div className="mt-2 w-full">{panel}</div>;
+    return <div className="basis-full w-full mt-1">{panel}</div>;
   }
 
   return <div className="mb-2.5">{panel}</div>;
