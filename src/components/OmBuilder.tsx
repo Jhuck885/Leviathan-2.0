@@ -23,6 +23,7 @@ import {
   emptyFieldMap,
   fixedNumsForMajor,
 } from '@/lib/om-template';
+import { isFlowtronexFamily, HMI_ENTRIES, HMI_PAGE_PLATES } from '@/lib/om-presets/hmi-touchscreen';
 
 const LOGO_SRC =
   'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
@@ -338,23 +339,37 @@ export function OmBuilder() {
                       {openSubs[sub.key] && (
                         <div className="px-3.5 py-3 space-y-3">
                           {sub.fields.map(([id, label]) => (
-                            <OmFieldBlock
-                              key={id}
-                              id={id}
-                              label={label}
-                              value={fields[id] || ''}
-                              onChange={(v) => setField(id, v)}
-                              rows={id === 's5_1' ? 6 : 3}
-                              placeholder={id === 's5_1' ? 'Symptom → Cause → Action' : undefined}
-                              mediaMap={mediaMap}
-                              onMediaChange={onMediaChange}
-                              projectType={ctx.projectType}
-                              major={major}
-                              sectionNum={FIXED_NUM_BY_ID[id] || sub.key}
-                              fixedNums={fixedNumsForMajor(major)}
-                              existingCustoms={customSections[major] || []}
-                              onAddSection={(data) => handleAddSection(major, data)}
-                            />
+                            <div key={id}>
+                              {id === 's3_5' && isFlowtronexFamily(ctx.projectType) && (
+                                <div className="mb-2 rounded border border-[#1565A3] bg-blue-50 px-3 py-2 text-[11px] text-[#1565A3]">
+                                  <strong>Standard HMI content pack loaded</strong>
+                                  {' '}({HMI_PAGE_PLATES.length} reference plates · {HMI_ENTRIES.length} screen entries).
+                                  Optional notes below are appended after the preset in the PDF.
+                                </div>
+                              )}
+                              <OmFieldBlock
+                                id={id}
+                                label={label}
+                                value={fields[id] || ''}
+                                onChange={(v) => setField(id, v)}
+                                rows={id === 's5_1' ? 6 : 3}
+                                placeholder={
+                                  id === 's5_1'
+                                    ? 'Symptom → Cause → Action'
+                                    : id === 's3_5'
+                                      ? 'Optional project-specific HMI notes (preset screens load automatically)'
+                                      : undefined
+                                }
+                                mediaMap={mediaMap}
+                                onMediaChange={onMediaChange}
+                                projectType={ctx.projectType}
+                                major={major}
+                                sectionNum={FIXED_NUM_BY_ID[id] || sub.key}
+                                fixedNums={fixedNumsForMajor(major)}
+                                existingCustoms={customSections[major] || []}
+                                onAddSection={(data) => handleAddSection(major, data)}
+                              />
+                            </div>
                           ))}
                         </div>
                       )}
