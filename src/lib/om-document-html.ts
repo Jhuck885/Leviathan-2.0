@@ -17,6 +17,7 @@ import {
   type FixedSection,
 } from './om-template';
 import { renderSafetyLegendHtml } from './om-safety';
+import { isFlowtronexFamily, renderHmiPresetHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -115,16 +116,18 @@ export function buildOmDocumentHtml(opts: {
   };
 
   for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
+    const useHmiPreset = n === 3 && isFlowtronexFamily(ctx.projectType);
     const hasFixed = fixed.some(
       ([id]) =>
         (id.startsWith('s' + n + '_') || id === 's' + n) &&
-        (getVal(id) || sectionHasMedia(mediaMap, id))
+        (getVal(id) || sectionHasMedia(mediaMap, id) || (useHmiPreset && id === HMI_SECTION_ID))
     );
     // Include custom sections even when blank (structural additions to existing)
     const customs = customSections[n] || [];
 
     // Section 1 always renders so the Safety Legend is always present under 1.3
-    if (!hasFixed && !customs.length && n !== 1) continue;
+    // Section 3 always renders for Flowtronex when HMI preset is active
+    if (!hasFixed && !customs.length && n !== 1 && !useHmiPreset) continue;
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.description || 'O&M Manual');
@@ -147,7 +150,8 @@ export function buildOmDocumentHtml(opts: {
       .forEach(([id, lvl, num, title]) => {
         const val = getVal(id);
         const hasMedia = sectionHasMedia(mediaMap, id);
-        if (!val && !hasMedia) return;
+        const isHmi = useHmiPreset && id === HMI_SECTION_ID;
+        if (!val && !hasMedia && !isHmi) return;
 
         if (lvl === 1) {
           if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
@@ -169,6 +173,9 @@ export function buildOmDocumentHtml(opts: {
         }
 
         addHeading(lvl, num, title);
+        if (isHmi) {
+          html += renderHmiPresetHtml();
+        }
         if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
         html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
       });
