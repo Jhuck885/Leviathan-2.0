@@ -1,9 +1,11 @@
 /**
  * Flowtronex HMI Touch Screen Interface — Section 3.5 content pack.
  * Source: FTX Standard Turf MPC O&M Manual (HMI pages).
- * Visuals: cropped page plates at /public/om-presets/hmi/hmi-page-XX.jpg
+ * Visuals: embedded page plates via hmi-images-*.ts data URLs
  * // SHAREPOINT ADAPTER POINT — later: list items + document library assets
  */
+
+import { HMI_PAGE_DATA_URLS } from './hmi-images-index';
 
 export const HMI_PRESET_VERSION = '1.0.0-ftx-turf-mpc';
 export const HMI_SECTION_ID = 's3_5';
@@ -159,10 +161,10 @@ export function isFlowtronexFamily(projectType: string): boolean {
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 /**
@@ -179,11 +181,12 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
 </p>`;
 
   HMI_PAGE_PLATES.forEach((plate) => {
-    const src = `/om-presets/hmi/hmi-page-${String(plate.page).padStart(2, '0')}.jpg`;
+    const src = HMI_PAGE_DATA_URLS[plate.page];
+    if (!src) return;
     html += `<div class="hmi-plate" style="margin:0 0 18px;page-break-inside:avoid;">`;
     html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:11px;font-weight:700;padding:6px 10px;margin:0 0 6px;">`;
     html += `${esc(plate.label)}</div>`;
-    html += `<img src="${src}" alt="${esc(plate.label)}" crossorigin="anonymous" `;
+    html += `<img src="${src}" alt="${esc(plate.label)}" `;
     html += `style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" />`;
     html += `</div>`;
   });
