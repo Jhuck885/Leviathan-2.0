@@ -1,13 +1,12 @@
 'use client';
 
-import type { CustomSection } from './OmSectionInsert';
+import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { deleteAndRenumber } from '@/lib/om-section-numbering';
 import {
   type MediaMap,
   type SectionMedia,
   getMedia,
-  emptyMedia,
   tableHeaderBlue,
 } from '@/lib/om-media';
 
@@ -19,6 +18,7 @@ interface Props {
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
+  onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
 }
 
 export function CustomSectionsBlock({
@@ -29,6 +29,7 @@ export function CustomSectionsBlock({
   mediaMap,
   onMediaChange,
   projectType,
+  onAddSection,
 }: Props) {
   const headerBlue = tableHeaderBlue(projectType);
 
@@ -82,6 +83,7 @@ export function CustomSectionsBlock({
               value={s.content}
               onChange={(e) => handleContent(s.id, e.target.value)}
               rows={4}
+              placeholder="Optional — leave blank for an empty structural section"
               className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y"
             />
             <SectionMediaControls
@@ -89,6 +91,16 @@ export function CustomSectionsBlock({
               headerBlue={headerBlue}
               onChange={(m) => onMediaChange(s.id, m)}
             />
+            <div className="mt-1.5">
+              <OmSectionInsert
+                variant="inline"
+                major={major}
+                contextNum={s.sectionNum}
+                fixedNums={fixedNums}
+                existing={sections}
+                onAdd={onAddSection}
+              />
+            </div>
           </div>
         </div>
       ))}
