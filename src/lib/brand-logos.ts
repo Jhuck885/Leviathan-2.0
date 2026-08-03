@@ -1,17 +1,18 @@
-/** Division logos for O&M headers / cover — data URLs for reliable PDF export */
-import { FTX_LOGO_0 } from './ftx-logo-0';
-import { FTX_LOGO_1 } from './ftx-logo-1';
+/** Division logos for O&M headers / cover */
 
-export const FTX_LOGO_DATA = 'data:image/png;base64,' + FTX_LOGO_0 + FTX_LOGO_1;
+/** Official MCI + Flowtronex primary logo */
+export const FTX_LOGO_DATA =
+  'https://litter.catbox.moe/as8fvz.png';
 
-/** WET uses same height; swap asset when WET logo module is added */
-export const WET_LOGO_DATA = FTX_LOGO_DATA;
+/** Official WET primary logo */
+export const WET_LOGO_DATA =
+  'https://litter.catbox.moe/a42joj.png';
 
 /** Display height in document header (px) */
-export const HEADER_LOGO_HEIGHT = 22;
+export const HEADER_LOGO_HEIGHT = 28;
 
-/** Cover logo slightly larger */
-export const COVER_LOGO_HEIGHT = 36;
+/** Cover logo — match official O&M cover scale */
+export const COVER_LOGO_HEIGHT = 52;
 
 export function brandLogoDataUrl(projectType: string): string {
   if (projectType === 'TRT') return WET_LOGO_DATA;
