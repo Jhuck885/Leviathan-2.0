@@ -47,14 +47,12 @@ function loadScript(src: string, timeoutMs = 20000): Promise<void> {
 async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
   if (typeof window.html2pdf === 'function') return window.html2pdf;
 
-  // Remove any stuck/failed prior script tags so we can retry cleanly
   document.querySelectorAll('script[data-html2pdf]').forEach((el) => el.remove());
 
   let lastErr: unknown;
   for (const src of CDN_SOURCES) {
     try {
       await loadScript(src, 20000);
-      // Brief settle — some CDNs define the global slightly after onload
       for (let i = 0; i < 20; i++) {
         if (typeof window.html2pdf === 'function') return window.html2pdf;
         await new Promise((r) => setTimeout(r, 50));
@@ -71,29 +69,18 @@ async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
     : new Error('Could not load html2pdf library. Check network / ad-blocker.');
 }
 
-/**
- * External CDN plate images (temporary host) block PDF export via CORS / slow load.
- * Keep same-origin and data: images; drop litterbox / other third-party plate hosts for PDF only.
- */
+/** Only strip HMI plate screenshots — never logos or system images */
 function stripExternalPlateImages(root: HTMLElement): void {
-  root.querySelectorAll('img').forEach((img) => {
+  root.querySelectorAll('.hmi-plate img').forEach((img) => {
     const src = img.getAttribute('src') || '';
-    const isData = src.startsWith('data:');
-    const isLocal = src.startsWith('/') || src.startsWith(window.location.origin);
-    const isTempHost =
-      src.includes('litter.catbox.moe') ||
-      src.includes('catbox.moe') ||
-      src.includes('0x0.st');
-    if (isTempHost || (!isData && !isLocal && src.startsWith('http'))) {
-      // Replace with a short text note so layout does not collapse oddly
-      const note = document.createElement('p');
-      note.setAttribute(
-        'style',
-        "font-size:10px;color:#666;font-style:italic;margin:4px 0 12px;"
-      );
-      note.textContent = '[HMI plate image — see on-screen preview; embed in repo for PDF]';
-      img.replaceWith(note);
-    }
+    if (!src || src.startsWith('data:')) return;
+    const note = document.createElement('p');
+    note.setAttribute(
+      'style',
+      'font-size:10px;color:#666;font-style:italic;margin:4px 0 12px;'
+    );
+    note.textContent = '[HMI plate image — see on-screen preview]';
+    img.replaceWith(note);
   });
 }
 
@@ -117,7 +104,6 @@ function waitForImages(root: HTMLElement, timeoutMs = 8000): Promise<void> {
   ).then(() => undefined);
 }
 
-/** Full letter width — margins removed for diagnostic / tighter fit */
 const PAGE_WIDTH_IN = 8.5;
 
 export async function exportOmPdf(htmlBody: string, filename: string): Promise<void> {
@@ -133,11 +119,6 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
   const prevScrollY = window.scrollY;
   window.scrollTo(0, 0);
 
-  /*
-   * Place the capture root in normal document flow at the end of <body>.
-   * Avoid position:absolute / opacity tricks — those cause html2canvas to
-   * shift content off the page (left edge clipped).
-   */
   const wrapper = document.createElement('div');
   wrapper.id = 'om-pdf-export-root';
   wrapper.setAttribute(
@@ -221,7 +202,6 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
   wrapper.appendChild(inner);
   document.body.appendChild(wrapper);
 
-  // External temporary plate hosts cause load/CORS hangs — strip for PDF only
   stripExternalPlateImages(wrapper);
 
   try {
@@ -231,7 +211,6 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
 
-    // ZERO margins — full letter page is the content area
     await html2pdf()
       .set({
         margin: 0,
