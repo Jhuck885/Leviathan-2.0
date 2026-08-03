@@ -66,10 +66,10 @@ const WET_FOOTER =
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '\u0026amp;')
-    .replace(/</g, '\u0026lt;')
-    .replace(/>/g, '\u0026gt;')
-    .replace(/"/g, '\u0026quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 function isWet(projectType: string): boolean {
@@ -84,8 +84,14 @@ export function pageHeaderHtml(projectType: string, docTitle: string): string {
     '<div class="om-page-header" style="margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #ccc;overflow:hidden;font-family:' +
     OM_FONT_STACK +
     ';">' +
-    '<img src="' + logo + '" alt="Logo" style="height:' + h + 'px;width:auto;max-width:42%;float:left;display:block;" />' +
-    '<span style="float:right;font-size:10px;color:#333;line-height:' + h + 'px;max-width:55%;text-align:right;font-weight:600;">' +
+    '<img src="' +
+    logo +
+    '" alt="Logo" crossorigin="anonymous" style="height:' +
+    h +
+    'px;width:auto;max-width:42%;float:left;display:block;" />' +
+    '<span style="float:right;font-size:10px;color:#333;line-height:' +
+    h +
+    'px;max-width:55%;text-align:right;font-weight:600;">' +
     esc(docTitle) +
     '</span><div style="clear:both;"></div></div>'
   );
@@ -133,7 +139,8 @@ export function renderCoverPageHtml(
   const coverNumber = coverProjectNumberLine(ctx);
 
   let html = `<div class="om-page om-cover" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:12px 0 24px;">`;
-  html += `<div style="text-align:left;margin-bottom:16px;"><img src="${logo}" alt="Logo" style="height:${COVER_LOGO_HEIGHT}px;width:auto;max-width:160px;" /></div>`;
+  // Official FTX cover: MCI + Flowtronex logo top-left at proper scale
+  html += `<div style="text-align:left;margin-bottom:20px;"><img src="${logo}" alt="Logo" crossorigin="anonymous" style="height:${COVER_LOGO_HEIGHT}px;width:auto;max-width:240px;display:block;" /></div>`;
   html += `<div style="text-align:center;">`;
   if (cover.systemImageDataUrl) {
     html += `<div style="margin:16px auto 28px;text-align:center;">`;
