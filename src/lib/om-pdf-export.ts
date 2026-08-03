@@ -17,16 +17,29 @@ declare global {
 const CDN_SOURCES = [
   'https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js',
   'https://unpkg.com/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js',
+  'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js',
 ];
 
-function loadScript(src: string): Promise<void> {
+function loadScript(src: string, timeoutMs = 20000): Promise<void> {
   return new Promise((resolve, reject) => {
     const s = document.createElement('script');
     s.src = src;
     s.async = true;
     s.dataset.html2pdf = '1';
-    s.onload = () => resolve();
-    s.onerror = () => reject(new Error('script error: ' + src));
+    let settled = false;
+    const done = (ok: boolean, err?: Error) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      if (ok) resolve();
+      else reject(err || new Error('script error: ' + src));
+    };
+    const timer = setTimeout(() => done(false, new Error('html2pdf script timeout: ' + src)), timeoutMs);
+    s.onload = () => done(true);
+    s.onerror = () => {
+      s.remove();
+      done(false, new Error('script error: ' + src));
+    };
     document.head.appendChild(s);
   });
 }
@@ -34,38 +47,57 @@ function loadScript(src: string): Promise<void> {
 async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
   if (typeof window.html2pdf === 'function') return window.html2pdf;
 
-  const existing = document.querySelector('script[data-html2pdf]') as HTMLScriptElement | null;
-  if (existing) {
-    await new Promise<void>((resolve, reject) => {
-      if (typeof window.html2pdf === 'function') {
-        resolve();
-        return;
-      }
-      existing.addEventListener('load', () => resolve());
-      existing.addEventListener('error', () => reject(new Error('html2pdf load failed')));
-      setTimeout(() => {
-        if (typeof window.html2pdf === 'function') resolve();
-        else reject(new Error('html2pdf load timeout'));
-      }, 12000);
-    });
-    if (typeof window.html2pdf === 'function') return window.html2pdf;
-  }
+  // Remove any stuck/failed prior script tags so we can retry cleanly
+  document.querySelectorAll('script[data-html2pdf]').forEach((el) => el.remove());
 
   let lastErr: unknown;
   for (const src of CDN_SOURCES) {
     try {
-      await loadScript(src);
-      if (typeof window.html2pdf === 'function') return window.html2pdf;
+      await loadScript(src, 20000);
+      // Brief settle — some CDNs define the global slightly after onload
+      for (let i = 0; i < 20; i++) {
+        if (typeof window.html2pdf === 'function') return window.html2pdf;
+        await new Promise((r) => setTimeout(r, 50));
+      }
     } catch (e) {
       lastErr = e;
     }
   }
+
+  if (typeof window.html2pdf === 'function') return window.html2pdf;
+
   throw lastErr instanceof Error
     ? lastErr
-    : new Error('Could not load html2pdf library. Check network / ad-block.');
+    : new Error('Could not load html2pdf library. Check network / ad-blocker.');
 }
 
-function waitForImages(root: HTMLElement, timeoutMs = 10000): Promise<void> {
+/**
+ * External CDN plate images (temporary host) block PDF export via CORS / slow load.
+ * Keep same-origin and data: images; drop litterbox / other third-party plate hosts for PDF only.
+ */
+function stripExternalPlateImages(root: HTMLElement): void {
+  root.querySelectorAll('img').forEach((img) => {
+    const src = img.getAttribute('src') || '';
+    const isData = src.startsWith('data:');
+    const isLocal = src.startsWith('/') || src.startsWith(window.location.origin);
+    const isTempHost =
+      src.includes('litter.catbox.moe') ||
+      src.includes('catbox.moe') ||
+      src.includes('0x0.st');
+    if (isTempHost || (!isData && !isLocal && src.startsWith('http'))) {
+      // Replace with a short text note so layout does not collapse oddly
+      const note = document.createElement('p');
+      note.setAttribute(
+        'style',
+        "font-size:10px;color:#666;font-style:italic;margin:4px 0 12px;"
+      );
+      note.textContent = '[HMI plate image — see on-screen preview; embed in repo for PDF]';
+      img.replaceWith(note);
+    }
+  });
+}
+
+function waitForImages(root: HTMLElement, timeoutMs = 8000): Promise<void> {
   const imgs = Array.from(root.querySelectorAll('img'));
   if (!imgs.length) return Promise.resolve();
   return Promise.all(
@@ -189,10 +221,13 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
   wrapper.appendChild(inner);
   document.body.appendChild(wrapper);
 
+  // External temporary plate hosts cause load/CORS hangs — strip for PDF only
+  stripExternalPlateImages(wrapper);
+
   try {
-    await waitForImages(wrapper);
+    await waitForImages(wrapper, 6000);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await new Promise((r) => setTimeout(r, 250));
+    await new Promise((r) => setTimeout(r, 200));
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
 
@@ -201,9 +236,9 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
       .set({
         margin: 0,
         filename: safeName.endsWith('.pdf') ? safeName : safeName + '.pdf',
-        image: { type: 'jpeg', quality: 0.98 },
+        image: { type: 'jpeg', quality: 0.96 },
         html2canvas: {
-          scale: 2,
+          scale: 1.5,
           useCORS: true,
           allowTaint: true,
           logging: false,
@@ -211,6 +246,7 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
           scrollX: 0,
           scrollY: -window.scrollY,
           windowWidth: document.documentElement.offsetWidth,
+          imageTimeout: 5000,
         },
         jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
         pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr'] },
