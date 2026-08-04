@@ -24,9 +24,7 @@ import {
   fixedNumsForMajor,
 } from '@/lib/om-template';
 import { isFlowtronexFamily, HMI_ENTRIES, HMI_PAGE_PLATES } from '@/lib/om-presets/hmi-touchscreen';
-
-const LOGO_SRC =
-  'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
+import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -249,6 +247,9 @@ export function OmBuilder() {
     }
   };
 
+  // FTX for PS / FB / CP; TRT falls back to FTX until WET branch is cut
+  const headerLogo = brandLogoDataUrl(ctx?.projectType || 'PS');
+
   if (!checked) {
     return (
       <div className="min-h-screen bg-[#f0f2f5] flex items-center justify-center">
@@ -262,7 +263,12 @@ export function OmBuilder() {
       <div className="min-h-screen bg-[#f0f2f5]">
         <header className="bg-mci-charcoal border-b-[3px] border-mci-red px-5 h-14 flex items-center gap-4 sticky top-0 z-50">
           {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img src={LOGO_SRC} alt="MCI" className="h-8 w-auto" />
+          <img
+            src={brandLogoDataUrl('PS')}
+            alt="Flowtronex"
+            style={{ height: HEADER_LOGO_HEIGHT, width: 'auto' }}
+            className="object-contain"
+          />
           <span className="text-white text-sm font-semibold flex-1">O&M Document Builder</span>
         </header>
         <main className="max-w-lg mx-auto p-8">
@@ -290,7 +296,12 @@ export function OmBuilder() {
     <div className="min-h-screen bg-[#f0f2f5]">
       <header className="bg-mci-charcoal border-b-[3px] border-mci-red px-5 h-14 flex items-center sticky top-0 z-50">
         {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img src={LOGO_SRC} alt="MCI" className="h-8 w-auto mr-4" />
+        <img
+          src={headerLogo}
+          alt={isFlowtronexFamily(ctx.projectType) ? 'Flowtronex' : 'MCI'}
+          style={{ height: HEADER_LOGO_HEIGHT, width: 'auto' }}
+          className="object-contain mr-4"
+        />
         <span className="text-white text-sm font-semibold flex-1">O&M Document Builder</span>
         <div className="font-mono text-xs text-amber-200 bg-white/10 px-2.5 py-1 rounded">
           {ctx.documentNumber}
