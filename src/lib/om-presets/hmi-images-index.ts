@@ -1,28 +1,25 @@
 /**
- * HMI Section 3.5 image paths (same-origin under public/om-presets/hmi/).
+ * HMI Section 3.5 image paths (public/om-presets/hmi/).
  *
- * Expected files:
- *   table-note.jpg          — note / legend (shown first)
- *   hmi-image-01.jpg … N    — one screenshot per screen entry (order = number)
- *
- * Fallbacks also tried: hmi-page-XX.jpg (legacy plate names).
+ * Uploaded set (98 files):
+ *   table-note.jpg
+ *   hmi-page-01.jpg … hmi-page-97.jpg
  */
 
 export const HMI_TABLE_NOTE_SRC = '/om-presets/hmi/table-note.jpg';
 
-/** Screen screenshot by 1-based index (pairs with HMI_ENTRIES order). */
+/** Screen screenshot by 1-based index (hmi-page-01 pairs with first entry). */
 export function hmiImageSrc(index1Based: number): string {
   const n = String(index1Based).padStart(2, '0');
-  return `/om-presets/hmi/hmi-image-${n}.jpg`;
-}
-
-/** Legacy plate path (optional). */
-export function hmiPageSrc(page: number): string {
-  const n = String(page).padStart(2, '0');
   return `/om-presets/hmi/hmi-page-${n}.jpg`;
 }
 
-/** @deprecated use hmiImageSrc — kept so old imports still resolve */
+/** Alias used by older plate helpers */
+export function hmiPageSrc(page: number): string {
+  return hmiImageSrc(page);
+}
+
+/** @deprecated sequential map for any legacy callers */
 export const HMI_PAGE_DATA_URLS: Record<number, string> = Object.fromEntries(
-  Array.from({ length: 98 }, (_, i) => [i + 1, hmiImageSrc(i + 1)])
+  Array.from({ length: 97 }, (_, i) => [i + 1, hmiImageSrc(i + 1)])
 );
