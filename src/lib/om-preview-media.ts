@@ -30,13 +30,12 @@ export function renderMediaHtml(
   const blue = tableHeaderBlue(projectType);
   let html = '';
 
-  // Safety alerts first (often appear above figures in official manuals)
   html += renderSafetyAlertsHtml(media.alerts);
 
   media.images.forEach((img) => {
     const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;
     const w = clampFigureWidth(img.widthPercent);
-    html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;">`;
+    html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">`;
     html += `<img src="${img.dataUrl}" alt="${esc(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`;
     html += `<p class="om-figure-caption" style="text-align:center;font-size:11px;font-style:italic;margin:0;font-family:${OM_FONT_STACK};">Figure – ${n} ${esc(img.caption)}</p>`;
     html += `</div>`;
@@ -48,10 +47,13 @@ export function renderMediaHtml(
         ? tbl.colWidths
         : equalColWidths(tbl.headers.length);
 
+    // Keep title + table together — do not split across pages (Table 1-1 etc.)
+    html += `<div class="om-table-block" style="page-break-inside:avoid;break-inside:avoid;margin:12px 0 18px;">`;
+
     if (tbl.title) {
-      html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:16px 0 8px;font-family:${OM_FONT_STACK};">${esc(tbl.title)}</p>`;
+      html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(tbl.title)}</p>`;
     }
-    html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:8px 0 16px;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};">`;
+    html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};page-break-inside:avoid;break-inside:avoid;">`;
     html += `<colgroup>`;
     widths.forEach((w) => {
       html += `<col style="width:${w}%;" />`;
@@ -71,6 +73,7 @@ export function renderMediaHtml(
       html += `</tr>`;
     });
     html += `</tbody></table>`;
+    html += `</div>`;
   });
 
   return html;
