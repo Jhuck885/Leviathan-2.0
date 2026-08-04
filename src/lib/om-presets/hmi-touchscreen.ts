@@ -2,18 +2,18 @@
  * Flowtronex HMI Touch Screen Interface — Section 3.5 content pack.
  * Applies to MCI–PS–… (Flowtronex) only.
  *
- * Layout (matches official FTX plates):
- *   1) table-note.jpg as a NOTE safety-alert row
+ * Layout:
+ *   1) Clean NOTE safety-alert row (no black table-note plate)
  *   2) each screen: blue title bar + table (screenshot left | description right)
  *
- * Images: public/om-presets/hmi/table-note.jpg, hmi-page-01…97.jpg
+ * Images: public/om-presets/hmi/hmi-page-01…97.jpg
  */
 
-import { HMI_TABLE_NOTE_SRC, hmiImageSrc } from './hmi-images-index';
+import { hmiImageSrc } from './hmi-images-index';
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 import { renderSafetyAlertHtml } from '@/lib/om-safety';
 
-export const HMI_PRESET_VERSION = '1.3.0-ftx-turf-mpc';
+export const HMI_PRESET_VERSION = '1.3.1-ftx-turf-mpc';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
@@ -148,12 +148,10 @@ function esc(s: string): string {
 /** One screen block: blue title + image left / description right */
 function renderHmiScreenBlock(title: string, description: string, imageSrc: string): string {
   const blue = FLOWTRONEX_HMI_BLUE;
-  let html = `<div class="hmi-plate" style="margin:0 0 14px;page-break-inside:avoid;font-family:'Century Gothic',CenturyGothic,sans-serif;">`;
+  let html = `<div class="hmi-plate" style="margin:0 0 14px;page-break-inside:avoid;break-inside:avoid;font-family:'Century Gothic',CenturyGothic,sans-serif;">`;
 
-  // Title bar (full width)
   html += `<div style="background:${blue};color:#fff;font-size:12px;font-weight:700;text-align:center;padding:7px 10px;">${esc(title)}</div>`;
 
-  // Body: screenshot left | description right
   html += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid ${blue};border-top:none;">`;
   html += `<colgroup><col style="width:72%;" /><col style="width:28%;" /></colgroup>`;
   html += `<tbody><tr>`;
@@ -168,9 +166,8 @@ function renderHmiScreenBlock(title: string, description: string, imageSrc: stri
 
 /**
  * Section 3.5 HTML:
- * 1) table-note.jpg as NOTE safety alert
+ * 1) Clean NOTE safety alert (no black table-note.jpg plate)
  * 2) each entry: title bar + image left / description right
- * 3) leftover plates after the coded entry list
  */
 export function renderHmiPresetHtml(): string {
   let html = '';
@@ -180,17 +177,13 @@ The following screens document the Flowtronex remote operations / HMI touch-scre
 Screen titles, layout, and descriptions match the standard FTX Turf MPC reference.
 </p>`;
 
-  // table-note.jpg → NOTE safety alert (same format as + Add Safety Alert)
+  // Clean NOTE row only — no full-width black-background plate
   html += renderSafetyAlertHtml({
     id: 'hmi-table-note',
     type: 'NOTE',
     message:
       'Refer to the HMI screen plates below. Screen layouts and labels match the standard Flowtronex Turf MPC interface.',
   });
-  // Visual of the official note plate (if present)
-  html += `<div class="hmi-plate" style="margin:0 0 16px;page-break-inside:avoid;">`;
-  html += `<img src="${HMI_TABLE_NOTE_SRC}" alt="HMI note" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" onerror="this.style.display='none'" />`;
-  html += `</div>`;
 
   HMI_ENTRIES.forEach((e, idx) => {
     html += renderHmiScreenBlock(e.title, e.description, hmiImageSrc(idx + 1));
