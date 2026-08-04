@@ -1,4 +1,4 @@
-/** Media (figures + tables + safety alerts) attached to O&M section fields */
+/** Media (figures + tables + safety alerts + PDF packs) attached to O&M section fields */
 
 /** Flowtronex table header blue — sampled from FTX O&M Revision History table */
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
@@ -23,6 +23,16 @@ export const FIGURE_SIZE_PRESETS: { label: string; pct: number }[] = [
   { label: '100%', pct: 100 },
   { label: '150%', pct: 150 },
 ];
+
+/** Soft limit for a single attached PDF (browser localStorage + merge performance) */
+export const PDF_ATTACH_MAX_BYTES = 12 * 1024 * 1024; // 12 MB
+
+/** Section field ids that primarily hold vendor/component PDF packs */
+export const PDF_PACK_SECTION_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
+
+export function isPdfPackSection(fieldId: string): boolean {
+  return (PDF_PACK_SECTION_IDS as readonly string[]).includes(fieldId);
+}
 
 export function tableHeaderBlue(projectType: string): string {
   if (projectType === 'TRT') return WET_TABLE_BLUE;
@@ -53,6 +63,20 @@ export interface SectionSafetyAlert {
   id: string;
   type: SafetyAlertType;
   message: string;
+}
+
+/**
+ * Full PDF pack inserted into the final O&M (typically sections 6–11).
+ * Stored as data URL; merged via pdf-lib after the main html2pdf body.
+ */
+export interface SectionPdfAttachment {
+  id: string;
+  fileName: string;
+  /** data:application/pdf;base64,... */
+  dataUrl: string;
+  /** Approximate byte size of the original file */
+  byteSize: number;
+  pageCount?: number;
 }
 
 export const SAFETY_ALERT_DEFS: Record<
@@ -98,15 +122,17 @@ export interface SectionMedia {
   images: SectionImage[];
   tables: SectionTable[];
   alerts: SectionSafetyAlert[];
+  /** PDF packs (section 6–11 / appendix). Merged into final export in order. */
+  pdfs?: SectionPdfAttachment[];
 }
 
 export type MediaMap = Record<string, SectionMedia>;
 
 export function emptyMedia(): SectionMedia {
-  return { images: [], tables: [], alerts: [] };
+  return { images: [], tables: [], alerts: [], pdfs: [] };
 }
 
-/** Normalize older drafts that lack alerts[] */
+/** Normalize older drafts that lack alerts[] / pdfs[] */
 export function getMedia(map: MediaMap, key: string): SectionMedia {
   const m = map[key];
   if (!m) return emptyMedia();
@@ -114,7 +140,36 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     images: m.images || [],
     tables: m.tables || [],
     alerts: m.alerts || [],
+    pdfs: m.pdfs || [],
   };
+}
+
+/** Ordered list of PDF packs for final merge (sections 6→11, then any others) */
+export function collectOrderedPdfAttachments(mediaMap: MediaMap): SectionPdfAttachment[] {
+  const out: SectionPdfAttachment[] = [];
+  const seen = new Set<string>();
+
+  PDF_PACK_SECTION_IDS.forEach((id) => {
+    const media = getMedia(mediaMap, id);
+    (media.pdfs || []).forEach((p) => {
+      if (seen.has(p.id)) return;
+      seen.add(p.id);
+      out.push(p);
+    });
+  });
+
+  // Any PDFs attached to other section keys (custom / future)
+  Object.keys(mediaMap).forEach((key) => {
+    if ((PDF_PACK_SECTION_IDS as readonly string[]).includes(key)) return;
+    const media = getMedia(mediaMap, key);
+    (media.pdfs || []).forEach((p) => {
+      if (seen.has(p.id)) return;
+      seen.add(p.id);
+      out.push(p);
+    });
+  });
+
+  return out;
 }
 
 export function clampFigureWidth(pct: number | undefined): number {
@@ -160,6 +215,10 @@ export function newAlertId(): string {
   return 'alrt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
 }
 
+export function newPdfId(): string {
+  return 'pdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
 export function defaultTable(): Omit<SectionTable, 'id'> {
   const headers = ['Column 1', 'Column 2', 'Column 3'];
   return {
@@ -171,4 +230,10 @@ export function defaultTable(): Omit<SectionTable, 'id'> {
       ['', '', ''],
     ],
   };
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
 }
