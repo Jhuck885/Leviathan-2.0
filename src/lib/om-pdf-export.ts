@@ -4,12 +4,6 @@ import {
   collectOrderedPdfAttachments,
 } from './om-media';
 
-/**
- * O&M PDF export — native browser Print → Save as PDF.
- * Table headers use white text on brand blue; without print-color-adjust
- * browsers strip the blue background and headers disappear.
- */
-
 const PRINT_CSS = `
   @page { size: letter; margin: 0.4in; }
   * { box-sizing: border-box; }
@@ -32,7 +26,6 @@ const PRINT_CSS = `
     color: #111;
     background: #fff;
   }
-  /* TABLES — force visible borders + header color on print */
   table {
     width: 100% !important;
     max-width: 100% !important;
@@ -60,8 +53,15 @@ const PRINT_CSS = `
     text-align: left !important;
     word-wrap: break-word !important;
   }
+  /* Keep title + table together (Table 1-1 must not split mid-page) */
+  .om-table-block,
+  .om-table,
+  table {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
   img { max-width: 100%; height: auto; display: block; }
-  .hmi-plate { page-break-inside: avoid; }
+  .hmi-plate { page-break-inside: avoid; break-inside: avoid; }
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
   .om-cover, .om-revision, .om-toc { page-break-after: always; break-after: page; }
   .om-major-section { page-break-before: always; break-before: page; }
@@ -71,10 +71,14 @@ const PRINT_CSS = `
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-    table, th, td, thead, tbody, tr {
+    table, th, td, thead, tbody, tr, .om-table-block {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
       color-adjust: exact !important;
+    }
+    .om-table-block, .om-table, table {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
     }
     th {
       background-color: #00468B !important;
