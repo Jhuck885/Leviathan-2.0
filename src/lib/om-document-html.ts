@@ -20,6 +20,7 @@ import {
 } from './om-template';
 import { renderSafetyLegendHtml } from './om-safety';
 import { isFlowtronexFamily, renderHmiPresetHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
+import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -79,10 +80,6 @@ function tocLine(level: 1 | 2 | 3, num: string, title: string): string {
   return `<div class="toc-line l${level}"><span><strong>${esc(num)}&nbsp;&nbsp;${esc(title)}</strong></span><span class="dots"></span></div>`;
 }
 
-/**
- * Always print the full official Flowtronex TOC.
- * Custom sections are inserted after the last official entry under the same major.
- */
 function renderOfficialToc(customSections: Record<number, CustomSec[]>): string {
   let html = '';
   let lastMajor = 0;
@@ -90,7 +87,6 @@ function renderOfficialToc(customSections: Record<number, CustomSec[]>): string 
   for (const entry of OFFICIAL_TOC) {
     const major = parseInt(entry.num.split('.')[0], 10);
 
-    // When we finish a major block, inject any custom sections for the previous major
     if (major !== lastMajor && lastMajor > 0) {
       (customSections[lastMajor] || []).forEach((s) => {
         const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
@@ -102,7 +98,6 @@ function renderOfficialToc(customSections: Record<number, CustomSec[]>): string 
     lastMajor = major;
   }
 
-  // Customs for the final major (11)
   if (lastMajor > 0) {
     (customSections[lastMajor] || []).forEach((s) => {
       const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
@@ -124,7 +119,15 @@ export function buildOmDocumentHtml(opts: {
 }): string {
   const { ctx, cover, revisionRows, fields, fixed, customSections, mediaMap } = opts;
   const fixedIds = fixed.map(([id]) => id);
-  const getVal = (id: string) => (fields[id] || '').trim();
+  const isPs = (ctx.projectType || '').toUpperCase() === 'PS';
+
+  /** Draft/user text wins; for PS empty fields fall back to REVB standard verbiage. */
+  const getVal = (id: string) => {
+    const raw = (fields[id] || '').trim();
+    if (raw) return raw;
+    if (isPs) return (FTX_STANDARD_VERBIAGE[id] || '').trim();
+    return '';
+  };
 
   const figureNums = buildFigureMap(mediaMap, fixedIds, customSections);
 
@@ -153,7 +156,6 @@ export function buildOmDocumentHtml(opts: {
     );
     const customs = customSections[n] || [];
 
-    // Always emit majors 6–11 so PDF-pack sections have a divider page even when empty
     const alwaysShow = n === 1 || useHmiPreset || n >= 6;
     if (!hasFixed && !customs.length && !alwaysShow) continue;
 
