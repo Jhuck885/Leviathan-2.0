@@ -79,6 +79,25 @@ const FIXED_NUM_BY_ID: Record<string, string> = Object.fromEntries(
   FIXED.map(([id, _level, num]) => [id, num])
 );
 
+/** Open every major + sub-group so media controls are immediately reachable */
+function defaultOpenMajors(): Record<number, boolean> {
+  const o: Record<number, boolean> = {};
+  SECTION_GROUPS.forEach((g) => {
+    o[g.major] = true;
+  });
+  return o;
+}
+
+function defaultOpenSubs(): Record<string, boolean> {
+  const o: Record<string, boolean> = {};
+  SECTION_GROUPS.forEach((g) => {
+    g.subs.forEach((s) => {
+      o[s.key] = true;
+    });
+  });
+  return o;
+}
+
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
@@ -87,8 +106,8 @@ export function OmBuilder() {
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
   const [cover, setCover] = useState<OmCoverData>(emptyCover);
   const [revisionRows, setRevisionRows] = useState<RevisionRow[]>([]);
-  const [openMajors, setOpenMajors] = useState<Record<number, boolean>>({ 1: true, 2: true });
-  const [openSubs, setOpenSubs] = useState<Record<string, boolean>>({ '1.1': true, '1.3': true });
+  const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(defaultOpenMajors);
+  const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(defaultOpenSubs);
   const [showPreview, setShowPreview] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState('');
@@ -311,6 +330,15 @@ export function OmBuilder() {
             onRevisionChange={setRevisionRows}
             documentNumber={ctx.documentNumber}
           />
+        </div>
+
+        <div className="mb-3 rounded border border-[#1565A3]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
+          <strong>Section tools:</strong> under every field you will see{' '}
+          <span className="font-semibold">+ Add Safety Alert</span>,{' '}
+          <span className="font-semibold">+ Add Image / Figure</span>,{' '}
+          <span className="font-semibold">+ Add Table</span>, and{' '}
+          <span className="font-semibold">+ Add Section</span>.
+          Sections start expanded so those controls are visible.
         </div>
 
         {SECTION_GROUPS.map(({ major, subs }) => (
