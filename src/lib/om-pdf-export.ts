@@ -1,5 +1,4 @@
 import {
-  OM_FONT_STACK,
   type MediaMap,
   type SectionPdfAttachment,
   collectOrderedPdfAttachments,
@@ -28,6 +27,10 @@ const CDN_SOURCES = [
 
 function loadScript(src: string, timeoutMs = 20000): Promise<void> {
   return new Promise((resolve, reject) => {
+    if (typeof window.html2pdf === 'function') {
+      resolve();
+      return;
+    }
     const s = document.createElement('script');
     s.src = src;
     s.async = true;
@@ -38,13 +41,13 @@ function loadScript(src: string, timeoutMs = 20000): Promise<void> {
       settled = true;
       clearTimeout(timer);
       if (ok) resolve();
-      else reject(err || new Error('script error: ' + src));
+      else reject(err || new Error('script error'));
     };
-    const timer = setTimeout(() => done(false, new Error('html2pdf script timeout: ' + src)), timeoutMs);
+    const timer = setTimeout(() => done(false, new Error('timeout')), timeoutMs);
     s.onload = () => done(true);
     s.onerror = () => {
       s.remove();
-      done(false, new Error('script error: ' + src));
+      done(false, new Error('script error'));
     };
     document.head.appendChild(s);
   });
@@ -52,14 +55,11 @@ function loadScript(src: string, timeoutMs = 20000): Promise<void> {
 
 async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
   if (typeof window.html2pdf === 'function') return window.html2pdf;
-
-  document.querySelectorAll('script[data-html2pdf]').forEach((el) => el.remove());
-
   let lastErr: unknown;
   for (const src of CDN_SOURCES) {
     try {
-      await loadScript(src, 20000);
-      for (let i = 0; i < 20; i++) {
+      await loadScript(src);
+      for (let i = 0; i < 30; i++) {
         if (typeof window.html2pdf === 'function') return window.html2pdf;
         await new Promise((r) => setTimeout(r, 50));
       }
@@ -67,32 +67,33 @@ async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
       lastErr = e;
     }
   }
-
   if (typeof window.html2pdf === 'function') return window.html2pdf;
-
   throw lastErr instanceof Error
     ? lastErr
-    : new Error('Could not load html2pdf library. Check network / ad-blocker.');
+    : new Error('Could not load html2pdf. Disable ad-blocker and retry.');
 }
 
-function waitForImages(root: HTMLElement, timeoutMs = 15000): Promise<void> {
-  const imgs = Array.from(root.querySelectorAll('img'));
+function waitForImages(doc: Document, timeoutMs = 8000): Promise<void> {
+  const imgs = Array.from(doc.images || []);
   if (!imgs.length) return Promise.resolve();
-  return Promise.all(
-    imgs.map(
-      (img) =>
-        new Promise<void>((resolve) => {
-          if (img.complete && img.naturalWidth > 0) {
-            resolve();
-            return;
-          }
-          const done = () => resolve();
-          img.addEventListener('load', done, { once: true });
-          img.addEventListener('error', done, { once: true });
-          setTimeout(done, timeoutMs);
-        })
-    )
-  ).then(() => undefined);
+  return new Promise((resolve) => {
+    let left = imgs.length;
+    const stop = setTimeout(resolve, timeoutMs);
+    const tick = () => {
+      left -= 1;
+      if (left <= 0) {
+        clearTimeout(stop);
+        resolve();
+      }
+    };
+    imgs.forEach((img) => {
+      if (img.complete) tick();
+      else {
+        img.addEventListener('load', tick, { once: true });
+        img.addEventListener('error', tick, { once: true });
+      }
+    });
+  });
 }
 
 function dataUrlToUint8Array(dataUrl: string): Uint8Array {
@@ -127,36 +128,51 @@ async function mergePdfs(
 ): Promise<Uint8Array> {
   const { PDFDocument } = await import('pdf-lib');
   const out = await PDFDocument.create();
-
   const mainDoc = await PDFDocument.load(mainBytes, { ignoreEncryption: true });
-  const mainPages = await out.copyPages(mainDoc, mainDoc.getPageIndices());
-  mainPages.forEach((p) => out.addPage(p));
-
+  (await out.copyPages(mainDoc, mainDoc.getPageIndices())).forEach((p) => out.addPage(p));
   for (const att of attachments) {
     try {
       const bytes = dataUrlToUint8Array(att.dataUrl);
       const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
-      const pages = await out.copyPages(src, src.getPageIndices());
-      pages.forEach((p) => out.addPage(p));
+      (await out.copyPages(src, src.getPageIndices())).forEach((p) => out.addPage(p));
     } catch (err) {
-      console.error('Failed to merge PDF attachment:', att.fileName, err);
-      throw new Error(
-        `Could not merge attached PDF "${att.fileName}". File may be encrypted or corrupt.`
-      );
+      console.error('merge failed', att.fileName, err);
+      throw new Error(`Could not merge PDF "${att.fileName}".`);
     }
   }
-
   return out.save();
 }
 
-const PAGE_WIDTH_IN = 8.5;
+/** Minimal CSS for isolated iframe — no Tailwind, no app styles */
+const IFRAME_CSS = `
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: #ffffff;
+    color: #000000;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 11px;
+    line-height: 1.45;
+  }
+  #root {
+    width: 8.5in;
+    max-width: 8.5in;
+    padding: 0.4in;
+    margin: 0;
+    background: #ffffff;
+    color: #000000;
+  }
+  p, h1, h2, h3, h4, h5, td, th, span, li, div, a, strong, label {
+    color: inherit;
+  }
+  table { width: 100%; max-width: 100%; table-layout: fixed; border-collapse: collapse; }
+  img { max-width: 100%; height: auto; display: block; }
+  .hmi-plate img { max-height: 320px; width: auto; margin: 0 auto; }
+  .om-cover, .om-revision, .om-toc { page-break-after: always; }
+  .om-major-section { page-break-before: always; }
+`;
 
-/**
- * RESTORED from commit d749ab5 (Aug 3) — last known-good export.
- * - position:static (NO absolute / opacity tricks)
- * - html2pdf margin: 0
- * - padding: 0.4in on the element
- */
 export async function exportOmPdf(
   htmlBody: string,
   filename: string,
@@ -169,102 +185,61 @@ export async function exportOmPdf(
   const html2pdf = await ensureHtml2Pdf();
   const attachments = mediaMap ? collectOrderedPdfAttachments(mediaMap) : [];
 
-  document.getElementById('om-pdf-export-root')?.remove();
+  // Remove any prior iframe
+  document.getElementById('om-pdf-iframe')?.remove();
 
-  const prevScrollX = window.scrollX;
-  const prevScrollY = window.scrollY;
-  window.scrollTo(0, 0);
-
-  const wrapper = document.createElement('div');
-  wrapper.id = 'om-pdf-export-root';
-  wrapper.setAttribute(
+  const iframe = document.createElement('iframe');
+  iframe.id = 'om-pdf-iframe';
+  iframe.setAttribute(
     'style',
     [
-      'display:block',
-      'position:static',
-      'width:' + PAGE_WIDTH_IN + 'in',
-      'max-width:' + PAGE_WIDTH_IN + 'in',
+      'position:fixed',
+      'left:0',
+      'top:0',
+      'width:8.5in',
+      'height:100vh',
+      'border:0',
       'margin:0',
-      'padding:0.4in',
-      'box-sizing:border-box',
-      'font-family:' + OM_FONT_STACK,
-      'font-size:11px',
-      'line-height:1.45',
-      'color:#111',
-      'background:#ffffff',
-      'overflow:hidden',
+      'padding:0',
+      'background:#fff',
+      'z-index:2147483646',
+      'opacity:1',
     ].join(';')
   );
+  document.body.appendChild(iframe);
 
-  const style = document.createElement('style');
-  style.textContent = `
-    #om-pdf-export-root, #om-pdf-export-root * {
-      box-sizing: border-box !important;
-      max-width: 100% !important;
-    }
-    #om-pdf-export-root table {
-      width: 100% !important;
-      max-width: 100% !important;
-      table-layout: fixed !important;
-      word-wrap: break-word !important;
-      overflow-wrap: break-word !important;
-    }
-    #om-pdf-export-root td,
-    #om-pdf-export-root th {
-      word-wrap: break-word !important;
-      overflow-wrap: anywhere !important;
-      white-space: normal !important;
-    }
-    #om-pdf-export-root img {
-      max-width: 100% !important;
-      height: auto !important;
-    }
-    #om-pdf-export-root .om-page {
-      width: 100% !important;
-      max-width: 100% !important;
-      overflow: hidden !important;
-      position: relative !important;
-      float: none !important;
-    }
-    #om-pdf-export-root .om-cover {
-      page-break-after: always;
-      break-after: page;
-      min-height: auto !important;
-      height: auto !important;
-    }
-    #om-pdf-export-root .om-revision {
-      page-break-after: always;
-      break-after: page;
-      min-height: auto !important;
-      height: auto !important;
-    }
-    #om-pdf-export-root .om-toc {
-      page-break-after: always;
-      break-after: page;
-    }
-    #om-pdf-export-root .om-major-section {
-      page-break-before: always;
-      break-before: page;
-    }
-    #om-pdf-export-root .hmi-plate {
-      page-break-inside: avoid;
-    }
-  `;
-  wrapper.appendChild(style);
+  const idoc = iframe.contentDocument || iframe.contentWindow?.document;
+  if (!idoc) {
+    iframe.remove();
+    throw new Error('Could not create PDF capture frame.');
+  }
 
-  const inner = document.createElement('div');
-  inner.setAttribute(
-    'style',
-    'width:100%;max-width:100%;margin:0;padding:0;overflow:hidden;'
+  idoc.open();
+  idoc.write(
+    '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+      '<style>' +
+      IFRAME_CSS +
+      '</style></head><body>' +
+      '<div id="root">' +
+      htmlBody +
+      '</div></body></html>'
   );
-  inner.innerHTML = htmlBody;
-  wrapper.appendChild(inner);
-  document.body.appendChild(wrapper);
+  idoc.close();
 
   try {
-    await waitForImages(wrapper, 15000);
-    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await new Promise((r) => setTimeout(r, 300));
+    await waitForImages(idoc, 8000);
+    await new Promise((r) => setTimeout(r, 400));
+
+    const root = idoc.getElementById('root');
+    if (!root || root.scrollHeight < 20) {
+      throw new Error(
+        'PDF content is empty in capture frame. Click Preview Document first to confirm content loads, then Generate PDF.'
+      );
+    }
+
+    // Force black text in case inline styles were white
+    root.style.color = '#000';
+    root.style.background = '#fff';
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
     const finalName = safeName.endsWith('.pdf') ? safeName : safeName + '.pdf';
@@ -273,7 +248,7 @@ export async function exportOmPdf(
       .set({
         margin: 0,
         filename: finalName,
-        image: { type: 'jpeg', quality: 0.96 },
+        image: { type: 'jpeg', quality: 0.95 },
         html2canvas: {
           scale: 1.5,
           useCORS: true,
@@ -281,14 +256,14 @@ export async function exportOmPdf(
           logging: false,
           backgroundColor: '#ffffff',
           scrollX: 0,
-          scrollY: -window.scrollY,
-          windowWidth: document.documentElement.offsetWidth,
-          imageTimeout: 15000,
+          scrollY: 0,
+          windowWidth: Math.ceil(8.5 * 96),
+          imageTimeout: 8000,
         },
         jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr', '.hmi-plate'] },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.hmi-plate', 'img', 'tr'] },
       })
-      .from(wrapper);
+      .from(root);
 
     if (!attachments.length) {
       await worker.save();
@@ -301,15 +276,18 @@ export async function exportOmPdf(
         ? mainOut
         : new Blob([mainOut as ArrayBuffer], { type: 'application/pdf' });
     const mainBytes = new Uint8Array(await mainBlob.arrayBuffer());
+    if (mainBytes.byteLength < 15000) {
+      throw new Error(
+        'PDF still too small (' +
+          mainBytes.byteLength +
+          ' bytes). Preview may be empty — confirm Preview shows text, then retry.'
+      );
+    }
     const merged = await mergePdfs(mainBytes, attachments);
-    downloadBlob(
-      new Blob([uint8ToArrayBuffer(merged)], { type: 'application/pdf' }),
-      finalName
-    );
+    downloadBlob(new Blob([uint8ToArrayBuffer(merged)], { type: 'application/pdf' }), finalName);
   } finally {
-    window.scrollTo(prevScrollX, prevScrollY);
     setTimeout(() => {
-      document.getElementById('om-pdf-export-root')?.remove();
-    }, 400);
+      document.getElementById('om-pdf-iframe')?.remove();
+    }, 500);
   }
 }
