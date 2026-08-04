@@ -3,13 +3,11 @@ import type { ProjectTypeConfig, ProjectTypeCode, Division } from '../types';
 /**
  * Canonical project type → division → branding.
  *
- * LOCKED (do not re-lump):
+ * LOCKED:
  *   MCI–PS–…  → Flowtronex
  *   MCI–FB–…  → FloBoy
  *   MCI–CP–…  → MCI
  *   MCI–TRT–… → WET
- *
- * // SHAREPOINT ADAPTER POINT — later: load from ConfigRepository / list
  */
 export const PROJECT_TYPES: ProjectTypeConfig[] = [
   {
