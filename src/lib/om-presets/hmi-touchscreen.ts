@@ -11,7 +11,7 @@
 import { HMI_TABLE_NOTE_SRC, hmiImageSrc } from './hmi-images-index';
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 
-export const HMI_PRESET_VERSION = '1.2.0-ftx-turf-mpc';
+export const HMI_PRESET_VERSION = '1.2.1-ftx-turf-mpc';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
@@ -26,6 +26,17 @@ export interface HmiScreenEntry {
   description: string;
   page: number;
 }
+
+export interface HmiPagePlate {
+  page: number;
+  label: string;
+}
+
+/** Used by OmBuilder UI badge — one plate per uploaded screenshot */
+export const HMI_PAGE_PLATES: HmiPagePlate[] = Array.from(
+  { length: HMI_PAGE_IMAGE_COUNT },
+  (_, i) => ({ page: i + 1, label: `HMI Reference Plate ${i + 1}` })
+);
 
 export const HMI_ENTRIES: HmiScreenEntry[] = [
   { id: 'lockout', title: 'Lockout', description: 'The tile second from the left at the top of the Dashboard is the Lockouts screen. Here the operator can schedule a Lockout of a specific pump and control its ramp-down.', page: 1 },
@@ -134,12 +145,6 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/**
- * Render Section 3.5:
- * 1) table-note.jpg
- * 2) each entry: title + description + hmi-page-XX.jpg
- * 3) any remaining hmi-page images after the last entry
- */
 export function renderHmiPresetHtml(): string {
   const blue = FLOWTRONEX_HMI_BLUE;
   let html = '';
@@ -157,8 +162,7 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
   html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:12px;font-weight:700;padding:7px 10px;margin:0 0 12px;">HMI Screen Reference</div>`;
 
   HMI_ENTRIES.forEach((e, idx) => {
-    const imageIndex = idx + 1;
-    const src = hmiImageSrc(imageIndex);
+    const src = hmiImageSrc(idx + 1);
     html += `<div class="hmi-plate" style="margin:0 0 16px;page-break-inside:avoid;">`;
     html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:5px 10px;">${esc(e.title)}</div>`;
     html += `<p style="font-size:11px;line-height:1.5;margin:8px 0;padding:0 4px;">${esc(e.description)}</p>`;
@@ -166,7 +170,6 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
     html += `</div>`;
   });
 
-  // Extra screenshots beyond the coded entry list
   const used = HMI_ENTRIES.length;
   if (HMI_PAGE_IMAGE_COUNT > used) {
     html += `<div style="background:${blue};color:#fff;font-size:12px;font-weight:700;padding:7px 10px;margin:16px 0 12px;">Additional HMI Reference Plates</div>`;
