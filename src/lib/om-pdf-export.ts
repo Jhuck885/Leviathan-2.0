@@ -25,6 +25,10 @@ const CDN_SOURCES = [
   'https://cdn.jsdelivr.net/npm/html2pdf.js@0.10.1/dist/html2pdf.bundle.min.js',
 ];
 
+/** Letter width at 96 CSS px/in */
+const PAGE_W_PX = 816; // 8.5in
+const PAD_PX = 38; // ~0.4in
+
 function loadScript(src: string, timeoutMs = 15000): Promise<void> {
   return new Promise((resolve, reject) => {
     if (typeof window.html2pdf === 'function') {
@@ -143,30 +147,27 @@ async function mergePdfs(
   return out.save();
 }
 
-/**
- * Prepare HTML for html2canvas:
- * - System fonts (Century Gothic often fails to paint in canvas)
- * - REMOVE page-break CSS (css page-break-before:always is the #1 cause of
- *   multi-page blank PDFs with html2pdf — content never lands on the page)
- * - Force black text / white background
- */
 function prepareHtmlForCapture(html: string): string {
   let out = html;
-  // Fonts
   out = out.replace(/font-family:\s*'Century Gothic'[^;"']*/gi, 'font-family:Arial,Helvetica,sans-serif');
   out = out.replace(/font-family:\s*"Century Gothic"[^;"']*/gi, 'font-family:Arial,Helvetica,sans-serif');
-  // Strip page-break rules that create empty pages in html2pdf
+  // Keep structure flowing; strip CSS page-breaks that blank html2pdf pages
   out = out.replace(/page-break-before\s*:\s*always\s*;?/gi, '');
   out = out.replace(/page-break-after\s*:\s*always\s*;?/gi, '');
   out = out.replace(/break-before\s*:\s*page\s*;?/gi, '');
   out = out.replace(/break-after\s*:\s*page\s*;?/gi, '');
-  out = out.replace(/page-break-inside\s*:\s*avoid\s*;?/gi, '');
   return out;
 }
 
 function forceVisibleInClone(root: HTMLElement): void {
-  root.style.cssText +=
-    ';color:#000!important;background:#fff!important;opacity:1!important;visibility:visible!important;font-family:Arial,Helvetica,sans-serif!important;';
+  root.style.setProperty('left', '0', 'important');
+  root.style.setProperty('margin', '0', 'important');
+  root.style.setProperty('transform', 'none', 'important');
+  root.style.setProperty('color', '#000000', 'important');
+  root.style.setProperty('background', '#ffffff', 'important');
+  root.style.setProperty('opacity', '1', 'important');
+  root.style.setProperty('visibility', 'visible', 'important');
+  root.style.setProperty('font-family', 'Arial,Helvetica,sans-serif', 'important');
   root.querySelectorAll('*').forEach((n) => {
     if (!(n instanceof HTMLElement)) return;
     const s = (n.getAttribute('style') || '').toLowerCase();
@@ -176,11 +177,13 @@ function forceVisibleInClone(root: HTMLElement): void {
       s.includes('color:#fff') ||
       s.includes('color: #fff') ||
       s.includes('color:#ffffff');
-    if (!onBlue) {
-      n.style.setProperty('color', '#000000', 'important');
-    }
+    if (!onBlue) n.style.setProperty('color', '#000000', 'important');
     n.style.setProperty('opacity', '1', 'important');
     n.style.setProperty('visibility', 'visible', 'important');
+    // Kill any float shift leftovers
+    if (n.style.float === 'left' || n.style.float === 'right') {
+      // leave floats for logo header layout
+    }
   });
 }
 
@@ -204,16 +207,18 @@ export async function exportOmPdf(
 
   const wrapper = document.createElement('div');
   wrapper.id = 'om-pdf-export-root';
-  // LOCKED: margin 0 (html2pdf) + 0.4in padding here
+  // Pin to top-left of the viewport origin — NO margin:auto (that caused left shift)
   wrapper.setAttribute(
     'style',
     [
       'display:block',
-      'position:relative',
-      'width:8.5in',
-      'max-width:8.5in',
-      'margin:0 auto',
-      'padding:0.4in',
+      'position:absolute',
+      'left:0',
+      'top:0',
+      'width:' + PAGE_W_PX + 'px',
+      'max-width:' + PAGE_W_PX + 'px',
+      'margin:0',
+      'padding:' + PAD_PX + 'px',
       'box-sizing:border-box',
       'background:#ffffff',
       'color:#000000',
@@ -222,6 +227,8 @@ export async function exportOmPdf(
       'line-height:1.5',
       'opacity:1',
       'visibility:visible',
+      'overflow:visible',
+      'z-index:2147483646',
     ].join(';')
   );
   wrapper.innerHTML = prepareHtmlForCapture(htmlBody);
@@ -250,26 +257,33 @@ export async function exportOmPdf(
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
     const finalName = safeName.endsWith('.pdf') ? safeName : safeName + '.pdf';
 
-    // NO css pagebreak mode — that was producing 55 blank pages
+    // LOCKED: html2pdf margin 0 — padding is on the element (0.4in / 38px)
     const worker = html2pdf()
       .set({
         margin: 0,
         filename: finalName,
         image: { type: 'jpeg', quality: 0.95 },
         html2canvas: {
-          scale: 1.5,
+          scale: 2,
           useCORS: true,
           allowTaint: true,
           logging: false,
           backgroundColor: '#ffffff',
+          x: 0,
+          y: 0,
           scrollX: 0,
           scrollY: 0,
-          windowWidth: Math.max(wrapper.scrollWidth, 816),
-          windowHeight: h,
+          windowWidth: PAGE_W_PX,
+          width: PAGE_W_PX,
           imageTimeout: 5000,
           onclone: (doc: Document) => {
             const root = doc.getElementById('om-pdf-export-root');
-            if (root) forceVisibleInClone(root);
+            if (root) {
+              root.style.left = '0';
+              root.style.margin = '0';
+              root.style.position = 'absolute';
+              forceVisibleInClone(root);
+            }
           },
         },
         jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
