@@ -26,11 +26,9 @@ import {
   formatRevisionTag,
 } from '@/domain/document-number';
 import { getDocumentRegisterRepository } from '@/lib/repositories';
+import { FTX_LOGO_DATA, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 
 const EM = '\u2013';
-
-const LOGO_SRC =
-  'https://raw.githubusercontent.com/Jhuck885/Leviathan/feat/nextjs-scaffold/MCI_Primary_Red_Logo.png';
 
 export function DocumentNumberGenerator() {
   const [projectType, setProjectType] = useState<ProjectTypeCode | null>(null);
@@ -272,7 +270,12 @@ export function DocumentNumberGenerator() {
         <div className="flex items-stretch border-b-[3px] border-mci-red">
           <div className="flex items-center px-5 py-3 border-r border-gray-700 shrink-0">
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src={LOGO_SRC} alt="MCI" className="h-9 w-auto" />
+            <img
+              src={FTX_LOGO_DATA}
+              alt="MCI Flowtronex"
+              style={{ height: HEADER_LOGO_HEIGHT + 8, width: 'auto' }}
+              className="object-contain"
+            />
           </div>
           <div className="flex-1 flex items-center px-4">
             <span className="text-white text-sm font-medium">Document Number Generator</span>
