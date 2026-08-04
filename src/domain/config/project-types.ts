@@ -1,9 +1,15 @@
 import type { ProjectTypeConfig, ProjectTypeCode, Division } from '../types';
 
 /**
- * Canonical project type configuration.
- * Source of truth for labels and division mapping.
- * Later: load from ConfigRepository / SharePoint list.
+ * Canonical project type → division → branding.
+ *
+ * LOCKED (do not re-lump):
+ *   MCI–PS–…  → Flowtronex
+ *   MCI–FB–…  → FloBoy
+ *   MCI–CP–…  → MCI
+ *   MCI–TRT–… → WET
+ *
+ * // SHAREPOINT ADAPTER POINT — later: load from ConfigRepository / list
  */
 export const PROJECT_TYPES: ProjectTypeConfig[] = [
   {
@@ -13,22 +19,22 @@ export const PROJECT_TYPES: ProjectTypeConfig[] = [
     branding: 'flowtronex',
   },
   {
+    code: 'FB',
+    name: 'FloBoy',
+    division: 'floboy',
+    branding: 'floboy',
+  },
+  {
     code: 'CP',
     name: 'Control Panel',
-    division: 'flowtronex',
-    branding: 'flowtronex',
+    division: 'mci',
+    branding: 'mci',
   },
   {
     code: 'TRT',
     name: 'Treatment',
     division: 'wet',
     branding: 'wet',
-  },
-  {
-    code: 'FB',
-    name: 'FloBoy',
-    division: 'floboy',
-    branding: 'flowtronex', // FloBoy uses Flowtronex family branding for now
   },
 ];
 
@@ -42,6 +48,8 @@ export function getDivisionFromProjectType(code: ProjectTypeCode): Division {
   return getProjectType(code).division;
 }
 
-export function getBrandingFromProjectType(code: ProjectTypeCode): 'flowtronex' | 'wet' {
+export function getBrandingFromProjectType(
+  code: ProjectTypeCode
+): ProjectTypeConfig['branding'] {
   return getProjectType(code).branding;
 }
