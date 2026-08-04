@@ -75,22 +75,7 @@ async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
     : new Error('Could not load html2pdf library. Check network / ad-blocker.');
 }
 
-/** Only strip HMI plate screenshots — never logos or system images */
-function stripExternalPlateImages(root: HTMLElement): void {
-  root.querySelectorAll('.hmi-plate img').forEach((img) => {
-    const src = img.getAttribute('src') || '';
-    if (!src || src.startsWith('data:')) return;
-    const note = document.createElement('p');
-    note.setAttribute(
-      'style',
-      'font-size:10px;color:#666;font-style:italic;margin:4px 0 12px;'
-    );
-    note.textContent = '[HMI plate image — see on-screen preview]';
-    img.replaceWith(note);
-  });
-}
-
-function waitForImages(root: HTMLElement, timeoutMs = 8000): Promise<void> {
+function waitForImages(root: HTMLElement, timeoutMs = 15000): Promise<void> {
   const imgs = Array.from(root.querySelectorAll('img'));
   if (!imgs.length) return Promise.resolve();
   return Promise.all(
@@ -256,6 +241,9 @@ export async function exportOmPdf(
       page-break-before: always;
       break-before: page;
     }
+    #om-pdf-export-root .hmi-plate {
+      page-break-inside: avoid;
+    }
   `;
   wrapper.appendChild(style);
 
@@ -268,12 +256,12 @@ export async function exportOmPdf(
   wrapper.appendChild(inner);
   document.body.appendChild(wrapper);
 
-  stripExternalPlateImages(wrapper);
+  // Keep HMI plate screenshots in the PDF (same-origin public assets preferred)
 
   try {
-    await waitForImages(wrapper, 6000);
+    await waitForImages(wrapper, 15000);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 300));
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
     const finalName = safeName.endsWith('.pdf') ? safeName : safeName + '.pdf';
@@ -292,10 +280,10 @@ export async function exportOmPdf(
           scrollX: 0,
           scrollY: -window.scrollY,
           windowWidth: document.documentElement.offsetWidth,
-          imageTimeout: 5000,
+          imageTimeout: 15000,
         },
         jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr'] },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr', '.hmi-plate'] },
       })
       .from(wrapper);
 
@@ -304,7 +292,6 @@ export async function exportOmPdf(
       return;
     }
 
-    // Generate main body as blob, then append attached PDFs (sections 6–11 packs)
     const mainOut = await worker.outputPdf('blob');
     const mainBlob =
       mainOut instanceof Blob
