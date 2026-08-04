@@ -5,9 +5,11 @@ import {
   type SectionMedia,
   type SectionPdfAttachment,
   PDF_ATTACH_MAX_BYTES,
+  PDF_ATTACH_WARN_BYTES,
   newPdfId,
   formatBytes,
   isPdfPackSection,
+  pdfHasPayload,
 } from '@/lib/om-media';
 
 interface Props {
@@ -35,9 +37,15 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     }
     if (file.size > PDF_ATTACH_MAX_BYTES) {
       alert(
-        `PDF is too large (${formatBytes(file.size)}). Max is ${formatBytes(PDF_ATTACH_MAX_BYTES)} for reliable browser storage and merge.`
+        `PDF is too large (${formatBytes(file.size)}). Max for this browser session is ${formatBytes(PDF_ATTACH_MAX_BYTES)}.\n\nFor multi‑hundred‑page books with many large packs, final assembly will run on the Windows server (disk + server merge), not in the browser.`
       );
       return;
+    }
+    if (file.size > PDF_ATTACH_WARN_BYTES) {
+      const ok = confirm(
+        `This PDF is ${formatBytes(file.size)}. It will stay in memory for this session and merge into Generate PDF.\n\nSave Draft will NOT keep the file body (browser storage is too small) — you will re-attach after reload.\n\nContinue?`
+      );
+      if (!ok) return;
     }
 
     setBusy(true);
@@ -96,33 +104,43 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     <div className="mt-2 space-y-2">
       {isPack && (
         <div className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
-          <strong>PDF pack section.</strong> Attach the component / drawing / appendix PDF here.
-          It is merged into the final O&M after Sections 1–5 (in order 6 → 11).
+          <strong>PDF pack section.</strong> Attach vendor / drawing / appendix PDFs here.
+          Merged into the final O&M after Sections 1–5 (order 6 → 11).
+          Large files stay in this browser session only — re-attach after reload if you Save Draft.
         </div>
       )}
 
-      {pdfs.map((p) => (
-        <div
-          key={p.id}
-          className="flex items-center gap-2 border border-[#00468B]/40 rounded px-2.5 py-2 bg-[#00468B]/5"
-        >
-          <div className="flex-1 min-w-0">
-            <div className="text-[12px] font-semibold text-gray-800 truncate">{p.fileName}</div>
-            <div className="text-[10px] text-gray-500">
-              {formatBytes(p.byteSize)}
-              {typeof p.pageCount === 'number' ? ` · ${p.pageCount} page${p.pageCount === 1 ? '' : 's'}` : ''}
-              {' · '}merged into final PDF
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => remove(p.id)}
-            className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0 hover:bg-red-50"
+      {pdfs.map((p) => {
+        const ready = pdfHasPayload(p);
+        return (
+          <div
+            key={p.id}
+            className={`flex items-center gap-2 border rounded px-2.5 py-2 ${
+              ready
+                ? 'border-[#00468B]/40 bg-[#00468B]/5'
+                : 'border-amber-400 bg-amber-50'
+            }`}
           >
-            Remove
-          </button>
-        </div>
-      ))}
+            <div className="flex-1 min-w-0">
+              <div className="text-[12px] font-semibold text-gray-800 truncate">{p.fileName}</div>
+              <div className="text-[10px] text-gray-500">
+                {formatBytes(p.byteSize)}
+                {typeof p.pageCount === 'number'
+                  ? ` · ${p.pageCount} page${p.pageCount === 1 ? '' : 's'}`
+                  : ''}
+                {ready ? ' · ready to merge' : ' · re-attach required (not in draft storage)'}
+              </div>
+            </div>
+            <button
+              type="button"
+              onClick={() => remove(p.id)}
+              className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0 hover:bg-red-50"
+            >
+              Remove
+            </button>
+          </div>
+        );
+      })}
 
       <div className="flex flex-wrap gap-2">
         <button
