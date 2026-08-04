@@ -1,5 +1,7 @@
 /** Media (figures + tables + safety alerts + PDF packs) attached to O&M section fields */
 
+import { brandTableBlue } from './brand-logos';
+
 /** Flowtronex table header blue — sampled from FTX O&M Revision History table */
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
 
@@ -34,9 +36,9 @@ export function isPdfPackSection(fieldId: string): boolean {
   return (PDF_PACK_SECTION_IDS as readonly string[]).includes(fieldId);
 }
 
+/** Table header color by project type brand (PS / FB / CP / TRT) */
 export function tableHeaderBlue(projectType: string): string {
-  if (projectType === 'TRT') return WET_TABLE_BLUE;
-  return FLOWTRONEX_TABLE_BLUE;
+  return brandTableBlue(projectType);
 }
 
 export interface SectionImage {
@@ -158,7 +160,6 @@ export function collectOrderedPdfAttachments(mediaMap: MediaMap): SectionPdfAtta
     });
   });
 
-  // Any PDFs attached to other section keys (custom / future)
   Object.keys(mediaMap).forEach((key) => {
     if ((PDF_PACK_SECTION_IDS as readonly string[]).includes(key)) return;
     const media = getMedia(mediaMap, key);
