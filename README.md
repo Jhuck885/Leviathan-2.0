@@ -1,34 +1,31 @@
 # Leviathan – MCI Document Control & O&M SaaS
 
-Production-grade Document Number Generator and O&M Manual Builder for Motor Controls Inc.
+Internal Document Number Generator and O&M Manual Builder for Motor Controls Inc.
 
-**Live prototype (static):** https://leviathan-smoky.vercel.app  
-**Target:** Vercel SaaS → later SharePoint Online / SPFx with zero business-logic rewrite.
-
----
-
-## Current Status (July 2026)
-
-| Layer | Status |
-|-------|--------|
-| Static prototype (index.html + om-builder.html) | Live on Vercel |
-| Next.js 15 App Router scaffold | **In progress** (`feat/nextjs-scaffold`) |
-| Domain models + repository interfaces | Done |
-| Dual branding (Flowtronex / WET) | Architecture ready |
-| Prisma schema | Skeleton present |
-| NextAuth | Pending |
-| Full O&M template extraction | Pending |
+**Prototype (dev):** https://leviathan-smoky.vercel.app  
+**Production target:** private on-site SaaS on a **Windows server** (intranet only — not public internet).
 
 ---
 
-## Project Types (corrected)
+## Platform (locked)
 
-| Code | Name | Division | O&M Branding |
-|------|------|----------|--------------|
-| PS | Pump Station | Flowtronex | Flowtronex |
-| CP | Control Panel | Flowtronex family | Flowtronex |
-| TRT | Treatment | WET | WET |
-| FB | FloBoy | FloBoy | Flowtronex family |
+| Environment | Role |
+|-------------|------|
+| **Vercel** | Development / prototype only |
+| **Windows server (on-site)** | Production — Node.js (`next start`), network-local access only |
+
+SharePoint Online / SPFx is **not** on the roadmap.
+
+---
+
+## Division branding (locked)
+
+| Doc # prefix | Division | Branding |
+|--------------|----------|----------|
+| `MCI–PS–…` | Pump Station | **Flowtronex** |
+| `MCI–FB–…` | FloBoy | **FloBoy** |
+| `MCI–CP–…` | Control Panel | **MCI** |
+| `MCI–TRT–…` | Treatment | **WET** |
 
 Document number format (non-negotiable):
 
@@ -36,38 +33,83 @@ Document number format (non-negotiable):
 MCI–[TYPE]-[PROJ NO.]–[CLIENT]–[DESCRIPTION]–[DOC TYPE]–[REVISION]
 ```
 
----
-
-## Architecture Principles
-
-- **Repository pattern is mandatory.** UI never talks to localStorage, Prisma, or Microsoft Graph directly.
-- All data models are plain TypeScript interfaces that map to both Postgres and SharePoint lists.
-- Configuration (project types, taxonomies, O&M templates) lives in data.
-- Clear `// SHAREPOINT ADAPTER POINT` comments mark every future Graph / list boundary.
-- Document Register and O&M drafts are completely separate concerns.
+Revision segment: `REV` + value with **no spaces** (e.g. `REV0.1`, `REVA`).
 
 ---
 
-## Local Development (once scaffold is merged)
+## Current status
+
+| Area | Status |
+|------|--------|
+| Next.js 15 App Router (`feat/nextjs-scaffold`) | Active build |
+| Document Number Generator | Working |
+| O&M Builder (Flowtronex TOC 1–11) | Active — settle FTX first |
+| PDF export + section PDF packs (6–11) | Working |
+| Multi-user auth + shared SQL | **Deferred** (not required for Thursday Vercel ship) |
+
+Near-term focus: finish **Flowtronex (PS)** O&M quality on Vercel. Other divisions are copy/paste rebrands after FTX is locked.
+
+---
+
+## Local development
 
 ```bash
 npm install
 npm run dev
 ```
 
-Legacy static pages remain in the root during migration and can still be served.
+Open http://localhost:3000
+
+```bash
+npm run build
+npm start
+```
 
 ---
 
-## Roadmap
+## Windows server deployment (production)
 
-1. ✅ Scaffold Next.js + domain + repositories
-2. Port Document Number Generator (exact UX + superseding)
-3. Port / rebuild O&M Builder as template-driven form (Flowtronex + WET)
-4. Wire Prisma + Vercel Postgres
-5. Add NextAuth (credentials → later Entra ID)
-6. Ship working multi-user prototype on Vercel
-7. SharePoint adapter (Phase 3)
+IT target: internal host only. High-level steps for the Windows box:
+
+1. Install **Node.js 20 LTS** (or newer).
+2. Clone this repo (or copy a release build artifact).
+3. On the server:
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+4. Bind to an internal port (default `3000`). Put **IIS** (or another reverse proxy) in front if you need a stable hostname / HTTPS on the LAN.
+5. Restrict firewall to **site network only** — do not expose to the public internet.
+
+Optional later: run `node` as a Windows Service (e.g. node-windows / NSSM) so the app starts on boot.
+
+Database and login for multi-user use are **not** required for the single-workstation / browser `localStorage` prototype. Add SQL + auth only when IT is ready for shared concurrent users.
+
+---
+
+## Multi-user auth + SQL (later — not this week)
+
+When multiple people need shared registers and drafts on the Windows host:
+
+- **SQL:** SQL Server on the same network (natural fit) or Postgres  
+- **Auth:** simple credentials first, or domain/Entra if IT provides it  
+- **Storage:** register + O&M drafts move from browser `localStorage` into the database  
+
+None of that blocks finishing Flowtronex O&M on Vercel by Thursday.
+
+---
+
+## Scripts
+
+| Command | Purpose |
+|---------|---------|
+| `npm run dev` | Local development |
+| `npm run build` | Production build |
+| `npm start` | Run production build |
+| `npm run lint` | Lint |
 
 ---
 
