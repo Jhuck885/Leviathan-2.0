@@ -2,12 +2,16 @@
  * Flowtronex HMI Touch Screen Interface — Section 3.5 content pack.
  * Source: FTX Standard Turf MPC O&M Manual (HMI pages).
  * Applies to MCI–PS–… (Flowtronex) only.
+ *
+ * Images (public/om-presets/hmi/):
+ *   table-note.jpg       → shown once at top
+ *   hmi-image-01.jpg …   → paired in order with each HMI_ENTRIES row
  */
 
-import { HMI_PAGE_DATA_URLS } from './hmi-images-index';
+import { HMI_TABLE_NOTE_SRC, hmiImageSrc } from './hmi-images-index';
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 
-export const HMI_PRESET_VERSION = '1.0.1-ftx-turf-mpc';
+export const HMI_PRESET_VERSION = '1.1.0-ftx-turf-mpc';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
@@ -19,11 +23,6 @@ export interface HmiScreenEntry {
   title: string;
   description: string;
   page: number;
-}
-
-export interface HmiPagePlate {
-  page: number;
-  label: string;
 }
 
 export const HMI_ENTRIES: HmiScreenEntry[] = [
@@ -121,11 +120,6 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   { id: 'pc_reboot', title: 'PC Reboot', description: 'PC Reboot screen.', page: 29 },
 ];
 
-export const HMI_PAGE_PLATES: HmiPagePlate[] = Array.from({ length: 29 }, (_, i) => ({
-  page: i + 1,
-  label: `HMI Reference Plate ${i + 1}`,
-}));
-
 /** HMI content pack is Flowtronex Pump Station (PS) only. */
 export function isFlowtronexFamily(projectType: string): boolean {
   return (projectType || '').toUpperCase() === 'PS';
@@ -139,49 +133,38 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/** Render Section 3.5 HMI pack HTML (text + plates). */
+/**
+ * Render Section 3.5:
+ * 1) table-note.jpg (if present)
+ * 2) each entry: title bar + description + paired hmi-image-XX.jpg
+ */
 export function renderHmiPresetHtml(): string {
   const blue = FLOWTRONEX_HMI_BLUE;
   let html = '';
+
   html += `<p style="font-size:12px;line-height:1.55;margin:0 0 12px;">
 The following screens document the Flowtronex remote operations / HMI touch-screen interface.
 Screen titles, layout, and descriptions match the standard FTX Turf MPC reference.
 </p>`;
 
-  html += `<div style="margin-top:4px;">`;
-  html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:12px;font-weight:700;padding:7px 10px;margin:0 0 10px;">HMI Screen Reference</div>`;
-  HMI_ENTRIES.forEach((e) => {
-    html += `<div style="margin:0 0 10px;page-break-inside:avoid;">`;
-    html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:5px 10px;">${esc(e.title)}</div>`;
-    html += `<p style="font-size:11px;line-height:1.5;margin:6px 0 0;padding:0 4px;">${esc(e.description)}</p>`;
-    html += `</div>`;
-  });
+  // Table / legend note — first image
+  html += `<div class="hmi-plate" style="margin:0 0 16px;page-break-inside:avoid;">`;
+  html += `<img src="${HMI_TABLE_NOTE_SRC}" alt="HMI table note" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" onerror="this.style.display='none'" />`;
   html += `</div>`;
 
-  // Prefer same-origin public assets; fall back to any configured absolute/data URL
-  const realPlates = HMI_PAGE_PLATES.filter((plate) => {
-    const src = resolveHmiPlateSrc(plate.page);
-    return !!src;
-  });
-  if (realPlates.length) {
-    html += `<div style="margin-top:18px;">`;
-    html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:12px;font-weight:700;padding:7px 10px;margin:0 0 10px;">HMI Screen Plates</div>`;
-    realPlates.forEach((plate) => {
-      const src = resolveHmiPlateSrc(plate.page);
-      html += `<div class="hmi-plate" style="margin:0 0 18px;page-break-inside:avoid;">`;
-      html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:6px 10px;margin:0 0 6px;">${esc(plate.label)}</div>`;
-      html += `<img src="${src}" alt="${esc(plate.label)}" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" />`;
-      html += `</div>`;
-    });
+  html += `<div style="margin-top:4px;">`;
+  html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:12px;font-weight:700;padding:7px 10px;margin:0 0 12px;">HMI Screen Reference</div>`;
+
+  HMI_ENTRIES.forEach((e, idx) => {
+    const imageIndex = idx + 1; // hmi-image-01 pairs with first entry
+    const src = hmiImageSrc(imageIndex);
+    html += `<div class="hmi-plate" style="margin:0 0 16px;page-break-inside:avoid;">`;
+    html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:5px 10px;">${esc(e.title)}</div>`;
+    html += `<p style="font-size:11px;line-height:1.5;margin:8px 0;padding:0 4px;">${esc(e.description)}</p>`;
+    html += `<img src="${src}" alt="${esc(e.title)}" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;margin-top:6px;" onerror="this.style.display='none'" />`;
     html += `</div>`;
-  }
+  });
 
+  html += `</div>`;
   return html;
-}
-
-function resolveHmiPlateSrc(page: number): string {
-  const configured = HMI_PAGE_DATA_URLS[page] || '';
-  if (configured.startsWith('data:') || configured.startsWith('http')) return configured;
-  // Same-origin public path (preferred for PDF / html2canvas)
-  return `/om-presets/hmi/hmi-page-${String(page).padStart(2, '0')}.jpg`;
 }
