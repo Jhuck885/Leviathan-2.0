@@ -5,12 +5,14 @@
  */
 
 import { HMI_PAGE_DATA_URLS } from './hmi-images-index';
+import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 
-export const HMI_PRESET_VERSION = '1.0.0-ftx-turf-mpc';
+export const HMI_PRESET_VERSION = '1.0.1-ftx-turf-mpc';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
-export const FLOWTRONEX_HMI_BLUE = '#1565A3';
+/** Same blue as Revision History / Table 1-1 headers */
+export const FLOWTRONEX_HMI_BLUE = FTX_BRAND_BLUE; // #00468B
 
 export interface HmiScreenEntry {
   id: string;
@@ -137,7 +139,7 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/** Render Section 3.5 HMI pack HTML. */
+/** Render Section 3.5 HMI pack HTML (text + plates). */
 export function renderHmiPresetHtml(): string {
   const blue = FLOWTRONEX_HMI_BLUE;
   let html = '';
@@ -156,15 +158,16 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
   });
   html += `</div>`;
 
+  // Prefer same-origin public assets; fall back to any configured absolute/data URL
   const realPlates = HMI_PAGE_PLATES.filter((plate) => {
-    const src = HMI_PAGE_DATA_URLS[plate.page];
-    return !!src && (src.startsWith('http') || src.startsWith('data:') || src.length > 500);
+    const src = resolveHmiPlateSrc(plate.page);
+    return !!src;
   });
   if (realPlates.length) {
     html += `<div style="margin-top:18px;">`;
     html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:12px;font-weight:700;padding:7px 10px;margin:0 0 10px;">HMI Screen Plates</div>`;
     realPlates.forEach((plate) => {
-      const src = HMI_PAGE_DATA_URLS[plate.page];
+      const src = resolveHmiPlateSrc(plate.page);
       html += `<div class="hmi-plate" style="margin:0 0 18px;page-break-inside:avoid;">`;
       html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:6px 10px;margin:0 0 6px;">${esc(plate.label)}</div>`;
       html += `<img src="${src}" alt="${esc(plate.label)}" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" />`;
@@ -174,4 +177,11 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
   }
 
   return html;
+}
+
+function resolveHmiPlateSrc(page: number): string {
+  const configured = HMI_PAGE_DATA_URLS[page] || '';
+  if (configured.startsWith('data:') || configured.startsWith('http')) return configured;
+  // Same-origin public path (preferred for PDF / html2canvas)
+  return `/om-presets/hmi/hmi-page-${String(page).padStart(2, '0')}.jpg`;
 }
