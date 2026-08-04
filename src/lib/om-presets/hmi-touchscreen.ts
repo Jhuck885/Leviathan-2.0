@@ -1,22 +1,24 @@
 /**
  * Flowtronex HMI Touch Screen Interface — Section 3.5 content pack.
- * Source: FTX Standard Turf MPC O&M Manual (HMI pages).
  * Applies to MCI–PS–… (Flowtronex) only.
  *
  * Images (public/om-presets/hmi/):
- *   table-note.jpg       → shown once at top
- *   hmi-image-01.jpg …   → paired in order with each HMI_ENTRIES row
+ *   table-note.jpg          → shown once at top
+ *   hmi-page-01.jpg … 97    → paired in order with each HMI_ENTRIES row;
+ *                             extras after the last entry are listed as plates
  */
 
 import { HMI_TABLE_NOTE_SRC, hmiImageSrc } from './hmi-images-index';
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 
-export const HMI_PRESET_VERSION = '1.1.0-ftx-turf-mpc';
+export const HMI_PRESET_VERSION = '1.2.0-ftx-turf-mpc';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
-/** Same blue as Revision History / Table 1-1 headers */
 export const FLOWTRONEX_HMI_BLUE = FTX_BRAND_BLUE; // #00468B
+
+/** Total hmi-page-XX.jpg files on disk */
+export const HMI_PAGE_IMAGE_COUNT = 97;
 
 export interface HmiScreenEntry {
   id: string;
@@ -120,7 +122,6 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   { id: 'pc_reboot', title: 'PC Reboot', description: 'PC Reboot screen.', page: 29 },
 ];
 
-/** HMI content pack is Flowtronex Pump Station (PS) only. */
 export function isFlowtronexFamily(projectType: string): boolean {
   return (projectType || '').toUpperCase() === 'PS';
 }
@@ -135,8 +136,9 @@ function esc(s: string): string {
 
 /**
  * Render Section 3.5:
- * 1) table-note.jpg (if present)
- * 2) each entry: title bar + description + paired hmi-image-XX.jpg
+ * 1) table-note.jpg
+ * 2) each entry: title + description + hmi-page-XX.jpg
+ * 3) any remaining hmi-page images after the last entry
  */
 export function renderHmiPresetHtml(): string {
   const blue = FLOWTRONEX_HMI_BLUE;
@@ -147,7 +149,6 @@ The following screens document the Flowtronex remote operations / HMI touch-scre
 Screen titles, layout, and descriptions match the standard FTX Turf MPC reference.
 </p>`;
 
-  // Table / legend note — first image
   html += `<div class="hmi-plate" style="margin:0 0 16px;page-break-inside:avoid;">`;
   html += `<img src="${HMI_TABLE_NOTE_SRC}" alt="HMI table note" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;" onerror="this.style.display='none'" />`;
   html += `</div>`;
@@ -156,7 +157,7 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
   html += `<div style="background:${blue};color:#fff;font-family:'Century Gothic',CenturyGothic,sans-serif;font-size:12px;font-weight:700;padding:7px 10px;margin:0 0 12px;">HMI Screen Reference</div>`;
 
   HMI_ENTRIES.forEach((e, idx) => {
-    const imageIndex = idx + 1; // hmi-image-01 pairs with first entry
+    const imageIndex = idx + 1;
     const src = hmiImageSrc(imageIndex);
     html += `<div class="hmi-plate" style="margin:0 0 16px;page-break-inside:avoid;">`;
     html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:5px 10px;">${esc(e.title)}</div>`;
@@ -164,6 +165,19 @@ Screen titles, layout, and descriptions match the standard FTX Turf MPC referenc
     html += `<img src="${src}" alt="${esc(e.title)}" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;margin-top:6px;" onerror="this.style.display='none'" />`;
     html += `</div>`;
   });
+
+  // Extra screenshots beyond the coded entry list
+  const used = HMI_ENTRIES.length;
+  if (HMI_PAGE_IMAGE_COUNT > used) {
+    html += `<div style="background:${blue};color:#fff;font-size:12px;font-weight:700;padding:7px 10px;margin:16px 0 12px;">Additional HMI Reference Plates</div>`;
+    for (let i = used + 1; i <= HMI_PAGE_IMAGE_COUNT; i++) {
+      const src = hmiImageSrc(i);
+      html += `<div class="hmi-plate" style="margin:0 0 16px;page-break-inside:avoid;">`;
+      html += `<div style="background:${blue};color:#fff;font-size:11px;font-weight:700;padding:5px 10px;">HMI Reference Plate ${i}</div>`;
+      html += `<img src="${src}" alt="HMI plate ${i}" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;border:1px solid #ccc;margin-top:6px;" onerror="this.style.display='none'" />`;
+      html += `</div>`;
+    }
+  }
 
   html += `</div>`;
   return html;
