@@ -5,6 +5,7 @@ import {
   brandLogoDataUrl,
   HEADER_LOGO_HEIGHT,
   COVER_LOGO_HEIGHT,
+  FTX_BRAND_BLUE,
 } from './brand-logos';
 
 export interface OmCoverData {
@@ -59,10 +60,14 @@ const ISSUE_LEGEND: [string, string][] = [
   ['AS-BUILT', 'RECORD COPY WITH FIELD CHANGES'],
 ];
 
-const FTX_FOOTER =
-  '+1 (800) 735-1097 | Fax: 972-247-8991 | https://mciflowtronex.com/';
-const WET_FOOTER =
-  '+1 (800) 735-1097 | Fax: 972-247-8991 | https://mciflowtronex.com/';
+/** Flowtronex / MCI contact — used in cover footer (clickable) */
+export const FTX_CONTACT = {
+  phoneDisplay: '+1 (800) 735-1097',
+  phoneHref: 'tel:+18007351097',
+  faxDisplay: 'Fax: 972-247-8991',
+  webDisplay: 'https://mciflowtronex.com/',
+  webHref: 'https://mciflowtronex.com/',
+} as const;
 
 function esc(s: string): string {
   return s
@@ -97,8 +102,35 @@ export function pageHeaderHtml(projectType: string, docTitle: string): string {
   );
 }
 
-function footerHtml(projectType: string): string {
-  return isWet(projectType) ? WET_FOOTER : FTX_FOOTER;
+/** Compact footer line for interior pages (revision, TOC, etc.) */
+function interiorFooterHtml(): string {
+  const c = FTX_CONTACT;
+  return (
+    `<a href="${c.phoneHref}" style="color:#555;text-decoration:none;">${esc(c.phoneDisplay)}</a>` +
+    ` <span style="margin:0 6px;color:#999;">|</span> ` +
+    `<span>${esc(c.faxDisplay)}</span>` +
+    ` <span style="margin:0 6px;color:#999;">|</span> ` +
+    `<a href="${c.webHref}" target="_blank" rel="noopener noreferrer" style="color:${FTX_BRAND_BLUE};text-decoration:underline;">${esc(c.webDisplay)}</a>`
+  );
+}
+
+/** Cover-page footer: spaced contact block, clickable phone + website */
+function coverFooterHtml(): string {
+  const c = FTX_CONTACT;
+  const linkColor = FTX_BRAND_BLUE;
+  return (
+    `<div class="om-cover-footer" style="` +
+    `margin-top:auto;padding-top:28px;width:100%;text-align:center;` +
+    `font-family:${OM_FONT_STACK};font-size:10px;line-height:1.6;color:#444;` +
+    `">` +
+    `<div style="display:inline-block;max-width:100%;">` +
+    `<a href="${c.phoneHref}" style="color:${linkColor};text-decoration:none;margin:0 10px;white-space:nowrap;">${esc(c.phoneDisplay)}</a>` +
+    `<span style="color:#aaa;margin:0 4px;">|</span>` +
+    `<span style="margin:0 10px;white-space:nowrap;color:#444;">${esc(c.faxDisplay)}</span>` +
+    `<span style="color:#aaa;margin:0 4px;">|</span>` +
+    `<a href="${c.webHref}" target="_blank" rel="noopener noreferrer" style="color:${linkColor};text-decoration:underline;margin:0 10px;white-space:nowrap;">${esc(c.webDisplay)}</a>` +
+    `</div></div>`
+  );
 }
 
 function shortDocTitle(ctx: {
@@ -138,23 +170,44 @@ export function renderCoverPageHtml(
   const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
   const coverNumber = coverProjectNumberLine(ctx);
 
-  let html = `<div class="om-page om-cover" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:12px 0 24px;">`;
-  // Official FTX cover: MCI + Flowtronex logo top-left at proper scale
-  html += `<div style="text-align:left;margin-bottom:20px;"><img src="${logo}" alt="Logo" crossorigin="anonymous" style="height:${COVER_LOGO_HEIGHT}px;width:auto;max-width:240px;display:block;" /></div>`;
-  html += `<div style="text-align:center;">`;
+  // Flex column so footer sits at bottom of letter page with airy vertical rhythm
+  let html =
+    `<div class="om-page om-cover" style="` +
+    `page-break-after:always;break-after:page;` +
+    `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
+    `min-height:9.5in;display:flex;flex-direction:column;` +
+    `padding:8px 8px 12px;` +
+    `">`;
+
+  // Logo — top, centered like official FTX cover
+  html += `<div style="text-align:center;margin:4px 0 12px;">`;
+  html += `<img src="${logo}" alt="Flowtronex" crossorigin="anonymous" style="height:${COVER_LOGO_HEIGHT}px;width:auto;max-width:260px;display:inline-block;" />`;
+  html += `</div>`;
+
+  // System image
+  html += `<div style="text-align:center;flex:0 0 auto;">`;
   if (cover.systemImageDataUrl) {
-    html += `<div style="margin:16px auto 28px;text-align:center;">`;
+    html += `<div style="margin:8px auto 20px;text-align:center;">`;
     html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:100%;height:auto;display:inline-block;" />`;
     html += `</div>`;
   } else {
-    html += `<div style="width:65%;max-width:380px;height:180px;border:1px dashed #bbb;margin:20px auto 28px;line-height:180px;color:#999;font-size:12px;">System image</div>`;
+    html += `<div style="width:65%;max-width:380px;height:160px;border:1px dashed #bbb;margin:12px auto 24px;line-height:160px;color:#999;font-size:12px;">System image</div>`;
   }
-  html += `<p style="font-size:16px;font-weight:700;margin:0 0 12px;color:#111;">Operation and Maintenance Manual</p>`;
-  html += `<p style="font-size:14px;font-weight:700;margin:0 0 10px;color:#111;">${esc(title)}</p>`;
-  if (specs) html += `<p style="font-size:13px;margin:0 0 12px;color:#222;">${esc(specs)}</p>`;
-  html += `<p style="font-size:13px;font-weight:600;margin:0 0 24px;color:#111;">${esc(coverNumber)}</p>`;
   html += `</div>`;
-  html += `<p style="font-size:10px;color:#555;margin:24px 0 0;text-align:center;">${esc(footerHtml(ctx.projectType))}</p>`;
+
+  // Title block — spaced lines matching official cover rhythm
+  html += `<div style="text-align:center;flex:1 1 auto;padding:8px 12px 16px;">`;
+  html += `<p style="font-size:15px;font-weight:700;margin:0 0 18px;color:#111;letter-spacing:0.02em;">Operation and Maintenance Manual</p>`;
+  html += `<p style="font-size:14px;font-weight:700;margin:0 0 16px;color:#111;">${esc(title)}</p>`;
+  if (specs) {
+    html += `<p style="font-size:13px;margin:0 0 16px;color:#222;">${esc(specs)}</p>`;
+  }
+  html += `<p style="font-size:13px;font-weight:600;margin:0 0 8px;color:#111;">${esc(coverNumber)}</p>`;
+  html += `</div>`;
+
+  // Footer — contact information (clickable)
+  html += coverFooterHtml();
+
   html += `</div>`;
   return html;
 }
@@ -213,7 +266,7 @@ export function renderRevisionPageHtml(
   html += `</tbody></table>`;
 
   html += `<div style="margin-top:32px;padding-top:6px;border-top:1px solid #ddd;font-size:9px;color:#555;overflow:hidden;">`;
-  html += `<span style="float:left;">${esc(footerHtml(ctx.projectType))}</span>`;
+  html += `<span style="float:left;">${interiorFooterHtml()}</span>`;
   html += `<span style="float:right;">1</span>`;
   html += `<div style="clear:both;"></div></div>`;
 
