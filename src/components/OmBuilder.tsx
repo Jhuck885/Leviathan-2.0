@@ -30,6 +30,7 @@ import {
 } from '@/lib/om-template';
 import { isFlowtronexFamily, HMI_ENTRIES, HMI_PAGE_PLATES } from '@/lib/om-presets/hmi-touchscreen';
 import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -123,17 +124,40 @@ export function OmBuilder() {
         setCtx(parsed);
         if (parsed) {
           const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
+          let draft: {
+            fields?: Record<string, string>;
+            customSections?: unknown;
+            mediaMap?: MediaMap;
+            cover?: Partial<OmCoverData>;
+            revisionRows?: RevisionRow[];
+          } | null = null;
           if (draftRaw) {
-            const draft = JSON.parse(draftRaw);
-            if (draft.fields) setFields({ ...emptyFieldMap(), ...draft.fields });
-            if (draft.customSections) setCustomSections(migrateCustoms(draft.customSections));
-            if (draft.mediaMap && typeof draft.mediaMap === 'object') setMediaMap(draft.mediaMap);
-            if (draft.cover && typeof draft.cover === 'object') setCover({ ...emptyCover(), ...draft.cover });
-            if (Array.isArray(draft.revisionRows) && draft.revisionRows.length) {
-              setRevisionRows(draft.revisionRows);
-            } else {
-              setRevisionRows(defaultRevisionRows(parsed));
+            try {
+              draft = JSON.parse(draftRaw);
+            } catch {
+              draft = null;
             }
+          }
+
+          // PS: pre-fill FTX standard verbiage; draft values win over defaults
+          setFields(
+            initialOmFields(
+              {
+                projectType: parsed.projectType,
+                description: parsed.description,
+                client: parsed.client,
+              },
+              draft?.fields || null
+            )
+          );
+          setMediaMap(initialOmMedia(parsed.projectType, draft?.mediaMap || null));
+
+          if (draft?.customSections) setCustomSections(migrateCustoms(draft.customSections));
+          if (draft?.cover && typeof draft.cover === 'object') {
+            setCover({ ...emptyCover(), ...draft.cover });
+          }
+          if (Array.isArray(draft?.revisionRows) && draft!.revisionRows!.length) {
+            setRevisionRows(draft!.revisionRows!);
           } else {
             setRevisionRows(defaultRevisionRows(parsed));
           }
@@ -228,8 +252,6 @@ export function OmBuilder() {
       return;
     }
     try {
-      // PDF pack binaries are stripped — browser storage cannot hold 50–150 MB files.
-      // File names remain so the UI can prompt re-attach after reload.
       const payload = {
         ctx,
         fields,
@@ -350,7 +372,7 @@ export function OmBuilder() {
           />
         </div>
 
-        <div className="mb-3 rounded border border-[#1565A3]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
+        <div className="mb-3 rounded border border-[#00468B]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
           <strong>Section tools:</strong> under every field —{' '}
           <span className="font-semibold">+ Add Safety Alert</span>,{' '}
           <span className="font-semibold">+ Add Image / Figure</span>,{' '}
@@ -389,7 +411,7 @@ export function OmBuilder() {
                           {sub.fields.map(([id, label]) => (
                             <div key={id}>
                               {id === 's3_5' && isFlowtronexFamily(ctx.projectType) && (
-                                <div className="mb-2 rounded border border-[#1565A3] bg-blue-50 px-3 py-2 text-[11px] text-[#1565A3]">
+                                <div className="mb-2 rounded border border-[#00468B] bg-blue-50 px-3 py-2 text-[11px] text-[#00468B]">
                                   <strong>Standard HMI content pack loaded</strong>
                                   {' '}({HMI_PAGE_PLATES.length} reference plates · {HMI_ENTRIES.length} screen entries).
                                   Optional notes below are appended after the preset in the PDF.
@@ -418,6 +440,8 @@ export function OmBuilder() {
                                 fixedNums={fixedNumsForMajor(major)}
                                 existingCustoms={customSections[major] || []}
                                 onAddSection={(data) => handleAddSection(major, data)}
+                                projectDescription={ctx.description}
+                                client={ctx.client}
                               />
                             </div>
                           ))}
