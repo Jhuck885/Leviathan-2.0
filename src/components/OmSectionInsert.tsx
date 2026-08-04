@@ -18,7 +18,7 @@ interface Props {
   fixedNums: string[];
   existing: CustomSection[];
   onAdd: (section: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
-  /** When set, 3-level option continues under this section number */
+  /** Section number of the field this control sits under (e.g. "1.3.2") */
   contextNum?: string;
   /** inline = compact button in media row; block = full-width dashed bar */
   variant?: 'block' | 'inline';
@@ -28,10 +28,11 @@ function parseNum(s: string): number[] {
   return s
     .split('.')
     .map((p) => parseInt(p, 10))
-    .filter((n) => !isNaN(n));
+    .filter((n) => !Number.isNaN(n));
 }
 
-function nextTwoDecimal(major: number, allNums: string[]): string {
+/** Next X.Y under this major (past the highest second segment in use). */
+function nextLevel2(major: number, allNums: string[]): string {
   let maxSecond = 0;
   allNums.forEach((n) => {
     const p = parseNum(n);
@@ -42,11 +43,44 @@ function nextTwoDecimal(major: number, allNums: string[]): string {
   return `${major}.${maxSecond + 1}`;
 }
 
-function nextThreeUnder(contextNum: string, allNums: string[]): { parent: string; next: string } {
-  const p = parseNum(contextNum);
-  const major = p[0] || 1;
-  const second = p.length >= 2 ? p[1] : 1;
-  const parent = `${major}.${second}`;
+/**
+ * Parent for a new Level-3 number, derived from context.
+ *   context 1.3.2 → parent 1.3
+ *   context 1.3   → parent 1.3
+ *   context 1     → parent 1.1 (first 2-level under major)
+ */
+function level3Parent(contextNum: string | undefined, major: number, allNums: string[]): string {
+  if (contextNum) {
+    const p = parseNum(contextNum);
+    if (p.length >= 2) return `${p[0]}.${p[1]}`;
+    if (p.length === 1) {
+      // under a major only — use highest existing 2-level or 1
+      let maxSecond = 0;
+      allNums.forEach((n) => {
+        const parts = parseNum(n);
+        if (parts.length >= 2 && parts[0] === major) {
+          maxSecond = Math.max(maxSecond, parts[1]);
+        }
+      });
+      return `${major}.${maxSecond || 1}`;
+    }
+  }
+  // No context — nest under the last 2-level used in this major
+  let maxSecond = 0;
+  allNums.forEach((n) => {
+    const parts = parseNum(n);
+    if (parts.length >= 2 && parts[0] === major) {
+      maxSecond = Math.max(maxSecond, parts[1]);
+    }
+  });
+  return `${major}.${maxSecond || 1}`;
+}
+
+/** Next X.Y.Z under a given X.Y parent. */
+function nextLevel3(parent: string, allNums: string[]): string {
+  const pp = parseNum(parent);
+  const major = pp[0];
+  const second = pp[1];
   let maxThird = 0;
   allNums.forEach((n) => {
     const parts = parseNum(n);
@@ -54,24 +88,7 @@ function nextThreeUnder(contextNum: string, allNums: string[]): { parent: string
       maxThird = Math.max(maxThird, parts[2]);
     }
   });
-  return { parent, next: `${parent}.${maxThird + 1}` };
-}
-
-function nextThreeDecimal(
-  major: number,
-  allNums: string[]
-): { parent: string; next: string } | null {
-  let maxSecond = 0;
-  allNums.forEach((n) => {
-    const p = parseNum(n);
-    if (p.length >= 2 && p[0] === major) {
-      maxSecond = Math.max(maxSecond, p[1]);
-    }
-  });
-  if (maxSecond === 0) {
-    return { parent: `${major}.1`, next: `${major}.1.1` };
-  }
-  return nextThreeUnder(`${major}.${maxSecond}`, allNums);
+  return `${parent}.${maxThird + 1}`;
 }
 
 type Mode = 'two' | 'three' | 'custom';
@@ -85,7 +102,10 @@ export function OmSectionInsert({
   variant = 'block',
 }: Props) {
   const [open, setOpen] = useState(false);
-  const [mode, setMode] = useState<Mode>(contextNum ? 'three' : 'two');
+  // Default: Level 3 when we have a real subsection context (1.3.2, 1.3, etc.)
+  const defaultMode: Mode =
+    contextNum && parseNum(contextNum).length >= 2 ? 'three' : 'two';
+  const [mode, setMode] = useState<Mode>(defaultMode);
   const [title, setTitle] = useState('');
   const [customNum, setCustomNum] = useState('');
 
@@ -93,30 +113,36 @@ export function OmSectionInsert({
     return [...fixedNums, ...existing.map((s) => s.sectionNum)];
   }, [fixedNums, existing]);
 
-  const twoDecimal = useMemo(() => nextTwoDecimal(major, allNums), [major, allNums]);
+  const level2Num = useMemo(() => nextLevel2(major, allNums), [major, allNums]);
 
-  const threeDecimal = useMemo(() => {
-    if (contextNum && parseNum(contextNum).length >= 1) {
-      return nextThreeUnder(contextNum, allNums);
-    }
-    return nextThreeDecimal(major, allNums);
-  }, [major, allNums, contextNum]);
+  const level3ParentNum = useMemo(
+    () => level3Parent(contextNum, major, allNums),
+    [contextNum, major, allNums]
+  );
+
+  const level3Num = useMemo(
+    () => nextLevel3(level3ParentNum, allNums),
+    [level3ParentNum, allNums]
+  );
 
   function handleAdd() {
-    // Title optional — blank sections allowed as structural additions to existing
     const name = title.trim() || 'Untitled';
 
     if (mode === 'two') {
-      onAdd({ sectionNum: twoDecimal, title: name, level: 2, content: '' });
-    } else if (mode === 'three' && threeDecimal) {
-      onAdd({ sectionNum: threeDecimal.next, title: name, level: 3, content: '' });
+      onAdd({ sectionNum: level2Num, title: name, level: 2, content: '' });
+    } else if (mode === 'three') {
+      onAdd({ sectionNum: level3Num, title: name, level: 3, content: '' });
     } else if (mode === 'custom') {
       const num = customNum.trim();
       if (!num) {
-        alert('Enter a section number (e.g. 1.3 or 1.2.8).');
+        alert('Enter a section number (e.g. 1.8 or 1.3.7).');
         return;
       }
       const parts = parseNum(num);
+      if (parts[0] !== major) {
+        alert(`Section number must stay under Section ${major} (e.g. ${major}.x or ${major}.x.y).`);
+        return;
+      }
       const level: 2 | 3 = parts.length >= 3 ? 3 : 2;
       onAdd({ sectionNum: num, title: name, level, content: '' });
     }
@@ -124,7 +150,14 @@ export function OmSectionInsert({
     setTitle('');
     setCustomNum('');
     setOpen(false);
-    setMode(contextNum ? 'three' : 'two');
+    setMode(defaultMode);
+  }
+
+  function close() {
+    setOpen(false);
+    setTitle('');
+    setCustomNum('');
+    setMode(defaultMode);
   }
 
   const closedButton =
@@ -142,7 +175,7 @@ export function OmSectionInsert({
         onClick={() => setOpen(true)}
         className="w-full flex items-center justify-center gap-2 px-3.5 py-2 bg-gray-50 border border-dashed border-gray-300 rounded text-[11px] font-semibold text-[#1565A3] hover:bg-blue-50 hover:border-[#1565A3]"
       >
-        + Add Section{contextNum ? ` after ${contextNum}` : ` after Section ${major}`}
+        + Add Section{contextNum ? ` after ${contextNum}` : ` under Section ${major}`}
       </button>
     );
 
@@ -150,37 +183,39 @@ export function OmSectionInsert({
     return variant === 'inline' ? closedButton : <div className="mb-2.5">{closedButton}</div>;
   }
 
+  const assignedNum =
+    mode === 'two' ? level2Num : mode === 'three' ? level3Num : customNum.trim() || '…';
+
   const panel = (
     <div className="bg-white border border-[#1565A3] rounded-md p-3.5 space-y-3">
       <div className="text-[11px] font-bold uppercase tracking-wider text-[#1565A3]">
         Add section{contextNum ? ` after ${contextNum}` : ` under Section ${major}`}
       </div>
 
+      {/* Level 2 / Level 3 only — numbers shown below, not in the button labels */}
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
           onClick={() => setMode('two')}
-          className={`text-[11px] font-semibold px-3 py-1.5 rounded border font-mono ${
+          className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
             mode === 'two'
               ? 'bg-[#1565A3] text-white border-[#1565A3]'
               : 'bg-white text-gray-600 border-gray-300'
           }`}
         >
-          2-level → {twoDecimal}
+          Level 2
         </button>
-        {threeDecimal && (
-          <button
-            type="button"
-            onClick={() => setMode('three')}
-            className={`text-[11px] font-semibold px-3 py-1.5 rounded border font-mono ${
-              mode === 'three'
-                ? 'bg-[#1565A3] text-white border-[#1565A3]'
-                : 'bg-white text-gray-600 border-gray-300'
-            }`}
-          >
-            3-level → {threeDecimal.next}
-          </button>
-        )}
+        <button
+          type="button"
+          onClick={() => setMode('three')}
+          className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
+            mode === 'three'
+              ? 'bg-[#1565A3] text-white border-[#1565A3]'
+              : 'bg-white text-gray-600 border-gray-300'
+          }`}
+        >
+          Level 3
+        </button>
         <button
           type="button"
           onClick={() => setMode('custom')}
@@ -194,22 +229,24 @@ export function OmSectionInsert({
         </button>
       </div>
 
-      <p className="text-[11px] text-gray-500">
+      <p className="text-[11px] text-gray-600">
         {mode === 'two' && (
           <>
-            Next <strong>two-decimal</strong> past the last used:{' '}
-            <strong className="font-mono">{twoDecimal}</strong>. Body may be left blank.
+            New <strong>Level 2</strong> under Section {major}:{' '}
+            <strong className="font-mono text-[#1565A3]">{level2Num}</strong>
+            <span className="text-gray-400"> — next after the last used Level 2 in this section.</span>
           </>
         )}
-        {mode === 'three' && threeDecimal && (
+        {mode === 'three' && (
           <>
-            Next <strong>three-decimal</strong> under{' '}
-            <strong className="font-mono">{threeDecimal.parent}</strong>:{' '}
-            <strong className="font-mono">{threeDecimal.next}</strong>. Body may be left blank.
+            New <strong>Level 3</strong> under{' '}
+            <strong className="font-mono">{level3ParentNum}</strong>:{' '}
+            <strong className="font-mono text-[#1565A3]">{level3Num}</strong>
+            <span className="text-gray-400"> — continues the current subsection only.</span>
           </>
         )}
         {mode === 'custom' && (
-          <>Enter any section number. Title optional — leave blank for an empty structural section.</>
+          <>Enter any number under Section {major}. Title optional — body may stay blank.</>
         )}
       </p>
 
@@ -222,7 +259,7 @@ export function OmSectionInsert({
             type="text"
             value={customNum}
             onChange={(e) => setCustomNum(e.target.value)}
-            placeholder={`e.g. ${twoDecimal} or ${threeDecimal?.next || major + '.1.1'}`}
+            placeholder={`e.g. ${level2Num} or ${level3Num}`}
             className="w-full text-xs px-2.5 py-1.5 border border-gray-300 rounded font-mono"
           />
         </div>
@@ -250,21 +287,11 @@ export function OmSectionInsert({
           onClick={handleAdd}
           className="text-[11px] font-semibold px-3 py-1.5 rounded bg-[#1565A3] text-white font-mono"
         >
-          Add{' '}
-          {mode === 'two'
-            ? twoDecimal
-            : mode === 'three' && threeDecimal
-              ? threeDecimal.next
-              : customNum || '…'}
+          Add {assignedNum}
         </button>
         <button
           type="button"
-          onClick={() => {
-            setOpen(false);
-            setTitle('');
-            setCustomNum('');
-            setMode(contextNum ? 'three' : 'two');
-          }}
+          onClick={close}
           className="text-[11px] font-semibold px-3 py-1.5 rounded border border-gray-300 text-gray-500"
         >
           Cancel
@@ -273,7 +300,6 @@ export function OmSectionInsert({
     </div>
   );
 
-  // basis-full so panel drops to its own row inside the media-controls flex wrap
   if (variant === 'inline') {
     return <div className="basis-full w-full mt-1">{panel}</div>;
   }
