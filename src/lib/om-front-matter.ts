@@ -60,7 +60,6 @@ const ISSUE_LEGEND: [string, string][] = [
   ['AS-BUILT', 'RECORD COPY WITH FIELD CHANGES'],
 ];
 
-/** Flowtronex / MCI contact — used in cover footer (clickable) */
 export const FTX_CONTACT = {
   phoneDisplay: '+1 (800) 735-1097',
   phoneHref: 'tel:+18007351097',
@@ -77,11 +76,6 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-function isWet(projectType: string): boolean {
-  return projectType === 'TRT';
-}
-
-/** Page header: division logo (left) + document name (right) */
 export function pageHeaderHtml(projectType: string, docTitle: string): string {
   const logo = brandLogoDataUrl(projectType);
   const h = HEADER_LOGO_HEIGHT;
@@ -102,7 +96,6 @@ export function pageHeaderHtml(projectType: string, docTitle: string): string {
   );
 }
 
-/** Compact footer line for interior pages (revision, TOC, etc.) */
 function interiorFooterHtml(): string {
   const c = FTX_CONTACT;
   return (
@@ -114,13 +107,12 @@ function interiorFooterHtml(): string {
   );
 }
 
-/** Cover-page footer: spaced contact block, clickable phone + website */
 function coverFooterHtml(): string {
   const c = FTX_CONTACT;
   const linkColor = FTX_BRAND_BLUE;
   return (
     `<div class="om-cover-footer" style="` +
-    `margin-top:auto;padding-top:28px;width:100%;text-align:center;` +
+    `margin-top:36px;padding-top:16px;width:100%;text-align:center;` +
     `font-family:${OM_FONT_STACK};font-size:10px;line-height:1.6;color:#444;` +
     `">` +
     `<div style="display:inline-block;max-width:100%;">` +
@@ -170,33 +162,29 @@ export function renderCoverPageHtml(
   const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
   const coverNumber = coverProjectNumberLine(ctx);
 
-  // Flex column so footer sits at bottom of letter page with airy vertical rhythm
+  // Block layout only — flex + min-height:9.5in was blanking html2canvas pages
   let html =
     `<div class="om-page om-cover" style="` +
     `page-break-after:always;break-after:page;` +
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
-    `min-height:9.5in;display:flex;flex-direction:column;` +
-    `padding:8px 8px 12px;` +
+    `display:block;padding:12px 8px 20px;color:#111;background:#fff;` +
     `">`;
 
-  // Logo — top, centered like official FTX cover
-  html += `<div style="text-align:center;margin:4px 0 12px;">`;
+  html += `<div style="text-align:center;margin:4px 0 16px;">`;
   html += `<img src="${logo}" alt="Flowtronex" crossorigin="anonymous" style="height:${COVER_LOGO_HEIGHT}px;width:auto;max-width:260px;display:inline-block;" />`;
   html += `</div>`;
 
-  // System image
-  html += `<div style="text-align:center;flex:0 0 auto;">`;
+  html += `<div style="text-align:center;">`;
   if (cover.systemImageDataUrl) {
-    html += `<div style="margin:8px auto 20px;text-align:center;">`;
+    html += `<div style="margin:8px auto 24px;text-align:center;">`;
     html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:100%;height:auto;display:inline-block;" />`;
     html += `</div>`;
   } else {
-    html += `<div style="width:65%;max-width:380px;height:160px;border:1px dashed #bbb;margin:12px auto 24px;line-height:160px;color:#999;font-size:12px;">System image</div>`;
+    html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:12px auto 24px;line-height:140px;color:#999;font-size:12px;">System image</div>`;
   }
   html += `</div>`;
 
-  // Title block — spaced lines matching official cover rhythm
-  html += `<div style="text-align:center;flex:1 1 auto;padding:8px 12px 16px;">`;
+  html += `<div style="text-align:center;padding:8px 12px 8px;">`;
   html += `<p style="font-size:15px;font-weight:700;margin:0 0 18px;color:#111;letter-spacing:0.02em;">Operation and Maintenance Manual</p>`;
   html += `<p style="font-size:14px;font-weight:700;margin:0 0 16px;color:#111;">${esc(title)}</p>`;
   if (specs) {
@@ -205,9 +193,7 @@ export function renderCoverPageHtml(
   html += `<p style="font-size:13px;font-weight:600;margin:0 0 8px;color:#111;">${esc(coverNumber)}</p>`;
   html += `</div>`;
 
-  // Footer — contact information (clickable)
   html += coverFooterHtml();
-
   html += `</div>`;
   return html;
 }
@@ -223,7 +209,7 @@ export function renderRevisionPageHtml(
   const blue = tableHeaderBlue(ctx.projectType);
   const headerTitle = shortDocTitle(ctx);
 
-  let html = `<div class="om-page om-revision" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;">`;
+  let html = `<div class="om-page om-revision" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;color:#111;background:#fff;">`;
   html += pageHeaderHtml(ctx.projectType, headerTitle);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
@@ -242,11 +228,11 @@ export function renderRevisionPageHtml(
   rows.forEach((r, i) => {
     const bg = i % 2 === 0 ? '#fff' : '#f5f5f5';
     html += `<tr style="background:${bg};">`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;">${esc(r.issue)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;">${esc(r.revision)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;">${esc(r.date)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;">${esc(r.revisedSections)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;word-wrap:break-word;">${esc(r.description)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;">${esc(r.issue)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;">${esc(r.revision)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;">${esc(r.date)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;">${esc(r.revisedSections)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;word-wrap:break-word;color:#111;">${esc(r.description)}</td>`;
     html += `</tr>`;
   });
   html += `</tbody></table>`;
@@ -259,8 +245,8 @@ export function renderRevisionPageHtml(
   html += `</tr></thead><tbody>`;
   ISSUE_LEGEND.forEach(([code, def]) => {
     html += `<tr>`;
-    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;font-weight:600;">${esc(code)}</td>`;
-    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;word-wrap:break-word;">${esc(def)}</td>`;
+    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;font-weight:600;color:#111;">${esc(code)}</td>`;
+    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;word-wrap:break-word;color:#111;">${esc(def)}</td>`;
     html += `</tr>`;
   });
   html += `</tbody></table>`;
@@ -276,7 +262,7 @@ export function renderRevisionPageHtml(
 
 export function renderTocPageStart(projectType: string, description: string, _documentNumber: string): string {
   const headerTitle = description || 'O&M Manual';
-  let html = `<div class="om-page om-toc" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;">`;
+  let html = `<div class="om-page om-toc" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;color:#111;background:#fff;">`;
   html += pageHeaderHtml(projectType, headerTitle);
   html += `<h2 style="text-align:center;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin:0 0 16px;color:#111;">Table of Contents</h2>`;
   return html;
