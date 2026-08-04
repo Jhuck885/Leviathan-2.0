@@ -76,8 +76,26 @@ function boldSectionLabel(num: string, title: string): string {
   return `<strong>Section ${esc(num)} ${esc(title)}</strong>`;
 }
 
-function tocLine(level: 1 | 2 | 3, num: string, title: string): string {
-  return `<div class="toc-line l${level}"><span><strong>${esc(num)}&nbsp;&nbsp;${esc(title)}</strong></span><span class="dots"></span></div>`;
+/**
+ * Classic TOC line:  num  Title ................ page
+ * Indent by level; dotted leaders fill the gap.
+ */
+function tocLine(level: 1 | 2 | 3, num: string, title: string, page?: number | string): string {
+  const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
+  const weight = level === 1 ? '700' : '400';
+  const pageStr = page !== undefined && page !== '' ? String(page) : '';
+
+  return (
+    `<div class="toc-line l${level}" style="` +
+    `display:flex;align-items:baseline;font-size:12px;line-height:1.55;` +
+    `padding:1px 0 1px ${padLeft};font-weight:${weight};color:#111;` +
+    `">` +
+    `<span class="toc-num" style="flex:0 0 auto;min-width:${level === 1 ? '28px' : level === 2 ? '36px' : '44px'};">${esc(num)}</span>` +
+    `<span class="toc-title" style="flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:4px;">${esc(title)}</span>` +
+    `<span class="toc-dots" style="flex:1 1 auto;border-bottom:1px dotted #666;margin:0 6px 3px;min-width:24px;height:0;"></span>` +
+    `<span class="toc-page" style="flex:0 0 auto;text-align:right;min-width:1.4em;">${esc(pageStr)}</span>` +
+    `</div>`
+  );
 }
 
 function renderOfficialToc(customSections: Record<number, CustomSec[]>): string {
@@ -90,18 +108,18 @@ function renderOfficialToc(customSections: Record<number, CustomSec[]>): string 
     if (major !== lastMajor && lastMajor > 0) {
       (customSections[lastMajor] || []).forEach((s) => {
         const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-        html += tocLine(lvl, s.sectionNum, s.title);
+        html += tocLine(lvl, s.sectionNum, s.title, '');
       });
     }
 
-    html += tocLine(entry.level, entry.num, entry.title);
+    html += tocLine(entry.level, entry.num, entry.title, entry.page);
     lastMajor = major;
   }
 
   if (lastMajor > 0) {
     (customSections[lastMajor] || []).forEach((s) => {
       const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-      html += tocLine(lvl, s.sectionNum, s.title);
+      html += tocLine(lvl, s.sectionNum, s.title, '');
     });
   }
 
