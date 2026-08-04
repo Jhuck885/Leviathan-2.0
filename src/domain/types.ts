@@ -1,7 +1,6 @@
 /**
  * Leviathan Domain Types
- * Plain TypeScript interfaces that map cleanly to both
- * Prisma / Postgres tables and SharePoint list columns.
+ * Plain TypeScript interfaces — map cleanly to SQL tables when multi-user storage is added.
  */
 
 export type ProjectTypeCode = 'PS' | 'CP' | 'TRT' | 'FB';
@@ -22,7 +21,7 @@ export type OmDraftStatus = 'draft' | 'final';
 
 /**
  * Core document register entry.
- * All fields are serializable to SharePoint list columns.
+ * Browser localStorage for prototype; SQL table row later for multi-user.
  */
 export interface DocumentRegisterEntry {
   id: string;
@@ -41,14 +40,14 @@ export interface DocumentRegisterEntry {
   revisionLabel: string;
   status: DocumentStatus;
   supersededBy: string | null;
-  createdBy: string | null; // user id / email – Phase 1
+  createdBy: string | null;
   createdAt: string; // ISO
   updatedAt: string; // ISO
 }
 
 /**
  * O&M Manual draft storage.
- * sections + customSections stored as JSON (maps to multiline text or related list later).
+ * sections + customSections as JSON (localStorage now; DB later).
  */
 export interface OmManualDraft {
   id: string;
@@ -64,13 +63,13 @@ export interface OmManualDraft {
 
 export interface CustomSection {
   id: string;
-  afterMajor: number; // insert after this major section number
+  afterMajor: number;
   title: string;
   content: string;
 }
 
 /**
- * Configuration items – live in data so they can later be managed from SharePoint lists.
+ * Configuration items live in data (not hardcoded UI).
  *
  * LOCKED branding:
  *   PS → flowtronex | FB → floboy | CP → mci | TRT → wet
@@ -83,10 +82,10 @@ export interface ProjectTypeConfig {
 }
 
 export interface OmSectionDefinition {
-  id: string; // e.g. 's1_1', 's4_5_1'
+  id: string;
   major: number;
   level: 1 | 2 | 3;
-  number: string; // display number e.g. '1.1', '4.5.1'
+  number: string;
   title: string;
   placeholder?: string;
 }
@@ -101,9 +100,7 @@ export interface OmTemplate {
   sections: OmSectionDefinition[];
 }
 
-/**
- * Context passed from Document Number Generator → O&M Builder.
- */
+/** Context passed from Document Number Generator → O&M Builder. */
 export interface OmContext {
   documentNumber: string;
   projectType: ProjectTypeCode;
