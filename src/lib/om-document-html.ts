@@ -15,6 +15,7 @@ import {
   MAJOR_TITLES,
   MAJOR_SECTION_COUNT,
   PARENT_HEADINGS,
+  OFFICIAL_TOC,
   type FixedSection,
 } from './om-template';
 import { renderSafetyLegendHtml } from './om-safety';
@@ -75,47 +76,37 @@ function boldSectionLabel(num: string, title: string): string {
 }
 
 function tocLine(level: 1 | 2 | 3, num: string, title: string): string {
-  return `<div class="toc-line l${level}"><span><strong>Section ${esc(num)} ${esc(title)}</strong></span><span class="dots"></span></div>`;
+  return `<div class="toc-line l${level}"><span><strong>${esc(num)}&nbsp;&nbsp;${esc(title)}</strong></span><span class="dots"></span></div>`;
 }
 
 /**
- * Official Flowtronex TOC order.
- * l1 = major, l2 = X.Y, l3 = X.Y.Z
- * Parent headings 1.3 / 1.7 are inserted in the correct place (not before 1.1).
+ * Always print the full official Flowtronex TOC.
+ * Custom sections are inserted after the last official entry under the same major.
  */
-function renderOfficialToc(
-  fixed: FixedSection[],
-  customSections: Record<number, CustomSec[]>
-): string {
+function renderOfficialToc(customSections: Record<number, CustomSec[]>): string {
   let html = '';
+  let lastMajor = 0;
 
-  for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
-    html += tocLine(1, String(n), MAJOR_TITLES[n]);
+  for (const entry of OFFICIAL_TOC) {
+    const major = parseInt(entry.num.split('.')[0], 10);
 
-    const entries = fixed.filter(
-      ([id, lvl]) => (id.startsWith('s' + n + '_') || id === 's' + n) && lvl > 1
-    );
-
-    let safetyParentDone = false;
-    let warrantyParentDone = false;
-
-    for (const [, lvl, num, title] of entries) {
-      if (num.startsWith('1.3.') && !safetyParentDone) {
-        html += tocLine(2, '1.3', PARENT_HEADINGS['1.3']);
-        safetyParentDone = true;
-      }
-      if (num.startsWith('1.7.') && !warrantyParentDone) {
-        html += tocLine(2, '1.7', PARENT_HEADINGS['1.7']);
-        warrantyParentDone = true;
-      }
-
-      const tocLevel: 2 | 3 = lvl >= 3 ? 3 : 2;
-      html += tocLine(tocLevel, num, title);
+    // When we finish a major block, inject any custom sections for the previous major
+    if (major !== lastMajor && lastMajor > 0) {
+      (customSections[lastMajor] || []).forEach((s) => {
+        const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
+        html += tocLine(lvl, s.sectionNum, s.title);
+      });
     }
 
-    (customSections[n] || []).forEach((s) => {
-      const tocLevel: 2 | 3 = s.level === 3 ? 3 : 2;
-      html += tocLine(tocLevel, s.sectionNum, s.title);
+    html += tocLine(entry.level, entry.num, entry.title);
+    lastMajor = major;
+  }
+
+  // Customs for the final major (11)
+  if (lastMajor > 0) {
+    (customSections[lastMajor] || []).forEach((s) => {
+      const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
+      html += tocLine(lvl, s.sectionNum, s.title);
     });
   }
 
@@ -141,7 +132,7 @@ export function buildOmDocumentHtml(opts: {
   html += renderRevisionPageHtml(ctx, revisionRows);
 
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
-  html += renderOfficialToc(fixed, customSections);
+  html += renderOfficialToc(customSections);
   html += renderTocPageEnd();
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
@@ -162,7 +153,9 @@ export function buildOmDocumentHtml(opts: {
     );
     const customs = customSections[n] || [];
 
-    if (!hasFixed && !customs.length && n !== 1 && !useHmiPreset) continue;
+    // Always emit majors 6–11 so PDF-pack sections have a divider page even when empty
+    const alwaysShow = n === 1 || useHmiPreset || n >= 6;
+    if (!hasFixed && !customs.length && !alwaysShow) continue;
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.description || 'O&M Manual');
