@@ -1,6 +1,7 @@
 'use client';
 
 import { SectionMediaControls } from './SectionMediaControls';
+import { SectionPdfAttach } from './SectionPdfAttach';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import {
   type MediaMap,
@@ -42,6 +43,8 @@ export function OmFieldBlock({
   existingCustoms,
   onAddSection,
 }: Props) {
+  const media = getMedia(mediaMap, id);
+
   return (
     <div>
       <label className="text-[11px] font-semibold text-gray-600 block mb-1">{label}</label>
@@ -53,8 +56,13 @@ export function OmFieldBlock({
         className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]"
       />
       <SectionMediaControls
-        media={getMedia(mediaMap, id)}
+        media={media}
         headerBlue={tableHeaderBlue(projectType)}
+        onChange={(m) => onMediaChange(id, m)}
+      />
+      <SectionPdfAttach
+        sectionId={id}
+        media={media}
         onChange={(m) => onMediaChange(id, m)}
       />
       {/* Add Section sits with media actions for every field; blank body allowed */}
