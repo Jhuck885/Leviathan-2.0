@@ -2,7 +2,6 @@
  * Flowtronex HMI Touch Screen Interface — Section 3.5 content pack.
  * Source: FTX Standard Turf MPC O&M Manual (HMI pages).
  * Applies to MCI–PS–… (Flowtronex) only.
- * // SHAREPOINT ADAPTER POINT — later: list items + document library assets
  */
 
 import { HMI_PAGE_DATA_URLS } from './hmi-images-index';
@@ -138,10 +137,7 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/**
- * Render Section 3.5 HMI pack HTML.
- * Catalog is always present. Visual plates render when plate URLs/assets are loaded.
- */
+/** Render Section 3.5 HMI pack HTML. */
 export function renderHmiPresetHtml(): string {
   const blue = FLOWTRONEX_HMI_BLUE;
   let html = '';
