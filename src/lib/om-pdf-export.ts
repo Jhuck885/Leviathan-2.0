@@ -1,5 +1,4 @@
 import {
-  OM_FONT_STACK,
   type MediaMap,
   type SectionPdfAttachment,
   collectOrderedPdfAttachments,
@@ -144,61 +143,44 @@ async function mergePdfs(
   return out.save();
 }
 
-/** Force text paint in the html2canvas clone (fixes all-white pages). */
-function forceVisibleText(clonedRoot: HTMLElement): void {
-  clonedRoot.style.setProperty('color', '#000000', 'important');
-  clonedRoot.style.setProperty('background', '#ffffff', 'important');
-  clonedRoot.style.setProperty('opacity', '1', 'important');
-  clonedRoot.style.setProperty('visibility', 'visible', 'important');
-  clonedRoot.style.setProperty(
-    'font-family',
-    'Arial, Helvetica, sans-serif',
-    'important'
-  );
+/**
+ * Prepare HTML for html2canvas:
+ * - System fonts (Century Gothic often fails to paint in canvas)
+ * - REMOVE page-break CSS (css page-break-before:always is the #1 cause of
+ *   multi-page blank PDFs with html2pdf — content never lands on the page)
+ * - Force black text / white background
+ */
+function prepareHtmlForCapture(html: string): string {
+  let out = html;
+  // Fonts
+  out = out.replace(/font-family:\s*'Century Gothic'[^;"']*/gi, 'font-family:Arial,Helvetica,sans-serif');
+  out = out.replace(/font-family:\s*"Century Gothic"[^;"']*/gi, 'font-family:Arial,Helvetica,sans-serif');
+  // Strip page-break rules that create empty pages in html2pdf
+  out = out.replace(/page-break-before\s*:\s*always\s*;?/gi, '');
+  out = out.replace(/page-break-after\s*:\s*always\s*;?/gi, '');
+  out = out.replace(/break-before\s*:\s*page\s*;?/gi, '');
+  out = out.replace(/break-after\s*:\s*page\s*;?/gi, '');
+  out = out.replace(/page-break-inside\s*:\s*avoid\s*;?/gi, '');
+  return out;
+}
 
-  const nodes = clonedRoot.querySelectorAll('*');
-  nodes.forEach((node) => {
-    if (!(node instanceof HTMLElement)) return;
-    const tag = node.tagName.toLowerCase();
-    // Keep intentional white text on blue bars
-    const bg = (node.style.background || node.getAttribute('style') || '').toLowerCase();
-    const isBlueBar =
-      bg.includes('#00468b') ||
-      bg.includes('00468b') ||
-      bg.includes('rgb(0, 70, 139)') ||
-      (node.style.backgroundColor || '').includes('rgb(0, 70, 139)');
-
-    if (isBlueBar || tag === 'th') {
-      // leave header bar colors alone if already set inline
-      if (!node.style.color) node.style.setProperty('color', '#ffffff', 'important');
-      return;
+function forceVisibleInClone(root: HTMLElement): void {
+  root.style.cssText +=
+    ';color:#000!important;background:#fff!important;opacity:1!important;visibility:visible!important;font-family:Arial,Helvetica,sans-serif!important;';
+  root.querySelectorAll('*').forEach((n) => {
+    if (!(n instanceof HTMLElement)) return;
+    const s = (n.getAttribute('style') || '').toLowerCase();
+    const onBlue =
+      s.includes('#00468b') ||
+      s.includes('00468b') ||
+      s.includes('color:#fff') ||
+      s.includes('color: #fff') ||
+      s.includes('color:#ffffff');
+    if (!onBlue) {
+      n.style.setProperty('color', '#000000', 'important');
     }
-
-    if (
-      tag === 'p' ||
-      tag === 'h1' ||
-      tag === 'h2' ||
-      tag === 'h3' ||
-      tag === 'h4' ||
-      tag === 'h5' ||
-      tag === 'span' ||
-      tag === 'td' ||
-      tag === 'li' ||
-      tag === 'div' ||
-      tag === 'strong' ||
-      tag === 'a' ||
-      tag === 'label'
-    ) {
-      const inline = (node.getAttribute('style') || '').toLowerCase();
-      if (inline.includes('color:#fff') || inline.includes('color: #fff') || inline.includes('color:#ffffff')) {
-        // intentional white on blue — keep
-        return;
-      }
-      node.style.setProperty('color', '#000000', 'important');
-    }
-
-    node.style.setProperty('opacity', '1', 'important');
-    node.style.setProperty('visibility', 'visible', 'important');
+    n.style.setProperty('opacity', '1', 'important');
+    n.style.setProperty('visibility', 'visible', 'important');
   });
 }
 
@@ -220,9 +202,9 @@ export async function exportOmPdf(
   const prevY = window.scrollY;
   window.scrollTo(0, 0);
 
-  // Always use a dedicated capture root (do not reuse .om-preview — Tailwind/layout can blank it)
   const wrapper = document.createElement('div');
   wrapper.id = 'om-pdf-export-root';
+  // LOCKED: margin 0 (html2pdf) + 0.4in padding here
   wrapper.setAttribute(
     'style',
     [
@@ -236,47 +218,39 @@ export async function exportOmPdf(
       'background:#ffffff',
       'color:#000000',
       'font-family:Arial,Helvetica,sans-serif',
-      'font-size:11px',
-      'line-height:1.45',
+      'font-size:12px',
+      'line-height:1.5',
       'opacity:1',
       'visibility:visible',
     ].join(';')
   );
-  // Prefer system fonts in the HTML so html2canvas can paint glyphs
-  const bodyForCapture = htmlBody.replace(
-    /font-family:\s*'Century Gothic'[^;"']*/gi,
-    "font-family:Arial,Helvetica,sans-serif"
-  );
-  wrapper.innerHTML = bodyForCapture;
+  wrapper.innerHTML = prepareHtmlForCapture(htmlBody);
   document.body.appendChild(wrapper);
 
   void wrapper.offsetHeight;
 
   try {
-    if (document.fonts && document.fonts.ready) {
+    if (document.fonts?.ready) {
       try {
-        await Promise.race([
-          document.fonts.ready,
-          new Promise((r) => setTimeout(r, 1500)),
-        ]);
+        await Promise.race([document.fonts.ready, new Promise((r) => setTimeout(r, 1000))]);
       } catch {
         /* ignore */
       }
     }
 
-    await waitForImages(wrapper, 6000);
+    await waitForImages(wrapper, 5000);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 250));
 
-    if (wrapper.scrollHeight < 40) {
-      throw new Error(
-        'Export root has no height. Click Preview Document first so content loads, then Generate PDF.'
-      );
+    const h = wrapper.scrollHeight;
+    if (h < 40) {
+      throw new Error('Export root empty. Click Preview Document first, then Generate PDF.');
     }
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
     const finalName = safeName.endsWith('.pdf') ? safeName : safeName + '.pdf';
 
+    // NO css pagebreak mode — that was producing 55 blank pages
     const worker = html2pdf()
       .set({
         margin: 0,
@@ -290,15 +264,16 @@ export async function exportOmPdf(
           backgroundColor: '#ffffff',
           scrollX: 0,
           scrollY: 0,
-          windowWidth: Math.max(wrapper.scrollWidth, Math.ceil(8.5 * 96)),
-          imageTimeout: 6000,
-          onclone: (clonedDoc: Document) => {
-            const root = clonedDoc.getElementById('om-pdf-export-root');
-            if (root) forceVisibleText(root);
+          windowWidth: Math.max(wrapper.scrollWidth, 816),
+          windowHeight: h,
+          imageTimeout: 5000,
+          onclone: (doc: Document) => {
+            const root = doc.getElementById('om-pdf-export-root');
+            if (root) forceVisibleInClone(root);
           },
         },
         jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['.hmi-plate'] },
+        pagebreak: { mode: 'legacy' },
       })
       .from(wrapper);
 
@@ -315,9 +290,7 @@ export async function exportOmPdf(
     const mainBytes = new Uint8Array(await mainBlob.arrayBuffer());
     if (mainBytes.byteLength < 10000) {
       throw new Error(
-        'PDF still nearly empty (' +
-          mainBytes.byteLength +
-          ' bytes). Open browser console (F12) for details and retry after Preview.'
+        'PDF nearly empty (' + mainBytes.byteLength + ' bytes). Preview first, then retry.'
       );
     }
     const merged = await mergePdfs(mainBytes, attachments);
