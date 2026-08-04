@@ -28,8 +28,7 @@ const CDN_SOURCES = [
 
 function loadScript(src: string, timeoutMs = 15000): Promise<void> {
   return new Promise((resolve, reject) => {
-    const existing = document.querySelector(`script[src="${src}"]`);
-    if (existing && typeof window.html2pdf === 'function') {
+    if (typeof window.html2pdf === 'function') {
       resolve();
       return;
     }
@@ -43,13 +42,13 @@ function loadScript(src: string, timeoutMs = 15000): Promise<void> {
       settled = true;
       clearTimeout(timer);
       if (ok) resolve();
-      else reject(err || new Error('script error: ' + src));
+      else reject(err || new Error('script error'));
     };
-    const timer = setTimeout(() => done(false, new Error('html2pdf script timeout')), timeoutMs);
+    const timer = setTimeout(() => done(false, new Error('html2pdf timeout')), timeoutMs);
     s.onload = () => done(true);
     s.onerror = () => {
       s.remove();
-      done(false, new Error('script error: ' + src));
+      done(false, new Error('script error'));
     };
     document.head.appendChild(s);
   });
@@ -57,7 +56,6 @@ function loadScript(src: string, timeoutMs = 15000): Promise<void> {
 
 async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
   if (typeof window.html2pdf === 'function') return window.html2pdf;
-
   let lastErr: unknown;
   for (const src of CDN_SOURCES) {
     try {
@@ -73,10 +71,10 @@ async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
   if (typeof window.html2pdf === 'function') return window.html2pdf;
   throw lastErr instanceof Error
     ? lastErr
-    : new Error('Could not load html2pdf. Disable ad-blocker for this site and retry.');
+    : new Error('Could not load html2pdf. Disable ad-blocker and retry.');
 }
 
-function waitForImages(root: HTMLElement, timeoutMs = 5000): Promise<void> {
+function waitForImages(root: HTMLElement, timeoutMs = 8000): Promise<void> {
   const imgs = Array.from(root.querySelectorAll('img'));
   if (!imgs.length) return Promise.resolve();
   return new Promise((resolve) => {
@@ -146,12 +144,12 @@ async function mergePdfs(
   return out.save();
 }
 
-const PAGE_W = '8.5in';
-
 /**
- * Export O&M HTML to PDF.
- * Capture element is FULLY VISIBLE (opacity 1) in normal document flow —
- * previous opacity/z-index tricks produced blank 3KB PDFs.
+ * Known-good PDF export (restored):
+ * - html2pdf margin: 0
+ * - internal padding: 0.4in on the content root
+ * - full opacity / visible element (opacity tricks caused blank PDFs)
+ * - prefers on-screen .om-preview when available
  */
 export async function exportOmPdf(
   htmlBody: string,
@@ -171,100 +169,79 @@ export async function exportOmPdf(
   const prevY = window.scrollY;
   window.scrollTo(0, 0);
 
-  // Inject page-break CSS into document head for the duration of export
-  const headStyle = document.createElement('style');
-  headStyle.id = 'om-pdf-export-style';
-  headStyle.textContent = `
-    #om-pdf-export-root {
-      font-family: ${OM_FONT_STACK};
-      font-size: 11px;
-      line-height: 1.45;
-      color: #111;
-      background: #fff;
-      width: ${PAGE_W};
-      max-width: ${PAGE_W};
-      padding: 0.4in;
-      box-sizing: border-box;
-    }
-    #om-pdf-export-root * { box-sizing: border-box; }
-    #om-pdf-export-root table { width: 100%; max-width: 100%; table-layout: fixed; }
-    #om-pdf-export-root img { max-width: 100%; height: auto; display: block; }
-    #om-pdf-export-root .hmi-plate img { max-height: 300px; width: auto; margin: 0 auto; }
-    #om-pdf-export-root .om-cover,
-    #om-pdf-export-root .om-revision,
-    #om-pdf-export-root .om-toc { page-break-after: always; break-after: page; }
-    #om-pdf-export-root .om-major-section { page-break-before: always; break-before: page; }
-    #om-pdf-export-root .hmi-plate { page-break-inside: avoid; }
-  `;
-  document.head.appendChild(headStyle);
+  // Prefer the live Preview panel if user already opened it (already painted)
+  const previewEl = document.querySelector('.om-preview') as HTMLElement | null;
+  let wrapper: HTMLElement;
+  let removeAfter = false;
 
-  const wrapper = document.createElement('div');
-  wrapper.id = 'om-pdf-export-root';
-  // CRITICAL: full opacity, in normal flow — html2canvas needs a painted element
-  wrapper.setAttribute(
-    'style',
-    [
-      'display:block',
-      'position:relative',
-      'width:' + PAGE_W,
-      'max-width:' + PAGE_W,
-      'margin:0 auto',
-      'padding:0.4in',
-      'box-sizing:border-box',
-      'background:#ffffff',
-      'color:#111111',
-      'font-family:' + OM_FONT_STACK,
-      'font-size:11px',
-      'line-height:1.45',
-      'opacity:1',
-      'visibility:visible',
-    ].join(';')
-  );
-  wrapper.innerHTML = htmlBody;
-  document.body.appendChild(wrapper);
+  if (previewEl && previewEl.scrollHeight > 80) {
+    wrapper = previewEl;
+  } else {
+    wrapper = document.createElement('div');
+    wrapper.id = 'om-pdf-export-root';
+    wrapper.className = 'om-preview';
+    // LOCKED settings: margin handled by html2pdf = 0; padding 0.4in here
+    wrapper.setAttribute(
+      'style',
+      [
+        'display:block',
+        'position:relative',
+        'width:8.5in',
+        'max-width:8.5in',
+        'margin:0 auto',
+        'padding:0.4in',
+        'box-sizing:border-box',
+        'background:#ffffff',
+        'color:#111111',
+        'font-family:' + OM_FONT_STACK,
+        'font-size:11px',
+        'line-height:1.45',
+        'opacity:1',
+        'visibility:visible',
+      ].join(';')
+    );
+    wrapper.innerHTML = htmlBody;
+    document.body.appendChild(wrapper);
+    removeAfter = true;
+  }
 
-  // Force layout + paint
   void wrapper.offsetHeight;
-  void wrapper.scrollHeight;
 
   try {
-    await waitForImages(wrapper, 5000);
+    await waitForImages(wrapper, 8000);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 400));
 
-    // Sanity: element must have height
     if (wrapper.scrollHeight < 40) {
       throw new Error(
-        'Export root has no content height (' +
-          wrapper.scrollHeight +
-          'px). Preview the document first, then try Generate PDF again.'
+        'Document has no content height. Click Preview Document first, confirm text shows, then Generate PDF.'
       );
     }
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
     const finalName = safeName.endsWith('.pdf') ? safeName : safeName + '.pdf';
 
-    const opt = {
-      margin: 0 as number,
-      filename: finalName,
-      image: { type: 'jpeg' as const, quality: 0.9 },
-      html2canvas: {
-        scale: 1.5,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        scrollX: 0,
-        scrollY: 0,
-        windowWidth: wrapper.scrollWidth,
-        windowHeight: wrapper.scrollHeight,
-        imageTimeout: 4000,
-      },
-      jsPDF: { unit: 'in' as const, format: 'letter' as const, orientation: 'portrait' as const },
-      pagebreak: { mode: ['css', 'legacy'] as string[], avoid: ['.hmi-plate'] },
-    };
-
-    const worker = html2pdf().set(opt).from(wrapper);
+    // LOCKED: margin 0 — internal 0.4in padding is on the element (do not put margins on html2pdf)
+    const worker = html2pdf()
+      .set({
+        margin: 0,
+        filename: finalName,
+        image: { type: 'jpeg', quality: 0.95 },
+        html2canvas: {
+          scale: 2,
+          useCORS: true,
+          allowTaint: true,
+          logging: false,
+          backgroundColor: '#ffffff',
+          scrollX: 0,
+          scrollY: 0,
+          windowWidth: wrapper.scrollWidth || Math.ceil(8.5 * 96),
+          imageTimeout: 8000,
+        },
+        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.hmi-plate', 'img', 'tr'] },
+      })
+      .from(wrapper);
 
     if (!attachments.length) {
       await worker.save();
@@ -277,18 +254,19 @@ export async function exportOmPdf(
         ? mainOut
         : new Blob([mainOut as ArrayBuffer], { type: 'application/pdf' });
     const mainBytes = new Uint8Array(await mainBlob.arrayBuffer());
-    if (mainBytes.byteLength < 5000) {
+    if (mainBytes.byteLength < 8000) {
       throw new Error(
-        'Generated PDF is nearly empty (' +
+        'PDF came out nearly empty (' +
           mainBytes.byteLength +
-          ' bytes). Content was not captured. Click Preview Document first, wait for images, then Generate PDF.'
+          ' bytes). Click Preview Document, wait until content appears, then Generate PDF again.'
       );
     }
     const merged = await mergePdfs(mainBytes, attachments);
     downloadBlob(new Blob([uint8ToArrayBuffer(merged)], { type: 'application/pdf' }), finalName);
   } finally {
     window.scrollTo(prevX, prevY);
-    document.getElementById('om-pdf-export-root')?.remove();
-    document.getElementById('om-pdf-export-style')?.remove();
+    if (removeAfter) {
+      document.getElementById('om-pdf-export-root')?.remove();
+    }
   }
 }
