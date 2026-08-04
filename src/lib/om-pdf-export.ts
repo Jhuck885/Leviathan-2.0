@@ -75,24 +75,39 @@ async function ensureHtml2Pdf(): Promise<Html2PdfFn> {
     : new Error('Could not load html2pdf library. Check network / ad-blocker.');
 }
 
-function waitForImages(root: HTMLElement, timeoutMs = 15000): Promise<void> {
+/** Wait for images with a hard overall timeout (many HMI plates). */
+function waitForImages(root: HTMLElement, timeoutMs = 8000): Promise<void> {
   const imgs = Array.from(root.querySelectorAll('img'));
   if (!imgs.length) return Promise.resolve();
-  return Promise.all(
-    imgs.map(
-      (img) =>
-        new Promise<void>((resolve) => {
-          if (img.complete && img.naturalWidth > 0) {
-            resolve();
-            return;
-          }
-          const done = () => resolve();
-          img.addEventListener('load', done, { once: true });
-          img.addEventListener('error', done, { once: true });
-          setTimeout(done, timeoutMs);
-        })
-    )
-  ).then(() => undefined);
+
+  return new Promise((resolve) => {
+    let remaining = imgs.length;
+    const finish = () => {
+      remaining -= 1;
+      if (remaining <= 0) resolve();
+    };
+    const hardStop = setTimeout(() => resolve(), timeoutMs);
+
+    imgs.forEach((img) => {
+      if (img.complete && img.naturalWidth > 0) {
+        finish();
+        return;
+      }
+      const done = () => {
+        img.removeEventListener('load', done);
+        img.removeEventListener('error', done);
+        finish();
+      };
+      img.addEventListener('load', done);
+      img.addEventListener('error', done);
+    });
+
+    // If all already finished synchronously
+    if (remaining <= 0) {
+      clearTimeout(hardStop);
+      resolve();
+    }
+  });
 }
 
 function dataUrlToUint8Array(dataUrl: string): Uint8Array {
@@ -104,7 +119,6 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   return out;
 }
 
-/** Copy into a standalone ArrayBuffer so BlobPart typing is happy under TS 5+ */
 function uint8ToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
@@ -172,11 +186,14 @@ export async function exportOmPdf(
 
   const wrapper = document.createElement('div');
   wrapper.id = 'om-pdf-export-root';
+  // Visible in-flow block so html2canvas can measure height (do NOT use visibility:hidden / off-screen zero-size)
   wrapper.setAttribute(
     'style',
     [
       'display:block',
-      'position:static',
+      'position:absolute',
+      'left:0',
+      'top:0',
       'width:' + PAGE_WIDTH_IN + 'in',
       'max-width:' + PAGE_WIDTH_IN + 'in',
       'margin:0',
@@ -185,17 +202,33 @@ export async function exportOmPdf(
       'font-family:' + OM_FONT_STACK,
       'font-size:11px',
       'line-height:1.45',
-      'color:#111',
+      'color:#111111',
       'background:#ffffff',
-      'overflow:hidden',
+      'z-index:-1',
+      'opacity:1',
+      'pointer-events:none',
     ].join(';')
   );
 
   const style = document.createElement('style');
   style.textContent = `
+    #om-pdf-export-root {
+      color: #111 !important;
+      background: #fff !important;
+    }
     #om-pdf-export-root, #om-pdf-export-root * {
       box-sizing: border-box !important;
-      max-width: 100% !important;
+    }
+    #om-pdf-export-root p,
+    #om-pdf-export-root h1,
+    #om-pdf-export-root h2,
+    #om-pdf-export-root h3,
+    #om-pdf-export-root h4,
+    #om-pdf-export-root td,
+    #om-pdf-export-root th,
+    #om-pdf-export-root span,
+    #om-pdf-export-root li {
+      color: inherit;
     }
     #om-pdf-export-root table {
       width: 100% !important;
@@ -204,33 +237,31 @@ export async function exportOmPdf(
       word-wrap: break-word !important;
       overflow-wrap: break-word !important;
     }
-    #om-pdf-export-root td,
-    #om-pdf-export-root th {
-      word-wrap: break-word !important;
-      overflow-wrap: anywhere !important;
-      white-space: normal !important;
-    }
     #om-pdf-export-root img {
       max-width: 100% !important;
       height: auto !important;
+      display: block !important;
     }
     #om-pdf-export-root .om-page {
       width: 100% !important;
       max-width: 100% !important;
-      overflow: hidden !important;
       position: relative !important;
       float: none !important;
+      display: block !important;
+      min-height: 0 !important;
+      height: auto !important;
     }
     #om-pdf-export-root .om-cover {
       page-break-after: always;
       break-after: page;
-      min-height: auto !important;
+      display: block !important;
+      min-height: 0 !important;
       height: auto !important;
     }
     #om-pdf-export-root .om-revision {
       page-break-after: always;
       break-after: page;
-      min-height: auto !important;
+      min-height: 0 !important;
       height: auto !important;
     }
     #om-pdf-export-root .om-toc {
@@ -248,20 +279,18 @@ export async function exportOmPdf(
   wrapper.appendChild(style);
 
   const inner = document.createElement('div');
-  inner.setAttribute(
-    'style',
-    'width:100%;max-width:100%;margin:0;padding:0;overflow:hidden;'
-  );
+  inner.setAttribute('style', 'width:100%;margin:0;padding:0;color:#111;background:#fff;');
   inner.innerHTML = htmlBody;
   wrapper.appendChild(inner);
   document.body.appendChild(wrapper);
 
-  // Keep HMI plate screenshots in the PDF (same-origin public assets preferred)
+  // Force layout
+  void wrapper.offsetHeight;
 
   try {
-    await waitForImages(wrapper, 15000);
+    await waitForImages(wrapper, 8000);
     await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-    await new Promise((r) => setTimeout(r, 300));
+    await new Promise((r) => setTimeout(r, 400));
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
     const finalName = safeName.endsWith('.pdf') ? safeName : safeName + '.pdf';
@@ -270,20 +299,21 @@ export async function exportOmPdf(
       .set({
         margin: 0,
         filename: finalName,
-        image: { type: 'jpeg', quality: 0.96 },
+        image: { type: 'jpeg', quality: 0.92 },
         html2canvas: {
-          scale: 1.5,
+          scale: 1.25,
           useCORS: true,
           allowTaint: true,
           logging: false,
           backgroundColor: '#ffffff',
           scrollX: 0,
-          scrollY: -window.scrollY,
-          windowWidth: document.documentElement.offsetWidth,
-          imageTimeout: 15000,
+          scrollY: 0,
+          windowWidth: Math.ceil(PAGE_WIDTH_IN * 96),
+          imageTimeout: 8000,
+          removeContainer: true,
         },
         jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr', '.hmi-plate'] },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['.hmi-plate'] },
       })
       .from(wrapper);
 
@@ -307,6 +337,6 @@ export async function exportOmPdf(
     window.scrollTo(prevScrollX, prevScrollY);
     setTimeout(() => {
       document.getElementById('om-pdf-export-root')?.remove();
-    }, 400);
+    }, 500);
   }
 }
