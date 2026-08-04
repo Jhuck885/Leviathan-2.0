@@ -1,7 +1,7 @@
 /**
  * Flowtronex HMI Touch Screen Interface — Section 3.5 content pack.
  * Source: FTX Standard Turf MPC O&M Manual (HMI pages).
- * Visuals: page plates via HMI_PAGE_DATA_URLS (hosted or data URLs)
+ * Applies to MCI–PS–… (Flowtronex) only.
  * // SHAREPOINT ADAPTER POINT — later: list items + document library assets
  */
 
@@ -120,41 +120,14 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   { id: 'pc_reboot', title: 'PC Reboot', description: 'PC Reboot screen.', page: 29 },
 ];
 
-export const HMI_PAGE_PLATES: HmiPagePlate[] = [
-  { page: 1, label: 'HMI Reference Plate 1' },
-  { page: 2, label: 'HMI Reference Plate 2' },
-  { page: 3, label: 'HMI Reference Plate 3' },
-  { page: 4, label: 'HMI Reference Plate 4' },
-  { page: 5, label: 'HMI Reference Plate 5' },
-  { page: 6, label: 'HMI Reference Plate 6' },
-  { page: 7, label: 'HMI Reference Plate 7' },
-  { page: 8, label: 'HMI Reference Plate 8' },
-  { page: 9, label: 'HMI Reference Plate 9' },
-  { page: 10, label: 'HMI Reference Plate 10' },
-  { page: 11, label: 'HMI Reference Plate 11' },
-  { page: 12, label: 'HMI Reference Plate 12' },
-  { page: 13, label: 'HMI Reference Plate 13' },
-  { page: 14, label: 'HMI Reference Plate 14' },
-  { page: 15, label: 'HMI Reference Plate 15' },
-  { page: 16, label: 'HMI Reference Plate 16' },
-  { page: 17, label: 'HMI Reference Plate 17' },
-  { page: 18, label: 'HMI Reference Plate 18' },
-  { page: 19, label: 'HMI Reference Plate 19' },
-  { page: 20, label: 'HMI Reference Plate 20' },
-  { page: 21, label: 'HMI Reference Plate 21' },
-  { page: 22, label: 'HMI Reference Plate 22' },
-  { page: 23, label: 'HMI Reference Plate 23' },
-  { page: 24, label: 'HMI Reference Plate 24' },
-  { page: 25, label: 'HMI Reference Plate 25' },
-  { page: 26, label: 'HMI Reference Plate 26' },
-  { page: 27, label: 'HMI Reference Plate 27' },
-  { page: 28, label: 'HMI Reference Plate 28' },
-  { page: 29, label: 'HMI Reference Plate 29' },
-];
+export const HMI_PAGE_PLATES: HmiPagePlate[] = Array.from({ length: 29 }, (_, i) => ({
+  page: i + 1,
+  label: `HMI Reference Plate ${i + 1}`,
+}));
 
+/** HMI content pack is Flowtronex Pump Station (PS) only. */
 export function isFlowtronexFamily(projectType: string): boolean {
-  const t = (projectType || '').toUpperCase();
-  return t === 'PS' || t === 'FB' || t === 'CP' || t === 'FTX';
+  return (projectType || '').toUpperCase() === 'PS';
 }
 
 function esc(s: string): string {
