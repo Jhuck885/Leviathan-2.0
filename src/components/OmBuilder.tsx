@@ -79,7 +79,6 @@ const FIXED_NUM_BY_ID: Record<string, string> = Object.fromEntries(
   FIXED.map(([id, _level, num]) => [id, num])
 );
 
-/** Open every major + sub-group so media controls are immediately reachable */
 function defaultOpenMajors(): Record<number, boolean> {
   const o: Record<number, boolean> = {};
   SECTION_GROUPS.forEach((g) => {
@@ -208,7 +207,7 @@ export function OmBuilder() {
         alert('Nothing to export yet. Fill cover fields or at least one section first.');
         return;
       }
-      await exportOmPdf(body, (ctx.documentNumber || 'OM') + '.pdf');
+      await exportOmPdf(body, (ctx.documentNumber || 'OM') + '.pdf', mediaMap);
       setDraftStatus('PDF downloaded.');
       setTimeout(() => setDraftStatus(''), 4000);
     } catch (err) {
@@ -243,7 +242,7 @@ export function OmBuilder() {
       console.error('Save draft failed:', err);
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.toLowerCase().includes('quota')) {
-        alert('Save failed: browser storage is full (images may be too large). Remove some images and try again.');
+        alert('Save failed: browser storage is full (images/PDFs may be too large). Remove some attachments and try again.');
       } else {
         alert('Save draft failed: ' + msg);
       }
@@ -333,12 +332,13 @@ export function OmBuilder() {
         </div>
 
         <div className="mb-3 rounded border border-[#1565A3]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
-          <strong>Section tools:</strong> under every field you will see{' '}
+          <strong>Section tools:</strong> under every field —{' '}
           <span className="font-semibold">+ Add Safety Alert</span>,{' '}
           <span className="font-semibold">+ Add Image / Figure</span>,{' '}
-          <span className="font-semibold">+ Add Table</span>, and{' '}
+          <span className="font-semibold">+ Add Table</span>,{' '}
+          <span className="font-semibold">+ Attach PDF</span>,{' '}
           <span className="font-semibold">+ Add Section</span>.
-          Sections start expanded so those controls are visible.
+          Sections <strong>6–11</strong> are PDF pack sections (vendor manuals, drawings, appendix).
         </div>
 
         {SECTION_GROUPS.map(({ major, subs }) => (
@@ -386,7 +386,9 @@ export function OmBuilder() {
                                     ? 'Symptom → Cause → Action'
                                     : id === 's3_5'
                                       ? 'Optional project-specific HMI notes (preset screens load automatically)'
-                                      : undefined
+                                      : id.startsWith('s') && ['s6','s7','s8','s9','s10','s11'].includes(id)
+                                        ? 'Optional intro notes — attach the section PDF pack below'
+                                        : undefined
                                 }
                                 mediaMap={mediaMap}
                                 onMediaChange={onMediaChange}
