@@ -6,6 +6,16 @@
  *   level 1 = major section body only (6–11)
  *   level 2 = X.Y
  *   level 3 = X.Y.Z
+ *
+ * Official TOC (locked):
+ * 1 Introduction
+ * 1.1 Purpose … 1.7.2 Exclusions
+ * 2 Installation … 2.6 Electrical Connections
+ * 3 Operation and Alarms … 3.5 HMI Touch Screen Interface
+ * 4 Maintenance … 4.7 Filter Backwash Cleaning Process (Manual)
+ * 5 Troubleshooting / 5.1 Trouble Shooting Guide
+ * 6–10 component/drawing majors
+ * 11 APPENDIX
  */
 
 export const MAJOR_SECTION_COUNT = 11;
@@ -21,7 +31,13 @@ export const MAJOR_TITLES: Record<number, string> = {
   8: 'Electrical Components',
   9: 'Instrumentation Components',
   10: 'Mechanical and Electrical Drawings',
-  11: 'Appendix',
+  11: 'APPENDIX',
+};
+
+/** Parent-only headings (no body field) that still appear in TOC + body */
+export const PARENT_HEADINGS: Record<string, string> = {
+  '1.3': 'Safety Information',
+  '1.7': 'Warranty and Limitations',
 };
 
 export type FixedSection = [string, number, string, string];
@@ -70,7 +86,7 @@ export const FIXED: FixedSection[] = [
   ['s8', 1, '8', 'Electrical Components'],
   ['s9', 1, '9', 'Instrumentation Components'],
   ['s10', 1, '10', 'Mechanical and Electrical Drawings'],
-  ['s11', 1, '11', 'Appendix'],
+  ['s11', 1, '11', 'APPENDIX'],
 ];
 
 export function fixedNumsForMajor(major: number): string[] {
@@ -221,5 +237,5 @@ export const SECTION_GROUPS: SectionGroup[] = [
       },
     ],
   },
-  { major: 11, subs: [{ key: '11', label: '11 Appendix', fields: [['s11', 'Appendix']] }] },
+  { major: 11, subs: [{ key: '11', label: '11 APPENDIX', fields: [['s11', 'APPENDIX']] }] },
 ];
