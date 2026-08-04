@@ -50,7 +50,24 @@ function esc(s: string): string {
 
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
   const m = getMedia(mediaMap, key);
-  return !!(m.images.length || m.tables.length || m.alerts.length);
+  return !!(m.images.length || m.tables.length || m.alerts.length || (m.pdfs && m.pdfs.length));
+}
+
+function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap): string {
+  const pdfs = getMedia(mediaMap, sectionKey).pdfs || [];
+  if (!pdfs.length) return '';
+  let html =
+    '<div class="om-pdf-pack-note" style="margin:12px 0;padding:10px 12px;border:1px solid #00468B;background:#f0f6fb;font-size:11px;font-family:Century Gothic,CenturyGothic,sans-serif;">';
+  html +=
+    '<p style="margin:0 0 6px;font-weight:700;color:#00468B;">Attached PDF pack — appended in full after this section in the final O&M:</p>';
+  html += '<ul style="margin:0;padding-left:18px;">';
+  pdfs.forEach((p) => {
+    const pages =
+      typeof p.pageCount === 'number' ? ` (${p.pageCount} page${p.pageCount === 1 ? '' : 's'})` : '';
+    html += `<li style="margin:2px 0;">${esc(p.fileName)}${pages}</li>`;
+  });
+  html += '</ul></div>';
+  return html;
 }
 
 function boldSectionLabel(num: string, title: string): string {
@@ -83,12 +100,10 @@ function renderOfficialToc(
     let warrantyParentDone = false;
 
     for (const [, lvl, num, title] of entries) {
-      // Insert 1.3 parent right before first 1.3.x child
       if (num.startsWith('1.3.') && !safetyParentDone) {
         html += tocLine(2, '1.3', PARENT_HEADINGS['1.3']);
         safetyParentDone = true;
       }
-      // Insert 1.7 parent right before first 1.7.x child
       if (num.startsWith('1.7.') && !warrantyParentDone) {
         html += tocLine(2, '1.7', PARENT_HEADINGS['1.7']);
         warrantyParentDone = true;
@@ -98,7 +113,6 @@ function renderOfficialToc(
       html += tocLine(tocLevel, num, title);
     }
 
-    // Customs after fixed, in the order they were added
     (customSections[n] || []).forEach((s) => {
       const tocLevel: 2 | 3 = s.level === 3 ? 3 : 2;
       html += tocLine(tocLevel, s.sectionNum, s.title);
@@ -148,8 +162,6 @@ export function buildOmDocumentHtml(opts: {
     );
     const customs = customSections[n] || [];
 
-    // Section 1 always renders so the Safety Legend is always present under 1.3
-    // Section 3 always renders for Flowtronex when HMI preset is active
     if (!hasFixed && !customs.length && n !== 1 && !useHmiPreset) continue;
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
@@ -158,12 +170,7 @@ export function buildOmDocumentHtml(opts: {
 
     const warrantyKids = ['s1_7_1', 's1_7_2'];
 
-    let safetyParentDone = false;
-    let warrantyParentDone = false;
-
-    // Body order for section 1: walk fixed in template order, inject 1.3/1.7 parents in place
     if (n === 1) {
-      // 1.1 and 1.2 first (if content)
       fixed
         .filter(([id]) => id === 's1_1' || id === 's1_2')
         .forEach(([id, lvl, num, title]) => {
@@ -175,10 +182,8 @@ export function buildOmDocumentHtml(opts: {
           html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
         });
 
-      // 1.3 Safety Information + legend always
       addHeading(2, '1.3', PARENT_HEADINGS['1.3']);
       html += renderSafetyLegendHtml();
-      safetyParentDone = true;
 
       fixed
         .filter(([id]) => id.startsWith('s1_3_'))
@@ -191,7 +196,6 @@ export function buildOmDocumentHtml(opts: {
           html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
         });
 
-      // 1.4 – 1.6
       fixed
         .filter(([id]) => id === 's1_4' || id === 's1_5' || id === 's1_6')
         .forEach(([id, lvl, num, title]) => {
@@ -203,10 +207,8 @@ export function buildOmDocumentHtml(opts: {
           html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
         });
 
-      // 1.7 + children when any content
       if (warrantyKids.some((k) => getVal(k) || sectionHasMedia(mediaMap, k))) {
         addHeading(2, '1.7', PARENT_HEADINGS['1.7']);
-        warrantyParentDone = true;
         fixed
           .filter(([id]) => id.startsWith('s1_7_'))
           .forEach(([id, lvl, num, title]) => {
@@ -218,9 +220,6 @@ export function buildOmDocumentHtml(opts: {
             html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
           });
       }
-
-      void safetyParentDone;
-      void warrantyParentDone;
     } else {
       fixed
         .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
@@ -233,6 +232,7 @@ export function buildOmDocumentHtml(opts: {
           if (lvl === 1) {
             if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
             html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+            html += renderPdfPackNote(id, mediaMap);
             return;
           }
 
@@ -242,6 +242,7 @@ export function buildOmDocumentHtml(opts: {
           }
           if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
           html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+          html += renderPdfPackNote(id, mediaMap);
         });
     }
 
@@ -249,6 +250,7 @@ export function buildOmDocumentHtml(opts: {
       addHeading(s.level, s.sectionNum, s.title);
       if (s.content.trim()) html += `<p>${esc(s.content).replace(/\n/g, '<br>')}</p>`;
       html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
+      html += renderPdfPackNote(s.id, mediaMap);
     });
 
     html += `</div>`;
