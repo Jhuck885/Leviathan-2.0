@@ -14,6 +14,7 @@ import {
 import {
   MAJOR_TITLES,
   MAJOR_SECTION_COUNT,
+  PARENT_HEADINGS,
   type FixedSection,
 } from './om-template';
 import { renderSafetyLegendHtml } from './om-safety';
@@ -41,10 +42,10 @@ export interface CustomSec {
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '\u0026amp;')
-    .replace(/</g, '\u0026lt;')
-    .replace(/>/g, '\u0026gt;')
-    .replace(/"/g, '\u0026quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
@@ -54,6 +55,57 @@ function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
 
 function boldSectionLabel(num: string, title: string): string {
   return `<strong>Section ${esc(num)} ${esc(title)}</strong>`;
+}
+
+function tocLine(level: 1 | 2 | 3, num: string, title: string): string {
+  return `<div class="toc-line l${level}"><span><strong>Section ${esc(num)} ${esc(title)}</strong></span><span class="dots"></span></div>`;
+}
+
+/**
+ * Official Flowtronex TOC order.
+ * l1 = major, l2 = X.Y, l3 = X.Y.Z
+ * Parent headings 1.3 / 1.7 are inserted in the correct place (not before 1.1).
+ */
+function renderOfficialToc(
+  fixed: FixedSection[],
+  customSections: Record<number, CustomSec[]>
+): string {
+  let html = '';
+
+  for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
+    html += tocLine(1, String(n), MAJOR_TITLES[n]);
+
+    const entries = fixed.filter(
+      ([id, lvl]) => (id.startsWith('s' + n + '_') || id === 's' + n) && lvl > 1
+    );
+
+    let safetyParentDone = false;
+    let warrantyParentDone = false;
+
+    for (const [, lvl, num, title] of entries) {
+      // Insert 1.3 parent right before first 1.3.x child
+      if (num.startsWith('1.3.') && !safetyParentDone) {
+        html += tocLine(2, '1.3', PARENT_HEADINGS['1.3']);
+        safetyParentDone = true;
+      }
+      // Insert 1.7 parent right before first 1.7.x child
+      if (num.startsWith('1.7.') && !warrantyParentDone) {
+        html += tocLine(2, '1.7', PARENT_HEADINGS['1.7']);
+        warrantyParentDone = true;
+      }
+
+      const tocLevel: 2 | 3 = lvl >= 3 ? 3 : 2;
+      html += tocLine(tocLevel, num, title);
+    }
+
+    // Customs after fixed, in the order they were added
+    (customSections[n] || []).forEach((s) => {
+      const tocLevel: 2 | 3 = s.level === 3 ? 3 : 2;
+      html += tocLine(tocLevel, s.sectionNum, s.title);
+    });
+  }
+
+  return html;
 }
 
 export function buildOmDocumentHtml(opts: {
@@ -75,35 +127,7 @@ export function buildOmDocumentHtml(opts: {
   html += renderRevisionPageHtml(ctx, revisionRows);
 
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
-
-  const PARENT_HEADINGS: Record<string, string> = {
-    '1.3': 'Safety Information',
-    '1.7': 'Warranty and Limitations',
-  };
-
-  for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
-    html += `<div class="toc-line l1"><span><strong>Section ${n} ${esc(MAJOR_TITLES[n])}</strong></span><span class="dots"></span></div>`;
-
-    if (n === 1) {
-      html += `<div class="toc-line l2"><span><strong>Section 1.3 ${esc(PARENT_HEADINGS['1.3'])}</strong></span><span class="dots"></span></div>`;
-    }
-
-    fixed
-      .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
-      .forEach(([, lvl, num, title]) => {
-        if (lvl === 1) return;
-        if (num === '1.7.1') {
-          html += `<div class="toc-line l2"><span><strong>Section 1.7 ${esc(PARENT_HEADINGS['1.7'])}</strong></span><span class="dots"></span></div>`;
-        }
-        const tocLevel = Math.min(lvl + 1, 3);
-        html += `<div class="toc-line l${tocLevel}"><span><strong>Section ${esc(num)} ${esc(title)}</strong></span><span class="dots"></span></div>`;
-      });
-
-    (customSections[n] || []).forEach((s) => {
-      const tocLevel = s.level === 3 ? 3 : 2;
-      html += `<div class="toc-line l${tocLevel}"><span><strong>Section ${esc(s.sectionNum)} ${esc(s.title)}</strong></span><span class="dots"></span></div>`;
-    });
-  }
+  html += renderOfficialToc(fixed, customSections);
   html += renderTocPageEnd();
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
@@ -122,7 +146,6 @@ export function buildOmDocumentHtml(opts: {
         (id.startsWith('s' + n + '_') || id === 's' + n) &&
         (getVal(id) || sectionHasMedia(mediaMap, id) || (useHmiPreset && id === HMI_SECTION_ID))
     );
-    // Include custom sections even when blank (structural additions to existing)
     const customs = customSections[n] || [];
 
     // Section 1 always renders so the Safety Legend is always present under 1.3
@@ -133,54 +156,94 @@ export function buildOmDocumentHtml(opts: {
     html += pageHeaderHtml(ctx.projectType, ctx.description || 'O&M Manual');
     addHeading(1, String(n), MAJOR_TITLES[n]);
 
-    const safetyKids = ['s1_3_1', 's1_3_2', 's1_3_3', 's1_3_4', 's1_3_5', 's1_3_6'];
     const warrantyKids = ['s1_7_1', 's1_7_2'];
 
     let safetyParentDone = false;
     let warrantyParentDone = false;
 
+    // Body order for section 1: walk fixed in template order, inject 1.3/1.7 parents in place
     if (n === 1) {
-      addHeading(2, '1.3', 'Safety Information');
-      html += renderSafetyLegendHtml();
-      safetyParentDone = true;
-    }
-
-    fixed
-      .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
-      .forEach(([id, lvl, num, title]) => {
-        const val = getVal(id);
-        const hasMedia = sectionHasMedia(mediaMap, id);
-        const isHmi = useHmiPreset && id === HMI_SECTION_ID;
-        if (!val && !hasMedia && !isHmi) return;
-
-        if (lvl === 1) {
+      // 1.1 and 1.2 first (if content)
+      fixed
+        .filter(([id]) => id === 's1_1' || id === 's1_2')
+        .forEach(([id, lvl, num, title]) => {
+          const val = getVal(id);
+          const hasMedia = sectionHasMedia(mediaMap, id);
+          if (!val && !hasMedia) return;
+          addHeading(lvl, num, title);
           if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
           html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-          return;
-        }
+        });
 
-        if (num.startsWith('1.3') && !safetyParentDone) {
-          addHeading(2, '1.3', 'Safety Information');
-          html += renderSafetyLegendHtml();
-          safetyParentDone = true;
-        }
+      // 1.3 Safety Information + legend always
+      addHeading(2, '1.3', PARENT_HEADINGS['1.3']);
+      html += renderSafetyLegendHtml();
+      safetyParentDone = true;
 
-        if (num.startsWith('1.7') && !warrantyParentDone) {
-          if (warrantyKids.some((k) => getVal(k) || sectionHasMedia(mediaMap, k))) {
-            addHeading(2, '1.7', 'Warranty and Limitations');
-            warrantyParentDone = true;
+      fixed
+        .filter(([id]) => id.startsWith('s1_3_'))
+        .forEach(([id, lvl, num, title]) => {
+          const val = getVal(id);
+          const hasMedia = sectionHasMedia(mediaMap, id);
+          if (!val && !hasMedia) return;
+          addHeading(lvl, num, title);
+          if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+        });
+
+      // 1.4 – 1.6
+      fixed
+        .filter(([id]) => id === 's1_4' || id === 's1_5' || id === 's1_6')
+        .forEach(([id, lvl, num, title]) => {
+          const val = getVal(id);
+          const hasMedia = sectionHasMedia(mediaMap, id);
+          if (!val && !hasMedia) return;
+          addHeading(lvl, num, title);
+          if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+        });
+
+      // 1.7 + children when any content
+      if (warrantyKids.some((k) => getVal(k) || sectionHasMedia(mediaMap, k))) {
+        addHeading(2, '1.7', PARENT_HEADINGS['1.7']);
+        warrantyParentDone = true;
+        fixed
+          .filter(([id]) => id.startsWith('s1_7_'))
+          .forEach(([id, lvl, num, title]) => {
+            const val = getVal(id);
+            const hasMedia = sectionHasMedia(mediaMap, id);
+            if (!val && !hasMedia) return;
+            addHeading(lvl, num, title);
+            if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+            html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+          });
+      }
+
+      void safetyParentDone;
+      void warrantyParentDone;
+    } else {
+      fixed
+        .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
+        .forEach(([id, lvl, num, title]) => {
+          const val = getVal(id);
+          const hasMedia = sectionHasMedia(mediaMap, id);
+          const isHmi = useHmiPreset && id === HMI_SECTION_ID;
+          if (!val && !hasMedia && !isHmi) return;
+
+          if (lvl === 1) {
+            if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+            html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+            return;
           }
-        }
 
-        addHeading(lvl, num, title);
-        if (isHmi) {
-          html += renderHmiPresetHtml();
-        }
-        if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
-        html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-      });
-
-    void safetyKids;
+          addHeading(lvl, num, title);
+          if (isHmi) {
+            html += renderHmiPresetHtml();
+          }
+          if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+        });
+    }
 
     customs.forEach((s) => {
       addHeading(s.level, s.sectionNum, s.title);
