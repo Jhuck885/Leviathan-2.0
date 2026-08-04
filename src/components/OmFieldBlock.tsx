@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useRef } from 'react';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionPdfAttach } from './SectionPdfAttach';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
@@ -8,7 +9,11 @@ import {
   type SectionMedia,
   getMedia,
   tableHeaderBlue,
+  emptyMedia,
 } from '@/lib/om-media';
+import { FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
+import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
+import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
 
 interface Props {
   id: string;
@@ -25,6 +30,9 @@ interface Props {
   fixedNums: string[];
   existingCustoms: CustomSection[];
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
+  /** Optional project description for Purpose {PROJECT} slot */
+  projectDescription?: string;
+  client?: string;
 }
 
 export function OmFieldBlock({
@@ -42,16 +50,63 @@ export function OmFieldBlock({
   fixedNums,
   existingCustoms,
   onAddSection,
+  projectDescription,
+  client,
 }: Props) {
   const media = getMedia(mediaMap, id);
+  const seededRef = useRef(false);
+
+  // Pre-fill standard Flowtronex verbiage once when field is empty (PS only)
+  useEffect(() => {
+    if (seededRef.current) return;
+    if ((projectType || '').toUpperCase() !== 'PS') return;
+
+    if (!String(value || '').trim()) {
+      let text = FTX_STANDARD_VERBIAGE[id] || '';
+      if (id === 's1_1' && text) {
+        text = resolvePurposeText(text, {
+          description: projectDescription,
+          client,
+        });
+      }
+      if (text) {
+        seededRef.current = true;
+        onChange(text);
+      }
+    }
+
+    // Section 1.4 — seed Table 1-1 Overview (labels fixed, specs editable)
+    if (id === 's1_4') {
+      const m = getMedia(mediaMap, id);
+      const hasOverview = (m.tables || []).some((t) =>
+        (t.title || '').toLowerCase().includes('table 1-1')
+      );
+      if (!hasOverview) {
+        const table = createOverviewSpecsTable();
+        onMediaChange(id, {
+          ...emptyMedia(),
+          images: m.images || [],
+          alerts: m.alerts || [],
+          pdfs: m.pdfs || [],
+          tables: [...(m.tables || []), table],
+        });
+      }
+    }
+  }, [id, value, projectType, projectDescription, client, mediaMap, onChange, onMediaChange]);
 
   return (
     <div>
       <label className="text-[11px] font-semibold text-gray-600 block mb-1">{label}</label>
+      {id === 's1_4' && (
+        <p className="text-[11px] text-[#00468B] mb-1.5">
+          <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this project.
+          Section text is standard; add images or extra tables if needed.
+        </p>
+      )}
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        rows={rows}
+        rows={id === 's1_4' ? 2 : rows}
         placeholder={placeholder}
         className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]"
       />
@@ -65,7 +120,6 @@ export function OmFieldBlock({
         media={media}
         onChange={(m) => onMediaChange(id, m)}
       />
-      {/* Add Section sits with media actions for every field; blank body allowed */}
       <div className="mt-1.5">
         <OmSectionInsert
           variant="inline"
