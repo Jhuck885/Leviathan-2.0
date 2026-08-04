@@ -1,9 +1,15 @@
-import { OM_FONT_STACK } from './om-media';
+import {
+  OM_FONT_STACK,
+  type MediaMap,
+  type SectionPdfAttachment,
+  collectOrderedPdfAttachments,
+} from './om-media';
 
 type Html2PdfWorker = {
   set: (opts: Record<string, unknown>) => Html2PdfWorker;
   from: (el: HTMLElement) => Html2PdfWorker;
   save: () => Promise<void>;
+  outputPdf: (type: string) => Promise<Blob | string | ArrayBuffer>;
 };
 
 type Html2PdfFn = () => Html2PdfWorker;
@@ -104,14 +110,67 @@ function waitForImages(root: HTMLElement, timeoutMs = 8000): Promise<void> {
   ).then(() => undefined);
 }
 
+function dataUrlToUint8Array(dataUrl: string): Uint8Array {
+  const i = dataUrl.indexOf(',');
+  const b64 = i >= 0 ? dataUrl.slice(i + 1) : dataUrl;
+  const bin = atob(b64);
+  const out = new Uint8Array(bin.length);
+  for (let n = 0; n < bin.length; n++) out[n] = bin.charCodeAt(n);
+  return out;
+}
+
+function downloadBlob(blob: Blob, filename: string): void {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+}
+
+async function mergePdfs(
+  mainBytes: Uint8Array,
+  attachments: SectionPdfAttachment[]
+): Promise<Uint8Array> {
+  const { PDFDocument } = await import('pdf-lib');
+  const out = await PDFDocument.create();
+
+  const mainDoc = await PDFDocument.load(mainBytes, { ignoreEncryption: true });
+  const mainPages = await out.copyPages(mainDoc, mainDoc.getPageIndices());
+  mainPages.forEach((p) => out.addPage(p));
+
+  for (const att of attachments) {
+    try {
+      const bytes = dataUrlToUint8Array(att.dataUrl);
+      const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const pages = await out.copyPages(src, src.getPageIndices());
+      pages.forEach((p) => out.addPage(p));
+    } catch (err) {
+      console.error('Failed to merge PDF attachment:', att.fileName, err);
+      throw new Error(
+        `Could not merge attached PDF "${att.fileName}". File may be encrypted or corrupt.`
+      );
+    }
+  }
+
+  return out.save();
+}
+
 const PAGE_WIDTH_IN = 8.5;
 
-export async function exportOmPdf(htmlBody: string, filename: string): Promise<void> {
+export async function exportOmPdf(
+  htmlBody: string,
+  filename: string,
+  mediaMap?: MediaMap
+): Promise<void> {
   if (!htmlBody || htmlBody.length < 10) {
     throw new Error('Nothing to export.');
   }
 
   const html2pdf = await ensureHtml2Pdf();
+  const attachments = mediaMap ? collectOrderedPdfAttachments(mediaMap) : [];
 
   document.getElementById('om-pdf-export-root')?.remove();
 
@@ -210,28 +269,41 @@ export async function exportOmPdf(htmlBody: string, filename: string): Promise<v
     await new Promise((r) => setTimeout(r, 200));
 
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
+    const finalName = safeName.endsWith('.pdf') ? safeName : safeName + '.pdf';
 
-    await html2pdf()
-      .set({
-        margin: 0,
-        filename: safeName.endsWith('.pdf') ? safeName : safeName + '.pdf',
-        image: { type: 'jpeg', quality: 0.96 },
-        html2canvas: {
-          scale: 1.5,
-          useCORS: true,
-          allowTaint: true,
-          logging: false,
-          backgroundColor: '#ffffff',
-          scrollX: 0,
-          scrollY: -window.scrollY,
-          windowWidth: document.documentElement.offsetWidth,
-          imageTimeout: 5000,
-        },
-        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-        pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr'] },
-      })
-      .from(wrapper)
-      .save();
+    const worker = html2pdf().set({
+      margin: 0,
+      filename: finalName,
+      image: { type: 'jpeg', quality: 0.96 },
+      html2canvas: {
+        scale: 1.5,
+        useCORS: true,
+        allowTaint: true,
+        logging: false,
+        backgroundColor: '#ffffff',
+        scrollX: 0,
+        scrollY: -window.scrollY,
+        windowWidth: document.documentElement.offsetWidth,
+        imageTimeout: 5000,
+      },
+      jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
+      pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr'] },
+    }).from(wrapper);
+
+    if (!attachments.length) {
+      await worker.save();
+      return;
+    }
+
+    // Generate main body as blob, then append attached PDFs (sections 6–11 packs)
+    const mainOut = await worker.outputPdf('blob');
+    const mainBlob =
+      mainOut instanceof Blob
+        ? mainOut
+        : new Blob([mainOut as ArrayBuffer], { type: 'application/pdf' });
+    const mainBytes = new Uint8Array(await mainBlob.arrayBuffer());
+    const merged = await mergePdfs(mainBytes, attachments);
+    downloadBlob(new Blob([merged], { type: 'application/pdf' }), finalName);
   } finally {
     window.scrollTo(prevScrollX, prevScrollY);
     setTimeout(() => {
