@@ -26,8 +26,15 @@ export const FIGURE_SIZE_PRESETS: { label: string; pct: number }[] = [
   { label: '150%', pct: 150 },
 ];
 
-/** Soft limit for a single attached PDF (browser localStorage + merge performance) */
-export const PDF_ATTACH_MAX_BYTES = 12 * 1024 * 1024; // 12 MB
+/**
+ * Per-file soft limit for browser session attach + client-side merge.
+ * localStorage cannot hold these — Save Draft stores metadata only.
+ * ~1000-page final books with many large packs need server-side merge on Windows host.
+ */
+export const PDF_ATTACH_MAX_BYTES = 150 * 1024 * 1024; // 150 MB
+
+/** Warn in UI when a single pack is above this size */
+export const PDF_ATTACH_WARN_BYTES = 40 * 1024 * 1024; // 40 MB
 
 /** Section field ids that primarily hold vendor/component PDF packs */
 export const PDF_PACK_SECTION_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
@@ -69,12 +76,12 @@ export interface SectionSafetyAlert {
 
 /**
  * Full PDF pack inserted into the final O&M (typically sections 6–11).
- * Stored as data URL; merged via pdf-lib after the main html2pdf body.
+ * dataUrl is held in memory for the session; stripped on Save Draft.
  */
 export interface SectionPdfAttachment {
   id: string;
   fileName: string;
-  /** data:application/pdf;base64,... */
+  /** data:application/pdf;base64,... — empty string means re-attach required */
   dataUrl: string;
   /** Approximate byte size of the original file */
   byteSize: number;
@@ -146,6 +153,35 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
   };
 }
 
+/** True when attachment still has binary payload for merge */
+export function pdfHasPayload(p: SectionPdfAttachment): boolean {
+  return !!(p.dataUrl && p.dataUrl.length > 32);
+}
+
+/**
+ * Strip heavy PDF binaries for localStorage Save Draft.
+ * Keeps fileName / size / pageCount so the UI can prompt re-attach.
+ */
+export function mediaMapForDraftSave(map: MediaMap): MediaMap {
+  const out: MediaMap = {};
+  Object.keys(map).forEach((key) => {
+    const m = getMedia(map, key);
+    out[key] = {
+      images: m.images,
+      tables: m.tables,
+      alerts: m.alerts,
+      pdfs: (m.pdfs || []).map((p) => ({
+        id: p.id,
+        fileName: p.fileName,
+        byteSize: p.byteSize,
+        pageCount: p.pageCount,
+        dataUrl: '', // never persist multi‑MB PDFs in localStorage
+      })),
+    };
+  });
+  return out;
+}
+
 /** Ordered list of PDF packs for final merge (sections 6→11, then any others) */
 export function collectOrderedPdfAttachments(mediaMap: MediaMap): SectionPdfAttachment[] {
   const out: SectionPdfAttachment[] = [];
@@ -155,6 +191,7 @@ export function collectOrderedPdfAttachments(mediaMap: MediaMap): SectionPdfAtta
     const media = getMedia(mediaMap, id);
     (media.pdfs || []).forEach((p) => {
       if (seen.has(p.id)) return;
+      if (!pdfHasPayload(p)) return; // skip stubs that need re-attach
       seen.add(p.id);
       out.push(p);
     });
@@ -165,6 +202,7 @@ export function collectOrderedPdfAttachments(mediaMap: MediaMap): SectionPdfAtta
     const media = getMedia(mediaMap, key);
     (media.pdfs || []).forEach((p) => {
       if (seen.has(p.id)) return;
+      if (!pdfHasPayload(p)) return;
       seen.add(p.id);
       out.push(p);
     });
