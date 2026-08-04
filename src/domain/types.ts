@@ -6,7 +6,11 @@
 
 export type ProjectTypeCode = 'PS' | 'CP' | 'TRT' | 'FB';
 
-export type Division = 'flowtronex' | 'wet' | 'floboy';
+/** Operating division under MCI */
+export type Division = 'flowtronex' | 'floboy' | 'mci' | 'wet';
+
+/** Visual branding package for O&M / headers */
+export type BrandingKey = 'flowtronex' | 'floboy' | 'mci' | 'wet';
 
 export type DocumentCategory = 'eng' | 'proc' | 'om';
 
@@ -67,12 +71,15 @@ export interface CustomSection {
 
 /**
  * Configuration items – live in data so they can later be managed from SharePoint lists.
+ *
+ * LOCKED branding:
+ *   PS → flowtronex | FB → floboy | CP → mci | TRT → wet
  */
 export interface ProjectTypeConfig {
   code: ProjectTypeCode;
   name: string;
   division: Division;
-  branding: 'flowtronex' | 'wet';
+  branding: BrandingKey;
 }
 
 export interface OmSectionDefinition {
@@ -88,7 +95,7 @@ export interface OmTemplate {
   id: string;
   name: string;
   division: Division;
-  branding: 'flowtronex' | 'wet';
+  branding: BrandingKey;
   description: string;
   majorTitles: Record<number, string>;
   sections: OmSectionDefinition[];
