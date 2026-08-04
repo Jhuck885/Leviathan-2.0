@@ -1,7 +1,7 @@
-/** FTX REVB standard verbiage — Section 1 Introduction (populated from REVB extract) */
+/** FTX standard verbiage — Section 1 Introduction */
 export const FTX_VERB_SEC1: Record<string, string> = {
   s1_1:
-    'This manual provides information about the operation and maintenance of a Standard Turf Master Pump Control (MPC) system designed and built by Flowtronex, a division of Motor Controls Incorporated (MCI). Use this manual with the component manufacturers\' documentation for comprehensive and accurate information about the operation and maintenance of this Turf MPC system. All trademarks, service marks, and trade names used in this document are the property of their respective owners. MCI wants your complete satisfaction with our products and services. To achieve this goal, we offer customers our worldwide network of technical resources, backed by the diverse capabilities of the MCI Industries corporate family. We strive for continuous improvement and welcome your feedback. This manual is divided into the following sections: Section 1 Introduction; Section 2 Installation; Section 3 Start-up, Operation and Alarms; Section 4 Maintenance; Section 5 Troubleshooting; Section 6 Pumps and Motors; Section 7 Mechanical Components; Section 8 Electrical Components; Section 9 Instrumentation Components; Section 10 Mechanical and Electrical Drawings; Section 11 Appendix.',
+    'This manual provides information about the operation and maintenance of the {PROJECT} that was designed and built by Flowtronex (FTX), a division of Motor Controls Incorporated (MCI). Use this manual with the component manufacturers\' documentation for comprehensive and accurate information about the operation and maintenance of the system provided. All trademarks, service marks, and trade names used in this document are the property of their respective owners.\n\nMCI wants your complete satisfaction with our products and services. To achieve this goal, we offer customers our worldwide network of technical resources, backed by the diverse capabilities of the MCI Industries corporate family. We strive for continuous improvement and welcome your feedback.\n\nThis manual is divided into the following sections:\nSection 1. Introduction\nSection 2. Installation\nSection 3. Start-up, Operation and Alarms\nSection 4. Maintenance\nSection 5. Troubleshooting\nSection 6. Pumps and Motors\nSection 7. Mechanical Components\nSection 8. Electrical components\nSection 9. Instrumentation Components\nSection 10. Mechanical and Electrical Drawings\nSection 11. Appendix',
   s1_2:
     'This manual contains proprietary information developed by MCI for the intended purpose. It may not be used for any other application without prior written consent from MCI. MCI recommends that all personnel read and understand this manual before installing, operating, or maintaining the equipment. Failure to follow the instructions contained herein may void the equipment warranty. While every effort has been made to ensure accuracy, MCI does not guarantee that this manual covers every possible variation in equipment configuration or site condition. MCI reserves the right to make changes without prior notice.',
   s1_3_1:
@@ -17,7 +17,7 @@ export const FTX_VERB_SEC1: Record<string, string> = {
   s1_3_6:
     'Only qualified electrical technicians shall perform electrical work on this station. Disconnect and lock out incoming power before opening the control panel. Verify absence of voltage with a properly rated meter. Follow NEC and site electrical safety procedures.',
   s1_4:
-    'This Flowtronex Master Pump Control (MPC) station is designed to supply irrigation water at controlled pressure and flow. The station typically includes pumps, motors, a control panel with PLC and HMI, filtration, and associated valves and instrumentation. Refer to the project drawings and data sheets for the specific configuration of this unit.',
+    'The following table summarizes the design basis for this pump station. Update the Specifications column to match the project data sheet and drawings.',
   s1_5:
     'Inspect the pump station upon receipt for shipping damage. Compare the shipment to the packing list. Report shortages or damage to the carrier and to MCI Flowtronex immediately. Do not attempt to operate equipment that has been damaged in transit until it has been inspected and released by qualified personnel.',
   s1_6:
@@ -27,3 +27,15 @@ export const FTX_VERB_SEC1: Record<string, string> = {
   s1_7_2:
     'Warranty coverage excludes misuse, abuse, or operation outside design parameters; failure to perform required maintenance; operation with fluids or process conditions outside the design basis; exposure to electrolysis, erosion, cavitation, or corrosive conditions beyond specification; and water chemistry outside acceptable ranges defined in the proposal or this manual.',
 };
+
+/** Replace {PROJECT} in Purpose with client/description context. */
+export function resolvePurposeText(
+  template: string,
+  opts: { description?: string; client?: string }
+): string {
+  const project =
+    (opts.description || '').trim() ||
+    (opts.client ? `${opts.client} pump station` : '') ||
+    'pump station';
+  return template.replace(/\{PROJECT\}/g, project);
+}
