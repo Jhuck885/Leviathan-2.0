@@ -8,6 +8,8 @@
  *   level 3 = X.Y.Z
  *
  * TOC is driven ONLY by OFFICIAL_TOC below — not derived/filtered from FIXED.
+ * page = approximate start page from standard FTX Turf MPC REVB layout
+ * (cover=unnumbered, revision=1, TOC=2, body starts 3). HMI expands Section 3.
  */
 
 export const MAJOR_SECTION_COUNT = 11;
@@ -35,56 +37,57 @@ export const PARENT_HEADINGS: Record<string, string> = {
 /**
  * Exact Flowtronex O&M Table of Contents (titles locked to official manual).
  * level 1 = major, 2 = X.Y, 3 = X.Y.Z
+ * page = reference start page from standard book layout
  * DO NOT filter or reorder — every entry always prints in the TOC.
  */
-export type TocEntry = { num: string; title: string; level: 1 | 2 | 3 };
+export type TocEntry = { num: string; title: string; level: 1 | 2 | 3; page: number };
 
 export const OFFICIAL_TOC: readonly TocEntry[] = [
-  { num: '1', title: 'Introduction', level: 1 },
-  { num: '1.1', title: 'Purpose', level: 2 },
-  { num: '1.2', title: 'Disclaimer', level: 2 },
-  { num: '1.3', title: 'Safety Information', level: 2 },
-  { num: '1.3.1', title: 'Safety Apparel', level: 3 },
-  { num: '1.3.2', title: 'Coupling Guard Precautions', level: 3 },
-  { num: '1.3.3', title: 'Operation', level: 3 },
-  { num: '1.3.4', title: 'Maintenance Safety', level: 3 },
-  { num: '1.3.5', title: 'Pressure Safety', level: 3 },
-  { num: '1.3.6', title: 'Electrical Safety', level: 3 },
-  { num: '1.4', title: 'Overview', level: 2 },
-  { num: '1.5', title: 'Receiving the Pump Station', level: 2 },
-  { num: '1.6', title: 'Temporary Storage', level: 2 },
-  { num: '1.7', title: 'Warranty and Limitations', level: 2 },
-  { num: '1.7.1', title: 'Limitation of Liability', level: 3 },
-  { num: '1.7.2', title: 'Exclusions', level: 3 },
-  { num: '2', title: 'Installation', level: 1 },
-  { num: '2.1', title: 'Location', level: 2 },
-  { num: '2.2', title: 'Foundation', level: 2 },
-  { num: '2.3', title: 'Leveling the Pump Station', level: 2 },
-  { num: '2.4', title: 'Pump and Pipe Installation', level: 2 },
-  { num: '2.5', title: 'Vertical Turbine Installation', level: 2 },
-  { num: '2.6', title: 'Electrical Connections', level: 2 },
-  { num: '3', title: 'Operation and Alarms', level: 1 },
-  { num: '3.1', title: 'Start-Up', level: 2 },
-  { num: '3.2', title: 'Door Switch Operation', level: 2 },
-  { num: '3.3', title: 'Common Alarms', level: 2 },
-  { num: '3.4', title: 'Typical Pump Sequencing', level: 2 },
-  { num: '3.5', title: 'HMI Touch Screen Interface', level: 2 },
-  { num: '4', title: 'Maintenance', level: 1 },
-  { num: '4.1', title: 'Control Panel', level: 2 },
-  { num: '4.2', title: 'Motor Lubrication', level: 2 },
-  { num: '4.3', title: 'Pump Packing Glands-Mechanical Seals', level: 2 },
-  { num: '4.4', title: 'Sound and Visual Checks', level: 2 },
-  { num: '4.5', title: 'Winterizing the Pump Station', level: 2 },
-  { num: '4.6', title: 'Filter Backwash Cleaning Process (Automatic)', level: 2 },
-  { num: '4.7', title: 'Filter Backwash Cleaning Process (Manual)', level: 2 },
-  { num: '5', title: 'Troubleshooting', level: 1 },
-  { num: '5.1', title: 'Trouble Shooting Guide', level: 2 },
-  { num: '6', title: 'Pumps and Motors', level: 1 },
-  { num: '7', title: 'Mechanical Components', level: 1 },
-  { num: '8', title: 'Electrical Components', level: 1 },
-  { num: '9', title: 'Instrumentation Components', level: 1 },
-  { num: '10', title: 'Mechanical and Electrical Drawings', level: 1 },
-  { num: '11', title: 'APPENDIX', level: 1 },
+  { num: '1', title: 'Introduction', level: 1, page: 3 },
+  { num: '1.1', title: 'Purpose', level: 2, page: 3 },
+  { num: '1.2', title: 'Disclaimer', level: 2, page: 3 },
+  { num: '1.3', title: 'Safety Information', level: 2, page: 3 },
+  { num: '1.3.1', title: 'Safety Apparel', level: 3, page: 4 },
+  { num: '1.3.2', title: 'Coupling Guard Precautions', level: 3, page: 4 },
+  { num: '1.3.3', title: 'Operation', level: 3, page: 4 },
+  { num: '1.3.4', title: 'Maintenance Safety', level: 3, page: 4 },
+  { num: '1.3.5', title: 'Pressure Safety', level: 3, page: 4 },
+  { num: '1.3.6', title: 'Electrical Safety', level: 3, page: 4 },
+  { num: '1.4', title: 'Overview', level: 2, page: 5 },
+  { num: '1.5', title: 'Receiving the Pump Station', level: 2, page: 5 },
+  { num: '1.6', title: 'Temporary Storage', level: 2, page: 6 },
+  { num: '1.7', title: 'Warranty and Limitations', level: 2, page: 7 },
+  { num: '1.7.1', title: 'Limitation of Liability', level: 3, page: 7 },
+  { num: '1.7.2', title: 'Exclusions', level: 3, page: 7 },
+  { num: '2', title: 'Installation', level: 1, page: 8 },
+  { num: '2.1', title: 'Location', level: 2, page: 8 },
+  { num: '2.2', title: 'Foundation', level: 2, page: 8 },
+  { num: '2.3', title: 'Leveling the Pump Station', level: 2, page: 8 },
+  { num: '2.4', title: 'Pump and Pipe Installation', level: 2, page: 8 },
+  { num: '2.5', title: 'Vertical Turbine Installation', level: 2, page: 8 },
+  { num: '2.6', title: 'Electrical Connections', level: 2, page: 9 },
+  { num: '3', title: 'Operation and Alarms', level: 1, page: 10 },
+  { num: '3.1', title: 'Start-Up', level: 2, page: 10 },
+  { num: '3.2', title: 'Door Switch Operation', level: 2, page: 12 },
+  { num: '3.3', title: 'Common Alarms', level: 2, page: 13 },
+  { num: '3.4', title: 'Typical Pump Sequencing', level: 2, page: 13 },
+  { num: '3.5', title: 'HMI Touch Screen Interface', level: 2, page: 14 },
+  { num: '4', title: 'Maintenance', level: 1, page: 45 },
+  { num: '4.1', title: 'Control Panel', level: 2, page: 45 },
+  { num: '4.2', title: 'Motor Lubrication', level: 2, page: 45 },
+  { num: '4.3', title: 'Pump Packing Glands-Mechanical Seals', level: 2, page: 45 },
+  { num: '4.4', title: 'Sound and Visual Checks', level: 2, page: 45 },
+  { num: '4.5', title: 'Winterizing the Pump Station', level: 2, page: 45 },
+  { num: '4.6', title: 'Filter Backwash Cleaning Process (Automatic)', level: 2, page: 47 },
+  { num: '4.7', title: 'Filter Backwash Cleaning Process (Manual)', level: 2, page: 47 },
+  { num: '5', title: 'Troubleshooting', level: 1, page: 48 },
+  { num: '5.1', title: 'Trouble Shooting Guide', level: 2, page: 48 },
+  { num: '6', title: 'Pumps and Motors', level: 1, page: 49 },
+  { num: '7', title: 'Mechanical Components', level: 1, page: 50 },
+  { num: '8', title: 'Electrical Components', level: 1, page: 54 },
+  { num: '9', title: 'Instrumentation Components', level: 1, page: 55 },
+  { num: '10', title: 'Mechanical and Electrical Drawings', level: 1, page: 56 },
+  { num: '11', title: 'APPENDIX', level: 1, page: 57 },
 ] as const;
 
 export type FixedSection = [string, number, string, string];
