@@ -119,6 +119,13 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   return out;
 }
 
+/** Copy into a standalone ArrayBuffer so BlobPart typing is happy under TS 5+ */
+function uint8ToArrayBuffer(bytes: Uint8Array): ArrayBuffer {
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  return copy.buffer;
+}
+
 function downloadBlob(blob: Blob, filename: string): void {
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
@@ -271,24 +278,26 @@ export async function exportOmPdf(
     const safeName = filename.replace(/[–—]/g, '-').replace(/[^\w.\-]+/g, '_');
     const finalName = safeName.endsWith('.pdf') ? safeName : safeName + '.pdf';
 
-    const worker = html2pdf().set({
-      margin: 0,
-      filename: finalName,
-      image: { type: 'jpeg', quality: 0.96 },
-      html2canvas: {
-        scale: 1.5,
-        useCORS: true,
-        allowTaint: true,
-        logging: false,
-        backgroundColor: '#ffffff',
-        scrollX: 0,
-        scrollY: -window.scrollY,
-        windowWidth: document.documentElement.offsetWidth,
-        imageTimeout: 5000,
-      },
-      jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
-      pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr'] },
-    }).from(wrapper);
+    const worker = html2pdf()
+      .set({
+        margin: 0,
+        filename: finalName,
+        image: { type: 'jpeg', quality: 0.96 },
+        html2canvas: {
+          scale: 1.5,
+          useCORS: true,
+          allowTaint: true,
+          logging: false,
+          backgroundColor: '#ffffff',
+          scrollX: 0,
+          scrollY: -window.scrollY,
+          windowWidth: document.documentElement.offsetWidth,
+          imageTimeout: 5000,
+        },
+        jsPDF: { unit: 'in', format: 'letter', orientation: 'portrait' },
+        pagebreak: { mode: ['css', 'legacy'], avoid: ['img', 'tr'] },
+      })
+      .from(wrapper);
 
     if (!attachments.length) {
       await worker.save();
@@ -303,7 +312,10 @@ export async function exportOmPdf(
         : new Blob([mainOut as ArrayBuffer], { type: 'application/pdf' });
     const mainBytes = new Uint8Array(await mainBlob.arrayBuffer());
     const merged = await mergePdfs(mainBytes, attachments);
-    downloadBlob(new Blob([merged], { type: 'application/pdf' }), finalName);
+    downloadBlob(
+      new Blob([uint8ToArrayBuffer(merged)], { type: 'application/pdf' }),
+      finalName
+    );
   } finally {
     window.scrollTo(prevScrollX, prevScrollY);
     setTimeout(() => {
