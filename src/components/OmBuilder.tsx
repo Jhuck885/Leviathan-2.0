@@ -6,7 +6,12 @@ import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
 import { OmCoverPanel } from './OmCoverPanel';
-import { type MediaMap, type SectionMedia, OM_FONT_STACK } from '@/lib/om-media';
+import {
+  type MediaMap,
+  type SectionMedia,
+  OM_FONT_STACK,
+  mediaMapForDraftSave,
+} from '@/lib/om-media';
 import { exportOmPdf } from '@/lib/om-pdf-export';
 import {
   type OmCoverData,
@@ -223,31 +228,34 @@ export function OmBuilder() {
       return;
     }
     try {
+      // PDF pack binaries are stripped — browser storage cannot hold 50–150 MB files.
+      // File names remain so the UI can prompt re-attach after reload.
       const payload = {
         ctx,
         fields,
         customSections,
-        mediaMap,
+        mediaMap: mediaMapForDraftSave(mediaMap),
         cover,
         revisionRows,
         savedAt: new Date().toISOString(),
       };
       localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(payload));
       localStorage.setItem('mci_om_context', JSON.stringify(ctx));
-      setDraftStatus('Draft saved at ' + new Date().toLocaleTimeString());
-      setTimeout(() => setDraftStatus(''), 5000);
+      setDraftStatus('Draft saved (PDF packs: re-attach after reload if needed)');
+      setTimeout(() => setDraftStatus(''), 6000);
     } catch (err) {
       console.error('Save draft failed:', err);
       const msg = err instanceof Error ? err.message : String(err);
       if (msg.toLowerCase().includes('quota')) {
-        alert('Save failed: browser storage is full (images/PDFs may be too large). Remove some attachments and try again.');
+        alert(
+          'Save failed: browser storage is full. Large images may need to be removed. PDF packs are already excluded from draft storage.'
+        );
       } else {
         alert('Save draft failed: ' + msg);
       }
     }
   };
 
-  // FTX for PS / FB / CP; TRT falls back to FTX until WET branch is cut
   const headerLogo = brandLogoDataUrl(ctx?.projectType || 'PS');
 
   if (!checked) {
@@ -350,6 +358,7 @@ export function OmBuilder() {
           <span className="font-semibold">+ Attach PDF</span>,{' '}
           <span className="font-semibold">+ Add Section</span>.
           Sections <strong>6–11</strong> are PDF pack sections (vendor manuals, drawings, appendix).
+          Large packs: session memory only; re-attach after reload if you Save Draft.
         </div>
 
         {SECTION_GROUPS.map(({ major, subs }) => (
