@@ -139,7 +139,6 @@ export function OmBuilder() {
             }
           }
 
-          // PS: pre-fill FTX standard verbiage; draft values win over defaults
           setFields(
             initialOmFields(
               {
@@ -235,8 +234,8 @@ export function OmBuilder() {
         return;
       }
       await exportOmPdf(body, (ctx.documentNumber || 'OM') + '.pdf', mediaMap);
-      setDraftStatus('PDF downloaded.');
-      setTimeout(() => setDraftStatus(''), 4000);
+      setDraftStatus('Print dialog open — choose "Save as PDF".');
+      setTimeout(() => setDraftStatus(''), 8000);
     } catch (err) {
       console.error('PDF export error:', err);
       const msg = err instanceof Error ? err.message : String(err);
@@ -524,7 +523,7 @@ export function OmBuilder() {
             disabled={pdfBusy}
             className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark disabled:opacity-60 cursor-pointer disabled:cursor-wait"
           >
-            {pdfBusy ? 'Generating…' : 'Generate PDF'}
+            {pdfBusy ? 'Opening…' : 'Generate PDF'}
           </button>
           <button
             type="button"
