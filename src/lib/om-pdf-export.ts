@@ -5,20 +5,9 @@ import {
 } from './om-media';
 
 /**
- * O&M PDF export — native browser print path.
- *
- * html2canvas/html2pdf was producing blank pages after content volume grew
- * (HMI pack + full section structure). Browser Print → "Save as PDF" renders
- * the real HTML and is the reliable path for this POC.
- *
- * Flow:
- *  1. Open a new window with the full O&M HTML + print CSS
- *  2. Wait for images
- *  3. Trigger window.print()
- *  4. User chooses "Save as PDF" / printer in the system dialog
- *
- * Attached section PDF packs (6–11) cannot be merged in this path; those stay
- * for Acrobat/server-side merge later. A note is shown if packs are attached.
+ * O&M PDF export — native browser Print → Save as PDF.
+ * Table headers use white text on brand blue; without print-color-adjust
+ * browsers strip the blue background and headers disappear.
  */
 
 const PRINT_CSS = `
@@ -32,6 +21,9 @@ const PRINT_CSS = `
     font-family: Arial, Helvetica, sans-serif;
     font-size: 11px;
     line-height: 1.45;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
   }
   #om-root {
     width: 100%;
@@ -40,14 +32,59 @@ const PRINT_CSS = `
     color: #111;
     background: #fff;
   }
-  table { width: 100%; max-width: 100%; table-layout: fixed; border-collapse: collapse; }
+  /* TABLES — force visible borders + header color on print */
+  table {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-collapse: collapse !important;
+    table-layout: fixed !important;
+    margin: 8px 0 16px !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+  }
+  th {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+    color-adjust: exact !important;
+    color: #ffffff !important;
+    font-weight: 600 !important;
+    padding: 6px 8px !important;
+    text-align: center !important;
+    border: 1px solid #00468B !important;
+  }
+  td {
+    color: #111 !important;
+    padding: 5px 8px !important;
+    border: 1px solid #999 !important;
+    text-align: left !important;
+    word-wrap: break-word !important;
+  }
   img { max-width: 100%; height: auto; display: block; }
   .hmi-plate { page-break-inside: avoid; }
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
   .om-cover, .om-revision, .om-toc { page-break-after: always; break-after: page; }
   .om-major-section { page-break-before: always; break-before: page; }
   @media print {
-    html, body { background: #fff; color: #111; }
+    html, body {
+      background: #fff !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    table, th, td, thead, tbody, tr {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+      color-adjust: exact !important;
+    }
+    th {
+      background-color: #00468B !important;
+      color: #ffffff !important;
+      border: 1px solid #00468B !important;
+    }
+    td {
+      border: 1px solid #999 !important;
+      color: #111 !important;
+    }
     a { color: #00468B; text-decoration: underline; }
   }
 `;
@@ -123,16 +160,12 @@ export async function exportOmPdf(
   }
 
   if (attachments.length) {
-    // Print path cannot auto-merge binary PDF packs — warn once
     w.alert(
       `${attachments.length} attached section PDF pack(s) will NOT be included in Print/Save as PDF.\n\n` +
-        'Save the printed PDF, then append packs in Acrobat (sections 6–11 / appendix) — same workflow as discussed for large books.'
+        'Save the printed PDF, then append packs in Acrobat (sections 6–11 / appendix).'
     );
   }
 
-  // Give the window focus and open the system print dialog
   w.focus();
   w.print();
-
-  // Do not auto-close — user may need the preview; they close when done
 }
