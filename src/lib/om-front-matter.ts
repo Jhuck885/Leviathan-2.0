@@ -76,6 +76,38 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
+/** Shared contact line used in every page footer (matches official FTX plates). */
+export function contactLineHtml(): string {
+  const c = FTX_CONTACT;
+  return (
+    `<a href="${c.phoneHref}" style="color:#555;text-decoration:none;">${esc(c.phoneDisplay)}</a>` +
+    ` <span style="margin:0 6px;color:#999;">|</span> ` +
+    `<span style="color:#555;">${esc(c.faxDisplay)}</span>` +
+    ` <span style="margin:0 6px;color:#999;">|</span> ` +
+    `<a href="${c.webHref}" target="_blank" rel="noopener noreferrer" style="color:${FTX_BRAND_BLUE};text-decoration:underline;">${esc(c.webDisplay)}</a>`
+  );
+}
+
+/**
+ * Standard interior footer — sits at the bottom of the content flow on every page.
+ * Matches the official FTX O&M plate footers.
+ */
+export function pageFooterHtml(pageLabel?: string): string {
+  const pageBit = pageLabel
+    ? `<span style="float:right;color:#555;">${esc(pageLabel)}</span>`
+    : '';
+  return (
+    `<div class="om-page-footer" style="` +
+    `margin-top:28px;padding-top:8px;border-top:1px solid #ccc;` +
+    `font-family:${OM_FONT_STACK};font-size:9px;line-height:1.4;color:#555;` +
+    `overflow:hidden;clear:both;` +
+    `">` +
+    `<span style="float:left;">${contactLineHtml()}</span>` +
+    pageBit +
+    `<div style="clear:both;"></div></div>`
+  );
+}
+
 export function pageHeaderHtml(projectType: string, docTitle: string): string {
   const logo = brandLogoDataUrl(projectType);
   const h = HEADER_LOGO_HEIGHT;
@@ -96,23 +128,14 @@ export function pageHeaderHtml(projectType: string, docTitle: string): string {
   );
 }
 
-function interiorFooterHtml(): string {
-  const c = FTX_CONTACT;
-  return (
-    `<a href="${c.phoneHref}" style="color:#555;text-decoration:none;">${esc(c.phoneDisplay)}</a>` +
-    ` <span style="margin:0 6px;color:#999;">|</span> ` +
-    `<span>${esc(c.faxDisplay)}</span>` +
-    ` <span style="margin:0 6px;color:#999;">|</span> ` +
-    `<a href="${c.webHref}" target="_blank" rel="noopener noreferrer" style="color:${FTX_BRAND_BLUE};text-decoration:underline;">${esc(c.webDisplay)}</a>`
-  );
-}
-
+/** Cover footer pinned to bottom of the cover page (Word-style footer). */
 function coverFooterHtml(): string {
   const c = FTX_CONTACT;
   const linkColor = FTX_BRAND_BLUE;
   return (
     `<div class="om-cover-footer" style="` +
-    `margin-top:36px;padding-top:16px;width:100%;text-align:center;` +
+    `position:absolute;bottom:18px;left:8px;right:8px;` +
+    `text-align:center;` +
     `font-family:${OM_FONT_STACK};font-size:10px;line-height:1.6;color:#444;` +
     `">` +
     `<div style="display:inline-block;max-width:100%;">` +
@@ -162,12 +185,14 @@ export function renderCoverPageHtml(
   const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
   const coverNumber = coverProjectNumberLine(ctx);
 
-  // Block layout only — flex + min-height:9.5in was blanking html2canvas pages
+  // position:relative + absolute footer pins contact to bottom of the page
+  // (avoids flex min-height which previously blanked html2canvas)
   let html =
     `<div class="om-page om-cover" style="` +
     `page-break-after:always;break-after:page;` +
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
-    `display:block;padding:12px 8px 20px;color:#111;background:#fff;` +
+    `display:block;padding:12px 8px 48px;color:#111;background:#fff;` +
+    `position:relative;min-height:9.6in;` +
     `">`;
 
   html += `<div style="text-align:center;margin:4px 0 16px;">`;
@@ -251,10 +276,8 @@ export function renderRevisionPageHtml(
   });
   html += `</tbody></table>`;
 
-  html += `<div style="margin-top:32px;padding-top:6px;border-top:1px solid #ddd;font-size:9px;color:#555;overflow:hidden;">`;
-  html += `<span style="float:left;">${interiorFooterHtml()}</span>`;
-  html += `<span style="float:right;">1</span>`;
-  html += `<div style="clear:both;"></div></div>`;
+  // Footer on revision page
+  html += pageFooterHtml('1');
 
   html += `</div>`;
   return html;
@@ -269,5 +292,6 @@ export function renderTocPageStart(projectType: string, description: string, _do
 }
 
 export function renderTocPageEnd(): string {
-  return `</div>`;
+  // Footer closes the TOC page
+  return pageFooterHtml() + `</div>`;
 }
