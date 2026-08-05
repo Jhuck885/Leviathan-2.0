@@ -7,16 +7,17 @@
  *   2) each screen: blue title bar + table (screenshot left | description right)
  *
  * Images: public/om-presets/hmi/hmi-page-01…97.jpg
- * Order is locked to the official FTX Standard Turf MPC O&M Section 3.5 / Table 3-3.
- * Only real titled blocks from the PDF are included (no artificial sub-tab splits).
- * Version 1.5.1 — verified against REVB + SECTION 3.5 PDF.
+ * CRITICAL: one HMI_ENTRIES entry per actual screenshot image in the PDF.
+ * Multi-image pages (Lake Level=2, Station Filters=3, Pump Permissives=2, etc.)
+ * MUST be split or the sequential image index drifts and titles no longer match.
+ * Version 1.5.3 — image-aligned against REVB + SECTION 3.5 PDF.
  */
 
 import { hmiImageSrc } from './hmi-images-index';
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 import { renderSafetyAlertHtml } from '@/lib/om-safety';
 
-export const HMI_PRESET_VERSION = '1.5.1-verified-pdf-order';
+export const HMI_PRESET_VERSION = '1.5.3-image-aligned';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
@@ -42,16 +43,21 @@ export const HMI_PAGE_PLATES: HmiPagePlate[] = Array.from(
 );
 
 /**
- * Titles + descriptions in exact official FTX Section 3.5 / Table 3-3 order.
- * Index 0 pairs with hmi-page-01.jpg (Login).
- * Source: FTX Standard Turf MPC O&M Manual REVB + SECTION 3.5 HMI SCREENSHOT.pdf.
- * Only real titled blocks — no invented sub-tabs that cause image/description drift.
+ * Titles + descriptions in exact order of screenshots as they appear in
+ * FTX Standard Turf MPC O&M Manual REVB Section 3.5 / Table 3-3 and the
+ * SECTION 3.5 HMI SCREENSHOT.pdf plates.
+ *
+ * Index 0 → hmi-page-01.jpg (Login)
+ * Every multi-image page is expanded so the sequential index never drifts.
+ * Source verified 2026-08-05 against REVB pages 14–16 + SECTION pages 1–3.
  */
 export const HMI_ENTRIES: HmiScreenEntry[] = [
+  // ── REVB p.14 / early table start ──────────────────────────────────────
   {
     id: 'login',
     title: 'Login',
-    description: 'To login to Remote Intelligence go to https://login.mciremoteintelligence.com/ and login with assigned credentials.',
+    description:
+      'To login to Remote Intelligence go to https://login.mciremoteintelligence.com/ and login with assigned credentials.',
     page: 1,
   },
   {
@@ -63,85 +69,130 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'dashboard_landing',
     title: 'Dashboard Landing Page',
-    description: 'Selecting “Dashboard” will display the overall system with real-time monitoring.',
+    description:
+      'Selecting “Dashboard” will display the overall system with real-time monitoring.',
     page: 1,
   },
+  // Lake Level has TWO screenshots on the plate — must be two entries
   {
     id: 'lake_level_screen_controls',
     title: 'Lake Level & Screen Controls',
-    description: 'The Lake Level section of the Dashboard (top left tile) is selectable for quick view of the monitored Lake Levels and Lake Screen Controls. Typical Lake Level display.',
+    description:
+      'The Lake Level section of the Dashboard (top left tile) is selectable for quick view of the monitored Lake Levels and Lake Screen Controls.',
     page: 1,
   },
   {
+    id: 'lake_level_typical',
+    title: 'Lake Level & Screen Controls',
+    description: 'Typical Lake Level display.',
+    page: 1,
+  },
+  // ── Lockout page (SECTION PDF p.1 / REVB p.15) — now correctly indexed ─
+  {
     id: 'lockout',
     title: 'Lockout',
-    description: 'The tile second from the left at the top of the Dashboard is the Lockouts screen. Here the operator can schedule a Lockout of a specific pump and control its ramp-down.',
+    description:
+      'The tile second from the left at the top of the Dashboard is the Lockouts screen. Here the operator can schedule a Lockout of a specific pump and control its ramp-down.',
     page: 2,
   },
   {
     id: 'auxiliary_pumps_dash',
     title: 'Auxiliary Pumps',
-    description: 'This selectable tile to the right of the Lockouts pulls up the Auxiliary Pumps that make up the tertiary pump system including Lake Level monitoring, Alarms and Pump Status.',
+    description:
+      'This selectable tile to the right of the Lockouts pulls up the Auxiliary Pumps that make up the tertiary pump system including Lake Level monitoring, Alarms and Pump Status.',
     page: 2,
   },
   {
     id: 'vacuum_tanks',
     title: 'Vacuum Tanks',
-    description: 'This screen is non selectable but the settings to the gauges Min and Max PSI are editable. It is the tile directly to the right of the Auxiliary Pumps selection tile.',
+    description:
+      'This screen is non selectable but the settings to the gauges Min and Max PSI are editable. It is the tile directly to the right of the Auxiliary Pumps selection tile.',
     page: 2,
   },
   {
     id: 'fertigation_dash',
     title: 'Fertigation',
-    description: 'The Fertigation access tile next to the Vacuum Tanks setting tile is selectable. It allows the operator to change the system’s manual panel switches, monitor the VFD setting and set speed points along with other parameters.',
+    description:
+      'The Fertigation access tile next to the Vacuum Tanks setting tile is selectable. It allows the operator to change the system’s manual panel switches, monitor the VFD setting and set speed points along with other parameters.',
     page: 2,
   },
+  // Station Filters plate has THREE screenshots — three entries required
   {
-    id: 'station_filters',
+    id: 'station_filters_main',
     title: 'Station Filters',
-    description: 'The Station Filter Main Screen allows operator to monitor, view and set filter flushing parameters. The Station Filter Pressure Differential allows for the trended parameters of the filter system monitored pressure parameter to be adjusted accordingly. The Station Filters Alarm tab allows the operator to set the monitored alarms for all station filter cycles and Brush Alarm delays.',
+    description:
+      'The Station Filter Main Screen allows operator to monitor, view and set filter flushing parameters.',
     page: 3,
   },
   {
-    id: 'pump_permissives',
+    id: 'station_filters_pd',
+    title: 'Station Filters',
+    description:
+      'The Station Filter Pressure Differential allows for the trended parameters of the filter system monitored pressure parameter to be adjusted accordingly.',
+    page: 3,
+  },
+  {
+    id: 'station_filters_alarm',
+    title: 'Station Filters',
+    description:
+      'The Station Filters Alarm tab allows the operator to set the monitored alarms for all station filter cycles and Brush Alarm delays.',
+    page: 3,
+  },
+  // Pump Permissives has TWO screenshots — two entries required
+  {
+    id: 'pump_permissives_icon',
     title: 'Pump Permissives',
-    description: 'From the Main Dashboard screen by selecting the pump icons of the system pulls up the respective pumps permissive monitor. The first image is the pump icon from dashboard and the second is the popup screen of the pump permissive when selected.',
+    description:
+      'From the Main Dashboard screen by selecting the pump icons of the system pulls up the respective pumps permissive monitor. The first image is the pump icon from dashboard.',
+    page: 3,
+  },
+  {
+    id: 'pump_permissives_popup',
+    title: 'Pump Permissives',
+    description:
+      'The second image is the popup screen of the pump permissive when selected.',
     page: 3,
   },
   {
     id: 'active_alarms',
     title: 'Active Alarms',
-    description: 'At the bottom left of the Dashboard is the Current System alarms display. This screen displays the system alarms that are active.',
+    description:
+      'At the bottom left of the Dashboard is the Current System alarms display. This screen displays the system alarms that are active.',
     page: 3,
   },
   {
     id: 'main_discharge_flow',
     title: 'Main Discharge Flow',
-    description: 'The Main Discharge Flow Tile at the bottom and directly to the right of the Alarms Monitor displays the real-time system GPM delivery rate. Selecting the edit icon pulls up the Gauge Settings allowing the operator to adjust system discharge rates.',
+    description:
+      'The Main Discharge Flow Tile at the bottom and directly to the right of the Alarms Monitor displays the real-time system GPM delivery rate. Selecting the edit icon pulls up the Gauge Settings allowing the operator to adjust system discharge rates.',
     page: 3,
   },
   {
     id: 'discharge_pressure',
     title: 'Discharge Pressure',
-    description: 'The Discharge Pressure Monitor tile is directly to the right of the Discharge Flow tile of the UI. Here the operator can monitor Discharge Pressures and adjust them accordingly.',
+    description:
+      'The Discharge Pressure Monitor tile is directly to the right of the Discharge Flow tile of the UI. Here the operator can monitor Discharge Pressures and adjust them accordingly.',
     page: 4,
   },
   {
     id: 'vfd_speed',
     title: 'VFD Speed',
-    description: 'At the very bottom right of the Dashboard screen is the VFD Speed monitor screen. Selecting the edit tab will pull up a pop-up screen with the VFD Data and the Gauge Settings pop-up for the VFD adjustable parameters.',
+    description:
+      'At the very bottom right of the Dashboard screen is the VFD Speed monitor screen. Selecting the edit tab will pull up a pop-up screen with the VFD Data and the Gauge Settings pop-up for the VFD adjustable parameters.',
     page: 4,
   },
   {
     id: 'mpc_configuration',
     title: 'MPC Configuration Settings',
-    description: 'From the login home page, selecting the next icon “MPC Configuration” to the right of the Dashboard pulls up the Pump Station Configuration screen. Options: Home, MPC Files, Irrigation Pumps, Auxiliary Pumps, I/O Mapping, Analog Scaling, Station Filters, Lake Level Screen Controls, Fertigation, Water Quality.',
+    description:
+      'From the login home page, selecting the next icon “MPC Configuration” to the right of the Dashboard pulls up the Pump Station Configuration screen. Options: Home, MPC Files, Irrigation Pumps, Auxiliary Pumps, I/O Mapping, Analog Scaling, Station Filters, Lake Level Screen Controls, Fertigation, Water Quality.',
     page: 4,
   },
   {
     id: 'mpc_setup_backup',
     title: 'MPC Setup Files Backup',
-    description: 'The MPC Setup Files allow an operator to Backup, Restore, View and Reset PLC Settings for the entire system. The Current PLC Values are available for viewing as well as Downloading them into a .CSV File.',
+    description:
+      'The MPC Setup Files allow an operator to Backup, Restore, View and Reset PLC Settings for the entire system. The Current PLC Values are available for viewing as well as Downloading them into a .CSV File.',
     page: 4,
   },
   {
@@ -153,19 +204,22 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'irrigation_pump',
     title: 'Irrigation Pump',
-    description: 'The next tab from the MPC Configuration Homepage is the Irrigation Pumps screen. It monitors all of the pumps in the system, allowing the operator to monitor alarms and view the pump information.',
+    description:
+      'The next tab from the MPC Configuration Homepage is the Irrigation Pumps screen. It monitors all of the pumps in the system, allowing the operator to monitor alarms and view the pump information.',
     page: 5,
   },
   {
     id: 'auxiliary_pump',
     title: 'Auxiliary Pump',
-    description: 'Second access path from the HMI that is also available from the MPC Configuration screen and the Dashboard. This selectable tile pulls up the Auxiliary Pumps that make up the tertiary pump system including Lake Level monitoring, alarms and pump status.',
+    description:
+      'Second access path from the HMI that is also available from the MPC Configuration screen and the Dashboard. This selectable tile pulls up the Auxiliary Pumps that make up the tertiary pump system including Lake Level monitoring, alarms and pump status.',
     page: 5,
   },
   {
     id: 'auxiliary_pump_cont',
     title: 'Auxiliary Pump Cont…',
-    description: 'Depending on the type of Auxiliary Pumps at facility location, different screen displays may appear.',
+    description:
+      'Depending on the type of Auxiliary Pumps at facility location, different screen displays may appear.',
     page: 5,
   },
   {
@@ -177,49 +231,56 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'io_mapping',
     title: 'I/O Mapping',
-    description: 'This icon pulls up the I/O Configuration settings. Tabs: Module Enables, Analog Inputs, Analog Outputs, Flow Meter Inputs, Digital Inputs, Digital Outputs.',
+    description:
+      'This icon pulls up the I/O Configuration settings. Tabs: Module Enables, Analog Inputs, Analog Outputs, Flow Meter Inputs, Digital Inputs, Digital Outputs.',
     page: 6,
   },
   {
     id: 'analog_scaling_inputs',
     title: 'Analog Scaling Inputs',
-    description: 'Analog Scaling Screens have two selectable tabs (Inputs and Outputs). The Inputs allow you to Monitor the Inputs from system Flows, Pressures, Levels and Other.',
+    description:
+      'Analog Scaling Screens have two selectable tabs (Inputs and Outputs). The Inputs allow you to Monitor the Inputs from system Flows, Pressures, Levels and Other.',
     page: 6,
   },
   {
     id: 'analog_scaling_cont',
     title: 'Analog Scaling Cont…',
-    description: 'The Other tab displays the Inputs for the Vacuum Tank, VFD Speed Post, pH and Conductivity reading.',
+    description:
+      'The Other tab displays the Inputs for the Vacuum Tank, VFD Speed Post, pH and Conductivity reading.',
     page: 6,
   },
   {
     id: 'analog_scaling_outputs',
     title: 'Analog Scaling Outputs',
-    description: 'The Outputs screen displays the Main VFD Required Speed, the Jockey Pump VFD Required Speed and the Fertigation 1 and 2 Control.',
+    description:
+      'The Outputs screen displays the Main VFD Required Speed, the Jockey Pump VFD Required Speed and the Fertigation 1 and 2 Control.',
     page: 7,
   },
   {
-    id: 'station_filters_main',
+    id: 'station_filters_cfg_main',
     title: 'Station Filters Main',
     description: 'This screen has adjustable Station Filter settings for the Main Filters.',
     page: 7,
   },
   {
-    id: 'station_filters_pd',
+    id: 'station_filters_cfg_pd',
     title: 'Station Filters Pressure Differential',
-    description: 'This screen has adjustable Station Filter settings for the Pressure Differential Filters.',
+    description:
+      'This screen has adjustable Station Filter settings for the Pressure Differential Filters.',
     page: 7,
   },
   {
-    id: 'station_filters_alarm',
+    id: 'station_filters_cfg_alarm',
     title: 'Station Filters Alarm Setup',
-    description: 'This screen allows you to Enable Alarms, Set the Alarm delays and clear the Alarm Status for the Filter Cycle 1-3 and delay the Brush 1-3 Alarms.',
+    description:
+      'This screen allows you to Enable Alarms, Set the Alarm delays and clear the Alarm Status for the Filter Cycle 1-3 and delay the Brush 1-3 Alarms.',
     page: 7,
   },
   {
     id: 'station_safeties',
     title: 'Station Safeties',
-    description: 'The Station Safeties page displays adjustable parameters: Pressures (Low Discharge, High Discharge, Low Inlet, Filter Differential), Low Temperature, Low Level, Phase Failure, Loss of Prime, VFD Faults, High Conductivity, User Defined.',
+    description:
+      'The Station Safeties page displays adjustable parameters: Pressures (Low Discharge, High Discharge, Low Inlet, Filter Differential), Low Temperature, Low Level, Phase Failure, Loss of Prime, VFD Faults, High Conductivity, User Defined.',
     page: 8,
   },
   {
@@ -231,7 +292,8 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'fertigation_cfg',
     title: 'Fertigation',
-    description: 'Fertigation Control Screen is selectable second from the right of the Pump Station Configuration page.',
+    description:
+      'Fertigation Control Screen is selectable second from the right of the Pump Station Configuration page.',
     page: 8,
   },
   {
@@ -243,7 +305,8 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'pump_seq_params',
     title: 'Pump Sequence Parameters',
-    description: 'From Setup on the FTX Online Demo Screen: Pump Station Setup with controls for Home, Pump Sequence Parameters, VFD Bypass, VFD Tuning, High Pressure Check, Control Service Company, Job Site Info.',
+    description:
+      'From Setup on the FTX Online Demo Screen: Pump Station Setup with controls for Home, Pump Sequence Parameters, VFD Bypass, VFD Tuning, High Pressure Check, Control Service Company, Job Site Info.',
     page: 9,
   },
   {
@@ -279,7 +342,8 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'controlled_shutdown',
     title: 'Controlled Shutdown (VFD Tuning)',
-    description: 'In the VFD Tuning of the Pump Station Setup section of the HMI, first tab has the adjustable VFD tuning parameters for a Controlled Shutdown.',
+    description:
+      'In the VFD Tuning of the Pump Station Setup section of the HMI, first tab has the adjustable VFD tuning parameters for a Controlled Shutdown.',
     page: 10,
   },
   {
@@ -309,7 +373,8 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'control_service_contact',
     title: 'Control Service Contact',
-    description: 'Two tabs when selecting the Control Service Contact. Contact information regarding system service support contact.',
+    description:
+      'Two tabs when selecting the Control Service Contact. Contact information regarding system service support contact.',
     page: 11,
   },
   {
@@ -321,13 +386,15 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'station_operation',
     title: 'Station Operation',
-    description: 'From the Pump Station Operation page: Home, Dashboard, Trends, Station Filters, Lockouts, Current Alarms, Alarm History, Event History, Remote Shutdown.',
+    description:
+      'From the Pump Station Operation page: Home, Dashboard, Trends, Station Filters, Lockouts, Current Alarms, Alarm History, Event History, Remote Shutdown.',
     page: 12,
   },
   {
     id: 'trends',
     title: 'Trends',
-    description: 'The Trends screen displays the main operational trends, and Vacuum Pressure Trends.',
+    description:
+      'The Trends screen displays the main operational trends, and Vacuum Pressure Trends.',
     page: 12,
   },
   {
@@ -351,7 +418,8 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'alarm_history',
     title: 'Alarm History',
-    description: 'Chronological Alarm history of the system. The blue rows indicate alarm Cleared/Acknowledged and the red rows indicate an alarm has not been cleared and remains active.',
+    description:
+      'Chronological Alarm history of the system. The blue rows indicate alarm Cleared/Acknowledged and the red rows indicate an alarm has not been cleared and remains active.',
     page: 13,
   },
   {
@@ -369,13 +437,15 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'station_maintenance',
     title: 'Station Maintenance',
-    description: 'Accessed from the FTX Online Demo screen. Contains: Home, Pump Sequence Logic, I/O Diagnostics, Email Setup, Project Documentation, Auxiliary Pumps, Pump Runtime Records, Maintenance Alarm Setup, Irrigation Controller, Reset Flow Totals, Line Fill, Cloud Document Management, Maintenance Log, Cloud Connection Status, PC Reboot.',
+    description:
+      'Accessed from the FTX Online Demo screen. Contains: Home, Pump Sequence Logic, I/O Diagnostics, Email Setup, Project Documentation, Auxiliary Pumps, Pump Runtime Records, Maintenance Alarm Setup, Irrigation Controller, Reset Flow Totals, Line Fill, Cloud Document Management, Maintenance Log, Cloud Connection Status, PC Reboot.',
     page: 14,
   },
   {
     id: 'pump_sequence_logic',
     title: 'Pump Sequence Logic',
-    description: 'High discharge pressure counter. It counts how many times a settable pressure is exceeded. High Pressure Check will accumulate based on differential of Setpoint and Discharge Pressure.',
+    description:
+      'High discharge pressure counter. It counts how many times a settable pressure is exceeded. High Pressure Check will accumulate based on differential of Setpoint and Discharge Pressure.',
     page: 14,
   },
   {
@@ -399,13 +469,15 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'pump_runtime_records',
     title: 'Pump Runtime Records',
-    description: 'The Pump Runtime Records screen displays all system pumps actual runtime and user’s runtime allowing the operator to set and clear records. When clearing all data it will be lost permanently.',
+    description:
+      'The Pump Runtime Records screen displays all system pumps actual runtime and user’s runtime allowing the operator to set and clear records. When clearing all data it will be lost permanently.',
     page: 15,
   },
   {
     id: 'maintenance_alarm_setup',
     title: 'Maintenance Alarm Setup',
-    description: 'This screen allows the operators to schedule maintenance activities vs runtime totals.',
+    description:
+      'This screen allows the operators to schedule maintenance activities vs runtime totals.',
     page: 15,
   },
   {
@@ -417,13 +489,15 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'reset_flow_totals',
     title: 'Reset Flow Totals',
-    description: 'Sets a new System Total Flow count, New User Total Flow and New Daily Total Flow.',
+    description:
+      'Sets a new System Total Flow count, New User Total Flow and New Daily Total Flow.',
     page: 16,
   },
   {
     id: 'line_fill',
     title: 'Line Fill',
-    description: 'The Line Fill screen assists in properly filling the system line with water and purging of air.',
+    description:
+      'The Line Fill screen assists in properly filling the system line with water and purging of air.',
     page: 16,
   },
   {
@@ -435,7 +509,8 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
   {
     id: 'maintenance_log',
     title: 'Maintenance Log',
-    description: 'Log entries can be reviewed with time stamp of past logs. New entries can be created and submitted, as necessary.',
+    description:
+      'Log entries can be reviewed with time stamp of past logs. New entries can be created and submitted, as necessary.',
     page: 17,
   },
   {
@@ -489,6 +564,7 @@ function renderHmiScreenBlock(title: string, description: string, imageSrc: stri
  * Section 3.5 HTML — proper table format matching official FTX order:
  * intro + NOTE, then blue title bar + screenshot left | description right
  * starting with Login (hmi-page-01).
+ * Entries are 1:1 with screenshot images so indices never drift.
  */
 export function renderHmiPresetHtml(): string {
   let html = '';
@@ -509,7 +585,7 @@ Regarding your system’s login credentials some access could be restricted, whi
       'The following images displayed are tile selections from left to right in the User Interface (UI).',
   });
 
-  // Primary entries in official PDF order — image index 1 = Login
+  // Primary entries — image index 1 = Login; every multi-image page is expanded
   HMI_ENTRIES.forEach((e, idx) => {
     html += renderHmiScreenBlock(e.title, e.description, hmiImageSrc(idx + 1));
   });
