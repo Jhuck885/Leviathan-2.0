@@ -3,6 +3,7 @@ import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
 import { createAllFtxStandardTables } from '@/lib/om-presets/ftx-standard-tables';
+import { createAllAttachmentIndexes } from '@/lib/om-presets/ftx-attachment-index';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 
 export type OmDefaultsContext = {
@@ -11,12 +12,6 @@ export type OmDefaultsContext = {
   client?: string;
 };
 
-/**
- * Build starting field map for the O&M builder.
- * PS (Flowtronex): pre-fill all standard REVB verbiage.
- * Purpose inserts project name from description/client.
- * Draft values always win over defaults.
- */
 export function initialOmFields(
   ctx: OmDefaultsContext | string,
   draftFields?: Record<string, string> | null
@@ -48,11 +43,15 @@ function hasTableTitle(tables: { title?: string }[], needle: string): boolean {
   return (tables || []).some((t) => (t.title || '').toLowerCase().includes(n));
 }
 
+function hasTocVariant(tables: { variant?: string }[]): boolean {
+  return (tables || []).some((t) => t.variant === 'toc');
+}
+
 /**
  * Seed PS media defaults:
- * - Section 1.4 Table 1-1 Overview (specs blank for project fill)
- * - Table 3-1 Start-Up, 3-2 Door Switch, 4-1 Schedule, 4-2 Type Defs, 5-1 Troubleshoot
- * Does not overwrite tables already present in a draft.
+ * - Table 1-1 Overview
+ * - Tables 3-1, 3-2, 4-1, 4-2, 5-1
+ * - Sections 6–11 attachment indexes (TOC dotted leaders, blank pages)
  */
 export function initialOmMedia(
   projectType: string,
@@ -76,7 +75,7 @@ export function initialOmMedia(
     }
   }
 
-  // Standard REVA tables 3-1, 3-2, 4-1/4-2, 5-1
+  // Standard REVA data tables
   const standard = createAllFtxStandardTables();
   for (const [sectionId, tables] of Object.entries(standard)) {
     const existing = getMedia(map, sectionId);
@@ -91,6 +90,21 @@ export function initialOmMedia(
       alerts: existing.alerts || [],
       pdfs: existing.pdfs || [],
       tables: [...(existing.tables || []), ...toAdd],
+    };
+  }
+
+  // Sections 6–11 attachment indexes (TOC style)
+  const indexes = createAllAttachmentIndexes();
+  for (const [sectionId, indexTable] of Object.entries(indexes)) {
+    const existing = getMedia(map, sectionId);
+    if (hasTocVariant(existing.tables)) continue;
+    map[sectionId] = {
+      ...emptyMedia(),
+      ...existing,
+      images: existing.images || [],
+      alerts: existing.alerts || [],
+      pdfs: existing.pdfs || [],
+      tables: [...(existing.tables || []), indexTable],
     };
   }
 
