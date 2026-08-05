@@ -1,5 +1,6 @@
 import {
   type MediaMap,
+  type SectionTable,
   assignFigureNumbers,
   tableHeaderBlue,
   getMedia,
@@ -18,9 +19,73 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/** Escape + preserve intentional line breaks in table cells. */
 function cellHtml(s: string): string {
   return esc(s).replace(/\r\n|\n|\r/g, '<br>');
+}
+
+/** TOC-style attachment line: Title ................ page */
+function renderTocAttachmentLine(title: string, page: string): string {
+  const pageStr = (page || '').trim();
+  return (
+    `<div class="om-attach-line" style="` +
+    `display:flex;align-items:baseline;font-size:12px;line-height:1.6;` +
+    `padding:2px 0;color:#111;font-family:${OM_FONT_STACK};` +
+    `">` +
+    `<span class="om-attach-title" style="flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:4px;">${esc(title)}</span>` +
+    `<span class="om-attach-dots" style="flex:1 1 auto;border-bottom:1px dotted #666;margin:0 6px 3px;min-width:24px;height:0;"></span>` +
+    `<span class="om-attach-page" style="flex:0 0 auto;text-align:right;min-width:1.6em;">${esc(pageStr)}</span>` +
+    `</div>`
+  );
+}
+
+function renderTocTable(tbl: SectionTable): string {
+  let html = `<div class="om-attach-index" style="margin:12px 0 18px;font-family:${OM_FONT_STACK};">`;
+  if (tbl.title) {
+    html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;">${esc(tbl.title)}</p>`;
+  }
+  tbl.rows.forEach((row) => {
+    const name = (row[0] || '').trim();
+    if (!name) return; // skip blank rows in print
+    const page = row[1] || '';
+    html += renderTocAttachmentLine(name, page);
+  });
+  html += `</div>`;
+  return html;
+}
+
+function renderGridTable(tbl: SectionTable, blue: string): string {
+  const widths =
+    tbl.colWidths && tbl.colWidths.length === tbl.headers.length
+      ? tbl.colWidths
+      : equalColWidths(tbl.headers.length);
+
+  let html = `<div class="om-table-block" style="page-break-inside:avoid;break-inside:avoid;margin:12px 0 18px;">`;
+
+  if (tbl.title) {
+    html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(tbl.title)}</p>`;
+  }
+  html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};page-break-inside:avoid;break-inside:avoid;">`;
+  html += `<colgroup>`;
+  widths.forEach((w) => {
+    html += `<col style="width:${w}%;" />`;
+  });
+  html += `</colgroup>`;
+  html += `<thead><tr>`;
+  tbl.headers.forEach((h) => {
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${blue};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
+  });
+  html += `</tr></thead><tbody>`;
+  tbl.rows.forEach((row, ri) => {
+    const bg = ri % 2 === 0 ? '#fff' : '#f5f5f5';
+    html += `<tr style="background:${bg};">`;
+    row.forEach((cell) => {
+      html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;">${cellHtml(cell)}</td>`;
+    });
+    html += `</tr>`;
+  });
+  html += `</tbody></table>`;
+  html += `</div>`;
+  return html;
 }
 
 export function renderMediaHtml(
@@ -47,37 +112,11 @@ export function renderMediaHtml(
   });
 
   media.tables.forEach((tbl) => {
-    const widths =
-      tbl.colWidths && tbl.colWidths.length === tbl.headers.length
-        ? tbl.colWidths
-        : equalColWidths(tbl.headers.length);
-
-    html += `<div class="om-table-block" style="page-break-inside:avoid;break-inside:avoid;margin:12px 0 18px;">`;
-
-    if (tbl.title) {
-      html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(tbl.title)}</p>`;
+    if (tbl.variant === 'toc') {
+      html += renderTocTable(tbl);
+    } else {
+      html += renderGridTable(tbl, blue);
     }
-    html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};page-break-inside:avoid;break-inside:avoid;">`;
-    html += `<colgroup>`;
-    widths.forEach((w) => {
-      html += `<col style="width:${w}%;" />`;
-    });
-    html += `</colgroup>`;
-    html += `<thead><tr>`;
-    tbl.headers.forEach((h) => {
-      html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${blue};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
-    });
-    html += `</tr></thead><tbody>`;
-    tbl.rows.forEach((row, ri) => {
-      const bg = ri % 2 === 0 ? '#fff' : '#f5f5f5';
-      html += `<tr style="background:${bg};">`;
-      row.forEach((cell) => {
-        html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;">${cellHtml(cell)}</td>`;
-      });
-      html += `</tr>`;
-    });
-    html += `</tbody></table>`;
-    html += `</div>`;
   });
 
   return html;
