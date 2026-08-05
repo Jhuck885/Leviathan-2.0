@@ -65,17 +65,6 @@ const PRINT_CSS = `
   .om-cover, .om-revision, .om-toc { page-break-after: always; break-after: page; }
   .om-major-section { page-break-before: always; break-before: page; }
 
-  /* Contact footer — always in normal flow, never overlays content */
-  .om-page-footer,
-  .om-cover-footer {
-    text-align: center !important;
-    font-size: 9px !important;
-    color: #555 !important;
-    border-top: 1px solid #ccc !important;
-    padding-top: 8px !important;
-    margin-top: 24px !important;
-  }
-
   @media print {
     html, body {
       background: #fff !important;
