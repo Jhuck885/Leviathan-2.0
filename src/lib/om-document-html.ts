@@ -10,6 +10,7 @@ import {
   renderTocPageStart,
   renderTocPageEnd,
   pageHeaderHtml,
+  pageFooterHtml,
 } from './om-front-matter';
 import {
   MAJOR_TITLES,
@@ -76,10 +77,6 @@ function boldSectionLabel(num: string, title: string): string {
   return `<strong>Section ${esc(num)} ${esc(title)}</strong>`;
 }
 
-/**
- * Classic TOC line:  num  Title ................ page
- * Indent by level; dotted leaders fill the gap.
- */
 function tocLine(level: 1 | 2 | 3, num: string, title: string, page?: number | string): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
@@ -139,7 +136,6 @@ export function buildOmDocumentHtml(opts: {
   const fixedIds = fixed.map(([id]) => id);
   const isPs = (ctx.projectType || '').toUpperCase() === 'PS';
 
-  /** Draft/user text wins; for PS empty fields fall back to REVB standard verbiage. */
   const getVal = (id: string) => {
     const raw = (fields[id] || '').trim();
     if (raw) return raw;
@@ -266,7 +262,9 @@ export function buildOmDocumentHtml(opts: {
       html += renderPdfPackNote(s.id, mediaMap);
     });
 
-    // No in-flow footer — print uses fixed running footer on every page
+    // Centered contact footer after section content (normal flow — never overlaps)
+    html += pageFooterHtml();
+
     html += `</div>`;
   }
 
