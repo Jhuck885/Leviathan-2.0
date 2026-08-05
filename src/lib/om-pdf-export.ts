@@ -16,7 +16,11 @@ const RUNNING_FOOTER_HTML = `
 `;
 
 const PRINT_CSS = `
-  @page { size: letter; margin: 0.55in 0.4in 0.65in 0.4in; }
+  /*
+   * Bottom margin must be large enough that body content never reaches
+   * the fixed footer zone (footer sits at bottom: 0.30in).
+   */
+  @page { size: letter; margin: 0.5in 0.4in 0.85in 0.4in; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
@@ -36,6 +40,8 @@ const PRINT_CSS = `
     margin: 0 auto;
     color: #111;
     background: #fff;
+    /* Keep last lines of content above the fixed footer */
+    padding-bottom: 0.35in;
   }
   table {
     width: 100% !important;
@@ -121,16 +127,17 @@ const PRINT_CSS = `
 
     /*
      * TRUE running footer — centered at the bottom of EVERY printed page.
+     * Sits inside the @page bottom margin so it never overlaps body text.
      */
     .om-running-footer {
       display: block !important;
       position: fixed !important;
-      bottom: 0.28in !important;
+      bottom: 0.30in !important;
       left: 0.4in !important;
       right: 0.4in !important;
       width: auto !important;
       margin: 0 !important;
-      padding: 4px 0 0 0 !important;
+      padding: 6px 0 0 0 !important;
       border-top: 1px solid #ccc !important;
       background: #fff !important;
       z-index: 9999 !important;
