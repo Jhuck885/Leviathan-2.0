@@ -4,7 +4,6 @@ import { OM_FONT_STACK, tableHeaderBlue } from './om-media';
 import {
   brandLogoDataUrl,
   HEADER_LOGO_HEIGHT,
-  COVER_LOGO_HEIGHT,
 } from './brand-logos';
 
 export interface OmCoverData {
@@ -12,6 +11,8 @@ export interface OmCoverData {
   systemSpecs: string;
   systemImageDataUrl: string;
   systemImageWidthPercent: number;
+  /** Cover logo width as % of content area (20–90). High-res source; scales without pixelation. */
+  logoWidthPercent: number;
 }
 
 export interface RevisionRow {
@@ -22,12 +23,22 @@ export interface RevisionRow {
   description: string;
 }
 
+export const LOGO_WIDTH_MIN = 20;
+export const LOGO_WIDTH_MAX = 90;
+export const DEFAULT_LOGO_WIDTH_PCT = 48;
+
+export function clampLogoWidth(pct: number | undefined): number {
+  const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_LOGO_WIDTH_PCT;
+  return Math.min(LOGO_WIDTH_MAX, Math.max(LOGO_WIDTH_MIN, Math.round(n)));
+}
+
 export function emptyCover(): OmCoverData {
   return {
     projectTitle: '',
     systemSpecs: '',
     systemImageDataUrl: '',
     systemImageWidthPercent: 70,
+    logoWidthPercent: DEFAULT_LOGO_WIDTH_PCT,
   };
 }
 
@@ -61,10 +72,10 @@ const ISSUE_LEGEND: [string, string][] = [
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 /** No-op — contact footer removed; add in Acrobat Pro. */
@@ -127,6 +138,7 @@ export function renderCoverPageHtml(
   const title = cover.projectTitle.trim() || ctx.description || ctx.client || 'Project';
   const specs = cover.systemSpecs.trim();
   const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
+  const logoW = clampLogoWidth(cover.logoWidthPercent);
   const coverNumber = coverProjectNumberLine(ctx);
 
   let html =
@@ -136,8 +148,9 @@ export function renderCoverPageHtml(
     `display:block;padding:12px 8px 24px;color:#111;background:#fff;` +
     `">`;
 
+  // High-res logo scaled by width % — no fixed px height so it stays sharp
   html += `<div style="text-align:center;margin:4px 0 16px;">`;
-  html += `<img src="${logo}" alt="Flowtronex" crossorigin="anonymous" style="height:${COVER_LOGO_HEIGHT}px;width:auto;max-width:260px;display:inline-block;" />`;
+  html += `<img src="${logo}" alt="Flowtronex" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
   html += `</div>`;
 
   html += `<div style="text-align:center;">`;
