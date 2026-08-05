@@ -18,6 +18,11 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
+/** Escape + preserve intentional line breaks in table cells. */
+function cellHtml(s: string): string {
+  return esc(s).replace(/\r\n|\n|\r/g, '<br>');
+}
+
 export function renderMediaHtml(
   sectionKey: string,
   mediaMap: MediaMap,
@@ -47,7 +52,6 @@ export function renderMediaHtml(
         ? tbl.colWidths
         : equalColWidths(tbl.headers.length);
 
-    // Keep title + table together — do not split across pages (Table 1-1 etc.)
     html += `<div class="om-table-block" style="page-break-inside:avoid;break-inside:avoid;margin:12px 0 18px;">`;
 
     if (tbl.title) {
@@ -68,7 +72,7 @@ export function renderMediaHtml(
       const bg = ri % 2 === 0 ? '#fff' : '#f5f5f5';
       html += `<tr style="background:${bg};">`;
       row.forEach((cell) => {
-        html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;">${esc(cell)}</td>`;
+        html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;">${cellHtml(cell)}</td>`;
       });
       html += `</tr>`;
     });
