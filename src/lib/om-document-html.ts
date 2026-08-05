@@ -10,7 +10,6 @@ import {
   renderTocPageStart,
   renderTocPageEnd,
   pageHeaderHtml,
-  pageFooterHtml,
 } from './om-front-matter';
 import {
   MAJOR_TITLES,
@@ -261,9 +260,6 @@ export function buildOmDocumentHtml(opts: {
       html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
       html += renderPdfPackNote(s.id, mediaMap);
     });
-
-    // Centered contact footer after section content (normal flow — never overlaps)
-    html += pageFooterHtml();
 
     html += `</div>`;
   }
