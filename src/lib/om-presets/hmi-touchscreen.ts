@@ -3,21 +3,22 @@
  * Applies to MCI–PS–… (Flowtronex) only.
  *
  * Layout (matches official FTX plates):
- *   1) Official intro + NOTE safety-alert (credentials / tile-order)
+ *   1) Official intro + NOTE with red-box restricted-access screenshot
  *   2) each screen: blue title bar + table (screenshot left | description right)
  *
- * Images: public/om-presets/hmi/hmi-page-01…97.jpg
- * CRITICAL: one HMI_ENTRIES entry per actual screenshot image in the PDF.
- * Multi-image pages (Lake Level=2, Station Filters=3, Pump Permissives=2, etc.)
- * MUST be split or the sequential image index drifts and titles no longer match.
- * Version 1.5.3 — image-aligned against REVB + SECTION 3.5 PDF.
+ * 3-WAY MATCH RULE (non-negotiable):
+ *   Blue title text ↔ image ↔ description must match the official PDF plate.
+ *   Multi-image groups under one PDF title keep the same title on each entry.
+ *
+ * Images: public/om-presets/hmi/hmi-page-01…97.jpg + table-note.jpg
+ * Version 1.5.4 — 3-way match locked against REVB p.14–16 + SECTION p.1–3.
  */
 
-import { hmiImageSrc } from './hmi-images-index';
+import { hmiImageSrc, HMI_TABLE_NOTE_SRC } from './hmi-images-index';
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 import { renderSafetyAlertHtml } from '@/lib/om-safety';
 
-export const HMI_PRESET_VERSION = '1.5.3-image-aligned';
+export const HMI_PRESET_VERSION = '1.5.4-3way-match';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
@@ -43,16 +44,15 @@ export const HMI_PAGE_PLATES: HmiPagePlate[] = Array.from(
 );
 
 /**
- * Titles + descriptions in exact order of screenshots as they appear in
- * FTX Standard Turf MPC O&M Manual REVB Section 3.5 / Table 3-3 and the
- * SECTION 3.5 HMI SCREENSHOT.pdf plates.
+ * Titles + descriptions in exact visual order of screenshots in
+ * FTX Standard Turf MPC O&M Manual REVB Section 3.5 / Table 3-3
+ * and SECTION 3.5 HMI SCREENSHOT.pdf.
  *
  * Index 0 → hmi-page-01.jpg (Login)
- * Every multi-image page is expanded so the sequential index never drifts.
- * Source verified 2026-08-05 against REVB pages 14–16 + SECTION pages 1–3.
+ * Same title is repeated when the PDF places multiple images under one blue bar.
  */
 export const HMI_ENTRIES: HmiScreenEntry[] = [
-  // ── REVB p.14 / early table start ──────────────────────────────────────
+  // ── REVB p.14 (Table 3-3 start) ────────────────────────────────────────
   {
     id: 'login',
     title: 'Login',
@@ -73,21 +73,21 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
       'Selecting “Dashboard” will display the overall system with real-time monitoring.',
     page: 1,
   },
-  // Lake Level has TWO screenshots on the plate — must be two entries
+  // Lake Level plate has two screenshots under one title bar
   {
-    id: 'lake_level_screen_controls',
+    id: 'lake_level_1',
     title: 'Lake Level & Screen Controls',
     description:
       'The Lake Level section of the Dashboard (top left tile) is selectable for quick view of the monitored Lake Levels and Lake Screen Controls.',
     page: 1,
   },
   {
-    id: 'lake_level_typical',
+    id: 'lake_level_2',
     title: 'Lake Level & Screen Controls',
     description: 'Typical Lake Level display.',
     page: 1,
   },
-  // ── Lockout page (SECTION PDF p.1 / REVB p.15) — now correctly indexed ─
+  // ── REVB p.15 / SECTION p.1 ────────────────────────────────────────────
   {
     id: 'lockout',
     title: 'Lockout',
@@ -116,7 +116,7 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
       'The Fertigation access tile next to the Vacuum Tanks setting tile is selectable. It allows the operator to change the system’s manual panel switches, monitor the VFD setting and set speed points along with other parameters.',
     page: 2,
   },
-  // Station Filters plate has THREE screenshots — three entries required
+  // Station Filters plate — three screenshots under one title
   {
     id: 'station_filters_main',
     title: 'Station Filters',
@@ -138,19 +138,19 @@ export const HMI_ENTRIES: HmiScreenEntry[] = [
       'The Station Filters Alarm tab allows the operator to set the monitored alarms for all station filter cycles and Brush Alarm delays.',
     page: 3,
   },
-  // Pump Permissives has TWO screenshots — two entries required
+  // Pump Permissives — two images (icon + popup) under one title
   {
     id: 'pump_permissives_icon',
     title: 'Pump Permissives',
     description:
-      'From the Main Dashboard screen by selecting the pump icons of the system pulls up the respective pumps permissive monitor. The first image is the pump icon from dashboard.',
+      'From the Main Dashboard screen by selecting the pump icons of the system pulls up the respective pumps permissive monitor. The first image is the pump icon from dashboard and the second is the popup screen of the pump permissive when selected.',
     page: 3,
   },
   {
     id: 'pump_permissives_popup',
     title: 'Pump Permissives',
     description:
-      'The second image is the popup screen of the pump permissive when selected.',
+      'From the Main Dashboard screen by selecting the pump icons of the system pulls up the respective pumps permissive monitor. The first image is the pump icon from dashboard and the second is the popup screen of the pump permissive when selected.',
     page: 3,
   },
   {
@@ -544,7 +544,7 @@ function renderHmiScreenBlock(title: string, description: string, imageSrc: stri
   const blue = FLOWTRONEX_HMI_BLUE;
   let html = `<div class="hmi-plate" style="margin:0 0 14px;page-break-inside:avoid;break-inside:avoid;font-family:'Century Gothic',CenturyGothic,sans-serif;">`;
 
-  // Title bar (full width)
+  // Title bar (full width) — exact text from official plate
   html += `<div style="background:${blue};color:#fff;font-size:12px;font-weight:700;text-align:center;padding:7px 10px;">${esc(title)}</div>`;
 
   // Body: screenshot left | description right
@@ -561,10 +561,8 @@ function renderHmiScreenBlock(title: string, description: string, imageSrc: stri
 }
 
 /**
- * Section 3.5 HTML — proper table format matching official FTX order:
- * intro + NOTE, then blue title bar + screenshot left | description right
- * starting with Login (hmi-page-01).
- * Entries are 1:1 with screenshot images so indices never drift.
+ * Section 3.5 HTML — 3-way match (title ↔ image ↔ description) to official FTX plates.
+ * Intro + NOTE (with red-box image) then individual table rows starting with Login.
  */
 export function renderHmiPresetHtml(): string {
   let html = '';
@@ -577,7 +575,7 @@ The Color Touch Screen Interface is menu driven and utilizes menu selection push
 Regarding your system’s login credentials some access could be restricted, which will show as grayed out. Contact your MCI Remote Intelligence representative for any assistance. Notice the below screenshot example of what an operator will see in the event Admin access is not available in the red highlight box.
 </p>`;
 
-  // Official NOTE (same safety-alert component used elsewhere)
+  // Official NOTE + the red-box restricted-access screenshot (matches PDF layout)
   html += renderSafetyAlertHtml({
     id: 'hmi-table-note',
     type: 'NOTE',
@@ -585,7 +583,12 @@ Regarding your system’s login credentials some access could be restricted, whi
       'The following images displayed are tile selections from left to right in the User Interface (UI).',
   });
 
-  // Primary entries — image index 1 = Login; every multi-image page is expanded
+  // Red-box example image that appears with the NOTE in the official PDF
+  html += `<div style="margin:0 0 14px;text-align:center;">`;
+  html += `<img src="${HMI_TABLE_NOTE_SRC}" alt="Restricted access example" crossorigin="anonymous" style="max-width:100%;height:auto;border:1px solid #ccc;" onerror="this.style.display='none'" />`;
+  html += `</div>`;
+
+  // Primary entries — sequential image index locked to PDF visual order
   HMI_ENTRIES.forEach((e, idx) => {
     html += renderHmiScreenBlock(e.title, e.description, hmiImageSrc(idx + 1));
   });
