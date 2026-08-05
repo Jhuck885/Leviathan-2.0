@@ -76,7 +76,7 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/** Shared contact line used in every page footer (matches official FTX plates). */
+/** Shared contact line (matches official FTX plates). */
 export function contactLineHtml(): string {
   const c = FTX_CONTACT;
   return (
@@ -89,8 +89,9 @@ export function contactLineHtml(): string {
 }
 
 /**
- * Standard interior footer — sits at the bottom of the content flow on every page.
- * Matches the official FTX O&M plate footers.
+ * In-flow footer (used only where needed for screen preview).
+ * Print uses the fixed .om-running-footer injected by om-pdf-export instead,
+ * so this is hidden in @media print.
  */
 export function pageFooterHtml(pageLabel?: string): string {
   const pageBit = pageLabel
@@ -128,7 +129,7 @@ export function pageHeaderHtml(projectType: string, docTitle: string): string {
   );
 }
 
-/** Cover footer pinned to bottom of the cover page (Word-style footer). */
+/** Cover footer pinned to bottom of the cover page for screen preview. */
 function coverFooterHtml(): string {
   const c = FTX_CONTACT;
   const linkColor = FTX_BRAND_BLUE;
@@ -185,8 +186,6 @@ export function renderCoverPageHtml(
   const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
   const coverNumber = coverProjectNumberLine(ctx);
 
-  // position:relative + absolute footer pins contact to bottom of the page
-  // (avoids flex min-height which previously blanked html2canvas)
   let html =
     `<div class="om-page om-cover" style="` +
     `page-break-after:always;break-after:page;` +
@@ -276,9 +275,7 @@ export function renderRevisionPageHtml(
   });
   html += `</tbody></table>`;
 
-  // Footer on revision page
-  html += pageFooterHtml('1');
-
+  // No in-flow footer — print uses fixed running footer on every page
   html += `</div>`;
   return html;
 }
@@ -292,6 +289,6 @@ export function renderTocPageStart(projectType: string, description: string, _do
 }
 
 export function renderTocPageEnd(): string {
-  // Footer closes the TOC page
-  return pageFooterHtml() + `</div>`;
+  // No in-flow footer under last TOC line — print uses fixed running footer
+  return `</div>`;
 }
