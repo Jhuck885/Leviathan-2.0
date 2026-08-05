@@ -4,8 +4,23 @@ import {
   collectOrderedPdfAttachments,
 } from './om-media';
 
+/** Official FTX contact line — rendered as a real running footer on every printed page. */
+const RUNNING_FOOTER_HTML = `
+<div class="om-running-footer" style="
+  display:none;
+  font-family:'Century Gothic',CenturyGothic,Arial,sans-serif;
+  font-size:9px;line-height:1.4;color:#555;text-align:left;
+">
+  <a href="tel:+18007351097" style="color:#555;text-decoration:none;">+1 (800) 735-1097</a>
+  <span style="margin:0 6px;color:#999;">|</span>
+  <span>Fax: 972-247-8991</span>
+  <span style="margin:0 6px;color:#999;">|</span>
+  <a href="https://mciflowtronex.com/" target="_blank" rel="noopener noreferrer" style="color:#00468B;text-decoration:underline;">https://mciflowtronex.com/</a>
+</div>
+`;
+
 const PRINT_CSS = `
-  @page { size: letter; margin: 0.4in; }
+  @page { size: letter; margin: 0.55in 0.4in 0.65in 0.4in; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
@@ -65,6 +80,13 @@ const PRINT_CSS = `
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
   .om-cover, .om-revision, .om-toc { page-break-after: always; break-after: page; }
   .om-major-section { page-break-before: always; break-before: page; }
+
+  /* Hide in-flow footers in print — the running footer handles every page */
+  .om-page-footer,
+  .om-cover-footer {
+    display: none !important;
+  }
+
   @media print {
     html, body {
       background: #fff !important;
@@ -90,6 +112,30 @@ const PRINT_CSS = `
       color: #111 !important;
     }
     a { color: #00468B; text-decoration: underline; }
+
+    /*
+     * TRUE running footer — appears at the bottom of EVERY printed page.
+     * position:fixed inside @media print is the standard browser-print technique
+     * for repeating footers without a server-side PDF engine.
+     */
+    .om-running-footer {
+      display: block !important;
+      position: fixed !important;
+      bottom: 0.28in !important;
+      left: 0.4in !important;
+      right: 0.4in !important;
+      width: auto !important;
+      margin: 0 !important;
+      padding: 4px 0 0 0 !important;
+      border-top: 1px solid #ccc !important;
+      background: #fff !important;
+      z-index: 9999 !important;
+      font-size: 9px !important;
+      line-height: 1.4 !important;
+      color: #555 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
   }
 `;
 
@@ -148,6 +194,7 @@ export async function exportOmPdf(
 </head>
 <body>
   <div id="om-root">${htmlBody}</div>
+  ${RUNNING_FOOTER_HTML}
 </body>
 </html>`);
   w.document.close();
