@@ -2,6 +2,7 @@ import { emptyFieldMap } from '@/lib/om-template';
 import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
+import { createAllFtxStandardTables } from '@/lib/om-presets/ftx-standard-tables';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 
 export type OmDefaultsContext = {
@@ -30,7 +31,6 @@ export function initialOmFields(
   }
   if ((projectType || '').toUpperCase() === 'PS') {
     fields = applyFtxStandardVerbiage(fields);
-    // Resolve Purpose project slot when still at template (or empty)
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
     } else if (!String(fields.s1_1 || '').trim()) {
@@ -43,9 +43,16 @@ export function initialOmFields(
   return fields;
 }
 
+function hasTableTitle(tables: { title?: string }[], needle: string): boolean {
+  const n = needle.toLowerCase();
+  return (tables || []).some((t) => (t.title || '').toLowerCase().includes(n));
+}
+
 /**
- * Seed Section 1.4 with Table 1-1 (labels fixed, specs blank for project fill).
- * Does not overwrite an existing overview table already in the draft.
+ * Seed PS media defaults:
+ * - Section 1.4 Table 1-1 Overview (specs blank for project fill)
+ * - Table 3-1 Start-Up, 3-2 Door Switch, 4-1 Schedule, 4-2 Type Defs, 5-1 Troubleshoot
+ * Does not overwrite tables already present in a draft.
  */
 export function initialOmMedia(
   projectType: string,
@@ -54,20 +61,38 @@ export function initialOmMedia(
   const map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
   if ((projectType || '').toUpperCase() !== 'PS') return map;
 
-  const existing = getMedia(map, 's1_4');
-  const hasOverviewTable = (existing.tables || []).some((t) =>
-    (t.title || '').toLowerCase().includes('table 1-1')
-  );
-  if (hasOverviewTable) return map;
+  // Table 1-1 Overview
+  {
+    const existing = getMedia(map, 's1_4');
+    if (!hasTableTitle(existing.tables, 'table 1-1')) {
+      map.s1_4 = {
+        ...emptyMedia(),
+        ...existing,
+        images: existing.images || [],
+        alerts: existing.alerts || [],
+        pdfs: existing.pdfs || [],
+        tables: [...(existing.tables || []), createOverviewSpecsTable()],
+      };
+    }
+  }
 
-  const table = createOverviewSpecsTable();
-  map.s1_4 = {
-    ...emptyMedia(),
-    ...existing,
-    images: existing.images || [],
-    alerts: existing.alerts || [],
-    pdfs: existing.pdfs || [],
-    tables: [...(existing.tables || []), table],
-  };
+  // Standard REVA tables 3-1, 3-2, 4-1/4-2, 5-1
+  const standard = createAllFtxStandardTables();
+  for (const [sectionId, tables] of Object.entries(standard)) {
+    const existing = getMedia(map, sectionId);
+    const toAdd = tables.filter(
+      (t) => !hasTableTitle(existing.tables, (t.title || '').slice(0, 12))
+    );
+    if (!toAdd.length) continue;
+    map[sectionId] = {
+      ...emptyMedia(),
+      ...existing,
+      images: existing.images || [],
+      alerts: existing.alerts || [],
+      pdfs: existing.pdfs || [],
+      tables: [...(existing.tables || []), ...toAdd],
+    };
+  }
+
   return map;
 }
