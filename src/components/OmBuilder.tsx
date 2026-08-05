@@ -28,7 +28,7 @@ import {
   emptyFieldMap,
   fixedNumsForMajor,
 } from '@/lib/om-template';
-import { isFlowtronexFamily, HMI_ENTRIES, HMI_PAGE_PLATES } from '@/lib/om-presets/hmi-touchscreen';
+import { isFlowtronexFamily, HMI_PAGE_PLATES } from '@/lib/om-presets/hmi-touchscreen';
 import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
@@ -411,9 +411,10 @@ export function OmBuilder() {
                             <div key={id}>
                               {id === 's3_5' && isFlowtronexFamily(ctx.projectType) && (
                                 <div className="mb-2 rounded border border-[#00468B] bg-blue-50 px-3 py-2 text-[11px] text-[#00468B]">
-                                  <strong>Standard HMI content pack loaded</strong>
-                                  {' '}({HMI_PAGE_PLATES.length} reference plates · {HMI_ENTRIES.length} screen entries).
-                                  Optional notes below are appended after the preset in the PDF.
+                                  <strong>Standard HMI pack (official PDF plates)</strong>
+                                  {' '}— {HMI_PAGE_PLATES.length} pages from SECTION 3.5 HMI SCREENSHOT.pdf.
+                                  Titles, screenshots, and descriptions stay paired as published.
+                                  Optional notes below append after the plates.
                                 </div>
                               )}
                               <OmFieldBlock
@@ -426,7 +427,7 @@ export function OmBuilder() {
                                   id === 's5_1'
                                     ? 'Symptom → Cause → Action'
                                     : id === 's3_5'
-                                      ? 'Optional project-specific HMI notes (preset screens load automatically)'
+                                      ? 'Optional project-specific HMI notes (official plates load automatically)'
                                       : id.startsWith('s') && ['s6','s7','s8','s9','s10','s11'].includes(id)
                                         ? 'Optional intro notes — attach the section PDF pack below'
                                         : undefined
