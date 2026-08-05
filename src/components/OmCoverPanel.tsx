@@ -4,8 +4,13 @@ import { useRef } from 'react';
 import {
   type OmCoverData,
   type RevisionRow,
+  clampLogoWidth,
+  LOGO_WIDTH_MIN,
+  LOGO_WIDTH_MAX,
+  DEFAULT_LOGO_WIDTH_PCT,
 } from '@/lib/om-front-matter';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX } from '@/lib/om-media';
+import { brandLogoDataUrl } from '@/lib/brand-logos';
 
 interface Props {
   cover: OmCoverData;
@@ -13,6 +18,7 @@ interface Props {
   revisionRows: RevisionRow[];
   onRevisionChange: (rows: RevisionRow[]) => void;
   documentNumber: string;
+  projectType?: string;
 }
 
 export function OmCoverPanel({
@@ -21,6 +27,7 @@ export function OmCoverPanel({
   revisionRows,
   onRevisionChange,
   documentNumber,
+  projectType = 'PS',
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
 
@@ -63,22 +70,74 @@ export function OmCoverPanel({
   }
 
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
+  const logoW = clampLogoWidth(cover.logoWidthPercent ?? DEFAULT_LOGO_WIDTH_PCT);
+  const logoSrc = brandLogoDataUrl(projectType);
 
   return (
     <div className="space-y-3">
-      {/* Cover */}
       <div className="bg-white border border-mci-border rounded-md overflow-hidden">
         <div className="bg-mci-charcoal text-white px-3.5 py-2.5">
           <h2 className="text-[13px] font-bold tracking-wide uppercase">Cover Page</h2>
         </div>
         <div className="px-3.5 py-3 space-y-3">
           <p className="text-[11px] text-gray-500">
-            Matches the official O&amp;M cover: logo, system image, title, specs, document number.
-            Document number is fixed from the generator: <span className="font-mono text-gray-700">{documentNumber}</span>
+            Matches the official O&M cover: logo, system image, title, specs, document number.
+            Document number is fixed from the generator:{' '}
+            <span className="font-mono text-gray-700">{documentNumber}</span>
           </p>
 
           <div>
-            <label className="text-[11px] font-semibold text-gray-600 block mb-1">Project / site title</label>
+            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+              Cover logo size
+            </label>
+            <div className="flex flex-wrap items-center gap-3">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={logoSrc}
+                alt="Logo preview"
+                className="object-contain border border-gray-200 bg-white rounded p-1"
+                style={{ width: Math.min(160, logoW * 2.2), height: 'auto', maxHeight: 48 }}
+              />
+              <div className="flex-1 min-w-[180px] flex items-center gap-2">
+                <input
+                  type="range"
+                  min={LOGO_WIDTH_MIN}
+                  max={LOGO_WIDTH_MAX}
+                  step={1}
+                  value={logoW}
+                  onChange={(e) =>
+                    onCoverChange({
+                      ...cover,
+                      logoWidthPercent: clampLogoWidth(Number(e.target.value)),
+                    })
+                  }
+                  className="flex-1 h-1.5 accent-[#1565A3]"
+                />
+                <input
+                  type="number"
+                  min={LOGO_WIDTH_MIN}
+                  max={LOGO_WIDTH_MAX}
+                  value={logoW}
+                  onChange={(e) =>
+                    onCoverChange({
+                      ...cover,
+                      logoWidthPercent: clampLogoWidth(Number(e.target.value)),
+                    })
+                  }
+                  className="w-14 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
+                />
+                <span className="text-[10px] text-gray-500">%</span>
+              </div>
+            </div>
+            <p className="text-[10px] text-gray-400 mt-1">
+              Official Flowtronex logo. Use the slider to size it on the cover page.
+            </p>
+          </div>
+
+          <div>
+            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+              Project / site title
+            </label>
             <input
               type="text"
               value={cover.projectTitle}
@@ -89,7 +148,9 @@ export function OmCoverPanel({
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold text-gray-600 block mb-1">System specs line</label>
+            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+              System specs line
+            </label>
             <input
               type="text"
               value={cover.systemSpecs}
@@ -100,7 +161,9 @@ export function OmCoverPanel({
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold text-gray-600 block mb-1">System image (cover)</label>
+            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+              System image (cover)
+            </label>
             <div className="flex flex-wrap items-start gap-3">
               {cover.systemImageDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
@@ -132,7 +195,13 @@ export function OmCoverPanel({
                     Remove
                   </button>
                 )}
-                <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onImagePick} />
+                <input
+                  ref={fileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={onImagePick}
+                />
               </div>
             </div>
             {cover.systemImageDataUrl && (
@@ -169,10 +238,11 @@ export function OmCoverPanel({
         </div>
       </div>
 
-      {/* Revision History */}
       <div className="bg-white border border-mci-border rounded-md overflow-hidden">
         <div className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between">
-          <h2 className="text-[13px] font-bold tracking-wide uppercase">Revision History (Page 2)</h2>
+          <h2 className="text-[13px] font-bold tracking-wide uppercase">
+            Revision History (Page 2)
+          </h2>
           <button
             type="button"
             onClick={addRow}
@@ -192,14 +262,18 @@ export function OmCoverPanel({
                 <th className="px-2 py-1.5 text-center font-semibold">Revision</th>
                 <th className="px-2 py-1.5 text-center font-semibold">Date</th>
                 <th className="px-2 py-1.5 text-center font-semibold">Revised Sections</th>
-                <th className="px-2 py-1.5 text-center font-semibold">Amendment / Description</th>
+                <th className="px-2 py-1.5 text-center font-semibold">
+                  Amendment / Description
+                </th>
                 <th className="px-1 py-1.5 w-8" />
               </tr>
             </thead>
             <tbody>
               {revisionRows.map((r, i) => (
                 <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                  {(['issue', 'revision', 'date', 'revisedSections', 'description'] as const).map((key) => (
+                  {(
+                    ['issue', 'revision', 'date', 'revisedSections', 'description'] as const
+                  ).map((key) => (
                     <td key={key} className="border border-gray-200 p-0">
                       <input
                         type="text"
