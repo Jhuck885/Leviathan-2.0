@@ -5,7 +5,6 @@ import {
   brandLogoDataUrl,
   HEADER_LOGO_HEIGHT,
   COVER_LOGO_HEIGHT,
-  FTX_BRAND_BLUE,
 } from './brand-logos';
 
 export interface OmCoverData {
@@ -60,14 +59,6 @@ const ISSUE_LEGEND: [string, string][] = [
   ['AS-BUILT', 'RECORD COPY WITH FIELD CHANGES'],
 ];
 
-export const FTX_CONTACT = {
-  phoneDisplay: '+1 (800) 735-1097',
-  phoneHref: 'tel:+18007351097',
-  faxDisplay: 'Fax: 972-247-8991',
-  webDisplay: 'https://mciflowtronex.com/',
-  webHref: 'https://mciflowtronex.com/',
-} as const;
-
 function esc(s: string): string {
   return s
     .replace(/&/g, '&')
@@ -76,32 +67,9 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/** Shared contact line — always centered. */
-export function contactLineHtml(): string {
-  const c = FTX_CONTACT;
-  return (
-    `<a href="${c.phoneHref}" style="color:#555;text-decoration:none;">${esc(c.phoneDisplay)}</a>` +
-    ` <span style="margin:0 6px;color:#999;">|</span> ` +
-    `<span style="color:#555;">${esc(c.faxDisplay)}</span>` +
-    ` <span style="margin:0 6px;color:#999;">|</span> ` +
-    `<a href="${c.webHref}" target="_blank" rel="noopener noreferrer" style="color:${FTX_BRAND_BLUE};text-decoration:underline;">${esc(c.webDisplay)}</a>`
-  );
-}
-
-/**
- * Normal-flow footer. Sits AFTER content so it can never overlap text.
- * Centered to match official FTX plates.
- */
+/** No-op — contact footer removed; add in Acrobat Pro. */
 export function pageFooterHtml(): string {
-  return (
-    `<div class="om-page-footer" style="` +
-    `margin-top:32px;padding-top:8px;border-top:1px solid #ccc;` +
-    `font-family:${OM_FONT_STACK};font-size:9px;line-height:1.4;color:#555;` +
-    `text-align:center;clear:both;` +
-    `">` +
-    contactLineHtml() +
-    `</div>`
-  );
+  return '';
 }
 
 export function pageHeaderHtml(projectType: string, docTitle: string): string {
@@ -121,19 +89,6 @@ export function pageHeaderHtml(projectType: string, docTitle: string): string {
     'px;max-width:55%;text-align:right;font-weight:600;">' +
     esc(docTitle) +
     '</span><div style="clear:both;"></div></div>'
-  );
-}
-
-/** Cover footer pinned to bottom of cover page. */
-function coverFooterHtml(): string {
-  return (
-    `<div class="om-cover-footer" style="` +
-    `position:absolute;bottom:20px;left:8px;right:8px;` +
-    `text-align:center;` +
-    `font-family:${OM_FONT_STACK};font-size:10px;line-height:1.6;color:#444;` +
-    `">` +
-    contactLineHtml() +
-    `</div>`
   );
 }
 
@@ -178,8 +133,7 @@ export function renderCoverPageHtml(
     `<div class="om-page om-cover" style="` +
     `page-break-after:always;break-after:page;` +
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
-    `display:block;padding:12px 8px 48px;color:#111;background:#fff;` +
-    `position:relative;min-height:9.6in;` +
+    `display:block;padding:12px 8px 24px;color:#111;background:#fff;` +
     `">`;
 
   html += `<div style="text-align:center;margin:4px 0 16px;">`;
@@ -205,7 +159,6 @@ export function renderCoverPageHtml(
   html += `<p style="font-size:13px;font-weight:600;margin:0 0 8px;color:#111;">${esc(coverNumber)}</p>`;
   html += `</div>`;
 
-  html += coverFooterHtml();
   html += `</div>`;
   return html;
 }
@@ -263,7 +216,6 @@ export function renderRevisionPageHtml(
   });
   html += `</tbody></table>`;
 
-  html += pageFooterHtml();
   html += `</div>`;
   return html;
 }
@@ -277,5 +229,5 @@ export function renderTocPageStart(projectType: string, description: string, _do
 }
 
 export function renderTocPageEnd(): string {
-  return pageFooterHtml() + `</div>`;
+  return `</div>`;
 }
