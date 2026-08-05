@@ -10,6 +10,7 @@ import {
   renderTocPageStart,
   renderTocPageEnd,
   pageHeaderHtml,
+  pageFooterHtml,
 } from './om-front-matter';
 import {
   MAJOR_TITLES,
@@ -265,6 +266,9 @@ export function buildOmDocumentHtml(opts: {
       html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
       html += renderPdfPackNote(s.id, mediaMap);
     });
+
+    // Contact footer on every major section page (matches official FTX plates)
+    html += pageFooterHtml();
 
     html += `</div>`;
   }
