@@ -14,6 +14,7 @@ import {
   newTableId,
   newAlertId,
   defaultTable,
+  defaultAttachmentIndexTable,
   equalColWidths,
   clampFigureWidth,
   DEFAULT_FIGURE_WIDTH_PCT,
@@ -134,6 +135,7 @@ function ResizableTable({
   headerBlue,
   onUpdate,
   onAddRow,
+  onRemoveRow,
   onRemove,
   onCell,
 }: {
@@ -141,9 +143,11 @@ function ResizableTable({
   headerBlue: string;
   onUpdate: (next: SectionTable) => void;
   onAddRow: () => void;
+  onRemoveRow: (ri: number) => void;
   onRemove: () => void;
   onCell: (ri: number, ci: number, value: string) => void;
 }) {
+  const isToc = tbl.variant === 'toc';
   const widths =
     tbl.colWidths && tbl.colWidths.length === tbl.headers.length
       ? tbl.colWidths
@@ -174,23 +178,46 @@ function ResizableTable({
 
   return (
     <div className="border border-gray-300 rounded overflow-hidden">
-      <div className="flex items-center justify-between px-2 py-1.5 bg-gray-100 border-b border-gray-200">
-        <span className="text-[11px] font-semibold text-gray-700">{tbl.title || 'Table'}</span>
-        <div className="flex gap-1">
-          <button type="button" onClick={onAddRow} className="text-[10px] px-2 py-0.5 rounded border border-gray-300 bg-white">
-            + Row
+      <div className="flex items-center justify-between gap-2 px-2 py-1.5 bg-gray-100 border-b border-gray-200">
+        <input
+          type="text"
+          value={tbl.title || ''}
+          onChange={(e) => onUpdate({ ...tbl, title: e.target.value })}
+          placeholder={isToc ? 'Attachment index title…' : 'Table title…'}
+          className="flex-1 min-w-0 text-[11px] font-semibold text-gray-700 bg-transparent border-0 focus:outline-none focus:bg-yellow-50 px-1"
+        />
+        <div className="flex gap-1 shrink-0">
+          <button
+            type="button"
+            onClick={onAddRow}
+            className="text-[10px] px-2 py-0.5 rounded border border-gray-300 bg-white"
+          >
+            {isToc ? '+ Title' : '+ Row'}
           </button>
-          <button type="button" onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600 bg-white">
-            Delete Table
+          <button
+            type="button"
+            onClick={onRemove}
+            className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600 bg-white"
+          >
+            Delete
           </button>
         </div>
       </div>
+      {isToc && (
+        <p className="text-[10px] text-[#1565A3] px-2 py-1 bg-blue-50 border-b border-blue-100">
+          Attachment index — prints as TOC dotted leaders. Leave Page blank; fill numbers in Acrobat Pro after merging packs.
+        </p>
+      )}
       <div className="overflow-x-auto">
-        <table className="w-full text-[11px] border-collapse table-fixed" style={{ fontFamily: "'Century Gothic', CenturyGothic, sans-serif" }}>
+        <table
+          className="w-full text-[11px] border-collapse table-fixed"
+          style={{ fontFamily: "'Century Gothic', CenturyGothic, sans-serif" }}
+        >
           <colgroup>
             {widths.map((w, i) => (
               <col key={i} style={{ width: `${w}%` }} />
             ))}
+            <col style={{ width: '36px' }} />
           </colgroup>
           <thead>
             <tr>
@@ -200,12 +227,25 @@ function ResizableTable({
                   className="text-white font-semibold px-2 py-1.5 border border-white/20 relative"
                   style={{ backgroundColor: headerBlue, textAlign: 'center' }}
                 >
-                  {h}
-                  {i < tbl.headers.length - 1 && (
+                  <input
+                    type="text"
+                    value={h}
+                    onChange={(e) => {
+                      const headers = tbl.headers.map((x, xi) => (xi === i ? e.target.value : x));
+                      onUpdate({ ...tbl, headers });
+                    }}
+                    className="w-full bg-transparent text-white text-center font-semibold focus:outline-none focus:bg-white/10 px-0.5"
+                    style={{ fontFamily: "'Century Gothic', CenturyGothic, sans-serif" }}
+                  />
+                  {!isToc && i < tbl.headers.length - 1 && (
                     <ColumnResizeHandle onDrag={(dx, cw) => resizeCol(i, dx, cw)} />
                   )}
                 </th>
               ))}
+              <th
+                className="text-white font-semibold px-1 py-1.5 border border-white/20 w-9"
+                style={{ backgroundColor: headerBlue }}
+              />
             </tr>
           </thead>
           <tbody>
@@ -217,22 +257,41 @@ function ResizableTable({
                       type="text"
                       value={cell}
                       onChange={(e) => onCell(ri, ci, e.target.value)}
+                      placeholder={isToc ? (ci === 0 ? 'Attachment title…' : 'Page') : ''}
                       className="w-full px-2 py-1 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50 text-left"
                       style={{ fontFamily: "'Century Gothic', CenturyGothic, sans-serif" }}
                     />
                   </td>
                 ))}
+                <td className="border border-gray-200 p-0 text-center">
+                  <button
+                    type="button"
+                    onClick={() => onRemoveRow(ri)}
+                    className="text-[10px] text-red-500 px-1.5 py-1 hover:bg-red-50"
+                    title="Remove row"
+                  >
+                    ×
+                  </button>
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
       </div>
-      <p className="text-[10px] text-gray-400 px-2 py-1">Drag the edge between header cells to resize columns</p>
+      {!isToc && (
+        <p className="text-[10px] text-gray-400 px-2 py-1">
+          Drag the edge between header cells to resize columns
+        </p>
+      )}
     </div>
   );
 }
 
-export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_TABLE_BLUE, onChange }: Props) {
+export function SectionMediaControls({
+  media: rawMedia,
+  headerBlue = FLOWTRONEX_TABLE_BLUE,
+  onChange,
+}: Props) {
   const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
   const [captionDraft, setCaptionDraft] = useState('');
@@ -299,6 +358,12 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
     setShowTableEditor(true);
   }
 
+  function addAttachmentIndex() {
+    const draft = defaultAttachmentIndexTable('Attachment Index');
+    const tbl: SectionTable = { id: newTableId(), ...draft };
+    onChange({ ...media, tables: [...media.tables, tbl] });
+  }
+
   function saveTable() {
     const headers = tableDraft.headers.map((h) => h.trim() || 'Column');
     const cols = headers.length;
@@ -317,6 +382,7 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
       headers,
       rows,
       colWidths,
+      variant: tableDraft.variant || 'grid',
     };
     onChange({ ...media, tables: [...media.tables, tbl] });
     setShowTableEditor(false);
@@ -356,6 +422,17 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
     });
   }
 
+  function removeTableRow(tableId: string, rowIdx: number) {
+    onChange({
+      ...media,
+      tables: media.tables.map((t) => {
+        if (t.id !== tableId) return t;
+        if (t.rows.length <= 1) return t; // keep at least one row
+        return { ...t, rows: t.rows.filter((_, i) => i !== rowIdx) };
+      }),
+    });
+  }
+
   function openNewAlert() {
     setAlertType('WARNING');
     setAlertMessage('');
@@ -388,7 +465,6 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
 
   return (
     <div className="mt-2 space-y-2">
-      {/* Existing safety alerts */}
       {media.alerts.map((al) => {
         const def = SAFETY_ALERT_DEFS[al.type];
         return (
@@ -407,7 +483,9 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
                   className="w-full text-[11px] font-bold bg-transparent border-0 focus:outline-none cursor-pointer"
                 >
                   {SAFETY_ALERT_TYPES.map((t) => (
-                    <option key={t} value={t}>{t}</option>
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
                   ))}
                 </select>
               </div>
@@ -493,7 +571,11 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
           </div>
           <FigureSizeControl value={pendingWidth} onChange={setPendingWidth} />
           <div className="flex gap-2">
-            <button type="button" onClick={confirmImage} className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white">
+            <button
+              type="button"
+              onClick={confirmImage}
+              className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white"
+            >
               Add Figure
             </button>
             <button
@@ -518,6 +600,7 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
           headerBlue={headerBlue}
           onUpdate={(next) => updateTable(tbl.id, next)}
           onAddRow={() => addTableRow(tbl.id)}
+          onRemoveRow={(ri) => removeTableRow(tbl.id, ri)}
           onRemove={() => removeTable(tbl.id)}
           onCell={(ri, ci, v) => updateTableCell(tbl.id, ri, ci, v)}
         />
@@ -563,7 +646,11 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
             />
           </div>
           <div className="flex gap-2">
-            <button type="button" onClick={saveTable} className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white">
+            <button
+              type="button"
+              onClick={saveTable}
+              className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white"
+            >
               Add Table
             </button>
             <button
@@ -607,7 +694,11 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
             />
           </div>
           <div className="flex gap-2">
-            <button type="button" onClick={saveAlert} className="text-[11px] font-semibold px-3 py-1 rounded bg-mci-charcoal text-white">
+            <button
+              type="button"
+              onClick={saveAlert}
+              className="text-[11px] font-semibold px-3 py-1 rounded bg-mci-charcoal text-white"
+            >
               Add Safety Alert
             </button>
             <button
@@ -643,6 +734,13 @@ export function SectionMediaControls({ media: rawMedia, headerBlue = FLOWTRONEX_
             className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:border-[#1565A3] hover:text-[#1565A3]"
           >
             + Add Table
+          </button>
+          <button
+            type="button"
+            onClick={addAttachmentIndex}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50"
+          >
+            + Attachment Index (TOC)
           </button>
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
         </div>
