@@ -76,7 +76,7 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/** Shared contact line (matches official FTX plates). */
+/** Shared contact line — always centered. */
 export function contactLineHtml(): string {
   const c = FTX_CONTACT;
   return (
@@ -89,23 +89,18 @@ export function contactLineHtml(): string {
 }
 
 /**
- * In-flow footer (used only where needed for screen preview).
- * Print uses the fixed .om-running-footer injected by om-pdf-export instead,
- * so this is hidden in @media print.
+ * Normal-flow footer. Sits AFTER content so it can never overlap text.
+ * Centered to match official FTX plates.
  */
-export function pageFooterHtml(pageLabel?: string): string {
-  const pageBit = pageLabel
-    ? `<span style="float:right;color:#555;">${esc(pageLabel)}</span>`
-    : '';
+export function pageFooterHtml(): string {
   return (
     `<div class="om-page-footer" style="` +
-    `margin-top:28px;padding-top:8px;border-top:1px solid #ccc;` +
+    `margin-top:32px;padding-top:8px;border-top:1px solid #ccc;` +
     `font-family:${OM_FONT_STACK};font-size:9px;line-height:1.4;color:#555;` +
-    `overflow:hidden;clear:both;` +
+    `text-align:center;clear:both;` +
     `">` +
-    `<span style="float:left;">${contactLineHtml()}</span>` +
-    pageBit +
-    `<div style="clear:both;"></div></div>`
+    contactLineHtml() +
+    `</div>`
   );
 }
 
@@ -129,23 +124,16 @@ export function pageHeaderHtml(projectType: string, docTitle: string): string {
   );
 }
 
-/** Cover footer pinned to bottom of the cover page for screen preview. */
+/** Cover footer pinned to bottom of cover page. */
 function coverFooterHtml(): string {
-  const c = FTX_CONTACT;
-  const linkColor = FTX_BRAND_BLUE;
   return (
     `<div class="om-cover-footer" style="` +
-    `position:absolute;bottom:18px;left:8px;right:8px;` +
+    `position:absolute;bottom:20px;left:8px;right:8px;` +
     `text-align:center;` +
     `font-family:${OM_FONT_STACK};font-size:10px;line-height:1.6;color:#444;` +
     `">` +
-    `<div style="display:inline-block;max-width:100%;">` +
-    `<a href="${c.phoneHref}" style="color:${linkColor};text-decoration:none;margin:0 10px;white-space:nowrap;">${esc(c.phoneDisplay)}</a>` +
-    `<span style="color:#aaa;margin:0 4px;">|</span>` +
-    `<span style="margin:0 10px;white-space:nowrap;color:#444;">${esc(c.faxDisplay)}</span>` +
-    `<span style="color:#aaa;margin:0 4px;">|</span>` +
-    `<a href="${c.webHref}" target="_blank" rel="noopener noreferrer" style="color:${linkColor};text-decoration:underline;margin:0 10px;white-space:nowrap;">${esc(c.webDisplay)}</a>` +
-    `</div></div>`
+    contactLineHtml() +
+    `</div>`
   );
 }
 
@@ -275,7 +263,7 @@ export function renderRevisionPageHtml(
   });
   html += `</tbody></table>`;
 
-  // No in-flow footer — print uses fixed running footer on every page
+  html += pageFooterHtml();
   html += `</div>`;
   return html;
 }
@@ -289,6 +277,5 @@ export function renderTocPageStart(projectType: string, description: string, _do
 }
 
 export function renderTocPageEnd(): string {
-  // No in-flow footer under last TOC line — print uses fixed running footer
-  return `</div>`;
+  return pageFooterHtml() + `</div>`;
 }
