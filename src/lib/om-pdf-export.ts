@@ -4,13 +4,9 @@ import {
   collectOrderedPdfAttachments,
 } from './om-media';
 
-/** Official FTX contact line — rendered as a real running footer on every printed page. */
+/** Official FTX contact line — centered running footer on every printed page. */
 const RUNNING_FOOTER_HTML = `
-<div class="om-running-footer" style="
-  display:none;
-  font-family:'Century Gothic',CenturyGothic,Arial,sans-serif;
-  font-size:9px;line-height:1.4;color:#555;text-align:left;
-">
+<div class="om-running-footer">
   <a href="tel:+18007351097" style="color:#555;text-decoration:none;">+1 (800) 735-1097</a>
   <span style="margin:0 6px;color:#999;">|</span>
   <span>Fax: 972-247-8991</span>
@@ -87,6 +83,16 @@ const PRINT_CSS = `
     display: none !important;
   }
 
+  /* Running footer — hidden on screen, shown centered on every printed page */
+  .om-running-footer {
+    display: none;
+    font-family: 'Century Gothic', CenturyGothic, Arial, sans-serif;
+    font-size: 9px;
+    line-height: 1.4;
+    color: #555;
+    text-align: center;
+  }
+
   @media print {
     html, body {
       background: #fff !important;
@@ -114,9 +120,7 @@ const PRINT_CSS = `
     a { color: #00468B; text-decoration: underline; }
 
     /*
-     * TRUE running footer — appears at the bottom of EVERY printed page.
-     * position:fixed inside @media print is the standard browser-print technique
-     * for repeating footers without a server-side PDF engine.
+     * TRUE running footer — centered at the bottom of EVERY printed page.
      */
     .om-running-footer {
       display: block !important;
@@ -133,6 +137,7 @@ const PRINT_CSS = `
       font-size: 9px !important;
       line-height: 1.4 !important;
       color: #555 !important;
+      text-align: center !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
