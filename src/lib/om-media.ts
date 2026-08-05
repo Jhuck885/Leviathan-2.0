@@ -56,6 +56,11 @@ export interface SectionImage {
   widthPercent?: number;
 }
 
+/**
+ * Tables in the O&M body.
+ * - grid (default): standard blue-header data table
+ * - toc: attachment index — title + dotted leaders + page (for sections 6–11)
+ */
 export interface SectionTable {
   id: string;
   headers: string[];
@@ -63,6 +68,8 @@ export interface SectionTable {
   title?: string;
   /** Column widths as percentages; length matches headers */
   colWidths?: number[];
+  /** Render style. toc = TOC dotted-leader attachment list. */
+  variant?: 'grid' | 'toc';
 }
 
 /** Predefined safety callout types — icons/labels locked; message is free text */
@@ -191,7 +198,7 @@ export function collectOrderedPdfAttachments(mediaMap: MediaMap): SectionPdfAtta
     const media = getMedia(mediaMap, id);
     (media.pdfs || []).forEach((p) => {
       if (seen.has(p.id)) return;
-      if (!pdfHasPayload(p)) return; // skip stubs that need re-attach
+      if (!pdfHasPayload(p)) return;
       seen.add(p.id);
       out.push(p);
     });
@@ -268,6 +275,21 @@ export function defaultTable(): Omit<SectionTable, 'id'> {
       ['', '', ''],
       ['', '', ''],
     ],
+    variant: 'grid',
+  };
+}
+
+/** Empty attachment-index (TOC-style) table for sections 6–11. */
+export function defaultAttachmentIndexTable(title?: string): Omit<SectionTable, 'id'> {
+  return {
+    title: title || 'Attachment Index',
+    headers: ['Attachment / Document', 'Page'],
+    colWidths: [88, 12],
+    rows: [
+      ['', ''],
+      ['', ''],
+    ],
+    variant: 'toc',
   };
 }
 
