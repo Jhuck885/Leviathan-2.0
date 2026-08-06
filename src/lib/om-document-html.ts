@@ -16,6 +16,7 @@ import {
   MAJOR_SECTION_COUNT,
   PARENT_HEADINGS,
   OFFICIAL_TOC,
+  majorBodyFieldId,
   type FixedSection,
 } from './om-template';
 import { renderSafetyLegendHtml } from './om-safety';
@@ -45,10 +46,10 @@ export interface CustomSec {
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
@@ -181,15 +182,23 @@ export function buildOmDocumentHtml(opts: {
   const addHeading = (level: number, num: string, title: string) => {
     const label = boldSectionLabel(num, title, level);
     if (level === 1) {
-      // Major section — blue
       html += `<h2 class="om-major-heading" style="color:${FTX_BRAND_BLUE};font-weight:700;">${label}</h2>`;
     } else if (level === 2) {
-      // Subsection — black bold
       html += `<h3 class="om-sub-heading" style="color:#111111;font-weight:700;">${label}</h3>`;
     } else {
-      // Sub-subsection — black bold
       html += `<h4 class="om-sub-heading" style="color:#111111;font-weight:700;">${label}</h4>`;
     }
+  };
+
+  /** Content that prints under the major title before any X.Y subsections */
+  const renderMajorBody = (n: number) => {
+    const id = majorBodyFieldId(n);
+    const val = getVal(id);
+    const hasMedia = sectionHasMedia(mediaMap, id);
+    if (!val && !hasMedia) return;
+    if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+    html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+    html += renderPdfPackNote(id, mediaMap);
   };
 
   for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
@@ -207,6 +216,9 @@ export function buildOmDocumentHtml(opts: {
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.description || 'O&M Manual');
     addHeading(1, String(n), MAJOR_TITLES[n]);
+
+    // Major intro / alerts under SECTION N title (all majors)
+    renderMajorBody(n);
 
     const warrantyKids = ['s1_7_1', 's1_7_2'];
 
@@ -264,21 +276,16 @@ export function buildOmDocumentHtml(opts: {
       fixed
         .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
         .forEach(([id, lvl, num, title]) => {
+          // Major body already rendered via renderMajorBody(n)
+          if (lvl === 1) return;
+
           const val = getVal(id);
           const hasMedia = sectionHasMedia(mediaMap, id);
           const isHmi = useHmi && id === HMI_SECTION_ID;
           if (!val && !hasMedia && !isHmi) return;
 
-          if (lvl === 1) {
-            if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
-            html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-            html += renderPdfPackNote(id, mediaMap);
-            return;
-          }
-
           addHeading(lvl, num, title);
           if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
-          // User-owned HMI plates from mediaMap (Section 3.5)
           if (isHmi) {
             const plates = getMedia(mediaMap, id).hmiPlates || [];
             html += renderHmiPlatesHtml(plates);
