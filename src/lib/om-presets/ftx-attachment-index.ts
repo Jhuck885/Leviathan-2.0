@@ -1,6 +1,6 @@
 /**
  * Sections 6–11 attachment indexes — TOC-style title + dotted leaders + page.
- * Page numbers left blank for Acrobat Pro fill-in after PDF pack merge.
+ * Page column defaults to "X" for Acrobat Pro fill-in after PDF pack merge.
  * Rows are add/remove editable like a table.
  */
 
@@ -13,7 +13,8 @@ function attachmentIndex(title: string, documents: string[]): SectionTable {
     headers: ['Attachment / Document', 'Page'],
     colWidths: [88, 12],
     variant: 'toc',
-    rows: documents.map((name) => [name, '']),
+    // X = placeholder until Acrobat pack merge assigns real page numbers
+    rows: documents.map((name) => [name, 'X']),
   };
 }
 

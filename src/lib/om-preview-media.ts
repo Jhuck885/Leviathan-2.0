@@ -23,17 +23,22 @@ function cellHtml(s: string): string {
   return esc(s).replace(/\r\n|\n|\r/g, '<br>');
 }
 
-/** TOC-style attachment line: Title ................ page */
+/**
+ * TOC-style attachment line: Title ........ page
+ * Uses display:table so leader dots survive Chrome print.
+ * Empty page defaults to "X" (Acrobat fill-in after pack merge).
+ */
 function renderTocAttachmentLine(title: string, page: string): string {
-  const pageStr = (page || '').trim();
+  const pageStr = (page || '').trim() || 'X';
   return (
     `<div class="om-attach-line" style="` +
-    `display:flex;align-items:baseline;font-size:12px;line-height:1.6;` +
+    `display:table;width:100%;table-layout:fixed;` +
+    `font-size:12px;line-height:1.6;` +
     `padding:2px 0;color:#111;font-family:${OM_FONT_STACK};` +
     `">` +
-    `<span class="om-attach-title" style="flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:4px;">${esc(title)}</span>` +
-    `<span class="om-attach-dots" style="flex:1 1 auto;border-bottom:1px dotted #666;margin:0 6px 3px;min-width:24px;height:0;"></span>` +
-    `<span class="om-attach-page" style="flex:0 0 auto;text-align:right;min-width:1.6em;">${esc(pageStr)}</span>` +
+    `<span class="om-attach-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;">${esc(title)}</span>` +
+    `<span class="om-attach-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
+    `<span class="om-attach-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;">${esc(pageStr)}</span>` +
     `</div>`
   );
 }

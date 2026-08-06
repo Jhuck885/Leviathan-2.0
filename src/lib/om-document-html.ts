@@ -79,25 +79,42 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap): string {
   return html;
 }
 
-/** Section labels: bold + Flowtronex table-header blue */
-function boldSectionLabel(num: string, title: string): string {
-  return `<strong style="color:${FTX_BRAND_BLUE};">Section ${esc(num)} ${esc(title)}</strong>`;
+/**
+ * Section labels.
+ * Major (level 1) = Flowtronex blue.
+ * Subsections (level 2/3) = black, still bold.
+ */
+function boldSectionLabel(num: string, title: string, level: number): string {
+  const color = level === 1 ? FTX_BRAND_BLUE : '#111111';
+  return `<strong style="color:${color};">Section ${esc(num)} ${esc(title)}</strong>`;
 }
 
+/**
+ * TOC line with print-reliable leader dots.
+ * display:table + border-bottom on the middle cell survives Chrome print;
+ * flex + height:0 border did not.
+ * Sections 6–11 always show page "X" (PDF packs merged later in Acrobat).
+ */
 function tocLine(level: 1 | 2 | 3, num: string, title: string, page?: number | string): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
-  const pageStr = page !== undefined && page !== '' ? String(page) : '';
+  const major = parseInt(String(num).split('.')[0], 10);
+  // Pack sections 6–11: page is always X (filled after Acrobat merge)
+  const isPack = major >= 6 && major <= 11;
+  const pageStr = isPack ? 'X' : page !== undefined && page !== '' ? String(page) : '';
+
+  const numW = level === 1 ? '28px' : level === 2 ? '40px' : '48px';
 
   return (
     `<div class="toc-line l${level}" style="` +
-    `display:flex;align-items:baseline;font-size:12px;line-height:1.55;` +
+    `display:table;width:100%;table-layout:fixed;` +
+    `font-size:12px;line-height:1.55;` +
     `padding:1px 0 1px ${padLeft};font-weight:${weight};color:#111;` +
     `">` +
-    `<span class="toc-num" style="flex:0 0 auto;min-width:${level === 1 ? '28px' : level === 2 ? '36px' : '44px'};">${esc(num)}</span>` +
-    `<span class="toc-title" style="flex:0 1 auto;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;padding-right:4px;">${esc(title)}</span>` +
-    `<span class="toc-dots" style="flex:1 1 auto;border-bottom:1px dotted #666;margin:0 6px 3px;min-width:24px;height:0;"></span>` +
-    `<span class="toc-page" style="flex:0 0 auto;text-align:right;min-width:1.4em;">${esc(pageStr)}</span>` +
+    `<span class="toc-num" style="display:table-cell;width:${numW};white-space:nowrap;vertical-align:bottom;">${esc(num)}</span>` +
+    `<span class="toc-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;">${esc(title)}</span>` +
+    `<span class="toc-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
+    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;">${esc(pageStr)}</span>` +
     `</div>`
   );
 }
@@ -112,7 +129,7 @@ function renderOfficialToc(customSections: Record<number, CustomSec[]>): string 
     if (major !== lastMajor && lastMajor > 0) {
       (customSections[lastMajor] || []).forEach((s) => {
         const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-        html += tocLine(lvl, s.sectionNum, s.title, '');
+        html += tocLine(lvl, s.sectionNum, s.title, major >= 6 ? 'X' : '');
       });
     }
 
@@ -123,7 +140,7 @@ function renderOfficialToc(customSections: Record<number, CustomSec[]>): string 
   if (lastMajor > 0) {
     (customSections[lastMajor] || []).forEach((s) => {
       const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-      html += tocLine(lvl, s.sectionNum, s.title, '');
+      html += tocLine(lvl, s.sectionNum, s.title, lastMajor >= 6 ? 'X' : '');
     });
   }
 
@@ -162,13 +179,16 @@ export function buildOmDocumentHtml(opts: {
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
   const addHeading = (level: number, num: string, title: string) => {
-    const label = boldSectionLabel(num, title);
+    const label = boldSectionLabel(num, title, level);
     if (level === 1) {
+      // Major section — blue
       html += `<h2 class="om-major-heading" style="color:${FTX_BRAND_BLUE};font-weight:700;">${label}</h2>`;
     } else if (level === 2) {
-      html += `<h3 style="color:${FTX_BRAND_BLUE};font-weight:700;">${label}</h3>`;
+      // Subsection — black bold
+      html += `<h3 class="om-sub-heading" style="color:#111111;font-weight:700;">${label}</h3>`;
     } else {
-      html += `<h4 style="color:${FTX_BRAND_BLUE};font-weight:700;">${label}</h4>`;
+      // Sub-subsection — black bold
+      html += `<h4 class="om-sub-heading" style="color:#111111;font-weight:700;">${label}</h4>`;
     }
   };
 
