@@ -1,43 +1,115 @@
-# Leviathan – MCI Document Control & O&M Generator
+# Leviathan – MCI Document Control & O&M SaaS
 
-Prototype document numbering system and automated O&M (Operations & Maintenance) generator for Motor Controls Inc.
+Internal Document Number Generator and O&M Manual Builder for Motor Controls Inc.
 
-## Current Scope (v0.1)
+**Prototype (dev):** https://leviathan-smoky.vercel.app  
+**Production target:** private on-site SaaS on a **Windows server** (intranet only — not public internet).
 
-Two-part application:
+---
 
-1. **Document Number Generator** (`index.html`)
-   - Same format and taxonomy as the original MCI Document Number Generator
-   - Persistent register (localStorage)
-   - Revision superseding support
-   - All original document types retained (Engineering / Procedure / O&M)
+## Platform (locked)
 
-2. **O&M Document Builder** (`om-builder.html`)
-   - Focused on generating full O&M manuals to prove the concept
-   - Receives a generated document number from the first page
-   - Structured HTML assembly → PDF output
-   - Placeholder for future PDF search / attachment from SharePoint
+| Environment | Role |
+|-------------|------|
+| **Vercel** | Development / prototype only |
+| **Windows server (on-site)** | Production — Node.js (`next start`), network-local access only |
 
-## Number Format (kept identical for now)
+SharePoint Online / SPFx is **not** on the roadmap.
+
+---
+
+## Division branding (locked)
+
+| Doc # prefix | Division | Branding |
+|--------------|----------|----------|
+| `MCI–PS–…` | Pump Station | **Flowtronex** |
+| `MCI–FB–…` | FloBoy | **FloBoy** |
+| `MCI–CP–…` | Control Panel | **MCI** |
+| `MCI–TRT–…` | Treatment | **WET** |
+
+Document number format (non-negotiable):
 
 ```
 MCI–[TYPE]-[PROJ NO.]–[CLIENT]–[DESCRIPTION]–[DOC TYPE]–[REVISION]
 ```
 
-## Future Direction
+Revision segment: `REV` + value with **no spaces** (e.g. `REV0.1`, `REVA`).
 
-- Move configuration and register into SharePoint Online Lists
-- Convert to SPFx web part for native SharePoint integration
-- Full PDF search & embedding from SharePoint libraries
-- Controlled sequential numbering per Project + DocType
+---
 
-## Local Development
+## Current status
 
-Just open `index.html` in a browser, or serve the folder with any static server.
+| Area | Status |
+|------|--------|
+| Next.js 15 App Router (`feat/nextjs-scaffold`) | Active build |
+| Document Number Generator | Working |
+| O&M Builder (Flowtronex TOC 1–11) | Active — settle FTX first |
+| PDF export + section PDF packs (6–11) | Working |
+| Multi-user auth + shared SQL | **Deferred** (not required for Thursday Vercel ship) |
 
-## Deployment
+Near-term focus: finish **Flowtronex (PS)** O&M quality on Vercel. Other divisions are copy/paste rebrands after FTX is locked.
 
-Intended for Vercel (static site).
+---
+
+## Local development
+
+```bash
+npm install
+npm run dev
+```
+
+Open http://localhost:3000
+
+```bash
+npm run build
+npm start
+```
+
+---
+
+## Windows server deployment (production)
+
+IT target: internal host only. High-level steps for the Windows box:
+
+1. Install **Node.js 20 LTS** (or newer).
+2. Clone this repo (or copy a release build artifact).
+3. On the server:
+
+```bash
+npm ci
+npm run build
+npm start
+```
+
+4. Bind to an internal port (default `3000`). Put **IIS** (or another reverse proxy) in front if you need a stable hostname / HTTPS on the LAN.
+5. Restrict firewall to **site network only** — do not expose to the public internet.
+
+Optional later: run `node` as a Windows Service (e.g. node-windows / NSSM) so the app starts on boot.
+
+Database and login for multi-user use are **not** required for the single-workstation / browser `localStorage` prototype. Add SQL + auth only when IT is ready for shared concurrent users.
+
+---
+
+## Multi-user auth + SQL (later — not this week)
+
+When multiple people need shared registers and drafts on the Windows host:
+
+- **SQL:** SQL Server on the same network (natural fit) or Postgres  
+- **Auth:** simple credentials first, or domain/Entra if IT provides it  
+- **Storage:** register + O&M drafts move from browser `localStorage` into the database  
+
+None of that blocks finishing Flowtronex O&M on Vercel by Thursday.
+
+---
+
+## Scripts
+
+| Command | Purpose |
+|---------|---------|
+| `npm run dev` | Local development |
+| `npm run build` | Production build |
+| `npm start` | Run production build |
+| `npm run lint` | Lint |
 
 ---
 

@@ -1,0 +1,1 @@
+export const FTX_LOGO_PART_7 = 'PLACEHOLDER_LAST';
