@@ -6,6 +6,7 @@ import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
 import { OmCoverPanel } from './OmCoverPanel';
+import { DraftsList } from './DraftsList';
 import {
   type MediaMap,
   type SectionMedia,
@@ -101,6 +102,60 @@ function defaultOpenSubs(): Record<string, boolean> {
   return o;
 }
 
+type LoadedDraft = {
+  fields?: Record<string, string>;
+  customSections?: unknown;
+  mediaMap?: MediaMap;
+  cover?: Partial<OmCoverData>;
+  revisionRows?: RevisionRow[];
+  ctx?: Record<string, unknown>;
+};
+
+function applyDraftToState(
+  parsed: OmBuilderContext,
+  draft: LoadedDraft | null,
+  setters: {
+    setFields: (v: FieldMap) => void;
+    setMediaMap: (v: MediaMap) => void;
+    setCustomSections: (v: Record<number, CustomSection[]>) => void;
+    setCover: (v: OmCoverData) => void;
+    setRevisionRows: (v: RevisionRow[]) => void;
+    setCtx: (v: OmBuilderContext) => void;
+  }
+) {
+  // Prefer ctx from server draft when richer than local stub
+  let ctx = parsed;
+  if (draft?.ctx && typeof draft.ctx === 'object') {
+    const fromServer = normalizeContext(draft.ctx);
+    if (fromServer) ctx = fromServer;
+  }
+  setters.setCtx(ctx);
+
+  setters.setFields(
+    initialOmFields(
+      {
+        projectType: ctx.projectType,
+        description: ctx.description,
+        client: ctx.client,
+      },
+      draft?.fields || null
+    )
+  );
+  setters.setMediaMap(initialOmMedia(ctx.projectType, draft?.mediaMap || null));
+
+  if (draft?.customSections) {
+    setters.setCustomSections(migrateCustoms(draft.customSections));
+  }
+  if (draft?.cover && typeof draft.cover === 'object') {
+    setters.setCover({ ...emptyCover(), ...draft.cover });
+  }
+  if (Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
+    setters.setRevisionRows(draft.revisionRows);
+  } else {
+    setters.setRevisionRows(defaultRevisionRows(ctx));
+  }
+}
+
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
@@ -113,24 +168,58 @@ export function OmBuilder() {
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(defaultOpenSubs);
   const [showPreview, setShowPreview] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState('');
   const previewRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    try {
-      const raw = localStorage.getItem('mci_om_context');
-      if (raw) {
-        const parsed = normalizeContext(JSON.parse(raw));
-        setCtx(parsed);
-        if (parsed) {
+    let cancelled = false;
+
+    async function boot() {
+      try {
+        const loadFlag = localStorage.getItem('mci_om_load_from_server');
+        const raw = localStorage.getItem('mci_om_context');
+        if (!raw && !loadFlag) {
+          if (!cancelled) setChecked(true);
+          return;
+        }
+
+        const parsed = raw
+          ? normalizeContext(JSON.parse(raw))
+          : loadFlag
+            ? normalizeContext({ documentNumber: loadFlag })
+            : null;
+
+        if (!parsed) {
+          if (!cancelled) setChecked(true);
+          return;
+        }
+
+        // Prefer server draft when available (shared across writers / machines)
+        let draft: LoadedDraft | null = null;
+        try {
+          const res = await fetch(
+            '/api/drafts/' + encodeURIComponent(parsed.documentNumber)
+          );
+          if (res.ok) {
+            const data = await res.json();
+            if (data.draft) {
+              draft = {
+                fields: data.draft.fields,
+                customSections: data.draft.customSections,
+                mediaMap: data.draft.mediaMap,
+                cover: data.draft.cover,
+                revisionRows: data.draft.revisionRows,
+                ctx: data.draft.ctx,
+              };
+            }
+          }
+        } catch {
+          // server offline — fall through to localStorage
+        }
+
+        if (!draft) {
           const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
-          let draft: {
-            fields?: Record<string, string>;
-            customSections?: unknown;
-            mediaMap?: MediaMap;
-            cover?: Partial<OmCoverData>;
-            revisionRows?: RevisionRow[];
-          } | null = null;
           if (draftRaw) {
             try {
               draft = JSON.parse(draftRaw);
@@ -138,34 +227,34 @@ export function OmBuilder() {
               draft = null;
             }
           }
-
-          setFields(
-            initialOmFields(
-              {
-                projectType: parsed.projectType,
-                description: parsed.description,
-                client: parsed.client,
-              },
-              draft?.fields || null
-            )
-          );
-          setMediaMap(initialOmMedia(parsed.projectType, draft?.mediaMap || null));
-
-          if (draft?.customSections) setCustomSections(migrateCustoms(draft.customSections));
-          if (draft?.cover && typeof draft.cover === 'object') {
-            setCover({ ...emptyCover(), ...draft.cover });
-          }
-          if (Array.isArray(draft?.revisionRows) && draft!.revisionRows!.length) {
-            setRevisionRows(draft!.revisionRows!);
-          } else {
-            setRevisionRows(defaultRevisionRows(parsed));
-          }
         }
+
+        if (!cancelled) {
+          applyDraftToState(parsed, draft, {
+            setFields,
+            setMediaMap,
+            setCustomSections,
+            setCover,
+            setRevisionRows,
+            setCtx,
+          });
+        }
+
+        try {
+          localStorage.removeItem('mci_om_load_from_server');
+        } catch {
+          // ignore
+        }
+      } catch {
+        // ignore boot errors
       }
-    } catch {
-      // ignore
+      if (!cancelled) setChecked(true);
     }
-    setChecked(true);
+
+    boot();
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const setField = useCallback((id: string, value: string) => {
@@ -245,35 +334,61 @@ export function OmBuilder() {
     }
   };
 
-  const saveDraft = () => {
+  const saveDraft = async () => {
     if (!ctx) {
       alert('No document context — open O&M from the generator first.');
       return;
     }
+    setSaveBusy(true);
+    setDraftStatus('');
+
+    const payload = {
+      documentNumber: ctx.documentNumber,
+      ctx,
+      fields,
+      customSections,
+      mediaMap: mediaMapForDraftSave(mediaMap),
+      cover,
+      revisionRows,
+      status: 'draft' as const,
+      savedAt: new Date().toISOString(),
+    };
+
+    // Always keep a local copy as offline safety net
     try {
-      const payload = {
-        ctx,
-        fields,
-        customSections,
-        mediaMap: mediaMapForDraftSave(mediaMap),
-        cover,
-        revisionRows,
-        savedAt: new Date().toISOString(),
-      };
       localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(payload));
       localStorage.setItem('mci_om_context', JSON.stringify(ctx));
-      setDraftStatus('Draft saved (PDF packs: re-attach after reload if needed)');
-      setTimeout(() => setDraftStatus(''), 6000);
     } catch (err) {
-      console.error('Save draft failed:', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      if (msg.toLowerCase().includes('quota')) {
-        alert(
-          'Save failed: browser storage is full. Large images may need to be removed. PDF packs are already excluded from draft storage.'
+      console.error('Local save failed:', err);
+    }
+
+    try {
+      const res = await fetch('/api/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const data = await res.json().catch(() => ({}));
+
+      if (res.ok && data.database) {
+        setDraftStatus('Draft saved to server (shared). PDF packs: re-attach after reload if needed.');
+      } else if (res.status === 503) {
+        setDraftStatus(
+          'Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.'
+        );
+      } else if (!res.ok) {
+        setDraftStatus(
+          'Saved locally. Server error: ' + (data.error || res.statusText || 'unknown')
         );
       } else {
-        alert('Save draft failed: ' + msg);
+        setDraftStatus('Draft saved (local fallback).');
       }
+      setTimeout(() => setDraftStatus(''), 8000);
+    } catch {
+      setDraftStatus('Saved in this browser only (server unreachable).');
+      setTimeout(() => setDraftStatus(''), 8000);
+    } finally {
+      setSaveBusy(false);
     }
   };
 
@@ -300,16 +415,20 @@ export function OmBuilder() {
           />
           <span className="text-white text-sm font-semibold flex-1">O&M Document Builder</span>
         </header>
-        <main className="max-w-lg mx-auto p-8">
+        <main className="max-w-[960px] mx-auto p-6 space-y-6">
           <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center">
             <h1 className="text-lg font-bold text-mci-charcoal mb-2">Document number required</h1>
             <p className="text-sm text-gray-600 mb-6">
-              Generate a document number first (O&M category), then open the O&M Builder from the generator or register.
+              Generate a document number first (O&amp;M category), or open a saved draft below.
             </p>
-            <Link href="/" className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
+            >
               ← Document Number Generator
             </Link>
           </div>
+          <DraftsList />
         </main>
       </div>
     );
@@ -521,9 +640,10 @@ export function OmBuilder() {
           <button
             type="button"
             onClick={saveDraft}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-charcoal text-white border-mci-charcoal uppercase tracking-wide h-9 hover:bg-black cursor-pointer"
+            disabled={saveBusy}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-charcoal text-white border-mci-charcoal uppercase tracking-wide h-9 hover:bg-black cursor-pointer disabled:opacity-60"
           >
-            Save Draft
+            {saveBusy ? 'Saving…' : 'Save Draft'}
           </button>
           {draftStatus ? (
             <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span>
