@@ -19,7 +19,7 @@ import {
   type FixedSection,
 } from './om-template';
 import { renderSafetyLegendHtml } from './om-safety';
-import { isFlowtronexFamily, renderHmiPresetHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
+import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { FTX_BRAND_BLUE } from './brand-logos';
 
@@ -53,7 +53,13 @@ function esc(s: string): string {
 
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
   const m = getMedia(mediaMap, key);
-  return !!(m.images.length || m.tables.length || m.alerts.length || (m.pdfs && m.pdfs.length));
+  return !!(
+    m.images.length ||
+    m.tables.length ||
+    m.alerts.length ||
+    (m.pdfs && m.pdfs.length) ||
+    (m.hmiPlates && m.hmiPlates.length)
+  );
 }
 
 function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap): string {
@@ -157,7 +163,6 @@ export function buildOmDocumentHtml(opts: {
 
   const addHeading = (level: number, num: string, title: string) => {
     const label = boldSectionLabel(num, title);
-    // Inline blue so print + preview both match table header color
     if (level === 1) {
       html += `<h2 class="om-major-heading" style="color:${FTX_BRAND_BLUE};font-weight:700;">${label}</h2>`;
     } else if (level === 2) {
@@ -168,15 +173,15 @@ export function buildOmDocumentHtml(opts: {
   };
 
   for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
-    const useHmiPreset = n === 3 && isFlowtronexFamily(ctx.projectType);
+    const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
     const hasFixed = fixed.some(
       ([id]) =>
         (id.startsWith('s' + n + '_') || id === 's' + n) &&
-        (getVal(id) || sectionHasMedia(mediaMap, id) || (useHmiPreset && id === HMI_SECTION_ID))
+        (getVal(id) || sectionHasMedia(mediaMap, id) || (useHmi && id === HMI_SECTION_ID))
     );
     const customs = customSections[n] || [];
 
-    const alwaysShow = n === 1 || useHmiPreset || n >= 6;
+    const alwaysShow = n === 1 || useHmi || n >= 6;
     if (!hasFixed && !customs.length && !alwaysShow) continue;
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
@@ -241,7 +246,7 @@ export function buildOmDocumentHtml(opts: {
         .forEach(([id, lvl, num, title]) => {
           const val = getVal(id);
           const hasMedia = sectionHasMedia(mediaMap, id);
-          const isHmi = useHmiPreset && id === HMI_SECTION_ID;
+          const isHmi = useHmi && id === HMI_SECTION_ID;
           if (!val && !hasMedia && !isHmi) return;
 
           if (lvl === 1) {
@@ -252,10 +257,12 @@ export function buildOmDocumentHtml(opts: {
           }
 
           addHeading(lvl, num, title);
-          if (isHmi) {
-            html += renderHmiPresetHtml();
-          }
           if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+          // User-owned HMI plates from mediaMap (Section 3.5)
+          if (isHmi) {
+            const plates = getMedia(mediaMap, id).hmiPlates || [];
+            html += renderHmiPlatesHtml(plates);
+          }
           html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
           html += renderPdfPackNote(id, mediaMap);
         });
