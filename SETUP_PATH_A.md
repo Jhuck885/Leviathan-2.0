@@ -2,6 +2,8 @@
 
 Production remains **on-site Windows server**. This is the interim so writers can work now.
 
+**Domain:** `https://mcidocs.xyz` (Namecheap → Vercel project **leviathan**)
+
 **No Supabase.** Auth + drafts use the same Neon/Postgres database via Prisma.
 
 ## Approved writers
@@ -24,7 +26,7 @@ Each person registers at `/register` and chooses their own password.
 
 ```
 NEXTAUTH_SECRET=<openssl rand -base64 32>
-NEXTAUTH_URL=https://leviathan-smoky.vercel.app
+NEXTAUTH_URL=https://mcidocs.xyz
 LEVIATHAN_ALLOWED_EMAILS=jhuckabee@motorcontrols.com,ysantos@motorcontrols.com,hbowden@motorcontrols.com
 ```
 
@@ -38,16 +40,35 @@ npx prisma db push
 
 Or one-time Vercel build: `prisma generate && prisma db push && next build`
 
-## 4. Deploy & register
+## 4. Domain: Namecheap → Vercel
 
-1. Redeploy `feat/nextjs-scaffold`
-2. Each writer opens `/register` → creates their own password
-3. Sign in at `/login`
-4. Save Draft → shared on the **Saved drafts** list for all three
+### A. Add domain in Vercel
+1. https://vercel.com → project **leviathan** → **Settings** → **Domains**
+2. Add `mcidocs.xyz` and `www.mcidocs.xyz`
+3. Vercel will show the DNS records it expects (usually A + CNAME)
 
-## 5. Domain (optional)
+### B. Namecheap DNS (Advanced DNS)
+For apex `mcidocs.xyz`:
+| Type | Host | Value |
+|------|------|-------|
+| **A** | `@` | `76.76.21.21` |
+| **CNAME** | `www` | `cname.vercel-dns.com` |
 
-Point DNS at Vercel. Set `NEXTAUTH_URL` to that domain.
+(If Vercel shows different values on the Domains page, use those.)
+
+Remove any old A/AAAA/CNAME/URL Redirect records that conflict.
+
+DNS can take 5–60 minutes. Vercel marks the domain **Valid** when SSL is ready.
+
+### C. Env after domain works
+Set `NEXTAUTH_URL=https://mcidocs.xyz` and redeploy so login cookies work on the custom domain.
+
+## 5. Deploy & register
+
+1. Redeploy production after env + domain
+2. Open `https://mcidocs.xyz/register`
+3. Each writer creates their own password
+4. Sign in → Save Draft → shared on **Saved drafts**
 
 ## 6. Windows later
 
