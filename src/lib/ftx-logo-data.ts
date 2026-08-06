@@ -1,5 +1,28 @@
-/** Official MCI_FLOWTRONEX_Primary_Logo.png (1232×281).
- * Served from /branding/ so it stays sharp at any size.
- * PDF/print export rewrites relative path to absolute origin.
- */
-export const FTX_LOGO_DATA = '/branding/MCI_FLOWTRONEX_Primary_Logo.png';
+/** Official MCI_FLOWTRONEX_Primary_Logo.png (1232×281). Permanent high-res embed. */
+import { FTX_LOGO_PART_0 } from './ftx-logo-part-0';
+import { FTX_LOGO_PART_1 } from './ftx-logo-part-1';
+import { FTX_LOGO_PART_2 } from './ftx-logo-part-2';
+import { FTX_LOGO_PART_3 } from './ftx-logo-part-3';
+import { FTX_LOGO_PART_4 } from './ftx-logo-part-4';
+import { FTX_LOGO_PART_5 } from './ftx-logo-part-5';
+import { FTX_LOGO_PART_6 } from './ftx-logo-part-6';
+import { FTX_LOGO_PART_7 } from './ftx-logo-part-7';
+import { FTX_LOGO_PART_8 } from './ftx-logo-part-8';
+import { FTX_LOGO_PART_9 } from './ftx-logo-part-9';
+import { FTX_LOGO_PART_10 } from './ftx-logo-part-10';
+import { FTX_LOGO_PART_11 } from './ftx-logo-part-11';
+
+export const FTX_LOGO_DATA =
+  'data:image/png;base64,' +
+  FTX_LOGO_PART_0 +
+  FTX_LOGO_PART_1 +
+  FTX_LOGO_PART_2 +
+  FTX_LOGO_PART_3 +
+  FTX_LOGO_PART_4 +
+  FTX_LOGO_PART_5 +
+  FTX_LOGO_PART_6 +
+  FTX_LOGO_PART_7 +
+  FTX_LOGO_PART_8 +
+  FTX_LOGO_PART_9 +
+  FTX_LOGO_PART_10 +
+  FTX_LOGO_PART_11;
