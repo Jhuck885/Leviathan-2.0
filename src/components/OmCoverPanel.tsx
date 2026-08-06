@@ -88,7 +88,7 @@ export function OmCoverPanel({
 
           <div>
             <label className="text-[11px] font-semibold text-gray-600 block mb-1">
-              Cover logo size
+              Cover logo size (%)
             </label>
             <div className="flex flex-wrap items-center gap-3">
               {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -96,23 +96,9 @@ export function OmCoverPanel({
                 src={logoSrc}
                 alt="Logo preview"
                 className="object-contain border border-gray-200 bg-white rounded p-1"
-                style={{ width: Math.min(160, logoW * 2.2), height: 'auto', maxHeight: 48 }}
+                style={{ width: Math.min(180, logoW * 2.4), height: 'auto', maxHeight: 52 }}
               />
-              <div className="flex-1 min-w-[180px] flex items-center gap-2">
-                <input
-                  type="range"
-                  min={LOGO_WIDTH_MIN}
-                  max={LOGO_WIDTH_MAX}
-                  step={1}
-                  value={logoW}
-                  onChange={(e) =>
-                    onCoverChange({
-                      ...cover,
-                      logoWidthPercent: clampLogoWidth(Number(e.target.value)),
-                    })
-                  }
-                  className="flex-1 h-1.5 accent-[#1565A3]"
-                />
+              <div className="flex items-center gap-2">
                 <input
                   type="number"
                   min={LOGO_WIDTH_MIN}
@@ -124,13 +110,13 @@ export function OmCoverPanel({
                       logoWidthPercent: clampLogoWidth(Number(e.target.value)),
                     })
                   }
-                  className="w-14 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
+                  className="w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-300 rounded text-right"
                 />
-                <span className="text-[10px] text-gray-500">%</span>
+                <span className="text-[11px] text-gray-500">%</span>
               </div>
             </div>
             <p className="text-[10px] text-gray-400 mt-1">
-              Official Flowtronex logo. Use the slider to size it on the cover page.
+              Official Flowtronex logo. Enter width as percent of the page (20–90).
             </p>
           </div>
 
@@ -208,17 +194,6 @@ export function OmCoverPanel({
               <div className="mt-2 flex items-center gap-2">
                 <span className="text-[10px] text-gray-500">Image size</span>
                 <input
-                  type="range"
-                  min={FIGURE_WIDTH_MIN}
-                  max={FIGURE_WIDTH_MAX}
-                  step={1}
-                  value={imgW}
-                  onChange={(e) =>
-                    onCoverChange({ ...cover, systemImageWidthPercent: Number(e.target.value) })
-                  }
-                  className="flex-1 h-1.5 accent-[#1565A3]"
-                />
-                <input
                   type="number"
                   min={FIGURE_WIDTH_MIN}
                   max={FIGURE_WIDTH_MAX}
@@ -229,7 +204,7 @@ export function OmCoverPanel({
                       systemImageWidthPercent: clampFigureWidth(Number(e.target.value)),
                     })
                   }
-                  className="w-14 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
+                  className="w-16 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
                 />
                 <span className="text-[10px] text-gray-500">%</span>
               </div>
