@@ -1,6 +1,5 @@
 // Leviathan Prisma schema
-// Maps 1:1 to the TypeScript domain interfaces.
-// Designed so the same fields can later be flattened into SharePoint lists.
+// Maps 1:1 to domain interfaces. Same fields flatten to SQL Server later on Windows host.
 
 generator client {
   provider = "prisma-client-js"
@@ -9,6 +8,15 @@ generator client {
 datasource db {
   provider = "postgresql"
   url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String?
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 }
 
 model DocumentRegisterEntry {
@@ -26,7 +34,7 @@ model DocumentRegisterEntry {
   revision        String
   revisionType    String
   revisionLabel   String
-  status          String   // Current | Superseded
+  status          String // Current | Superseded
   supersededBy    String?
   createdBy       String?
   createdAt       DateTime @default(now())
@@ -37,17 +45,27 @@ model DocumentRegisterEntry {
   @@index([projectType, projectNumber])
 }
 
+/**
+ * Full O&M builder draft.
+ * mediaMap stores images/HMI/tables; PDF pack binaries are stripped (re-attach after reload).
+ */
 model OmManualDraft {
   id              String   @id @default(cuid())
   documentNumber  String   @unique
-  templateId      String
-  sections        Json     // Record<string, string>
-  customSections  Json     // CustomSection[]
-  status          String   // draft | final
+  templateId      String   @default("flowtronex-ps-standard")
+  ctx             Json // OmBuilderContext
+  fields          Json // Record<fieldId, string>
+  customSections  Json // Record<major, CustomSection[]>
+  mediaMap        Json // MediaMap (PDFs metadata only)
+  cover           Json
+  revisionRows    Json
+  status          String   @default("draft") // draft | final
   createdBy       String?
+  updatedBy       String?
   createdAt       DateTime @default(now())
   updatedAt       DateTime @updatedAt
-}
 
-// Future: User model for NextAuth + audit
-// model User { ... }
+  @@index([updatedAt])
+  @@index([createdBy])
+  @@index([status])
+}
