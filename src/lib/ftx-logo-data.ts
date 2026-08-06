@@ -1,8 +1,5 @@
-/** Flowtronex primary logo data URL (assembled from part modules).
- * High-res 1232×281 permanent embed is the next commit.
+/** Clean Flowtronex logo (SVG) — sharp at any size. Official high-res PNG embed is next.
+ * Colors match MCI red #C41230 + Flowtronex blue #00468B.
  */
-import { FTX_LOGO_0 } from './ftx-logo-0';
-import { FTX_LOGO_1 } from './ftx-logo-1';
-
 export const FTX_LOGO_DATA =
-  'data:image/png;base64,' + FTX_LOGO_0 + FTX_LOGO_1;
+  'data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHdpZHRoPSI0ODAiIGhlaWdodD0iMTEwIiB2aWV3Qm94PSIwIDAgNDgwIDExMCI+CiAgPGcgZmlsbD0iI0M0MTIzMCI+CiAgICA8dGV4dCB4PSI4IiB5PSI1OCIgZm9udC1mYW1pbHk9IkFyaWFsIEJsYWNrLEFyaWFsLHNhbnMtc2VyaWYiIGZvbnQtc2l6ZT0iNTYiIGZvbnQtd2VpZ2h0PSI5MDAiIGxldHRlci1zcGFjaW5nPSItMiI+TUNJPC90ZXh0PgogICAgPHJlY3QgeD0iMTQ1IiB5PSIxOCIgd2lkdGg9IjEyMCIgaGVpZ2h0PSI4IiByeD0iMSIvPgogICAgPHJlY3QgeD0iMTQ1IiB5PSIzMiIgd2lkdGg9IjEwMCIgaGVpZ2h0PSI4IiByeD0iMSIvPgogICAgPHJlY3QgeD0iMTQ1IiB5PSI0NiIgd2lkdGg9IjgwIiBoZWlnaHQ9IjgiIHJ4PSIxIi8+CiAgICA8cmVjdCB4PSIxNDUiIHk9IjYwIiB3aWR0aD0iNjAiIGhlaWdodD0iOCIgcng9IjEiLz4KICA8L2c+CiAgPHRleHQgeD0iOCIgeT0iOTgiIGZvbnQtZmFtaWx5PSJDZW50dXJ5IEdvdGhpYyxBcmlhbCxzYW5zLXNlcmlmIiBmb250LXNpemU9IjIyIiBmb250LXdlaWdodD0iNzAwIiBmaWxsPSIjMDA0NjhCIiBsZXR0ZXItc3BhY2luZz0iNCI+RkxPV1RST05FWDwvdGV4dD4KPC9zdmc+';
