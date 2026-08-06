@@ -1,0 +1,220 @@
+/**
+ * Postgres implementation of OmManualRepository.
+ * Used on Vercel (Neon) now and on Windows host later — same interface.
+ *
+ * // SHAREPOINT ADAPTER POINT – swap this class for Graph list ops later if needed.
+ */
+
+import type { OmManualRepository } from '../om-manual-repository';
+import { prisma, isDatabaseConfigured } from '@/lib/prisma';
+
+/** Full builder payload stored as JSON columns. */
+export type OmDraftPayload = {
+  documentNumber: string;
+  templateId?: string;
+  ctx: Record<string, unknown>;
+  fields: Record<string, string>;
+  customSections: Record<string, unknown>;
+  mediaMap: Record<string, unknown>;
+  cover: Record<string, unknown>;
+  revisionRows: unknown[];
+  status?: 'draft' | 'final';
+  createdBy?: string | null;
+  updatedBy?: string | null;
+};
+
+export type OmDraftRecord = OmDraftPayload & {
+  id: string;
+  createdAt: string;
+  updatedAt: string;
+};
+
+function toRecord(row: {
+  id: string;
+  documentNumber: string;
+  templateId: string;
+  ctx: unknown;
+  fields: unknown;
+  customSections: unknown;
+  mediaMap: unknown;
+  cover: unknown;
+  revisionRows: unknown;
+  status: string;
+  createdBy: string | null;
+  updatedBy: string | null;
+  createdAt: Date;
+  updatedAt: Date;
+}): OmDraftRecord {
+  return {
+    id: row.id,
+    documentNumber: row.documentNumber,
+    templateId: row.templateId,
+    ctx: (row.ctx as Record<string, unknown>) || {},
+    fields: (row.fields as Record<string, string>) || {},
+    customSections: (row.customSections as Record<string, unknown>) || {},
+    mediaMap: (row.mediaMap as Record<string, unknown>) || {},
+    cover: (row.cover as Record<string, unknown>) || {},
+    revisionRows: Array.isArray(row.revisionRows) ? row.revisionRows : [],
+    status: (row.status as 'draft' | 'final') || 'draft',
+    createdBy: row.createdBy,
+    updatedBy: row.updatedBy,
+    createdAt: row.createdAt.toISOString(),
+    updatedAt: row.updatedAt.toISOString(),
+  };
+}
+
+export class PrismaOmManualRepository implements OmManualRepository {
+  async getByDocumentNumber(documentNumber: string) {
+    if (!isDatabaseConfigured()) return null;
+    const row = await prisma.omManualDraft.findUnique({
+      where: { documentNumber },
+    });
+    if (!row) return null;
+    // Map to domain OmManualDraft shape expected by interface
+    return {
+      id: row.id,
+      documentNumber: row.documentNumber,
+      templateId: row.templateId,
+      sections: (row.fields as Record<string, string>) || {},
+      customSections: [],
+      status: (row.status as 'draft' | 'final') || 'draft',
+      createdBy: row.createdBy,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async save(
+    draft: {
+      id?: string;
+      documentNumber: string;
+      templateId: string;
+      sections: Record<string, string>;
+      customSections: unknown[];
+      status: 'draft' | 'final';
+      createdBy?: string | null;
+    }
+  ) {
+    // Interface-level save is minimal; prefer saveFull via API.
+    const row = await prisma.omManualDraft.upsert({
+      where: { documentNumber: draft.documentNumber },
+      create: {
+        documentNumber: draft.documentNumber,
+        templateId: draft.templateId || 'flowtronex-ps-standard',
+        ctx: {},
+        fields: draft.sections || {},
+        customSections: draft.customSections || {},
+        mediaMap: {},
+        cover: {},
+        revisionRows: [],
+        status: draft.status || 'draft',
+        createdBy: draft.createdBy ?? null,
+        updatedBy: draft.createdBy ?? null,
+      },
+      update: {
+        fields: draft.sections || {},
+        status: draft.status || 'draft',
+        updatedBy: draft.createdBy ?? null,
+      },
+    });
+    return {
+      id: row.id,
+      documentNumber: row.documentNumber,
+      templateId: row.templateId,
+      sections: (row.fields as Record<string, string>) || {},
+      customSections: [],
+      status: (row.status as 'draft' | 'final') || 'draft',
+      createdBy: row.createdBy,
+      createdAt: row.createdAt.toISOString(),
+      updatedAt: row.updatedAt.toISOString(),
+    };
+  }
+
+  async delete(documentNumber: string): Promise<void> {
+    if (!isDatabaseConfigured()) return;
+    await prisma.omManualDraft.deleteMany({ where: { documentNumber } });
+  }
+
+  /** Full payload save used by /api/drafts */
+  async saveFull(payload: OmDraftPayload): Promise<OmDraftRecord> {
+    if (!isDatabaseConfigured()) {
+      throw new Error('DATABASE_URL is not configured.');
+    }
+    const row = await prisma.omManualDraft.upsert({
+      where: { documentNumber: payload.documentNumber },
+      create: {
+        documentNumber: payload.documentNumber,
+        templateId: payload.templateId || 'flowtronex-ps-standard',
+        ctx: payload.ctx || {},
+        fields: payload.fields || {},
+        customSections: payload.customSections || {},
+        mediaMap: payload.mediaMap || {},
+        cover: payload.cover || {},
+        revisionRows: payload.revisionRows || [],
+        status: payload.status || 'draft',
+        createdBy: payload.createdBy ?? null,
+        updatedBy: payload.updatedBy ?? payload.createdBy ?? null,
+      },
+      update: {
+        ctx: payload.ctx || {},
+        fields: payload.fields || {},
+        customSections: payload.customSections || {},
+        mediaMap: payload.mediaMap || {},
+        cover: payload.cover || {},
+        revisionRows: payload.revisionRows || [],
+        status: payload.status || 'draft',
+        updatedBy: payload.updatedBy ?? null,
+      },
+    });
+    return toRecord(row);
+  }
+
+  async getFull(documentNumber: string): Promise<OmDraftRecord | null> {
+    if (!isDatabaseConfigured()) return null;
+    const row = await prisma.omManualDraft.findUnique({
+      where: { documentNumber },
+    });
+    return row ? toRecord(row) : null;
+  }
+
+  async listSummaries(limit = 50): Promise<
+    {
+      id: string;
+      documentNumber: string;
+      client: string;
+      description: string;
+      projectType: string;
+      revision: string;
+      status: string;
+      updatedAt: string;
+      updatedBy: string | null;
+    }[]
+  > {
+    if (!isDatabaseConfigured()) return [];
+    const rows = await prisma.omManualDraft.findMany({
+      orderBy: { updatedAt: 'desc' },
+      take: limit,
+    });
+    return rows.map((row) => {
+      const ctx = (row.ctx as Record<string, unknown>) || {};
+      return {
+        id: row.id,
+        documentNumber: row.documentNumber,
+        client: String(ctx.client || ''),
+        description: String(ctx.description || ''),
+        projectType: String(ctx.projectType || ''),
+        revision: String(ctx.revision || ''),
+        status: row.status,
+        updatedAt: row.updatedAt.toISOString(),
+        updatedBy: row.updatedBy,
+      };
+    });
+  }
+}
+
+let omRepo: PrismaOmManualRepository | null = null;
+
+export function getPrismaOmManualRepository(): PrismaOmManualRepository {
+  if (!omRepo) omRepo = new PrismaOmManualRepository();
+  return omRepo;
+}
