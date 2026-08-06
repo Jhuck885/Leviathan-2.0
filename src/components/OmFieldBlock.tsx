@@ -3,7 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionPdfAttach } from './SectionPdfAttach';
-import { HmiPlateEditor } from './HmiPlateEditor';
+import { HmiPlateEditor, appendEmptyHmiPlate } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import {
   type MediaMap,
@@ -119,6 +119,7 @@ export function OmFieldBlock({
       {isHmiSection && (
         <HmiPlateEditor
           plates={media.hmiPlates || []}
+          hideAddButton
           onChange={(hmiPlates) =>
             onMediaChange(id, {
               ...media,
@@ -132,6 +133,16 @@ export function OmFieldBlock({
         media={media}
         headerBlue={tableHeaderBlue(projectType)}
         onChange={(m) => onMediaChange(id, m)}
+        showHmiPlateAdd={isHmiSection}
+        onAddHmiPlate={
+          isHmiSection
+            ? () =>
+                onMediaChange(id, {
+                  ...media,
+                  hmiPlates: appendEmptyHmiPlate(media.hmiPlates || []),
+                })
+            : undefined
+        }
       />
       <SectionPdfAttach
         sectionId={id}
