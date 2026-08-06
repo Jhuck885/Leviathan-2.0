@@ -42,6 +42,7 @@ export function emptyCover(): OmCoverData {
   };
 }
 
+/** Single IFR seed row — writer adds more via + Row in the cover panel. */
 export function defaultRevisionRows(ctx: {
   revision: string;
   revisionLabel: string;
@@ -51,8 +52,6 @@ export function defaultRevisionRows(ctx: {
   const dd = String(today.getDate()).padStart(2, '0');
   const yyyy = today.getFullYear();
   return [
-    { issue: '', revision: '', date: '', revisedSections: '', description: '' },
-    { issue: '', revision: '', date: '', revisedSections: '', description: '' },
     {
       issue: 'IFR',
       revision: ctx.revision || '0.1',
@@ -203,14 +202,14 @@ export function renderRevisionPageHtml(
     html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${blue};">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
-  rows.forEach((r, i) => {
-    const bg = i % 2 === 0 ? '#fff' : '#f5f5f5';
-    html += `<tr style="background:${bg};">`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;">${esc(r.issue)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;">${esc(r.revision)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;">${esc(r.date)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;">${esc(r.revisedSections)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;word-wrap:break-word;color:#111;">${esc(r.description)}</td>`;
+  // Body rows always white (no alternating gray)
+  rows.forEach((r) => {
+    html += `<tr style="background:#fff;">`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.issue)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.revision)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.date)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.revisedSections)}</td>`;
+    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;word-wrap:break-word;color:#111;background:#fff;">${esc(r.description)}</td>`;
     html += `</tr>`;
   });
   html += `</tbody></table>`;
@@ -222,9 +221,9 @@ export function renderRevisionPageHtml(
   html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${blue};">Definition</th>`;
   html += `</tr></thead><tbody>`;
   ISSUE_LEGEND.forEach(([code, def]) => {
-    html += `<tr>`;
-    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;font-weight:600;color:#111;">${esc(code)}</td>`;
-    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;word-wrap:break-word;color:#111;">${esc(def)}</td>`;
+    html += `<tr style="background:#fff;">`;
+    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;font-weight:600;color:#111;background:#fff;">${esc(code)}</td>`;
+    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;word-wrap:break-word;color:#111;background:#fff;">${esc(def)}</td>`;
     html += `</tr>`;
   });
   html += `</tbody></table>`;

@@ -13,10 +13,10 @@ import { renderSafetyAlertsHtml } from './om-safety';
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function cellHtml(s: string): string {
@@ -75,11 +75,11 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
     html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${blue};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
-  tbl.rows.forEach((row, ri) => {
-    const bg = ri % 2 === 0 ? '#fff' : '#f5f5f5';
-    html += `<tr style="background:${bg};">`;
+  // Body rows always white — no alternating gray
+  tbl.rows.forEach((row) => {
+    html += `<tr style="background:#fff;">`;
     row.forEach((cell) => {
-      html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;">${cellHtml(cell)}</td>`;
+      html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:#fff;">${cellHtml(cell)}</td>`;
     });
     html += `</tr>`;
   });
