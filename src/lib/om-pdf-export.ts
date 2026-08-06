@@ -4,12 +4,21 @@ import {
   collectOrderedPdfAttachments,
 } from './om-media';
 
+/**
+ * Print CSS for browser Print / Save as PDF.
+ *
+ * Running header is position:fixed and lives in the top margin box.
+ * @page margin-top MUST be taller than the header so body content
+ * (TOC continuations, table continuations, section text) always starts
+ * BELOW the header — same behavior as a Word header.
+ */
 const PRINT_CSS = `
   @page {
     size: letter;
-    margin: 0.72in 0.45in 0.55in 0.45in;
+    /* Top margin clears the fixed running header (~0.50in) + gap */
+    margin: 0.95in 0.45in 0.55in 0.45in;
   }
-  /* Cover page: no extra top margin for running header */
+  /* Cover: tighter top; cover paints over the fixed header */
   @page :first {
     margin: 0.5in 0.45in 0.55in 0.45in;
   }
@@ -43,6 +52,12 @@ const PRINT_CSS = `
     print-color-adjust: exact !important;
     color-adjust: exact !important;
   }
+  thead {
+    display: table-header-group !important;
+  }
+  tfoot {
+    display: table-footer-group !important;
+  }
   th {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -64,12 +79,7 @@ const PRINT_CSS = `
   tbody tr {
     background: #fff !important;
   }
-  .om-table-block,
-  .om-table,
-  table {
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
-  }
+  /* Large body tables MUST be allowed to break — avoid causes bad overlap on continuations */
   img { max-width: 100%; height: auto; display: block; }
   .hmi-plate { page-break-inside: avoid; break-inside: avoid; }
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
@@ -103,7 +113,7 @@ const PRINT_CSS = `
     widows: 3;
   }
 
-  /* Running header — print only, fixed so it appears on every printed page */
+  /* Running header — screen: hidden; print: fixed in top margin box */
   .om-print-running-header {
     display: none;
   }
@@ -119,9 +129,8 @@ const PRINT_CSS = `
       print-color-adjust: exact !important;
       color-adjust: exact !important;
     }
-    .om-table-block, .om-table, table {
-      page-break-inside: avoid !important;
-      break-inside: avoid !important;
+    thead {
+      display: table-header-group !important;
     }
     th {
       background-color: #00468B !important;
@@ -158,26 +167,31 @@ const PRINT_CSS = `
       break-inside: avoid !important;
     }
 
-    /* Fixed header on every printed page */
+    /*
+     * Fixed running header — sits in the @page top margin box.
+     * Height stays under 0.55in so 0.95in top margin always clears it.
+     * Content (TOC continuation, table rows, body text) starts below.
+     */
     .om-print-running-header {
       display: block !important;
       position: fixed !important;
       top: 0 !important;
       left: 0 !important;
       right: 0 !important;
-      height: 36px !important;
-      padding: 4px 0.45in 6px !important;
+      height: 0.50in !important;
+      max-height: 0.50in !important;
+      padding: 0.06in 0.45in 0.05in !important;
       margin: 0 !important;
       background: #fff !important;
       border-bottom: 1px solid #ccc !important;
-      z-index: 1 !important;
+      z-index: 9999 !important;
       overflow: hidden !important;
       box-sizing: border-box !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
     .om-print-running-header img {
-      height: 26px !important;
+      height: 0.30in !important;
       width: auto !important;
       max-width: 42% !important;
       float: left !important;
@@ -187,7 +201,7 @@ const PRINT_CSS = `
       float: right !important;
       font-size: 10px !important;
       color: #333 !important;
-      line-height: 26px !important;
+      line-height: 0.30in !important;
       max-width: 55% !important;
       text-align: right !important;
       font-weight: 600 !important;
@@ -196,12 +210,12 @@ const PRINT_CSS = `
     /* Cover paints over the fixed header on page 1 */
     .om-cover {
       position: relative !important;
-      z-index: 10 !important;
+      z-index: 10000 !important;
       background: #fff !important;
       min-height: 9.5in !important;
     }
 
-    /* Hide inline section headers in print — running header covers every page */
+    /* Hide inline section headers — running header is the only header in print */
     .om-page-header {
       visibility: hidden !important;
       height: 0 !important;
