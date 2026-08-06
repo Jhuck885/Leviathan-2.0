@@ -15,6 +15,7 @@ import {
  *
  * Borders: ONLY on real data tables (revision, legend, HMI, etc.).
  * The shell table itself must never show a border.
+ * TOC / attachment leader dots must keep their border-bottom.
  */
 const PRINT_CSS = `
   @page {
@@ -45,18 +46,7 @@ const PRINT_CSS = `
     background: #fff;
   }
 
-  /* ── Shell table (running header) — ZERO borders ── */
-  table.om-print-shell,
-  table.om-print-shell *,
-  table.om-print-shell tr,
-  table.om-print-shell td,
-  table.om-print-shell th,
-  table.om-print-shell thead,
-  table.om-print-shell tbody {
-    border: none !important;
-    outline: none !important;
-    box-shadow: none !important;
-  }
+  /* ── Shell table (running header) — zero borders on shell cells only ── */
   table.om-print-shell {
     width: 100% !important;
     max-width: 100% !important;
@@ -73,6 +63,11 @@ const PRINT_CSS = `
   }
   table.om-print-shell > tbody {
     display: table-row-group !important;
+  }
+  table.om-print-shell > thead > tr,
+  table.om-print-shell > tbody > tr {
+    border: none !important;
+    background: transparent !important;
   }
   table.om-print-shell > thead > tr > td,
   table.om-print-shell > tbody > tr > td {
@@ -183,9 +178,28 @@ const PRINT_CSS = `
     break-inside: avoid !important;
   }
 
-  h2, h3, h4,
+  /* Leader dots — must survive print (do NOT kill with shell border:none) */
+  .toc-dots,
+  .om-attach-dots {
+    border: none !important;
+    border-bottom: 1px dotted #555 !important;
+    background: transparent !important;
+  }
+
+  /* Major section = blue; subsections = black bold */
+  h2.om-major-heading,
   .om-major-heading {
     color: #00468B !important;
+    font-weight: 700 !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  h3.om-sub-heading,
+  h4.om-sub-heading,
+  .om-sub-heading {
+    color: #111111 !important;
     font-weight: 700 !important;
     page-break-after: avoid !important;
     break-after: avoid !important;
@@ -196,7 +210,9 @@ const PRINT_CSS = `
   h2 + div, h3 + div, h4 + div,
   h2 + table, h3 + table, h4 + table,
   .om-major-heading + p,
-  .om-major-heading + div {
+  .om-major-heading + div,
+  .om-sub-heading + p,
+  .om-sub-heading + div {
     page-break-before: avoid !important;
     break-before: avoid !important;
   }
@@ -216,22 +232,16 @@ const PRINT_CSS = `
       print-color-adjust: exact !important;
     }
 
-    /* Shell — zero borders, force at highest priority inside print */
-    table.om-print-shell,
-    table.om-print-shell tr,
-    table.om-print-shell td,
-    table.om-print-shell th,
-    table.om-print-shell thead,
-    table.om-print-shell tbody,
+    /* Shell — zero borders on direct cells only */
+    table.om-print-shell {
+      border: none !important;
+    }
     table.om-print-shell > thead > tr > td,
     table.om-print-shell > tbody > tr > td {
       border: none !important;
       outline: none !important;
       box-shadow: none !important;
       background: transparent !important;
-    }
-    table.om-print-shell > thead > tr > td,
-    table.om-print-shell > tbody > tr > td {
       padding: 0 !important;
     }
     table.om-print-shell > thead {
@@ -273,7 +283,16 @@ const PRINT_CSS = `
       display: none !important;
     }
 
-    h2, h3, h4,
+    /* Leader dots restored under print */
+    .toc-dots,
+    .om-attach-dots {
+      border: none !important;
+      border-bottom: 1px dotted #555 !important;
+      background: transparent !important;
+    }
+
+    /* Major = blue; sub = black */
+    h2.om-major-heading,
     .om-major-heading {
       color: #00468B !important;
       font-weight: 700 !important;
@@ -282,6 +301,17 @@ const PRINT_CSS = `
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
+    h3.om-sub-heading,
+    h4.om-sub-heading,
+    .om-sub-heading {
+      color: #111111 !important;
+      font-weight: 700 !important;
+      page-break-after: avoid !important;
+      break-after: avoid !important;
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+
     .hmi-note-with-image,
     .hmi-note-with-image table,
     .hmi-plate {
