@@ -4,6 +4,16 @@ Production remains **on-site Windows server**. This is the interim so writers ca
 
 **No Supabase.** Auth + drafts use the same Neon/Postgres database via Prisma.
 
+## Approved writers
+
+| Email |
+|-------|
+| jhuckabee@motorcontrols.com |
+| YSantos@motorcontrols.com |
+| hbowden@motorcontrols.com |
+
+Each person registers at `/register` and chooses their own password.
+
 ## 1. Database (Neon — ~5 minutes)
 
 1. https://neon.tech → free project → copy connection string  
@@ -15,15 +25,10 @@ Production remains **on-site Windows server**. This is the interim so writers ca
 ```
 NEXTAUTH_SECRET=<openssl rand -base64 32>
 NEXTAUTH_URL=https://leviathan-smoky.vercel.app
+LEVIATHAN_ALLOWED_EMAILS=jhuckabee@motorcontrols.com,ysantos@motorcontrols.com,hbowden@motorcontrols.com
 ```
 
-Optional — lock to exactly three people (recommended):
-
-```
-LEVIATHAN_ALLOWED_EMAILS=person1@motorcontrols.com,person2@motorcontrols.com,person3@motorcontrols.com
-```
-
-If you skip the allowlist, **any** `@motorcontrols.com` address can register.
+(Emails are matched case-insensitively.)
 
 ## 3. Push schema
 
@@ -36,9 +41,9 @@ Or one-time Vercel build: `prisma generate && prisma db push && next build`
 ## 4. Deploy & register
 
 1. Redeploy `feat/nextjs-scaffold`
-2. Open `/register` — each writer creates their own password
+2. Each writer opens `/register` → creates their own password
 3. Sign in at `/login`
-4. Save Draft → shared across all three on the **Saved drafts** list
+4. Save Draft → shared on the **Saved drafts** list for all three
 
 ## 5. Domain (optional)
 
