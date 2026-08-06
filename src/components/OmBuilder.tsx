@@ -28,6 +28,7 @@ import {
   SECTION_GROUPS,
   emptyFieldMap,
   fixedNumsForMajor,
+  majorBodyFieldId,
 } from '@/lib/om-template';
 import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
 import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
@@ -123,7 +124,6 @@ function applyDraftToState(
     setCtx: (v: OmBuilderContext) => void;
   }
 ) {
-  // Prefer ctx from server draft when richer than local stub
   let ctx = parsed;
   if (draft?.ctx && typeof draft.ctx === 'object') {
     const fromServer = normalizeContext(draft.ctx);
@@ -195,7 +195,6 @@ export function OmBuilder() {
           return;
         }
 
-        // Prefer server draft when available (shared across writers / machines)
         let draft: LoadedDraft | null = null;
         try {
           const res = await fetch(
@@ -354,7 +353,6 @@ export function OmBuilder() {
       savedAt: new Date().toISOString(),
     };
 
-    // Always keep a local copy as offline safety net
     try {
       localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(payload));
       localStorage.setItem('mci_om_context', JSON.stringify(ctx));
@@ -419,7 +417,7 @@ export function OmBuilder() {
           <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center">
             <h1 className="text-lg font-bold text-mci-charcoal mb-2">Document number required</h1>
             <p className="text-sm text-gray-600 mb-6">
-              Generate a document number first (O&amp;M category), or open a saved draft below.
+              Generate a document number first (O&M category), or open a saved draft below.
             </p>
             <Link
               href="/"
@@ -497,92 +495,125 @@ export function OmBuilder() {
           <span className="font-semibold">+ Add Table</span>,{' '}
           <span className="font-semibold">+ Attach PDF</span>,{' '}
           <span className="font-semibold">+ Add Section</span>.
-          <strong> Section 3.5 (PS):</strong> use <span className="font-semibold">+ Add HMI Plate</span> for official title / screenshot / description.
+          <strong> Major sections 1–5:</strong> use the intro block under the section title for text / alerts before subsections.
+          <strong> Section 3.5 (PS):</strong> use <span className="font-semibold">+ Add HMI Plate</span>.
           Sections <strong>6–11</strong> are PDF pack sections.
         </div>
 
-        {SECTION_GROUPS.map(({ major, subs }) => (
-          <div key={major}>
-            <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
-              <div
-                className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none"
-                onClick={() => toggleMajor(major)}
-              >
-                <h2 className="text-[13px] font-bold tracking-wide uppercase">
-                  Section {major} — {MAJOR_TITLES[major]}
-                </h2>
-                <span className={`text-sm opacity-70 transition-transform ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
-              </div>
-              {openMajors[major] && (
-                <div>
-                  {subs.map((sub) => (
-                    <div key={sub.key} className="border-b border-gray-100 last:border-0">
-                      <div
-                        className="px-3.5 py-2.5 bg-gray-50 flex items-center justify-between cursor-pointer text-xs font-semibold text-gray-800 hover:bg-gray-100"
-                        onClick={() => toggleSub(sub.key)}
-                      >
-                        {sub.label}
-                        <span className="text-gray-400">{openSubs[sub.key] ? '▾' : '▸'}</span>
-                      </div>
-                      {openSubs[sub.key] && (
-                        <div className="px-3.5 py-3 space-y-3">
-                          {sub.fields.map(([id, label]) => (
-                            <div key={id}>
-                              <OmFieldBlock
-                                id={id}
-                                label={label}
-                                value={fields[id] || ''}
-                                onChange={(v) => setField(id, v)}
-                                rows={id === 's5_1' ? 6 : 3}
-                                placeholder={
-                                  id === 's5_1'
-                                    ? 'Symptom → Cause → Action'
-                                    : id === 's3_5'
-                                      ? 'Optional intro notes above HMI plates'
-                                      : id.startsWith('s') && ['s6','s7','s8','s9','s10','s11'].includes(id)
-                                        ? 'Optional intro notes — attach the section PDF pack below'
-                                        : undefined
-                                }
-                                mediaMap={mediaMap}
-                                onMediaChange={onMediaChange}
-                                projectType={ctx.projectType}
-                                major={major}
-                                sectionNum={FIXED_NUM_BY_ID[id] || sub.key}
-                                fixedNums={fixedNumsForMajor(major)}
-                                existingCustoms={customSections[major] || []}
-                                onAddSection={(data) => handleAddSection(major, data)}
-                                projectDescription={ctx.description}
-                                client={ctx.client}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
+        {SECTION_GROUPS.map(({ major, subs }) => {
+          const majorId = majorBodyFieldId(major);
+          // Sections 1–5: show major body above subsections. 6–11 already use the only field as major body.
+          const showMajorIntro = major >= 1 && major <= 5;
+
+          return (
+            <div key={major}>
+              <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
+                <div
+                  className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none"
+                  onClick={() => toggleMajor(major)}
+                >
+                  <h2 className="text-[13px] font-bold tracking-wide uppercase">
+                    Section {major} — {MAJOR_TITLES[major]}
+                  </h2>
+                  <span className={`text-sm opacity-70 transition-transform ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
                 </div>
-              )}
+                {openMajors[major] && (
+                  <div>
+                    {showMajorIntro && (
+                      <div className="px-3.5 py-3 border-b border-gray-100 bg-[#fafbfc]">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#00468B] mb-2">
+                          Under section heading (before subsections)
+                        </p>
+                        <OmFieldBlock
+                          id={majorId}
+                          label={`Section ${major} — ${MAJOR_TITLES[major]} (intro / safety alerts)`}
+                          value={fields[majorId] || ''}
+                          onChange={(v) => setField(majorId, v)}
+                          rows={3}
+                          placeholder="Optional intro text, notes, or warnings that print directly under the section title…"
+                          mediaMap={mediaMap}
+                          onMediaChange={onMediaChange}
+                          projectType={ctx.projectType}
+                          major={major}
+                          sectionNum={String(major)}
+                          fixedNums={fixedNumsForMajor(major)}
+                          existingCustoms={customSections[major] || []}
+                          onAddSection={(data) => handleAddSection(major, data)}
+                          projectDescription={ctx.description}
+                          client={ctx.client}
+                        />
+                      </div>
+                    )}
+                    {subs.map((sub) => (
+                      <div key={sub.key} className="border-b border-gray-100 last:border-0">
+                        <div
+                          className="px-3.5 py-2.5 bg-gray-50 flex items-center justify-between cursor-pointer text-xs font-semibold text-gray-800 hover:bg-gray-100"
+                          onClick={() => toggleSub(sub.key)}
+                        >
+                          {sub.label}
+                          <span className="text-gray-400">{openSubs[sub.key] ? '▾' : '▸'}</span>
+                        </div>
+                        {openSubs[sub.key] && (
+                          <div className="px-3.5 py-3 space-y-3">
+                            {sub.fields.map(([id, label]) => (
+                              <div key={id}>
+                                <OmFieldBlock
+                                  id={id}
+                                  label={label}
+                                  value={fields[id] || ''}
+                                  onChange={(v) => setField(id, v)}
+                                  rows={id === 's5_1' ? 6 : 3}
+                                  placeholder={
+                                    id === 's5_1'
+                                      ? 'Symptom → Cause → Action'
+                                      : id === 's3_5'
+                                        ? 'Optional intro notes above HMI plates'
+                                        : id.startsWith('s') &&
+                                            ['s6', 's7', 's8', 's9', 's10', 's11'].includes(id)
+                                          ? 'Optional intro notes — attach the section PDF pack below'
+                                          : undefined
+                                  }
+                                  mediaMap={mediaMap}
+                                  onMediaChange={onMediaChange}
+                                  projectType={ctx.projectType}
+                                  major={major}
+                                  sectionNum={FIXED_NUM_BY_ID[id] || sub.key}
+                                  fixedNums={fixedNumsForMajor(major)}
+                                  existingCustoms={customSections[major] || []}
+                                  onAddSection={(data) => handleAddSection(major, data)}
+                                  projectDescription={ctx.description}
+                                  client={ctx.client}
+                                />
+                              </div>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <CustomSectionsBlock
+                major={major}
+                fixedNums={fixedNumsForMajor(major)}
+                sections={customSections[major] || []}
+                onChange={(next) => setCustomSections((prev) => ({ ...prev, [major]: next }))}
+                mediaMap={mediaMap}
+                onMediaChange={onMediaChange}
+                projectType={ctx.projectType}
+                onAddSection={(data) => handleAddSection(major, data)}
+              />
+
+              <OmSectionInsert
+                major={major}
+                fixedNums={fixedNumsForMajor(major)}
+                existing={customSections[major] || []}
+                onAdd={(data) => handleAddSection(major, data)}
+              />
             </div>
-
-            <CustomSectionsBlock
-              major={major}
-              fixedNums={fixedNumsForMajor(major)}
-              sections={customSections[major] || []}
-              onChange={(next) => setCustomSections((prev) => ({ ...prev, [major]: next }))}
-              mediaMap={mediaMap}
-              onMediaChange={onMediaChange}
-              projectType={ctx.projectType}
-              onAddSection={(data) => handleAddSection(major, data)}
-            />
-
-            <OmSectionInsert
-              major={major}
-              fixedNums={fixedNumsForMajor(major)}
-              existing={customSections[major] || []}
-              onAdd={(data) => handleAddSection(major, data)}
-            />
-          </div>
-        ))}
+          );
+        })}
 
         {showPreview && (
           <div
