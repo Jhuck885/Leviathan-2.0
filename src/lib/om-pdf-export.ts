@@ -65,11 +65,6 @@ const PRINT_CSS = `
   .om-cover, .om-revision, .om-toc { page-break-after: always; break-after: page; }
   .om-major-section { page-break-before: always; break-before: page; }
 
-  /*
-   * Keep section headings with their body text.
-   * A heading must never sit alone at the bottom of a page while its
-   * content starts on the next page (orphan heading fix).
-   */
   h2, h3, h4,
   .om-major-heading {
     page-break-after: avoid !important;
@@ -77,7 +72,6 @@ const PRINT_CSS = `
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
-  /* Prefer keeping the first paragraph/block with the heading above it */
   h2 + p, h3 + p, h4 + p,
   h2 + div, h3 + div, h4 + div,
   h2 + table, h3 + table, h4 + table,
@@ -158,6 +152,16 @@ function waitForImages(doc: Document, timeoutMs = 12000): Promise<void> {
   });
 }
 
+/** Rewrite relative /branding/ and other root-relative image srcs to absolute origin. */
+function absolutizeAssetUrls(html: string): string {
+  if (typeof window === 'undefined') return html;
+  const origin = window.location.origin;
+  return html.replace(
+    /(src=["'])(\/(?:branding|om-presets)\/[^"']+)(["'])/g,
+    `$1${origin}$2$3`
+  );
+}
+
 export async function exportOmPdf(
   htmlBody: string,
   filename: string,
@@ -179,6 +183,7 @@ export async function exportOmPdf(
   }
 
   const title = (filename || 'O&M').replace(/\.pdf$/i, '');
+  const body = absolutizeAssetUrls(htmlBody);
 
   w.document.open();
   w.document.write(`<!DOCTYPE html>
@@ -189,7 +194,7 @@ export async function exportOmPdf(
   <style>${PRINT_CSS}</style>
 </head>
 <body>
-  <div id="om-root">${htmlBody}</div>
+  <div id="om-root">${body}</div>
 </body>
 </html>`);
   w.document.close();
