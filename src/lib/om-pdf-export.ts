@@ -7,22 +7,24 @@ import {
 /**
  * Print CSS for browser Print / Save as PDF.
  *
- * CRITICAL: Chrome paints position:fixed headers on top of the page.
- * @page margin-top MUST be substantially taller than the header height
- * or the first block on every page (Revision History title, TOC title,
- * Section N major headings, first subsection after a page break) is
- * hidden under the opaque white header bar.
+ * Chrome cannot reliably keep position:fixed headers out of the content
+ * box. Fixed headers repeatedly covered TOC lines (7/8 missing), body
+ * continuations, Revision History title, TOC title, and major Section N
+ * headings.
  *
- * Header ~0.40in · margin-top 1.25in → ~0.85in clear content start.
+ * Solution: NO fixed header. Inline .om-page-header elements stay in
+ * normal document flow at the start of revision / TOC / each major
+ * section. They take real vertical space so content always starts below.
+ * Continuation pages inside a section will not repeat the header — that
+ * is the trade-off for correct, complete content.
  */
 const PRINT_CSS = `
   @page {
     size: letter;
-    margin: 1.25in 0.45in 0.55in 0.45in;
+    margin: 0.6in 0.5in 0.6in 0.5in;
   }
-  /* Cover: tighter top; cover paints over the fixed header */
   @page :first {
-    margin: 0.5in 0.45in 0.55in 0.45in;
+    margin: 0.5in 0.5in 0.5in 0.5in;
   }
   * { box-sizing: border-box; }
   html, body {
@@ -44,6 +46,36 @@ const PRINT_CSS = `
     color: #111;
     background: #fff;
   }
+
+  /* Inline page header — stays in flow, never covers content */
+  .om-page-header {
+    display: block;
+    overflow: hidden;
+    margin: 0 0 14px 0;
+    padding: 0 0 8px 0;
+    border-bottom: 1px solid #ccc;
+    page-break-after: avoid;
+    break-after: avoid;
+    page-break-inside: avoid;
+    break-inside: avoid;
+  }
+  .om-page-header img {
+    height: 28px;
+    width: auto;
+    max-width: 42%;
+    float: left;
+    display: block;
+  }
+  .om-page-header span {
+    float: right;
+    font-size: 10px;
+    color: #333;
+    line-height: 28px;
+    max-width: 55%;
+    text-align: right;
+    font-weight: 600;
+  }
+
   table {
     width: 100% !important;
     max-width: 100% !important;
@@ -82,6 +114,7 @@ const PRINT_CSS = `
     background: #fff !important;
   }
   img { max-width: 100%; height: auto; display: block; }
+
   .hmi-plate { page-break-inside: avoid; break-inside: avoid; }
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
   .hmi-note-with-image,
@@ -89,8 +122,16 @@ const PRINT_CSS = `
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
+
   .om-cover, .om-revision, .om-toc { page-break-after: always; break-after: page; }
   .om-major-section { page-break-before: always; break-before: page; }
+
+  /* TOC lines must stay intact — never split a single entry across pages */
+  .toc-line,
+  .om-attach-line {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
 
   h2, h3, h4,
   .om-major-heading {
@@ -114,8 +155,9 @@ const PRINT_CSS = `
     widows: 3;
   }
 
+  /* Fixed-header remnant class — never show */
   .om-print-running-header {
-    display: none;
+    display: none !important;
   }
 
   @media print {
@@ -132,10 +174,8 @@ const PRINT_CSS = `
     thead {
       display: table-header-group !important;
     }
-    /* Body tables MUST break across pages — do not force avoid */
     .om-table-block,
-    .om-table,
-    table {
+    .om-table {
       page-break-inside: auto !important;
       break-inside: auto !important;
     }
@@ -150,6 +190,36 @@ const PRINT_CSS = `
       background: #fff !important;
     }
     a { color: #00468B; text-decoration: underline; }
+
+    .om-page-header {
+      display: block !important;
+      visibility: visible !important;
+      height: auto !important;
+      max-height: none !important;
+      overflow: hidden !important;
+      margin: 0 0 14px 0 !important;
+      padding: 0 0 8px 0 !important;
+      border-bottom: 1px solid #ccc !important;
+      page-break-after: avoid !important;
+      break-after: avoid !important;
+    }
+    .om-page-header img {
+      display: block !important;
+      height: 28px !important;
+      width: auto !important;
+      max-width: 42% !important;
+      float: left !important;
+    }
+    .om-page-header span {
+      display: block !important;
+      float: right !important;
+      font-size: 10px !important;
+      color: #333 !important;
+      line-height: 28px !important;
+      max-width: 55% !important;
+      text-align: right !important;
+      font-weight: 600 !important;
+    }
 
     h2, h3, h4,
     .om-major-heading {
@@ -174,71 +244,18 @@ const PRINT_CSS = `
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
+    .toc-line,
+    .om-attach-line {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
 
-    /*
-     * Fixed running header — lives in the top margin box.
-     * Height locked under 0.42in. @page margin-top is 1.25in so the
-     * first heading on every page (Revision / TOC / Section N) is fully
-     * visible below the header — Word-style flow.
-     */
     .om-print-running-header {
-      display: block !important;
-      position: fixed !important;
-      top: 0 !important;
-      left: 0 !important;
-      right: 0 !important;
-      height: 0.40in !important;
-      max-height: 0.40in !important;
-      padding: 0.05in 0.45in 0.04in !important;
-      margin: 0 !important;
-      background: #fff !important;
-      border-bottom: 1px solid #ccc !important;
-      z-index: 9999 !important;
-      overflow: hidden !important;
-      box-sizing: border-box !important;
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
-    .om-print-running-header img {
-      height: 0.26in !important;
-      width: auto !important;
-      max-width: 42% !important;
-      float: left !important;
-      display: block !important;
-    }
-    .om-print-running-header span {
-      float: right !important;
-      font-size: 10px !important;
-      color: #333 !important;
-      line-height: 0.26in !important;
-      max-width: 55% !important;
-      text-align: right !important;
-      font-weight: 600 !important;
-    }
-
-    /* Cover paints over the fixed header on page 1 */
-    .om-cover {
-      position: relative !important;
-      z-index: 10000 !important;
-      background: #fff !important;
-      min-height: 9.5in !important;
-    }
-
-    /* Collapse inline section headers — running header is the only print header */
-    .om-page-header {
-      visibility: hidden !important;
-      height: 0 !important;
-      max-height: 0 !important;
-      margin: 0 !important;
-      padding: 0 !important;
-      border: none !important;
-      overflow: hidden !important;
-      line-height: 0 !important;
-      font-size: 0 !important;
-    }
-    .om-page-header img,
-    .om-page-header span {
       display: none !important;
+    }
+
+    .om-cover {
+      background: #fff !important;
     }
   }
 `;
@@ -274,21 +291,6 @@ function absolutizeAssetUrls(html: string): string {
     /(src=["'])(\/(?:branding|om-presets)\/[^"']+)(["'])/g,
     `$1${origin}$2$3`
   );
-}
-
-/** Clone the first inline page header into a fixed running header for print. */
-function installRunningHeader(doc: Document): void {
-  const first = doc.querySelector('.om-page-header');
-  if (!first) return;
-  const clone = first.cloneNode(true) as HTMLElement;
-  clone.className = 'om-print-running-header';
-  clone.removeAttribute('style');
-  const imgs = clone.querySelectorAll('img');
-  imgs.forEach((img) => {
-    const src = img.getAttribute('src');
-    if (src) img.setAttribute('src', src);
-  });
-  doc.body.insertBefore(clone, doc.body.firstChild);
 }
 
 export async function exportOmPdf(
@@ -338,8 +340,6 @@ export async function exportOmPdf(
       'Document content is empty. Click Preview Document first and confirm text appears, then Generate PDF.'
     );
   }
-
-  installRunningHeader(w.document);
 
   if (attachments.length) {
     w.alert(
