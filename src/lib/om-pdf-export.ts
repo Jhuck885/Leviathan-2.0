@@ -7,21 +7,16 @@ import {
 /**
  * Print CSS for browser Print / Save as PDF.
  *
- * Chrome cannot reliably keep position:fixed headers out of the content
- * box. Fixed headers repeatedly covered TOC lines (7/8 missing), body
- * continuations, Revision History title, TOC title, and major Section N
- * headings.
- *
- * Solution: NO fixed header. Inline .om-page-header elements stay in
- * normal document flow at the start of revision / TOC / each major
- * section. They take real vertical space so content always starts below.
- * Continuation pages inside a section will not repeat the header — that
- * is the trade-off for correct, complete content.
+ * Every-page header strategy (Chrome-reliable):
+ *   Wrap post-cover body in <table><thead>header</thead><tbody>content</tbody>.
+ *   Chrome repeats <thead> at the top of every printed page and content
+ *   always starts below it — same behavior as a Word header.
+ *   No position:fixed (that paints over content and ate TOC 7/8).
  */
 const PRINT_CSS = `
   @page {
     size: letter;
-    margin: 0.6in 0.5in 0.6in 0.5in;
+    margin: 0.55in 0.5in 0.55in 0.5in;
   }
   @page :first {
     margin: 0.5in 0.5in 0.5in 0.5in;
@@ -47,36 +42,70 @@ const PRINT_CSS = `
     background: #fff;
   }
 
-  /* Inline page header — stays in flow, never covers content */
-  .om-page-header {
-    display: block;
-    overflow: hidden;
-    margin: 0 0 14px 0;
-    padding: 0 0 8px 0;
-    border-bottom: 1px solid #ccc;
-    page-break-after: avoid;
-    break-after: avoid;
-    page-break-inside: avoid;
-    break-inside: avoid;
+  /* Shell table — thead repeats on every printed page */
+  table.om-print-shell {
+    width: 100% !important;
+    max-width: 100% !important;
+    border-collapse: collapse !important;
+    border: none !important;
+    margin: 0 !important;
+    table-layout: fixed !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
   }
-  .om-page-header img {
-    height: 28px;
-    width: auto;
-    max-width: 42%;
-    float: left;
-    display: block;
+  table.om-print-shell > thead {
+    display: table-header-group !important;
   }
-  .om-page-header span {
-    float: right;
-    font-size: 10px;
-    color: #333;
-    line-height: 28px;
-    max-width: 55%;
-    text-align: right;
-    font-weight: 600;
+  table.om-print-shell > tbody {
+    display: table-row-group !important;
+  }
+  table.om-print-shell > thead > tr > td,
+  table.om-print-shell > tbody > tr > td {
+    border: none !important;
+    padding: 0 !important;
+    background: transparent !important;
+    vertical-align: top !important;
   }
 
-  table {
+  /* Repeated page header cell */
+  .om-print-thead-header {
+    padding: 0 0 8px 0 !important;
+    margin: 0 !important;
+    border-bottom: 1px solid #ccc !important;
+    overflow: hidden !important;
+    background: #fff !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+  .om-print-thead-header img {
+    height: 26px !important;
+    width: auto !important;
+    max-width: 42% !important;
+    float: left !important;
+    display: block !important;
+  }
+  .om-print-thead-header span {
+    float: right !important;
+    font-size: 10px !important;
+    color: #333 !important;
+    line-height: 26px !important;
+    max-width: 55% !important;
+    text-align: right !important;
+    font-weight: 600 !important;
+  }
+  .om-print-thead-header::after {
+    content: '';
+    display: block;
+    clear: both;
+  }
+
+  /* Inline section headers hidden — thead is the only running header */
+  .om-page-header {
+    display: none !important;
+  }
+
+  /* Body data tables */
+  table:not(.om-print-shell) {
     width: 100% !important;
     max-width: 100% !important;
     border-collapse: collapse !important;
@@ -110,6 +139,13 @@ const PRINT_CSS = `
     word-wrap: break-word !important;
     background: #fff !important;
   }
+  /* Reset shell cell borders (override general td rule) */
+  table.om-print-shell > thead > tr > td,
+  table.om-print-shell > tbody > tr > td {
+    border: none !important;
+    padding: 0 !important;
+    background: transparent !important;
+  }
   tbody tr {
     background: #fff !important;
   }
@@ -123,10 +159,10 @@ const PRINT_CSS = `
     break-inside: avoid !important;
   }
 
-  .om-cover, .om-revision, .om-toc { page-break-after: always; break-after: page; }
+  .om-cover { page-break-after: always; break-after: page; }
+  .om-revision, .om-toc { page-break-after: always; break-after: page; }
   .om-major-section { page-break-before: always; break-before: page; }
 
-  /* TOC lines must stay intact — never split a single entry across pages */
   .toc-line,
   .om-attach-line {
     page-break-inside: avoid !important;
@@ -155,7 +191,6 @@ const PRINT_CSS = `
     widows: 3;
   }
 
-  /* Fixed-header remnant class — never show */
   .om-print-running-header {
     display: none !important;
   }
@@ -174,6 +209,9 @@ const PRINT_CSS = `
     thead {
       display: table-header-group !important;
     }
+    table.om-print-shell > thead {
+      display: table-header-group !important;
+    }
     .om-table-block,
     .om-table {
       page-break-inside: auto !important;
@@ -189,36 +227,19 @@ const PRINT_CSS = `
       color: #111 !important;
       background: #fff !important;
     }
+    table.om-print-shell > thead > tr > td,
+    table.om-print-shell > tbody > tr > td {
+      border: none !important;
+      padding: 0 !important;
+      background: transparent !important;
+    }
     a { color: #00468B; text-decoration: underline; }
 
     .om-page-header {
-      display: block !important;
-      visibility: visible !important;
-      height: auto !important;
-      max-height: none !important;
-      overflow: hidden !important;
-      margin: 0 0 14px 0 !important;
-      padding: 0 0 8px 0 !important;
-      border-bottom: 1px solid #ccc !important;
-      page-break-after: avoid !important;
-      break-after: avoid !important;
+      display: none !important;
     }
-    .om-page-header img {
-      display: block !important;
-      height: 28px !important;
-      width: auto !important;
-      max-width: 42% !important;
-      float: left !important;
-    }
-    .om-page-header span {
-      display: block !important;
-      float: right !important;
-      font-size: 10px !important;
-      color: #333 !important;
-      line-height: 28px !important;
-      max-width: 55% !important;
-      text-align: right !important;
-      font-weight: 600 !important;
+    .om-print-running-header {
+      display: none !important;
     }
 
     h2, h3, h4,
@@ -230,14 +251,6 @@ const PRINT_CSS = `
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
-    h2 + p, h3 + p, h4 + p,
-    h2 + div, h3 + div, h4 + div,
-    h2 + table, h3 + table, h4 + table,
-    .om-major-heading + p,
-    .om-major-heading + div {
-      page-break-before: avoid !important;
-      break-before: avoid !important;
-    }
     .hmi-note-with-image,
     .hmi-note-with-image table,
     .hmi-plate {
@@ -248,14 +261,6 @@ const PRINT_CSS = `
     .om-attach-line {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
-    }
-
-    .om-print-running-header {
-      display: none !important;
-    }
-
-    .om-cover {
-      background: #fff !important;
     }
   }
 `;
@@ -291,6 +296,59 @@ function absolutizeAssetUrls(html: string): string {
     /(src=["'])(\/(?:branding|om-presets)\/[^"']+)(["'])/g,
     `$1${origin}$2$3`
   );
+}
+
+/**
+ * Wrap everything after the cover in a shell table whose <thead> is the
+ * page header. Chrome repeats thead on every printed page; content in
+ * tbody always starts below it. Cover stays outside so page 1 has no header.
+ */
+function installTheadRunningHeader(doc: Document): void {
+  const root = doc.getElementById('om-root');
+  if (!root) return;
+
+  // Source header content from the first inline page header
+  const src = root.querySelector('.om-page-header');
+  if (!src) return;
+
+  const headerCell = doc.createElement('div');
+  headerCell.className = 'om-print-thead-header';
+  // Clone children (img + span) so we keep logo src and title text
+  Array.from(src.childNodes).forEach((node) => {
+    headerCell.appendChild(node.cloneNode(true));
+  });
+
+  // Collect nodes to move: everything except the cover
+  const toMove: Node[] = [];
+  Array.from(root.childNodes).forEach((node) => {
+    if (node.nodeType === 1) {
+      const el = node as Element;
+      if (el.classList && el.classList.contains('om-cover')) return;
+    }
+    toMove.push(node);
+  });
+  if (!toMove.length) return;
+
+  const table = doc.createElement('table');
+  table.className = 'om-print-shell';
+
+  const thead = doc.createElement('thead');
+  const headRow = doc.createElement('tr');
+  const headTd = doc.createElement('td');
+  headTd.appendChild(headerCell);
+  headRow.appendChild(headTd);
+  thead.appendChild(headRow);
+
+  const tbody = doc.createElement('tbody');
+  const bodyRow = doc.createElement('tr');
+  const bodyTd = doc.createElement('td');
+  toMove.forEach((node) => bodyTd.appendChild(node));
+  bodyRow.appendChild(bodyTd);
+  tbody.appendChild(bodyRow);
+
+  table.appendChild(thead);
+  table.appendChild(tbody);
+  root.appendChild(table);
 }
 
 export async function exportOmPdf(
@@ -340,6 +398,9 @@ export async function exportOmPdf(
       'Document content is empty. Click Preview Document first and confirm text appears, then Generate PDF.'
     );
   }
+
+  // Chrome-reliable every-page header via repeating <thead>
+  installTheadRunningHeader(w.document);
 
   if (attachments.length) {
     w.alert(
