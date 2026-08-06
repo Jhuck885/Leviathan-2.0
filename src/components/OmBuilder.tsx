@@ -28,7 +28,7 @@ import {
   emptyFieldMap,
   fixedNumsForMajor,
 } from '@/lib/om-template';
-import { isFlowtronexFamily, HMI_PAGE_PLATES } from '@/lib/om-presets/hmi-touchscreen';
+import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
 import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
@@ -378,8 +378,8 @@ export function OmBuilder() {
           <span className="font-semibold">+ Add Table</span>,{' '}
           <span className="font-semibold">+ Attach PDF</span>,{' '}
           <span className="font-semibold">+ Add Section</span>.
-          Sections <strong>6–11</strong> are PDF pack sections (vendor manuals, drawings, appendix).
-          Large packs: session memory only; re-attach after reload if you Save Draft.
+          <strong> Section 3.5 (PS):</strong> use <span className="font-semibold">+ Add HMI Plate</span> for official title / screenshot / description.
+          Sections <strong>6–11</strong> are PDF pack sections.
         </div>
 
         {SECTION_GROUPS.map(({ major, subs }) => (
@@ -409,14 +409,6 @@ export function OmBuilder() {
                         <div className="px-3.5 py-3 space-y-3">
                           {sub.fields.map(([id, label]) => (
                             <div key={id}>
-                              {id === 's3_5' && isFlowtronexFamily(ctx.projectType) && (
-                                <div className="mb-2 rounded border border-[#00468B] bg-blue-50 px-3 py-2 text-[11px] text-[#00468B]">
-                                  <strong>Standard HMI pack (official PDF plates)</strong>
-                                  {' '}— {HMI_PAGE_PLATES.length} pages from SECTION 3.5 HMI SCREENSHOT.pdf.
-                                  Titles, screenshots, and descriptions stay paired as published.
-                                  Optional notes below append after the plates.
-                                </div>
-                              )}
                               <OmFieldBlock
                                 id={id}
                                 label={label}
@@ -427,7 +419,7 @@ export function OmBuilder() {
                                   id === 's5_1'
                                     ? 'Symptom → Cause → Action'
                                     : id === 's3_5'
-                                      ? 'Optional project-specific HMI notes (official plates load automatically)'
+                                      ? 'Optional intro notes above HMI plates'
                                       : id.startsWith('s') && ['s6','s7','s8','s9','s10','s11'].includes(id)
                                         ? 'Optional intro notes — attach the section PDF pack below'
                                         : undefined
