@@ -12,6 +12,9 @@ import {
  *   Chrome repeats <thead> at the top of every printed page and content
  *   always starts below it — same behavior as a Word header.
  *   No position:fixed (that paints over content and ate TOC 7/8).
+ *
+ * Borders: ONLY on real data tables (revision, legend, HMI, etc.).
+ * The shell table itself must never show a border.
  */
 const PRINT_CSS = `
   @page {
@@ -42,13 +45,25 @@ const PRINT_CSS = `
     background: #fff;
   }
 
-  /* Shell table — thead repeats on every printed page */
+  /* ── Shell table (running header) — ZERO borders ── */
+  table.om-print-shell,
+  table.om-print-shell *,
+  table.om-print-shell tr,
+  table.om-print-shell td,
+  table.om-print-shell th,
+  table.om-print-shell thead,
+  table.om-print-shell tbody {
+    border: none !important;
+    outline: none !important;
+    box-shadow: none !important;
+  }
   table.om-print-shell {
     width: 100% !important;
     max-width: 100% !important;
     border-collapse: collapse !important;
     border: none !important;
     margin: 0 !important;
+    padding: 0 !important;
     table-layout: fixed !important;
     page-break-inside: auto !important;
     break-inside: auto !important;
@@ -62,7 +77,9 @@ const PRINT_CSS = `
   table.om-print-shell > thead > tr > td,
   table.om-print-shell > tbody > tr > td {
     border: none !important;
+    outline: none !important;
     padding: 0 !important;
+    margin: 0 !important;
     background: transparent !important;
     vertical-align: top !important;
   }
@@ -71,6 +88,7 @@ const PRINT_CSS = `
   .om-print-thead-header {
     padding: 0 0 8px 0 !important;
     margin: 0 !important;
+    border: none !important;
     border-bottom: 1px solid #ccc !important;
     overflow: hidden !important;
     background: #fff !important;
@@ -104,24 +122,25 @@ const PRINT_CSS = `
     display: none !important;
   }
 
-  /* Body data tables */
+  /* ── Data tables ONLY (not the shell) ── */
   table:not(.om-print-shell) {
     width: 100% !important;
     max-width: 100% !important;
     border-collapse: collapse !important;
     table-layout: fixed !important;
     margin: 8px 0 16px !important;
+    border: 1px solid #999 !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     color-adjust: exact !important;
   }
-  thead {
+  table:not(.om-print-shell) thead {
     display: table-header-group !important;
   }
-  tfoot {
+  table:not(.om-print-shell) tfoot {
     display: table-footer-group !important;
   }
-  th {
+  table:not(.om-print-shell) th {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     color-adjust: exact !important;
@@ -130,8 +149,9 @@ const PRINT_CSS = `
     padding: 6px 8px !important;
     text-align: center !important;
     border: 1px solid #00468B !important;
+    background-color: #00468B !important;
   }
-  td {
+  table:not(.om-print-shell) td {
     color: #111 !important;
     padding: 5px 8px !important;
     border: 1px solid #999 !important;
@@ -139,16 +159,10 @@ const PRINT_CSS = `
     word-wrap: break-word !important;
     background: #fff !important;
   }
-  /* Reset shell cell borders (override general td rule) */
-  table.om-print-shell > thead > tr > td,
-  table.om-print-shell > tbody > tr > td {
-    border: none !important;
-    padding: 0 !important;
-    background: transparent !important;
-  }
-  tbody tr {
+  table:not(.om-print-shell) tbody tr {
     background: #fff !important;
   }
+
   img { max-width: 100%; height: auto; display: block; }
 
   .hmi-plate { page-break-inside: avoid; break-inside: avoid; }
@@ -201,38 +215,55 @@ const PRINT_CSS = `
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-    table, th, td, thead, tbody, tr, .om-table-block {
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-      color-adjust: exact !important;
+
+    /* Shell — zero borders, force at highest priority inside print */
+    table.om-print-shell,
+    table.om-print-shell tr,
+    table.om-print-shell td,
+    table.om-print-shell th,
+    table.om-print-shell thead,
+    table.om-print-shell tbody,
+    table.om-print-shell > thead > tr > td,
+    table.om-print-shell > tbody > tr > td {
+      border: none !important;
+      outline: none !important;
+      box-shadow: none !important;
+      background: transparent !important;
     }
-    thead {
-      display: table-header-group !important;
+    table.om-print-shell > thead > tr > td,
+    table.om-print-shell > tbody > tr > td {
+      padding: 0 !important;
     }
     table.om-print-shell > thead {
       display: table-header-group !important;
     }
+
+    /* Data tables keep borders */
+    table:not(.om-print-shell) {
+      border: 1px solid #999 !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    table:not(.om-print-shell) th {
+      background-color: #00468B !important;
+      color: #ffffff !important;
+      border: 1px solid #00468B !important;
+    }
+    table:not(.om-print-shell) td {
+      border: 1px solid #999 !important;
+      color: #111 !important;
+      background: #fff !important;
+    }
+    table:not(.om-print-shell) thead {
+      display: table-header-group !important;
+    }
+
     .om-table-block,
     .om-table {
       page-break-inside: auto !important;
       break-inside: auto !important;
     }
-    th {
-      background-color: #00468B !important;
-      color: #ffffff !important;
-      border: 1px solid #00468B !important;
-    }
-    td, tbody tr {
-      border: 1px solid #999 !important;
-      color: #111 !important;
-      background: #fff !important;
-    }
-    table.om-print-shell > thead > tr > td,
-    table.om-print-shell > tbody > tr > td {
-      border: none !important;
-      padding: 0 !important;
-      background: transparent !important;
-    }
+
     a { color: #00468B; text-decoration: underline; }
 
     .om-page-header {
@@ -307,18 +338,15 @@ function installTheadRunningHeader(doc: Document): void {
   const root = doc.getElementById('om-root');
   if (!root) return;
 
-  // Source header content from the first inline page header
   const src = root.querySelector('.om-page-header');
   if (!src) return;
 
   const headerCell = doc.createElement('div');
   headerCell.className = 'om-print-thead-header';
-  // Clone children (img + span) so we keep logo src and title text
   Array.from(src.childNodes).forEach((node) => {
     headerCell.appendChild(node.cloneNode(true));
   });
 
-  // Collect nodes to move: everything except the cover
   const toMove: Node[] = [];
   Array.from(root.childNodes).forEach((node) => {
     if (node.nodeType === 1) {
@@ -331,10 +359,17 @@ function installTheadRunningHeader(doc: Document): void {
 
   const table = doc.createElement('table');
   table.className = 'om-print-shell';
+  table.setAttribute('border', '0');
+  table.setAttribute('cellpadding', '0');
+  table.setAttribute('cellspacing', '0');
+  table.style.cssText =
+    'width:100%;border:none;border-collapse:collapse;margin:0;padding:0;';
 
   const thead = doc.createElement('thead');
   const headRow = doc.createElement('tr');
   const headTd = doc.createElement('td');
+  headTd.style.cssText =
+    'border:none;outline:none;padding:0;margin:0;background:transparent;';
   headTd.appendChild(headerCell);
   headRow.appendChild(headTd);
   thead.appendChild(headRow);
@@ -342,6 +377,8 @@ function installTheadRunningHeader(doc: Document): void {
   const tbody = doc.createElement('tbody');
   const bodyRow = doc.createElement('tr');
   const bodyTd = doc.createElement('td');
+  bodyTd.style.cssText =
+    'border:none;outline:none;padding:0;margin:0;background:transparent;vertical-align:top;';
   toMove.forEach((node) => bodyTd.appendChild(node));
   bodyRow.appendChild(bodyTd);
   tbody.appendChild(bodyRow);
@@ -399,7 +436,6 @@ export async function exportOmPdf(
     );
   }
 
-  // Chrome-reliable every-page header via repeating <thead>
   installTheadRunningHeader(w.document);
 
   if (attachments.length) {
