@@ -13,7 +13,9 @@ export const authOptions: NextAuthOptions = {
       },
       async authorize(credentials) {
         if (!authConfigured()) {
-          throw new Error('Auth not configured. Set LEVIATHAN_USERS on the server.');
+          throw new Error(
+            'Database not configured. Set DATABASE_URL on Vercel, then register.'
+          );
         }
         const email = (credentials?.email || '').trim();
         const password = credentials?.password || '';
@@ -30,7 +32,7 @@ export const authOptions: NextAuthOptions = {
   ],
   session: {
     strategy: 'jwt',
-    maxAge: 12 * 60 * 60, // 12 hours — internal tool
+    maxAge: 12 * 60 * 60, // 12 hours
   },
   pages: {
     signIn: '/login',

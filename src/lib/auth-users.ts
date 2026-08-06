@@ -1,78 +1,133 @@
 /**
- * Allowed writers for Path A (Vercel bridge).
+ * Auth helpers for Path A.
  *
- * Configure via env (Vercel → Settings → Environment Variables):
+ * Registration: users with @motorcontrols.com set their own password.
+ * Optional allowlist (recommended for 3 writers):
+ *   LEVIATHAN_ALLOWED_EMAILS=alice@motorcontrols.com,bob@motorcontrols.com,carol@motorcontrols.com
  *
- *   LEVIATHAN_USERS=alice@motorcontrols.com:ChangeMe1,bob@motorcontrols.com:ChangeMe2,carol@motorcontrols.com:ChangeMe3
- *
- * Rules:
- *   - email MUST end with @motorcontrols.com
- *   - max 10 users (we only need 3)
- *   - password min 8 chars
- *
- * On Windows host later, swap this for Entra ID / SQL Server users without rewriting pages.
+ * If allowlist is empty, any @motorcontrols.com email may register.
+ * No Supabase — Prisma User table + NextAuth credentials.
  */
 
-export type AuthUser = {
-  email: string;
-  name: string;
-  password: string;
-};
+import bcrypt from 'bcryptjs';
+import { prisma, isDatabaseConfigured } from './prisma';
 
-const DOMAIN = '@motorcontrols.com';
+export const AUTH_DOMAIN = '@motorcontrols.com';
 
-function parseUsersFromEnv(): AuthUser[] {
-  const raw = (process.env.LEVIATHAN_USERS || '').trim();
+export function normalizeEmail(email: string): string {
+  return email.trim().toLowerCase();
+}
+
+export function isCompanyEmail(email: string): boolean {
+  return normalizeEmail(email).endsWith(AUTH_DOMAIN);
+}
+
+/** Optional allowlist of who may register / sign in. Empty = any company email. */
+export function getAllowedEmailList(): string[] {
+  const raw = (process.env.LEVIATHAN_ALLOWED_EMAILS || '').trim();
   if (!raw) return [];
+  return raw
+    .split(',')
+    .map((e) => normalizeEmail(e))
+    .filter((e) => e.endsWith(AUTH_DOMAIN));
+}
 
-  const out: AuthUser[] = [];
-  for (const part of raw.split(',')) {
-    const trimmed = part.trim();
-    if (!trimmed) continue;
-    const colon = trimmed.indexOf(':');
-    if (colon < 1) continue;
-    const email = trimmed.slice(0, colon).trim().toLowerCase();
-    const password = trimmed.slice(colon + 1);
-    if (!email.endsWith(DOMAIN)) continue;
-    if (password.length < 8) continue;
-    const local = email.split('@')[0] || 'user';
-    out.push({
-      email,
-      name: local.replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()),
-      password,
-    });
+export function isEmailOnAllowlist(email: string): boolean {
+  const list = getAllowedEmailList();
+  if (!list.length) return true; // no allowlist configured → any company email
+  return list.includes(normalizeEmail(email));
+}
+
+export function canRegisterOrSignIn(email: string): { ok: true } | { ok: false; reason: string } {
+  const e = normalizeEmail(email);
+  if (!e.endsWith(AUTH_DOMAIN)) {
+    return { ok: false, reason: `Email must be a ${AUTH_DOMAIN} address.` };
   }
-  return out.slice(0, 10);
+  if (!isEmailOnAllowlist(e)) {
+    return {
+      ok: false,
+      reason: 'This email is not on the approved writer list. Contact the Leviathan admin.',
+    };
+  }
+  return { ok: true };
 }
 
-let cached: AuthUser[] | null = null;
-
-export function getAllowedUsers(): AuthUser[] {
-  if (!cached) cached = parseUsersFromEnv();
-  return cached;
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 10);
 }
 
-export function isEmailAllowed(email: string): boolean {
-  const e = email.trim().toLowerCase();
-  if (!e.endsWith(DOMAIN)) return false;
-  const users = getAllowedUsers();
-  if (!users.length) return false;
-  return users.some((u) => u.email === e);
+export async function verifyPassword(password: string, passwordHash: string): Promise<boolean> {
+  return bcrypt.compare(password, passwordHash);
 }
 
+export async function findUserByEmail(email: string) {
+  if (!isDatabaseConfigured()) return null;
+  return prisma.user.findUnique({
+    where: { email: normalizeEmail(email) },
+  });
+}
+
+export async function createUser(opts: {
+  email: string;
+  password: string;
+  name?: string;
+}) {
+  if (!isDatabaseConfigured()) {
+    throw new Error('DATABASE_URL is not configured. Cannot register users yet.');
+  }
+  const email = normalizeEmail(opts.email);
+  const gate = canRegisterOrSignIn(email);
+  if (!gate.ok) throw new Error(gate.reason);
+
+  if (opts.password.length < 8) {
+    throw new Error('Password must be at least 8 characters.');
+  }
+
+  const existing = await findUserByEmail(email);
+  if (existing) {
+    throw new Error('An account with this email already exists. Sign in instead.');
+  }
+
+  const local = email.split('@')[0] || 'user';
+  const name =
+    opts.name?.trim() ||
+    local.replace(/[._]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase());
+
+  const passwordHash = await hashPassword(opts.password);
+
+  return prisma.user.create({
+    data: {
+      email,
+      name,
+      passwordHash,
+    },
+  });
+}
+
+/** Login path — DB user with bcrypt. */
 export async function verifyUserCredentials(
   email: string,
   password: string
 ): Promise<{ email: string; name: string } | null> {
-  const e = email.trim().toLowerCase();
-  if (!e.endsWith(DOMAIN)) return null;
-  const user = getAllowedUsers().find((u) => u.email === e);
+  const e = normalizeEmail(email);
+  const gate = canRegisterOrSignIn(e);
+  if (!gate.ok) return null;
+
+  if (!isDatabaseConfigured()) return null;
+
+  const user = await findUserByEmail(e);
   if (!user) return null;
-  // Internal 3-user tool: passwords live in env (LEVIATHAN_USERS). Exact match.
-  if (password !== user.password) return null;
-  return { email: user.email, name: user.name };
+
+  const ok = await verifyPassword(password, user.passwordHash);
+  if (!ok) return null;
+
+  return {
+    email: user.email,
+    name: user.name || user.email.split('@')[0],
+  };
 }
 
 export function authConfigured(): boolean {
-  return getAllowedUsers().length > 0;
+  // Registration/login work once DATABASE_URL is set
+  return isDatabaseConfigured();
 }

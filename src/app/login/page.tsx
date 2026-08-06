@@ -2,12 +2,14 @@
 
 import { FormEvent, useState, Suspense } from 'react';
 import { signIn } from 'next-auth/react';
+import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
 
 function LoginForm() {
   const router = useRouter();
   const search = useSearchParams();
   const callbackUrl = search.get('callbackUrl') || '/';
+  const justRegistered = search.get('registered') === '1';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -25,7 +27,9 @@ function LoginForm() {
         callbackUrl,
       });
       if (res?.error) {
-        setError('Invalid email or password. Use your @motorcontrols.com account.');
+        setError(
+          'Invalid email or password. Register first if you do not have an account yet.'
+        );
         setBusy(false);
         return;
       }
@@ -54,6 +58,12 @@ function LoginForm() {
           <p className="text-sm text-gray-500 mb-6">
             Internal use only. @motorcontrols.com accounts.
           </p>
+
+          {justRegistered ? (
+            <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded px-3 py-2 mb-4">
+              Account created. Sign in with your email and password.
+            </p>
+          ) : null}
 
           <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
             Email
@@ -94,10 +104,11 @@ function LoginForm() {
             {busy ? 'Signing in…' : 'Sign in'}
           </button>
 
-          <p className="text-[11px] text-gray-400 mt-5 text-center leading-relaxed">
-            Path A bridge — Vercel + Postgres now.
-            <br />
-            Production target remains on-site Windows server.
+          <p className="text-sm text-gray-500 mt-5 text-center">
+            First time?{' '}
+            <Link href="/register" className="text-mci-red font-semibold hover:underline">
+              Create an account
+            </Link>
           </p>
         </form>
       </main>
