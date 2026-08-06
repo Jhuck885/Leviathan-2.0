@@ -5,6 +5,7 @@
  * // SHAREPOINT ADAPTER POINT – swap this class for Graph list ops later if needed.
  */
 
+import type { Prisma } from '@prisma/client';
 import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 
@@ -28,6 +29,11 @@ export type OmDraftRecord = OmDraftPayload & {
   createdAt: string;
   updatedAt: string;
 };
+
+/** Prisma Json columns require InputJsonValue — cast at the boundary. */
+function asJson(value: unknown): Prisma.InputJsonValue {
+  return (value ?? {}) as Prisma.InputJsonValue;
+}
 
 function toRecord(row: {
   id: string;
@@ -70,7 +76,6 @@ export class PrismaOmManualRepository implements OmManualRepository {
       where: { documentNumber },
     });
     if (!row) return null;
-    // Map to domain OmManualDraft shape expected by interface
     return {
       id: row.id,
       documentNumber: row.documentNumber,
@@ -84,35 +89,32 @@ export class PrismaOmManualRepository implements OmManualRepository {
     };
   }
 
-  async save(
-    draft: {
-      id?: string;
-      documentNumber: string;
-      templateId: string;
-      sections: Record<string, string>;
-      customSections: unknown[];
-      status: 'draft' | 'final';
-      createdBy?: string | null;
-    }
-  ) {
-    // Interface-level save is minimal; prefer saveFull via API.
+  async save(draft: {
+    id?: string;
+    documentNumber: string;
+    templateId: string;
+    sections: Record<string, string>;
+    customSections: unknown[];
+    status: 'draft' | 'final';
+    createdBy?: string | null;
+  }) {
     const row = await prisma.omManualDraft.upsert({
       where: { documentNumber: draft.documentNumber },
       create: {
         documentNumber: draft.documentNumber,
         templateId: draft.templateId || 'flowtronex-ps-standard',
-        ctx: {},
-        fields: draft.sections || {},
-        customSections: draft.customSections || {},
-        mediaMap: {},
-        cover: {},
-        revisionRows: [],
+        ctx: asJson({}),
+        fields: asJson(draft.sections || {}),
+        customSections: asJson(draft.customSections || {}),
+        mediaMap: asJson({}),
+        cover: asJson({}),
+        revisionRows: asJson([]),
         status: draft.status || 'draft',
         createdBy: draft.createdBy ?? null,
         updatedBy: draft.createdBy ?? null,
       },
       update: {
-        fields: draft.sections || {},
+        fields: asJson(draft.sections || {}),
         status: draft.status || 'draft',
         updatedBy: draft.createdBy ?? null,
       },
@@ -135,7 +137,6 @@ export class PrismaOmManualRepository implements OmManualRepository {
     await prisma.omManualDraft.deleteMany({ where: { documentNumber } });
   }
 
-  /** Full payload save used by /api/drafts */
   async saveFull(payload: OmDraftPayload): Promise<OmDraftRecord> {
     if (!isDatabaseConfigured()) {
       throw new Error('DATABASE_URL is not configured.');
@@ -145,23 +146,23 @@ export class PrismaOmManualRepository implements OmManualRepository {
       create: {
         documentNumber: payload.documentNumber,
         templateId: payload.templateId || 'flowtronex-ps-standard',
-        ctx: payload.ctx || {},
-        fields: payload.fields || {},
-        customSections: payload.customSections || {},
-        mediaMap: payload.mediaMap || {},
-        cover: payload.cover || {},
-        revisionRows: payload.revisionRows || [],
+        ctx: asJson(payload.ctx || {}),
+        fields: asJson(payload.fields || {}),
+        customSections: asJson(payload.customSections || {}),
+        mediaMap: asJson(payload.mediaMap || {}),
+        cover: asJson(payload.cover || {}),
+        revisionRows: asJson(payload.revisionRows || []),
         status: payload.status || 'draft',
         createdBy: payload.createdBy ?? null,
         updatedBy: payload.updatedBy ?? payload.createdBy ?? null,
       },
       update: {
-        ctx: payload.ctx || {},
-        fields: payload.fields || {},
-        customSections: payload.customSections || {},
-        mediaMap: payload.mediaMap || {},
-        cover: payload.cover || {},
-        revisionRows: payload.revisionRows || [],
+        ctx: asJson(payload.ctx || {}),
+        fields: asJson(payload.fields || {}),
+        customSections: asJson(payload.customSections || {}),
+        mediaMap: asJson(payload.mediaMap || {}),
+        cover: asJson(payload.cover || {}),
+        revisionRows: asJson(payload.revisionRows || []),
         status: payload.status || 'draft',
         updatedBy: payload.updatedBy ?? null,
       },
