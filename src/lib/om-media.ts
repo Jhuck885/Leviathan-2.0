@@ -98,7 +98,7 @@ export interface SectionPdfAttachment {
 /**
  * HMI Touch Screen plate (Section 3.5).
  * Blue title bar + screenshot left | description right — matches official FTX plates.
- * Fully user-owned; no hard-coded pack.
+ * Optional alerts stay with this plate (do not float under all plates).
  */
 export interface HmiPlate {
   id: string;
@@ -106,6 +106,8 @@ export interface HmiPlate {
   description: string;
   /** Screenshot data URL (empty until user uploads) */
   dataUrl: string;
+  /** Safety alerts tied to this plate (NOTE / WARNING / etc.) */
+  alerts?: SectionSafetyAlert[];
 }
 
 export const SAFETY_ALERT_DEFS: Record<
@@ -172,7 +174,10 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     tables: m.tables || [],
     alerts: m.alerts || [],
     pdfs: m.pdfs || [],
-    hmiPlates: m.hmiPlates || [],
+    hmiPlates: (m.hmiPlates || []).map((p) => ({
+      ...p,
+      alerts: p.alerts || [],
+    })),
   };
 }
 
@@ -182,9 +187,9 @@ export function pdfHasPayload(p: SectionPdfAttachment): boolean {
 }
 
 /**
- * Strip heavy PDF binaries for localStorage Save Draft.
+ * Strip heavy PDF binaries for localStorage / server Save Draft.
  * Keeps fileName / size / pageCount so the UI can prompt re-attach.
- * HMI plate screenshots stay in draft (needed for official pack persistence).
+ * HMI plate screenshots + plate alerts stay in draft.
  */
 export function mediaMapForDraftSave(map: MediaMap): MediaMap {
   const out: MediaMap = {};
@@ -200,7 +205,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         fileName: p.fileName,
         byteSize: p.byteSize,
         pageCount: p.pageCount,
-        dataUrl: '', // never persist multi‑MB PDFs in localStorage
+        dataUrl: '', // never persist multi‑MB PDFs in storage
       })),
     };
   });
