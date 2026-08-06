@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionPdfAttach } from './SectionPdfAttach';
+import { HmiPlateEditor } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import {
   type MediaMap,
@@ -14,6 +15,7 @@ import {
 import { FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
+import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
 
 interface Props {
   id: string;
@@ -30,7 +32,6 @@ interface Props {
   fixedNums: string[];
   existingCustoms: CustomSection[];
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
-  /** Optional project description for Purpose {PROJECT} slot */
   projectDescription?: string;
   client?: string;
 }
@@ -55,8 +56,8 @@ export function OmFieldBlock({
 }: Props) {
   const media = getMedia(mediaMap, id);
   const seededRef = useRef(false);
+  const isHmiSection = id === 's3_5' && isFlowtronexFamily(projectType);
 
-  // Pre-fill standard Flowtronex verbiage once when field is empty (PS only)
   useEffect(() => {
     if (seededRef.current) return;
     if ((projectType || '').toUpperCase() !== 'PS') return;
@@ -75,7 +76,6 @@ export function OmFieldBlock({
       }
     }
 
-    // Section 1.4 — seed Table 1-1 Overview (labels fixed, specs editable)
     if (id === 's1_4') {
       const m = getMedia(mediaMap, id);
       const hasOverview = (m.tables || []).some((t) =>
@@ -88,6 +88,7 @@ export function OmFieldBlock({
           images: m.images || [],
           alerts: m.alerts || [],
           pdfs: m.pdfs || [],
+          hmiPlates: m.hmiPlates || [],
           tables: [...(m.tables || []), table],
         });
       }
@@ -106,10 +107,27 @@ export function OmFieldBlock({
       <textarea
         value={value}
         onChange={(e) => onChange(e.target.value)}
-        rows={id === 's1_4' ? 2 : rows}
-        placeholder={placeholder}
+        rows={id === 's1_4' ? 2 : isHmiSection ? 4 : rows}
+        placeholder={
+          isHmiSection
+            ? 'Intro / notes above the HMI plates (optional). Plates are managed below.'
+            : placeholder
+        }
         className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]"
       />
+
+      {isHmiSection && (
+        <HmiPlateEditor
+          plates={media.hmiPlates || []}
+          onChange={(hmiPlates) =>
+            onMediaChange(id, {
+              ...media,
+              hmiPlates,
+            })
+          }
+        />
+      )}
+
       <SectionMediaControls
         media={media}
         headerBlue={tableHeaderBlue(projectType)}
