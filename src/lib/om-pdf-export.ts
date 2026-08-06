@@ -52,6 +52,10 @@ const PRINT_CSS = `
     border: 1px solid #999 !important;
     text-align: left !important;
     word-wrap: break-word !important;
+    background: #fff !important;
+  }
+  tbody tr {
+    background: #fff !important;
   }
   .om-table-block,
   .om-table,
@@ -62,11 +66,18 @@ const PRINT_CSS = `
   img { max-width: 100%; height: auto; display: block; }
   .hmi-plate { page-break-inside: avoid; break-inside: avoid; }
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
+  .hmi-note-with-image,
+  .hmi-note-with-image table {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
   .om-cover, .om-revision, .om-toc { page-break-after: always; break-after: page; }
   .om-major-section { page-break-before: always; break-before: page; }
 
   h2, h3, h4,
   .om-major-heading {
+    color: #00468B !important;
+    font-weight: 700 !important;
     page-break-after: avoid !important;
     break-after: avoid !important;
     page-break-inside: avoid !important;
@@ -105,14 +116,17 @@ const PRINT_CSS = `
       color: #ffffff !important;
       border: 1px solid #00468B !important;
     }
-    td {
+    td, tbody tr {
       border: 1px solid #999 !important;
       color: #111 !important;
+      background: #fff !important;
     }
     a { color: #00468B; text-decoration: underline; }
 
     h2, h3, h4,
     .om-major-heading {
+      color: #00468B !important;
+      font-weight: 700 !important;
       page-break-after: avoid !important;
       break-after: avoid !important;
       page-break-inside: avoid !important;
@@ -125,6 +139,11 @@ const PRINT_CSS = `
     .om-major-heading + div {
       page-break-before: avoid !important;
       break-before: avoid !important;
+    }
+    .hmi-note-with-image,
+    .hmi-note-with-image table {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
     }
   }
 `;
