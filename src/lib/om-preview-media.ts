@@ -59,12 +59,14 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
       ? tbl.colWidths
       : equalColWidths(tbl.headers.length);
 
-  let html = `<div class="om-table-block" style="page-break-inside:avoid;break-inside:avoid;margin:12px 0 18px;">`;
+  // Do NOT set page-break-inside:avoid on body tables — large tables must
+  // break across pages so thead can repeat and content is not clipped.
+  let html = `<div class="om-table-block" style="margin:12px 0 18px;">`;
 
   if (tbl.title) {
     html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(tbl.title)}</p>`;
   }
-  html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};page-break-inside:avoid;break-inside:avoid;">`;
+  html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};">`;
   html += `<colgroup>`;
   widths.forEach((w) => {
     html += `<col style="width:${w}%;" />`;
@@ -75,7 +77,6 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
     html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${blue};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
-  // Body rows always white — no alternating gray
   tbl.rows.forEach((row) => {
     html += `<tr style="background:#fff;">`;
     row.forEach((cell) => {
