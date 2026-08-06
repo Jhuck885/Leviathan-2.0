@@ -3,7 +3,7 @@
  * Applies to MCI–PS–… (Flowtronex) only.
  *
  * Layout (matches official FTX plates):
- *   1) Official intro + NOTE with red-box restricted-access screenshot
+ *   1) Official intro + NOTE with red-box restricted-access screenshot inside
  *   2) each screen: blue title bar + table (screenshot left | description right)
  *
  * 3-WAY MATCH RULE (non-negotiable):
@@ -11,14 +11,14 @@
  *   Multi-image groups under one PDF title keep the same title on each entry.
  *
  * Images: public/om-presets/hmi/hmi-page-01…97.jpg + table-note.jpg
- * Version 1.5.4 — 3-way match locked against REVB p.14–16 + SECTION p.1–3.
+ * Version 1.5.5 — NOTE wraps restricted-access image (keep-together).
  */
 
 import { hmiImageSrc, HMI_TABLE_NOTE_SRC } from './hmi-images-index';
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
-import { renderSafetyAlertHtml } from '@/lib/om-safety';
+import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 
-export const HMI_PRESET_VERSION = '1.5.4-3way-match';
+export const HMI_PRESET_VERSION = '1.5.5-note-image';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
@@ -533,10 +533,10 @@ export function isFlowtronexFamily(projectType: string): boolean {
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 /** One screen block: blue title + image left / description right */
@@ -561,8 +561,32 @@ function renderHmiScreenBlock(title: string, description: string, imageSrc: stri
 }
 
 /**
+ * NOTE callout with the restricted-access screenshot inside the message cell.
+ * Matches official layout: icon | NOTE | image (red-box example).
+ * Entire block is page-break-inside:avoid so it never splits.
+ */
+function renderNoteWithImage(imageSrc: string): string {
+  const iconSrc = SAFETY_ICON_DATA.NOTE;
+  const s = SAFETY_ICON_SIZE_PX;
+  let html =
+    `<div class="om-safety-alert hmi-note-with-image" style="margin:12px 0 14px;font-family:'Century Gothic',CenturyGothic,sans-serif;page-break-inside:avoid;break-inside:avoid;">`;
+  html += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #222;font-size:11px;page-break-inside:avoid;break-inside:avoid;">`;
+  html += `<colgroup><col style="width:48px;" /><col style="width:88px;" /><col /></colgroup>`;
+  html += `<tbody><tr>`;
+  html += `<td style="border:1px solid #222;text-align:center;vertical-align:middle;padding:6px 4px;background:#fff;">`;
+  html += `<img src="${iconSrc}" alt="NOTE" width="${s}" height="${s}" style="width:${s}px;height:${s}px;max-width:${s}px;max-height:${s}px;display:inline-block;vertical-align:middle;" />`;
+  html += `</td>`;
+  html += `<td style="border:1px solid #222;text-align:left;vertical-align:middle;padding:8px 10px;font-weight:700;letter-spacing:0.03em;background:#fff;">NOTE</td>`;
+  html += `<td style="border:1px solid #222;text-align:center;vertical-align:middle;padding:8px;background:#fff;">`;
+  html += `<img src="${imageSrc}" alt="Restricted access example" crossorigin="anonymous" style="max-width:100%;height:auto;display:block;margin:0 auto;" onerror="this.style.display='none'" />`;
+  html += `</td>`;
+  html += `</tr></tbody></table></div>`;
+  return html;
+}
+
+/**
  * Section 3.5 HTML — 3-way match (title ↔ image ↔ description) to official FTX plates.
- * Intro + NOTE (with red-box image) then individual table rows starting with Login.
+ * Intro → restricted-access para → NOTE(with image) → tile-selections line → Login plates.
  */
 export function renderHmiPresetHtml(): string {
   let html = '';
@@ -575,18 +599,13 @@ The Color Touch Screen Interface is menu driven and utilizes menu selection push
 Regarding your system’s login credentials some access could be restricted, which will show as grayed out. Contact your MCI Remote Intelligence representative for any assistance. Notice the below screenshot example of what an operator will see in the event Admin access is not available in the red highlight box.
 </p>`;
 
-  // Official NOTE + the red-box restricted-access screenshot (matches PDF layout)
-  html += renderSafetyAlertHtml({
-    id: 'hmi-table-note',
-    type: 'NOTE',
-    message:
-      'The following images displayed are tile selections from left to right in the User Interface (UI).',
-  });
+  // NOTE table with restricted-access image inside the third cell (matches 4th screenshot)
+  html += renderNoteWithImage(HMI_TABLE_NOTE_SRC);
 
-  // Red-box example image that appears with the NOTE in the official PDF
-  html += `<div style="margin:0 0 14px;text-align:center;">`;
-  html += `<img src="${HMI_TABLE_NOTE_SRC}" alt="Restricted access example" crossorigin="anonymous" style="max-width:100%;height:auto;border:1px solid #ccc;" onerror="this.style.display='none'" />`;
-  html += `</div>`;
+  // Tile-selections lead-in after the NOTE+image block
+  html += `<p style="font-size:12px;line-height:1.55;margin:0 0 14px;color:#111;font-family:'Century Gothic',CenturyGothic,sans-serif;">
+The following images displayed are tile selections from left to right in the User Interface (UI).
+</p>`;
 
   // Primary entries — sequential image index locked to PDF visual order
   HMI_ENTRIES.forEach((e, idx) => {

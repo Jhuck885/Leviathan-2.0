@@ -21,6 +21,7 @@ import {
 import { renderSafetyLegendHtml } from './om-safety';
 import { isFlowtronexFamily, renderHmiPresetHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
+import { FTX_BRAND_BLUE } from './brand-logos';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -44,10 +45,10 @@ export interface CustomSec {
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
@@ -72,8 +73,9 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap): string {
   return html;
 }
 
+/** Section labels: bold + Flowtronex table-header blue */
 function boldSectionLabel(num: string, title: string): string {
-  return `<strong>Section ${esc(num)} ${esc(title)}</strong>`;
+  return `<strong style="color:${FTX_BRAND_BLUE};">Section ${esc(num)} ${esc(title)}</strong>`;
 }
 
 function tocLine(level: 1 | 2 | 3, num: string, title: string, page?: number | string): string {
@@ -155,9 +157,14 @@ export function buildOmDocumentHtml(opts: {
 
   const addHeading = (level: number, num: string, title: string) => {
     const label = boldSectionLabel(num, title);
-    if (level === 1) html += `<h2 class="om-major-heading">${label}</h2>`;
-    else if (level === 2) html += `<h3>${label}</h3>`;
-    else html += `<h4>${label}</h4>`;
+    // Inline blue so print + preview both match table header color
+    if (level === 1) {
+      html += `<h2 class="om-major-heading" style="color:${FTX_BRAND_BLUE};font-weight:700;">${label}</h2>`;
+    } else if (level === 2) {
+      html += `<h3 style="color:${FTX_BRAND_BLUE};font-weight:700;">${label}</h3>`;
+    } else {
+      html += `<h4 style="color:${FTX_BRAND_BLUE};font-weight:700;">${label}</h4>`;
+    }
   };
 
   for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
