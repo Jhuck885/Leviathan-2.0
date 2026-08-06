@@ -3,7 +3,7 @@
  * Shared by builder UI and document HTML generator.
  *
  * FIXED entry: [fieldId, headingLevel, sectionNum, title]
- *   level 1 = major section body only (6–11)
+ *   level 1 = major section body (text/media under SECTION N title)
  *   level 2 = X.Y
  *   level 3 = X.Y.Z
  *
@@ -27,6 +27,14 @@ export const MAJOR_TITLES: Record<number, string> = {
   10: 'Mechanical and Electrical Drawings',
   11: 'APPENDIX',
 };
+
+/**
+ * Field id for content that prints directly under the major heading
+ * (before any X.Y subsections). Used by builder UI + emptyFieldMap.
+ */
+export function majorBodyFieldId(major: number): string {
+  return 's' + major;
+}
 
 /** Parent-only headings (no body field) that still appear in TOC + body */
 export const PARENT_HEADINGS: Record<string, string> = {
@@ -93,7 +101,8 @@ export const OFFICIAL_TOC: readonly TocEntry[] = [
 export type FixedSection = [string, number, string, string];
 
 export const FIXED: FixedSection[] = [
-  // —— 1 Introduction ——
+  // —— 1 Introduction (major body + subsections) ——
+  ['s1', 1, '1', 'Introduction'],
   ['s1_1', 2, '1.1', 'Purpose'],
   ['s1_2', 2, '1.2', 'Disclaimer'],
   ['s1_3_1', 3, '1.3.1', 'Safety Apparel'],
@@ -108,6 +117,7 @@ export const FIXED: FixedSection[] = [
   ['s1_7_1', 3, '1.7.1', 'Limitation of Liability'],
   ['s1_7_2', 3, '1.7.2', 'Exclusions'],
   // —— 2 Installation ——
+  ['s2', 1, '2', 'Installation'],
   ['s2_1', 2, '2.1', 'Location'],
   ['s2_2', 2, '2.2', 'Foundation'],
   ['s2_3', 2, '2.3', 'Leveling the Pump Station'],
@@ -115,12 +125,14 @@ export const FIXED: FixedSection[] = [
   ['s2_5', 2, '2.5', 'Vertical Turbine Installation'],
   ['s2_6', 2, '2.6', 'Electrical Connections'],
   // —— 3 Operation and Alarms ——
+  ['s3', 1, '3', 'Operation and Alarms'],
   ['s3_1', 2, '3.1', 'Start-Up'],
   ['s3_2', 2, '3.2', 'Door Switch Operation'],
   ['s3_3', 2, '3.3', 'Common Alarms'],
   ['s3_4', 2, '3.4', 'Typical Pump Sequencing'],
   ['s3_5', 2, '3.5', 'HMI Touch Screen Interface'],
   // —— 4 Maintenance ——
+  ['s4', 1, '4', 'Maintenance'],
   ['s4_1', 2, '4.1', 'Control Panel'],
   ['s4_2', 2, '4.2', 'Motor Lubrication'],
   ['s4_3', 2, '4.3', 'Pump Packing Glands-Mechanical Seals'],
@@ -129,6 +141,7 @@ export const FIXED: FixedSection[] = [
   ['s4_6', 2, '4.6', 'Filter Backwash Cleaning Process (Automatic)'],
   ['s4_7', 2, '4.7', 'Filter Backwash Cleaning Process (Manual)'],
   // —— 5 Troubleshooting ——
+  ['s5', 1, '5', 'Troubleshooting'],
   ['s5_1', 2, '5.1', 'Trouble Shooting Guide'],
   // —— 6–11 major body fields ——
   ['s6', 1, '6', 'Pumps and Motors'],
