@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState } from 'react';
 import {
   type SectionImage,
   type SectionTable,
@@ -27,6 +27,9 @@ interface Props {
   media: SectionMedia;
   headerBlue?: string;
   onChange: (next: SectionMedia) => void;
+  /** Section 3.5 PS — show + Add HMI Plate with the other add buttons */
+  showHmiPlateAdd?: boolean;
+  onAddHmiPlate?: () => void;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
@@ -198,6 +201,8 @@ export function SectionMediaControls({
   media: rawMedia,
   headerBlue = FLOWTRONEX_TABLE_BLUE,
   onChange,
+  showHmiPlateAdd = false,
+  onAddHmiPlate,
 }: Props) {
   const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -559,7 +564,7 @@ export function SectionMediaControls({
 
       {showAlertEditor && (
         <div className="border border-gray-800 rounded p-3 bg-gray-50 space-y-2">
-          <div className="text-[11px] font-bold uppercase text-gray-700">New Safety Alert</div>
+          <div className="text-[11px] font-bold uppercase text-gray-700">New Safety Alert (this section)</div>
           <div>
             <label className="text-[10px] font-semibold text-gray-500 block mb-0.5">Type</label>
             <select
@@ -609,6 +614,15 @@ export function SectionMediaControls({
           <button type="button" onClick={addAttachmentIndex} className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50">
             + Attachment Index (TOC)
           </button>
+          {showHmiPlateAdd && onAddHmiPlate ? (
+            <button
+              type="button"
+              onClick={onAddHmiPlate}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] bg-white text-[#00468B] hover:bg-blue-50"
+            >
+              + Add HMI Plate
+            </button>
+          ) : null}
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
         </div>
       )}
