@@ -13,8 +13,6 @@
  * On Windows host later, swap this for Entra ID / SQL Server users without rewriting pages.
  */
 
-import bcrypt from 'bcryptjs';
-
 export type AuthUser = {
   email: string;
   name: string;
@@ -47,7 +45,6 @@ function parseUsersFromEnv(): AuthUser[] {
   return out.slice(0, 10);
 }
 
-/** Cached parse — env does not change at runtime on Vercel. */
 let cached: AuthUser[] | null = null;
 
 export function getAllowedUsers(): AuthUser[] {
@@ -71,14 +68,9 @@ export async function verifyUserCredentials(
   if (!e.endsWith(DOMAIN)) return null;
   const user = getAllowedUsers().find((u) => u.email === e);
   if (!user) return null;
-  // Constant-time-ish compare via bcrypt hash of the configured password
-  const hash = await bcrypt.hash(user.password, 8);
-  const ok = await bcrypt.compare(password, hash);
-  // Also accept direct match for first login simplicity (env passwords are plaintext by design for 3-user internal tool)
-  if (ok || password === user.password) {
-    return { email: user.email, name: user.name };
-  }
-  return null;
+  // Internal 3-user tool: passwords live in env (LEVIATHAN_USERS). Exact match.
+  if (password !== user.password) return null;
+  return { email: user.email, name: user.name };
 }
 
 export function authConfigured(): boolean {

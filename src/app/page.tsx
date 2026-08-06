@@ -1,10 +1,19 @@
 import { DocumentNumberGenerator } from '@/components/DocumentNumberGenerator';
+import { DraftsList } from '@/components/DraftsList';
+import { HomeSessionBar } from '@/components/HomeSessionBar';
 
 /**
- * Single entry point — same as the original static prototype.
- * Document Number Generator is the main (and only) home screen.
- * O&M Builder is opened only after generating an O&M document number.
+ * Home = Document Number Generator + shared server drafts.
+ * O&M Builder opens after generating an O&M number or from Saved drafts.
  */
 export default function HomePage() {
-  return <DocumentNumberGenerator />;
+  return (
+    <div className="min-h-screen bg-[#f0f2f5]">
+      <HomeSessionBar />
+      <DocumentNumberGenerator />
+      <div className="max-w-[960px] mx-auto px-3.5 pb-10 -mt-2">
+        <DraftsList />
+      </div>
+    </div>
+  );
 }
