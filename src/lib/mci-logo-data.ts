@@ -1,9 +1,8 @@
-import { MCI_LOGO_PART_0 } from './mci-logo-part-0';
-import { MCI_LOGO_PART_1 } from './mci-logo-part-1';
-import { MCI_LOGO_PART_2 } from './mci-logo-part-2';
-import { MCI_LOGO_PART_3 } from './mci-logo-part-3';
-import { MCI_LOGO_PART_4 } from './mci-logo-part-4';
-
-/** Official MCI Primary Red Logo — header height matches Flowtronex (HEADER_LOGO_HEIGHT) */
-export const MCI_LOGO_DATA =
-  MCI_LOGO_PART_0 + MCI_LOGO_PART_1 + MCI_LOGO_PART_2 + MCI_LOGO_PART_3 + MCI_LOGO_PART_4;
+/**
+ * Official MCI Primary Red Logo lives at:
+ *   public/branding/MCI_Primary_Red_Logo.png
+ *
+ * Auth headers and CP branding use that path (HEADER_LOGO_HEIGHT = 28px).
+ * Drop the PNG into public/branding if missing from the repo.
+ */
+export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';

@@ -9,10 +9,9 @@
  */
 
 import { FTX_LOGO_DATA } from './ftx-logo-data';
-import { MCI_LOGO_DATA } from './mci-logo-data';
 import type { BrandingKey } from '@/domain/types';
 
-export { FTX_LOGO_DATA, MCI_LOGO_DATA };
+export { FTX_LOGO_DATA };
 
 /** Page header logo height (px) — Flowtronex + MCI auth headers */
 export const HEADER_LOGO_HEIGHT = 28;
@@ -41,6 +40,9 @@ function wordmarkDataUrl(label: string, fill: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
+/** Public path for official MCI mark (login / CP branding) */
+export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
+
 const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);
 const WET_LOGO_DATA = wordmarkDataUrl('WET', WET_BRAND_BLUE);
 
@@ -66,11 +68,12 @@ export function brandLogoDataUrl(projectType: string): string {
     case 'floboy':
       return FLOBOY_LOGO_DATA;
     case 'mci':
-      return MCI_LOGO_DATA;
+      // Prefer public PNG path for official mark; data-url embeds used where offline needed
+      return MCI_LOGO_PATH;
     case 'wet':
       return WET_LOGO_DATA;
     default:
-      return MCI_LOGO_DATA;
+      return MCI_LOGO_PATH;
   }
 }
 
