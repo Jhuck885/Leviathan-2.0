@@ -1,4 +1,4 @@
-/** Media (figures + tables + safety alerts + PDF packs) attached to O&M section fields */
+/** Media (figures + tables + safety alerts + PDF packs + HMI plates) attached to O&M section fields */
 
 import { brandTableBlue } from './brand-logos';
 
@@ -95,6 +95,19 @@ export interface SectionPdfAttachment {
   pageCount?: number;
 }
 
+/**
+ * HMI Touch Screen plate (Section 3.5).
+ * Blue title bar + screenshot left | description right — matches official FTX plates.
+ * Fully user-owned; no hard-coded pack.
+ */
+export interface HmiPlate {
+  id: string;
+  title: string;
+  description: string;
+  /** Screenshot data URL (empty until user uploads) */
+  dataUrl: string;
+}
+
 export const SAFETY_ALERT_DEFS: Record<
   SafetyAlertType,
   { label: string; definition: string; iconBg: string; iconColor: string; border: string }
@@ -140,15 +153,17 @@ export interface SectionMedia {
   alerts: SectionSafetyAlert[];
   /** PDF packs (section 6–11 / appendix). Merged into final export in order. */
   pdfs?: SectionPdfAttachment[];
+  /** HMI plates (Section 3.5) — user-owned title / screenshot / description */
+  hmiPlates?: HmiPlate[];
 }
 
 export type MediaMap = Record<string, SectionMedia>;
 
 export function emptyMedia(): SectionMedia {
-  return { images: [], tables: [], alerts: [], pdfs: [] };
+  return { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
 }
 
-/** Normalize older drafts that lack alerts[] / pdfs[] */
+/** Normalize older drafts that lack alerts[] / pdfs[] / hmiPlates[] */
 export function getMedia(map: MediaMap, key: string): SectionMedia {
   const m = map[key];
   if (!m) return emptyMedia();
@@ -157,6 +172,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     tables: m.tables || [],
     alerts: m.alerts || [],
     pdfs: m.pdfs || [],
+    hmiPlates: m.hmiPlates || [],
   };
 }
 
@@ -168,6 +184,7 @@ export function pdfHasPayload(p: SectionPdfAttachment): boolean {
 /**
  * Strip heavy PDF binaries for localStorage Save Draft.
  * Keeps fileName / size / pageCount so the UI can prompt re-attach.
+ * HMI plate screenshots stay in draft (needed for official pack persistence).
  */
 export function mediaMapForDraftSave(map: MediaMap): MediaMap {
   const out: MediaMap = {};
@@ -177,6 +194,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
       images: m.images,
       tables: m.tables,
       alerts: m.alerts,
+      hmiPlates: m.hmiPlates,
       pdfs: (m.pdfs || []).map((p) => ({
         id: p.id,
         fileName: p.fileName,
@@ -263,6 +281,10 @@ export function newAlertId(): string {
 
 export function newPdfId(): string {
   return 'pdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+export function newHmiPlateId(): string {
+  return 'hmi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
 }
 
 export function defaultTable(): Omit<SectionTable, 'id'> {
