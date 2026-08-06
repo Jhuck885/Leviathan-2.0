@@ -1,4 +1,4 @@
-/** Official high-res MCI_FLOWTRONEX_Primary_Logo.png (1232×281). Permanent embed. Do not replace with SVG or low-res. */
+/** Official high-res MCI_FLOWTRONEX_Primary_Logo.png (1232×281). Permanent embed. */
 import { FTX_LOGO_PART_0 } from './ftx-logo-part-0';
 import { FTX_LOGO_PART_1 } from './ftx-logo-part-1';
 import { FTX_LOGO_PART_2 } from './ftx-logo-part-2';
@@ -16,9 +16,6 @@ import { FTX_LOGO_PART_13 } from './ftx-logo-part-13';
 import { FTX_LOGO_PART_14 } from './ftx-logo-part-14';
 import { FTX_LOGO_PART_15 } from './ftx-logo-part-15';
 import { FTX_LOGO_PART_16 } from './ftx-logo-part-16';
-import { FTX_LOGO_PART_17 } from './ftx-logo-part-17';
-import { FTX_LOGO_PART_18 } from './ftx-logo-part-18';
-import { FTX_LOGO_PART_19 } from './ftx-logo-part-19';
 
 export const FTX_LOGO_DATA =
   'data:image/png;base64,' +
@@ -38,7 +35,4 @@ export const FTX_LOGO_DATA =
   FTX_LOGO_PART_13 +
   FTX_LOGO_PART_14 +
   FTX_LOGO_PART_15 +
-  FTX_LOGO_PART_16 +
-  FTX_LOGO_PART_17 +
-  FTX_LOGO_PART_18 +
-  FTX_LOGO_PART_19;
+  FTX_LOGO_PART_16;
