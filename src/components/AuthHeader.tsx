@@ -1,7 +1,6 @@
 'use client';
 
-import { MCI_LOGO_DATA } from '@/lib/mci-logo-data';
-import { HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import { MCI_LOGO_DATA, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 
 /** Shared charcoal bar for login / register — official MCI mark, no Leviathan text. */
 export function AuthHeader() {

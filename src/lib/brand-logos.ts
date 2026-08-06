@@ -6,16 +6,15 @@
  *   MCI–FB–…  → FloBoy
  *   MCI–CP–…  → MCI
  *   MCI–TRT–… → WET
- *
- * Strategy: settle Flowtronex (PS) O&M fully, then copy/paste rebrand per division.
  */
 
 import { FTX_LOGO_DATA } from './ftx-logo-data';
+import { MCI_LOGO_DATA } from './mci-logo-data';
 import type { BrandingKey } from '@/domain/types';
 
-export { FTX_LOGO_DATA };
+export { FTX_LOGO_DATA, MCI_LOGO_DATA };
 
-/** Page header logo height (px) */
+/** Page header logo height (px) — Flowtronex + MCI auth headers */
 export const HEADER_LOGO_HEIGHT = 28;
 
 /** Cover logo height — matches official FTX O&M cover scale */
@@ -33,10 +32,6 @@ export const WET_BRAND_BLUE = '#0D47A1';
 /** FloBoy accent (placeholder until FloBoy sample locked) */
 export const FLOBOY_BRAND_BLUE = '#2E7D32';
 
-/**
- * Temporary wordmark SVG when an official logo embed is not yet on file.
- * Replace with permanent data URL embeds the same way as FTX_LOGO_DATA.
- */
 function wordmarkDataUrl(label: string, fill: string): string {
   const text = label.replace(/[<>&"']/g, '');
   const svg =
@@ -46,8 +41,6 @@ function wordmarkDataUrl(label: string, fill: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-/** Official embeds when available; wordmarks until logos are provided */
-const MCI_LOGO_DATA = wordmarkDataUrl('MCI', MCI_RED);
 const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);
 const WET_LOGO_DATA = wordmarkDataUrl('WET', WET_BRAND_BLUE);
 
@@ -95,7 +88,6 @@ export function brandTableBlue(projectType: string): string {
   }
 }
 
-/** Flowtronex pump-station family only — HMI pack, FTX TOC, etc. */
 export function isFlowtronexProject(projectType: string): boolean {
   return (projectType || '').toUpperCase() === 'PS';
 }

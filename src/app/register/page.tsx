@@ -3,6 +3,7 @@
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
+import { AuthHeader } from '@/components/AuthHeader';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -43,7 +44,6 @@ export default function RegisterPage() {
         setBusy(false);
         return;
       }
-      // Account created — go to login
       router.replace('/login?registered=1');
     } catch {
       setError('Could not reach the server. Try again.');
@@ -53,11 +53,7 @@ export default function RegisterPage() {
 
   return (
     <div className="min-h-screen bg-[#f0f2f5] flex flex-col">
-      <header className="bg-mci-charcoal border-b-[3px] border-mci-red px-5 h-14 flex items-center">
-        <span className="text-white text-sm font-semibold tracking-wide">
-          Leviathan — MCI Document Control
-        </span>
-      </header>
+      <AuthHeader />
 
       <main className="flex-1 flex items-center justify-center p-6">
         <form
