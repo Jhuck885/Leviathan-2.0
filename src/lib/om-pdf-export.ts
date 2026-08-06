@@ -5,7 +5,14 @@ import {
 } from './om-media';
 
 const PRINT_CSS = `
-  @page { size: letter; margin: 0.5in 0.45in 0.6in 0.45in; }
+  @page {
+    size: letter;
+    margin: 0.72in 0.45in 0.55in 0.45in;
+  }
+  /* Cover page: no extra top margin for running header */
+  @page :first {
+    margin: 0.5in 0.45in 0.55in 0.45in;
+  }
   * { box-sizing: border-box; }
   html, body {
     margin: 0;
@@ -96,6 +103,11 @@ const PRINT_CSS = `
     widows: 3;
   }
 
+  /* Running header — print only, fixed so it appears on every printed page */
+  .om-print-running-header {
+    display: none;
+  }
+
   @media print {
     html, body {
       background: #fff !important;
@@ -145,6 +157,59 @@ const PRINT_CSS = `
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
+
+    /* Fixed header on every printed page */
+    .om-print-running-header {
+      display: block !important;
+      position: fixed !important;
+      top: 0 !important;
+      left: 0 !important;
+      right: 0 !important;
+      height: 36px !important;
+      padding: 4px 0.45in 6px !important;
+      margin: 0 !important;
+      background: #fff !important;
+      border-bottom: 1px solid #ccc !important;
+      z-index: 1 !important;
+      overflow: hidden !important;
+      box-sizing: border-box !important;
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
+    .om-print-running-header img {
+      height: 26px !important;
+      width: auto !important;
+      max-width: 42% !important;
+      float: left !important;
+      display: block !important;
+    }
+    .om-print-running-header span {
+      float: right !important;
+      font-size: 10px !important;
+      color: #333 !important;
+      line-height: 26px !important;
+      max-width: 55% !important;
+      text-align: right !important;
+      font-weight: 600 !important;
+    }
+
+    /* Cover paints over the fixed header on page 1 */
+    .om-cover {
+      position: relative !important;
+      z-index: 10 !important;
+      background: #fff !important;
+      min-height: 9.5in !important;
+    }
+
+    /* Hide inline section headers in print — running header covers every page */
+    .om-page-header {
+      visibility: hidden !important;
+      height: 0 !important;
+      margin: 0 !important;
+      padding: 0 !important;
+      border: none !important;
+      overflow: hidden !important;
+    }
   }
 `;
 
@@ -179,6 +244,22 @@ function absolutizeAssetUrls(html: string): string {
     /(src=["'])(\/(?:branding|om-presets)\/[^"']+)(["'])/g,
     `$1${origin}$2$3`
   );
+}
+
+/** Clone the first inline page header into a fixed running header for print. */
+function installRunningHeader(doc: Document): void {
+  const first = doc.querySelector('.om-page-header');
+  if (!first) return;
+  const clone = first.cloneNode(true) as HTMLElement;
+  clone.className = 'om-print-running-header';
+  clone.removeAttribute('style');
+  // Ensure images inside clone still load
+  const imgs = clone.querySelectorAll('img');
+  imgs.forEach((img) => {
+    const src = img.getAttribute('src');
+    if (src) img.setAttribute('src', src);
+  });
+  doc.body.insertBefore(clone, doc.body.firstChild);
 }
 
 export async function exportOmPdf(
@@ -228,6 +309,9 @@ export async function exportOmPdf(
       'Document content is empty. Click Preview Document first and confirm text appears, then Generate PDF.'
     );
   }
+
+  // Install fixed running header (logo + title) for every printed page
+  installRunningHeader(w.document);
 
   if (attachments.length) {
     w.alert(
