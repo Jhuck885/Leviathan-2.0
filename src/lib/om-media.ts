@@ -306,15 +306,14 @@ export function defaultTable(): Omit<SectionTable, 'id'> {
   };
 }
 
-/** Empty attachment-index (TOC-style) table for sections 6–11. */
+/** Empty attachment-index (TOC-style) table for sections 6–11. No printed title by default. */
 export function defaultAttachmentIndexTable(title?: string): Omit<SectionTable, 'id'> {
   return {
-    title: title || 'Attachment Index',
+    title: title || '',
     headers: ['Attachment / Document', 'Page'],
     colWidths: [88, 12],
     rows: [
-      ['', ''],
-      ['', ''],
+      ['', 'X'],
     ],
     variant: 'toc',
   };
