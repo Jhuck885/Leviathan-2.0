@@ -489,21 +489,28 @@ export function OmBuilder() {
         </div>
 
         <div className="mb-3 rounded border border-[#00468B]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
-          <strong>Section tools:</strong> under every field —{' '}
+          <strong>Add tools everywhere:</strong>{' '}
           <span className="font-semibold">+ Add Safety Alert</span>,{' '}
           <span className="font-semibold">+ Add Image / Figure</span>,{' '}
           <span className="font-semibold">+ Add Table</span>,{' '}
           <span className="font-semibold">+ Attach PDF</span>,{' '}
-          <span className="font-semibold">+ Add Section</span>.
-          <strong> Directly under each SECTION 1–5 title:</strong> intro text + the same add buttons (before subsections).
-          <strong> Section 3.5 (PS):</strong> use <span className="font-semibold">+ Add HMI Plate</span>.
+          <span className="font-semibold">+ Add Section</span> — under every{' '}
+          <strong>SECTION 1–11</strong> title and under every subsection.
+          <strong> Section 3.5 (PS):</strong> also <span className="font-semibold">+ Add HMI Plate</span>.
           Sections <strong>6–11</strong> are PDF pack sections.
         </div>
 
         {SECTION_GROUPS.map(({ major, subs }) => {
           const majorId = majorBodyFieldId(major);
-          // Sections 1–5: show major body above subsections. 6–11 already use the only field as major body.
-          const showMajorIntro = major >= 1 && major <= 5;
+          const isPackSection = major >= 6 && major <= 11;
+          // Every major gets body controls under the charcoal title (1–11).
+          // For 6–11 the major body field is the section itself — do not nest it again under a sub-accordion.
+          const filteredSubs = subs
+            .map((sub) => ({
+              ...sub,
+              fields: sub.fields.filter(([id]) => id !== majorId),
+            }))
+            .filter((sub) => sub.fields.length > 0);
 
           return (
             <div key={major}>
@@ -519,38 +526,42 @@ export function OmBuilder() {
                 </div>
                 {openMajors[major] && (
                   <div>
-                    {showMajorIntro && (
-                      <div className="px-3.5 py-3 border-b-2 border-[#00468B]/30 bg-[#eef4fa]">
-                        <div className="flex items-center gap-2 mb-2">
-                          <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-white bg-[#00468B] px-2 py-0.5 rounded">
-                            Under section title
-                          </span>
-                          <span className="text-[11px] text-[#0d3d66]">
-                            Text, safety alerts, images, and tables that print directly under{' '}
-                            <strong>Section {major} — {MAJOR_TITLES[major]}</strong> (before {major}.1…)
-                          </span>
-                        </div>
-                        <OmFieldBlock
-                          id={majorId}
-                          label=""
-                          value={fields[majorId] || ''}
-                          onChange={(v) => setField(majorId, v)}
-                          rows={3}
-                          placeholder={`Optional intro under Section ${major} — ${MAJOR_TITLES[major]}… Then use + Add Safety Alert / Image / Table below.`}
-                          mediaMap={mediaMap}
-                          onMediaChange={onMediaChange}
-                          projectType={ctx.projectType}
-                          major={major}
-                          sectionNum={String(major)}
-                          fixedNums={fixedNumsForMajor(major)}
-                          existingCustoms={customSections[major] || []}
-                          onAddSection={(data) => handleAddSection(major, data)}
-                          projectDescription={ctx.description}
-                          client={ctx.client}
-                        />
+                    <div className="px-3.5 py-3 border-b-2 border-[#00468B]/30 bg-[#eef4fa]">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-white bg-[#00468B] px-2 py-0.5 rounded">
+                          Under section title
+                        </span>
+                        <span className="text-[11px] text-[#0d3d66]">
+                          {isPackSection
+                            ? `Intro / notes for Section ${major} — attach PDF pack below`
+                            : `Text, alerts, images, tables under Section ${major} — ${MAJOR_TITLES[major]} (before subsections)`}
+                        </span>
                       </div>
-                    )}
-                    {subs.map((sub) => (
+                      <OmFieldBlock
+                        id={majorId}
+                        label=""
+                        value={fields[majorId] || ''}
+                        onChange={(v) => setField(majorId, v)}
+                        rows={3}
+                        placeholder={
+                          isPackSection
+                            ? 'Optional intro notes — attach the section PDF pack below'
+                            : `Optional intro under Section ${major} — ${MAJOR_TITLES[major]}… Then + Add Safety Alert / Image / Table.`
+                        }
+                        mediaMap={mediaMap}
+                        onMediaChange={onMediaChange}
+                        projectType={ctx.projectType}
+                        major={major}
+                        sectionNum={String(major)}
+                        fixedNums={fixedNumsForMajor(major)}
+                        existingCustoms={customSections[major] || []}
+                        onAddSection={(data) => handleAddSection(major, data)}
+                        projectDescription={ctx.description}
+                        client={ctx.client}
+                      />
+                    </div>
+
+                    {filteredSubs.map((sub) => (
                       <div key={sub.key} className="border-b border-gray-100 last:border-0">
                         <div
                           className="px-3.5 py-2.5 bg-gray-50 flex items-center justify-between cursor-pointer text-xs font-semibold text-gray-800 hover:bg-gray-100"
@@ -574,10 +585,7 @@ export function OmBuilder() {
                                       ? 'Symptom → Cause → Action'
                                       : id === 's3_5'
                                         ? 'Optional intro notes above HMI plates'
-                                        : id.startsWith('s') &&
-                                            ['s6', 's7', 's8', 's9', 's10', 's11'].includes(id)
-                                          ? 'Optional intro notes — attach the section PDF pack below'
-                                          : undefined
+                                        : undefined
                                   }
                                   mediaMap={mediaMap}
                                   onMediaChange={onMediaChange}
