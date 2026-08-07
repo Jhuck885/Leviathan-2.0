@@ -495,7 +495,7 @@ export function OmBuilder() {
           <span className="font-semibold">+ Add Table</span>,{' '}
           <span className="font-semibold">+ Attach PDF</span>,{' '}
           <span className="font-semibold">+ Add Section</span>.
-          <strong> Major sections 1–5:</strong> use the intro block under the section title for text / alerts before subsections.
+          <strong> Directly under each SECTION 1–5 title:</strong> intro text + the same add buttons (before subsections).
           <strong> Section 3.5 (PS):</strong> use <span className="font-semibold">+ Add HMI Plate</span>.
           Sections <strong>6–11</strong> are PDF pack sections.
         </div>
@@ -520,17 +520,23 @@ export function OmBuilder() {
                 {openMajors[major] && (
                   <div>
                     {showMajorIntro && (
-                      <div className="px-3.5 py-3 border-b border-gray-100 bg-[#fafbfc]">
-                        <p className="text-[10px] font-bold uppercase tracking-wider text-[#00468B] mb-2">
-                          Under section heading (before subsections)
-                        </p>
+                      <div className="px-3.5 py-3 border-b-2 border-[#00468B]/30 bg-[#eef4fa]">
+                        <div className="flex items-center gap-2 mb-2">
+                          <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-white bg-[#00468B] px-2 py-0.5 rounded">
+                            Under section title
+                          </span>
+                          <span className="text-[11px] text-[#0d3d66]">
+                            Text, safety alerts, images, and tables that print directly under{' '}
+                            <strong>Section {major} — {MAJOR_TITLES[major]}</strong> (before {major}.1…)
+                          </span>
+                        </div>
                         <OmFieldBlock
                           id={majorId}
-                          label={`Section ${major} — ${MAJOR_TITLES[major]} (intro / safety alerts)`}
+                          label=""
                           value={fields[majorId] || ''}
                           onChange={(v) => setField(majorId, v)}
                           rows={3}
-                          placeholder="Optional intro text, notes, or warnings that print directly under the section title…"
+                          placeholder={`Optional intro under Section ${major} — ${MAJOR_TITLES[major]}… Then use + Add Safety Alert / Image / Table below.`}
                           mediaMap={mediaMap}
                           onMediaChange={onMediaChange}
                           projectType={ctx.projectType}
