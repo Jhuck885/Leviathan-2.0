@@ -13,7 +13,6 @@ import {
   OM_FONT_STACK,
   mediaMapForDraftSave,
 } from '@/lib/om-media';
-import { exportOmPdf } from '@/lib/om-pdf-export';
 import {
   type OmCoverData,
   type RevisionRow,
@@ -31,7 +30,8 @@ import {
   majorBodyFieldId,
 } from '@/lib/om-template';
 import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
-import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import { HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import { MCI_LOGO_DATA } from '@/lib/mci-logo-data';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
 export interface OmBuilderContext {
@@ -167,7 +167,6 @@ export function OmBuilder() {
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(defaultOpenMajors);
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(defaultOpenSubs);
   const [showPreview, setShowPreview] = useState(false);
-  const [pdfBusy, setPdfBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState('');
   const previewRef = useRef<HTMLDivElement>(null);
@@ -310,29 +309,6 @@ export function OmBuilder() {
     setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
 
-  const generatePDF = async () => {
-    if (!ctx) return;
-    setShowPreview(true);
-    setPdfBusy(true);
-    setDraftStatus('');
-    try {
-      const body = buildPreviewHTML();
-      if (!body || body.length < 20) {
-        alert('Nothing to export yet. Fill cover fields or at least one section first.');
-        return;
-      }
-      await exportOmPdf(body, (ctx.documentNumber || 'OM') + '.pdf', mediaMap);
-      setDraftStatus('Print dialog open — choose "Save as PDF".');
-      setTimeout(() => setDraftStatus(''), 8000);
-    } catch (err) {
-      console.error('PDF export error:', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      alert('PDF export failed: ' + msg);
-    } finally {
-      setPdfBusy(false);
-    }
-  };
-
   const saveDraft = async () => {
     if (!ctx) {
       alert('No document context — open O&M from the generator first.');
@@ -390,7 +366,9 @@ export function OmBuilder() {
     }
   };
 
-  const headerLogo = brandLogoDataUrl(ctx?.projectType || 'PS');
+  // App chrome always uses general MCI mark (same as Dashboard).
+  // Division logos (Flowtronex / WET / …) appear only in the generated O&M document.
+  const headerLogo = MCI_LOGO_DATA;
 
   if (!checked) {
     return (
@@ -406,8 +384,8 @@ export function OmBuilder() {
         <header className="bg-mci-charcoal border-b-[3px] border-mci-red px-5 h-14 flex items-center gap-4 sticky top-0 z-50">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={brandLogoDataUrl('PS')}
-            alt="Flowtronex"
+            src={MCI_LOGO_DATA}
+            alt="MCI"
             style={{ height: HEADER_LOGO_HEIGHT, width: 'auto' }}
             className="object-contain"
           />
@@ -444,7 +422,7 @@ export function OmBuilder() {
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={headerLogo}
-          alt={isFlowtronexFamily(ctx.projectType) ? 'Flowtronex' : 'MCI'}
+          alt="MCI"
           style={{ height: HEADER_LOGO_HEIGHT, width: 'auto' }}
           className="object-contain mr-4"
         />
@@ -503,8 +481,6 @@ export function OmBuilder() {
         {SECTION_GROUPS.map(({ major, subs }) => {
           const majorId = majorBodyFieldId(major);
           const isPackSection = major >= 6 && major <= 11;
-          // Every major gets body controls under the charcoal title (1–11).
-          // For 6–11 the major body field is the section itself — do not nest it again under a sub-accordion.
           const filteredSubs = subs
             .map((sub) => ({
               ...sub,
@@ -676,11 +652,11 @@ export function OmBuilder() {
           </button>
           <button
             type="button"
-            onClick={generatePDF}
-            disabled={pdfBusy}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark disabled:opacity-60 cursor-pointer disabled:cursor-wait"
+            disabled
+            title="Paused — assemble final book in Adobe Acrobat Pro until Windows server merge"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-gray-300 text-gray-500 border-gray-300 uppercase tracking-wide h-9 cursor-not-allowed opacity-70"
           >
-            {pdfBusy ? 'Opening…' : 'Generate PDF'}
+            Generate PDF
           </button>
           <button
             type="button"
@@ -692,7 +668,11 @@ export function OmBuilder() {
           </button>
           {draftStatus ? (
             <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span>
-          ) : null}
+          ) : (
+            <span className="text-[11px] text-gray-400 ml-1">
+              PDF export paused — use Preview + Acrobat Pro for now
+            </span>
+          )}
         </div>
       </div>
     </div>
