@@ -126,7 +126,7 @@ function ResizableTable({
           type="text"
           value={tbl.title || ''}
           onChange={(e) => onUpdate({ ...tbl, title: e.target.value })}
-          placeholder={isToc ? 'Attachment index title…' : 'Table title…'}
+          placeholder={isToc ? 'Optional label (e.g. Section 10 — Attached Documentation)' : 'Table title…'}
           className="flex-1 min-w-0 text-[11px] font-semibold text-gray-700 bg-transparent border-0 focus:outline-none focus:bg-yellow-50 px-1"
         />
         <div className="flex gap-1 shrink-0">
@@ -145,7 +145,7 @@ function ResizableTable({
       </div>
       {isToc && (
         <p className="text-[10px] text-[#1565A3] px-2 py-1 bg-blue-50 border-b border-blue-100">
-          Attachment index — prints as TOC dotted leaders. Leave Page blank or X; fill numbers in Acrobat Pro after merging packs. Use <strong>+ Row</strong> to add more lines.
+          Attachment index — prints as TOC dotted leaders (no table header). Leave Page blank or X; fill in Acrobat after pack merge. Use <strong>+ Row</strong> (or + Attachment Index) to add lines.
         </p>
       )}
       <div className="overflow-x-auto">
@@ -285,7 +285,22 @@ export function SectionMediaControls({
   }
 
   function addAttachmentIndex() {
-    const draft = defaultAttachmentIndexTable('Attachment Index');
+    // Prefer appending a row to the existing TOC index so the PDF stays a
+    // single dotted-leader list (no extra "Attachment Index" headers).
+    const existing = media.tables.find((t) => t.variant === 'toc');
+    if (existing) {
+      const cols = Math.max(existing.headers.length, 2);
+      const blank = Array.from({ length: cols }, () => '');
+      if (cols >= 2) blank[cols - 1] = 'X';
+      onChange({
+        ...media,
+        tables: media.tables.map((t) =>
+          t.id === existing.id ? { ...t, rows: [...t.rows, blank] } : t
+        ),
+      });
+      return;
+    }
+    const draft = defaultAttachmentIndexTable('');
     const tbl: SectionTable = { id: newTableId(), ...draft };
     onChange({ ...media, tables: [...media.tables, tbl] });
   }
