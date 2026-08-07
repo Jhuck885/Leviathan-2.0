@@ -16,7 +16,12 @@ import {
  * Borders: ONLY on real data tables (revision, legend, HMI, etc.).
  * The shell table itself must never show a border.
  * TOC / attachment leader dots must keep their border-bottom.
+ *
+ * Font: Century Gothic throughout (MCI O&M standard).
  */
+const OM_PRINT_FONT =
+  "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
+
 const PRINT_CSS = `
   @page {
     size: letter;
@@ -31,7 +36,7 @@ const PRINT_CSS = `
     padding: 0;
     background: #fff;
     color: #111;
-    font-family: Arial, Helvetica, sans-serif;
+    font-family: ${OM_PRINT_FONT};
     font-size: 11px;
     line-height: 1.45;
     -webkit-print-color-adjust: exact !important;
@@ -44,6 +49,19 @@ const PRINT_CSS = `
     margin: 0 auto;
     color: #111;
     background: #fff;
+    font-family: ${OM_PRINT_FONT};
+  }
+  #om-root p,
+  #om-root h1,
+  #om-root h2,
+  #om-root h3,
+  #om-root h4,
+  #om-root td,
+  #om-root th,
+  #om-root span,
+  #om-root li,
+  #om-root div {
+    font-family: ${OM_PRINT_FONT} !important;
   }
 
   /* ── Shell table (running header) — zero borders on shell cells only ── */
@@ -87,6 +105,7 @@ const PRINT_CSS = `
     border-bottom: 1px solid #ccc !important;
     overflow: hidden !important;
     background: #fff !important;
+    font-family: ${OM_PRINT_FONT} !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -105,6 +124,7 @@ const PRINT_CSS = `
     max-width: 55% !important;
     text-align: right !important;
     font-weight: 600 !important;
+    font-family: ${OM_PRINT_FONT} !important;
   }
   .om-print-thead-header::after {
     content: '';
@@ -125,6 +145,7 @@ const PRINT_CSS = `
     table-layout: fixed !important;
     margin: 8px 0 16px !important;
     border: 1px solid #999 !important;
+    font-family: ${OM_PRINT_FONT} !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     color-adjust: exact !important;
@@ -145,6 +166,7 @@ const PRINT_CSS = `
     text-align: center !important;
     border: 1px solid #00468B !important;
     background-color: #00468B !important;
+    font-family: ${OM_PRINT_FONT} !important;
   }
   table:not(.om-print-shell) td {
     color: #111 !important;
@@ -153,6 +175,7 @@ const PRINT_CSS = `
     text-align: left !important;
     word-wrap: break-word !important;
     background: #fff !important;
+    font-family: ${OM_PRINT_FONT} !important;
   }
   table:not(.om-print-shell) tbody tr {
     background: #fff !important;
@@ -176,6 +199,7 @@ const PRINT_CSS = `
   .om-attach-line {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
+    font-family: ${OM_PRINT_FONT} !important;
   }
 
   /* Leader dots — must survive print (do NOT kill with shell border:none) */
@@ -191,6 +215,7 @@ const PRINT_CSS = `
   .om-major-heading {
     color: #00468B !important;
     font-weight: 700 !important;
+    font-family: ${OM_PRINT_FONT} !important;
     page-break-after: avoid !important;
     break-after: avoid !important;
     page-break-inside: avoid !important;
@@ -201,6 +226,7 @@ const PRINT_CSS = `
   .om-sub-heading {
     color: #111111 !important;
     font-weight: 700 !important;
+    font-family: ${OM_PRINT_FONT} !important;
     page-break-after: avoid !important;
     break-after: avoid !important;
     page-break-inside: avoid !important;
@@ -219,6 +245,7 @@ const PRINT_CSS = `
   p {
     orphans: 3;
     widows: 3;
+    font-family: ${OM_PRINT_FONT} !important;
   }
 
   .om-print-running-header {
@@ -228,6 +255,7 @@ const PRINT_CSS = `
   @media print {
     html, body {
       background: #fff !important;
+      font-family: ${OM_PRINT_FONT} !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
@@ -251,6 +279,7 @@ const PRINT_CSS = `
     /* Data tables keep borders */
     table:not(.om-print-shell) {
       border: 1px solid #999 !important;
+      font-family: ${OM_PRINT_FONT} !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
@@ -258,11 +287,13 @@ const PRINT_CSS = `
       background-color: #00468B !important;
       color: #ffffff !important;
       border: 1px solid #00468B !important;
+      font-family: ${OM_PRINT_FONT} !important;
     }
     table:not(.om-print-shell) td {
       border: 1px solid #999 !important;
       color: #111 !important;
       background: #fff !important;
+      font-family: ${OM_PRINT_FONT} !important;
     }
     table:not(.om-print-shell) thead {
       display: table-header-group !important;
@@ -296,6 +327,7 @@ const PRINT_CSS = `
     .om-major-heading {
       color: #00468B !important;
       font-weight: 700 !important;
+      font-family: ${OM_PRINT_FONT} !important;
       page-break-after: avoid !important;
       break-after: avoid !important;
       page-break-inside: avoid !important;
@@ -306,6 +338,7 @@ const PRINT_CSS = `
     .om-sub-heading {
       color: #111111 !important;
       font-weight: 700 !important;
+      font-family: ${OM_PRINT_FONT} !important;
       page-break-after: avoid !important;
       break-after: avoid !important;
       page-break-inside: avoid !important;
@@ -322,6 +355,7 @@ const PRINT_CSS = `
     .om-attach-line {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
+      font-family: ${OM_PRINT_FONT} !important;
     }
   }
 `;
