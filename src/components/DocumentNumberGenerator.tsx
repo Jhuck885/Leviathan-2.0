@@ -26,7 +26,6 @@ import {
   formatRevisionTag,
 } from '@/domain/document-number';
 import { getDocumentRegisterRepository } from '@/lib/repositories';
-import { FTX_LOGO_DATA, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 
 const EM = '\u2013';
 
@@ -265,21 +264,11 @@ export function DocumentNumberGenerator() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f5f5f5]">
+    <div className="bg-[#f5f5f5]">
+      {/* Title + live format bar only — AppNav supplies the general MCI logo */}
       <header className="bg-mci-charcoal">
-        <div className="flex items-stretch border-b-[3px] border-mci-red">
-          <div className="flex items-center px-5 py-3 border-r border-gray-700 shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={FTX_LOGO_DATA}
-              alt="MCI Flowtronex"
-              style={{ height: HEADER_LOGO_HEIGHT + 8, width: 'auto' }}
-              className="object-contain"
-            />
-          </div>
-          <div className="flex-1 flex items-center px-4">
-            <span className="text-white text-sm font-medium">Document Number Generator</span>
-          </div>
+        <div className="flex items-center px-4 py-2.5 border-b-[3px] border-mci-red">
+          <span className="text-white text-sm font-medium">Document Number Generator</span>
         </div>
 
         <div className="bg-mci-red flex items-stretch min-h-[34px]">
@@ -337,6 +326,10 @@ export function DocumentNumberGenerator() {
               </button>
             ))}
           </div>
+          <p className="text-[11px] text-gray-500 mt-3">
+            <strong>PS</strong> → Flowtronex O&M branding · <strong>TRT</strong> → WET (format this weekend) ·{' '}
+            <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI
+          </p>
         </div>
 
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
@@ -690,7 +683,7 @@ export function DocumentNumberGenerator() {
 
       <footer className="bg-mci-charcoal px-5 py-2 flex justify-between text-[10px] text-gray-500 uppercase tracking-wider mt-4">
         <span>MCI Document Control System</span>
-        <span className="font-mono">Leviathan</span>
+        <span className="font-mono">Document Control</span>
       </footer>
     </div>
   );
