@@ -4,16 +4,11 @@ import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { OmBuilder } from '@/components/OmBuilder';
 import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
-import { BuilderTopNav } from '@/components/BuilderTopNav';
-import { HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
-import { MCI_LOGO_DATA } from '@/lib/mci-logo-data';
+import { AppNav } from '@/components/AppNav';
 
 /**
- * O&M Builder shell:
- * - Top nav: Dashboard | Generator | O&M Builder (general MCI chrome)
- * - Leave-save dialog when there are unsaved edits
- * - Tracks dirty via input/change (and media controls)
- * Document PDF still uses division branding (PS→Flowtronex, TRT→WET, …).
+ * O&M Builder shell — ONE header only (shared AppNav = general MCI logo).
+ * Leave-save dialog when dirty. Division logos stay inside the O&M document only.
  */
 export default function OmBuilderClient() {
   const router = useRouter();
@@ -42,6 +37,7 @@ export default function OmBuilderClient() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
+  // Intercept AppNav <a> clicks when dirty
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (!dirty) return;
@@ -81,19 +77,6 @@ export default function OmBuilderClient() {
       router.push(href);
     },
     [router]
-  );
-
-  const requestNavigate = useCallback(
-    (href: string) => {
-      if (href === '/om-builder') return;
-      if (!dirty) {
-        go(href);
-        return;
-      }
-      setPendingHref(href);
-      setLeaveOpen(true);
-    },
-    [dirty, go]
   );
 
   const clickSaveDraft = (): boolean => {
@@ -137,23 +120,12 @@ export default function OmBuilderClient() {
 
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
-      <div className="bg-mci-charcoal border-b border-black/30 sticky top-0 z-[70]">
-        <div className="max-w-[960px] mx-auto px-3.5 h-11 flex items-center gap-3">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={MCI_LOGO_DATA}
-            alt="MCI"
-            style={{ height: Math.max(HEADER_LOGO_HEIGHT - 4, 18), width: 'auto' }}
-            className="object-contain shrink-0"
-          />
-          <BuilderTopNav onNavigate={requestNavigate} />
-          {dirty ? (
-            <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-200 shrink-0">
-              Unsaved
-            </span>
-          ) : null}
+      <AppNav />
+      {dirty ? (
+        <div className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1">
+          Unsaved changes
         </div>
-      </div>
+      ) : null}
 
       <OmBuilder />
 
