@@ -92,18 +92,12 @@ function boldSectionLabel(num: string, title: string, level: number): string {
 
 /**
  * TOC line with print-reliable leader dots.
- * display:table + border-bottom on the middle cell survives Chrome print;
- * flex + height:0 border did not.
- * Sections 6–11 always show page "X" (PDF packs merged later in Acrobat).
+ * Page column is always "X" — fill real numbers in Acrobat after the book is assembled.
+ * (Same workflow as sections 6–11 / appendix packs.)
  */
-function tocLine(level: 1 | 2 | 3, num: string, title: string, page?: number | string): string {
+function tocLine(level: 1 | 2 | 3, num: string, title: string): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
-  const major = parseInt(String(num).split('.')[0], 10);
-  // Pack sections 6–11: page is always X (filled after Acrobat merge)
-  const isPack = major >= 6 && major <= 11;
-  const pageStr = isPack ? 'X' : page !== undefined && page !== '' ? String(page) : '';
-
   const numW = level === 1 ? '28px' : level === 2 ? '40px' : '48px';
 
   return (
@@ -115,7 +109,7 @@ function tocLine(level: 1 | 2 | 3, num: string, title: string, page?: number | s
     `<span class="toc-num" style="display:table-cell;width:${numW};white-space:nowrap;vertical-align:bottom;">${esc(num)}</span>` +
     `<span class="toc-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;">${esc(title)}</span>` +
     `<span class="toc-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
-    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;">${esc(pageStr)}</span>` +
+    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;">X</span>` +
     `</div>`
   );
 }
@@ -130,18 +124,18 @@ function renderOfficialToc(customSections: Record<number, CustomSec[]>): string 
     if (major !== lastMajor && lastMajor > 0) {
       (customSections[lastMajor] || []).forEach((s) => {
         const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-        html += tocLine(lvl, s.sectionNum, s.title, major >= 6 ? 'X' : '');
+        html += tocLine(lvl, s.sectionNum, s.title);
       });
     }
 
-    html += tocLine(entry.level, entry.num, entry.title, entry.page);
+    html += tocLine(entry.level, entry.num, entry.title);
     lastMajor = major;
   }
 
   if (lastMajor > 0) {
     (customSections[lastMajor] || []).forEach((s) => {
       const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-      html += tocLine(lvl, s.sectionNum, s.title, lastMajor >= 6 ? 'X' : '');
+      html += tocLine(lvl, s.sectionNum, s.title);
     });
   }
 
