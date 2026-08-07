@@ -130,8 +130,13 @@ function ResizableTable({
           className="flex-1 min-w-0 text-[11px] font-semibold text-gray-700 bg-transparent border-0 focus:outline-none focus:bg-yellow-50 px-1"
         />
         <div className="flex gap-1 shrink-0">
-          <button type="button" onClick={onAddRow} className="text-[10px] px-2 py-0.5 rounded border border-gray-300 bg-white">
-            {isToc ? '+ Title' : '+ Row'}
+          <button
+            type="button"
+            onClick={onAddRow}
+            title={isToc ? 'Add attachment / document row' : 'Add table row'}
+            className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50"
+          >
+            + Row
           </button>
           <button type="button" onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600 bg-white">
             Delete
@@ -140,7 +145,7 @@ function ResizableTable({
       </div>
       {isToc && (
         <p className="text-[10px] text-[#1565A3] px-2 py-1 bg-blue-50 border-b border-blue-100">
-          Attachment index — prints as TOC dotted leaders. Leave Page blank; fill numbers in Acrobat Pro after merging packs.
+          Attachment index — prints as TOC dotted leaders. Leave Page blank or X; fill numbers in Acrobat Pro after merging packs. Use <strong>+ Row</strong> to add more lines.
         </p>
       )}
       <div className="overflow-x-auto">
@@ -192,6 +197,15 @@ function ResizableTable({
             ))}
           </tbody>
         </table>
+      </div>
+      <div className="border-t border-gray-200 bg-gray-50 px-2 py-1.5">
+        <button
+          type="button"
+          onClick={onAddRow}
+          className="w-full text-[11px] font-semibold py-1.5 rounded border border-dashed border-[#1565A3] text-[#1565A3] bg-white hover:bg-blue-50"
+        >
+          {isToc ? '+ Add attachment row' : '+ Add row'}
+        </button>
       </div>
     </div>
   );
@@ -329,7 +343,13 @@ export function SectionMediaControls({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== tableId) return t;
-        return { ...t, rows: [...t.rows, t.headers.map(() => '')] };
+        const cols = Math.max(t.headers.length, 1);
+        const blank = Array.from({ length: cols }, () => '');
+        // TOC page column often starts as X for Acrobat fill-in
+        if (t.variant === 'toc' && cols >= 2) {
+          blank[cols - 1] = 'X';
+        }
+        return { ...t, rows: [...t.rows, blank] };
       }),
     });
   }
