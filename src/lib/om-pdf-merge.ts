@@ -19,7 +19,10 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 }
 
 function triggerDownload(bytes: Uint8Array, filename: string): void {
-  const blob = new Blob([bytes], { type: 'application/pdf' });
+  // Copy into a fresh ArrayBuffer-backed view so Blob accepts it under strict DOM types
+  const copy = new Uint8Array(bytes.byteLength);
+  copy.set(bytes);
+  const blob = new Blob([copy.buffer], { type: 'application/pdf' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
