@@ -13,10 +13,10 @@ import { renderSafetyAlertsHtml } from './om-safety';
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 function cellHtml(s: string): string {
@@ -36,21 +36,31 @@ function renderTocAttachmentLine(title: string, page: string): string {
     `font-size:12px;line-height:1.6;` +
     `padding:2px 0;color:#111;font-family:${OM_FONT_STACK};` +
     `">` +
-    `<span class="om-attach-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;">${esc(title)}</span>` +
+    `<span class="om-attach-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;font-family:${OM_FONT_STACK};">${esc(title)}</span>` +
     `<span class="om-attach-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
-    `<span class="om-attach-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;">${esc(pageStr)}</span>` +
+    `<span class="om-attach-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;font-family:${OM_FONT_STACK};">${esc(pageStr)}</span>` +
     `</div>`
   );
 }
 
+/**
+ * Attachment index — dotted-leader TOC lines only.
+ * No blue table header. Generic "Attachment Index" titles are suppressed
+ * so extra/empty indexes never print as bare labels.
+ */
 function renderTocTable(tbl: SectionTable): string {
+  const rows = tbl.rows.filter((row) => (row[0] || '').trim());
+  if (!rows.length) return '';
+
   let html = `<div class="om-attach-index" style="margin:12px 0 18px;font-family:${OM_FONT_STACK};">`;
-  if (tbl.title) {
-    html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;">${esc(tbl.title)}</p>`;
+  const title = (tbl.title || '').trim();
+  // Keep real section labels (e.g. "Section 10 — Attached Documentation").
+  // Never print the placeholder "Attachment Index" header.
+  if (title && title.toLowerCase() !== 'attachment index') {
+    html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;font-family:${OM_FONT_STACK};">${esc(title)}</p>`;
   }
-  tbl.rows.forEach((row) => {
+  rows.forEach((row) => {
     const name = (row[0] || '').trim();
-    if (!name) return; // skip blank rows in print
     const page = row[1] || '';
     html += renderTocAttachmentLine(name, page);
   });
