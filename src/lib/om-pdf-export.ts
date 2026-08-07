@@ -2,7 +2,9 @@ import {
   type MediaMap,
   type SectionPdfAttachment,
   collectOrderedPdfAttachments,
+  pdfHasPayload,
 } from './om-media';
+import { downloadMergedPdfPacks } from './om-pdf-merge';
 
 /**
  * Print CSS for browser Print / Save as PDF.
@@ -18,6 +20,10 @@ import {
  * TOC / attachment leader dots must keep their border-bottom.
  *
  * Font: Century Gothic throughout (MCI O&M standard).
+ *
+ * Section PDF packs (6–11): merged with pdf-lib and auto-downloaded on
+ * Generate PDF. Body uses Chrome Print (Save as PDF). Combine in Acrobat
+ * for one book, or use the Windows host later for full server-side merge.
  */
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
@@ -210,6 +216,11 @@ const PRINT_CSS = `
     background: transparent !important;
   }
 
+  /* Hide the blue pack callout in print — packs download separately */
+  .om-pdf-pack-note {
+    display: none !important;
+  }
+
   /* Major section = blue; subsections = black bold */
   h2.om-major-heading,
   .om-major-heading {
@@ -260,7 +271,6 @@ const PRINT_CSS = `
       print-color-adjust: exact !important;
     }
 
-    /* Shell — zero borders on direct cells only */
     table.om-print-shell {
       border: none !important;
     }
@@ -276,7 +286,6 @@ const PRINT_CSS = `
       display: table-header-group !important;
     }
 
-    /* Data tables keep borders */
     table:not(.om-print-shell) {
       border: 1px solid #999 !important;
       font-family: ${OM_PRINT_FONT} !important;
@@ -313,8 +322,10 @@ const PRINT_CSS = `
     .om-print-running-header {
       display: none !important;
     }
+    .om-pdf-pack-note {
+      display: none !important;
+    }
 
-    /* Leader dots restored under print */
     .toc-dots,
     .om-attach-dots {
       border: none !important;
@@ -322,7 +333,6 @@ const PRINT_CSS = `
       background: transparent !important;
     }
 
-    /* Major = blue; sub = black */
     h2.om-major-heading,
     .om-major-heading {
       color: #00468B !important;
@@ -383,7 +393,6 @@ function waitForImages(doc: Document, timeoutMs = 12000): Promise<void> {
   });
 }
 
-/** Rewrite relative /branding/ and other root-relative image srcs to absolute origin. */
 function absolutizeAssetUrls(html: string): string {
   if (typeof window === 'undefined') return html;
   const origin = window.location.origin;
@@ -393,11 +402,6 @@ function absolutizeAssetUrls(html: string): string {
   );
 }
 
-/**
- * Wrap everything after the cover in a shell table whose <thead> is the
- * page header. Chrome repeats thead on every printed page; content in
- * tbody always starts below it. Cover stays outside so page 1 has no header.
- */
 function installTheadRunningHeader(doc: Document): void {
   const root = doc.getElementById('om-root');
   if (!root) return;
@@ -456,7 +460,7 @@ export async function exportOmPdf(
   htmlBody: string,
   filename: string,
   mediaMap?: MediaMap
-): Promise<void> {
+): Promise<{ packsMerged: boolean; packPages: number; packErrors: string[] }> {
   if (!htmlBody || htmlBody.length < 10) {
     throw new Error('Nothing to export — document is empty.');
   }
@@ -464,15 +468,47 @@ export async function exportOmPdf(
   const attachments: SectionPdfAttachment[] = mediaMap
     ? collectOrderedPdfAttachments(mediaMap)
     : [];
+  const ready = attachments.filter(pdfHasPayload);
 
-  const w = window.open('', '_blank');
-  if (!w) {
-    throw new Error(
-      'Pop-up blocked. Allow pop-ups for this site, then click Generate PDF again.'
+  const baseName = (filename || 'O&M').replace(/\.pdf$/i, '');
+  let packsMerged = false;
+  let packPages = 0;
+  let packErrors: string[] = [];
+
+  // 1) Merge section packs (6→11 order) and auto-download the real PDF pages
+  if (ready.length) {
+    try {
+      const result = await downloadMergedPdfPacks(
+        ready,
+        `${baseName}-SECTION-PACKS.pdf`
+      );
+      packsMerged = result.ok;
+      packPages = result.pageCount;
+      packErrors = result.errors;
+      if (!result.ok) {
+        console.warn('PDF pack merge failed:', result.errors);
+      }
+    } catch (err) {
+      console.error(err);
+      packErrors.push(err instanceof Error ? err.message : String(err));
+    }
+  } else if (attachments.length) {
+    packErrors.push(
+      'PDF packs are listed but have no file data in this session. Re-attach them (Save Draft strips the file body).'
     );
   }
 
-  const title = (filename || 'O&M').replace(/\.pdf$/i, '');
+  // 2) High-quality body via Chrome Print → Save as PDF
+  const w = window.open('', '_blank');
+  if (!w) {
+    throw new Error(
+      'Pop-up blocked. Allow pop-ups for this site, then click Generate PDF again.' +
+        (packsMerged
+          ? ` Section packs (${packPages} pages) already downloaded as ${baseName}-SECTION-PACKS.pdf.`
+          : '')
+    );
+  }
+
   const body = absolutizeAssetUrls(htmlBody);
 
   w.document.open();
@@ -480,7 +516,7 @@ export async function exportOmPdf(
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>${title.replace(/</g, '')}</title>
+  <title>${baseName.replace(/</g, '')}</title>
   <style>${PRINT_CSS}</style>
 </head>
 <body>
@@ -502,13 +538,23 @@ export async function exportOmPdf(
 
   installTheadRunningHeader(w.document);
 
-  if (attachments.length) {
+  if (packsMerged) {
     w.alert(
-      `${attachments.length} attached section PDF pack(s) will NOT be included in Print/Save as PDF.\n\n` +
-        'Save the printed PDF, then append packs in Acrobat (sections 6–11 / appendix).'
+      `Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\n` +
+        `Next: in this print dialog choose "Save as PDF" for the O&M body.\n\n` +
+        `Then in Acrobat: open the body PDF → Organize Pages → Insert → From File → pick the SECTION-PACKS file (after Section 5 / at the end).\n\n` +
+        `Full one-file server merge lands on the Windows host later.`
+    );
+  } else if (packErrors.length) {
+    w.alert(
+      'Section packs could not be merged:\n\n' +
+        packErrors.join('\n') +
+        '\n\nBody print will still open. Re-attach PDFs in the builder if needed.'
     );
   }
 
   w.focus();
   w.print();
+
+  return { packsMerged, packPages, packErrors };
 }
