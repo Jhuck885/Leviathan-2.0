@@ -29,9 +29,6 @@ import {
   fixedNumsForMajor,
   majorBodyFieldId,
 } from '@/lib/om-template';
-import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
-import { HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
-import { MCI_LOGO_DATA } from '@/lib/mci-logo-data';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
 export interface OmBuilderContext {
@@ -156,6 +153,11 @@ function applyDraftToState(
   }
 }
 
+/**
+ * O&M form body only — no app chrome header.
+ * Parent (OmBuilderClient) owns the single AppNav (general MCI logo).
+ * Division branding appears only in the generated document / Preview.
+ */
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
@@ -345,15 +347,11 @@ export function OmBuilder() {
       const data = await res.json().catch(() => ({}));
 
       if (res.ok && data.database) {
-        setDraftStatus('Draft saved to server (shared). PDF packs: re-attach after reload if needed.');
+        setDraftStatus('Draft saved to server (shared).');
       } else if (res.status === 503) {
-        setDraftStatus(
-          'Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.'
-        );
+        setDraftStatus('Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.');
       } else if (!res.ok) {
-        setDraftStatus(
-          'Saved locally. Server error: ' + (data.error || res.statusText || 'unknown')
-        );
+        setDraftStatus('Saved locally. Server error: ' + (data.error || res.statusText || 'unknown'));
       } else {
         setDraftStatus('Draft saved (local fallback).');
       }
@@ -366,13 +364,9 @@ export function OmBuilder() {
     }
   };
 
-  // App chrome always uses general MCI mark (same as Dashboard).
-  // Division logos (Flowtronex / WET / …) appear only in the generated O&M document.
-  const headerLogo = MCI_LOGO_DATA;
-
   if (!checked) {
     return (
-      <div className="min-h-screen bg-[#f0f2f5] flex items-center justify-center">
+      <div className="flex items-center justify-center py-24">
         <p className="text-sm text-gray-400">Loading…</p>
       </div>
     );
@@ -380,33 +374,21 @@ export function OmBuilder() {
 
   if (!ctx) {
     return (
-      <div className="min-h-screen bg-[#f0f2f5]">
-        <header className="bg-mci-charcoal border-b-[3px] border-mci-red px-5 h-14 flex items-center gap-4 sticky top-0 z-50">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={MCI_LOGO_DATA}
-            alt="MCI"
-            style={{ height: HEADER_LOGO_HEIGHT, width: 'auto' }}
-            className="object-contain"
-          />
-          <span className="text-white text-sm font-semibold flex-1">O&M Document Builder</span>
-        </header>
-        <main className="max-w-[960px] mx-auto p-6 space-y-6">
-          <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center">
-            <h1 className="text-lg font-bold text-mci-charcoal mb-2">Document number required</h1>
-            <p className="text-sm text-gray-600 mb-6">
-              Generate a document number first (O&M category), or open a saved draft below.
-            </p>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
-            >
-              ← Document Number Generator
-            </Link>
-          </div>
-          <DraftsList />
-        </main>
-      </div>
+      <main className="max-w-[960px] mx-auto p-6 space-y-6">
+        <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center">
+          <h1 className="text-lg font-bold text-mci-charcoal mb-2">Document number required</h1>
+          <p className="text-sm text-gray-600 mb-6">
+            Generate a document number first (O&M category), or open a saved draft below.
+          </p>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
+          >
+            ← Document Number Generator
+          </Link>
+        </div>
+        <DraftsList />
+      </main>
     );
   }
 
@@ -417,26 +399,8 @@ export function OmBuilder() {
   });
 
   return (
-    <div className="min-h-screen bg-[#f0f2f5]">
-      <header className="bg-mci-charcoal border-b-[3px] border-mci-red px-5 h-14 flex items-center sticky top-0 z-50">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={headerLogo}
-          alt="MCI"
-          style={{ height: HEADER_LOGO_HEIGHT, width: 'auto' }}
-          className="object-contain mr-4"
-        />
-        <span className="text-white text-sm font-semibold flex-1">O&M Document Builder</span>
-        <div className="font-mono text-xs text-amber-200 bg-white/10 px-2.5 py-1 rounded">
-          {ctx.documentNumber}
-        </div>
-      </header>
-
+    <>
       <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-24">
-        <Link href="/" className="inline-flex items-center gap-1.5 text-[13px] text-gray-500 hover:text-mci-red mb-3.5">
-          ← Back to Document Number Generator
-        </Link>
-
         <div className="bg-white border border-mci-border rounded-md p-3.5 mb-4 grid grid-cols-2 gap-2.5">
           <div>
             <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Document Number</label>
@@ -675,6 +639,6 @@ export function OmBuilder() {
           )}
         </div>
       </div>
-    </div>
+    </>
   );
 }
