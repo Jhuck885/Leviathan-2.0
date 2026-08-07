@@ -5,13 +5,15 @@ import { useRouter } from 'next/navigation';
 import { OmBuilder } from '@/components/OmBuilder';
 import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
 import { BuilderTopNav } from '@/components/BuilderTopNav';
-import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import { HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import { MCI_LOGO_DATA } from '@/lib/mci-logo-data';
 
 /**
  * O&M Builder shell:
- * - Top nav: Dashboard | Generator | O&M Builder
+ * - Top nav: Dashboard | Generator | O&M Builder (general MCI chrome)
  * - Leave-save dialog when there are unsaved edits
  * - Tracks dirty via input/change (and media controls)
+ * Document PDF still uses division branding (PS→Flowtronex, TRT→WET, …).
  */
 export default function OmBuilderClient() {
   const router = useRouter();
@@ -20,7 +22,6 @@ export default function OmBuilderClient() {
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  // Track edits anywhere in the builder
   useEffect(() => {
     const mark = () => setDirty(true);
     document.addEventListener('input', mark, true);
@@ -31,7 +32,6 @@ export default function OmBuilderClient() {
     };
   }, []);
 
-  // Browser close / refresh
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!dirty) return;
@@ -42,7 +42,6 @@ export default function OmBuilderClient() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
-  // Intercept in-app <a> clicks when dirty
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (!dirty) return;
@@ -63,7 +62,6 @@ export default function OmBuilderClient() {
     return () => document.removeEventListener('click', onClick, true);
   }, [dirty]);
 
-  // After a successful Save Draft click from the footer, clear dirty
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const el = e.target as HTMLElement | null;
@@ -71,7 +69,6 @@ export default function OmBuilderClient() {
       if (!btn) return;
       const t = (btn.textContent || '').trim();
       if (t === 'Save Draft' || t === 'Saving…') {
-        // optimistic — actual save is async inside OmBuilder
         setTimeout(() => setDirty(false), 800);
       }
     };
@@ -114,7 +111,6 @@ export default function OmBuilderClient() {
     setBusy(true);
     try {
       clickSaveDraft();
-      // Give OmBuilder time to POST the draft
       await new Promise((r) => setTimeout(r, 900));
       setDirty(false);
       setLeaveOpen(false);
@@ -141,12 +137,11 @@ export default function OmBuilderClient() {
 
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
-      {/* Shared app selection — always visible on O&M Builder */}
       <div className="bg-mci-charcoal border-b border-black/30 sticky top-0 z-[70]">
         <div className="max-w-[960px] mx-auto px-3.5 h-11 flex items-center gap-3">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={brandLogoDataUrl('PS')}
+            src={MCI_LOGO_DATA}
             alt="MCI"
             style={{ height: Math.max(HEADER_LOGO_HEIGHT - 4, 18), width: 'auto' }}
             className="object-contain shrink-0"
