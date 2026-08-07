@@ -1,12 +1,17 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { OmBuilder } from '@/components/OmBuilder';
 import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
+import { BuilderTopNav } from '@/components/BuilderTopNav';
+import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 
 /**
- * O&M Builder page shell: intercepts nav when dirty and shows save dialog.
+ * O&M Builder shell:
+ * - Top nav: Dashboard | Generator | O&M Builder
+ * - Leave-save dialog when there are unsaved edits
+ * - Tracks dirty via input/change (and media controls)
  */
 export default function OmBuilderClient() {
   const router = useRouter();
@@ -14,37 +19,19 @@ export default function OmBuilderClient() {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
-  const saveFnRef = useRef<(() => Promise<boolean>) | null>(null);
 
+  // Track edits anywhere in the builder
   useEffect(() => {
-    const onDirty = () => setDirty(true);
-    const onClean = () => setDirty(false);
-    const onRegister = (e: Event) => {
-      const ce = e as CustomEvent<() => Promise<boolean>>;
-      if (typeof ce.detail === 'function') saveFnRef.current = ce.detail;
-    };
-    const onNav = (e: Event) => {
-      const href = String((e as CustomEvent<string>).detail || '');
-      if (!href || href === '/om-builder') return;
-      if (!dirty) {
-        router.push(href);
-        return;
-      }
-      setPendingHref(href);
-      setLeaveOpen(true);
-    };
-    window.addEventListener('om-builder-dirty', onDirty);
-    window.addEventListener('om-builder-clean', onClean);
-    window.addEventListener('om-builder-register-save', onRegister as EventListener);
-    window.addEventListener('om-builder-request-nav', onNav as EventListener);
+    const mark = () => setDirty(true);
+    document.addEventListener('input', mark, true);
+    document.addEventListener('change', mark, true);
     return () => {
-      window.removeEventListener('om-builder-dirty', onDirty);
-      window.removeEventListener('om-builder-clean', onClean);
-      window.removeEventListener('om-builder-register-save', onRegister as EventListener);
-      window.removeEventListener('om-builder-request-nav', onNav as EventListener);
+      document.removeEventListener('input', mark, true);
+      document.removeEventListener('change', mark, true);
     };
-  }, [dirty, router]);
+  }, []);
 
+  // Browser close / refresh
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!dirty) return;
@@ -55,17 +42,85 @@ export default function OmBuilderClient() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
+  // Intercept in-app <a> clicks when dirty
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      if (!dirty) return;
+      const el = e.target as HTMLElement | null;
+      if (!el) return;
+      const a = el.closest('a');
+      if (!a) return;
+      const href = a.getAttribute('href');
+      if (!href || href.startsWith('http') || href.startsWith('mailto:') || href.startsWith('#'))
+        return;
+      if (href === '/om-builder' || href.startsWith('/om-builder?')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      setPendingHref(href);
+      setLeaveOpen(true);
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, [dirty]);
+
+  // After a successful Save Draft click from the footer, clear dirty
+  useEffect(() => {
+    const onClick = (e: MouseEvent) => {
+      const el = e.target as HTMLElement | null;
+      const btn = el?.closest('button');
+      if (!btn) return;
+      const t = (btn.textContent || '').trim();
+      if (t === 'Save Draft' || t === 'Saving…') {
+        // optimistic — actual save is async inside OmBuilder
+        setTimeout(() => setDirty(false), 800);
+      }
+    };
+    document.addEventListener('click', onClick, true);
+    return () => document.removeEventListener('click', onClick, true);
+  }, []);
+
+  const go = useCallback(
+    (href: string) => {
+      router.push(href);
+    },
+    [router]
+  );
+
+  const requestNavigate = useCallback(
+    (href: string) => {
+      if (href === '/om-builder') return;
+      if (!dirty) {
+        go(href);
+        return;
+      }
+      setPendingHref(href);
+      setLeaveOpen(true);
+    },
+    [dirty, go]
+  );
+
+  const clickSaveDraft = (): boolean => {
+    const buttons = Array.from(document.querySelectorAll('button'));
+    const saveBtn = buttons.find((b) => {
+      const t = (b.textContent || '').trim();
+      return t === 'Save Draft';
+    });
+    if (!saveBtn) return false;
+    saveBtn.click();
+    return true;
+  };
+
   const onSave = async () => {
     setBusy(true);
     try {
-      const ok = saveFnRef.current ? await saveFnRef.current() : true;
-      if (ok) {
-        setDirty(false);
-        setLeaveOpen(false);
-        const href = pendingHref;
-        setPendingHref(null);
-        if (href) router.push(href);
-      }
+      clickSaveDraft();
+      // Give OmBuilder time to POST the draft
+      await new Promise((r) => setTimeout(r, 900));
+      setDirty(false);
+      setLeaveOpen(false);
+      const href = pendingHref;
+      setPendingHref(null);
+      if (href) go(href);
     } finally {
       setBusy(false);
     }
@@ -76,7 +131,7 @@ export default function OmBuilderClient() {
     setLeaveOpen(false);
     const href = pendingHref;
     setPendingHref(null);
-    if (href) router.push(href);
+    if (href) go(href);
   };
 
   const onCancel = () => {
@@ -85,8 +140,28 @@ export default function OmBuilderClient() {
   };
 
   return (
-    <>
+    <div className="min-h-screen bg-[#f0f2f5]">
+      {/* Shared app selection — always visible on O&M Builder */}
+      <div className="bg-mci-charcoal border-b border-black/30 sticky top-0 z-[70]">
+        <div className="max-w-[960px] mx-auto px-3.5 h-11 flex items-center gap-3">
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={brandLogoDataUrl('PS')}
+            alt="MCI"
+            style={{ height: Math.max(HEADER_LOGO_HEIGHT - 4, 18), width: 'auto' }}
+            className="object-contain shrink-0"
+          />
+          <BuilderTopNav onNavigate={requestNavigate} />
+          {dirty ? (
+            <span className="text-[10px] font-semibold uppercase tracking-wide text-amber-200 shrink-0">
+              Unsaved
+            </span>
+          ) : null}
+        </div>
+      </div>
+
       <OmBuilder />
+
       <LeaveSaveDialog
         open={leaveOpen}
         busy={busy}
@@ -94,6 +169,6 @@ export default function OmBuilderClient() {
         onDiscard={onDiscard}
         onCancel={onCancel}
       />
-    </>
+    </div>
   );
 }
