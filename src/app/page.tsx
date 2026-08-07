@@ -1,14 +1,15 @@
 import { DocumentNumberGenerator } from '@/components/DocumentNumberGenerator';
-import { HomeSessionBar } from '@/components/HomeSessionBar';
+import { AppNav } from '@/components/AppNav';
 
 /**
  * Document Number Generator.
- * Saved O&M drafts live on /dashboard after login.
+ * App chrome = general MCI logo (same as Dashboard).
+ * Division branding (Flowtronex / WET / …) applies only inside the O&M document.
  */
 export default function HomePage() {
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
-      <HomeSessionBar />
+      <AppNav />
       <DocumentNumberGenerator />
     </div>
   );
