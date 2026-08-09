@@ -25,7 +25,12 @@ import {
   getRevisionLabel,
   formatRevisionTag,
 } from '@/domain/document-number';
-import { getDocumentRegisterRepository } from '@/lib/repositories';
+import {
+  listRegister,
+  addToRegister,
+  removeFromRegister,
+  clearRegister,
+} from '@/lib/register-api';
 
 const EM = '\u2013';
 
@@ -41,13 +46,19 @@ export function DocumentNumberGenerator() {
   const [revisionType, setRevisionType] = useState<RevisionType | null>(null);
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
-
-  const repo = getDocumentRegisterRepository();
+  const [registerNote, setRegisterNote] = useState('');
 
   const loadRegister = useCallback(async () => {
-    const list = await repo.list();
-    setRegister(list);
-  }, [repo]);
+    try {
+      const list = await listRegister();
+      setRegister(list);
+      setRegisterNote('');
+    } catch (err) {
+      console.error(err);
+      setRegister([]);
+      setRegisterNote(err instanceof Error ? err.message : 'Could not load register');
+    }
+  }, []);
 
   useEffect(() => {
     loadRegister();
@@ -121,7 +132,7 @@ export function DocumentNumberGenerator() {
     if (!baseKey) return;
 
     try {
-      await repo.add({
+      await addToRegister({
         documentNumber: fullNumber,
         baseKey,
         projectType,
@@ -137,7 +148,6 @@ export function DocumentNumberGenerator() {
         revisionLabel: getRevisionLabel(revision),
         status: 'Current',
         supersededBy: null,
-        createdBy: null,
       });
       await loadRegister();
     } catch (err) {
@@ -180,14 +190,22 @@ export function DocumentNumberGenerator() {
   }
 
   async function removeEntry(id: string) {
-    await repo.remove(id);
-    await loadRegister();
+    try {
+      await removeFromRegister(id);
+      await loadRegister();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to remove');
+    }
   }
 
   async function clearAll() {
-    if (!confirm('Clear all documents from the register?')) return;
-    await repo.clearAll();
-    await loadRegister();
+    if (!confirm('Clear all documents from the shared register?')) return;
+    try {
+      await clearRegister();
+      await loadRegister();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to clear');
+    }
   }
 
   function copyNum() {
@@ -222,6 +240,7 @@ export function DocumentNumberGenerator() {
       'Category',
       'Doc Type',
       'Revision',
+      'Created By',
       'Created',
     ];
     const rows = register.map((r) => [
@@ -234,6 +253,7 @@ export function DocumentNumberGenerator() {
       { eng: 'Engineering', proc: 'Procedure', om: 'O&M' }[r.category] || r.category,
       `${r.docType} - ${r.docTypeName}`,
       formatRevisionTag(r.revision),
+      r.createdBy || '',
       r.createdAt,
     ]);
     let csv = headers.join(',') + '\n';
@@ -265,7 +285,6 @@ export function DocumentNumberGenerator() {
 
   return (
     <div className="bg-[#f5f5f5]">
-      {/* Title + live format bar only — AppNav supplies the general MCI logo */}
       <header className="bg-mci-charcoal">
         <div className="flex items-center px-4 py-2.5 border-b-[3px] border-mci-red">
           <span className="text-white text-sm font-medium">Document Number Generator</span>
@@ -327,7 +346,7 @@ export function DocumentNumberGenerator() {
             ))}
           </div>
           <p className="text-[11px] text-gray-500 mt-3">
-            <strong>PS</strong> → Flowtronex O&M branding · <strong>TRT</strong> → WET (format this weekend) ·{' '}
+            <strong>PS</strong> → Flowtronex O&M branding · <strong>TRT</strong> → WET ·{' '}
             <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI
           </p>
         </div>
@@ -589,6 +608,7 @@ export function DocumentNumberGenerator() {
               <span className="text-xs text-gray-400 font-semibold bg-gray-100 px-2 py-0.5 rounded-full">
                 {register.length} document{register.length !== 1 ? 's' : ''}
               </span>
+              <span className="text-[10px] text-green-700 font-semibold uppercase tracking-wide">Shared (Neon)</span>
             </div>
             {register.length > 0 && (
               <div className="flex gap-1.5">
@@ -602,9 +622,13 @@ export function DocumentNumberGenerator() {
             )}
           </div>
 
+          {registerNote ? (
+            <p className="text-xs text-amber-700 mb-2">{registerNote}</p>
+          ) : null}
+
           {register.length === 0 ? (
             <div className="py-8 text-center text-gray-300 text-sm">
-              No documents generated yet.
+              No documents in the shared register yet.
               <br />
               Complete the form above and click “Add to Register”.
             </div>
@@ -619,8 +643,8 @@ export function DocumentNumberGenerator() {
                   </tr>
                 </thead>
                 <tbody>
-                  {[...register].reverse().map((r, idx) => {
-                    const i = register.length - idx;
+                  {register.map((r, idx) => {
+                    const i = idx + 1;
                     const projCls: Record<string, string> = {
                       PS: 'bg-blue-50 text-blue-700',
                       CP: 'bg-green-50 text-green-700',
