@@ -36,6 +36,13 @@ export const PDF_ATTACH_MAX_BYTES = 150 * 1024 * 1024; // 150 MB
 /** Warn in UI when a single pack is above this size */
 export const PDF_ATTACH_WARN_BYTES = 40 * 1024 * 1024; // 40 MB
 
+/**
+ * Neon free-tier guard: data URLs longer than this are stripped on Save Draft.
+ * Session/Preview still has full images until reload.
+ * ~120k chars ≈ ~90 KB binary — enough for small plates; big screenshots re-attach.
+ */
+export const DRAFT_DATAURL_MAX_CHARS = 120_000;
+
 /** Section field ids that primarily hold vendor/component PDF packs */
 export const PDF_PACK_SECTION_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
 
@@ -186,26 +193,45 @@ export function pdfHasPayload(p: SectionPdfAttachment): boolean {
   return !!(p.dataUrl && p.dataUrl.length > 32);
 }
 
+/** Keep small data URLs; drop large ones so Neon free tier stays lean. */
+function maybeKeepDataUrl(dataUrl: string | undefined): string {
+  if (!dataUrl) return '';
+  if (dataUrl.length > DRAFT_DATAURL_MAX_CHARS) return '';
+  return dataUrl;
+}
+
 /**
- * Strip heavy PDF binaries for localStorage / server Save Draft.
- * Keeps fileName / size / pageCount so the UI can prompt re-attach.
- * HMI plate screenshots + plate alerts stay in draft.
+ * Strip heavy binaries for Save Draft → Neon.
+ * - PDF packs: always metadata only (re-attach after reload)
+ * - Large image / HMI dataUrls: stripped above DRAFT_DATAURL_MAX_CHARS
+ * Tables, alerts, captions, titles stay.
  */
 export function mediaMapForDraftSave(map: MediaMap): MediaMap {
   const out: MediaMap = {};
   Object.keys(map).forEach((key) => {
     const m = getMedia(map, key);
     out[key] = {
-      images: m.images,
+      images: (m.images || []).map((img) => ({
+        id: img.id,
+        caption: img.caption || '',
+        widthPercent: img.widthPercent,
+        dataUrl: maybeKeepDataUrl(img.dataUrl),
+      })),
       tables: m.tables,
       alerts: m.alerts,
-      hmiPlates: m.hmiPlates,
+      hmiPlates: (m.hmiPlates || []).map((p) => ({
+        id: p.id,
+        title: p.title || '',
+        description: p.description || '',
+        dataUrl: maybeKeepDataUrl(p.dataUrl),
+        alerts: p.alerts || [],
+      })),
       pdfs: (m.pdfs || []).map((p) => ({
         id: p.id,
         fileName: p.fileName,
         byteSize: p.byteSize,
         pageCount: p.pageCount,
-        dataUrl: '', // never persist multi‑MB PDFs in storage
+        dataUrl: '', // never persist multi‑MB PDFs in Neon
       })),
     };
   });
@@ -322,5 +348,5 @@ export function defaultAttachmentIndexTable(title?: string): Omit<SectionTable, 
 export function formatBytes(n: number): string {
   if (n < 1024) return n + ' B';
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
-  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+  return (n / (1024 * 1024).toFixed(1) + ' MB';
 }
