@@ -66,7 +66,6 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   }, [load]);
 
   const openDraft = (docNum: string) => {
-    // Stash minimal context so OmBuilder can load; full payload comes from API
     try {
       localStorage.setItem(
         'mci_om_context',
@@ -80,7 +79,13 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   };
 
   const removeDraft = async (docNum: string) => {
-    if (!confirm(`Delete server draft for\n${docNum}?`)) return;
+    if (
+      !confirm(
+        `Permanently delete this draft from Neon?\n\n${docNum}\n\nThis frees database storage. Cannot be undone.`
+      )
+    ) {
+      return;
+    }
     try {
       const res = await fetch('/api/drafts/' + encodeURIComponent(docNum), {
         method: 'DELETE',
@@ -122,7 +127,11 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           {message ||
             'Postgres not connected yet. Drafts save to this browser only until DATABASE_URL is set on Vercel.'}
         </p>
-      ) : null}
+      ) : (
+        <p className="text-[11px] text-gray-500 mb-2">
+          Delete removes the row from Neon (hard delete). Use it to clear test / bad data on the free tier.
+        </p>
+      )}
 
       {error ? (
         <p className="text-xs text-red-600 mb-2">{error}</p>
@@ -130,7 +139,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
 
       {!drafts.length && database !== false ? (
         <p className="text-sm text-gray-500 py-2">
-          No server drafts yet. Open the O&amp;M Builder and click <strong>Save Draft</strong>.
+          No server drafts yet. Open the O&M Builder and click <strong>Save Draft</strong>.
         </p>
       ) : null}
 
@@ -177,7 +186,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     <button
                       type="button"
                       onClick={() => removeDraft(d.documentNumber)}
-                      className="text-[11px] font-semibold text-gray-500 hover:text-red-600 px-2 py-1"
+                      className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1"
                     >
                       Delete
                     </button>
