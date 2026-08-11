@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
@@ -23,11 +23,8 @@ import {
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { exportOmPdf } from '@/lib/om-pdf-export';
 import {
-  MAJOR_TITLES,
-  FIXED,
-  SECTION_GROUPS,
+  getOmTemplate,
   emptyFieldMap,
-  fixedNumsForMajor,
   majorBodyFieldId,
 } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
@@ -79,21 +76,17 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   return out;
 }
 
-const FIXED_NUM_BY_ID: Record<string, string> = Object.fromEntries(
-  FIXED.map(([id, _level, num]) => [id, num])
-);
-
-function defaultOpenMajors(): Record<number, boolean> {
+function defaultOpenMajors(projectType?: string): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  SECTION_GROUPS.forEach((g) => {
+  getOmTemplate(projectType).sectionGroups.forEach((g) => {
     o[g.major] = true;
   });
   return o;
 }
 
-function defaultOpenSubs(): Record<string, boolean> {
+function defaultOpenSubs(projectType?: string): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  SECTION_GROUPS.forEach((g) => {
+  getOmTemplate(projectType).sectionGroups.forEach((g) => {
     g.subs.forEach((s) => {
       o[s.key] = true;
     });
@@ -156,8 +149,7 @@ function applyDraftToState(
 
 /**
  * O&M form body only — no app chrome header.
- * Parent (OmBuilderClient) owns the single AppNav (general MCI logo).
- * Division branding appears only in the generated document / Preview.
+ * Division template (PS Flowtronex vs TRT WET) from getOmTemplate(projectType).
  */
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
@@ -167,8 +159,8 @@ export function OmBuilder() {
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
   const [cover, setCover] = useState<OmCoverData>(emptyCover);
   const [revisionRows, setRevisionRows] = useState<RevisionRow[]>([]);
-  const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(defaultOpenMajors);
-  const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(defaultOpenSubs);
+  const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(() => defaultOpenMajors());
+  const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(() => defaultOpenSubs());
   const [showPreview, setShowPreview] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
@@ -217,7 +209,7 @@ export function OmBuilder() {
             }
           }
         } catch {
-          // server offline — fall through to localStorage
+          // server offline
         }
 
         if (!draft) {
@@ -240,6 +232,10 @@ export function OmBuilder() {
             setRevisionRows,
             setCtx,
           });
+          const pt = (draft?.ctx as { projectType?: string } | undefined)?.projectType
+            || parsed.projectType;
+          setOpenMajors(defaultOpenMajors(pt));
+          setOpenSubs(defaultOpenSubs(pt));
         }
 
         try {
@@ -295,6 +291,15 @@ export function OmBuilder() {
     }));
   };
 
+  const tpl = useMemo(
+    () => getOmTemplate(ctx?.projectType),
+    [ctx?.projectType]
+  );
+
+  const fixedNumById = useMemo(() => {
+    return Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
+  }, [tpl]);
+
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
     return buildOmDocumentHtml({
@@ -302,7 +307,7 @@ export function OmBuilder() {
       cover,
       revisionRows: revisionRows.length ? revisionRows : defaultRevisionRows(ctx),
       fields,
-      fixed: FIXED,
+      fixed: tpl.fixed,
       customSections,
       mediaMap,
     });
@@ -322,7 +327,7 @@ export function OmBuilder() {
     try {
       const html = buildPreviewHTML();
       const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\-–— ]/g, '_');
-      await exportOmPdf(html, `${safeName}.pdf`, mediaMap);
+      await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType);
     } catch (err) {
       console.error(err);
       alert(err instanceof Error ? err.message : 'Generate PDF failed');
@@ -418,6 +423,9 @@ export function OmBuilder() {
     documentNumber: ctx.documentNumber,
   });
 
+  const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
+  const packHint = isTrt ? '7–11' : '6–11';
+
   return (
     <>
       <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-24">
@@ -447,25 +455,28 @@ export function OmBuilder() {
             revisionRows={revisionRows.length ? revisionRows : defaultRevisionRows(ctx)}
             onRevisionChange={setRevisionRows}
             documentNumber={ctx.documentNumber}
+            projectType={ctx.projectType}
           />
         </div>
 
         <div className="mb-3 rounded border border-[#00468B]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
+          <strong>Template:</strong>{' '}
+          {isTrt ? 'WET (TRT) SWRO Turbo structure' : 'Flowtronex (PS) pump station structure'}
+          {' · '}
           <strong>Add tools everywhere:</strong>{' '}
-          <span className="font-semibold">+ Add Safety Alert</span>,{' '}
-          <span className="font-semibold">+ Add Image / Figure</span>,{' '}
-          <span className="font-semibold">+ Add Table</span>,{' '}
-          <span className="font-semibold text-gray-400 line-through">+ Attach PDF</span>{' '}
-          <span className="text-gray-500">(paused — Windows host)</span>,{' '}
-          <span className="font-semibold">+ Add Section</span> — under every{' '}
-          <strong>SECTION 1–11</strong> title and under every subsection.
-          <strong> Section 3.5 (PS):</strong> also <span className="font-semibold">+ Add HMI Plate</span>.
-          Sections <strong>6–11</strong> packs: insert in Acrobat for now.
+          Safety Alert, Image/Figure, Table, Section — under every SECTION title and subsection.
+          {isTrt ? (
+            <> HMI plates: add under <strong>4.1.2</strong> (your screenshots).</>
+          ) : (
+            <> <strong>Section 3.5 (PS):</strong> + Add HMI Plate.</>
+          )}
+          {' '}Packs <strong>{packHint}</strong>: Acrobat for now.
         </div>
 
-        {SECTION_GROUPS.map(({ major, subs }) => {
+        {tpl.sectionGroups.map(({ major, subs }) => {
           const majorId = majorBodyFieldId(major);
-          const isPackSection = major >= 6 && major <= 11;
+          const isPackSection = tpl.isPackMajor(major);
+          const majorTitle = tpl.majorTitles[major] || `Section ${major}`;
           const filteredSubs = subs
             .map((sub) => ({
               ...sub,
@@ -481,7 +492,7 @@ export function OmBuilder() {
                   onClick={() => toggleMajor(major)}
                 >
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
-                    Section {major} — {MAJOR_TITLES[major]}
+                    Section {major} — {majorTitle}
                   </h2>
                   <span className={`text-sm opacity-70 transition-transform ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
                 </div>
@@ -495,7 +506,7 @@ export function OmBuilder() {
                         <span className="text-[11px] text-[#0d3d66]">
                           {isPackSection
                             ? `Intro / notes for Section ${major} — PDF packs via Acrobat until Windows host`
-                            : `Text, alerts, images, tables under Section ${major} — ${MAJOR_TITLES[major]} (before subsections)`}
+                            : `Text, alerts, images, tables under Section ${major} — ${majorTitle}`}
                         </span>
                       </div>
                       <OmFieldBlock
@@ -507,14 +518,14 @@ export function OmBuilder() {
                         placeholder={
                           isPackSection
                             ? 'Optional intro notes — section PDF packs assembled in Acrobat for now'
-                            : `Optional intro under Section ${major} — ${MAJOR_TITLES[major]}… Then + Add Safety Alert / Image / Table.`
+                            : `Optional intro under Section ${major} — ${majorTitle}…`
                         }
                         mediaMap={mediaMap}
                         onMediaChange={onMediaChange}
                         projectType={ctx.projectType}
                         major={major}
                         sectionNum={String(major)}
-                        fixedNums={fixedNumsForMajor(major)}
+                        fixedNums={tpl.fixedNumsForMajor(major)}
                         existingCustoms={customSections[major] || []}
                         onAddSection={(data) => handleAddSection(major, data)}
                         projectDescription={ctx.description}
@@ -540,20 +551,18 @@ export function OmBuilder() {
                                   label={label}
                                   value={fields[id] || ''}
                                   onChange={(v) => setField(id, v)}
-                                  rows={id === 's5_1' ? 6 : 3}
+                                  rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
                                   placeholder={
-                                    id === 's5_1'
-                                      ? 'Symptom → Cause → Action'
-                                      : id === 's3_5'
-                                        ? 'Optional intro notes above HMI plates'
-                                        : undefined
+                                    id === 's4_1_2' || id === 's3_5'
+                                      ? 'Optional intro notes above HMI plates (add plates yourself)'
+                                      : undefined
                                   }
                                   mediaMap={mediaMap}
                                   onMediaChange={onMediaChange}
                                   projectType={ctx.projectType}
                                   major={major}
-                                  sectionNum={FIXED_NUM_BY_ID[id] || sub.key}
-                                  fixedNums={fixedNumsForMajor(major)}
+                                  sectionNum={fixedNumById[id] || sub.key}
+                                  fixedNums={tpl.fixedNumsForMajor(major)}
                                   existingCustoms={customSections[major] || []}
                                   onAddSection={(data) => handleAddSection(major, data)}
                                   projectDescription={ctx.description}
@@ -571,7 +580,7 @@ export function OmBuilder() {
 
               <CustomSectionsBlock
                 major={major}
-                fixedNums={fixedNumsForMajor(major)}
+                fixedNums={tpl.fixedNumsForMajor(major)}
                 sections={customSections[major] || []}
                 onChange={(next) => setCustomSections((prev) => ({ ...prev, [major]: next }))}
                 mediaMap={mediaMap}
@@ -582,7 +591,7 @@ export function OmBuilder() {
 
               <OmSectionInsert
                 major={major}
-                fixedNums={fixedNumsForMajor(major)}
+                fixedNums={tpl.fixedNumsForMajor(major)}
                 existing={customSections[major] || []}
                 onAdd={(data) => handleAddSection(major, data)}
               />
