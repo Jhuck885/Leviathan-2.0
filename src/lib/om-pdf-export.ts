@@ -15,16 +15,12 @@ import { brandTableBlue } from './brand-logos';
  *
  * Font: Century Gothic. Borders only on real data tables (not the shell).
  *
- * Page breaks (Word-like):
- * - Safety alert boxes NEVER split across pages (div layout, not nested table)
- * - Print shell puts each block in its own tbody row so Chrome can honor avoid
- * - Individual data-table ROWS never split mid-cell
- * - Large data tables may continue on the next page BETWEEN rows; thead repeats
+ * Spacing: tight heading → body (major 4px, sub 3px under title).
+ * Page breaks: safety/alerts never split; shell one-row-per-block.
  */
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
 
-/** Prefer explicit type; else parse MCI–TYPE–… from filename or HTML body. */
 function resolveProjectType(
   projectType: string | undefined,
   filename: string,
@@ -113,8 +109,6 @@ function buildPrintCss(brandBlue: string): string {
     background: transparent !important;
     vertical-align: top !important;
   }
-
-  /* Shell rows that must stay together (alerts, small tables, figures) */
   table.om-print-shell > tbody > tr.om-shell-keep {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
@@ -156,13 +150,12 @@ function buildPrintCss(brandBlue: string): string {
 
   .om-page-header { display: none !important; }
 
-  /* Data tables — rows never mid-split; large tables break BETWEEN rows */
   table:not(.om-print-shell) {
     width: 100% !important;
     max-width: 100% !important;
     border-collapse: collapse !important;
     table-layout: fixed !important;
-    margin: 8px 0 16px !important;
+    margin: 8px 0 14px !important;
     border: 1px solid #999 !important;
     font-family: ${OM_PRINT_FONT} !important;
     -webkit-print-color-adjust: exact !important;
@@ -177,13 +170,10 @@ function buildPrintCss(brandBlue: string): string {
   table:not(.om-print-shell) tr {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
-    page-break-after: auto !important;
-    break-after: auto !important;
   }
   table:not(.om-print-shell) th {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
-    color-adjust: exact !important;
     color: #ffffff !important;
     font-weight: 600 !important;
     padding: 6px 8px !important;
@@ -201,7 +191,6 @@ function buildPrintCss(brandBlue: string): string {
     background: #fff !important;
     font-family: ${OM_PRINT_FONT} !important;
   }
-  table:not(.om-print-shell) tbody tr { background: #fff !important; }
 
   .om-table-block {
     page-break-inside: avoid !important;
@@ -210,9 +199,9 @@ function buildPrintCss(brandBlue: string): string {
   .om-table-title {
     page-break-after: avoid !important;
     break-after: avoid !important;
+    margin: 0 0 6px 0 !important;
   }
 
-  /* Safety callouts — div grid, never split */
   .om-safety-alert,
   .om-safety-legend {
     page-break-inside: avoid !important;
@@ -225,6 +214,7 @@ function buildPrintCss(brandBlue: string): string {
     width: 100% !important;
     border: 1px solid #222 !important;
     background: #fff !important;
+    margin: 10px 0 12px 0 !important;
   }
 
   img { max-width: 100%; height: auto; display: block; }
@@ -236,7 +226,6 @@ function buildPrintCss(brandBlue: string): string {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
-
   .om-figure {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
@@ -252,36 +241,46 @@ function buildPrintCss(brandBlue: string): string {
     break-inside: avoid !important;
     font-family: ${OM_PRINT_FONT} !important;
   }
-
   .toc-dots,
   .om-attach-dots {
     border: none !important;
     border-bottom: 1px dotted #555 !important;
     background: transparent !important;
   }
-
   .om-pdf-pack-note { display: none !important; }
 
+  /* Tight heading → body spacing */
   h2.om-major-heading,
   .om-major-heading {
     color: ${blue} !important;
     font-weight: 700 !important;
     font-family: ${OM_PRINT_FONT} !important;
+    font-size: 15px !important;
+    line-height: 1.25 !important;
+    margin: 0 0 4px 0 !important;
+    padding: 0 !important;
     page-break-after: avoid !important;
     break-after: avoid !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
   h3.om-sub-heading,
-  h4.om-sub-heading,
   .om-sub-heading {
     color: #111111 !important;
     font-weight: 700 !important;
     font-family: ${OM_PRINT_FONT} !important;
+    font-size: 13px !important;
+    line-height: 1.25 !important;
+    margin: 14px 0 3px 0 !important;
+    padding: 0 !important;
     page-break-after: avoid !important;
     break-after: avoid !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
+  }
+  h4.om-sub-heading {
+    font-size: 12px !important;
+    margin: 10px 0 2px 0 !important;
   }
   h2 + p, h3 + p, h4 + p,
   h2 + div, h3 + div, h4 + div,
@@ -296,14 +295,18 @@ function buildPrintCss(brandBlue: string): string {
     page-break-before: avoid !important;
     break-before: avoid !important;
   }
-  p {
+  p,
+  p.om-body-p {
     orphans: 3;
     widows: 3;
     font-family: ${OM_PRINT_FONT} !important;
+    margin: 0 0 8px 0 !important;
+    padding: 0 !important;
+    font-size: 12px !important;
+    line-height: 1.5 !important;
   }
 
   .om-print-running-header { display: none !important; }
-
   a { color: ${blue}; text-decoration: underline; }
 
   @media print {
@@ -313,7 +316,6 @@ function buildPrintCss(brandBlue: string): string {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-
     table.om-print-shell { border: none !important; }
     table.om-print-shell > thead > tr > td,
     table.om-print-shell > tbody > tr > td {
@@ -328,14 +330,11 @@ function buildPrintCss(brandBlue: string): string {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
-
     table:not(.om-print-shell) {
       border: 1px solid #999 !important;
       font-family: ${OM_PRINT_FONT} !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
-      page-break-inside: auto !important;
-      break-inside: auto !important;
     }
     table:not(.om-print-shell) tr {
       page-break-inside: avoid !important;
@@ -345,65 +344,68 @@ function buildPrintCss(brandBlue: string): string {
       background-color: ${blue} !important;
       color: #ffffff !important;
       border: 1px solid ${blue} !important;
-      font-family: ${OM_PRINT_FONT} !important;
     }
     table:not(.om-print-shell) td {
       border: 1px solid #999 !important;
       color: #111 !important;
       background: #fff !important;
-      font-family: ${OM_PRINT_FONT} !important;
     }
     table:not(.om-print-shell) thead { display: table-header-group !important; }
-
     .om-table-block {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
-
     .om-safety-alert,
     .om-safety-legend {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
-      -webkit-column-break-inside: avoid !important;
     }
-
     a { color: ${blue}; text-decoration: underline; }
-
     .om-page-header { display: none !important; }
-    .om-print-running-header { display: none !important; }
     .om-pdf-pack-note { display: none !important; }
-
     .toc-dots,
     .om-attach-dots {
       border: none !important;
       border-bottom: 1px dotted #555 !important;
       background: transparent !important;
     }
-
     h2.om-major-heading,
     .om-major-heading {
       color: ${blue} !important;
       font-weight: 700 !important;
       font-family: ${OM_PRINT_FONT} !important;
+      font-size: 15px !important;
+      line-height: 1.25 !important;
+      margin: 0 0 4px 0 !important;
+      padding: 0 !important;
       page-break-after: avoid !important;
       break-after: avoid !important;
-      page-break-inside: avoid !important;
-      break-inside: avoid !important;
     }
     h3.om-sub-heading,
-    h4.om-sub-heading,
     .om-sub-heading {
       color: #111111 !important;
       font-weight: 700 !important;
       font-family: ${OM_PRINT_FONT} !important;
+      font-size: 13px !important;
+      line-height: 1.25 !important;
+      margin: 14px 0 3px 0 !important;
+      padding: 0 !important;
       page-break-after: avoid !important;
       break-after: avoid !important;
-      page-break-inside: avoid !important;
-      break-inside: avoid !important;
     }
-
+    h4.om-sub-heading {
+      font-size: 12px !important;
+      margin: 10px 0 2px 0 !important;
+    }
+    p,
+    p.om-body-p {
+      margin: 0 0 8px 0 !important;
+      padding: 0 !important;
+      font-size: 12px !important;
+      line-height: 1.5 !important;
+      font-family: ${OM_PRINT_FONT} !important;
+    }
     .hmi-note-with-image,
-    .hmi-note-with-image table,
     .hmi-plate,
     .om-figure {
       page-break-inside: avoid !important;
@@ -413,7 +415,6 @@ function buildPrintCss(brandBlue: string): string {
     .om-attach-line {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
-      font-family: ${OM_PRINT_FONT} !important;
     }
   }
 `;
@@ -451,34 +452,22 @@ function absolutizeAssetUrls(html: string): string {
   );
 }
 
-/** Classes that must never be split mid-box across a page boundary. */
 const KEEP_TOGETHER_SELECTOR =
   '.om-safety-alert, .om-safety-legend, .om-table-block, .om-figure, .hmi-plate, .hmi-note-with-image';
 
 function isKeepTogether(el: Element): boolean {
   if (el.matches && el.matches(KEEP_TOGETHER_SELECTOR)) return true;
-  if (el.querySelector && el.querySelector(KEEP_TOGETHER_SELECTOR)) {
-    // Container that is ONLY a keep-together (or small wrapper) — still mark keep
-    // if the element itself is the alert/table block
-  }
   const tag = el.tagName;
   if (tag === 'H2' || tag === 'H3' || tag === 'H4') return true;
   return false;
 }
 
-/**
- * Collect printable blocks as a flat list of Nodes.
- * Major sections are expanded so each child is its own shell row — that is what
- * lets Chrome honor page-break-inside:avoid on alerts/tables (it ignores avoid
- * when everything is stuffed into ONE giant table cell).
- */
 function collectPrintBlocks(root: Element): Node[] {
   const blocks: Node[] = [];
 
   const pushChildren = (parent: Element) => {
     Array.from(parent.childNodes).forEach((node) => {
       if (node.nodeType === 3) {
-        // skip pure whitespace text
         if ((node.textContent || '').trim()) blocks.push(node);
         return;
       }
@@ -487,7 +476,6 @@ function collectPrintBlocks(root: Element): Node[] {
       if (el.classList && el.classList.contains('om-page-header')) return;
       if (el.classList && el.classList.contains('om-cover')) return;
 
-      // Expand major sections + body wrappers into their children
       if (
         el.classList &&
         (el.classList.contains('om-major-section') ||
@@ -495,11 +483,13 @@ function collectPrintBlocks(root: Element): Node[] {
           el.classList.contains('om-revision') ||
           el.classList.contains('om-toc'))
       ) {
-        // Keep page-break-before on major section by inserting a marker row first
         if (el.classList.contains('om-major-section')) {
           const marker = el.ownerDocument!.createElement('div');
           marker.className = 'om-major-section-break';
-          marker.setAttribute('style', 'page-break-before:always;break-before:page;height:0;margin:0;padding:0;');
+          marker.setAttribute(
+            'style',
+            'page-break-before:always;break-before:page;height:0;margin:0;padding:0;'
+          );
           blocks.push(marker);
         }
         pushChildren(el);
@@ -530,8 +520,6 @@ function installTheadRunningHeader(doc: Document): void {
   const blocks = collectPrintBlocks(root);
   if (!blocks.length) return;
 
-  // Clear root (cover already excluded from blocks; remove everything we will re-home)
-  // Keep cover pages if any remain
   const keep: Node[] = [];
   Array.from(root.childNodes).forEach((node) => {
     if (node.nodeType === 1 && (node as Element).classList?.contains('om-cover')) {
@@ -568,17 +556,14 @@ function installTheadRunningHeader(doc: Document): void {
 
     if (node.nodeType === 1) {
       const el = node as Element;
-      if (isKeepTogether(el) || (el.classList && el.classList.contains('om-safety-alert'))) {
-        row.className = 'om-shell-keep';
-      }
-      // Safety / table / figure always keep
       if (
-        el.classList &&
-        (el.classList.contains('om-safety-alert') ||
-          el.classList.contains('om-safety-legend') ||
-          el.classList.contains('om-table-block') ||
-          el.classList.contains('om-figure') ||
-          el.classList.contains('hmi-plate'))
+        isKeepTogether(el) ||
+        (el.classList &&
+          (el.classList.contains('om-safety-alert') ||
+            el.classList.contains('om-safety-legend') ||
+            el.classList.contains('om-table-block') ||
+            el.classList.contains('om-figure') ||
+            el.classList.contains('hmi-plate')))
       ) {
         row.className = 'om-shell-keep';
       }
