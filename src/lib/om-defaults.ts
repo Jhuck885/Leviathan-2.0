@@ -1,4 +1,4 @@
-import { emptyFieldMap } from '@/lib/om-template';
+import { getOmTemplate } from '@/lib/om-template';
 import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage';
 import { applyWetStandardVerbiage } from '@/lib/om-presets/wet-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
@@ -22,33 +22,32 @@ export function initialOmFields(
   const description = typeof ctx === 'string' ? '' : ctx.description || '';
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
   const type = (projectType || '').toUpperCase();
+  const tpl = getOmTemplate(projectType);
 
-  let fields = emptyFieldMap();
+  let fields = tpl.emptyFieldMap();
   if (draftFields && typeof draftFields === 'object') {
     fields = { ...fields, ...draftFields };
   }
 
-  // MCI–PS → Flowtronex standard REVB text
   if (type === 'PS') {
     fields = applyFtxStandardVerbiage(fields);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
     } else if (!String(fields.s1_1 || '').trim()) {
       fields.s1_1 = resolvePurposeText(
-        applyFtxStandardVerbiage(emptyFieldMap()).s1_1 || '',
+        applyFtxStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
         { description, client }
       );
     }
   }
 
-  // MCI–TRT → WET scaffold (same section map; treatment copy refined later)
   if (type === 'TRT') {
     fields = applyWetStandardVerbiage(fields);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
     } else if (!String(fields.s1_1 || '').trim()) {
       fields.s1_1 = resolvePurposeText(
-        applyWetStandardVerbiage(emptyFieldMap()).s1_1 || '',
+        applyWetStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
         { description, client }
       );
     }
@@ -68,8 +67,8 @@ function hasTocVariant(tables: { variant?: string }[]): boolean {
 
 /**
  * Seed media defaults by division:
- * - PS (Flowtronex): Table 1-1, std tables, pump-station attachment indexes
- * - TRT (WET): Table 1-1 + std data tables + treatment attachment indexes
+ * - PS: Table 1-1, std tables, packs 6–11 indexes
+ * - TRT: packs 7–11 indexes (no PS Table 1-1 / turf tables)
  */
 export function initialOmMedia(
   projectType: string,
@@ -79,8 +78,7 @@ export function initialOmMedia(
   const type = (projectType || '').toUpperCase();
   if (type !== 'PS' && type !== 'TRT') return map;
 
-  // Table 1-1 Overview (both divisions)
-  {
+  if (type === 'PS') {
     const existing = getMedia(map, 's1_4');
     if (!hasTableTitle(existing.tables, 'table 1-1')) {
       map.s1_4 = {
@@ -92,27 +90,25 @@ export function initialOmMedia(
         tables: [...(existing.tables || []), createOverviewSpecsTable()],
       };
     }
+
+    const standard = createAllFtxStandardTables();
+    for (const [sectionId, tables] of Object.entries(standard)) {
+      const ex = getMedia(map, sectionId);
+      const toAdd = tables.filter(
+        (t) => !hasTableTitle(ex.tables, (t.title || '').slice(0, 12))
+      );
+      if (!toAdd.length) continue;
+      map[sectionId] = {
+        ...emptyMedia(),
+        ...ex,
+        images: ex.images || [],
+        alerts: ex.alerts || [],
+        pdfs: ex.pdfs || [],
+        tables: [...(ex.tables || []), ...toAdd],
+      };
+    }
   }
 
-  // Standard data tables (shared skeleton; header color follows brand)
-  const standard = createAllFtxStandardTables();
-  for (const [sectionId, tables] of Object.entries(standard)) {
-    const existing = getMedia(map, sectionId);
-    const toAdd = tables.filter(
-      (t) => !hasTableTitle(existing.tables, (t.title || '').slice(0, 12))
-    );
-    if (!toAdd.length) continue;
-    map[sectionId] = {
-      ...emptyMedia(),
-      ...existing,
-      images: existing.images || [],
-      alerts: existing.alerts || [],
-      pdfs: existing.pdfs || [],
-      tables: [...(existing.tables || []), ...toAdd],
-    };
-  }
-
-  // Sections 6–11 attachment indexes
   const indexes =
     type === 'TRT' ? createAllWetAttachmentIndexes() : createAllAttachmentIndexes();
   for (const [sectionId, indexTable] of Object.entries(indexes)) {
