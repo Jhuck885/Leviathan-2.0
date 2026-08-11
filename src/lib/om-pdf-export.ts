@@ -10,13 +10,11 @@ import { brandTableBlue } from './brand-logos';
 /**
  * Print CSS for browser Print / Save as PDF.
  *
- * Brand accent (table headers, major headings, links) is injected per document
- * so TRT uses WET #17B0E6 and PS uses Flowtronex #00468B.
- *
- * Font: Century Gothic. Borders only on real data tables (not the shell).
- *
- * Spacing: tight heading → body (major 4px, sub 3px under title).
- * Page breaks: safety/alerts never split; shell one-row-per-block.
+ * Front matter page order (each its own page):
+ *   1. Cover
+ *   2. Revision History + Issue Legend
+ *   3. Table of Contents
+ *   4+ Body sections (print shell with repeating header)
  */
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
@@ -80,6 +78,31 @@ function buildPrintCss(brandBlue: string): string {
   #om-root li,
   #om-root div {
     font-family: ${OM_PRINT_FONT} !important;
+  }
+
+  /* ── Front matter: each block is its own printed page ───────── */
+  .om-cover {
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+  .om-revision {
+    page-break-before: always !important;
+    break-before: page !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+  .om-toc {
+    page-break-before: always !important;
+    break-before: page !important;
+    page-break-after: always !important;
+    break-after: page !important;
+  }
+
+  /* Body sections start on a new page after TOC */
+  .om-major-section,
+  .om-major-section-break {
+    page-break-before: always !important;
+    break-before: page !important;
   }
 
   table.om-print-shell {
@@ -148,7 +171,17 @@ function buildPrintCss(brandBlue: string): string {
     clear: both;
   }
 
+  /* Body uses thead running header — hide in-flow headers there.
+   * Revision + TOC sit OUTSIDE the shell and keep their own headers. */
   .om-page-header { display: none !important; }
+  .om-revision .om-page-header,
+  .om-toc .om-page-header {
+    display: block !important;
+    margin-bottom: 14px !important;
+    padding-bottom: 8px !important;
+    border-bottom: 1px solid #ccc !important;
+    overflow: hidden !important;
+  }
 
   table:not(.om-print-shell) {
     width: 100% !important;
@@ -231,10 +264,6 @@ function buildPrintCss(brandBlue: string): string {
     break-inside: avoid !important;
   }
 
-  .om-cover { page-break-after: always; break-after: page; }
-  .om-revision, .om-toc { page-break-after: always; break-after: page; }
-  .om-major-section { page-break-before: always; break-before: page; }
-
   .toc-line,
   .om-attach-line {
     page-break-inside: avoid !important;
@@ -249,7 +278,6 @@ function buildPrintCss(brandBlue: string): string {
   }
   .om-pdf-pack-note { display: none !important; }
 
-  /* Tight heading → body spacing */
   h2.om-major-heading,
   .om-major-heading {
     color: ${blue} !important;
@@ -316,6 +344,29 @@ function buildPrintCss(brandBlue: string): string {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
+
+    .om-cover {
+      page-break-after: always !important;
+      break-after: page !important;
+    }
+    .om-revision {
+      page-break-before: always !important;
+      break-before: page !important;
+      page-break-after: always !important;
+      break-after: page !important;
+    }
+    .om-toc {
+      page-break-before: always !important;
+      break-before: page !important;
+      page-break-after: always !important;
+      break-after: page !important;
+    }
+    .om-major-section,
+    .om-major-section-break {
+      page-break-before: always !important;
+      break-before: page !important;
+    }
+
     table.om-print-shell { border: none !important; }
     table.om-print-shell > thead > tr > td,
     table.om-print-shell > tbody > tr > td {
@@ -330,6 +381,13 @@ function buildPrintCss(brandBlue: string): string {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
+
+    .om-page-header { display: none !important; }
+    .om-revision .om-page-header,
+    .om-toc .om-page-header {
+      display: block !important;
+    }
+
     table:not(.om-print-shell) {
       border: 1px solid #999 !important;
       font-family: ${OM_PRINT_FONT} !important;
@@ -361,7 +419,6 @@ function buildPrintCss(brandBlue: string): string {
       break-inside: avoid !important;
     }
     a { color: ${blue}; text-decoration: underline; }
-    .om-page-header { display: none !important; }
     .om-pdf-pack-note { display: none !important; }
     .toc-dots,
     .om-attach-dots {
@@ -462,7 +519,12 @@ function isKeepTogether(el: Element): boolean {
   return false;
 }
 
-function collectPrintBlocks(root: Element): Node[] {
+/**
+ * Body content only → shell rows.
+ * Cover, Revision (+ Issue Legend), and TOC stay OUTSIDE the shell so
+ * page-break-after works (Chrome ignores breaks on nodes stuffed into one cell).
+ */
+function collectBodyPrintBlocks(root: Element): Node[] {
   const blocks: Node[] = [];
 
   const pushChildren = (parent: Element) => {
@@ -473,15 +535,14 @@ function collectPrintBlocks(root: Element): Node[] {
       }
       if (node.nodeType !== 1) return;
       const el = node as Element;
-      if (el.classList && el.classList.contains('om-page-header')) return;
-      if (el.classList && el.classList.contains('om-cover')) return;
+      if (el.classList?.contains('om-page-header')) return;
+      if (el.classList?.contains('om-cover')) return;
+      if (el.classList?.contains('om-revision')) return;
+      if (el.classList?.contains('om-toc')) return;
 
       if (
         el.classList &&
-        (el.classList.contains('om-major-section') ||
-          el.classList.contains('om-body') ||
-          el.classList.contains('om-revision') ||
-          el.classList.contains('om-toc'))
+        (el.classList.contains('om-major-section') || el.classList.contains('om-body'))
       ) {
         if (el.classList.contains('om-major-section')) {
           const marker = el.ownerDocument!.createElement('div');
@@ -517,17 +578,25 @@ function installTheadRunningHeader(doc: Document): void {
     headerCell.appendChild(node.cloneNode(true));
   });
 
-  const blocks = collectPrintBlocks(root);
-  if (!blocks.length) return;
-
-  const keep: Node[] = [];
-  Array.from(root.childNodes).forEach((node) => {
-    if (node.nodeType === 1 && (node as Element).classList?.contains('om-cover')) {
-      keep.push(node);
+  // Preserve front-matter pages in document order
+  const frontMatter: Element[] = [];
+  Array.from(root.children).forEach((el) => {
+    if (
+      el.classList.contains('om-cover') ||
+      el.classList.contains('om-revision') ||
+      el.classList.contains('om-toc')
+    ) {
+      frontMatter.push(el);
     }
   });
+
+  const bodyBlocks = collectBodyPrintBlocks(root);
+
+  // Rebuild root: cover → revision → TOC → body shell
   while (root.firstChild) root.removeChild(root.firstChild);
-  keep.forEach((n) => root.appendChild(n));
+  frontMatter.forEach((el) => root.appendChild(el));
+
+  if (!bodyBlocks.length) return;
 
   const table = doc.createElement('table');
   table.className = 'om-print-shell';
@@ -548,7 +617,7 @@ function installTheadRunningHeader(doc: Document): void {
 
   const tbody = doc.createElement('tbody');
 
-  blocks.forEach((node) => {
+  bodyBlocks.forEach((node) => {
     const row = doc.createElement('tr');
     const td = doc.createElement('td');
     td.style.cssText =
