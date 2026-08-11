@@ -1,16 +1,24 @@
 /**
- * Flowtronex standard O&M section template.
- * Shared by builder UI and document HTML generator.
+ * O&M section templates by division.
  *
- * FIXED entry: [fieldId, headingLevel, sectionNum, title]
- *   level 1 = major section body (text/media under SECTION N title)
- *   level 2 = X.Y
- *   level 3 = X.Y.Z
+ * MCI–PS → Flowtronex (this file — locked turf / pump-station structure)
+ * MCI–TRT → WET SWRO Turbo (om-template-wet.ts)
  *
- * TOC is driven ONLY by OFFICIAL_TOC below — not derived/filtered from FIXED.
- * page = approximate start page from standard FTX Turf MPC REVB layout
- * (cover=unnumbered, revision=1, TOC=2, body starts 3). HMI expands Section 3.
+ * Use getOmTemplate(projectType) everywhere. Default exports remain PS
+ * for backward-compatible imports.
  */
+
+import {
+  WET_MAJOR_SECTION_COUNT,
+  WET_MAJOR_TITLES,
+  WET_PARENT_HEADINGS,
+  WET_OFFICIAL_TOC,
+  WET_FIXED,
+  WET_SECTION_GROUPS,
+  wetFixedNumsForMajor,
+  wetEmptyFieldMap,
+  wetIsPackMajor,
+} from './om-template-wet';
 
 export const MAJOR_SECTION_COUNT = 11;
 
@@ -28,26 +36,15 @@ export const MAJOR_TITLES: Record<number, string> = {
   11: 'APPENDIX',
 };
 
-/**
- * Field id for content that prints directly under the major heading
- * (before any X.Y subsections). Used by builder UI + emptyFieldMap.
- */
 export function majorBodyFieldId(major: number): string {
   return 's' + major;
 }
 
-/** Parent-only headings (no body field) that still appear in TOC + body */
 export const PARENT_HEADINGS: Record<string, string> = {
   '1.3': 'Safety Information',
   '1.7': 'Warranty and Limitations',
 };
 
-/**
- * Exact Flowtronex O&M Table of Contents (titles locked to official manual).
- * level 1 = major, 2 = X.Y, 3 = X.Y.Z
- * page = reference start page from standard book layout
- * DO NOT filter or reorder — every entry always prints in the TOC.
- */
 export type TocEntry = { num: string; title: string; level: 1 | 2 | 3; page: number };
 
 export const OFFICIAL_TOC: readonly TocEntry[] = [
@@ -101,7 +98,6 @@ export const OFFICIAL_TOC: readonly TocEntry[] = [
 export type FixedSection = [string, number, string, string];
 
 export const FIXED: FixedSection[] = [
-  // —— 1 Introduction (major body + subsections) ——
   ['s1', 1, '1', 'Introduction'],
   ['s1_1', 2, '1.1', 'Purpose'],
   ['s1_2', 2, '1.2', 'Disclaimer'],
@@ -116,7 +112,6 @@ export const FIXED: FixedSection[] = [
   ['s1_6', 2, '1.6', 'Temporary Storage'],
   ['s1_7_1', 3, '1.7.1', 'Limitation of Liability'],
   ['s1_7_2', 3, '1.7.2', 'Exclusions'],
-  // —— 2 Installation ——
   ['s2', 1, '2', 'Installation'],
   ['s2_1', 2, '2.1', 'Location'],
   ['s2_2', 2, '2.2', 'Foundation'],
@@ -124,14 +119,12 @@ export const FIXED: FixedSection[] = [
   ['s2_4', 2, '2.4', 'Pump and Pipe Installation'],
   ['s2_5', 2, '2.5', 'Vertical Turbine Installation'],
   ['s2_6', 2, '2.6', 'Electrical Connections'],
-  // —— 3 Operation and Alarms ——
   ['s3', 1, '3', 'Operation and Alarms'],
   ['s3_1', 2, '3.1', 'Start-Up'],
   ['s3_2', 2, '3.2', 'Door Switch Operation'],
   ['s3_3', 2, '3.3', 'Common Alarms'],
   ['s3_4', 2, '3.4', 'Typical Pump Sequencing'],
   ['s3_5', 2, '3.5', 'HMI Touch Screen Interface'],
-  // —— 4 Maintenance ——
   ['s4', 1, '4', 'Maintenance'],
   ['s4_1', 2, '4.1', 'Control Panel'],
   ['s4_2', 2, '4.2', 'Motor Lubrication'],
@@ -140,10 +133,8 @@ export const FIXED: FixedSection[] = [
   ['s4_5', 2, '4.5', 'Winterizing the Pump Station'],
   ['s4_6', 2, '4.6', 'Filter Backwash Cleaning Process (Automatic)'],
   ['s4_7', 2, '4.7', 'Filter Backwash Cleaning Process (Manual)'],
-  // —— 5 Troubleshooting ——
   ['s5', 1, '5', 'Troubleshooting'],
   ['s5_1', 2, '5.1', 'Trouble Shooting Guide'],
-  // —— 6–11 major body fields ——
   ['s6', 1, '6', 'Pumps and Motors'],
   ['s7', 1, '7', 'Mechanical Components'],
   ['s8', 1, '8', 'Electrical Components'],
@@ -165,7 +156,12 @@ export function emptyFieldMap(): Record<string, string> {
   return m;
 }
 
-/** UI accordion groups for the builder form */
+export function isPackMajor(major: number, projectType?: string): boolean {
+  const t = (projectType || '').toUpperCase();
+  if (t === 'TRT') return wetIsPackMajor(major);
+  return major >= 6 && major <= 11;
+}
+
 export type SectionGroup = {
   major: number;
   subs: { key: string; label: string; fields: [string, string][] }[];
@@ -302,3 +298,49 @@ export const SECTION_GROUPS: SectionGroup[] = [
   },
   { major: 11, subs: [{ key: '11', label: '11 APPENDIX', fields: [['s11', 'APPENDIX']] }] },
 ];
+
+export type OmTemplateBundle = {
+  brand: 'flowtronex' | 'wet';
+  majorSectionCount: number;
+  majorTitles: Record<number, string>;
+  parentHeadings: Record<string, string>;
+  officialToc: readonly TocEntry[];
+  fixed: FixedSection[];
+  sectionGroups: SectionGroup[];
+  fixedNumsForMajor: (major: number) => string[];
+  emptyFieldMap: () => Record<string, string>;
+  isPackMajor: (major: number) => boolean;
+};
+
+const FTX_BUNDLE: OmTemplateBundle = {
+  brand: 'flowtronex',
+  majorSectionCount: MAJOR_SECTION_COUNT,
+  majorTitles: MAJOR_TITLES,
+  parentHeadings: PARENT_HEADINGS,
+  officialToc: OFFICIAL_TOC,
+  fixed: FIXED,
+  sectionGroups: SECTION_GROUPS,
+  fixedNumsForMajor,
+  emptyFieldMap,
+  isPackMajor: (m) => m >= 6 && m <= 11,
+};
+
+const WET_BUNDLE: OmTemplateBundle = {
+  brand: 'wet',
+  majorSectionCount: WET_MAJOR_SECTION_COUNT,
+  majorTitles: WET_MAJOR_TITLES,
+  parentHeadings: WET_PARENT_HEADINGS,
+  officialToc: WET_OFFICIAL_TOC,
+  fixed: WET_FIXED,
+  sectionGroups: WET_SECTION_GROUPS,
+  fixedNumsForMajor: wetFixedNumsForMajor,
+  emptyFieldMap: wetEmptyFieldMap,
+  isPackMajor: wetIsPackMajor,
+};
+
+/** Resolve O&M skeleton by project type (PS = Flowtronex, TRT = WET). */
+export function getOmTemplate(projectType?: string): OmTemplateBundle {
+  const t = (projectType || '').toUpperCase();
+  if (t === 'TRT') return WET_BUNDLE;
+  return FTX_BUNDLE;
+}
