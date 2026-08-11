@@ -5,8 +5,8 @@ import { brandTableBlue } from './brand-logos';
 /** Flowtronex table header blue — sampled from FTX O&M Revision History table */
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
 
-/** WET placeholder — refine when WET table sample is locked */
-export const WET_TABLE_BLUE = '#0D47A1';
+/** WET table / major heading blue — Pantone 306 C (locked 2026-08-11) */
+export const WET_TABLE_BLUE = '#17B0E6';
 
 /** Primary document font for all O&M output */
 export const OM_FONT_STACK =
