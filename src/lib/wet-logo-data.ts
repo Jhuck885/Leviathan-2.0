@@ -1,8 +1,8 @@
 /**
  * Official WET (Water Equipment Technologies) primary logo.
- * Source: MCI_WET_Primary_Logo.png (831×289)
+ * Source: public/branding/WET_Primary_Logo.png (831×289)
  * Brand primary: Pantone 306 C / #17B0E6
  *
  * Public path (same pattern as Flowtronex). PDF export rewrites /branding/ to absolute origin.
  */
-export const WET_LOGO_DATA = '/branding/MCI_WET_Primary_Logo.png';
+export const WET_LOGO_DATA = '/branding/WET_Primary_Logo.png';
