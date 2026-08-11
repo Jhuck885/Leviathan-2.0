@@ -5,30 +5,27 @@ import {
   pdfHasPayload,
 } from './om-media';
 import { downloadMergedPdfPacks } from './om-pdf-merge';
+import { brandTableBlue } from './brand-logos';
 
 /**
  * Print CSS for browser Print / Save as PDF.
  *
+ * Brand accent (table headers, major headings, links) is injected per document
+ * so TRT uses WET #17B0E6 and PS uses Flowtronex #00468B.
+ *
  * Every-page header strategy (Chrome-reliable):
  *   Wrap post-cover body in <table><thead>header</thead><tbody>content</tbody>.
- *   Chrome repeats <thead> at the top of every printed page and content
- *   always starts below it — same behavior as a Word header.
- *   No position:fixed (that paints over content and ate TOC 7/8).
+ *   Chrome repeats <thead> at the top of every printed page.
  *
- * Borders: ONLY on real data tables (revision, legend, HMI, etc.).
- * The shell table itself must never show a border.
- * TOC / attachment leader dots must keep their border-bottom.
- *
- * Font: Century Gothic throughout (MCI O&M standard).
- *
- * Section PDF packs (6–11): merged with pdf-lib and auto-downloaded on
- * Generate PDF. Body uses Chrome Print (Save as PDF). Combine in Acrobat
- * for one book, or use the Windows host later for full server-side merge.
+ * Borders: ONLY on real data tables (not the shell table).
+ * Font: Century Gothic throughout.
  */
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
 
-const PRINT_CSS = `
+function buildPrintCss(brandBlue: string): string {
+  const blue = brandBlue || '#00468B';
+  return `
   @page {
     size: letter;
     margin: 0.55in 0.5in 0.55in 0.5in;
@@ -70,7 +67,6 @@ const PRINT_CSS = `
     font-family: ${OM_PRINT_FONT} !important;
   }
 
-  /* ── Shell table (running header) — zero borders on shell cells only ── */
   table.om-print-shell {
     width: 100% !important;
     max-width: 100% !important;
@@ -103,7 +99,6 @@ const PRINT_CSS = `
     vertical-align: top !important;
   }
 
-  /* Repeated page header cell */
   .om-print-thead-header {
     padding: 0 0 8px 0 !important;
     margin: 0 !important;
@@ -138,12 +133,11 @@ const PRINT_CSS = `
     clear: both;
   }
 
-  /* Inline section headers hidden — thead is the only running header */
   .om-page-header {
     display: none !important;
   }
 
-  /* ── Data tables ONLY (not the shell) ── */
+  /* Data tables — brand blue headers, white text */
   table:not(.om-print-shell) {
     width: 100% !important;
     max-width: 100% !important;
@@ -170,8 +164,8 @@ const PRINT_CSS = `
     font-weight: 600 !important;
     padding: 6px 8px !important;
     text-align: center !important;
-    border: 1px solid #00468B !important;
-    background-color: #00468B !important;
+    border: 1px solid ${blue} !important;
+    background-color: ${blue} !important;
     font-family: ${OM_PRINT_FONT} !important;
   }
   table:not(.om-print-shell) td {
@@ -208,7 +202,6 @@ const PRINT_CSS = `
     font-family: ${OM_PRINT_FONT} !important;
   }
 
-  /* Leader dots — must survive print (do NOT kill with shell border:none) */
   .toc-dots,
   .om-attach-dots {
     border: none !important;
@@ -216,15 +209,13 @@ const PRINT_CSS = `
     background: transparent !important;
   }
 
-  /* Hide the blue pack callout in print — packs download separately */
   .om-pdf-pack-note {
     display: none !important;
   }
 
-  /* Major section = blue; subsections = black bold */
   h2.om-major-heading,
   .om-major-heading {
-    color: #00468B !important;
+    color: ${blue} !important;
     font-weight: 700 !important;
     font-family: ${OM_PRINT_FONT} !important;
     page-break-after: avoid !important;
@@ -263,6 +254,8 @@ const PRINT_CSS = `
     display: none !important;
   }
 
+  a { color: ${blue}; text-decoration: underline; }
+
   @media print {
     html, body {
       background: #fff !important;
@@ -293,9 +286,9 @@ const PRINT_CSS = `
       print-color-adjust: exact !important;
     }
     table:not(.om-print-shell) th {
-      background-color: #00468B !important;
+      background-color: ${blue} !important;
       color: #ffffff !important;
-      border: 1px solid #00468B !important;
+      border: 1px solid ${blue} !important;
       font-family: ${OM_PRINT_FONT} !important;
     }
     table:not(.om-print-shell) td {
@@ -314,7 +307,7 @@ const PRINT_CSS = `
       break-inside: auto !important;
     }
 
-    a { color: #00468B; text-decoration: underline; }
+    a { color: ${blue}; text-decoration: underline; }
 
     .om-page-header {
       display: none !important;
@@ -335,7 +328,7 @@ const PRINT_CSS = `
 
     h2.om-major-heading,
     .om-major-heading {
-      color: #00468B !important;
+      color: ${blue} !important;
       font-weight: 700 !important;
       font-family: ${OM_PRINT_FONT} !important;
       page-break-after: avoid !important;
@@ -369,6 +362,7 @@ const PRINT_CSS = `
     }
   }
 `;
+}
 
 function waitForImages(doc: Document, timeoutMs = 12000): Promise<void> {
   const imgs = Array.from(doc.images || []);
@@ -459,11 +453,15 @@ function installTheadRunningHeader(doc: Document): void {
 export async function exportOmPdf(
   htmlBody: string,
   filename: string,
-  mediaMap?: MediaMap
+  mediaMap?: MediaMap,
+  projectType?: string
 ): Promise<{ packsMerged: boolean; packPages: number; packErrors: string[] }> {
   if (!htmlBody || htmlBody.length < 10) {
     throw new Error('Nothing to export — document is empty.');
   }
+
+  const brandBlue = brandTableBlue(projectType || '');
+  const PRINT_CSS = buildPrintCss(brandBlue);
 
   const attachments: SectionPdfAttachment[] = mediaMap
     ? collectOrderedPdfAttachments(mediaMap)
@@ -475,7 +473,6 @@ export async function exportOmPdf(
   let packPages = 0;
   let packErrors: string[] = [];
 
-  // 1) Merge section packs (6→11 order) and auto-download the real PDF pages
   if (ready.length) {
     try {
       const result = await downloadMergedPdfPacks(
@@ -498,7 +495,6 @@ export async function exportOmPdf(
     );
   }
 
-  // 2) High-quality body via Chrome Print → Save as PDF
   const w = window.open('', '_blank');
   if (!w) {
     throw new Error(
