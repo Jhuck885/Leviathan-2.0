@@ -10,7 +10,11 @@ import {
   DEFAULT_LOGO_WIDTH_PCT,
 } from '@/lib/om-front-matter';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX } from '@/lib/om-media';
-import { brandLogoDataUrl } from '@/lib/brand-logos';
+import {
+  brandLogoDataUrl,
+  brandTableBlue,
+  brandingFromProjectType,
+} from '@/lib/brand-logos';
 
 interface Props {
   cover: OmCoverData;
@@ -19,6 +23,19 @@ interface Props {
   onRevisionChange: (rows: RevisionRow[]) => void;
   documentNumber: string;
   projectType?: string;
+}
+
+function brandLabel(projectType: string): string {
+  switch (brandingFromProjectType(projectType)) {
+    case 'flowtronex':
+      return 'Flowtronex';
+    case 'wet':
+      return 'WET';
+    case 'floboy':
+      return 'FloBoy';
+    default:
+      return 'MCI';
+  }
 }
 
 export function OmCoverPanel({
@@ -72,6 +89,8 @@ export function OmCoverPanel({
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
   const logoW = clampLogoWidth(cover.logoWidthPercent ?? DEFAULT_LOGO_WIDTH_PCT);
   const logoSrc = brandLogoDataUrl(projectType);
+  const label = brandLabel(projectType);
+  const tableBlue = brandTableBlue(projectType);
 
   return (
     <div className="space-y-3">
@@ -94,7 +113,7 @@ export function OmCoverPanel({
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src={logoSrc}
-                alt="Logo preview"
+                alt={`${label} logo preview`}
                 className="object-contain border border-gray-200 bg-white rounded p-1"
                 style={{ width: Math.min(180, logoW * 2.4), height: 'auto', maxHeight: 52 }}
               />
@@ -116,7 +135,7 @@ export function OmCoverPanel({
               </div>
             </div>
             <p className="text-[10px] text-gray-400 mt-1">
-              Official Flowtronex logo. Enter width as percent of the page (20–90).
+              Official {label} logo. Enter width as percent of the page (20–90).
             </p>
           </div>
 
@@ -232,7 +251,7 @@ export function OmCoverPanel({
           </p>
           <table className="w-full text-[11px] border-collapse min-w-[640px]">
             <thead>
-              <tr className="bg-[#00468B] text-white">
+              <tr style={{ background: tableBlue }} className="text-white">
                 <th className="px-2 py-1.5 text-center font-semibold">Issue</th>
                 <th className="px-2 py-1.5 text-center font-semibold">Revision</th>
                 <th className="px-2 py-1.5 text-center font-semibold">Date</th>
