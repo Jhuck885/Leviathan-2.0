@@ -14,6 +14,12 @@ import { brandTableBlue } from './brand-logos';
  * so TRT uses WET #17B0E6 and PS uses Flowtronex #00468B.
  *
  * Font: Century Gothic. Borders only on real data tables (not the shell).
+ *
+ * Page breaks (Word-like):
+ * - Safety alert / legend boxes NEVER split across pages
+ * - Individual table ROWS never split (cell text stays together)
+ * - Large data tables may continue on the next page BETWEEN rows only
+ * - thead repeats on continuation pages
  */
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
@@ -109,8 +115,8 @@ function buildPrintCss(brandBlue: string): string {
   }
 
   .om-print-thead-header {
-    padding: 0 0 8px 0 !important;
-    margin: 0 !important;
+    padding: 0 0 10px 0 !important;
+    margin: 0 0 6px 0 !important;
     border: none !important;
     border-bottom: 1px solid #ccc !important;
     overflow: hidden !important;
@@ -144,7 +150,11 @@ function buildPrintCss(brandBlue: string): string {
 
   .om-page-header { display: none !important; }
 
-  /* Data tables — brand blue headers, white text */
+  /* ── Data tables ───────────────────────────────────────────────
+   * Whole small blocks prefer to stay together.
+   * Rows never split mid-cell (Word-like).
+   * Large tables may break BETWEEN rows; thead repeats.
+   */
   table:not(.om-print-shell) {
     width: 100% !important;
     max-width: 100% !important;
@@ -156,9 +166,21 @@ function buildPrintCss(brandBlue: string): string {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
     color-adjust: exact !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
   }
   table:not(.om-print-shell) thead { display: table-header-group !important; }
   table:not(.om-print-shell) tfoot { display: table-footer-group !important; }
+  table:not(.om-print-shell) tbody { display: table-row-group !important; }
+
+  /* Never split a single row across two pages */
+  table:not(.om-print-shell) tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
+  }
+
   table:not(.om-print-shell) th {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -182,12 +204,46 @@ function buildPrintCss(brandBlue: string): string {
   }
   table:not(.om-print-shell) tbody tr { background: #fff !important; }
 
+  /* Title + table stay with each other when possible */
+  .om-table-block {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .om-table-title {
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
+
+  /* Safety callouts — NEVER split (the bug in the screenshot) */
+  .om-safety-alert,
+  .om-safety-legend {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    page-break-before: auto !important;
+    break-before: auto !important;
+  }
+  .om-safety-alert table,
+  .om-safety-legend table {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+  .om-safety-alert tr,
+  .om-safety-legend tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
   img { max-width: 100%; height: auto; display: block; }
 
   .hmi-plate { page-break-inside: avoid; break-inside: avoid; }
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
   .hmi-note-with-image,
   .hmi-note-with-image table {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
+  .om-figure {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
@@ -233,13 +289,17 @@ function buildPrintCss(brandBlue: string): string {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
+  /* Keep heading with the next paragraph / table / alert */
   h2 + p, h3 + p, h4 + p,
   h2 + div, h3 + div, h4 + div,
   h2 + table, h3 + table, h4 + table,
   .om-major-heading + p,
   .om-major-heading + div,
   .om-sub-heading + p,
-  .om-sub-heading + div {
+  .om-sub-heading + div,
+  .om-sub-heading + table,
+  p + .om-safety-alert,
+  p + .om-table-block {
     page-break-before: avoid !important;
     break-before: avoid !important;
   }
@@ -277,6 +337,12 @@ function buildPrintCss(brandBlue: string): string {
       font-family: ${OM_PRINT_FONT} !important;
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
+      page-break-inside: auto !important;
+      break-inside: auto !important;
+    }
+    table:not(.om-print-shell) tr {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
     }
     table:not(.om-print-shell) th {
       background-color: ${blue} !important;
@@ -292,10 +358,20 @@ function buildPrintCss(brandBlue: string): string {
     }
     table:not(.om-print-shell) thead { display: table-header-group !important; }
 
-    .om-table-block,
-    .om-table {
-      page-break-inside: auto !important;
-      break-inside: auto !important;
+    .om-table-block {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+
+    /* Safety — hard avoid (this was splitting the CAUTION box) */
+    .om-safety-alert,
+    .om-safety-legend,
+    .om-safety-alert table,
+    .om-safety-legend table,
+    .om-safety-alert tr,
+    .om-safety-legend tr {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
     }
 
     a { color: ${blue}; text-decoration: underline; }
@@ -335,7 +411,8 @@ function buildPrintCss(brandBlue: string): string {
 
     .hmi-note-with-image,
     .hmi-note-with-image table,
-    .hmi-plate {
+    .hmi-plate,
+    .om-figure {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
