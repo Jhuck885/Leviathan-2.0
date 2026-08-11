@@ -10,24 +10,17 @@ import {
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertsHtml } from './om-safety';
+import { escHtml, formatRichText } from './om-rich-text';
 
 function esc(s: string): string {
-  return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+  return escHtml(s);
 }
 
+/** Table cells support **bold** and *italic*. */
 function cellHtml(s: string): string {
-  return esc(s).replace(/\r\n|\n|\r/g, '<br>');
+  return formatRichText(s);
 }
 
-/**
- * TOC-style attachment line: Title ........ page
- * Uses display:table so leader dots survive Chrome print.
- * Empty page defaults to "X" (Acrobat fill-in after pack merge).
- */
 function renderTocAttachmentLine(title: string, page: string): string {
   const pageStr = (page || '').trim() || 'X';
   return (
@@ -43,19 +36,12 @@ function renderTocAttachmentLine(title: string, page: string): string {
   );
 }
 
-/**
- * Attachment index — dotted-leader TOC lines only.
- * No blue table header. Generic "Attachment Index" titles are suppressed
- * so extra/empty indexes never print as bare labels.
- */
 function renderTocTable(tbl: SectionTable): string {
   const rows = tbl.rows.filter((row) => (row[0] || '').trim());
   if (!rows.length) return '';
 
   let html = `<div class="om-attach-index" style="margin:12px 0 18px;font-family:${OM_FONT_STACK};">`;
   const title = (tbl.title || '').trim();
-  // Keep real section labels (e.g. "Section 10 — Attached Documentation").
-  // Never print the placeholder "Attachment Index" header.
   if (title && title.toLowerCase() !== 'attachment index') {
     html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;font-family:${OM_FONT_STACK};">${esc(title)}</p>`;
   }
@@ -74,8 +60,6 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
       ? tbl.colWidths
       : equalColWidths(tbl.headers.length);
 
-  // Do NOT set page-break-inside:avoid on body tables — large tables must
-  // break across pages so thead can repeat and content is not clipped.
   let html = `<div class="om-table-block" style="margin:12px 0 18px;">`;
 
   if (tbl.title) {
