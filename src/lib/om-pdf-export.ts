@@ -16,10 +16,10 @@ import { brandTableBlue } from './brand-logos';
  * Font: Century Gothic. Borders only on real data tables (not the shell).
  *
  * Page breaks (Word-like):
- * - Safety alert / legend boxes NEVER split across pages
- * - Individual table ROWS never split (cell text stays together)
- * - Large data tables may continue on the next page BETWEEN rows only
- * - thead repeats on continuation pages
+ * - Safety alert boxes NEVER split across pages (div layout, not nested table)
+ * - Print shell puts each block in its own tbody row so Chrome can honor avoid
+ * - Individual data-table ROWS never split mid-cell
+ * - Large data tables may continue on the next page BETWEEN rows; thead repeats
  */
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
@@ -114,6 +114,12 @@ function buildPrintCss(brandBlue: string): string {
     vertical-align: top !important;
   }
 
+  /* Shell rows that must stay together (alerts, small tables, figures) */
+  table.om-print-shell > tbody > tr.om-shell-keep {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+
   .om-print-thead-header {
     padding: 0 0 10px 0 !important;
     margin: 0 0 6px 0 !important;
@@ -150,11 +156,7 @@ function buildPrintCss(brandBlue: string): string {
 
   .om-page-header { display: none !important; }
 
-  /* ── Data tables ───────────────────────────────────────────────
-   * Whole small blocks prefer to stay together.
-   * Rows never split mid-cell (Word-like).
-   * Large tables may break BETWEEN rows; thead repeats.
-   */
+  /* Data tables — rows never mid-split; large tables break BETWEEN rows */
   table:not(.om-print-shell) {
     width: 100% !important;
     max-width: 100% !important;
@@ -172,15 +174,12 @@ function buildPrintCss(brandBlue: string): string {
   table:not(.om-print-shell) thead { display: table-header-group !important; }
   table:not(.om-print-shell) tfoot { display: table-footer-group !important; }
   table:not(.om-print-shell) tbody { display: table-row-group !important; }
-
-  /* Never split a single row across two pages */
   table:not(.om-print-shell) tr {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
     page-break-after: auto !important;
     break-after: auto !important;
   }
-
   table:not(.om-print-shell) th {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -204,7 +203,6 @@ function buildPrintCss(brandBlue: string): string {
   }
   table:not(.om-print-shell) tbody tr { background: #fff !important; }
 
-  /* Title + table stay with each other when possible */
   .om-table-block {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
@@ -214,23 +212,19 @@ function buildPrintCss(brandBlue: string): string {
     break-after: avoid !important;
   }
 
-  /* Safety callouts — NEVER split (the bug in the screenshot) */
+  /* Safety callouts — div grid, never split */
   .om-safety-alert,
   .om-safety-legend {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
-    page-break-before: auto !important;
-    break-before: auto !important;
+    -webkit-column-break-inside: avoid !important;
   }
-  .om-safety-alert table,
-  .om-safety-legend table {
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
-  }
-  .om-safety-alert tr,
-  .om-safety-legend tr {
-    page-break-inside: avoid !important;
-    break-inside: avoid !important;
+  .om-safety-alert {
+    display: grid !important;
+    grid-template-columns: 48px 88px 1fr !important;
+    width: 100% !important;
+    border: 1px solid #222 !important;
+    background: #fff !important;
   }
 
   img { max-width: 100%; height: auto; display: block; }
@@ -289,7 +283,6 @@ function buildPrintCss(brandBlue: string): string {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
-  /* Keep heading with the next paragraph / table / alert */
   h2 + p, h3 + p, h4 + p,
   h2 + div, h3 + div, h4 + div,
   h2 + table, h3 + table, h4 + table,
@@ -331,6 +324,10 @@ function buildPrintCss(brandBlue: string): string {
       padding: 0 !important;
     }
     table.om-print-shell > thead { display: table-header-group !important; }
+    table.om-print-shell > tbody > tr.om-shell-keep {
+      page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
 
     table:not(.om-print-shell) {
       border: 1px solid #999 !important;
@@ -363,15 +360,11 @@ function buildPrintCss(brandBlue: string): string {
       break-inside: avoid !important;
     }
 
-    /* Safety — hard avoid (this was splitting the CAUTION box) */
     .om-safety-alert,
-    .om-safety-legend,
-    .om-safety-alert table,
-    .om-safety-legend table,
-    .om-safety-alert tr,
-    .om-safety-legend tr {
+    .om-safety-legend {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
+      -webkit-column-break-inside: avoid !important;
     }
 
     a { color: ${blue}; text-decoration: underline; }
@@ -458,6 +451,69 @@ function absolutizeAssetUrls(html: string): string {
   );
 }
 
+/** Classes that must never be split mid-box across a page boundary. */
+const KEEP_TOGETHER_SELECTOR =
+  '.om-safety-alert, .om-safety-legend, .om-table-block, .om-figure, .hmi-plate, .hmi-note-with-image';
+
+function isKeepTogether(el: Element): boolean {
+  if (el.matches && el.matches(KEEP_TOGETHER_SELECTOR)) return true;
+  if (el.querySelector && el.querySelector(KEEP_TOGETHER_SELECTOR)) {
+    // Container that is ONLY a keep-together (or small wrapper) — still mark keep
+    // if the element itself is the alert/table block
+  }
+  const tag = el.tagName;
+  if (tag === 'H2' || tag === 'H3' || tag === 'H4') return true;
+  return false;
+}
+
+/**
+ * Collect printable blocks as a flat list of Nodes.
+ * Major sections are expanded so each child is its own shell row — that is what
+ * lets Chrome honor page-break-inside:avoid on alerts/tables (it ignores avoid
+ * when everything is stuffed into ONE giant table cell).
+ */
+function collectPrintBlocks(root: Element): Node[] {
+  const blocks: Node[] = [];
+
+  const pushChildren = (parent: Element) => {
+    Array.from(parent.childNodes).forEach((node) => {
+      if (node.nodeType === 3) {
+        // skip pure whitespace text
+        if ((node.textContent || '').trim()) blocks.push(node);
+        return;
+      }
+      if (node.nodeType !== 1) return;
+      const el = node as Element;
+      if (el.classList && el.classList.contains('om-page-header')) return;
+      if (el.classList && el.classList.contains('om-cover')) return;
+
+      // Expand major sections + body wrappers into their children
+      if (
+        el.classList &&
+        (el.classList.contains('om-major-section') ||
+          el.classList.contains('om-body') ||
+          el.classList.contains('om-revision') ||
+          el.classList.contains('om-toc'))
+      ) {
+        // Keep page-break-before on major section by inserting a marker row first
+        if (el.classList.contains('om-major-section')) {
+          const marker = el.ownerDocument!.createElement('div');
+          marker.className = 'om-major-section-break';
+          marker.setAttribute('style', 'page-break-before:always;break-before:page;height:0;margin:0;padding:0;');
+          blocks.push(marker);
+        }
+        pushChildren(el);
+        return;
+      }
+
+      blocks.push(el);
+    });
+  };
+
+  pushChildren(root);
+  return blocks;
+}
+
 function installTheadRunningHeader(doc: Document): void {
   const root = doc.getElementById('om-root');
   if (!root) return;
@@ -471,15 +527,19 @@ function installTheadRunningHeader(doc: Document): void {
     headerCell.appendChild(node.cloneNode(true));
   });
 
-  const toMove: Node[] = [];
+  const blocks = collectPrintBlocks(root);
+  if (!blocks.length) return;
+
+  // Clear root (cover already excluded from blocks; remove everything we will re-home)
+  // Keep cover pages if any remain
+  const keep: Node[] = [];
   Array.from(root.childNodes).forEach((node) => {
-    if (node.nodeType === 1) {
-      const el = node as Element;
-      if (el.classList && el.classList.contains('om-cover')) return;
+    if (node.nodeType === 1 && (node as Element).classList?.contains('om-cover')) {
+      keep.push(node);
     }
-    toMove.push(node);
   });
-  if (!toMove.length) return;
+  while (root.firstChild) root.removeChild(root.firstChild);
+  keep.forEach((n) => root.appendChild(n));
 
   const table = doc.createElement('table');
   table.className = 'om-print-shell';
@@ -499,13 +559,35 @@ function installTheadRunningHeader(doc: Document): void {
   thead.appendChild(headRow);
 
   const tbody = doc.createElement('tbody');
-  const bodyRow = doc.createElement('tr');
-  const bodyTd = doc.createElement('td');
-  bodyTd.style.cssText =
-    'border:none;outline:none;padding:0;margin:0;background:transparent;vertical-align:top;';
-  toMove.forEach((node) => bodyTd.appendChild(node));
-  bodyRow.appendChild(bodyTd);
-  tbody.appendChild(bodyRow);
+
+  blocks.forEach((node) => {
+    const row = doc.createElement('tr');
+    const td = doc.createElement('td');
+    td.style.cssText =
+      'border:none;outline:none;padding:0;margin:0;background:transparent;vertical-align:top;';
+
+    if (node.nodeType === 1) {
+      const el = node as Element;
+      if (isKeepTogether(el) || (el.classList && el.classList.contains('om-safety-alert'))) {
+        row.className = 'om-shell-keep';
+      }
+      // Safety / table / figure always keep
+      if (
+        el.classList &&
+        (el.classList.contains('om-safety-alert') ||
+          el.classList.contains('om-safety-legend') ||
+          el.classList.contains('om-table-block') ||
+          el.classList.contains('om-figure') ||
+          el.classList.contains('hmi-plate'))
+      ) {
+        row.className = 'om-shell-keep';
+      }
+    }
+
+    td.appendChild(node);
+    row.appendChild(td);
+    tbody.appendChild(row);
+  });
 
   table.appendChild(thead);
   table.appendChild(tbody);
