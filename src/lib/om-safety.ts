@@ -22,31 +22,53 @@ function iconHtml(type: SafetyAlertType): string {
   const s = SAFETY_ICON_SIZE_PX;
   return (
     `<img src="${src}" alt="${type}" width="${s}" height="${s}" ` +
-    `style="width:${s}px;height:${s}px;max-width:${s}px;max-height:${s}px;display:inline-block;vertical-align:middle;" />`
+    `style="width:${s}px;height:${s}px;max-width:${s}px;max-height:${s}px;display:block;margin:0 auto;" />`
   );
 }
 
-/** Keep the whole alert box on one page (never split under the header). */
-const AVOID_BREAK =
-  'page-break-inside:avoid;break-inside:avoid;-webkit-column-break-inside:avoid;';
+/**
+ * Div-based 3-column callout (NOT a nested <table>).
+ * Chrome print ignores break-inside on tables nested inside the running-header shell;
+ * flex/grid divs respect it.
+ */
+function alertBoxHtml(icon: string, label: string, body: string): string {
+  return (
+    `<div class="om-safety-alert" style="` +
+    `display:grid;grid-template-columns:48px 88px 1fr;` +
+    `width:100%;border:1px solid #222;margin:12px 0 14px;` +
+    `font-family:${OM_FONT_STACK};font-size:11px;background:#fff;` +
+    `page-break-inside:avoid;break-inside:avoid;` +
+    `">` +
+    `<div class="om-safety-icon" style="` +
+    `border-right:1px solid #222;padding:6px 4px;` +
+    `display:flex;align-items:center;justify-content:center;` +
+    `">${icon}</div>` +
+    `<div class="om-safety-label" style="` +
+    `border-right:1px solid #222;padding:8px 10px;` +
+    `font-weight:700;letter-spacing:0.03em;` +
+    `display:flex;align-items:center;` +
+    `">${label}</div>` +
+    `<div class="om-safety-msg" style="` +
+    `padding:8px 10px;display:flex;align-items:center;` +
+    `">${body}</div>` +
+    `</div>`
+  );
+}
 
 /**
  * Master legend — always rendered under Section 1.3 Safety Information.
  */
 export function renderSafetyLegendHtml(): string {
-  let html = `<div class="om-safety-legend" style="margin:14px 0 18px;font-family:${OM_FONT_STACK};${AVOID_BREAK}">`;
-  html += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #222;font-size:11px;${AVOID_BREAK}">`;
-  html += `<colgroup><col style="width:48px;" /><col style="width:88px;" /><col /></colgroup>`;
-  html += `<tbody>`;
+  let html =
+    `<div class="om-safety-legend" style="` +
+    `margin:14px 0 18px;font-family:${OM_FONT_STACK};` +
+    `page-break-inside:avoid;break-inside:avoid;` +
+    `">`;
   SAFETY_ALERT_TYPES.forEach((type) => {
     const d = SAFETY_ALERT_DEFS[type];
-    html += `<tr style="${AVOID_BREAK}">`;
-    html += `<td style="border:1px solid #222;text-align:center;vertical-align:middle;padding:6px 4px;background:#fff;">${iconHtml(type)}</td>`;
-    html += `<td style="border:1px solid #222;text-align:left;vertical-align:middle;padding:8px 10px;font-weight:700;letter-spacing:0.03em;background:#fff;">${d.label}</td>`;
-    html += `<td style="border:1px solid #222;text-align:left;vertical-align:middle;padding:8px 10px;background:#fff;">${esc(d.definition)}</td>`;
-    html += `</tr>`;
+    html += alertBoxHtml(iconHtml(type), d.label, esc(d.definition));
   });
-  html += `</tbody></table></div>`;
+  html += `</div>`;
   return html;
 }
 
@@ -54,15 +76,11 @@ export function renderSafetyLegendHtml(): string {
 export function renderSafetyAlertHtml(alert: SectionSafetyAlert): string {
   const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
   const msg = (alert.message || '').trim() || '\u2014';
-  let html = `<div class="om-safety-alert" style="margin:12px 0 14px;font-family:${OM_FONT_STACK};${AVOID_BREAK}">`;
-  html += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #222;font-size:11px;${AVOID_BREAK}">`;
-  html += `<colgroup><col style="width:48px;" /><col style="width:88px;" /><col /></colgroup>`;
-  html += `<tbody><tr style="${AVOID_BREAK}">`;
-  html += `<td style="border:1px solid #222;text-align:center;vertical-align:middle;padding:6px 4px;background:#fff;">${iconHtml(alert.type)}</td>`;
-  html += `<td style="border:1px solid #222;text-align:left;vertical-align:middle;padding:8px 10px;font-weight:700;letter-spacing:0.03em;background:#fff;">${d.label}</td>`;
-  html += `<td style="border:1px solid #222;text-align:left;vertical-align:middle;padding:8px 10px;background:#fff;">${esc(msg).replace(/\n/g, '<br>')}</td>`;
-  html += `</tr></tbody></table></div>`;
-  return html;
+  return alertBoxHtml(
+    iconHtml(alert.type),
+    d.label,
+    esc(msg).replace(/\n/g, '<br>')
+  );
 }
 
 export function renderSafetyAlertsHtml(alerts: SectionSafetyAlert[] | undefined): string {
