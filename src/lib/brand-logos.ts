@@ -19,8 +19,8 @@ import type { BrandingKey } from '@/domain/types';
 
 export { FTX_LOGO_DATA, WET_LOGO_DATA };
 
-/** Page header logo height (px) — Flowtronex + WET + MCI auth headers */
-export const HEADER_LOGO_HEIGHT = 28;
+/** Page header logo height (px) — Flowtronex + WET print headers (slightly larger for readability) */
+export const HEADER_LOGO_HEIGHT = 34;
 
 /** Cover logo height — matches official FTX O&M cover scale */
 export const COVER_LOGO_HEIGHT = 48;
