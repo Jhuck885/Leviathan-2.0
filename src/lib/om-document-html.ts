@@ -22,7 +22,8 @@ import {
 import { renderSafetyLegendHtml } from './om-safety';
 import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
-import { FTX_BRAND_BLUE } from './brand-logos';
+import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
+import { brandTableBlue } from './brand-logos';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -63,13 +64,13 @@ function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
   );
 }
 
-function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap): string {
+function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, accent: string): string {
   const pdfs = getMedia(mediaMap, sectionKey).pdfs || [];
   if (!pdfs.length) return '';
   let html =
-    '<div class="om-pdf-pack-note" style="margin:12px 0;padding:10px 12px;border:1px solid #00468B;background:#f0f6fb;font-size:11px;font-family:Century Gothic,CenturyGothic,sans-serif;">';
+    `<div class="om-pdf-pack-note" style="margin:12px 0;padding:10px 12px;border:1px solid ${accent};background:#f0f6fb;font-size:11px;font-family:Century Gothic,CenturyGothic,sans-serif;">`;
   html +=
-    '<p style="margin:0 0 6px;font-weight:700;color:#00468B;">Attached PDF pack — appended in full after this section in the final O&M:</p>';
+    `<p style="margin:0 0 6px;font-weight:700;color:${accent};">Attached PDF pack — appended in full after this section in the final O&M:</p>`;
   html += '<ul style="margin:0;padding-left:18px;">';
   pdfs.forEach((p) => {
     const pages =
@@ -80,21 +81,12 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap): string {
   return html;
 }
 
-/**
- * Section labels.
- * Major (level 1) = Flowtronex blue.
- * Subsections (level 2/3) = black, still bold.
- */
-function boldSectionLabel(num: string, title: string, level: number): string {
-  const color = level === 1 ? FTX_BRAND_BLUE : '#111111';
+/** Major = division brand blue; subsections = black bold. */
+function boldSectionLabel(num: string, title: string, level: number, majorColor: string): string {
+  const color = level === 1 ? majorColor : '#111111';
   return `<strong style="color:${color};">Section ${esc(num)} ${esc(title)}</strong>`;
 }
 
-/**
- * TOC line with print-reliable leader dots.
- * Sections 1–5: start page from standard body layout (OFFICIAL_TOC).
- * Sections 6–11: "X" — filled after PDF pack insert in Acrobat.
- */
 function tocLine(level: 1 | 2 | 3, num: string, title: string, page?: number | string): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
@@ -166,12 +158,16 @@ export function buildOmDocumentHtml(opts: {
 }): string {
   const { ctx, cover, revisionRows, fields, fixed, customSections, mediaMap } = opts;
   const fixedIds = fixed.map(([id]) => id);
-  const isPs = (ctx.projectType || '').toUpperCase() === 'PS';
+  const type = (ctx.projectType || '').toUpperCase();
+  const isPs = type === 'PS';
+  const isTrt = type === 'TRT';
+  const majorColor = brandTableBlue(ctx.projectType);
 
   const getVal = (id: string) => {
     const raw = (fields[id] || '').trim();
     if (raw) return raw;
     if (isPs) return (FTX_STANDARD_VERBIAGE[id] || '').trim();
+    if (isTrt) return (WET_STANDARD_VERBIAGE[id] || '').trim();
     return '';
   };
 
@@ -187,9 +183,9 @@ export function buildOmDocumentHtml(opts: {
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
   const addHeading = (level: number, num: string, title: string) => {
-    const label = boldSectionLabel(num, title, level);
+    const label = boldSectionLabel(num, title, level, majorColor);
     if (level === 1) {
-      html += `<h2 class="om-major-heading" style="color:${FTX_BRAND_BLUE};font-weight:700;">${label}</h2>`;
+      html += `<h2 class="om-major-heading" style="color:${majorColor};font-weight:700;">${label}</h2>`;
     } else if (level === 2) {
       html += `<h3 class="om-sub-heading" style="color:#111111;font-weight:700;">${label}</h3>`;
     } else {
@@ -197,7 +193,6 @@ export function buildOmDocumentHtml(opts: {
     }
   };
 
-  /** Content that prints under the major title before any X.Y subsections */
   const renderMajorBody = (n: number) => {
     const id = majorBodyFieldId(n);
     const val = getVal(id);
@@ -205,7 +200,7 @@ export function buildOmDocumentHtml(opts: {
     if (!val && !hasMedia) return;
     if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
     html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-    html += renderPdfPackNote(id, mediaMap);
+    html += renderPdfPackNote(id, mediaMap, majorColor);
   };
 
   for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
@@ -217,15 +212,13 @@ export function buildOmDocumentHtml(opts: {
     );
     const customs = customSections[n] || [];
 
-    const alwaysShow = n === 1 || useHmi || n >= 6;
+    const alwaysShow = n === 1 || useHmi || n >= 6 || isTrt;
     if (!hasFixed && !customs.length && !alwaysShow) continue;
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
-    // Running header: document number top-right on every body page
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
     addHeading(1, String(n), MAJOR_TITLES[n]);
 
-    // Major intro / alerts under SECTION N title (all majors)
     renderMajorBody(n);
 
     const warrantyKids = ['s1_7_1', 's1_7_2'];
@@ -298,7 +291,7 @@ export function buildOmDocumentHtml(opts: {
             html += renderHmiPlatesHtml(plates);
           }
           html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-          html += renderPdfPackNote(id, mediaMap);
+          html += renderPdfPackNote(id, mediaMap, majorColor);
         });
     }
 
@@ -306,7 +299,7 @@ export function buildOmDocumentHtml(opts: {
       addHeading(s.level, s.sectionNum, s.title);
       if (s.content.trim()) html += `<p>${esc(s.content).replace(/\n/g, '<br>')}</p>`;
       html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
-      html += renderPdfPackNote(s.id, mediaMap);
+      html += renderPdfPackNote(s.id, mediaMap, majorColor);
     });
 
     html += `</div>`;
