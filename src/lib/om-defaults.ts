@@ -1,9 +1,11 @@
 import { emptyFieldMap } from '@/lib/om-template';
 import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage';
+import { applyWetStandardVerbiage } from '@/lib/om-presets/wet-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
 import { createAllFtxStandardTables } from '@/lib/om-presets/ftx-standard-tables';
 import { createAllAttachmentIndexes } from '@/lib/om-presets/ftx-attachment-index';
+import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-index';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 
 export type OmDefaultsContext = {
@@ -19,12 +21,15 @@ export function initialOmFields(
   const projectType = typeof ctx === 'string' ? ctx : ctx.projectType;
   const description = typeof ctx === 'string' ? '' : ctx.description || '';
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
+  const type = (projectType || '').toUpperCase();
 
   let fields = emptyFieldMap();
   if (draftFields && typeof draftFields === 'object') {
     fields = { ...fields, ...draftFields };
   }
-  if ((projectType || '').toUpperCase() === 'PS') {
+
+  // MCI–PS → Flowtronex standard REVB text
+  if (type === 'PS') {
     fields = applyFtxStandardVerbiage(fields);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
@@ -35,6 +40,20 @@ export function initialOmFields(
       );
     }
   }
+
+  // MCI–TRT → WET scaffold (same section map; treatment copy refined later)
+  if (type === 'TRT') {
+    fields = applyWetStandardVerbiage(fields);
+    if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
+      fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
+    } else if (!String(fields.s1_1 || '').trim()) {
+      fields.s1_1 = resolvePurposeText(
+        applyWetStandardVerbiage(emptyFieldMap()).s1_1 || '',
+        { description, client }
+      );
+    }
+  }
+
   return fields;
 }
 
@@ -48,19 +67,19 @@ function hasTocVariant(tables: { variant?: string }[]): boolean {
 }
 
 /**
- * Seed PS media defaults:
- * - Table 1-1 Overview
- * - Tables 3-1, 3-2, 4-1, 4-2, 5-1
- * - Sections 6–11 attachment indexes (TOC dotted leaders, blank pages)
+ * Seed media defaults by division:
+ * - PS (Flowtronex): Table 1-1, std tables, pump-station attachment indexes
+ * - TRT (WET): Table 1-1 + std data tables + treatment attachment indexes
  */
 export function initialOmMedia(
   projectType: string,
   draftMedia?: MediaMap | null
 ): MediaMap {
   const map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
-  if ((projectType || '').toUpperCase() !== 'PS') return map;
+  const type = (projectType || '').toUpperCase();
+  if (type !== 'PS' && type !== 'TRT') return map;
 
-  // Table 1-1 Overview
+  // Table 1-1 Overview (both divisions)
   {
     const existing = getMedia(map, 's1_4');
     if (!hasTableTitle(existing.tables, 'table 1-1')) {
@@ -75,7 +94,7 @@ export function initialOmMedia(
     }
   }
 
-  // Standard REVA data tables
+  // Standard data tables (shared skeleton; header color follows brand)
   const standard = createAllFtxStandardTables();
   for (const [sectionId, tables] of Object.entries(standard)) {
     const existing = getMedia(map, sectionId);
@@ -93,8 +112,9 @@ export function initialOmMedia(
     };
   }
 
-  // Sections 6–11 attachment indexes (TOC style)
-  const indexes = createAllAttachmentIndexes();
+  // Sections 6–11 attachment indexes
+  const indexes =
+    type === 'TRT' ? createAllWetAttachmentIndexes() : createAllAttachmentIndexes();
   for (const [sectionId, indexTable] of Object.entries(indexes)) {
     const existing = getMedia(map, sectionId);
     if (hasTocVariant(existing.tables)) continue;
