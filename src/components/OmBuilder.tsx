@@ -21,6 +21,7 @@ import {
   coverProjectNumberLine,
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { exportOmPdf } from '@/lib/om-pdf-export';
 import {
   MAJOR_TITLES,
   FIXED,
@@ -170,6 +171,7 @@ export function OmBuilder() {
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(defaultOpenSubs);
   const [showPreview, setShowPreview] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState('');
   const previewRef = useRef<HTMLDivElement>(null);
 
@@ -311,6 +313,24 @@ export function OmBuilder() {
     setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
 
+  const generatePdf = async () => {
+    if (!ctx) {
+      alert('No document context — open O&M from the generator first.');
+      return;
+    }
+    setPdfBusy(true);
+    try {
+      const html = buildPreviewHTML();
+      const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\-–— ]/g, '_');
+      await exportOmPdf(html, `${safeName}.pdf`, mediaMap);
+    } catch (err) {
+      console.error(err);
+      alert(err instanceof Error ? err.message : 'Generate PDF failed');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
   const saveDraft = async () => {
     if (!ctx) {
       alert('No document context — open O&M from the generator first.');
@@ -435,11 +455,12 @@ export function OmBuilder() {
           <span className="font-semibold">+ Add Safety Alert</span>,{' '}
           <span className="font-semibold">+ Add Image / Figure</span>,{' '}
           <span className="font-semibold">+ Add Table</span>,{' '}
-          <span className="font-semibold">+ Attach PDF</span>,{' '}
+          <span className="font-semibold text-gray-400 line-through">+ Attach PDF</span>{' '}
+          <span className="text-gray-500">(paused — Windows host)</span>,{' '}
           <span className="font-semibold">+ Add Section</span> — under every{' '}
           <strong>SECTION 1–11</strong> title and under every subsection.
           <strong> Section 3.5 (PS):</strong> also <span className="font-semibold">+ Add HMI Plate</span>.
-          Sections <strong>6–11</strong> are PDF pack sections.
+          Sections <strong>6–11</strong> packs: insert in Acrobat for now.
         </div>
 
         {SECTION_GROUPS.map(({ major, subs }) => {
@@ -473,7 +494,7 @@ export function OmBuilder() {
                         </span>
                         <span className="text-[11px] text-[#0d3d66]">
                           {isPackSection
-                            ? `Intro / notes for Section ${major} — attach PDF pack below`
+                            ? `Intro / notes for Section ${major} — PDF packs via Acrobat until Windows host`
                             : `Text, alerts, images, tables under Section ${major} — ${MAJOR_TITLES[major]} (before subsections)`}
                         </span>
                       </div>
@@ -485,7 +506,7 @@ export function OmBuilder() {
                         rows={3}
                         placeholder={
                           isPackSection
-                            ? 'Optional intro notes — attach the section PDF pack below'
+                            ? 'Optional intro notes — section PDF packs assembled in Acrobat for now'
                             : `Optional intro under Section ${major} — ${MAJOR_TITLES[major]}… Then + Add Safety Alert / Image / Table.`
                         }
                         mediaMap={mediaMap}
@@ -616,11 +637,12 @@ export function OmBuilder() {
           </button>
           <button
             type="button"
-            disabled
-            title="Paused — assemble final book in Adobe Acrobat Pro until Windows server merge"
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-gray-300 text-gray-500 border-gray-300 uppercase tracking-wide h-9 cursor-not-allowed opacity-70"
+            onClick={generatePdf}
+            disabled={pdfBusy}
+            title="Print body via Chrome Save as PDF. Section packs: assemble in Acrobat until Windows host."
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 cursor-pointer disabled:opacity-60"
           >
-            Generate PDF
+            {pdfBusy ? 'Generating…' : 'Generate PDF'}
           </button>
           <button
             type="button"
@@ -634,7 +656,7 @@ export function OmBuilder() {
             <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span>
           ) : (
             <span className="text-[11px] text-gray-400 ml-1">
-              PDF export paused — use Preview + Acrobat Pro for now
+              Generate PDF = body print · Attach PDF paused until Windows server
             </span>
           )}
         </div>
