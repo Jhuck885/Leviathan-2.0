@@ -7,6 +7,7 @@ import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
 import { OmCoverPanel } from './OmCoverPanel';
 import { DraftsList } from './DraftsList';
+import { DocumentContextBar } from './DocumentContextBar';
 import {
   type MediaMap,
   type SectionMedia,
@@ -18,7 +19,6 @@ import {
   type RevisionRow,
   emptyCover,
   defaultRevisionRows,
-  coverProjectNumberLine,
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { exportOmPdf } from '@/lib/om-pdf-export';
@@ -232,8 +232,9 @@ export function OmBuilder() {
             setRevisionRows,
             setCtx,
           });
-          const pt = (draft?.ctx as { projectType?: string } | undefined)?.projectType
-            || parsed.projectType;
+          const pt =
+            (draft?.ctx as { projectType?: string } | undefined)?.projectType ||
+            parsed.projectType;
           setOpenMajors(defaultOpenMajors(pt));
           setOpenSubs(defaultOpenSubs(pt));
         }
@@ -291,10 +292,7 @@ export function OmBuilder() {
     }));
   };
 
-  const tpl = useMemo(
-    () => getOmTemplate(ctx?.projectType),
-    [ctx?.projectType]
-  );
+  const tpl = useMemo(() => getOmTemplate(ctx?.projectType), [ctx?.projectType]);
 
   const fixedNumById = useMemo(() => {
     return Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
@@ -374,9 +372,13 @@ export function OmBuilder() {
       if (res.ok && data.database) {
         setDraftStatus('Draft saved to server (shared).');
       } else if (res.status === 503) {
-        setDraftStatus('Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.');
+        setDraftStatus(
+          'Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.'
+        );
       } else if (!res.ok) {
-        setDraftStatus('Saved locally. Server error: ' + (data.error || res.statusText || 'unknown'));
+        setDraftStatus(
+          'Saved locally. Server error: ' + (data.error || res.statusText || 'unknown')
+        );
       } else {
         setDraftStatus('Draft saved (local fallback).');
       }
@@ -417,36 +419,13 @@ export function OmBuilder() {
     );
   }
 
-  const projectNumberDisplay = coverProjectNumberLine({
-    projectType: ctx.projectType,
-    projectNumber: ctx.projectNumber,
-    documentNumber: ctx.documentNumber,
-  });
-
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
   const packHint = isTrt ? '7–11' : '6–11';
 
   return (
     <>
       <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-24">
-        <div className="bg-white border border-mci-border rounded-md p-3.5 mb-4 grid grid-cols-2 gap-2.5">
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Document Number</label>
-            <div className="text-[13px] font-medium font-mono">{ctx.documentNumber}</div>
-          </div>
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Document Type</label>
-            <div className="text-[13px] font-medium">{ctx.docType} – {ctx.docTypeName}</div>
-          </div>
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Client</label>
-            <div className="text-[13px] font-medium">{ctx.client || '—'}</div>
-          </div>
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Project Number</label>
-            <div className="text-[13px] font-medium font-mono">{projectNumberDisplay}</div>
-          </div>
-        </div>
+        <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
 
         <div className="mb-4">
           <OmCoverPanel
@@ -463,14 +442,18 @@ export function OmBuilder() {
           <strong>Template:</strong>{' '}
           {isTrt ? 'WET (TRT) SWRO Turbo structure' : 'Flowtronex (PS) pump station structure'}
           {' · '}
-          <strong>Add tools everywhere:</strong>{' '}
-          Safety Alert, Image/Figure, Table, Section — under every SECTION title and subsection.
+          <strong>Add tools everywhere:</strong> Safety Alert, Image/Figure, Table, Section — under
+          every SECTION title and subsection.
           {isTrt ? (
             <> HMI plates: add under <strong>4.1.2</strong> (your screenshots).</>
           ) : (
-            <> <strong>Section 3.5 (PS):</strong> + Add HMI Plate.</>
+            <>
+              {' '}
+              <strong>Section 3.5 (PS):</strong> + Add HMI Plate.
+            </>
           )}
-          {' '}Packs <strong>{packHint}</strong>: Acrobat for now.
+          {' '}
+          Packs <strong>{packHint}</strong>: Acrobat for now.
         </div>
 
         {tpl.sectionGroups.map(({ major, subs }) => {
@@ -494,7 +477,13 @@ export function OmBuilder() {
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
                     Section {major} — {majorTitle}
                   </h2>
-                  <span className={`text-sm opacity-70 transition-transform ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
+                  <span
+                    className={`text-sm opacity-70 transition-transform ${
+                      openMajors[major] ? 'rotate-180' : ''
+                    }`}
+                  >
+                    ▾
+                  </span>
                 </div>
                 {openMajors[major] && (
                   <div>
