@@ -132,12 +132,10 @@ function renderOfficialToc(customSections: Record<number, CustomSec[]>): string 
     if (major !== lastMajor && lastMajor > 0) {
       (customSections[lastMajor] || []).forEach((s) => {
         const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-        // Custom inserts: X until measured; packs always X
-        html += tocLine(lvl, s.sectionNum, s.title, lastMajor >= 6 ? 'X' : 'X');
+        html += tocLine(lvl, s.sectionNum, s.title, 'X');
       });
     }
 
-    // 1–5: official calculated start pages; 6–11: X
     html += tocLine(
       entry.level,
       entry.num,
@@ -223,7 +221,8 @@ export function buildOmDocumentHtml(opts: {
     if (!hasFixed && !customs.length && !alwaysShow) continue;
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
-    html += pageHeaderHtml(ctx.projectType, ctx.description || 'O&M Manual');
+    // Running header: document number top-right on every body page
+    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
     addHeading(1, String(n), MAJOR_TITLES[n]);
 
     // Major intro / alerts under SECTION N title (all majors)
@@ -285,7 +284,6 @@ export function buildOmDocumentHtml(opts: {
       fixed
         .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
         .forEach(([id, lvl, num, title]) => {
-          // Major body already rendered via renderMajorBody(n)
           if (lvl === 1) return;
 
           const val = getVal(id);
