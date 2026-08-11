@@ -13,15 +13,28 @@ import { brandTableBlue } from './brand-logos';
  * Brand accent (table headers, major headings, links) is injected per document
  * so TRT uses WET #17B0E6 and PS uses Flowtronex #00468B.
  *
- * Every-page header strategy (Chrome-reliable):
- *   Wrap post-cover body in <table><thead>header</thead><tbody>content</tbody>.
- *   Chrome repeats <thead> at the top of every printed page.
- *
- * Borders: ONLY on real data tables (not the shell table).
- * Font: Century Gothic throughout.
+ * Font: Century Gothic. Borders only on real data tables (not the shell).
  */
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
+
+/** Prefer explicit type; else parse MCI–TYPE–… from filename or HTML body. */
+function resolveProjectType(
+  projectType: string | undefined,
+  filename: string,
+  htmlBody: string
+): string {
+  const explicit = (projectType || '').trim().toUpperCase();
+  if (explicit === 'TRT' || explicit === 'PS' || explicit === 'FB' || explicit === 'CP') {
+    return explicit;
+  }
+  const sources = [filename, htmlBody.slice(0, 8000)];
+  for (const src of sources) {
+    const m = src.match(/MCI\s*[–—-]\s*([A-Z]{2,3})\b/i);
+    if (m) return m[1].toUpperCase();
+  }
+  return explicit || 'PS';
+}
 
 function buildPrintCss(brandBlue: string): string {
   const blue = brandBlue || '#00468B';
@@ -78,12 +91,8 @@ function buildPrintCss(brandBlue: string): string {
     page-break-inside: auto !important;
     break-inside: auto !important;
   }
-  table.om-print-shell > thead {
-    display: table-header-group !important;
-  }
-  table.om-print-shell > tbody {
-    display: table-row-group !important;
-  }
+  table.om-print-shell > thead { display: table-header-group !important; }
+  table.om-print-shell > tbody { display: table-row-group !important; }
   table.om-print-shell > thead > tr,
   table.om-print-shell > tbody > tr {
     border: none !important;
@@ -133,9 +142,7 @@ function buildPrintCss(brandBlue: string): string {
     clear: both;
   }
 
-  .om-page-header {
-    display: none !important;
-  }
+  .om-page-header { display: none !important; }
 
   /* Data tables — brand blue headers, white text */
   table:not(.om-print-shell) {
@@ -150,12 +157,8 @@ function buildPrintCss(brandBlue: string): string {
     print-color-adjust: exact !important;
     color-adjust: exact !important;
   }
-  table:not(.om-print-shell) thead {
-    display: table-header-group !important;
-  }
-  table:not(.om-print-shell) tfoot {
-    display: table-footer-group !important;
-  }
+  table:not(.om-print-shell) thead { display: table-header-group !important; }
+  table:not(.om-print-shell) tfoot { display: table-footer-group !important; }
   table:not(.om-print-shell) th {
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
@@ -177,9 +180,7 @@ function buildPrintCss(brandBlue: string): string {
     background: #fff !important;
     font-family: ${OM_PRINT_FONT} !important;
   }
-  table:not(.om-print-shell) tbody tr {
-    background: #fff !important;
-  }
+  table:not(.om-print-shell) tbody tr { background: #fff !important; }
 
   img { max-width: 100%; height: auto; display: block; }
 
@@ -209,9 +210,7 @@ function buildPrintCss(brandBlue: string): string {
     background: transparent !important;
   }
 
-  .om-pdf-pack-note {
-    display: none !important;
-  }
+  .om-pdf-pack-note { display: none !important; }
 
   h2.om-major-heading,
   .om-major-heading {
@@ -250,9 +249,7 @@ function buildPrintCss(brandBlue: string): string {
     font-family: ${OM_PRINT_FONT} !important;
   }
 
-  .om-print-running-header {
-    display: none !important;
-  }
+  .om-print-running-header { display: none !important; }
 
   a { color: ${blue}; text-decoration: underline; }
 
@@ -264,9 +261,7 @@ function buildPrintCss(brandBlue: string): string {
       print-color-adjust: exact !important;
     }
 
-    table.om-print-shell {
-      border: none !important;
-    }
+    table.om-print-shell { border: none !important; }
     table.om-print-shell > thead > tr > td,
     table.om-print-shell > tbody > tr > td {
       border: none !important;
@@ -275,9 +270,7 @@ function buildPrintCss(brandBlue: string): string {
       background: transparent !important;
       padding: 0 !important;
     }
-    table.om-print-shell > thead {
-      display: table-header-group !important;
-    }
+    table.om-print-shell > thead { display: table-header-group !important; }
 
     table:not(.om-print-shell) {
       border: 1px solid #999 !important;
@@ -297,9 +290,7 @@ function buildPrintCss(brandBlue: string): string {
       background: #fff !important;
       font-family: ${OM_PRINT_FONT} !important;
     }
-    table:not(.om-print-shell) thead {
-      display: table-header-group !important;
-    }
+    table:not(.om-print-shell) thead { display: table-header-group !important; }
 
     .om-table-block,
     .om-table {
@@ -309,15 +300,9 @@ function buildPrintCss(brandBlue: string): string {
 
     a { color: ${blue}; text-decoration: underline; }
 
-    .om-page-header {
-      display: none !important;
-    }
-    .om-print-running-header {
-      display: none !important;
-    }
-    .om-pdf-pack-note {
-      display: none !important;
-    }
+    .om-page-header { display: none !important; }
+    .om-print-running-header { display: none !important; }
+    .om-pdf-pack-note { display: none !important; }
 
     .toc-dots,
     .om-attach-dots {
@@ -460,7 +445,8 @@ export async function exportOmPdf(
     throw new Error('Nothing to export — document is empty.');
   }
 
-  const brandBlue = brandTableBlue(projectType || '');
+  const type = resolveProjectType(projectType, filename, htmlBody);
+  const brandBlue = brandTableBlue(type);
   const PRINT_CSS = buildPrintCss(brandBlue);
 
   const attachments: SectionPdfAttachment[] = mediaMap
