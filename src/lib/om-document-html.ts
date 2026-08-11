@@ -155,16 +155,12 @@ function maybeParentHeading(
 ) {
   const parts = num.split('.');
   if (parts.length < 2) return;
-  // Try 2-part parent (e.g. 1.3 from 1.3.1) then 1-part is major (handled elsewhere)
   for (let len = parts.length - 1; len >= 2; len--) {
     const parentNum = parts.slice(0, len).join('.');
     const title = parentHeadings[parentNum];
     if (title && !emitted.has(parentNum)) {
       emitted.add(parentNum);
       addHeading(2, parentNum, title);
-      if (parentNum === '1.3') {
-        // Safety legend always under 1.3 for both brands
-      }
     }
   }
 }
@@ -206,27 +202,45 @@ export function buildOmDocumentHtml(opts: {
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
+  /**
+   * Tight Word-like spacing:
+   * major title → body ~4px; sub title → body ~3px; space before next sub ~12–14px.
+   */
   const addHeading = (level: number, num: string, title: string) => {
     const label = boldSectionLabel(num, title, level, majorColor);
     if (level === 1) {
-      html += `<h2 class="om-major-heading" style="color:${majorColor};font-weight:700;">${label}</h2>`;
+      html +=
+        `<h2 class="om-major-heading" style="` +
+        `color:${majorColor};font-weight:700;font-size:15px;line-height:1.25;` +
+        `margin:0 0 4px 0;padding:0;` +
+        `">${label}</h2>`;
     } else if (level === 2) {
-      html += `<h3 class="om-sub-heading" style="color:#111111;font-weight:700;">${label}</h3>`;
+      html +=
+        `<h3 class="om-sub-heading" style="` +
+        `color:#111111;font-weight:700;font-size:13px;line-height:1.25;` +
+        `margin:14px 0 3px 0;padding:0;` +
+        `">${label}</h3>`;
     } else {
-      html += `<h4 class="om-sub-heading" style="color:#111111;font-weight:700;">${label}</h4>`;
+      html +=
+        `<h4 class="om-sub-heading" style="` +
+        `color:#111111;font-weight:700;font-size:12px;line-height:1.25;` +
+        `margin:10px 0 2px 0;padding:0;` +
+        `">${label}</h4>`;
     }
   };
+
+  const bodyPara = (text: string) =>
+    `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${esc(text).replace(/\n/g, '<br>')}</p>`;
 
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     const val = getVal(id);
     const hasMedia = sectionHasMedia(mediaMap, id);
     const isHmi = useHmi && id === HMI_SECTION_ID;
-    // TRT HMI at 4.1.2 — user plates if present
     const trtHmi = isTrt && id === 's4_1_2' && (getMedia(mediaMap, id).hmiPlates || []).length > 0;
     if (!val && !hasMedia && !isHmi && !trtHmi) return;
 
     addHeading(lvl, num, title);
-    if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+    if (val) html += bodyPara(val);
     if (isHmi || trtHmi) {
       const plates = getMedia(mediaMap, id).hmiPlates || [];
       html += renderHmiPlatesHtml(plates);
@@ -254,22 +268,19 @@ export function buildOmDocumentHtml(opts: {
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
     addHeading(1, String(n), tpl.majorTitles[n] || `Section ${n}`);
 
-    // Major body under SECTION N title
     const majorId = majorBodyFieldId(n);
     const majorVal = getVal(majorId);
     if (majorVal || sectionHasMedia(mediaMap, majorId)) {
-      if (majorVal) html += `<p>${esc(majorVal).replace(/\n/g, '<br>')}</p>`;
+      if (majorVal) html += bodyPara(majorVal);
       html += renderMediaHtml(majorId, mediaMap, figureNums, ctx.projectType);
       html += renderPdfPackNote(majorId, mediaMap, majorColor);
     }
 
     const emittedParents = new Set<string>();
 
-    // Fixed subsections in template order
     fixed
       .filter(([id, lvl]) => lvl !== 1 && (id.startsWith('s' + n + '_') || id === 's' + n))
       .forEach(([id, lvl, num, title]) => {
-        // Parent headings (1.3, 2.1, 4.1, …)
         const parts = num.split('.');
         if (parts.length >= 3) {
           const parentNum = parts.slice(0, 2).join('.');
@@ -282,14 +293,12 @@ export function buildOmDocumentHtml(opts: {
             }
           }
         } else if (parts.length === 2 && tpl.parentHeadings[num] && !emittedParents.has(num)) {
-          // Parent that also has its own body field (e.g. s2_1)
           emittedParents.add(num);
         }
 
         renderFieldBlock(id, lvl, num, title, useHmi);
       });
 
-    // PS warranty parent 1.7 if kids exist
     if (isPs && n === 1) {
       const warrantyKids = ['s1_7_1', 's1_7_2'];
       if (warrantyKids.some((k) => getVal(k) || sectionHasMedia(mediaMap, k))) {
@@ -301,7 +310,7 @@ export function buildOmDocumentHtml(opts: {
 
     customs.forEach((s) => {
       addHeading(s.level, s.sectionNum, s.title);
-      if (s.content.trim()) html += `<p>${esc(s.content).replace(/\n/g, '<br>')}</p>`;
+      if (s.content.trim()) html += bodyPara(s.content);
       html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
       html += renderPdfPackNote(s.id, mediaMap, majorColor);
     });
