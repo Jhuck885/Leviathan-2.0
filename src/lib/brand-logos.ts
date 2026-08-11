@@ -10,7 +10,7 @@
  * WET primary (locked 2026-08-11):
  *   Pantone 306 C (Solid Coated)
  *   HEX #17B0E6 · RGB 20,177,231 · CMYK 75,0,1,0
- *   Logo: public/branding/MCI_WET_Primary_Logo.png (also data-URL fallback)
+ *   Logo: public/branding/WET_Primary_Logo.png
  */
 
 import { FTX_LOGO_DATA } from './ftx-logo-data';
@@ -49,8 +49,8 @@ function wordmarkDataUrl(label: string, fill: string): string {
 /** Public path for official MCI mark (login / CP branding) */
 export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
 
-/** Public path for official WET mark (also available as WET_LOGO_DATA data URL) */
-export const WET_LOGO_PATH = '/branding/MCI_WET_Primary_Logo.png';
+/** Public path for official WET mark */
+export const WET_LOGO_PATH = '/branding/WET_Primary_Logo.png';
 
 const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);
 
@@ -78,7 +78,6 @@ export function brandLogoDataUrl(projectType: string): string {
     case 'mci':
       return MCI_LOGO_PATH;
     case 'wet':
-      // Prefer embedded data URL so PDF/print works without a missing public file
       return WET_LOGO_DATA || WET_LOGO_PATH;
     default:
       return MCI_LOGO_PATH;
