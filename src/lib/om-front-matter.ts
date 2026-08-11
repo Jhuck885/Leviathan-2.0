@@ -144,9 +144,8 @@ export function renderCoverPageHtml(
     `display:block;padding:12px 8px 24px;color:#111;background:#fff;` +
     `">`;
 
-  // High-res logo scaled by width % — no fixed px height so it stays sharp
   html += `<div style="text-align:center;margin:4px 0 16px;">`;
-  html += `<img src="${logo}" alt="Flowtronex" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
+  html += `<img src="${logo}" alt="Logo" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
   html += `</div>`;
 
   html += `<div style="text-align:center;">`;
@@ -172,6 +171,10 @@ export function renderCoverPageHtml(
   return html;
 }
 
+/**
+ * Own printed page: Revision History table + Issue Legend.
+ * Always followed by a hard page break before TOC.
+ */
 export function renderRevisionPageHtml(
   ctx: {
     documentNumber: string;
@@ -182,7 +185,13 @@ export function renderRevisionPageHtml(
 ): string {
   const blue = tableHeaderBlue(ctx.projectType);
 
-  let html = `<div class="om-page om-revision" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;color:#111;background:#fff;">`;
+  let html =
+    `<div class="om-page om-revision" style="` +
+    `page-break-before:always;break-before:page;` +
+    `page-break-after:always;break-after:page;` +
+    `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
+    `padding:8px 0 16px;color:#111;background:#fff;` +
+    `">`;
   html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
@@ -198,7 +207,6 @@ export function renderRevisionPageHtml(
     html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${blue};">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
-  // Body rows always white (no alternating gray)
   rows.forEach((r) => {
     html += `<tr style="background:#fff;">`;
     html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.issue)}</td>`;
@@ -228,8 +236,15 @@ export function renderRevisionPageHtml(
   return html;
 }
 
+/** Own printed page — starts after Revision, ends before Section 1. */
 export function renderTocPageStart(projectType: string, _description: string, documentNumber: string): string {
-  let html = `<div class="om-page om-toc" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;color:#111;background:#fff;">`;
+  let html =
+    `<div class="om-page om-toc" style="` +
+    `page-break-before:always;break-before:page;` +
+    `page-break-after:always;break-after:page;` +
+    `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
+    `padding:8px 0 16px;color:#111;background:#fff;` +
+    `">`;
   html += pageHeaderHtml(projectType, documentNumber);
   html += `<h2 style="text-align:center;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin:0 0 16px;color:#111;">Table of Contents</h2>`;
   return html;
