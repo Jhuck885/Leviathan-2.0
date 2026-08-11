@@ -22,6 +22,7 @@ import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-pr
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
 import { brandTableBlue } from './brand-logos';
+import { escHtml, formatRichText } from './om-rich-text';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -44,11 +45,7 @@ export interface CustomSec {
 }
 
 function esc(s: string): string {
-  return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+  return escHtml(s);
 }
 
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
@@ -146,25 +143,6 @@ function renderOfficialToc(
   return html;
 }
 
-/** Emit parent heading once when first child of that prefix is about to print. */
-function maybeParentHeading(
-  num: string,
-  parentHeadings: Record<string, string>,
-  emitted: Set<string>,
-  addHeading: (level: number, num: string, title: string) => void
-) {
-  const parts = num.split('.');
-  if (parts.length < 2) return;
-  for (let len = parts.length - 1; len >= 2; len--) {
-    const parentNum = parts.slice(0, len).join('.');
-    const title = parentHeadings[parentNum];
-    if (title && !emitted.has(parentNum)) {
-      emitted.add(parentNum);
-      addHeading(2, parentNum, title);
-    }
-  }
-}
-
 export function buildOmDocumentHtml(opts: {
   ctx: OmDocContext;
   cover: OmCoverData;
@@ -202,10 +180,6 @@ export function buildOmDocumentHtml(opts: {
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
-  /**
-   * Tight Word-like spacing:
-   * major title → body ~4px; sub title → body ~3px; space before next sub ~12–14px.
-   */
   const addHeading = (level: number, num: string, title: string) => {
     const label = boldSectionLabel(num, title, level, majorColor);
     if (level === 1) {
@@ -229,8 +203,9 @@ export function buildOmDocumentHtml(opts: {
     }
   };
 
+  /** Body text supports **bold** and *italic* (see RichTextArea). */
   const bodyPara = (text: string) =>
-    `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${esc(text).replace(/\n/g, '<br>')}</p>`;
+    `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(text)}</p>`;
 
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     const val = getVal(id);
