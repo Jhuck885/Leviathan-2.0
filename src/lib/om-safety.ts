@@ -8,14 +8,7 @@ import {
   OM_FONT_STACK,
 } from './om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
-
-function esc(s: string): string {
-  return s
-    .replace(/&/g, '\u0026amp;')
-    .replace(/</g, '\u0026lt;')
-    .replace(/>/g, '\u0026gt;')
-    .replace(/"/g, '\u0026quot;');
-}
+import { escHtml, formatRichText } from './om-rich-text';
 
 function iconHtml(type: SafetyAlertType): string {
   const src = SAFETY_ICON_DATA[type];
@@ -28,10 +21,9 @@ function iconHtml(type: SafetyAlertType): string {
 
 /**
  * Div-based 3-column callout (NOT a nested <table>).
- * Chrome print ignores break-inside on tables nested inside the running-header shell;
- * flex/grid divs respect it.
+ * Message body supports **bold** / *italic* via formatRichText.
  */
-function alertBoxHtml(icon: string, label: string, body: string): string {
+function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
   return (
     `<div class="om-safety-alert" style="` +
     `display:grid;grid-template-columns:48px 88px 1fr;` +
@@ -50,7 +42,7 @@ function alertBoxHtml(icon: string, label: string, body: string): string {
     `">${label}</div>` +
     `<div class="om-safety-msg" style="` +
     `padding:8px 10px;display:flex;align-items:center;` +
-    `">${body}</div>` +
+    `">${bodyHtml}</div>` +
     `</div>`
   );
 }
@@ -66,7 +58,7 @@ export function renderSafetyLegendHtml(): string {
     `">`;
   SAFETY_ALERT_TYPES.forEach((type) => {
     const d = SAFETY_ALERT_DEFS[type];
-    html += alertBoxHtml(iconHtml(type), d.label, esc(d.definition));
+    html += alertBoxHtml(iconHtml(type), d.label, escHtml(d.definition));
   });
   html += `</div>`;
   return html;
@@ -76,11 +68,7 @@ export function renderSafetyLegendHtml(): string {
 export function renderSafetyAlertHtml(alert: SectionSafetyAlert): string {
   const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
   const msg = (alert.message || '').trim() || '\u2014';
-  return alertBoxHtml(
-    iconHtml(alert.type),
-    d.label,
-    esc(msg).replace(/\n/g, '<br>')
-  );
+  return alertBoxHtml(iconHtml(alert.type), d.label, formatRichText(msg));
 }
 
 export function renderSafetyAlertsHtml(alerts: SectionSafetyAlert[] | undefined): string {
