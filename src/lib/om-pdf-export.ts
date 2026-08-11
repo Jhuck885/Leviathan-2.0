@@ -5,7 +5,7 @@ import {
   pdfHasPayload,
 } from './om-media';
 import { downloadMergedPdfPacks } from './om-pdf-merge';
-import { brandTableBlue } from './brand-logos';
+import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
 
 /**
  * Print CSS for browser Print / Save as PDF.
@@ -38,6 +38,7 @@ function resolveProjectType(
 
 function buildPrintCss(brandBlue: string): string {
   const blue = brandBlue || '#00468B';
+  const logoH = HEADER_LOGO_HEIGHT;
   return `
   @page {
     size: letter;
@@ -80,7 +81,6 @@ function buildPrintCss(brandBlue: string): string {
     font-family: ${OM_PRINT_FONT} !important;
   }
 
-  /* ── Front matter: each block is its own printed page ───────── */
   .om-cover {
     page-break-after: always !important;
     break-after: page !important;
@@ -97,8 +97,6 @@ function buildPrintCss(brandBlue: string): string {
     page-break-after: always !important;
     break-after: page !important;
   }
-
-  /* Body sections start on a new page after TOC */
   .om-major-section,
   .om-major-section-break {
     page-break-before: always !important;
@@ -149,9 +147,9 @@ function buildPrintCss(brandBlue: string): string {
     print-color-adjust: exact !important;
   }
   .om-print-thead-header img {
-    height: 26px !important;
+    height: ${logoH}px !important;
     width: auto !important;
-    max-width: 42% !important;
+    max-width: 48% !important;
     float: left !important;
     display: block !important;
   }
@@ -159,8 +157,8 @@ function buildPrintCss(brandBlue: string): string {
     float: right !important;
     font-size: 10px !important;
     color: #333 !important;
-    line-height: 26px !important;
-    max-width: 55% !important;
+    line-height: ${logoH}px !important;
+    max-width: 50% !important;
     text-align: right !important;
     font-weight: 600 !important;
     font-family: ${OM_PRINT_FONT} !important;
@@ -171,8 +169,6 @@ function buildPrintCss(brandBlue: string): string {
     clear: both;
   }
 
-  /* Body uses thead running header — hide in-flow headers there.
-   * Revision + TOC sit OUTSIDE the shell and keep their own headers. */
   .om-page-header { display: none !important; }
   .om-revision .om-page-header,
   .om-toc .om-page-header {
@@ -181,6 +177,16 @@ function buildPrintCss(brandBlue: string): string {
     padding-bottom: 8px !important;
     border-bottom: 1px solid #ccc !important;
     overflow: hidden !important;
+  }
+  .om-revision .om-page-header img,
+  .om-toc .om-page-header img {
+    height: ${logoH}px !important;
+    width: auto !important;
+    max-width: 48% !important;
+  }
+  .om-revision .om-page-header span,
+  .om-toc .om-page-header span {
+    line-height: ${logoH}px !important;
   }
 
   table:not(.om-print-shell) {
@@ -344,7 +350,6 @@ function buildPrintCss(brandBlue: string): string {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-
     .om-cover {
       page-break-after: always !important;
       break-after: page !important;
@@ -366,7 +371,6 @@ function buildPrintCss(brandBlue: string): string {
       page-break-before: always !important;
       break-before: page !important;
     }
-
     table.om-print-shell { border: none !important; }
     table.om-print-shell > thead > tr > td,
     table.om-print-shell > tbody > tr > td {
@@ -381,13 +385,16 @@ function buildPrintCss(brandBlue: string): string {
       page-break-inside: avoid !important;
       break-inside: avoid !important;
     }
-
     .om-page-header { display: none !important; }
     .om-revision .om-page-header,
     .om-toc .om-page-header {
       display: block !important;
     }
-
+    .om-print-thead-header img,
+    .om-revision .om-page-header img,
+    .om-toc .om-page-header img {
+      height: ${logoH}px !important;
+    }
     table:not(.om-print-shell) {
       border: 1px solid #999 !important;
       font-family: ${OM_PRINT_FONT} !important;
@@ -519,11 +526,6 @@ function isKeepTogether(el: Element): boolean {
   return false;
 }
 
-/**
- * Body content only → shell rows.
- * Cover, Revision (+ Issue Legend), and TOC stay OUTSIDE the shell so
- * page-break-after works (Chrome ignores breaks on nodes stuffed into one cell).
- */
 function collectBodyPrintBlocks(root: Element): Node[] {
   const blocks: Node[] = [];
 
@@ -578,7 +580,6 @@ function installTheadRunningHeader(doc: Document): void {
     headerCell.appendChild(node.cloneNode(true));
   });
 
-  // Preserve front-matter pages in document order
   const frontMatter: Element[] = [];
   Array.from(root.children).forEach((el) => {
     if (
@@ -592,7 +593,6 @@ function installTheadRunningHeader(doc: Document): void {
 
   const bodyBlocks = collectBodyPrintBlocks(root);
 
-  // Rebuild root: cover → revision → TOC → body shell
   while (root.firstChild) root.removeChild(root.firstChild);
   frontMatter.forEach((el) => root.appendChild(el));
 
