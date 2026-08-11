@@ -25,6 +25,17 @@ interface Props {
   projectType?: string;
 }
 
+/** Prefer explicit prop; else parse MCI–TYPE–… from document number. */
+function resolveProjectType(projectType: string | undefined, documentNumber: string): string {
+  const explicit = (projectType || '').trim().toUpperCase();
+  if (explicit && explicit !== 'PS') return explicit;
+  // Document number: MCI–TRT–… or MCI-TRT-…
+  const m = documentNumber.match(/MCI\s*[–—-]\s*([A-Z]{2,3})\b/i);
+  if (m) return m[1].toUpperCase();
+  if (explicit) return explicit;
+  return 'PS';
+}
+
 function brandLabel(projectType: string): string {
   switch (brandingFromProjectType(projectType)) {
     case 'flowtronex':
@@ -44,9 +55,10 @@ export function OmCoverPanel({
   revisionRows,
   onRevisionChange,
   documentNumber,
-  projectType = 'PS',
+  projectType,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
+  const type = resolveProjectType(projectType, documentNumber);
 
   function onImagePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -88,9 +100,9 @@ export function OmCoverPanel({
 
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
   const logoW = clampLogoWidth(cover.logoWidthPercent ?? DEFAULT_LOGO_WIDTH_PCT);
-  const logoSrc = brandLogoDataUrl(projectType);
-  const label = brandLabel(projectType);
-  const tableBlue = brandTableBlue(projectType);
+  const logoSrc = brandLogoDataUrl(type);
+  const label = brandLabel(type);
+  const tableBlue = brandTableBlue(type);
 
   return (
     <div className="space-y-3">
