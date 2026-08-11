@@ -12,12 +12,10 @@ import {
   pageHeaderHtml,
 } from './om-front-matter';
 import {
-  MAJOR_TITLES,
-  MAJOR_SECTION_COUNT,
-  PARENT_HEADINGS,
-  OFFICIAL_TOC,
+  getOmTemplate,
   majorBodyFieldId,
   type FixedSection,
+  type TocEntry,
 } from './om-template';
 import { renderSafetyLegendHtml } from './om-safety';
 import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
@@ -81,23 +79,25 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, accent: strin
   return html;
 }
 
-/** Major = division brand blue; subsections = black bold. */
 function boldSectionLabel(num: string, title: string, level: number, majorColor: string): string {
   const color = level === 1 ? majorColor : '#111111';
   return `<strong style="color:${color};">Section ${esc(num)} ${esc(title)}</strong>`;
 }
 
-function tocLine(level: 1 | 2 | 3, num: string, title: string, page?: number | string): string {
+function tocLine(
+  level: 1 | 2 | 3,
+  num: string,
+  title: string,
+  page: number | string | undefined,
+  isPack: boolean
+): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
-  const major = parseInt(String(num).split('.')[0], 10);
-  const isPack = major >= 6 && major <= 11;
   const pageStr = isPack
     ? 'X'
     : page !== undefined && page !== ''
       ? String(page)
       : 'X';
-
   const numW = level === 1 ? '28px' : level === 2 ? '40px' : '48px';
 
   return (
@@ -114,37 +114,59 @@ function tocLine(level: 1 | 2 | 3, num: string, title: string, page?: number | s
   );
 }
 
-function renderOfficialToc(customSections: Record<number, CustomSec[]>): string {
+function renderOfficialToc(
+  officialToc: readonly TocEntry[],
+  customSections: Record<number, CustomSec[]>,
+  isPackMajor: (m: number) => boolean
+): string {
   let html = '';
   let lastMajor = 0;
 
-  for (const entry of OFFICIAL_TOC) {
+  for (const entry of officialToc) {
     const major = parseInt(entry.num.split('.')[0], 10);
 
     if (major !== lastMajor && lastMajor > 0) {
       (customSections[lastMajor] || []).forEach((s) => {
         const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-        html += tocLine(lvl, s.sectionNum, s.title, 'X');
+        html += tocLine(lvl, s.sectionNum, s.title, 'X', false);
       });
     }
 
-    html += tocLine(
-      entry.level,
-      entry.num,
-      entry.title,
-      major >= 6 ? 'X' : entry.page
-    );
+    html += tocLine(entry.level, entry.num, entry.title, entry.page, isPackMajor(major));
     lastMajor = major;
   }
 
   if (lastMajor > 0) {
     (customSections[lastMajor] || []).forEach((s) => {
       const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-      html += tocLine(lvl, s.sectionNum, s.title, 'X');
+      html += tocLine(lvl, s.sectionNum, s.title, 'X', false);
     });
   }
 
   return html;
+}
+
+/** Emit parent heading once when first child of that prefix is about to print. */
+function maybeParentHeading(
+  num: string,
+  parentHeadings: Record<string, string>,
+  emitted: Set<string>,
+  addHeading: (level: number, num: string, title: string) => void
+) {
+  const parts = num.split('.');
+  if (parts.length < 2) return;
+  // Try 2-part parent (e.g. 1.3 from 1.3.1) then 1-part is major (handled elsewhere)
+  for (let len = parts.length - 1; len >= 2; len--) {
+    const parentNum = parts.slice(0, len).join('.');
+    const title = parentHeadings[parentNum];
+    if (title && !emitted.has(parentNum)) {
+      emitted.add(parentNum);
+      addHeading(2, parentNum, title);
+      if (parentNum === '1.3') {
+        // Safety legend always under 1.3 for both brands
+      }
+    }
+  }
 }
 
 export function buildOmDocumentHtml(opts: {
@@ -156,7 +178,9 @@ export function buildOmDocumentHtml(opts: {
   customSections: Record<number, CustomSec[]>;
   mediaMap: MediaMap;
 }): string {
-  const { ctx, cover, revisionRows, fields, fixed, customSections, mediaMap } = opts;
+  const { ctx, cover, revisionRows, fields, customSections, mediaMap } = opts;
+  const tpl = getOmTemplate(ctx.projectType);
+  const fixed = opts.fixed?.length ? opts.fixed : tpl.fixed;
   const fixedIds = fixed.map(([id]) => id);
   const type = (ctx.projectType || '').toUpperCase();
   const isPs = type === 'PS';
@@ -177,7 +201,7 @@ export function buildOmDocumentHtml(opts: {
   html += renderRevisionPageHtml(ctx, revisionRows);
 
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
-  html += renderOfficialToc(customSections);
+  html += renderOfficialToc(tpl.officialToc, customSections, tpl.isPackMajor);
   html += renderTocPageEnd();
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
@@ -193,106 +217,86 @@ export function buildOmDocumentHtml(opts: {
     }
   };
 
-  const renderMajorBody = (n: number) => {
-    const id = majorBodyFieldId(n);
+  const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     const val = getVal(id);
     const hasMedia = sectionHasMedia(mediaMap, id);
-    if (!val && !hasMedia) return;
+    const isHmi = useHmi && id === HMI_SECTION_ID;
+    // TRT HMI at 4.1.2 — user plates if present
+    const trtHmi = isTrt && id === 's4_1_2' && (getMedia(mediaMap, id).hmiPlates || []).length > 0;
+    if (!val && !hasMedia && !isHmi && !trtHmi) return;
+
+    addHeading(lvl, num, title);
     if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
+    if (isHmi || trtHmi) {
+      const plates = getMedia(mediaMap, id).hmiPlates || [];
+      html += renderHmiPlatesHtml(plates);
+    }
     html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
     html += renderPdfPackNote(id, mediaMap, majorColor);
   };
 
-  for (let n = 1; n <= MAJOR_SECTION_COUNT; n++) {
+  for (let n = 1; n <= tpl.majorSectionCount; n++) {
     const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
-    const hasFixed = fixed.some(
+    const majorFields = fixed.filter(
+      ([id, lvl]) => lvl === 1 ? id === 's' + n : id.startsWith('s' + n + '_') || id === 's' + n
+    );
+    const hasContent = majorFields.some(
       ([id]) =>
-        (id.startsWith('s' + n + '_') || id === 's' + n) &&
-        (getVal(id) || sectionHasMedia(mediaMap, id) || (useHmi && id === HMI_SECTION_ID))
+        getVal(id) ||
+        sectionHasMedia(mediaMap, id) ||
+        (useHmi && id === HMI_SECTION_ID)
     );
     const customs = customSections[n] || [];
-
-    const alwaysShow = n === 1 || useHmi || n >= 6 || isTrt;
-    if (!hasFixed && !customs.length && !alwaysShow) continue;
+    const alwaysShow = n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
+    if (!hasContent && !customs.length && !alwaysShow) continue;
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
-    addHeading(1, String(n), MAJOR_TITLES[n]);
+    addHeading(1, String(n), tpl.majorTitles[n] || `Section ${n}`);
 
-    renderMajorBody(n);
+    // Major body under SECTION N title
+    const majorId = majorBodyFieldId(n);
+    const majorVal = getVal(majorId);
+    if (majorVal || sectionHasMedia(mediaMap, majorId)) {
+      if (majorVal) html += `<p>${esc(majorVal).replace(/\n/g, '<br>')}</p>`;
+      html += renderMediaHtml(majorId, mediaMap, figureNums, ctx.projectType);
+      html += renderPdfPackNote(majorId, mediaMap, majorColor);
+    }
 
-    const warrantyKids = ['s1_7_1', 's1_7_2'];
+    const emittedParents = new Set<string>();
 
-    if (n === 1) {
-      fixed
-        .filter(([id]) => id === 's1_1' || id === 's1_2')
-        .forEach(([id, lvl, num, title]) => {
-          const val = getVal(id);
-          const hasMedia = sectionHasMedia(mediaMap, id);
-          if (!val && !hasMedia) return;
-          addHeading(lvl, num, title);
-          if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
-          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-        });
-
-      addHeading(2, '1.3', PARENT_HEADINGS['1.3']);
-      html += renderSafetyLegendHtml();
-
-      fixed
-        .filter(([id]) => id.startsWith('s1_3_'))
-        .forEach(([id, lvl, num, title]) => {
-          const val = getVal(id);
-          const hasMedia = sectionHasMedia(mediaMap, id);
-          if (!val && !hasMedia) return;
-          addHeading(lvl, num, title);
-          if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
-          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-        });
-
-      fixed
-        .filter(([id]) => id === 's1_4' || id === 's1_5' || id === 's1_6')
-        .forEach(([id, lvl, num, title]) => {
-          const val = getVal(id);
-          const hasMedia = sectionHasMedia(mediaMap, id);
-          if (!val && !hasMedia) return;
-          addHeading(lvl, num, title);
-          if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
-          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-        });
-
-      if (warrantyKids.some((k) => getVal(k) || sectionHasMedia(mediaMap, k))) {
-        addHeading(2, '1.7', PARENT_HEADINGS['1.7']);
-        fixed
-          .filter(([id]) => id.startsWith('s1_7_'))
-          .forEach(([id, lvl, num, title]) => {
-            const val = getVal(id);
-            const hasMedia = sectionHasMedia(mediaMap, id);
-            if (!val && !hasMedia) return;
-            addHeading(lvl, num, title);
-            if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
-            html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-          });
-      }
-    } else {
-      fixed
-        .filter(([id]) => id.startsWith('s' + n + '_') || id === 's' + n)
-        .forEach(([id, lvl, num, title]) => {
-          if (lvl === 1) return;
-
-          const val = getVal(id);
-          const hasMedia = sectionHasMedia(mediaMap, id);
-          const isHmi = useHmi && id === HMI_SECTION_ID;
-          if (!val && !hasMedia && !isHmi) return;
-
-          addHeading(lvl, num, title);
-          if (val) html += `<p>${esc(val).replace(/\n/g, '<br>')}</p>`;
-          if (isHmi) {
-            const plates = getMedia(mediaMap, id).hmiPlates || [];
-            html += renderHmiPlatesHtml(plates);
+    // Fixed subsections in template order
+    fixed
+      .filter(([id, lvl]) => lvl !== 1 && (id.startsWith('s' + n + '_') || id === 's' + n))
+      .forEach(([id, lvl, num, title]) => {
+        // Parent headings (1.3, 2.1, 4.1, …)
+        const parts = num.split('.');
+        if (parts.length >= 3) {
+          const parentNum = parts.slice(0, 2).join('.');
+          const parentTitle = tpl.parentHeadings[parentNum];
+          if (parentTitle && !emittedParents.has(parentNum)) {
+            emittedParents.add(parentNum);
+            addHeading(2, parentNum, parentTitle);
+            if (parentNum === '1.3') {
+              html += renderSafetyLegendHtml();
+            }
           }
-          html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
-          html += renderPdfPackNote(id, mediaMap, majorColor);
-        });
+        } else if (parts.length === 2 && tpl.parentHeadings[num] && !emittedParents.has(num)) {
+          // Parent that also has its own body field (e.g. s2_1)
+          emittedParents.add(num);
+        }
+
+        renderFieldBlock(id, lvl, num, title, useHmi);
+      });
+
+    // PS warranty parent 1.7 if kids exist
+    if (isPs && n === 1) {
+      const warrantyKids = ['s1_7_1', 's1_7_2'];
+      if (warrantyKids.some((k) => getVal(k) || sectionHasMedia(mediaMap, k))) {
+        if (!emittedParents.has('1.7')) {
+          addHeading(2, '1.7', tpl.parentHeadings['1.7'] || 'Warranty and Limitations');
+        }
+      }
     }
 
     customs.forEach((s) => {
