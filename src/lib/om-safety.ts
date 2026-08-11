@@ -26,17 +26,21 @@ function iconHtml(type: SafetyAlertType): string {
   );
 }
 
+/** Keep the whole alert box on one page (never split under the header). */
+const AVOID_BREAK =
+  'page-break-inside:avoid;break-inside:avoid;-webkit-column-break-inside:avoid;';
+
 /**
  * Master legend — always rendered under Section 1.3 Safety Information.
  */
 export function renderSafetyLegendHtml(): string {
-  let html = `<div class="om-safety-legend" style="margin:14px 0 18px;font-family:${OM_FONT_STACK};">`;
-  html += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #222;font-size:11px;">`;
+  let html = `<div class="om-safety-legend" style="margin:14px 0 18px;font-family:${OM_FONT_STACK};${AVOID_BREAK}">`;
+  html += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #222;font-size:11px;${AVOID_BREAK}">`;
   html += `<colgroup><col style="width:48px;" /><col style="width:88px;" /><col /></colgroup>`;
   html += `<tbody>`;
   SAFETY_ALERT_TYPES.forEach((type) => {
     const d = SAFETY_ALERT_DEFS[type];
-    html += `<tr>`;
+    html += `<tr style="${AVOID_BREAK}">`;
     html += `<td style="border:1px solid #222;text-align:center;vertical-align:middle;padding:6px 4px;background:#fff;">${iconHtml(type)}</td>`;
     html += `<td style="border:1px solid #222;text-align:left;vertical-align:middle;padding:8px 10px;font-weight:700;letter-spacing:0.03em;background:#fff;">${d.label}</td>`;
     html += `<td style="border:1px solid #222;text-align:left;vertical-align:middle;padding:8px 10px;background:#fff;">${esc(d.definition)}</td>`;
@@ -50,10 +54,10 @@ export function renderSafetyLegendHtml(): string {
 export function renderSafetyAlertHtml(alert: SectionSafetyAlert): string {
   const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
   const msg = (alert.message || '').trim() || '\u2014';
-  let html = `<div class="om-safety-alert" style="margin:12px 0 14px;font-family:${OM_FONT_STACK};">`;
-  html += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #222;font-size:11px;">`;
+  let html = `<div class="om-safety-alert" style="margin:12px 0 14px;font-family:${OM_FONT_STACK};${AVOID_BREAK}">`;
+  html += `<table style="width:100%;border-collapse:collapse;table-layout:fixed;border:1px solid #222;font-size:11px;${AVOID_BREAK}">`;
   html += `<colgroup><col style="width:48px;" /><col style="width:88px;" /><col /></colgroup>`;
-  html += `<tbody><tr>`;
+  html += `<tbody><tr style="${AVOID_BREAK}">`;
   html += `<td style="border:1px solid #222;text-align:center;vertical-align:middle;padding:6px 4px;background:#fff;">${iconHtml(alert.type)}</td>`;
   html += `<td style="border:1px solid #222;text-align:left;vertical-align:middle;padding:8px 10px;font-weight:700;letter-spacing:0.03em;background:#fff;">${d.label}</td>`;
   html += `<td style="border:1px solid #222;text-align:left;vertical-align:middle;padding:8px 10px;background:#fff;">${esc(msg).replace(/\n/g, '<br>')}</td>`;
