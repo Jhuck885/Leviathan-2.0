@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { RenameDocumentDialog } from './RenameDocumentDialog';
 
 type DraftSummary = {
   id: string;
@@ -37,6 +38,12 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   const [database, setDatabase] = useState<boolean | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [renameFrom, setRenameFrom] = useState<string | null>(null);
+  const [renameMeta, setRenameMeta] = useState<{
+    client: string;
+    description: string;
+    projectType: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -101,6 +108,15 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     }
   };
 
+  const startRename = (d: DraftSummary) => {
+    setRenameFrom(d.documentNumber);
+    setRenameMeta({
+      client: d.client || '',
+      description: d.description || '',
+      projectType: d.projectType || '',
+    });
+  };
+
   if (loading) {
     return (
       <div className="text-sm text-gray-400 py-4">Loading drafts…</div>
@@ -129,7 +145,8 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
         </p>
       ) : (
         <p className="text-[11px] text-gray-500 mb-2">
-          Delete removes the row from Neon (hard delete). Use it to clear test / bad data on the free tier.
+          <strong>Change number</strong> fixes a wrong job code without losing O&M progress.
+          Delete removes the row from Neon (hard delete).
         </p>
       )}
 
@@ -179,9 +196,17 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     <button
                       type="button"
                       onClick={() => openDraft(d.documentNumber)}
-                      className="text-[11px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-2.5 py-1 rounded mr-1.5"
+                      className="text-[11px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-2.5 py-1 rounded mr-1"
                     >
                       Open
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startRename(d)}
+                      className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1"
+                      title="Change document number without losing progress"
+                    >
+                      Change #
                     </button>
                     <button
                       type="button"
@@ -197,6 +222,34 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           </table>
         </div>
       ) : null}
+
+      <RenameDocumentDialog
+        open={!!renameFrom}
+        from={renameFrom || ''}
+        initialCtx={{
+          client: renameMeta?.client,
+          description: renameMeta?.description,
+          projectType: renameMeta?.projectType,
+        }}
+        onClose={() => {
+          setRenameFrom(null);
+          setRenameMeta(null);
+        }}
+        onRenamed={({ to }) => {
+          setRenameFrom(null);
+          setRenameMeta(null);
+          load();
+          // Keep browser context pointed at the new number
+          try {
+            localStorage.setItem(
+              'mci_om_context',
+              JSON.stringify({ documentNumber: to, num: to })
+            );
+          } catch {
+            // ignore
+          }
+        }}
+      />
     </div>
   );
 }
