@@ -5,6 +5,7 @@ import { SectionMediaControls } from './SectionMediaControls';
 import { SectionPdfAttach } from './SectionPdfAttach';
 import { HmiPlateEditor, appendEmptyHmiPlate } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
+import { RichTextArea } from './RichTextArea';
 import {
   type MediaMap,
   type SectionMedia,
@@ -104,16 +105,15 @@ export function OmFieldBlock({
           Section text is standard; add images or extra tables if needed.
         </p>
       )}
-      <textarea
+      <RichTextArea
         value={value}
-        onChange={(e) => onChange(e.target.value)}
+        onChange={onChange}
         rows={id === 's1_4' ? 2 : isHmiSection ? 4 : rows}
         placeholder={
           isHmiSection
             ? 'Intro / notes above the HMI plates (optional). Plates are managed below.'
             : placeholder
         }
-        className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]"
       />
 
       {isHmiSection && (
