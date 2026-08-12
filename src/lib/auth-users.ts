@@ -1,11 +1,8 @@
 /**
  * Auth helpers for Path A.
  *
- * Registration: users with @motorcontrols.com set their own password.
- * Optional allowlist (recommended for 3 writers):
- *   LEVIATHAN_ALLOWED_EMAILS=alice@motorcontrols.com,bob@motorcontrols.com,carol@motorcontrols.com
- *
- * If allowlist is empty, any @motorcontrols.com email may register.
+ * Registration: approved @motorcontrols.com writers set their own password at /register.
+ * Built-in allowlist + optional LEVIATHAN_ALLOWED_EMAILS env (merged, not replaced).
  * No Supabase — Prisma User table + NextAuth credentials.
  */
 
@@ -13,6 +10,17 @@ import bcrypt from 'bcryptjs';
 import { prisma, isDatabaseConfigured } from './prisma';
 
 export const AUTH_DOMAIN = '@motorcontrols.com';
+
+/**
+ * Approved writers (code source of truth).
+ * Env LEVIATHAN_ALLOWED_EMAILS can add more; it does not remove these.
+ */
+export const DEFAULT_ALLOWED_EMAILS: readonly string[] = [
+  'jhuckabee@motorcontrols.com',
+  'ysantos@motorcontrols.com',
+  'hbowden@motorcontrols.com',
+  'lindsey@motorcontrols.com',
+];
 
 export function normalizeEmail(email: string): string {
   return email.trim().toLowerCase();
@@ -22,19 +30,23 @@ export function isCompanyEmail(email: string): boolean {
   return normalizeEmail(email).endsWith(AUTH_DOMAIN);
 }
 
-/** Optional allowlist of who may register / sign in. Empty = any company email. */
+/** Merged allowlist: defaults + optional env list. */
 export function getAllowedEmailList(): string[] {
-  const raw = (process.env.LEVIATHAN_ALLOWED_EMAILS || '').trim();
-  if (!raw) return [];
-  return raw
+  const fromEnv = (process.env.LEVIATHAN_ALLOWED_EMAILS || '')
     .split(',')
     .map((e) => normalizeEmail(e))
     .filter((e) => e.endsWith(AUTH_DOMAIN));
+
+  const set = new Set<string>([
+    ...DEFAULT_ALLOWED_EMAILS.map(normalizeEmail),
+    ...fromEnv,
+  ]);
+  return Array.from(set);
 }
 
 export function isEmailOnAllowlist(email: string): boolean {
   const list = getAllowedEmailList();
-  if (!list.length) return true; // no allowlist configured → any company email
+  if (!list.length) return true;
   return list.includes(normalizeEmail(email));
 }
 
@@ -128,6 +140,5 @@ export async function verifyUserCredentials(
 }
 
 export function authConfigured(): boolean {
-  // Registration/login work once DATABASE_URL is set
   return isDatabaseConfigured();
 }

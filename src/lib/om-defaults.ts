@@ -1,15 +1,25 @@
-import { emptyFieldMap } from '@/lib/om-template';
+import { getOmTemplate } from '@/lib/om-template';
 import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage';
+import { applyWetStandardVerbiage } from '@/lib/om-presets/wet-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
 import { createAllFtxStandardTables } from '@/lib/om-presets/ftx-standard-tables';
 import { createAllAttachmentIndexes } from '@/lib/om-presets/ftx-attachment-index';
+import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-index';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
+import {
+  type WetTemplateId,
+  isWetTemplateId,
+  DEFAULT_WET_TEMPLATE_ID,
+  wetSystemIntroBlurb,
+  wetEnergyRecoveryTitle,
+} from '@/lib/om-wet-templates';
 
 export type OmDefaultsContext = {
   projectType: string;
   description?: string;
   client?: string;
+  wetTemplateId?: string | null;
 };
 
 export function initialOmFields(
@@ -19,22 +29,64 @@ export function initialOmFields(
   const projectType = typeof ctx === 'string' ? ctx : ctx.projectType;
   const description = typeof ctx === 'string' ? '' : ctx.description || '';
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
+  const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
+  const wetId: WetTemplateId = isWetTemplateId(wetTemplateIdRaw)
+    ? wetTemplateIdRaw
+    : DEFAULT_WET_TEMPLATE_ID;
 
-  let fields = emptyFieldMap();
+  const type = (projectType || '').toUpperCase();
+  const tpl = getOmTemplate(projectType, { wetTemplateId: wetId });
+
+  let fields = tpl.emptyFieldMap();
   if (draftFields && typeof draftFields === 'object') {
     fields = { ...fields, ...draftFields };
   }
-  if ((projectType || '').toUpperCase() === 'PS') {
+
+  if (type === 'PS') {
     fields = applyFtxStandardVerbiage(fields);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
     } else if (!String(fields.s1_1 || '').trim()) {
       fields.s1_1 = resolvePurposeText(
-        applyFtxStandardVerbiage(emptyFieldMap()).s1_1 || '',
+        applyFtxStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
         { description, client }
       );
     }
   }
+
+  if (type === 'TRT') {
+    fields = applyWetStandardVerbiage(fields);
+    if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
+      fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
+    } else if (!String(fields.s1_1 || '').trim()) {
+      fields.s1_1 = resolvePurposeText(
+        applyWetStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
+        { description, client }
+      );
+    }
+    // System-type intro (only fill when empty so drafts stay editable)
+    if (!String(fields.s2 || '').trim()) {
+      fields.s2 =
+        wetSystemIntroBlurb(wetId) +
+        ' Capacity, recovery, and power requirements are project-specific — fill the System Design / Specifications table for this job.';
+    }
+    if (!String(fields.s2_1_8 || '').trim()) {
+      const title = wetEnergyRecoveryTitle(wetId);
+      if (wetId === 'swro-turbo') {
+        fields.s2_1_8 =
+          'This system uses an energy recovery turbocharger that transfers energy from the high-pressure reject stream to the feed stream. The turbocharger reduces the workload of the high-pressure pump, saves energy, and improves overall system efficiency. Add the turbocharger data table for this job.';
+      } else if (wetId === 'swro-px-booster') {
+        fields.s2_1_8 =
+          'This system uses a pressure exchanger with booster pump to recover energy from the high-pressure reject stream. Add the PX and booster data tables for this job. Refer to OEM documentation in Section 7 / 8.';
+      } else if (wetId === 'mmf') {
+        fields.s2_1_8 =
+          'Backwash and auxiliary equipment for the multimedia filter package are provided as shown on the project drawings. Add equipment data tables for this job.';
+      } else {
+        fields.s2_1_8 = `Where provided, the ${title.toLowerCase()} recovers energy from the reject stream or supports process auxiliaries as shown on the drawings. Add the equipment data table for this job.`;
+      }
+    }
+  }
+
   return fields;
 }
 
@@ -47,21 +99,15 @@ function hasTocVariant(tables: { variant?: string }[]): boolean {
   return (tables || []).some((t) => t.variant === 'toc');
 }
 
-/**
- * Seed PS media defaults:
- * - Table 1-1 Overview
- * - Tables 3-1, 3-2, 4-1, 4-2, 5-1
- * - Sections 6–11 attachment indexes (TOC dotted leaders, blank pages)
- */
 export function initialOmMedia(
   projectType: string,
   draftMedia?: MediaMap | null
 ): MediaMap {
   const map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
-  if ((projectType || '').toUpperCase() !== 'PS') return map;
+  const type = (projectType || '').toUpperCase();
+  if (type !== 'PS' && type !== 'TRT') return map;
 
-  // Table 1-1 Overview
-  {
+  if (type === 'PS') {
     const existing = getMedia(map, 's1_4');
     if (!hasTableTitle(existing.tables, 'table 1-1')) {
       map.s1_4 = {
@@ -73,28 +119,27 @@ export function initialOmMedia(
         tables: [...(existing.tables || []), createOverviewSpecsTable()],
       };
     }
+
+    const standard = createAllFtxStandardTables();
+    for (const [sectionId, tables] of Object.entries(standard)) {
+      const ex = getMedia(map, sectionId);
+      const toAdd = tables.filter(
+        (t) => !hasTableTitle(ex.tables, (t.title || '').slice(0, 12))
+      );
+      if (!toAdd.length) continue;
+      map[sectionId] = {
+        ...emptyMedia(),
+        ...ex,
+        images: ex.images || [],
+        alerts: ex.alerts || [],
+        pdfs: ex.pdfs || [],
+        tables: [...(ex.tables || []), ...toAdd],
+      };
+    }
   }
 
-  // Standard REVA data tables
-  const standard = createAllFtxStandardTables();
-  for (const [sectionId, tables] of Object.entries(standard)) {
-    const existing = getMedia(map, sectionId);
-    const toAdd = tables.filter(
-      (t) => !hasTableTitle(existing.tables, (t.title || '').slice(0, 12))
-    );
-    if (!toAdd.length) continue;
-    map[sectionId] = {
-      ...emptyMedia(),
-      ...existing,
-      images: existing.images || [],
-      alerts: existing.alerts || [],
-      pdfs: existing.pdfs || [],
-      tables: [...(existing.tables || []), ...toAdd],
-    };
-  }
-
-  // Sections 6–11 attachment indexes (TOC style)
-  const indexes = createAllAttachmentIndexes();
+  const indexes =
+    type === 'TRT' ? createAllWetAttachmentIndexes() : createAllAttachmentIndexes();
   for (const [sectionId, indexTable] of Object.entries(indexes)) {
     const existing = getMedia(map, sectionId);
     if (hasTocVariant(existing.tables)) continue;

@@ -10,24 +10,16 @@ import {
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertsHtml } from './om-safety';
+import { escHtml, formatRichText } from './om-rich-text';
 
 function esc(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+  return escHtml(s);
 }
 
-function cellHtml(s: string): string {
-  return esc(s).replace(/\r\n|\n|\r/g, '<br>');
+function cellHtml(s: string, linkColor: string): string {
+  return formatRichText(s, { linkColor });
 }
 
-/**
- * TOC-style attachment line: Title ........ page
- * Uses display:table so leader dots survive Chrome print.
- * Empty page defaults to "X" (Acrobat fill-in after pack merge).
- */
 function renderTocAttachmentLine(title: string, page: string): string {
   const pageStr = (page || '').trim() || 'X';
   return (
@@ -36,21 +28,24 @@ function renderTocAttachmentLine(title: string, page: string): string {
     `font-size:12px;line-height:1.6;` +
     `padding:2px 0;color:#111;font-family:${OM_FONT_STACK};` +
     `">` +
-    `<span class="om-attach-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;">${esc(title)}</span>` +
+    `<span class="om-attach-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;font-family:${OM_FONT_STACK};">${esc(title)}</span>` +
     `<span class="om-attach-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
-    `<span class="om-attach-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;">${esc(pageStr)}</span>` +
+    `<span class="om-attach-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;font-family:${OM_FONT_STACK};">${esc(pageStr)}</span>` +
     `</div>`
   );
 }
 
 function renderTocTable(tbl: SectionTable): string {
+  const rows = tbl.rows.filter((row) => (row[0] || '').trim());
+  if (!rows.length) return '';
+
   let html = `<div class="om-attach-index" style="margin:12px 0 18px;font-family:${OM_FONT_STACK};">`;
-  if (tbl.title) {
-    html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;">${esc(tbl.title)}</p>`;
+  const title = (tbl.title || '').trim();
+  if (title && title.toLowerCase() !== 'attachment index') {
+    html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;font-family:${OM_FONT_STACK};">${esc(title)}</p>`;
   }
-  tbl.rows.forEach((row) => {
+  rows.forEach((row) => {
     const name = (row[0] || '').trim();
-    if (!name) return; // skip blank rows in print
     const page = row[1] || '';
     html += renderTocAttachmentLine(name, page);
   });
@@ -64,8 +59,6 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
       ? tbl.colWidths
       : equalColWidths(tbl.headers.length);
 
-  // Do NOT set page-break-inside:avoid on body tables — large tables must
-  // break across pages so thead can repeat and content is not clipped.
   let html = `<div class="om-table-block" style="margin:12px 0 18px;">`;
 
   if (tbl.title) {
@@ -85,7 +78,7 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
   tbl.rows.forEach((row) => {
     html += `<tr style="background:#fff;">`;
     row.forEach((cell) => {
-      html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:#fff;">${cellHtml(cell)}</td>`;
+      html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:#fff;">${cellHtml(cell, blue)}</td>`;
     });
     html += `</tr>`;
   });
@@ -106,7 +99,7 @@ export function renderMediaHtml(
   const blue = tableHeaderBlue(projectType);
   let html = '';
 
-  html += renderSafetyAlertsHtml(media.alerts);
+  html += renderSafetyAlertsHtml(media.alerts, blue);
 
   media.images.forEach((img) => {
     const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;

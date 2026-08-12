@@ -25,8 +25,17 @@ import {
   getRevisionLabel,
   formatRevisionTag,
 } from '@/domain/document-number';
-import { getDocumentRegisterRepository } from '@/lib/repositories';
-import { FTX_LOGO_DATA, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import {
+  listRegister,
+  addToRegister,
+  removeFromRegister,
+  clearRegister,
+} from '@/lib/register-api';
+import { WetOmTemplateSelect } from './WetOmTemplateSelect';
+import {
+  type WetTemplateId,
+  isWetTemplateId,
+} from '@/lib/om-wet-templates';
 
 const EM = '\u2013';
 
@@ -40,15 +49,22 @@ export function DocumentNumberGenerator() {
   const [docType, setDocType] = useState('');
   const [revision, setRevision] = useState<string | null>(null);
   const [revisionType, setRevisionType] = useState<RevisionType | null>(null);
+  const [wetTemplateId, setWetTemplateId] = useState<WetTemplateId | ''>('');
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
-
-  const repo = getDocumentRegisterRepository();
+  const [registerNote, setRegisterNote] = useState('');
 
   const loadRegister = useCallback(async () => {
-    const list = await repo.list();
-    setRegister(list);
-  }, [repo]);
+    try {
+      const list = await listRegister();
+      setRegister(list);
+      setRegisterNote('');
+    } catch (err) {
+      console.error(err);
+      setRegister([]);
+      setRegisterNote(err instanceof Error ? err.message : 'Could not load register');
+    }
+  }, []);
 
   useEffect(() => {
     loadRegister();
@@ -93,7 +109,10 @@ export function DocumentNumberGenerator() {
         })
       : null;
 
+  const needsWetTemplate = projectType === 'TRT' && category === 'om';
+  const wetTemplateReady = !needsWetTemplate || isWetTemplateId(wetTemplateId);
   const canAdd = !!fullNumber;
+  const canOpenOm = !!fullNumber && category === 'om' && wetTemplateReady;
 
   function selectProject(code: ProjectTypeCode) {
     setProjectType(code);
@@ -102,12 +121,14 @@ export function DocumentNumberGenerator() {
     setDocType('');
     setRevision(null);
     setRevisionType(null);
+    setWetTemplateId('');
   }
 
   function selectCategory(cat: DocumentCategory) {
     setCategory(cat);
     setDiscipline('');
     setDocType('');
+    if (cat !== 'om') setWetTemplateId('');
   }
 
   function selectRev(rev: string, type: RevisionType) {
@@ -122,7 +143,7 @@ export function DocumentNumberGenerator() {
     if (!baseKey) return;
 
     try {
-      await repo.add({
+      await addToRegister({
         documentNumber: fullNumber,
         baseKey,
         projectType,
@@ -138,7 +159,6 @@ export function DocumentNumberGenerator() {
         revisionLabel: getRevisionLabel(revision),
         status: 'Current',
         supersededBy: null,
-        createdBy: null,
       });
       await loadRegister();
     } catch (err) {
@@ -148,7 +168,11 @@ export function DocumentNumberGenerator() {
 
   function openOMBuilder() {
     if (!fullNumber || category !== 'om') return;
-    const ctx = {
+    if (projectType === 'TRT' && !isWetTemplateId(wetTemplateId)) {
+      alert('Select a WET System O&M Template before opening the builder.');
+      return;
+    }
+    const ctx: Record<string, string> = {
       documentNumber: fullNumber,
       projectType: projectType!,
       projectNumber: projectNumber.trim(),
@@ -159,13 +183,16 @@ export function DocumentNumberGenerator() {
       revision: revision!,
       revisionLabel: getRevisionLabel(revision!),
     };
+    if (isWetTemplateId(wetTemplateId)) {
+      ctx.wetTemplateId = wetTemplateId;
+    }
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
     window.location.href = '/om-builder';
   }
 
   function openOMFromRegister(entry: DocumentRegisterEntry) {
     if (entry.category !== 'om' || entry.status !== 'Current') return;
-    const ctx = {
+    const ctx: Record<string, string> = {
       documentNumber: entry.documentNumber,
       projectType: entry.projectType,
       projectNumber: entry.projectNumber,
@@ -176,19 +203,28 @@ export function DocumentNumberGenerator() {
       revision: entry.revision,
       revisionLabel: entry.revisionLabel,
     };
+    // Register rows do not store wetTemplateId yet — builder defaults to SWRO Turbo
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
     window.location.href = '/om-builder';
   }
 
   async function removeEntry(id: string) {
-    await repo.remove(id);
-    await loadRegister();
+    try {
+      await removeFromRegister(id);
+      await loadRegister();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to remove');
+    }
   }
 
   async function clearAll() {
-    if (!confirm('Clear all documents from the register?')) return;
-    await repo.clearAll();
-    await loadRegister();
+    if (!confirm('Clear all documents from the shared register?')) return;
+    try {
+      await clearRegister();
+      await loadRegister();
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Failed to clear');
+    }
   }
 
   function copyNum() {
@@ -209,6 +245,7 @@ export function DocumentNumberGenerator() {
     setDocType('');
     setRevision(null);
     setRevisionType(null);
+    setWetTemplateId('');
   }
 
   function exportCSV() {
@@ -223,6 +260,7 @@ export function DocumentNumberGenerator() {
       'Category',
       'Doc Type',
       'Revision',
+      'Created By',
       'Created',
     ];
     const rows = register.map((r) => [
@@ -235,6 +273,7 @@ export function DocumentNumberGenerator() {
       { eng: 'Engineering', proc: 'Procedure', om: 'O&M' }[r.category] || r.category,
       `${r.docType} - ${r.docTypeName}`,
       formatRevisionTag(r.revision),
+      r.createdBy || '',
       r.createdAt,
     ]);
     let csv = headers.join(',') + '\n';
@@ -265,21 +304,10 @@ export function DocumentNumberGenerator() {
   ];
 
   return (
-    <div className="min-h-screen bg-[#f5f5f5]">
+    <div className="bg-[#f5f5f5]">
       <header className="bg-mci-charcoal">
-        <div className="flex items-stretch border-b-[3px] border-mci-red">
-          <div className="flex items-center px-5 py-3 border-r border-gray-700 shrink-0">
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img
-              src={FTX_LOGO_DATA}
-              alt="MCI Flowtronex"
-              style={{ height: HEADER_LOGO_HEIGHT + 8, width: 'auto' }}
-              className="object-contain"
-            />
-          </div>
-          <div className="flex-1 flex items-center px-4">
-            <span className="text-white text-sm font-medium">Document Number Generator</span>
-          </div>
+        <div className="flex items-center px-4 py-2.5 border-b-[3px] border-mci-red">
+          <span className="text-white text-sm font-medium">Document Number Generator</span>
         </div>
 
         <div className="bg-mci-red flex items-stretch min-h-[34px]">
@@ -311,9 +339,7 @@ export function DocumentNumberGenerator() {
       <div className="max-w-[980px] mx-auto p-3.5 space-y-3">
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">
-              1
-            </div>
+            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">1</div>
             <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Select Project Type</h2>
           </div>
           <div className="grid grid-cols-4 gap-2.5">
@@ -337,6 +363,10 @@ export function DocumentNumberGenerator() {
               </button>
             ))}
           </div>
+          <p className="text-[11px] text-gray-500 mt-3">
+            <strong>PS</strong> → Flowtronex O&M · <strong>TRT</strong> → WET (pick system template) ·{' '}
+            <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI
+          </p>
         </div>
 
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
@@ -355,9 +385,6 @@ export function DocumentNumberGenerator() {
               disabled={!projectType}
               className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-mci-red"
             />
-            <p className="text-[11px] text-gray-400 mt-1">
-              e.g. 0000502 → becomes {projectType || 'TYPE'}-0000502 in the document number
-            </p>
           </div>
         </div>
 
@@ -466,7 +493,7 @@ export function DocumentNumberGenerator() {
           )}
 
           {category === 'om' && (
-            <div className="max-w-md">
+            <div className="max-w-lg">
               <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">O&M Document Type</label>
               <select
                 value={docType}
@@ -478,6 +505,14 @@ export function DocumentNumberGenerator() {
                   <option key={c} value={c}>{c} – {n}</option>
                 ))}
               </select>
+
+              {projectType === 'TRT' && (
+                <WetOmTemplateSelect
+                  value={wetTemplateId}
+                  onChange={setWetTemplateId}
+                  required
+                />
+              )}
             </div>
           )}
         </div>
@@ -490,7 +525,6 @@ export function DocumentNumberGenerator() {
 
           <div className="mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-blue-50 text-blue-700">Issued for Review</span>
-            <span className="text-[11px] text-gray-400 ml-1.5">— internal / client review drafts</span>
           </div>
           <div className="flex flex-wrap gap-1.5 mb-3">
             {IFR_REVISIONS.map((r) => (
@@ -512,7 +546,6 @@ export function DocumentNumberGenerator() {
 
           <div className="mb-2">
             <span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-green-50 text-green-700">Issued for Approval / Construction</span>
-            <span className="text-[11px] text-gray-400 ml-1.5">— formally approved revisions</span>
           </div>
           <div className="flex flex-wrap gap-1.5">
             {IFA_REVISIONS.map((r) => (
@@ -573,8 +606,14 @@ export function DocumentNumberGenerator() {
             {category === 'om' && fullNumber && (
               <button
                 type="button"
+                disabled={!canOpenOm}
                 onClick={openOMBuilder}
-                className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950"
+                title={
+                  needsWetTemplate && !wetTemplateReady
+                    ? 'Select a WET System O&M Template first'
+                    : undefined
+                }
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35"
               >
                 Open O&M Builder →
               </button>
@@ -587,6 +626,11 @@ export function DocumentNumberGenerator() {
               ↺ Reset
             </button>
           </div>
+          {needsWetTemplate && !wetTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2">
+              Select a <strong>WET System O&M Template</strong> above before opening the builder.
+            </p>
+          ) : null}
         </div>
 
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
@@ -609,11 +653,11 @@ export function DocumentNumberGenerator() {
             )}
           </div>
 
+          {registerNote ? <p className="text-xs text-amber-700 mb-2">{registerNote}</p> : null}
+
           {register.length === 0 ? (
             <div className="py-8 text-center text-gray-300 text-sm">
-              No documents generated yet.
-              <br />
-              Complete the form above and click “Add to Register”.
+              No documents in the shared register yet.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -626,8 +670,7 @@ export function DocumentNumberGenerator() {
                   </tr>
                 </thead>
                 <tbody>
-                  {[...register].reverse().map((r, idx) => {
-                    const i = register.length - idx;
+                  {register.map((r, idx) => {
                     const projCls: Record<string, string> = {
                       PS: 'bg-blue-50 text-blue-700',
                       CP: 'bg-green-50 text-green-700',
@@ -637,7 +680,7 @@ export function DocumentNumberGenerator() {
                     const catLabel = { eng: 'Engineering', proc: 'Procedure', om: 'O&M' }[r.category] || r.category;
                     return (
                       <tr key={r.id} className={`border-b border-gray-50 hover:bg-gray-50 ${r.status === 'Superseded' ? 'opacity-55' : ''}`}>
-                        <td className="text-[11px] text-gray-300 px-2 py-2">{i}</td>
+                        <td className="text-[11px] text-gray-300 px-2 py-2">{idx + 1}</td>
                         <td className="px-2 py-2">
                           <span className="font-mono text-[11px] font-bold text-mci-red bg-mci-red-light px-2 py-0.5 rounded border border-mci-red-mid whitespace-nowrap">
                             {r.documentNumber}
@@ -690,7 +733,7 @@ export function DocumentNumberGenerator() {
 
       <footer className="bg-mci-charcoal px-5 py-2 flex justify-between text-[10px] text-gray-500 uppercase tracking-wider mt-4">
         <span>MCI Document Control System</span>
-        <span className="font-mono">Leviathan</span>
+        <span className="font-mono">Document Control</span>
       </footer>
     </div>
   );

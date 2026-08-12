@@ -2,6 +2,7 @@
 
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
+import { RichTextArea } from './RichTextArea';
 import { deleteAndRenumber } from '@/lib/om-section-numbering';
 import {
   type MediaMap,
@@ -79,12 +80,11 @@ export function CustomSectionsBlock({
             <label className="text-[11px] font-semibold text-gray-600 block mb-1">
               {s.sectionNum} {s.title}
             </label>
-            <textarea
+            <RichTextArea
               value={s.content}
-              onChange={(e) => handleContent(s.id, e.target.value)}
+              onChange={(content) => handleContent(s.id, content)}
               rows={4}
               placeholder="Optional — leave blank for an empty structural section"
-              className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y"
             />
             <SectionMediaControls
               media={getMedia(mediaMap, s.id)}

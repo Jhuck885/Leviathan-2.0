@@ -1,10 +1,11 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionPdfAttach } from './SectionPdfAttach';
-import { HmiPlateEditor } from './HmiPlateEditor';
+import { HmiPlateEditor, appendEmptyHmiPlate } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
+import { RichTextArea } from './RichTextArea';
 import {
   type MediaMap,
   type SectionMedia,
@@ -34,6 +35,10 @@ interface Props {
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
   projectDescription?: string;
   client?: string;
+  sectionTitle?: string;
+  onRename?: (title: string) => void;
+  onDelete?: () => void;
+  isFixed?: boolean;
 }
 
 export function OmFieldBlock({
@@ -53,27 +58,48 @@ export function OmFieldBlock({
   onAddSection,
   projectDescription,
   client,
+  sectionTitle,
+  onRename,
+  onDelete,
+  isFixed = false,
 }: Props) {
   const media = getMedia(mediaMap, id);
   const seededRef = useRef(false);
   const isHmiSection = id === 's3_5' && isFlowtronexFamily(projectType);
+  const [editingTitle, setEditingTitle] = useState(false);
+  const [titleDraft, setTitleDraft] = useState(sectionTitle || '');
 
   useEffect(() => {
-    if (seededRef.current) return;
-    if ((projectType || '').toUpperCase() !== 'PS') return;
+    setTitleDraft(sectionTitle || '');
+  }, [sectionTitle]);
 
-    if (!String(value || '').trim()) {
-      let text = FTX_STANDARD_VERBIAGE[id] || '';
-      if (id === 's1_1' && text) {
-        text = resolvePurposeText(text, {
-          description: projectDescription,
-          client,
-        });
-      }
-      if (text) {
-        seededRef.current = true;
-        onChange(text);
-      }
+  // Seed standard PS text once if empty — never fight the writer after that.
+  useEffect(() => {
+    if (seededRef.current) return;
+
+    // Draft already has content (loaded from server / local) — leave it alone
+    if (String(value || '').trim()) {
+      seededRef.current = true;
+      return;
+    }
+
+    if ((projectType || '').toUpperCase() !== 'PS') {
+      seededRef.current = true;
+      return;
+    }
+
+    let text = FTX_STANDARD_VERBIAGE[id] || '';
+    if (id === 's1_1' && text) {
+      text = resolvePurposeText(text, {
+        description: projectDescription,
+        client,
+      });
+    }
+    if (text) {
+      seededRef.current = true;
+      onChange(text);
+    } else {
+      seededRef.current = true;
     }
 
     if (id === 's1_4') {
@@ -93,32 +119,116 @@ export function OmFieldBlock({
         });
       }
     }
-  }, [id, value, projectType, projectDescription, client, mediaMap, onChange, onMediaChange]);
+    // Intentionally run once per field mount / id change — do not re-seed on value edits
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, projectType]);
+
+  const commitTitle = () => {
+    setEditingTitle(false);
+    const next = titleDraft.trim();
+    if (onRename && next) onRename(next);
+  };
+
+  const handleDelete = () => {
+    if (!onDelete) return;
+    const name = sectionTitle || label || sectionNum;
+    if (
+      !window.confirm(
+        `Remove section ${sectionNum} "${name}" from this manual?\n\nIt will drop from the body and the Table of Contents. You can restore it later from the section list.`
+      )
+    ) {
+      return;
+    }
+    onDelete();
+  };
+
+  const displayLabel = sectionTitle ? `${sectionNum} ${sectionTitle}` : label;
 
   return (
     <div>
-      <label className="text-[11px] font-semibold text-gray-600 block mb-1">{label}</label>
+      <div className="flex flex-wrap items-center gap-2 mb-1">
+        {isFixed && onRename && editingTitle ? (
+          <div className="flex items-center gap-1.5 flex-1 min-w-0">
+            <span className="text-[11px] font-mono text-gray-500 shrink-0">{sectionNum}</span>
+            <input
+              type="text"
+              value={titleDraft}
+              onChange={(e) => setTitleDraft(e.target.value)}
+              onBlur={commitTitle}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitTitle();
+                if (e.key === 'Escape') {
+                  setTitleDraft(sectionTitle || '');
+                  setEditingTitle(false);
+                }
+              }}
+              autoFocus
+              className="flex-1 min-w-0 text-[12px] font-semibold px-2 py-1 border border-[#1565A3] rounded focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={commitTitle}
+              className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white"
+            >
+              Save
+            </button>
+          </div>
+        ) : (
+          <label className="text-[11px] font-semibold text-gray-600 block flex-1 min-w-0">
+            {displayLabel}
+          </label>
+        )}
+
+        {isFixed && (
+          <div className="flex items-center gap-1 shrink-0">
+            {onRename && !editingTitle && (
+              <button
+                type="button"
+                onClick={() => {
+                  setTitleDraft(sectionTitle || label.replace(/^\d+(\.\d+)*\s*/, '') || '');
+                  setEditingTitle(true);
+                }}
+                className="text-[10px] font-semibold px-2 py-0.5 rounded border border-gray-300 text-gray-600 hover:border-[#1565A3] hover:text-[#1565A3]"
+                title="Rename section (updates TOC)"
+              >
+                Rename
+              </button>
+            )}
+            {onDelete && (
+              <button
+                type="button"
+                onClick={handleDelete}
+                className="text-[10px] font-semibold px-2 py-0.5 rounded border border-red-200 text-red-600 hover:bg-red-50"
+                title="Remove from this manual (and TOC)"
+              >
+                Delete
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
       {id === 's1_4' && (
         <p className="text-[11px] text-[#00468B] mb-1.5">
-          <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this project.
-          Section text is standard; add images or extra tables if needed.
+          <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this
+          project. Section text is standard; add images or extra tables if needed.
         </p>
       )}
-      <textarea
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+      <RichTextArea
+        value={value ?? ''}
+        onChange={onChange}
         rows={id === 's1_4' ? 2 : isHmiSection ? 4 : rows}
         placeholder={
           isHmiSection
             ? 'Intro / notes above the HMI plates (optional). Plates are managed below.'
             : placeholder
         }
-        className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]"
       />
 
       {isHmiSection && (
         <HmiPlateEditor
           plates={media.hmiPlates || []}
+          hideAddButton
           onChange={(hmiPlates) =>
             onMediaChange(id, {
               ...media,
@@ -132,6 +242,16 @@ export function OmFieldBlock({
         media={media}
         headerBlue={tableHeaderBlue(projectType)}
         onChange={(m) => onMediaChange(id, m)}
+        showHmiPlateAdd={isHmiSection}
+        onAddHmiPlate={
+          isHmiSection
+            ? () =>
+                onMediaChange(id, {
+                  ...media,
+                  hmiPlates: appendEmptyHmiPlate(media.hmiPlates || []),
+                })
+            : undefined
+        }
       />
       <SectionPdfAttach
         sectionId={id}

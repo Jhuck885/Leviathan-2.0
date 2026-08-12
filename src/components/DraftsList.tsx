@@ -2,6 +2,7 @@
 
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { RenameDocumentDialog } from './RenameDocumentDialog';
 
 type DraftSummary = {
   id: string;
@@ -34,9 +35,16 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [loading, setLoading] = useState(true);
+  const [opening, setOpening] = useState<string | null>(null);
   const [database, setDatabase] = useState<boolean | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [renameFrom, setRenameFrom] = useState<string | null>(null);
+  const [renameMeta, setRenameMeta] = useState<{
+    client: string;
+    description: string;
+    projectType: string;
+  } | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -65,22 +73,87 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     load();
   }, [load]);
 
-  const openDraft = (docNum: string) => {
-    // Stash minimal context so OmBuilder can load; full payload comes from API
+  /**
+   * Always open drafts as editable. Prefetch full payload so projectType +
+   * fields + overrides restore correctly after a redeploy.
+   */
+  const openDraft = async (docNum: string) => {
+    setOpening(docNum);
     try {
-      localStorage.setItem(
-        'mci_om_context',
-        JSON.stringify({ documentNumber: docNum, num: docNum })
-      );
-      localStorage.setItem('mci_om_load_from_server', docNum);
-    } catch {
-      // ignore
+      let ctx: Record<string, unknown> = {
+        documentNumber: docNum,
+        num: docNum,
+      };
+      let draftPayload: Record<string, unknown> | null = null;
+
+      try {
+        const res = await fetch('/api/drafts/' + encodeURIComponent(docNum));
+        if (res.ok) {
+          const data = await res.json();
+          if (data.draft) {
+            draftPayload = data.draft;
+            const serverCtx =
+              data.draft.ctx && typeof data.draft.ctx === 'object'
+                ? (data.draft.ctx as Record<string, unknown>)
+                : {};
+            // Strip nested overrides from ctx — stored separately on draft
+            const { sectionOverrides: _ignored, ...rest } = serverCtx as Record<
+              string,
+              unknown
+            > & { sectionOverrides?: unknown };
+            ctx = {
+              ...rest,
+              documentNumber: docNum,
+              num: docNum,
+            };
+          }
+        }
+      } catch {
+        // offline — still open with document number
+      }
+
+      try {
+        localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+        localStorage.setItem('mci_om_load_from_server', docNum);
+        if (draftPayload) {
+          // Local mirror so builder can edit even if the next GET fails
+          localStorage.setItem(
+            'mci_om_draft_' + docNum,
+            JSON.stringify({
+              documentNumber: docNum,
+              ctx,
+              fields: draftPayload.fields || {},
+              customSections: draftPayload.customSections || {},
+              mediaMap: draftPayload.mediaMap || {},
+              cover: draftPayload.cover || {},
+              revisionRows: draftPayload.revisionRows || [],
+              sectionOverrides:
+                draftPayload.sectionOverrides ||
+                (ctx as { sectionOverrides?: unknown }).sectionOverrides ||
+                {},
+              status: 'draft',
+              savedAt: new Date().toISOString(),
+            })
+          );
+        }
+      } catch {
+        // storage full — still navigate
+      }
+
+      router.push('/om-builder');
+    } finally {
+      setOpening(null);
     }
-    router.push('/om-builder');
   };
 
   const removeDraft = async (docNum: string) => {
-    if (!confirm(`Delete server draft for\n${docNum}?`)) return;
+    if (
+      !confirm(
+        `Permanently delete this draft from Neon?\n\n${docNum}\n\nThis frees database storage. Cannot be undone.`
+      )
+    ) {
+      return;
+    }
     try {
       const res = await fetch('/api/drafts/' + encodeURIComponent(docNum), {
         method: 'DELETE',
@@ -91,15 +164,27 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
         return;
       }
       setDrafts((prev) => prev.filter((d) => d.documentNumber !== docNum));
+      try {
+        localStorage.removeItem('mci_om_draft_' + docNum);
+      } catch {
+        // ignore
+      }
     } catch {
       alert('Delete failed');
     }
   };
 
+  const startRename = (d: DraftSummary) => {
+    setRenameFrom(d.documentNumber);
+    setRenameMeta({
+      client: d.client || '',
+      description: d.description || '',
+      projectType: d.projectType || '',
+    });
+  };
+
   if (loading) {
-    return (
-      <div className="text-sm text-gray-400 py-4">Loading drafts…</div>
-    );
+    return <div className="text-sm text-gray-400 py-4">Loading drafts…</div>;
   }
 
   return (
@@ -122,15 +207,18 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           {message ||
             'Postgres not connected yet. Drafts save to this browser only until DATABASE_URL is set on Vercel.'}
         </p>
-      ) : null}
+      ) : (
+        <p className="text-[11px] text-gray-500 mb-2">
+          Open always loads an <strong>editable</strong> draft. Change number fixes a wrong job code
+          without losing progress. Delete removes the row from Neon.
+        </p>
+      )}
 
-      {error ? (
-        <p className="text-xs text-red-600 mb-2">{error}</p>
-      ) : null}
+      {error ? <p className="text-xs text-red-600 mb-2">{error}</p> : null}
 
       {!drafts.length && database !== false ? (
         <p className="text-sm text-gray-500 py-2">
-          No server drafts yet. Open the O&amp;M Builder and click <strong>Save Draft</strong>.
+          No server drafts yet. Open the O&M Builder and click <strong>Save Draft</strong>.
         </p>
       ) : null}
 
@@ -153,7 +241,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       {d.documentNumber}
                     </div>
                     <div className="text-[10px] text-gray-400 mt-0.5">
-                      {d.projectType || '—'} · Rev {d.revision || '—'} · {d.status}
+                      {d.projectType || '—'} · Rev {d.revision || '—'} · draft
                     </div>
                   </td>
                   <td className="py-2.5 pr-2 align-top">
@@ -169,15 +257,24 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                   <td className="py-2.5 align-top text-right whitespace-nowrap">
                     <button
                       type="button"
+                      disabled={opening === d.documentNumber}
                       onClick={() => openDraft(d.documentNumber)}
-                      className="text-[11px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-2.5 py-1 rounded mr-1.5"
+                      className="text-[11px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-2.5 py-1 rounded mr-1 disabled:opacity-60"
                     >
-                      Open
+                      {opening === d.documentNumber ? 'Opening…' : 'Open'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => startRename(d)}
+                      className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1"
+                      title="Change document number without losing progress"
+                    >
+                      Change #
                     </button>
                     <button
                       type="button"
                       onClick={() => removeDraft(d.documentNumber)}
-                      className="text-[11px] font-semibold text-gray-500 hover:text-red-600 px-2 py-1"
+                      className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1"
                     >
                       Delete
                     </button>
@@ -188,6 +285,33 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           </table>
         </div>
       ) : null}
+
+      <RenameDocumentDialog
+        open={!!renameFrom}
+        from={renameFrom || ''}
+        initialCtx={{
+          client: renameMeta?.client,
+          description: renameMeta?.description,
+          projectType: renameMeta?.projectType,
+        }}
+        onClose={() => {
+          setRenameFrom(null);
+          setRenameMeta(null);
+        }}
+        onRenamed={({ to }) => {
+          setRenameFrom(null);
+          setRenameMeta(null);
+          load();
+          try {
+            localStorage.setItem(
+              'mci_om_context',
+              JSON.stringify({ documentNumber: to, num: to })
+            );
+          } catch {
+            // ignore
+          }
+        }}
+      />
     </div>
   );
 }

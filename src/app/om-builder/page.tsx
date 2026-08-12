@@ -1,5 +1,5 @@
-import { OmBuilder } from '@/components/OmBuilder';
+import OmBuilderClient from './OmBuilderClient';
 
 export default function OmBuilderPage() {
-  return <OmBuilder />;
+  return <OmBuilderClient />;
 }

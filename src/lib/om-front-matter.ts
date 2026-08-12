@@ -71,10 +71,10 @@ const ISSUE_LEGEND: [string, string][] = [
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 /** No-op — contact footer removed; add in Acrobat Pro. */
@@ -82,9 +82,14 @@ export function pageFooterHtml(): string {
   return '';
 }
 
-export function pageHeaderHtml(projectType: string, docTitle: string): string {
+/**
+ * Running page header: brand logo left, full document number right.
+ * Used on revision, TOC, and every body section page.
+ */
+export function pageHeaderHtml(projectType: string, documentNumber: string): string {
   const logo = brandLogoDataUrl(projectType);
   const h = HEADER_LOGO_HEIGHT;
+  const title = (documentNumber || '').trim() || 'O&M Manual';
   return (
     '<div class="om-page-header" style="margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #ccc;overflow:hidden;font-family:' +
     OM_FONT_STACK +
@@ -94,20 +99,12 @@ export function pageHeaderHtml(projectType: string, docTitle: string): string {
     '" alt="Logo" crossorigin="anonymous" style="height:' +
     h +
     'px;width:auto;max-width:42%;float:left;display:block;" />' +
-    '<span style="float:right;font-size:10px;color:#333;line-height:' +
+    '<span style="float:right;font-size:9px;color:#333;line-height:' +
     h +
-    'px;max-width:55%;text-align:right;font-weight:600;">' +
-    esc(docTitle) +
+    'px;max-width:55%;text-align:right;font-weight:600;font-family:Courier New,Courier,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+    esc(title) +
     '</span><div style="clear:both;"></div></div>'
   );
-}
-
-function shortDocTitle(ctx: {
-  documentNumber: string;
-  description: string;
-  projectType: string;
-}): string {
-  return ctx.description || 'O&M Manual';
 }
 
 export function coverProjectNumberLine(ctx: {
@@ -147,9 +144,8 @@ export function renderCoverPageHtml(
     `display:block;padding:12px 8px 24px;color:#111;background:#fff;` +
     `">`;
 
-  // High-res logo scaled by width % — no fixed px height so it stays sharp
   html += `<div style="text-align:center;margin:4px 0 16px;">`;
-  html += `<img src="${logo}" alt="Flowtronex" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
+  html += `<img src="${logo}" alt="Logo" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
   html += `</div>`;
 
   html += `<div style="text-align:center;">`;
@@ -175,6 +171,10 @@ export function renderCoverPageHtml(
   return html;
 }
 
+/**
+ * Own printed page: Revision History table + Issue Legend.
+ * Always followed by a hard page break before TOC.
+ */
 export function renderRevisionPageHtml(
   ctx: {
     documentNumber: string;
@@ -184,10 +184,15 @@ export function renderRevisionPageHtml(
   rows: RevisionRow[]
 ): string {
   const blue = tableHeaderBlue(ctx.projectType);
-  const headerTitle = shortDocTitle(ctx);
 
-  let html = `<div class="om-page om-revision" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;color:#111;background:#fff;">`;
-  html += pageHeaderHtml(ctx.projectType, headerTitle);
+  let html =
+    `<div class="om-page om-revision" style="` +
+    `page-break-before:always;break-before:page;` +
+    `page-break-after:always;break-after:page;` +
+    `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
+    `padding:8px 0 16px;color:#111;background:#fff;` +
+    `">`;
+  html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   html += `<table style="width:100%;border-collapse:collapse;font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
@@ -202,7 +207,6 @@ export function renderRevisionPageHtml(
     html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${blue};">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
-  // Body rows always white (no alternating gray)
   rows.forEach((r) => {
     html += `<tr style="background:#fff;">`;
     html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.issue)}</td>`;
@@ -232,10 +236,16 @@ export function renderRevisionPageHtml(
   return html;
 }
 
-export function renderTocPageStart(projectType: string, description: string, _documentNumber: string): string {
-  const headerTitle = description || 'O&M Manual';
-  let html = `<div class="om-page om-toc" style="page-break-after:always;break-after:page;font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;padding:8px 0 16px;color:#111;background:#fff;">`;
-  html += pageHeaderHtml(projectType, headerTitle);
+/** Own printed page — starts after Revision, ends before Section 1. */
+export function renderTocPageStart(projectType: string, _description: string, documentNumber: string): string {
+  let html =
+    `<div class="om-page om-toc" style="` +
+    `page-break-before:always;break-before:page;` +
+    `page-break-after:always;break-after:page;` +
+    `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
+    `padding:8px 0 16px;color:#111;background:#fff;` +
+    `">`;
+  html += pageHeaderHtml(projectType, documentNumber);
   html += `<h2 style="text-align:center;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin:0 0 16px;color:#111;">Table of Contents</h2>`;
   return html;
 }

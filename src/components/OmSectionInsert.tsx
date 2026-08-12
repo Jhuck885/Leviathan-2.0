@@ -11,16 +11,23 @@ export interface CustomSection {
   content: string;
   /** 2 = two-decimal (1.3), 3 = three-decimal (1.2.8) */
   level: 2 | 3;
+  /** Section number this was inserted after (controls placement) */
+  insertAfter?: string;
 }
+
+export type AddSectionPayload = Omit<CustomSection, 'id' | 'content'> & {
+  content?: string;
+  /** Prefer inserting after this number (from the + Add Section control) */
+  insertAfter?: string;
+};
 
 interface Props {
   major: number;
   fixedNums: string[];
   existing: CustomSection[];
-  onAdd: (section: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
-  /** Section number of the field this control sits under (e.g. "1.3.2") */
+  onAdd: (section: AddSectionPayload) => void;
+  /** Section number of the field this control sits under (e.g. "4.1.5") */
   contextNum?: string;
-  /** inline = compact button in media row; block = full-width dashed bar */
   variant?: 'block' | 'inline';
 }
 
@@ -31,107 +38,74 @@ function parseNum(s: string): number[] {
     .filter((n) => !Number.isNaN(n));
 }
 
-/** Next X.Y under this major (past the highest second segment in use). */
-function nextLevel2(major: number, allNums: string[]): string {
-  let maxSecond = 0;
-  allNums.forEach((n) => {
-    const p = parseNum(n);
-    if (p.length >= 2 && p[0] === major) {
-      maxSecond = Math.max(maxSecond, p[1]);
-    }
-  });
-  return `${major}.${maxSecond + 1}`;
-}
-
-/**
- * Parent for a new Level-3 number, derived from context.
- *   context 1.3.2 → parent 1.3
- *   context 1.3   → parent 1.3
- *   context 1     → parent 1.1 (first 2-level under major)
- */
-function level3Parent(contextNum: string | undefined, major: number, allNums: string[]): string {
+/** Preview only — real number assigned by insertCustomAfter on add. */
+function previewLevel3(contextNum: string | undefined, major: number): string {
   if (contextNum) {
     const p = parseNum(contextNum);
-    if (p.length >= 2) return `${p[0]}.${p[1]}`;
-    if (p.length === 1) {
-      // under a major only — use highest existing 2-level or 1
-      let maxSecond = 0;
-      allNums.forEach((n) => {
-        const parts = parseNum(n);
-        if (parts.length >= 2 && parts[0] === major) {
-          maxSecond = Math.max(maxSecond, parts[1]);
-        }
-      });
-      return `${major}.${maxSecond || 1}`;
+    if (p.length >= 3) {
+      // After 4.1.5 → show 4.1.6 as the intended slot
+      return `${p[0]}.${p[1]}.${p[2] + 1}`;
     }
+    if (p.length === 2) return `${p[0]}.${p[1]}.1`;
   }
-  // No context — nest under the last 2-level used in this major
-  let maxSecond = 0;
-  allNums.forEach((n) => {
-    const parts = parseNum(n);
-    if (parts.length >= 2 && parts[0] === major) {
-      maxSecond = Math.max(maxSecond, parts[1]);
-    }
-  });
-  return `${major}.${maxSecond || 1}`;
+  return `${major}.1.1`;
 }
 
-/** Next X.Y.Z under a given X.Y parent. */
-function nextLevel3(parent: string, allNums: string[]): string {
-  const pp = parseNum(parent);
-  const major = pp[0];
-  const second = pp[1];
-  let maxThird = 0;
-  allNums.forEach((n) => {
-    const parts = parseNum(n);
-    if (parts.length >= 3 && parts[0] === major && parts[1] === second) {
-      maxThird = Math.max(maxThird, parts[2]);
-    }
-  });
-  return `${parent}.${maxThird + 1}`;
+function previewLevel2(contextNum: string | undefined, major: number): string {
+  if (contextNum) {
+    const p = parseNum(contextNum);
+    if (p.length >= 2) return `${p[0]}.${p[1] + 1}`;
+    if (p.length === 1) return `${major}.1`;
+  }
+  return `${major}.1`;
 }
 
 type Mode = 'two' | 'three' | 'custom';
 
 export function OmSectionInsert({
   major,
-  fixedNums,
-  existing,
+  fixedNums: _fixedNums,
+  existing: _existing,
   onAdd,
   contextNum,
   variant = 'block',
 }: Props) {
   const [open, setOpen] = useState(false);
-  // Default: Level 3 when we have a real subsection context (1.3.2, 1.3, etc.)
   const defaultMode: Mode =
     contextNum && parseNum(contextNum).length >= 2 ? 'three' : 'two';
   const [mode, setMode] = useState<Mode>(defaultMode);
   const [title, setTitle] = useState('');
   const [customNum, setCustomNum] = useState('');
 
-  const allNums = useMemo(() => {
-    return [...fixedNums, ...existing.map((s) => s.sectionNum)];
-  }, [fixedNums, existing]);
-
-  const level2Num = useMemo(() => nextLevel2(major, allNums), [major, allNums]);
-
-  const level3ParentNum = useMemo(
-    () => level3Parent(contextNum, major, allNums),
-    [contextNum, major, allNums]
+  const level2Preview = useMemo(
+    () => previewLevel2(contextNum, major),
+    [contextNum, major]
   );
-
-  const level3Num = useMemo(
-    () => nextLevel3(level3ParentNum, allNums),
-    [level3ParentNum, allNums]
+  const level3Preview = useMemo(
+    () => previewLevel3(contextNum, major),
+    [contextNum, major]
   );
 
   function handleAdd() {
     const name = title.trim() || 'Untitled';
+    const after = (contextNum || String(major)).trim();
 
     if (mode === 'two') {
-      onAdd({ sectionNum: level2Num, title: name, level: 2, content: '' });
+      onAdd({
+        sectionNum: level2Preview,
+        title: name,
+        level: 2,
+        content: '',
+        insertAfter: after,
+      });
     } else if (mode === 'three') {
-      onAdd({ sectionNum: level3Num, title: name, level: 3, content: '' });
+      onAdd({
+        sectionNum: level3Preview,
+        title: name,
+        level: 3,
+        content: '',
+        insertAfter: after,
+      });
     } else if (mode === 'custom') {
       const num = customNum.trim();
       if (!num) {
@@ -140,11 +114,19 @@ export function OmSectionInsert({
       }
       const parts = parseNum(num);
       if (parts[0] !== major) {
-        alert(`Section number must stay under Section ${major} (e.g. ${major}.x or ${major}.x.y).`);
+        alert(
+          `Section number must stay under Section ${major} (e.g. ${major}.x or ${major}.x.y).`
+        );
         return;
       }
       const level: 2 | 3 = parts.length >= 3 ? 3 : 2;
-      onAdd({ sectionNum: num, title: name, level, content: '' });
+      onAdd({
+        sectionNum: num,
+        title: name,
+        level,
+        content: '',
+        insertAfter: after,
+      });
     }
 
     setTitle('');
@@ -184,7 +166,7 @@ export function OmSectionInsert({
   }
 
   const assignedNum =
-    mode === 'two' ? level2Num : mode === 'three' ? level3Num : customNum.trim() || '…';
+    mode === 'two' ? level2Preview : mode === 'three' ? level3Preview : customNum.trim() || '…';
 
   const panel = (
     <div className="bg-white border border-[#1565A3] rounded-md p-3.5 space-y-3">
@@ -192,7 +174,6 @@ export function OmSectionInsert({
         Add section{contextNum ? ` after ${contextNum}` : ` under Section ${major}`}
       </div>
 
-      {/* Level 2 / Level 3 only — numbers shown below, not in the button labels */}
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
@@ -232,21 +213,25 @@ export function OmSectionInsert({
       <p className="text-[11px] text-gray-600">
         {mode === 'two' && (
           <>
-            New <strong>Level 2</strong> under Section {major}:{' '}
-            <strong className="font-mono text-[#1565A3]">{level2Num}</strong>
-            <span className="text-gray-400"> — next after the last used Level 2 in this section.</span>
+            Inserts a <strong>Level 2</strong> after{' '}
+            <strong className="font-mono">{contextNum || major}</strong> and shifts later
+            numbers. Preview slot:{' '}
+            <strong className="font-mono text-[#1565A3]">{level2Preview}</strong>
           </>
         )}
         {mode === 'three' && (
           <>
-            New <strong>Level 3</strong> under{' '}
-            <strong className="font-mono">{level3ParentNum}</strong>:{' '}
-            <strong className="font-mono text-[#1565A3]">{level3Num}</strong>
-            <span className="text-gray-400"> — continues the current subsection only.</span>
+            Inserts a <strong>Level 3</strong> right after{' '}
+            <strong className="font-mono">{contextNum || major}</strong> and renumbers what
+            follows (e.g. 4.1.6 → 4.1.7). Preview slot:{' '}
+            <strong className="font-mono text-[#1565A3]">{level3Preview}</strong>
           </>
         )}
         {mode === 'custom' && (
-          <>Enter any number under Section {major}. Title optional — body may stay blank.</>
+          <>
+            Enter a number under Section {major}. It will still insert after{' '}
+            {contextNum || major} and shift following numbers if needed.
+          </>
         )}
       </p>
 
@@ -259,7 +244,7 @@ export function OmSectionInsert({
             type="text"
             value={customNum}
             onChange={(e) => setCustomNum(e.target.value)}
-            placeholder={`e.g. ${level2Num} or ${level3Num}`}
+            placeholder={`e.g. ${level2Preview} or ${level3Preview}`}
             className="w-full text-xs px-2.5 py-1.5 border border-gray-300 rounded font-mono"
           />
         </div>
@@ -287,7 +272,7 @@ export function OmSectionInsert({
           onClick={handleAdd}
           className="text-[11px] font-semibold px-3 py-1.5 rounded bg-[#1565A3] text-white font-mono"
         >
-          Add {assignedNum}
+          Add after {contextNum || major} → {assignedNum}
         </button>
         <button
           type="button"

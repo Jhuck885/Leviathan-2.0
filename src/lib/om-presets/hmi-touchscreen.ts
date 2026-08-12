@@ -4,12 +4,14 @@
  *
  * Plates are USER-OWNED (draft mediaMap.hmiPlates). No hard-coded pack.
  * Layout matches official FTX plates: blue title bar + image left | description right.
+ * Optional per-plate safety alerts render immediately under that plate.
  */
 
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 import type { HmiPlate } from '@/lib/om-media';
+import { renderSafetyAlertsHtml } from '@/lib/om-safety';
 
-export const HMI_PRESET_VERSION = '2.0.0-user-plates';
+export const HMI_PRESET_VERSION = '2.1.0-plate-alerts';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
@@ -21,10 +23,10 @@ export function isFlowtronexFamily(projectType: string): boolean {
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 /** One screen block: blue title + image left / description right */
@@ -50,12 +52,15 @@ export function renderHmiScreenBlock(title: string, description: string, imageSr
   return html;
 }
 
-/** Render all user-owned HMI plates in order */
+/** Render all user-owned HMI plates in order (alerts stay under their plate). */
 export function renderHmiPlatesHtml(plates: HmiPlate[] | undefined): string {
   if (!plates || !plates.length) return '';
   let html = '';
   plates.forEach((p) => {
     html += renderHmiScreenBlock(p.title || '', p.description || '', p.dataUrl || '');
+    if (p.alerts && p.alerts.length) {
+      html += renderSafetyAlertsHtml(p.alerts);
+    }
   });
   return html;
 }

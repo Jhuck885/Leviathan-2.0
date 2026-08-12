@@ -12,6 +12,9 @@ import {
   pdfHasPayload,
 } from '@/lib/om-media';
 
+/** Frozen on Vercel free tier — re-enable when Windows host does server-side pack merge. */
+const ATTACH_PDF_ENABLED = false;
+
 interface Props {
   sectionId: string;
   media: SectionMedia;
@@ -25,6 +28,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
   const isPack = isPdfPackSection(sectionId);
 
   async function onFile(e: React.ChangeEvent<HTMLInputElement>) {
+    if (!ATTACH_PDF_ENABLED) return;
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
@@ -103,10 +107,25 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
   return (
     <div className="mt-2 space-y-2">
       {isPack && (
-        <div className="rounded border border-amber-300 bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
-          <strong>PDF pack section.</strong> Attach vendor / drawing / appendix PDFs here.
-          Merged into the final O&M after Sections 1–5 (order 6 → 11).
-          Large files stay in this browser session only — re-attach after reload if you Save Draft.
+        <div
+          className={`rounded border px-2.5 py-1.5 text-[11px] ${
+            ATTACH_PDF_ENABLED
+              ? 'border-amber-300 bg-amber-50 text-amber-900'
+              : 'border-gray-200 bg-gray-50 text-gray-500'
+          }`}
+        >
+          {ATTACH_PDF_ENABLED ? (
+            <>
+              <strong>PDF pack section.</strong> Attach vendor / drawing / appendix PDFs here.
+              Merged into the final O&M after Sections 1–5 (order 6 → 11).
+              Large files stay in this browser session only — re-attach after reload if you Save Draft.
+            </>
+          ) : (
+            <>
+              <strong>PDF pack attach paused.</strong> Use Acrobat for section 6–11 packs until
+              the Windows server hosts one-file merge. Button stays for activation later.
+            </>
+          )}
         </div>
       )}
 
@@ -142,20 +161,33 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
         );
       })}
 
-      <div className="flex flex-wrap gap-2">
+      <div className="flex flex-wrap gap-2 items-center">
         <button
           type="button"
-          disabled={busy}
-          onClick={() => inputRef.current?.click()}
-          className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] bg-white text-[#00468B] hover:bg-[#00468B]/5 disabled:opacity-50"
+          disabled={!ATTACH_PDF_ENABLED || busy}
+          onClick={() => ATTACH_PDF_ENABLED && inputRef.current?.click()}
+          title={
+            ATTACH_PDF_ENABLED
+              ? 'Attach a section PDF pack'
+              : 'Paused until Windows server — assemble packs in Acrobat for now'
+          }
+          className={`text-[11px] font-semibold px-2.5 py-1 rounded border ${
+            ATTACH_PDF_ENABLED
+              ? 'border-[#00468B] bg-white text-[#00468B] hover:bg-[#00468B]/5 disabled:opacity-50'
+              : 'border-gray-300 bg-gray-100 text-gray-400 cursor-not-allowed opacity-70'
+          }`}
         >
           {busy ? 'Reading PDF…' : '+ Attach PDF'}
         </button>
+        {!ATTACH_PDF_ENABLED && (
+          <span className="text-[10px] text-gray-400">Coming with Windows host</span>
+        )}
         <input
           ref={inputRef}
           type="file"
           accept="application/pdf,.pdf"
           className="hidden"
+          disabled={!ATTACH_PDF_ENABLED}
           onChange={onFile}
         />
       </div>

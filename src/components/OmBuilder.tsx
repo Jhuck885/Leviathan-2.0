@@ -1,37 +1,43 @@
 'use client';
 
-import { useEffect, useState, useCallback, useRef } from 'react';
+import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
-import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
+import { OmSectionInsert, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
 import { OmCoverPanel } from './OmCoverPanel';
 import { DraftsList } from './DraftsList';
+import { DocumentContextBar } from './DocumentContextBar';
 import {
   type MediaMap,
   type SectionMedia,
   OM_FONT_STACK,
   mediaMapForDraftSave,
 } from '@/lib/om-media';
-import { exportOmPdf } from '@/lib/om-pdf-export';
 import {
   type OmCoverData,
   type RevisionRow,
   emptyCover,
   defaultRevisionRows,
-  coverProjectNumberLine,
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { exportOmPdf } from '@/lib/om-pdf-export';
 import {
-  MAJOR_TITLES,
-  FIXED,
-  SECTION_GROUPS,
+  getOmTemplate,
   emptyFieldMap,
-  fixedNumsForMajor,
+  majorBodyFieldId,
 } from '@/lib/om-template';
-import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
-import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
+import {
+  type SectionOverrides,
+  emptySectionOverrides,
+  normalizeSectionOverrides,
+  isHidden,
+  resolveSectionTitle,
+  resolveSectionNum,
+} from '@/lib/om-section-overrides';
+import { insertCustomAfter } from '@/lib/om-section-numbering';
+import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -43,6 +49,8 @@ export interface OmBuilderContext {
   docTypeName: string;
   revision: string;
   revisionLabel: string;
+  /** WET system template id (TRT only) */
+  wetTemplateId?: string;
 }
 
 type FieldMap = Record<string, string>;
@@ -50,6 +58,7 @@ type FieldMap = Record<string, string>;
 function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null {
   const documentNumber = String(raw.documentNumber || raw.num || '');
   if (!documentNumber) return null;
+  const wetTemplateId = raw.wetTemplateId ? String(raw.wetTemplateId) : undefined;
   return {
     documentNumber,
     projectType: String(raw.projectType || raw.proj || ''),
@@ -60,6 +69,7 @@ function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null
     docTypeName: String(raw.docTypeName || raw.typeName || ''),
     revision: String(raw.revision || raw.rev || ''),
     revisionLabel: String(raw.revisionLabel || ''),
+    wetTemplateId,
   };
 }
 
@@ -75,26 +85,23 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
       title: String(item.title || 'Custom'),
       content: String(item.content || ''),
       level: (item.level === 3 ? 3 : 2) as 2 | 3,
+      insertAfter: item.insertAfter ? String(item.insertAfter) : undefined,
     }));
   });
   return out;
 }
 
-const FIXED_NUM_BY_ID: Record<string, string> = Object.fromEntries(
-  FIXED.map(([id, _level, num]) => [id, num])
-);
-
-function defaultOpenMajors(): Record<number, boolean> {
+function defaultOpenMajors(projectType?: string, wetTemplateId?: string): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  SECTION_GROUPS.forEach((g) => {
+  getOmTemplate(projectType, { wetTemplateId }).sectionGroups.forEach((g) => {
     o[g.major] = true;
   });
   return o;
 }
 
-function defaultOpenSubs(): Record<string, boolean> {
+function defaultOpenSubs(projectType?: string, wetTemplateId?: string): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  SECTION_GROUPS.forEach((g) => {
+  getOmTemplate(projectType, { wetTemplateId }).sectionGroups.forEach((g) => {
     g.subs.forEach((s) => {
       o[s.key] = true;
     });
@@ -109,7 +116,17 @@ type LoadedDraft = {
   cover?: Partial<OmCoverData>;
   revisionRows?: RevisionRow[];
   ctx?: Record<string, unknown>;
+  sectionOverrides?: unknown;
 };
+
+function extractOverrides(draft: LoadedDraft | null): SectionOverrides {
+  if (!draft) return emptySectionOverrides();
+  if (draft.sectionOverrides) return normalizeSectionOverrides(draft.sectionOverrides);
+  if (draft.ctx && typeof draft.ctx === 'object' && (draft.ctx as any).sectionOverrides) {
+    return normalizeSectionOverrides((draft.ctx as any).sectionOverrides);
+  }
+  return emptySectionOverrides();
+}
 
 function applyDraftToState(
   parsed: OmBuilderContext,
@@ -121,15 +138,22 @@ function applyDraftToState(
     setCover: (v: OmCoverData) => void;
     setRevisionRows: (v: RevisionRow[]) => void;
     setCtx: (v: OmBuilderContext) => void;
+    setSectionOverrides: (v: SectionOverrides) => void;
   }
 ) {
-  // Prefer ctx from server draft when richer than local stub
   let ctx = parsed;
   if (draft?.ctx && typeof draft.ctx === 'object') {
     const fromServer = normalizeContext(draft.ctx);
-    if (fromServer) ctx = fromServer;
+    if (fromServer) {
+      // Prefer explicit wetTemplateId from either side
+      ctx = {
+        ...fromServer,
+        wetTemplateId: fromServer.wetTemplateId || parsed.wetTemplateId,
+      };
+    }
   }
   setters.setCtx(ctx);
+  setters.setSectionOverrides(extractOverrides(draft));
 
   setters.setFields(
     initialOmFields(
@@ -137,6 +161,7 @@ function applyDraftToState(
         projectType: ctx.projectType,
         description: ctx.description,
         client: ctx.client,
+        wetTemplateId: ctx.wetTemplateId,
       },
       draft?.fields || null
     )
@@ -164,11 +189,12 @@ export function OmBuilder() {
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
   const [cover, setCover] = useState<OmCoverData>(emptyCover);
   const [revisionRows, setRevisionRows] = useState<RevisionRow[]>([]);
-  const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(defaultOpenMajors);
-  const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(defaultOpenSubs);
+  const [sectionOverrides, setSectionOverrides] = useState<SectionOverrides>(emptySectionOverrides);
+  const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(() => defaultOpenMajors());
+  const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(() => defaultOpenSubs());
   const [showPreview, setShowPreview] = useState(false);
-  const [pdfBusy, setPdfBusy] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState('');
   const previewRef = useRef<HTMLDivElement>(null);
 
@@ -195,7 +221,6 @@ export function OmBuilder() {
           return;
         }
 
-        // Prefer server draft when available (shared across writers / machines)
         let draft: LoadedDraft | null = null;
         try {
           const res = await fetch(
@@ -211,11 +236,12 @@ export function OmBuilder() {
                 cover: data.draft.cover,
                 revisionRows: data.draft.revisionRows,
                 ctx: data.draft.ctx,
+                sectionOverrides: data.draft.sectionOverrides,
               };
             }
           }
         } catch {
-          // server offline — fall through to localStorage
+          // server offline
         }
 
         if (!draft) {
@@ -237,7 +263,16 @@ export function OmBuilder() {
             setCover,
             setRevisionRows,
             setCtx,
+            setSectionOverrides,
           });
+          const pt =
+            (draft?.ctx as { projectType?: string } | undefined)?.projectType ||
+            parsed.projectType;
+          const wetId =
+            (draft?.ctx as { wetTemplateId?: string } | undefined)?.wetTemplateId ||
+            parsed.wetTemplateId;
+          setOpenMajors(defaultOpenMajors(pt, wetId));
+          setOpenSubs(defaultOpenSubs(pt, wetId));
         }
 
         try {
@@ -265,6 +300,27 @@ export function OmBuilder() {
     setMediaMap((prev) => ({ ...prev, [key]: media }));
   }, []);
 
+  const renameSection = useCallback((id: string, title: string) => {
+    setSectionOverrides((prev) => ({
+      ...prev,
+      titles: { ...prev.titles, [id]: title },
+    }));
+  }, []);
+
+  const deleteSection = useCallback((id: string) => {
+    setSectionOverrides((prev) => ({
+      ...prev,
+      hidden: prev.hidden.includes(id) ? prev.hidden : [...prev.hidden, id],
+    }));
+  }, []);
+
+  const restoreSection = useCallback((id: string) => {
+    setSectionOverrides((prev) => ({
+      ...prev,
+      hidden: prev.hidden.filter((x) => x !== id),
+    }));
+  }, []);
+
   const toggleMajor = (n: number) => {
     setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   };
@@ -273,25 +329,40 @@ export function OmBuilder() {
     setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleAddSection = (
-    major: number,
-    data: Omit<CustomSection, 'id' | 'content'> & { content?: string }
-  ) => {
-    const id = 'c' + Date.now();
-    setCustomSections((prev) => ({
-      ...prev,
-      [major]: [
-        ...(prev[major] || []),
-        {
-          id,
-          sectionNum: data.sectionNum,
-          title: data.title,
-          content: data.content || '',
-          level: data.level,
-        },
-      ],
-    }));
-  };
+  const tpl = useMemo(
+    () => getOmTemplate(ctx?.projectType, { wetTemplateId: ctx?.wetTemplateId }),
+    [ctx?.projectType, ctx?.wetTemplateId]
+  );
+
+  const handleAddSection = useCallback(
+    (major: number, data: AddSectionPayload) => {
+      const contextNum = (data.insertAfter || String(major)).trim();
+      const result = insertCustomAfter({
+        major,
+        contextNum,
+        level: data.level,
+        title: data.title,
+        content: data.content,
+        fixed: tpl.fixed,
+        customs: customSections[major] || [],
+        numberOverrides: sectionOverrides.numbers || {},
+      });
+      setCustomSections((prev) => ({ ...prev, [major]: result.customs }));
+      setSectionOverrides((prev) => ({
+        ...prev,
+        numbers: result.numberOverrides,
+      }));
+    },
+    [tpl.fixed, customSections, sectionOverrides.numbers]
+  );
+
+  const fixedNumById = useMemo(() => {
+    return Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
+  }, [tpl]);
+
+  const fixedTitleById = useMemo(() => {
+    return Object.fromEntries(tpl.fixed.map(([id, _l, _n, title]) => [id, title]));
+  }, [tpl]);
 
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
@@ -300,9 +371,10 @@ export function OmBuilder() {
       cover,
       revisionRows: revisionRows.length ? revisionRows : defaultRevisionRows(ctx),
       fields,
-      fixed: FIXED,
+      fixed: tpl.fixed,
       customSections,
       mediaMap,
+      sectionOverrides,
     });
   };
 
@@ -311,24 +383,19 @@ export function OmBuilder() {
     setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
   };
 
-  const generatePDF = async () => {
-    if (!ctx) return;
-    setShowPreview(true);
+  const generatePdf = async () => {
+    if (!ctx) {
+      alert('No document context — open O&M from the generator first.');
+      return;
+    }
     setPdfBusy(true);
-    setDraftStatus('');
     try {
-      const body = buildPreviewHTML();
-      if (!body || body.length < 20) {
-        alert('Nothing to export yet. Fill cover fields or at least one section first.');
-        return;
-      }
-      await exportOmPdf(body, (ctx.documentNumber || 'OM') + '.pdf', mediaMap);
-      setDraftStatus('Print dialog open — choose "Save as PDF".');
-      setTimeout(() => setDraftStatus(''), 8000);
+      const html = buildPreviewHTML();
+      const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\-–— ]/g, '_');
+      await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType);
     } catch (err) {
-      console.error('PDF export error:', err);
-      const msg = err instanceof Error ? err.message : String(err);
-      alert('PDF export failed: ' + msg);
+      console.error(err);
+      alert(err instanceof Error ? err.message : 'Generate PDF failed');
     } finally {
       setPdfBusy(false);
     }
@@ -344,17 +411,17 @@ export function OmBuilder() {
 
     const payload = {
       documentNumber: ctx.documentNumber,
-      ctx,
+      ctx: { ...ctx, sectionOverrides },
       fields,
       customSections,
       mediaMap: mediaMapForDraftSave(mediaMap),
       cover,
       revisionRows,
+      sectionOverrides,
       status: 'draft' as const,
       savedAt: new Date().toISOString(),
     };
 
-    // Always keep a local copy as offline safety net
     try {
       localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(payload));
       localStorage.setItem('mci_om_context', JSON.stringify(ctx));
@@ -371,7 +438,7 @@ export function OmBuilder() {
       const data = await res.json().catch(() => ({}));
 
       if (res.ok && data.database) {
-        setDraftStatus('Draft saved to server (shared). PDF packs: re-attach after reload if needed.');
+        setDraftStatus('Draft saved to server (shared).');
       } else if (res.status === 503) {
         setDraftStatus(
           'Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.'
@@ -392,11 +459,9 @@ export function OmBuilder() {
     }
   };
 
-  const headerLogo = brandLogoDataUrl(ctx?.projectType || 'PS');
-
   if (!checked) {
     return (
-      <div className="min-h-screen bg-[#f0f2f5] flex items-center justify-center">
+      <div className="flex items-center justify-center py-24">
         <p className="text-sm text-gray-400">Loading…</p>
       </div>
     );
@@ -404,81 +469,35 @@ export function OmBuilder() {
 
   if (!ctx) {
     return (
-      <div className="min-h-screen bg-[#f0f2f5]">
-        <header className="bg-mci-charcoal border-b-[3px] border-mci-red px-5 h-14 flex items-center gap-4 sticky top-0 z-50">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
-            src={brandLogoDataUrl('PS')}
-            alt="Flowtronex"
-            style={{ height: HEADER_LOGO_HEIGHT, width: 'auto' }}
-            className="object-contain"
-          />
-          <span className="text-white text-sm font-semibold flex-1">O&M Document Builder</span>
-        </header>
-        <main className="max-w-[960px] mx-auto p-6 space-y-6">
-          <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center">
-            <h1 className="text-lg font-bold text-mci-charcoal mb-2">Document number required</h1>
-            <p className="text-sm text-gray-600 mb-6">
-              Generate a document number first (O&amp;M category), or open a saved draft below.
-            </p>
-            <Link
-              href="/"
-              className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
-            >
-              ← Document Number Generator
-            </Link>
-          </div>
-          <DraftsList />
-        </main>
-      </div>
+      <main className="max-w-[960px] mx-auto p-6 space-y-6">
+        <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center">
+          <h1 className="text-lg font-bold text-mci-charcoal mb-2">Document number required</h1>
+          <p className="text-sm text-gray-600 mb-6">
+            Generate a document number first (O&M category), or open a saved draft below.
+          </p>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
+          >
+            ← Document Number Generator
+          </Link>
+        </div>
+        <DraftsList />
+      </main>
     );
   }
 
-  const projectNumberDisplay = coverProjectNumberLine({
-    projectType: ctx.projectType,
-    projectNumber: ctx.projectNumber,
-    documentNumber: ctx.documentNumber,
-  });
+  const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
+  const packHint = isTrt ? '7–11' : '6–11';
+  const wetLabel =
+    tpl.wetTemplateLabel ||
+    getWetTemplateMeta(ctx.wetTemplateId || null)?.label ||
+    (isTrt ? 'WET O&M' : null);
 
   return (
-    <div className="min-h-screen bg-[#f0f2f5]">
-      <header className="bg-mci-charcoal border-b-[3px] border-mci-red px-5 h-14 flex items-center sticky top-0 z-50">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={headerLogo}
-          alt={isFlowtronexFamily(ctx.projectType) ? 'Flowtronex' : 'MCI'}
-          style={{ height: HEADER_LOGO_HEIGHT, width: 'auto' }}
-          className="object-contain mr-4"
-        />
-        <span className="text-white text-sm font-semibold flex-1">O&M Document Builder</span>
-        <div className="font-mono text-xs text-amber-200 bg-white/10 px-2.5 py-1 rounded">
-          {ctx.documentNumber}
-        </div>
-      </header>
-
+    <>
       <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-24">
-        <Link href="/" className="inline-flex items-center gap-1.5 text-[13px] text-gray-500 hover:text-mci-red mb-3.5">
-          ← Back to Document Number Generator
-        </Link>
-
-        <div className="bg-white border border-mci-border rounded-md p-3.5 mb-4 grid grid-cols-2 gap-2.5">
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Document Number</label>
-            <div className="text-[13px] font-medium font-mono">{ctx.documentNumber}</div>
-          </div>
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Document Type</label>
-            <div className="text-[13px] font-medium">{ctx.docType} – {ctx.docTypeName}</div>
-          </div>
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Client</label>
-            <div className="text-[13px] font-medium">{ctx.client || '—'}</div>
-          </div>
-          <div>
-            <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">Project Number</label>
-            <div className="text-[13px] font-medium font-mono">{projectNumberDisplay}</div>
-          </div>
-        </div>
+        <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
 
         <div className="mb-4">
           <OmCoverPanel
@@ -487,102 +506,197 @@ export function OmBuilder() {
             revisionRows={revisionRows.length ? revisionRows : defaultRevisionRows(ctx)}
             onRevisionChange={setRevisionRows}
             documentNumber={ctx.documentNumber}
+            projectType={ctx.projectType}
           />
         </div>
 
         <div className="mb-3 rounded border border-[#00468B]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
-          <strong>Section tools:</strong> under every field —{' '}
-          <span className="font-semibold">+ Add Safety Alert</span>,{' '}
-          <span className="font-semibold">+ Add Image / Figure</span>,{' '}
-          <span className="font-semibold">+ Add Table</span>,{' '}
-          <span className="font-semibold">+ Attach PDF</span>,{' '}
-          <span className="font-semibold">+ Add Section</span>.
-          <strong> Section 3.5 (PS):</strong> use <span className="font-semibold">+ Add HMI Plate</span> for official title / screenshot / description.
-          Sections <strong>6–11</strong> are PDF pack sections.
+          <strong>Template:</strong>{' '}
+          {isTrt ? (
+            <>
+              WET (TRT){wetLabel ? <> — <em>{wetLabel}</em></> : null}
+            </>
+          ) : (
+            'Flowtronex (PS) pump station structure'
+          )}
+          {' · '}
+          <strong>+ Add Section</strong> inserts right after the subsection you are in and renumbers
+          what follows. Packs <strong>{packHint}</strong>: Acrobat for now.
         </div>
 
-        {SECTION_GROUPS.map(({ major, subs }) => (
-          <div key={major}>
-            <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
-              <div
-                className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none"
-                onClick={() => toggleMajor(major)}
-              >
-                <h2 className="text-[13px] font-bold tracking-wide uppercase">
-                  Section {major} — {MAJOR_TITLES[major]}
-                </h2>
-                <span className={`text-sm opacity-70 transition-transform ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
-              </div>
-              {openMajors[major] && (
-                <div>
-                  {subs.map((sub) => (
-                    <div key={sub.key} className="border-b border-gray-100 last:border-0">
-                      <div
-                        className="px-3.5 py-2.5 bg-gray-50 flex items-center justify-between cursor-pointer text-xs font-semibold text-gray-800 hover:bg-gray-100"
-                        onClick={() => toggleSub(sub.key)}
-                      >
-                        {sub.label}
-                        <span className="text-gray-400">{openSubs[sub.key] ? '▾' : '▸'}</span>
-                      </div>
-                      {openSubs[sub.key] && (
-                        <div className="px-3.5 py-3 space-y-3">
-                          {sub.fields.map(([id, label]) => (
-                            <div key={id}>
-                              <OmFieldBlock
-                                id={id}
-                                label={label}
-                                value={fields[id] || ''}
-                                onChange={(v) => setField(id, v)}
-                                rows={id === 's5_1' ? 6 : 3}
-                                placeholder={
-                                  id === 's5_1'
-                                    ? 'Symptom → Cause → Action'
-                                    : id === 's3_5'
-                                      ? 'Optional intro notes above HMI plates'
-                                      : id.startsWith('s') && ['s6','s7','s8','s9','s10','s11'].includes(id)
-                                        ? 'Optional intro notes — attach the section PDF pack below'
-                                        : undefined
-                                }
-                                mediaMap={mediaMap}
-                                onMediaChange={onMediaChange}
-                                projectType={ctx.projectType}
-                                major={major}
-                                sectionNum={FIXED_NUM_BY_ID[id] || sub.key}
-                                fixedNums={fixedNumsForMajor(major)}
-                                existingCustoms={customSections[major] || []}
-                                onAddSection={(data) => handleAddSection(major, data)}
-                                projectDescription={ctx.description}
-                                client={ctx.client}
-                              />
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <CustomSectionsBlock
-              major={major}
-              fixedNums={fixedNumsForMajor(major)}
-              sections={customSections[major] || []}
-              onChange={(next) => setCustomSections((prev) => ({ ...prev, [major]: next }))}
-              mediaMap={mediaMap}
-              onMediaChange={onMediaChange}
-              projectType={ctx.projectType}
-              onAddSection={(data) => handleAddSection(major, data)}
-            />
-
-            <OmSectionInsert
-              major={major}
-              fixedNums={fixedNumsForMajor(major)}
-              existing={customSections[major] || []}
-              onAdd={(data) => handleAddSection(major, data)}
-            />
+        {sectionOverrides.hidden.length > 0 && (
+          <div className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
+            <strong>Removed from this manual ({sectionOverrides.hidden.length}):</strong>{' '}
+            <span className="inline-flex flex-wrap gap-1.5 mt-1">
+              {sectionOverrides.hidden.map((id) => {
+                const num = resolveSectionNum(id, fixedNumById[id] || id, sectionOverrides);
+                const title = fixedTitleById[id] || id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => restoreSection(id)}
+                    className="text-[10px] font-semibold px-2 py-0.5 rounded border border-amber-400 bg-white text-amber-900 hover:bg-amber-100"
+                    title="Restore to body and TOC"
+                  >
+                    Restore {num} {title}
+                  </button>
+                );
+              })}
+            </span>
           </div>
-        ))}
+        )}
+
+        {tpl.sectionGroups.map(({ major, subs }) => {
+          const majorId = majorBodyFieldId(major);
+          const isPackSection = tpl.isPackMajor(major);
+          const majorTitle = resolveSectionTitle(
+            majorId,
+            tpl.majorTitles[major] || `Section ${major}`,
+            sectionOverrides
+          );
+          const filteredSubs = subs
+            .map((sub) => ({
+              ...sub,
+              fields: sub.fields.filter(
+                ([id]) => id !== majorId && !isHidden(id, sectionOverrides)
+              ),
+            }))
+            .filter((sub) => sub.fields.length > 0);
+
+          return (
+            <div key={major}>
+              <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
+                <div
+                  className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none"
+                  onClick={() => toggleMajor(major)}
+                >
+                  <h2 className="text-[13px] font-bold tracking-wide uppercase">
+                    Section {major} — {majorTitle}
+                  </h2>
+                  <span
+                    className={`text-sm opacity-70 transition-transform ${
+                      openMajors[major] ? 'rotate-180' : ''
+                    }`}
+                  >
+                    ▾
+                  </span>
+                </div>
+                {openMajors[major] && (
+                  <div>
+                    <div className="px-3.5 py-3 border-b-2 border-[#00468B]/30 bg-[#eef4fa]">
+                      <div className="flex flex-wrap items-center gap-2 mb-2">
+                        <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-white bg-[#00468B] px-2 py-0.5 rounded">
+                          Under section title
+                        </span>
+                        <span className="text-[11px] text-[#0d3d66]">
+                          {isPackSection
+                            ? `Intro / notes for Section ${major} — PDF packs via Acrobat until Windows host`
+                            : `Text, alerts, images, tables under Section ${major} — ${majorTitle}`}
+                        </span>
+                      </div>
+                      <OmFieldBlock
+                        id={majorId}
+                        label=""
+                        value={fields[majorId] || ''}
+                        onChange={(v) => setField(majorId, v)}
+                        rows={3}
+                        placeholder={
+                          isPackSection
+                            ? 'Optional intro notes — section PDF packs assembled in Acrobat for now'
+                            : `Optional intro under Section ${major} — ${majorTitle}…`
+                        }
+                        mediaMap={mediaMap}
+                        onMediaChange={onMediaChange}
+                        projectType={ctx.projectType}
+                        major={major}
+                        sectionNum={String(major)}
+                        fixedNums={tpl.fixedNumsForMajor(major)}
+                        existingCustoms={customSections[major] || []}
+                        onAddSection={(data) => handleAddSection(major, data)}
+                        projectDescription={ctx.description}
+                        client={ctx.client}
+                        isFixed
+                        sectionTitle={majorTitle}
+                        onRename={(t) => renameSection(majorId, t)}
+                      />
+                    </div>
+
+                    {filteredSubs.map((sub) => (
+                      <div key={sub.key} className="border-b border-gray-100 last:border-0">
+                        <div
+                          className="px-3.5 py-2.5 bg-gray-50 flex items-center justify-between cursor-pointer text-xs font-semibold text-gray-800 hover:bg-gray-100"
+                          onClick={() => toggleSub(sub.key)}
+                        >
+                          {sub.label}
+                          <span className="text-gray-400">{openSubs[sub.key] ? '▾' : '▸'}</span>
+                        </div>
+                        {openSubs[sub.key] && (
+                          <div className="px-3.5 py-3 space-y-3">
+                            {sub.fields.map(([id, label]) => {
+                              const templateNum = fixedNumById[id] || sub.key;
+                              const num = resolveSectionNum(id, templateNum, sectionOverrides);
+                              const defTitle = fixedTitleById[id] || label;
+                              const title = resolveSectionTitle(id, defTitle, sectionOverrides);
+                              return (
+                                <div key={id}>
+                                  <OmFieldBlock
+                                    id={id}
+                                    label={`${num} ${title}`}
+                                    value={fields[id] || ''}
+                                    onChange={(v) => setField(id, v)}
+                                    rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
+                                    placeholder={
+                                      id === 's4_1_2' || id === 's3_5'
+                                        ? 'Optional intro notes above HMI plates (add plates yourself)'
+                                        : undefined
+                                    }
+                                    mediaMap={mediaMap}
+                                    onMediaChange={onMediaChange}
+                                    projectType={ctx.projectType}
+                                    major={major}
+                                    sectionNum={num}
+                                    fixedNums={tpl.fixedNumsForMajor(major)}
+                                    existingCustoms={customSections[major] || []}
+                                    onAddSection={(data) => handleAddSection(major, data)}
+                                    projectDescription={ctx.description}
+                                    client={ctx.client}
+                                    isFixed
+                                    sectionTitle={title}
+                                    onRename={(t) => renameSection(id, t)}
+                                    onDelete={() => deleteSection(id)}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+
+              <CustomSectionsBlock
+                major={major}
+                fixedNums={tpl.fixedNumsForMajor(major)}
+                sections={customSections[major] || []}
+                onChange={(next) => setCustomSections((prev) => ({ ...prev, [major]: next }))}
+                mediaMap={mediaMap}
+                onMediaChange={onMediaChange}
+                projectType={ctx.projectType}
+                onAddSection={(data) => handleAddSection(major, data)}
+              />
+
+              <OmSectionInsert
+                major={major}
+                fixedNums={tpl.fixedNumsForMajor(major)}
+                existing={customSections[major] || []}
+                onAdd={(data) => handleAddSection(major, data)}
+              />
+            </div>
+          );
+        })}
 
         {showPreview && (
           <div
@@ -631,11 +745,12 @@ export function OmBuilder() {
           </button>
           <button
             type="button"
-            onClick={generatePDF}
+            onClick={generatePdf}
             disabled={pdfBusy}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark disabled:opacity-60 cursor-pointer disabled:cursor-wait"
+            title="Print body via Chrome Save as PDF. Section packs: assemble in Acrobat until Windows host."
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 cursor-pointer disabled:opacity-60"
           >
-            {pdfBusy ? 'Opening…' : 'Generate PDF'}
+            {pdfBusy ? 'Generating…' : 'Generate PDF'}
           </button>
           <button
             type="button"
@@ -647,9 +762,13 @@ export function OmBuilder() {
           </button>
           {draftStatus ? (
             <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span>
-          ) : null}
+          ) : (
+            <span className="text-[11px] text-gray-400 ml-1">
+              Generate PDF = body print · Attach PDF paused until Windows server
+            </span>
+          )}
         </div>
       </div>
-    </div>
+    </>
   );
 }

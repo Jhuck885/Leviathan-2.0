@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState, useCallback } from 'react';
+import { useRef, useState } from 'react';
 import {
   type SectionImage,
   type SectionTable,
@@ -27,6 +27,9 @@ interface Props {
   media: SectionMedia;
   headerBlue?: string;
   onChange: (next: SectionMedia) => void;
+  /** Section 3.5 PS — show + Add HMI Plate with the other add buttons */
+  showHmiPlateAdd?: boolean;
+  onAddHmiPlate?: () => void;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
@@ -123,12 +126,17 @@ function ResizableTable({
           type="text"
           value={tbl.title || ''}
           onChange={(e) => onUpdate({ ...tbl, title: e.target.value })}
-          placeholder={isToc ? 'Attachment index title…' : 'Table title…'}
+          placeholder={isToc ? 'Optional label (e.g. Section 10 — Attached Documentation)' : 'Table title…'}
           className="flex-1 min-w-0 text-[11px] font-semibold text-gray-700 bg-transparent border-0 focus:outline-none focus:bg-yellow-50 px-1"
         />
         <div className="flex gap-1 shrink-0">
-          <button type="button" onClick={onAddRow} className="text-[10px] px-2 py-0.5 rounded border border-gray-300 bg-white">
-            {isToc ? '+ Title' : '+ Row'}
+          <button
+            type="button"
+            onClick={onAddRow}
+            title={isToc ? 'Add attachment / document row' : 'Add table row'}
+            className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50"
+          >
+            + Row
           </button>
           <button type="button" onClick={onRemove} className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600 bg-white">
             Delete
@@ -137,7 +145,7 @@ function ResizableTable({
       </div>
       {isToc && (
         <p className="text-[10px] text-[#1565A3] px-2 py-1 bg-blue-50 border-b border-blue-100">
-          Attachment index — prints as TOC dotted leaders. Leave Page blank; fill numbers in Acrobat Pro after merging packs.
+          Attachment index — prints as TOC dotted leaders (no table header). Leave Page blank or X; fill in Acrobat after pack merge. Use <strong>+ Row</strong> (or + Attachment Index) to add lines.
         </p>
       )}
       <div className="overflow-x-auto">
@@ -190,6 +198,15 @@ function ResizableTable({
           </tbody>
         </table>
       </div>
+      <div className="border-t border-gray-200 bg-gray-50 px-2 py-1.5">
+        <button
+          type="button"
+          onClick={onAddRow}
+          className="w-full text-[11px] font-semibold py-1.5 rounded border border-dashed border-[#1565A3] text-[#1565A3] bg-white hover:bg-blue-50"
+        >
+          {isToc ? '+ Add attachment row' : '+ Add row'}
+        </button>
+      </div>
     </div>
   );
 }
@@ -198,6 +215,8 @@ export function SectionMediaControls({
   media: rawMedia,
   headerBlue = FLOWTRONEX_TABLE_BLUE,
   onChange,
+  showHmiPlateAdd = false,
+  onAddHmiPlate,
 }: Props) {
   const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -266,7 +285,22 @@ export function SectionMediaControls({
   }
 
   function addAttachmentIndex() {
-    const draft = defaultAttachmentIndexTable('Attachment Index');
+    // Prefer appending a row to the existing TOC index so the PDF stays a
+    // single dotted-leader list (no extra "Attachment Index" headers).
+    const existing = media.tables.find((t) => t.variant === 'toc');
+    if (existing) {
+      const cols = Math.max(existing.headers.length, 2);
+      const blank = Array.from({ length: cols }, () => '');
+      if (cols >= 2) blank[cols - 1] = 'X';
+      onChange({
+        ...media,
+        tables: media.tables.map((t) =>
+          t.id === existing.id ? { ...t, rows: [...t.rows, blank] } : t
+        ),
+      });
+      return;
+    }
+    const draft = defaultAttachmentIndexTable('');
     const tbl: SectionTable = { id: newTableId(), ...draft };
     onChange({ ...media, tables: [...media.tables, tbl] });
   }
@@ -324,7 +358,13 @@ export function SectionMediaControls({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== tableId) return t;
-        return { ...t, rows: [...t.rows, t.headers.map(() => '')] };
+        const cols = Math.max(t.headers.length, 1);
+        const blank = Array.from({ length: cols }, () => '');
+        // TOC page column often starts as X for Acrobat fill-in
+        if (t.variant === 'toc' && cols >= 2) {
+          blank[cols - 1] = 'X';
+        }
+        return { ...t, rows: [...t.rows, blank] };
       }),
     });
   }
@@ -559,7 +599,7 @@ export function SectionMediaControls({
 
       {showAlertEditor && (
         <div className="border border-gray-800 rounded p-3 bg-gray-50 space-y-2">
-          <div className="text-[11px] font-bold uppercase text-gray-700">New Safety Alert</div>
+          <div className="text-[11px] font-bold uppercase text-gray-700">New Safety Alert (this section)</div>
           <div>
             <label className="text-[10px] font-semibold text-gray-500 block mb-0.5">Type</label>
             <select
@@ -609,6 +649,15 @@ export function SectionMediaControls({
           <button type="button" onClick={addAttachmentIndex} className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50">
             + Attachment Index (TOC)
           </button>
+          {showHmiPlateAdd && onAddHmiPlate ? (
+            <button
+              type="button"
+              onClick={onAddHmiPlate}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] bg-white text-[#00468B] hover:bg-blue-50"
+            >
+              + Add HMI Plate
+            </button>
+          ) : null}
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
         </div>
       )}

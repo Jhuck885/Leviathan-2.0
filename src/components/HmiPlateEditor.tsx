@@ -1,21 +1,34 @@
 'use client';
 
-import { useRef } from 'react';
-import { type HmiPlate, newHmiPlateId } from '@/lib/om-media';
+import { useRef, useState } from 'react';
+import {
+  type HmiPlate,
+  type SectionSafetyAlert,
+  type SafetyAlertType,
+  SAFETY_ALERT_TYPES,
+  SAFETY_ALERT_DEFS,
+  newHmiPlateId,
+  newAlertId,
+} from '@/lib/om-media';
 import { FLOWTRONEX_HMI_BLUE } from '@/lib/om-presets/hmi-touchscreen';
 
 interface Props {
   plates: HmiPlate[];
   onChange: (next: HmiPlate[]) => void;
+  /** When true, hide the bottom + Add HMI Plate (parent puts it in media button row). */
+  hideAddButton?: boolean;
 }
 
-export function HmiPlateEditor({ plates, onChange }: Props) {
+export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Props) {
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
+  const [alertDraftFor, setAlertDraftFor] = useState<string | null>(null);
+  const [alertType, setAlertType] = useState<SafetyAlertType>('NOTE');
+  const [alertMessage, setAlertMessage] = useState('');
 
   function addPlate() {
     onChange([
       ...plates,
-      { id: newHmiPlateId(), title: '', description: '', dataUrl: '' },
+      { id: newHmiPlateId(), title: '', description: '', dataUrl: '', alerts: [] },
     ]);
   }
 
@@ -56,11 +69,54 @@ export function HmiPlateEditor({ plates, onChange }: Props) {
     e.target.value = '';
   }
 
+  function plateAlerts(p: HmiPlate): SectionSafetyAlert[] {
+    return p.alerts || [];
+  }
+
+  function updateAlert(plateId: string, alertId: string, patch: Partial<SectionSafetyAlert>) {
+    onChange(
+      plates.map((p) => {
+        if (p.id !== plateId) return p;
+        return {
+          ...p,
+          alerts: plateAlerts(p).map((a) => (a.id === alertId ? { ...a, ...patch } : a)),
+        };
+      })
+    );
+  }
+
+  function removeAlert(plateId: string, alertId: string) {
+    onChange(
+      plates.map((p) => {
+        if (p.id !== plateId) return p;
+        return { ...p, alerts: plateAlerts(p).filter((a) => a.id !== alertId) };
+      })
+    );
+  }
+
+  function savePlateAlert(plateId: string) {
+    const alert: SectionSafetyAlert = {
+      id: newAlertId(),
+      type: alertType,
+      message: alertMessage.trim() || SAFETY_ALERT_DEFS[alertType].definition,
+    };
+    onChange(
+      plates.map((p) => {
+        if (p.id !== plateId) return p;
+        return { ...p, alerts: [...plateAlerts(p), alert] };
+      })
+    );
+    setAlertDraftFor(null);
+    setAlertMessage('');
+    setAlertType('NOTE');
+  }
+
   return (
     <div className="space-y-3 mb-3">
       <div className="rounded border border-[#00468B] bg-blue-50 px-3 py-2 text-[11px] text-[#00468B]">
         <strong>HMI plates (Section 3.5)</strong> — each plate is a blue title bar + screenshot + description.
         Match the official SECTION 3.5 HMI SCREENSHOT.pdf. Order = print order. Save Draft keeps your pack.
+        Use <strong>+ Add Safety Alert</strong> under a plate to keep a NOTE with that plate.
       </div>
 
       {plates.map((p, i) => (
@@ -142,6 +198,111 @@ export function HmiPlateEditor({ plates, onChange }: Props) {
               </div>
             </div>
 
+            {/* Per-plate safety alerts — stay with this plate */}
+            {plateAlerts(p).map((al) => {
+              const def = SAFETY_ALERT_DEFS[al.type];
+              return (
+                <div key={al.id} className="border border-gray-800 rounded overflow-hidden bg-white">
+                  <div className="flex items-stretch text-[11px]">
+                    <div
+                      className="w-10 flex items-center justify-center shrink-0 font-bold text-sm"
+                      style={{ backgroundColor: def.iconBg, color: def.iconColor }}
+                    >
+                      {al.type === 'NOTE' ? 'i' : al.type === 'DANGER' ? '⚙' : '!'}
+                    </div>
+                    <div className="w-24 flex items-center px-2 font-bold tracking-wide border-r border-gray-300 shrink-0">
+                      <select
+                        value={al.type}
+                        onChange={(e) =>
+                          updateAlert(p.id, al.id, { type: e.target.value as SafetyAlertType })
+                        }
+                        className="w-full text-[11px] font-bold bg-transparent border-0 focus:outline-none cursor-pointer"
+                      >
+                        {SAFETY_ALERT_TYPES.map((t) => (
+                          <option key={t} value={t}>
+                            {t}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+                    <div className="flex-1 p-0">
+                      <textarea
+                        value={al.message}
+                        onChange={(e) => updateAlert(p.id, al.id, { message: e.target.value })}
+                        rows={2}
+                        className="w-full text-[11px] px-2 py-1.5 border-0 focus:outline-none focus:bg-yellow-50 resize-y"
+                        placeholder="Custom safety message…"
+                      />
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => removeAlert(p.id, al.id)}
+                      className="text-[10px] text-red-600 px-2 border-l border-gray-200 shrink-0 hover:bg-red-50"
+                    >
+                      Remove
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+
+            {alertDraftFor === p.id ? (
+              <div className="border border-gray-800 rounded p-2 bg-gray-50 space-y-2">
+                <div className="text-[10px] font-bold uppercase text-gray-600">
+                  Safety alert for this plate
+                </div>
+                <select
+                  value={alertType}
+                  onChange={(e) => setAlertType(e.target.value as SafetyAlertType)}
+                  className="w-full text-xs font-bold px-2 py-1 border border-gray-300 rounded"
+                >
+                  {SAFETY_ALERT_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+                <textarea
+                  value={alertMessage}
+                  onChange={(e) => setAlertMessage(e.target.value)}
+                  rows={2}
+                  placeholder={SAFETY_ALERT_DEFS[alertType].definition}
+                  className="w-full text-xs px-2 py-1.5 border border-gray-300 rounded"
+                />
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => savePlateAlert(p.id)}
+                    className="text-[11px] font-semibold px-2.5 py-1 rounded bg-mci-charcoal text-white"
+                  >
+                    Add to plate
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAlertDraftFor(null);
+                      setAlertMessage('');
+                    }}
+                    className="text-[11px] px-2.5 py-1 rounded border border-gray-300 text-gray-600"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setAlertDraftFor(p.id);
+                  setAlertType('NOTE');
+                  setAlertMessage('');
+                }}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white text-gray-800 hover:bg-gray-100"
+              >
+                + Add Safety Alert (this plate)
+              </button>
+            )}
+
             <div className="flex items-center justify-between">
               <div className="flex gap-1">
                 <button
@@ -173,13 +334,23 @@ export function HmiPlateEditor({ plates, onChange }: Props) {
         </div>
       ))}
 
-      <button
-        type="button"
-        onClick={addPlate}
-        className="text-[11px] font-semibold px-3 py-1.5 rounded border border-[#00468B] bg-white text-[#00468B] hover:bg-blue-50"
-      >
-        + Add HMI Plate
-      </button>
+      {!hideAddButton && (
+        <button
+          type="button"
+          onClick={addPlate}
+          className="text-[11px] font-semibold px-3 py-1.5 rounded border border-[#00468B] bg-white text-[#00468B] hover:bg-blue-50"
+        >
+          + Add HMI Plate
+        </button>
+      )}
     </div>
   );
+}
+
+/** Used by OmFieldBlock when the shared media row triggers + Add HMI Plate */
+export function appendEmptyHmiPlate(plates: HmiPlate[]): HmiPlate[] {
+  return [
+    ...plates,
+    { id: newHmiPlateId(), title: '', description: '', dataUrl: '', alerts: [] },
+  ];
 }

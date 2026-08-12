@@ -1,1 +1,1 @@
-Redeploy trigger 2026-08-06T16:56Z — Path A env vars (DATABASE_URL, NEXTAUTH_*, LEVIATHAN_ALLOWED_EMAILS).
+Redeploy trigger 2026-08-07 — major-section intro (text + Safety Alert / Image / Table) under SECTION 1–5 titles.

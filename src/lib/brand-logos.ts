@@ -6,15 +6,21 @@
  *   MCI–FB–…  → FloBoy
  *   MCI–CP–…  → MCI
  *   MCI–TRT–… → WET
+ *
+ * WET primary (locked 2026-08-11):
+ *   Pantone 306 C (Solid Coated)
+ *   HEX #17B0E6 · RGB 20,177,231 · CMYK 75,0,1,0
+ *   Logo: public/branding/WET_Primary_Logo.png
  */
 
 import { FTX_LOGO_DATA } from './ftx-logo-data';
+import { WET_LOGO_DATA } from './wet-logo-data';
 import type { BrandingKey } from '@/domain/types';
 
-export { FTX_LOGO_DATA };
+export { FTX_LOGO_DATA, WET_LOGO_DATA };
 
-/** Page header logo height (px) — Flowtronex + MCI auth headers */
-export const HEADER_LOGO_HEIGHT = 28;
+/** Page header logo height (px) — Flowtronex + WET print headers (slightly larger for readability) */
+export const HEADER_LOGO_HEIGHT = 34;
 
 /** Cover logo height — matches official FTX O&M cover scale */
 export const COVER_LOGO_HEIGHT = 48;
@@ -25,8 +31,8 @@ export const FTX_BRAND_BLUE = '#00468B';
 /** MCI red */
 export const MCI_RED = '#C41230';
 
-/** WET / treatment accent (placeholder until WET sample locked) */
-export const WET_BRAND_BLUE = '#0D47A1';
+/** WET primary — Pantone 306 C (table headers, major section titles, hyperlinks) */
+export const WET_BRAND_BLUE = '#17B0E6';
 
 /** FloBoy accent (placeholder until FloBoy sample locked) */
 export const FLOBOY_BRAND_BLUE = '#2E7D32';
@@ -43,8 +49,10 @@ function wordmarkDataUrl(label: string, fill: string): string {
 /** Public path for official MCI mark (login / CP branding) */
 export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
 
+/** Public path for official WET mark */
+export const WET_LOGO_PATH = '/branding/WET_Primary_Logo.png';
+
 const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);
-const WET_LOGO_DATA = wordmarkDataUrl('WET', WET_BRAND_BLUE);
 
 export function brandingFromProjectType(projectType: string): BrandingKey {
   switch ((projectType || '').toUpperCase()) {
@@ -68,10 +76,9 @@ export function brandLogoDataUrl(projectType: string): string {
     case 'floboy':
       return FLOBOY_LOGO_DATA;
     case 'mci':
-      // Prefer public PNG path for official mark; data-url embeds used where offline needed
       return MCI_LOGO_PATH;
     case 'wet':
-      return WET_LOGO_DATA;
+      return WET_LOGO_DATA || WET_LOGO_PATH;
     default:
       return MCI_LOGO_PATH;
   }
@@ -93,4 +100,8 @@ export function brandTableBlue(projectType: string): string {
 
 export function isFlowtronexProject(projectType: string): boolean {
   return (projectType || '').toUpperCase() === 'PS';
+}
+
+export function isWetProject(projectType: string): boolean {
+  return (projectType || '').toUpperCase() === 'TRT';
 }

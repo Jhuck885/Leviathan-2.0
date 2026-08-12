@@ -9,7 +9,7 @@ import { AuthHeader } from '@/components/AuthHeader';
 function LoginForm() {
   const router = useRouter();
   const search = useSearchParams();
-  const callbackUrl = search.get('callbackUrl') || '/';
+  const callbackUrl = search.get('callbackUrl') || '/dashboard';
   const justRegistered = search.get('registered') === '1';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');

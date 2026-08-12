@@ -34,7 +34,7 @@ export async function GET() {
   }
 }
 
-/** POST /api/drafts — upsert full draft payload */
+/** POST /api/drafts — upsert full draft payload (always editable draft) */
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
@@ -60,16 +60,24 @@ export async function POST(req: NextRequest) {
 
     const email = session.user.email;
     const repo = getPrismaOmManualRepository();
+
+    // Persist sectionOverrides on the draft root if provided (also keep nested under ctx for older loaders)
+    const ctxIn = body.ctx && typeof body.ctx === 'object' ? { ...body.ctx } : {};
+    if (body.sectionOverrides && typeof body.sectionOverrides === 'object') {
+      (ctxIn as Record<string, unknown>).sectionOverrides = body.sectionOverrides;
+    }
+
     const saved = await repo.saveFull({
       documentNumber,
       templateId: body.templateId || 'flowtronex-ps-standard',
-      ctx: body.ctx || {},
+      ctx: ctxIn,
       fields: body.fields || {},
       customSections: body.customSections || {},
       mediaMap: body.mediaMap || {},
       cover: body.cover || {},
       revisionRows: Array.isArray(body.revisionRows) ? body.revisionRows : [],
-      status: body.status === 'final' ? 'final' : 'draft',
+      // Always draft — writers can always re-open and edit. No lock/final mode yet.
+      status: 'draft',
       createdBy: email,
       updatedBy: email,
     });

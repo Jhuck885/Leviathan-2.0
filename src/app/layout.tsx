@@ -3,7 +3,7 @@ import './globals.css';
 import { Providers } from '@/components/Providers';
 
 export const metadata: Metadata = {
-  title: 'Leviathan – MCI Document Control',
+  title: 'MCI Document Control',
   description: 'Document Number Generator and O&M Manual Builder for Motor Controls Inc.',
 };
 

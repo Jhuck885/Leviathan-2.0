@@ -1,26 +1,40 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
+import type { FixedSection } from './om-template';
 
 /** Parse "1.2.7" → [1, 2, 7] */
 export function parseSectionNum(s: string): number[] {
   return s
     .split('.')
     .map((p) => parseInt(p, 10))
-    .filter((n) => !isNaN(n));
+    .filter((n) => !Number.isNaN(n));
 }
 
-/** Highest second digit under major from a list of section numbers */
+export function formatSectionNum(parts: number[]): string {
+  return parts.join('.');
+}
+
+/** Numeric compare for section numbers (1.2.9 < 1.2.10). */
+export function compareSectionNums(a: string, b: string): number {
+  const pa = parseSectionNum(a);
+  const pb = parseSectionNum(b);
+  const len = Math.max(pa.length, pb.length);
+  for (let i = 0; i < len; i++) {
+    const da = pa[i] ?? -1;
+    const db = pb[i] ?? -1;
+    if (da !== db) return da - db;
+  }
+  return 0;
+}
+
 export function maxSecondDigit(major: number, nums: string[]): number {
   let max = 0;
   nums.forEach((n) => {
     const p = parseSectionNum(n);
-    if (p.length >= 2 && p[0] === major) {
-      max = Math.max(max, p[1]);
-    }
+    if (p.length >= 2 && p[0] === major) max = Math.max(max, p[1]);
   });
   return max;
 }
 
-/** Highest third digit under major.second from a list of section numbers */
 export function maxThirdDigit(major: number, second: number, nums: string[]): number {
   let max = 0;
   nums.forEach((n) => {
@@ -32,9 +46,195 @@ export function maxThirdDigit(major: number, second: number, nums: string[]): nu
   return max;
 }
 
+/** Same parent for level-3 (e.g. 4.1.5 → 4.1). */
+export function parentOf(num: string): string {
+  const p = parseSectionNum(num);
+  if (p.length <= 1) return String(p[0] || '');
+  return formatSectionNum(p.slice(0, -1));
+}
+
+/** True if `num` is under `parent` (direct child). */
+export function isDirectChildOf(num: string, parent: string): boolean {
+  const pn = parseSectionNum(num);
+  const pp = parseSectionNum(parent);
+  if (pn.length !== pp.length + 1) return false;
+  return pp.every((v, i) => pn[i] === v);
+}
+
+export type NumberOverrides = Record<string, string>; // fixed field id → display num
+
+export type InsertResult = {
+  customs: CustomSection[];
+  /** Fixed field id → new display section number after shift */
+  numberOverrides: NumberOverrides;
+  /** The new section number assigned to the inserted custom */
+  newSectionNum: string;
+};
+
+function mergeNumberOverrides(
+  prev: NumberOverrides,
+  next: NumberOverrides
+): NumberOverrides {
+  return { ...prev, ...next };
+}
+
 /**
- * Renumber custom sections after a delete.
- * Starts past the fixed template numbers, preserves order and level (2 vs 3).
+ * Resolve display number for a fixed field: override wins, else template num.
+ */
+export function resolveFixedNum(
+  id: string,
+  templateNum: string,
+  numberOverrides: NumberOverrides
+): string {
+  return (numberOverrides[id] || '').trim() || templateNum;
+}
+
+/**
+ * Insert a custom section immediately AFTER contextNum and renumber everything
+ * that follows under the same parent (fixed via numberOverrides, customs via sectionNum).
+ *
+ * Example: after 4.1.5 with fixed 4.1.6–4.1.8 →
+ *   new custom = 4.1.6
+ *   fixed 4.1.6 → 4.1.7, 4.1.7 → 4.1.8, 4.1.8 → 4.1.9
+ */
+export function insertCustomAfter(opts: {
+  major: number;
+  contextNum: string;
+  level: 2 | 3;
+  title: string;
+  content?: string;
+  fixed: FixedSection[];
+  customs: CustomSection[];
+  numberOverrides: NumberOverrides;
+}): InsertResult {
+  const { major, level, title, content, fixed, customs } = opts;
+  const contextNum = (opts.contextNum || String(major)).trim();
+  const prevOverrides = opts.numberOverrides || {};
+
+  // Build ordered list of siblings at the insert level under the right parent
+  type Item =
+    | { kind: 'fixed'; id: string; num: string }
+    | { kind: 'custom'; id: string; num: string; section: CustomSection };
+
+  const ctxParts = parseSectionNum(contextNum);
+
+  // Parent for the new node and for sibling scanning
+  let parent: string;
+  if (level === 3) {
+    if (ctxParts.length >= 2) {
+      parent = formatSectionNum(ctxParts.slice(0, 2));
+    } else {
+      parent = `${major}.1`;
+    }
+  } else {
+    // level 2 under major
+    parent = String(major);
+  }
+
+  const items: Item[] = [];
+
+  fixed.forEach(([id, lvl, num]) => {
+    if (lvl === 1) return;
+    const display = resolveFixedNum(id, num, prevOverrides);
+    if (level === 3) {
+      if (isDirectChildOf(display, parent) || isDirectChildOf(num, parent)) {
+        items.push({ kind: 'fixed', id, num: display });
+      }
+    } else {
+      // level 2: direct children of major
+      const p = parseSectionNum(display);
+      if (p.length === 2 && p[0] === major) {
+        items.push({ kind: 'fixed', id, num: display });
+      }
+    }
+  });
+
+  customs.forEach((s) => {
+    if (s.level !== level) return;
+    if (level === 3) {
+      if (isDirectChildOf(s.sectionNum, parent)) {
+        items.push({ kind: 'custom', id: s.id, num: s.sectionNum, section: s });
+      }
+    } else {
+      const p = parseSectionNum(s.sectionNum);
+      if (p.length === 2 && p[0] === major) {
+        items.push({ kind: 'custom', id: s.id, num: s.sectionNum, section: s });
+      }
+    }
+  });
+
+  items.sort((a, b) => compareSectionNums(a.num, b.num));
+
+  // Find insert index: after the item matching contextNum (or after last with num <= context)
+  let insertAt = items.findIndex((it) => it.num === contextNum);
+  if (insertAt < 0) {
+    // context may be parent only (4.1) — insert after last child of parent, or at start
+    insertAt = -1;
+    for (let i = 0; i < items.length; i++) {
+      if (compareSectionNums(items[i].num, contextNum) <= 0) insertAt = i;
+    }
+  }
+  const place = insertAt + 1; // 0 = beginning
+
+  const newId = 'c' + Date.now();
+  const newSection: CustomSection = {
+    id: newId,
+    sectionNum: 'PENDING',
+    title: title.trim() || 'Untitled',
+    content: content || '',
+    level,
+    insertAfter: contextNum,
+  };
+
+  const ordered: Item[] = [
+    ...items.slice(0, place),
+    { kind: 'custom', id: newId, num: 'PENDING', section: newSection },
+    ...items.slice(place),
+  ];
+
+  // Renumber sequentially under parent
+  const numberOverrides: NumberOverrides = { ...prevOverrides };
+  const customNumMap: Record<string, string> = {};
+  let newSectionNum = '';
+
+  ordered.forEach((it, idx) => {
+    const seq = idx + 1;
+    const num =
+      level === 3 ? `${parent}.${seq}` : `${major}.${seq}`;
+
+    if (it.kind === 'fixed') {
+      numberOverrides[it.id] = num;
+    } else {
+      customNumMap[it.id] = num;
+      if (it.id === newId) newSectionNum = num;
+    }
+  });
+
+  const nextCustoms = customs.map((s) => {
+    if (customNumMap[s.id]) {
+      return { ...s, sectionNum: customNumMap[s.id] };
+    }
+    return s;
+  });
+
+  nextCustoms.push({
+    ...newSection,
+    sectionNum: newSectionNum || `${parent}.1`,
+  });
+
+  // Sort customs by section number for stable storage
+  nextCustoms.sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
+
+  return {
+    customs: nextCustoms,
+    numberOverrides: mergeNumberOverrides(prevOverrides, numberOverrides),
+    newSectionNum: newSectionNum || `${parent}.1`,
+  };
+}
+
+/**
+ * Renumber custom sections after a delete (legacy path — customs only).
+ * Prefer rebuild from remaining + fixed overrides when possible.
  */
 export function renumberCustomSections(
   major: number,
@@ -52,9 +252,7 @@ export function renumberCustomSections(
       nextThird = 0;
       return { ...s, sectionNum: `${major}.${nextSecond}` };
     }
-    // level 3 — under current parent (last fixed or last custom 2-level)
     if (parentSecond === 0) {
-      // No parent yet; create major.1 as implicit parent context
       nextSecond = 1;
       parentSecond = 1;
       nextThird = 0;
@@ -65,8 +263,85 @@ export function renumberCustomSections(
 }
 
 /**
- * Remove a custom section. If it is 2-level, also remove its 3-level children.
- * Then renumber remaining customs for that major.
+ * Delete a custom section and close the number gap under its parent
+ * (shifts following fixed overrides + customs down).
+ */
+export function deleteCustomAndResequence(opts: {
+  major: number;
+  idToDelete: string;
+  fixed: FixedSection[];
+  customs: CustomSection[];
+  numberOverrides: NumberOverrides;
+}): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
+  const { major, idToDelete, fixed } = opts;
+  const target = opts.customs.find((s) => s.id === idToDelete);
+  if (!target) {
+    return { customs: opts.customs, numberOverrides: opts.numberOverrides };
+  }
+
+  let remaining = opts.customs.filter((s) => s.id !== idToDelete);
+  if (target.level === 2) {
+    const prefix = target.sectionNum + '.';
+    remaining = remaining.filter((s) => !s.sectionNum.startsWith(prefix));
+  }
+
+  const level = target.level;
+  const parent = parentOf(target.sectionNum);
+  const prevOverrides = { ...opts.numberOverrides };
+
+  // Clear overrides for this parent's children; rebuild sequence without deleted
+  type Item =
+    | { kind: 'fixed'; id: string; num: string }
+    | { kind: 'custom'; id: string; num: string; section: CustomSection };
+
+  const items: Item[] = [];
+
+  fixed.forEach(([id, lvl, num]) => {
+    if (lvl === 1) return;
+    const display = resolveFixedNum(id, num, prevOverrides);
+    if (level === 3 && isDirectChildOf(display, parent)) {
+      items.push({ kind: 'fixed', id, num: display });
+    } else if (level === 2) {
+      const p = parseSectionNum(display);
+      if (p.length === 2 && p[0] === major) items.push({ kind: 'fixed', id, num: display });
+    }
+  });
+
+  remaining.forEach((s) => {
+    if (s.level !== level) return;
+    if (level === 3 && isDirectChildOf(s.sectionNum, parent)) {
+      items.push({ kind: 'custom', id: s.id, num: s.sectionNum, section: s });
+    } else if (level === 2) {
+      const p = parseSectionNum(s.sectionNum);
+      if (p.length === 2 && p[0] === major) {
+        items.push({ kind: 'custom', id: s.id, num: s.sectionNum, section: s });
+      }
+    }
+  });
+
+  items.sort((a, b) => compareSectionNums(a.num, b.num));
+
+  const numberOverrides = { ...prevOverrides };
+  const customNumMap: Record<string, string> = {};
+
+  items.forEach((it, idx) => {
+    const seq = idx + 1;
+    const num = level === 3 ? `${parent}.${seq}` : `${major}.${seq}`;
+    if (it.kind === 'fixed') numberOverrides[it.id] = num;
+    else customNumMap[it.id] = num;
+  });
+
+  const nextCustoms = remaining.map((s) =>
+    customNumMap[s.id] ? { ...s, sectionNum: customNumMap[s.id] } : s
+  );
+  nextCustoms.sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
+
+  return { customs: nextCustoms, numberOverrides };
+}
+
+/**
+ * Remove a custom section. If 2-level, also remove 3-level children.
+ * Legacy signature — uses simple renumber without fixed shifts.
  */
 export function deleteAndRenumber(
   major: number,
@@ -78,12 +353,9 @@ export function deleteAndRenumber(
   if (!target) return customs;
 
   let remaining = customs.filter((s) => s.id !== idToDelete);
-
-  // Deleting a 2-level section also drops its 3-level children
   if (target.level === 2) {
     const prefix = target.sectionNum + '.';
     remaining = remaining.filter((s) => !s.sectionNum.startsWith(prefix));
   }
-
   return renumberCustomSections(major, fixedNums, remaining);
 }
