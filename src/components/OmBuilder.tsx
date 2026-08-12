@@ -28,6 +28,13 @@ import {
   majorBodyFieldId,
 } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
+import {
+  type SectionOverrides,
+  emptySectionOverrides,
+  normalizeSectionOverrides,
+  isHidden,
+  resolveSectionTitle,
+} from '@/lib/om-section-overrides';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -101,7 +108,18 @@ type LoadedDraft = {
   cover?: Partial<OmCoverData>;
   revisionRows?: RevisionRow[];
   ctx?: Record<string, unknown>;
+  sectionOverrides?: unknown;
 };
+
+function extractOverrides(draft: LoadedDraft | null): SectionOverrides {
+  if (!draft) return emptySectionOverrides();
+  if (draft.sectionOverrides) return normalizeSectionOverrides(draft.sectionOverrides);
+  // Also accept nested under ctx (older saves)
+  if (draft.ctx && typeof draft.ctx === 'object' && (draft.ctx as any).sectionOverrides) {
+    return normalizeSectionOverrides((draft.ctx as any).sectionOverrides);
+  }
+  return emptySectionOverrides();
+}
 
 function applyDraftToState(
   parsed: OmBuilderContext,
@@ -113,6 +131,7 @@ function applyDraftToState(
     setCover: (v: OmCoverData) => void;
     setRevisionRows: (v: RevisionRow[]) => void;
     setCtx: (v: OmBuilderContext) => void;
+    setSectionOverrides: (v: SectionOverrides) => void;
   }
 ) {
   let ctx = parsed;
@@ -121,6 +140,7 @@ function applyDraftToState(
     if (fromServer) ctx = fromServer;
   }
   setters.setCtx(ctx);
+  setters.setSectionOverrides(extractOverrides(draft));
 
   setters.setFields(
     initialOmFields(
@@ -147,10 +167,6 @@ function applyDraftToState(
   }
 }
 
-/**
- * O&M form body only — no app chrome header.
- * Division template (PS Flowtronex vs TRT WET) from getOmTemplate(projectType).
- */
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
@@ -159,6 +175,7 @@ export function OmBuilder() {
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
   const [cover, setCover] = useState<OmCoverData>(emptyCover);
   const [revisionRows, setRevisionRows] = useState<RevisionRow[]>([]);
+  const [sectionOverrides, setSectionOverrides] = useState<SectionOverrides>(emptySectionOverrides);
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(() => defaultOpenMajors());
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(() => defaultOpenSubs());
   const [showPreview, setShowPreview] = useState(false);
@@ -205,6 +222,7 @@ export function OmBuilder() {
                 cover: data.draft.cover,
                 revisionRows: data.draft.revisionRows,
                 ctx: data.draft.ctx,
+                sectionOverrides: data.draft.sectionOverrides,
               };
             }
           }
@@ -231,6 +249,7 @@ export function OmBuilder() {
             setCover,
             setRevisionRows,
             setCtx,
+            setSectionOverrides,
           });
           const pt =
             (draft?.ctx as { projectType?: string } | undefined)?.projectType ||
@@ -262,6 +281,27 @@ export function OmBuilder() {
 
   const onMediaChange = useCallback((key: string, media: SectionMedia) => {
     setMediaMap((prev) => ({ ...prev, [key]: media }));
+  }, []);
+
+  const renameSection = useCallback((id: string, title: string) => {
+    setSectionOverrides((prev) => ({
+      ...prev,
+      titles: { ...prev.titles, [id]: title },
+    }));
+  }, []);
+
+  const deleteSection = useCallback((id: string) => {
+    setSectionOverrides((prev) => ({
+      ...prev,
+      hidden: prev.hidden.includes(id) ? prev.hidden : [...prev.hidden, id],
+    }));
+  }, []);
+
+  const restoreSection = useCallback((id: string) => {
+    setSectionOverrides((prev) => ({
+      ...prev,
+      hidden: prev.hidden.filter((x) => x !== id),
+    }));
   }, []);
 
   const toggleMajor = (n: number) => {
@@ -298,6 +338,10 @@ export function OmBuilder() {
     return Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
   }, [tpl]);
 
+  const fixedTitleById = useMemo(() => {
+    return Object.fromEntries(tpl.fixed.map(([id, _l, _n, title]) => [id, title]));
+  }, [tpl]);
+
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
     return buildOmDocumentHtml({
@@ -308,6 +352,7 @@ export function OmBuilder() {
       fixed: tpl.fixed,
       customSections,
       mediaMap,
+      sectionOverrides,
     });
   };
 
@@ -344,12 +389,13 @@ export function OmBuilder() {
 
     const payload = {
       documentNumber: ctx.documentNumber,
-      ctx,
+      ctx: { ...ctx, sectionOverrides },
       fields,
       customSections,
       mediaMap: mediaMapForDraftSave(mediaMap),
       cover,
       revisionRows,
+      sectionOverrides,
       status: 'draft' as const,
       savedAt: new Date().toISOString(),
     };
@@ -442,28 +488,50 @@ export function OmBuilder() {
           <strong>Template:</strong>{' '}
           {isTrt ? 'WET (TRT) SWRO Turbo structure' : 'Flowtronex (PS) pump station structure'}
           {' · '}
-          <strong>Add tools everywhere:</strong> Safety Alert, Image/Figure, Table, Section — under
-          every SECTION title and subsection.
-          {isTrt ? (
-            <> HMI plates: add under <strong>4.1.2</strong> (your screenshots).</>
-          ) : (
-            <>
-              {' '}
-              <strong>Section 3.5 (PS):</strong> + Add HMI Plate.
-            </>
-          )}
+          Preset TOC stays as the baseline. Use <strong>Rename</strong> / <strong>Delete</strong> on any
+          preset subsection — the Table of Contents updates automatically. Custom sections still use + Add
+          Section.
           {' '}
           Packs <strong>{packHint}</strong>: Acrobat for now.
         </div>
 
+        {sectionOverrides.hidden.length > 0 && (
+          <div className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
+            <strong>Removed from this manual ({sectionOverrides.hidden.length}):</strong>{' '}
+            <span className="inline-flex flex-wrap gap-1.5 mt-1">
+              {sectionOverrides.hidden.map((id) => {
+                const num = fixedNumById[id] || id;
+                const title = fixedTitleById[id] || id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    onClick={() => restoreSection(id)}
+                    className="text-[10px] font-semibold px-2 py-0.5 rounded border border-amber-400 bg-white text-amber-900 hover:bg-amber-100"
+                    title="Restore to body and TOC"
+                  >
+                    Restore {num} {title}
+                  </button>
+                );
+              })}
+            </span>
+          </div>
+        )}
+
         {tpl.sectionGroups.map(({ major, subs }) => {
           const majorId = majorBodyFieldId(major);
           const isPackSection = tpl.isPackMajor(major);
-          const majorTitle = tpl.majorTitles[major] || `Section ${major}`;
+          const majorTitle = resolveSectionTitle(
+            majorId,
+            tpl.majorTitles[major] || `Section ${major}`,
+            sectionOverrides
+          );
           const filteredSubs = subs
             .map((sub) => ({
               ...sub,
-              fields: sub.fields.filter(([id]) => id !== majorId),
+              fields: sub.fields.filter(
+                ([id]) => id !== majorId && !isHidden(id, sectionOverrides)
+              ),
             }))
             .filter((sub) => sub.fields.length > 0);
 
@@ -519,6 +587,9 @@ export function OmBuilder() {
                         onAddSection={(data) => handleAddSection(major, data)}
                         projectDescription={ctx.description}
                         client={ctx.client}
+                        isFixed
+                        sectionTitle={majorTitle}
+                        onRename={(t) => renameSection(majorId, t)}
                       />
                     </div>
 
@@ -533,32 +604,41 @@ export function OmBuilder() {
                         </div>
                         {openSubs[sub.key] && (
                           <div className="px-3.5 py-3 space-y-3">
-                            {sub.fields.map(([id, label]) => (
-                              <div key={id}>
-                                <OmFieldBlock
-                                  id={id}
-                                  label={label}
-                                  value={fields[id] || ''}
-                                  onChange={(v) => setField(id, v)}
-                                  rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
-                                  placeholder={
-                                    id === 's4_1_2' || id === 's3_5'
-                                      ? 'Optional intro notes above HMI plates (add plates yourself)'
-                                      : undefined
-                                  }
-                                  mediaMap={mediaMap}
-                                  onMediaChange={onMediaChange}
-                                  projectType={ctx.projectType}
-                                  major={major}
-                                  sectionNum={fixedNumById[id] || sub.key}
-                                  fixedNums={tpl.fixedNumsForMajor(major)}
-                                  existingCustoms={customSections[major] || []}
-                                  onAddSection={(data) => handleAddSection(major, data)}
-                                  projectDescription={ctx.description}
-                                  client={ctx.client}
-                                />
-                              </div>
-                            ))}
+                            {sub.fields.map(([id, label]) => {
+                              const num = fixedNumById[id] || sub.key;
+                              const defTitle = fixedTitleById[id] || label;
+                              const title = resolveSectionTitle(id, defTitle, sectionOverrides);
+                              return (
+                                <div key={id}>
+                                  <OmFieldBlock
+                                    id={id}
+                                    label={label}
+                                    value={fields[id] || ''}
+                                    onChange={(v) => setField(id, v)}
+                                    rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
+                                    placeholder={
+                                      id === 's4_1_2' || id === 's3_5'
+                                        ? 'Optional intro notes above HMI plates (add plates yourself)'
+                                        : undefined
+                                    }
+                                    mediaMap={mediaMap}
+                                    onMediaChange={onMediaChange}
+                                    projectType={ctx.projectType}
+                                    major={major}
+                                    sectionNum={num}
+                                    fixedNums={tpl.fixedNumsForMajor(major)}
+                                    existingCustoms={customSections[major] || []}
+                                    onAddSection={(data) => handleAddSection(major, data)}
+                                    projectDescription={ctx.description}
+                                    client={ctx.client}
+                                    isFixed
+                                    sectionTitle={title}
+                                    onRename={(t) => renameSection(id, t)}
+                                    onDelete={() => deleteSection(id)}
+                                  />
+                                </div>
+                              );
+                            })}
                           </div>
                         )}
                       </div>
