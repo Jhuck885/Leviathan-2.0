@@ -2,10 +2,9 @@
  * O&M section templates by division.
  *
  * MCI–PS → Flowtronex (this file — locked turf / pump-station structure)
- * MCI–TRT → WET SWRO Turbo (om-template-wet.ts)
+ * MCI–TRT → WET system templates (om-template-wet.ts + om-wet-templates.ts)
  *
- * Use getOmTemplate(projectType) everywhere. Default exports remain PS
- * for backward-compatible imports.
+ * Use getOmTemplate(projectType, wetTemplateId?) everywhere.
  */
 
 import {
@@ -19,6 +18,13 @@ import {
   wetEmptyFieldMap,
   wetIsPackMajor,
 } from './om-template-wet';
+import {
+  type WetTemplateId,
+  DEFAULT_WET_TEMPLATE_ID,
+  isWetTemplateId,
+  wetEnergyRecoveryTitle,
+  getWetTemplateMeta,
+} from './om-wet-templates';
 
 export const MAJOR_SECTION_COUNT = 11;
 
@@ -301,6 +307,9 @@ export const SECTION_GROUPS: SectionGroup[] = [
 
 export type OmTemplateBundle = {
   brand: 'flowtronex' | 'wet';
+  /** WET system template id when brand is wet */
+  wetTemplateId?: WetTemplateId;
+  wetTemplateLabel?: string;
   majorSectionCount: number;
   majorTitles: Record<number, string>;
   parentHeadings: Record<string, string>;
@@ -325,22 +334,69 @@ const FTX_BUNDLE: OmTemplateBundle = {
   isPackMajor: (m) => m >= 6 && m <= 11,
 };
 
-const WET_BUNDLE: OmTemplateBundle = {
-  brand: 'wet',
-  majorSectionCount: WET_MAJOR_SECTION_COUNT,
-  majorTitles: WET_MAJOR_TITLES,
-  parentHeadings: WET_PARENT_HEADINGS,
-  officialToc: WET_OFFICIAL_TOC,
-  fixed: WET_FIXED,
-  sectionGroups: WET_SECTION_GROUPS,
-  fixedNumsForMajor: wetFixedNumsForMajor,
-  emptyFieldMap: wetEmptyFieldMap,
-  isPackMajor: wetIsPackMajor,
+/** Clone WET baseline and retitle energy-recovery section for the selected system type. */
+function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
+  const erTitle = wetEnergyRecoveryTitle(wetTemplateId);
+  const meta = getWetTemplateMeta(wetTemplateId);
+
+  const fixed: FixedSection[] = WET_FIXED.map(([id, level, num, title]) => {
+    if (id === 's2_1_8') return [id, level, num, erTitle];
+    return [id, level, num, title];
+  });
+
+  const officialToc = WET_OFFICIAL_TOC.map((e) => {
+    if (e.num === '2.1.8') return { ...e, title: erTitle };
+    return e;
+  });
+
+  const sectionGroups = WET_SECTION_GROUPS.map((g) => ({
+    ...g,
+    subs: g.subs.map((sub) => ({
+      ...sub,
+      fields: sub.fields.map(([id, label]) =>
+        id === 's2_1_8' ? ([id, `2.1.8 ${erTitle}`] as [string, string]) : [id, label]
+      ),
+    })),
+  }));
+
+  return {
+    brand: 'wet',
+    wetTemplateId,
+    wetTemplateLabel: meta?.label,
+    majorSectionCount: WET_MAJOR_SECTION_COUNT,
+    majorTitles: WET_MAJOR_TITLES,
+    parentHeadings: WET_PARENT_HEADINGS,
+    officialToc,
+    fixed,
+    sectionGroups,
+    fixedNumsForMajor: wetFixedNumsForMajor,
+    emptyFieldMap: wetEmptyFieldMap,
+    isPackMajor: wetIsPackMajor,
+  };
+}
+
+export type GetOmTemplateOpts = {
+  /** Required for best TRT results — from generator dropdown */
+  wetTemplateId?: string | null;
 };
 
-/** Resolve O&M skeleton by project type (PS = Flowtronex, TRT = WET). */
-export function getOmTemplate(projectType?: string): OmTemplateBundle {
+/** Resolve O&M skeleton by project type (+ WET system template when TRT). */
+export function getOmTemplate(
+  projectType?: string,
+  opts?: GetOmTemplateOpts | string | null
+): OmTemplateBundle {
   const t = (projectType || '').toUpperCase();
-  if (t === 'TRT') return WET_BUNDLE;
-  return FTX_BUNDLE;
+  if (t !== 'TRT') return FTX_BUNDLE;
+
+  // Backward compatible: second arg may be wetTemplateId string
+  const rawId =
+    typeof opts === 'string' || opts === null || opts === undefined
+      ? opts
+      : opts.wetTemplateId;
+
+  const wetId: WetTemplateId = isWetTemplateId(rawId)
+    ? rawId
+    : DEFAULT_WET_TEMPLATE_ID;
+
+  return buildWetBundle(wetId);
 }
