@@ -16,9 +16,8 @@ function esc(s: string): string {
   return escHtml(s);
 }
 
-/** Table cells support **bold** and *italic*. */
-function cellHtml(s: string): string {
-  return formatRichText(s);
+function cellHtml(s: string, linkColor: string): string {
+  return formatRichText(s, { linkColor });
 }
 
 function renderTocAttachmentLine(title: string, page: string): string {
@@ -79,7 +78,7 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
   tbl.rows.forEach((row) => {
     html += `<tr style="background:#fff;">`;
     row.forEach((cell) => {
-      html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:#fff;">${cellHtml(cell)}</td>`;
+      html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:#fff;">${cellHtml(cell, blue)}</td>`;
     });
     html += `</tr>`;
   });
@@ -100,7 +99,7 @@ export function renderMediaHtml(
   const blue = tableHeaderBlue(projectType);
   let html = '';
 
-  html += renderSafetyAlertsHtml(media.alerts);
+  html += renderSafetyAlertsHtml(media.alerts, blue);
 
   media.images.forEach((img) => {
     const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;
