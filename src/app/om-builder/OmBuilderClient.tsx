@@ -8,7 +8,8 @@ import { AppNav } from '@/components/AppNav';
 
 /**
  * O&M Builder shell — ONE header only (shared AppNav = general MCI logo).
- * Leave-save dialog when dirty. Division logos stay inside the O&M document only.
+ * Leave-save dialog when dirty. Drafts are always editable — this shell
+ * must never lock the form.
  */
 export default function OmBuilderClient() {
   const router = useRouter();
@@ -16,6 +17,14 @@ export default function OmBuilderClient() {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+
+  // Ensure no leftover overlay state after navigation / redeploy
+  useEffect(() => {
+    setLeaveOpen(false);
+    setPendingHref(null);
+    setBusy(false);
+    setDirty(false);
+  }, []);
 
   useEffect(() => {
     const mark = () => setDirty(true);
@@ -37,7 +46,7 @@ export default function OmBuilderClient() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
-  // Intercept AppNav <a> clicks when dirty
+  // Only intercept primary AppNav links — never block form controls
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (!dirty) return;
@@ -45,6 +54,8 @@ export default function OmBuilderClient() {
       if (!el) return;
       const a = el.closest('a');
       if (!a) return;
+      // Only chrome nav inside header — not links inside the document body/preview
+      if (!a.closest('header')) return;
       const href = a.getAttribute('href');
       if (!href || href.startsWith('http') || href.startsWith('mailto:') || href.startsWith('#'))
         return;
@@ -123,7 +134,7 @@ export default function OmBuilderClient() {
       <AppNav />
       {dirty ? (
         <div className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1">
-          Unsaved changes
+          Unsaved changes — still fully editable
         </div>
       ) : null}
 
