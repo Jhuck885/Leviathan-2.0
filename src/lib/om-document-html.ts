@@ -31,6 +31,7 @@ import {
   resolveSectionTitle,
   isHidden,
 } from './om-section-overrides';
+import { compareSectionNums } from './om-section-numbering';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -204,7 +205,6 @@ export function buildOmDocumentHtml(opts: {
     }
   };
 
-  /** Links render bold + division brand blue (WET / Flowtronex). */
   const bodyPara = (text: string) =>
     `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(text, { linkColor: majorColor })}</p>`;
 
@@ -226,10 +226,17 @@ export function buildOmDocumentHtml(opts: {
     html += renderPdfPackNote(id, mediaMap, majorColor);
   };
 
+  const renderCustom = (s: CustomSec) => {
+    addHeading(s.level, s.sectionNum, s.title);
+    if (s.content.trim()) html += bodyPara(s.content);
+    html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
+    html += renderPdfPackNote(s.id, mediaMap, majorColor);
+  };
+
   for (let n = 1; n <= tpl.majorSectionCount; n++) {
     const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
     const majorFields = fixed.filter(
-      ([id, lvl]) => lvl === 1 ? id === 's' + n : id.startsWith('s' + n + '_') || id === 's' + n
+      ([id, lvl]) => (lvl === 1 ? id === 's' + n : id.startsWith('s' + n + '_') || id === 's' + n)
     );
     const hasContent = majorFields.some(
       ([id]) =>
@@ -259,11 +266,34 @@ export function buildOmDocumentHtml(opts: {
       html += renderPdfPackNote(majorId, mediaMap, majorColor);
     }
 
-    const emittedParents = new Set<string>();
+    // Interleave fixed + custom by section number so insert-after lands in place
+    type BodyItem =
+      | { kind: 'fixed'; id: string; lvl: number; num: string; title: string }
+      | { kind: 'custom'; section: CustomSec };
+
+    const bodyItems: BodyItem[] = [];
 
     fixed
       .filter(([id, lvl]) => lvl !== 1 && (id.startsWith('s' + n + '_') || id === 's' + n))
       .forEach(([id, lvl, num, title]) => {
+        bodyItems.push({ kind: 'fixed', id, lvl, num, title });
+      });
+
+    customs.forEach((s) => {
+      bodyItems.push({ kind: 'custom', section: s });
+    });
+
+    bodyItems.sort((a, b) => {
+      const na = a.kind === 'fixed' ? a.num : a.section.sectionNum;
+      const nb = b.kind === 'fixed' ? b.num : b.section.sectionNum;
+      return compareSectionNums(na, nb);
+    });
+
+    const emittedParents = new Set<string>();
+
+    bodyItems.forEach((item) => {
+      if (item.kind === 'fixed') {
+        const { id, lvl, num, title } = item;
         const parts = num.split('.');
         if (parts.length >= 3) {
           const parentNum = parts.slice(0, 2).join('.');
@@ -276,17 +306,25 @@ export function buildOmDocumentHtml(opts: {
             if (!allHidden) {
               emittedParents.add(parentNum);
               addHeading(2, parentNum, parentTitle);
-              if (parentNum === '1.3') {
-                html += renderSafetyLegendHtml();
-              }
+              if (parentNum === '1.3') html += renderSafetyLegendHtml();
             }
           }
-        } else if (parts.length === 2 && tpl.parentHeadings[num] && !emittedParents.has(num)) {
-          emittedParents.add(num);
         }
-
         renderFieldBlock(id, lvl, num, title, useHmi);
-      });
+      } else {
+        const s = item.section;
+        const parts = s.sectionNum.split('.');
+        if (parts.length >= 3) {
+          const parentNum = parts.slice(0, 2).join('.');
+          const parentTitle = tpl.parentHeadings[parentNum];
+          if (parentTitle && !emittedParents.has(parentNum)) {
+            emittedParents.add(parentNum);
+            addHeading(2, parentNum, parentTitle);
+          }
+        }
+        renderCustom(s);
+      }
+    });
 
     if (isPs && n === 1) {
       const warrantyKids = ['s1_7_1', 's1_7_2'];
@@ -300,13 +338,6 @@ export function buildOmDocumentHtml(opts: {
         }
       }
     }
-
-    customs.forEach((s) => {
-      addHeading(s.level, s.sectionNum, s.title);
-      if (s.content.trim()) html += bodyPara(s.content);
-      html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
-      html += renderPdfPackNote(s.id, mediaMap, majorColor);
-    });
 
     html += `</div>`;
   }
