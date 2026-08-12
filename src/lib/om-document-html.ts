@@ -204,8 +204,9 @@ export function buildOmDocumentHtml(opts: {
     }
   };
 
+  /** Links render bold + division brand blue (WET / Flowtronex). */
   const bodyPara = (text: string) =>
-    `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(text)}</p>`;
+    `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(text, { linkColor: majorColor })}</p>`;
 
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     if (isHidden(id, overrides)) return;
@@ -268,7 +269,6 @@ export function buildOmDocumentHtml(opts: {
           const parentNum = parts.slice(0, 2).join('.');
           const parentTitle = tpl.parentHeadings[parentNum];
           if (parentTitle && !emittedParents.has(parentNum)) {
-            // Skip parent if all children under it are hidden
             const prefix = parentNum + '.';
             const kids = baseFixed.filter(([, , n2]) => n2.startsWith(prefix));
             const allHidden =
