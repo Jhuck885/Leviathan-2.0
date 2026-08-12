@@ -37,6 +37,7 @@ import {
   resolveSectionNum,
 } from '@/lib/om-section-overrides';
 import { insertCustomAfter } from '@/lib/om-section-numbering';
+import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -48,6 +49,8 @@ export interface OmBuilderContext {
   docTypeName: string;
   revision: string;
   revisionLabel: string;
+  /** WET system template id (TRT only) */
+  wetTemplateId?: string;
 }
 
 type FieldMap = Record<string, string>;
@@ -55,6 +58,7 @@ type FieldMap = Record<string, string>;
 function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null {
   const documentNumber = String(raw.documentNumber || raw.num || '');
   if (!documentNumber) return null;
+  const wetTemplateId = raw.wetTemplateId ? String(raw.wetTemplateId) : undefined;
   return {
     documentNumber,
     projectType: String(raw.projectType || raw.proj || ''),
@@ -65,6 +69,7 @@ function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null
     docTypeName: String(raw.docTypeName || raw.typeName || ''),
     revision: String(raw.revision || raw.rev || ''),
     revisionLabel: String(raw.revisionLabel || ''),
+    wetTemplateId,
   };
 }
 
@@ -86,17 +91,17 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   return out;
 }
 
-function defaultOpenMajors(projectType?: string): Record<number, boolean> {
+function defaultOpenMajors(projectType?: string, wetTemplateId?: string): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  getOmTemplate(projectType).sectionGroups.forEach((g) => {
+  getOmTemplate(projectType, { wetTemplateId }).sectionGroups.forEach((g) => {
     o[g.major] = true;
   });
   return o;
 }
 
-function defaultOpenSubs(projectType?: string): Record<string, boolean> {
+function defaultOpenSubs(projectType?: string, wetTemplateId?: string): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  getOmTemplate(projectType).sectionGroups.forEach((g) => {
+  getOmTemplate(projectType, { wetTemplateId }).sectionGroups.forEach((g) => {
     g.subs.forEach((s) => {
       o[s.key] = true;
     });
@@ -139,7 +144,13 @@ function applyDraftToState(
   let ctx = parsed;
   if (draft?.ctx && typeof draft.ctx === 'object') {
     const fromServer = normalizeContext(draft.ctx);
-    if (fromServer) ctx = fromServer;
+    if (fromServer) {
+      // Prefer explicit wetTemplateId from either side
+      ctx = {
+        ...fromServer,
+        wetTemplateId: fromServer.wetTemplateId || parsed.wetTemplateId,
+      };
+    }
   }
   setters.setCtx(ctx);
   setters.setSectionOverrides(extractOverrides(draft));
@@ -150,6 +161,7 @@ function applyDraftToState(
         projectType: ctx.projectType,
         description: ctx.description,
         client: ctx.client,
+        wetTemplateId: ctx.wetTemplateId,
       },
       draft?.fields || null
     )
@@ -256,8 +268,11 @@ export function OmBuilder() {
           const pt =
             (draft?.ctx as { projectType?: string } | undefined)?.projectType ||
             parsed.projectType;
-          setOpenMajors(defaultOpenMajors(pt));
-          setOpenSubs(defaultOpenSubs(pt));
+          const wetId =
+            (draft?.ctx as { wetTemplateId?: string } | undefined)?.wetTemplateId ||
+            parsed.wetTemplateId;
+          setOpenMajors(defaultOpenMajors(pt, wetId));
+          setOpenSubs(defaultOpenSubs(pt, wetId));
         }
 
         try {
@@ -314,12 +329,11 @@ export function OmBuilder() {
     setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const tpl = useMemo(() => getOmTemplate(ctx?.projectType), [ctx?.projectType]);
+  const tpl = useMemo(
+    () => getOmTemplate(ctx?.projectType, { wetTemplateId: ctx?.wetTemplateId }),
+    [ctx?.projectType, ctx?.wetTemplateId]
+  );
 
-  /**
-   * Insert after the section where + Add Section was clicked.
-   * Shifts following fixed + custom numbers under the same parent.
-   */
   const handleAddSection = useCallback(
     (major: number, data: AddSectionPayload) => {
       const contextNum = (data.insertAfter || String(major)).trim();
@@ -475,6 +489,10 @@ export function OmBuilder() {
 
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
   const packHint = isTrt ? '7–11' : '6–11';
+  const wetLabel =
+    tpl.wetTemplateLabel ||
+    getWetTemplateMeta(ctx.wetTemplateId || null)?.label ||
+    (isTrt ? 'WET O&M' : null);
 
   return (
     <>
@@ -494,13 +512,16 @@ export function OmBuilder() {
 
         <div className="mb-3 rounded border border-[#00468B]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
           <strong>Template:</strong>{' '}
-          {isTrt ? 'WET (TRT) SWRO Turbo structure' : 'Flowtronex (PS) pump station structure'}
+          {isTrt ? (
+            <>
+              WET (TRT){wetLabel ? <> — <em>{wetLabel}</em></> : null}
+            </>
+          ) : (
+            'Flowtronex (PS) pump station structure'
+          )}
           {' · '}
-          <strong>+ Add Section</strong> inserts <em>right after</em> the subsection you are in and
-          renumbers what follows (body + TOC). Use <strong>Rename</strong> / <strong>Delete</strong> on
-          presets as needed.
-          {' '}
-          Packs <strong>{packHint}</strong>: Acrobat for now.
+          <strong>+ Add Section</strong> inserts right after the subsection you are in and renumbers
+          what follows. Packs <strong>{packHint}</strong>: Acrobat for now.
         </div>
 
         {sectionOverrides.hidden.length > 0 && (
