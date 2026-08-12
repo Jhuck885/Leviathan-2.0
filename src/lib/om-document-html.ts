@@ -23,6 +23,14 @@ import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
 import { brandTableBlue } from './brand-logos';
 import { escHtml, formatRichText } from './om-rich-text';
+import {
+  type SectionOverrides,
+  emptySectionOverrides,
+  applyFixedOverrides,
+  buildEffectiveToc,
+  resolveSectionTitle,
+  isHidden,
+} from './om-section-overrides';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -92,7 +100,7 @@ function tocLine(
   const weight = level === 1 ? '700' : '400';
   const pageStr = isPack
     ? 'X'
-    : page !== undefined && page !== ''
+    : page !== undefined && page !== '' && page !== 0
       ? String(page)
       : 'X';
   const numW = level === 1 ? '28px' : level === 2 ? '40px' : '48px';
@@ -111,35 +119,16 @@ function tocLine(
   );
 }
 
-function renderOfficialToc(
-  officialToc: readonly TocEntry[],
-  customSections: Record<number, CustomSec[]>,
+function renderEffectiveToc(
+  entries: TocEntry[],
   isPackMajor: (m: number) => boolean
 ): string {
   let html = '';
-  let lastMajor = 0;
-
-  for (const entry of officialToc) {
+  for (const entry of entries) {
     const major = parseInt(entry.num.split('.')[0], 10);
-
-    if (major !== lastMajor && lastMajor > 0) {
-      (customSections[lastMajor] || []).forEach((s) => {
-        const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-        html += tocLine(lvl, s.sectionNum, s.title, 'X', false);
-      });
-    }
-
-    html += tocLine(entry.level, entry.num, entry.title, entry.page, isPackMajor(major));
-    lastMajor = major;
+    const pack = isPackMajor(major) || entry.page === 0;
+    html += tocLine(entry.level, entry.num, entry.title, entry.page, pack);
   }
-
-  if (lastMajor > 0) {
-    (customSections[lastMajor] || []).forEach((s) => {
-      const lvl: 2 | 3 = s.level === 3 ? 3 : 2;
-      html += tocLine(lvl, s.sectionNum, s.title, 'X', false);
-    });
-  }
-
   return html;
 }
 
@@ -151,10 +140,13 @@ export function buildOmDocumentHtml(opts: {
   fixed: FixedSection[];
   customSections: Record<number, CustomSec[]>;
   mediaMap: MediaMap;
+  sectionOverrides?: SectionOverrides;
 }): string {
   const { ctx, cover, revisionRows, fields, customSections, mediaMap } = opts;
+  const overrides = opts.sectionOverrides || emptySectionOverrides();
   const tpl = getOmTemplate(ctx.projectType);
-  const fixed = opts.fixed?.length ? opts.fixed : tpl.fixed;
+  const baseFixed = opts.fixed?.length ? opts.fixed : tpl.fixed;
+  const fixed = applyFixedOverrides(baseFixed, overrides);
   const fixedIds = fixed.map(([id]) => id);
   const type = (ctx.projectType || '').toUpperCase();
   const isPs = type === 'PS';
@@ -162,6 +154,7 @@ export function buildOmDocumentHtml(opts: {
   const majorColor = brandTableBlue(ctx.projectType);
 
   const getVal = (id: string) => {
+    if (isHidden(id, overrides)) return '';
     const raw = (fields[id] || '').trim();
     if (raw) return raw;
     if (isPs) return (FTX_STANDARD_VERBIAGE[id] || '').trim();
@@ -171,11 +164,19 @@ export function buildOmDocumentHtml(opts: {
 
   const figureNums = buildFigureMap(mediaMap, fixedIds, customSections);
 
+  const effectiveToc = buildEffectiveToc(
+    tpl.officialToc,
+    baseFixed,
+    overrides,
+    customSections,
+    tpl.isPackMajor
+  );
+
   let html = renderCoverPageHtml(ctx, cover);
   html += renderRevisionPageHtml(ctx, revisionRows);
 
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
-  html += renderOfficialToc(tpl.officialToc, customSections, tpl.isPackMajor);
+  html += renderEffectiveToc(effectiveToc, tpl.isPackMajor);
   html += renderTocPageEnd();
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
@@ -203,11 +204,11 @@ export function buildOmDocumentHtml(opts: {
     }
   };
 
-  /** Body text supports **bold** and *italic* (see RichTextArea). */
   const bodyPara = (text: string) =>
     `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(text)}</p>`;
 
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
+    if (isHidden(id, overrides)) return;
     const val = getVal(id);
     const hasMedia = sectionHasMedia(mediaMap, id);
     const isHmi = useHmi && id === HMI_SECTION_ID;
@@ -239,11 +240,17 @@ export function buildOmDocumentHtml(opts: {
     const alwaysShow = n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
     if (!hasContent && !customs.length && !alwaysShow) continue;
 
+    const majorId = majorBodyFieldId(n);
+    const majorTitle = resolveSectionTitle(
+      majorId,
+      tpl.majorTitles[n] || `Section ${n}`,
+      overrides
+    );
+
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
-    addHeading(1, String(n), tpl.majorTitles[n] || `Section ${n}`);
+    addHeading(1, String(n), majorTitle);
 
-    const majorId = majorBodyFieldId(n);
     const majorVal = getVal(majorId);
     if (majorVal || sectionHasMedia(mediaMap, majorId)) {
       if (majorVal) html += bodyPara(majorVal);
@@ -261,10 +268,17 @@ export function buildOmDocumentHtml(opts: {
           const parentNum = parts.slice(0, 2).join('.');
           const parentTitle = tpl.parentHeadings[parentNum];
           if (parentTitle && !emittedParents.has(parentNum)) {
-            emittedParents.add(parentNum);
-            addHeading(2, parentNum, parentTitle);
-            if (parentNum === '1.3') {
-              html += renderSafetyLegendHtml();
+            // Skip parent if all children under it are hidden
+            const prefix = parentNum + '.';
+            const kids = baseFixed.filter(([, , n2]) => n2.startsWith(prefix));
+            const allHidden =
+              kids.length > 0 && kids.every(([kidId]) => isHidden(kidId, overrides));
+            if (!allHidden) {
+              emittedParents.add(parentNum);
+              addHeading(2, parentNum, parentTitle);
+              if (parentNum === '1.3') {
+                html += renderSafetyLegendHtml();
+              }
             }
           }
         } else if (parts.length === 2 && tpl.parentHeadings[num] && !emittedParents.has(num)) {
@@ -276,7 +290,11 @@ export function buildOmDocumentHtml(opts: {
 
     if (isPs && n === 1) {
       const warrantyKids = ['s1_7_1', 's1_7_2'];
-      if (warrantyKids.some((k) => getVal(k) || sectionHasMedia(mediaMap, k))) {
+      if (
+        warrantyKids.some(
+          (k) => !isHidden(k, overrides) && (getVal(k) || sectionHasMedia(mediaMap, k))
+        )
+      ) {
         if (!emittedParents.has('1.7')) {
           addHeading(2, '1.7', tpl.parentHeadings['1.7'] || 'Warranty and Limitations');
         }
