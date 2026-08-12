@@ -2,7 +2,7 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
-import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
+import { OmSectionInsert, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
 import { OmCoverPanel } from './OmCoverPanel';
@@ -34,7 +34,9 @@ import {
   normalizeSectionOverrides,
   isHidden,
   resolveSectionTitle,
+  resolveSectionNum,
 } from '@/lib/om-section-overrides';
+import { insertCustomAfter } from '@/lib/om-section-numbering';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -78,6 +80,7 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
       title: String(item.title || 'Custom'),
       content: String(item.content || ''),
       level: (item.level === 3 ? 3 : 2) as 2 | 3,
+      insertAfter: item.insertAfter ? String(item.insertAfter) : undefined,
     }));
   });
   return out;
@@ -114,7 +117,6 @@ type LoadedDraft = {
 function extractOverrides(draft: LoadedDraft | null): SectionOverrides {
   if (!draft) return emptySectionOverrides();
   if (draft.sectionOverrides) return normalizeSectionOverrides(draft.sectionOverrides);
-  // Also accept nested under ctx (older saves)
   if (draft.ctx && typeof draft.ctx === 'object' && (draft.ctx as any).sectionOverrides) {
     return normalizeSectionOverrides((draft.ctx as any).sectionOverrides);
   }
@@ -312,27 +314,33 @@ export function OmBuilder() {
     setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
   };
 
-  const handleAddSection = (
-    major: number,
-    data: Omit<CustomSection, 'id' | 'content'> & { content?: string }
-  ) => {
-    const id = 'c' + Date.now();
-    setCustomSections((prev) => ({
-      ...prev,
-      [major]: [
-        ...(prev[major] || []),
-        {
-          id,
-          sectionNum: data.sectionNum,
-          title: data.title,
-          content: data.content || '',
-          level: data.level,
-        },
-      ],
-    }));
-  };
-
   const tpl = useMemo(() => getOmTemplate(ctx?.projectType), [ctx?.projectType]);
+
+  /**
+   * Insert after the section where + Add Section was clicked.
+   * Shifts following fixed + custom numbers under the same parent.
+   */
+  const handleAddSection = useCallback(
+    (major: number, data: AddSectionPayload) => {
+      const contextNum = (data.insertAfter || String(major)).trim();
+      const result = insertCustomAfter({
+        major,
+        contextNum,
+        level: data.level,
+        title: data.title,
+        content: data.content,
+        fixed: tpl.fixed,
+        customs: customSections[major] || [],
+        numberOverrides: sectionOverrides.numbers || {},
+      });
+      setCustomSections((prev) => ({ ...prev, [major]: result.customs }));
+      setSectionOverrides((prev) => ({
+        ...prev,
+        numbers: result.numberOverrides,
+      }));
+    },
+    [tpl.fixed, customSections, sectionOverrides.numbers]
+  );
 
   const fixedNumById = useMemo(() => {
     return Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
@@ -488,9 +496,9 @@ export function OmBuilder() {
           <strong>Template:</strong>{' '}
           {isTrt ? 'WET (TRT) SWRO Turbo structure' : 'Flowtronex (PS) pump station structure'}
           {' · '}
-          Preset TOC stays as the baseline. Use <strong>Rename</strong> / <strong>Delete</strong> on any
-          preset subsection — the Table of Contents updates automatically. Custom sections still use + Add
-          Section.
+          <strong>+ Add Section</strong> inserts <em>right after</em> the subsection you are in and
+          renumbers what follows (body + TOC). Use <strong>Rename</strong> / <strong>Delete</strong> on
+          presets as needed.
           {' '}
           Packs <strong>{packHint}</strong>: Acrobat for now.
         </div>
@@ -500,7 +508,7 @@ export function OmBuilder() {
             <strong>Removed from this manual ({sectionOverrides.hidden.length}):</strong>{' '}
             <span className="inline-flex flex-wrap gap-1.5 mt-1">
               {sectionOverrides.hidden.map((id) => {
-                const num = fixedNumById[id] || id;
+                const num = resolveSectionNum(id, fixedNumById[id] || id, sectionOverrides);
                 const title = fixedTitleById[id] || id;
                 return (
                   <button
@@ -605,14 +613,15 @@ export function OmBuilder() {
                         {openSubs[sub.key] && (
                           <div className="px-3.5 py-3 space-y-3">
                             {sub.fields.map(([id, label]) => {
-                              const num = fixedNumById[id] || sub.key;
+                              const templateNum = fixedNumById[id] || sub.key;
+                              const num = resolveSectionNum(id, templateNum, sectionOverrides);
                               const defTitle = fixedTitleById[id] || label;
                               const title = resolveSectionTitle(id, defTitle, sectionOverrides);
                               return (
                                 <div key={id}>
                                   <OmFieldBlock
                                     id={id}
-                                    label={label}
+                                    label={`${num} ${title}`}
                                     value={fields[id] || ''}
                                     onChange={(v) => setField(id, v)}
                                     rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
