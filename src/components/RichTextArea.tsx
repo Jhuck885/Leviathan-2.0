@@ -4,6 +4,8 @@ import { useRef, useCallback } from 'react';
 import {
   wrapTextareaSelection,
   selectionOffsetsAfterWrap,
+  insertMarkdownLink,
+  isSafeHttpUrl,
 } from '@/lib/om-rich-text';
 
 type Props = {
@@ -36,7 +38,6 @@ export function RichTextArea({
       const next = wrapTextareaSelection(el, open, close);
       onChange(next);
 
-      // Restore selection after React re-render
       requestAnimationFrame(() => {
         const ta = ref.current;
         if (!ta) return;
@@ -48,6 +49,49 @@ export function RichTextArea({
     [onChange]
   );
 
+  const applyLink = useCallback(() => {
+    const el = ref.current;
+    if (!el) return;
+    const start = el.selectionStart ?? 0;
+    const end = el.selectionEnd ?? 0;
+    const selected = value.slice(start, end).trim();
+
+    const url = window.prompt(
+      'Enter URL (https://…)',
+      selected.startsWith('http') ? selected : 'https://'
+    );
+    if (!url || !url.trim()) return;
+    if (!isSafeHttpUrl(url.trim())) {
+      alert('Only http:// or https:// links are allowed.');
+      return;
+    }
+
+    const label =
+      selected && !selected.startsWith('http')
+        ? selected
+        : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
+
+    // If selection was the URL itself, use the prompted label with that URL
+    const { next, selStart, selEnd } = insertMarkdownLink(
+      value,
+      start,
+      end,
+      url.trim(),
+      label
+    );
+    // insertMarkdownLink uses selected text as label when present — override if we asked
+    const forced = value.slice(0, start) + `[${label}](${url.trim()})` + value.slice(end);
+    onChange(forced);
+
+    requestAnimationFrame(() => {
+      const ta = ref.current;
+      if (!ta) return;
+      ta.focus();
+      const len = `[${label}](${url.trim()})`.length;
+      ta.setSelectionRange(start, start + len);
+    });
+  }, [onChange, value]);
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
@@ -57,6 +101,9 @@ export function RichTextArea({
     } else if (key === 'i') {
       e.preventDefault();
       applyWrap('*', '*');
+    } else if (key === 'k') {
+      e.preventDefault();
+      applyLink();
     }
   };
 
@@ -74,7 +121,7 @@ export function RichTextArea({
       >
         <button
           type="button"
-          title="Bold (Ctrl+B) — wraps selection with **…**"
+          title="Bold (Ctrl+B)"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => applyWrap('**', '**')}
           className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}
@@ -83,17 +130,26 @@ export function RichTextArea({
         </button>
         <button
           type="button"
-          title="Italic (Ctrl+I) — wraps selection with *…*"
+          title="Italic (Ctrl+I)"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => applyWrap('*', '*')}
           className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}
         >
           <span className="italic font-serif">I</span>
         </button>
+        <button
+          type="button"
+          title="Hyperlink (Ctrl+K) — bold brand-blue link in PDF"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={applyLink}
+          className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
+        >
+          <span className="underline font-bold text-[#1565A3]">Link</span>
+        </button>
         {!compact ? (
           <span className="text-[10px] text-gray-400 ml-1">
-            Select text → B / I · or type <span className="font-mono">**bold**</span> /{' '}
-            <span className="font-mono">*italic*</span>
+            B / I / Link · or type{' '}
+            <span className="font-mono">[text](https://…)</span>
           </span>
         ) : null}
       </div>
