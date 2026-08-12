@@ -43,6 +43,8 @@ export interface OmDocContext {
   docTypeName: string;
   revision: string;
   revisionLabel: string;
+  /** WET system template (TRT) */
+  wetTemplateId?: string;
 }
 
 export interface CustomSec {
@@ -145,7 +147,7 @@ export function buildOmDocumentHtml(opts: {
 }): string {
   const { ctx, cover, revisionRows, fields, customSections, mediaMap } = opts;
   const overrides = opts.sectionOverrides || emptySectionOverrides();
-  const tpl = getOmTemplate(ctx.projectType);
+  const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId });
   const baseFixed = opts.fixed?.length ? opts.fixed : tpl.fixed;
   const fixed = applyFixedOverrides(baseFixed, overrides);
   const fixedIds = fixed.map(([id]) => id);
@@ -266,7 +268,6 @@ export function buildOmDocumentHtml(opts: {
       html += renderPdfPackNote(majorId, mediaMap, majorColor);
     }
 
-    // Interleave fixed + custom by section number so insert-after lands in place
     type BodyItem =
       | { kind: 'fixed'; id: string; lvl: number; num: string; title: string }
       | { kind: 'custom'; section: CustomSec };
