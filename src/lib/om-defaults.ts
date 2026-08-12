@@ -7,11 +7,19 @@ import { createAllFtxStandardTables } from '@/lib/om-presets/ftx-standard-tables
 import { createAllAttachmentIndexes } from '@/lib/om-presets/ftx-attachment-index';
 import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-index';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
+import {
+  type WetTemplateId,
+  isWetTemplateId,
+  DEFAULT_WET_TEMPLATE_ID,
+  wetSystemIntroBlurb,
+  wetEnergyRecoveryTitle,
+} from '@/lib/om-wet-templates';
 
 export type OmDefaultsContext = {
   projectType: string;
   description?: string;
   client?: string;
+  wetTemplateId?: string | null;
 };
 
 export function initialOmFields(
@@ -21,8 +29,13 @@ export function initialOmFields(
   const projectType = typeof ctx === 'string' ? ctx : ctx.projectType;
   const description = typeof ctx === 'string' ? '' : ctx.description || '';
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
+  const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
+  const wetId: WetTemplateId = isWetTemplateId(wetTemplateIdRaw)
+    ? wetTemplateIdRaw
+    : DEFAULT_WET_TEMPLATE_ID;
+
   const type = (projectType || '').toUpperCase();
-  const tpl = getOmTemplate(projectType);
+  const tpl = getOmTemplate(projectType, { wetTemplateId: wetId });
 
   let fields = tpl.emptyFieldMap();
   if (draftFields && typeof draftFields === 'object') {
@@ -51,6 +64,27 @@ export function initialOmFields(
         { description, client }
       );
     }
+    // System-type intro (only fill when empty so drafts stay editable)
+    if (!String(fields.s2 || '').trim()) {
+      fields.s2 =
+        wetSystemIntroBlurb(wetId) +
+        ' Capacity, recovery, and power requirements are project-specific — fill the System Design / Specifications table for this job.';
+    }
+    if (!String(fields.s2_1_8 || '').trim()) {
+      const title = wetEnergyRecoveryTitle(wetId);
+      if (wetId === 'swro-turbo') {
+        fields.s2_1_8 =
+          'This system uses an energy recovery turbocharger that transfers energy from the high-pressure reject stream to the feed stream. The turbocharger reduces the workload of the high-pressure pump, saves energy, and improves overall system efficiency. Add the turbocharger data table for this job.';
+      } else if (wetId === 'swro-px-booster') {
+        fields.s2_1_8 =
+          'This system uses a pressure exchanger with booster pump to recover energy from the high-pressure reject stream. Add the PX and booster data tables for this job. Refer to OEM documentation in Section 7 / 8.';
+      } else if (wetId === 'mmf') {
+        fields.s2_1_8 =
+          'Backwash and auxiliary equipment for the multimedia filter package are provided as shown on the project drawings. Add equipment data tables for this job.';
+      } else {
+        fields.s2_1_8 = `Where provided, the ${title.toLowerCase()} recovers energy from the reject stream or supports process auxiliaries as shown on the drawings. Add the equipment data table for this job.`;
+      }
+    }
   }
 
   return fields;
@@ -65,11 +99,6 @@ function hasTocVariant(tables: { variant?: string }[]): boolean {
   return (tables || []).some((t) => t.variant === 'toc');
 }
 
-/**
- * Seed media defaults by division:
- * - PS: Table 1-1, std tables, packs 6–11 indexes
- * - TRT: packs 7–11 indexes (no PS Table 1-1 / turf tables)
- */
 export function initialOmMedia(
   projectType: string,
   draftMedia?: MediaMap | null
