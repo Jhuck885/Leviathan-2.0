@@ -35,12 +35,9 @@ interface Props {
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
   projectDescription?: string;
   client?: string;
-  /** Editable display title (default from template label) */
   sectionTitle?: string;
   onRename?: (title: string) => void;
-  /** Hide this preset section from body + TOC */
   onDelete?: () => void;
-  /** Fixed preset section (show rename/delete) */
   isFixed?: boolean;
 }
 
@@ -76,22 +73,33 @@ export function OmFieldBlock({
     setTitleDraft(sectionTitle || '');
   }, [sectionTitle]);
 
+  // Seed standard PS text once if empty — never fight the writer after that.
   useEffect(() => {
     if (seededRef.current) return;
-    if ((projectType || '').toUpperCase() !== 'PS') return;
 
-    if (!String(value || '').trim()) {
-      let text = FTX_STANDARD_VERBIAGE[id] || '';
-      if (id === 's1_1' && text) {
-        text = resolvePurposeText(text, {
-          description: projectDescription,
-          client,
-        });
-      }
-      if (text) {
-        seededRef.current = true;
-        onChange(text);
-      }
+    // Draft already has content (loaded from server / local) — leave it alone
+    if (String(value || '').trim()) {
+      seededRef.current = true;
+      return;
+    }
+
+    if ((projectType || '').toUpperCase() !== 'PS') {
+      seededRef.current = true;
+      return;
+    }
+
+    let text = FTX_STANDARD_VERBIAGE[id] || '';
+    if (id === 's1_1' && text) {
+      text = resolvePurposeText(text, {
+        description: projectDescription,
+        client,
+      });
+    }
+    if (text) {
+      seededRef.current = true;
+      onChange(text);
+    } else {
+      seededRef.current = true;
     }
 
     if (id === 's1_4') {
@@ -111,7 +119,9 @@ export function OmFieldBlock({
         });
       }
     }
-  }, [id, value, projectType, projectDescription, client, mediaMap, onChange, onMediaChange]);
+    // Intentionally run once per field mount / id change — do not re-seed on value edits
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id, projectType]);
 
   const commitTitle = () => {
     setEditingTitle(false);
@@ -132,9 +142,7 @@ export function OmFieldBlock({
     onDelete();
   };
 
-  const displayLabel = sectionTitle
-    ? `${sectionNum} ${sectionTitle}`
-    : label;
+  const displayLabel = sectionTitle ? `${sectionNum} ${sectionTitle}` : label;
 
   return (
     <div>
@@ -202,12 +210,12 @@ export function OmFieldBlock({
 
       {id === 's1_4' && (
         <p className="text-[11px] text-[#00468B] mb-1.5">
-          <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this project.
-          Section text is standard; add images or extra tables if needed.
+          <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this
+          project. Section text is standard; add images or extra tables if needed.
         </p>
       )}
       <RichTextArea
-        value={value}
+        value={value ?? ''}
         onChange={onChange}
         rows={id === 's1_4' ? 2 : isHmiSection ? 4 : rows}
         placeholder={
