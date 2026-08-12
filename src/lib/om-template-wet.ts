@@ -1,10 +1,13 @@
 /**
- * WET (MCI–TRT) O&M section template — SWRO Turbo REV B structure.
+ * WET (MCI–TRT) O&M section template — typical RO + Chemical Injection + Turbo Booster.
  *
- * Locked majors/subs from official WET template; writers can still + Add Section
- * and delete custom inserts the same way as Flowtronex.
+ * Baseline structure taken from production manual:
+ *   MCI–TRT-0000516–PLAYA 3–RO_CI_PP–OMM–REV0.1
  *
- * Packs: Sections 7–11 (attachment indexes). Section 6 Troubleshooting has body.
+ * Narrative verbiage is standard; project tables (membrane counts, flows,
+ * voltages, chem pump specs, etc.) stay writer-editable per job.
+ *
+ * Packs: Sections 7–11 (attachment indexes). Writers can +Add / rename / delete.
  */
 
 import type { TocEntry, FixedSection, SectionGroup } from './om-template';
@@ -37,8 +40,7 @@ export const WET_PARENT_HEADINGS: Record<string, string> = {
 };
 
 /**
- * Official WET SWRO Turbo Table of Contents.
- * page = reference from template book (body starts ~5).
+ * Official TOC — PLAYA 3 RO / Chem Inj / Turbo baseline.
  * Packs 7–11 print page "X" for Acrobat fill-in.
  */
 export const WET_OFFICIAL_TOC: readonly TocEntry[] = [
@@ -67,8 +69,7 @@ export const WET_OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '2.1.9', title: 'Chemical Injection Feed System(s)', level: 3, page: 10 },
   { num: '2.1.10', title: 'System Control Center', level: 3, page: 11 },
   { num: '2.2', title: 'Auxiliary Components', level: 2, page: 12 },
-  { num: '2.2.1', title: 'Multimedia Filters', level: 3, page: 12 },
-  { num: '2.2.2', title: 'Flush/CIP System', level: 3, page: 13 },
+  { num: '2.2.1', title: 'Flush/CIP System', level: 3, page: 13 },
 
   { num: '3', title: 'Installation', level: 1, page: 14 },
   { num: '3.1', title: 'Receiving the RO System', level: 2, page: 14 },
@@ -78,18 +79,21 @@ export const WET_OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '3.5', title: 'Electrical Wiring Connections', level: 2, page: 15 },
   { num: '3.6', title: 'Installing Filter Material and RO Membranes', level: 2, page: 15 },
   { num: '3.6.1', title: 'Installing Filter Material', level: 3, page: 15 },
-  { num: '3.6.2', title: 'Loading the RO Membranes', level: 3, page: 16 },
+  { num: '3.6.2', title: 'Installing Filter Media / RO Membranes', level: 3, page: 16 },
+  { num: '3.6.3', title: 'Sanitation and De-Sanitation Procedures', level: 3, page: 0 },
+  { num: '3.6.4', title: 'Loading the RO Membranes', level: 3, page: 0 },
 
   { num: '4', title: 'Operation', level: 1, page: 17 },
   { num: '4.1', title: 'RO Control Panel Components', level: 2, page: 17 },
   { num: '4.1.1', title: 'Conductivity Sensor and Transmitter', level: 3, page: 17 },
   { num: '4.1.2', title: 'HMI Touch Screen Interface', level: 3, page: 17 },
-  { num: '4.1.3', title: 'System H-O-A Switch', level: 3, page: 17 },
-  { num: '4.1.4', title: 'Fault Reset Push Button Switch', level: 3, page: 17 },
-  { num: '4.1.5', title: 'Flush/Clean Pump H-O-A Switch', level: 3, page: 17 },
-  { num: '4.1.6', title: 'Emergency Stop Push Button Switch', level: 3, page: 17 },
-  { num: '4.1.7', title: 'Safety Devices', level: 3, page: 18 },
-  { num: '4.1.8', title: 'Automation', level: 3, page: 18 },
+  { num: '4.1.3', title: 'System H-O-A', level: 3, page: 17 },
+  { num: '4.1.4', title: 'Alarm Reset Push Button Switch', level: 3, page: 17 },
+  { num: '4.1.5', title: 'Flush/Clean Pump M-O-A Switch', level: 3, page: 17 },
+  { num: '4.1.6', title: 'Feed Pump M-O-A', level: 3, page: 17 },
+  { num: '4.1.7', title: 'Emergency Stop Push Button Switch', level: 3, page: 17 },
+  { num: '4.1.8', title: 'Safety Devices', level: 3, page: 18 },
+  { num: '4.1.9', title: 'Automation', level: 3, page: 18 },
   { num: '4.2', title: 'Start-Up and Shut Down', level: 2, page: 18 },
   { num: '4.2.1', title: 'Modes of Operation', level: 3, page: 18 },
   { num: '4.2.2', title: 'Manual Start-Up', level: 3, page: 18 },
@@ -97,7 +101,6 @@ export const WET_OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '4.2.4', title: 'Automatic Start-Up', level: 3, page: 18 },
   { num: '4.2.5', title: 'Automatic Shut Down', level: 3, page: 19 },
   { num: '4.3', title: 'The RO System PLC Alarms', level: 2, page: 19 },
-  { num: '4.4', title: 'Cellular Monitoring Package', level: 2, page: 19 },
 
   { num: '5', title: 'General Maintenance', level: 1, page: 20 },
   { num: '5.1', title: 'Sound and Visual Checks', level: 2, page: 20 },
@@ -121,11 +124,11 @@ export const WET_OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '6.1', title: 'Instrumentation', level: 2, page: 31 },
   { num: '6.2', title: 'O-Ring Leakage', level: 2, page: 31 },
 
-  { num: '7', title: 'Pump and Motors', level: 1, page: 32 },
-  { num: '8', title: 'Mechanical Components', level: 1, page: 60 },
-  { num: '9', title: 'Electrical Components', level: 1, page: 122 },
-  { num: '10', title: 'Instrumentation', level: 1, page: 150 },
-  { num: '11', title: 'Mechanical and Electrical Drawings', level: 1, page: 200 },
+  { num: '7', title: 'Pump and Motors', level: 1, page: 0 },
+  { num: '8', title: 'Mechanical Components', level: 1, page: 0 },
+  { num: '9', title: 'Electrical Components', level: 1, page: 0 },
+  { num: '10', title: 'Instrumentation', level: 1, page: 0 },
+  { num: '11', title: 'Mechanical and Electrical Drawings', level: 1, page: 0 },
 ] as const;
 
 export const WET_FIXED: FixedSection[] = [
@@ -155,8 +158,7 @@ export const WET_FIXED: FixedSection[] = [
   ['s2_1_9', 3, '2.1.9', 'Chemical Injection Feed System(s)'],
   ['s2_1_10', 3, '2.1.10', 'System Control Center'],
   ['s2_2', 2, '2.2', 'Auxiliary Components'],
-  ['s2_2_1', 3, '2.2.1', 'Multimedia Filters'],
-  ['s2_2_2', 3, '2.2.2', 'Flush/CIP System'],
+  ['s2_2_1', 3, '2.2.1', 'Flush/CIP System'],
 
   // —— 3 Installation ——
   ['s3', 1, '3', 'Installation'],
@@ -166,25 +168,27 @@ export const WET_FIXED: FixedSection[] = [
   ['s3_4', 2, '3.4', 'RO Pipe Installation'],
   ['s3_5', 2, '3.5', 'Electrical Wiring Connections'],
   ['s3_6_1', 3, '3.6.1', 'Installing Filter Material'],
-  ['s3_6_2', 3, '3.6.2', 'Loading the RO Membranes'],
+  ['s3_6_2', 3, '3.6.2', 'Installing Filter Media / RO Membranes'],
+  ['s3_6_3', 3, '3.6.3', 'Sanitation and De-Sanitation Procedures'],
+  ['s3_6_4', 3, '3.6.4', 'Loading the RO Membranes'],
 
   // —— 4 Operation ——
   ['s4', 1, '4', 'Operation'],
   ['s4_1_1', 3, '4.1.1', 'Conductivity Sensor and Transmitter'],
   ['s4_1_2', 3, '4.1.2', 'HMI Touch Screen Interface'],
-  ['s4_1_3', 3, '4.1.3', 'System H-O-A Switch'],
-  ['s4_1_4', 3, '4.1.4', 'Fault Reset Push Button Switch'],
-  ['s4_1_5', 3, '4.1.5', 'Flush/Clean Pump H-O-A Switch'],
-  ['s4_1_6', 3, '4.1.6', 'Emergency Stop Push Button Switch'],
-  ['s4_1_7', 3, '4.1.7', 'Safety Devices'],
-  ['s4_1_8', 3, '4.1.8', 'Automation'],
+  ['s4_1_3', 3, '4.1.3', 'System H-O-A'],
+  ['s4_1_4', 3, '4.1.4', 'Alarm Reset Push Button Switch'],
+  ['s4_1_5', 3, '4.1.5', 'Flush/Clean Pump M-O-A Switch'],
+  ['s4_1_6', 3, '4.1.6', 'Feed Pump M-O-A'],
+  ['s4_1_7', 3, '4.1.7', 'Emergency Stop Push Button Switch'],
+  ['s4_1_8', 3, '4.1.8', 'Safety Devices'],
+  ['s4_1_9', 3, '4.1.9', 'Automation'],
   ['s4_2_1', 3, '4.2.1', 'Modes of Operation'],
   ['s4_2_2', 3, '4.2.2', 'Manual Start-Up'],
   ['s4_2_3', 3, '4.2.3', 'Manual Shut Down'],
   ['s4_2_4', 3, '4.2.4', 'Automatic Start-Up'],
   ['s4_2_5', 3, '4.2.5', 'Automatic Shut Down'],
   ['s4_3', 2, '4.3', 'The RO System PLC Alarms'],
-  ['s4_4', 2, '4.4', 'Cellular Monitoring Package'],
 
   // —— 5 General Maintenance ——
   ['s5', 1, '5', 'General Maintenance'],
@@ -285,8 +289,7 @@ export const WET_SECTION_GROUPS: SectionGroup[] = [
         label: '2.2 Auxiliary Components',
         fields: [
           ['s2_2', '2.2 Auxiliary Components (intro)'],
-          ['s2_2_1', '2.2.1 Multimedia Filters'],
-          ['s2_2_2', '2.2.2 Flush/CIP System'],
+          ['s2_2_1', '2.2.1 Flush/CIP System'],
         ],
       },
     ],
@@ -304,7 +307,9 @@ export const WET_SECTION_GROUPS: SectionGroup[] = [
           ['s3_4', '3.4 RO Pipe Installation'],
           ['s3_5', '3.5 Electrical Wiring Connections'],
           ['s3_6_1', '3.6.1 Installing Filter Material'],
-          ['s3_6_2', '3.6.2 Loading the RO Membranes'],
+          ['s3_6_2', '3.6.2 Installing Filter Media / RO Membranes'],
+          ['s3_6_3', '3.6.3 Sanitation and De-Sanitation Procedures'],
+          ['s3_6_4', '3.6.4 Loading the RO Membranes'],
         ],
       },
     ],
@@ -318,12 +323,13 @@ export const WET_SECTION_GROUPS: SectionGroup[] = [
         fields: [
           ['s4_1_1', '4.1.1 Conductivity Sensor and Transmitter'],
           ['s4_1_2', '4.1.2 HMI Touch Screen Interface'],
-          ['s4_1_3', '4.1.3 System H-O-A Switch'],
-          ['s4_1_4', '4.1.4 Fault Reset Push Button Switch'],
-          ['s4_1_5', '4.1.5 Flush/Clean Pump H-O-A Switch'],
-          ['s4_1_6', '4.1.6 Emergency Stop Push Button Switch'],
-          ['s4_1_7', '4.1.7 Safety Devices'],
-          ['s4_1_8', '4.1.8 Automation'],
+          ['s4_1_3', '4.1.3 System H-O-A'],
+          ['s4_1_4', '4.1.4 Alarm Reset Push Button Switch'],
+          ['s4_1_5', '4.1.5 Flush/Clean Pump M-O-A Switch'],
+          ['s4_1_6', '4.1.6 Feed Pump M-O-A'],
+          ['s4_1_7', '4.1.7 Emergency Stop Push Button Switch'],
+          ['s4_1_8', '4.1.8 Safety Devices'],
+          ['s4_1_9', '4.1.9 Automation'],
         ],
       },
       {
@@ -339,11 +345,8 @@ export const WET_SECTION_GROUPS: SectionGroup[] = [
       },
       {
         key: '4.3',
-        label: '4.3 – 4.4 Alarms & Monitoring',
-        fields: [
-          ['s4_3', '4.3 The RO System PLC Alarms'],
-          ['s4_4', '4.4 Cellular Monitoring Package'],
-        ],
+        label: '4.3 PLC Alarms',
+        fields: [['s4_3', '4.3 The RO System PLC Alarms']],
       },
     ],
   },
