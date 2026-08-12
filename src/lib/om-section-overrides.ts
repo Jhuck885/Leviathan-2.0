@@ -43,25 +43,27 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
   return { titles, hidden, numbers };
 }
 
-export function isHidden(id: string, overrides: SectionOverrides): boolean {
-  return overrides.hidden.includes(id);
+export function isHidden(id: string, overrides?: SectionOverrides | null): boolean {
+  const list = overrides?.hidden;
+  if (!Array.isArray(list)) return false;
+  return list.includes(id);
 }
 
 export function resolveSectionTitle(
   id: string,
   defaultTitle: string,
-  overrides: SectionOverrides
+  overrides?: SectionOverrides | null
 ): string {
-  const t = (overrides.titles[id] || '').trim();
+  const t = (overrides?.titles?.[id] || '').trim();
   return t || defaultTitle;
 }
 
 export function resolveSectionNum(
   id: string,
   templateNum: string,
-  overrides: SectionOverrides
+  overrides?: SectionOverrides | null
 ): string {
-  const n = (overrides.numbers[id] || '').trim();
+  const n = (overrides?.numbers?.[id] || '').trim();
   return n || templateNum;
 }
 
@@ -87,32 +89,30 @@ export function buildEffectiveToc(
   >,
   isPackMajor: (m: number) => boolean
 ): TocEntry[] {
+  const safe = normalizeSectionOverrides(overrides);
   type Row = TocEntry & { major: number };
   const rows: Row[] = [];
 
-  // Fixed / official entries with resolved numbers
   const fixedByTemplateNum = numToFixedId(fixed);
 
   for (const entry of officialToc) {
     const major = parseInt(entry.num.split('.')[0], 10);
     const id = fixedByTemplateNum[entry.num];
 
-    if (id && isHidden(id, overrides)) continue;
+    if (id && isHidden(id, safe)) continue;
 
     if (!id && entry.level === 2) {
       const prefix = entry.num + '.';
       const childIds = fixed
         .filter(([, , num]) => num.startsWith(prefix))
         .map(([cid]) => cid);
-      if (childIds.length && childIds.every((cid) => isHidden(cid, overrides))) {
+      if (childIds.length && childIds.every((cid) => isHidden(cid, safe))) {
         continue;
       }
     }
 
-    const num = id ? resolveSectionNum(id, entry.num, overrides) : entry.num;
-    const title = id
-      ? resolveSectionTitle(id, entry.title, overrides)
-      : entry.title;
+    const num = id ? resolveSectionNum(id, entry.num, safe) : entry.num;
+    const title = id ? resolveSectionTitle(id, entry.title, safe) : entry.title;
 
     rows.push({
       num,
@@ -123,8 +123,7 @@ export function buildEffectiveToc(
     });
   }
 
-  // Customs interleaved by number
-  Object.entries(customSections).forEach(([majStr, list]) => {
+  Object.entries(customSections || {}).forEach(([majStr, list]) => {
     const major = parseInt(majStr, 10);
     (list || []).forEach((s) => {
       rows.push({
@@ -148,14 +147,15 @@ export function buildEffectiveToc(
 /** Fixed list with hidden removed; titles + numbers resolved. */
 export function applyFixedOverrides(
   fixed: FixedSection[],
-  overrides: SectionOverrides
+  overrides?: SectionOverrides | null
 ): FixedSection[] {
+  const safe = normalizeSectionOverrides(overrides);
   return fixed
-    .filter(([id]) => !isHidden(id, overrides))
+    .filter(([id]) => !isHidden(id, safe))
     .map(([id, level, num, title]) => [
       id,
       level,
-      resolveSectionNum(id, num, overrides),
-      resolveSectionTitle(id, title, overrides),
+      resolveSectionNum(id, num, safe),
+      resolveSectionTitle(id, title, safe),
     ]);
 }
