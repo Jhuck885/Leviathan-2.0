@@ -19,10 +19,6 @@ function iconHtml(type: SafetyAlertType): string {
   );
 }
 
-/**
- * Div-based 3-column callout (NOT a nested <table>).
- * Message body supports **bold** / *italic* via formatRichText.
- */
 function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
   return (
     `<div class="om-safety-alert" style="` +
@@ -47,9 +43,6 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
   );
 }
 
-/**
- * Master legend — always rendered under Section 1.3 Safety Information.
- */
 export function renderSafetyLegendHtml(): string {
   let html =
     `<div class="om-safety-legend" style="` +
@@ -64,14 +57,23 @@ export function renderSafetyLegendHtml(): string {
   return html;
 }
 
-/** Inline callout used throughout the body when a writer inserts an alert */
-export function renderSafetyAlertHtml(alert: SectionSafetyAlert): string {
+export function renderSafetyAlertHtml(
+  alert: SectionSafetyAlert,
+  linkColor = '#00468B'
+): string {
   const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
   const msg = (alert.message || '').trim() || '\u2014';
-  return alertBoxHtml(iconHtml(alert.type), d.label, formatRichText(msg));
+  return alertBoxHtml(
+    iconHtml(alert.type),
+    d.label,
+    formatRichText(msg, { linkColor })
+  );
 }
 
-export function renderSafetyAlertsHtml(alerts: SectionSafetyAlert[] | undefined): string {
+export function renderSafetyAlertsHtml(
+  alerts: SectionSafetyAlert[] | undefined,
+  linkColor = '#00468B'
+): string {
   if (!alerts || !alerts.length) return '';
-  return alerts.map(renderSafetyAlertHtml).join('');
+  return alerts.map((a) => renderSafetyAlertHtml(a, linkColor)).join('');
 }
