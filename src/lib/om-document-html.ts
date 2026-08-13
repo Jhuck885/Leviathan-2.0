@@ -52,7 +52,8 @@ export interface CustomSec {
   sectionNum: string;
   title: string;
   content: string;
-  level: 2 | 3;
+  /** 1 = major (brand blue), 2 = subsection, 3 = sub-subsection */
+  level: 1 | 2 | 3;
 }
 
 function esc(s: string): string {
