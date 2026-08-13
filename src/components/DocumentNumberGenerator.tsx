@@ -31,12 +31,7 @@ import {
   removeFromRegister,
   clearRegister,
 } from '@/lib/register-api';
-import { WetOmTemplateSelect } from './WetOmTemplateSelect';
 import { PsOmTemplateSelect } from './PsOmTemplateSelect';
-import {
-  type WetTemplateId,
-  isWetTemplateId,
-} from '@/lib/om-wet-templates';
 import {
   type PsTemplateId,
   isPsTemplateId,
@@ -54,7 +49,6 @@ export function DocumentNumberGenerator() {
   const [docType, setDocType] = useState('');
   const [revision, setRevision] = useState<string | null>(null);
   const [revisionType, setRevisionType] = useState<RevisionType | null>(null);
-  const [wetTemplateId, setWetTemplateId] = useState<WetTemplateId | ''>('');
   const [psTemplateId, setPsTemplateId] = useState<PsTemplateId | ''>('');
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
@@ -115,12 +109,13 @@ export function DocumentNumberGenerator() {
         })
       : null;
 
-  const needsWetTemplate = projectType === 'TRT' && category === 'om';
-  const needsPsTemplate = projectType === 'PS' && category === 'om';
-  const wetTemplateReady = !needsWetTemplate || isWetTemplateId(wetTemplateId);
-  const psTemplateReady = !needsPsTemplate || isPsTemplateId(psTemplateId);
+  // PS and TRT O&M both use Flowtronex templates (Standard Turf / Custom MPC)
+  const needsFlowtronexTemplate =
+    (projectType === 'PS' || projectType === 'TRT') && category === 'om';
+  const flowtronexTemplateReady =
+    !needsFlowtronexTemplate || isPsTemplateId(psTemplateId);
   const canAdd = !!fullNumber;
-  const canOpenOm = !!fullNumber && category === 'om' && wetTemplateReady && psTemplateReady;
+  const canOpenOm = !!fullNumber && category === 'om' && flowtronexTemplateReady;
 
   function selectProject(code: ProjectTypeCode) {
     setProjectType(code);
@@ -129,7 +124,6 @@ export function DocumentNumberGenerator() {
     setDocType('');
     setRevision(null);
     setRevisionType(null);
-    setWetTemplateId('');
     setPsTemplateId('');
   }
 
@@ -138,7 +132,6 @@ export function DocumentNumberGenerator() {
     setDiscipline('');
     setDocType('');
     if (cat !== 'om') {
-      setWetTemplateId('');
       setPsTemplateId('');
     }
   }
@@ -180,12 +173,8 @@ export function DocumentNumberGenerator() {
 
   function openOMBuilder() {
     if (!fullNumber || category !== 'om') return;
-    if (projectType === 'TRT' && !isWetTemplateId(wetTemplateId)) {
-      alert('Select a WET System O&M Template before opening the builder.');
-      return;
-    }
-    if (projectType === 'PS' && !isPsTemplateId(psTemplateId)) {
-      alert('Select a Flowtronex System O&M Template before opening the builder.');
+    if (needsFlowtronexTemplate && !isPsTemplateId(psTemplateId)) {
+      alert('Select a Flowtronex O&M Template before opening the builder.');
       return;
     }
     const ctx: Record<string, string> = {
@@ -199,9 +188,6 @@ export function DocumentNumberGenerator() {
       revision: revision!,
       revisionLabel: getRevisionLabel(revision!),
     };
-    if (isWetTemplateId(wetTemplateId)) {
-      ctx.wetTemplateId = wetTemplateId;
-    }
     if (isPsTemplateId(psTemplateId)) {
       ctx.psTemplateId = psTemplateId;
     }
@@ -222,7 +208,6 @@ export function DocumentNumberGenerator() {
       revision: entry.revision,
       revisionLabel: entry.revisionLabel,
     };
-    // Register rows do not store template ids yet — builder defaults apply
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
     window.location.href = '/om-builder';
   }
@@ -264,7 +249,6 @@ export function DocumentNumberGenerator() {
     setDocType('');
     setRevision(null);
     setRevisionType(null);
-    setWetTemplateId('');
     setPsTemplateId('');
   }
 
@@ -384,7 +368,7 @@ export function DocumentNumberGenerator() {
             ))}
           </div>
           <p className="text-[11px] text-gray-500 mt-3">
-            <strong>PS</strong> → Flowtronex O&M (pick system template) · <strong>TRT</strong> → WET (pick system template) ·{' '}
+            <strong>PS</strong> / <strong>TRT</strong> → Flowtronex O&M (Standard Turf or Custom MPC) ·{' '}
             <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI
           </p>
         </div>
@@ -526,18 +510,10 @@ export function DocumentNumberGenerator() {
                 ))}
               </select>
 
-              {projectType === 'PS' && (
+              {(projectType === 'PS' || projectType === 'TRT') && (
                 <PsOmTemplateSelect
                   value={psTemplateId}
                   onChange={setPsTemplateId}
-                  required
-                />
-              )}
-
-              {projectType === 'TRT' && (
-                <WetOmTemplateSelect
-                  value={wetTemplateId}
-                  onChange={setWetTemplateId}
                   required
                 />
               )}
@@ -637,11 +613,9 @@ export function DocumentNumberGenerator() {
                 disabled={!canOpenOm}
                 onClick={openOMBuilder}
                 title={
-                  needsWetTemplate && !wetTemplateReady
-                    ? 'Select a WET System O&M Template first'
-                    : needsPsTemplate && !psTemplateReady
-                      ? 'Select a Flowtronex System O&M Template first'
-                      : undefined
+                  needsFlowtronexTemplate && !flowtronexTemplateReady
+                    ? 'Select a Flowtronex O&M Template first'
+                    : undefined
                 }
                 className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35"
               >
@@ -656,14 +630,9 @@ export function DocumentNumberGenerator() {
               ↺ Reset
             </button>
           </div>
-          {needsWetTemplate && !wetTemplateReady && fullNumber ? (
+          {needsFlowtronexTemplate && !flowtronexTemplateReady && fullNumber ? (
             <p className="text-[11px] text-amber-700 mt-2">
-              Select a <strong>WET System O&M Template</strong> above before opening the builder.
-            </p>
-          ) : null}
-          {needsPsTemplate && !psTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">
-              Select a <strong>Flowtronex System O&M Template</strong> above before opening the builder.
+              Select a <strong>Flowtronex O&M Template</strong> (Custom MPC or Standard Turf MPC) above before opening the builder.
             </p>
           ) : null}
         </div>
