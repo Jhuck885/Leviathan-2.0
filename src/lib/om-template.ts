@@ -1,10 +1,12 @@
 /**
  * O&M section templates by division.
  *
- * MCI–PS → Flowtronex (this file — locked turf / pump-station structure)
+ * MCI–PS → Flowtronex — FTX Standard Turf MPC O&M Manual REVB baseline
  * MCI–TRT → WET system templates (om-template-wet.ts + om-wet-templates.ts)
  *
- * Use getOmTemplate(projectType, wetTemplateId?) everywhere.
+ * Use getOmTemplate(projectType, opts?) everywhere.
+ *
+ * PS packs 6–11: titles in TOC; body left blank for OEM PDF attachments.
  */
 
 import {
@@ -25,6 +27,12 @@ import {
   wetEnergyRecoveryTitle,
   getWetTemplateMeta,
 } from './om-wet-templates';
+import {
+  type PsTemplateId,
+  DEFAULT_PS_TEMPLATE_ID,
+  isPsTemplateId,
+  getPsTemplateMeta,
+} from './om-ps-templates';
 
 export const MAJOR_SECTION_COUNT = 11;
 
@@ -53,6 +61,7 @@ export const PARENT_HEADINGS: Record<string, string> = {
 
 export type TocEntry = { num: string; title: string; level: 1 | 2 | 3; page: number };
 
+/** Official TOC — FTX Standard Turf MPC O&M Manual REVB */
 export const OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '1', title: 'Introduction', level: 1, page: 3 },
   { num: '1.1', title: 'Purpose', level: 2, page: 3 },
@@ -93,12 +102,13 @@ export const OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '4.7', title: 'Filter Backwash Cleaning Process (Manual)', level: 2, page: 47 },
   { num: '5', title: 'Troubleshooting', level: 1, page: 48 },
   { num: '5.1', title: 'Trouble Shooting Guide', level: 2, page: 48 },
-  { num: '6', title: 'Pumps and Motors', level: 1, page: 49 },
-  { num: '7', title: 'Mechanical Components', level: 1, page: 50 },
-  { num: '8', title: 'Electrical Components', level: 1, page: 54 },
-  { num: '9', title: 'Instrumentation Components', level: 1, page: 55 },
-  { num: '10', title: 'Mechanical and Electrical Drawings', level: 1, page: 56 },
-  { num: '11', title: 'APPENDIX', level: 1, page: 57 },
+  // Packs 6–11 — page 0 → TOC prints "X" for Acrobat fill-in
+  { num: '6', title: 'Pumps and Motors', level: 1, page: 0 },
+  { num: '7', title: 'Mechanical Components', level: 1, page: 0 },
+  { num: '8', title: 'Electrical Components', level: 1, page: 0 },
+  { num: '9', title: 'Instrumentation Components', level: 1, page: 0 },
+  { num: '10', title: 'Mechanical and Electrical Drawings', level: 1, page: 0 },
+  { num: '11', title: 'APPENDIX', level: 1, page: 0 },
 ] as const;
 
 export type FixedSection = [string, number, string, string];
@@ -165,6 +175,7 @@ export function emptyFieldMap(): Record<string, string> {
 export function isPackMajor(major: number, projectType?: string): boolean {
   const t = (projectType || '').toUpperCase();
   if (t === 'TRT') return wetIsPackMajor(major);
+  // Flowtronex packs 6–11
   return major >= 6 && major <= 11;
 }
 
@@ -307,9 +318,10 @@ export const SECTION_GROUPS: SectionGroup[] = [
 
 export type OmTemplateBundle = {
   brand: 'flowtronex' | 'wet';
-  /** WET system template id when brand is wet */
   wetTemplateId?: WetTemplateId;
   wetTemplateLabel?: string;
+  psTemplateId?: PsTemplateId;
+  psTemplateLabel?: string;
   majorSectionCount: number;
   majorTitles: Record<number, string>;
   parentHeadings: Record<string, string>;
@@ -321,20 +333,24 @@ export type OmTemplateBundle = {
   isPackMajor: (major: number) => boolean;
 };
 
-const FTX_BUNDLE: OmTemplateBundle = {
-  brand: 'flowtronex',
-  majorSectionCount: MAJOR_SECTION_COUNT,
-  majorTitles: MAJOR_TITLES,
-  parentHeadings: PARENT_HEADINGS,
-  officialToc: OFFICIAL_TOC,
-  fixed: FIXED,
-  sectionGroups: SECTION_GROUPS,
-  fixedNumsForMajor,
-  emptyFieldMap,
-  isPackMajor: (m) => m >= 6 && m <= 11,
-};
+function buildFtxBundle(psTemplateId: PsTemplateId): OmTemplateBundle {
+  const meta = getPsTemplateMeta(psTemplateId);
+  return {
+    brand: 'flowtronex',
+    psTemplateId,
+    psTemplateLabel: meta?.label,
+    majorSectionCount: MAJOR_SECTION_COUNT,
+    majorTitles: MAJOR_TITLES,
+    parentHeadings: PARENT_HEADINGS,
+    officialToc: OFFICIAL_TOC,
+    fixed: FIXED,
+    sectionGroups: SECTION_GROUPS,
+    fixedNumsForMajor,
+    emptyFieldMap,
+    isPackMajor: (m) => m >= 6 && m <= 11,
+  };
+}
 
-/** Clone WET baseline and retitle energy-recovery section for the selected system type. */
 function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
   const erTitle = wetEnergyRecoveryTitle(wetTemplateId);
   const meta = getWetTemplateMeta(wetTemplateId);
@@ -349,7 +365,6 @@ function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
     return e;
   });
 
-  // Explicit tuple typing — .map() otherwise widens [string, string] → string[]
   const sectionGroups: SectionGroup[] = WET_SECTION_GROUPS.map((g) => ({
     major: g.major,
     subs: g.subs.map((sub) => ({
@@ -378,27 +393,32 @@ function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
 }
 
 export type GetOmTemplateOpts = {
-  /** Required for best TRT results — from generator dropdown */
   wetTemplateId?: string | null;
+  psTemplateId?: string | null;
 };
 
-/** Resolve O&M skeleton by project type (+ WET system template when TRT). */
 export function getOmTemplate(
   projectType?: string,
   opts?: GetOmTemplateOpts | string | null
 ): OmTemplateBundle {
   const t = (projectType || '').toUpperCase();
-  if (t !== 'TRT') return FTX_BUNDLE;
 
-  // Backward compatible: second arg may be wetTemplateId string
-  const rawId =
-    typeof opts === 'string' || opts === null || opts === undefined
-      ? opts
-      : opts.wetTemplateId;
+  if (t === 'TRT') {
+    const rawId =
+      typeof opts === 'string' || opts === null || opts === undefined
+        ? opts
+        : opts.wetTemplateId;
+    const wetId: WetTemplateId = isWetTemplateId(rawId)
+      ? rawId
+      : DEFAULT_WET_TEMPLATE_ID;
+    return buildWetBundle(wetId);
+  }
 
-  const wetId: WetTemplateId = isWetTemplateId(rawId)
-    ? rawId
-    : DEFAULT_WET_TEMPLATE_ID;
-
-  return buildWetBundle(wetId);
+  // PS / Flowtronex (and other non-TRT for now)
+  const psRaw =
+    typeof opts === 'object' && opts !== null ? opts.psTemplateId : null;
+  const psId: PsTemplateId = isPsTemplateId(psRaw)
+    ? psRaw
+    : DEFAULT_PS_TEMPLATE_ID;
+  return buildFtxBundle(psId);
 }
