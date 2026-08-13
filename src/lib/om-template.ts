@@ -349,12 +349,14 @@ function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
     return e;
   });
 
-  const sectionGroups = WET_SECTION_GROUPS.map((g) => ({
-    ...g,
+  // Explicit tuple typing — .map() otherwise widens [string, string] → string[]
+  const sectionGroups: SectionGroup[] = WET_SECTION_GROUPS.map((g) => ({
+    major: g.major,
     subs: g.subs.map((sub) => ({
-      ...sub,
-      fields: sub.fields.map(([id, label]) =>
-        id === 's2_1_8' ? ([id, `2.1.8 ${erTitle}`] as [string, string]) : [id, label]
+      key: sub.key,
+      label: sub.label,
+      fields: sub.fields.map(([id, label]): [string, string] =>
+        id === 's2_1_8' ? [id, `2.1.8 ${erTitle}`] : [id, label]
       ),
     })),
   }));
