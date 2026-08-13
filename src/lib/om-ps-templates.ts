@@ -4,15 +4,16 @@
  * Selected at document-number generation when project type is PS + O&M.
  * Stored on draft context as `psTemplateId` and used by getOmTemplate().
  *
- * Primary baseline: FTX Standard Turf MPC O&M Manual REVB
- * Sections 6–11 = attachment packs (titles in TOC; body blank for Acrobat / Windows host).
+ * Both templates currently share the FTX Standard Turf MPC REVB skeleton
+ * (sections 1–5 narrative; packs 6–11 blank for OEM attachments).
+ * Custom MPC will diverge later without changing the builder.
  */
 
-export type PsTemplateId = 'ftx-standard-turf-mpc';
+export type PsTemplateId = 'ftx-standard-turf-mpc' | 'custom-mpc';
 
 export type PsTemplateMeta = {
   id: PsTemplateId;
-  /** Dropdown label — matches official PDF / template filename */
+  /** Dropdown label */
   label: string;
   hint: string;
 };
@@ -22,6 +23,11 @@ export const PS_OM_TEMPLATES: readonly PsTemplateMeta[] = [
     id: 'ftx-standard-turf-mpc',
     label: 'FTX Standard Turf MPC O&M Manual REVB',
     hint: 'Standard Turf Master Pump Control station — sections 1–5 narrative; packs 6–11 for OEM / drawings',
+  },
+  {
+    id: 'custom-mpc',
+    label: 'Custom MPC Template',
+    hint: 'Same structure as Standard Turf MPC for now — customize per project later',
   },
 ] as const;
 
