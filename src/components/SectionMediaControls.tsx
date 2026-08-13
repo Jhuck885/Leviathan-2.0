@@ -221,6 +221,7 @@ export function SectionMediaControls({
   const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
   const replaceRef = useRef<HTMLInputElement>(null);
+  const replaceTargetIdRef = useRef<string | null>(null);
   const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null);
   const [captionDraft, setCaptionDraft] = useState('');
   const [pendingFile, setPendingFile] = useState<string | null>(null);
@@ -233,12 +234,18 @@ export function SectionMediaControls({
   const [compressing, setCompressing] = useState(false);
 
   function startImagePick() {
+    if (compressing) return;
     fileRef.current?.click();
   }
 
   function startReplace(id: string) {
+    if (compressing) return;
+    replaceTargetIdRef.current = id;
     setReplaceTargetId(id);
-    setTimeout(() => replaceRef.current?.click(), 0);
+    // Keep input always mounted; click on next tick so state is set
+    window.setTimeout(() => {
+      replaceRef.current?.click();
+    }, 0);
   }
 
   async function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
@@ -268,12 +275,17 @@ export function SectionMediaControls({
 
   async function onReplaceSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
-    const targetId = replaceTargetId;
+    const targetId = replaceTargetIdRef.current || replaceTargetId;
     e.target.value = '';
+    replaceTargetIdRef.current = null;
     setReplaceTargetId(null);
     if (!file || !targetId) return;
     if (!file.type.startsWith('image/')) {
       alert('Please select an image file.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      alert('Image is larger than 8MB. Please use a smaller file.');
       return;
     }
     setCompressing(true);
@@ -281,7 +293,9 @@ export function SectionMediaControls({
       const dataUrl = await compressImageToDataUrl(file);
       onChange({
         ...media,
-        images: media.images.map((i) => (i.id === targetId ? { ...i, dataUrl } : i)),
+        images: media.images.map((i) =>
+          i.id === targetId ? { ...i, dataUrl } : i
+        ),
       });
     } catch {
       alert('Could not replace image.');
@@ -439,10 +453,26 @@ export function SectionMediaControls({
     onChange({ ...media, alerts: media.alerts.filter((a) => a.id !== id) });
   }
 
-  const busy = !!(pendingFile || showTableEditor || showAlertEditor || compressing);
+  const editorOpen = !!(pendingFile || showTableEditor || showAlertEditor);
 
   return (
     <div className="mt-2 space-y-2">
+      {/* Always mounted so Replace works even while compressing */}
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={onFileSelected}
+      />
+      <input
+        ref={replaceRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={onReplaceSelected}
+      />
+
       {media.alerts.map((al) => {
         const def = SAFETY_ALERT_DEFS[al.type];
         return (
@@ -491,22 +521,34 @@ export function SectionMediaControls({
       {media.images.map((img, idx) => {
         const w = clampFigureWidth(img.widthPercent);
         const hasImage = !!(img.dataUrl && img.dataUrl.length > 32);
+        const isReplacing = compressing && replaceTargetId === img.id;
         return (
           <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50 space-y-2">
             <div className="flex items-start gap-2">
-              {hasImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
-                <img
-                  src={img.dataUrl}
-                  alt={img.caption}
-                  className="object-contain border border-gray-200 bg-white"
-                  style={{ width: `${Math.min(w, 40)}%`, maxWidth: 140, height: 'auto' }}
-                />
-              ) : (
-                <div className="w-[100px] h-[72px] border border-amber-300 bg-amber-50 flex items-center justify-center text-[10px] text-amber-800 text-center px-1 rounded">
-                  Image missing — use Replace
-                </div>
-              )}
+              <button
+                type="button"
+                onClick={() => startReplace(img.id)}
+                disabled={compressing}
+                title="Click to change this image"
+                className="relative shrink-0 rounded border border-gray-200 bg-white overflow-hidden hover:ring-2 hover:ring-[#1565A3] focus:outline-none focus:ring-2 focus:ring-[#1565A3] disabled:opacity-60"
+              >
+                {hasImage ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img
+                    src={img.dataUrl}
+                    alt={img.caption}
+                    className="object-contain block"
+                    style={{ width: 120, maxHeight: 90, height: 'auto' }}
+                  />
+                ) : (
+                  <div className="w-[120px] h-[72px] bg-amber-50 flex items-center justify-center text-[10px] text-amber-800 text-center px-1">
+                    No image — click to upload
+                  </div>
+                )}
+                <span className="absolute inset-x-0 bottom-0 bg-black/55 text-white text-[9px] font-semibold py-0.5 text-center">
+                  {isReplacing ? 'Updating…' : 'Change image'}
+                </span>
+              </button>
               <div className="flex-1 min-w-0">
                 <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">Figure caption</div>
                 <input
@@ -524,14 +566,16 @@ export function SectionMediaControls({
                 <button
                   type="button"
                   onClick={() => startReplace(img.id)}
-                  className="text-[10px] font-semibold text-[#1565A3] border border-[#1565A3] px-2 py-0.5 rounded hover:bg-blue-50"
+                  disabled={compressing}
+                  className="text-[10px] font-semibold text-white bg-[#1565A3] border border-[#1565A3] px-2.5 py-1 rounded hover:bg-[#0f4f80] disabled:opacity-50"
                 >
-                  Replace
+                  {isReplacing ? 'Updating…' : 'Change image'}
                 </button>
                 <button
                   type="button"
                   onClick={() => removeImage(img.id)}
-                  className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded"
+                  disabled={compressing}
+                  className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded disabled:opacity-50"
                 >
                   Remove
                 </button>
@@ -681,35 +725,54 @@ export function SectionMediaControls({
         </div>
       )}
 
-      {!busy && (
+      {!editorOpen && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={openNewAlert} className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white text-gray-800 hover:bg-gray-100">
+          <button
+            type="button"
+            onClick={openNewAlert}
+            disabled={compressing}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white text-gray-800 hover:bg-gray-100 disabled:opacity-50"
+          >
             + Add Safety Alert
           </button>
-          <button type="button" onClick={startImagePick} className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:border-[#1565A3] hover:text-[#1565A3]">
+          <button
+            type="button"
+            onClick={startImagePick}
+            disabled={compressing}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:border-[#1565A3] hover:text-[#1565A3] disabled:opacity-50"
+          >
             + Add Image / Figure
           </button>
-          <button type="button" onClick={openNewTable} className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:border-[#1565A3] hover:text-[#1565A3]">
+          <button
+            type="button"
+            onClick={openNewTable}
+            disabled={compressing}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:border-[#1565A3] hover:text-[#1565A3] disabled:opacity-50"
+          >
             + Add Table
           </button>
-          <button type="button" onClick={addAttachmentIndex} className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50">
+          <button
+            type="button"
+            onClick={addAttachmentIndex}
+            disabled={compressing}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50 disabled:opacity-50"
+          >
             + Attachment Index (TOC)
           </button>
           {showHmiPlateAdd && onAddHmiPlate ? (
             <button
               type="button"
               onClick={onAddHmiPlate}
-              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] bg-white text-[#00468B] hover:bg-blue-50"
+              disabled={compressing}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] bg-white text-[#00468B] hover:bg-blue-50 disabled:opacity-50"
             >
               + Add HMI Plate
             </button>
           ) : null}
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
-          <input ref={replaceRef} type="file" accept="image/*" className="hidden" onChange={onReplaceSelected} />
         </div>
       )}
       {compressing && (
-        <p className="text-[11px] text-[#1565A3]">Processing image…</p>
+        <p className="text-[11px] text-[#1565A3] font-medium">Processing image…</p>
       )}
     </div>
   );
