@@ -20,6 +20,7 @@ export type OmDefaultsContext = {
   description?: string;
   client?: string;
   wetTemplateId?: string | null;
+  psTemplateId?: string | null;
 };
 
 export function initialOmFields(
@@ -30,12 +31,16 @@ export function initialOmFields(
   const description = typeof ctx === 'string' ? '' : ctx.description || '';
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
   const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
+  const psTemplateIdRaw = typeof ctx === 'string' ? null : ctx.psTemplateId;
   const wetId: WetTemplateId = isWetTemplateId(wetTemplateIdRaw)
     ? wetTemplateIdRaw
     : DEFAULT_WET_TEMPLATE_ID;
 
   const type = (projectType || '').toUpperCase();
-  const tpl = getOmTemplate(projectType, { wetTemplateId: wetId });
+  const tpl = getOmTemplate(projectType, {
+    wetTemplateId: wetId,
+    psTemplateId: psTemplateIdRaw,
+  });
 
   let fields = tpl.emptyFieldMap();
   if (draftFields && typeof draftFields === 'object') {
