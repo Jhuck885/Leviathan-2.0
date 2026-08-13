@@ -1,12 +1,12 @@
 /**
  * O&M section templates by division.
  *
- * MCI–PS → Flowtronex — FTX Standard Turf MPC O&M Manual REVB baseline
- * MCI–TRT → WET system templates (om-template-wet.ts + om-wet-templates.ts)
+ * MCI–PS and MCI–TRT O&M → Flowtronex (Standard Turf MPC / Custom MPC)
+ * WET system templates remain in om-template-wet.ts for future assignment.
  *
  * Use getOmTemplate(projectType, opts?) everywhere.
  *
- * PS packs 6–11: titles in TOC; body left blank for OEM PDF attachments.
+ * Flowtronex packs 6–11: titles in TOC; body left blank for OEM PDF attachments.
  */
 
 import {
@@ -102,7 +102,6 @@ export const OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '4.7', title: 'Filter Backwash Cleaning Process (Manual)', level: 2, page: 47 },
   { num: '5', title: 'Troubleshooting', level: 1, page: 48 },
   { num: '5.1', title: 'Trouble Shooting Guide', level: 2, page: 48 },
-  // Packs 6–11 — page 0 → TOC prints "X" for Acrobat fill-in
   { num: '6', title: 'Pumps and Motors', level: 1, page: 0 },
   { num: '7', title: 'Mechanical Components', level: 1, page: 0 },
   { num: '8', title: 'Electrical Components', level: 1, page: 0 },
@@ -173,9 +172,8 @@ export function emptyFieldMap(): Record<string, string> {
 }
 
 export function isPackMajor(major: number, projectType?: string): boolean {
-  const t = (projectType || '').toUpperCase();
-  if (t === 'TRT') return wetIsPackMajor(major);
-  // Flowtronex packs 6–11
+  // Flowtronex packs 6–11 for PS and TRT O&M
+  void projectType;
   return major >= 6 && major <= 11;
 }
 
@@ -351,6 +349,7 @@ function buildFtxBundle(psTemplateId: PsTemplateId): OmTemplateBundle {
   };
 }
 
+/** Kept for future WET assignment — not used for TRT O&M path currently. */
 function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
   const erTitle = wetEnergyRecoveryTitle(wetTemplateId);
   const meta = getWetTemplateMeta(wetTemplateId);
@@ -397,26 +396,36 @@ export type GetOmTemplateOpts = {
   psTemplateId?: string | null;
 };
 
+/**
+ * Resolve O&M skeleton.
+ * PS + TRT → Flowtronex (Standard Turf / Custom MPC).
+ * Explicit wetTemplateId still builds WET if forced (legacy / future).
+ */
 export function getOmTemplate(
   projectType?: string,
   opts?: GetOmTemplateOpts | string | null
 ): OmTemplateBundle {
   const t = (projectType || '').toUpperCase();
 
-  if (t === 'TRT') {
-    const rawId =
-      typeof opts === 'string' || opts === null || opts === undefined
-        ? opts
-        : opts.wetTemplateId;
-    const wetId: WetTemplateId = isWetTemplateId(rawId)
-      ? rawId
-      : DEFAULT_WET_TEMPLATE_ID;
-    return buildWetBundle(wetId);
+  // Legacy escape hatch: force WET only when wetTemplateId is explicitly provided
+  // and caller is not on the Flowtronex TRT/PS path with a PS template selected.
+  const explicitWet =
+    typeof opts === 'object' &&
+    opts !== null &&
+    isWetTemplateId(opts.wetTemplateId) &&
+    !isPsTemplateId(opts.psTemplateId);
+
+  if (explicitWet && t !== 'PS' && t !== 'TRT') {
+    return buildWetBundle(opts!.wetTemplateId as WetTemplateId);
   }
 
-  // PS / Flowtronex (and other non-TRT for now)
+  // PS and TRT O&M use Flowtronex templates
   const psRaw =
-    typeof opts === 'object' && opts !== null ? opts.psTemplateId : null;
+    typeof opts === 'object' && opts !== null
+      ? opts.psTemplateId
+      : typeof opts === 'string'
+        ? opts
+        : null;
   const psId: PsTemplateId = isPsTemplateId(psRaw)
     ? psRaw
     : DEFAULT_PS_TEMPLATE_ID;
