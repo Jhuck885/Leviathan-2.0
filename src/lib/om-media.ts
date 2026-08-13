@@ -37,11 +37,12 @@ export const PDF_ATTACH_MAX_BYTES = 150 * 1024 * 1024; // 150 MB
 export const PDF_ATTACH_WARN_BYTES = 40 * 1024 * 1024; // 40 MB
 
 /**
- * Neon free-tier guard: data URLs longer than this are stripped on Save Draft.
- * Session/Preview still has full images until reload.
- * ~120k chars ≈ ~90 KB binary — enough for small plates; big screenshots re-attach.
+ * Neon free-tier guard for draft JSON size.
+ * After canvas compress (max edge 1400, JPEG ~0.82) typical figures are 80–250k chars.
+ * 1.8M chars ≈ ~1.3 MB binary — enough for several HMI plates + figures per draft.
+ * PDFs are still never persisted (metadata only).
  */
-export const DRAFT_DATAURL_MAX_CHARS = 120_000;
+export const DRAFT_DATAURL_MAX_CHARS = 1_800_000;
 
 /** Section field ids that primarily hold vendor/component PDF packs */
 export const PDF_PACK_SECTION_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
@@ -193,7 +194,7 @@ export function pdfHasPayload(p: SectionPdfAttachment): boolean {
   return !!(p.dataUrl && p.dataUrl.length > 32);
 }
 
-/** Keep small data URLs; drop large ones so Neon free tier stays lean. */
+/** Keep data URLs under the draft size guard; empty means re-attach after reload. */
 function maybeKeepDataUrl(dataUrl: string | undefined): string {
   if (!dataUrl) return '';
   if (dataUrl.length > DRAFT_DATAURL_MAX_CHARS) return '';
@@ -201,9 +202,55 @@ function maybeKeepDataUrl(dataUrl: string | undefined): string {
 }
 
 /**
+ * Compress an image File/Blob to a JPEG data URL for draft persistence.
+ * Max edge 1400px, quality ~0.82 — keeps figures under Neon draft limits.
+ */
+export function compressImageToDataUrl(
+  file: Blob,
+  opts?: { maxEdge?: number; quality?: number }
+): Promise<string> {
+  const maxEdge = opts?.maxEdge ?? 1400;
+  const quality = opts?.quality ?? 0.82;
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image'));
+    reader.onload = () => {
+      const src = String(reader.result || '');
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let { width, height } = img;
+          const scale = Math.min(1, maxEdge / Math.max(width, height, 1));
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(src);
+            return;
+          }
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        } catch {
+          resolve(src);
+        }
+      };
+      img.onerror = () => resolve(src);
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+/**
  * Strip heavy binaries for Save Draft → Neon.
  * - PDF packs: always metadata only (re-attach after reload)
- * - Large image / HMI dataUrls: stripped above DRAFT_DATAURL_MAX_CHARS
+ * - Image / HMI dataUrls: kept when under DRAFT_DATAURL_MAX_CHARS (after compress)
  * Tables, alerts, captions, titles stay.
  */
 export function mediaMapForDraftSave(map: MediaMap): MediaMap {
