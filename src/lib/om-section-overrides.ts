@@ -85,7 +85,7 @@ export function buildEffectiveToc(
   overrides: SectionOverrides,
   customSections: Record<
     number,
-    { sectionNum: string; title: string; level: 2 | 3 }[]
+    { sectionNum: string; title: string; level: 1 | 2 | 3 }[]
   >,
   isPackMajor: (m: number) => boolean
 ): TocEntry[] {
@@ -126,10 +126,12 @@ export function buildEffectiveToc(
   Object.entries(customSections || {}).forEach(([majStr, list]) => {
     const major = parseInt(majStr, 10);
     (list || []).forEach((s) => {
+      const lvl: 1 | 2 | 3 =
+        s.level === 1 ? 1 : s.level === 3 ? 3 : 2;
       rows.push({
         num: s.sectionNum,
         title: s.title,
-        level: s.level === 3 ? 3 : 2,
+        level: lvl,
         page: 0,
         major,
       });
