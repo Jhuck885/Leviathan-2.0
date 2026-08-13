@@ -4,13 +4,13 @@ import { useMemo, useState } from 'react';
 
 export interface CustomSection {
   id: string;
-  /** e.g. "1.3" or "1.2.8" */
+  /** e.g. "12" (level 1), "1.3" (level 2), or "1.2.8" (level 3) */
   sectionNum: string;
   /** Display title without number */
   title: string;
   content: string;
-  /** 2 = two-decimal (1.3), 3 = three-decimal (1.2.8) */
-  level: 2 | 3;
+  /** 1 = major (brand blue), 2 = subsection, 3 = sub-subsection */
+  level: 1 | 2 | 3;
   /** Section number this was inserted after (controls placement) */
   insertAfter?: string;
 }
@@ -43,7 +43,6 @@ function previewLevel3(contextNum: string | undefined, major: number): string {
   if (contextNum) {
     const p = parseNum(contextNum);
     if (p.length >= 3) {
-      // After 4.1.5 → show 4.1.6 as the intended slot
       return `${p[0]}.${p[1]}.${p[2] + 1}`;
     }
     if (p.length === 2) return `${p[0]}.${p[1]}.1`;
@@ -60,7 +59,16 @@ function previewLevel2(contextNum: string | undefined, major: number): string {
   return `${major}.1`;
 }
 
-type Mode = 'two' | 'three' | 'custom';
+/** Level 1 major — next whole section number after context major */
+function previewLevel1(contextNum: string | undefined, major: number): string {
+  if (contextNum) {
+    const p = parseNum(contextNum);
+    if (p.length >= 1) return String(p[0] + 1);
+  }
+  return String(major + 1);
+}
+
+type Mode = 'one' | 'two' | 'three' | 'custom';
 
 export function OmSectionInsert({
   major,
@@ -77,6 +85,10 @@ export function OmSectionInsert({
   const [title, setTitle] = useState('');
   const [customNum, setCustomNum] = useState('');
 
+  const level1Preview = useMemo(
+    () => previewLevel1(contextNum, major),
+    [contextNum, major]
+  );
   const level2Preview = useMemo(
     () => previewLevel2(contextNum, major),
     [contextNum, major]
@@ -90,7 +102,15 @@ export function OmSectionInsert({
     const name = title.trim() || 'Untitled';
     const after = (contextNum || String(major)).trim();
 
-    if (mode === 'two') {
+    if (mode === 'one') {
+      onAdd({
+        sectionNum: level1Preview,
+        title: name,
+        level: 1,
+        content: '',
+        insertAfter: after,
+      });
+    } else if (mode === 'two') {
       onAdd({
         sectionNum: level2Preview,
         title: name,
@@ -109,24 +129,40 @@ export function OmSectionInsert({
     } else if (mode === 'custom') {
       const num = customNum.trim();
       if (!num) {
-        alert('Enter a section number (e.g. 1.8 or 1.3.7).');
+        alert('Enter a section number (e.g. 12, 1.8 or 1.3.7).');
         return;
       }
       const parts = parseNum(num);
-      if (parts[0] !== major) {
-        alert(
-          `Section number must stay under Section ${major} (e.g. ${major}.x or ${major}.x.y).`
-        );
+      if (!parts.length) {
+        alert('Enter a valid section number.');
         return;
       }
-      const level: 2 | 3 = parts.length >= 3 ? 3 : 2;
-      onAdd({
-        sectionNum: num,
-        title: name,
-        level,
-        content: '',
-        insertAfter: after,
-      });
+      // Whole number only → Level 1 major (brand blue)
+      if (parts.length === 1) {
+        onAdd({
+          sectionNum: num,
+          title: name,
+          level: 1,
+          content: '',
+          insertAfter: after,
+        });
+      } else {
+        if (parts[0] !== major && parts.length > 1) {
+          // Allow custom under other majors only for level 1 whole numbers above
+          alert(
+            `Subsection numbers must stay under Section ${major} (e.g. ${major}.x or ${major}.x.y). Use Level 1 for a new major section.`
+          );
+          return;
+        }
+        const level: 2 | 3 = parts.length >= 3 ? 3 : 2;
+        onAdd({
+          sectionNum: num,
+          title: name,
+          level,
+          content: '',
+          insertAfter: after,
+        });
+      }
     }
 
     setTitle('');
@@ -166,7 +202,13 @@ export function OmSectionInsert({
   }
 
   const assignedNum =
-    mode === 'two' ? level2Preview : mode === 'three' ? level3Preview : customNum.trim() || '…';
+    mode === 'one'
+      ? level1Preview
+      : mode === 'two'
+        ? level2Preview
+        : mode === 'three'
+          ? level3Preview
+          : customNum.trim() || '…';
 
   const panel = (
     <div className="bg-white border border-[#1565A3] rounded-md p-3.5 space-y-3">
@@ -175,6 +217,18 @@ export function OmSectionInsert({
       </div>
 
       <div className="flex flex-wrap gap-1.5">
+        <button
+          type="button"
+          onClick={() => setMode('one')}
+          className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
+            mode === 'one'
+              ? 'bg-[#17B0E6] text-white border-[#17B0E6]'
+              : 'bg-white text-gray-600 border-gray-300'
+          }`}
+          title="Major section — brand blue heading (WET / Flowtronex)"
+        >
+          Level 1 (Major)
+        </button>
         <button
           type="button"
           onClick={() => setMode('two')}
@@ -211,6 +265,13 @@ export function OmSectionInsert({
       </div>
 
       <p className="text-[11px] text-gray-600">
+        {mode === 'one' && (
+          <>
+            Inserts a <strong>Level 1 major section</strong> (brand blue heading in the PDF — WET
+            Pantone 306 / Flowtronex blue). Preview slot:{' '}
+            <strong className="font-mono text-[#17B0E6]">{level1Preview}</strong>
+          </>
+        )}
         {mode === 'two' && (
           <>
             Inserts a <strong>Level 2</strong> after{' '}
@@ -229,8 +290,8 @@ export function OmSectionInsert({
         )}
         {mode === 'custom' && (
           <>
-            Enter a number under Section {major}. It will still insert after{' '}
-            {contextNum || major} and shift following numbers if needed.
+            Whole number (e.g. 12) = Level 1 major. Under Section {major}: {major}.x or{' '}
+            {major}.x.y for Level 2 / 3.
           </>
         )}
       </p>
@@ -244,7 +305,7 @@ export function OmSectionInsert({
             type="text"
             value={customNum}
             onChange={(e) => setCustomNum(e.target.value)}
-            placeholder={`e.g. ${level2Preview} or ${level3Preview}`}
+            placeholder={`e.g. ${level1Preview}, ${level2Preview}, or ${level3Preview}`}
             className="w-full text-xs px-2.5 py-1.5 border border-gray-300 rounded font-mono"
           />
         </div>
@@ -270,7 +331,9 @@ export function OmSectionInsert({
         <button
           type="button"
           onClick={handleAdd}
-          className="text-[11px] font-semibold px-3 py-1.5 rounded bg-[#1565A3] text-white font-mono"
+          className={`text-[11px] font-semibold px-3 py-1.5 rounded text-white font-mono ${
+            mode === 'one' ? 'bg-[#17B0E6]' : 'bg-[#1565A3]'
+          }`}
         >
           Add after {contextNum || major} → {assignedNum}
         </button>
