@@ -37,12 +37,12 @@ export const PDF_ATTACH_MAX_BYTES = 150 * 1024 * 1024; // 150 MB
 export const PDF_ATTACH_WARN_BYTES = 40 * 1024 * 1024; // 40 MB
 
 /**
- * Neon free-tier guard for draft JSON size.
- * After canvas compress (max edge 1400, JPEG ~0.82) typical figures are 80–250k chars.
- * 1.8M chars ≈ ~1.3 MB binary — enough for several HMI plates + figures per draft.
+ * Per-image dataUrl cap for Neon / local draft JSON.
+ * After canvas compress (max edge 1100, JPEG ~0.72) typical figures are 40–180k chars.
+ * 2.5M chars ≈ ~1.8 MB binary — enough headroom for HMI plates + figures.
  * PDFs are still never persisted (metadata only).
  */
-export const DRAFT_DATAURL_MAX_CHARS = 1_800_000;
+export const DRAFT_DATAURL_MAX_CHARS = 2_500_000;
 
 /** Section field ids that primarily hold vendor/component PDF packs */
 export const PDF_PACK_SECTION_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
@@ -203,14 +203,14 @@ function maybeKeepDataUrl(dataUrl: string | undefined): string {
 
 /**
  * Compress an image File/Blob to a JPEG data URL for draft persistence.
- * Max edge 1400px, quality ~0.82 — keeps figures under Neon draft limits.
+ * Max edge 1100px, quality ~0.72 — keeps figures small enough for Neon + localStorage.
  */
 export function compressImageToDataUrl(
   file: Blob,
   opts?: { maxEdge?: number; quality?: number }
 ): Promise<string> {
-  const maxEdge = opts?.maxEdge ?? 1400;
-  const quality = opts?.quality ?? 0.82;
+  const maxEdge = opts?.maxEdge ?? 1100;
+  const quality = opts?.quality ?? 0.72;
 
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -248,10 +248,13 @@ export function compressImageToDataUrl(
 }
 
 /**
- * Strip heavy binaries for Save Draft → Neon.
+ * Strip heavy binaries for Save Draft → Neon only.
  * - PDF packs: always metadata only (re-attach after reload)
  * - Image / HMI dataUrls: kept when under DRAFT_DATAURL_MAX_CHARS (after compress)
  * Tables, alerts, captions, titles stay.
+ *
+ * IMPORTANT: local browser mirror should keep FULL mediaMap (do not run this
+ * for localStorage) so hard-refresh can restore figures the server may strip.
  */
 export function mediaMapForDraftSave(map: MediaMap): MediaMap {
   const out: MediaMap = {};
@@ -385,9 +388,7 @@ export function defaultAttachmentIndexTable(title?: string): Omit<SectionTable, 
     title: title || '',
     headers: ['Attachment / Document', 'Page'],
     colWidths: [88, 12],
-    rows: [
-      ['', 'X'],
-    ],
+    rows: [['', 'X']],
     variant: 'toc',
   };
 }
