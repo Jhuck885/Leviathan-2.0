@@ -8,6 +8,7 @@
 import type { Prisma } from '@prisma/client';
 import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
+import { normalizeEmail, NEON_DRAFT_OWNER_EMAIL } from '@/lib/neon-draft-policy';
 
 /** Full builder payload stored as JSON columns. */
 export type OmDraftPayload = {
@@ -145,6 +146,32 @@ export class PrismaOmManualRepository implements OmManualRepository {
     await prisma.omManualDraft.deleteMany({ where: { documentNumber } });
   }
 
+  /**
+   * Delete every O&M draft row that is NOT owned by the given email
+   * (createdBy and updatedBy both fail the match, or are null).
+   * Used to keep free Neon under control until Windows host.
+   */
+  async purgeDraftsNotOwnedBy(ownerEmail: string = NEON_DRAFT_OWNER_EMAIL): Promise<number> {
+    if (!isDatabaseConfigured()) return 0;
+    const owner = normalizeEmail(ownerEmail);
+    const rows = await prisma.omManualDraft.findMany({
+      select: { id: true, createdBy: true, updatedBy: true },
+    });
+    const toDelete = rows
+      .filter((r) => {
+        const c = normalizeEmail(r.createdBy);
+        const u = normalizeEmail(r.updatedBy);
+        // Keep only if created or last-updated by owner
+        return c !== owner && u !== owner;
+      })
+      .map((r) => r.id);
+    if (!toDelete.length) return 0;
+    const result = await prisma.omManualDraft.deleteMany({
+      where: { id: { in: toDelete } },
+    });
+    return result.count;
+  }
+
   async saveFull(payload: OmDraftPayload): Promise<OmDraftRecord> {
     if (!isDatabaseConfigured()) {
       throw new Error('DATABASE_URL is not configured.');
@@ -198,7 +225,6 @@ export class PrismaOmManualRepository implements OmManualRepository {
       updatedAt: string;
       createdBy: string | null;
       updatedBy: string | null;
-      /** Approximate JSON payload size stored in Neon for this row */
       sizeBytes: number;
     }[]
   > {
