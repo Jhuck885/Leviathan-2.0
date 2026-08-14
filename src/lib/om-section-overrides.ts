@@ -76,8 +76,9 @@ export function numToFixedId(fixed: FixedSection[]): Record<string, string> {
 }
 
 /**
- * TOC: fixed (with number/title overrides) + customs, sorted by section number
- * within each major so an insert after 4.1.5 appears as 4.1.6 in place.
+ * TOC built from fixed (with overrides) + customs.
+ * Dedupes identical section numbers so a bad insert cannot print 4.1.9 twice.
+ * Prefer custom over fixed when both claim the same number (insert is newer).
  */
 export function buildEffectiveToc(
   officialToc: readonly TocEntry[],
@@ -90,7 +91,7 @@ export function buildEffectiveToc(
   isPackMajor: (m: number) => boolean
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
-  type Row = TocEntry & { major: number };
+  type Row = TocEntry & { major: number; source: 'fixed' | 'custom' | 'parent' };
   const rows: Row[] = [];
 
   const fixedByTemplateNum = numToFixedId(fixed);
@@ -120,6 +121,7 @@ export function buildEffectiveToc(
       level: entry.level,
       page: isPackMajor(major) ? 0 : entry.page,
       major,
+      source: id ? 'fixed' : 'parent',
     });
   }
 
@@ -127,22 +129,42 @@ export function buildEffectiveToc(
     const major = parseInt(majStr, 10);
     (list || []).forEach((s) => {
       const lvl: 1 | 2 | 3 = s.level === 1 ? 1 : s.level === 3 ? 3 : 2;
+      const maj =
+        lvl === 1
+          ? parseInt(String(s.sectionNum).split('.')[0], 10) || major
+          : major;
       rows.push({
         num: s.sectionNum,
         title: s.title,
         level: lvl,
         page: 0,
-        major: lvl === 1 ? parseInt(s.sectionNum.split('.')[0], 10) || major : major,
+        major: maj,
+        source: 'custom',
       });
     });
   });
 
   rows.sort((a, b) => {
     if (a.major !== b.major) return a.major - b.major;
-    return compareSectionNums(a.num, b.num);
+    const c = compareSectionNums(a.num, b.num);
+    if (c !== 0) return c;
+    // Same number: custom wins over fixed (insert is intentional)
+    if (a.source === 'custom' && b.source !== 'custom') return -1;
+    if (b.source === 'custom' && a.source !== 'custom') return 1;
+    return 0;
   });
 
-  return rows.map(({ num, title, level, page }) => ({ num, title, level, page }));
+  // Dedupe: one TOC line per section number (keep first after sort priority)
+  const seen = new Set<string>();
+  const deduped: Row[] = [];
+  for (const row of rows) {
+    const key = row.num;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(row);
+  }
+
+  return deduped.map(({ num, title, level, page }) => ({ num, title, level, page }));
 }
 
 /** Fixed list with hidden removed; titles + numbers resolved. */

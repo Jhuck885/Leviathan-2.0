@@ -70,10 +70,10 @@ const ISSUE_LEGEND: [string, string][] = [
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 }
 
 /** No-op — contact footer removed; add in Acrobat Pro. */
@@ -106,17 +106,41 @@ export function pageHeaderHtml(projectType: string, documentNumber: string): str
   );
 }
 
+/**
+ * Cover project line: MCI-TYPE-NUMBER only.
+ * Never doubles the prefix (fixes MCI-TRT-MCI–TRT-0000516).
+ */
 export function coverProjectNumberLine(ctx: {
   projectType: string;
   projectNumber: string;
   documentNumber: string;
 }): string {
-  const type = (ctx.projectType || '').trim();
-  const num = (ctx.projectNumber || '').trim();
+  const doc = (ctx.documentNumber || '').trim();
+
+  // Prefer parsing the full document number: MCI–TYPE–PROJ–…
+  const parts = doc.split(/[–—-]/).map((p) => p.trim()).filter(Boolean);
+  if (parts.length >= 3 && /^MCI$/i.test(parts[0])) {
+    const type = parts[1].replace(/^MCI$/i, '').trim() || parts[1];
+    const num = parts[2];
+    // Guard against type already being "TRT-0000516" etc.
+    if (type && num && !/^MCI$/i.test(num)) {
+      return `MCI-${type}-${num}`;
+    }
+  }
+
+  let type = (ctx.projectType || '').trim();
+  let num = (ctx.projectNumber || '').trim();
+
+  // Strip accidental full-doc or typed prefixes from projectNumber
+  type = type.replace(/^MCI[–—-]*/i, '');
+  num = num
+    .replace(/^MCI[–—-]*/i, '')
+    .replace(new RegExp(`^${type}[–—-]*`, 'i'), '')
+    .trim();
+
   if (type && num) return `MCI-${type}-${num}`;
-  const parts = ctx.documentNumber.split(/[–—-]/).filter(Boolean);
-  if (parts.length >= 3) return parts.slice(0, 3).join('-');
-  return ctx.documentNumber;
+  if (doc) return doc;
+  return 'MCI';
 }
 
 export function renderCoverPageHtml(
@@ -151,7 +175,7 @@ export function renderCoverPageHtml(
   if (cover.systemImageDataUrl) {
     html += `<div style="margin:8px auto 24px;text-align:center;">`;
     html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:100%;height:auto;display:inline-block;" />`;
-  html += `</div>`;
+    html += `</div>`;
   } else {
     html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:12px auto 24px;line-height:140px;color:#999;font-size:12px;">System image</div>`;
   }
