@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { RichTextArea } from './RichTextArea';
-import { compareSectionNums } from '@/lib/om-section-numbering';
+import { deleteAndRenumber, compareSectionNums } from '@/lib/om-section-numbering';
 import {
   type MediaMap,
   type SectionMedia,
@@ -19,8 +19,8 @@ interface Props {
   fixedNums: string[];
   sections: CustomSection[];
   onChange: (next: CustomSection[]) => void;
-  /** Full delete path — parent resequences fixed numberOverrides for TOC */
-  onDeleteCustom: (id: string) => void;
+  /** Preferred: parent resequences fixed numberOverrides for live TOC */
+  onDeleteCustom?: (id: string) => void;
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
@@ -59,7 +59,12 @@ export function CustomSectionsBlock({
         : `Delete section ${target.sectionNum} "${target.title}"? TOC and numbering will update.`;
 
     if (!window.confirm(msg)) return;
-    onDeleteCustom(id);
+
+    if (onDeleteCustom) {
+      onDeleteCustom(id);
+    } else {
+      onChange(deleteAndRenumber(major, fixedNums, sections, id));
+    }
   }
 
   function handleContent(id: string, content: string) {
@@ -73,7 +78,6 @@ export function CustomSectionsBlock({
     setTitleDraft('');
   }
 
-  /** Swap position with neighbor and swap sectionNum so TOC/order update. */
   function moveSection(id: string, dir: -1 | 1) {
     const sorted = [...sections].sort((a, b) =>
       compareSectionNums(a.sectionNum, b.sectionNum)
