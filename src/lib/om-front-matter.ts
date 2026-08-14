@@ -70,10 +70,10 @@ const ISSUE_LEGEND: [string, string][] = [
 
 function esc(s: string): string {
   return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
 }
 
 /** No-op — contact footer removed; add in Acrobat Pro. */
@@ -117,12 +117,10 @@ export function coverProjectNumberLine(ctx: {
 }): string {
   const doc = (ctx.documentNumber || '').trim();
 
-  // Prefer parsing the full document number: MCI–TYPE–PROJ–…
   const parts = doc.split(/[–—-]/).map((p) => p.trim()).filter(Boolean);
   if (parts.length >= 3 && /^MCI$/i.test(parts[0])) {
     const type = parts[1].replace(/^MCI$/i, '').trim() || parts[1];
     const num = parts[2];
-    // Guard against type already being "TRT-0000516" etc.
     if (type && num && !/^MCI$/i.test(num)) {
       return `MCI-${type}-${num}`;
     }
@@ -131,7 +129,6 @@ export function coverProjectNumberLine(ctx: {
   let type = (ctx.projectType || '').trim();
   let num = (ctx.projectNumber || '').trim();
 
-  // Strip accidental full-doc or typed prefixes from projectNumber
   type = type.replace(/^MCI[–—-]*/i, '');
   num = num
     .replace(/^MCI[–—-]*/i, '')
@@ -177,17 +174,18 @@ export function renderCoverPageHtml(
     html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:100%;height:auto;display:inline-block;" />`;
     html += `</div>`;
   } else {
-    html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:12px auto 24px;line-height:140px;color:#999;font-size:12px;">System image</div>`;
+    html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:12px auto 24px;line-height:140px;color:#999;font-size:12px;font-weight:700;">System image</div>`;
   }
   html += `</div>`;
 
+  // All cover text lines bold
   html += `<div style="text-align:center;padding:8px 12px 8px;">`;
   html += `<p style="font-size:15px;font-weight:700;margin:0 0 18px;color:#111;letter-spacing:0.02em;">Operation and Maintenance Manual</p>`;
   html += `<p style="font-size:14px;font-weight:700;margin:0 0 16px;color:#111;">${esc(title)}</p>`;
   if (specs) {
-    html += `<p style="font-size:13px;margin:0 0 16px;color:#222;">${esc(specs)}</p>`;
+    html += `<p style="font-size:13px;font-weight:700;margin:0 0 16px;color:#111;">${esc(specs)}</p>`;
   }
-  html += `<p style="font-size:13px;font-weight:600;margin:0 0 8px;color:#111;">${esc(coverNumber)}</p>`;
+  html += `<p style="font-size:13px;font-weight:700;margin:0 0 8px;color:#111;">${esc(coverNumber)}</p>`;
   html += `</div>`;
 
   html += `</div>`;
