@@ -62,11 +62,10 @@ export function defaultRevisionRows(ctx: {
   ];
 }
 
+/** Management-locked: IFR + IFA only (Flowtronex + WET). */
 const ISSUE_LEGEND: [string, string][] = [
   ['IFR', 'ISSUED FOR REVIEW (INTERNAL/CLIENT)'],
   ['IFA', 'ISSUE FOR APPROVAL'],
-  ['IFC', 'ISSUED FOR REVIEW / CLIENT FINAL'],
-  ['AS-BUILT', 'RECORD COPY WITH FIELD CHANGES'],
 ];
 
 function esc(s: string): string {
@@ -152,7 +151,7 @@ export function renderCoverPageHtml(
   if (cover.systemImageDataUrl) {
     html += `<div style="margin:8px auto 24px;text-align:center;">`;
     html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:100%;height:auto;display:inline-block;" />`;
-    html += `</div>`;
+  html += `</div>`;
   } else {
     html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:12px auto 24px;line-height:140px;color:#999;font-size:12px;">System image</div>`;
   }
