@@ -54,6 +54,7 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
       return img;
     });
 
+    // Local-only images not yet on server
     (f.images || []).forEach((img) => {
       if (!images.some((x) => x.id === img.id) && hasPayload(img.dataUrl)) {
         images.push(img);
@@ -105,6 +106,7 @@ export function resolveDraftForLoad(
   return {
     ...primary,
     mediaMap: mergeMediaMaps(primary.mediaMap, secondary.mediaMap),
+    // Prefer non-empty custom sections from primary, fall back secondary
     customSections: primary.customSections ?? secondary.customSections,
     fields: primary.fields ?? secondary.fields,
     cover: primary.cover ?? secondary.cover,

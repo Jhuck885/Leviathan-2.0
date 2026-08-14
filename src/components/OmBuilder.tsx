@@ -38,6 +38,11 @@ import {
 } from '@/lib/om-section-overrides';
 import { insertCustomAfter } from '@/lib/om-section-numbering';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
+import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
+import {
+  applyLocalMediaMirror,
+  saveLocalMediaMirror,
+} from '@/lib/om-local-media';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -79,14 +84,18 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   Object.entries(raw as Record<string, unknown[]>).forEach(([k, list]) => {
     const major = parseInt(k, 10);
     if (!Array.isArray(list)) return;
-    out[major] = list.map((item: any, i: number) => ({
-      id: String(item.id || 'c' + Date.now() + i),
-      sectionNum: String(item.sectionNum || `${major}.${10 + i}`),
-      title: String(item.title || 'Custom'),
-      content: String(item.content || ''),
-      level: (item.level === 3 ? 3 : 2) as 2 | 3,
-      insertAfter: item.insertAfter ? String(item.insertAfter) : undefined,
-    }));
+    out[major] = list.map((item: any, i: number) => {
+      const lvl: 1 | 2 | 3 =
+        item.level === 1 ? 1 : item.level === 3 ? 3 : 2;
+      return {
+        id: String(item.id || 'c' + Date.now() + i),
+        sectionNum: String(item.sectionNum || `${major}.${10 + i}`),
+        title: String(item.title || 'Custom'),
+        content: String(item.content || ''),
+        level: lvl,
+        insertAfter: item.insertAfter ? String(item.insertAfter) : undefined,
+      };
+    });
   });
   return out;
 }
@@ -117,6 +126,8 @@ type LoadedDraft = {
   revisionRows?: RevisionRow[];
   ctx?: Record<string, unknown>;
   sectionOverrides?: unknown;
+  savedAt?: string;
+  updatedAt?: string;
 };
 
 function extractOverrides(draft: LoadedDraft | null): SectionOverrides {
@@ -145,7 +156,6 @@ function applyDraftToState(
   if (draft?.ctx && typeof draft.ctx === 'object') {
     const fromServer = normalizeContext(draft.ctx);
     if (fromServer) {
-      // Prefer explicit wetTemplateId from either side
       ctx = {
         ...fromServer,
         wetTemplateId: fromServer.wetTemplateId || parsed.wetTemplateId,
@@ -166,7 +176,13 @@ function applyDraftToState(
       draft?.fields || null
     )
   );
-  setters.setMediaMap(initialOmMedia(ctx.projectType, draft?.mediaMap || null));
+
+  // Restore figures: draft media + dedicated local mirror (full dataUrls)
+  const mergedMedia = applyLocalMediaMirror(
+    ctx.documentNumber,
+    draft?.mediaMap || {}
+  );
+  setters.setMediaMap(initialOmMedia(ctx.projectType, mergedMedia));
 
   if (draft?.customSections) {
     setters.setCustomSections(migrateCustoms(draft.customSections));
@@ -197,6 +213,11 @@ export function OmBuilder() {
   const [pdfBusy, setPdfBusy] = useState(false);
   const [draftStatus, setDraftStatus] = useState('');
   const previewRef = useRef<HTMLDivElement>(null);
+  const mediaMapRef = useRef<MediaMap>({});
+
+  useEffect(() => {
+    mediaMapRef.current = mediaMap;
+  }, [mediaMap]);
 
   useEffect(() => {
     let cancelled = false;
@@ -221,7 +242,7 @@ export function OmBuilder() {
           return;
         }
 
-        let draft: LoadedDraft | null = null;
+        let serverDraft: DraftLike | null = null;
         try {
           const res = await fetch(
             '/api/drafts/' + encodeURIComponent(parsed.documentNumber)
@@ -229,7 +250,7 @@ export function OmBuilder() {
           if (res.ok) {
             const data = await res.json();
             if (data.draft) {
-              draft = {
+              serverDraft = {
                 fields: data.draft.fields,
                 customSections: data.draft.customSections,
                 mediaMap: data.draft.mediaMap,
@@ -237,6 +258,8 @@ export function OmBuilder() {
                 revisionRows: data.draft.revisionRows,
                 ctx: data.draft.ctx,
                 sectionOverrides: data.draft.sectionOverrides,
+                savedAt: data.draft.updatedAt || data.draft.savedAt,
+                updatedAt: data.draft.updatedAt,
               };
             }
           }
@@ -244,16 +267,18 @@ export function OmBuilder() {
           // server offline
         }
 
-        if (!draft) {
-          const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
-          if (draftRaw) {
-            try {
-              draft = JSON.parse(draftRaw);
-            } catch {
-              draft = null;
-            }
+        let localDraft: DraftLike | null = null;
+        const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
+        if (draftRaw) {
+          try {
+            localDraft = JSON.parse(draftRaw);
+          } catch {
+            localDraft = null;
           }
         }
+
+        // Prefer newer side; always merge media so figures survive hard refresh
+        const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
 
         if (!cancelled) {
           applyDraftToState(parsed, draft, {
@@ -297,7 +322,22 @@ export function OmBuilder() {
   }, []);
 
   const onMediaChange = useCallback((key: string, media: SectionMedia) => {
-    setMediaMap((prev) => ({ ...prev, [key]: media }));
+    setMediaMap((prev) => {
+      const next = { ...prev, [key]: media };
+      mediaMapRef.current = next;
+      // Keep full figures in browser immediately (do not wait for Save Draft)
+      try {
+        const doc =
+          (typeof window !== 'undefined' &&
+            localStorage.getItem('mci_om_context') &&
+            JSON.parse(localStorage.getItem('mci_om_context') || '{}').documentNumber) ||
+          '';
+        if (doc) saveLocalMediaMirror(String(doc), next);
+      } catch {
+        // ignore
+      }
+      return next;
+    });
   }, []);
 
   const renameSection = useCallback((id: string, title: string) => {
@@ -409,12 +449,15 @@ export function OmBuilder() {
     setSaveBusy(true);
     setDraftStatus('');
 
-    const payload = {
+    const liveMedia = mediaMapRef.current || mediaMap;
+
+    // Server: size-capped media. Local: FULL media so hard refresh keeps figures.
+    const serverPayload = {
       documentNumber: ctx.documentNumber,
       ctx: { ...ctx, sectionOverrides },
       fields,
       customSections,
-      mediaMap: mediaMapForDraftSave(mediaMap),
+      mediaMap: mediaMapForDraftSave(liveMedia),
       cover,
       revisionRows,
       sectionOverrides,
@@ -422,23 +465,38 @@ export function OmBuilder() {
       savedAt: new Date().toISOString(),
     };
 
+    const localPayload = {
+      ...serverPayload,
+      mediaMap: liveMedia, // full dataUrls in browser
+    };
+
     try {
-      localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(payload));
+      localStorage.setItem(
+        'mci_om_draft_' + ctx.documentNumber,
+        JSON.stringify(localPayload)
+      );
       localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+      saveLocalMediaMirror(ctx.documentNumber, liveMedia);
     } catch (err) {
       console.error('Local save failed:', err);
+      // Still try media-only mirror
+      try {
+        saveLocalMediaMirror(ctx.documentNumber, liveMedia);
+      } catch {
+        // ignore
+      }
     }
 
     try {
       const res = await fetch('/api/drafts', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify(serverPayload),
       });
       const data = await res.json().catch(() => ({}));
 
       if (res.ok && data.database) {
-        setDraftStatus('Draft saved to server (shared).');
+        setDraftStatus('Draft saved (server + browser figures).');
       } else if (res.status === 503) {
         setDraftStatus(
           'Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.'
@@ -520,8 +578,9 @@ export function OmBuilder() {
             'Flowtronex (PS) pump station structure'
           )}
           {' · '}
-          <strong>+ Add Section</strong> inserts right after the subsection you are in and renumbers
-          what follows. Packs <strong>{packHint}</strong>: Acrobat for now.
+          <strong>Rename</strong> on any section updates the TOC.{' '}
+          <strong>+ Add Section</strong> inserts after the current subsection and renumbers.
+          Packs <strong>{packHint}</strong>: Acrobat for now.
         </div>
 
         {sectionOverrides.hidden.length > 0 && (
@@ -764,7 +823,7 @@ export function OmBuilder() {
             <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span>
           ) : (
             <span className="text-[11px] text-gray-400 ml-1">
-              Generate PDF = body print · Attach PDF paused until Windows server
+              Figures stay in this browser on hard refresh · Save Draft also syncs text to server
             </span>
           )}
         </div>

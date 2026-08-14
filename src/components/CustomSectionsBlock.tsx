@@ -1,14 +1,17 @@
 'use client';
 
+import { useState } from 'react';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { RichTextArea } from './RichTextArea';
-import { deleteAndRenumber } from '@/lib/om-section-numbering';
+import { deleteAndRenumber, compareSectionNums } from '@/lib/om-section-numbering';
 import {
   type MediaMap,
   type SectionMedia,
   getMedia,
   tableHeaderBlue,
+  WET_TABLE_BLUE,
+  FLOWTRONEX_TABLE_BLUE,
 } from '@/lib/om-media';
 
 interface Props {
@@ -33,6 +36,10 @@ export function CustomSectionsBlock({
   onAddSection,
 }: Props) {
   const headerBlue = tableHeaderBlue(projectType);
+  const majorBlue =
+    (projectType || '').toUpperCase() === 'TRT' ? WET_TABLE_BLUE : FLOWTRONEX_TABLE_BLUE;
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [titleDraft, setTitleDraft] = useState('');
 
   function handleDelete(id: string) {
     const target = sections.find((s) => s.id === id);
@@ -57,53 +64,189 @@ export function CustomSectionsBlock({
     onChange(sections.map((s) => (s.id === id ? { ...s, content } : s)));
   }
 
+  function commitRename(id: string) {
+    const next = titleDraft.trim() || 'Untitled';
+    onChange(sections.map((s) => (s.id === id ? { ...s, title: next } : s)));
+    setEditingId(null);
+    setTitleDraft('');
+  }
+
+  /** Swap position with neighbor and swap sectionNum so TOC/order update. */
+  function moveSection(id: string, dir: -1 | 1) {
+    const sorted = [...sections].sort((a, b) =>
+      compareSectionNums(a.sectionNum, b.sectionNum)
+    );
+    const idx = sorted.findIndex((s) => s.id === id);
+    const j = idx + dir;
+    if (idx < 0 || j < 0 || j >= sorted.length) return;
+    const a = sorted[idx];
+    const b = sorted[j];
+    // Only swap within same level depth to keep numbering sane
+    if (a.level !== b.level) return;
+    const numA = a.sectionNum;
+    const numB = b.sectionNum;
+    const next = sections.map((s) => {
+      if (s.id === a.id) return { ...s, sectionNum: numB };
+      if (s.id === b.id) return { ...s, sectionNum: numA };
+      return s;
+    });
+    onChange(next);
+  }
+
   if (!sections.length) return null;
+
+  const ordered = [...sections].sort((a, b) =>
+    compareSectionNums(a.sectionNum, b.sectionNum)
+  );
 
   return (
     <>
-      {sections.map((s) => (
-        <div key={s.id} className="bg-white border border-blue-300 rounded-md mb-2.5 overflow-hidden">
-          <div className="bg-[#1565A3] text-white px-3.5 py-2.5 flex items-center justify-between gap-2">
-            <h2 className="text-[13px] font-bold tracking-wide uppercase flex items-center gap-2 min-w-0">
-              <span className="font-mono shrink-0">{s.sectionNum}</span>
-              <span className="truncate">{s.title}</span>
-            </h2>
-            <button
-              type="button"
-              onClick={() => handleDelete(s.id)}
-              className="text-[11px] text-red-200 border border-white/30 px-2 py-0.5 rounded shrink-0 hover:bg-white/10"
+      {ordered.map((s, orderIdx) => {
+        const isMajor = s.level === 1;
+        const barBg = isMajor ? majorBlue : '#1565A3';
+        const isEditing = editingId === s.id;
+        return (
+          <div
+            key={s.id}
+            className={`bg-white border rounded-md mb-2.5 overflow-hidden ${
+              isMajor ? 'border-2' : 'border-blue-300'
+            }`}
+            style={isMajor ? { borderColor: majorBlue } : undefined}
+            draggable
+            onDragStart={(e) => {
+              e.dataTransfer.setData('text/plain', s.id);
+              e.dataTransfer.effectAllowed = 'move';
+            }}
+            onDragOver={(e) => e.preventDefault()}
+            onDrop={(e) => {
+              e.preventDefault();
+              const fromId = e.dataTransfer.getData('text/plain');
+              if (!fromId || fromId === s.id) return;
+              const from = ordered.find((x) => x.id === fromId);
+              if (!from || from.level !== s.level) return;
+              const numFrom = from.sectionNum;
+              const numTo = s.sectionNum;
+              onChange(
+                sections.map((x) => {
+                  if (x.id === from.id) return { ...x, sectionNum: numTo };
+                  if (x.id === s.id) return { ...x, sectionNum: numFrom };
+                  return x;
+                })
+              );
+            }}
+          >
+            <div
+              className="text-white px-3.5 py-2.5 flex items-center justify-between gap-2"
+              style={{ backgroundColor: barBg }}
             >
-              Delete
-            </button>
-          </div>
-          <div className="px-3.5 py-3">
-            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
-              {s.sectionNum} {s.title}
-            </label>
-            <RichTextArea
-              value={s.content}
-              onChange={(content) => handleContent(s.id, content)}
-              rows={4}
-              placeholder="Optional — leave blank for an empty structural section"
-            />
-            <SectionMediaControls
-              media={getMedia(mediaMap, s.id)}
-              headerBlue={headerBlue}
-              onChange={(m) => onMediaChange(s.id, m)}
-            />
-            <div className="mt-1.5">
-              <OmSectionInsert
-                variant="inline"
-                major={major}
-                contextNum={s.sectionNum}
-                fixedNums={fixedNums}
-                existing={sections}
-                onAdd={onAddSection}
+              <h2 className="text-[13px] font-bold tracking-wide uppercase flex items-center gap-2 min-w-0 flex-1">
+                {isEditing ? (
+                  <>
+                    <span className="font-mono shrink-0">{s.sectionNum}</span>
+                    <input
+                      type="text"
+                      value={titleDraft}
+                      onChange={(e) => setTitleDraft(e.target.value)}
+                      onBlur={() => commitRename(s.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') commitRename(s.id);
+                        if (e.key === 'Escape') {
+                          setEditingId(null);
+                          setTitleDraft('');
+                        }
+                      }}
+                      autoFocus
+                      className="flex-1 min-w-0 text-[12px] font-semibold px-2 py-0.5 rounded text-gray-900"
+                      onClick={(e) => e.stopPropagation()}
+                    />
+                  </>
+                ) : isMajor ? (
+                  <>
+                    <span className="font-mono shrink-0">SECTION {s.sectionNum}</span>
+                    <span className="truncate">— {s.title}</span>
+                  </>
+                ) : (
+                  <>
+                    <span className="font-mono shrink-0">{s.sectionNum}</span>
+                    <span className="truncate">{s.title}</span>
+                  </>
+                )}
+              </h2>
+              <div className="flex items-center gap-1 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => moveSection(s.id, -1)}
+                  disabled={orderIdx === 0}
+                  className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
+                  title="Move up"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveSection(s.id, 1)}
+                  disabled={orderIdx === ordered.length - 1}
+                  className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
+                  title="Move down"
+                >
+                  ↓
+                </button>
+                {!isEditing && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(s.id);
+                      setTitleDraft(s.title);
+                    }}
+                    className="text-[10px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10"
+                    title="Rename (updates TOC)"
+                  >
+                    Rename
+                  </button>
+                )}
+                {isMajor && (
+                  <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/20">
+                    Level 1
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleDelete(s.id)}
+                  className="text-[11px] text-red-200 border border-white/30 px-2 py-0.5 rounded hover:bg-white/10"
+                >
+                  Delete
+                </button>
+              </div>
+            </div>
+            <div className="px-3.5 py-3">
+              <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+                {isMajor ? `Section ${s.sectionNum} — ${s.title}` : `${s.sectionNum} ${s.title}`}
+              </label>
+              <RichTextArea
+                value={s.content}
+                onChange={(content) => handleContent(s.id, content)}
+                rows={isMajor ? 5 : 4}
+                placeholder="Optional — leave blank for an empty structural section"
               />
+              <SectionMediaControls
+                media={getMedia(mediaMap, s.id)}
+                headerBlue={headerBlue}
+                onChange={(m) => onMediaChange(s.id, m)}
+              />
+              <div className="mt-1.5">
+                <OmSectionInsert
+                  variant="inline"
+                  major={major}
+                  contextNum={s.sectionNum}
+                  fixedNums={fixedNums}
+                  existing={sections}
+                  onAdd={onAddSection}
+                />
+              </div>
             </div>
           </div>
-        </div>
-      ))}
+        );
+      })}
     </>
   );
 }

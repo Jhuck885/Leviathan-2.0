@@ -31,6 +31,7 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
   try {
     localStorage.setItem(mediaKey(documentNumber), JSON.stringify(map || {}));
   } catch (err) {
+    // Quota exceeded — try a lighter pass (drop empty keys only)
     console.warn('Local media mirror save failed (quota?):', err);
     try {
       const slim: MediaMap = {};
@@ -47,7 +48,7 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
       });
       localStorage.setItem(mediaKey(documentNumber), JSON.stringify(slim));
     } catch {
-      // give up
+      // give up — server draft still has metadata
     }
   }
 }
