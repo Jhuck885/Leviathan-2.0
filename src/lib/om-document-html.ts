@@ -102,11 +102,16 @@ function tocLine(
 ): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
-  const pageStr = isPack
-    ? 'X'
-    : page !== undefined && page !== '' && page !== 0
-      ? String(page)
-      : 'X';
+  // Pack majors (WET 7–11 / FTX 6–11): always "X" for Acrobat fill-in.
+  // Body sections: print the template page when > 0; blank if unknown (do NOT force X).
+  let pageStr: string;
+  if (isPack) {
+    pageStr = 'X';
+  } else if (page !== undefined && page !== '' && Number(page) > 0) {
+    pageStr = String(page);
+  } else {
+    pageStr = '';
+  }
   const numW = level === 1 ? '28px' : level === 2 ? '40px' : '48px';
 
   return (
@@ -130,7 +135,8 @@ function renderEffectiveToc(
   let html = '';
   for (const entry of entries) {
     const major = parseInt(entry.num.split('.')[0], 10);
-    const pack = isPackMajor(major) || entry.page === 0;
+    // Only true pack majors get X — not every entry that happens to have page 0
+    const pack = isPackMajor(major);
     html += tocLine(entry.level, entry.num, entry.title, entry.page, pack);
   }
   return html;
@@ -315,7 +321,6 @@ export function buildOmDocumentHtml(opts: {
         renderFieldBlock(id, lvl, num, title, useHmi);
       } else {
         const s = item.section;
-        // Level 1 customs are major-style entries — already handled via their own number
         const parts = s.sectionNum.split('.');
         if (s.level !== 1 && parts.length >= 3) {
           const parentNum = parts.slice(0, 2).join('.');
