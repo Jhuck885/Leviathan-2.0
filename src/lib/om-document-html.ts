@@ -52,7 +52,8 @@ export interface CustomSec {
   sectionNum: string;
   title: string;
   content: string;
-  level: 2 | 3;
+  /** 1 = major (brand blue), 2 = subsection, 3 = sub-subsection */
+  level: 1 | 2 | 3;
 }
 
 function esc(s: string): string {
@@ -314,8 +315,9 @@ export function buildOmDocumentHtml(opts: {
         renderFieldBlock(id, lvl, num, title, useHmi);
       } else {
         const s = item.section;
+        // Level 1 customs are major-style entries — already handled via their own number
         const parts = s.sectionNum.split('.');
-        if (parts.length >= 3) {
+        if (s.level !== 1 && parts.length >= 3) {
           const parentNum = parts.slice(0, 2).join('.');
           const parentTitle = tpl.parentHeadings[parentNum];
           if (parentTitle && !emittedParents.has(parentNum)) {
