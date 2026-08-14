@@ -43,7 +43,6 @@ export interface OmDocContext {
   docTypeName: string;
   revision: string;
   revisionLabel: string;
-  /** WET system template (TRT) */
   wetTemplateId?: string;
 }
 
@@ -52,7 +51,6 @@ export interface CustomSec {
   sectionNum: string;
   title: string;
   content: string;
-  /** 1 = major (brand blue), 2 = subsection, 3 = sub-subsection */
   level: 1 | 2 | 3;
 }
 
@@ -93,19 +91,22 @@ function boldSectionLabel(num: string, title: string, level: number, majorColor:
   return `<strong style="color:${color};">Section ${esc(num)} ${esc(title)}</strong>`;
 }
 
+/**
+ * TOC page column:
+ * - Pre-pack (WET 1–6 / FTX 1–5): print page number when known
+ * - Pack and after (WET 7+ / FTX 6+): always "X" for Acrobat cutsheet fill-in
+ */
 function tocLine(
   level: 1 | 2 | 3,
   num: string,
   title: string,
   page: number | string | undefined,
-  isPack: boolean
+  manualAcrobatZone: boolean
 ): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
-  // Pack majors (WET 7–11 / FTX 6–11): always "X" for Acrobat fill-in.
-  // Body sections: print the template page when > 0; blank if unknown (do NOT force X).
   let pageStr: string;
-  if (isPack) {
+  if (manualAcrobatZone) {
     pageStr = 'X';
   } else if (page !== undefined && page !== '' && Number(page) > 0) {
     pageStr = String(page);
@@ -132,12 +133,20 @@ function renderEffectiveToc(
   entries: TocEntry[],
   isPackMajor: (m: number) => boolean
 ): string {
+  let packStart = 99;
+  for (let m = 1; m <= 20; m++) {
+    if (isPackMajor(m)) {
+      packStart = m;
+      break;
+    }
+  }
+
   let html = '';
   for (const entry of entries) {
     const major = parseInt(entry.num.split('.')[0], 10);
-    // Only true pack majors get X — not every entry that happens to have page 0
-    const pack = isPackMajor(major);
-    html += tocLine(entry.level, entry.num, entry.title, entry.page, pack);
+    // Section 7+ (WET) / 6+ (FTX), including custom majors like 12 → Acrobat X
+    const manualAcrobatZone = major >= packStart || isPackMajor(major);
+    html += tocLine(entry.level, entry.num, entry.title, entry.page, manualAcrobatZone);
   }
   return html;
 }
@@ -349,6 +358,21 @@ export function buildOmDocumentHtml(opts: {
 
     html += `</div>`;
   }
+
+  // Level-1 customs whose major is beyond template majorSectionCount (e.g. 12 HMI Screenshots)
+  Object.entries(customSections || {}).forEach(([majStr, list]) => {
+    const major = parseInt(majStr, 10);
+    if (major <= tpl.majorSectionCount) return;
+    (list || [])
+      .filter((s) => s.level === 1)
+      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum))
+      .forEach((s) => {
+        html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
+        html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
+        renderCustom(s);
+        html += `</div>`;
+      });
+  });
 
   html += `</div>`;
   return html;
