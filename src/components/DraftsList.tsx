@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 
@@ -13,7 +13,9 @@ type DraftSummary = {
   revision: string;
   status: string;
   updatedAt: string;
+  createdBy: string | null;
   updatedBy: string | null;
+  sizeBytes?: number;
 };
 
 function formatWhen(iso: string): string {
@@ -31,11 +33,25 @@ function formatWhen(iso: string): string {
   }
 }
 
+function formatSize(bytes: number | undefined): string {
+  const n = typeof bytes === 'number' && bytes > 0 ? bytes : 0;
+  if (n < 1024) return `${n} B`;
+  if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
+  return `${(n / (1024 * 1024)).toFixed(2)} MB`;
+}
+
+function shortEmail(email: string | null | undefined): string {
+  if (!email) return '—';
+  const local = email.split('@')[0] || email;
+  return local;
+}
+
 export function DraftsList({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const [database, setDatabase] = useState<boolean | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -73,10 +89,20 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     load();
   }, [load]);
 
-  /**
-   * Always open drafts as editable. Prefetch full payload so projectType +
-   * fields + overrides restore correctly after a redeploy.
-   */
+  const totalBytes = useMemo(
+    () => drafts.reduce((sum, d) => sum + (d.sizeBytes || 0), 0),
+    [drafts]
+  );
+
+  const byUser = useMemo(() => {
+    const map = new Map<string, number>();
+    drafts.forEach((d) => {
+      const who = d.updatedBy || d.createdBy || 'unknown';
+      map.set(who, (map.get(who) || 0) + (d.sizeBytes || 0));
+    });
+    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
+  }, [drafts]);
+
   const openDraft = async (docNum: string) => {
     setOpening(docNum);
     try {
@@ -96,7 +122,6 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
               data.draft.ctx && typeof data.draft.ctx === 'object'
                 ? (data.draft.ctx as Record<string, unknown>)
                 : {};
-            // Strip nested overrides from ctx — stored separately on draft
             const { sectionOverrides: _ignored, ...rest } = serverCtx as Record<
               string,
               unknown
@@ -109,14 +134,13 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           }
         }
       } catch {
-        // offline — still open with document number
+        // offline
       }
 
       try {
         localStorage.setItem('mci_om_context', JSON.stringify(ctx));
         localStorage.setItem('mci_om_load_from_server', docNum);
         if (draftPayload) {
-          // Local mirror so builder can edit even if the next GET fails
           localStorage.setItem(
             'mci_om_draft_' + docNum,
             JSON.stringify({
@@ -137,7 +161,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           );
         }
       } catch {
-        // storage full — still navigate
+        // storage full
       }
 
       router.push('/om-builder');
@@ -149,11 +173,12 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   const removeDraft = async (docNum: string) => {
     if (
       !confirm(
-        `Permanently delete this draft from Neon?\n\n${docNum}\n\nThis frees database storage. Cannot be undone.`
+        `Permanently delete this draft from Neon?\n\n${docNum}\n\nFrees database storage. Cannot be undone.`
       )
     ) {
       return;
     }
+    setDeleting(docNum);
     try {
       const res = await fetch('/api/drafts/' + encodeURIComponent(docNum), {
         method: 'DELETE',
@@ -166,11 +191,14 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       setDrafts((prev) => prev.filter((d) => d.documentNumber !== docNum));
       try {
         localStorage.removeItem('mci_om_draft_' + docNum);
+        localStorage.removeItem('mci_om_media_' + docNum);
       } catch {
         // ignore
       }
     } catch {
       alert('Delete failed');
+    } finally {
+      setDeleting(null);
     }
   };
 
@@ -208,10 +236,24 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
             'Postgres not connected yet. Drafts save to this browser only until DATABASE_URL is set on Vercel.'}
         </p>
       ) : (
-        <p className="text-[11px] text-gray-500 mb-2">
-          Open always loads an <strong>editable</strong> draft. Change number fixes a wrong job code
-          without losing progress. Delete removes the row from Neon.
-        </p>
+        <div className="text-[11px] text-gray-600 mb-3 space-y-1">
+          <p>
+            One row per document number. <strong>Delete</strong> removes it from Neon permanently.
+            You control what stays — keep only live jobs.
+          </p>
+          <p className="font-semibold text-mci-charcoal">
+            Draft payload total (approx): {formatSize(totalBytes)} · {drafts.length} row
+            {drafts.length === 1 ? '' : 's'}
+          </p>
+          {byUser.length > 0 ? (
+            <p className="text-gray-500">
+              By last editor:{' '}
+              {byUser
+                .map(([email, bytes]) => `${shortEmail(email)} ${formatSize(bytes)}`)
+                .join(' · ')}
+            </p>
+          ) : null}
+        </div>
       )}
 
       {error ? <p className="text-xs text-red-600 mb-2">{error}</p> : null}
@@ -229,6 +271,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
               <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-400">
                 <th className="py-2 pr-2 font-bold">Document</th>
                 <th className="py-2 pr-2 font-bold">Client / Description</th>
+                <th className="py-2 pr-2 font-bold">Size</th>
                 <th className="py-2 pr-2 font-bold">Updated</th>
                 <th className="py-2 font-bold text-right">Actions</th>
               </tr>
@@ -248,11 +291,14 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     <div className="font-medium">{d.client || '—'}</div>
                     <div className="text-gray-500 text-[11px]">{d.description || '—'}</div>
                   </td>
+                  <td className="py-2.5 pr-2 align-top whitespace-nowrap font-mono text-[11px] text-gray-700">
+                    {formatSize(d.sizeBytes)}
+                  </td>
                   <td className="py-2.5 pr-2 align-top whitespace-nowrap text-gray-500">
                     {formatWhen(d.updatedAt)}
-                    {d.updatedBy ? (
-                      <div className="text-[10px] text-gray-400">{d.updatedBy}</div>
-                    ) : null}
+                    <div className="text-[10px] text-gray-400">
+                      {shortEmail(d.updatedBy || d.createdBy)}
+                    </div>
                   </td>
                   <td className="py-2.5 align-top text-right whitespace-nowrap">
                     <button
@@ -273,10 +319,11 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     </button>
                     <button
                       type="button"
+                      disabled={deleting === d.documentNumber}
                       onClick={() => removeDraft(d.documentNumber)}
-                      className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1"
+                      className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1 disabled:opacity-50"
                     >
-                      Delete
+                      {deleting === d.documentNumber ? '…' : 'Delete'}
                     </button>
                   </td>
                 </tr>

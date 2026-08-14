@@ -35,6 +35,14 @@ function asJson(value: unknown): Prisma.InputJsonValue {
   return (value ?? {}) as Prisma.InputJsonValue;
 }
 
+function approxBytes(value: unknown): number {
+  try {
+    return new TextEncoder().encode(JSON.stringify(value ?? null)).length;
+  } catch {
+    return 0;
+  }
+}
+
 function toRecord(row: {
   id: string;
   documentNumber: string;
@@ -178,7 +186,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
     return row ? toRecord(row) : null;
   }
 
-  async listSummaries(limit = 50): Promise<
+  async listSummaries(limit = 100): Promise<
     {
       id: string;
       documentNumber: string;
@@ -188,7 +196,10 @@ export class PrismaOmManualRepository implements OmManualRepository {
       revision: string;
       status: string;
       updatedAt: string;
+      createdBy: string | null;
       updatedBy: string | null;
+      /** Approximate JSON payload size stored in Neon for this row */
+      sizeBytes: number;
     }[]
   > {
     if (!isDatabaseConfigured()) return [];
@@ -198,6 +209,13 @@ export class PrismaOmManualRepository implements OmManualRepository {
     });
     return rows.map((row) => {
       const ctx = (row.ctx as Record<string, unknown>) || {};
+      const sizeBytes =
+        approxBytes(row.ctx) +
+        approxBytes(row.fields) +
+        approxBytes(row.customSections) +
+        approxBytes(row.mediaMap) +
+        approxBytes(row.cover) +
+        approxBytes(row.revisionRows);
       return {
         id: row.id,
         documentNumber: row.documentNumber,
@@ -207,7 +225,9 @@ export class PrismaOmManualRepository implements OmManualRepository {
         revision: String(ctx.revision || ''),
         status: row.status,
         updatedAt: row.updatedAt.toISOString(),
+        createdBy: row.createdBy,
         updatedBy: row.updatedBy,
+        sizeBytes,
       };
     });
   }
