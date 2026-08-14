@@ -51,10 +51,12 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
   const [loading, setLoading] = useState(true);
   const [opening, setOpening] = useState<string | null>(null);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const [selected, setSelected] = useState<Set<string>>(new Set());
   const [database, setDatabase] = useState<boolean | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [purgedNote, setPurgedNote] = useState('');
   const [renameFrom, setRenameFrom] = useState<string | null>(null);
   const [renameMeta, setRenameMeta] = useState<{
     client: string;
@@ -65,6 +67,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
+    setPurgedNote('');
     try {
       const res = await fetch('/api/drafts');
       const data = await res.json();
@@ -76,6 +79,10 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
         setDrafts(Array.isArray(data.drafts) ? data.drafts : []);
         setDatabase(!!data.database);
         setMessage(data.message || '');
+        if (typeof data.purged === 'number' && data.purged > 0) {
+          setPurgedNote(`Auto-removed ${data.purged} non-owner draft(s) from Neon.`);
+        }
+        setSelected(new Set());
       }
     } catch {
       setError('Could not reach drafts API');
@@ -94,14 +101,32 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     [drafts]
   );
 
-  const byUser = useMemo(() => {
-    const map = new Map<string, number>();
+  const selectedBytes = useMemo(() => {
+    let n = 0;
     drafts.forEach((d) => {
-      const who = d.updatedBy || d.createdBy || 'unknown';
-      map.set(who, (map.get(who) || 0) + (d.sizeBytes || 0));
+      if (selected.has(d.documentNumber)) n += d.sizeBytes || 0;
     });
-    return Array.from(map.entries()).sort((a, b) => b[1] - a[1]);
-  }, [drafts]);
+    return n;
+  }, [drafts, selected]);
+
+  const allSelected = drafts.length > 0 && selected.size === drafts.length;
+
+  const toggleOne = (docNum: string) => {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(docNum)) next.delete(docNum);
+      else next.add(docNum);
+      return next;
+    });
+  };
+
+  const toggleAll = () => {
+    if (allSelected) {
+      setSelected(new Set());
+    } else {
+      setSelected(new Set(drafts.map((d) => d.documentNumber)));
+    }
+  };
 
   const openDraft = async (docNum: string) => {
     setOpening(docNum);
@@ -170,35 +195,75 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     }
   };
 
+  const clearLocalKeys = (docNum: string) => {
+    try {
+      localStorage.removeItem('mci_om_draft_' + docNum);
+      localStorage.removeItem('mci_om_media_' + docNum);
+    } catch {
+      // ignore
+    }
+  };
+
+  const removeOne = async (docNum: string): Promise<boolean> => {
+    const res = await fetch('/api/drafts/' + encodeURIComponent(docNum), {
+      method: 'DELETE',
+    });
+    if (!res.ok) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.error || 'Delete failed for ' + docNum);
+    }
+    clearLocalKeys(docNum);
+    return true;
+  };
+
   const removeDraft = async (docNum: string) => {
     if (
       !confirm(
-        `Permanently delete this draft from Neon?\n\n${docNum}\n\nFrees database storage. Cannot be undone.`
+        `Delete this draft from Neon after PDF is on the network?\n\n${docNum}\n\nCannot be undone.`
       )
     ) {
       return;
     }
-    setDeleting(docNum);
+    setDeleting(true);
     try {
-      const res = await fetch('/api/drafts/' + encodeURIComponent(docNum), {
-        method: 'DELETE',
-      });
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}));
-        alert(data.error || 'Delete failed');
-        return;
-      }
+      await removeOne(docNum);
       setDrafts((prev) => prev.filter((d) => d.documentNumber !== docNum));
-      try {
-        localStorage.removeItem('mci_om_draft_' + docNum);
-        localStorage.removeItem('mci_om_media_' + docNum);
-      } catch {
-        // ignore
-      }
-    } catch {
-      alert('Delete failed');
+      setSelected((prev) => {
+        const next = new Set(prev);
+        next.delete(docNum);
+        return next;
+      });
+    } catch (e) {
+      alert(e instanceof Error ? e.message : 'Delete failed');
     } finally {
-      setDeleting(null);
+      setDeleting(false);
+    }
+  };
+
+  const removeSelected = async () => {
+    const list = Array.from(selected);
+    if (!list.length) return;
+    if (
+      !confirm(
+        `Delete ${list.length} draft(s) from Neon?\n\nOnly do this after the PDF is saved to the network.\n\nFrees ~${formatSize(selectedBytes)}. Cannot be undone.`
+      )
+    ) {
+      return;
+    }
+    setDeleting(true);
+    const failed: string[] = [];
+    for (const docNum of list) {
+      try {
+        await removeOne(docNum);
+      } catch {
+        failed.push(docNum);
+      }
+    }
+    setDrafts((prev) => prev.filter((d) => !list.includes(d.documentNumber) || failed.includes(d.documentNumber)));
+    setSelected(new Set(failed));
+    setDeleting(false);
+    if (failed.length) {
+      alert(`Deleted some, but ${failed.length} failed. Try again on the remaining.`);
     }
   };
 
@@ -217,17 +282,31 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
 
   return (
     <div className={compact ? '' : 'bg-white border border-mci-border rounded-md p-4'}>
-      <div className="flex items-center justify-between mb-3">
+      <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
         <h2 className="text-sm font-bold text-mci-charcoal uppercase tracking-wide">
           Saved drafts
         </h2>
-        <button
-          type="button"
-          onClick={load}
-          className="text-[11px] font-semibold text-gray-500 hover:text-mci-red uppercase"
-        >
-          Refresh
-        </button>
+        <div className="flex items-center gap-2">
+          {selected.size > 0 ? (
+            <button
+              type="button"
+              disabled={deleting}
+              onClick={removeSelected}
+              className="text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded disabled:opacity-50"
+            >
+              {deleting
+                ? 'Deleting…'
+                : `Delete selected (${selected.size}) · ${formatSize(selectedBytes)}`}
+            </button>
+          ) : null}
+          <button
+            type="button"
+            onClick={load}
+            className="text-[11px] font-semibold text-gray-500 hover:text-mci-red uppercase"
+          >
+            Refresh
+          </button>
+        </div>
       </div>
 
       {database === false ? (
@@ -238,21 +317,14 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       ) : (
         <div className="text-[11px] text-gray-600 mb-3 space-y-1">
           <p>
-            One row per document number. <strong>Delete</strong> removes it from Neon permanently.
-            You control what stays — keep only live jobs.
+            <strong>Workflow:</strong> Generate PDF → save to network → select draft(s) below →{' '}
+            <strong>Delete selected</strong> to free Neon. Only your account stores drafts on the server.
           </p>
           <p className="font-semibold text-mci-charcoal">
-            Draft payload total (approx): {formatSize(totalBytes)} · {drafts.length} row
+            On Neon now: {formatSize(totalBytes)} · {drafts.length} row
             {drafts.length === 1 ? '' : 's'}
           </p>
-          {byUser.length > 0 ? (
-            <p className="text-gray-500">
-              By last editor:{' '}
-              {byUser
-                .map(([email, bytes]) => `${shortEmail(email)} ${formatSize(bytes)}`)
-                .join(' · ')}
-            </p>
-          ) : null}
+          {purgedNote ? <p className="text-amber-700">{purgedNote}</p> : null}
         </div>
       )}
 
@@ -260,7 +332,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
 
       {!drafts.length && database !== false ? (
         <p className="text-sm text-gray-500 py-2">
-          No server drafts yet. Open the O&M Builder and click <strong>Save Draft</strong>.
+          No server drafts. Save Draft from the O&amp;M Builder when you need a live job on Neon.
         </p>
       ) : null}
 
@@ -269,6 +341,15 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           <table className="w-full text-left text-[12px] border-collapse">
             <thead>
               <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-400">
+                <th className="py-2 pr-2 font-bold w-8">
+                  <input
+                    type="checkbox"
+                    checked={allSelected}
+                    onChange={toggleAll}
+                    title="Select all"
+                    aria-label="Select all drafts"
+                  />
+                </th>
                 <th className="py-2 pr-2 font-bold">Document</th>
                 <th className="py-2 pr-2 font-bold">Client / Description</th>
                 <th className="py-2 pr-2 font-bold">Size</th>
@@ -278,7 +359,21 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
             </thead>
             <tbody>
               {drafts.map((d) => (
-                <tr key={d.id} className="border-b border-gray-100 hover:bg-gray-50">
+                <tr
+                  key={d.id}
+                  className={
+                    'border-b border-gray-100 hover:bg-gray-50' +
+                    (selected.has(d.documentNumber) ? ' bg-red-50/40' : '')
+                  }
+                >
+                  <td className="py-2.5 pr-2 align-top">
+                    <input
+                      type="checkbox"
+                      checked={selected.has(d.documentNumber)}
+                      onChange={() => toggleOne(d.documentNumber)}
+                      aria-label={`Select ${d.documentNumber}`}
+                    />
+                  </td>
                   <td className="py-2.5 pr-2 align-top">
                     <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
                       {d.documentNumber}
@@ -303,7 +398,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                   <td className="py-2.5 align-top text-right whitespace-nowrap">
                     <button
                       type="button"
-                      disabled={opening === d.documentNumber}
+                      disabled={opening === d.documentNumber || deleting}
                       onClick={() => openDraft(d.documentNumber)}
                       className="text-[11px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-2.5 py-1 rounded mr-1 disabled:opacity-60"
                     >
@@ -311,6 +406,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     </button>
                     <button
                       type="button"
+                      disabled={deleting}
                       onClick={() => startRename(d)}
                       className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1"
                       title="Change document number without losing progress"
@@ -319,11 +415,11 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     </button>
                     <button
                       type="button"
-                      disabled={deleting === d.documentNumber}
+                      disabled={deleting}
                       onClick={() => removeDraft(d.documentNumber)}
                       className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1 disabled:opacity-50"
                     >
-                      {deleting === d.documentNumber ? '…' : 'Delete'}
+                      Delete
                     </button>
                   </td>
                 </tr>
