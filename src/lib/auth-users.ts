@@ -20,6 +20,8 @@ export const DEFAULT_ALLOWED_EMAILS: readonly string[] = [
   'ysantos@motorcontrols.com',
   'hbowden@motorcontrols.com',
   'lindsey@motorcontrols.com',
+  'eborders@motorcontrols.com',
+  'lsandidge@motorcontrols.com',
 ];
 
 export function normalizeEmail(email: string): string {
