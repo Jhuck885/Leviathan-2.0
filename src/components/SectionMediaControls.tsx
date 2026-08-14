@@ -21,6 +21,7 @@ import {
   FIGURE_SIZE_PRESETS,
   FIGURE_WIDTH_MIN,
   FIGURE_WIDTH_MAX,
+  compressImageToDataUrl,
 } from '@/lib/om-media';
 
 interface Props {
@@ -220,9 +221,12 @@ export function SectionMediaControls({
 }: Props) {
   const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
+  const replaceRef = useRef<HTMLInputElement>(null);
   const [captionDraft, setCaptionDraft] = useState('');
   const [pendingFile, setPendingFile] = useState<string | null>(null);
   const [pendingWidth, setPendingWidth] = useState(DEFAULT_FIGURE_WIDTH_PCT);
+  const [replaceTargetId, setReplaceTargetId] = useState<string | null>(null);
+  const [replaceBusy, setReplaceBusy] = useState(false);
   const [showTableEditor, setShowTableEditor] = useState(false);
   const [tableDraft, setTableDraft] = useState<Omit<SectionTable, 'id'>>(defaultTable);
   const [showAlertEditor, setShowAlertEditor] = useState(false);
@@ -230,28 +234,70 @@ export function SectionMediaControls({
   const [alertMessage, setAlertMessage] = useState('');
 
   function startImagePick() {
+    setReplaceTargetId(null);
     fileRef.current?.click();
   }
 
-  function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
+  function startReplaceImage(id: string) {
+    setReplaceTargetId(id);
+    // Defer so React commits replaceTargetId before the native file dialog fires
+    setTimeout(() => replaceRef.current?.click(), 0);
+  }
+
+  async function onFileSelected(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       alert('Please select an image file.');
+      e.target.value = '';
       return;
     }
-    if (file.size > 4 * 1024 * 1024) {
-      alert('Image is larger than 4MB. Please use a smaller file for reliable PDF export.');
+    if (file.size > 8 * 1024 * 1024) {
+      alert('Image is larger than 8MB. Please use a smaller file.');
+      e.target.value = '';
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
-      setPendingFile(String(reader.result || ''));
+
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      setPendingFile(dataUrl);
       setCaptionDraft('');
       setPendingWidth(DEFAULT_FIGURE_WIDTH_PCT);
-    };
-    reader.readAsDataURL(file);
+    } catch {
+      alert('Could not read image.');
+    }
     e.target.value = '';
+  }
+
+  async function onReplaceSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    const targetId = replaceTargetId;
+    e.target.value = '';
+    setReplaceTargetId(null);
+    if (!file || !targetId) return;
+    if (!file.type.startsWith('image/')) {
+      alert('Please select an image file.');
+      return;
+    }
+    if (file.size > 8 * 1024 * 1024) {
+      alert('Image is larger than 8MB. Please use a smaller file.');
+      return;
+    }
+
+    setReplaceBusy(true);
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      onChange({
+        ...media,
+        images: media.images.map((i) =>
+          i.id === targetId ? { ...i, dataUrl } : i
+        ),
+      });
+    } catch {
+      alert('Could not replace image.');
+    } finally {
+      setReplaceBusy(false);
+    }
   }
 
   function confirmImage() {
@@ -285,8 +331,6 @@ export function SectionMediaControls({
   }
 
   function addAttachmentIndex() {
-    // Prefer appending a row to the existing TOC index so the PDF stays a
-    // single dotted-leader list (no extra "Attachment Index" headers).
     const existing = media.tables.find((t) => t.variant === 'toc');
     if (existing) {
       const cols = Math.max(existing.headers.length, 2);
@@ -360,7 +404,6 @@ export function SectionMediaControls({
         if (t.id !== tableId) return t;
         const cols = Math.max(t.headers.length, 1);
         const blank = Array.from({ length: cols }, () => '');
-        // TOC page column often starts as X for Acrobat fill-in
         if (t.variant === 'toc' && cols >= 2) {
           blank[cols - 1] = 'X';
         }
@@ -408,7 +451,7 @@ export function SectionMediaControls({
     onChange({ ...media, alerts: media.alerts.filter((a) => a.id !== id) });
   }
 
-  const busy = !!(pendingFile || showTableEditor || showAlertEditor);
+  const busy = !!(pendingFile || showTableEditor || showAlertEditor || replaceBusy);
 
   return (
     <div className="mt-2 space-y-2">
@@ -459,16 +502,26 @@ export function SectionMediaControls({
 
       {media.images.map((img, idx) => {
         const w = clampFigureWidth(img.widthPercent);
+        const missing = !img.dataUrl || img.dataUrl.length < 32;
         return (
           <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50 space-y-2">
             <div className="flex items-start gap-2">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={img.dataUrl}
-                alt={img.caption}
-                className="object-contain border border-gray-200 bg-white"
-                style={{ width: `${Math.min(w, 40)}%`, maxWidth: 140, height: 'auto' }}
-              />
+              {missing ? (
+                <div
+                  className="flex items-center justify-center border border-dashed border-amber-400 bg-amber-50 text-[10px] text-amber-800 px-2 py-4 text-center"
+                  style={{ width: 100, minHeight: 64 }}
+                >
+                  Image missing — use Change image
+                </div>
+              ) : (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={img.dataUrl}
+                  alt={img.caption}
+                  className="object-contain border border-gray-200 bg-white"
+                  style={{ width: `${Math.min(w, 40)}%`, maxWidth: 140, height: 'auto' }}
+                />
+              )}
               <div className="flex-1 min-w-0">
                 <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">Figure caption</div>
                 <input
@@ -481,14 +534,25 @@ export function SectionMediaControls({
                 <p className="text-[10px] text-gray-500 mt-1">
                   Renders as <span className="font-mono">Figure – {idx + 1}</span> · width {w}%
                 </p>
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  <button
+                    type="button"
+                    onClick={() => startReplaceImage(img.id)}
+                    disabled={replaceBusy}
+                    className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50 disabled:opacity-50"
+                    title="Replace this image file — keeps caption and size"
+                  >
+                    {replaceBusy && replaceTargetId === img.id ? 'Updating…' : 'Change image'}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => removeImage(img.id)}
+                    className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded"
+                  >
+                    Remove
+                  </button>
+                </div>
               </div>
-              <button
-                type="button"
-                onClick={() => removeImage(img.id)}
-                className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0"
-              >
-                Remove
-              </button>
             </div>
             <FigureSizeControl value={w} onChange={(pct) => updateImage(img.id, { widthPercent: pct })} />
           </div>
@@ -659,6 +723,7 @@ export function SectionMediaControls({
             </button>
           ) : null}
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
+          <input ref={replaceRef} type="file" accept="image/*" className="hidden" onChange={onReplaceSelected} />
         </div>
       )}
     </div>
