@@ -62,11 +62,10 @@ export function defaultRevisionRows(ctx: {
   ];
 }
 
+/** Management-locked: IFR + IFA only (Flowtronex + WET). */
 const ISSUE_LEGEND: [string, string][] = [
   ['IFR', 'ISSUED FOR REVIEW (INTERNAL/CLIENT)'],
   ['IFA', 'ISSUE FOR APPROVAL'],
-  ['IFC', 'ISSUED FOR REVIEW / CLIENT FINAL'],
-  ['AS-BUILT', 'RECORD COPY WITH FIELD CHANGES'],
 ];
 
 function esc(s: string): string {
