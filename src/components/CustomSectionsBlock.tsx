@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { RichTextArea } from './RichTextArea';
-import { deleteAndRenumber, compareSectionNums } from '@/lib/om-section-numbering';
+import { compareSectionNums } from '@/lib/om-section-numbering';
 import {
   type MediaMap,
   type SectionMedia,
@@ -19,6 +19,8 @@ interface Props {
   fixedNums: string[];
   sections: CustomSection[];
   onChange: (next: CustomSection[]) => void;
+  /** Full delete path — parent resequences fixed numberOverrides for TOC */
+  onDeleteCustom: (id: string) => void;
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
@@ -30,6 +32,7 @@ export function CustomSectionsBlock({
   fixedNums,
   sections,
   onChange,
+  onDeleteCustom,
   mediaMap,
   onMediaChange,
   projectType,
@@ -52,12 +55,11 @@ export function CustomSectionsBlock({
 
     const msg =
       childCount > 0
-        ? `Delete section ${target.sectionNum} "${target.title}" and ${childCount} subsection(s)? Numbering will adjust.`
-        : `Delete section ${target.sectionNum} "${target.title}"? Numbering will adjust.`;
+        ? `Delete section ${target.sectionNum} "${target.title}" and ${childCount} subsection(s)? TOC and numbering will update.`
+        : `Delete section ${target.sectionNum} "${target.title}"? TOC and numbering will update.`;
 
     if (!window.confirm(msg)) return;
-
-    onChange(deleteAndRenumber(major, fixedNums, sections, id));
+    onDeleteCustom(id);
   }
 
   function handleContent(id: string, content: string) {
@@ -81,7 +83,6 @@ export function CustomSectionsBlock({
     if (idx < 0 || j < 0 || j >= sorted.length) return;
     const a = sorted[idx];
     const b = sorted[j];
-    // Only swap within same level depth to keep numbering sane
     if (a.level !== b.level) return;
     const numA = a.sectionNum;
     const numB = b.sectionNum;
@@ -178,7 +179,7 @@ export function CustomSectionsBlock({
                   onClick={() => moveSection(s.id, -1)}
                   disabled={orderIdx === 0}
                   className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
-                  title="Move up"
+                  title="Move up (updates TOC)"
                 >
                   ↑
                 </button>
@@ -187,7 +188,7 @@ export function CustomSectionsBlock({
                   onClick={() => moveSection(s.id, 1)}
                   disabled={orderIdx === ordered.length - 1}
                   className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
-                  title="Move down"
+                  title="Move down (updates TOC)"
                 >
                   ↓
                 </button>
