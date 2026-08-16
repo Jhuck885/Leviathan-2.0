@@ -83,7 +83,7 @@ export function resolveFixedNum(
 /**
  * Depth of a section number: 1 → major, 2 → subsection, 3 → sub-subsection.
  */
-function depthOf(num: string): number {
+export function depthOf(num: string): number {
   return parseSectionNum(num).length;
 }
 
@@ -93,7 +93,6 @@ type Sibling =
 
 /**
  * Collect every fixed + custom that is a direct child of `parent` at the given depth.
- * Uses display numbers (overrides applied). Dedupes by id.
  */
 function collectSiblings(
   parent: string,
@@ -120,13 +119,6 @@ function collectSiblings(
     if (seen.has('c:' + s.id)) return;
     if (depthOf(s.sectionNum) !== depth) return;
     if (parent && !isDirectChildOf(s.sectionNum, parent)) return;
-    // Level filter: depth 1 ↔ level 1, depth 2 ↔ level 2, depth 3 ↔ level 3
-    if (s.level !== depth && !(s.level === 2 && depth === 2) && !(s.level === 3 && depth === 3)) {
-      // Allow level/depth mismatch only if sectionNum depth matches (renamed customs)
-      if (s.level !== depth) {
-        // still include if num depth matches — already checked depthOf
-      }
-    }
     seen.add('c:' + s.id);
     items.push({ kind: 'custom', id: s.id, num: s.sectionNum, section: s });
   });
@@ -136,8 +128,7 @@ function collectSiblings(
 }
 
 /**
- * Assign sequential numbers under parent: parent.1, parent.2, ... (or 1,2,3 for depth 1).
- * Returns updated customs + numberOverrides. Guarantees unique numbers.
+ * Assign sequential numbers under parent: parent.1, parent.2, ...
  */
 function resequenceSiblings(
   parent: string,
@@ -148,7 +139,7 @@ function resequenceSiblings(
 ): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
   const numberOverrides: NumberOverrides = { ...prevOverrides };
   const customNumMap: Record<string, string> = {};
-  const oldToNew: Record<string, string> = {}; // for cascading children
+  const oldToNew: Record<string, string> = {};
 
   ordered.forEach((it, idx) => {
     const seq = idx + 1;
@@ -161,11 +152,9 @@ function resequenceSiblings(
     }
   });
 
-  // Cascade: when a level-2 parent number changes, shift its level-3 children
   if (depth === 2) {
     Object.entries(oldToNew).forEach(([oldNum, newNum]) => {
       if (oldNum === newNum) return;
-      // fixed children under oldNum
       Object.entries(numberOverrides).forEach(([fid, fnum]) => {
         if (isDirectChildOf(fnum, oldNum)) {
           const tail = parseSectionNum(fnum).slice(2);
@@ -175,8 +164,6 @@ function resequenceSiblings(
           ]);
         }
       });
-      // also need fixed that still have template nums under old parent — handled via
-      // resolve at display time if override set; set overrides for template children too
     });
   }
 
@@ -184,7 +171,6 @@ function resequenceSiblings(
     if (customNumMap[s.id]) {
       return { ...s, sectionNum: customNumMap[s.id] };
     }
-    // Cascade custom children when level-2 parent renumbered
     if (depth === 2) {
       const p = parentOf(s.sectionNum);
       if (oldToNew[p] && oldToNew[p] !== p) {
@@ -200,6 +186,86 @@ function resequenceSiblings(
 
   nextCustoms.sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
   return { customs: nextCustoms, numberOverrides };
+}
+
+/**
+ * Move a custom section up/down among its siblings (fixed + custom under same parent).
+ * Full resequence so numbers stay unique and TOC stays correct.
+ */
+export function moveCustomSibling(opts: {
+  id: string;
+  dir: -1 | 1;
+  fixed: FixedSection[];
+  customs: CustomSection[];
+  numberOverrides: NumberOverrides;
+}): { customs: CustomSection[]; numberOverrides: NumberOverrides } | null {
+  const target = opts.customs.find((s) => s.id === opts.id);
+  if (!target) return null;
+
+  // Level 1 majors: reorder among level-1 customs only (fixed majors stay put)
+  if (target.level === 1 || depthOf(target.sectionNum) === 1) {
+    const majors = opts.customs
+      .filter((s) => s.level === 1 || depthOf(s.sectionNum) === 1)
+      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
+    const idx = majors.findIndex((s) => s.id === opts.id);
+    const j = idx + opts.dir;
+    if (idx < 0 || j < 0 || j >= majors.length) return null;
+    const ordered = [...majors];
+    const tmp = ordered[idx];
+    ordered[idx] = ordered[j];
+    ordered[j] = tmp;
+    // Keep each major's number but swap the two that moved
+    const numA = majors[idx].sectionNum;
+    const numB = majors[j].sectionNum;
+    const customs = opts.customs.map((s) => {
+      if (s.id === majors[idx].id) return { ...s, sectionNum: numB };
+      if (s.id === majors[j].id) return { ...s, sectionNum: numA };
+      return s;
+    });
+    return { customs, numberOverrides: opts.numberOverrides };
+  }
+
+  const depth = depthOf(target.sectionNum) || target.level;
+  const parent = parentOf(target.sectionNum);
+  const siblings = collectSiblings(
+    parent,
+    depth,
+    opts.fixed,
+    opts.customs,
+    opts.numberOverrides || {}
+  );
+
+  const idx = siblings.findIndex((it) => it.kind === 'custom' && it.id === opts.id);
+  if (idx < 0) return null;
+
+  // Find next custom sibling in direction (skip fixed so we don't try to "move past" fixed by swapping into it incorrectly — instead swap with nearest custom OR resequence by moving position in full list)
+  // Proper: move position in the full sibling list by one slot
+  const j = idx + opts.dir;
+  if (j < 0 || j >= siblings.length) return null;
+
+  const ordered = [...siblings];
+  const tmp = ordered[idx];
+  ordered[idx] = ordered[j];
+  ordered[j] = tmp;
+
+  return resequenceSiblings(
+    parent,
+    depth,
+    ordered,
+    opts.customs,
+    opts.numberOverrides || {}
+  );
+}
+
+/** Whether a custom can move in the given direction. */
+export function canMoveCustomSibling(opts: {
+  id: string;
+  dir: -1 | 1;
+  fixed: FixedSection[];
+  customs: CustomSection[];
+  numberOverrides: NumberOverrides;
+}): boolean {
+  return moveCustomSibling(opts) !== null;
 }
 
 /**
@@ -220,7 +286,6 @@ export function insertCustomAfter(opts: {
   const contextNum = (opts.contextNum || String(major)).trim();
   const prevOverrides = opts.numberOverrides || {};
 
-  // ── Level 1 major ───────────────────────────────────────────────────────
   if (level === 1) {
     const used = new Set<number>();
     fixed.forEach(([, lvl, num]) => {
@@ -235,7 +300,6 @@ export function insertCustomAfter(opts: {
         if (p.length === 1) used.add(p[0]);
       }
     });
-    // Also reserve majors 1..majorSection typical range from context
     const base = parseSectionNum(contextNum)[0] || major;
     let next = base + 1;
     while (used.has(next)) next += 1;
@@ -255,10 +319,9 @@ export function insertCustomAfter(opts: {
     return { customs: nextCustoms, numberOverrides: prevOverrides, newSectionNum };
   }
 
-  // ── Level 2 / 3 ─────────────────────────────────────────────────────────
   const ctxParts = parseSectionNum(contextNum);
   let parent: string;
-  const depth = level; // 2 or 3
+  const depth = level;
 
   if (level === 3) {
     if (ctxParts.length >= 2) {
@@ -274,12 +337,10 @@ export function insertCustomAfter(opts: {
 
   const siblings = collectSiblings(parent, depth, fixed, customs, prevOverrides);
 
-  // Find insert position: after contextNum (or after nearest lower num)
   let insertAt = siblings.findIndex((it) => it.num === contextNum);
   if (insertAt < 0) {
-    // Context might be parent itself (e.g. insert under 4.1)
     if (contextNum === parent || depthOf(contextNum) < depth) {
-      insertAt = -1; // prepend after parent → first position
+      insertAt = -1;
     } else {
       insertAt = -1;
       for (let i = 0; i < siblings.length; i++) {
@@ -305,7 +366,6 @@ export function insertCustomAfter(opts: {
     ...siblings.slice(place),
   ];
 
-  // Seed customs list with the new section so resequence can map it
   const customsWithNew = [...customs, newSection];
   const { customs: nextCustoms, numberOverrides } = resequenceSiblings(
     parent,
@@ -326,9 +386,6 @@ export function insertCustomAfter(opts: {
   };
 }
 
-/**
- * Renumber custom sections after a delete (legacy path — customs only).
- */
 export function renumberCustomSections(
   major: number,
   fixedNums: string[],
@@ -356,10 +413,6 @@ export function renumberCustomSections(
   });
 }
 
-/**
- * Delete a custom section and close the number gap under its parent.
- * Guarantees remaining siblings are uniquely numbered 1..n.
- */
 export function deleteCustomAndResequence(opts: {
   major: number;
   idToDelete: string;
@@ -367,7 +420,7 @@ export function deleteCustomAndResequence(opts: {
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
 }): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
-  const { major, idToDelete, fixed } = opts;
+  const { idToDelete, fixed } = opts;
   const target = opts.customs.find((s) => s.id === idToDelete);
   if (!target) {
     return { customs: opts.customs, numberOverrides: opts.numberOverrides };
@@ -394,9 +447,6 @@ export function deleteCustomAndResequence(opts: {
   return resequenceSiblings(parent, depth, siblings, remaining, prevOverrides);
 }
 
-/**
- * Remove a custom section. If 2-level, also remove 3-level children.
- */
 export function deleteAndRenumber(
   major: number,
   fixedNums: string[],

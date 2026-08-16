@@ -4,11 +4,8 @@ import { useState } from 'react';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { RichTextArea } from './RichTextArea';
-import {
-  deleteAndRenumber,
-  compareSectionNums,
-  parentOf,
-} from '@/lib/om-section-numbering';
+import { compareSectionNums } from '@/lib/om-section-numbering';
+import type { FixedSection } from '@/lib/om-template';
 import {
   type MediaMap,
   type SectionMedia,
@@ -18,18 +15,17 @@ import {
   FLOWTRONEX_TABLE_BLUE,
 } from '@/lib/om-media';
 
-function sectionDepth(num: string): number {
-  return String(num || '')
-    .split('.')
-    .filter(Boolean).length;
-}
-
 interface Props {
   major: number;
   fixedNums: string[];
+  fixed: FixedSection[];
   sections: CustomSection[];
   onChange: (next: CustomSection[]) => void;
+  /** Full delete with resequence + numberOverrides */
   onDeleteCustom?: (id: string) => void;
+  /** Full move with resequence + numberOverrides + TOC */
+  onMoveCustom?: (id: string, dir: -1 | 1) => void;
+  canMoveCustom?: (id: string, dir: -1 | 1) => boolean;
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
@@ -42,6 +38,8 @@ export function CustomSectionsBlock({
   sections,
   onChange,
   onDeleteCustom,
+  onMoveCustom,
+  canMoveCustom,
   mediaMap,
   onMediaChange,
   projectType,
@@ -72,7 +70,7 @@ export function CustomSectionsBlock({
     if (onDeleteCustom) {
       onDeleteCustom(id);
     } else {
-      onChange(deleteAndRenumber(major, fixedNums, sections, id));
+      onChange(sections.filter((s) => s.id !== id));
     }
   }
 
@@ -87,64 +85,8 @@ export function CustomSectionsBlock({
     setTitleDraft('');
   }
 
-  /** Same parent + same level only — swap section numbers (TOC updates). */
-  function moveSection(id: string, dir: -1 | 1) {
-    const target = sections.find((s) => s.id === id);
-    if (!target) return;
-
-    const parent = parentOf(target.sectionNum);
-    const depth = sectionDepth(target.sectionNum);
-
-    const siblings = sections
-      .filter(
-        (s) =>
-          s.level === target.level &&
-          sectionDepth(s.sectionNum) === depth &&
-          parentOf(s.sectionNum) === parent
-      )
-      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
-
-    const idx = siblings.findIndex((s) => s.id === id);
-    const j = idx + dir;
-    if (idx < 0 || j < 0 || j >= siblings.length) return;
-
-    const a = siblings[idx];
-    const b = siblings[j];
-    const numA = a.sectionNum;
-    const numB = b.sectionNum;
-
-    const next = sections.map((s) => {
-      if (s.id === a.id) return { ...s, sectionNum: numB };
-      if (s.id === b.id) return { ...s, sectionNum: numA };
-      if (target.level === 2) {
-        if (s.sectionNum.startsWith(numA + '.')) {
-          return { ...s, sectionNum: numB + s.sectionNum.slice(numA.length) };
-        }
-        if (s.sectionNum.startsWith(numB + '.')) {
-          return { ...s, sectionNum: numA + s.sectionNum.slice(numB.length) };
-        }
-      }
-      return s;
-    });
-    onChange(next);
-  }
-
-  function canMove(id: string, dir: -1 | 1): boolean {
-    const target = sections.find((s) => s.id === id);
-    if (!target) return false;
-    const parent = parentOf(target.sectionNum);
-    const depth = sectionDepth(target.sectionNum);
-    const siblings = sections
-      .filter(
-        (s) =>
-          s.level === target.level &&
-          sectionDepth(s.sectionNum) === depth &&
-          parentOf(s.sectionNum) === parent
-      )
-      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
-    const idx = siblings.findIndex((s) => s.id === id);
-    const j = idx + dir;
-    return idx >= 0 && j >= 0 && j < siblings.length;
+  function handleMove(id: string, dir: -1 | 1) {
+    if (onMoveCustom) onMoveCustom(id, dir);
   }
 
   if (!sections.length) return null;
@@ -159,6 +101,8 @@ export function CustomSectionsBlock({
         const isMajor = s.level === 1;
         const barBg = isMajor ? majorBlue : '#1565A3';
         const isEditing = editingId === s.id;
+        const upOk = canMoveCustom ? canMoveCustom(s.id, -1) : false;
+        const downOk = canMoveCustom ? canMoveCustom(s.id, 1) : false;
         return (
           <div
             key={s.id}
@@ -207,19 +151,19 @@ export function CustomSectionsBlock({
               <div className="flex items-center gap-1 shrink-0">
                 <button
                   type="button"
-                  onClick={() => moveSection(s.id, -1)}
-                  disabled={!canMove(s.id, -1)}
+                  onClick={() => handleMove(s.id, -1)}
+                  disabled={!upOk}
                   className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
-                  title="Move up (updates TOC)"
+                  title="Move up — renumbers siblings and TOC"
                 >
                   ↑
                 </button>
                 <button
                   type="button"
-                  onClick={() => moveSection(s.id, 1)}
-                  disabled={!canMove(s.id, 1)}
+                  onClick={() => handleMove(s.id, 1)}
+                  disabled={!downOk}
                   className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
-                  title="Move down (updates TOC)"
+                  title="Move down — renumbers siblings and TOC"
                 >
                   ↓
                 </button>
