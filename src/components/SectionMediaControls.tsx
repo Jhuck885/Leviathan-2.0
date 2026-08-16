@@ -28,7 +28,6 @@ interface Props {
   media: SectionMedia;
   headerBlue?: string;
   onChange: (next: SectionMedia) => void;
-  /** Section 3.5 PS — show + Add HMI Plate with the other add buttons */
   showHmiPlateAdd?: boolean;
   onAddHmiPlate?: () => void;
 }
@@ -240,7 +239,6 @@ export function SectionMediaControls({
 
   function startReplaceImage(id: string) {
     setReplaceTargetId(id);
-    // Defer so React commits replaceTargetId before the native file dialog fires
     setTimeout(() => replaceRef.current?.click(), 0);
   }
 
@@ -451,11 +449,22 @@ export function SectionMediaControls({
     onChange({ ...media, alerts: media.alerts.filter((a) => a.id !== id) });
   }
 
+  function moveAlert(id: string, dir: -1 | 1) {
+    const idx = media.alerts.findIndex((a) => a.id === id);
+    const j = idx + dir;
+    if (idx < 0 || j < 0 || j >= media.alerts.length) return;
+    const next = [...media.alerts];
+    const tmp = next[idx];
+    next[idx] = next[j];
+    next[j] = tmp;
+    onChange({ ...media, alerts: next });
+  }
+
   const busy = !!(pendingFile || showTableEditor || showAlertEditor || replaceBusy);
 
   return (
     <div className="mt-2 space-y-2">
-      {media.alerts.map((al) => {
+      {media.alerts.map((al, alertIdx) => {
         const def = SAFETY_ALERT_DEFS[al.type];
         return (
           <div key={al.id} className="border border-gray-800 rounded overflow-hidden bg-white">
@@ -488,13 +497,33 @@ export function SectionMediaControls({
                   placeholder="Custom safety message…"
                 />
               </div>
-              <button
-                type="button"
-                onClick={() => removeAlert(al.id)}
-                className="text-[10px] text-red-600 px-2 border-l border-gray-200 shrink-0 hover:bg-red-50"
-              >
-                Remove
-              </button>
+              <div className="flex flex-col border-l border-gray-200 shrink-0">
+                <button
+                  type="button"
+                  onClick={() => moveAlert(al.id, -1)}
+                  disabled={alertIdx === 0}
+                  className="text-[10px] px-2 py-0.5 text-gray-600 hover:bg-gray-100 disabled:opacity-30 border-b border-gray-100"
+                  title="Move alert up"
+                >
+                  ↑
+                </button>
+                <button
+                  type="button"
+                  onClick={() => moveAlert(al.id, 1)}
+                  disabled={alertIdx === media.alerts.length - 1}
+                  className="text-[10px] px-2 py-0.5 text-gray-600 hover:bg-gray-100 disabled:opacity-30 border-b border-gray-100"
+                  title="Move alert down"
+                >
+                  ↓
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeAlert(al.id)}
+                  className="text-[10px] text-red-600 px-2 py-1 hover:bg-red-50 flex-1"
+                >
+                  Remove
+                </button>
+              </div>
             </div>
           </div>
         );

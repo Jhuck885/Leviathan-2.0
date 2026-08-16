@@ -4,7 +4,12 @@ import { useState } from 'react';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { RichTextArea } from './RichTextArea';
-import { deleteAndRenumber, compareSectionNums } from '@/lib/om-section-numbering';
+import {
+  deleteAndRenumber,
+  compareSectionNums,
+  parentOf,
+  depthOf as depthOfNum,
+} from '@/lib/om-section-numbering';
 import {
   type MediaMap,
   type SectionMedia,
@@ -14,12 +19,18 @@ import {
   FLOWTRONEX_TABLE_BLUE,
 } from '@/lib/om-media';
 
+// depthOf may not be exported — local fallback
+function sectionDepth(num: string): number {
+  return String(num || '')
+    .split('.')
+    .filter(Boolean).length;
+}
+
 interface Props {
   major: number;
   fixedNums: string[];
   sections: CustomSection[];
   onChange: (next: CustomSection[]) => void;
-  /** Preferred: parent resequences fixed numberOverrides for live TOC */
   onDeleteCustom?: (id: string) => void;
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
@@ -78,24 +89,65 @@ export function CustomSectionsBlock({
     setTitleDraft('');
   }
 
+  /** Same parent + same level only — swap section numbers (TOC updates). */
   function moveSection(id: string, dir: -1 | 1) {
-    const sorted = [...sections].sort((a, b) =>
-      compareSectionNums(a.sectionNum, b.sectionNum)
-    );
-    const idx = sorted.findIndex((s) => s.id === id);
+    const target = sections.find((s) => s.id === id);
+    if (!target) return;
+
+    const parent = parentOf(target.sectionNum);
+    const depth = sectionDepth(target.sectionNum);
+
+    const siblings = sections
+      .filter(
+        (s) =>
+          s.level === target.level &&
+          sectionDepth(s.sectionNum) === depth &&
+          parentOf(s.sectionNum) === parent
+      )
+      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
+
+    const idx = siblings.findIndex((s) => s.id === id);
     const j = idx + dir;
-    if (idx < 0 || j < 0 || j >= sorted.length) return;
-    const a = sorted[idx];
-    const b = sorted[j];
-    if (a.level !== b.level) return;
+    if (idx < 0 || j < 0 || j >= siblings.length) return;
+
+    const a = siblings[idx];
+    const b = siblings[j];
     const numA = a.sectionNum;
     const numB = b.sectionNum;
+
+    // Swap numbers; cascade level-2 children if moving level-2 parents
     const next = sections.map((s) => {
       if (s.id === a.id) return { ...s, sectionNum: numB };
       if (s.id === b.id) return { ...s, sectionNum: numA };
+      if (target.level === 2) {
+        if (s.sectionNum.startsWith(numA + '.')) {
+          return { ...s, sectionNum: numB + s.sectionNum.slice(numA.length) };
+        }
+        if (s.sectionNum.startsWith(numB + '.')) {
+          return { ...s, sectionNum: numA + s.sectionNum.slice(numB.length) };
+        }
+      }
       return s;
     });
     onChange(next);
+  }
+
+  function canMove(id: string, dir: -1 | 1): boolean {
+    const target = sections.find((s) => s.id === id);
+    if (!target) return false;
+    const parent = parentOf(target.sectionNum);
+    const depth = sectionDepth(target.sectionNum);
+    const siblings = sections
+      .filter(
+        (s) =>
+          s.level === target.level &&
+          sectionDepth(s.sectionNum) === depth &&
+          parentOf(s.sectionNum) === parent
+      )
+      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
+    const idx = siblings.findIndex((s) => s.id === id);
+    const j = idx + dir;
+    return idx >= 0 && j >= 0 && j < siblings.length;
   }
 
   if (!sections.length) return null;
@@ -106,7 +158,7 @@ export function CustomSectionsBlock({
 
   return (
     <>
-      {ordered.map((s, orderIdx) => {
+      {ordered.map((s) => {
         const isMajor = s.level === 1;
         const barBg = isMajor ? majorBlue : '#1565A3';
         const isEditing = editingId === s.id;
@@ -117,28 +169,6 @@ export function CustomSectionsBlock({
               isMajor ? 'border-2' : 'border-blue-300'
             }`}
             style={isMajor ? { borderColor: majorBlue } : undefined}
-            draggable
-            onDragStart={(e) => {
-              e.dataTransfer.setData('text/plain', s.id);
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-            onDragOver={(e) => e.preventDefault()}
-            onDrop={(e) => {
-              e.preventDefault();
-              const fromId = e.dataTransfer.getData('text/plain');
-              if (!fromId || fromId === s.id) return;
-              const from = ordered.find((x) => x.id === fromId);
-              if (!from || from.level !== s.level) return;
-              const numFrom = from.sectionNum;
-              const numTo = s.sectionNum;
-              onChange(
-                sections.map((x) => {
-                  if (x.id === from.id) return { ...x, sectionNum: numTo };
-                  if (x.id === s.id) return { ...x, sectionNum: numFrom };
-                  return x;
-                })
-              );
-            }}
           >
             <div
               className="text-white px-3.5 py-2.5 flex items-center justify-between gap-2"
@@ -181,7 +211,7 @@ export function CustomSectionsBlock({
                 <button
                   type="button"
                   onClick={() => moveSection(s.id, -1)}
-                  disabled={orderIdx === 0}
+                  disabled={!canMove(s.id, -1)}
                   className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
                   title="Move up (updates TOC)"
                 >
@@ -190,7 +220,7 @@ export function CustomSectionsBlock({
                 <button
                   type="button"
                   onClick={() => moveSection(s.id, 1)}
-                  disabled={orderIdx === ordered.length - 1}
+                  disabled={!canMove(s.id, 1)}
                   className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
                   title="Move down (updates TOC)"
                 >
