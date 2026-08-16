@@ -8,7 +8,6 @@ import {
   deleteAndRenumber,
   compareSectionNums,
   parentOf,
-  depthOf as depthOfNum,
 } from '@/lib/om-section-numbering';
 import {
   type MediaMap,
@@ -19,7 +18,6 @@ import {
   FLOWTRONEX_TABLE_BLUE,
 } from '@/lib/om-media';
 
-// depthOf may not be exported — local fallback
 function sectionDepth(num: string): number {
   return String(num || '')
     .split('.')
@@ -115,7 +113,6 @@ export function CustomSectionsBlock({
     const numA = a.sectionNum;
     const numB = b.sectionNum;
 
-    // Swap numbers; cascade level-2 children if moving level-2 parents
     const next = sections.map((s) => {
       if (s.id === a.id) return { ...s, sectionNum: numB };
       if (s.id === b.id) return { ...s, sectionNum: numA };
