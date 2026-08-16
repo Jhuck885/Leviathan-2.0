@@ -36,7 +36,12 @@ import {
   resolveSectionTitle,
   resolveSectionNum,
 } from '@/lib/om-section-overrides';
-import { insertCustomAfter } from '@/lib/om-section-numbering';
+import {
+  insertCustomAfter,
+  moveCustomSibling,
+  deleteCustomAndResequence,
+  canMoveCustomSibling,
+} from '@/lib/om-section-numbering';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import {
@@ -54,7 +59,6 @@ export interface OmBuilderContext {
   docTypeName: string;
   revision: string;
   revisionLabel: string;
-  /** WET system template id (TRT only) */
   wetTemplateId?: string;
 }
 
@@ -177,7 +181,6 @@ function applyDraftToState(
     )
   );
 
-  // Restore figures: draft media + dedicated local mirror (full dataUrls)
   const mergedMedia = applyLocalMediaMirror(
     ctx.documentNumber,
     draft?.mediaMap || {}
@@ -277,7 +280,6 @@ export function OmBuilder() {
           }
         }
 
-        // Prefer newer side; always merge media so figures survive hard refresh
         const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
 
         if (!cancelled) {
@@ -325,7 +327,6 @@ export function OmBuilder() {
     setMediaMap((prev) => {
       const next = { ...prev, [key]: media };
       mediaMapRef.current = next;
-      // Keep full figures in browser immediately (do not wait for Save Draft)
       try {
         const doc =
           (typeof window !== 'undefined' &&
@@ -396,6 +397,55 @@ export function OmBuilder() {
     [tpl.fixed, customSections, sectionOverrides.numbers]
   );
 
+  const handleDeleteCustom = useCallback(
+    (major: number, id: string) => {
+      const result = deleteCustomAndResequence({
+        major,
+        idToDelete: id,
+        fixed: tpl.fixed,
+        customs: customSections[major] || [],
+        numberOverrides: sectionOverrides.numbers || {},
+      });
+      setCustomSections((prev) => ({ ...prev, [major]: result.customs }));
+      setSectionOverrides((prev) => ({
+        ...prev,
+        numbers: result.numberOverrides,
+      }));
+    },
+    [tpl.fixed, customSections, sectionOverrides.numbers]
+  );
+
+  const handleMoveCustom = useCallback(
+    (major: number, id: string, dir: -1 | 1) => {
+      const result = moveCustomSibling({
+        id,
+        dir,
+        fixed: tpl.fixed,
+        customs: customSections[major] || [],
+        numberOverrides: sectionOverrides.numbers || {},
+      });
+      if (!result) return;
+      setCustomSections((prev) => ({ ...prev, [major]: result.customs }));
+      setSectionOverrides((prev) => ({
+        ...prev,
+        numbers: result.numberOverrides,
+      }));
+    },
+    [tpl.fixed, customSections, sectionOverrides.numbers]
+  );
+
+  const canMove = useCallback(
+    (major: number, id: string, dir: -1 | 1) =>
+      canMoveCustomSibling({
+        id,
+        dir,
+        fixed: tpl.fixed,
+        customs: customSections[major] || [],
+        numberOverrides: sectionOverrides.numbers || {},
+      }),
+    [tpl.fixed, customSections, sectionOverrides.numbers]
+  );
+
   const fixedNumById = useMemo(() => {
     return Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
   }, [tpl]);
@@ -451,7 +501,6 @@ export function OmBuilder() {
 
     const liveMedia = mediaMapRef.current || mediaMap;
 
-    // Server: size-capped media. Local: FULL media so hard refresh keeps figures.
     const serverPayload = {
       documentNumber: ctx.documentNumber,
       ctx: { ...ctx, sectionOverrides },
@@ -467,7 +516,7 @@ export function OmBuilder() {
 
     const localPayload = {
       ...serverPayload,
-      mediaMap: liveMedia, // full dataUrls in browser
+      mediaMap: liveMedia,
     };
 
     try {
@@ -479,7 +528,6 @@ export function OmBuilder() {
       saveLocalMediaMirror(ctx.documentNumber, liveMedia);
     } catch (err) {
       console.error('Local save failed:', err);
-      // Still try media-only mirror
       try {
         saveLocalMediaMirror(ctx.documentNumber, liveMedia);
       } catch {
@@ -578,8 +626,8 @@ export function OmBuilder() {
             'Flowtronex (PS) pump station structure'
           )}
           {' · '}
-          <strong>Rename</strong> on any section updates the TOC.{' '}
-          <strong>+ Add Section</strong> inserts after the current subsection and renumbers.
+          <strong>↑↓</strong> reorders sections and renumbers TOC.{' '}
+          <strong>+ Add Section</strong> inserts and renumbers.
           Packs <strong>{packHint}</strong>: Acrobat for now.
         </div>
 
@@ -739,8 +787,12 @@ export function OmBuilder() {
               <CustomSectionsBlock
                 major={major}
                 fixedNums={tpl.fixedNumsForMajor(major)}
+                fixed={tpl.fixed}
                 sections={customSections[major] || []}
                 onChange={(next) => setCustomSections((prev) => ({ ...prev, [major]: next }))}
+                onDeleteCustom={(id) => handleDeleteCustom(major, id)}
+                onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+                canMoveCustom={(id, dir) => canMove(major, id, dir)}
                 mediaMap={mediaMap}
                 onMediaChange={onMediaChange}
                 projectType={ctx.projectType}
