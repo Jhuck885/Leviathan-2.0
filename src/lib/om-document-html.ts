@@ -58,6 +58,21 @@ function esc(s: string): string {
   return escHtml(s);
 }
 
+/** Legacy pack boilerplate — never print; packs are attachment callouts only. */
+const LEGACY_PACK_NOTE_MARKER =
+  'Manufacturer and component documentation for this section is provided as an attached PDF pack';
+
+function isPackBodyField(id: string): boolean {
+  return /^s(6|7|8|9|10|11)$/.test(id);
+}
+
+function stripLegacyPackNote(text: string): string {
+  const t = (text || '').trim();
+  if (!t) return '';
+  if (t.includes(LEGACY_PACK_NOTE_MARKER)) return '';
+  return t;
+}
+
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
   const m = getMedia(mediaMap, key);
   return !!(
@@ -144,7 +159,6 @@ function renderEffectiveToc(
   let html = '';
   for (const entry of entries) {
     const major = parseInt(entry.num.split('.')[0], 10);
-    // Section 7+ (WET) / 6+ (FTX), including custom majors like 12 → Acrobat X
     const manualAcrobatZone = major >= packStart || isPackMajor(major);
     html += tocLine(entry.level, entry.num, entry.title, entry.page, manualAcrobatZone);
   }
@@ -175,6 +189,13 @@ export function buildOmDocumentHtml(opts: {
   const getVal = (id: string) => {
     if (isHidden(id, overrides)) return '';
     const raw = (fields[id] || '').trim();
+
+    // Pack majors: never print the old Acrobat/merge boilerplate paragraph
+    if (isPackBodyField(id)) {
+      if (!raw) return '';
+      return stripLegacyPackNote(raw);
+    }
+
     if (raw) return raw;
     if (isPs) return (FTX_STANDARD_VERBIAGE[id] || '').trim();
     if (isTrt) return (WET_STANDARD_VERBIAGE[id] || '').trim();
@@ -359,7 +380,6 @@ export function buildOmDocumentHtml(opts: {
     html += `</div>`;
   }
 
-  // Level-1 customs whose major is beyond template majorSectionCount (e.g. 12 HMI Screenshots)
   Object.entries(customSections || {}).forEach(([majStr, list]) => {
     const major = parseInt(majStr, 10);
     if (major <= tpl.majorSectionCount) return;
