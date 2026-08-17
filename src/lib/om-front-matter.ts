@@ -69,7 +69,7 @@ const ISSUE_LEGEND: [string, string][] = [
 ];
 
 function esc(s: string): string {
-  return s
+  return String(s || '')
     .replace(/&/g, '&')
     .replace(/</g, '<')
     .replace(/>/g, '>')
@@ -82,7 +82,8 @@ export function pageFooterHtml(): string {
 }
 
 /**
- * Running page header: brand logo left, full document number right.
+ * Running page header: brand logo left, FULL document number right.
+ * Document title = document number (MCI–TYPE–…–REV…). Never truncated.
  * Used on revision, TOC, and every body section page.
  */
 export function pageHeaderHtml(projectType: string, documentNumber: string): string {
@@ -90,19 +91,31 @@ export function pageHeaderHtml(projectType: string, documentNumber: string): str
   const h = HEADER_LOGO_HEIGHT;
   const title = (documentNumber || '').trim() || 'O&M Manual';
   return (
-    '<div class="om-page-header" style="margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #ccc;overflow:hidden;font-family:' +
+    '<div class="om-page-header" style="' +
+    'margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #ccc;' +
+    'overflow:visible;font-family:' +
     OM_FONT_STACK +
     ';">' +
+    '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
+    '<tr>' +
+    '<td style="width:38%;vertical-align:middle;text-align:left;padding:0;">' +
     '<img src="' +
     logo +
     '" alt="Logo" crossorigin="anonymous" style="height:' +
     h +
-    'px;width:auto;max-width:42%;float:left;display:block;" />' +
-    '<span style="float:right;font-size:9px;color:#333;line-height:' +
-    h +
-    'px;max-width:55%;text-align:right;font-weight:600;font-family:Courier New,Courier,monospace;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">' +
+    'px;width:auto;max-width:100%;display:block;" />' +
+    '</td>' +
+    '<td style="width:62%;vertical-align:middle;text-align:right;padding:0 0 0 8px;">' +
+    '<span style="' +
+    'font-size:8.5px;color:#1C1C1C;font-weight:700;' +
+    'font-family:Courier New,Courier,monospace;' +
+    'line-height:1.25;word-break:break-word;white-space:normal;' +
+    '">' +
     esc(title) +
-    '</span><div style="clear:both;"></div></div>'
+    '</span>' +
+    '</td>' +
+    '</tr></table>' +
+    '</div>'
   );
 }
 
