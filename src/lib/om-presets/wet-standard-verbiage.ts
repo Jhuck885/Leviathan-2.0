@@ -6,12 +6,10 @@
  * Project tables (GPD, membrane qty, voltages, chem pump models, etc.) are
  * NOT hard-coded — add/edit tables per job in the builder.
  * HMI plates (4.1.2) stay user-owned — no hard-coded screenshots.
+ *
+ * Sections 7–11 are PDF packs: NO intro paragraph. Attachment index / component
+ * callouts only (see wet-attachment-index.ts).
  */
-
-const PACK_NOTE =
-  'Manufacturer and component documentation for this section is provided as an attached PDF pack. ' +
-  'Merge the section PDF in Adobe Acrobat after generating the Leviathan body. ' +
-  'On the internal Windows host, packs will merge automatically from disk storage.';
 
 export const WET_STANDARD_VERBIAGE: Record<string, string> = {
   // —— 1 Introduction ——
@@ -261,12 +259,12 @@ export const WET_STANDARD_VERBIAGE: Record<string, string> = {
   s6_2:
     'O-ring leakage usually appears abruptly. Inspect vessel end-cap O-rings, interconnectors, and instrument ports. Replace damaged O-rings with the correct material and lubricate only with approved products.',
 
-  // —— 7–11 packs ——
-  s7: PACK_NOTE,
-  s8: PACK_NOTE,
-  s9: PACK_NOTE,
-  s10: PACK_NOTE,
-  s11: PACK_NOTE,
+  // —— 7–11 packs: blank on purpose (component callouts / attachment index only) ——
+  s7: '',
+  s8: '',
+  s9: '',
+  s10: '',
+  s11: '',
 };
 
 export function applyWetStandardVerbiage(
