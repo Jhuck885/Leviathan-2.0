@@ -22,6 +22,23 @@ export type OmDefaultsContext = {
   wetTemplateId?: string | null;
 };
 
+const LEGACY_PACK_NOTE_MARKER =
+  'Manufacturer and component documentation for this section is provided as an attached PDF pack';
+
+const PACK_BODY_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
+
+/** Drop the old Acrobat-merge paragraph from pack majors (callouts only). */
+function clearLegacyPackNotes(fields: Record<string, string>): Record<string, string> {
+  const next = { ...fields };
+  for (const id of PACK_BODY_IDS) {
+    const v = String(next[id] || '');
+    if (v.includes(LEGACY_PACK_NOTE_MARKER)) {
+      next[id] = '';
+    }
+  }
+  return next;
+}
+
 export function initialOmFields(
   ctx: OmDefaultsContext | string,
   draftFields?: Record<string, string> | null
@@ -42,8 +59,12 @@ export function initialOmFields(
     fields = { ...fields, ...draftFields };
   }
 
+  // Always strip legacy pack boilerplate so drafts / PDF stay callouts-only
+  fields = clearLegacyPackNotes(fields);
+
   if (type === 'PS') {
     fields = applyFtxStandardVerbiage(fields);
+    fields = clearLegacyPackNotes(fields);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
     } else if (!String(fields.s1_1 || '').trim()) {
@@ -56,6 +77,7 @@ export function initialOmFields(
 
   if (type === 'TRT') {
     fields = applyWetStandardVerbiage(fields);
+    fields = clearLegacyPackNotes(fields);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
     } else if (!String(fields.s1_1 || '').trim()) {
@@ -64,7 +86,6 @@ export function initialOmFields(
         { description, client }
       );
     }
-    // System-type intro (only fill when empty so drafts stay editable)
     if (!String(fields.s2 || '').trim()) {
       fields.s2 =
         wetSystemIntroBlurb(wetId) +
