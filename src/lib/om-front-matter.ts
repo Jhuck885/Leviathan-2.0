@@ -174,7 +174,7 @@ export function renderCoverPageHtml(
   html += `</div>`;
 
   html += `<div style="text-align:center;padding:8px 12px 8px;">`;
-  html += `<p style="font-size:15px;font-weight:700;margin:0 0 18px;color:#111;letter-spacing:0.02em;">Operation and Maintenance Manual</p>`;
+  html += `<p style="font-size:22px;font-weight:700;margin:0 0 20px;color:#111;letter-spacing:0.06em;text-transform:uppercase;">OPERATION AND MAINTENANCE MANUAL</p>`;
   html += `<p style="font-size:14px;font-weight:700;margin:0 0 16px;color:#111;">${esc(title)}</p>`;
   if (specs) {
     html += `<p style="font-size:13px;font-weight:700;margin:0 0 16px;color:#111;">${esc(specs)}</p>`;
