@@ -35,13 +35,22 @@ function renderTocAttachmentLine(title: string, page: string): string {
   );
 }
 
+function isRedundantSectionTitle(title: string): boolean {
+  const t = (title || '').trim();
+  if (!t) return true;
+  if (/^attachment index$/i.test(t)) return true;
+  // "Section 11 — Mechanical and Electrical Drawings" duplicates the major heading
+  if (/^section\s+\d+(\s+[–—\-].*)?$/i.test(t)) return true;
+  return false;
+}
+
 function renderTocTable(tbl: SectionTable): string {
   const rows = tbl.rows.filter((row) => (row[0] || '').trim());
   if (!rows.length) return '';
 
-  let html = `<div class="om-attach-index" style="margin:12px 0 18px;font-family:${OM_FONT_STACK};">`;
+  let html = `<div class="om-attach-index" style="margin:8px 0 18px;font-family:${OM_FONT_STACK};">`;
   const title = (tbl.title || '').trim();
-  if (title && title.toLowerCase() !== 'attachment index') {
+  if (title && !isRedundantSectionTitle(title)) {
     html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;font-family:${OM_FONT_STACK};">${esc(title)}</p>`;
   }
   rows.forEach((row) => {
