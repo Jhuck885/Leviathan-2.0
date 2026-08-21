@@ -77,10 +77,7 @@ export function pageFooterHtml(): string {
   return '';
 }
 
-/**
- * Running header: logo left, full document number right.
- * No table — print CSS borders every table that is not .om-print-shell.
- */
+/** Logo left, full document number right. No table (print CSS boxes tables). */
 export function pageHeaderHtml(projectType: string, documentNumber: string): string {
   const logo = brandLogoDataUrl(projectType);
   const h = HEADER_LOGO_HEIGHT;
@@ -88,7 +85,7 @@ export function pageHeaderHtml(projectType: string, documentNumber: string): str
   return (
     '<div class="om-page-header" style="' +
     'margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #ccc;' +
-    'overflow:hidden;border-left:none;border-right:none;border-top:none;">' +
+    'overflow:hidden;">' +
     '<img src="' +
     logo +
     '" alt="Logo" crossorigin="anonymous" style="height:' +
