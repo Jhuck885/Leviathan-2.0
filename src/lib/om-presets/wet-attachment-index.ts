@@ -1,15 +1,14 @@
 /**
  * WET (MCI–TRT) pack attachment indexes — Sections 7–11.
- * Section 6 is Troubleshooting (body), not a pack.
- * Same TOC dotted-leader pattern as Flowtronex; rows editable in builder.
+ * Title is blank: the major heading is the only section title (same as Section 12).
  */
 
 import { type SectionTable, newTableId } from '@/lib/om-media';
 
-function attachmentIndex(title: string, documents: string[]): SectionTable {
+function attachmentIndex(documents: string[]): SectionTable {
   return {
     id: newTableId(),
-    title,
+    title: '',
     headers: ['Attachment / Document', 'Page'],
     colWidths: [88, 12],
     variant: 'toc',
@@ -18,7 +17,7 @@ function attachmentIndex(title: string, documents: string[]): SectionTable {
 }
 
 export function createWetS7AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 7 — Pump and Motors', [
+  return attachmentIndex([
     'HIGH PRESSURE PUMP DATA',
     'HIGH PRESSURE PUMP O&M MANUAL',
     'MOTOR DATA SHEETS',
@@ -28,7 +27,7 @@ export function createWetS7AttachmentIndex(): SectionTable {
 }
 
 export function createWetS8AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 8 — Mechanical Components', [
+  return attachmentIndex([
     'VALVES AND ACTUATORS',
     'CARTRIDGE / BAG FILTERS',
     'PRESSURE VESSELS',
@@ -37,7 +36,7 @@ export function createWetS8AttachmentIndex(): SectionTable {
 }
 
 export function createWetS9AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 9 — Electrical Components', [
+  return attachmentIndex([
     'ELECTRICAL ENCLOSURE',
     'CIRCUIT BREAKERS / DISCONNECTS',
     'VARIABLE FREQUENCY DRIVES',
@@ -47,7 +46,7 @@ export function createWetS9AttachmentIndex(): SectionTable {
 }
 
 export function createWetS10AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 10 — Instrumentation', [
+  return attachmentIndex([
     'FLOW METERS',
     'PRESSURE TRANSMITTERS / GAUGES',
     'LEVEL INSTRUMENTS',
@@ -56,14 +55,13 @@ export function createWetS10AttachmentIndex(): SectionTable {
 }
 
 export function createWetS11AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 11 — Mechanical and Electrical Drawings', [
+  return attachmentIndex([
     'PROCESS / MECHANICAL DRAWINGS',
     'ELECTRICAL / CONTROL DRAWINGS',
     'P&ID',
   ]);
 }
 
-/** Field ids s7–s11 match WET_FIXED pack majors. */
 export function createAllWetAttachmentIndexes(): Record<string, SectionTable> {
   return {
     s7: createWetS7AttachmentIndex(),
