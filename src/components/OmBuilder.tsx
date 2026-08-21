@@ -169,7 +169,6 @@ function applyDraftToState(
   }
   setters.setCtx(ctx);
   setters.setSectionOverrides(extractOverrides(draft));
-
   setters.setFields(
     initialOmFields(
       {
@@ -181,16 +180,9 @@ function applyDraftToState(
       draft?.fields || null
     )
   );
-
-  const mergedMedia = applyLocalMediaMirror(
-    ctx.documentNumber,
-    draft?.mediaMap || {}
-  );
+  const mergedMedia = applyLocalMediaMirror(ctx.documentNumber, draft?.mediaMap || {});
   setters.setMediaMap(initialOmMedia(ctx.projectType, mergedMedia));
-
-  if (draft?.customSections) {
-    setters.setCustomSections(migrateCustoms(draft.customSections));
-  }
+  if (draft?.customSections) setters.setCustomSections(migrateCustoms(draft.customSections));
   if (draft?.cover && typeof draft.cover === 'object') {
     setters.setCover({ ...emptyCover(), ...draft.cover });
   }
@@ -225,7 +217,6 @@ export function OmBuilder() {
 
   useEffect(() => {
     let cancelled = false;
-
     async function boot() {
       try {
         const loadFlag = localStorage.getItem('mci_om_load_from_server');
@@ -234,23 +225,18 @@ export function OmBuilder() {
           if (!cancelled) setChecked(true);
           return;
         }
-
         const parsed = raw
           ? normalizeContext(JSON.parse(raw))
           : loadFlag
             ? normalizeContext({ documentNumber: loadFlag })
             : null;
-
         if (!parsed) {
           if (!cancelled) setChecked(true);
           return;
         }
-
         let serverDraft: DraftLike | null = null;
         try {
-          const res = await fetch(
-            '/api/drafts/' + encodeURIComponent(parsed.documentNumber)
-          );
+          const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber));
           if (res.ok) {
             const data = await res.json();
             if (data.draft) {
@@ -268,9 +254,8 @@ export function OmBuilder() {
             }
           }
         } catch {
-          // server offline
+          /* offline */
         }
-
         let localDraft: DraftLike | null = null;
         const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
         if (draftRaw) {
@@ -280,9 +265,7 @@ export function OmBuilder() {
             localDraft = null;
           }
         }
-
         const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
-
         if (!cancelled) {
           applyDraftToState(parsed, draft, {
             setFields,
@@ -294,26 +277,23 @@ export function OmBuilder() {
             setSectionOverrides,
           });
           const pt =
-            (draft?.ctx as { projectType?: string } | undefined)?.projectType ||
-            parsed.projectType;
+            (draft?.ctx as { projectType?: string } | undefined)?.projectType || parsed.projectType;
           const wetId =
             (draft?.ctx as { wetTemplateId?: string } | undefined)?.wetTemplateId ||
             parsed.wetTemplateId;
           setOpenMajors(defaultOpenMajors(pt, wetId));
           setOpenSubs(defaultOpenSubs(pt, wetId));
         }
-
         try {
           localStorage.removeItem('mci_om_load_from_server');
         } catch {
-          // ignore
+          /* ignore */
         }
       } catch {
-        // ignore boot errors
+        /* ignore */
       }
       if (!cancelled) setChecked(true);
     }
-
     boot();
     return () => {
       cancelled = true;
@@ -336,40 +316,39 @@ export function OmBuilder() {
           '';
         if (doc) saveLocalMediaMirror(String(doc), next);
       } catch {
-        // ignore
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
+  const handleDocumentNumberChange = useCallback((n: string) => {
+    setCtx((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, documentNumber: n };
+      try {
+        localStorage.setItem('mci_om_context', JSON.stringify(next));
+      } catch {
+        /* ignore */
       }
       return next;
     });
   }, []);
 
   const renameSection = useCallback((id: string, title: string) => {
-    setSectionOverrides((prev) => ({
-      ...prev,
-      titles: { ...prev.titles, [id]: title },
-    }));
+    setSectionOverrides((prev) => ({ ...prev, titles: { ...prev.titles, [id]: title } }));
   }, []);
-
   const deleteSection = useCallback((id: string) => {
     setSectionOverrides((prev) => ({
       ...prev,
       hidden: prev.hidden.includes(id) ? prev.hidden : [...prev.hidden, id],
     }));
   }, []);
-
   const restoreSection = useCallback((id: string) => {
-    setSectionOverrides((prev) => ({
-      ...prev,
-      hidden: prev.hidden.filter((x) => x !== id),
-    }));
+    setSectionOverrides((prev) => ({ ...prev, hidden: prev.hidden.filter((x) => x !== id) }));
   }, []);
-
-  const toggleMajor = (n: number) => {
-    setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
-  };
-
-  const toggleSub = (key: string) => {
-    setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
-  };
+  const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
+  const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const tpl = useMemo(
     () => getOmTemplate(ctx?.projectType, { wetTemplateId: ctx?.wetTemplateId }),
@@ -389,16 +368,8 @@ export function OmBuilder() {
         customs: customSections[major] || [],
         numberOverrides: sectionOverrides.numbers || {},
       });
-      setCustomSections((prev) =>
-        rebucketCustomSections({
-          ...prev,
-          [major]: result.customs,
-        })
-      );
-      setSectionOverrides((prev) => ({
-        ...prev,
-        numbers: result.numberOverrides,
-      }));
+      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
+      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers]
   );
@@ -412,16 +383,8 @@ export function OmBuilder() {
         customs: customSections[major] || [],
         numberOverrides: sectionOverrides.numbers || {},
       });
-      setCustomSections((prev) =>
-        rebucketCustomSections({
-          ...prev,
-          [major]: result.customs,
-        })
-      );
-      setSectionOverrides((prev) => ({
-        ...prev,
-        numbers: result.numberOverrides,
-      }));
+      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
+      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers]
   );
@@ -436,16 +399,8 @@ export function OmBuilder() {
         numberOverrides: sectionOverrides.numbers || {},
       });
       if (!result) return;
-      setCustomSections((prev) =>
-        rebucketCustomSections({
-          ...prev,
-          [major]: result.customs,
-        })
-      );
-      setSectionOverrides((prev) => ({
-        ...prev,
-        numbers: result.numberOverrides,
-      }));
+      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
+      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers]
   );
@@ -471,13 +426,14 @@ export function OmBuilder() {
     [customSections, tpl.majorSectionCount]
   );
 
-  const fixedNumById = useMemo(() => {
-    return Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
-  }, [tpl]);
-
-  const fixedTitleById = useMemo(() => {
-    return Object.fromEntries(tpl.fixed.map(([id, _l, _n, title]) => [id, title]));
-  }, [tpl]);
+  const fixedNumById = useMemo(
+    () => Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num])),
+    [tpl]
+  );
+  const fixedTitleById = useMemo(
+    () => Object.fromEntries(tpl.fixed.map(([id, _l, _n, title]) => [id, title])),
+    [tpl]
+  );
 
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
@@ -523,9 +479,7 @@ export function OmBuilder() {
     }
     setSaveBusy(true);
     setDraftStatus('');
-
     const liveMedia = mediaMapRef.current || mediaMap;
-
     const serverPayload = {
       documentNumber: ctx.documentNumber,
       ctx: { ...ctx, sectionOverrides },
@@ -538,28 +492,14 @@ export function OmBuilder() {
       status: 'draft' as const,
       savedAt: new Date().toISOString(),
     };
-
-    const localPayload = {
-      ...serverPayload,
-      mediaMap: liveMedia,
-    };
-
+    const localPayload = { ...serverPayload, mediaMap: liveMedia };
     try {
-      localStorage.setItem(
-        'mci_om_draft_' + ctx.documentNumber,
-        JSON.stringify(localPayload)
-      );
+      localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(localPayload));
       localStorage.setItem('mci_om_context', JSON.stringify(ctx));
       saveLocalMediaMirror(ctx.documentNumber, liveMedia);
     } catch (err) {
       console.error('Local save failed:', err);
-      try {
-        saveLocalMediaMirror(ctx.documentNumber, liveMedia);
-      } catch {
-        // ignore
-      }
     }
-
     try {
       const res = await fetch('/api/drafts', {
         method: 'POST',
@@ -567,20 +507,12 @@ export function OmBuilder() {
         body: JSON.stringify(serverPayload),
       });
       const data = await res.json().catch(() => ({}));
-
-      if (res.ok && data.database) {
-        setDraftStatus('Draft saved (server + browser figures).');
-      } else if (res.status === 503) {
-        setDraftStatus(
-          'Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.'
-        );
-      } else if (!res.ok) {
-        setDraftStatus(
-          'Saved locally. Server error: ' + (data.error || res.statusText || 'unknown')
-        );
-      } else {
-        setDraftStatus('Draft saved (local fallback).');
-      }
+      if (res.ok && data.database) setDraftStatus('Draft saved (server + browser figures).');
+      else if (res.status === 503)
+        setDraftStatus('Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.');
+      else if (!res.ok)
+        setDraftStatus('Saved locally. Server error: ' + (data.error || res.statusText || 'unknown'));
+      else setDraftStatus('Draft saved (local fallback).');
       setTimeout(() => setDraftStatus(''), 8000);
     } catch {
       setDraftStatus('Saved in this browser only (server unreachable).');
@@ -638,6 +570,7 @@ export function OmBuilder() {
             onRevisionChange={setRevisionRows}
             documentNumber={ctx.documentNumber}
             projectType={ctx.projectType}
+            onDocumentNumberChange={handleDocumentNumberChange}
           />
         </div>
 
@@ -650,32 +583,26 @@ export function OmBuilder() {
           ) : (
             'Flowtronex (PS) pump station structure'
           )}
-          {' · '}
-          <strong>↑↓</strong> reorders sections and renumbers TOC.{' '}
-          <strong>+ Add Section</strong> inserts and renumbers.
-          Packs <strong>{packHint}</strong>: Acrobat for now.
+          {' · '}Packs <strong>{packHint}</strong>: Acrobat for now.
         </div>
 
         {sectionOverrides.hidden.length > 0 && (
           <div className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
-            <strong>Removed from this manual ({sectionOverrides.hidden.length}):</strong>{' '}
-            <span className="inline-flex flex-wrap gap-1.5 mt-1">
-              {sectionOverrides.hidden.map((id) => {
-                const num = resolveSectionNum(id, fixedNumById[id] || id, sectionOverrides);
-                const title = fixedTitleById[id] || id;
-                return (
-                  <button
-                    key={id}
-                    type="button"
-                    onClick={() => restoreSection(id)}
-                    className="text-[10px] font-semibold px-2 py-0.5 rounded border border-amber-400 bg-white text-amber-900 hover:bg-amber-100"
-                    title="Restore to body and TOC"
-                  >
-                    Restore {num} {title}
-                  </button>
-                );
-              })}
-            </span>
+            <strong>Removed ({sectionOverrides.hidden.length}):</strong>{' '}
+            {sectionOverrides.hidden.map((id) => {
+              const num = resolveSectionNum(id, fixedNumById[id] || id, sectionOverrides);
+              const title = fixedTitleById[id] || id;
+              return (
+                <button
+                  key={id}
+                  type="button"
+                  onClick={() => restoreSection(id)}
+                  className="text-[10px] font-semibold px-2 py-0.5 rounded border border-amber-400 bg-white text-amber-900 hover:bg-amber-100 ml-1"
+                >
+                  Restore {num} {title}
+                </button>
+              );
+            })}
           </div>
         )}
 
@@ -690,9 +617,7 @@ export function OmBuilder() {
           const filteredSubs = subs
             .map((sub) => ({
               ...sub,
-              fields: sub.fields.filter(
-                ([id]) => id !== majorId && !isHidden(id, sectionOverrides)
-              ),
+              fields: sub.fields.filter(([id]) => id !== majorId && !isHidden(id, sectionOverrides)),
             }))
             .filter((sub) => sub.fields.length > 0);
 
@@ -706,27 +631,11 @@ export function OmBuilder() {
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
                     Section {major} — {majorTitle}
                   </h2>
-                  <span
-                    className={`text-sm opacity-70 transition-transform ${
-                      openMajors[major] ? 'rotate-180' : ''
-                    }`}
-                  >
-                    ▾
-                  </span>
+                  <span className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
                 </div>
                 {openMajors[major] && (
                   <div>
                     <div className="px-3.5 py-3 border-b-2 border-[#00468B]/30 bg-[#eef4fa]">
-                      <div className="flex flex-wrap items-center gap-2 mb-2">
-                        <span className="inline-block text-[10px] font-bold uppercase tracking-wider text-white bg-[#00468B] px-2 py-0.5 rounded">
-                          Under section title
-                        </span>
-                        <span className="text-[11px] text-[#0d3d66]">
-                          {isPackSection
-                            ? `Intro / notes for Section ${major} — PDF packs via Acrobat until Windows host`
-                            : `Text, alerts, images, tables under Section ${major} — ${majorTitle}`}
-                        </span>
-                      </div>
                       <OmFieldBlock
                         id={majorId}
                         label=""
@@ -736,7 +645,7 @@ export function OmBuilder() {
                         placeholder={
                           isPackSection
                             ? 'Optional intro notes — section PDF packs assembled in Acrobat for now'
-                            : `Optional intro under Section ${major} — ${majorTitle}…`
+                            : `Optional intro under Section ${major}`
                         }
                         mediaMap={mediaMap}
                         onMediaChange={onMediaChange}
@@ -753,7 +662,6 @@ export function OmBuilder() {
                         onRename={(t) => renameSection(majorId, t)}
                       />
                     </div>
-
                     {filteredSubs.map((sub) => (
                       <div key={sub.key} className="border-b border-gray-100 last:border-0">
                         <div
@@ -778,11 +686,6 @@ export function OmBuilder() {
                                     value={fields[id] || ''}
                                     onChange={(v) => setField(id, v)}
                                     rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
-                                    placeholder={
-                                      id === 's4_1_2' || id === 's3_5'
-                                        ? 'Optional intro notes above HMI plates (add plates yourself)'
-                                        : undefined
-                                    }
                                     mediaMap={mediaMap}
                                     onMediaChange={onMediaChange}
                                     projectType={ctx.projectType}
@@ -808,16 +711,13 @@ export function OmBuilder() {
                   </div>
                 )}
               </div>
-
               <CustomSectionsBlock
                 major={major}
                 fixedNums={tpl.fixedNumsForMajor(major)}
                 fixed={tpl.fixed}
                 sections={(customSections[major] || []).filter((s) => s.level !== 1)}
                 onChange={(next) =>
-                  setCustomSections((prev) =>
-                    rebucketCustomSections({ ...prev, [major]: next })
-                  )
+                  setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
                 }
                 onDeleteCustom={(id) => handleDeleteCustom(major, id)}
                 onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
@@ -827,7 +727,6 @@ export function OmBuilder() {
                 projectType={ctx.projectType}
                 onAddSection={(data) => handleAddSection(major, data)}
               />
-
               <OmSectionInsert
                 major={major}
                 fixedNums={tpl.fixedNumsForMajor(major)}
@@ -846,9 +745,7 @@ export function OmBuilder() {
               fixed={tpl.fixed}
               sections={customSections[major] || []}
               onChange={(next) =>
-                setCustomSections((prev) =>
-                  rebucketCustomSections({ ...prev, [major]: next })
-                )
+                setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
               }
               onDeleteCustom={(id) => handleDeleteCustom(major, id)}
               onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
@@ -876,66 +773,23 @@ export function OmBuilder() {
             dangerouslySetInnerHTML={{ __html: buildPreviewHTML() }}
           />
         )}
-
-        <style jsx global>{`
-          .om-preview {
-            font-family: 'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif;
-            color: #111;
-          }
-          .om-preview .om-page { box-sizing: border-box; }
-          .om-preview .om-cover,
-          .om-preview .om-revision,
-          .om-preview .om-toc { page-break-after: always; break-after: page; }
-          .om-preview .om-major-section { page-break-before: always; break-before: page; }
-          .om-preview .toc-line { display: flex; align-items: baseline; font-size: 12px; padding: 2px 0; line-height: 1.4; }
-          .om-preview .toc-line .dots { flex: 1; border-bottom: 1px dotted #999; margin: 0 6px 3px; min-width: 20px; }
-          .om-preview .toc-line.l1 { font-weight: 700; margin-top: 6px; }
-          .om-preview .toc-line.l2 { padding-left: 18px; }
-          .om-preview .toc-line.l3 { padding-left: 36px; font-size: 11px; }
-          .om-preview h2 { font-size: 15px; margin: 26px 0 8px; color: #1C1C1C; font-weight: 700; }
-          .om-preview h3 { font-size: 13px; margin: 14px 0 6px; color: #222; font-weight: 700; }
-          .om-preview h4 { font-size: 12px; margin: 10px 0 4px; color: #333; font-weight: 700; }
-          .om-preview h2 strong,
-          .om-preview h3 strong,
-          .om-preview h4 strong { font-weight: 700; }
-          .om-preview p { font-size: 12px; line-height: 1.6; margin-bottom: 7px; font-weight: 400; }
-          .om-preview table { font-family: 'Century Gothic', CenturyGothic, AppleGothic, sans-serif; }
-          .om-preview img { max-width: 100%; height: auto; }
-        `}</style>
       </div>
 
       <div className="fixed bottom-0 left-0 right-0 z-[60] border-t border-gray-200 bg-white/95 backdrop-blur-sm shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
         <div className="max-w-[960px] mx-auto px-3.5 py-2.5 flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={generatePreview}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark cursor-pointer"
-          >
+          <button type="button" onClick={generatePreview} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark cursor-pointer">
             Preview Document
           </button>
-          <button
-            type="button"
-            onClick={generatePdf}
-            disabled={pdfBusy}
-            title="Print body via Chrome Save as PDF. Section packs: assemble in Acrobat until Windows host."
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 cursor-pointer disabled:opacity-60"
-          >
+          <button type="button" onClick={generatePdf} disabled={pdfBusy} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 cursor-pointer disabled:opacity-60">
             {pdfBusy ? 'Generating…' : 'Generate PDF'}
           </button>
-          <button
-            type="button"
-            onClick={saveDraft}
-            disabled={saveBusy}
-            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-charcoal text-white border-mci-charcoal uppercase tracking-wide h-9 hover:bg-black cursor-pointer disabled:opacity-60"
-          >
+          <button type="button" onClick={saveDraft} disabled={saveBusy} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-charcoal text-white border-mci-charcoal uppercase tracking-wide h-9 hover:bg-black cursor-pointer disabled:opacity-60">
             {saveBusy ? 'Saving…' : 'Save Draft'}
           </button>
           {draftStatus ? (
             <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span>
           ) : (
-            <span className="text-[11px] text-gray-400 ml-1">
-              Figures stay in this browser on hard refresh · Save Draft also syncs text to server
-            </span>
+            <span className="text-[11px] text-gray-400 ml-1">Save Draft after changing the document number</span>
           )}
         </div>
       </div>
