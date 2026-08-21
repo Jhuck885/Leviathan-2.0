@@ -42,6 +42,7 @@ import {
   deleteCustomAndResequence,
   canMoveCustomSibling,
 } from '@/lib/om-section-numbering';
+import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import {
@@ -101,7 +102,7 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
       };
     });
   });
-  return out;
+  return rebucketCustomSections(out);
 }
 
 function defaultOpenMajors(projectType?: string, wetTemplateId?: string): Record<number, boolean> {
@@ -388,7 +389,12 @@ export function OmBuilder() {
         customs: customSections[major] || [],
         numberOverrides: sectionOverrides.numbers || {},
       });
-      setCustomSections((prev) => ({ ...prev, [major]: result.customs }));
+      setCustomSections((prev) =>
+        rebucketCustomSections({
+          ...prev,
+          [major]: result.customs,
+        })
+      );
       setSectionOverrides((prev) => ({
         ...prev,
         numbers: result.numberOverrides,
@@ -406,7 +412,12 @@ export function OmBuilder() {
         customs: customSections[major] || [],
         numberOverrides: sectionOverrides.numbers || {},
       });
-      setCustomSections((prev) => ({ ...prev, [major]: result.customs }));
+      setCustomSections((prev) =>
+        rebucketCustomSections({
+          ...prev,
+          [major]: result.customs,
+        })
+      );
       setSectionOverrides((prev) => ({
         ...prev,
         numbers: result.numberOverrides,
@@ -425,7 +436,12 @@ export function OmBuilder() {
         numberOverrides: sectionOverrides.numbers || {},
       });
       if (!result) return;
-      setCustomSections((prev) => ({ ...prev, [major]: result.customs }));
+      setCustomSections((prev) =>
+        rebucketCustomSections({
+          ...prev,
+          [major]: result.customs,
+        })
+      );
       setSectionOverrides((prev) => ({
         ...prev,
         numbers: result.numberOverrides,
@@ -444,6 +460,15 @@ export function OmBuilder() {
         numberOverrides: sectionOverrides.numbers || {},
       }),
     [tpl.fixed, customSections, sectionOverrides.numbers]
+  );
+
+  const extraMajors = useMemo(
+    () =>
+      Object.keys(customSections)
+        .map((k) => parseInt(k, 10))
+        .filter((n) => n > tpl.majorSectionCount)
+        .sort((a, b) => a - b),
+    [customSections, tpl.majorSectionCount]
   );
 
   const fixedNumById = useMemo(() => {
@@ -505,7 +530,7 @@ export function OmBuilder() {
       documentNumber: ctx.documentNumber,
       ctx: { ...ctx, sectionOverrides },
       fields,
-      customSections,
+      customSections: rebucketCustomSections(customSections),
       mediaMap: mediaMapForDraftSave(liveMedia),
       cover,
       revisionRows,
@@ -788,8 +813,12 @@ export function OmBuilder() {
                 major={major}
                 fixedNums={tpl.fixedNumsForMajor(major)}
                 fixed={tpl.fixed}
-                sections={customSections[major] || []}
-                onChange={(next) => setCustomSections((prev) => ({ ...prev, [major]: next }))}
+                sections={(customSections[major] || []).filter((s) => s.level !== 1)}
+                onChange={(next) =>
+                  setCustomSections((prev) =>
+                    rebucketCustomSections({ ...prev, [major]: next })
+                  )
+                }
                 onDeleteCustom={(id) => handleDeleteCustom(major, id)}
                 onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
                 canMoveCustom={(id, dir) => canMove(major, id, dir)}
@@ -808,6 +837,36 @@ export function OmBuilder() {
             </div>
           );
         })}
+
+        {extraMajors.map((major) => (
+          <div key={'extra-' + major}>
+            <CustomSectionsBlock
+              major={major}
+              fixedNums={[]}
+              fixed={tpl.fixed}
+              sections={customSections[major] || []}
+              onChange={(next) =>
+                setCustomSections((prev) =>
+                  rebucketCustomSections({ ...prev, [major]: next })
+                )
+              }
+              onDeleteCustom={(id) => handleDeleteCustom(major, id)}
+              onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+              canMoveCustom={(id, dir) => canMove(major, id, dir)}
+              mediaMap={mediaMap}
+              onMediaChange={onMediaChange}
+              projectType={ctx.projectType}
+              onAddSection={(data) => handleAddSection(major, data)}
+            />
+            <OmSectionInsert
+              major={major}
+              contextNum={String(major)}
+              fixedNums={[]}
+              existing={customSections[major] || []}
+              onAdd={(data) => handleAddSection(major, data)}
+            />
+          </div>
+        ))}
 
         {showPreview && (
           <div
