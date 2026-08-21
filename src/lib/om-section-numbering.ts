@@ -1,7 +1,6 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection } from './om-template';
 
-/** Parse "1.2.7" → [1, 2, 7] */
 export function parseSectionNum(s: string): number[] {
   return String(s || '')
     .split('.')
@@ -13,7 +12,6 @@ export function formatSectionNum(parts: number[]): string {
   return parts.join('.');
 }
 
-/** Numeric compare for section numbers (1.2.9 < 1.2.10). */
 export function compareSectionNums(a: string, b: string): number {
   const pa = parseSectionNum(a);
   const pb = parseSectionNum(b);
@@ -46,14 +44,12 @@ export function maxThirdDigit(major: number, second: number, nums: string[]): nu
   return max;
 }
 
-/** Same parent for level-3 (e.g. 4.1.5 → 4.1). */
 export function parentOf(num: string): string {
   const p = parseSectionNum(num);
   if (p.length <= 1) return String(p[0] || '');
   return formatSectionNum(p.slice(0, -1));
 }
 
-/** True if `num` is under `parent` (direct child). */
 export function isDirectChildOf(num: string, parent: string): boolean {
   const pn = parseSectionNum(num);
   const pp = parseSectionNum(parent);
@@ -61,7 +57,7 @@ export function isDirectChildOf(num: string, parent: string): boolean {
   return pp.every((v, i) => pn[i] === v);
 }
 
-export type NumberOverrides = Record<string, string>; // fixed field id → display num
+export type NumberOverrides = Record<string, string>;
 
 export type InsertResult = {
   customs: CustomSection[];
@@ -69,9 +65,24 @@ export type InsertResult = {
   newSectionNum: string;
 };
 
-/** Virtual id for parent-only TOC headings (WET 1.3 / 3.6 / 4.1 / 4.2 / 5.10). */
 export function parentSlotId(templateNum: string): string {
   return 'parent:' + templateNum;
+}
+
+/** Parent-only headings (WET 3.6 / 4.1 / 4.2 / 5.10 / 1.3) — no body field. */
+export function inferReservedParents(fixed: FixedSection[]): string[] {
+  const nums = new Set(fixed.map(([, , n]) => n));
+  const reserved = new Set<string>();
+  fixed.forEach(([, , n]) => {
+    const p = parentOf(n);
+    if (p && depthOf(p) >= 2 && !nums.has(p)) reserved.add(p);
+  });
+  return [...reserved];
+}
+
+function resolveReserved(fixed: FixedSection[], explicit?: string[]): string[] {
+  if (explicit && explicit.length) return explicit;
+  return inferReservedParents(fixed);
 }
 
 export function resolveFixedNum(
@@ -112,7 +123,7 @@ function collectSiblings(
     items.push({ kind: 'fixed', id, num: display, templateNum });
   });
 
-  (reservedParents || []).forEach((templateNum) => {
+  resolveReserved(fixed, reservedParents).forEach((templateNum) => {
     if (!templateNum) return;
     const slot = parentSlotId(templateNum);
     if (seen.has('f:' + slot) || seen.has('p:' + templateNum)) return;
@@ -206,7 +217,7 @@ export function moveCustomSibling(opts: {
 }): { customs: CustomSection[]; numberOverrides: NumberOverrides } | null {
   const target = opts.customs.find((s) => s.id === opts.id);
   if (!target) return null;
-  const reserved = opts.reservedParents || [];
+  const reserved = resolveReserved(opts.fixed, opts.reservedParents);
 
   if (target.level === 1 || depthOf(target.sectionNum) === 1) {
     const majors = opts.customs
@@ -281,7 +292,7 @@ export function insertCustomAfter(opts: {
   const { major, level, title, content, fixed, customs } = opts;
   const contextNum = (opts.contextNum || String(major)).trim();
   const prevOverrides = opts.numberOverrides || {};
-  const reserved = opts.reservedParents || [];
+  const reserved = resolveReserved(fixed, opts.reservedParents);
 
   if (level === 1) {
     const used = new Set<number>();
@@ -419,7 +430,7 @@ export function deleteCustomAndResequence(opts: {
   reservedParents?: string[];
 }): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
   const { idToDelete, fixed } = opts;
-  const reserved = opts.reservedParents || [];
+  const reserved = resolveReserved(fixed, opts.reservedParents);
   const target = opts.customs.find((s) => s.id === idToDelete);
   if (!target) {
     return { customs: opts.customs, numberOverrides: opts.numberOverrides };
