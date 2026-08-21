@@ -11,7 +11,6 @@ export interface OmCoverData {
   systemSpecs: string;
   systemImageDataUrl: string;
   systemImageWidthPercent: number;
-  /** Cover logo width as % of content area (20–90). High-res source; scales without pixelation. */
   logoWidthPercent: number;
 }
 
@@ -42,7 +41,6 @@ export function emptyCover(): OmCoverData {
   };
 }
 
-/** Single IFR seed row — writer adds more via + Row in the cover panel. */
 export function defaultRevisionRows(ctx: {
   revision: string;
   revisionLabel: string;
@@ -62,7 +60,6 @@ export function defaultRevisionRows(ctx: {
   ];
 }
 
-/** Management-locked: IFR + IFA only (Flowtronex + WET). */
 const ISSUE_LEGEND: [string, string][] = [
   ['IFR', 'ISSUED FOR REVIEW (INTERNAL/CLIENT)'],
   ['IFA', 'ISSUE FOR APPROVAL'],
@@ -76,15 +73,13 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/** No-op — contact footer removed; add in Acrobat Pro. */
 export function pageFooterHtml(): string {
   return '';
 }
 
 /**
- * Running page header: brand logo left, FULL document number right.
- * Document title = document number (MCI–TYPE–…–REV…). Never truncated.
- * Used on revision, TOC, and every body section page.
+ * Running header: logo left, full document number right.
+ * No table — print CSS borders every table that is not .om-print-shell.
  */
 export function pageHeaderHtml(projectType: string, documentNumber: string): string {
   const logo = brandLogoDataUrl(projectType);
@@ -93,36 +88,26 @@ export function pageHeaderHtml(projectType: string, documentNumber: string): str
   return (
     '<div class="om-page-header" style="' +
     'margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #ccc;' +
-    'overflow:visible;font-family:' +
-    OM_FONT_STACK +
-    ';">' +
-    '<table style="width:100%;border-collapse:collapse;table-layout:fixed;">' +
-    '<tr>' +
-    '<td style="width:38%;vertical-align:middle;text-align:left;padding:0;">' +
+    'overflow:hidden;border-left:none;border-right:none;border-top:none;">' +
     '<img src="' +
     logo +
     '" alt="Logo" crossorigin="anonymous" style="height:' +
     h +
-    'px;width:auto;max-width:100%;display:block;" />' +
-    '</td>' +
-    '<td style="width:62%;vertical-align:middle;text-align:right;padding:0 0 0 8px;">' +
-    '<span style="' +
-    'font-size:8.5px;color:#1C1C1C;font-weight:700;' +
+    'px;width:auto;max-width:40%;float:left;display:block;border:0;" />' +
+    '<span class="om-doc-number" style="' +
+    'float:right;max-width:58%;text-align:right;' +
+    'font-size:8px;color:#1C1C1C;font-weight:700;' +
     'font-family:Courier New,Courier,monospace;' +
-    'line-height:1.25;word-break:break-word;white-space:normal;' +
-    '">' +
+    'line-height:' +
+    h +
+    'px;white-space:nowrap;">' +
     esc(title) +
     '</span>' +
-    '</td>' +
-    '</tr></table>' +
+    '<div style="clear:both;"></div>' +
     '</div>'
   );
 }
 
-/**
- * Cover project line: MCI-TYPE-NUMBER only.
- * Never doubles the prefix (fixes MCI-TRT-MCI–TRT-0000516).
- */
 export function coverProjectNumberLine(ctx: {
   projectType: string;
   projectNumber: string;
@@ -191,7 +176,6 @@ export function renderCoverPageHtml(
   }
   html += `</div>`;
 
-  // All cover text lines bold
   html += `<div style="text-align:center;padding:8px 12px 8px;">`;
   html += `<p style="font-size:15px;font-weight:700;margin:0 0 18px;color:#111;letter-spacing:0.02em;">Operation and Maintenance Manual</p>`;
   html += `<p style="font-size:14px;font-weight:700;margin:0 0 16px;color:#111;">${esc(title)}</p>`;
@@ -205,10 +189,6 @@ export function renderCoverPageHtml(
   return html;
 }
 
-/**
- * Own printed page: Revision History table + Issue Legend.
- * Always followed by a hard page break before TOC.
- */
 export function renderRevisionPageHtml(
   ctx: {
     documentNumber: string;
@@ -270,7 +250,6 @@ export function renderRevisionPageHtml(
   return html;
 }
 
-/** Own printed page — starts after Revision, ends before Section 1. */
 export function renderTocPageStart(projectType: string, _description: string, documentNumber: string): string {
   let html =
     `<div class="om-page om-toc" style="` +
