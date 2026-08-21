@@ -32,6 +32,11 @@ import {
   isHidden,
 } from './om-section-overrides';
 import { compareSectionNums } from './om-section-numbering';
+import {
+  isStandaloneMajorCustom,
+  majorOfSectionNum,
+  rebucketCustomSections,
+} from './om-custom-buckets';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -58,7 +63,6 @@ function esc(s: string): string {
   return escHtml(s);
 }
 
-/** Legacy pack boilerplate — never print; packs are attachment callouts only. */
 const LEGACY_PACK_NOTE_MARKER =
   'Manufacturer and component documentation for this section is provided as an attached PDF pack';
 
@@ -106,11 +110,6 @@ function boldSectionLabel(num: string, title: string, level: number, majorColor:
   return `<strong style="color:${color};">Section ${esc(num)} ${esc(title)}</strong>`;
 }
 
-/**
- * TOC page column:
- * - Pre-pack (WET 1–6 / FTX 1–5): print page number when known
- * - Pack and after (WET 7+ / FTX 6+): always "X" for Acrobat cutsheet fill-in
- */
 function tocLine(
   level: 1 | 2 | 3,
   num: string,
@@ -175,7 +174,7 @@ export function buildOmDocumentHtml(opts: {
   mediaMap: MediaMap;
   sectionOverrides?: SectionOverrides;
 }): string {
-  const { ctx, cover, revisionRows, fields, customSections, mediaMap } = opts;
+  const { ctx, cover, revisionRows, fields, mediaMap } = opts;
   const overrides = opts.sectionOverrides || emptySectionOverrides();
   const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId });
   const baseFixed = opts.fixed?.length ? opts.fixed : tpl.fixed;
@@ -186,16 +185,17 @@ export function buildOmDocumentHtml(opts: {
   const isTrt = type === 'TRT';
   const majorColor = brandTableBlue(ctx.projectType);
 
+  const customSections = rebucketCustomSections(
+    (opts.customSections || {}) as Record<number, import('@/components/OmSectionInsert').CustomSection[]>
+  ) as Record<number, CustomSec[]>;
+
   const getVal = (id: string) => {
     if (isHidden(id, overrides)) return '';
     const raw = (fields[id] || '').trim();
-
-    // Pack majors: never print the old Acrobat/merge boilerplate paragraph
     if (isPackBodyField(id)) {
       if (!raw) return '';
       return stripLegacyPackNote(raw);
     }
-
     if (raw) return raw;
     if (isPs) return (FTX_STANDARD_VERBIAGE[id] || '').trim();
     if (isTrt) return (WET_STANDARD_VERBIAGE[id] || '').trim();
@@ -283,9 +283,17 @@ export function buildOmDocumentHtml(opts: {
         sectionHasMedia(mediaMap, id) ||
         (useHmi && id === HMI_SECTION_ID)
     );
-    const customs = customSections[n] || [];
+    const customs = (customSections[n] || []).filter(
+      (s) => !isStandaloneMajorCustom(s, tpl.majorSectionCount) || majorOfSectionNum(s.sectionNum, n) === n
+    );
+    const underThisMajor = customs.filter((s) => {
+      const maj = majorOfSectionNum(s.sectionNum, n);
+      if (s.level === 1 && maj !== n) return false;
+      if (s.level === 1 && maj === n) return false; // standalone L1 of THIS template major shouldn't happen
+      return maj === n;
+    });
     const alwaysShow = n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
-    if (!hasContent && !customs.length && !alwaysShow) continue;
+    if (!hasContent && !underThisMajor.length && !alwaysShow) continue;
 
     const majorId = majorBodyFieldId(n);
     const majorTitle = resolveSectionTitle(
@@ -317,7 +325,7 @@ export function buildOmDocumentHtml(opts: {
         bodyItems.push({ kind: 'fixed', id, lvl, num, title });
       });
 
-    customs.forEach((s) => {
+    underThisMajor.forEach((s) => {
       bodyItems.push({ kind: 'custom', section: s });
     });
 
@@ -380,18 +388,30 @@ export function buildOmDocumentHtml(opts: {
     html += `</div>`;
   }
 
-  Object.entries(customSections || {}).forEach(([majStr, list]) => {
-    const major = parseInt(majStr, 10);
-    if (major <= tpl.majorSectionCount) return;
-    (list || [])
-      .filter((s) => s.level === 1)
-      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum))
-      .forEach((s) => {
-        html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
-        html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
-        renderCustom(s);
-        html += `</div>`;
-      });
+  const extraMajors = Object.keys(customSections)
+    .map((k) => parseInt(k, 10))
+    .filter((n) => n > tpl.majorSectionCount)
+    .sort((a, b) => a - b);
+
+  extraMajors.forEach((n) => {
+    const list = (customSections[n] || []).slice().sort((a, b) =>
+      compareSectionNums(a.sectionNum, b.sectionNum)
+    );
+    if (!list.length) return;
+    const heading =
+      list.find((s) => s.level === 1) ||
+      list.find((s) => String(s.sectionNum) === String(n));
+    const rest = list.filter((s) => !heading || s.id !== heading.id);
+
+    html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
+    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
+    if (heading) {
+      renderCustom(heading);
+    } else {
+      addHeading(1, String(n), `Section ${n}`);
+    }
+    rest.forEach((s) => renderCustom(s));
+    html += `</div>`;
   });
 
   html += `</div>`;
