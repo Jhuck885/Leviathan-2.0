@@ -7,7 +7,11 @@
  */
 
 import type { FixedSection, TocEntry } from './om-template';
-import { compareSectionNums } from './om-section-numbering';
+import {
+  compareSectionNums,
+  parentOf,
+  parentSlotId,
+} from './om-section-numbering';
 
 export type SectionOverrides = {
   /** field id → custom title */
@@ -75,10 +79,6 @@ export function numToFixedId(fixed: FixedSection[]): Record<string, string> {
   return m;
 }
 
-/**
- * Best page hint for a custom under a pre-pack major:
- * nearest official TOC page in the same major, else previous major's last page.
- */
 function pageHintForCustom(
   sectionNum: string,
   major: number,
@@ -90,11 +90,7 @@ function pageHintForCustom(
     const em = parseInt(e.num.split('.')[0], 10);
     if (em !== major) continue;
     if (!e.page || e.page <= 0) continue;
-    // Prefer same or earlier section number in this major
-    const dist = Math.abs(
-      compareSectionNums(e.num, sectionNum)
-    );
-    // Prefer entries that sort at or before the custom
+    const dist = Math.abs(compareSectionNums(e.num, sectionNum));
     const beforeOrAt = compareSectionNums(e.num, sectionNum) <= 0;
     const score = beforeOrAt ? dist : dist + 1000;
     if (score < bestDist) {
@@ -103,7 +99,6 @@ function pageHintForCustom(
     }
   }
   if (best > 0) return best;
-  // Fall back: last page from any earlier major
   for (const e of officialToc) {
     const em = parseInt(e.num.split('.')[0], 10);
     if (em < major && e.page > 0) best = Math.max(best, e.page);
@@ -111,10 +106,32 @@ function pageHintForCustom(
   return best;
 }
 
+/** Display number for a parent-only heading (1.3 / 3.6 / 4.1 / 5.10). */
+function resolveParentNum(
+  templateNum: string,
+  fixed: FixedSection[],
+  overrides: SectionOverrides
+): string {
+  const slotted = (overrides.numbers?.[parentSlotId(templateNum)] || '').trim();
+  if (slotted) return slotted;
+
+  const prefix = templateNum + '.';
+  for (const [id, , tn] of fixed) {
+    if (isHidden(id, overrides)) continue;
+    if (tn !== templateNum && !tn.startsWith(prefix)) continue;
+    const childDisp = resolveSectionNum(id, tn, overrides);
+    if (tn.startsWith(prefix)) {
+      const inferred = parentOf(childDisp);
+      if (inferred) return inferred;
+    }
+    if (tn === templateNum) return childDisp;
+  }
+  return templateNum;
+}
+
 /**
- * TOC built from fixed (with overrides) + customs.
- * Dedupes identical section numbers.
- * Customs under pre-pack majors get a page hint; pack majors stay page 0 → printed as X.
+ * TOC from live resolved numbers:
+ * official structure + remapped parents + customs, unique sequential nums.
  */
 export function buildEffectiveToc(
   officialToc: readonly TocEntry[],
@@ -132,7 +149,6 @@ export function buildEffectiveToc(
 
   const fixedByTemplateNum = numToFixedId(fixed);
 
-  // First pack major (WET 7 / FTX 6) — anything at or after is Acrobat territory
   let packStart = 99;
   for (let m = 1; m <= 20; m++) {
     if (isPackMajor(m)) {
@@ -141,8 +157,13 @@ export function buildEffectiveToc(
     }
   }
 
+  const pageFor = (num: string, major: number, officialPage?: number) => {
+    if (major >= packStart || isPackMajor(major)) return 0;
+    if (officialPage && officialPage > 0) return officialPage;
+    return pageHintForCustom(num, major, officialToc);
+  };
+
   for (const entry of officialToc) {
-    const major = parseInt(entry.num.split('.')[0], 10);
     const id = fixedByTemplateNum[entry.num];
 
     if (id && isHidden(id, safe)) continue;
@@ -157,18 +178,17 @@ export function buildEffectiveToc(
       }
     }
 
-    const num = id ? resolveSectionNum(id, entry.num, safe) : entry.num;
+    const num = id
+      ? resolveSectionNum(id, entry.num, safe)
+      : resolveParentNum(entry.num, fixed, safe);
     const title = id ? resolveSectionTitle(id, entry.title, safe) : entry.title;
-
-    // Pack (and beyond): force page 0 so renderer prints X
-    const page =
-      major >= packStart || isPackMajor(major) ? 0 : entry.page > 0 ? entry.page : 0;
+    const major = parseInt(num.split('.')[0], 10) || parseInt(entry.num.split('.')[0], 10);
 
     rows.push({
       num,
       title,
       level: entry.level,
-      page,
+      page: pageFor(num, major, entry.page),
       major,
       source: id ? 'fixed' : 'parent',
     });
@@ -183,18 +203,11 @@ export function buildEffectiveToc(
           ? parseInt(String(s.sectionNum).split('.')[0], 10) || major
           : major;
 
-      let page = 0;
-      if (maj >= packStart || isPackMajor(maj)) {
-        page = 0; // X in Acrobat zone
-      } else {
-        page = pageHintForCustom(s.sectionNum, maj, officialToc);
-      }
-
       rows.push({
         num: s.sectionNum,
         title: s.title,
         level: lvl,
-        page,
+        page: pageFor(s.sectionNum, maj),
         major: maj,
         source: 'custom',
       });
@@ -205,9 +218,8 @@ export function buildEffectiveToc(
     if (a.major !== b.major) return a.major - b.major;
     const c = compareSectionNums(a.num, b.num);
     if (c !== 0) return c;
-    if (a.source === 'custom' && b.source !== 'custom') return -1;
-    if (b.source === 'custom' && a.source !== 'custom') return 1;
-    return 0;
+    const rank = (s: Row['source']) => (s === 'parent' ? 0 : s === 'fixed' ? 1 : 2);
+    return rank(a.source) - rank(b.source);
   });
 
   const seen = new Set<string>();
