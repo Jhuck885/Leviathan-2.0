@@ -23,13 +23,12 @@ interface Props {
   onRevisionChange: (rows: RevisionRow[]) => void;
   documentNumber: string;
   projectType?: string;
+  onDocumentNumberChange?: (next: string) => void;
 }
 
-/** Prefer explicit prop; else parse MCI–TYPE–… from document number. */
 function resolveProjectType(projectType: string | undefined, documentNumber: string): string {
   const explicit = (projectType || '').trim().toUpperCase();
   if (explicit && explicit !== 'PS') return explicit;
-  // Document number: MCI–TRT–… or MCI-TRT-…
   const m = documentNumber.match(/MCI\s*[–—-]\s*([A-Z]{2,3})\b/i);
   if (m) return m[1].toUpperCase();
   if (explicit) return explicit;
@@ -56,6 +55,7 @@ export function OmCoverPanel({
   onRevisionChange,
   documentNumber,
   projectType,
+  onDocumentNumberChange,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const type = resolveProjectType(projectType, documentNumber);
@@ -111,11 +111,22 @@ export function OmCoverPanel({
           <h2 className="text-[13px] font-bold tracking-wide uppercase">Cover Page</h2>
         </div>
         <div className="px-3.5 py-3 space-y-3">
-          <p className="text-[11px] text-gray-500">
-            Matches the official O&M cover: logo, system image, title, specs, document number.
-            Document number is fixed from the generator:{' '}
-            <span className="font-mono text-gray-700">{documentNumber}</span>
-          </p>
+          <div>
+            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+              Document number
+            </label>
+            <input
+              type="text"
+              value={documentNumber}
+              onChange={(e) => onDocumentNumberChange?.(e.target.value)}
+              readOnly={!onDocumentNumberChange}
+              className="w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
+              placeholder="MCI–TRT–0000544–CLIENT–DESC–OMM–REV0.1"
+            />
+            <p className="text-[10px] text-gray-400 mt-1">
+              Prints on the cover and in the header of every page. Save Draft after changing it.
+            </p>
+          </div>
 
           <div>
             <label className="text-[11px] font-semibold text-gray-600 block mb-1">
