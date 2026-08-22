@@ -3,6 +3,7 @@
 import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
+import { omBuilderHref } from '@/lib/om-draft-boot';
 
 type DraftSummary = {
   id: string;
@@ -41,7 +42,7 @@ function formatSize(bytes: number | undefined): string {
 }
 
 function shortEmail(email: string | null | undefined): string {
-  if (!email) return '—';
+  if (!email) return '\u2014';
   const local = email.split('@')[0] || email;
   return local;
 }
@@ -121,22 +122,15 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   };
 
   const toggleAll = () => {
-    if (allSelected) {
-      setSelected(new Set());
-    } else {
-      setSelected(new Set(drafts.map((d) => d.documentNumber)));
-    }
+    if (allSelected) setSelected(new Set());
+    else setSelected(new Set(drafts.map((d) => d.documentNumber)));
   };
 
   const openDraft = async (docNum: string) => {
     setOpening(docNum);
     try {
-      let ctx: Record<string, unknown> = {
-        documentNumber: docNum,
-        num: docNum,
-      };
+      let ctx: Record<string, unknown> = { documentNumber: docNum, num: docNum };
       let draftPayload: Record<string, unknown> | null = null;
-
       try {
         const res = await fetch('/api/drafts/' + encodeURIComponent(docNum));
         if (res.ok) {
@@ -147,21 +141,15 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
               data.draft.ctx && typeof data.draft.ctx === 'object'
                 ? (data.draft.ctx as Record<string, unknown>)
                 : {};
-            const { sectionOverrides: _ignored, ...rest } = serverCtx as Record<
-              string,
-              unknown
-            > & { sectionOverrides?: unknown };
-            ctx = {
-              ...rest,
-              documentNumber: docNum,
-              num: docNum,
+            const { sectionOverrides: _ignored, ...rest } = serverCtx as Record<string, unknown> & {
+              sectionOverrides?: unknown;
             };
+            ctx = { ...rest, documentNumber: docNum, num: docNum };
           }
         }
       } catch {
-        // offline
+        /* offline */
       }
-
       try {
         localStorage.setItem('mci_om_context', JSON.stringify(ctx));
         localStorage.setItem('mci_om_load_from_server', docNum);
@@ -186,10 +174,9 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           );
         }
       } catch {
-        // storage full
+        /* iOS storage full — URL still opens the draft */
       }
-
-      router.push('/om-builder');
+      router.push(omBuilderHref(docNum));
     } finally {
       setOpening(null);
     }
@@ -200,14 +187,12 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       localStorage.removeItem('mci_om_draft_' + docNum);
       localStorage.removeItem('mci_om_media_' + docNum);
     } catch {
-      // ignore
+      /* ignore */
     }
   };
 
   const removeOne = async (docNum: string): Promise<boolean> => {
-    const res = await fetch('/api/drafts/' + encodeURIComponent(docNum), {
-      method: 'DELETE',
-    });
+    const res = await fetch('/api/drafts/' + encodeURIComponent(docNum), { method: 'DELETE' });
     if (!res.ok) {
       const data = await res.json().catch(() => ({}));
       throw new Error(data.error || 'Delete failed for ' + docNum);
@@ -217,11 +202,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   };
 
   const removeDraft = async (docNum: string) => {
-    if (
-      !confirm(
-        `Delete this draft from Neon after PDF is on the network?\n\n${docNum}\n\nCannot be undone.`
-      )
-    ) {
+    if (!confirm(`Delete this draft from Neon after PDF is on the network?\n\n${docNum}\n\nCannot be undone.`)) {
       return;
     }
     setDeleting(true);
@@ -262,9 +243,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     setDrafts((prev) => prev.filter((d) => !list.includes(d.documentNumber) || failed.includes(d.documentNumber)));
     setSelected(new Set(failed));
     setDeleting(false);
-    if (failed.length) {
-      alert(`Deleted some, but ${failed.length} failed. Try again on the remaining.`);
-    }
+    if (failed.length) alert(`Deleted some, but ${failed.length} failed. Try again on the remaining.`);
   };
 
   const startRename = (d: DraftSummary) => {
@@ -277,15 +256,13 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   };
 
   if (loading) {
-    return <div className="text-sm text-gray-400 py-4">Loading drafts…</div>;
+    return <div className="text-sm text-gray-400 py-4">Loading drafts\u2026</div>;
   }
 
   return (
     <div className={compact ? '' : 'bg-white border border-mci-border rounded-md p-4'}>
       <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
-        <h2 className="text-sm font-bold text-mci-charcoal uppercase tracking-wide">
-          Saved drafts
-        </h2>
+        <h2 className="text-sm font-bold text-mci-charcoal uppercase tracking-wide">Saved drafts</h2>
         <div className="flex items-center gap-2">
           {selected.size > 0 ? (
             <button
@@ -294,16 +271,10 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
               onClick={removeSelected}
               className="text-[11px] font-bold text-white bg-red-600 hover:bg-red-700 px-3 py-1.5 rounded disabled:opacity-50"
             >
-              {deleting
-                ? 'Deleting…'
-                : `Delete selected (${selected.size}) · ${formatSize(selectedBytes)}`}
+              {deleting ? 'Deleting\u2026' : `Delete selected (${selected.size}) \u00b7 ${formatSize(selectedBytes)}`}
             </button>
           ) : null}
-          <button
-            type="button"
-            onClick={load}
-            className="text-[11px] font-semibold text-gray-500 hover:text-mci-red uppercase"
-          >
+          <button type="button" onClick={load} className="text-[11px] font-semibold text-gray-500 hover:text-mci-red uppercase">
             Refresh
           </button>
         </div>
@@ -317,12 +288,11 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       ) : (
         <div className="text-[11px] text-gray-600 mb-3 space-y-1">
           <p>
-            <strong>Workflow:</strong> Generate PDF → save to network → select draft(s) below →{' '}
-            <strong>Delete selected</strong> to free Neon. Only your account stores drafts on the server.
+            <strong>Workflow:</strong> Generate PDF \u2192 save to network \u2192 select draft(s) below \u2192{' '}
+            <strong>Delete selected</strong> to free Neon.
           </p>
           <p className="font-semibold text-mci-charcoal">
-            On Neon now: {formatSize(totalBytes)} · {drafts.length} row
-            {drafts.length === 1 ? '' : 's'}
+            On Neon now: {formatSize(totalBytes)} \u00b7 {drafts.length} row{drafts.length === 1 ? '' : 's'}
           </p>
           {purgedNote ? <p className="text-amber-700">{purgedNote}</p> : null}
         </div>
@@ -332,101 +302,145 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
 
       {!drafts.length && database !== false ? (
         <p className="text-sm text-gray-500 py-2">
-          No server drafts. Save Draft from the O&amp;M Builder when you need a live job on Neon.
+          No server drafts. Save Draft from the O&M Builder when you need a live job on Neon.
         </p>
       ) : null}
 
       {drafts.length > 0 ? (
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-[12px] border-collapse">
-            <thead>
-              <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-400">
-                <th className="py-2 pr-2 font-bold w-8">
+        <>
+          <div className="space-y-2 md:hidden">
+            {drafts.map((d) => (
+              <div key={d.id} className="border border-mci-border rounded-md p-3">
+                <label className="flex items-start gap-2">
                   <input
                     type="checkbox"
-                    checked={allSelected}
-                    onChange={toggleAll}
-                    title="Select all"
-                    aria-label="Select all drafts"
+                    className="mt-1"
+                    checked={selected.has(d.documentNumber)}
+                    onChange={() => toggleOne(d.documentNumber)}
                   />
-                </th>
-                <th className="py-2 pr-2 font-bold">Document</th>
-                <th className="py-2 pr-2 font-bold">Client / Description</th>
-                <th className="py-2 pr-2 font-bold">Size</th>
-                <th className="py-2 pr-2 font-bold">Updated</th>
-                <th className="py-2 font-bold text-right">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {drafts.map((d) => (
-                <tr
-                  key={d.id}
-                  className={
-                    'border-b border-gray-100 hover:bg-gray-50' +
-                    (selected.has(d.documentNumber) ? ' bg-red-50/40' : '')
-                  }
-                >
-                  <td className="py-2.5 pr-2 align-top">
-                    <input
-                      type="checkbox"
-                      checked={selected.has(d.documentNumber)}
-                      onChange={() => toggleOne(d.documentNumber)}
-                      aria-label={`Select ${d.documentNumber}`}
-                    />
-                  </td>
-                  <td className="py-2.5 pr-2 align-top">
+                  <div className="min-w-0 flex-1">
                     <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
                       {d.documentNumber}
                     </div>
-                    <div className="text-[10px] text-gray-400 mt-0.5">
-                      {d.projectType || '—'} · Rev {d.revision || '—'} · draft
+                    <div className="text-[12px] font-medium mt-1">{d.client || '\u2014'}</div>
+                    <div className="text-[11px] text-gray-500">{d.description || '\u2014'}</div>
+                    <div className="text-[10px] text-gray-400 mt-1">
+                      {formatSize(d.sizeBytes)} \u00b7 {formatWhen(d.updatedAt)}
                     </div>
-                  </td>
-                  <td className="py-2.5 pr-2 align-top">
-                    <div className="font-medium">{d.client || '—'}</div>
-                    <div className="text-gray-500 text-[11px]">{d.description || '—'}</div>
-                  </td>
-                  <td className="py-2.5 pr-2 align-top whitespace-nowrap font-mono text-[11px] text-gray-700">
-                    {formatSize(d.sizeBytes)}
-                  </td>
-                  <td className="py-2.5 pr-2 align-top whitespace-nowrap text-gray-500">
-                    {formatWhen(d.updatedAt)}
-                    <div className="text-[10px] text-gray-400">
-                      {shortEmail(d.updatedBy || d.createdBy)}
-                    </div>
-                  </td>
-                  <td className="py-2.5 align-top text-right whitespace-nowrap">
-                    <button
-                      type="button"
-                      disabled={opening === d.documentNumber || deleting}
-                      onClick={() => openDraft(d.documentNumber)}
-                      className="text-[11px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-2.5 py-1 rounded mr-1 disabled:opacity-60"
-                    >
-                      {opening === d.documentNumber ? 'Opening…' : 'Open'}
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deleting}
-                      onClick={() => startRename(d)}
-                      className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1"
-                      title="Change document number without losing progress"
-                    >
-                      Change #
-                    </button>
-                    <button
-                      type="button"
-                      disabled={deleting}
-                      onClick={() => removeDraft(d.documentNumber)}
-                      className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1 disabled:opacity-50"
-                    >
-                      Delete
-                    </button>
-                  </td>
+                  </div>
+                </label>
+                <div className="flex flex-wrap gap-2 mt-3">
+                  <button
+                    type="button"
+                    disabled={opening === d.documentNumber || deleting}
+                    onClick={() => openDraft(d.documentNumber)}
+                    className="text-[12px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-3 py-2 rounded disabled:opacity-60"
+                  >
+                    {opening === d.documentNumber ? 'Opening\u2026' : 'Open'}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => startRename(d)}
+                    className="text-[12px] font-semibold text-gray-700 border border-gray-300 px-3 py-2 rounded"
+                  >
+                    Change #
+                  </button>
+                  <button
+                    type="button"
+                    disabled={deleting}
+                    onClick={() => removeDraft(d.documentNumber)}
+                    className="text-[12px] font-semibold text-red-600 px-3 py-2"
+                  >
+                    Delete
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+
+          <div className="overflow-x-auto hidden md:block nav-scroll">
+            <table className="w-full text-left text-[12px] border-collapse">
+              <thead>
+                <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-400">
+                  <th className="py-2 pr-2 font-bold w-8">
+                    <input type="checkbox" checked={allSelected} onChange={toggleAll} title="Select all" aria-label="Select all drafts" />
+                  </th>
+                  <th className="py-2 pr-2 font-bold">Document</th>
+                  <th className="py-2 pr-2 font-bold">Client / Description</th>
+                  <th className="py-2 pr-2 font-bold">Size</th>
+                  <th className="py-2 pr-2 font-bold">Updated</th>
+                  <th className="py-2 font-bold text-right">Actions</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+              </thead>
+              <tbody>
+                {drafts.map((d) => (
+                  <tr
+                    key={d.id}
+                    className={
+                      'border-b border-gray-100 hover:bg-gray-50' +
+                      (selected.has(d.documentNumber) ? ' bg-red-50/40' : '')
+                    }
+                  >
+                    <td className="py-2.5 pr-2 align-top">
+                      <input
+                        type="checkbox"
+                        checked={selected.has(d.documentNumber)}
+                        onChange={() => toggleOne(d.documentNumber)}
+                        aria-label={`Select ${d.documentNumber}`}
+                      />
+                    </td>
+                    <td className="py-2.5 pr-2 align-top">
+                      <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
+                        {d.documentNumber}
+                      </div>
+                      <div className="text-[10px] text-gray-400 mt-0.5">
+                        {d.projectType || '\u2014'} \u00b7 Rev {d.revision || '\u2014'} \u00b7 draft
+                      </div>
+                    </td>
+                    <td className="py-2.5 pr-2 align-top">
+                      <div className="font-medium">{d.client || '\u2014'}</div>
+                      <div className="text-gray-500 text-[11px]">{d.description || '\u2014'}</div>
+                    </td>
+                    <td className="py-2.5 pr-2 align-top whitespace-nowrap font-mono text-[11px] text-gray-700">
+                      {formatSize(d.sizeBytes)}
+                    </td>
+                    <td className="py-2.5 pr-2 align-top whitespace-nowrap text-gray-500">
+                      {formatWhen(d.updatedAt)}
+                      <div className="text-[10px] text-gray-400">{shortEmail(d.updatedBy || d.createdBy)}</div>
+                    </td>
+                    <td className="py-2.5 align-top text-right whitespace-nowrap">
+                      <button
+                        type="button"
+                        disabled={opening === d.documentNumber || deleting}
+                        onClick={() => openDraft(d.documentNumber)}
+                        className="text-[11px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-2.5 py-1 rounded mr-1 disabled:opacity-60"
+                      >
+                        {opening === d.documentNumber ? 'Opening\u2026' : 'Open'}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => startRename(d)}
+                        className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1"
+                      >
+                        Change #
+                      </button>
+                      <button
+                        type="button"
+                        disabled={deleting}
+                        onClick={() => removeDraft(d.documentNumber)}
+                        className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1 disabled:opacity-50"
+                      >
+                        Delete
+                      </button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
       ) : null}
 
       <RenameDocumentDialog
@@ -446,12 +460,9 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           setRenameMeta(null);
           load();
           try {
-            localStorage.setItem(
-              'mci_om_context',
-              JSON.stringify({ documentNumber: to, num: to })
-            );
+            localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: to, num: to }));
           } catch {
-            // ignore
+            /* ignore */
           }
         }}
       />
