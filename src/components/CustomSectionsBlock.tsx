@@ -11,8 +11,6 @@ import {
   type SectionMedia,
   getMedia,
   tableHeaderBlue,
-  WET_TABLE_BLUE,
-  FLOWTRONEX_TABLE_BLUE,
 } from '@/lib/om-media';
 
 interface Props {
@@ -21,9 +19,7 @@ interface Props {
   fixed: FixedSection[];
   sections: CustomSection[];
   onChange: (next: CustomSection[]) => void;
-  /** Full delete with resequence + numberOverrides */
   onDeleteCustom?: (id: string) => void;
-  /** Full move with resequence + numberOverrides + TOC */
   onMoveCustom?: (id: string, dir: -1 | 1) => void;
   canMoveCustom?: (id: string, dir: -1 | 1) => boolean;
   mediaMap: MediaMap;
@@ -31,6 +27,8 @@ interface Props {
   projectType: string;
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
 }
+
+const CHARCOAL = '#1C1C1C';
 
 export function CustomSectionsBlock({
   major,
@@ -46,8 +44,6 @@ export function CustomSectionsBlock({
   onAddSection,
 }: Props) {
   const headerBlue = tableHeaderBlue(projectType);
-  const majorBlue =
-    (projectType || '').toUpperCase() === 'TRT' ? WET_TABLE_BLUE : FLOWTRONEX_TABLE_BLUE;
   const [editingId, setEditingId] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
 
@@ -99,7 +95,7 @@ export function CustomSectionsBlock({
     <>
       {ordered.map((s) => {
         const isMajor = s.level === 1;
-        const barBg = isMajor ? majorBlue : '#1565A3';
+        const barBg = isMajor ? CHARCOAL : '#1565A3';
         const isEditing = editingId === s.id;
         const upOk = canMoveCustom ? canMoveCustom(s.id, -1) : false;
         const downOk = canMoveCustom ? canMoveCustom(s.id, 1) : false;
@@ -107,9 +103,8 @@ export function CustomSectionsBlock({
           <div
             key={s.id}
             className={`bg-white border rounded-md mb-2.5 overflow-hidden ${
-              isMajor ? 'border-2' : 'border-blue-300'
+              isMajor ? 'border-mci-border' : 'border-blue-300'
             }`}
-            style={isMajor ? { borderColor: majorBlue } : undefined}
           >
             <div
               className="text-white px-3.5 py-2.5 flex items-center justify-between gap-2"
