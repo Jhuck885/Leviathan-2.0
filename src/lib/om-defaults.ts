@@ -20,6 +20,7 @@ export type OmDefaultsContext = {
   description?: string;
   client?: string;
   wetTemplateId?: string | null;
+  psTemplateId?: string | null;
 };
 
 const LEGACY_PACK_NOTE_MARKER =
@@ -27,7 +28,6 @@ const LEGACY_PACK_NOTE_MARKER =
 
 const PACK_BODY_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
 
-/** Drop the old Acrobat-merge paragraph from pack majors (callouts only). */
 function clearLegacyPackNotes(fields: Record<string, string>): Record<string, string> {
   const next = { ...fields };
   for (const id of PACK_BODY_IDS) {
@@ -36,6 +36,32 @@ function clearLegacyPackNotes(fields: Record<string, string>): Record<string, st
       next[id] = '';
     }
   }
+  return next;
+}
+
+function isRedundantIndexTitle(title: string): boolean {
+  const t = (title || '').trim();
+  if (!t) return true;
+  if (/^attachment index$/i.test(t)) return true;
+  if (/^section\s+\d+/i.test(t)) return true;
+  return false;
+}
+
+/** Existing drafts stored "Section 6 — Attached Documentation" on the toc table. */
+function stripRedundantTocTitles(map: MediaMap): MediaMap {
+  const next: MediaMap = { ...map };
+  Object.keys(next).forEach((key) => {
+    const media = next[key];
+    if (!media?.tables?.length) return;
+    next[key] = {
+      ...media,
+      tables: media.tables.map((t) => {
+        if (t.variant !== 'toc') return t;
+        if (!isRedundantIndexTitle(t.title || '')) return t;
+        return { ...t, title: '' };
+      }),
+    };
+  });
   return next;
 }
 
@@ -59,7 +85,6 @@ export function initialOmFields(
     fields = { ...fields, ...draftFields };
   }
 
-  // Always strip legacy pack boilerplate so drafts / PDF stay callouts-only
   fields = clearLegacyPackNotes(fields);
 
   if (type === 'PS') {
@@ -124,9 +149,9 @@ export function initialOmMedia(
   projectType: string,
   draftMedia?: MediaMap | null
 ): MediaMap {
-  const map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
+  let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
   const type = (projectType || '').toUpperCase();
-  if (type !== 'PS' && type !== 'TRT') return map;
+  if (type !== 'PS' && type !== 'TRT') return stripRedundantTocTitles(map);
 
   if (type === 'PS') {
     const existing = getMedia(map, 's1_4');
@@ -174,5 +199,5 @@ export function initialOmMedia(
     };
   }
 
-  return map;
+  return stripRedundantTocTitles(map);
 }
