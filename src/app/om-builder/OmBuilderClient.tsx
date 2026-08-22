@@ -6,20 +6,38 @@ import { OmBuilder } from '@/components/OmBuilder';
 import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
 import { AppNav } from '@/components/AppNav';
 
-/**
- * O&M Builder shell — ONE header only (shared AppNav = general MCI logo).
- * Leave-save dialog when dirty. Drafts are always editable — this shell
- * must never lock the form.
- */
 export default function OmBuilderClient() {
   const router = useRouter();
   const [dirty, setDirty] = useState(false);
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [booted, setBooted] = useState(false);
 
-  // Ensure no leftover overlay state after navigation / redeploy
   useEffect(() => {
+    try {
+      const doc = new URLSearchParams(window.location.search).get('doc');
+      if (doc && doc.trim()) {
+        const n = doc.trim();
+        localStorage.setItem('mci_om_load_from_server', n);
+        let ctx: Record<string, unknown> = { documentNumber: n, num: n };
+        try {
+          const raw = localStorage.getItem('mci_om_context');
+          if (raw) {
+            const parsed = JSON.parse(raw) as Record<string, unknown>;
+            if (String(parsed.documentNumber || parsed.num || '') === n) {
+              ctx = { ...parsed, documentNumber: n, num: n };
+            }
+          }
+        } catch {
+          /* ignore */
+        }
+        localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+      }
+    } catch {
+      /* iOS quota / private mode — builder still reads ?doc= */
+    }
+    setBooted(true);
     setLeaveOpen(false);
     setPendingHref(null);
     setBusy(false);
@@ -46,7 +64,6 @@ export default function OmBuilderClient() {
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
   }, [dirty]);
 
-  // Only intercept primary AppNav links — never block form controls
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       if (!dirty) return;
@@ -54,7 +71,6 @@ export default function OmBuilderClient() {
       if (!el) return;
       const a = el.closest('a');
       if (!a) return;
-      // Only chrome nav inside header — not links inside the document body/preview
       if (!a.closest('header')) return;
       const href = a.getAttribute('href');
       if (!href || href.startsWith('http') || href.startsWith('mailto:') || href.startsWith('#'))
@@ -92,10 +108,7 @@ export default function OmBuilderClient() {
 
   const clickSaveDraft = (): boolean => {
     const buttons = Array.from(document.querySelectorAll('button'));
-    const saveBtn = buttons.find((b) => {
-      const t = (b.textContent || '').trim();
-      return t === 'Save Draft';
-    });
+    const saveBtn = buttons.find((b) => (b.textContent || '').trim() === 'Save Draft');
     if (!saveBtn) return false;
     saveBtn.click();
     return true;
@@ -138,7 +151,11 @@ export default function OmBuilderClient() {
         </div>
       ) : null}
 
-      <OmBuilder />
+      {booted ? <OmBuilder /> : (
+        <div className="flex items-center justify-center py-24">
+          <p className="text-sm text-gray-400">Loading draft…</p>
+        </div>
+      )}
 
       <LeaveSaveDialog
         open={leaveOpen}
