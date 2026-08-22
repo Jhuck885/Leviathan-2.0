@@ -12,9 +12,6 @@ const LINKS = [
   { href: '/om-builder', label: 'O&M Builder' },
 ] as const;
 
-/**
- * Authenticated chrome: logo, primary nav, email, sign out.
- */
 export function AppNav() {
   const pathname = usePathname();
   const { data } = useSession();
@@ -22,16 +19,16 @@ export function AppNav() {
 
   return (
     <header className="bg-mci-charcoal border-b-[3px] border-mci-red sticky top-0 z-50">
-      <div className="max-w-[960px] mx-auto px-3.5 h-14 flex items-center gap-4">
+      <div className="max-w-[960px] mx-auto px-3.5 py-2 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center gap-y-2 gap-x-2 sm:gap-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src={MCI_LOGO_DATA}
           alt="MCI"
           style={{ height: HEADER_LOGO_HEIGHT, width: 'auto' }}
-          className="object-contain shrink-0"
+          className="object-contain shrink-0 max-h-8 sm:max-h-none"
         />
 
-        <nav className="flex items-center gap-1 flex-1 min-w-0">
+        <nav className="order-3 sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 flex items-center gap-1 overflow-x-auto overscroll-x-contain nav-scroll">
           {LINKS.map(({ href, label }) => {
             const active =
               href === '/'
@@ -42,7 +39,7 @@ export function AppNav() {
                 key={href}
                 href={href}
                 className={
-                  'text-[12px] font-semibold uppercase tracking-wide px-2.5 py-1.5 rounded ' +
+                  'text-[11px] sm:text-[12px] font-semibold uppercase tracking-wide px-2.5 py-1.5 rounded whitespace-nowrap shrink-0 ' +
                   (active
                     ? 'bg-white/15 text-white'
                     : 'text-white/70 hover:text-white hover:bg-white/10')
@@ -55,14 +52,14 @@ export function AppNav() {
         </nav>
 
         {email ? (
-          <div className="flex items-center gap-2.5 shrink-0">
-            <span className="text-[11px] text-white/70 hidden sm:inline max-w-[180px] truncate">
+          <div className="ml-auto sm:ml-0 flex items-center gap-2.5 shrink-0">
+            <span className="text-[11px] text-white/70 hidden md:inline max-w-[180px] truncate">
               {email}
             </span>
             <button
               type="button"
               onClick={() => signOut({ callbackUrl: '/login' })}
-              className="text-[11px] font-semibold uppercase tracking-wide text-amber-200 hover:text-white"
+              className="text-[11px] font-semibold uppercase tracking-wide text-amber-200 hover:text-white whitespace-nowrap"
             >
               Sign out
             </button>
