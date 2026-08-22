@@ -1,26 +1,23 @@
 /**
- * Sections 6–11 attachment indexes — TOC-style title + dotted leaders + page.
- * Page column defaults to "X" for Acrobat Pro fill-in after PDF pack merge.
- * Rows are add/remove editable like a table.
+ * Sections 6–11 attachment indexes — TOC-style dotted leaders + page X.
+ * Title is blank so the major heading is the only section title (WET parity).
  */
 
 import { type SectionTable, newTableId } from '@/lib/om-media';
 
-function attachmentIndex(title: string, documents: string[]): SectionTable {
+function attachmentIndex(documents: string[]): SectionTable {
   return {
     id: newTableId(),
-    title,
+    title: '',
     headers: ['Attachment / Document', 'Page'],
     colWidths: [88, 12],
     variant: 'toc',
-    // X = placeholder until Acrobat pack merge assigns real page numbers
     rows: documents.map((name) => [name, 'X']),
   };
 }
 
-/** Section 6 — Pumps and Motors */
 export function createS6AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 6 — Attached Documentation', [
+  return attachmentIndex([
     'SIMFLOW VERTICAL TURBINE PUMP',
     'VERTICAL HOLLOW SHAFT MOTOR DATA',
     'VERTICAL HOLLOW SHAFT O&M MANUAL',
@@ -33,9 +30,8 @@ export function createS6AttachmentIndex(): SectionTable {
   ]);
 }
 
-/** Section 7 — Mechanical Components */
 export function createS7AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 7 — Attached Documentation', [
+  return attachmentIndex([
     'UL LISTING SHEET',
     'ISO 9001 CERTIFICATE',
     'VICTALIC TYPE BUTTERFLY VALVE',
@@ -52,9 +48,8 @@ export function createS7AttachmentIndex(): SectionTable {
   ]);
 }
 
-/** Section 8 — Electrical Components */
 export function createS8AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 8 — Attached Documentation', [
+  return attachmentIndex([
     'ELECTRICAL ENCLOSURE',
     'SURGE PROTECTION MODULE',
     'MOLDED CASE CIRCUIT BREAKERS',
@@ -77,26 +72,23 @@ export function createS8AttachmentIndex(): SectionTable {
   ]);
 }
 
-/** Section 9 — Instrumentation Components */
 export function createS9AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 9 — Attached Documentation', [
+  return attachmentIndex([
     'P5W3B2FAAHINABEFADQA, FLOW METER, MAG - 10IN, PROMAG W 300 DATASHEET',
     'PPS404L300MCI, PRESSURE GAUGE, 4", 1/4" NPT, 0-300 PSI, DURACHOICE',
     'PPS404L60MCI, PRESSURE GAUGE, 4", 1/4" NPT, 0-60 PSI, DURACHOICE',
   ]);
 }
 
-/** Section 10 — Mechanical and Electrical Drawings */
 export function createS10AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 10 — Attached Documentation', [
+  return attachmentIndex([
     'MECHANICAL DRAWINGS',
     'ELECTRICAL DRAWINGS',
   ]);
 }
 
-/** Section 11 — Appendix */
 export function createS11AttachmentIndex(): SectionTable {
-  return attachmentIndex('Section 11 — Appendix', [
+  return attachmentIndex([
     'Appendix A: Fertigation O&M',
     'Appendix B: Vacuum Prime O&M',
     'Appendix C: Placeholder IOM',
@@ -106,7 +98,6 @@ export function createS11AttachmentIndex(): SectionTable {
   ]);
 }
 
-/** All section 6–11 attachment indexes keyed by field id. */
 export function createAllAttachmentIndexes(): Record<string, SectionTable> {
   return {
     s6: createS6AttachmentIndex(),
