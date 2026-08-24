@@ -14,7 +14,6 @@ type Props = {
   rows?: number;
   placeholder?: string;
   className?: string;
-  /** Compact toolbar for tight spaces (alerts) */
   compact?: boolean;
 };
 
@@ -57,7 +56,7 @@ export function RichTextArea({
     const selected = value.slice(start, end).trim();
 
     const url = window.prompt(
-      'Enter URL (https://…)',
+      'Enter URL (https://\u2026)',
       selected.startsWith('http') ? selected : 'https://'
     );
     if (!url || !url.trim()) return;
@@ -71,15 +70,6 @@ export function RichTextArea({
         ? selected
         : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
 
-    // If selection was the URL itself, use the prompted label with that URL
-    const { next, selStart, selEnd } = insertMarkdownLink(
-      value,
-      start,
-      end,
-      url.trim(),
-      label
-    );
-    // insertMarkdownLink uses selected text as label when present — override if we asked
     const forced = value.slice(0, start) + `[${label}](${url.trim()})` + value.slice(end);
     onChange(forced);
 
@@ -112,13 +102,7 @@ export function RichTextArea({
 
   return (
     <div className="w-full">
-      <div
-        className={
-          compact
-            ? 'flex items-center gap-1 mb-0.5'
-            : 'flex items-center gap-1.5 mb-1'
-        }
-      >
+      <div className={compact ? 'flex items-center gap-1 mb-0.5' : 'flex items-center gap-1.5 mb-1'}>
         <button
           type="button"
           title="Bold (Ctrl+B)"
@@ -139,19 +123,13 @@ export function RichTextArea({
         </button>
         <button
           type="button"
-          title="Hyperlink (Ctrl+K) — bold brand-blue link in PDF"
+          title="Hyperlink (Ctrl+K)"
           onMouseDown={(e) => e.preventDefault()}
           onClick={applyLink}
           className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
         >
           <span className="underline font-bold text-[#1565A3]">Link</span>
         </button>
-        {!compact ? (
-          <span className="text-[10px] text-gray-400 ml-1">
-            B / I / Link · or type{' '}
-            <span className="font-mono">[text](https://…)</span>
-          </span>
-        ) : null}
       </div>
       <textarea
         ref={ref}
@@ -160,6 +138,8 @@ export function RichTextArea({
         onKeyDown={onKeyDown}
         rows={rows}
         placeholder={placeholder}
+        spellCheck
+        lang="en"
         className={
           className ||
           'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]'
