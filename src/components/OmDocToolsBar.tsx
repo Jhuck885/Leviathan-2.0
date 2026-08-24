@@ -10,13 +10,19 @@ import {
 
 type Props = {
   entries: SectionTextEntry[];
-  /** Expand major + scroll to section key */
   onJump: (key: string, major: number) => void;
-  /** Expand every major so underlines are visible */
   onExpandAll: () => void;
 };
 
 type Panel = 'search' | 'spell' | null;
+
+const OPEN_EVENT = 'om-open-doc-tool';
+
+/** Footer / external buttons can call: window.dispatchEvent(new CustomEvent('om-open-doc-tool', { detail: 'search' | 'spell' })) */
+export function openOmDocTool(panel: 'search' | 'spell') {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: panel }));
+}
 
 export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
   const [panel, setPanel] = useState<Panel>(null);
@@ -35,10 +41,22 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
       if (e.key.toLowerCase() === 'f') {
         e.preventDefault();
         setPanel('search');
+        document.getElementById('om-doc-tools')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    };
+    const onOpen = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (detail === 'search' || detail === 'spell') {
+        setPanel(detail);
+        document.getElementById('om-doc-tools')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    window.addEventListener(OPEN_EVENT, onOpen as EventListener);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener(OPEN_EVENT, onOpen as EventListener);
+    };
   }, []);
 
   const jumpHit = (hit: SectionSearchHit, index: number) => {
@@ -72,9 +90,9 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
   };
 
   return (
-    <div className="mb-3">
-      <div className="flex flex-wrap items-center gap-2 bg-white border border-mci-border rounded-md px-3 py-2">
-        <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mr-1">
+    <div id="om-doc-tools" className="mb-3 sticky top-0 z-40">
+      <div className="flex flex-wrap items-center gap-2 bg-mci-charcoal border border-mci-charcoal rounded-md px-3 py-2 shadow-sm">
+        <span className="text-[10px] font-bold uppercase tracking-wider text-white/60 mr-1">
           Document tools
         </span>
         <button
@@ -82,8 +100,8 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
           onClick={() => toggle('search')}
           className={`text-[11px] font-semibold uppercase tracking-wide px-3 py-1.5 rounded border ${
             panel === 'search'
-              ? 'bg-mci-charcoal text-white border-mci-charcoal'
-              : 'bg-white text-gray-700 border-gray-300 hover:border-mci-red hover:text-mci-red'
+              ? 'bg-white text-mci-charcoal border-white'
+              : 'bg-transparent text-white border-white/40 hover:border-white hover:bg-white/10'
           }`}
         >
           Search
@@ -93,19 +111,19 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
           onClick={() => toggle('spell')}
           className={`text-[11px] font-semibold uppercase tracking-wide px-3 py-1.5 rounded border ${
             panel === 'spell'
-              ? 'bg-mci-charcoal text-white border-mci-charcoal'
-              : 'bg-white text-gray-700 border-gray-300 hover:border-mci-red hover:text-mci-red'
+              ? 'bg-white text-mci-charcoal border-white'
+              : 'bg-transparent text-white border-white/40 hover:border-white hover:bg-white/10'
           }`}
         >
           Spell Check
         </button>
-        <span className="text-[10px] text-gray-400 hidden sm:inline">
-          Level 1–3 body only · Ctrl/Cmd+F for Search
+        <span className="text-[10px] text-white/45 hidden sm:inline">
+          Level 1–3 only · Ctrl/Cmd+F
         </span>
       </div>
 
       {panel === 'search' ? (
-        <div className="mt-2 bg-white border border-mci-border rounded-md p-3 shadow-sm">
+        <div className="mt-0 border border-t-0 border-mci-border rounded-b-md bg-white p-3 shadow-md">
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <input
               type="search"
@@ -123,34 +141,16 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
               placeholder="Find in section titles and body…"
               className="flex-1 min-w-[180px] text-sm px-2.5 py-1.5 border border-mci-border rounded focus:outline-none focus:border-mci-red"
             />
-            <button
-              type="button"
-              onClick={goPrev}
-              disabled={!hits.length}
-              className="text-[11px] font-semibold px-2.5 py-1.5 rounded border border-gray-300 disabled:opacity-40"
-            >
+            <button type="button" onClick={goPrev} disabled={!hits.length} className="text-[11px] font-semibold px-2.5 py-1.5 rounded border border-gray-300 disabled:opacity-40">
               Prev
             </button>
-            <button
-              type="button"
-              onClick={goNext}
-              disabled={!hits.length}
-              className="text-[11px] font-semibold px-2.5 py-1.5 rounded border border-gray-300 disabled:opacity-40"
-            >
+            <button type="button" onClick={goNext} disabled={!hits.length} className="text-[11px] font-semibold px-2.5 py-1.5 rounded border border-gray-300 disabled:opacity-40">
               Next
             </button>
             <span className="text-[11px] text-gray-500 tabular-nums">
-              {query.trim()
-                ? hits.length
-                  ? `${activeHit + 1} / ${hits.length}`
-                  : '0 matches'
-                : ''}
+              {query.trim() ? (hits.length ? `${activeHit + 1} / ${hits.length}` : '0 matches') : ''}
             </span>
-            <button
-              type="button"
-              onClick={() => setPanel(null)}
-              className="text-[11px] text-gray-500 hover:text-mci-red ml-auto"
-            >
+            <button type="button" onClick={() => setPanel(null)} className="text-[11px] text-gray-500 hover:text-mci-red ml-auto">
               Close
             </button>
           </div>
@@ -161,13 +161,9 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
                   <button
                     type="button"
                     onClick={() => jumpHit(h, i)}
-                    className={`w-full text-left px-2 py-1.5 hover:bg-gray-50 ${
-                      i === activeHit ? 'bg-blue-50' : ''
-                    }`}
+                    className={`w-full text-left px-2 py-1.5 hover:bg-gray-50 ${i === activeHit ? 'bg-blue-50' : ''}`}
                   >
-                    <span className="font-mono text-[11px] font-semibold text-mci-charcoal">
-                      {h.sectionNum}
-                    </span>{' '}
+                    <span className="font-mono text-[11px] font-semibold text-mci-charcoal">{h.sectionNum}</span>{' '}
                     <span className="text-gray-700">{h.title}</span>{' '}
                     <span className="text-[10px] uppercase text-gray-400">{h.where}</span>
                     <div className="text-[11px] text-gray-500 truncate">{h.snippet}</div>
@@ -183,12 +179,11 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
       ) : null}
 
       {panel === 'spell' ? (
-        <div className="mt-2 bg-white border border-mci-border rounded-md p-3 shadow-sm">
+        <div className="mt-0 border border-t-0 border-mci-border rounded-b-md bg-white p-3 shadow-md">
           <div className="flex flex-wrap items-center gap-2 mb-2">
             <p className="text-[12px] text-gray-700 flex-1 min-w-[200px]">
-              Spell Check reviews <strong>Level 1–3</strong> section titles and body text only.
-              Expand sections, then use the browser underline — right-click (or long-press) a word for
-              suggestions.
+              Spell Check covers <strong>Level 1–3</strong> titles and body. Expand sections, then use browser
+              underlines — right-click a word for suggestions.
             </p>
             <button
               type="button"
@@ -197,11 +192,7 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
             >
               Expand all sections
             </button>
-            <button
-              type="button"
-              onClick={() => setPanel(null)}
-              className="text-[11px] text-gray-500 hover:text-mci-red"
-            >
+            <button type="button" onClick={() => setPanel(null)} className="text-[11px] text-gray-500 hover:text-mci-red">
               Close
             </button>
           </div>
@@ -216,9 +207,7 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll }: Props) {
                   <span className="font-mono text-[11px] font-semibold shrink-0">{e.sectionNum}</span>
                   <span className="truncate flex-1">{e.title || 'Untitled'}</span>
                   <span className="text-[10px] text-gray-400 shrink-0">L{e.level}</span>
-                  <span className="text-[10px] text-gray-400 shrink-0 tabular-nums">
-                    {e.wordCount} words
-                  </span>
+                  <span className="text-[10px] text-gray-400 shrink-0 tabular-nums">{e.wordCount} words</span>
                 </button>
               </li>
             ))}
