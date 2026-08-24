@@ -6,6 +6,7 @@ import { buildSectionTextEntries } from './om-builder-section-entries';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
+import { applySearchHighlight, type SectionSearchHit } from '@/lib/om-section-text';
 
 type Props = {
   fixed: FixedSection[];
@@ -19,7 +20,6 @@ type Props = {
   children?: ReactNode;
 };
 
-/** Footer command bar: Document Search + Spell Check + Preview/PDF/Save. */
 export function OmBuilderToolsSlot({
   fixed,
   fields,
@@ -52,13 +52,13 @@ export function OmBuilderToolsSlot({
     setOpenSubs((prev) => ({ ...prev, ...subs }));
   }, [sectionGroups, extraMajors, setOpenMajors, setOpenSubs]);
 
-  const jump = useCallback(
-    (key: string, major: number) => {
-      setOpenMajors((prev) => ({ ...prev, [major]: true }));
+  const jumpToHit = useCallback(
+    (hit: SectionSearchHit) => {
+      setOpenMajors((prev) => ({ ...prev, [hit.major]: true }));
       setOpenSubs((prev) => {
         const next = { ...prev };
         sectionGroups
-          .filter((g) => g.major === major)
+          .filter((g) => g.major === hit.major)
           .forEach((g) =>
             g.subs.forEach((s) => {
               next[s.key] = true;
@@ -66,18 +66,36 @@ export function OmBuilderToolsSlot({
           );
         return next;
       });
-      window.setTimeout(() => {
-        document.getElementById('om-sec-' + key)?.scrollIntoView({
-          behavior: 'smooth',
-          block: 'center',
-        });
-      }, 100);
+      // Wait for expand, then highlight + select word
+      window.setTimeout(() => applySearchHighlight(hit), 140);
     },
     [sectionGroups, setOpenMajors, setOpenSubs]
   );
 
+  const jumpSection = useCallback(
+    (key: string, major: number) => {
+      jumpToHit({
+        key,
+        major,
+        sectionNum: '',
+        title: '',
+        level: 2,
+        where: 'title',
+        snippet: '',
+        matchStart: 0,
+        matchLength: 0,
+      });
+    },
+    [jumpToHit]
+  );
+
   return (
-    <OmDocToolsBar entries={entries} onJump={jump} onExpandAll={expandAll}>
+    <OmDocToolsBar
+      entries={entries}
+      onJump={jumpSection}
+      onJumpHit={jumpToHit}
+      onExpandAll={expandAll}
+    >
       {children}
     </OmDocToolsBar>
   );
