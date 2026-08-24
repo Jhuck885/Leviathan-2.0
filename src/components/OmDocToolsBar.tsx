@@ -11,8 +11,9 @@ import {
 type Props = {
   entries: SectionTextEntry[];
   onJump: (key: string, major: number) => void;
+  /** Full hit with offsets — selects and highlights the matched word */
+  onJumpHit?: (hit: SectionSearchHit) => void;
   onExpandAll: () => void;
-  /** Preview / Generate PDF / Save Draft buttons */
   children?: ReactNode;
 };
 
@@ -25,7 +26,7 @@ export function openOmDocTool(panel: 'search' | 'spell') {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: panel }));
 }
 
-export function OmDocToolsBar({ entries, onJump, onExpandAll, children }: Props) {
+export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, children }: Props) {
   const [panel, setPanel] = useState<Panel>(null);
   const [query, setQuery] = useState('');
   const [activeHit, setActiveHit] = useState(0);
@@ -68,7 +69,9 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll, children }: Props)
 
   const jumpHit = (hit: SectionSearchHit, index: number) => {
     setActiveHit(index);
-    onJump(hit.key, hit.major);
+    setPanel('search');
+    if (onJumpHit) onJumpHit(hit);
+    else onJump(hit.key, hit.major);
   };
 
   const goNext = () => {
@@ -96,8 +99,26 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll, children }: Props)
     setPanel((cur) => (cur === 'spell' ? null : 'spell'));
   };
 
+  const navBtn =
+    'inline-flex items-center justify-center w-9 h-9 rounded border-[1.5px] border-gray-300 bg-white text-mci-charcoal text-sm font-bold hover:border-mci-red hover:text-mci-red disabled:opacity-35 disabled:hover:border-gray-300 disabled:hover:text-mci-charcoal cursor-pointer disabled:cursor-default';
+
   return (
     <div className="fixed bottom-0 left-0 right-0 z-[60]">
+      {/* Global highlight style for active search match */}
+      <style>{`
+        .om-search-hit {
+          outline: 2px solid #f59e0b !important;
+          outline-offset: 3px;
+          background-color: rgba(254, 243, 199, 0.55) !important;
+          border-radius: 6px;
+          transition: outline 0.15s ease, background-color 0.15s ease;
+        }
+        .om-search-hit textarea::selection {
+          background: #fbbf24;
+          color: #1c1c1c;
+        }
+      `}</style>
+
       {panel === 'search' && query.trim() ? (
         <div className="max-w-[960px] mx-auto px-3.5">
           <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-52 overflow-y-auto">
@@ -106,11 +127,11 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll, children }: Props)
             ) : (
               <ul className="divide-y divide-gray-100 text-[12px]">
                 {hits.map((h, i) => (
-                  <li key={`${h.key}-${h.where}-${i}`}>
+                  <li key={`${h.key}-${h.where}-${h.matchStart}-${i}`}>
                     <button
                       type="button"
                       onClick={() => jumpHit(h, i)}
-                      className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 ${i === activeHit ? 'bg-blue-50' : ''}`}
+                      className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 ${i === activeHit ? 'bg-amber-50' : ''}`}
                     >
                       <span className="font-mono text-[11px] font-semibold text-mci-charcoal">{h.sectionNum}</span>{' '}
                       <span className="text-gray-700">{h.title}</span>{' '}
@@ -168,7 +189,7 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll, children }: Props)
 
       <div className="border-t border-gray-200 bg-white/95 backdrop-blur-sm shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
         <div className="max-w-[960px] mx-auto px-3.5 py-2.5 flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 flex-1 min-w-[200px] max-w-md">
+          <div className="flex items-center gap-1.5 flex-1 min-w-[220px] max-w-lg">
             <label htmlFor="om-document-search" className="sr-only">
               Document Search
             </label>
@@ -187,16 +208,46 @@ export function OmDocToolsBar({ entries, onJump, onExpandAll, children }: Props)
                   if (e.shiftKey) goPrev();
                   else goNext();
                 }
+                if (e.key === 'ArrowDown' && hits.length) {
+                  e.preventDefault();
+                  goNext();
+                }
+                if (e.key === 'ArrowUp' && hits.length) {
+                  e.preventDefault();
+                  goPrev();
+                }
                 if (e.key === 'Escape') {
                   setQuery('');
                   setPanel(null);
+                  document.querySelectorAll('.om-search-hit').forEach((el) => el.classList.remove('om-search-hit'));
                 }
               }}
               placeholder="Document Search"
               className="w-full text-sm px-3 py-2 h-9 border-[1.5px] border-gray-300 rounded focus:outline-none focus:border-mci-red bg-white"
             />
+            {/* Up / Down through matches */}
+            <button
+              type="button"
+              title="Previous match (Shift+Enter)"
+              onClick={goPrev}
+              disabled={!hits.length}
+              className={navBtn}
+              aria-label="Previous match"
+            >
+              ↑
+            </button>
+            <button
+              type="button"
+              title="Next match (Enter)"
+              onClick={goNext}
+              disabled={!hits.length}
+              className={navBtn}
+              aria-label="Next match"
+            >
+              ↓
+            </button>
             {query.trim() ? (
-              <span className="text-[11px] text-gray-500 tabular-nums shrink-0">
+              <span className="text-[11px] text-gray-500 tabular-nums shrink-0 min-w-[2.5rem]">
                 {hits.length ? `${activeHit + 1}/${hits.length}` : '0'}
               </span>
             ) : null}
