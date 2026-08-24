@@ -8,6 +8,7 @@ import { OmFieldBlock } from './OmFieldBlock';
 import { OmCoverPanel } from './OmCoverPanel';
 import { DraftsList } from './DraftsList';
 import { DocumentContextBar } from './DocumentContextBar';
+import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
 import {
   type MediaMap,
   type SectionMedia,
@@ -22,11 +23,7 @@ import {
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { exportOmPdf } from '@/lib/om-pdf-export';
-import {
-  getOmTemplate,
-  emptyFieldMap,
-  majorBodyFieldId,
-} from '@/lib/om-template';
+import { getOmTemplate, emptyFieldMap, majorBodyFieldId } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import {
   type SectionOverrides,
@@ -46,10 +43,7 @@ import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
-import {
-  applyLocalMediaMirror,
-  saveLocalMediaMirror,
-} from '@/lib/om-local-media';
+import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -91,8 +85,7 @@ function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
     const major = parseInt(k, 10);
     if (!Array.isArray(list)) return;
     out[major] = list.map((item: any, i: number) => {
-      const lvl: 1 | 2 | 3 =
-        item.level === 1 ? 1 : item.level === 3 ? 3 : 2;
+      const lvl: 1 | 2 | 3 = item.level === 1 ? 1 : item.level === 3 ? 3 : 2;
       return {
         id: String(item.id || 'c' + Date.now() + i),
         sectionNum: String(item.sectionNum || `${major}.${10 + i}`),
@@ -469,13 +462,13 @@ export function OmBuilder() {
 
   const generatePdf = async () => {
     if (!ctx) {
-      alert('No document context \u2014 open O&M from the generator first.');
+      alert('No document context — open O&M from the generator first.');
       return;
     }
     setPdfBusy(true);
     try {
       const html = buildPreviewHTML();
-      const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\\-\u2013\u2014 ]/g, '_');
+      const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\-–— ]/g, '_');
       await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType);
     } catch (err) {
       console.error(err);
@@ -487,7 +480,7 @@ export function OmBuilder() {
 
   const saveDraft = async () => {
     if (!ctx) {
-      alert('No document context \u2014 open O&M from the generator first.');
+      alert('No document context — open O&M from the generator first.');
       return;
     }
     setSaveBusy(true);
@@ -522,7 +515,7 @@ export function OmBuilder() {
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.database) setDraftStatus('Draft saved (server + browser figures).');
       else if (res.status === 503)
-        setDraftStatus('Saved in this browser only \u2014 set DATABASE_URL on Vercel for shared drafts.');
+        setDraftStatus('Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.');
       else if (!res.ok)
         setDraftStatus('Saved locally. Server error: ' + (data.error || res.statusText || 'unknown'));
       else setDraftStatus('Draft saved (local fallback).');
@@ -538,7 +531,7 @@ export function OmBuilder() {
   if (!checked) {
     return (
       <div className="flex items-center justify-center py-24">
-        <p className="text-sm text-gray-400">Loading\u2026</p>
+        <p className="text-sm text-gray-400">Loading…</p>
       </div>
     );
   }
@@ -555,7 +548,7 @@ export function OmBuilder() {
             href="/"
             className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
           >
-            \u2190 Document Number Generator
+            ← Document Number Generator
           </Link>
         </div>
         <DraftsList />
@@ -564,7 +557,6 @@ export function OmBuilder() {
   }
 
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
-  const packHint = isTrt ? '7\u201311' : '6\u201311';
   const wetLabel =
     tpl.wetTemplateLabel ||
     getWetTemplateMeta(ctx.wetTemplateId || null)?.label ||
@@ -589,12 +581,24 @@ export function OmBuilder() {
           <strong>Template:</strong>{' '}
           {isTrt ? (
             <>
-              WET (TRT){wetLabel ? <> \u2014 <em>{wetLabel}</em></> : null}
+              WET (TRT){wetLabel ? <> — <em>{wetLabel}</em></> : null}
             </>
           ) : (
-            'Flowtronex (PS) pump station structure'
+            'Flowtronex (PS) — PS Go-By'
           )}
         </div>
+
+        <OmBuilderToolsSlot
+          fixed={tpl.fixed}
+          fields={fields}
+          customSections={customSections}
+          sectionOverrides={sectionOverrides}
+          sectionGroups={tpl.sectionGroups}
+          extraMajors={extraMajors}
+          setOpenMajors={setOpenMajors}
+          setOpenSubs={setOpenSubs}
+        />
+
         {sectionOverrides.hidden.length > 0 && (
           <div className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
             <strong>Removed ({sectionOverrides.hidden.length}):</strong>{' '}
@@ -614,6 +618,7 @@ export function OmBuilder() {
             })}
           </div>
         )}
+
         {tpl.sectionGroups.map(({ major, subs }) => {
           const majorId = majorBodyFieldId(major);
           const isPackSection = tpl.isPackMajor(major);
@@ -636,9 +641,9 @@ export function OmBuilder() {
                   onClick={() => toggleMajor(major)}
                 >
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
-                    Section {major} \u2014 {majorTitle}
+                    Section {major} — {majorTitle}
                   </h2>
-                  <span className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>\u25be</span>
+                  <span className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
                 </div>
                 {openMajors[major] && (
                   <div>
@@ -672,7 +677,7 @@ export function OmBuilder() {
                           onClick={() => toggleSub(sub.key)}
                         >
                           {sub.label}
-                          <span className="text-gray-400">{openSubs[sub.key] ? '\u25be' : '\u25b8'}</span>
+                          <span className="text-gray-400">{openSubs[sub.key] ? '▾' : '▸'}</span>
                         </div>
                         {openSubs[sub.key] && (
                           <div className="px-3.5 py-3 space-y-3">
@@ -739,6 +744,7 @@ export function OmBuilder() {
             </div>
           );
         })}
+
         {extraMajors.map((major) => (
           <div key={'extra-' + major}>
             <CustomSectionsBlock
@@ -766,6 +772,7 @@ export function OmBuilder() {
             />
           </div>
         ))}
+
         {showPreview && (
           <div
             ref={previewRef}
@@ -775,11 +782,19 @@ export function OmBuilder() {
           />
         )}
       </div>
+
       <div className="fixed bottom-0 left-0 right-0 z-[60] border-t border-gray-200 bg-white/95 backdrop-blur-sm shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
         <div className="max-w-[960px] mx-auto px-3.5 py-2.5 flex flex-wrap items-center gap-2">
-          <button type="button" onClick={generatePreview} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark cursor-pointer">Preview Document</button>
-          <button type="button" onClick={generatePdf} disabled={pdfBusy} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 cursor-pointer disabled:opacity-60">{pdfBusy ? 'Generating\u2026' : 'Generate PDF'}</button>
-          <button type="button" onClick={saveDraft} disabled={saveBusy} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-charcoal text-white border-mci-charcoal uppercase tracking-wide h-9 hover:bg-black cursor-pointer disabled:opacity-60">{saveBusy ? 'Saving\u2026' : 'Save Draft'}</button>
+          <button type="button" onClick={generatePreview} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark cursor-pointer">
+            Preview Document
+          </button>
+          <button type="button" onClick={generatePdf} disabled={pdfBusy} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 cursor-pointer disabled:opacity-60">
+            {pdfBusy ? 'Generating…' : 'Generate PDF'}
+          </button>
+          <button type="button" onClick={saveDraft} disabled={saveBusy} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-charcoal text-white border-mci-charcoal uppercase tracking-wide h-9 hover:bg-black cursor-pointer disabled:opacity-60">
+            {saveBusy ? 'Saving…' : 'Save Draft'}
+          </button>
+          {draftStatus ? <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span> : null}
         </div>
       </div>
     </>
