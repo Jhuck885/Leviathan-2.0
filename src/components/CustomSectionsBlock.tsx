@@ -127,7 +127,7 @@ export function CustomSectionsBlock({
                 ) : isMajor ? (
                   <>
                     <span className="font-mono shrink-0">SECTION {s.sectionNum}</span>
-                    <span className="truncate">\u2014 {s.title}</span>
+                    <span className="truncate">{'\u2014'} {s.title}</span>
                   </>
                 ) : (
                   <>
@@ -137,24 +137,63 @@ export function CustomSectionsBlock({
                 )}
               </h2>
               <div className="flex items-center gap-1 shrink-0">
-                <button type="button" onClick={() => handleMove(s.id, -1)} disabled={!upOk} className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30" title="Move up">\u2191</button>
-                <button type="button" onClick={() => handleMove(s.id, 1)} disabled={!downOk} className="text-[10px] px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30" title="Move down">\u2193</button>
+                <button
+                  type="button"
+                  onClick={() => handleMove(s.id, -1)}
+                  disabled={!upOk}
+                  className="text-[12px] leading-none px-2 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
+                  title="Move up"
+                  aria-label="Move section up"
+                >
+                  {'\u2191'}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleMove(s.id, 1)}
+                  disabled={!downOk}
+                  className="text-[12px] leading-none px-2 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
+                  title="Move down"
+                  aria-label="Move section down"
+                >
+                  {'\u2193'}
+                </button>
                 {!isEditing && (
-                  <button type="button" onClick={() => { setEditingId(s.id); setTitleDraft(s.title); }} className="text-[10px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10">Rename</button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingId(s.id);
+                      setTitleDraft(s.title);
+                    }}
+                    className="text-[10px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10"
+                  >
+                    Rename
+                  </button>
                 )}
-                {isMajor && <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/20">Level 1</span>}
-                <button type="button" onClick={() => handleDelete(s.id)} className="text-[11px] text-red-200 border border-white/30 px-2 py-0.5 rounded hover:bg-white/10">Delete</button>
+                {isMajor && (
+                  <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/20">
+                    Level 1
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => handleDelete(s.id)}
+                  className="text-[11px] text-red-200 border border-white/30 px-2 py-0.5 rounded hover:bg-white/10"
+                >
+                  Delete
+                </button>
               </div>
             </div>
             <div className="px-3.5 py-3">
               <label className="text-[11px] font-semibold text-gray-600 block mb-1">
-                {isMajor ? `Section ${s.sectionNum} \u2014 ${s.title}` : `${s.sectionNum} ${s.title}`}
+                {isMajor
+                  ? `Section ${s.sectionNum} \u2014 ${s.title}`
+                  : `${s.sectionNum} ${s.title}`}
               </label>
               <RichTextArea
                 value={s.content}
                 onChange={(content) => handleContent(s.id, content)}
                 rows={isMajor ? 5 : 4}
-                placeholder="Optional \u2014 leave blank for an empty structural section"
+                placeholder="Optional — leave blank for an empty structural section"
               />
               <SectionMediaControls
                 media={getMedia(mediaMap, s.id)}
@@ -162,7 +201,14 @@ export function CustomSectionsBlock({
                 onChange={(m) => onMediaChange(s.id, m)}
               />
               <div className="mt-1.5">
-                <OmSectionInsert variant="inline" major={major} contextNum={s.sectionNum} fixedNums={fixedNums} existing={sections} onAdd={onAddSection} />
+                <OmSectionInsert
+                  variant="inline"
+                  major={major}
+                  contextNum={s.sectionNum}
+                  fixedNums={fixedNums}
+                  existing={sections}
+                  onAdd={onAddSection}
+                />
               </div>
             </div>
           </div>
