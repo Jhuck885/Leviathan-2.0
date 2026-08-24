@@ -20,6 +20,7 @@ interface Props {
   sections: CustomSection[];
   onChange: (next: CustomSection[]) => void;
   onDeleteCustom?: (id: string) => void;
+  /** Kept for API compatibility; header move arrows removed (search bar owns ↑↓). */
   onMoveCustom?: (id: string, dir: -1 | 1) => void;
   canMoveCustom?: (id: string, dir: -1 | 1) => boolean;
   mediaMap: MediaMap;
@@ -36,8 +37,6 @@ export function CustomSectionsBlock({
   sections,
   onChange,
   onDeleteCustom,
-  onMoveCustom,
-  canMoveCustom,
   mediaMap,
   onMediaChange,
   projectType,
@@ -74,10 +73,6 @@ export function CustomSectionsBlock({
     setTitleDraft('');
   }
 
-  function handleMove(id: string, dir: -1 | 1) {
-    if (onMoveCustom) onMoveCustom(id, dir);
-  }
-
   if (!sections.length) return null;
 
   const ordered = [...sections].sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
@@ -88,8 +83,6 @@ export function CustomSectionsBlock({
         const isMajor = s.level === 1;
         const barBg = isMajor ? CHARCOAL : '#1565A3';
         const isEditing = editingId === s.id;
-        const upOk = canMoveCustom ? canMoveCustom(s.id, -1) : false;
-        const downOk = canMoveCustom ? canMoveCustom(s.id, 1) : false;
         return (
           <div
             key={s.id}
@@ -137,26 +130,6 @@ export function CustomSectionsBlock({
                 )}
               </h2>
               <div className="flex items-center gap-1 shrink-0">
-                <button
-                  type="button"
-                  onClick={() => handleMove(s.id, -1)}
-                  disabled={!upOk}
-                  className="text-[12px] leading-none px-2 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
-                  title="Move up"
-                  aria-label="Move section up"
-                >
-                  {'\u2191'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => handleMove(s.id, 1)}
-                  disabled={!downOk}
-                  className="text-[12px] leading-none px-2 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-30"
-                  title="Move down"
-                  aria-label="Move section down"
-                >
-                  {'\u2193'}
-                </button>
                 {!isEditing && (
                   <button
                     type="button"
