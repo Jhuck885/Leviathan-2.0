@@ -27,9 +27,17 @@ function offsetWithin(el: HTMLElement, ancestor: HTMLElement): number {
   return Math.max(0, y);
 }
 
+function sectionNumFromHeading(el: HTMLElement): string {
+  const attr = (el.getAttribute('data-sec-num') || '').trim();
+  if (attr) return attr;
+  const text = (el.textContent || '').trim();
+  const m = text.match(/^Section\s+(\d+(?:\.\d+)*)\b/i);
+  return m ? m[1] : '';
+}
+
 /**
- * Walk the print document and write measured page numbers onto [data-toc-num] cells.
- * Pack rows (data-toc-pack="1") stay "X".
+ * Walk the print document and write measured page numbers onto .toc-page cells.
+ * Pack rows that already say X stay X.
  */
 export function applyMeasuredTocPages(doc: Document): Record<string, number> {
   const pageMap: Record<string, number> = {};
@@ -44,21 +52,18 @@ export function applyMeasuredTocPages(doc: Document): Record<string, number> {
     return start;
   };
 
-  const cover = doc.querySelector('.om-cover') as HTMLElement | null;
-  consumeBlock(cover, true);
-
-  const rev = doc.querySelector('.om-revision') as HTMLElement | null;
-  consumeBlock(rev, true);
-
-  const toc = doc.querySelector('.om-toc') as HTMLElement | null;
-  consumeBlock(toc, true);
+  consumeBlock(doc.querySelector('.om-cover') as HTMLElement | null, true);
+  consumeBlock(doc.querySelector('.om-revision') as HTMLElement | null, true);
+  consumeBlock(doc.querySelector('.om-toc') as HTMLElement | null, true);
 
   const majors = Array.from(doc.querySelectorAll('.om-major-section')) as HTMLElement[];
   majors.forEach((sec) => {
     const start = consumeBlock(sec, true);
-    const heads = Array.from(sec.querySelectorAll('[data-sec-num]')) as HTMLElement[];
+    const heads = Array.from(
+      sec.querySelectorAll('h2.om-major-heading, h3.om-sub-heading, h4.om-sub-heading, [data-sec-num]')
+    ) as HTMLElement[];
     heads.forEach((hd) => {
-      const num = (hd.getAttribute('data-sec-num') || '').trim();
+      const num = sectionNumFromHeading(hd);
       if (!num) return;
       const rel = offsetWithin(hd, sec);
       const local = Math.floor(rel / USABLE_PX);
@@ -68,17 +73,16 @@ export function applyMeasuredTocPages(doc: Document): Record<string, number> {
 
   const lastPage = Math.max(page, 1);
 
-  doc.querySelectorAll('[data-toc-num]').forEach((node) => {
-    const span = node as HTMLElement;
-    const num = (span.getAttribute('data-toc-num') || '').trim();
-    const pack = span.getAttribute('data-toc-pack') === '1';
-    if (pack) {
-      span.textContent = 'X';
-      return;
-    }
+  doc.querySelectorAll('.toc-line').forEach((line) => {
+    const numEl = line.querySelector('.toc-num');
+    const pageEl = line.querySelector('.toc-page');
+    if (!numEl || !pageEl) return;
+    const num = (numEl.textContent || '').trim();
+    const current = (pageEl.textContent || '').trim();
+    if (current === 'X') return;
+
     let p = pageMap[num];
     if (!p) {
-      // Inherit nearest preceding numbered ancestor (e.g. 6.1 → 6)
       const parts = num.split('.');
       for (let i = parts.length - 1; i > 0; i--) {
         const parent = parts.slice(0, i).join('.');
@@ -88,10 +92,7 @@ export function applyMeasuredTocPages(doc: Document): Record<string, number> {
         }
       }
     }
-    if (p) {
-      // Never print a TOC page past the last measured body page
-      span.textContent = String(Math.min(p, lastPage));
-    }
+    if (p) pageEl.textContent = String(Math.min(p, lastPage));
   });
 
   return pageMap;
