@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useMemo } from 'react';
+import { useCallback, useMemo, type ReactNode } from 'react';
 import { OmDocToolsBar } from './OmDocToolsBar';
 import { buildSectionTextEntries } from './om-builder-section-entries';
 import type { CustomSection } from './OmSectionInsert';
@@ -16,9 +16,10 @@ type Props = {
   extraMajors: number[];
   setOpenMajors: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
   setOpenSubs: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  children?: ReactNode;
 };
 
-/** Mount under the template banner inside OmBuilder. */
+/** Footer command bar: Document Search + Spell Check + Preview/PDF/Save. */
 export function OmBuilderToolsSlot({
   fixed,
   fields,
@@ -28,6 +29,7 @@ export function OmBuilderToolsSlot({
   extraMajors,
   setOpenMajors,
   setOpenSubs,
+  children,
 }: Props) {
   const entries = useMemo(
     () => buildSectionTextEntries({ fixed, fields, customSections, sectionOverrides }),
@@ -57,9 +59,11 @@ export function OmBuilderToolsSlot({
         const next = { ...prev };
         sectionGroups
           .filter((g) => g.major === major)
-          .forEach((g) => g.subs.forEach((s) => {
-            next[s.key] = true;
-          }));
+          .forEach((g) =>
+            g.subs.forEach((s) => {
+              next[s.key] = true;
+            })
+          );
         return next;
       });
       window.setTimeout(() => {
@@ -72,5 +76,9 @@ export function OmBuilderToolsSlot({
     [sectionGroups, setOpenMajors, setOpenSubs]
   );
 
-  return <OmDocToolsBar entries={entries} onJump={jump} onExpandAll={expandAll} />;
+  return (
+    <OmDocToolsBar entries={entries} onJump={jump} onExpandAll={expandAll}>
+      {children}
+    </OmDocToolsBar>
+  );
 }
