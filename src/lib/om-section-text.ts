@@ -20,6 +20,9 @@ export type SectionSearchHit = {
   level: 1 | 2 | 3;
   where: 'title' | 'body';
   snippet: string;
+  /** Character offset of the match in title or body */
+  matchStart: number;
+  matchLength: number;
 };
 
 function snippetAround(text: string, idx: number, len: number, radius = 42): string {
@@ -38,6 +41,7 @@ export function searchSectionText(
   const q = query.trim();
   if (!q) return [];
   const lower = q.toLowerCase();
+  const qLen = q.length;
   const hits: SectionSearchHit[] = [];
 
   for (const e of entries) {
@@ -52,7 +56,9 @@ export function searchSectionText(
         title: e.title,
         level: e.level,
         where: 'title',
-        snippet: snippetAround(title, ti, q.length),
+        snippet: snippetAround(title, ti, qLen),
+        matchStart: ti,
+        matchLength: qLen,
       });
     }
     let from = 0;
@@ -67,9 +73,11 @@ export function searchSectionText(
         title: e.title,
         level: e.level,
         where: 'body',
-        snippet: snippetAround(body, bi, q.length),
+        snippet: snippetAround(body, bi, qLen),
+        matchStart: bi,
+        matchLength: qLen,
       });
-      from = bi + Math.max(q.length, 1);
+      from = bi + Math.max(qLen, 1);
       if (hits.length > 200) return hits;
     }
   }
@@ -79,9 +87,49 @@ export function searchSectionText(
 /** Rough token list for spell-check review (skips URLs, numbers, markdown markers). */
 export function tokenizeForSpell(text: string): string[] {
   const raw = (text || '')
-    .replace(/\[[^\]]*\]\([^)]+\)/g, ' ') // markdown links
+    .replace(/\[[^\]]*\]\([^)]+\)/g, ' ')
     .replace(/https?:\/\/\S+/gi, ' ')
     .replace(/[*_`#]/g, ' ');
   const words = raw.match(/[A-Za-z][A-Za-z'\-]{1,}/g) || [];
   return words;
+}
+
+/** Clear previous search highlights and apply to the hit section + select match in textarea. */
+export function applySearchHighlight(hit: SectionSearchHit): void {
+  if (typeof document === 'undefined') return;
+
+  document.querySelectorAll('.om-search-hit').forEach((el) => {
+    el.classList.remove('om-search-hit');
+  });
+
+  const root = document.getElementById('om-sec-' + hit.key);
+  if (!root) return;
+
+  root.classList.add('om-search-hit');
+  root.scrollIntoView({ behavior: 'smooth', block: 'center' });
+
+  if (hit.where === 'body') {
+    const ta = root.querySelector('textarea');
+    if (ta instanceof HTMLTextAreaElement) {
+      const start = hit.matchStart;
+      const end = hit.matchStart + hit.matchLength;
+      ta.focus({ preventScroll: true });
+      try {
+        ta.setSelectionRange(start, end);
+      } catch {
+        /* ignore */
+      }
+      // Scroll the textarea so the selection is visible
+      try {
+        const before = ta.value.slice(0, start);
+        const lines = before.split('\n').length;
+        const style = window.getComputedStyle(ta);
+        const lineHeight = parseFloat(style.lineHeight) || 18;
+        const pad = parseFloat(style.paddingTop) || 0;
+        ta.scrollTop = Math.max(0, (lines - 2) * lineHeight - pad);
+      } catch {
+        /* ignore */
+      }
+    }
+  }
 }
