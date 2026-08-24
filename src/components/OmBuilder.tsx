@@ -9,6 +9,7 @@ import { OmCoverPanel } from './OmCoverPanel';
 import { DraftsList } from './DraftsList';
 import { DocumentContextBar } from './DocumentContextBar';
 import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
+import { openOmDocTool } from './OmDocToolsBar';
 import {
   type MediaMap,
   type SectionMedia,
@@ -564,8 +565,21 @@ export function OmBuilder() {
 
   return (
     <>
-      <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-24">
+      <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-28">
         <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
+
+        {/* Document tools — above cover so they are not buried */}
+        <OmBuilderToolsSlot
+          fixed={tpl.fixed}
+          fields={fields}
+          customSections={customSections}
+          sectionOverrides={sectionOverrides}
+          sectionGroups={tpl.sectionGroups}
+          extraMajors={extraMajors}
+          setOpenMajors={setOpenMajors}
+          setOpenSubs={setOpenSubs}
+        />
+
         <div className="mb-4">
           <OmCoverPanel
             cover={cover}
@@ -587,17 +601,6 @@ export function OmBuilder() {
             'Flowtronex (PS) — PS Go-By'
           )}
         </div>
-
-        <OmBuilderToolsSlot
-          fixed={tpl.fixed}
-          fields={fields}
-          customSections={customSections}
-          sectionOverrides={sectionOverrides}
-          sectionGroups={tpl.sectionGroups}
-          extraMajors={extraMajors}
-          setOpenMajors={setOpenMajors}
-          setOpenSubs={setOpenSubs}
-        />
 
         {sectionOverrides.hidden.length > 0 && (
           <div className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
@@ -785,6 +788,21 @@ export function OmBuilder() {
 
       <div className="fixed bottom-0 left-0 right-0 z-[60] border-t border-gray-200 bg-white/95 backdrop-blur-sm shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
         <div className="max-w-[960px] mx-auto px-3.5 py-2.5 flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => openOmDocTool('search')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-white text-mci-charcoal border-mci-charcoal uppercase tracking-wide h-9 hover:bg-gray-50 cursor-pointer"
+          >
+            Search
+          </button>
+          <button
+            type="button"
+            onClick={() => openOmDocTool('spell')}
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-white text-mci-charcoal border-mci-charcoal uppercase tracking-wide h-9 hover:bg-gray-50 cursor-pointer"
+          >
+            Spell Check
+          </button>
+          <span className="hidden sm:inline w-px h-6 bg-gray-200 mx-1" aria-hidden />
           <button type="button" onClick={generatePreview} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark cursor-pointer">
             Preview Document
           </button>
