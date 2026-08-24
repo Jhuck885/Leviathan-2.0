@@ -73,27 +73,19 @@ export function OmFieldBlock({
     setTitleDraft(sectionTitle || '');
   }, [sectionTitle]);
 
-  // Seed standard PS text once if empty — never fight the writer after that.
   useEffect(() => {
     if (seededRef.current) return;
-
-    // Draft already has content (loaded from server / local) — leave it alone
     if (String(value || '').trim()) {
       seededRef.current = true;
       return;
     }
-
     if ((projectType || '').toUpperCase() !== 'PS') {
       seededRef.current = true;
       return;
     }
-
     let text = FTX_STANDARD_VERBIAGE[id] || '';
     if (id === 's1_1' && text) {
-      text = resolvePurposeText(text, {
-        description: projectDescription,
-        client,
-      });
+      text = resolvePurposeText(text, { description: projectDescription, client });
     }
     if (text) {
       seededRef.current = true;
@@ -101,7 +93,6 @@ export function OmFieldBlock({
     } else {
       seededRef.current = true;
     }
-
     if (id === 's1_4') {
       const m = getMedia(mediaMap, id);
       const hasOverview = (m.tables || []).some((t) =>
@@ -119,7 +110,6 @@ export function OmFieldBlock({
         });
       }
     }
-    // Intentionally run once per field mount / id change — do not re-seed on value edits
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, projectType]);
 
@@ -145,7 +135,7 @@ export function OmFieldBlock({
   const displayLabel = sectionTitle ? `${sectionNum} ${sectionTitle}` : label;
 
   return (
-    <div>
+    <div id={`om-sec-${id}`} data-om-section={id}>
       <div className="flex flex-wrap items-center gap-2 mb-1">
         {isFixed && onRename && editingTitle ? (
           <div className="flex items-center gap-1.5 flex-1 min-w-0">
@@ -165,20 +155,13 @@ export function OmFieldBlock({
               autoFocus
               className="flex-1 min-w-0 text-[12px] font-semibold px-2 py-1 border border-[#1565A3] rounded focus:outline-none"
             />
-            <button
-              type="button"
-              onClick={commitTitle}
-              className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white"
-            >
+            <button type="button" onClick={commitTitle} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white">
               Save
             </button>
           </div>
         ) : (
-          <label className="text-[11px] font-semibold text-gray-600 block flex-1 min-w-0">
-            {displayLabel}
-          </label>
+          <label className="text-[11px] font-semibold text-gray-600 block flex-1 min-w-0">{displayLabel}</label>
         )}
-
         {isFixed && (
           <div className="flex items-center gap-1 shrink-0">
             {onRename && !editingTitle && (
@@ -189,7 +172,6 @@ export function OmFieldBlock({
                   setEditingTitle(true);
                 }}
                 className="text-[10px] font-semibold px-2 py-0.5 rounded border border-gray-300 text-gray-600 hover:border-[#1565A3] hover:text-[#1565A3]"
-                title="Rename section (updates TOC)"
               >
                 Rename
               </button>
@@ -199,7 +181,6 @@ export function OmFieldBlock({
                 type="button"
                 onClick={handleDelete}
                 className="text-[10px] font-semibold px-2 py-0.5 rounded border border-red-200 text-red-600 hover:bg-red-50"
-                title="Remove from this manual (and TOC)"
               >
                 Delete
               </button>
@@ -207,11 +188,9 @@ export function OmFieldBlock({
           </div>
         )}
       </div>
-
       {id === 's1_4' && (
         <p className="text-[11px] text-[#00468B] mb-1.5">
-          <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this
-          project. Section text is standard; add images or extra tables if needed.
+          <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this project.
         </p>
       )}
       <RichTextArea
@@ -224,20 +203,13 @@ export function OmFieldBlock({
             : placeholder
         }
       />
-
       {isHmiSection && (
         <HmiPlateEditor
           plates={media.hmiPlates || []}
           hideAddButton
-          onChange={(hmiPlates) =>
-            onMediaChange(id, {
-              ...media,
-              hmiPlates,
-            })
-          }
+          onChange={(hmiPlates) => onMediaChange(id, { ...media, hmiPlates })}
         />
       )}
-
       <SectionMediaControls
         media={media}
         headerBlue={tableHeaderBlue(projectType)}
@@ -245,19 +217,11 @@ export function OmFieldBlock({
         showHmiPlateAdd={isHmiSection}
         onAddHmiPlate={
           isHmiSection
-            ? () =>
-                onMediaChange(id, {
-                  ...media,
-                  hmiPlates: appendEmptyHmiPlate(media.hmiPlates || []),
-                })
+            ? () => onMediaChange(id, { ...media, hmiPlates: appendEmptyHmiPlate(media.hmiPlates || []) })
             : undefined
         }
       />
-      <SectionPdfAttach
-        sectionId={id}
-        media={media}
-        onChange={(m) => onMediaChange(id, m)}
-      />
+      <SectionPdfAttach sectionId={id} media={media} onChange={(m) => onMediaChange(id, m)} />
       <div className="mt-1.5">
         <OmSectionInsert
           variant="inline"
