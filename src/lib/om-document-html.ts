@@ -114,10 +114,12 @@ function tocLine(
   num: string,
   title: string,
   page: number | string | undefined,
-  manualAcrobatZone: boolean
+  manualAcrobatZone: boolean,
+  level1Color: string
 ): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
+  const color = level === 1 ? level1Color : '#111';
   let pageStr: string;
   if (manualAcrobatZone) {
     pageStr = 'X';
@@ -132,19 +134,20 @@ function tocLine(
     `<div class="toc-line l${level}" style="` +
     `display:table;width:100%;table-layout:fixed;` +
     `font-size:12px;line-height:1.55;` +
-    `padding:1px 0 1px ${padLeft};font-weight:${weight};color:#111;` +
+    `padding:1px 0 1px ${padLeft};font-weight:${weight};color:${color};` +
     `">` +
-    `<span class="toc-num" style="display:table-cell;width:${numW};white-space:nowrap;vertical-align:bottom;">${esc(num)}</span>` +
-    `<span class="toc-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;">${esc(title)}</span>` +
+    `<span class="toc-num" style="display:table-cell;width:${numW};white-space:nowrap;vertical-align:bottom;color:${color};">${esc(num)}</span>` +
+    `<span class="toc-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;color:${color};">${esc(title)}</span>` +
     `<span class="toc-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
-    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;">${esc(pageStr)}</span>` +
+    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;color:${color};">${esc(pageStr)}</span>` +
     `</div>`
   );
 }
 
 function renderEffectiveToc(
   entries: TocEntry[],
-  isPackMajor: (m: number) => boolean
+  isPackMajor: (m: number) => boolean,
+  level1Color: string
 ): string {
   let packStart = 99;
   for (let m = 1; m <= 20; m++) {
@@ -158,7 +161,7 @@ function renderEffectiveToc(
   for (const entry of entries) {
     const major = parseInt(entry.num.split('.')[0], 10);
     const manualAcrobatZone = major >= packStart || isPackMajor(major);
-    html += tocLine(entry.level, entry.num, entry.title, entry.page, manualAcrobatZone);
+    html += tocLine(entry.level, entry.num, entry.title, entry.page, manualAcrobatZone, level1Color);
   }
   return html;
 }
@@ -215,25 +218,19 @@ export function buildOmDocumentHtml(opts: {
   html += renderRevisionPageHtml(ctx, revisionRows);
 
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
-  html += renderEffectiveToc(effectiveToc, tpl.isPackMajor);
+  html += renderEffectiveToc(effectiveToc, tpl.isPackMajor, majorColor);
   html += renderTocPageEnd();
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
-  /** Template majors stay branded. Writer-added Level 1 matches hardcoded black. */
-  const addHeading = (level: number, num: string, title: string, brandedMajor = false) => {
-    const color = brandedMajor && level === 1 ? majorColor : '#111111';
+  /** Level 1 = division brand blue (WET #17B0E6 / FTX #00468B). Level 2–3 stay black. */
+  const addHeading = (level: number, num: string, title: string) => {
+    const color = level === 1 ? majorColor : '#111111';
     const label = boldSectionLabel(num, title, color);
-    if (level === 1 && brandedMajor) {
+    if (level === 1) {
       html +=
         `<h2 class="om-major-heading" style="` +
         `color:${color};font-weight:700;font-size:15px;line-height:1.25;` +
-        `margin:0 0 4px 0;padding:0;` +
-        `">${label}</h2>`;
-    } else if (level === 1) {
-      html +=
-        `<h2 class="om-custom-major-heading" style="` +
-        `color:#111111;font-weight:700;font-size:15px;line-height:1.25;` +
         `margin:0 0 4px 0;padding:0;` +
         `">${label}</h2>`;
     } else if (level === 2) {
@@ -262,7 +259,7 @@ export function buildOmDocumentHtml(opts: {
     const trtHmi = isTrt && id === 's4_1_2' && (getMedia(mediaMap, id).hmiPlates || []).length > 0;
     if (!val && !hasMedia && !isHmi && !trtHmi) return;
 
-    addHeading(lvl, num, title, false);
+    addHeading(lvl, num, title);
     if (val) html += bodyPara(val);
     if (isHmi || trtHmi) {
       const plates = getMedia(mediaMap, id).hmiPlates || [];
@@ -273,7 +270,7 @@ export function buildOmDocumentHtml(opts: {
   };
 
   const renderCustom = (s: CustomSec) => {
-    addHeading(s.level, s.sectionNum, s.title, false);
+    addHeading(s.level, s.sectionNum, s.title);
     if (s.content.trim()) html += bodyPara(s.content);
     html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
     html += renderPdfPackNote(s.id, mediaMap, majorColor);
@@ -311,7 +308,7 @@ export function buildOmDocumentHtml(opts: {
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
-    addHeading(1, String(n), majorTitle, false);
+    addHeading(1, String(n), majorTitle);
 
     const majorVal = getVal(majorId);
     if (majorVal || sectionHasMedia(mediaMap, majorId)) {
@@ -358,7 +355,7 @@ export function buildOmDocumentHtml(opts: {
               kids.length > 0 && kids.every(([kidId]) => isHidden(kidId, overrides));
             if (!allHidden) {
               emittedParents.add(parentNum);
-              addHeading(2, parentNum, parentTitle, false);
+              addHeading(2, parentNum, parentTitle);
               if (parentNum === '1.3') html += renderSafetyLegendHtml();
             }
           }
@@ -372,7 +369,7 @@ export function buildOmDocumentHtml(opts: {
           const parentTitle = tpl.parentHeadings[parentNum];
           if (parentTitle && !emittedParents.has(parentNum)) {
             emittedParents.add(parentNum);
-            addHeading(2, parentNum, parentTitle, false);
+            addHeading(2, parentNum, parentTitle);
           }
         }
         renderCustom(s);
@@ -387,7 +384,7 @@ export function buildOmDocumentHtml(opts: {
         )
       ) {
         if (!emittedParents.has('1.7')) {
-          addHeading(2, '1.7', tpl.parentHeadings['1.7'] || 'Warranty and Limitations', false);
+          addHeading(2, '1.7', tpl.parentHeadings['1.7'] || 'Warranty and Limitations');
         }
       }
     }
@@ -415,7 +412,7 @@ export function buildOmDocumentHtml(opts: {
     if (heading) {
       renderCustom(heading);
     } else {
-      addHeading(1, String(n), `Section ${n}`, false);
+      addHeading(1, String(n), `Section ${n}`);
     }
     rest.forEach((s) => renderCustom(s));
     html += `</div>`;
