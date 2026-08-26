@@ -1,9 +1,7 @@
-/**
- * When reopening a draft, prefer the richer of Neon vs localStorage.
- * Empty never wipes filled. Blank mode must not hide a saved manual.
- */
+/** Prefer the richer of Neon vs localStorage. Never drop hide/rename TOC data. */
 
 import type { MediaMap } from './om-media';
+import { mergeSectionOverrides } from './om-overrides-merge';
 
 export type DraftLike = {
   fields?: Record<string, string>;
@@ -57,6 +55,13 @@ function customFillScore(raw: unknown): number {
     if (Array.isArray(list)) n += list.length;
   });
   return n;
+}
+
+function overridesOf(d: DraftLike | null | undefined): unknown {
+  if (!d) return undefined;
+  if (d.sectionOverrides) return d.sectionOverrides;
+  if (d.ctx && typeof d.ctx === 'object') return (d.ctx as { sectionOverrides?: unknown }).sectionOverrides;
+  return undefined;
 }
 
 export function mergeFields(
@@ -164,6 +169,8 @@ export function resolveDraftForLoad(
     secondary = local;
   }
 
+  const sectionOverrides = mergeSectionOverrides(overridesOf(primary), overridesOf(secondary));
+
   return {
     ...primary,
     fields: mergeFields(primary.fields, secondary.fields),
@@ -174,8 +181,8 @@ export function resolveDraftForLoad(
       Array.isArray(primary.revisionRows) && primary.revisionRows.length
         ? primary.revisionRows
         : secondary.revisionRows ?? primary.revisionRows,
-    sectionOverrides: primary.sectionOverrides ?? secondary.sectionOverrides,
-    ctx: primary.ctx ?? secondary.ctx,
+    sectionOverrides,
+    ctx: { ...(secondary.ctx || {}), ...(primary.ctx || {}), sectionOverrides },
     savedAt: primary.savedAt || secondary.savedAt,
     updatedAt: primary.updatedAt || secondary.updatedAt,
   };
