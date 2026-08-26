@@ -21,6 +21,7 @@ export type OmDefaultsContext = {
   client?: string;
   wetTemplateId?: string | null;
   psTemplateId?: string | null;
+  blankDocument?: boolean | null;
 };
 
 const LEGACY_PACK_NOTE_MARKER =
@@ -32,9 +33,7 @@ function clearLegacyPackNotes(fields: Record<string, string>): Record<string, st
   const next = { ...fields };
   for (const id of PACK_BODY_IDS) {
     const v = String(next[id] || '');
-    if (v.includes(LEGACY_PACK_NOTE_MARKER)) {
-      next[id] = '';
-    }
+    if (v.includes(LEGACY_PACK_NOTE_MARKER)) next[id] = '';
   }
   return next;
 }
@@ -47,7 +46,6 @@ function isRedundantIndexTitle(title: string): boolean {
   return false;
 }
 
-/** Existing drafts stored "Section 6 — Attached Documentation" on the toc table. */
 function stripRedundantTocTitles(map: MediaMap): MediaMap {
   const next: MediaMap = { ...map };
   Object.keys(next).forEach((key) => {
@@ -73,9 +71,14 @@ export function initialOmFields(
   const description = typeof ctx === 'string' ? '' : ctx.description || '';
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
   const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
+  const blank = typeof ctx === 'object' && !!ctx.blankDocument;
   const wetId: WetTemplateId = isWetTemplateId(wetTemplateIdRaw)
     ? wetTemplateIdRaw
     : DEFAULT_WET_TEMPLATE_ID;
+
+  if (blank) {
+    return { s1: '', ...(draftFields && typeof draftFields === 'object' ? draftFields : {}) };
+  }
 
   const type = (projectType || '').toUpperCase();
   const tpl = getOmTemplate(projectType, { wetTemplateId: wetId });
@@ -84,7 +87,6 @@ export function initialOmFields(
   if (draftFields && typeof draftFields === 'object') {
     fields = { ...fields, ...draftFields };
   }
-
   fields = clearLegacyPackNotes(fields);
 
   if (type === 'PS') {
@@ -147,9 +149,12 @@ function hasTocVariant(tables: { variant?: string }[]): boolean {
 
 export function initialOmMedia(
   projectType: string,
-  draftMedia?: MediaMap | null
+  draftMedia?: MediaMap | null,
+  blankDocument?: boolean
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
+  if (blankDocument) return stripRedundantTocTitles(map);
+
   const type = (projectType || '').toUpperCase();
   if (type !== 'PS' && type !== 'TRT') return stripRedundantTocTitles(map);
 
@@ -165,13 +170,10 @@ export function initialOmMedia(
         tables: [...(existing.tables || []), createOverviewSpecsTable()],
       };
     }
-
     const standard = createAllFtxStandardTables();
     for (const [sectionId, tables] of Object.entries(standard)) {
       const ex = getMedia(map, sectionId);
-      const toAdd = tables.filter(
-        (t) => !hasTableTitle(ex.tables, (t.title || '').slice(0, 12))
-      );
+      const toAdd = tables.filter((t) => !hasTableTitle(ex.tables, (t.title || '').slice(0, 12)));
       if (!toAdd.length) continue;
       map[sectionId] = {
         ...emptyMedia(),
