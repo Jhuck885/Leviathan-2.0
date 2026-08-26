@@ -10,6 +10,17 @@ function readGeneratedNumber(): string {
   return '';
 }
 
+function selectedTemplateIsBlank(): boolean {
+  const selects = Array.from(document.querySelectorAll('select'));
+  return selects.some((s) => s.value === 'blank');
+}
+
+function readSelectedTemplateId(): string {
+  const selects = Array.from(document.querySelectorAll('select')) as HTMLSelectElement[];
+  const hit = selects.find((s) => s.value && (s.value === 'blank' || s.value.includes('swro') || s.value.includes('bwro') || s.value.includes('mmf') || s.value.includes('ps-go-by') || s.value.includes('generic') || s.value.includes('lcsw')));
+  return hit?.value || '';
+}
+
 function readRowNumber(el: HTMLElement): string {
   const row = el.closest('tr');
   if (!row) return '';
@@ -37,7 +48,7 @@ function ctxFromNumber(documentNumber: string, extra?: Record<string, string>) {
   };
 }
 
-function openBlank(documentNumber: string) {
+function openForNumber(documentNumber: string, forceBlank: boolean) {
   const n = documentNumber.trim();
   if (!n) {
     alert('Generate or click a document number first.');
@@ -49,7 +60,13 @@ function openBlank(documentNumber: string) {
   } catch {
     stored = {};
   }
-  openOmSession({ ...ctxFromNumber(n, stored), documentNumber: n }, { blank: true });
+  const tmpl = readSelectedTemplateId();
+  const blank = forceBlank || tmpl === 'blank' || selectedTemplateIsBlank();
+  const extra: Record<string, string> = { ...stored };
+  if (tmpl && tmpl !== 'blank' && tmpl !== 'ps-go-by') extra.wetTemplateId = tmpl;
+  if (tmpl === 'ps-go-by' || tmpl === 'blank') extra.psTemplateId = tmpl;
+  if (tmpl === 'blank') extra.wetTemplateId = 'blank';
+  openOmSession({ ...ctxFromNumber(n, extra), documentNumber: n }, { blank });
 }
 
 export function GeneratorOmLaunch() {
@@ -63,18 +80,7 @@ export function GeneratorOmLaunch() {
       if (label === 'Open O&M Builder') {
         e.preventDefault();
         e.stopPropagation();
-        const n = readGeneratedNumber();
-        if (!n) {
-          alert('Complete the number first.');
-          return;
-        }
-        let ctx: Record<string, string> = {};
-        try {
-          ctx = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
-        } catch {
-          ctx = {};
-        }
-        openOmSession({ ...ctxFromNumber(n, ctx), documentNumber: n }, { blank: false });
+        openForNumber(readGeneratedNumber(), selectedTemplateIsBlank());
         return;
       }
 
@@ -83,26 +89,25 @@ export function GeneratorOmLaunch() {
         if (!n) return;
         e.preventDefault();
         e.stopPropagation();
-        openOmSession(ctxFromNumber(n), { blank: false });
+        openForNumber(n, false);
         return;
       }
 
-      if (label === 'Blank' || label === 'BLANK') {
-        const n = readRowNumber(btn as HTMLElement) || readGeneratedNumber();
+      if (label === 'Blank' || label === 'BLANK' || label === 'Open Blank Doc') {
         e.preventDefault();
         e.stopPropagation();
-        openBlank(n);
+        const n = (btn && readRowNumber(btn as HTMLElement)) || readGeneratedNumber();
+        openForNumber(n, true);
         return;
       }
 
-      // Click the document number itself — any type (MNT, ENG, OMM)
       const cell = target.closest('td');
       if (cell && cell.className.includes('font-mono')) {
         const n = (cell.textContent || '').trim();
         if (n.startsWith('MCI')) {
           e.preventDefault();
           e.stopPropagation();
-          openBlank(n);
+          openForNumber(n, true);
         }
       }
     };
@@ -115,12 +120,12 @@ export function GeneratorOmLaunch() {
     <div className="max-w-[980px] mx-auto px-3.5 pt-3">
       <div className="bg-white border border-mci-border rounded-md px-4 py-3 flex flex-wrap items-center gap-2">
         <p className="text-[12px] text-gray-600 flex-1 min-w-[220px]">
-          Any document type (OMM, MNT, ENG…). Click a <strong>number in the register</strong> to
-          open a blank book, or use <strong>O&M</strong> on an OMM row for the WET/PS template.
+          Pick <strong>Blank Document</strong> in the template dropdown, then Open O&M Builder.
+          Or click a register number for a blank book on any type (MNT / ENG / OMM).
         </p>
         <button
           type="button"
-          onClick={() => openBlank(readGeneratedNumber())}
+          onClick={() => openForNumber(readGeneratedNumber(), true)}
           className="text-[11px] font-semibold uppercase tracking-wide px-3 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
         >
           Open Blank Doc
