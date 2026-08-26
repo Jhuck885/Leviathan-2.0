@@ -10,16 +10,15 @@ function readGeneratedNumber(): string {
   return '';
 }
 
-function readRowNumber(btn: HTMLElement): string {
-  const row = btn.closest('tr');
-  const cell = row?.querySelector('td.font-mono, td .font-mono, td');
-  const all = row?.querySelectorAll('td');
-  if (all && all.length > 1) {
-    const n = (all[1].textContent || '').trim();
+function readRowNumber(el: HTMLElement): string {
+  const row = el.closest('tr');
+  if (!row) return '';
+  const cells = row.querySelectorAll('td');
+  if (cells.length > 1) {
+    const n = (cells[1].textContent || '').trim();
     if (n.startsWith('MCI')) return n;
   }
-  const t = (cell?.textContent || '').trim();
-  return t.startsWith('MCI') ? t : '';
+  return '';
 }
 
 function ctxFromNumber(documentNumber: string, extra?: Record<string, string>) {
@@ -38,19 +37,35 @@ function ctxFromNumber(documentNumber: string, extra?: Record<string, string>) {
   };
 }
 
+function openBlank(documentNumber: string) {
+  const n = documentNumber.trim();
+  if (!n) {
+    alert('Generate or click a document number first.');
+    return;
+  }
+  let stored: Record<string, string> = {};
+  try {
+    stored = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
+  } catch {
+    stored = {};
+  }
+  openOmSession({ ...ctxFromNumber(n, stored), documentNumber: n }, { blank: true });
+}
+
 export function GeneratorOmLaunch() {
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      const btn = (e.target as HTMLElement | null)?.closest('button');
-      if (!btn) return;
-      const label = (btn.textContent || '').replace(/\s+/g, ' ').trim();
+      const target = e.target as HTMLElement | null;
+      if (!target) return;
+      const btn = target.closest('button');
+      const label = (btn?.textContent || '').replace(/\s+/g, ' ').trim();
 
       if (label === 'Open O&M Builder') {
         e.preventDefault();
         e.stopPropagation();
         const n = readGeneratedNumber();
         if (!n) {
-          alert('Complete the number first, then Add to Register / Open O&M.');
+          alert('Complete the number first.');
           return;
         }
         let ctx: Record<string, string> = {};
@@ -64,11 +79,31 @@ export function GeneratorOmLaunch() {
       }
 
       if (label === 'O&M') {
-        const n = readRowNumber(btn);
+        const n = readRowNumber(btn as HTMLElement);
         if (!n) return;
         e.preventDefault();
         e.stopPropagation();
         openOmSession(ctxFromNumber(n), { blank: false });
+        return;
+      }
+
+      if (label === 'Blank' || label === 'BLANK') {
+        const n = readRowNumber(btn as HTMLElement) || readGeneratedNumber();
+        e.preventDefault();
+        e.stopPropagation();
+        openBlank(n);
+        return;
+      }
+
+      // Click the document number itself — any type (MNT, ENG, OMM)
+      const cell = target.closest('td');
+      if (cell && cell.className.includes('font-mono')) {
+        const n = (cell.textContent || '').trim();
+        if (n.startsWith('MCI')) {
+          e.preventDefault();
+          e.stopPropagation();
+          openBlank(n);
+        }
       }
     };
 
@@ -76,33 +111,19 @@ export function GeneratorOmLaunch() {
     return () => document.removeEventListener('click', onClick, true);
   }, []);
 
-  const openBlank = () => {
-    const n = readGeneratedNumber();
-    if (!n) {
-      alert('Generate a full O&M document number first, then Open Blank O&M.');
-      return;
-    }
-    let ctx: Record<string, string> = {};
-    try {
-      ctx = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
-    } catch {
-      ctx = {};
-    }
-    openOmSession({ ...ctxFromNumber(n, ctx), documentNumber: n }, { blank: true });
-  };
-
   return (
     <div className="max-w-[980px] mx-auto px-3.5 pt-3">
       <div className="bg-white border border-mci-border rounded-md px-4 py-3 flex flex-wrap items-center gap-2">
-        <p className="text-[12px] text-gray-600 flex-1 min-w-[200px]">
-          After you generate and add a number: open the WET/PS template, or start a blank book on that number.
+        <p className="text-[12px] text-gray-600 flex-1 min-w-[220px]">
+          Any document type (OMM, MNT, ENG…). Click a <strong>number in the register</strong> to
+          open a blank book, or use <strong>O&M</strong> on an OMM row for the WET/PS template.
         </p>
         <button
           type="button"
-          onClick={openBlank}
+          onClick={() => openBlank(readGeneratedNumber())}
           className="text-[11px] font-semibold uppercase tracking-wide px-3 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
         >
-          Open Blank O&M
+          Open Blank Doc
         </button>
       </div>
     </div>
