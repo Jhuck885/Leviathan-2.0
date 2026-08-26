@@ -3,14 +3,23 @@ import { getOmTemplate, type GetOmTemplateOpts } from './om-template';
 import { mntFilterTemplate } from './om-template-mnt-filter';
 import { isMntFilterTemplateId } from './om-wet-templates';
 
+export type SelectOmTemplateOpts = GetOmTemplateOpts & {
+  docType?: string | null;
+};
+
 export function selectOmTemplate(
   projectType?: string,
-  opts?: GetOmTemplateOpts | string | null
+  opts?: SelectOmTemplateOpts | string | null
 ): OmTemplateBundle {
   const wetId =
     typeof opts === 'string' || opts === null || opts === undefined
       ? opts
       : opts.wetTemplateId;
-  if (isMntFilterTemplateId(wetId)) return mntFilterTemplate();
+  const docType =
+    opts && typeof opts === 'object' ? String(opts.docType || '').toUpperCase() : '';
+
+  if (isMntFilterTemplateId(wetId) || docType === 'MNT') {
+    return mntFilterTemplate();
+  }
   return getOmTemplate(projectType, opts);
 }
