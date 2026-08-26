@@ -28,6 +28,23 @@ function headingNum(text: string): string {
   return m ? m[1] : '';
 }
 
+function numParts(num: string): number[] {
+  return String(num)
+    .split('.')
+    .map((p) => parseInt(p, 10) || 0);
+}
+
+function compareNums(a: string, b: string): number {
+  const aa = numParts(a);
+  const bb = numParts(b);
+  const len = Math.max(aa.length, bb.length);
+  for (let i = 0; i < len; i++) {
+    const d = (aa[i] || 0) - (bb[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
 export function isMntFilterExport(filename: string, html: string): boolean {
   const src = `${filename}\n${html.slice(0, 12000)}`;
   if (/MNT/i.test(src)) return true;
@@ -39,8 +56,7 @@ export function isMntFilterExport(filename: string, html: string): boolean {
 function makeH2(doc: Document, num: string, title: string): HTMLElement {
   const h = doc.createElement('h2');
   h.className = 'om-major-heading';
-  h.innerHTML =
-    `<strong style="color:#17B0E6;">Section ${num} ${title}</strong>`;
+  h.innerHTML = `<strong style="color:#17B0E6;">Section ${num} ${title}</strong>`;
   return h;
 }
 
@@ -59,7 +75,15 @@ function findHeading(root: Element, num: string): HTMLElement | null {
   return all.find((h) => headingNum(h.textContent || '') === num) || null;
 }
 
-/** Drop leftover WET O&M majors, then guarantee Filter Maintenance 1–11 exist in order. */
+function firstHeadingAfter(root: Element, num: string): HTMLElement | null {
+  const all = Array.from(root.querySelectorAll('h2,h3,h4')) as HTMLElement[];
+  for (const h of all) {
+    const n = headingNum(h.textContent || '');
+    if (n && compareNums(n, num) > 0) return h;
+  }
+  return null;
+}
+
 export function pruneMntResiduals(doc: Document): void {
   const coverPs = Array.from(doc.querySelectorAll('.om-cover p'));
   const omLine = coverPs.find((p) => /OPERATION AND MAINTENANCE MANUAL/i.test(p.textContent || ''));
@@ -70,7 +94,7 @@ export function pruneMntResiduals(doc: Document): void {
   Array.from(doc.querySelectorAll('h2.om-major-heading')).forEach((h) => {
     const title = headingTitle(h.textContent || '');
     if (/^System Description$/i.test(title)) {
-      h.innerHTML = (h.innerHTML || '').replace(/System Description/g, 'Safety and Hold Points');
+      h.innerHTML = `<strong style="color:#17B0E6;">Section 2 Safety and Hold Points</strong>`;
     }
   });
 
@@ -91,18 +115,15 @@ export function pruneMntResiduals(doc: Document): void {
     (doc.getElementById('om-root') as HTMLElement);
   if (!root) return;
 
-  FILTER_MAJORS.forEach((maj, idx) => {
+  FILTER_MAJORS.forEach((maj) => {
     if (findHeading(root, maj.num)) return;
-    const h = makeH2(doc, maj.num, MNT_FILTER_MAJOR_TITLES[parseInt(maj.num, 10)] || maj.title);
+    const title = MNT_FILTER_MAJOR_TITLES[parseInt(maj.num, 10)] || maj.title;
+    const h = makeH2(doc, maj.num, title);
     const seed = makePara(doc, MNT_FILTER_FIELDS[maj.field] || '');
-    const nextNum = FILTER_MAJORS[idx + 1]?.num;
-    const nextH =
-      (nextNum && findHeading(root, nextNum)) ||
-      findHeading(root, maj.num + '.1') ||
-      null;
-    if (nextH && nextH.parentElement) {
-      nextH.parentElement.insertBefore(h, nextH);
-      if (seed) nextH.parentElement.insertBefore(seed, nextH);
+    const before = firstHeadingAfter(root, maj.num);
+    if (before && before.parentElement) {
+      before.parentElement.insertBefore(h, before);
+      if (seed) before.parentElement.insertBefore(seed, before);
     } else {
       root.appendChild(h);
       if (seed) root.appendChild(seed);
