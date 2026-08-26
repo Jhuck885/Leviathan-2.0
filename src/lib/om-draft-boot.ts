@@ -1,4 +1,4 @@
-/** Boot key for O&M Builder. URL wins so iPhone Safari can open drafts without localStorage. */
+/** Boot key for O&M Builder. Only an explicit open (?doc= or load flag) counts. */
 
 export function bootDocumentNumberFromWindow(): string {
   if (typeof window === 'undefined') return '';
@@ -11,13 +11,10 @@ export function bootDocumentNumberFromWindow(): string {
   try {
     const flag = localStorage.getItem('mci_om_load_from_server');
     if (flag && flag.trim()) return flag.trim();
-    const raw = localStorage.getItem('mci_om_context');
-    if (!raw) return '';
-    const parsed = JSON.parse(raw) as { documentNumber?: string; num?: string };
-    return String(parsed.documentNumber || parsed.num || '').trim();
   } catch {
-    return '';
+    /* ignore */
   }
+  return '';
 }
 
 export function omBuilderHref(documentNumber: string): string {
