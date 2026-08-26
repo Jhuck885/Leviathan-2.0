@@ -1,4 +1,4 @@
-import { getOmTemplate } from '@/lib/om-template';
+import { selectOmTemplate } from '@/lib/om-template-select';
 import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage';
 import { applyWetStandardVerbiage } from '@/lib/om-presets/wet-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
@@ -11,6 +11,7 @@ import { isBlankOmSession } from '@/lib/om-blank-flag';
 import {
   type WetTemplateId,
   isWetTemplateId,
+  isMntFilterTemplateId,
   DEFAULT_WET_TEMPLATE_ID,
   wetSystemIntroBlurb,
   wetEnergyRecoveryTitle,
@@ -23,6 +24,7 @@ export type OmDefaultsContext = {
   wetTemplateId?: string | null;
   psTemplateId?: string | null;
   blankDocument?: boolean | null;
+  docType?: string | null;
 };
 
 const LEGACY_PACK_NOTE_MARKER =
@@ -72,18 +74,20 @@ export function initialOmFields(
   const description = typeof ctx === 'string' ? '' : ctx.description || '';
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
   const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
+  const docType = typeof ctx === 'string' ? '' : String(ctx.docType || '');
   const blank =
     (typeof ctx === 'object' && !!ctx.blankDocument) || isBlankOmSession();
-  const wetId: WetTemplateId = isWetTemplateId(wetTemplateIdRaw)
+  let wetId: WetTemplateId = isWetTemplateId(wetTemplateIdRaw)
     ? wetTemplateIdRaw
     : DEFAULT_WET_TEMPLATE_ID;
+  if (!wetTemplateIdRaw && docType.toUpperCase() === 'MNT') wetId = 'mmf-filter-maint';
 
   if (blank) {
     return { s1: '', ...(draftFields && typeof draftFields === 'object' ? draftFields : {}) };
   }
 
   const type = (projectType || '').toUpperCase();
-  const tpl = getOmTemplate(projectType, { wetTemplateId: wetId });
+  const tpl = selectOmTemplate(projectType, { wetTemplateId: wetId });
 
   let fields = tpl.emptyFieldMap();
   if (draftFields && typeof draftFields === 'object') {
@@ -104,7 +108,7 @@ export function initialOmFields(
     }
   }
 
-  if (type === 'TRT') {
+  if (type === 'TRT' && !isMntFilterTemplateId(wetId)) {
     fields = applyWetStandardVerbiage(fields);
     fields = clearLegacyPackNotes(fields);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
