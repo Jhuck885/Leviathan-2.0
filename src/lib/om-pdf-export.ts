@@ -22,7 +22,7 @@ function resolveProjectType(
   }
   const sources = [filename, htmlBody.slice(0, 8000)];
   for (const src of sources) {
-    const m = src.match(/MCI\s*[–—-]\s*([A-Z]{2,3})\b/i);
+    const m = src.match(/MCI\s*[\u2013\u2014-]\s*([A-Z]{2,3})\b/i);
     if (m) return m[1].toUpperCase();
   }
   return explicit || 'PS';
@@ -47,7 +47,8 @@ function buildPrintCss(brandBlue: string): string {
   .om-cover { page-break-after: always !important; break-after: page !important; }
   .om-revision { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-toc { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
-  .om-major-section, .om-major-section-break { page-break-before: always !important; break-before: page !important; }
+  .om-major-section { page-break-before: auto !important; break-before: auto !important; }
+  .om-pack-break { page-break-before: always !important; break-before: page !important; }
   table.om-print-shell { width: 100% !important; border-collapse: collapse !important; border: none !important; margin: 0 !important; table-layout: fixed !important; }
   table.om-print-shell > thead { display: table-header-group !important; }
   table.om-print-shell > tbody { display: table-row-group !important; }
@@ -89,7 +90,7 @@ function buildPrintCss(brandBlue: string): string {
   .om-pdf-pack-note { display: none !important; }
   h2.om-major-heading, .om-major-heading {
     color: ${blue} !important; font-weight: 700 !important; font-size: 15px !important; line-height: 1.25 !important;
-    margin: 0 0 4px 0 !important; padding: 0 !important; page-break-after: avoid !important;
+    margin: 16px 0 4px 0 !important; padding: 0 !important; page-break-after: avoid !important;
   }
   h3.om-sub-heading, .om-sub-heading {
     color: #111111 !important; font-weight: 700 !important; font-size: 13px !important; line-height: 1.25 !important;
@@ -100,9 +101,10 @@ function buildPrintCss(brandBlue: string): string {
   a { color: ${blue}; text-decoration: underline; }
   @media print {
     .om-cover { page-break-after: always !important; }
-    .om-revision, .om-toc, .om-major-section, .om-major-section-break { page-break-before: always !important; }
+    .om-revision, .om-toc { page-break-before: always !important; }
     .om-revision { page-break-after: always !important; }
     .om-toc { page-break-after: always !important; }
+    .om-major-section { page-break-before: auto !important; }
     .om-page-header { display: none !important; }
     .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; }
     table:not(.om-print-shell) th { background-color: ${blue} !important; color: #fff !important; }
@@ -165,12 +167,6 @@ function collectBodyPrintBlocks(root: Element): Node[] {
       if (el.classList?.contains('om-revision')) return;
       if (el.classList?.contains('om-toc')) return;
       if (el.classList && (el.classList.contains('om-major-section') || el.classList.contains('om-body'))) {
-        if (el.classList.contains('om-major-section')) {
-          const marker = el.ownerDocument!.createElement('div');
-          marker.className = 'om-major-section-break';
-          marker.setAttribute('style', 'page-break-before:always;break-before:page;height:0;margin:0;padding:0;');
-          blocks.push(marker);
-        }
         pushChildren(el);
         return;
       }
@@ -287,7 +283,6 @@ export async function exportOmPdf(
     throw new Error('Document content is empty. Click Preview Document first, then Generate PDF.');
   }
 
-  // Measure this book's layout and rewrite TOC pages BEFORE flattening for print.
   try {
     applyMeasuredTocPages(w.document);
   } catch (err) {
