@@ -7,6 +7,7 @@ import {
 import { downloadMergedPdfPacks } from './om-pdf-merge';
 import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
 import { applyMeasuredTocPages } from './om-toc-paginate';
+import { isMntFilterExport, pruneMntResiduals } from './om-mnt-prune';
 
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
@@ -281,6 +282,14 @@ export async function exportOmPdf(
   if (!root || (root.textContent || '').trim().length < 20) {
     w.close();
     throw new Error('Document content is empty. Click Preview Document first, then Generate PDF.');
+  }
+
+  if (isMntFilterExport(filename, htmlBody)) {
+    try {
+      pruneMntResiduals(w.document);
+    } catch (err) {
+      console.warn('MNT residual prune failed', err);
+    }
   }
 
   try {
