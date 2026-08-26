@@ -11,14 +11,7 @@ function readGeneratedNumber(): string {
 }
 
 function selectedTemplateIsBlank(): boolean {
-  const selects = Array.from(document.querySelectorAll('select'));
-  return selects.some((s) => s.value === 'blank');
-}
-
-function readSelectedTemplateId(): string {
-  const selects = Array.from(document.querySelectorAll('select')) as HTMLSelectElement[];
-  const hit = selects.find((s) => s.value && (s.value === 'blank' || s.value.includes('swro') || s.value.includes('bwro') || s.value.includes('mmf') || s.value.includes('ps-go-by') || s.value.includes('generic') || s.value.includes('lcsw')));
-  return hit?.value || '';
+  return Array.from(document.querySelectorAll('select')).some((s) => (s as HTMLSelectElement).value === 'blank');
 }
 
 function readRowNumber(el: HTMLElement): string {
@@ -51,7 +44,7 @@ function ctxFromNumber(documentNumber: string, extra?: Record<string, string>) {
 function openForNumber(documentNumber: string, forceBlank: boolean) {
   const n = documentNumber.trim();
   if (!n) {
-    alert('Generate or click a document number first.');
+    alert('Generate or pick a document number in the register first.');
     return;
   }
   let stored: Record<string, string> = {};
@@ -60,17 +53,33 @@ function openForNumber(documentNumber: string, forceBlank: boolean) {
   } catch {
     stored = {};
   }
-  const tmpl = readSelectedTemplateId();
-  const blank = forceBlank || tmpl === 'blank' || selectedTemplateIsBlank();
-  const extra: Record<string, string> = { ...stored };
-  if (tmpl && tmpl !== 'blank' && tmpl !== 'ps-go-by') extra.wetTemplateId = tmpl;
-  if (tmpl === 'ps-go-by' || tmpl === 'blank') extra.psTemplateId = tmpl;
-  if (tmpl === 'blank') extra.wetTemplateId = 'blank';
-  openOmSession({ ...ctxFromNumber(n, extra), documentNumber: n }, { blank });
+  openOmSession({ ...ctxFromNumber(n, stored), documentNumber: n }, { blank: forceBlank });
+}
+
+function decorateRegisterRows() {
+  document.querySelectorAll('tbody tr').forEach((tr) => {
+    if (tr.querySelector('[data-mci-blank]')) return;
+    const cells = tr.querySelectorAll('td');
+    if (cells.length < 7) return;
+    const num = (cells[1].textContent || '').trim();
+    const status = (cells[2].textContent || '').trim();
+    if (!num.startsWith('MCI') || status !== 'Current') return;
+    const actions = cells[cells.length - 1];
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.setAttribute('data-mci-blank', '1');
+    btn.textContent = 'Blank';
+    btn.className =
+      'text-[10px] font-semibold px-2 py-0.5 rounded bg-mci-red text-white mr-1';
+    actions.insertBefore(btn, actions.firstChild);
+  });
 }
 
 export function GeneratorOmLaunch() {
   useEffect(() => {
+    decorateRegisterRows();
+    const t = window.setInterval(decorateRegisterRows, 800);
+
     const onClick = (e: MouseEvent) => {
       const target = e.target as HTMLElement | null;
       if (!target) return;
@@ -100,36 +109,22 @@ export function GeneratorOmLaunch() {
         openForNumber(n, true);
         return;
       }
-
-      const cell = target.closest('td');
-      if (cell && cell.className.includes('font-mono')) {
-        const n = (cell.textContent || '').trim();
-        if (n.startsWith('MCI')) {
-          e.preventDefault();
-          e.stopPropagation();
-          openForNumber(n, true);
-        }
-      }
     };
 
     document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    return () => {
+      window.clearInterval(t);
+      document.removeEventListener('click', onClick, true);
+    };
   }, []);
 
   return (
     <div className="max-w-[980px] mx-auto px-3.5 pt-3">
       <div className="bg-white border border-mci-border rounded-md px-4 py-3 flex flex-wrap items-center gap-2">
         <p className="text-[12px] text-gray-600 flex-1 min-w-[220px]">
-          Pick <strong>Blank Document</strong> in the template dropdown, then Open O&M Builder.
-          Or click a register number for a blank book on any type (MNT / ENG / OMM).
+          <strong>Blank</strong> on any Current row (MNT, ENG, OMM) opens an empty book on that number.
+          <strong> O&M</strong> on an OMM row opens the WET/PS template.
         </p>
-        <button
-          type="button"
-          onClick={() => openForNumber(readGeneratedNumber(), true)}
-          className="text-[11px] font-semibold uppercase tracking-wide px-3 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
-        >
-          Open Blank Doc
-        </button>
       </div>
     </div>
   );
