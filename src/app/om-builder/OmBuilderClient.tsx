@@ -25,7 +25,6 @@ export default function OmBuilderClient() {
   const [busy, setBusy] = useState(false);
   const [booted, setBooted] = useState(false);
   const dirtyRef = useRef(false);
-  const saveTimer = useRef<number | null>(null);
 
   useEffect(() => {
     dirtyRef.current = dirty;
@@ -67,37 +66,12 @@ export default function OmBuilderClient() {
   }, []);
 
   useEffect(() => {
-    const mark = () => {
-      setDirty(true);
-      if (saveTimer.current) window.clearTimeout(saveTimer.current);
-      saveTimer.current = window.setTimeout(() => {
-        if (!dirtyRef.current) return;
-        clickSaveDraft();
-        setDirty(false);
-      }, 8000);
-    };
+    const mark = () => setDirty(true);
     document.addEventListener('input', mark, true);
     document.addEventListener('change', mark, true);
     return () => {
       document.removeEventListener('input', mark, true);
       document.removeEventListener('change', mark, true);
-      if (saveTimer.current) window.clearTimeout(saveTimer.current);
-    };
-  }, []);
-
-  useEffect(() => {
-    const flush = () => {
-      if (!dirtyRef.current) return;
-      clickSaveDraft();
-    };
-    const onHide = () => {
-      if (document.visibilityState === 'hidden') flush();
-    };
-    window.addEventListener('pagehide', flush);
-    document.addEventListener('visibilitychange', onHide);
-    return () => {
-      window.removeEventListener('pagehide', flush);
-      document.removeEventListener('visibilitychange', onHide);
     };
   }, []);
 
@@ -114,43 +88,24 @@ export default function OmBuilderClient() {
   }, []);
 
   useEffect(() => {
-    const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!dirtyRef.current) return;
-      clickSaveDraft();
-      e.preventDefault();
-      e.returnValue = '';
-    };
-    window.addEventListener('beforeunload', onBeforeUnload);
-    return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, []);
-
-  useEffect(() => {
     const onClick = (e: MouseEvent) => {
+      if (!dirtyRef.current) return;
       const el = e.target as HTMLElement | null;
       if (!el) return;
       const a = el.closest('a');
-      if (!a) return;
-      if (!a.closest('header')) return;
+      if (!a || !a.closest('header')) return;
       const href = a.getAttribute('href');
       if (!href || href.startsWith('http') || href.startsWith('mailto:') || href.startsWith('#'))
         return;
       if (href === '/om-builder' || href.startsWith('/om-builder?')) return;
-      if (!dirtyRef.current) return;
       e.preventDefault();
       e.stopPropagation();
       setPendingHref(href);
-      setBusy(true);
-      clickSaveDraft();
-      window.setTimeout(() => {
-        setDirty(false);
-        setBusy(false);
-        setPendingHref(null);
-        router.push(href);
-      }, 900);
+      setLeaveOpen(true);
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
-  }, [router]);
+  }, []);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -199,7 +154,7 @@ export default function OmBuilderClient() {
       <AppNav />
       {dirty ? (
         <div className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1">
-          Unsaved changes — autosave in a few seconds, or Ctrl+S / Save Draft
+          Unsaved changes — Ctrl+S or Save Draft. Do not save if the TOC looks wrong.
         </div>
       ) : null}
 
