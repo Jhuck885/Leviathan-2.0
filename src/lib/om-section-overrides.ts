@@ -1,9 +1,5 @@
 /**
  * Per-draft overrides on the preset template.
- *
- * Preset TOC (OFFICIAL_TOC / FIXED) stays the baseline.
- * Writers can rename/hide fixed sections and insert customs in-place
- * (following numbers shift via `numbers`).
  */
 
 import type { FixedSection, TocEntry } from './om-template';
@@ -12,13 +8,11 @@ import {
   parentOf,
   parentSlotId,
 } from './om-section-numbering';
+import { assignFlowingTocPages } from './om-toc-flow';
 
 export type SectionOverrides = {
-  /** field id → custom title */
   titles: Record<string, string>;
-  /** field ids removed from this draft */
   hidden: string[];
-  /** field id → display section number after insert-shifts */
   numbers: Record<string, string>;
 };
 
@@ -106,7 +100,6 @@ function pageHintForCustom(
   return best;
 }
 
-/** Display number for a parent-only heading (1.3 / 3.6 / 4.1 / 5.10). */
 function resolveParentNum(
   templateNum: string,
   fixed: FixedSection[],
@@ -129,10 +122,6 @@ function resolveParentNum(
   return templateNum;
 }
 
-/**
- * TOC from live resolved numbers:
- * official structure + remapped parents + customs, unique sequential nums.
- */
 export function buildEffectiveToc(
   officialToc: readonly TocEntry[],
   fixed: FixedSection[],
@@ -230,10 +219,14 @@ export function buildEffectiveToc(
     deduped.push(row);
   }
 
-  return deduped.map(({ num, title, level, page }) => ({ num, title, level, page }));
+  const mapped = deduped.map(({ num, title, level, page }) => ({ num, title, level, page }));
+  const customish = deduped.filter((r) => r.source === 'custom').length;
+  if (customish >= 4 || (safe.hidden || []).length >= 20) {
+    return assignFlowingTocPages(mapped, isPackMajor);
+  }
+  return mapped;
 }
 
-/** Fixed list with hidden removed; titles + numbers resolved. */
 export function applyFixedOverrides(
   fixed: FixedSection[],
   overrides?: SectionOverrides | null
