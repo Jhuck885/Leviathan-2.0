@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect } from 'react';
 import { OmRemovedDrawer } from './OmRemovedDrawer';
 
 export function OmStripToIntro(props: {
@@ -8,6 +9,12 @@ export function OmStripToIntro(props: {
   hiddenItems?: { id: string; label: string }[];
   onRestore?: (id: string) => void;
 }) {
+  useEffect(() => {
+    document.querySelectorAll('.border-amber-300.bg-amber-50').forEach((el) => {
+      (el as HTMLElement).style.display = 'none';
+    });
+  });
+
   return (
     <div className="mb-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -16,7 +23,7 @@ export function OmStripToIntro(props: {
           onClick={() => {
             if (
               !confirm(
-                'Delete every preset section except Section 1 Introduction?\n\nThey will not stay listed on this page.'
+                'Delete every preset section except Section 1 Introduction?\n\nThey will be removed from this page. Use Restore removed only if you need one back.'
               )
             )
               return;
@@ -29,12 +36,16 @@ export function OmStripToIntro(props: {
         {props.hiddenCount > 0 ? (
           <span className="text-[11px] text-gray-500">{props.hiddenCount} removed.</span>
         ) : (
-          <span className="text-[11px] text-gray-500">Delete unused presets from this draft.</span>
+          <span className="text-[11px] text-gray-500">Confirm before delete. Unused sections leave the page.</span>
         )}
       </div>
       {props.hiddenItems && props.onRestore ? (
         <OmRemovedDrawer items={props.hiddenItems} onRestore={props.onRestore} />
-      ) : null}
+      ) : (
+        props.hiddenCount > 0 ? (
+          <p className="text-[11px] text-gray-400 mt-1">Removed sections stay off the page. They are not listed here.</p>
+        ) : null
+      )}
     </div>
   );
 }
