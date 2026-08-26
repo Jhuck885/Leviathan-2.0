@@ -34,3 +34,38 @@ export function rebucketCustomSections(
   });
   return out;
 }
+
+function hiddenMajorSet(hiddenIds: string[] | undefined): Set<number> {
+  const set = new Set<number>();
+  (hiddenIds || []).forEach((id) => {
+    const m = /^s(\d+)$/.exec(String(id));
+    if (m) set.add(parseInt(m[1], 10));
+  });
+  return set;
+}
+
+/**
+ * Majors that should render as standalone custom Level 1 blocks.
+ * Includes n > template count, and template majors that were deleted/hidden
+ * so "Keep Introduction only" + Add Level 1 becomes Section 2, not 13.
+ */
+export function standaloneCustomMajors(
+  customSections: Record<number, CustomSection[]>,
+  templateMajorCount: number,
+  hiddenIds?: string[]
+): number[] {
+  const hiddenMajors = hiddenMajorSet(hiddenIds);
+  return Object.keys(customSections || {})
+    .map((k) => parseInt(k, 10))
+    .filter((n) => {
+      if (!Number.isFinite(n) || n < 1) return false;
+      const list = customSections[n] || [];
+      const hasStandalone = list.some(
+        (s) => s.level === 1 || String(s.sectionNum).indexOf('.') === -1
+      );
+      if (!hasStandalone) return false;
+      if (n > templateMajorCount) return true;
+      return hiddenMajors.has(n);
+    })
+    .sort((a, b) => a - b);
+}
