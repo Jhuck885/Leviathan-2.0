@@ -3,6 +3,7 @@
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { OmDocToolsBar } from './OmDocToolsBar';
 import { OmNewDocumentButton } from './OmNewDocumentButton';
+import { OmSaveCloseButton } from './OmSaveCloseButton';
 import { buildSectionTextEntries } from './om-builder-section-entries';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
@@ -98,6 +99,7 @@ export function OmBuilderToolsSlot({
     >
       <OmNewDocumentButton />
       {children}
+      <OmSaveCloseButton />
     </OmDocToolsBar>
   );
 }
