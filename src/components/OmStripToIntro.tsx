@@ -2,17 +2,26 @@
 
 import { useEffect } from 'react';
 import { OmRemovedDrawer } from './OmRemovedDrawer';
+import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 
 export function OmStripToIntro(props: {
   hiddenCount: number;
   onKeepIntro: () => void;
   hiddenItems?: { id: string; label: string }[];
   onRestore?: (id: string) => void;
+  hiddenIds?: string[];
 }) {
   useEffect(() => {
     document.querySelectorAll('.border-amber-300.bg-amber-50').forEach((el) => {
       (el as HTMLElement).style.display = 'none';
     });
+    if (props.hiddenIds?.length) setHiddenSectionIds(props.hiddenIds);
+    else if (props.hiddenCount > 20) {
+      const guessed = ['s1'];
+      const ids: string[] = [];
+      for (let m = 2; m <= 16; m++) ids.push('s' + m);
+      setHiddenSectionIds(ids.filter((id) => !guessed.includes(id)));
+    }
   });
 
   return (
@@ -23,10 +32,13 @@ export function OmStripToIntro(props: {
           onClick={() => {
             if (
               !confirm(
-                'Delete every preset section except Section 1 Introduction?\n\nThey will be removed from this page. Use Restore removed only if you need one back.'
+                'Delete every preset section except Section 1 Introduction?\n\nThey will be removed from this page.'
               )
             )
               return;
+            const ids: string[] = [];
+            for (let m = 2; m <= 16; m++) ids.push('s' + m);
+            setHiddenSectionIds(ids);
             props.onKeepIntro();
           }}
           className="text-[11px] font-semibold uppercase tracking-wide px-3 py-1.5 rounded bg-mci-red text-white hover:bg-mci-red-dark"
@@ -41,11 +53,9 @@ export function OmStripToIntro(props: {
       </div>
       {props.hiddenItems && props.onRestore ? (
         <OmRemovedDrawer items={props.hiddenItems} onRestore={props.onRestore} />
-      ) : (
-        props.hiddenCount > 0 ? (
-          <p className="text-[11px] text-gray-400 mt-1">Removed sections stay off the page. They are not listed here.</p>
-        ) : null
-      )}
+      ) : props.hiddenCount > 0 ? (
+        <p className="text-[11px] text-gray-400 mt-1">Removed sections stay off the page. They are not listed here.</p>
+      ) : null}
     </div>
   );
 }
