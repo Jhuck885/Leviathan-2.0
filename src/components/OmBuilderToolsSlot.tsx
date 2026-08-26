@@ -2,6 +2,7 @@
 
 import { useCallback, useMemo, type ReactNode } from 'react';
 import { OmDocToolsBar } from './OmDocToolsBar';
+import { OmNewDocumentButton } from './OmNewDocumentButton';
 import { buildSectionTextEntries } from './om-builder-section-entries';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
@@ -66,7 +67,6 @@ export function OmBuilderToolsSlot({
           );
         return next;
       });
-      // Wait for expand, then highlight + select word
       window.setTimeout(() => applySearchHighlight(hit), 140);
     },
     [sectionGroups, setOpenMajors, setOpenSubs]
@@ -96,6 +96,7 @@ export function OmBuilderToolsSlot({
       onJumpHit={jumpToHit}
       onExpandAll={expandAll}
     >
+      <OmNewDocumentButton />
       {children}
     </OmDocToolsBar>
   );
