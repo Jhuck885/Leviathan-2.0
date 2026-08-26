@@ -1,6 +1,7 @@
 /**
- * WET (MCI–TRT) O&M system templates.
- * Default go-by: PLH MMF + RO + PX + CIP (issued 0000544 structure).
+ * WET (MCI–TRT) system templates.
+ * Default O&M go-by: PLH MMF + RO + PX + CIP.
+ * MNT filter loading is a separate book: mmf-filter-maint.
  */
 
 export type WetTemplateId =
@@ -10,6 +11,7 @@ export type WetTemplateId =
   | 'generic-ro'
   | 'lcsw-5k'
   | 'mmf'
+  | 'mmf-filter-maint'
   | 'swro-px-booster'
   | 'swro-turbo';
 
@@ -28,7 +30,12 @@ export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
   {
     id: 'plh-goby',
     label: 'WET Go-By (MMF + RO + PX + CIP)',
-    hint: 'Standard new WET book. Full 0000544 TOC. Delete sections this job does not use.',
+    hint: 'Standard new WET O&M. Full 0000544 TOC. Delete sections this job does not use.',
+  },
+  {
+    id: 'mmf-filter-maint',
+    label: 'MMF Filter Maintenance Manual',
+    hint: 'MNT book from 0000001. Media load / classification / field record. Not an O&M go-by.',
   },
   {
     id: 'bwro',
@@ -48,7 +55,7 @@ export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
   {
     id: 'mmf',
     label: 'MMF O&M Template',
-    hint: 'Multimedia filtration package — backwash / media focused',
+    hint: 'Multimedia filtration O&M package — backwash / media focused',
   },
   {
     id: 'swro-px-booster',
@@ -75,11 +82,16 @@ export function isBlankTemplateId(id: string | undefined | null): boolean {
   return id === 'blank';
 }
 
+export function isMntFilterTemplateId(id: string | undefined | null): boolean {
+  return id === 'mmf-filter-maint';
+}
+
 export const DEFAULT_WET_TEMPLATE_ID: WetTemplateId = 'plh-goby';
 
 export function wetEnergyRecoveryTitle(id: WetTemplateId): string {
   switch (id) {
     case 'blank':
+    case 'mmf-filter-maint':
       return '';
     case 'plh-goby':
     case 'swro-px-booster':
@@ -99,6 +111,9 @@ export function wetEnergyRecoveryTitle(id: WetTemplateId): string {
 
 export function wetSystemIntroBlurb(id: WetTemplateId): string {
   if (id === 'blank') return '';
+  if (id === 'mmf-filter-maint') {
+    return 'This is the WET MMF Filter Maintenance Manual (media loading, classification backwash, and reload). It is not the plant O&M.';
+  }
   switch (id) {
     case 'plh-goby':
       return 'This O&M is issued for a WET system containing multimedia filtration, reverse osmosis with pressure exchanger and booster pump, and clean-in-place as provided on the project drawings and data sheets. Delete any section that does not apply to this job.';
