@@ -33,6 +33,8 @@ export default function OmBuilderClient() {
           /* ignore */
         }
         localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+      } else {
+        localStorage.removeItem('mci_om_load_from_server');
       }
     } catch {
       /* iOS quota / private mode — builder still reads ?doc= */
@@ -91,7 +93,7 @@ export default function OmBuilderClient() {
       const btn = el?.closest('button');
       if (!btn) return;
       const t = (btn.textContent || '').trim();
-      if (t === 'Save Draft' || t === 'Saving…') {
+      if (t === 'Save Draft' || t === 'Saving…' || t === 'Save & Close') {
         setTimeout(() => setDirty(false), 800);
       }
     };
@@ -108,7 +110,10 @@ export default function OmBuilderClient() {
 
   const clickSaveDraft = (): boolean => {
     const buttons = Array.from(document.querySelectorAll('button'));
-    const saveBtn = buttons.find((b) => (b.textContent || '').trim() === 'Save Draft');
+    const saveBtn = buttons.find((b) => {
+      const t = (b.textContent || '').trim();
+      return t === 'Save Draft' || t === 'Saving…';
+    });
     if (!saveBtn) return false;
     saveBtn.click();
     return true;
