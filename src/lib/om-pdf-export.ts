@@ -8,6 +8,7 @@ import { downloadMergedPdfPacks } from './om-pdf-merge';
 import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
 import { applyMeasuredTocPages } from './om-toc-paginate';
 import { isMntFilterExport, pruneMntResiduals } from './om-mnt-prune';
+import { paintLevel1BrandBlue } from './om-level1-color';
 
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
@@ -89,8 +90,12 @@ function buildPrintCss(brandBlue: string): string {
   .toc-line, .om-attach-line { page-break-inside: avoid !important; }
   .toc-dots, .om-attach-dots { border: none !important; border-bottom: 1px dotted #555 !important; }
   .om-pdf-pack-note { display: none !important; }
+  h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
+  .toc-line.l1, .toc-line.l1 span {
+    color: ${blue} !important; font-weight: 700 !important;
+  }
   h2.om-major-heading, .om-major-heading {
-    color: ${blue} !important; font-weight: 700 !important; font-size: 15px !important; line-height: 1.25 !important;
+    font-size: 15px !important; line-height: 1.25 !important;
     margin: 16px 0 4px 0 !important; padding: 0 !important; page-break-after: avoid !important;
   }
   h3.om-sub-heading, .om-sub-heading {
@@ -110,7 +115,8 @@ function buildPrintCss(brandBlue: string): string {
     .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; }
     table:not(.om-print-shell) th { background-color: ${blue} !important; color: #fff !important; }
     .om-pdf-pack-note { display: none !important; }
-    h2.om-major-heading, .om-major-heading { color: ${blue} !important; }
+    h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
+    .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
     h3.om-sub-heading, .om-sub-heading { color: #111111 !important; }
   }
 `;
@@ -296,6 +302,12 @@ export async function exportOmPdf(
     applyMeasuredTocPages(w.document);
   } catch (err) {
     console.warn('TOC page measure failed', err);
+  }
+
+  try {
+    paintLevel1BrandBlue(w.document, brandBlue);
+  } catch (err) {
+    console.warn('Level 1 color paint failed', err);
   }
 
   installTheadRunningHeader(w.document);
