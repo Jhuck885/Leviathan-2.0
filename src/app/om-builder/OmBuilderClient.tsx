@@ -27,6 +27,8 @@ export default function OmBuilderClient() {
             const parsed = JSON.parse(raw) as Record<string, unknown>;
             if (String(parsed.documentNumber || parsed.num || '') === n) {
               ctx = { ...parsed, documentNumber: n, num: n };
+            } else {
+              ctx = { documentNumber: n, num: n, projectType: parsed.projectType };
             }
           }
         } catch {
@@ -35,9 +37,10 @@ export default function OmBuilderClient() {
         localStorage.setItem('mci_om_context', JSON.stringify(ctx));
       } else {
         localStorage.removeItem('mci_om_load_from_server');
+        localStorage.removeItem('mci_om_context');
       }
     } catch {
-      /* iOS quota / private mode — builder still reads ?doc= */
+      /* private mode */
     }
     setBooted(true);
     setLeaveOpen(false);
@@ -101,12 +104,9 @@ export default function OmBuilderClient() {
     return () => document.removeEventListener('click', onClick, true);
   }, []);
 
-  const go = useCallback(
-    (href: string) => {
-      router.push(href);
-    },
-    [router]
-  );
+  const go = useCallback((href: string) => {
+    router.push(href);
+  }, [router]);
 
   const clickSaveDraft = (): boolean => {
     const buttons = Array.from(document.querySelectorAll('button'));
