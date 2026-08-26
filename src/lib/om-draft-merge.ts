@@ -1,9 +1,11 @@
 /**
  * When reopening a draft, Neon may have an older/stripped row while this browser
  * still has a fuller local mirror. NEVER let an empty primary wipe filled secondary.
+ * Exception: Blank Doc. is an explicit empty start — do not refill from Neon.
  */
 
 import type { MediaMap } from './om-media';
+import { isBlankOmSession } from './om-blank-flag';
 
 export type DraftLike = {
   fields?: Record<string, string>;
@@ -28,7 +30,6 @@ function hasPayload(dataUrl: string | undefined): boolean {
   return !!(dataUrl && dataUrl.length > 32);
 }
 
-/** Count non-empty text fields — used to prefer the richer draft. */
 function fieldFillScore(fields: Record<string, string> | undefined): number {
   if (!fields || typeof fields !== 'object') return 0;
   let n = 0;
@@ -38,7 +39,6 @@ function fieldFillScore(fields: Record<string, string> | undefined): number {
   return n;
 }
 
-/** Count images + tables + alerts across mediaMap. */
 function mediaFillScore(map: MediaMap | undefined): number {
   if (!map || typeof map !== 'object') return 0;
   let n = 0;
@@ -61,7 +61,14 @@ function customFillScore(raw: unknown): number {
   return n;
 }
 
-/** Merge text fields key-by-key — never replace non-empty with empty. */
+function isBlankDraft(d: DraftLike | null | undefined): boolean {
+  if (!d) return false;
+  if (d.ctx && typeof d.ctx === 'object' && (d.ctx as { blankDocument?: boolean }).blankDocument) {
+    return true;
+  }
+  return false;
+}
+
 export function mergeFields(
   a: Record<string, string> | undefined,
   b: Record<string, string> | undefined
@@ -71,70 +78,42 @@ export function mergeFields(
   Object.entries(b).forEach(([k, v]) => {
     const bv = typeof v === 'string' ? v : '';
     const av = typeof out[k] === 'string' ? out[k] : '';
-    // Prefer longer non-empty content; if equal length keep primary (a)
-    if (!av.trim() && bv.trim()) {
-      out[k] = bv;
-    } else if (av.trim() && bv.trim() && bv.trim().length > av.trim().length) {
-      out[k] = bv;
-    } else if (!av && bv) {
-      out[k] = bv;
-    }
+    if (!av.trim() && bv.trim()) out[k] = bv;
+    else if (av.trim() && bv.trim() && bv.trim().length > av.trim().length) out[k] = bv;
+    else if (!av && bv) out[k] = bv;
   });
   return out;
 }
 
-/** Fill empty dataUrls on `base` from `fill` (same section keys / image ids). */
 export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | undefined): MediaMap {
   const out: MediaMap = { ...(base || {}) };
   if (!fill) return out;
-
-  // Union of all section keys
   const keys = new Set([...Object.keys(out), ...Object.keys(fill)]);
-
   keys.forEach((key) => {
     const f = fill[key];
-    const b = out[key] || {
-      images: [],
-      tables: [],
-      alerts: [],
-      pdfs: [],
-      hmiPlates: [],
-    };
+    const b = out[key] || { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
     if (!f) {
       out[key] = b;
       return;
     }
-
     const images = (b.images || []).map((img) => {
       if (hasPayload(img.dataUrl)) return img;
       const match = (f.images || []).find((x) => x.id === img.id);
-      if (match && hasPayload(match.dataUrl)) {
-        return { ...img, dataUrl: match.dataUrl };
-      }
+      if (match && hasPayload(match.dataUrl)) return { ...img, dataUrl: match.dataUrl };
       return img;
     });
-
     (f.images || []).forEach((img) => {
-      if (!images.some((x) => x.id === img.id) && hasPayload(img.dataUrl)) {
-        images.push(img);
-      }
+      if (!images.some((x) => x.id === img.id) && hasPayload(img.dataUrl)) images.push(img);
     });
-
     const hmiPlates = (b.hmiPlates || []).map((p) => {
       if (hasPayload(p.dataUrl)) return p;
       const match = (f.hmiPlates || []).find((x) => x.id === p.id);
-      if (match && hasPayload(match.dataUrl)) {
-        return { ...p, dataUrl: match.dataUrl };
-      }
+      if (match && hasPayload(match.dataUrl)) return { ...p, dataUrl: match.dataUrl };
       return p;
     });
     (f.hmiPlates || []).forEach((p) => {
-      if (!hmiPlates.some((x) => x.id === p.id) && hasPayload(p.dataUrl)) {
-        hmiPlates.push(p);
-      }
+      if (!hmiPlates.some((x) => x.id === p.id) && hasPayload(p.dataUrl)) hmiPlates.push(p);
     });
-
-    // Prefer side with more tables if one is empty
     const tables =
       (b.tables && b.tables.length ? b.tables : null) ||
       (f.tables && f.tables.length ? f.tables : null) ||
@@ -143,7 +122,6 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
       (b.alerts && b.alerts.length ? b.alerts : null) ||
       (f.alerts && f.alerts.length ? f.alerts : null) ||
       [];
-
     out[key] = {
       images,
       tables,
@@ -152,7 +130,6 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
       hmiPlates,
     };
   });
-
   return out;
 }
 
@@ -160,21 +137,29 @@ function mergeCustoms(a: unknown, b: unknown): unknown {
   if (!a && b) return b;
   if (a && !b) return a;
   if (!a && !b) return {};
-  // Prefer the side with more custom sections
   if (customFillScore(b) > customFillScore(a)) return b;
   return a;
 }
 
-/**
- * Choose the richer draft between server and localStorage mirror.
- * Richness (filled fields + media + customs) beats timestamp alone.
- * Fields always merge key-by-key so empty never wipes filled.
- */
 export function resolveDraftForLoad(
   server: DraftLike | null,
   local: DraftLike | null
 ): DraftLike | null {
   if (!server && !local) return null;
+
+  // Explicit blank start: do not pull the old book back from Neon.
+  if (isBlankOmSession() || isBlankDraft(local)) {
+    return local || {
+      fields: { s1: '' },
+      customSections: {},
+      mediaMap: {},
+      cover: {},
+      revisionRows: [],
+      ctx: { blankDocument: true },
+      sectionOverrides: { hidden: [], titles: {}, numbers: {} },
+    };
+  }
+
   if (!server) return local;
   if (!local) return server;
 
@@ -187,7 +172,6 @@ export function resolveDraftForLoad(
     mediaFillScore(local.mediaMap) * 5 +
     customFillScore(local.customSections) * 3;
 
-  // Prefer richer content; only use timestamp when scores are equal
   let primary: DraftLike;
   let secondary: DraftLike;
   if (localScore > serverScore) {
@@ -209,9 +193,7 @@ export function resolveDraftForLoad(
     fields: mergeFields(primary.fields, secondary.fields),
     mediaMap: mergeMediaMaps(primary.mediaMap, secondary.mediaMap),
     customSections: mergeCustoms(primary.customSections, secondary.customSections),
-    cover: primary.cover && Object.keys(primary.cover).length
-      ? primary.cover
-      : secondary.cover ?? primary.cover,
+    cover: primary.cover && Object.keys(primary.cover).length ? primary.cover : secondary.cover ?? primary.cover,
     revisionRows:
       Array.isArray(primary.revisionRows) && primary.revisionRows.length
         ? primary.revisionRows
