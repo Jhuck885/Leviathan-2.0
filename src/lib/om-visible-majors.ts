@@ -1,5 +1,9 @@
 import type { FixedSection } from './om-template';
-import { parseSectionNum } from './om-section-numbering';
+
+function firstDigit(num: string): number {
+  const n = parseInt(String(num || '').split('.')[0], 10);
+  return Number.isFinite(n) ? n : 0;
+}
 
 export function readHiddenSectionIds(): string[] {
   if (typeof window === 'undefined') return [];
@@ -32,7 +36,6 @@ export function setHiddenSectionIds(ids: string[]) {
   (window as unknown as { __mciHiddenIds?: string[] }).__mciHiddenIds = ids;
 }
 
-/** Template majors that still occupy a whole-number slot. Hidden ones do not. */
 export function usedVisibleMajors(
   fixed: FixedSection[],
   hiddenIds: string[],
@@ -42,7 +45,7 @@ export function usedVisibleMajors(
   const used = new Set<number>(extraUsed.filter((n) => n > 0));
   fixed.forEach(([id, lvl, num]) => {
     if (lvl !== 1) return;
-    const maj = parseSectionNum(num)[0];
+    const maj = firstDigit(num);
     if (!maj) return;
     if (hidden.has(id) || hidden.has('s' + maj)) return;
     used.add(maj);
