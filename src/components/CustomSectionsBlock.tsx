@@ -6,6 +6,7 @@ import { SectionMediaControls } from './SectionMediaControls';
 import { RichTextArea } from './RichTextArea';
 import { compareSectionNums } from '@/lib/om-section-numbering';
 import { changeCustomLevel } from '@/lib/om-change-level';
+import { customHeadingBar } from '@/lib/om-heading-color';
 import type { FixedSection } from '@/lib/om-template';
 import {
   type MediaMap,
@@ -29,8 +30,6 @@ interface Props {
   projectType: string;
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
 }
-
-const CHARCOAL = '#1C1C1C';
 
 export function CustomSectionsBlock({
   major,
@@ -87,6 +86,7 @@ export function CustomSectionsBlock({
       numberOverrides: {},
     });
     if (result) onChange(result.customs);
+    else onChange(sections.map((s) => (s.id === id ? { ...s, level } : s)));
   }
 
   function handleContent(id: string, content: string) {
@@ -108,7 +108,7 @@ export function CustomSectionsBlock({
     <>
       {ordered.map((s) => {
         const isMajor = s.level === 1;
-        const barBg = isMajor ? CHARCOAL : '#1565A3';
+        const barBg = customHeadingBar(s.level);
         const isEditing = editingId === s.id;
         return (
           <div
