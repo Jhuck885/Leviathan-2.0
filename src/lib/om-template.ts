@@ -25,6 +25,8 @@ import {
   wetEnergyRecoveryTitle,
   getWetTemplateMeta,
 } from './om-wet-templates';
+import { isBlankOmSession } from './om-blank-flag';
+import { introductionOnlyBundle } from './om-blank-skeleton';
 
 export const MAJOR_SECTION_COUNT = 11;
 
@@ -192,16 +194,8 @@ export const SECTION_GROUPS: SectionGroup[] = [
         ],
       },
       { key: '1.4', label: '1.4 Overview', fields: [['s1_4', '1.4 Overview']] },
-      {
-        key: '1.5',
-        label: '1.5 Receiving the Pump Station',
-        fields: [['s1_5', '1.5 Receiving the Pump Station']],
-      },
-      {
-        key: '1.6',
-        label: '1.6 Temporary Storage',
-        fields: [['s1_6', '1.6 Temporary Storage']],
-      },
+      { key: '1.5', label: '1.5 Receiving the Pump Station', fields: [['s1_5', '1.5 Receiving the Pump Station']] },
+      { key: '1.6', label: '1.6 Temporary Storage', fields: [['s1_6', '1.6 Temporary Storage']] },
       {
         key: '1.7',
         label: '1.7 Warranty and Limitations',
@@ -265,32 +259,14 @@ export const SECTION_GROUPS: SectionGroup[] = [
   },
   {
     major: 5,
-    subs: [
-      {
-        key: '5',
-        label: '5.1 Trouble Shooting Guide',
-        fields: [['s5_1', '5.1 Trouble Shooting Guide']],
-      },
-    ],
+    subs: [{ key: '5', label: '5.1 Trouble Shooting Guide', fields: [['s5_1', '5.1 Trouble Shooting Guide']] }],
   },
   { major: 6, subs: [{ key: '6', label: '6 Pumps and Motors', fields: [['s6', 'Pumps and Motors']] }] },
-  {
-    major: 7,
-    subs: [{ key: '7', label: '7 Mechanical Components', fields: [['s7', 'Mechanical Components']] }],
-  },
-  {
-    major: 8,
-    subs: [{ key: '8', label: '8 Electrical Components', fields: [['s8', 'Electrical Components']] }],
-  },
+  { major: 7, subs: [{ key: '7', label: '7 Mechanical Components', fields: [['s7', 'Mechanical Components']] }] },
+  { major: 8, subs: [{ key: '8', label: '8 Electrical Components', fields: [['s8', 'Electrical Components']] }] },
   {
     major: 9,
-    subs: [
-      {
-        key: '9',
-        label: '9 Instrumentation Components',
-        fields: [['s9', 'Instrumentation Components']],
-      },
-    ],
+    subs: [{ key: '9', label: '9 Instrumentation Components', fields: [['s9', 'Instrumentation Components']] }],
   },
   {
     major: 10,
@@ -307,7 +283,6 @@ export const SECTION_GROUPS: SectionGroup[] = [
 
 export type OmTemplateBundle = {
   brand: 'flowtronex' | 'wet';
-  /** WET system template id when brand is wet */
   wetTemplateId?: WetTemplateId;
   wetTemplateLabel?: string;
   majorSectionCount: number;
@@ -334,7 +309,6 @@ const FTX_BUNDLE: OmTemplateBundle = {
   isPackMajor: (m) => m >= 6 && m <= 11,
 };
 
-/** Clone WET baseline and retitle energy-recovery section for the selected system type. */
 function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
   const erTitle = wetEnergyRecoveryTitle(wetTemplateId);
   const meta = getWetTemplateMeta(wetTemplateId);
@@ -349,7 +323,6 @@ function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
     return e;
   });
 
-  // Explicit tuple typing — .map() otherwise widens [string, string] → string[]
   const sectionGroups: SectionGroup[] = WET_SECTION_GROUPS.map((g) => ({
     major: g.major,
     subs: g.subs.map((sub) => ({
@@ -378,27 +351,27 @@ function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
 }
 
 export type GetOmTemplateOpts = {
-  /** Required for best TRT results — from generator dropdown */
   wetTemplateId?: string | null;
+  psTemplateId?: string | null;
+  blankDocument?: boolean | null;
 };
 
-/** Resolve O&M skeleton by project type (+ WET system template when TRT). */
 export function getOmTemplate(
   projectType?: string,
   opts?: GetOmTemplateOpts | string | null
 ): OmTemplateBundle {
   const t = (projectType || '').toUpperCase();
+  const rawId =
+    typeof opts === 'string' || opts === null || opts === undefined ? opts : opts.wetTemplateId;
+  const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
+  const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
+
+  if (blankOpt || rawId === 'blank' || psId === 'blank' || isBlankOmSession()) {
+    return introductionOnlyBundle(t === 'TRT' ? 'wet' : 'flowtronex');
+  }
+
   if (t !== 'TRT') return FTX_BUNDLE;
 
-  // Backward compatible: second arg may be wetTemplateId string
-  const rawId =
-    typeof opts === 'string' || opts === null || opts === undefined
-      ? opts
-      : opts.wetTemplateId;
-
-  const wetId: WetTemplateId = isWetTemplateId(rawId)
-    ? rawId
-    : DEFAULT_WET_TEMPLATE_ID;
-
+  const wetId: WetTemplateId = isWetTemplateId(rawId) ? rawId : DEFAULT_WET_TEMPLATE_ID;
   return buildWetBundle(wetId);
 }
