@@ -3,7 +3,7 @@ import { setBlankOmSession } from './om-blank-flag';
 export function startBlankOmSession(): boolean {
   if (typeof window === 'undefined') return false;
   const ok = window.confirm(
-    'Start a blank document? Cover page and document number stay. Current sections and figures will be cleared. Save Draft first if you need them.'
+    'Start a blank document on this number? Cover, sections, and figures will be cleared. Save Draft first if you still need the current book.'
   );
   if (!ok) return false;
 
@@ -15,7 +15,7 @@ export function startBlankOmSession(): boolean {
   }
   const documentNumber = String(ctx.documentNumber || ctx.num || '').trim();
   if (!documentNumber) {
-    alert('Generate or open a document number first, then click New Document.');
+    alert('Open a document from the Dashboard first, then click Blank Doc.');
     return false;
   }
 
@@ -23,27 +23,20 @@ export function startBlankOmSession(): boolean {
   ctx.documentNumber = documentNumber;
   setBlankOmSession(true);
 
-  let cover = {};
-  let revisionRows: unknown[] = [];
-  try {
-    const raw = localStorage.getItem('mci_om_draft_' + documentNumber);
-    if (raw) {
-      const draft = JSON.parse(raw);
-      if (draft?.cover && typeof draft.cover === 'object') cover = draft.cover;
-      if (Array.isArray(draft?.revisionRows)) revisionRows = draft.revisionRows;
-    }
-  } catch {
-    /* ignore */
-  }
-
   const blankDraft = {
     documentNumber,
     ctx,
     fields: { s1: '' },
     customSections: {},
     mediaMap: {},
-    cover,
-    revisionRows,
+    cover: {
+      documentNumber,
+      projectTitle: '',
+      systemLine: '',
+      logoScale: 50,
+      systemImageScale: 70,
+    },
+    revisionRows: [],
     sectionOverrides: { hidden: [], titles: {}, numbers: {} },
     status: 'draft',
     savedAt: new Date().toISOString(),
