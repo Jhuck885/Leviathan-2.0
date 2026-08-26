@@ -10,7 +10,7 @@ import {
 
 export const runtime = 'nodejs';
 
-/** GET /api/drafts — purge non-owner rows, then list */
+/** GET /api/drafts — list only. Never delete rows here. */
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
@@ -27,13 +27,11 @@ export async function GET() {
 
   try {
     const repo = getPrismaOmManualRepository();
-    // Free Neon: automatically drop anyone else's O&M drafts
-    const purged = await repo.purgeDraftsNotOwnedBy(NEON_DRAFT_OWNER_EMAIL);
     const drafts = await repo.listSummaries(100);
     return NextResponse.json({
       drafts,
       database: true,
-      purged,
+      purged: 0,
       neonOwner: NEON_DRAFT_OWNER_EMAIL,
     });
   } catch (err) {
@@ -45,7 +43,6 @@ export async function GET() {
   }
 }
 
-/** POST /api/drafts — only the Neon owner may write O&M drafts to Postgres */
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
@@ -64,7 +61,6 @@ export async function POST(req: NextRequest) {
 
   const email = session.user.email;
 
-  // Hard lock: only owner consumes Neon storage for O&M drafts
   if (!isNeonDraftOwner(email)) {
     return NextResponse.json(
       {
@@ -86,8 +82,6 @@ export async function POST(req: NextRequest) {
     }
 
     const repo = getPrismaOmManualRepository();
-    // Also sweep junk rows on every save
-    await repo.purgeDraftsNotOwnedBy(NEON_DRAFT_OWNER_EMAIL);
 
     const ctxIn = body.ctx && typeof body.ctx === 'object' ? { ...body.ctx } : {};
     if (body.sectionOverrides && typeof body.sectionOverrides === 'object') {
