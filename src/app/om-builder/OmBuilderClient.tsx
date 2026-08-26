@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { OmBuilder } from '@/components/OmBuilder';
 import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
@@ -102,6 +102,18 @@ export default function OmBuilderClient() {
   }, []);
 
   useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault();
+        clickSaveDraft();
+        setDirty(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, []);
+
+  useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
       if (!dirtyRef.current) return;
       clickSaveDraft();
@@ -187,7 +199,7 @@ export default function OmBuilderClient() {
       <AppNav />
       {dirty ? (
         <div className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1">
-          Unsaved changes — autosave in a few seconds, or Save Draft now
+          Unsaved changes — autosave in a few seconds, or Ctrl+S / Save Draft
         </div>
       ) : null}
 
