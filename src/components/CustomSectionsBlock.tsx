@@ -20,7 +20,7 @@ interface Props {
   sections: CustomSection[];
   onChange: (next: CustomSection[]) => void;
   onDeleteCustom?: (id: string) => void;
-  /** Kept for API compatibility; header move arrows removed (search bar owns ↑↓). */
+  onChangeLevel?: (id: string, level: 1 | 2 | 3) => void;
   onMoveCustom?: (id: string, dir: -1 | 1) => void;
   canMoveCustom?: (id: string, dir: -1 | 1) => boolean;
   mediaMap: MediaMap;
@@ -37,6 +37,7 @@ export function CustomSectionsBlock({
   sections,
   onChange,
   onDeleteCustom,
+  onChangeLevel,
   mediaMap,
   onMediaChange,
   projectType,
@@ -60,6 +61,19 @@ export function CustomSectionsBlock({
     if (!window.confirm(msg)) return;
     if (onDeleteCustom) onDeleteCustom(id);
     else onChange(sections.filter((s) => s.id !== id));
+  }
+
+  function handleLevel(id: string, level: 1 | 2 | 3) {
+    const target = sections.find((s) => s.id === id);
+    if (!target || target.level === level) return;
+    if (
+      !window.confirm(
+        `Change ${target.sectionNum} "${target.title}" to Level ${level}? TOC and numbering will update.`
+      )
+    )
+      return;
+    if (onChangeLevel) onChangeLevel(id, level);
+    else onChange(sections.map((s) => (s.id === id ? { ...s, level } : s)));
   }
 
   function handleContent(id: string, content: string) {
@@ -130,6 +144,21 @@ export function CustomSectionsBlock({
                 )}
               </h2>
               <div className="flex items-center gap-1 shrink-0">
+                {([1, 2, 3] as const).map((lvl) => (
+                  <button
+                    key={lvl}
+                    type="button"
+                    title={`Level ${lvl}`}
+                    onClick={() => handleLevel(s.id, lvl)}
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                      s.level === lvl
+                        ? 'bg-white text-gray-900 border-white'
+                        : 'border-white/30 hover:bg-white/10'
+                    }`}
+                  >
+                    L{lvl}
+                  </button>
+                ))}
                 {!isEditing && (
                   <button
                     type="button"
@@ -141,11 +170,6 @@ export function CustomSectionsBlock({
                   >
                     Rename
                   </button>
-                )}
-                {isMajor && (
-                  <span className="text-[9px] font-bold uppercase tracking-wider px-1.5 py-0.5 rounded bg-white/20">
-                    Level 1
-                  </span>
                 )}
                 <button
                   type="button"
