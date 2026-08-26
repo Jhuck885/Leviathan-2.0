@@ -40,12 +40,13 @@ import {
   deleteCustomAndResequence,
   canMoveCustomSibling,
 } from '@/lib/om-section-numbering';
-import { rebucketCustomSections } from '@/lib/om-custom-buckets';
+import { rebucketCustomSections, standaloneCustomMajors } from '@/lib/om-custom-buckets';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import { idsForMajor, idsExceptIntroduction, mergeHidden } from '@/lib/om-hide-sections';
+import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -213,6 +214,10 @@ export function OmBuilder() {
   }, [mediaMap]);
 
   useEffect(() => {
+    setHiddenSectionIds(sectionOverrides.hidden || []);
+  }, [sectionOverrides.hidden]);
+
+  useEffect(() => {
     let cancelled = false;
     async function boot() {
       try {
@@ -356,7 +361,11 @@ export function OmBuilder() {
     setSectionOverrides((prev) => ({ ...prev, hidden: prev.hidden.filter((x) => x !== id) }));
   }, []);
   const hideIds = useCallback((ids: string[]) => {
-    setSectionOverrides((prev) => ({ ...prev, hidden: mergeHidden(prev.hidden, ids) }));
+    setSectionOverrides((prev) => {
+      const hidden = mergeHidden(prev.hidden, ids);
+      setHiddenSectionIds(hidden);
+      return { ...prev, hidden };
+    });
   }, []);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -369,6 +378,10 @@ export function OmBuilder() {
   const handleAddSection = useCallback(
     (major: number, data: AddSectionPayload) => {
       const contextNum = (data.insertAfter || String(major)).trim();
+      const allCustoms =
+        data.level === 1
+          ? Object.values(customSections).flat()
+          : customSections[major] || [];
       const result = insertCustomAfter({
         major,
         contextNum,
@@ -376,13 +389,25 @@ export function OmBuilder() {
         title: data.title,
         content: data.content,
         fixed: tpl.fixed,
-        customs: customSections[major] || [],
+        customs: allCustoms,
         numberOverrides: sectionOverrides.numbers || {},
+        hiddenIds: sectionOverrides.hidden || [],
       });
-      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
+      setCustomSections((prev) => {
+        if (data.level === 1) {
+          const map: Record<number, CustomSection[]> = {};
+          result.customs.forEach((s) => {
+            const dest = parseInt(String(s.sectionNum).split('.')[0], 10) || major;
+            if (!map[dest]) map[dest] = [];
+            map[dest].push(s);
+          });
+          return rebucketCustomSections({ ...prev, ...map });
+        }
+        return rebucketCustomSections({ ...prev, [major]: result.customs });
+      });
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
-    [tpl.fixed, customSections, sectionOverrides.numbers]
+    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );
 
   const handleDeleteCustom = useCallback(
@@ -429,12 +454,8 @@ export function OmBuilder() {
   );
 
   const extraMajors = useMemo(
-    () =>
-      Object.keys(customSections)
-        .map((k) => parseInt(k, 10))
-        .filter((n) => n > tpl.majorSectionCount)
-        .sort((a, b) => a - b),
-    [customSections, tpl.majorSectionCount]
+    () => standaloneCustomMajors(customSections, tpl.majorSectionCount, sectionOverrides.hidden),
+    [customSections, tpl.majorSectionCount, sectionOverrides.hidden]
   );
 
   const fixedNumById = useMemo(
@@ -597,27 +618,8 @@ export function OmBuilder() {
         <OmStripToIntro
           hiddenCount={sectionOverrides.hidden.length}
           onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
+          hiddenIds={sectionOverrides.hidden}
         />
-
-        {sectionOverrides.hidden.length > 0 && (
-          <div className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
-            <strong>Removed ({sectionOverrides.hidden.length}):</strong>{' '}
-            {sectionOverrides.hidden.map((id) => {
-              const num = resolveSectionNum(id, fixedNumById[id] || id, sectionOverrides);
-              const title = fixedTitleById[id] || id;
-              return (
-                <button
-                  key={id}
-                  type="button"
-                  onClick={() => restoreSection(id)}
-                  className="text-[10px] font-semibold px-2 py-0.5 rounded border border-amber-400 bg-white text-amber-900 hover:bg-amber-100 ml-1"
-                >
-                  Restore {num} {title}
-                </button>
-              );
-            })}
-          </div>
-        )}
 
         {tpl.sectionGroups
           .filter(({ major }) => !isHidden(majorBodyFieldId(major), sectionOverrides))
