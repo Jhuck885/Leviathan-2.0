@@ -8,7 +8,7 @@ export function OmStripToIntro(props: { hiddenCount: number; onKeepIntro: () => 
         onClick={() => {
           if (
             !confirm(
-              'Remove every preset section except Section 1 Introduction? You can Restore them from the amber bar.'
+              'Delete every preset section except Section 1 Introduction?\n\nThey will not stay listed on this page. You can still restore one-by-one from Restore removed if you need one back.'
             )
           )
             return;
@@ -18,9 +18,11 @@ export function OmStripToIntro(props: { hiddenCount: number; onKeepIntro: () => 
       >
         Keep Introduction only
       </button>
-      <span className="text-[11px] text-gray-500">
-        Deletes Level 1 / 2 / 3 presets from this draft (restorable). {props.hiddenCount} hidden.
-      </span>
+      {props.hiddenCount > 0 ? (
+        <span className="text-[11px] text-gray-500">{props.hiddenCount} section(s) removed from this draft.</span>
+      ) : (
+        <span className="text-[11px] text-gray-500">Deletes unused Level 1 / 2 / 3 presets from this draft.</span>
+      )}
     </div>
   );
 }
