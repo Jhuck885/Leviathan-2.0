@@ -5,6 +5,7 @@ import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { RichTextArea } from './RichTextArea';
 import { compareSectionNums } from '@/lib/om-section-numbering';
+import { changeCustomLevel } from '@/lib/om-change-level';
 import type { FixedSection } from '@/lib/om-template';
 import {
   type MediaMap,
@@ -34,6 +35,7 @@ const CHARCOAL = '#1C1C1C';
 export function CustomSectionsBlock({
   major,
   fixedNums,
+  fixed,
   sections,
   onChange,
   onDeleteCustom,
@@ -72,8 +74,19 @@ export function CustomSectionsBlock({
       )
     )
       return;
-    if (onChangeLevel) onChangeLevel(id, level);
-    else onChange(sections.map((s) => (s.id === id ? { ...s, level } : s)));
+    if (onChangeLevel) {
+      onChangeLevel(id, level);
+      return;
+    }
+    const result = changeCustomLevel({
+      id,
+      nextLevel: level,
+      major,
+      fixed,
+      customs: sections,
+      numberOverrides: {},
+    });
+    if (result) onChange(result.customs);
   }
 
   function handleContent(id: string, content: string) {
@@ -148,7 +161,7 @@ export function CustomSectionsBlock({
                   <button
                     key={lvl}
                     type="button"
-                    title={`Level ${lvl}`}
+                    title={`Change to Level ${lvl}`}
                     onClick={() => handleLevel(s.id, lvl)}
                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
                       s.level === lvl
