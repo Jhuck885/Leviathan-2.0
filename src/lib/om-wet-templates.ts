@@ -1,9 +1,11 @@
 /**
  * WET (MCI–TRT) O&M system templates.
+ * Default go-by: PLH MMF + RO + PX + CIP (issued 0000544 structure).
  */
 
 export type WetTemplateId =
   | 'blank'
+  | 'plh-goby'
   | 'bwro'
   | 'generic-ro'
   | 'lcsw-5k'
@@ -22,6 +24,11 @@ export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
     id: 'blank',
     label: 'Blank Document',
     hint: 'Empty cover + Section 1 Untitled. TOC grows as you add Level 1 / 2 / 3 sections.',
+  },
+  {
+    id: 'plh-goby',
+    label: 'WET Go-By (MMF + RO + PX + CIP)',
+    hint: 'Standard new WET book. Full 0000544 TOC. Delete sections this job does not use.',
   },
   {
     id: 'bwro',
@@ -51,7 +58,7 @@ export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
   {
     id: 'swro-turbo',
     label: 'SWRO with Turbo O&M Template',
-    hint: 'Seawater RO + chem injection + turbocharger (PLAYA / typical turbo baseline)',
+    hint: 'Seawater RO + chem injection + turbocharger',
   },
 ] as const;
 
@@ -68,12 +75,13 @@ export function isBlankTemplateId(id: string | undefined | null): boolean {
   return id === 'blank';
 }
 
-export const DEFAULT_WET_TEMPLATE_ID: WetTemplateId = 'swro-turbo';
+export const DEFAULT_WET_TEMPLATE_ID: WetTemplateId = 'plh-goby';
 
 export function wetEnergyRecoveryTitle(id: WetTemplateId): string {
   switch (id) {
     case 'blank':
       return '';
+    case 'plh-goby':
     case 'swro-px-booster':
       return 'Pressure Exchanger and Booster Pump';
     case 'swro-turbo':
@@ -92,6 +100,8 @@ export function wetEnergyRecoveryTitle(id: WetTemplateId): string {
 export function wetSystemIntroBlurb(id: WetTemplateId): string {
   if (id === 'blank') return '';
   switch (id) {
+    case 'plh-goby':
+      return 'This O&M is issued for a WET system containing multimedia filtration, reverse osmosis with pressure exchanger and booster pump, and clean-in-place as provided on the project drawings and data sheets. Delete any section that does not apply to this job.';
     case 'swro-turbo':
       return 'This WET RO system is configured for seawater reverse osmosis with chemical injection and energy recovery turbocharger as provided on the project drawings and data sheets.';
     case 'swro-px-booster':
