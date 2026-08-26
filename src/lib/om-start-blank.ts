@@ -1,7 +1,5 @@
-/**
- * Switch the current builder session to a blank Section 1 document.
- * Cover / document number stay. Preset TOC and body are cleared.
- */
+import { setBlankOmSession } from './om-blank-flag';
+
 export function startBlankOmSession(): boolean {
   if (typeof window === 'undefined') return false;
   const ok = window.confirm(
@@ -23,6 +21,7 @@ export function startBlankOmSession(): boolean {
 
   ctx.blankDocument = true;
   ctx.documentNumber = documentNumber;
+  setBlankOmSession(true);
 
   let cover = {};
   let revisionRows: unknown[] = [];
@@ -53,7 +52,6 @@ export function startBlankOmSession(): boolean {
   try {
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
     localStorage.setItem('mci_om_draft_' + documentNumber, JSON.stringify(blankDraft));
-    localStorage.removeItem('mci_om_media_' + documentNumber);
   } catch (err) {
     console.error(err);
     alert('Could not start a blank document in this browser.');
