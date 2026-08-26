@@ -3,8 +3,25 @@ import './globals.css';
 import { Providers } from '@/components/Providers';
 
 export const metadata: Metadata = {
-  title: 'MCI Document Control',
-  description: 'Document Number Generator and O&M Manual Builder for Motor Controls Inc.',
+  metadataBase: new URL('https://www.mcidocs.xyz'),
+  title: {
+    default: 'MCI Carta',
+    template: '%s | MCI Carta',
+  },
+  description: 'MCI document development and management',
+  applicationName: 'MCI Carta',
+  openGraph: {
+    title: 'MCI Carta',
+    description: 'MCI document development and management',
+    url: 'https://www.mcidocs.xyz',
+    siteName: 'MCI Carta',
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary',
+    title: 'MCI Carta',
+    description: 'MCI document development and management',
+  },
 };
 
 export const viewport: Viewport = {
