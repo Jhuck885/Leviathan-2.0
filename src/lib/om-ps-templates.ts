@@ -1,10 +1,8 @@
 /**
- * Flowtronex (MCI–PS) O&M template.
- * One locked go-by: official PS TOC + REVB preloaded text + packs 6–11.
- * Legacy ids (Custom MPC / Standard Turf) map here so old drafts still open.
+ * Flowtronex (MCI–PS) O&M templates.
  */
 
-export type PsTemplateId = 'ps-go-by';
+export type PsTemplateId = 'blank' | 'ps-go-by';
 
 export type PsTemplateMeta = {
   id: PsTemplateId;
@@ -13,6 +11,11 @@ export type PsTemplateMeta = {
 };
 
 export const PS_OM_TEMPLATES: readonly PsTemplateMeta[] = [
+  {
+    id: 'blank',
+    label: 'Blank Document',
+    hint: 'Empty cover + Section 1 Untitled. TOC grows as you add Level 1 / 2 / 3 sections.',
+  },
   {
     id: 'ps-go-by',
     label: 'PS Go-By',
@@ -25,6 +28,7 @@ export const DEFAULT_PS_TEMPLATE_ID: PsTemplateId = 'ps-go-by';
 const LEGACY_PS_TEMPLATE_IDS = ['ps-go-by', 'ftx-standard-turf-mpc', 'custom-mpc'] as const;
 
 export function normalizePsTemplateId(id: string | undefined | null): PsTemplateId {
+  if (id === 'blank') return 'blank';
   if (id && (LEGACY_PS_TEMPLATE_IDS as readonly string[]).includes(id)) {
     return 'ps-go-by';
   }
@@ -33,12 +37,13 @@ export function normalizePsTemplateId(id: string | undefined | null): PsTemplate
 
 export function getPsTemplateMeta(id: string | undefined | null): PsTemplateMeta | null {
   if (!id) return null;
+  if (id === 'blank') return PS_OM_TEMPLATES[0];
   if ((LEGACY_PS_TEMPLATE_IDS as readonly string[]).includes(id)) {
-    return PS_OM_TEMPLATES[0];
+    return PS_OM_TEMPLATES[1];
   }
   return null;
 }
 
 export function isPsTemplateId(id: string | undefined | null): boolean {
-  return !!id && (LEGACY_PS_TEMPLATE_IDS as readonly string[]).includes(id);
+  return id === 'blank' || (!!id && (LEGACY_PS_TEMPLATE_IDS as readonly string[]).includes(id));
 }
