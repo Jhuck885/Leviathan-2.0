@@ -7,6 +7,7 @@ import { createAllFtxStandardTables } from '@/lib/om-presets/ftx-standard-tables
 import { createAllAttachmentIndexes } from '@/lib/om-presets/ftx-attachment-index';
 import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-index';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
+import { isBlankOmSession } from '@/lib/om-blank-flag';
 import {
   type WetTemplateId,
   isWetTemplateId,
@@ -71,7 +72,8 @@ export function initialOmFields(
   const description = typeof ctx === 'string' ? '' : ctx.description || '';
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
   const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
-  const blank = typeof ctx === 'object' && !!ctx.blankDocument;
+  const blank =
+    (typeof ctx === 'object' && !!ctx.blankDocument) || isBlankOmSession();
   const wetId: WetTemplateId = isWetTemplateId(wetTemplateIdRaw)
     ? wetTemplateIdRaw
     : DEFAULT_WET_TEMPLATE_ID;
@@ -153,7 +155,7 @@ export function initialOmMedia(
   blankDocument?: boolean
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
-  if (blankDocument) return stripRedundantTocTitles(map);
+  if (blankDocument || isBlankOmSession()) return stripRedundantTocTitles(map);
 
   const type = (projectType || '').toUpperCase();
   if (type !== 'PS' && type !== 'TRT') return stripRedundantTocTitles(map);
