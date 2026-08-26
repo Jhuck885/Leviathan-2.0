@@ -1,10 +1,21 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { OmBuilder } from '@/components/OmBuilder';
 import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
 import { AppNav } from '@/components/AppNav';
+
+function clickSaveDraft(): boolean {
+  const buttons = Array.from(document.querySelectorAll('button'));
+  const saveBtn = buttons.find((b) => {
+    const t = (b.textContent || '').trim();
+    return t === 'Save Draft' || t === 'Saving\u2026';
+  });
+  if (!saveBtn) return false;
+  saveBtn.click();
+  return true;
+}
 
 export default function OmBuilderClient() {
   const router = useRouter();
@@ -13,6 +24,12 @@ export default function OmBuilderClient() {
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [booted, setBooted] = useState(false);
+  const dirtyRef = useRef(false);
+  const saveTimer = useRef<number | null>(null);
+
+  useEffect(() => {
+    dirtyRef.current = dirty;
+  }, [dirty]);
 
   useEffect(() => {
     try {
@@ -50,28 +67,53 @@ export default function OmBuilderClient() {
   }, []);
 
   useEffect(() => {
-    const mark = () => setDirty(true);
+    const mark = () => {
+      setDirty(true);
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+      saveTimer.current = window.setTimeout(() => {
+        if (!dirtyRef.current) return;
+        clickSaveDraft();
+        setDirty(false);
+      }, 8000);
+    };
     document.addEventListener('input', mark, true);
     document.addEventListener('change', mark, true);
     return () => {
       document.removeEventListener('input', mark, true);
       document.removeEventListener('change', mark, true);
+      if (saveTimer.current) window.clearTimeout(saveTimer.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    const flush = () => {
+      if (!dirtyRef.current) return;
+      clickSaveDraft();
+    };
+    const onHide = () => {
+      if (document.visibilityState === 'hidden') flush();
+    };
+    window.addEventListener('pagehide', flush);
+    document.addEventListener('visibilitychange', onHide);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      document.removeEventListener('visibilitychange', onHide);
     };
   }, []);
 
   useEffect(() => {
     const onBeforeUnload = (e: BeforeUnloadEvent) => {
-      if (!dirty) return;
+      if (!dirtyRef.current) return;
+      clickSaveDraft();
       e.preventDefault();
       e.returnValue = '';
     };
     window.addEventListener('beforeunload', onBeforeUnload);
     return () => window.removeEventListener('beforeunload', onBeforeUnload);
-  }, [dirty]);
+  }, []);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
-      if (!dirty) return;
       const el = e.target as HTMLElement | null;
       if (!el) return;
       const a = el.closest('a');
@@ -81,14 +123,22 @@ export default function OmBuilderClient() {
       if (!href || href.startsWith('http') || href.startsWith('mailto:') || href.startsWith('#'))
         return;
       if (href === '/om-builder' || href.startsWith('/om-builder?')) return;
+      if (!dirtyRef.current) return;
       e.preventDefault();
       e.stopPropagation();
       setPendingHref(href);
-      setLeaveOpen(true);
+      setBusy(true);
+      clickSaveDraft();
+      window.setTimeout(() => {
+        setDirty(false);
+        setBusy(false);
+        setPendingHref(null);
+        router.push(href);
+      }, 900);
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
-  }, [dirty]);
+  }, [router]);
 
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
@@ -96,28 +146,13 @@ export default function OmBuilderClient() {
       const btn = el?.closest('button');
       if (!btn) return;
       const t = (btn.textContent || '').trim();
-      if (t === 'Save Draft' || t === 'Saving…' || t === 'Save & Close') {
+      if (t === 'Save Draft' || t === 'Saving\u2026' || t === 'Save & Close') {
         setTimeout(() => setDirty(false), 800);
       }
     };
     document.addEventListener('click', onClick, true);
     return () => document.removeEventListener('click', onClick, true);
   }, []);
-
-  const go = useCallback((href: string) => {
-    router.push(href);
-  }, [router]);
-
-  const clickSaveDraft = (): boolean => {
-    const buttons = Array.from(document.querySelectorAll('button'));
-    const saveBtn = buttons.find((b) => {
-      const t = (b.textContent || '').trim();
-      return t === 'Save Draft' || t === 'Saving…';
-    });
-    if (!saveBtn) return false;
-    saveBtn.click();
-    return true;
-  };
 
   const onSave = async () => {
     setBusy(true);
@@ -128,7 +163,7 @@ export default function OmBuilderClient() {
       setLeaveOpen(false);
       const href = pendingHref;
       setPendingHref(null);
-      if (href) go(href);
+      if (href) router.push(href);
     } finally {
       setBusy(false);
     }
@@ -139,7 +174,7 @@ export default function OmBuilderClient() {
     setLeaveOpen(false);
     const href = pendingHref;
     setPendingHref(null);
-    if (href) go(href);
+    if (href) router.push(href);
   };
 
   const onCancel = () => {
@@ -152,13 +187,13 @@ export default function OmBuilderClient() {
       <AppNav />
       {dirty ? (
         <div className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1">
-          Unsaved changes — still fully editable
+          Unsaved changes — autosave in a few seconds, or Save Draft now
         </div>
       ) : null}
 
       {booted ? <OmBuilder /> : (
         <div className="flex items-center justify-center py-24">
-          <p className="text-sm text-gray-400">Loading draft…</p>
+          <p className="text-sm text-gray-400">Loading draft\u2026</p>
         </div>
       )}
 
