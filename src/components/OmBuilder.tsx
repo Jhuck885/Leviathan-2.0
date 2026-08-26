@@ -9,6 +9,7 @@ import { OmCoverPanel } from './OmCoverPanel';
 import { DraftsList } from './DraftsList';
 import { DocumentContextBar } from './DocumentContextBar';
 import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
+import { OmStripToIntro } from './OmStripToIntro';
 import {
   type MediaMap,
   type SectionMedia,
@@ -44,6 +45,7 @@ import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
+import { idsForMajor, idsExceptIntroduction, mergeHidden } from '@/lib/om-hide-sections';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -353,6 +355,9 @@ export function OmBuilder() {
   const restoreSection = useCallback((id: string) => {
     setSectionOverrides((prev) => ({ ...prev, hidden: prev.hidden.filter((x) => x !== id) }));
   }, []);
+  const hideIds = useCallback((ids: string[]) => {
+    setSectionOverrides((prev) => ({ ...prev, hidden: mergeHidden(prev.hidden, ids) }));
+  }, []);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -542,7 +547,7 @@ export function OmBuilder() {
         <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center">
           <h1 className="text-lg font-bold text-mci-charcoal mb-2">Document number required</h1>
           <p className="text-sm text-gray-600 mb-6">
-            Generate a document number first (O&M category), or open a saved draft below.
+            Generate a document number first, or open a saved draft below.
           </p>
           <Link
             href="/"
@@ -589,6 +594,11 @@ export function OmBuilder() {
           )}
         </div>
 
+        <OmStripToIntro
+          hiddenCount={sectionOverrides.hidden.length}
+          onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
+        />
+
         {sectionOverrides.hidden.length > 0 && (
           <div className="mb-3 rounded border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] text-amber-950">
             <strong>Removed ({sectionOverrides.hidden.length}):</strong>{' '}
@@ -609,7 +619,9 @@ export function OmBuilder() {
           </div>
         )}
 
-        {tpl.sectionGroups.map(({ major, subs }) => {
+        {tpl.sectionGroups
+          .filter(({ major }) => !isHidden(majorBodyFieldId(major), sectionOverrides))
+          .map(({ major, subs }) => {
           const majorId = majorBodyFieldId(major);
           const isPackSection = tpl.isPackMajor(major);
           const majorTitle = resolveSectionTitle(
@@ -633,7 +645,18 @@ export function OmBuilder() {
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
                     Section {major} — {majorTitle}
                   </h2>
-                  <span className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
+                  <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    {major !== 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => hideIds(idsForMajor(tpl.fixed, major))}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white/15 hover:bg-red-600"
+                      >
+                        Delete
+                      </button>
+                    ) : null}
+                    <span className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
+                  </span>
                 </div>
                 {openMajors[major] && (
                   <div>
@@ -658,6 +681,7 @@ export function OmBuilder() {
                         isFixed
                         sectionTitle={majorTitle}
                         onRename={(t) => renameSection(majorId, t)}
+                        onDelete={major === 1 ? undefined : () => hideIds(idsForMajor(tpl.fixed, major))}
                       />
                     </div>
                     {filteredSubs.map((sub) => (
@@ -773,7 +797,6 @@ export function OmBuilder() {
         )}
       </div>
 
-      {/* Bottom command bar: Document Search | Spell Check | Preview | PDF | Save */}
       <OmBuilderToolsSlot
         fixed={tpl.fixed}
         fields={fields}
