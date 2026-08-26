@@ -1,5 +1,6 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection } from './om-template';
+import { nextVisibleMajor, readHiddenSectionIds } from './om-visible-majors';
 
 export function parseSectionNum(s: string): number[] {
   return String(s || '')
@@ -69,7 +70,6 @@ export function parentSlotId(templateNum: string): string {
   return 'parent:' + templateNum;
 }
 
-/** Parent-only headings (WET 3.6 / 4.1 / 4.2 / 5.10 / 1.3) — no body field. */
 export function inferReservedParents(fixed: FixedSection[]): string[] {
   const nums = new Set(fixed.map(([, , n]) => n));
   const reserved = new Set<string>();
@@ -288,6 +288,7 @@ export function insertCustomAfter(opts: {
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
   reservedParents?: string[];
+  hiddenIds?: string[];
 }): InsertResult {
   const { major, level, title, content, fixed, customs } = opts;
   const contextNum = (opts.contextNum || String(major)).trim();
@@ -295,22 +296,16 @@ export function insertCustomAfter(opts: {
   const reserved = resolveReserved(fixed, opts.reservedParents);
 
   if (level === 1) {
-    const used = new Set<number>();
-    fixed.forEach(([, lvl, num]) => {
-      if (lvl === 1) {
-        const p = parseSectionNum(num);
-        if (p.length === 1) used.add(p[0]);
-      }
-    });
+    const extra: number[] = [];
     customs.forEach((s) => {
       if (s.level === 1 || depthOf(s.sectionNum) === 1) {
         const p = parseSectionNum(s.sectionNum);
-        if (p.length === 1) used.add(p[0]);
+        if (p.length === 1) extra.push(p[0]);
       }
     });
+    const hidden = opts.hiddenIds || readHiddenSectionIds();
     const base = parseSectionNum(contextNum)[0] || major;
-    let next = base + 1;
-    while (used.has(next)) next += 1;
+    const next = nextVisibleMajor(fixed, hidden, extra, base);
     const newSectionNum = String(next);
     const newId = 'c' + Date.now() + Math.floor(Math.random() * 1000);
     const newSection: CustomSection = {
