@@ -1,10 +1,31 @@
+import { MNT_FILTER_FIELDS, MNT_FILTER_MAJOR_TITLES } from './om-template-mnt-filter';
+
 const DROP_TITLES =
   /^(System Description|Installation|Operation|General Maintenance|Troubleshooting Guide|Troubleshooting|Pump and Motors|Pumps and Motors|Mechanical Components|Electrical Components|Instrumentation|Mechanical and Electrical Drawings|HMI Screenshots and Navigation|APPENDIX)$/i;
+
+const FILTER_MAJORS: { num: string; title: string; field: string }[] = [
+  { num: '1', title: 'Purpose & Scope', field: 's1' },
+  { num: '2', title: 'Safety and Hold Points', field: 's2' },
+  { num: '3', title: 'Media Charge', field: 's3' },
+  { num: '4', title: 'Tools and Materials at Tank(s)', field: 's4' },
+  { num: '5', title: 'Pre-loading Inspection', field: 's5' },
+  { num: '6', title: 'Gravel Loading', field: 's6' },
+  { num: '7', title: 'Turbidex Loading', field: 's7' },
+  { num: '8', title: 'Close-out, Soak, and First Classification Backwash', field: 's8' },
+  { num: '9', title: 'Return to Service', field: 's9' },
+  { num: '10', title: 'In-service Inspection', field: 's10' },
+  { num: '11', title: 'Field Record', field: 's11' },
+];
 
 function headingTitle(text: string): string {
   return String(text || '')
     .replace(/^Section\s+\d+(?:\.\d+)*\s+/i, '')
     .trim();
+}
+
+function headingNum(text: string): string {
+  const m = String(text || '').trim().match(/^Section\s+(\d+(?:\.\d+)*)\b/i);
+  return m ? m[1] : '';
 }
 
 export function isMntFilterExport(filename: string, html: string): boolean {
@@ -15,6 +36,30 @@ export function isMntFilterExport(filename: string, html: string): boolean {
   return false;
 }
 
+function makeH2(doc: Document, num: string, title: string): HTMLElement {
+  const h = doc.createElement('h2');
+  h.className = 'om-major-heading';
+  h.innerHTML =
+    `<strong style="color:#17B0E6;">Section ${num} ${title}</strong>`;
+  return h;
+}
+
+function makePara(doc: Document, text: string): HTMLElement | null {
+  const t = (text || '').trim();
+  if (!t) return null;
+  const p = doc.createElement('p');
+  p.className = 'om-body-p';
+  p.style.whiteSpace = 'pre-wrap';
+  p.textContent = t;
+  return p;
+}
+
+function findHeading(root: Element, num: string): HTMLElement | null {
+  const all = Array.from(root.querySelectorAll('h2,h3,h4')) as HTMLElement[];
+  return all.find((h) => headingNum(h.textContent || '') === num) || null;
+}
+
+/** Drop leftover WET O&M majors, then guarantee Filter Maintenance 1–11 exist in order. */
 export function pruneMntResiduals(doc: Document): void {
   const coverPs = Array.from(doc.querySelectorAll('.om-cover p'));
   const omLine = coverPs.find((p) => /OPERATION AND MAINTENANCE MANUAL/i.test(p.textContent || ''));
@@ -29,9 +74,7 @@ export function pruneMntResiduals(doc: Document): void {
     }
   });
 
-  const headings = Array.from(
-    doc.querySelectorAll('h2.om-major-heading, h3.om-sub-heading, h4.om-sub-heading')
-  );
+  const headings = Array.from(doc.querySelectorAll('h2, h3, h4'));
   headings.forEach((h) => {
     if (!DROP_TITLES.test(headingTitle(h.textContent || ''))) return;
     let n = h.nextElementSibling;
@@ -40,6 +83,29 @@ export function pruneMntResiduals(doc: Document): void {
       const next = n.nextElementSibling;
       n.parentElement?.removeChild(n);
       n = next;
+    }
+  });
+
+  const root =
+    (doc.querySelector('.om-body') as HTMLElement) ||
+    (doc.getElementById('om-root') as HTMLElement);
+  if (!root) return;
+
+  FILTER_MAJORS.forEach((maj, idx) => {
+    if (findHeading(root, maj.num)) return;
+    const h = makeH2(doc, maj.num, MNT_FILTER_MAJOR_TITLES[parseInt(maj.num, 10)] || maj.title);
+    const seed = makePara(doc, MNT_FILTER_FIELDS[maj.field] || '');
+    const nextNum = FILTER_MAJORS[idx + 1]?.num;
+    const nextH =
+      (nextNum && findHeading(root, nextNum)) ||
+      findHeading(root, maj.num + '.1') ||
+      null;
+    if (nextH && nextH.parentElement) {
+      nextH.parentElement.insertBefore(h, nextH);
+      if (seed) nextH.parentElement.insertBefore(seed, nextH);
+    } else {
+      root.appendChild(h);
+      if (seed) root.appendChild(seed);
     }
   });
 
