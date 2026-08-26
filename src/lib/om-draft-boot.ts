@@ -1,16 +1,10 @@
-/** Boot key for O&M Builder. Only an explicit open (?doc= or load flag) counts. */
+/** Boot key for O&M Builder. URL is the only source of truth. */
 
 export function bootDocumentNumberFromWindow(): string {
   if (typeof window === 'undefined') return '';
   try {
     const urlDoc = new URLSearchParams(window.location.search).get('doc');
     if (urlDoc && urlDoc.trim()) return urlDoc.trim();
-  } catch {
-    /* ignore */
-  }
-  try {
-    const flag = localStorage.getItem('mci_om_load_from_server');
-    if (flag && flag.trim()) return flag.trim();
   } catch {
     /* ignore */
   }
