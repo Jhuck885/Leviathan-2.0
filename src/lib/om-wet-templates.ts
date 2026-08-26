@@ -1,15 +1,9 @@
 /**
  * WET (MCI–TRT) O&M system templates.
- *
- * Selected at document-number generation when project type is TRT + O&M.
- * Stored on the draft context as `wetTemplateId` and used by getOmTemplate().
- *
- * SWRO with Turbo = production baseline from PLAYA 3 RO+CI+Turbo manual.
- * Other templates share the same section skeleton for now; section titles and
- * intro copy adjust by system type. Tables remain project-editable.
  */
 
 export type WetTemplateId =
+  | 'blank'
   | 'bwro'
   | 'generic-ro'
   | 'lcsw-5k'
@@ -19,14 +13,16 @@ export type WetTemplateId =
 
 export type WetTemplateMeta = {
   id: WetTemplateId;
-  /** Dropdown label — matches MCI internal template names */
   label: string;
-  /** Short hint under the select */
   hint: string;
 };
 
-/** Order matches the internal template list the writers use. */
 export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
+  {
+    id: 'blank',
+    label: 'Blank Document',
+    hint: 'Empty cover + Section 1 Untitled. TOC grows as you add Level 1 / 2 / 3 sections.',
+  },
   {
     id: 'bwro',
     label: 'BWRO O&M Template',
@@ -68,15 +64,16 @@ export function isWetTemplateId(id: string | undefined | null): id is WetTemplat
   return !!id && WET_OM_TEMPLATES.some((t) => t.id === id);
 }
 
-/** Default when TRT O&M opens without a selection (legacy drafts). */
+export function isBlankTemplateId(id: string | undefined | null): boolean {
+  return id === 'blank';
+}
+
 export const DEFAULT_WET_TEMPLATE_ID: WetTemplateId = 'swro-turbo';
 
-/**
- * Per-template overrides on shared RO skeleton titles / energy-recovery wording.
- * Full structural forks (e.g. pure MMF) can expand here later.
- */
 export function wetEnergyRecoveryTitle(id: WetTemplateId): string {
   switch (id) {
+    case 'blank':
+      return '';
     case 'swro-px-booster':
       return 'Pressure Exchanger and Booster Pump';
     case 'swro-turbo':
@@ -93,6 +90,7 @@ export function wetEnergyRecoveryTitle(id: WetTemplateId): string {
 }
 
 export function wetSystemIntroBlurb(id: WetTemplateId): string {
+  if (id === 'blank') return '';
   switch (id) {
     case 'swro-turbo':
       return 'This WET RO system is configured for seawater reverse osmosis with chemical injection and energy recovery turbocharger as provided on the project drawings and data sheets.';
