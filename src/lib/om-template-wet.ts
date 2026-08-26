@@ -1,13 +1,13 @@
-/** WET (MCI-TRT) O&M section template. */
+/** WET (MCI-TRT) O&M section template — 0544 / PLH go-by. */
 import type { TocEntry, FixedSection, SectionGroup } from './om-template';
 
-export const WET_MAJOR_SECTION_COUNT = 11;
+export const WET_MAJOR_SECTION_COUNT = 12;
 
 export const WET_MAJOR_TITLES: Record<number, string> = {
   1: 'Introduction', 2: 'System Description', 3: 'Installation', 4: 'Operation',
   5: 'General Maintenance', 6: 'Troubleshooting Guide', 7: 'Pump and Motors',
   8: 'Mechanical Components', 9: 'Electrical Components', 10: 'Instrumentation',
-  11: 'Mechanical and Electrical Drawings',
+  11: 'Mechanical and Electrical Drawings', 12: 'HMI Screenshots and Navigation',
 };
 
 export const WET_PARENT_HEADINGS: Record<string, string> = {
@@ -16,7 +16,7 @@ export const WET_PARENT_HEADINGS: Record<string, string> = {
   '4.2': 'Start-Up and Shut Down', '5.10': 'Preservation',
 };
 
-/** p1 cover, p2 rev, p3-p4 TOC, p5 Section 1. Packs 7+ = X. */
+/** p1 cover, p2 rev, p3-p4 TOC. Packs 7+ = X. */
 export const WET_OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '1', title: 'Introduction', level: 1, page: 5 },
   { num: '1.1', title: 'Purpose', level: 2, page: 5 },
@@ -97,6 +97,7 @@ export const WET_OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '9', title: 'Electrical Components', level: 1, page: 0 },
   { num: '10', title: 'Instrumentation', level: 1, page: 0 },
   { num: '11', title: 'Mechanical and Electrical Drawings', level: 1, page: 0 },
+  { num: '12', title: 'HMI Screenshots and Navigation', level: 1, page: 0 },
 ] as const;
 
 export const WET_FIXED: FixedSection[] = [
@@ -139,6 +140,7 @@ export const WET_FIXED: FixedSection[] = [
   ['s7', 1, '7', 'Pump and Motors'], ['s8', 1, '8', 'Mechanical Components'],
   ['s9', 1, '9', 'Electrical Components'], ['s10', 1, '10', 'Instrumentation'],
   ['s11', 1, '11', 'Mechanical and Electrical Drawings'],
+  ['s12', 1, '12', 'HMI Screenshots and Navigation'],
 ];
 
 export function wetFixedNumsForMajor(major: number): string[] {
@@ -150,7 +152,7 @@ export function wetEmptyFieldMap(): Record<string, string> {
   return m;
 }
 export function wetIsPackMajor(major: number): boolean {
-  return major >= 7 && major <= 11;
+  return major >= 7 && major <= 12;
 }
 
 export const WET_SECTION_GROUPS: SectionGroup[] = [
@@ -180,4 +182,5 @@ export const WET_SECTION_GROUPS: SectionGroup[] = [
   { major: 9, subs: [{ key: '9', label: '9 Electrical Components', fields: [['s9', 'Electrical Components']] }] },
   { major: 10, subs: [{ key: '10', label: '10 Instrumentation', fields: [['s10', 'Instrumentation']] }] },
   { major: 11, subs: [{ key: '11', label: '11 Mechanical and Electrical Drawings', fields: [['s11', 'Mechanical and Electrical Drawings']] }] },
+  { major: 12, subs: [{ key: '12', label: '12 HMI Screenshots and Navigation', fields: [['s12', 'HMI Screenshots and Navigation']] }] },
 ];
