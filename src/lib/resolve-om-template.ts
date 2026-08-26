@@ -1,7 +1,8 @@
 import { getOmTemplate, type GetOmTemplateOpts, type OmTemplateBundle } from './om-template';
 import { blankOmTemplate } from './om-template-blank';
 import { isBlankOmSession } from './om-blank-flag';
-import { isBlankTemplateId } from './om-wet-templates';
+import { isBlankTemplateId, isMntFilterTemplateId } from './om-wet-templates';
+import { mntFilterTemplate } from './om-template-mnt-filter';
 
 export type ResolveOmTemplateOpts = GetOmTemplateOpts & {
   blankDocument?: boolean | null;
@@ -22,5 +23,6 @@ export function resolveOmTemplate(
   if (blankOpt || isBlankOmSession() || isBlankTemplateId(wetId) || psId === 'blank') {
     return blankOmTemplate(projectType);
   }
+  if (isMntFilterTemplateId(wetId)) return mntFilterTemplate();
   return getOmTemplate(projectType, opts);
 }
