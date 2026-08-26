@@ -1,16 +1,26 @@
 import { getOmTemplate, type GetOmTemplateOpts, type OmTemplateBundle } from './om-template';
 import { blankOmTemplate } from './om-template-blank';
 import { isBlankOmSession } from './om-blank-flag';
+import { isBlankTemplateId } from './om-wet-templates';
 
 export type ResolveOmTemplateOpts = GetOmTemplateOpts & {
   blankDocument?: boolean | null;
+  psTemplateId?: string | null;
 };
 
 export function resolveOmTemplate(
   projectType?: string,
   opts?: ResolveOmTemplateOpts | string | null
 ): OmTemplateBundle {
+  const wetId =
+    typeof opts === 'string' || opts === null || opts === undefined
+      ? opts
+      : opts.wetTemplateId;
+  const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
   const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
-  if (blankOpt || isBlankOmSession()) return blankOmTemplate(projectType);
+
+  if (blankOpt || isBlankOmSession() || isBlankTemplateId(wetId) || psId === 'blank') {
+    return blankOmTemplate(projectType);
+  }
   return getOmTemplate(projectType, opts);
 }
