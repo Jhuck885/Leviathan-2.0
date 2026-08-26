@@ -1,11 +1,9 @@
 /**
- * When reopening a draft, Neon may have an older/stripped row while this browser
- * still has a fuller local mirror. NEVER let an empty primary wipe filled secondary.
- * Exception: Blank Doc. is an explicit empty start — do not refill from Neon.
+ * When reopening a draft, prefer the richer of Neon vs localStorage.
+ * Empty never wipes filled. Blank mode must not hide a saved manual.
  */
 
 import type { MediaMap } from './om-media';
-import { isBlankOmSession } from './om-blank-flag';
 
 export type DraftLike = {
   fields?: Record<string, string>;
@@ -59,14 +57,6 @@ function customFillScore(raw: unknown): number {
     if (Array.isArray(list)) n += list.length;
   });
   return n;
-}
-
-function isBlankDraft(d: DraftLike | null | undefined): boolean {
-  if (!d) return false;
-  if (d.ctx && typeof d.ctx === 'object' && (d.ctx as { blankDocument?: boolean }).blankDocument) {
-    return true;
-  }
-  return false;
 }
 
 export function mergeFields(
@@ -146,20 +136,6 @@ export function resolveDraftForLoad(
   local: DraftLike | null
 ): DraftLike | null {
   if (!server && !local) return null;
-
-  // Explicit blank start: do not pull the old book back from Neon.
-  if (isBlankOmSession() || isBlankDraft(local)) {
-    return local || {
-      fields: { s1: '' },
-      customSections: {},
-      mediaMap: {},
-      cover: {},
-      revisionRows: [],
-      ctx: { blankDocument: true },
-      sectionOverrides: { hidden: [], titles: {}, numbers: {} },
-    };
-  }
-
   if (!server) return local;
   if (!local) return server;
 
