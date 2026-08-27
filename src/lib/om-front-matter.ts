@@ -5,6 +5,7 @@ import {
   brandLogoDataUrl,
   HEADER_LOGO_HEIGHT,
 } from './brand-logos';
+import { coverJobTitle } from './om-cover-title';
 
 export interface OmCoverData {
   projectTitle: string;
@@ -77,7 +78,6 @@ export function pageFooterHtml(): string {
   return '';
 }
 
-/** Logo left, full document number right. No table (print CSS boxes tables). */
 export function pageHeaderHtml(projectType: string, documentNumber: string): string {
   const logo = brandLogoDataUrl(projectType);
   const h = HEADER_LOGO_HEIGHT;
@@ -112,7 +112,7 @@ export function coverProjectNumberLine(ctx: {
 }): string {
   const doc = (ctx.documentNumber || '').trim();
 
-  const parts = doc.split(/[–—-]/).map((p) => p.trim()).filter(Boolean);
+  const parts = doc.split(/[\u2013\u2014-]/).map((p) => p.trim()).filter(Boolean);
   if (parts.length >= 3 && /^MCI$/i.test(parts[0])) {
     const type = parts[1].replace(/^MCI$/i, '').trim() || parts[1];
     const num = parts[2];
@@ -124,10 +124,10 @@ export function coverProjectNumberLine(ctx: {
   let type = (ctx.projectType || '').trim();
   let num = (ctx.projectNumber || '').trim();
 
-  type = type.replace(/^MCI[–—-]*/i, '');
+  type = type.replace(/^MCI[\u2013\u2014-]*/i, '');
   num = num
-    .replace(/^MCI[–—-]*/i, '')
-    .replace(new RegExp(`^${type}[–—-]*`, 'i'), '')
+    .replace(/^MCI[\u2013\u2014-]*/i, '')
+    .replace(new RegExp(`^${type}[\u2013\u2014-]*`, 'i'), '')
     .trim();
 
   if (type && num) return `MCI-${type}-${num}`;
@@ -146,7 +146,13 @@ export function renderCoverPageHtml(
   cover: OmCoverData
 ): string {
   const logo = brandLogoDataUrl(ctx.projectType);
-  const title = cover.projectTitle.trim() || ctx.description || ctx.client || 'Project';
+  const title = coverJobTitle({
+    projectType: ctx.projectType,
+    documentNumber: ctx.documentNumber,
+    projectTitle: cover.projectTitle,
+    description: ctx.description,
+    client: ctx.client,
+  });
   const specs = cover.systemSpecs.trim();
   const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
   const logoW = clampLogoWidth(cover.logoWidthPercent);
