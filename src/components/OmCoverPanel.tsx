@@ -15,6 +15,7 @@ import {
   brandTableBlue,
   brandingFromProjectType,
 } from '@/lib/brand-logos';
+import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
 
 interface Props {
   cover: OmCoverData;
@@ -24,15 +25,6 @@ interface Props {
   documentNumber: string;
   projectType?: string;
   onDocumentNumberChange?: (next: string) => void;
-}
-
-function resolveProjectType(projectType: string | undefined, documentNumber: string): string {
-  const explicit = (projectType || '').trim().toUpperCase();
-  if (explicit && explicit !== 'PS') return explicit;
-  const m = documentNumber.match(/MCI\s*[–—-]\s*([A-Z]{2,3})\b/i);
-  if (m) return m[1].toUpperCase();
-  if (explicit) return explicit;
-  return 'PS';
 }
 
 function brandLabel(projectType: string): string {
@@ -58,7 +50,7 @@ export function OmCoverPanel({
   onDocumentNumberChange,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
-  const type = resolveProjectType(projectType, documentNumber);
+  const type = resolveDivisionProjectType(projectType, documentNumber);
 
   function onImagePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -121,7 +113,7 @@ export function OmCoverPanel({
               onChange={(e) => onDocumentNumberChange?.(e.target.value)}
               readOnly={!onDocumentNumberChange}
               className="w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
-              placeholder="MCI–TRT–0000544–CLIENT–DESC–OMM–REV0.1"
+              placeholder="MCI–PS–000001–CLIENT–DESC–OMM–REV0.1"
             />
             <p className="text-[10px] text-gray-400 mt-1">
               Prints on the cover and in the header of every page. Save Draft after changing it.
@@ -210,7 +202,7 @@ export function OmCoverPanel({
                 <button
                   type="button"
                   onClick={() => fileRef.current?.click()}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:border-[#1565A3]"
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:border-[#00468B]"
                 >
                   {cover.systemImageDataUrl ? 'Replace Image' : '+ Add System Image'}
                 </button>
