@@ -11,6 +11,7 @@ export function selectOmTemplate(
   projectType?: string,
   opts?: SelectOmTemplateOpts | string | null
 ): OmTemplateBundle {
+  const type = (projectType || '').toUpperCase();
   const wetId =
     typeof opts === 'string' || opts === null || opts === undefined
       ? opts
@@ -18,8 +19,9 @@ export function selectOmTemplate(
   const docType =
     opts && typeof opts === 'object' ? String(opts.docType || '').toUpperCase() : '';
 
-  if (isMntFilterTemplateId(wetId) || docType === 'MNT') {
-    return mntFilterTemplate();
-  }
+  const wetFilter =
+    type === 'TRT' && (isMntFilterTemplateId(wetId) || docType === 'MNT');
+  if (wetFilter) return mntFilterTemplate();
+
   return getOmTemplate(projectType, opts);
 }
