@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { coverProjectNumberLine } from '@/lib/om-front-matter';
 import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
 import { syncStoredDivisionFromDocumentNumber } from '@/lib/om-sync-division-storage';
+import { isStaleWetProjectPhrase } from '@/lib/om-replace-wet-leak';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 
 export type DocCtx = {
@@ -31,12 +32,16 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
     const type = projectTypeFromDocumentNumber(ctx.documentNumber);
     if (!type) return;
     const current = (ctx.projectType || '').toUpperCase();
-    if (type === current) {
+    const staleDesc = type === 'PS' && isStaleWetProjectPhrase(ctx.description);
+    if (type === current && !staleDesc) {
       syncStoredDivisionFromDocumentNumber(ctx.documentNumber);
       return;
     }
     const next: DocCtx = { ...ctx, projectType: type };
-    if (type === 'PS') next.wetTemplateId = undefined;
+    if (type === 'PS') {
+      next.wetTemplateId = undefined;
+      if (staleDesc) next.description = '';
+    }
     syncStoredDivisionFromDocumentNumber(ctx.documentNumber);
     onCtxChange(next);
   }, [ctx, onCtxChange]);
