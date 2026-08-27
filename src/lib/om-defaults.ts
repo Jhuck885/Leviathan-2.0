@@ -9,6 +9,7 @@ import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-i
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 import { isBlankOmSession } from '@/lib/om-blank-flag';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
+import { sanitizePsFields } from '@/lib/om-division-sanitize';
 import {
   type WetTemplateId,
   isWetTemplateId,
@@ -111,6 +112,7 @@ export function initialOmFields(
   if (type === 'PS') {
     fields = applyFtxStandardVerbiage(fields);
     fields = clearLegacyPackNotes(fields);
+    fields = sanitizePsFields(fields, { description, client });
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
     } else if (!String(fields.s1_1 || '').trim()) {
