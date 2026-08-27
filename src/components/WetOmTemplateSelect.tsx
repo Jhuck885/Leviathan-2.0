@@ -1,23 +1,26 @@
 'use client';
 
+import { useMemo } from 'react';
+import { useSession } from 'next-auth/react';
 import {
   WET_OM_TEMPLATES,
   type WetTemplateId,
   getWetTemplateMeta,
 } from '@/lib/om-wet-templates';
+import { listUserTemplates } from '@/lib/om-user-templates';
 
 type Props = {
-  value: WetTemplateId | '';
-  onChange: (id: WetTemplateId | '') => void;
+  value: WetTemplateId | string;
+  onChange: (id: WetTemplateId | string) => void;
   required?: boolean;
 };
 
-/**
- * Required when generating MCI–TRT O&M numbers.
- * Loads the matching section skeleton + standard text in the builder.
- */
 export function WetOmTemplateSelect({ value, onChange, required = true }: Props) {
+  const { data } = useSession();
+  const email = data?.user?.email || '';
+  const mine = useMemo(() => listUserTemplates(email, 'TRT'), [email]);
   const meta = getWetTemplateMeta(value || null);
+  const mineHit = mine.find((t) => t.id === value);
 
   return (
     <div className="mt-3.5 max-w-lg">
@@ -27,7 +30,7 @@ export function WetOmTemplateSelect({ value, onChange, required = true }: Props)
       </label>
       <select
         value={value}
-        onChange={(e) => onChange((e.target.value || '') as WetTemplateId | '')}
+        onChange={(e) => onChange(e.target.value)}
         className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red bg-white"
       >
         <option value="">Select system template…</option>
@@ -36,8 +39,19 @@ export function WetOmTemplateSelect({ value, onChange, required = true }: Props)
             {t.label}
           </option>
         ))}
+        {mine.length ? (
+          <optgroup label="My templates">
+            {mine.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.name}
+              </option>
+            ))}
+          </optgroup>
+        ) : null}
       </select>
-      {meta ? (
+      {mineHit ? (
+        <p className="text-[11px] text-gray-500 mt-1">{mineHit.hint}</p>
+      ) : meta ? (
         <p className="text-[11px] text-gray-500 mt-1">{meta.hint}</p>
       ) : (
         <p className="text-[11px] text-amber-700 mt-1">
