@@ -1,4 +1,6 @@
 /** FTX standard verbiage — Section 1 Introduction */
+import { isStaleWetProjectPhrase } from '@/lib/om-replace-wet-leak';
+
 export const FTX_VERB_SEC1: Record<string, string> = {
   s1_1:
     'This manual provides information about the operation and maintenance of the {PROJECT} that was designed and built by Flowtronex (FTX), a division of Motor Controls Incorporated (MCI). Use this manual with the component manufacturers\' documentation for comprehensive and accurate information about the operation and maintenance of the system provided. All trademarks, service marks, and trade names used in this document are the property of their respective owners.\n\nMCI wants your complete satisfaction with our products and services. To achieve this goal, we offer customers our worldwide network of technical resources, backed by the diverse capabilities of the MCI Industries corporate family. We strive for continuous improvement and welcome your feedback.\n\nThis manual is divided into the following sections:\nSection 1. Introduction\nSection 2. Installation\nSection 3. Start-up, Operation and Alarms\nSection 4. Maintenance\nSection 5. Troubleshooting\nSection 6. Pumps and Motors\nSection 7. Mechanical Components\nSection 8. Electrical components\nSection 9. Instrumentation Components\nSection 10. Mechanical and Electrical Drawings\nSection 11. Appendix',
@@ -33,8 +35,10 @@ export function resolvePurposeText(
   template: string,
   opts: { description?: string; client?: string }
 ): string {
+  let desc = (opts.description || '').trim();
+  if (isStaleWetProjectPhrase(desc)) desc = '';
   const project =
-    (opts.description || '').trim() ||
+    desc ||
     (opts.client ? `${opts.client} pump station` : '') ||
     'pump station';
   return template.replace(/\{PROJECT\}/g, project);
