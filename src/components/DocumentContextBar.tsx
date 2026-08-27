@@ -1,7 +1,9 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { coverProjectNumberLine } from '@/lib/om-front-matter';
+import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
+import { syncStoredDivisionFromDocumentNumber } from '@/lib/om-sync-division-storage';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 
 export type DocCtx = {
@@ -14,6 +16,7 @@ export type DocCtx = {
   docTypeName: string;
   revision: string;
   revisionLabel: string;
+  wetTemplateId?: string;
 };
 
 type Props = {
@@ -23,6 +26,20 @@ type Props = {
 
 export function DocumentContextBar({ ctx, onCtxChange }: Props) {
   const [renameOpen, setRenameOpen] = useState(false);
+
+  useEffect(() => {
+    const type = projectTypeFromDocumentNumber(ctx.documentNumber);
+    if (!type) return;
+    const current = (ctx.projectType || '').toUpperCase();
+    if (type === current) {
+      syncStoredDivisionFromDocumentNumber(ctx.documentNumber);
+      return;
+    }
+    const next: DocCtx = { ...ctx, projectType: type };
+    if (type === 'PS') next.wetTemplateId = undefined;
+    syncStoredDivisionFromDocumentNumber(ctx.documentNumber);
+    onCtxChange(next);
+  }, [ctx, onCtxChange]);
 
   const projectNumberDisplay = coverProjectNumberLine({
     projectType: ctx.projectType,
@@ -86,17 +103,21 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
         }}
         onClose={() => setRenameOpen(false)}
         onRenamed={({ to, ctx: next }) => {
+          const type =
+            projectTypeFromDocumentNumber(to) ||
+            String(next.projectType ?? ctx.projectType);
           onCtxChange({
             ...ctx,
             documentNumber: to,
             projectNumber: String(next.projectNumber ?? ctx.projectNumber),
             client: String(next.client ?? ctx.client),
             description: String(next.description ?? ctx.description),
-            projectType: String(next.projectType ?? ctx.projectType),
+            projectType: type,
             revision: String(next.revision ?? ctx.revision),
             revisionLabel: String(next.revisionLabel ?? ctx.revisionLabel),
             docType: String(next.docType ?? ctx.docType),
             docTypeName: String(next.docTypeName ?? ctx.docTypeName),
+            wetTemplateId: type === 'PS' ? undefined : ctx.wetTemplateId,
           });
         }}
       />
