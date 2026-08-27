@@ -7,6 +7,7 @@ function headingNum(text: string): string {
 
 export function paintLevel1BrandBlue(doc: Document, blue: string): void {
   const color = blue || '#00468B';
+  let firstMajor = true;
 
   doc.querySelectorAll('h2, h3, h4').forEach((node) => {
     const el = node as HTMLElement;
@@ -19,8 +20,12 @@ export function paintLevel1BrandBlue(doc: Document, blue: string): void {
       (child as HTMLElement).style.setProperty('color', ink, 'important');
     });
     if (isMajor) {
-      el.style.setProperty('page-break-before', 'always', 'important');
-      el.style.setProperty('break-before', 'page', 'important');
+      if (firstMajor) {
+        firstMajor = false;
+      } else {
+        el.style.setProperty('page-break-before', 'always', 'important');
+        el.style.setProperty('break-before', 'page', 'important');
+      }
     }
   });
 
@@ -29,7 +34,6 @@ export function paintLevel1BrandBlue(doc: Document, blue: string): void {
     const isL1 = el.classList.contains('l1');
     const ink = isL1 ? color : '#111111';
     el.style.setProperty('color', ink, 'important');
-    el.style.setProperty('font-weight', isL1 ? '700' : '700', 'important');
     el.querySelectorAll('span').forEach((child) => {
       (child as HTMLElement).style.setProperty('color', ink, 'important');
     });
