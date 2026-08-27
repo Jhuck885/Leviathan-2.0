@@ -17,6 +17,7 @@ import { FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
 import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
+import { isWetBoilerplate } from '@/lib/om-replace-wet-leak';
 
 interface Props {
   id: string;
@@ -74,12 +75,13 @@ export function OmFieldBlock({
   }, [sectionTitle]);
 
   useEffect(() => {
-    if (seededRef.current) return;
-    if (String(value || '').trim()) {
+    if ((projectType || '').toUpperCase() !== 'PS') {
       seededRef.current = true;
       return;
     }
-    if ((projectType || '').toUpperCase() !== 'PS') {
+    const wetLeak = isWetBoilerplate(value);
+    const empty = !String(value || '').trim();
+    if (!wetLeak && !empty) {
       seededRef.current = true;
       return;
     }
@@ -87,12 +89,8 @@ export function OmFieldBlock({
     if (id === 's1_1' && text) {
       text = resolvePurposeText(text, { description: projectDescription, client });
     }
-    if (text) {
-      seededRef.current = true;
-      onChange(text);
-    } else {
-      seededRef.current = true;
-    }
+    if (text) onChange(text);
+    seededRef.current = true;
     if (id === 's1_4') {
       const m = getMedia(mediaMap, id);
       const hasOverview = (m.tables || []).some((t) =>
