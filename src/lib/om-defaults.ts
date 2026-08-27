@@ -8,6 +8,7 @@ import { createAllAttachmentIndexes } from '@/lib/om-presets/ftx-attachment-inde
 import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-index';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 import { isBlankOmSession } from '@/lib/om-blank-flag';
+import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import {
   type WetTemplateId,
   isWetTemplateId,
@@ -63,6 +64,18 @@ function stripRedundantTocTitles(map: MediaMap): MediaMap {
       }),
     };
   });
+  return next;
+}
+
+function stripWetIndexesFromPs(map: MediaMap): MediaMap {
+  const next: MediaMap = { ...map };
+  for (const id of PACK_BODY_IDS) {
+    const media = getMedia(next, id);
+    const tables = (media.tables || []).filter(
+      (t) => !(t.variant === 'toc' && tableLooksLikeWetIndex(t.rows))
+    );
+    next[id] = { ...media, tables };
+  }
   return next;
 }
 
@@ -165,6 +178,7 @@ export function initialOmMedia(
   if (type !== 'PS' && type !== 'TRT') return stripRedundantTocTitles(map);
 
   if (type === 'PS') {
+    map = stripWetIndexesFromPs(map);
     const existing = getMedia(map, 's1_4');
     if (!hasTableTitle(existing.tables, 'table 1-1')) {
       map.s1_4 = {
