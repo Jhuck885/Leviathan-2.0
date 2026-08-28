@@ -23,6 +23,7 @@ import {
   FIGURE_WIDTH_MAX,
   compressImageToDataUrl,
 } from '@/lib/om-media';
+import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 
 interface Props {
   media: SectionMedia;
@@ -651,34 +652,14 @@ export function SectionMediaControls({
               type="text"
               value={tableDraft.title || ''}
               onChange={(e) => setTableDraft((d) => ({ ...d, title: e.target.value }))}
-              placeholder="e.g. Revision History"
+              placeholder="e.g. Operation Criteria"
               className="w-full text-xs px-2 py-1 border border-gray-300 rounded"
             />
           </div>
-          <div>
-            <label className="text-[10px] font-semibold text-gray-500 block mb-0.5">Column headers (comma-separated)</label>
-            <input
-              type="text"
-              value={tableDraft.headers.join(', ')}
-              onChange={(e) => {
-                const headers = e.target.value.split(',').map((s) => s.trim());
-                const cols = Math.max(headers.length, 1);
-                const finalHeaders = headers.length ? headers : ['Column 1'];
-                setTableDraft((d) => ({
-                  ...d,
-                  headers: finalHeaders,
-                  colWidths: equalColWidths(finalHeaders.length),
-                  rows: d.rows.map((r) => {
-                    const next = r.slice(0, cols);
-                    while (next.length < cols) next.push('');
-                    return next;
-                  }),
-                }));
-              }}
-              placeholder="Issue, Revision, Date, Revised Sections, Amendment"
-              className="w-full text-xs px-2 py-1 border border-gray-300 rounded font-mono"
-            />
-          </div>
+          <OmNewTableHeaders
+            headers={tableDraft.headers}
+            onChange={(headers) => setTableDraft((d) => resizeTableDraft(d, headers))}
+          />
           <div className="flex gap-2">
             <button type="button" onClick={saveTable} className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white">
               Add Table
