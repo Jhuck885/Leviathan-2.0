@@ -8,6 +8,7 @@ import {
   saveUserTemplate,
   type UserTemplateDivision,
 } from '@/lib/om-user-templates';
+import { OmPopupClose } from './OmPopupClose';
 
 function clickSaveDraft(): void {
   const buttons = Array.from(document.querySelectorAll('button'));
@@ -126,7 +127,8 @@ export function OmSaveAsTemplateButton() {
               if (e.target === e.currentTarget) closeDialog();
             }}
           >
-            <div className="bg-white rounded-md shadow-xl w-full max-w-md max-h-[min(90vh,520px)] overflow-y-auto p-5">
+            <div className="relative bg-white rounded-md shadow-xl w-full max-w-md max-h-[min(90vh,520px)] overflow-y-auto p-5 pr-10">
+              <OmPopupClose onClick={closeDialog} label="Close save as template" />
               <h3 id="om-save-template-title" className="text-sm font-bold text-mci-charcoal mb-1">
                 Save as Template
               </h3>
