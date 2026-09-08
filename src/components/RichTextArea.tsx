@@ -5,6 +5,9 @@ import {
   wrapTextareaSelection,
   selectionOffsetsAfterWrap,
   indentTextareaLines,
+  indentLevelOf,
+  INDENT_UNIT,
+  INDENT_PX,
   isSafeHttpUrl,
 } from '@/lib/om-rich-text';
 
@@ -16,6 +19,13 @@ type Props = {
   className?: string;
   compact?: boolean;
 };
+
+function lineAt(value: string, offset: number): { start: number; end: number; text: string } {
+  const start = value.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
+  const nl = value.indexOf('\n', offset);
+  const end = nl === -1 ? value.length : nl;
+  return { start, end, text: value.slice(start, end) };
+}
 
 export function RichTextArea({
   value,
@@ -120,6 +130,22 @@ export function RichTextArea({
     }
   };
 
+  const caret = ref.current?.selectionStart ?? 0;
+  const caretLine = lineAt(value, caret);
+  const wrapIndent = indentLevelOf(caretLine.text);
+  const singlePara = !value.includes('\n');
+  const fieldLevel = indentLevelOf(value);
+  const padLevel = singlePara ? fieldLevel : wrapIndent;
+  const displayValue = singlePara ? value.slice(fieldLevel * INDENT_UNIT.length) : value;
+
+  const onTextChange = (raw: string) => {
+    if (singlePara) {
+      onChange(INDENT_UNIT.repeat(fieldLevel) + raw);
+      return;
+    }
+    onChange(raw);
+  };
+
   const btn =
     'inline-flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red font-semibold';
 
@@ -155,7 +181,7 @@ export function RichTextArea({
         </button>
         <button
           type="button"
-          title="Indent (Tab)"
+          title="Indent (Tab) — whole paragraph, including wrap"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => applyIndent(false)}
           className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
@@ -174,13 +200,14 @@ export function RichTextArea({
       </div>
       <textarea
         ref={ref}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
+        value={displayValue}
+        onChange={(e) => onTextChange(e.target.value)}
         onKeyDown={onKeyDown}
         rows={rows}
         placeholder={placeholder}
         spellCheck
         lang="en"
+        style={{ paddingLeft: 10 + padLevel * INDENT_PX }}
         className={
           className ||
           'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]'
