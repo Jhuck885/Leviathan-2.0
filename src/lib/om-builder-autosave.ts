@@ -38,9 +38,9 @@ export function setOmAutosaveOn(on: boolean): void {
   window.dispatchEvent(new CustomEvent(OM_AUTOSAVE_EVENT, { detail: on }));
 }
 
+/** Always writes. Callers that are background autosave must check isOmAutosaveOn first. */
 export function persistOmDraftLocal(payload: AutosavePayload): void {
   if (typeof window === 'undefined') return;
-  if (!isOmAutosaveOn()) return;
   const doc = String(payload.documentNumber || '').trim();
   if (!doc) return;
   try {
