@@ -1,6 +1,7 @@
 'use client';
 
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useSession } from 'next-auth/react';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import {
@@ -48,10 +49,34 @@ export function OmSaveAsTemplateButton() {
   const [name, setName] = useState('');
   const [hint, setHint] = useState('');
   const [msg, setMsg] = useState('');
+  const [mounted, setMounted] = useState(false);
+
+  useEffect(() => {
+    setMounted(true);
+  }, []);
+
+  useEffect(() => {
+    if (!open) return;
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOpen(false);
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prev;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [open]);
 
   const openDialog = () => {
     clickSaveDraft();
     window.setTimeout(() => setOpen(true), 500);
+  };
+
+  const closeDialog = () => {
+    setOpen(false);
+    setMsg('');
   };
 
   const save = () => {
@@ -85,50 +110,66 @@ export function OmSaveAsTemplateButton() {
     setName('');
     setHint('');
     window.setTimeout(() => {
-      setOpen(false);
-      setMsg('');
+      closeDialog();
     }, 1400);
   };
+
+  const dialog =
+    open && mounted
+      ? createPortal(
+          <div
+            className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-black/50"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="om-save-template-title"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) closeDialog();
+            }}
+          >
+            <div className="bg-white rounded-md shadow-xl w-full max-w-md max-h-[min(90vh,520px)] overflow-y-auto p-5">
+              <h3 id="om-save-template-title" className="text-sm font-bold text-mci-charcoal mb-1">
+                Save as Template
+              </h3>
+              <p className="text-[11px] text-gray-600 mb-3">
+                Only your login sees this. Branding follows MCI–PS / MCI–TRT. Photos are not stored
+                (same as Blank).
+              </p>
+              <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Name</label>
+              <input
+                autoFocus
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                className="w-full text-sm px-2.5 py-2 border border-mci-border rounded mb-2"
+                placeholder="e.g. Caribbean turf go-by"
+              />
+              <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Hint</label>
+              <input
+                value={hint}
+                onChange={(e) => setHint(e.target.value)}
+                className="w-full text-sm px-2.5 py-2 border border-mci-border rounded mb-3"
+                placeholder="Optional one-line note"
+              />
+              {msg ? <p className="text-[11px] text-green-700 mb-2">{msg}</p> : null}
+              <div className="flex justify-end gap-2">
+                <button type="button" onClick={closeDialog} className="text-[11px] text-gray-500 px-2">
+                  Cancel
+                </button>
+                <button type="button" onClick={save} className={OM_CMD_BTN}>
+                  Save
+                </button>
+              </div>
+            </div>
+          </div>,
+          document.body
+        )
+      : null;
 
   return (
     <>
       <button type="button" onClick={openDialog} className={OM_CMD_BTN}>
         Save as Template
       </button>
-      {open ? (
-        <div className="fixed inset-0 z-[80] bg-black/40 flex items-end sm:items-center justify-center p-4">
-          <div className="bg-white rounded-md shadow-xl w-full max-w-md p-4">
-            <h3 className="text-sm font-bold text-mci-charcoal mb-1">Save as Template</h3>
-            <p className="text-[11px] text-gray-600 mb-3">
-              Only your login sees this. Branding follows MCI–PS / MCI–TRT. Photos are not stored
-              (same as Blank).
-            </p>
-            <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Name</label>
-            <input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              className="w-full text-sm px-2.5 py-2 border border-mci-border rounded mb-2"
-              placeholder="e.g. Caribbean turf go-by"
-            />
-            <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Hint</label>
-            <input
-              value={hint}
-              onChange={(e) => setHint(e.target.value)}
-              className="w-full text-sm px-2.5 py-2 border border-mci-border rounded mb-3"
-              placeholder="Optional one-line note"
-            />
-            {msg ? <p className="text-[11px] text-green-700 mb-2">{msg}</p> : null}
-            <div className="flex justify-end gap-2">
-              <button type="button" onClick={() => setOpen(false)} className="text-[11px] text-gray-500 px-2">
-                Cancel
-              </button>
-              <button type="button" onClick={save} className={OM_CMD_BTN}>
-                Save
-              </button>
-            </div>
-          </div>
-        </div>
-      ) : null}
+      {dialog}
     </>
   );
 }
