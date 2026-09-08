@@ -2,6 +2,8 @@ import { isStaleWetProjectPhrase } from './om-replace-wet-leak';
 import { projectTypeFromDocumentNumber } from './om-cover-panel-brand';
 
 const WET_ONLY = /^(WET|WATER EQUIPMENT TECHNOLOGIES|MCI[\s–-]*WET)$/i;
+const MANUAL_TYPE =
+  /^(FILTER\s+MAINTENANCE\s+MANUAL|OPERATION AND MAINTENANCE MANUAL|OPERATIONS?\s*&\s*MAINTENANCE\s+MANUAL|O\s*&\s*M\s+MANUAL)$/i;
 
 export function coverJobTitle(opts: {
   projectType?: string;
@@ -20,6 +22,7 @@ export function coverJobTitle(opts: {
 
   for (const c of candidates) {
     if (WET_ONLY.test(c)) continue;
+    if (MANUAL_TYPE.test(c)) continue;
     if (type === 'PS' && isStaleWetProjectPhrase(c)) continue;
     return c;
   }
