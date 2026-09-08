@@ -1,5 +1,7 @@
 'use client';
 
+import { OmPopupClose } from './OmPopupClose';
+
 type Props = {
   open: boolean;
   busy?: boolean;
@@ -8,9 +10,6 @@ type Props = {
   onCancel: () => void;
 };
 
-/**
- * Clean confirm when leaving O&M Builder with unsaved changes.
- */
 export function LeaveSaveDialog({ open, busy, onSave, onDiscard, onCancel }: Props) {
   if (!open) return null;
 
@@ -23,12 +22,13 @@ export function LeaveSaveDialog({ open, busy, onSave, onDiscard, onCancel }: Pro
     >
       <div className="absolute inset-0 bg-black/45" onClick={busy ? undefined : onCancel} />
       <div className="relative w-full max-w-md bg-white rounded-lg shadow-xl border border-mci-border overflow-hidden">
-        <div className="px-5 pt-5 pb-3">
+        <OmPopupClose onClick={onCancel} label="Close" />
+        <div className="px-5 pt-5 pb-3 pr-10">
           <h2 id="leave-save-title" className="text-base font-bold text-mci-charcoal">
             Save your progress?
           </h2>
           <p className="text-sm text-gray-600 mt-2 leading-relaxed">
-            You have unsaved changes on this O&amp;M draft. Save before leaving, or discard and continue.
+            You have unsaved changes on this O&M draft. Save before leaving, or discard and continue.
           </p>
         </div>
         <div className="px-5 py-4 bg-gray-50 border-t border-gray-100 flex flex-wrap justify-end gap-2">
@@ -46,7 +46,7 @@ export function LeaveSaveDialog({ open, busy, onSave, onDiscard, onCancel }: Pro
             onClick={onDiscard}
             className="text-xs font-semibold uppercase tracking-wide px-3.5 py-2 rounded border border-gray-300 text-gray-700 bg-white hover:bg-gray-100 disabled:opacity-50"
           >
-            Don&apos;t save
+            Don't save
           </button>
           <button
             type="button"
