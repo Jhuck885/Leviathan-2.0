@@ -24,7 +24,9 @@ function headingTitle(text: string): string {
 }
 
 function headingNum(text: string): string {
-  const m = String(text || '').trim().match(/^Section\s+(\d+(?:\.\d+)*)\b/i);
+  const m = String(text || '')
+    .trim()
+    .match(/^Section\s+(\d+(?:\.\d+)*)\b/i);
   return m ? m[1] : '';
 }
 
@@ -45,11 +47,15 @@ function compareNums(a: string, b: string): number {
   return 0;
 }
 
+/**
+ * Only real MNT / Filter Maintenance template jobs.
+ * A PS O&M that happens to say "Filter Maintenance" on the cover must NOT be rewritten.
+ */
 export function isMntFilterExport(filename: string, html: string): boolean {
   const src = `${filename}\n${html.slice(0, 12000)}`;
-  if (/MNT/i.test(src)) return true;
-  if (/FILTER MAINTENANCE/i.test(src)) return true;
-  if (/FLTR\s*MAINT/i.test(src)) return true;
+  if (/MCI\s*[\u2013\u2014-]\s*PS\b/i.test(src)) return false;
+  if (/MCI\s*[\u2013\u2014-]\s*MNT\b/i.test(src)) return true;
+  if (/\bMNT\b/.test(filename) && /FILTER MAINTENANCE|FLTR\s*MAINT/i.test(src)) return true;
   return false;
 }
 
@@ -111,8 +117,7 @@ export function pruneMntResiduals(doc: Document): void {
   });
 
   const root =
-    (doc.querySelector('.om-body') as HTMLElement) ||
-    (doc.getElementById('om-root') as HTMLElement);
+    (doc.querySelector('.om-body') as HTMLElement) || (doc.getElementById('om-root') as HTMLElement);
   if (!root) return;
 
   FILTER_MAJORS.forEach((maj) => {
