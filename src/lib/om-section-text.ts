@@ -94,13 +94,18 @@ export function tokenizeForSpell(text: string): string[] {
   return words;
 }
 
+export function clearSearchHighlight(): void {
+  if (typeof document === 'undefined') return;
+  document.querySelectorAll('.om-search-hit').forEach((el) => {
+    el.classList.remove('om-search-hit');
+  });
+}
+
 /** Clear previous search highlights and apply to the hit section + select match in textarea. */
 export function applySearchHighlight(hit: SectionSearchHit): void {
   if (typeof document === 'undefined') return;
 
-  document.querySelectorAll('.om-search-hit').forEach((el) => {
-    el.classList.remove('om-search-hit');
-  });
+  clearSearchHighlight();
 
   const root = document.getElementById('om-sec-' + hit.key);
   if (!root) return;
@@ -119,7 +124,6 @@ export function applySearchHighlight(hit: SectionSearchHit): void {
       } catch {
         /* ignore */
       }
-      // Scroll the textarea so the selection is visible
       try {
         const before = ta.value.slice(0, start);
         const lines = before.split('\n').length;
