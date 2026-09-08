@@ -6,6 +6,7 @@ import {
   type SectionSearchHit,
   searchSectionText,
   tokenizeForSpell,
+  clearSearchHighlight,
 } from '@/lib/om-section-text';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import { OmPopupClose } from './OmPopupClose';
@@ -21,6 +22,9 @@ type Props = {
 type Panel = 'search' | 'spell' | null;
 
 const OPEN_EVENT = 'om-open-doc-tool';
+
+const CLOSE_X =
+  'inline-flex items-center justify-center w-7 h-7 rounded text-gray-500 hover:text-mci-charcoal hover:bg-gray-100 text-lg leading-none font-semibold';
 
 export function openOmDocTool(panel: 'search' | 'spell') {
   if (typeof window === 'undefined') return;
@@ -39,10 +43,15 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
   }, [query]);
 
   useEffect(() => {
+    if (panel !== 'search' || !query.trim()) {
+      clearSearchHighlight();
+    }
+  }, [panel, query]);
+
+  useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        setQuery('');
-        setPanel(null);
+        closePanels();
         return;
       }
       if (!(e.ctrlKey || e.metaKey)) return;
@@ -76,6 +85,8 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
   const closePanels = () => {
     setQuery('');
     setPanel(null);
+    setActiveHit(0);
+    clearSearchHighlight();
   };
 
   const jumpHit = (hit: SectionSearchHit, index: number) => {
@@ -121,45 +132,53 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
 
       {panel === 'search' && query.trim() ? (
         <div className="max-w-[1100px] mx-auto px-3">
-          <div className="relative mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-52 overflow-y-auto pr-8">
-            <OmPopupClose onClick={closePanels} label="Close search" />
-            {hits.length === 0 ? (
-              <p className="text-[12px] text-gray-500 px-3 py-2">No matches in Level 1–3 sections.</p>
-            ) : (
-              <ul className="divide-y divide-gray-100 text-[12px]">
-                {hits.map((h, i) => (
-                  <li key={`${h.key}-${h.where}-${h.matchStart}-${i}`}>
-                    <button type="button" onClick={() => jumpHit(h, i)} className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 ${i === activeHit ? 'bg-amber-50' : ''}`}>
-                      <span className="font-mono text-[11px] font-semibold">{h.sectionNum}</span> {h.title}
-                      <div className="text-[11px] text-gray-500 truncate">{h.snippet}</div>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
+          <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-52 flex overflow-hidden">
+            <div className="flex-1 min-w-0 overflow-y-auto">
+              {hits.length === 0 ? (
+                <p className="text-[12px] text-gray-500 px-3 py-2">No matches in Level 1–3 sections.</p>
+              ) : (
+                <ul className="divide-y divide-gray-100 text-[12px]">
+                  {hits.map((h, i) => (
+                    <li key={`${h.key}-${h.where}-${h.matchStart}-${i}`}>
+                      <button type="button" onClick={() => jumpHit(h, i)} className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 ${i === activeHit ? 'bg-amber-50' : ''}`}>
+                        <span className="font-mono text-[11px] font-semibold">{h.sectionNum}</span> {h.title}
+                        <div className="text-[11px] text-gray-500 truncate">{h.snippet}</div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+            <div className="shrink-0 w-9 border-l border-gray-100 bg-white flex items-start justify-center pt-1.5">
+              <OmPopupClose onClick={closePanels} label="Close search" className={CLOSE_X} />
+            </div>
           </div>
         </div>
       ) : null}
 
       {panel === 'spell' ? (
         <div className="max-w-[1100px] mx-auto px-3">
-          <div className="relative mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg p-3 pt-8 max-h-56 overflow-y-auto">
-            <OmPopupClose onClick={closePanels} label="Close spell check" />
-            <div className="flex flex-wrap items-center gap-2 mb-2">
-              <p className="text-[12px] text-gray-700 flex-1">Level 1–3 titles and body. Expand, then use browser spell underlines.</p>
-              <button type="button" onClick={onExpandAll} className={OM_CMD_BTN}>Expand all</button>
+          <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-56 flex overflow-hidden">
+            <div className="flex-1 min-w-0 overflow-y-auto p-3">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <p className="text-[12px] text-gray-700 flex-1">Level 1–3 titles and body. Expand, then use browser spell underlines.</p>
+                <button type="button" onClick={onExpandAll} className={OM_CMD_BTN}>Expand all</button>
+              </div>
+              <ul className="divide-y divide-gray-100 text-[12px]">
+                {spellRows.map((e) => (
+                  <li key={e.key}>
+                    <button type="button" onClick={() => onJump(e.key, e.major)} className="w-full text-left px-2 py-1.5 hover:bg-gray-50 flex items-center gap-2">
+                      <span className="font-mono text-[11px] font-semibold shrink-0">{e.sectionNum}</span>
+                      <span className="truncate flex-1">{e.title || 'Untitled'}</span>
+                      <span className="text-[10px] text-gray-400">{e.wordCount} words</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
             </div>
-            <ul className="divide-y divide-gray-100 text-[12px]">
-              {spellRows.map((e) => (
-                <li key={e.key}>
-                  <button type="button" onClick={() => onJump(e.key, e.major)} className="w-full text-left px-2 py-1.5 hover:bg-gray-50 flex items-center gap-2">
-                    <span className="font-mono text-[11px] font-semibold shrink-0">{e.sectionNum}</span>
-                    <span className="truncate flex-1">{e.title || 'Untitled'}</span>
-                    <span className="text-[10px] text-gray-400">{e.wordCount} words</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            <div className="shrink-0 w-9 border-l border-gray-100 bg-white flex items-start justify-center pt-1.5">
+              <OmPopupClose onClick={closePanels} label="Close spell check" className={CLOSE_X} />
+            </div>
           </div>
         </div>
       ) : null}
