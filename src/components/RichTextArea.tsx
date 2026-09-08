@@ -36,6 +36,10 @@ export function RichTextArea({
   compact = false,
 }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const singlePara = !value.includes('\n');
+  const fieldLevel = indentLevelOf(value);
+  const prefixLen = singlePara ? fieldLevel * INDENT_UNIT.length : 0;
+  const displayValue = singlePara ? value.slice(prefixLen) : value;
 
   const applyWrap = useCallback(
     (open: string, close: string) => {
@@ -44,8 +48,8 @@ export function RichTextArea({
       const start = el.selectionStart ?? 0;
       const end = el.selectionEnd ?? 0;
       const hadSelection = start !== end;
-      const next = wrapTextareaSelection(el, open, close);
-      onChange(next);
+      const nextDisplay = wrapTextareaSelection(el, open, close);
+      onChange(singlePara ? INDENT_UNIT.repeat(fieldLevel) + nextDisplay : nextDisplay);
 
       requestAnimationFrame(() => {
         const ta = ref.current;
@@ -55,7 +59,7 @@ export function RichTextArea({
         ta.setSelectionRange(offs.start, offs.end);
       });
     },
-    [onChange]
+    [onChange, singlePara, fieldLevel]
   );
 
   const applyIndent = useCallback(
@@ -64,16 +68,16 @@ export function RichTextArea({
       if (!el) return;
       const start = el.selectionStart ?? 0;
       const end = el.selectionEnd ?? 0;
-      const { next, selStart, selEnd } = indentTextareaLines(el.value, start, end, outdent);
+      const { next } = indentTextareaLines(value, start + prefixLen, end + prefixLen, outdent);
       onChange(next);
       requestAnimationFrame(() => {
         const ta = ref.current;
         if (!ta) return;
         ta.focus();
-        ta.setSelectionRange(selStart, selEnd);
+        ta.setSelectionRange(start, end);
       });
     },
-    [onChange]
+    [onChange, value, prefixLen]
   );
 
   const applyLink = useCallback(() => {
@@ -81,7 +85,7 @@ export function RichTextArea({
     if (!el) return;
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? 0;
-    const selected = value.slice(start, end).trim();
+    const selected = displayValue.slice(start, end).trim();
 
     const url = window.prompt(
       'Enter URL (https://\u2026)',
@@ -98,8 +102,9 @@ export function RichTextArea({
         ? selected
         : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
 
-    const forced = value.slice(0, start) + `[${label}](${url.trim()})` + value.slice(end);
-    onChange(forced);
+    const nextDisplay =
+      displayValue.slice(0, start) + `[${label}](${url.trim()})` + displayValue.slice(end);
+    onChange(singlePara ? INDENT_UNIT.repeat(fieldLevel) + nextDisplay : nextDisplay);
 
     requestAnimationFrame(() => {
       const ta = ref.current;
@@ -108,7 +113,7 @@ export function RichTextArea({
       const len = `[${label}](${url.trim()})`.length;
       ta.setSelectionRange(start, start + len);
     });
-  }, [onChange, value]);
+  }, [onChange, displayValue, singlePara, fieldLevel]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Tab') {
@@ -131,12 +136,8 @@ export function RichTextArea({
   };
 
   const caret = ref.current?.selectionStart ?? 0;
-  const caretLine = lineAt(value, caret);
-  const wrapIndent = indentLevelOf(caretLine.text);
-  const singlePara = !value.includes('\n');
-  const fieldLevel = indentLevelOf(value);
-  const padLevel = singlePara ? fieldLevel : wrapIndent;
-  const displayValue = singlePara ? value.slice(fieldLevel * INDENT_UNIT.length) : value;
+  const caretLine = lineAt(value, caret + prefixLen);
+  const padLevel = singlePara ? fieldLevel : indentLevelOf(caretLine.text);
 
   const onTextChange = (raw: string) => {
     if (singlePara) {
@@ -210,7 +211,7 @@ export function RichTextArea({
         style={{ paddingLeft: 10 + padLevel * INDENT_PX }}
         className={
           className ||
-          'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]'
+          'w-full text-[13px] pr-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]'
         }
       />
     </div>
