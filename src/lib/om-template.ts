@@ -1,8 +1,8 @@
 /**
  * O&M section templates by division.
  *
- * MCI–PS → Flowtronex (this file — locked to attached FTX Standard Turf MPC book)
- * Printed TOC = 10 majors. Packs 6–10 are attachment indexes (Acrobat).
+ * MCI–PS → Flowtronex. Official pack split is the Carta TOC:
+ * 6 Pumps and Motors … 8 Electrical … 9 Instrumentation … 10 Drawings … 11 APPENDIX.
  * MCI–TRT → WET (om-template-wet.ts) — do not change from here.
  */
 
@@ -27,8 +27,7 @@ import {
 import { isBlankOmSession } from './om-blank-flag';
 import { introductionOnlyBundle } from './om-blank-skeleton';
 
-/** Printed Table of Contents in the locked FTX go-by PDF. */
-export const MAJOR_SECTION_COUNT = 10;
+export const MAJOR_SECTION_COUNT = 11;
 
 export const MAJOR_TITLES: Record<number, string> = {
   1: 'Introduction',
@@ -38,9 +37,10 @@ export const MAJOR_TITLES: Record<number, string> = {
   5: 'Troubleshooting',
   6: 'Pumps and Motors',
   7: 'Mechanical Components',
-  8: 'Electrical & Instrumentation Components',
-  9: 'Mechanical and Electrical Drawings',
-  10: 'Appendix',
+  8: 'Electrical Components',
+  9: 'Instrumentation Components',
+  10: 'Mechanical and Electrical Drawings',
+  11: 'APPENDIX',
 };
 
 export function majorBodyFieldId(major: number): string {
@@ -65,9 +65,9 @@ export const OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '1.3.4', title: 'Maintenance Safety', level: 3, page: 4 },
   { num: '1.3.5', title: 'Pressure Safety', level: 3, page: 4 },
   { num: '1.3.6', title: 'Electrical Safety', level: 3, page: 4 },
-  { num: '1.4', title: 'Overview', level: 2, page: 5 },
+  { num: '1.4', title: 'System Overview', level: 2, page: 5 },
   { num: '1.5', title: 'Receiving the Pump Station', level: 2, page: 5 },
-  { num: '1.6', title: 'Temporary Storage', level: 2, page: 5 },
+  { num: '1.6', title: 'Temporary Storage', level: 2, page: 6 },
   { num: '1.7', title: 'Warranty and Limitations', level: 2, page: 6 },
   { num: '1.7.1', title: 'Limitation of Liability', level: 3, page: 6 },
   { num: '1.7.2', title: 'Exclusions', level: 3, page: 6 },
@@ -96,9 +96,10 @@ export const OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '5.1', title: 'Trouble Shooting Guide', level: 2, page: 47 },
   { num: '6', title: 'Pumps and Motors', level: 1, page: 49 },
   { num: '7', title: 'Mechanical Components', level: 1, page: 50 },
-  { num: '8', title: 'Electrical & Instrumentation Components', level: 1, page: 53 },
-  { num: '9', title: 'Mechanical and Electrical Drawings', level: 1, page: 54 },
-  { num: '10', title: 'Appendix', level: 1, page: 55 },
+  { num: '8', title: 'Electrical Components', level: 1, page: 54 },
+  { num: '9', title: 'Instrumentation Components', level: 1, page: 55 },
+  { num: '10', title: 'Mechanical and Electrical Drawings', level: 1, page: 56 },
+  { num: '11', title: 'APPENDIX', level: 1, page: 57 },
 ] as const;
 
 export type FixedSection = [string, number, string, string];
@@ -113,7 +114,7 @@ export const FIXED: FixedSection[] = [
   ['s1_3_4', 3, '1.3.4', 'Maintenance Safety'],
   ['s1_3_5', 3, '1.3.5', 'Pressure Safety'],
   ['s1_3_6', 3, '1.3.6', 'Electrical Safety'],
-  ['s1_4', 2, '1.4', 'Overview'],
+  ['s1_4', 2, '1.4', 'System Overview'],
   ['s1_5', 2, '1.5', 'Receiving the Pump Station'],
   ['s1_6', 2, '1.6', 'Temporary Storage'],
   ['s1_7_1', 3, '1.7.1', 'Limitation of Liability'],
@@ -143,9 +144,10 @@ export const FIXED: FixedSection[] = [
   ['s5_1', 2, '5.1', 'Trouble Shooting Guide'],
   ['s6', 1, '6', 'Pumps and Motors'],
   ['s7', 1, '7', 'Mechanical Components'],
-  ['s8', 1, '8', 'Electrical & Instrumentation Components'],
-  ['s9', 1, '9', 'Mechanical and Electrical Drawings'],
-  ['s10', 1, '10', 'Appendix'],
+  ['s8', 1, '8', 'Electrical Components'],
+  ['s9', 1, '9', 'Instrumentation Components'],
+  ['s10', 1, '10', 'Mechanical and Electrical Drawings'],
+  ['s11', 1, '11', 'APPENDIX'],
 ];
 
 export function fixedNumsForMajor(major: number): string[] {
@@ -164,7 +166,7 @@ export function emptyFieldMap(): Record<string, string> {
 export function isPackMajor(major: number, projectType?: string): boolean {
   const t = (projectType || '').toUpperCase();
   if (t === 'TRT') return wetIsPackMajor(major);
-  return major >= 6 && major <= 10;
+  return major >= 6 && major <= 11;
 }
 
 export type SectionGroup = {
@@ -190,7 +192,7 @@ export const SECTION_GROUPS: SectionGroup[] = [
           ['s1_3_6', '1.3.6 Electrical Safety'],
         ],
       },
-      { key: '1.4', label: '1.4 Overview', fields: [['s1_4', '1.4 Overview']] },
+      { key: '1.4', label: '1.4 System Overview', fields: [['s1_4', '1.4 System Overview']] },
       { key: '1.5', label: '1.5 Receiving the Pump Station', fields: [['s1_5', '1.5 Receiving the Pump Station']] },
       { key: '1.6', label: '1.6 Temporary Storage', fields: [['s1_6', '1.6 Temporary Storage']] },
       {
@@ -260,27 +262,22 @@ export const SECTION_GROUPS: SectionGroup[] = [
   },
   { major: 6, subs: [{ key: '6', label: '6 Pumps and Motors', fields: [['s6', 'Pumps and Motors']] }] },
   { major: 7, subs: [{ key: '7', label: '7 Mechanical Components', fields: [['s7', 'Mechanical Components']] }] },
-  {
-    major: 8,
-    subs: [
-      {
-        key: '8',
-        label: '8 Electrical & Instrumentation Components',
-        fields: [['s8', 'Electrical & Instrumentation Components']],
-      },
-    ],
-  },
+  { major: 8, subs: [{ key: '8', label: '8 Electrical Components', fields: [['s8', 'Electrical Components']] }] },
   {
     major: 9,
+    subs: [{ key: '9', label: '9 Instrumentation Components', fields: [['s9', 'Instrumentation Components']] }],
+  },
+  {
+    major: 10,
     subs: [
       {
-        key: '9',
-        label: '9 Mechanical and Electrical Drawings',
-        fields: [['s9', 'Mechanical and Electrical Drawings']],
+        key: '10',
+        label: '10 Mechanical and Electrical Drawings',
+        fields: [['s10', 'Mechanical and Electrical Drawings']],
       },
     ],
   },
-  { major: 10, subs: [{ key: '10', label: '10 Appendix', fields: [['s10', 'Appendix']] }] },
+  { major: 11, subs: [{ key: '11', label: '11 APPENDIX', fields: [['s11', 'APPENDIX']] }] },
 ];
 
 export type OmTemplateBundle = {
@@ -308,7 +305,7 @@ const FTX_BUNDLE: OmTemplateBundle = {
   sectionGroups: SECTION_GROUPS,
   fixedNumsForMajor,
   emptyFieldMap,
-  isPackMajor: (m) => m >= 6 && m <= 10,
+  isPackMajor: (m) => m >= 6 && m <= 11,
 };
 
 function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
