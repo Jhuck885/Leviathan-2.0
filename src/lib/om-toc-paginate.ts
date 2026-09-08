@@ -12,12 +12,6 @@ function headingNum(text: string): string {
   return m ? m[1] : '';
 }
 
-function yFrom(el: HTMLElement, root: HTMLElement): number {
-  const a = el.getBoundingClientRect();
-  const b = root.getBoundingClientRect();
-  return a.top - b.top;
-}
-
 function pageCountOf(el: HTMLElement | null, minPages = 1): number {
   if (!el) return minPages;
   const h = Math.max(el.scrollHeight || 0, el.offsetHeight || 0);
@@ -26,7 +20,6 @@ function pageCountOf(el: HTMLElement | null, minPages = 1): number {
 }
 
 export function applyMeasuredTocPages(doc: Document): Record<string, number> {
-  const root = (doc.getElementById('om-root') as HTMLElement) || doc.body;
   const cover = doc.querySelector('.om-cover') as HTMLElement | null;
   const rev = doc.querySelector('.om-revision') as HTMLElement | null;
   const toc = doc.querySelector('.om-toc') as HTMLElement | null;
@@ -34,15 +27,14 @@ export function applyMeasuredTocPages(doc: Document): Record<string, number> {
 
   const coverPages = cover ? 1 : 0;
   const revPages = rev ? 1 : 0;
-  const tocPages = pageCountOf(toc, toc ? 1 : 0);
-  const bodyStart = Math.max(1, coverPages + revPages + tocPages + (shell || !cover ? 1 : 0) - (shell ? 0 : 0));
+  const tocPages = toc ? pageCountOf(toc, 1) : 0;
   const firstBodyPage = coverPages + revPages + tocPages + 1;
 
   const headings = Array.from(
     doc.querySelectorAll('h2.om-major-heading, h3.om-sub-heading, h4.om-sub-heading')
   ) as HTMLElement[];
 
-  const originEl = shell || headings[0] || root;
+  const originEl = shell || headings[0];
   const origin = originEl ? originEl.getBoundingClientRect().top : 0;
 
   const byNum: Record<string, number> = {};
