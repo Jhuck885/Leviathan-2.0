@@ -8,6 +8,7 @@ import {
   LOGO_WIDTH_MIN,
   LOGO_WIDTH_MAX,
   DEFAULT_LOGO_WIDTH_PCT,
+  coverProjectNumberLine,
 } from '@/lib/om-front-matter';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX } from '@/lib/om-media';
 import {
@@ -24,6 +25,7 @@ interface Props {
   onRevisionChange: (rows: RevisionRow[]) => void;
   documentNumber: string;
   projectType?: string;
+  projectNumber?: string;
   onDocumentNumberChange?: (next: string) => void;
 }
 
@@ -47,10 +49,16 @@ export function OmCoverPanel({
   onRevisionChange,
   documentNumber,
   projectType,
+  projectNumber,
   onDocumentNumberChange,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const type = resolveDivisionProjectType(projectType, documentNumber);
+  const autoNumber = coverProjectNumberLine({
+    projectType: type,
+    projectNumber: projectNumber || '',
+    documentNumber,
+  });
 
   function onImagePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -178,6 +186,42 @@ export function OmCoverPanel({
               placeholder="e.g. 340 GPM @ 85 PSI"
               className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
             />
+          </div>
+
+          <div className="rounded border border-gray-200 bg-gray-50 px-3 py-3 space-y-2">
+            <p className="text-[11px] font-semibold text-gray-600">
+              Project number block (cover)
+            </p>
+            <div>
+              <label className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 block mb-1">
+                Line(s) above project number
+              </label>
+              <textarea
+                value={cover.numberLineAbove || ''}
+                onChange={(e) => onCoverChange({ ...cover, numberLineAbove: e.target.value })}
+                rows={2}
+                placeholder="Optional — prints above the auto project number"
+                className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white"
+              />
+            </div>
+            <div className="rounded border border-dashed border-gray-300 bg-white px-2.5 py-2">
+              <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
+                Project number (automatic)
+              </div>
+              <div className="text-[13px] font-bold text-mci-charcoal mt-0.5">{autoNumber}</div>
+            </div>
+            <div>
+              <label className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 block mb-1">
+                Line(s) below project number
+              </label>
+              <textarea
+                value={cover.numberLineBelow || ''}
+                onChange={(e) => onCoverChange({ ...cover, numberLineBelow: e.target.value })}
+                rows={2}
+                placeholder="Optional — prints below the auto project number"
+                className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white"
+              />
+            </div>
           </div>
 
           <div>
