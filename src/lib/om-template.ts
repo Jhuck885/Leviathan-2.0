@@ -1,10 +1,9 @@
 /**
  * O&M section templates by division.
  *
- * MCI–PS → Flowtronex (this file — locked turf / pump-station structure)
- * MCI–TRT → WET system templates (om-template-wet.ts + om-wet-templates.ts)
- *
- * Use getOmTemplate(projectType, wetTemplateId?) everywhere.
+ * MCI–PS → Flowtronex (this file — locked to attached FTX Standard Turf MPC book)
+ * Printed TOC = 10 majors. Packs 6–10 are attachment indexes (Acrobat).
+ * MCI–TRT → WET (om-template-wet.ts) — do not change from here.
  */
 
 import {
@@ -28,7 +27,8 @@ import {
 import { isBlankOmSession } from './om-blank-flag';
 import { introductionOnlyBundle } from './om-blank-skeleton';
 
-export const MAJOR_SECTION_COUNT = 11;
+/** Printed Table of Contents in the locked FTX go-by PDF. */
+export const MAJOR_SECTION_COUNT = 10;
 
 export const MAJOR_TITLES: Record<number, string> = {
   1: 'Introduction',
@@ -38,10 +38,9 @@ export const MAJOR_TITLES: Record<number, string> = {
   5: 'Troubleshooting',
   6: 'Pumps and Motors',
   7: 'Mechanical Components',
-  8: 'Electrical Components',
-  9: 'Instrumentation Components',
-  10: 'Mechanical and Electrical Drawings',
-  11: 'APPENDIX',
+  8: 'Electrical & Instrumentation Components',
+  9: 'Mechanical and Electrical Drawings',
+  10: 'Appendix',
 };
 
 export function majorBodyFieldId(major: number): string {
@@ -68,39 +67,38 @@ export const OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '1.3.6', title: 'Electrical Safety', level: 3, page: 4 },
   { num: '1.4', title: 'Overview', level: 2, page: 5 },
   { num: '1.5', title: 'Receiving the Pump Station', level: 2, page: 5 },
-  { num: '1.6', title: 'Temporary Storage', level: 2, page: 6 },
-  { num: '1.7', title: 'Warranty and Limitations', level: 2, page: 7 },
-  { num: '1.7.1', title: 'Limitation of Liability', level: 3, page: 7 },
-  { num: '1.7.2', title: 'Exclusions', level: 3, page: 7 },
-  { num: '2', title: 'Installation', level: 1, page: 8 },
-  { num: '2.1', title: 'Location', level: 2, page: 8 },
-  { num: '2.2', title: 'Foundation', level: 2, page: 8 },
-  { num: '2.3', title: 'Leveling the Pump Station', level: 2, page: 8 },
-  { num: '2.4', title: 'Pump and Pipe Installation', level: 2, page: 8 },
-  { num: '2.5', title: 'Vertical Turbine Installation', level: 2, page: 8 },
-  { num: '2.6', title: 'Electrical Connections', level: 2, page: 9 },
-  { num: '3', title: 'Operation and Alarms', level: 1, page: 10 },
-  { num: '3.1', title: 'Start-Up', level: 2, page: 10 },
-  { num: '3.2', title: 'Door Switch Operation', level: 2, page: 12 },
-  { num: '3.3', title: 'Common Alarms', level: 2, page: 13 },
-  { num: '3.4', title: 'Typical Pump Sequencing', level: 2, page: 13 },
-  { num: '3.5', title: 'HMI Touch Screen Interface', level: 2, page: 14 },
-  { num: '4', title: 'Maintenance', level: 1, page: 45 },
-  { num: '4.1', title: 'Control Panel', level: 2, page: 45 },
-  { num: '4.2', title: 'Motor Lubrication', level: 2, page: 45 },
-  { num: '4.3', title: 'Pump Packing Glands-Mechanical Seals', level: 2, page: 45 },
-  { num: '4.4', title: 'Sound and Visual Checks', level: 2, page: 45 },
-  { num: '4.5', title: 'Winterizing the Pump Station', level: 2, page: 45 },
-  { num: '4.6', title: 'Filter Backwash Cleaning Process (Automatic)', level: 2, page: 47 },
-  { num: '4.7', title: 'Filter Backwash Cleaning Process (Manual)', level: 2, page: 47 },
-  { num: '5', title: 'Troubleshooting', level: 1, page: 48 },
-  { num: '5.1', title: 'Trouble Shooting Guide', level: 2, page: 48 },
+  { num: '1.6', title: 'Temporary Storage', level: 2, page: 5 },
+  { num: '1.7', title: 'Warranty and Limitations', level: 2, page: 6 },
+  { num: '1.7.1', title: 'Limitation of Liability', level: 3, page: 6 },
+  { num: '1.7.2', title: 'Exclusions', level: 3, page: 6 },
+  { num: '2', title: 'Installation', level: 1, page: 7 },
+  { num: '2.1', title: 'Location', level: 2, page: 7 },
+  { num: '2.2', title: 'Foundation', level: 2, page: 7 },
+  { num: '2.3', title: 'Leveling the Pump Station', level: 2, page: 7 },
+  { num: '2.4', title: 'Pump and Pipe Installation', level: 2, page: 7 },
+  { num: '2.5', title: 'Vertical Turbine Installation', level: 2, page: 7 },
+  { num: '2.6', title: 'Electrical Connections', level: 2, page: 8 },
+  { num: '3', title: 'Operation and Alarms', level: 1, page: 9 },
+  { num: '3.1', title: 'Start-Up', level: 2, page: 9 },
+  { num: '3.2', title: 'Door Switch Operation', level: 2, page: 11 },
+  { num: '3.3', title: 'Common Alarms', level: 2, page: 12 },
+  { num: '3.4', title: 'Typical Pump Sequencing', level: 2, page: 12 },
+  { num: '3.5', title: 'HMI Touch Screen Interface', level: 2, page: 13 },
+  { num: '4', title: 'Maintenance', level: 1, page: 44 },
+  { num: '4.1', title: 'Control Panel', level: 2, page: 44 },
+  { num: '4.2', title: 'Motor Lubrication', level: 2, page: 44 },
+  { num: '4.3', title: 'Pump Packing Glands-Mechanical Seals', level: 2, page: 44 },
+  { num: '4.4', title: 'Sound and Visual Checks', level: 2, page: 44 },
+  { num: '4.5', title: 'Winterizing the Pump Station', level: 2, page: 44 },
+  { num: '4.6', title: 'Filter Backwash Cleaning Process (Automatic)', level: 2, page: 46 },
+  { num: '4.7', title: 'Filter Backwash Cleaning Process (Manual)', level: 2, page: 46 },
+  { num: '5', title: 'Troubleshooting', level: 1, page: 47 },
+  { num: '5.1', title: 'Trouble Shooting Guide', level: 2, page: 47 },
   { num: '6', title: 'Pumps and Motors', level: 1, page: 49 },
   { num: '7', title: 'Mechanical Components', level: 1, page: 50 },
-  { num: '8', title: 'Electrical Components', level: 1, page: 54 },
-  { num: '9', title: 'Instrumentation Components', level: 1, page: 55 },
-  { num: '10', title: 'Mechanical and Electrical Drawings', level: 1, page: 56 },
-  { num: '11', title: 'APPENDIX', level: 1, page: 57 },
+  { num: '8', title: 'Electrical & Instrumentation Components', level: 1, page: 53 },
+  { num: '9', title: 'Mechanical and Electrical Drawings', level: 1, page: 54 },
+  { num: '10', title: 'Appendix', level: 1, page: 55 },
 ] as const;
 
 export type FixedSection = [string, number, string, string];
@@ -145,10 +143,9 @@ export const FIXED: FixedSection[] = [
   ['s5_1', 2, '5.1', 'Trouble Shooting Guide'],
   ['s6', 1, '6', 'Pumps and Motors'],
   ['s7', 1, '7', 'Mechanical Components'],
-  ['s8', 1, '8', 'Electrical Components'],
-  ['s9', 1, '9', 'Instrumentation Components'],
-  ['s10', 1, '10', 'Mechanical and Electrical Drawings'],
-  ['s11', 1, '11', 'APPENDIX'],
+  ['s8', 1, '8', 'Electrical & Instrumentation Components'],
+  ['s9', 1, '9', 'Mechanical and Electrical Drawings'],
+  ['s10', 1, '10', 'Appendix'],
 ];
 
 export function fixedNumsForMajor(major: number): string[] {
@@ -167,7 +164,7 @@ export function emptyFieldMap(): Record<string, string> {
 export function isPackMajor(major: number, projectType?: string): boolean {
   const t = (projectType || '').toUpperCase();
   if (t === 'TRT') return wetIsPackMajor(major);
-  return major >= 6 && major <= 11;
+  return major >= 6 && major <= 10;
 }
 
 export type SectionGroup = {
@@ -263,22 +260,27 @@ export const SECTION_GROUPS: SectionGroup[] = [
   },
   { major: 6, subs: [{ key: '6', label: '6 Pumps and Motors', fields: [['s6', 'Pumps and Motors']] }] },
   { major: 7, subs: [{ key: '7', label: '7 Mechanical Components', fields: [['s7', 'Mechanical Components']] }] },
-  { major: 8, subs: [{ key: '8', label: '8 Electrical Components', fields: [['s8', 'Electrical Components']] }] },
   {
-    major: 9,
-    subs: [{ key: '9', label: '9 Instrumentation Components', fields: [['s9', 'Instrumentation Components']] }],
-  },
-  {
-    major: 10,
+    major: 8,
     subs: [
       {
-        key: '10',
-        label: '10 Mechanical and Electrical Drawings',
-        fields: [['s10', 'Mechanical and Electrical Drawings']],
+        key: '8',
+        label: '8 Electrical & Instrumentation Components',
+        fields: [['s8', 'Electrical & Instrumentation Components']],
       },
     ],
   },
-  { major: 11, subs: [{ key: '11', label: '11 APPENDIX', fields: [['s11', 'APPENDIX']] }] },
+  {
+    major: 9,
+    subs: [
+      {
+        key: '9',
+        label: '9 Mechanical and Electrical Drawings',
+        fields: [['s9', 'Mechanical and Electrical Drawings']],
+      },
+    ],
+  },
+  { major: 10, subs: [{ key: '10', label: '10 Appendix', fields: [['s10', 'Appendix']] }] },
 ];
 
 export type OmTemplateBundle = {
@@ -306,7 +308,7 @@ const FTX_BUNDLE: OmTemplateBundle = {
   sectionGroups: SECTION_GROUPS,
   fixedNumsForMajor,
   emptyFieldMap,
-  isPackMajor: (m) => m >= 6 && m <= 11,
+  isPackMajor: (m) => m >= 6 && m <= 10,
 };
 
 function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
