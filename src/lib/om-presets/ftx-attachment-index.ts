@@ -1,6 +1,7 @@
 /**
- * Sections 6–11 attachment indexes — TOC-style dotted leaders + page X.
- * Title is blank so the major heading is the only section title (WET parity).
+ * Sections 6–10 attachment indexes — printed FTX TOC (10 majors).
+ * Page column is X for Acrobat after pack merge.
+ * Title blank so the major heading is the only section title.
  */
 
 import { type SectionTable, newTableId } from '@/lib/om-media';
@@ -34,8 +35,8 @@ export function createS7AttachmentIndex(): SectionTable {
   return attachmentIndex([
     'UL LISTING SHEET',
     'ISO 9001 CERTIFICATE',
-    'VICTALIC TYPE BUTTERFLY VALVE',
-    'VICTALIC VALVE O&M',
+    'VICTAULIC TYPE BUTTERFLY VALVE',
+    'VICTAULIC VALVE O&M',
     'PIPE COUPLING',
     'LUG TYPE BUTTERFLY VALVES',
     'WAFER CHECK VALVE',
@@ -48,6 +49,7 @@ export function createS7AttachmentIndex(): SectionTable {
   ]);
 }
 
+/** Printed TOC §8 — Electrical & Instrumentation combined. */
 export function createS8AttachmentIndex(): SectionTable {
   return attachmentIndex([
     'ELECTRICAL ENCLOSURE',
@@ -69,33 +71,32 @@ export function createS8AttachmentIndex(): SectionTable {
     'LIQUID LEVEL PROBE',
     'PADDLE TYPE FLOW SENSOR O&M MANUAL',
     'ELECTROMAGNETIC FLOW SENSOR',
-  ]);
-}
-
-export function createS9AttachmentIndex(): SectionTable {
-  return attachmentIndex([
     'P5W3B2FAAHINABEFADQA, FLOW METER, MAG - 10IN, PROMAG W 300 DATASHEET',
     'PPS404L300MCI, PRESSURE GAUGE, 4", 1/4" NPT, 0-300 PSI, DURACHOICE',
     'PPS404L60MCI, PRESSURE GAUGE, 4", 1/4" NPT, 0-60 PSI, DURACHOICE',
   ]);
 }
 
+export function createS9AttachmentIndex(): SectionTable {
+  return attachmentIndex(['MECHANICAL DRAWINGS', 'ELECTRICAL DRAWINGS']);
+}
+
 export function createS10AttachmentIndex(): SectionTable {
   return attachmentIndex([
-    'MECHANICAL DRAWINGS',
-    'ELECTRICAL DRAWINGS',
+    'A. Fertigation O&M',
+    'B. Vacuum Prime O&M',
+    'C. US Motor Vert O&M',
+    'D. WEG W22 Electric Motor O&M',
+    'E. Ebara-End Suction-3U-IOM',
+    'F. Ebara-Vertical Multistage-EVMSU IOM',
+    'G. ABB ACQ550 User Manual',
+    'H. Dan Foss VLT Aqua Drive O&M',
   ]);
 }
 
+/** @deprecated printed TOC ends at 10; kept so old drafts with s11 do not crash. */
 export function createS11AttachmentIndex(): SectionTable {
-  return attachmentIndex([
-    'Appendix A: Fertigation O&M',
-    'Appendix B: Vacuum Prime O&M',
-    'Appendix C: Placeholder IOM',
-    'Appendix D: WEG W22 Electric Motor O&M',
-    'Appendix E: Ebara End Suction 3U IOM',
-    'Appendix F: Ebara Vertical Multistage EVMSU',
-  ]);
+  return createS10AttachmentIndex();
 }
 
 export function createAllAttachmentIndexes(): Record<string, SectionTable> {
@@ -105,6 +106,5 @@ export function createAllAttachmentIndexes(): Record<string, SectionTable> {
     s8: createS8AttachmentIndex(),
     s9: createS9AttachmentIndex(),
     s10: createS10AttachmentIndex(),
-    s11: createS11AttachmentIndex(),
   };
 }
