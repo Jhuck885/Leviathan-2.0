@@ -4,7 +4,7 @@ import { useRef, useCallback } from 'react';
 import {
   wrapTextareaSelection,
   selectionOffsetsAfterWrap,
-  insertMarkdownLink,
+  indentTextareaLines,
   isSafeHttpUrl,
 } from '@/lib/om-rich-text';
 
@@ -48,6 +48,24 @@ export function RichTextArea({
     [onChange]
   );
 
+  const applyIndent = useCallback(
+    (outdent: boolean) => {
+      const el = ref.current;
+      if (!el) return;
+      const start = el.selectionStart ?? 0;
+      const end = el.selectionEnd ?? 0;
+      const { next, selStart, selEnd } = indentTextareaLines(el.value, start, end, outdent);
+      onChange(next);
+      requestAnimationFrame(() => {
+        const ta = ref.current;
+        if (!ta) return;
+        ta.focus();
+        ta.setSelectionRange(selStart, selEnd);
+      });
+    },
+    [onChange]
+  );
+
   const applyLink = useCallback(() => {
     const el = ref.current;
     if (!el) return;
@@ -83,6 +101,11 @@ export function RichTextArea({
   }, [onChange, value]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      applyIndent(e.shiftKey);
+      return;
+    }
     if (!(e.ctrlKey || e.metaKey)) return;
     const key = e.key.toLowerCase();
     if (key === 'b') {
@@ -129,6 +152,24 @@ export function RichTextArea({
           className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
         >
           <span className="underline font-bold text-[#1565A3]">Link</span>
+        </button>
+        <button
+          type="button"
+          title="Indent (Tab)"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => applyIndent(false)}
+          className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
+        >
+          ⇥
+        </button>
+        <button
+          type="button"
+          title="Outdent (Shift+Tab)"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => applyIndent(true)}
+          className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
+        >
+          ⇤
         </button>
       </div>
       <textarea
