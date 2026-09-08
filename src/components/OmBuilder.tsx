@@ -33,6 +33,7 @@ import { rebucketCustomSections, standaloneCustomMajors } from '@/lib/om-custom-
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import { saveLocalMediaMirror } from '@/lib/om-local-media';
+import { persistOmDraftLocal } from '@/lib/om-builder-autosave';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import {
@@ -72,6 +73,43 @@ export function OmBuilder() {
   useEffect(() => {
     setHiddenSectionIds(sectionOverrides.hidden || []);
   }, [sectionOverrides.hidden]);
+
+  const persistLocalNow = useCallback(() => {
+    if (!ctx) return;
+    persistOmDraftLocal({
+      documentNumber: ctx.documentNumber,
+      ctx: { ...ctx, sectionOverrides },
+      fields,
+      customSections: rebucketCustomSections(customSections),
+      mediaMap: mediaMapRef.current || mediaMap,
+      cover,
+      revisionRows,
+      sectionOverrides,
+      status: 'draft',
+      savedAt: new Date().toISOString(),
+    });
+  }, [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]);
+
+  useEffect(() => {
+    if (!ctx || !checked) return;
+    const t = window.setTimeout(() => persistLocalNow(), 500);
+    return () => window.clearTimeout(t);
+  }, [ctx, checked, persistLocalNow]);
+
+  useEffect(() => {
+    const onHide = () => persistLocalNow();
+    window.addEventListener('beforeunload', onHide);
+    window.addEventListener('pagehide', onHide);
+    const onVis = () => {
+      if (document.visibilityState === 'hidden') persistLocalNow();
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => {
+      window.removeEventListener('beforeunload', onHide);
+      window.removeEventListener('pagehide', onHide);
+      document.removeEventListener('visibilitychange', onVis);
+    };
+  }, [persistLocalNow]);
 
   useEffect(() => {
     let cancelled = false;
@@ -355,6 +393,7 @@ export function OmBuilder() {
     }
     setSaveBusy(true);
     setDraftStatus('');
+    persistLocalNow();
     const liveMedia = mediaMapRef.current || mediaMap;
     const serverPayload = {
       documentNumber: ctx.documentNumber,
@@ -368,14 +407,6 @@ export function OmBuilder() {
       status: 'draft' as const,
       savedAt: new Date().toISOString(),
     };
-    const localPayload = { ...serverPayload, mediaMap: liveMedia };
-    try {
-      localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(localPayload));
-      localStorage.setItem('mci_om_context', JSON.stringify(ctx));
-      saveLocalMediaMirror(ctx.documentNumber, liveMedia);
-    } catch (err) {
-      console.error('Local save failed:', err);
-    }
     try {
       const res = await fetch('/api/drafts', {
         method: 'POST',
