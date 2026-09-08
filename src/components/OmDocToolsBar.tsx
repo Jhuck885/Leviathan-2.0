@@ -8,6 +8,7 @@ import {
   tokenizeForSpell,
 } from '@/lib/om-section-text';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
+import { OmPopupClose } from './OmPopupClose';
 
 type Props = {
   entries: SectionTextEntry[];
@@ -39,6 +40,11 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setQuery('');
+        setPanel(null);
+        return;
+      }
       if (!(e.ctrlKey || e.metaKey)) return;
       if (e.key.toLowerCase() === 'f') {
         e.preventDefault();
@@ -66,6 +72,11 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
       window.removeEventListener(OPEN_EVENT, onOpen as EventListener);
     };
   }, []);
+
+  const closePanels = () => {
+    setQuery('');
+    setPanel(null);
+  };
 
   const jumpHit = (hit: SectionSearchHit, index: number) => {
     setActiveHit(index);
@@ -110,7 +121,8 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
 
       {panel === 'search' && query.trim() ? (
         <div className="max-w-[1100px] mx-auto px-3">
-          <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-52 overflow-y-auto">
+          <div className="relative mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-52 overflow-y-auto pr-8">
+            <OmPopupClose onClick={closePanels} label="Close search" />
             {hits.length === 0 ? (
               <p className="text-[12px] text-gray-500 px-3 py-2">No matches in Level 1–3 sections.</p>
             ) : (
@@ -131,11 +143,11 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
 
       {panel === 'spell' ? (
         <div className="max-w-[1100px] mx-auto px-3">
-          <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg p-3 max-h-56 overflow-y-auto">
+          <div className="relative mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg p-3 pt-8 max-h-56 overflow-y-auto">
+            <OmPopupClose onClick={closePanels} label="Close spell check" />
             <div className="flex flex-wrap items-center gap-2 mb-2">
               <p className="text-[12px] text-gray-700 flex-1">Level 1–3 titles and body. Expand, then use browser spell underlines.</p>
               <button type="button" onClick={onExpandAll} className={OM_CMD_BTN}>Expand all</button>
-              <button type="button" onClick={() => setPanel(null)} className="text-[11px] text-gray-500">Close</button>
             </div>
             <ul className="divide-y divide-gray-100 text-[12px]">
               {spellRows.map((e) => (
@@ -170,8 +182,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
                   e.shiftKey ? goPrev() : goNext();
                 }
                 if (e.key === 'Escape') {
-                  setQuery('');
-                  setPanel(null);
+                  closePanels();
                 }
               }}
               placeholder="Document Search"
