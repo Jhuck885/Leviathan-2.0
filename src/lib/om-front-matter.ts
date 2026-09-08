@@ -13,10 +13,8 @@ export interface OmCoverData {
   systemImageDataUrl: string;
   systemImageWidthPercent: number;
   logoWidthPercent: number;
-  /** Optional cover lines printed above the auto project number. */
-  numberLineAbove: string;
-  /** Optional cover lines printed below the auto project number. */
-  numberLineBelow: string;
+  numberLineAbove?: string;
+  numberLineBelow?: string;
 }
 
 export interface RevisionRow {
@@ -80,7 +78,7 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-function coverExtraLineHtml(raw: string): string {
+function coverExtraLineHtml(raw: string | undefined): string {
   return String(raw || '')
     .split(/\r?\n/)
     .map((line) => line.trim())
