@@ -6,12 +6,13 @@
  *   *italic* / _italic_   → <em>
  *   [label](https://…)    → clickable link (bold + brand blue)
  *   bare https://…        → auto-linked the same way
- *   Tab / two spaces      → indent for 1. / a. lists
+ *   Tab / two spaces      → indent the whole paragraph (wrap stays inset)
  *
  * HTML is escaped first so only these markers produce tags.
  */
 
 export const INDENT_UNIT = '  ';
+export const INDENT_PX = 22;
 
 export function escHtml(s: string): string {
   return String(s || '')
@@ -34,6 +35,14 @@ export function isSafeHttpUrl(url: string): boolean {
   }
 }
 
+function decodeEntities(s: string): string {
+  return s
+    .replace(/&/g, '&')
+    .replace(/</g, '<')
+    .replace(/>/g, '>')
+    .replace(/"/g, '"');
+}
+
 function linkHtml(href: string, label: string, color: string): string {
   const c = color || '#00468B';
   return (
@@ -46,27 +55,16 @@ export type FormatRichTextOptions = {
   linkColor?: string;
 };
 
-function preserveLeadingWhitespace(line: string): string {
-  const m = line.match(/^([ \t]*)([\s\S]*)$/);
-  if (!m) return line;
-  const pad = m[1].replace(/\t/g, INDENT_UNIT).replace(/ /g, '&nbsp;');
-  return pad + m[2];
+export function indentLevelOf(line: string): number {
+  const m = String(line || '').match(/^[ \t]*/);
+  const pad = (m ? m[0] : '').replace(/\t/g, INDENT_UNIT);
+  return Math.min(8, Math.floor(pad.length / INDENT_UNIT.length));
 }
 
-export function formatRichText(
-  raw: string,
-  opts: FormatRichTextOptions = {}
-): string {
-  const linkColor = opts.linkColor || '#00468B';
-  let s = escHtml(raw);
-
+function applyMarkers(s: string, linkColor: string): string {
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
     const href = url.trim();
-    const decoded = href
-      .replace(/&/g, '&')
-      .replace(/</g, '<')
-      .replace(/>/g, '>')
-      .replace(/"/g, '"');
+    const decoded = decodeEntities(href);
     if (!isSafeHttpUrl(decoded)) return _m;
     return linkHtml(decoded, label, linkColor);
   });
@@ -74,11 +72,7 @@ export function formatRichText(
   s = s.replace(
     /(?<!href="|href=')(https?:\/\/[^\s<>"']+)/g,
     (url) => {
-      const decoded = url
-        .replace(/&/g, '&')
-        .replace(/</g, '<')
-        .replace(/>/g, '>')
-        .replace(/"/g, '"');
+      const decoded = decodeEntities(url);
       if (!isSafeHttpUrl(decoded)) return url;
       let core = decoded;
       let trail = '';
@@ -94,14 +88,30 @@ export function formatRichText(
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/(^|[^*])\*([^*]+)\*(?![*])/g, '$1<em>$2</em>');
   s = s.replace(/(^|[^_])_([^_]+)_(?![_])/g, '$1<em>$2</em>');
-
-  s = s
-    .replace(/\r\n|\r/g, '\n')
-    .split('\n')
-    .map(preserveLeadingWhitespace)
-    .join('<br>');
-
   return s;
+}
+
+export function formatRichText(
+  raw: string,
+  opts: FormatRichTextOptions = {}
+): string {
+  const linkColor = opts.linkColor || '#00468B';
+  let s = escHtml(raw);
+  s = applyMarkers(s, linkColor);
+
+  const lines = s.replace(/\r\n|\r/g, '\n').split('\n');
+  return lines
+    .map((line) => {
+      const m = line.match(/^([ \t]*)([\s\S]*)$/);
+      const level = indentLevelOf(m ? m[1] : '');
+      const body = (m ? m[2] : line) || '&nbsp;';
+      const px = level * INDENT_PX;
+      return (
+        `<div class="om-indent" style="margin:0 0 0.35em ${px}px;padding:0;` +
+        `text-align:justify;box-decoration-break:clone;-webkit-box-decoration-break:clone;">${body}</div>`
+      );
+    })
+    .join('');
 }
 
 export function indentTextareaLines(
