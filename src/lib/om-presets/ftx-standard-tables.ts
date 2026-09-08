@@ -1,5 +1,5 @@
 /**
- * Flowtronex Standard Turf MPC O&M — official tables from REVA.
+ * Flowtronex Standard Turf MPC O&M — official tables from attached book.
  * Titles and headers are editable in the builder (SectionMediaControls).
  * Seeded for MCI–PS via initialOmMedia().
  */
@@ -136,7 +136,7 @@ export function createTable32DoorSwitch(): SectionTable {
         'System Control Switch',
         'MANUAL / OFF / AUTO',
         'Selects the overall control mode for the main pumps.',
-        'MANUAL = First selected pump is controlled by the VFD Manual Speed potentiometer. Other pumps start across-the-line (XL). OFF = No pumps will operate. AUTO = Pumps operate automatically based on system demand and PLC logic. Reference Electrical Schematics in Section 10.',
+        'MANUAL = First selected pump is controlled by the VFD Manual Speed potentiometer. Other pumps start across-the-line (XL). OFF = No pumps will operate. AUTO = Pumps operate automatically based on system demand and PLC logic. Reference Electrical Schematics in Section 9.',
       ],
       [
         'Low Discharge Safety',
@@ -149,6 +149,36 @@ export function createTable32DoorSwitch(): SectionTable {
         '—',
         'Indicates a station fault has occurred. The push button allows the operator to manually reset (clear) faults once the cause has been resolved.',
         'Faults must be reset by pushing the button unless the fault auto-resets. If the lamp stays on after resetting, the fault is still active and must be corrected before normal operation can continue.',
+      ],
+      [
+        'VFD Bypass Switch',
+        'AUTO / BYPASS',
+        'Enables or disables (bypasses) the pump VFD.',
+        'The SYSTEM CONTROL switch must be in the OFF position before switching to or from BYPASS mode. AUTO = Normal VFD operation. BYPASS = VFD is bypassed and pump runs across-the-line (XL).',
+      ],
+      [
+        'Lake Fill Control',
+        'MANUAL / OFF / AUTO',
+        'Controls operation of the Lake Fill pump.',
+        'MANUAL = Pump runs continuously while switch is in this position. OFF = Pump will not operate. AUTO = Pump operates automatically based on lake level sensors.',
+      ],
+      [
+        'Filter Switch',
+        'MANUAL / OFF / AUTO',
+        'Controls automatic flushing of the filter / scanner filter.',
+        'MANUAL = Allows manual flushing of the strainer. OFF = Prevents automatic flushing. AUTO = Strainer flushes automatically.',
+      ],
+      [
+        'VFD Manual Speed Control Potentiometer',
+        '—',
+        'Manually adjusts the speed of the first pump when operating in Manual mode.',
+        'Only active when the SYSTEM CONTROL switch is in the MANUAL position.',
+      ],
+      [
+        'Maintenance Required Indicator (Blue Light)',
+        '—',
+        'Illuminates when the pump station requires routine maintenance.',
+        'Refer to the HMI Maintenance Screen for details on required maintenance items.',
       ],
     ],
     [22, 14, 36, 28]
