@@ -1,0 +1,341 @@
+'use client';
+
+import type { Dispatch, RefObject, SetStateAction } from 'react';
+import { OmSectionInsert, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
+import { CustomSectionsBlock } from './CustomSectionsBlock';
+import { OmFieldBlock } from './OmFieldBlock';
+import { OmCoverPanel } from './OmCoverPanel';
+import { DocumentContextBar } from './DocumentContextBar';
+import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
+import { OmStripToIntro } from './OmStripToIntro';
+import {
+  type MediaMap,
+  type SectionMedia,
+  OM_FONT_STACK,
+} from '@/lib/om-media';
+import {
+  type OmCoverData,
+  type RevisionRow,
+  defaultRevisionRows,
+} from '@/lib/om-front-matter';
+import { majorBodyFieldId, getOmTemplate } from '@/lib/om-template';
+import {
+  type SectionOverrides,
+  isHidden,
+  resolveSectionTitle,
+  resolveSectionNum,
+} from '@/lib/om-section-overrides';
+import { idsForMajor, idsExceptIntroduction } from '@/lib/om-hide-sections';
+import { getWetTemplateMeta } from '@/lib/om-wet-templates';
+import { rebucketCustomSections } from '@/lib/om-custom-buckets';
+import type { OmBuilderContext } from '@/lib/om-builder-model';
+
+type FieldMap = Record<string, string>;
+
+export function OmBuilderCanvas(props: {
+  ctx: OmBuilderContext;
+  fields: FieldMap;
+  setField: (id: string, value: string) => void;
+  customSections: Record<number, CustomSection[]>;
+  setCustomSections: Dispatch<SetStateAction<Record<number, CustomSection[]>>>;
+  mediaMap: MediaMap;
+  onMediaChange: (key: string, media: SectionMedia) => void;
+  cover: OmCoverData;
+  setCover: (v: OmCoverData) => void;
+  revisionRows: RevisionRow[];
+  setRevisionRows: (rows: RevisionRow[]) => void;
+  sectionOverrides: SectionOverrides;
+  setCtx: Dispatch<SetStateAction<OmBuilderContext | null>>;
+  handleDocumentNumberChange: (n: string) => void;
+  handleAddSection: (major: number, data: AddSectionPayload) => void;
+  handleDeleteCustom: (major: number, id: string) => void;
+  handleMoveCustom: (major: number, id: string, dir: -1 | 1) => void;
+  canMove: (major: number, id: string, dir: -1 | 1) => boolean;
+  extraMajors: number[];
+  openMajors: Record<number, boolean>;
+  openSubs: Record<string, boolean>;
+  setOpenMajors: Dispatch<SetStateAction<Record<number, boolean>>>;
+  setOpenSubs: Dispatch<SetStateAction<Record<string, boolean>>>;
+  toggleMajor: (n: number) => void;
+  toggleSub: (key: string) => void;
+  hideIds: (ids: string[]) => void;
+  renameSection: (id: string, title: string) => void;
+  deleteSection: (id: string) => void;
+  showPreview: boolean;
+  previewRef: RefObject<HTMLDivElement | null>;
+  buildPreviewHTML: () => string;
+  generatePreview: () => void;
+  generatePdf: () => void;
+  saveDraft: () => void;
+  saveBusy: boolean;
+  pdfBusy: boolean;
+  draftStatus: string;
+}) {
+  const {
+    ctx, fields, setField, customSections, setCustomSections, mediaMap, onMediaChange,
+    cover, setCover, revisionRows, setRevisionRows, sectionOverrides, setCtx,
+    handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom,
+    canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
+    toggleMajor, toggleSub, hideIds, renameSection, deleteSection,
+    showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
+    saveBusy, pdfBusy, draftStatus,
+  } = props;
+  const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId });
+  const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
+  const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, _l, _n, title]) => [id, title]));
+  const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
+  const wetLabel =
+    tpl.wetTemplateLabel ||
+    getWetTemplateMeta(ctx.wetTemplateId || null)?.label ||
+    (isTrt ? 'WET O&M' : null);
+
+  return (
+    <>
+      <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-28">
+        <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
+
+        <div className="mb-4">
+          <OmCoverPanel
+            cover={cover}
+            onCoverChange={setCover}
+            revisionRows={revisionRows.length ? revisionRows : defaultRevisionRows(ctx)}
+            onRevisionChange={setRevisionRows}
+            documentNumber={ctx.documentNumber}
+            projectType={ctx.projectType}
+            projectNumber={ctx.projectNumber}
+            onDocumentNumberChange={handleDocumentNumberChange}
+          />
+        </div>
+        <div className="mb-3 rounded border border-[#00468B]/40 bg-blue-50 px-3 py-2 text-[11px] text-[#0d3d66]">
+          <strong>Template:</strong>{' '}
+          {isTrt ? (
+            <>
+              WET (TRT){wetLabel ? <> — <em>{wetLabel}</em></> : null}
+            </>
+          ) : (
+            'Flowtronex (PS) — PS Go-By'
+          )}
+        </div>
+
+        <OmStripToIntro
+          hiddenCount={sectionOverrides.hidden.length}
+          onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
+          hiddenIds={sectionOverrides.hidden}
+        />
+
+        {tpl.sectionGroups
+          .filter(({ major }) => !isHidden(majorBodyFieldId(major), sectionOverrides))
+          .map(({ major, subs }) => {
+          const majorId = majorBodyFieldId(major);
+          const isPackSection = tpl.isPackMajor(major);
+          const majorTitle = resolveSectionTitle(
+            majorId,
+            tpl.majorTitles[major] || `Section ${major}`,
+            sectionOverrides
+          );
+          const filteredSubs = subs
+            .map((sub) => ({
+              ...sub,
+              fields: sub.fields.filter(([id]) => id !== majorId && !isHidden(id, sectionOverrides)),
+            }))
+            .filter((sub) => sub.fields.length > 0);
+          return (
+            <div key={major}>
+              <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
+                <div
+                  className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none"
+                  onClick={() => toggleMajor(major)}
+                >
+                  <h2 className="text-[13px] font-bold tracking-wide uppercase">
+                    Section {major} — {majorTitle}
+                  </h2>
+                  <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
+                    {major !== 1 ? (
+                      <button
+                        type="button"
+                        onClick={() => hideIds(idsForMajor(tpl.fixed, major))}
+                        className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white/15 hover:bg-red-600"
+                      >
+                        Delete
+                      </button>
+                    ) : null}
+                    <span className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
+                  </span>
+                </div>
+                {openMajors[major] && (
+                  <div>
+                    <div className="px-3.5 py-3 border-b-2 border-[#00468B]/30 bg-[#eef4fa]">
+                      <OmFieldBlock
+                        id={majorId}
+                        label=""
+                        value={fields[majorId] || ''}
+                        onChange={(v) => setField(majorId, v)}
+                        rows={3}
+                        placeholder={isPackSection ? 'Optional intro notes' : `Optional intro under Section ${major}`}
+                        mediaMap={mediaMap}
+                        onMediaChange={onMediaChange}
+                        projectType={ctx.projectType}
+                        major={major}
+                        sectionNum={String(major)}
+                        fixedNums={tpl.fixedNumsForMajor(major)}
+                        existingCustoms={customSections[major] || []}
+                        onAddSection={(data) => handleAddSection(major, data)}
+                        projectDescription={ctx.description}
+                        client={ctx.client}
+                        isFixed
+                        sectionTitle={majorTitle}
+                        onRename={(t) => renameSection(majorId, t)}
+                        onDelete={major === 1 ? undefined : () => hideIds(idsForMajor(tpl.fixed, major))}
+                      />
+                    </div>
+                    {filteredSubs.map((sub) => (
+                      <div key={sub.key} className="border-b border-gray-100 last:border-0">
+                        <div
+                          className="px-3.5 py-2.5 bg-gray-50 flex items-center justify-between cursor-pointer text-xs font-semibold text-gray-800 hover:bg-gray-100"
+                          onClick={() => toggleSub(sub.key)}
+                        >
+                          {sub.label}
+                          <span className="text-gray-400">{openSubs[sub.key] ? '▾' : '▸'}</span>
+                        </div>
+                        {openSubs[sub.key] && (
+                          <div className="px-3.5 py-3 space-y-3">
+                            {sub.fields.map(([id, label]) => {
+                              const templateNum = fixedNumById[id] || sub.key;
+                              const num = resolveSectionNum(id, templateNum, sectionOverrides);
+                              const defTitle = fixedTitleById[id] || label;
+                              const title = resolveSectionTitle(id, defTitle, sectionOverrides);
+                              return (
+                                <div key={id}>
+                                  <OmFieldBlock
+                                    id={id}
+                                    label={`${num} ${title}`}
+                                    value={fields[id] || ''}
+                                    onChange={(v) => setField(id, v)}
+                                    rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
+                                    mediaMap={mediaMap}
+                                    onMediaChange={onMediaChange}
+                                    projectType={ctx.projectType}
+                                    major={major}
+                                    sectionNum={num}
+                                    fixedNums={tpl.fixedNumsForMajor(major)}
+                                    existingCustoms={customSections[major] || []}
+                                    onAddSection={(data) => handleAddSection(major, data)}
+                                    projectDescription={ctx.description}
+                                    client={ctx.client}
+                                    isFixed
+                                    sectionTitle={title}
+                                    onRename={(t) => renameSection(id, t)}
+                                    onDelete={() => deleteSection(id)}
+                                  />
+                                </div>
+                              );
+                            })}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                )}
+              </div>
+              <CustomSectionsBlock
+                major={major}
+                fixedNums={tpl.fixedNumsForMajor(major)}
+                fixed={tpl.fixed}
+                sections={(customSections[major] || []).filter((s) => s.level !== 1)}
+                onChange={(next) =>
+                  setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
+                }
+                onDeleteCustom={(id) => handleDeleteCustom(major, id)}
+                onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+                canMoveCustom={(id, dir) => canMove(major, id, dir)}
+                mediaMap={mediaMap}
+                onMediaChange={onMediaChange}
+                projectType={ctx.projectType}
+                onAddSection={(data) => handleAddSection(major, data)}
+              />
+              <OmSectionInsert
+                major={major}
+                fixedNums={tpl.fixedNumsForMajor(major)}
+                existing={customSections[major] || []}
+                onAdd={(data) => handleAddSection(major, data)}
+              />
+            </div>
+          );
+        })}
+
+        {extraMajors.map((major) => (
+          <div key={'extra-' + major}>
+            <CustomSectionsBlock
+              major={major}
+              fixedNums={[]}
+              fixed={tpl.fixed}
+              sections={customSections[major] || []}
+              onChange={(next) =>
+                setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
+              }
+              onDeleteCustom={(id) => handleDeleteCustom(major, id)}
+              onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+              canMoveCustom={(id, dir) => canMove(major, id, dir)}
+              mediaMap={mediaMap}
+              onMediaChange={onMediaChange}
+              projectType={ctx.projectType}
+              onAddSection={(data) => handleAddSection(major, data)}
+            />
+            <OmSectionInsert
+              major={major}
+              contextNum={String(major)}
+              fixedNums={[]}
+              existing={customSections[major] || []}
+              onAdd={(data) => handleAddSection(major, data)}
+            />
+          </div>
+        ))}
+
+        {showPreview && (
+          <div
+            ref={previewRef}
+            className="om-preview bg-white border border-mci-border rounded-md p-6 mt-6 mb-4"
+            style={{ fontFamily: OM_FONT_STACK }}
+            dangerouslySetInnerHTML={{ __html: buildPreviewHTML() }}
+          />
+        )}
+      </div>
+
+      <OmBuilderToolsSlot
+        fixed={tpl.fixed}
+        fields={fields}
+        customSections={customSections}
+        sectionOverrides={sectionOverrides}
+        sectionGroups={tpl.sectionGroups}
+        extraMajors={extraMajors}
+        setOpenMajors={setOpenMajors}
+        setOpenSubs={setOpenSubs}
+      >
+        <button
+          type="button"
+          onClick={generatePreview}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark cursor-pointer"
+        >
+          Preview Document
+        </button>
+        <button
+          type="button"
+          onClick={generatePdf}
+          disabled={pdfBusy}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 cursor-pointer disabled:opacity-60"
+        >
+          {pdfBusy ? 'Generating…' : 'Generate PDF'}
+        </button>
+        <button
+          type="button"
+          onClick={saveDraft}
+          disabled={saveBusy}
+          className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-charcoal text-white border-mci-charcoal uppercase tracking-wide h-9 hover:bg-black cursor-pointer disabled:opacity-60"
+        >
+          {saveBusy ? 'Saving…' : 'Save Draft'}
+        </button>
+        {draftStatus ? <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span> : null}
+      </OmBuilderToolsSlot>
+    </>
+  );
+}
