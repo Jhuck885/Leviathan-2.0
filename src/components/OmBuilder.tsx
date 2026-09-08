@@ -2,18 +2,12 @@
 
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
-import { OmSectionInsert, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
-import { CustomSectionsBlock } from './CustomSectionsBlock';
-import { OmFieldBlock } from './OmFieldBlock';
-import { OmCoverPanel } from './OmCoverPanel';
+import { type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { DraftsList } from './DraftsList';
-import { DocumentContextBar } from './DocumentContextBar';
-import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
-import { OmStripToIntro } from './OmStripToIntro';
+import { OmBuilderCanvas } from './OmBuilderCanvas';
 import {
   type MediaMap,
   type SectionMedia,
-  OM_FONT_STACK,
   mediaMapForDraftSave,
 } from '@/lib/om-media';
 import {
@@ -24,15 +18,10 @@ import {
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { exportOmPdf } from '@/lib/om-pdf-export';
-import { getOmTemplate, emptyFieldMap, majorBodyFieldId } from '@/lib/om-template';
-import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
+import { getOmTemplate, emptyFieldMap } from '@/lib/om-template';
 import {
   type SectionOverrides,
   emptySectionOverrides,
-  normalizeSectionOverrides,
-  isHidden,
-  resolveSectionTitle,
-  resolveSectionNum,
 } from '@/lib/om-section-overrides';
 import {
   insertCustomAfter,
@@ -41,26 +30,441 @@ import {
   canMoveCustomSibling,
 } from '@/lib/om-section-numbering';
 import { rebucketCustomSections, standaloneCustomMajors } from '@/lib/om-custom-buckets';
-import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
-import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
-import { idsForMajor, idsExceptIntroduction, mergeHidden } from '@/lib/om-hide-sections';
+import { saveLocalMediaMirror } from '@/lib/om-local-media';
+import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
+import {
+  type OmBuilderContext,
+  type FieldMap,
+  type LoadedDraft,
+  normalizeContext,
+  defaultOpenMajors,
+  defaultOpenSubs,
+  applyDraftToState,
+} from '@/lib/om-builder-model';
 
-export type OmBuilderContext = {
-  documentNumber: string;
-  projectType: string;
-  projectNumber: string;
-  client: string;
-  description: string;
-  docType: string;
-  docTypeName: string;
-  revision: string;
-  revisionLabel: string;
-  wetTemplateId?: string;
-};
+export type { OmBuilderContext };
 
 export function OmBuilder() {
-  return null;
+  const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
+  const [checked, setChecked] = useState(false);
+  const [fields, setFields] = useState<FieldMap>(emptyFieldMap);
+  const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
+  const [mediaMap, setMediaMap] = useState<MediaMap>({});
+  const [cover, setCover] = useState<OmCoverData>(() => emptyCover());
+  const [revisionRows, setRevisionRows] = useState<RevisionRow[]>([]);
+  const [sectionOverrides, setSectionOverrides] = useState<SectionOverrides>(() => emptySectionOverrides());
+  const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(() => defaultOpenMajors());
+  const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(() => defaultOpenSubs());
+  const [showPreview, setShowPreview] = useState(false);
+  const [saveBusy, setSaveBusy] = useState(false);
+  const [pdfBusy, setPdfBusy] = useState(false);
+  const [draftStatus, setDraftStatus] = useState('');
+  const previewRef = useRef<HTMLDivElement>(null);
+  const mediaMapRef = useRef<MediaMap>({});
+
+  useEffect(() => {
+    mediaMapRef.current = mediaMap;
+  }, [mediaMap]);
+
+  useEffect(() => {
+    setHiddenSectionIds(sectionOverrides.hidden || []);
+  }, [sectionOverrides.hidden]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function boot() {
+      try {
+        const bootDoc = bootDocumentNumberFromWindow();
+        let raw = '';
+        try {
+          raw = localStorage.getItem('mci_om_context') || '';
+        } catch {
+          raw = '';
+        }
+        if (!bootDoc && !raw) {
+          if (!cancelled) setChecked(true);
+          return;
+        }
+        let parsed: OmBuilderContext | null = null;
+        if (raw) {
+          try {
+            parsed = normalizeContext(JSON.parse(raw));
+          } catch {
+            parsed = null;
+          }
+        }
+        if (bootDoc) {
+          parsed = parsed
+            ? { ...parsed, documentNumber: bootDoc }
+            : normalizeContext({ documentNumber: bootDoc });
+        }
+        if (!parsed) {
+          if (!cancelled) setChecked(true);
+          return;
+        }
+        let serverDraft: DraftLike | null = null;
+        try {
+          const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber));
+          if (res.ok) {
+            const data = await res.json();
+            if (data.draft) {
+              serverDraft = {
+                fields: data.draft.fields,
+                customSections: data.draft.customSections,
+                mediaMap: data.draft.mediaMap,
+                cover: data.draft.cover,
+                revisionRows: data.draft.revisionRows,
+                ctx: data.draft.ctx,
+                sectionOverrides: data.draft.sectionOverrides,
+                savedAt: data.draft.updatedAt || data.draft.savedAt,
+                updatedAt: data.draft.updatedAt,
+              };
+            }
+          }
+        } catch {
+          /* offline */
+        }
+        let localDraft: DraftLike | null = null;
+        try {
+          const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
+          if (draftRaw) localDraft = JSON.parse(draftRaw);
+        } catch {
+          localDraft = null;
+        }
+        const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
+        if (!cancelled) {
+          applyDraftToState(parsed, draft, {
+            setFields,
+            setMediaMap,
+            setCustomSections,
+            setCover,
+            setRevisionRows,
+            setCtx,
+            setSectionOverrides,
+          });
+          const pt =
+            (draft?.ctx as { projectType?: string } | undefined)?.projectType || parsed.projectType;
+          const wetId =
+            (draft?.ctx as { wetTemplateId?: string } | undefined)?.wetTemplateId ||
+            parsed.wetTemplateId;
+          setOpenMajors(defaultOpenMajors(pt, wetId));
+          setOpenSubs(defaultOpenSubs(pt, wetId));
+        }
+        try {
+          localStorage.removeItem('mci_om_load_from_server');
+        } catch {
+          /* ignore */
+        }
+      } catch {
+        /* ignore */
+      }
+      if (!cancelled) setChecked(true);
+    }
+    boot();
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  const setField = useCallback((id: string, value: string) => {
+    setFields((prev) => ({ ...prev, [id]: value }));
+  }, []);
+
+  const onMediaChange = useCallback((key: string, media: SectionMedia) => {
+    setMediaMap((prev) => {
+      const next = { ...prev, [key]: media };
+      mediaMapRef.current = next;
+      try {
+        const doc =
+          (typeof window !== 'undefined' &&
+            localStorage.getItem('mci_om_context') &&
+            JSON.parse(localStorage.getItem('mci_om_context') || '{}').documentNumber) ||
+          '';
+        if (doc) saveLocalMediaMirror(String(doc), next);
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
+  const handleDocumentNumberChange = useCallback((n: string) => {
+    setCtx((prev) => {
+      if (!prev) return prev;
+      const next = { ...prev, documentNumber: n };
+      try {
+        localStorage.setItem('mci_om_context', JSON.stringify(next));
+      } catch {
+        /* ignore */
+      }
+      return next;
+    });
+  }, []);
+
+  const renameSection = useCallback((id: string, title: string) => {
+    setSectionOverrides((prev) => ({ ...prev, titles: { ...prev.titles, [id]: title } }));
+  }, []);
+  const deleteSection = useCallback((id: string) => {
+    setSectionOverrides((prev) => ({
+      ...prev,
+      hidden: prev.hidden.includes(id) ? prev.hidden : [...prev.hidden, id],
+    }));
+  }, []);
+  const hideIds = useCallback((ids: string[]) => {
+    setSectionOverrides((prev) => {
+      const hidden = mergeHidden(prev.hidden, ids);
+      setHiddenSectionIds(hidden);
+      return { ...prev, hidden };
+    });
+  }, []);
+  const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
+  const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
+
+  const tpl = useMemo(
+    () => getOmTemplate(ctx?.projectType, { wetTemplateId: ctx?.wetTemplateId }),
+    [ctx?.projectType, ctx?.wetTemplateId]
+  );
+
+  const handleAddSection = useCallback(
+    (major: number, data: AddSectionPayload) => {
+      const contextNum = (data.insertAfter || String(major)).trim();
+      const allCustoms =
+        data.level === 1
+          ? Object.values(customSections).flat()
+          : customSections[major] || [];
+      const result = insertCustomAfter({
+        major,
+        contextNum,
+        level: data.level,
+        title: data.title,
+        content: data.content,
+        fixed: tpl.fixed,
+        customs: allCustoms,
+        numberOverrides: sectionOverrides.numbers || {},
+        hiddenIds: sectionOverrides.hidden || [],
+      });
+      setCustomSections((prev) => {
+        if (data.level === 1) {
+          const map: Record<number, CustomSection[]> = {};
+          result.customs.forEach((s) => {
+            const dest = parseInt(String(s.sectionNum).split('.')[0], 10) || major;
+            if (!map[dest]) map[dest] = [];
+            map[dest].push(s);
+          });
+          return rebucketCustomSections({ ...prev, ...map });
+        }
+        return rebucketCustomSections({ ...prev, [major]: result.customs });
+      });
+      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
+    },
+    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
+  );
+
+  const handleDeleteCustom = useCallback(
+    (major: number, id: string) => {
+      const result = deleteCustomAndResequence({
+        major,
+        idToDelete: id,
+        fixed: tpl.fixed,
+        customs: customSections[major] || [],
+        numberOverrides: sectionOverrides.numbers || {},
+      });
+      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
+      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
+    },
+    [tpl.fixed, customSections, sectionOverrides.numbers]
+  );
+
+  const handleMoveCustom = useCallback(
+    (major: number, id: string, dir: -1 | 1) => {
+      const result = moveCustomSibling({
+        id,
+        dir,
+        fixed: tpl.fixed,
+        customs: customSections[major] || [],
+        numberOverrides: sectionOverrides.numbers || {},
+      });
+      if (!result) return;
+      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
+      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
+    },
+    [tpl.fixed, customSections, sectionOverrides.numbers]
+  );
+
+  const canMove = useCallback(
+    (major: number, id: string, dir: -1 | 1) =>
+      canMoveCustomSibling({
+        id,
+        dir,
+        fixed: tpl.fixed,
+        customs: customSections[major] || [],
+        numberOverrides: sectionOverrides.numbers || {},
+      }),
+    [tpl.fixed, customSections, sectionOverrides.numbers]
+  );
+
+  const extraMajors = useMemo(
+    () => standaloneCustomMajors(customSections, tpl.majorSectionCount, sectionOverrides.hidden),
+    [customSections, tpl.majorSectionCount, sectionOverrides.hidden]
+  );
+
+  const buildPreviewHTML = (): string => {
+    if (!ctx) return '';
+    return buildOmDocumentHtml({
+      ctx,
+      cover,
+      revisionRows: revisionRows.length ? revisionRows : defaultRevisionRows(ctx),
+      fields,
+      fixed: tpl.fixed,
+      customSections,
+      mediaMap,
+      sectionOverrides,
+    });
+  };
+
+  const generatePreview = () => {
+    setShowPreview(true);
+    setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+  };
+
+  const generatePdf = async () => {
+    if (!ctx) {
+      alert('No document context — open O&M from the generator first.');
+      return;
+    }
+    setPdfBusy(true);
+    try {
+      const html = buildPreviewHTML();
+      const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\-–— ]/g, '_');
+      await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType);
+    } catch (err) {
+      console.error(err);
+      alert(err instanceof Error ? err.message : 'Generate PDF failed');
+    } finally {
+      setPdfBusy(false);
+    }
+  };
+
+  const saveDraft = async () => {
+    if (!ctx) {
+      alert('No document context — open O&M from the generator first.');
+      return;
+    }
+    setSaveBusy(true);
+    setDraftStatus('');
+    const liveMedia = mediaMapRef.current || mediaMap;
+    const serverPayload = {
+      documentNumber: ctx.documentNumber,
+      ctx: { ...ctx, sectionOverrides },
+      fields,
+      customSections: rebucketCustomSections(customSections),
+      mediaMap: mediaMapForDraftSave(liveMedia),
+      cover,
+      revisionRows,
+      sectionOverrides,
+      status: 'draft' as const,
+      savedAt: new Date().toISOString(),
+    };
+    const localPayload = { ...serverPayload, mediaMap: liveMedia };
+    try {
+      localStorage.setItem('mci_om_draft_' + ctx.documentNumber, JSON.stringify(localPayload));
+      localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+      saveLocalMediaMirror(ctx.documentNumber, liveMedia);
+    } catch (err) {
+      console.error('Local save failed:', err);
+    }
+    try {
+      const res = await fetch('/api/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(serverPayload),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.database) setDraftStatus('Draft saved (server + browser figures).');
+      else if (res.status === 503)
+        setDraftStatus('Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.');
+      else if (!res.ok)
+        setDraftStatus('Saved locally. Server error: ' + (data.error || res.statusText || 'unknown'));
+      else setDraftStatus('Draft saved (local fallback).');
+      setTimeout(() => setDraftStatus(''), 8000);
+    } catch {
+      setDraftStatus('Saved in this browser only (server unreachable).');
+      setTimeout(() => setDraftStatus(''), 8000);
+    } finally {
+      setSaveBusy(false);
+    }
+  };
+
+  if (!checked) {
+    return (
+      <div className="flex items-center justify-center py-24">
+        <p className="text-sm text-gray-400">Loading…</p>
+      </div>
+    );
+  }
+
+  if (!ctx) {
+    return (
+      <main className="max-w-[960px] mx-auto p-6 space-y-6">
+        <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center">
+          <h1 className="text-lg font-bold text-mci-charcoal mb-2">Document number required</h1>
+          <p className="text-sm text-gray-600 mb-6">
+            Generate a document number first, or open a saved draft below.
+          </p>
+          <Link
+            href="/"
+            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
+          >
+            ← Document Number Generator
+          </Link>
+        </div>
+        <DraftsList />
+      </main>
+    );
+  }
+
+  return (
+    <OmBuilderCanvas
+      ctx={ctx}
+      fields={fields}
+      setField={setField}
+      customSections={customSections}
+      setCustomSections={setCustomSections}
+      mediaMap={mediaMap}
+      onMediaChange={onMediaChange}
+      cover={cover}
+      setCover={setCover}
+      revisionRows={revisionRows}
+      setRevisionRows={setRevisionRows}
+      sectionOverrides={sectionOverrides}
+      setCtx={setCtx}
+      handleDocumentNumberChange={handleDocumentNumberChange}
+      handleAddSection={handleAddSection}
+      handleDeleteCustom={handleDeleteCustom}
+      handleMoveCustom={handleMoveCustom}
+      canMove={canMove}
+      extraMajors={extraMajors}
+      openMajors={openMajors}
+      openSubs={openSubs}
+      setOpenMajors={setOpenMajors}
+      setOpenSubs={setOpenSubs}
+      toggleMajor={toggleMajor}
+      toggleSub={toggleSub}
+      hideIds={hideIds}
+      renameSection={renameSection}
+      deleteSection={deleteSection}
+      showPreview={showPreview}
+      previewRef={previewRef}
+      buildPreviewHTML={buildPreviewHTML}
+      generatePreview={generatePreview}
+      generatePdf={generatePdf}
+      saveDraft={saveDraft}
+      saveBusy={saveBusy}
+      pdfBusy={pdfBusy}
+      draftStatus={draftStatus}
+    />
+  );
 }
