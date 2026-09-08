@@ -19,7 +19,7 @@ export const PS_OM_TEMPLATES: readonly PsTemplateMeta[] = [
   {
     id: 'ps-go-by',
     label: 'PS Go-By',
-    hint: 'Flowtronex pump station O&M — official PS TOC, REVB text, packs 6–11. Same builder tools as WET.',
+    hint: 'FTX Standard Turf MPC — printed TOC (10 majors). Body 1–5 in Carta. Packs 6–10 = attachment index + X for Acrobat.',
   },
 ] as const;
 
