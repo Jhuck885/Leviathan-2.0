@@ -33,7 +33,7 @@ import { rebucketCustomSections, standaloneCustomMajors } from '@/lib/om-custom-
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import { saveLocalMediaMirror } from '@/lib/om-local-media';
-import { persistOmDraftLocal } from '@/lib/om-builder-autosave';
+import { persistOmDraftLocal, isOmAutosaveOn } from '@/lib/om-builder-autosave';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import {
@@ -74,8 +74,9 @@ export function OmBuilder() {
     setHiddenSectionIds(sectionOverrides.hidden || []);
   }, [sectionOverrides.hidden]);
 
-  const persistLocalNow = useCallback(() => {
+  const persistLocalNow = useCallback((force = false) => {
     if (!ctx) return;
+    if (!force && !isOmAutosaveOn()) return;
     persistOmDraftLocal({
       documentNumber: ctx.documentNumber,
       ctx: { ...ctx, sectionOverrides },
@@ -393,7 +394,7 @@ export function OmBuilder() {
     }
     setSaveBusy(true);
     setDraftStatus('');
-    persistLocalNow();
+    persistLocalNow(true);
     const liveMedia = mediaMapRef.current || mediaMap;
     const serverPayload = {
       documentNumber: ctx.documentNumber,
