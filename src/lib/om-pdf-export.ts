@@ -7,7 +7,7 @@ import {
 import { downloadMergedPdfPacks } from './om-pdf-merge';
 import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
 import { applyMeasuredTocPages } from './om-toc-paginate';
-import { isMntFilterExport, pruneMntResiduals } from './om-mnt-prune';
+import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './om-mnt-prune';
 import { paintLevel1BrandBlue } from './om-level1-color';
 
 const OM_PRINT_FONT =
@@ -295,6 +295,12 @@ export async function exportOmPdf(
       pruneMntResiduals(w.document);
     } catch (err) {
       console.warn('MNT residual prune failed', err);
+    }
+  } else if (type === 'PS') {
+    try {
+      restorePsFromMntBleed(w.document);
+    } catch (err) {
+      console.warn('PS MNT-bleed restore failed', err);
     }
   }
 
