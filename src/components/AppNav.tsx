@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { signOut, useSession } from 'next-auth/react';
 import { HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 import { MCI_LOGO_DATA } from '@/lib/mci-logo-data';
+import { OmAutosaveToggle } from './OmAutosaveToggle';
 
 const LINKS = [
   { href: '/dashboard', label: 'Dashboard' },
@@ -53,6 +54,7 @@ export function AppNav() {
 
         {email ? (
           <div className="ml-auto sm:ml-0 flex items-center gap-2.5 shrink-0">
+            <OmAutosaveToggle />
             <span className="text-[11px] text-white/70 hidden md:inline max-w-[180px] truncate">
               {email}
             </span>
