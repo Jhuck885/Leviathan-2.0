@@ -17,6 +17,19 @@ const FILTER_MAJORS: { num: string; title: string; field: string }[] = [
   { num: '11', title: 'Field Record', field: 's11' },
 ];
 
+const PS_PACK_TITLES: Record<string, string> = {
+  '5': 'Troubleshooting',
+  '6': 'Pumps and Motors',
+  '7': 'Mechanical Components',
+  '8': 'Electrical Components',
+  '9': 'Instrumentation Components',
+  '10': 'Mechanical and Electrical Drawings',
+  '11': 'APPENDIX',
+};
+
+const MNT_TITLE_RE =
+  /^(Purpose & Scope|Safety and Hold Points|Media Charge|Tools and Materials|Pre-loading Inspection|Gravel Loading|Turbidex Loading|Close-out|Return to Service|In-service Inspection|Field Record)/i;
+
 function headingTitle(text: string): string {
   return String(text || '')
     .replace(/^Section\s+\d+(?:\.\d+)*\s+/i, '')
@@ -47,10 +60,6 @@ function compareNums(a: string, b: string): number {
   return 0;
 }
 
-/**
- * Only real MNT / Filter Maintenance template jobs.
- * A PS O&M that happens to say "Filter Maintenance" on the cover must NOT be rewritten.
- */
 export function isMntFilterExport(filename: string, html: string): boolean {
   const src = `${filename}\n${html.slice(0, 12000)}`;
   if (/MCI\s*[\u2013\u2014-]\s*PS\b/i.test(src)) return false;
@@ -88,6 +97,37 @@ function firstHeadingAfter(root: Element, num: string): HTMLElement | null {
     if (n && compareNums(n, num) > 0) return h;
   }
   return null;
+}
+
+/** PS books that inherited MNT titles/cover from a prior template. */
+export function restorePsFromMntBleed(doc: Document): void {
+  const cover = doc.querySelector('.om-cover');
+  if (cover) {
+    const ps = Array.from(cover.querySelectorAll('p'));
+    let banner: HTMLElement | null = null;
+    ps.forEach((p) => {
+      const t = (p.textContent || '').trim();
+      if (/^OPERATION AND MAINTENANCE MANUAL$/i.test(t)) banner = p as HTMLElement;
+      if (/^FILTER MAINTENANCE MANUAL$/i.test(t)) {
+        if (banner) p.parentElement?.removeChild(p);
+        else {
+          p.textContent = 'OPERATION AND MAINTENANCE MANUAL';
+          banner = p as HTMLElement;
+        }
+      }
+    });
+  }
+
+  Array.from(doc.querySelectorAll('h2')).forEach((h) => {
+    const num = headingNum(h.textContent || '');
+    if (!num || num.includes('.')) return;
+    const official = PS_PACK_TITLES[num];
+    if (!official) return;
+    const title = headingTitle(h.textContent || '');
+    if (!MNT_TITLE_RE.test(title)) return;
+    h.className = 'om-major-heading';
+    h.innerHTML = `<strong>Section ${num} ${official}</strong>`;
+  });
 }
 
 export function pruneMntResiduals(doc: Document): void {
