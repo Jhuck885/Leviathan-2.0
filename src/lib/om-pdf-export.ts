@@ -58,6 +58,7 @@ function buildPrintCss(brandBlue: string): string {
     border: none !important; padding: 0 !important; background: transparent !important; vertical-align: top !important;
   }
   table.om-print-shell > tbody > tr.om-shell-keep { page-break-inside: avoid !important; break-inside: avoid !important; }
+  table.om-print-shell > tbody > tr.om-shell-flow { page-break-inside: auto !important; break-inside: auto !important; }
   .om-print-thead-header {
     padding: 0 0 10px 0 !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; background: #fff !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
@@ -72,8 +73,9 @@ function buildPrintCss(brandBlue: string): string {
   .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; margin-bottom: 14px !important; padding-bottom: 8px !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; }
   .om-revision .om-page-header img, .om-toc .om-page-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; }
   table:not(.om-print-shell) {
-    width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; margin: 8px 0 14px !important;
-    border: 1px solid #999 !important; page-break-inside: auto !important;
+    width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; margin: 6px 0 12px !important;
+    border: 1px solid #999 !important; page-break-inside: auto !important; break-inside: auto !important;
+    page-break-before: auto !important; break-before: auto !important;
   }
   table:not(.om-print-shell) thead { display: table-header-group !important; }
   table:not(.om-print-shell) tr { page-break-inside: avoid !important; break-inside: avoid !important; }
@@ -83,8 +85,9 @@ function buildPrintCss(brandBlue: string): string {
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
   table:not(.om-print-shell) td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #999 !important; word-wrap: break-word !important; background: #fff !important; }
-  .om-table-block, .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
-  .om-table-title { page-break-after: avoid !important; }
+  .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
+  .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
+  .om-table-title { page-break-after: avoid !important; break-after: avoid !important; margin: 8px 0 4px 0 !important; }
   img { max-width: 100%; height: auto; display: block; }
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
   .toc-line, .om-attach-line { page-break-inside: avoid !important; }
@@ -118,6 +121,7 @@ function buildPrintCss(brandBlue: string): string {
     h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
     h3.om-sub-heading, .om-sub-heading { color: #111111 !important; }
+    .om-table-block { page-break-inside: auto !important; }
   }
 `;
 }
@@ -152,11 +156,16 @@ function absolutizeAssetUrls(html: string): string {
 }
 
 const KEEP_TOGETHER_SELECTOR =
-  '.om-safety-alert, .om-safety-legend, .om-table-block, .om-figure, .hmi-plate, .hmi-note-with-image';
+  '.om-safety-alert, .om-safety-legend, .om-figure, .hmi-plate, .hmi-note-with-image';
 
 function isKeepTogether(el: Element): boolean {
   if (el.matches && el.matches(KEEP_TOGETHER_SELECTOR)) return true;
   return el.tagName === 'H2' || el.tagName === 'H3' || el.tagName === 'H4';
+}
+
+function isFlowBlock(el: Element): boolean {
+  if (el.tagName === 'TABLE') return true;
+  return !!(el.classList && el.classList.contains('om-table-block'));
 }
 
 function collectBodyPrintBlocks(root: Element): Node[] {
@@ -173,7 +182,12 @@ function collectBodyPrintBlocks(root: Element): Node[] {
       if (el.classList?.contains('om-cover')) return;
       if (el.classList?.contains('om-revision')) return;
       if (el.classList?.contains('om-toc')) return;
-      if (el.classList && (el.classList.contains('om-major-section') || el.classList.contains('om-body'))) {
+      if (
+        el.classList &&
+        (el.classList.contains('om-major-section') ||
+          el.classList.contains('om-body') ||
+          el.classList.contains('om-table-block'))
+      ) {
         pushChildren(el);
         return;
       }
@@ -224,9 +238,8 @@ function installTheadRunningHeader(doc: Document): void {
     td.style.cssText = 'border:none;padding:0;background:transparent;vertical-align:top;';
     if (node.nodeType === 1) {
       const el = node as Element;
-      if (isKeepTogether(el) || (el.classList && (el.classList.contains('om-safety-alert') || el.classList.contains('om-table-block') || el.classList.contains('om-figure') || el.classList.contains('hmi-plate')))) {
-        row.className = 'om-shell-keep';
-      }
+      if (isFlowBlock(el)) row.className = 'om-shell-flow';
+      else if (isKeepTogether(el)) row.className = 'om-shell-keep';
     }
     td.appendChild(node);
     row.appendChild(td);
