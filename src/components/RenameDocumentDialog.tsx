@@ -1,6 +1,7 @@
 'use client';
 
 import { useState, useEffect } from 'react';
+import { OmPopupClose } from './OmPopupClose';
 
 export type RenameCtx = {
   documentNumber: string;
@@ -17,11 +18,8 @@ export type RenameCtx = {
 type Props = {
   open: boolean;
   onClose: () => void;
-  /** Current number (from) */
   from: string;
-  /** Optional context fields to edit alongside the number */
   initialCtx?: Partial<RenameCtx>;
-  /** Called after successful server rename */
   onRenamed: (result: { to: string; ctx: Record<string, unknown> }) => void;
 };
 
@@ -81,7 +79,6 @@ export function RenameDocumentDialog({
         return;
       }
 
-      // LocalStorage: move draft key + update context
       try {
         const oldKey = 'mci_om_draft_' + from;
         const newKey = 'mci_om_draft_' + next;
@@ -118,8 +115,9 @@ export function RenameDocumentDialog({
       aria-modal="true"
       aria-labelledby="rename-doc-title"
     >
-      <div className="w-full max-w-lg rounded-lg border border-mci-border bg-white shadow-xl">
-        <div className="border-b border-gray-100 px-4 py-3">
+      <div className="relative w-full max-w-lg rounded-lg border border-mci-border bg-white shadow-xl">
+        <OmPopupClose onClick={onClose} label="Close rename" />
+        <div className="border-b border-gray-100 px-4 py-3 pr-10">
           <h2 id="rename-doc-title" className="text-sm font-bold text-mci-charcoal uppercase tracking-wide">
             Change document number
           </h2>
