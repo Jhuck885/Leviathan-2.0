@@ -1,7 +1,6 @@
 /**
- * Sections 6–10 attachment indexes — printed FTX TOC (10 majors).
- * Page column is X for Acrobat after pack merge.
- * Title blank so the major heading is the only section title.
+ * Sections 6–11 attachment indexes — TOC-style dotted leaders + page X.
+ * Title is blank so the major heading is the only section title.
  */
 
 import { type SectionTable, newTableId } from '@/lib/om-media';
@@ -49,7 +48,6 @@ export function createS7AttachmentIndex(): SectionTable {
   ]);
 }
 
-/** Printed TOC §8 — Electrical & Instrumentation combined. */
 export function createS8AttachmentIndex(): SectionTable {
   return attachmentIndex([
     'ELECTRICAL ENCLOSURE',
@@ -65,6 +63,11 @@ export function createS8AttachmentIndex(): SectionTable {
     'PUMP SPEED POTENTIOMETER',
     'SWITCHES AND INDICATOR LAMPS',
     'MINIATURE RELAYS',
+  ]);
+}
+
+export function createS9AttachmentIndex(): SectionTable {
+  return attachmentIndex([
     'PRESSURE GAUGE',
     'PRESSURE TRANSDUCER',
     'LIQUID LEVEL CONTROLLER',
@@ -77,11 +80,11 @@ export function createS8AttachmentIndex(): SectionTable {
   ]);
 }
 
-export function createS9AttachmentIndex(): SectionTable {
+export function createS10AttachmentIndex(): SectionTable {
   return attachmentIndex(['MECHANICAL DRAWINGS', 'ELECTRICAL DRAWINGS']);
 }
 
-export function createS10AttachmentIndex(): SectionTable {
+export function createS11AttachmentIndex(): SectionTable {
   return attachmentIndex([
     'A. Fertigation O&M',
     'B. Vacuum Prime O&M',
@@ -94,11 +97,6 @@ export function createS10AttachmentIndex(): SectionTable {
   ]);
 }
 
-/** @deprecated printed TOC ends at 10; kept so old drafts with s11 do not crash. */
-export function createS11AttachmentIndex(): SectionTable {
-  return createS10AttachmentIndex();
-}
-
 export function createAllAttachmentIndexes(): Record<string, SectionTable> {
   return {
     s6: createS6AttachmentIndex(),
@@ -106,5 +104,6 @@ export function createAllAttachmentIndexes(): Record<string, SectionTable> {
     s8: createS8AttachmentIndex(),
     s9: createS9AttachmentIndex(),
     s10: createS10AttachmentIndex(),
+    s11: createS11AttachmentIndex(),
   };
 }
