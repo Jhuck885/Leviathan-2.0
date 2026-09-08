@@ -13,6 +13,10 @@ export interface OmCoverData {
   systemImageDataUrl: string;
   systemImageWidthPercent: number;
   logoWidthPercent: number;
+  /** Optional cover lines printed above the auto project number. */
+  numberLineAbove: string;
+  /** Optional cover lines printed below the auto project number. */
+  numberLineBelow: string;
 }
 
 export interface RevisionRow {
@@ -39,6 +43,8 @@ export function emptyCover(): OmCoverData {
     systemImageDataUrl: '',
     systemImageWidthPercent: 70,
     logoWidthPercent: DEFAULT_LOGO_WIDTH_PCT,
+    numberLineAbove: '',
+    numberLineBelow: '',
   };
 }
 
@@ -72,6 +78,18 @@ function esc(s: string): string {
     .replace(/</g, '<')
     .replace(/>/g, '>')
     .replace(/"/g, '"');
+}
+
+function coverExtraLineHtml(raw: string): string {
+  return String(raw || '')
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map(
+      (line) =>
+        `<p style="font-size:13px;font-weight:700;margin:0 0 8px;color:#111;">${esc(line)}</p>`
+    )
+    .join('');
 }
 
 export function pageFooterHtml(): string {
@@ -157,6 +175,8 @@ export function renderCoverPageHtml(
   const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
   const logoW = clampLogoWidth(cover.logoWidthPercent);
   const coverNumber = coverProjectNumberLine(ctx);
+  const above = coverExtraLineHtml(cover.numberLineAbove);
+  const below = coverExtraLineHtml(cover.numberLineBelow);
 
   let html =
     `<div class="om-page om-cover" style="` +
@@ -185,7 +205,9 @@ export function renderCoverPageHtml(
   if (specs) {
     html += `<p style="font-size:13px;font-weight:700;margin:0 0 16px;color:#111;">${esc(specs)}</p>`;
   }
+  html += above;
   html += `<p style="font-size:13px;font-weight:700;margin:0 0 8px;color:#111;">${esc(coverNumber)}</p>`;
+  html += below;
   html += `</div>`;
 
   html += `</div>`;
