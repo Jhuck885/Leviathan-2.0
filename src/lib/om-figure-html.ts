@@ -1,0 +1,39 @@
+import {
+  type MediaMap,
+  getMedia,
+  clampFigureWidth,
+  OM_FONT_STACK,
+} from './om-media';
+import { escHtml } from './om-rich-text';
+import { figuresOn, type FigurePlacement } from './om-figure-placement';
+
+export function renderFiguresHtml(
+  sectionKey: string,
+  mediaMap: MediaMap,
+  figureNums: Map<string, number>,
+  side: FigurePlacement
+): string {
+  const images = figuresOn(getMedia(mediaMap, sectionKey).images, side);
+  if (!images.length) return '';
+  let html = '';
+  images.forEach((img) => {
+    const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;
+    const w = clampFigureWidth(img.widthPercent);
+    html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">`;
+    html += `<img src="${img.dataUrl}" alt="${escHtml(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`;
+    html += `<p class="om-figure-caption" style="text-align:center;font-size:11px;font-style:italic;margin:0;font-family:${OM_FONT_STACK};">Figure – ${n} ${escHtml(img.caption)}</p>`;
+    html += `</div>`;
+  });
+  return html;
+}
+
+export function mediaMapAfterFiguresOnly(mediaMap: MediaMap, sectionKey: string): MediaMap {
+  const media = getMedia(mediaMap, sectionKey);
+  return {
+    ...mediaMap,
+    [sectionKey]: {
+      ...media,
+      images: figuresOn(media.images, 'after'),
+    },
+  };
+}
