@@ -8,7 +8,7 @@ import { downloadMergedPdfPacks } from './om-pdf-merge';
 import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
 import { applyMeasuredTocPages } from './om-toc-paginate';
 import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './om-mnt-prune';
-import { paintLevel1BrandBlue } from './om-level1-color';
+import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
@@ -107,7 +107,11 @@ function buildPrintCss(brandBlue: string): string {
   }
   h4.om-sub-heading { font-size: 12px !important; margin: 10px 0 2px 0 !important; }
   p, p.om-body-p { orphans: 3; widows: 3; margin: 0 0 8px 0 !important; font-size: 12px !important; line-height: 1.5 !important; }
-  a { color: ${blue}; text-decoration: underline; }
+  a, a.om-link { color: ${blue}; text-decoration: underline; font-weight: 700; }
+  .om-color, span[data-color], a.om-link {
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   @media print {
     .om-cover { page-break-after: always !important; }
     .om-revision, .om-toc { page-break-before: always !important; }
@@ -122,6 +126,10 @@ function buildPrintCss(brandBlue: string): string {
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
     h3.om-sub-heading, .om-sub-heading { color: #111111 !important; }
     .om-table-block { page-break-inside: auto !important; }
+    .om-color, span[data-color], a.om-link {
+      -webkit-print-color-adjust: exact !important;
+      print-color-adjust: exact !important;
+    }
   }
 `;
 }
@@ -329,6 +337,12 @@ export async function exportOmPdf(
     paintLevel1BrandBlue(w.document, brandBlue);
   } catch (err) {
     console.warn('Level 1 color paint failed', err);
+  }
+
+  try {
+    paintOmTextColors(w.document);
+  } catch (err) {
+    console.warn('Body text color paint failed', err);
   }
 
   if (packsMerged) {
