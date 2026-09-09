@@ -36,21 +36,27 @@ function lineEls(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('[data-om-line]')];
 }
 
+function styleLine(el: HTMLElement, indent: number) {
+  el.contentEditable = 'true';
+  el.dataset.omLine = '1';
+  el.dataset.indent = String(indent);
+  el.style.paddingLeft = `${8 + indent * INDENT_PX}px`;
+  el.style.minHeight = '1.35em';
+  el.style.outline = 'none';
+  el.style.whiteSpace = 'pre-wrap';
+  el.style.wordBreak = 'break-word';
+}
+
+function makeLine(indent: number, text: string): HTMLElement {
+  const el = document.createElement('div');
+  styleLine(el, indent);
+  el.textContent = text;
+  return el;
+}
+
 function paint(root: HTMLElement, raw: string) {
-  const lines = parseLines(raw);
   root.innerHTML = '';
-  lines.forEach((line) => {
-    const el = document.createElement('div');
-    el.dataset.omLine = '1';
-    el.dataset.indent = String(line.indent);
-    el.style.paddingLeft = `${8 + line.indent * INDENT_PX}px`;
-    el.style.minHeight = '1.35em';
-    el.style.outline = 'none';
-    el.style.whiteSpace = 'pre-wrap';
-    el.style.wordBreak = 'break-word';
-    el.textContent = line.text;
-    root.appendChild(el);
-  });
+  parseLines(raw).forEach((line) => root.appendChild(makeLine(line.indent, line.text)));
 }
 
 function readLines(root: HTMLElement): Line[] {
@@ -85,6 +91,42 @@ function selectedLineEls(root: HTMLElement): HTMLElement[] {
     return one ? [one] : [];
   }
   return all.filter((el) => range.intersectsNode(el));
+}
+
+/** Character offset of the range start/end inside a line element. */
+function offsetsInLine(el: HTMLElement, range: Range): { start: number; end: number } {
+  const pre = document.createRange();
+  pre.selectNodeContents(el);
+  try {
+    pre.setEnd(range.startContainer, range.startOffset);
+  } catch {
+    return { start: 0, end: (el.textContent || '').length };
+  }
+  const start = pre.toString().length;
+  const mid = document.createRange();
+  mid.selectNodeContents(el);
+  try {
+    mid.setEnd(range.endContainer, range.endOffset);
+  } catch {
+    return { start, end: (el.textContent || '').length };
+  }
+  return { start, end: mid.toString().length };
+}
+
+function placeCaret(el: HTMLElement, offset: number) {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const node = el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE ? el.firstChild : el;
+  const max = node.nodeType === Node.TEXT_NODE ? (node.textContent || '').length : 0;
+  const r = document.createRange();
+  if (node.nodeType === Node.TEXT_NODE) r.setStart(node, Math.max(0, Math.min(offset, max)));
+  else {
+    r.selectNodeContents(el);
+    r.collapse(true);
+  }
+  r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
 }
 
 function wrapSelection(open: string, close: string) {
@@ -137,8 +179,7 @@ export function RichTextArea({
     els.forEach((el) => {
       let n = parseInt(el.dataset.indent || '0', 10) || 0;
       n = outdent ? Math.max(0, n - 1) : Math.min(8, n + 1);
-      el.dataset.indent = String(n);
-      el.style.paddingLeft = `${8 + n * INDENT_PX}px`;
+      styleLine(el, n);
     });
     emit();
   };
@@ -168,6 +209,41 @@ export function RichTextArea({
     emit();
   };
 
+  /** Word: Enter splits at caret. If text is highlighted, that text starts the new row. */
+  const splitAtSelection = () => {
+    const el = caretLine();
+    if (!el) return;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    const full = el.textContent || '';
+    const { start, end } = offsetsInLine(el, range);
+    const before = full.slice(0, start);
+    const moving = full.slice(start); // highlighted + anything after — new row
+    void end;
+    el.textContent = before;
+    const neu = makeLine(parseInt(el.dataset.indent || '0', 10) || 0, moving);
+    el.after(neu);
+    placeCaret(neu, 0);
+    emit();
+  };
+
+  const mergeWithPrevious = () => {
+    const el = caretLine();
+    const prev = el?.previousElementSibling as HTMLElement | null;
+    if (!el || !prev || !prev.dataset.omLine) return false;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+    const { start } = offsetsInLine(el, sel.getRangeAt(0));
+    if (start > 0) return false;
+    const keep = prev.textContent || '';
+    prev.textContent = keep + (el.textContent || '');
+    el.remove();
+    placeCaret(prev, keep.length);
+    emit();
+    return true;
+  };
+
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
     if (e.key === 'Tab') {
       e.preventDefault();
@@ -176,70 +252,11 @@ export function RichTextArea({
     }
     if (e.key === 'Enter') {
       e.preventDefault();
-      const root = rootRef.current;
-      const el = caretLine();
-      if (!root || !el) return;
-      const sel = window.getSelection();
-      let right = '';
-      if (sel && sel.rangeCount) {
-        const range = sel.getRangeAt(0);
-        range.selectNodeContents(el);
-        const full = el.textContent || '';
-        const after = sel.getRangeAt(0);
-        // split at caret within this line
-        const live = window.getSelection();
-        if (live && live.rangeCount) {
-          const caret = live.getRangeAt(0);
-          const pre = document.createRange();
-          pre.selectNodeContents(el);
-          pre.setEnd(caret.startContainer, caret.startOffset);
-          const left = pre.toString();
-          right = full.slice(left.length);
-          el.textContent = left;
-        }
-      }
-      const neu = document.createElement('div');
-      neu.dataset.omLine = '1';
-      neu.dataset.indent = el.dataset.indent || '0';
-      neu.style.paddingLeft = el.style.paddingLeft;
-      neu.style.minHeight = '1.35em';
-      neu.style.outline = 'none';
-      neu.style.whiteSpace = 'pre-wrap';
-      neu.style.wordBreak = 'break-word';
-      neu.textContent = right;
-      el.after(neu);
-      const r = document.createRange();
-      r.selectNodeContents(neu);
-      r.collapse(true);
-      const s = window.getSelection();
-      s?.removeAllRanges();
-      s?.addRange(r);
-      emit();
+      splitAtSelection();
       return;
     }
     if (e.key === 'Backspace') {
-      const el = caretLine();
-      const sel = window.getSelection();
-      if (!el || !sel || !sel.isCollapsed) return;
-      const pre = document.createRange();
-      pre.selectNodeContents(el);
-      pre.setEnd(sel.anchorNode || el, sel.anchorOffset);
-      if (pre.toString().length > 0) return;
-      const prev = el.previousElementSibling as HTMLElement | null;
-      if (!prev || !prev.dataset.omLine) return;
-      e.preventDefault();
-      const keep = prev.textContent || '';
-      prev.textContent = keep + (el.textContent || '');
-      el.remove();
-      const r = document.createRange();
-      const node = prev.firstChild || prev;
-      const off = keep.length;
-      if (node.nodeType === Node.TEXT_NODE) r.setStart(node, Math.min(off, (node.textContent || '').length));
-      else r.selectNodeContents(prev);
-      r.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(r);
-      emit();
+      if (mergeWithPrevious()) e.preventDefault();
       return;
     }
     if (!(e.ctrlKey || e.metaKey)) return;
@@ -262,60 +279,26 @@ export function RichTextArea({
   return (
     <div className="w-full">
       <div className={compact ? 'flex items-center gap-1 mb-0.5' : 'flex items-center gap-1.5 mb-1'}>
-        <button
-          type="button"
-          title="Bold (Ctrl+B)"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => applyWrap('**', '**')}
-          className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}
-        >
+        <button type="button" title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('**', '**')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="font-bold">B</span>
         </button>
-        <button
-          type="button"
-          title="Italic (Ctrl+I)"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => applyWrap('*', '*')}
-          className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}
-        >
+        <button type="button" title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('*', '*')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="italic font-serif">I</span>
         </button>
-        <button
-          type="button"
-          title="Hyperlink (Ctrl+K)"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={applyLink}
-          className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
-        >
+        <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={(e) => e.preventDefault()} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           <span className="underline font-bold text-[#1565A3]">Link</span>
         </button>
-        <button
-          type="button"
-          title="Indent selected line(s) only (Tab)"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => applyIndent(false)}
-          className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
-        >
+        <button type="button" title="Indent this paragraph only (Tab)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           ⇥
         </button>
-        <button
-          type="button"
-          title="Outdent selected line(s) only (Shift+Tab)"
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => applyIndent(true)}
-          className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
-        >
+        <button type="button" title="Outdent this paragraph only (Shift+Tab)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           ⇤
         </button>
       </div>
       <div
         ref={rootRef}
-        contentEditable
-        suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
-        spellCheck
-        lang="en"
         data-placeholder={placeholder || ''}
         onFocus={() => {
           focusedRef.current = true;
@@ -334,7 +317,7 @@ export function RichTextArea({
         style={{ minHeight: Math.max(70, rows * 22) }}
         className={
           className ||
-          'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'
+          'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus-within:border-mci-red bg-white'
         }
       />
     </div>
