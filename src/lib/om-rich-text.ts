@@ -2,13 +2,11 @@
  * Lightweight rich text for O&M fields.
  *
  * Writers store plain text with markers:
- *   **bold**              → <strong>
- *   *italic* / _italic_   → <em>
- *   [label](https://…)    → clickable link (bold + brand blue)
- *   bare https://…        → auto-linked the same way
- *   Tab / two spaces      → indent the whole paragraph (wrap stays inset)
- *
- * HTML is escaped first so only these markers produce tags.
+ *   **bold**                 → <strong>
+ *   *italic* / _italic_      → <em>
+ *   [label](https://…)       → clickable link
+ *   {color:#RRGGBB}text{/color}
+ *   Tab / two spaces         → indent that paragraph (wrap stays inset)
  */
 
 export const INDENT_UNIT = '  ';
@@ -33,6 +31,15 @@ export function isSafeHttpUrl(url: string): boolean {
   } catch {
     return false;
   }
+}
+
+export function normalizeHex(input: string): string | null {
+  const raw = String(input || '').trim();
+  const m = raw.match(/^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/);
+  if (!m) return null;
+  let h = m[1];
+  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+  return '#' + h.toUpperCase();
 }
 
 function decodeEntities(s: string): string {
@@ -62,6 +69,12 @@ export function indentLevelOf(line: string): number {
 }
 
 function applyMarkers(s: string, linkColor: string): string {
+  s = s.replace(/\{color:(#[0-9A-Fa-f]{3,8})\}([\s\S]*?)\{\/color\}/g, (_m, hex: string, inner: string) => {
+    const ok = normalizeHex(hex);
+    if (!ok) return inner;
+    return `<span class="om-color" data-color="${ok}" style="color:${ok}">${inner}</span>`;
+  });
+
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
     const href = url.trim();
     const decoded = decodeEntities(href);
@@ -89,6 +102,35 @@ function applyMarkers(s: string, linkColor: string): string {
   s = s.replace(/(^|[^*])\*([^*]+)\*(?![*])/g, '$1<em>$2</em>');
   s = s.replace(/(^|[^_])_([^_]+)_(?![_])/g, '$1<em>$2</em>');
   return s;
+}
+
+export function displayLineHtml(raw: string, linkColor = '#00468B'): string {
+  return applyMarkers(escHtml(raw), linkColor);
+}
+
+export function serializeRichNode(node: Node): string {
+  if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
+  if (node.nodeType !== Node.ELEMENT_NODE) return '';
+  const el = node as HTMLElement;
+  const tag = el.tagName.toLowerCase();
+  const inner = [...el.childNodes].map(serializeRichNode).join('');
+  if (tag === 'a') {
+    const href = el.getAttribute('href') || '';
+    if (isSafeHttpUrl(href)) return `[${inner || href}](${href})`;
+    return inner;
+  }
+  if (tag === 'span' && el.dataset.color) {
+    const hex = normalizeHex(el.dataset.color);
+    return hex ? `{color:${hex}}${inner}{/color}` : inner;
+  }
+  if (tag === 'strong' || tag === 'b') return `**${inner}**`;
+  if (tag === 'em' || tag === 'i') return `*${inner}*`;
+  if (tag === 'br') return '';
+  return inner;
+}
+
+export function serializeLineEl(el: HTMLElement): string {
+  return [...el.childNodes].map(serializeRichNode).join('').replace(/\n/g, '');
 }
 
 export function formatRichText(
