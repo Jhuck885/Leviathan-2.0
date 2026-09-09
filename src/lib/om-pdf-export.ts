@@ -25,7 +25,7 @@ function resolveProjectType(
   }
   const sources = [filename, htmlBody.slice(0, 8000)];
   for (const src of sources) {
-    const m = src.match(/MCI[\u2013\u2014-]([A-Z]{2,3})\\b/i);
+    const m = src.match(/MCI[\u2013\u2014-]([A-Z]{2,3})/i);
     if (m) return m[1].toUpperCase();
   }
   return explicit || 'PS';
