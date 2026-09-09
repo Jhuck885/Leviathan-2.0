@@ -10,6 +10,8 @@ import {
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 import { escHtml, formatRichText } from './om-rich-text';
 
+const LINE = '#111';
+
 function iconHtml(type: SafetyAlertType): string {
   const src = SAFETY_ICON_DATA[type];
   const s = SAFETY_ICON_SIZE_PX;
@@ -23,16 +25,17 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
   return (
     `<div class="om-safety-alert" style="` +
     `display:grid;grid-template-columns:48px 88px 1fr;` +
-    `width:100%;border:1px solid #222;margin:12px 0 14px;` +
+    `width:calc(100% - 2px);max-width:calc(100% - 2px);box-sizing:border-box;` +
+    `border:1px solid ${LINE};margin:12px 0 14px;` +
     `font-family:${OM_FONT_STACK};font-size:11px;background:#fff;` +
     `page-break-inside:avoid;break-inside:avoid;` +
     `">` +
     `<div class="om-safety-icon" style="` +
-    `border-right:1px solid #222;padding:6px 4px;` +
+    `border-right:1px solid ${LINE};padding:6px 4px;` +
     `display:flex;align-items:center;justify-content:center;` +
     `">${icon}</div>` +
     `<div class="om-safety-label" style="` +
-    `border-right:1px solid #222;padding:8px 10px;` +
+    `border-right:1px solid ${LINE};padding:8px 10px;` +
     `font-weight:700;letter-spacing:0.03em;` +
     `display:flex;align-items:center;` +
     `">${label}</div>` +
