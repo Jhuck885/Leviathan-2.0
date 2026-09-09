@@ -53,3 +53,16 @@ export function paintLevel1BrandBlue(doc: Document, blue: string): void {
     });
   });
 }
+
+/** Keep {color:#hex} spans and links the writer set — print CSS otherwise flattens to #111. */
+export function paintOmTextColors(doc: Document): void {
+  doc.querySelectorAll<HTMLElement>('.om-color, span[data-color], a.om-link').forEach((el) => {
+    const fromData = (el.dataset.color || '').trim();
+    const fromStyle = (el.style.color || '').trim();
+    const hex = fromData || fromStyle;
+    if (!hex) return;
+    el.style.setProperty('color', hex, 'important');
+    el.style.setProperty('-webkit-print-color-adjust', 'exact', 'important');
+    el.style.setProperty('print-color-adjust', 'exact', 'important');
+  });
+}
