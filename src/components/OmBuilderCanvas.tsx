@@ -29,6 +29,7 @@ import { idsForMajor, idsExceptIntroduction } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
+import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-command-btn';
 
 type FieldMap = Record<string, string>;
 
@@ -311,30 +312,16 @@ export function OmBuilderCanvas(props: {
         setOpenMajors={setOpenMajors}
         setOpenSubs={setOpenSubs}
       >
-        <button
-          type="button"
-          onClick={generatePreview}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 hover:bg-mci-red-dark cursor-pointer"
-        >
+        <button type="button" onClick={generatePreview} className={OM_CMD_BTN}>
           Preview Document
         </button>
-        <button
-          type="button"
-          onClick={generatePdf}
-          disabled={pdfBusy}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 cursor-pointer disabled:opacity-60"
-        >
+        <button type="button" onClick={generatePdf} disabled={pdfBusy} className={OM_CMD_BTN_INDIGO}>
           {pdfBusy ? 'Generating…' : 'Generate PDF'}
         </button>
-        <button
-          type="button"
-          onClick={saveDraft}
-          disabled={saveBusy}
-          className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-charcoal text-white border-mci-charcoal uppercase tracking-wide h-9 hover:bg-black cursor-pointer disabled:opacity-60"
-        >
+        <button type="button" onClick={saveDraft} disabled={saveBusy} className={OM_CMD_BTN_CHARCOAL}>
           {saveBusy ? 'Saving…' : 'Save Draft'}
         </button>
-        {draftStatus ? <span className="text-xs font-medium text-green-700 ml-1">{draftStatus}</span> : null}
+        {draftStatus ? <span className="text-[10px] font-medium text-green-700 ml-1">{draftStatus}</span> : null}
       </OmBuilderToolsSlot>
     </>
   );
