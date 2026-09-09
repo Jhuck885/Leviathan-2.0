@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { SectionMediaControls } from './SectionMediaControls';
+import { SectionFigureCards } from './SectionFigureCards';
 import { SectionPdfAttach } from './SectionPdfAttach';
 import { HmiPlateEditor, appendEmptyHmiPlate } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
@@ -191,6 +192,11 @@ export function OmFieldBlock({
           <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this project.
         </p>
       )}
+      <SectionFigureCards
+        media={media}
+        side="before"
+        onChange={(m) => onMediaChange(id, m)}
+      />
       <RichTextArea
         value={value ?? ''}
         onChange={onChange}
