@@ -25,7 +25,7 @@ function resolveProjectType(
   }
   const sources = [filename, htmlBody.slice(0, 8000)];
   for (const src of sources) {
-    const m = src.match(/MCI[\u2013\u2014-]([A-Z]{2,3})\b/i);
+    const m = src.match(/MCI[\u2013\u2014-]([A-Z]{2,3})\\b/i);
     if (m) return m[1].toUpperCase();
   }
   return explicit || 'PS';
@@ -88,7 +88,7 @@ function buildPrintCss(brandBlue: string): string {
   .om-revision .om-page-header img, .om-toc .om-page-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; }
   ${dataTable} {
     width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; margin: 6px 0 12px !important;
-    border: 1px solid #111 !important; outline: 1px solid #111 !important;
+    border: none !important; outline: none !important; box-shadow: none !important;
     page-break-inside: auto !important; break-inside: auto !important;
     page-break-before: auto !important; break-before: auto !important;
   }
@@ -101,8 +101,8 @@ function buildPrintCss(brandBlue: string): string {
   }
   ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; word-wrap: break-word !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
-  .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
   .om-table-title { page-break-after: avoid !important; break-after: avoid !important; margin: 8px 0 4px 0 !important; }
+  .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
   img { max-width: 100%; height: auto; display: block; }
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
   .toc-line, .om-attach-line { page-break-inside: avoid !important; }
@@ -153,6 +153,7 @@ function buildPrintCss(brandBlue: string): string {
     .om-major-section { page-break-before: auto !important; }
     .om-page-header { display: none !important; }
     .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; }
+    ${dataTable} { border: none !important; outline: none !important; }
     ${dataTable} th { background-color: ${blue} !important; color: #fff !important; border: 1px solid #111 !important; }
     ${dataTable} td { border: 1px solid #111 !important; }
     .om-pdf-pack-note { display: none !important; }
