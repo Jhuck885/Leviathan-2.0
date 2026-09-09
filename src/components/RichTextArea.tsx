@@ -5,9 +5,6 @@ import {
   wrapTextareaSelection,
   selectionOffsetsAfterWrap,
   indentTextareaLines,
-  indentLevelOf,
-  INDENT_UNIT,
-  INDENT_PX,
   isSafeHttpUrl,
 } from '@/lib/om-rich-text';
 
@@ -20,13 +17,6 @@ type Props = {
   compact?: boolean;
 };
 
-function lineAt(value: string, offset: number): { start: number; end: number; text: string } {
-  const start = value.lastIndexOf('\n', Math.max(0, offset - 1)) + 1;
-  const nl = value.indexOf('\n', offset);
-  const end = nl === -1 ? value.length : nl;
-  return { start, end, text: value.slice(start, end) };
-}
-
 export function RichTextArea({
   value,
   onChange,
@@ -36,10 +26,6 @@ export function RichTextArea({
   compact = false,
 }: Props) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  const singlePara = !value.includes('\n');
-  const fieldLevel = indentLevelOf(value);
-  const prefixLen = singlePara ? fieldLevel * INDENT_UNIT.length : 0;
-  const displayValue = singlePara ? value.slice(prefixLen) : value;
 
   const applyWrap = useCallback(
     (open: string, close: string) => {
@@ -48,8 +34,8 @@ export function RichTextArea({
       const start = el.selectionStart ?? 0;
       const end = el.selectionEnd ?? 0;
       const hadSelection = start !== end;
-      const nextDisplay = wrapTextareaSelection(el, open, close);
-      onChange(singlePara ? INDENT_UNIT.repeat(fieldLevel) + nextDisplay : nextDisplay);
+      const next = wrapTextareaSelection(el, open, close);
+      onChange(next);
 
       requestAnimationFrame(() => {
         const ta = ref.current;
@@ -59,7 +45,7 @@ export function RichTextArea({
         ta.setSelectionRange(offs.start, offs.end);
       });
     },
-    [onChange, singlePara, fieldLevel]
+    [onChange]
   );
 
   const applyIndent = useCallback(
@@ -68,16 +54,16 @@ export function RichTextArea({
       if (!el) return;
       const start = el.selectionStart ?? 0;
       const end = el.selectionEnd ?? 0;
-      const { next } = indentTextareaLines(value, start + prefixLen, end + prefixLen, outdent);
+      const { next, selStart, selEnd } = indentTextareaLines(el.value, start, end, outdent);
       onChange(next);
       requestAnimationFrame(() => {
         const ta = ref.current;
         if (!ta) return;
         ta.focus();
-        ta.setSelectionRange(start, end);
+        ta.setSelectionRange(selStart, selEnd);
       });
     },
-    [onChange, value, prefixLen]
+    [onChange]
   );
 
   const applyLink = useCallback(() => {
@@ -85,7 +71,7 @@ export function RichTextArea({
     if (!el) return;
     const start = el.selectionStart ?? 0;
     const end = el.selectionEnd ?? 0;
-    const selected = displayValue.slice(start, end).trim();
+    const selected = value.slice(start, end).trim();
 
     const url = window.prompt(
       'Enter URL (https://\u2026)',
@@ -102,9 +88,8 @@ export function RichTextArea({
         ? selected
         : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
 
-    const nextDisplay =
-      displayValue.slice(0, start) + `[${label}](${url.trim()})` + displayValue.slice(end);
-    onChange(singlePara ? INDENT_UNIT.repeat(fieldLevel) + nextDisplay : nextDisplay);
+    const forced = value.slice(0, start) + `[${label}](${url.trim()})` + value.slice(end);
+    onChange(forced);
 
     requestAnimationFrame(() => {
       const ta = ref.current;
@@ -113,7 +98,7 @@ export function RichTextArea({
       const len = `[${label}](${url.trim()})`.length;
       ta.setSelectionRange(start, start + len);
     });
-  }, [onChange, displayValue, singlePara, fieldLevel]);
+  }, [onChange, value]);
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Tab') {
@@ -133,18 +118,6 @@ export function RichTextArea({
       e.preventDefault();
       applyLink();
     }
-  };
-
-  const caret = ref.current?.selectionStart ?? 0;
-  const caretLine = lineAt(value, caret + prefixLen);
-  const padLevel = singlePara ? fieldLevel : indentLevelOf(caretLine.text);
-
-  const onTextChange = (raw: string) => {
-    if (singlePara) {
-      onChange(INDENT_UNIT.repeat(fieldLevel) + raw);
-      return;
-    }
-    onChange(raw);
   };
 
   const btn =
@@ -182,7 +155,7 @@ export function RichTextArea({
         </button>
         <button
           type="button"
-          title="Indent (Tab) — whole paragraph, including wrap"
+          title="Indent selected lines only (Tab)"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => applyIndent(false)}
           className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
@@ -191,7 +164,7 @@ export function RichTextArea({
         </button>
         <button
           type="button"
-          title="Outdent (Shift+Tab)"
+          title="Outdent selected lines only (Shift+Tab)"
           onMouseDown={(e) => e.preventDefault()}
           onClick={() => applyIndent(true)}
           className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
@@ -201,17 +174,16 @@ export function RichTextArea({
       </div>
       <textarea
         ref={ref}
-        value={displayValue}
-        onChange={(e) => onTextChange(e.target.value)}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
         onKeyDown={onKeyDown}
         rows={rows}
         placeholder={placeholder}
         spellCheck
         lang="en"
-        style={{ paddingLeft: 10 + padLevel * INDENT_PX }}
         className={
           className ||
-          'w-full text-[13px] pr-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]'
+          'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red resize-y min-h-[70px]'
         }
       />
     </div>
