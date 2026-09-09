@@ -156,6 +156,15 @@ function wrapSelection(open: string, close: string) {
   sel.removeAllRanges();
 }
 
+function wrapSelectionWith(el: HTMLElement) {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return;
+  const range = sel.getRangeAt(0);
+  el.appendChild(range.extractContents());
+  range.insertNode(el);
+  sel.removeAllRanges();
+}
+
 export function RichTextArea({
   value,
   onChange,
@@ -206,7 +215,11 @@ export function RichTextArea({
     const ok = normalizeHex(rawHex);
     if (!ok) return;
     setHex(ok);
-    wrapSelection(`{color:${ok}}`, '{/color}');
+    const span = document.createElement('span');
+    span.className = 'om-color';
+    span.dataset.color = ok;
+    span.style.color = ok;
+    wrapSelectionWith(span);
     emit();
   };
 
@@ -226,7 +239,22 @@ export function RichTextArea({
       selected && !selected.startsWith('http')
         ? selected
         : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
-    wrapSelection(`[${label}](`, `${url.trim()})`);
+    const a = document.createElement('a');
+    a.className = 'om-link';
+    a.href = url.trim();
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.style.color = '#1565A3';
+    a.style.fontWeight = '700';
+    a.style.textDecoration = 'underline';
+    a.textContent = label;
+    const live = window.getSelection();
+    if (live && live.rangeCount && !live.getRangeAt(0).collapsed) {
+      live.getRangeAt(0).deleteContents();
+      live.getRangeAt(0).insertNode(a);
+    } else {
+      caretLine()?.appendChild(a);
+    }
     emit();
   };
 
@@ -236,7 +264,7 @@ export function RichTextArea({
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
     const range = sel.getRangeAt(0);
-    const full = el.textContent || '';
+    const full = serializeLineEl(el);
     const { start } = offsetsInLine(el, range);
     const before = full.slice(0, start);
     const moving = full.slice(start);
