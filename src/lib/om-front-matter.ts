@@ -15,6 +15,12 @@ export interface OmCoverData {
   logoWidthPercent: number;
   numberLineAbove?: string;
   numberLineBelow?: string;
+  /** Blank lines above OPERATION AND MAINTENANCE MANUAL */
+  gapBeforeBanner?: number;
+  /** Blank lines above the system image */
+  gapBeforeImage?: number;
+  /** Blank lines above the project / client block */
+  gapBeforeTitle?: number;
 }
 
 export interface RevisionRow {
@@ -28,13 +34,21 @@ export interface RevisionRow {
 export const LOGO_WIDTH_MIN = 20;
 export const LOGO_WIDTH_MAX = 90;
 export const DEFAULT_LOGO_WIDTH_PCT = 48;
+export const COVER_GAP_MIN = 0;
+export const COVER_GAP_MAX = 12;
 
 const COVER_BODY_PX = 14;
 const COVER_BANNER_PX = COVER_BODY_PX * 2;
+const COVER_SPACER_PX = 16;
 
 export function clampLogoWidth(pct: number | undefined): number {
   const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_LOGO_WIDTH_PCT;
   return Math.min(LOGO_WIDTH_MAX, Math.max(LOGO_WIDTH_MIN, Math.round(n)));
+}
+
+export function clampCoverGap(n: number | undefined): number {
+  const v = typeof n === 'number' && !Number.isNaN(n) ? Math.round(n) : 1;
+  return Math.min(COVER_GAP_MAX, Math.max(COVER_GAP_MIN, v));
 }
 
 export function emptyCover(): OmCoverData {
@@ -46,6 +60,9 @@ export function emptyCover(): OmCoverData {
     logoWidthPercent: DEFAULT_LOGO_WIDTH_PCT,
     numberLineAbove: '',
     numberLineBelow: '',
+    gapBeforeBanner: 1,
+    gapBeforeImage: 1,
+    gapBeforeTitle: 1,
   };
 }
 
@@ -92,6 +109,19 @@ function coverExtraLineHtml(raw: string | undefined): string {
     .filter(Boolean)
     .map((line) => coverStackLine(line))
     .join('');
+}
+
+function coverBlankLines(count: number | undefined): string {
+  const n = clampCoverGap(count);
+  if (n <= 0) return '';
+  let html = '';
+  for (let i = 0; i < n; i += 1) {
+    html +=
+      `<p class="om-cover-spacer" style="margin:0 !important;padding:0 !important;` +
+      `line-height:${COVER_SPACER_PX}px;font-size:${COVER_SPACER_PX}px;` +
+      `height:${COVER_SPACER_PX}px;">&nbsp;</p>`;
+  }
+  return html;
 }
 
 function coverBannerHtml(): string {
@@ -193,23 +223,26 @@ export function renderCoverPageHtml(
     `<div class="om-page om-cover" style="` +
     `page-break-after:always;break-after:page;` +
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
-    `padding:6px 20px 20px;color:#111;background:#fff;text-align:center;` +
+    `padding:8px 20px 20px;color:#111;background:#fff;text-align:center;` +
     `">`;
 
-  html += `<div class="om-cover-logo" style="margin:0 0 20px !important;">`;
+  html += `<div class="om-cover-logo" style="margin:0;">`;
   html += `<img src="${logo}" alt="Logo" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
   html += `</div>`;
 
-  html += `<div class="om-cover-top" style="margin:0 0 32px !important;">${coverBannerHtml()}</div>`;
+  html += coverBlankLines(cover.gapBeforeBanner);
+  html += `<div class="om-cover-top" style="margin:0;">${coverBannerHtml()}</div>`;
 
-  html += `<div class="om-cover-art" style="margin:0 0 28px !important;">`;
+  html += coverBlankLines(cover.gapBeforeImage);
+  html += `<div class="om-cover-art" style="margin:0;">`;
   if (cover.systemImageDataUrl) {
-    html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:90%;max-height:4.85in !important;height:auto;display:inline-block;" />`;
+    html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:90%;max-height:5.1in !important;height:auto;display:inline-block;" />`;
   } else {
     html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:0 auto;line-height:140px;color:#999;font-size:12px;font-weight:700;">System image</div>`;
   }
   html += `</div>`;
 
+  html += coverBlankLines(cover.gapBeforeTitle);
   html += `<div class="om-cover-foot">`;
   html += `<p class="om-cover-line" style="font-size:${COVER_BODY_PX}px;font-weight:700;margin:0 0 8px !important;color:#111;line-height:1.25;">${esc(title)}</p>`;
   if (specs) html += coverStackLine(specs);
