@@ -71,28 +71,31 @@ const COLOR_BLOCK =
 const COLOR_OPEN = /\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/gi;
 const COLOR_CLOSE = /\{\/color\}/gi;
 
-function colorSpan(hex: string, inner: string): string {
-  return (
-    `<span class="om-color" data-color="${hex}" ` +
-    `style="color:${hex} !important;-webkit-text-fill-color:${hex} !important;` +
-    `-webkit-print-color-adjust:exact;print-color-adjust:exact;">` +
-    `<font color="${hex}">${inner}</font></span>`
-  );
+function colorSpan(hex: string, inner: string, forPrint: boolean): string {
+  if (forPrint) {
+    return (
+      `<span class="om-color" data-color="${hex}" ` +
+      `style="color:${hex} !important;-webkit-text-fill-color:${hex} !important;` +
+      `-webkit-print-color-adjust:exact;print-color-adjust:exact;">` +
+      `<font color="${hex}">${inner}</font></span>`
+    );
+  }
+  return `<span class="om-color" data-color="${hex}" style="color:${hex}">${inner}</span>`;
 }
 
-function applyColorMarkers(s: string): string {
+function applyColorMarkers(s: string, forPrint = false): string {
   s = s.replace(COLOR_BLOCK, (_m, hex: string, inner: string) => {
     const ok = normalizeHex(hex);
     if (!ok) return inner;
-    return colorSpan(ok, inner);
+    return colorSpan(ok, inner, forPrint);
   });
   s = s.replace(COLOR_OPEN, '');
   s = s.replace(COLOR_CLOSE, '');
   return s;
 }
 
-function applyMarkers(s: string, linkColor: string): string {
-  s = applyColorMarkers(s);
+function applyMarkers(s: string, linkColor: string, forPrint = false): string {
+  s = applyColorMarkers(s, forPrint);
 
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
     const href = url.trim();
@@ -120,11 +123,18 @@ function applyMarkers(s: string, linkColor: string): string {
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/(^|[^*])\*([^*]+)\*(?![*])/g, '$1<em>$2</em>');
   s = s.replace(/(^|[^_])_([^_]+)_(?![_])/g, '$1<em>$2</em>');
-  return applyColorMarkers(s);
+  return applyColorMarkers(s, forPrint);
 }
 
 export function displayLineHtml(raw: string, linkColor = '#00468B'): string {
-  return applyMarkers(escHtml(raw), linkColor);
+  return applyMarkers(escHtml(raw), linkColor, false);
+}
+
+export function stripColorMarkers(s: string): string {
+  return String(s || '')
+    .replace(COLOR_BLOCK, '$2')
+    .replace(COLOR_OPEN, '')
+    .replace(COLOR_CLOSE, '');
 }
 
 export function serializeRichNode(node: Node): string {
@@ -138,13 +148,10 @@ export function serializeRichNode(node: Node): string {
     if (isSafeHttpUrl(href)) return `[${inner || href}](${href})`;
     return inner;
   }
-  if (tag === 'font' && el.getAttribute('color')) {
-    const hex = normalizeHex(el.getAttribute('color') || '');
-    return hex ? `{color:${hex}}${inner}{/color}` : inner;
-  }
+  if (tag === 'font') return inner;
   if (tag === 'span' && (el.dataset.color || el.classList.contains('om-color'))) {
     const hex = normalizeHex(el.dataset.color || el.style.color || '');
-    return hex ? `{color:${hex}}${inner}{/color}` : inner;
+    return hex ? `{color:${hex}}${stripColorMarkers(inner)}{/color}` : inner;
   }
   if (tag === 'strong' || tag === 'b') return `**${inner}**`;
   if (tag === 'em' || tag === 'i') return `*${inner}*`;
@@ -162,14 +169,14 @@ export function formatRichText(
 ): string {
   const linkColor = opts.linkColor || '#00468B';
   let s = escHtml(String(raw || ''));
-  s = applyMarkers(s, linkColor);
+  s = applyMarkers(s, linkColor, true);
 
   const lines = s.replace(/\r\n|\r/g, '\n').split('\n');
   return lines
     .map((line) => {
       const m = line.match(/^([ \t]*)([\s\S]*)$/);
       const level = indentLevelOf(m ? m[1] : '');
-      const body = applyColorMarkers(m ? m[2] : line) || '&nbsp;';
+      const body = applyColorMarkers(m ? m[2] : line, true) || '&nbsp;';
       const px = level * INDENT_PX;
       return (
         `<div class="om-indent" style="margin:0 0 0.35em ${px}px;padding:0;` +
