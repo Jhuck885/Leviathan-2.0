@@ -90,10 +90,10 @@ const ISSUE_LEGEND: [string, string][] = [
 
 function esc(s: string): string {
   return String(s || '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '&' + 'amp;')
+    .replace(/</g, '&' + 'lt;')
+    .replace(/>/g, '&' + 'gt;')
+    .replace(/"/g, '&' + 'quot;');
 }
 
 function coverStackLine(text: string): string {
@@ -133,10 +133,6 @@ function coverBannerHtml(): string {
 
 function tableCell(text: string, extra = ''): string {
   return `<td style="padding:4px 6px;border:1px solid ${TABLE_LINE};text-align:left;color:#111;background:#fff;${extra}">${esc(text)}</td>`;
-}
-
-function tableHead(text: string, extra = ''): string {
-  return `<th style="background:var(--om-table-blue,#00468B);color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${TABLE_LINE};${extra}">${esc(text)}</th>`;
 }
 
 export function pageFooterHtml(): string {
@@ -296,7 +292,7 @@ export function renderRevisionPageHtml(
   html += `</tr></thead><tbody>`;
   rows.forEach((r) => {
     html += `<tr style="background:#fff;">`;
-    html += tableCell(r.issue);
+    html += tableCell(r.issue, 'font-weight:700;');
     html += tableCell(r.revision);
     html += tableCell(r.date);
     html += tableCell(r.revisedSections);
@@ -313,7 +309,7 @@ export function renderRevisionPageHtml(
   html += `</tr></thead><tbody>`;
   ISSUE_LEGEND.forEach(([code, def]) => {
     html += `<tr style="background:#fff;">`;
-    html += tableCell(code, 'font-weight:600;');
+    html += tableCell(code, 'font-weight:700;');
     html += tableCell(def, 'word-wrap:break-word;');
     html += `</tr>`;
   });
