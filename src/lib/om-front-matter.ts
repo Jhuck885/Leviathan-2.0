@@ -278,7 +278,7 @@ export function renderRevisionPageHtml(
   html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
-  html += `<table style="width:100%;border-collapse:collapse;font-size:9px;margin-bottom:22px;table-layout:fixed;border:1px solid ${TABLE_LINE};outline:1px solid ${TABLE_LINE};">`;
+  html += `<table style="width:100%;border-collapse:collapse;font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
   html += `<colgroup>`;
   ['10%', '10%', '12%', '16%', '52%'].forEach((w) => {
     html += `<col style="width:${w};" />`;
@@ -302,7 +302,7 @@ export function renderRevisionPageHtml(
   html += `</tbody></table>`;
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">Issue Legend</h2>`;
-  html += `<table style="width:72%;margin:0 auto 24px;border-collapse:collapse;font-size:9px;table-layout:fixed;border:1px solid ${TABLE_LINE};outline:1px solid ${TABLE_LINE};">`;
+  html += `<table style="width:72%;margin:0 auto 24px;border-collapse:collapse;font-size:9px;table-layout:fixed;">`;
   html += `<thead><tr>`;
   html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${TABLE_LINE};width:28%;">Revision Type</th>`;
   html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${TABLE_LINE};">Definition</th>`;
