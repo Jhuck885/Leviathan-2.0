@@ -1,14 +1,19 @@
-/** Thin 1px grid. Never stroke the <table> itself or the outer edge doubles. */
+/** Thin 1px grid. Table is inset 2px so the right stroke is not clipped. */
 export const OM_GRID_STYLE =
-  '.om-grid{border-collapse:collapse;border:0;outline:0;}' +
+  '.om-grid{border-collapse:collapse;border:0;outline:0;width:calc(100% - 2px);max-width:calc(100% - 2px);}' +
   '.om-grid th,.om-grid td{border:1px solid #111;}';
 
 export const OM_PRINT_TABLE_BORDER_CSS = `
+  .om-revision, .om-toc, #om-root {
+    overflow: visible !important;
+  }
   table:not(.om-print-shell):not(.om-cover-frame) {
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
     border-collapse: collapse !important;
+    width: calc(100% - 2px) !important;
+    max-width: calc(100% - 2px) !important;
   }
   table:not(.om-print-shell):not(.om-cover-frame) th,
   table:not(.om-print-shell):not(.om-cover-frame) td {
