@@ -6,6 +6,7 @@ import {
   HEADER_LOGO_HEIGHT,
 } from './brand-logos';
 import { coverJobTitle } from './om-cover-title';
+import { OM_GRID_STYLE } from './om-print-table-css';
 
 export interface OmCoverData {
   projectTitle: string;
@@ -37,7 +38,6 @@ export const COVER_GAP_MAX = 12;
 const COVER_BODY_PX = 14;
 const COVER_BANNER_PX = COVER_BODY_PX * 2;
 const COVER_SPACER_PX = 16;
-const TABLE_LINE = '#111';
 
 export function clampLogoWidth(pct: number | undefined): number {
   const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_LOGO_WIDTH_PCT;
@@ -132,7 +132,7 @@ function coverBannerHtml(): string {
 }
 
 function tableCell(text: string, extra = ''): string {
-  return `<td style="padding:4px 6px;border:1px solid ${TABLE_LINE};text-align:left;color:#111;background:#fff;${extra}">${esc(text)}</td>`;
+  return `<td style="padding:4px 6px;text-align:left;color:#111;background:#fff;${extra}">${esc(text)}</td>`;
 }
 
 export function pageFooterHtml(): string {
@@ -275,10 +275,11 @@ export function renderRevisionPageHtml(
     `padding:8px 0 16px;color:#111;background:#fff;` +
     `--om-table-blue:${blue};` +
     `">`;
+  html += `<style>${OM_GRID_STYLE}</style>`;
   html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
-  html += `<table style="width:100%;border-collapse:collapse;font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
+  html += `<table class="om-grid" style="width:100%;font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
   html += `<colgroup>`;
   ['10%', '10%', '12%', '16%', '52%'].forEach((w) => {
     html += `<col style="width:${w};" />`;
@@ -287,7 +288,7 @@ export function renderRevisionPageHtml(
   html += `<thead><tr>`;
   const headers = ['Issue', 'Revision', 'Date', 'Revised Sections', 'Amendment / Description Of Change'];
   headers.forEach((h) => {
-    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${TABLE_LINE};">${esc(h)}</th>`;
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
   rows.forEach((r) => {
@@ -302,10 +303,10 @@ export function renderRevisionPageHtml(
   html += `</tbody></table>`;
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">Issue Legend</h2>`;
-  html += `<table style="width:100%;margin:0 0 24px;border-collapse:collapse;font-size:9px;table-layout:fixed;">`;
+  html += `<table class="om-grid" style="width:100%;margin:0 0 24px;font-size:9px;table-layout:fixed;">`;
   html += `<thead><tr>`;
-  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${TABLE_LINE};width:28%;">Revision Type</th>`;
-  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${TABLE_LINE};">Definition</th>`;
+  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;width:28%;">Revision Type</th>`;
+  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;">Definition</th>`;
   html += `</tr></thead><tbody>`;
   ISSUE_LEGEND.forEach(([code, def]) => {
     html += `<tr style="background:#fff;">`;
