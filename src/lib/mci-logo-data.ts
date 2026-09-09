@@ -8,4 +8,5 @@ export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
 /** Same path as MCI_LOGO_PATH — AppNav / AuthHeader use this. */
 export const MCI_LOGO_DATA = MCI_LOGO_PATH;
 
-export const MCI_FAVICON_PATH = '/branding/MCI Favicon.png';
+/** Space in filename encoded. ?v=2 busts the previous 327-byte favicon cache. */
+export const MCI_FAVICON_PATH = '/branding/MCI%20Favicon.png?v=2';
