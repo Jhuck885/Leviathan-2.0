@@ -29,7 +29,6 @@ export const LOGO_WIDTH_MIN = 20;
 export const LOGO_WIDTH_MAX = 90;
 export const DEFAULT_LOGO_WIDTH_PCT = 48;
 
-/** Cover body lines sit at 14px. Banner is 2× that. */
 const COVER_BODY_PX = 14;
 const COVER_BANNER_PX = COVER_BODY_PX * 2;
 
@@ -83,7 +82,7 @@ function esc(s: string): string {
 }
 
 function coverStackLine(text: string): string {
-  return `<p class="om-cover-line" style="font-size:13px;font-weight:700;margin:0 0 8px;color:#111;line-height:1.25;">${esc(text)}</p>`;
+  return `<p class="om-cover-line" style="font-size:13px;font-weight:700;margin:0 0 6px;color:#111;line-height:1.25;">${esc(text)}</p>`;
 }
 
 function coverExtraLineHtml(raw: string | undefined): string {
@@ -194,33 +193,35 @@ export function renderCoverPageHtml(
     `<div class="om-page om-cover" style="` +
     `page-break-after:always;break-after:page;` +
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
-    `display:block;padding:8px 16px 28px;color:#111;background:#fff;` +
+    `padding:0;color:#111;background:#fff;` +
     `">`;
 
-  html += `<div class="om-cover-top" style="text-align:center;">`;
-  html += `<div style="margin:0 0 16px;">`;
+  html += `<table class="om-cover-frame" style="width:100%;height:9.15in;border:none;border-collapse:collapse;table-layout:fixed;">`;
+
+  html += `<tr><td class="om-cover-top" style="border:none;padding:4px 12px 0;text-align:center;vertical-align:top;height:1%;">`;
+  html += `<div style="margin:0 0 14px;">`;
   html += `<img src="${logo}" alt="Logo" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
   html += `</div>`;
   html += coverBannerHtml();
-  html += `</div>`;
+  html += `</td></tr>`;
 
-  html += `<div class="om-cover-art" style="text-align:center;margin:20px 0 22px;">`;
+  html += `<tr><td class="om-cover-art" style="border:none;padding:12px 8px;text-align:center;vertical-align:middle;">`;
   if (cover.systemImageDataUrl) {
-    html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:100%;height:auto;display:inline-block;" />`;
+    html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:92%;max-height:5.15in;height:auto;display:inline-block;" />`;
   } else {
     html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:0 auto;line-height:140px;color:#999;font-size:12px;font-weight:700;">System image</div>`;
   }
-  html += `</div>`;
+  html += `</td></tr>`;
 
-  html += `<div class="om-cover-foot" style="text-align:center;padding:0 8px;">`;
-  html += `<p class="om-cover-line" style="font-size:${COVER_BODY_PX}px;font-weight:700;margin:0 0 8px;color:#111;line-height:1.25;">${esc(title)}</p>`;
+  html += `<tr><td class="om-cover-foot" style="border:none;padding:8px 12px 10px;text-align:center;vertical-align:bottom;height:1%;">`;
+  html += `<p class="om-cover-line" style="font-size:${COVER_BODY_PX}px;font-weight:700;margin:0 0 6px;color:#111;line-height:1.25;">${esc(title)}</p>`;
   if (specs) html += coverStackLine(specs);
   html += above;
   html += coverStackLine(coverNumber);
   html += below;
-  html += `</div>`;
+  html += `</td></tr>`;
 
-  html += `</div>`;
+  html += `</table></div>`;
   return html;
 }
 
