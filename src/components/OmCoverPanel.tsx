@@ -5,9 +5,12 @@ import {
   type OmCoverData,
   type RevisionRow,
   clampLogoWidth,
+  clampCoverGap,
   LOGO_WIDTH_MIN,
   LOGO_WIDTH_MAX,
   DEFAULT_LOGO_WIDTH_PCT,
+  COVER_GAP_MIN,
+  COVER_GAP_MAX,
   coverProjectNumberLine,
 } from '@/lib/om-front-matter';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX } from '@/lib/om-media';
@@ -40,6 +43,42 @@ function brandLabel(projectType: string): string {
     default:
       return 'MCI';
   }
+}
+
+function GapStepper({
+  label,
+  value,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  onChange: (n: number) => void;
+}) {
+  const n = clampCoverGap(value);
+  return (
+    <div className="flex items-center justify-between gap-2">
+      <span className="text-[11px] text-gray-600">{label}</span>
+      <div className="flex items-center gap-1">
+        <button
+          type="button"
+          onClick={() => onChange(clampCoverGap(n - 1))}
+          className="w-6 h-6 text-[13px] font-bold border border-gray-300 rounded bg-white hover:border-mci-red"
+          aria-label={`Remove blank line ${label}`}
+        >
+          −
+        </button>
+        <span className="w-6 text-center text-[12px] font-mono font-semibold">{n}</span>
+        <button
+          type="button"
+          onClick={() => onChange(clampCoverGap(n + 1))}
+          className="w-6 h-6 text-[13px] font-bold border border-gray-300 rounded bg-white hover:border-mci-red"
+          aria-label={`Add blank line ${label}`}
+        >
+          +
+        </button>
+      </div>
+    </div>
+  );
 }
 
 export function OmCoverPanel({
@@ -160,6 +199,28 @@ export function OmCoverPanel({
             <p className="text-[10px] text-gray-400 mt-1">
               Official {label} logo. Enter width as percent of the page (20–90).
             </p>
+          </div>
+
+          <div className="rounded border border-gray-200 bg-gray-50 px-3 py-3 space-y-2">
+            <p className="text-[11px] font-semibold text-gray-600">Cover blank lines</p>
+            <p className="text-[10px] text-gray-400">
+              Each click adds or removes one blank line. Cluster stays together.
+            </p>
+            <GapStepper
+              label="Above OPERATION AND MAINTENANCE MANUAL"
+              value={cover.gapBeforeBanner ?? 1}
+              onChange={(n) => onCoverChange({ ...cover, gapBeforeBanner: n })}
+            />
+            <GapStepper
+              label="Above system image"
+              value={cover.gapBeforeImage ?? 1}
+              onChange={(n) => onCoverChange({ ...cover, gapBeforeImage: n })}
+            />
+            <GapStepper
+              label="Above project / client block"
+              value={cover.gapBeforeTitle ?? 1}
+              onChange={(n) => onCoverChange({ ...cover, gapBeforeTitle: n })}
+            />
           </div>
 
           <div>
