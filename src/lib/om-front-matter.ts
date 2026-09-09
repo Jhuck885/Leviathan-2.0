@@ -29,9 +29,9 @@ export const LOGO_WIDTH_MIN = 20;
 export const LOGO_WIDTH_MAX = 90;
 export const DEFAULT_LOGO_WIDTH_PCT = 48;
 
-/** Cover body lines sit at 14px. Banner is 3× that. */
+/** Cover body lines sit at 14px. Banner is 2× that. */
 const COVER_BODY_PX = 14;
-const COVER_BANNER_PX = COVER_BODY_PX * 3;
+const COVER_BANNER_PX = COVER_BODY_PX * 2;
 
 export function clampLogoWidth(pct: number | undefined): number {
   const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_LOGO_WIDTH_PCT;
@@ -92,6 +92,15 @@ function coverExtraLineHtml(raw: string | undefined): string {
         `<p style="font-size:13px;font-weight:700;margin:0 0 8px;color:#111;">${esc(line)}</p>`
     )
     .join('');
+}
+
+function coverBannerHtml(): string {
+  return (
+    `<p class="om-cover-banner" style="` +
+    `font-size:${COVER_BANNER_PX}px;line-height:1.1;font-weight:700;` +
+    `margin:8px 0 16px;color:#111;letter-spacing:0;text-transform:uppercase;` +
+    `white-space:nowrap;">OPERATION AND MAINTENANCE MANUAL</p>`
+  );
 }
 
 export function pageFooterHtml(): string {
@@ -187,22 +196,23 @@ export function renderCoverPageHtml(
     `display:block;padding:12px 8px 24px;color:#111;background:#fff;` +
     `">`;
 
-  html += `<div style="text-align:center;margin:4px 0 16px;">`;
+  html += `<div style="text-align:center;margin:4px 0 8px;">`;
   html += `<img src="${logo}" alt="Logo" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
   html += `</div>`;
 
+  html += `<div style="text-align:center;padding:0 8px;">${coverBannerHtml()}</div>`;
+
   html += `<div style="text-align:center;">`;
   if (cover.systemImageDataUrl) {
-    html += `<div style="margin:8px auto 24px;text-align:center;">`;
+    html += `<div style="margin:8px auto 20px;text-align:center;">`;
     html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:100%;height:auto;display:inline-block;" />`;
     html += `</div>`;
   } else {
-    html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:12px auto 24px;line-height:140px;color:#999;font-size:12px;font-weight:700;">System image</div>`;
+    html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:12px auto 20px;line-height:140px;color:#999;font-size:12px;font-weight:700;">System image</div>`;
   }
   html += `</div>`;
 
-  html += `<div style="text-align:center;padding:8px 12px 8px;">`;
-  html += `<p class="om-cover-banner" style="font-size:${COVER_BANNER_PX}px;line-height:1.15;font-weight:700;margin:0 0 16px;color:#111;letter-spacing:0.02em;text-transform:uppercase;">OPERATION AND MAINTENANCE MANUAL</p>`;
+  html += `<div style="text-align:center;padding:4px 12px 8px;">`;
   html += `<p style="font-size:${COVER_BODY_PX}px;font-weight:700;margin:0 0 16px;color:#111;">${esc(title)}</p>`;
   if (specs) {
     html += `<p style="font-size:13px;font-weight:700;margin:0 0 16px;color:#111;">${esc(specs)}</p>`;
