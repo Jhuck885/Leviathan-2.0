@@ -37,7 +37,6 @@ function lineEls(root: HTMLElement): HTMLElement[] {
 }
 
 function styleLine(el: HTMLElement, indent: number) {
-  el.contentEditable = 'true';
   el.dataset.omLine = '1';
   el.dataset.indent = String(indent);
   el.style.paddingLeft = `${8 + indent * INDENT_PX}px`;
@@ -68,14 +67,15 @@ function readLines(root: HTMLElement): Line[] {
   }));
 }
 
+function closestLine(node: Node | null): HTMLElement | null {
+  if (!node) return null;
+  const el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement;
+  return (el?.closest?.('[data-om-line]') as HTMLElement | null) || null;
+}
+
 function caretLine(): HTMLElement | null {
   const sel = window.getSelection();
-  if (!sel || !sel.anchorNode) return null;
-  const node =
-    sel.anchorNode.nodeType === Node.ELEMENT_NODE
-      ? (sel.anchorNode as HTMLElement)
-      : sel.anchorNode.parentElement;
-  return node?.closest?.('[data-om-line]') as HTMLElement | null;
+  return closestLine(sel?.anchorNode || null);
 }
 
 function selectedLineEls(root: HTMLElement): HTMLElement[] {
@@ -90,10 +90,10 @@ function selectedLineEls(root: HTMLElement): HTMLElement[] {
     const one = caretLine();
     return one ? [one] : [];
   }
-  return all.filter((el) => range.intersectsNode(el));
+  const hit = all.filter((el) => range.intersectsNode(el));
+  return hit.length ? hit : caretLine() ? [caretLine() as HTMLElement] : [];
 }
 
-/** Character offset of the range start/end inside a line element. */
 function offsetsInLine(el: HTMLElement, range: Range): { start: number; end: number } {
   const pre = document.createRange();
   pre.selectNodeContents(el);
@@ -175,8 +175,7 @@ export function RichTextArea({
   const applyIndent = (outdent: boolean) => {
     const root = rootRef.current;
     if (!root) return;
-    const els = selectedLineEls(root);
-    els.forEach((el) => {
+    selectedLineEls(root).forEach((el) => {
       let n = parseInt(el.dataset.indent || '0', 10) || 0;
       n = outdent ? Math.max(0, n - 1) : Math.min(8, n + 1);
       styleLine(el, n);
@@ -209,7 +208,6 @@ export function RichTextArea({
     emit();
   };
 
-  /** Word: Enter splits at caret. If text is highlighted, that text starts the new row. */
   const splitAtSelection = () => {
     const el = caretLine();
     if (!el) return;
@@ -217,10 +215,9 @@ export function RichTextArea({
     if (!sel || !sel.rangeCount) return;
     const range = sel.getRangeAt(0);
     const full = el.textContent || '';
-    const { start, end } = offsetsInLine(el, range);
+    const { start } = offsetsInLine(el, range);
     const before = full.slice(0, start);
-    const moving = full.slice(start); // highlighted + anything after — new row
-    void end;
+    const moving = full.slice(start);
     el.textContent = before;
     const neu = makeLine(parseInt(el.dataset.indent || '0', 10) || 0, moving);
     el.after(neu);
@@ -288,17 +285,21 @@ export function RichTextArea({
         <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={(e) => e.preventDefault()} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           <span className="underline font-bold text-[#1565A3]">Link</span>
         </button>
-        <button type="button" title="Indent this paragraph only (Tab)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+        <button type="button" title="Indent selected paragraph(s) (Tab)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           ⇥
         </button>
-        <button type="button" title="Outdent this paragraph only (Shift+Tab)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+        <button type="button" title="Outdent selected paragraph(s) (Shift+Tab)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           ⇤
         </button>
       </div>
       <div
         ref={rootRef}
+        contentEditable
+        suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
+        spellCheck
+        lang="en"
         data-placeholder={placeholder || ''}
         onFocus={() => {
           focusedRef.current = true;
@@ -317,7 +318,7 @@ export function RichTextArea({
         style={{ minHeight: Math.max(70, rows * 22) }}
         className={
           className ||
-          'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus-within:border-mci-red bg-white'
+          'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'
         }
       />
     </div>
