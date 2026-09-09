@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
+import { SectionFigureCards } from './SectionFigureCards';
 import { RichTextArea } from './RichTextArea';
 import { compareSectionNums } from '@/lib/om-section-numbering';
 import { changeCustomLevel } from '@/lib/om-change-level';
@@ -110,6 +111,7 @@ export function CustomSectionsBlock({
         const isMajor = s.level === 1;
         const barBg = customHeadingBar(s.level);
         const isEditing = editingId === s.id;
+        const media = getMedia(mediaMap, s.id);
         return (
           <div
             key={s.id}
@@ -199,16 +201,31 @@ export function CustomSectionsBlock({
                   ? `Section ${s.sectionNum} \u2014 ${s.title}`
                   : `${s.sectionNum} ${s.title}`}
               </label>
+              <SectionFigureCards
+                media={media}
+                side="before"
+                onChange={(m) => onMediaChange(s.id, m)}
+              />
               <RichTextArea
                 value={s.content}
                 onChange={(content) => handleContent(s.id, content)}
                 rows={isMajor ? 5 : 4}
                 placeholder="Optional — leave blank for an empty structural section"
               />
-              <SectionMediaControls
-                media={getMedia(mediaMap, s.id)}
-                headerBlue={headerBlue}
+              <SectionFigureCards
+                media={media}
+                side="after"
                 onChange={(m) => onMediaChange(s.id, m)}
+              />
+              <SectionMediaControls
+                media={{ ...media, images: [] }}
+                headerBlue={headerBlue}
+                onChange={(m) =>
+                  onMediaChange(s.id, {
+                    ...m,
+                    images: [...media.images, ...(m.images || [])],
+                  })
+                }
               />
               <div className="mt-1.5">
                 <OmSectionInsert
