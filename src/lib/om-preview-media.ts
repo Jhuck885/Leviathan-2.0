@@ -12,6 +12,8 @@ import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertsHtml } from './om-safety';
 import { escHtml, formatRichText } from './om-rich-text';
 
+const TABLE_LINE = '#111';
+
 function esc(s: string): string {
   return escHtml(s);
 }
@@ -39,7 +41,6 @@ function isRedundantSectionTitle(title: string): boolean {
   const t = (title || '').trim();
   if (!t) return true;
   if (/^attachment index$/i.test(t)) return true;
-  // "Section 11 — Mechanical and Electrical Drawings" duplicates the major heading
   if (/^section\s+\d+(\s+[–—\-].*)?$/i.test(t)) return true;
   return false;
 }
@@ -73,7 +74,7 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
   if (tbl.title) {
     html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(tbl.title)}</p>`;
   }
-  html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};">`;
+  html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};border:1px solid ${TABLE_LINE};">`;
   html += `<colgroup>`;
   widths.forEach((w) => {
     html += `<col style="width:${w}%;" />`;
@@ -81,13 +82,13 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
   html += `</colgroup>`;
   html += `<thead><tr>`;
   tbl.headers.forEach((h) => {
-    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${blue};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
   tbl.rows.forEach((row) => {
     html += `<tr style="background:#fff;">`;
     row.forEach((cell) => {
-      html += `<td style="padding:5px 8px;border:1px solid #ccc;text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:#fff;">${cellHtml(cell, blue)}</td>`;
+      html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:#fff;">${cellHtml(cell, blue)}</td>`;
     });
     html += `</tr>`;
   });
