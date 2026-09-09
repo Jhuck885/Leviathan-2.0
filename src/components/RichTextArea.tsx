@@ -1,11 +1,14 @@
 'use client';
 
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   indentLevelOf,
   INDENT_UNIT,
   INDENT_PX,
   isSafeHttpUrl,
+  normalizeHex,
+  displayLineHtml,
+  serializeLineEl,
 } from '@/lib/om-rich-text';
 
 type Props = {
@@ -49,7 +52,7 @@ function styleLine(el: HTMLElement, indent: number) {
 function makeLine(indent: number, text: string): HTMLElement {
   const el = document.createElement('div');
   styleLine(el, indent);
-  el.textContent = text;
+  el.innerHTML = displayLineHtml(text);
   return el;
 }
 
@@ -63,7 +66,7 @@ function readLines(root: HTMLElement): Line[] {
   if (!els.length) return [{ indent: 0, text: '' }];
   return els.map((el) => ({
     indent: Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0),
-    text: (el.textContent || '').replace(/\n/g, ''),
+    text: serializeLineEl(el),
   }));
 }
 
@@ -116,15 +119,25 @@ function offsetsInLine(el: HTMLElement, range: Range): { start: number; end: num
 function placeCaret(el: HTMLElement, offset: number) {
   const sel = window.getSelection();
   if (!sel) return;
-  const node = el.firstChild && el.firstChild.nodeType === Node.TEXT_NODE ? el.firstChild : el;
-  const max = node.nodeType === Node.TEXT_NODE ? (node.textContent || '').length : 0;
-  const r = document.createRange();
-  if (node.nodeType === Node.TEXT_NODE) r.setStart(node, Math.max(0, Math.min(offset, max)));
-  else {
-    r.selectNodeContents(el);
-    r.collapse(true);
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let left = offset;
+  let node = walker.nextNode();
+  while (node) {
+    const len = (node.textContent || '').length;
+    if (left <= len) {
+      const r = document.createRange();
+      r.setStart(node, Math.max(0, left));
+      r.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(r);
+      return;
+    }
+    left -= len;
+    node = walker.nextNode();
   }
-  r.collapse(true);
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  r.collapse(false);
   sel.removeAllRanges();
   sel.addRange(r);
 }
@@ -154,6 +167,7 @@ export function RichTextArea({
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
   const lastRef = useRef(value);
+  const [hex, setHex] = useState('#1C1C1C');
 
   const emit = useCallback(() => {
     const root = rootRef.current;
@@ -188,6 +202,14 @@ export function RichTextArea({
     emit();
   };
 
+  const applyColor = (rawHex: string) => {
+    const ok = normalizeHex(rawHex);
+    if (!ok) return;
+    setHex(ok);
+    wrapSelection(`{color:${ok}}`, '{/color}');
+    emit();
+  };
+
   const applyLink = () => {
     const sel = window.getSelection();
     const selected = sel && sel.rangeCount ? sel.toString().trim() : '';
@@ -218,7 +240,7 @@ export function RichTextArea({
     const { start } = offsetsInLine(el, range);
     const before = full.slice(0, start);
     const moving = full.slice(start);
-    el.textContent = before;
+    el.innerHTML = displayLineHtml(before);
     const neu = makeLine(parseInt(el.dataset.indent || '0', 10) || 0, moving);
     el.after(neu);
     placeCaret(neu, 0);
@@ -233,8 +255,9 @@ export function RichTextArea({
     if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
     const { start } = offsetsInLine(el, sel.getRangeAt(0));
     if (start > 0) return false;
-    const keep = prev.textContent || '';
-    prev.textContent = keep + (el.textContent || '');
+    const keep = serializeLineEl(prev);
+    const add = serializeLineEl(el);
+    prev.innerHTML = displayLineHtml(keep + add);
     el.remove();
     placeCaret(prev, keep.length);
     emit();
@@ -275,15 +298,56 @@ export function RichTextArea({
 
   return (
     <div className="w-full">
-      <div className={compact ? 'flex items-center gap-1 mb-0.5' : 'flex items-center gap-1.5 mb-1'}>
+      <div className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}>
         <button type="button" title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('**', '**')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="font-bold">B</span>
         </button>
-        <button type="button" title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('*', '*')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
+        <button type="button" title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('*', '*')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="italic font-serif">I</span>
         </button>
-        <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={(e) => e.preventDefault()} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+        <button type="button" title="Hyperlink (Ctrl+K) — clickable in builder and PDF" onMouseDown={(e) => e.preventDefault()} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           <span className="underline font-bold text-[#1565A3]">Link</span>
+        </button>
+        <label className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`} title="Font color">
+          <input
+            type="color"
+            value={normalizeHex(hex) || '#1C1C1C'}
+            onMouseDown={(e) => e.stopPropagation()}
+            onChange={(e) => applyColor(e.target.value)}
+            className={compact ? 'w-5 h-4 p-0 border-0 bg-transparent cursor-pointer' : 'w-6 h-5 p-0 border-0 bg-transparent cursor-pointer'}
+          />
+        </label>
+        <input
+          type="text"
+          value={hex}
+          spellCheck={false}
+          title="Hex color"
+          placeholder="#1C1C1C"
+          onChange={(e) => setHex(e.target.value)}
+          onBlur={() => {
+            const ok = normalizeHex(hex);
+            if (ok) setHex(ok);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              applyColor(hex);
+            }
+          }}
+          className={
+            compact
+              ? 'w-[72px] h-6 text-[10px] px-1 border border-gray-300 rounded font-mono'
+              : 'w-[84px] h-7 text-[11px] px-1.5 border border-gray-300 rounded font-mono'
+          }
+        />
+        <button
+          type="button"
+          title="Apply hex color to selection"
+          onMouseDown={(e) => e.preventDefault()}
+          onClick={() => applyColor(hex)}
+          className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
+        >
+          Color
         </button>
         <button type="button" title="Indent selected paragraph(s) (Tab)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           ⇥
@@ -310,6 +374,13 @@ export function RichTextArea({
         }}
         onInput={() => emit()}
         onKeyDown={onKeyDown}
+        onClick={(e) => {
+          const a = (e.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
+          if (!a || !a.href) return;
+          e.preventDefault();
+          e.stopPropagation();
+          window.open(a.href, '_blank', 'noopener,noreferrer');
+        }}
         onPaste={(e) => {
           e.preventDefault();
           const text = e.clipboardData.getData('text/plain');
