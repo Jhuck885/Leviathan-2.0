@@ -9,6 +9,7 @@ import {
   normalizeHex,
   displayLineHtml,
   serializeLineEl,
+  stripColorMarkers,
 } from '@/lib/om-rich-text';
 
 type Props = {
@@ -156,13 +157,14 @@ function wrapSelection(open: string, close: string) {
   sel.removeAllRanges();
 }
 
-function wrapSelectionWith(el: HTMLElement) {
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0) return;
-  const range = sel.getRangeAt(0);
-  el.appendChild(range.extractContents());
-  range.insertNode(el);
-  sel.removeAllRanges();
+function wordBounds(text: string, pos: number): { start: number; end: number } {
+  const isWord = (ch: string) => /[\w@.+-]/.test(ch);
+  let start = pos;
+  let end = pos;
+  while (start > 0 && isWord(text[start - 1])) start -= 1;
+  while (end < text.length && isWord(text[end])) end += 1;
+  if (start === end) return { start: 0, end: text.length };
+  return { start, end };
 }
 
 export function RichTextArea({
@@ -176,7 +178,13 @@ export function RichTextArea({
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
   const lastRef = useRef(value);
+  const savedRangeRef = useRef<Range | null>(null);
   const [hex, setHex] = useState('#1C1C1C');
+
+  const rememberRange = () => {
+    const sel = window.getSelection();
+    if (sel && sel.rangeCount) savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+  };
 
   const emit = useCallback(() => {
     const root = rootRef.current;
@@ -215,11 +223,50 @@ export function RichTextArea({
     const ok = normalizeHex(rawHex);
     if (!ok) return;
     setHex(ok);
-    const span = document.createElement('span');
-    span.className = 'om-color';
-    span.dataset.color = ok;
-    span.style.color = ok;
-    wrapSelectionWith(span);
+    const root = rootRef.current;
+    if (!root) return;
+
+    const sel = window.getSelection();
+    if (savedRangeRef.current) {
+      try {
+        sel?.removeAllRanges();
+        sel?.addRange(savedRangeRef.current);
+      } catch {
+        /* range from a detached node — fall through */
+      }
+    }
+
+    const line = caretLine() || lineEls(root)[0];
+    if (!line) return;
+    const live = window.getSelection();
+    const range = live && live.rangeCount ? live.getRangeAt(0) : null;
+    const full = serializeLineEl(line);
+    let start = 0;
+    let end = full.length;
+    if (range && line.contains(range.commonAncestorContainer)) {
+      const off = offsetsInLine(line, range);
+      start = off.start;
+      end = off.end;
+    }
+    if (start === end) {
+      const bounds = wordBounds(full, start);
+      start = bounds.start;
+      end = bounds.end;
+    }
+    if (start > end) {
+      const t = start;
+      start = end;
+      end = t;
+    }
+    const selected = full.slice(start, end);
+    if (!selected) return;
+    const next =
+      full.slice(0, start) +
+      `{color:${ok}}` +
+      stripColorMarkers(selected) +
+      `{/color}` +
+      full.slice(end);
+    line.innerHTML = displayLineHtml(next);
     emit();
   };
 
@@ -336,11 +383,21 @@ export function RichTextArea({
         <button type="button" title="Hyperlink (Ctrl+K) — clickable in builder and PDF" onMouseDown={(e) => e.preventDefault()} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           <span className="underline font-bold text-[#1565A3]">Link</span>
         </button>
-        <label className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`} title="Font color">
+        <label
+          className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
+          title="Font color"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            rememberRange();
+          }}
+        >
           <input
             type="color"
             value={normalizeHex(hex) || '#1C1C1C'}
-            onMouseDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              rememberRange();
+            }}
             onChange={(e) => applyColor(e.target.value)}
             className={compact ? 'w-5 h-4 p-0 border-0 bg-transparent cursor-pointer' : 'w-6 h-5 p-0 border-0 bg-transparent cursor-pointer'}
           />
@@ -371,7 +428,10 @@ export function RichTextArea({
         <button
           type="button"
           title="Apply hex color to selection"
-          onMouseDown={(e) => e.preventDefault()}
+          onMouseDown={(e) => {
+            e.preventDefault();
+            rememberRange();
+          }}
           onClick={() => applyColor(hex)}
           className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
         >
@@ -402,7 +462,10 @@ export function RichTextArea({
         }}
         onInput={() => emit()}
         onKeyDown={onKeyDown}
+        onMouseUp={rememberRange}
+        onKeyUp={rememberRange}
         onClick={(e) => {
+          rememberRange();
           const a = (e.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
           if (!a || !a.href) return;
           e.preventDefault();
