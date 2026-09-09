@@ -24,7 +24,7 @@ function resolveProjectType(
   }
   const sources = [filename, htmlBody.slice(0, 8000)];
   for (const src of sources) {
-    const m = src.match(/MCI\\s*[\\u2013\\u2014-]\\s*([A-Z]{2,3})\\b/i);
+    const m = src.match(/MCI[\u2013\u2014-]([A-Z]{2,3})\b/i);
     if (m) return m[1].toUpperCase();
   }
   return explicit || 'PS';
@@ -108,12 +108,13 @@ function buildPrintCss(brandBlue: string): string {
   h4.om-sub-heading { font-size: 12px !important; margin: 10px 0 2px 0 !important; }
   p, p.om-body-p { orphans: 3; widows: 3; margin: 0 0 8px 0 !important; font-size: 12px !important; line-height: 1.5 !important; }
   p.om-cover-banner {
-    font-size: 42px !important;
-    line-height: 1.15 !important;
-    margin: 0 0 16px !important;
+    font-size: 28px !important;
+    line-height: 1.1 !important;
+    margin: 8px 0 16px !important;
     font-weight: 700 !important;
-    letter-spacing: 0.02em !important;
+    letter-spacing: 0 !important;
     text-transform: uppercase !important;
+    white-space: nowrap !important;
     color: #111 !important;
   }
   .om-cover p:not(.om-cover-banner) {
@@ -145,7 +146,7 @@ function buildPrintCss(brandBlue: string): string {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-    p.om-cover-banner { font-size: 42px !important; line-height: 1.15 !important; }
+    p.om-cover-banner { font-size: 28px !important; line-height: 1.1 !important; white-space: nowrap !important; }
   }
 `;
 }
