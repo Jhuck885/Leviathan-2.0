@@ -26,7 +26,7 @@ function renderTocAttachmentLine(title: string, page: string): string {
   const pageStr = (page || '').trim() || 'X';
   return (
     `<div class="om-attach-line" style="` +
-    `display:table;width:100%;table-layout:fixed;` +
+    `display:table;width:calc(100% - 2px);table-layout:fixed;` +
     `font-size:12px;line-height:1.6;` +
     `padding:2px 0;color:#111;font-family:${OM_FONT_STACK};` +
     `">` +
@@ -69,12 +69,12 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
       ? tbl.colWidths
       : equalColWidths(tbl.headers.length);
 
-  let html = `<div class="om-table-block" style="margin:12px 0 18px;">`;
+  let html = `<div class="om-table-block" style="margin:12px 0 18px;overflow:visible;">`;
 
   if (tbl.title) {
     html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(tbl.title)}</p>`;
   }
-  html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};">`;
+  html += `<table class="om-table om-grid" style="width:calc(100% - 2px);border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};border:0;outline:0;">`;
   html += `<colgroup>`;
   widths.forEach((w) => {
     html += `<col style="width:${w}%;" />`;
