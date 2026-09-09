@@ -26,32 +26,16 @@ export const FIGURE_SIZE_PRESETS: { label: string; pct: number }[] = [
   { label: '150%', pct: 150 },
 ];
 
-/**
- * Per-file soft limit for browser session attach + client-side merge.
- * localStorage cannot hold these — Save Draft stores metadata only.
- * ~1000-page final books with many large packs need server-side merge on Windows host.
- */
-export const PDF_ATTACH_MAX_BYTES = 150 * 1024 * 1024; // 150 MB
-
-/** Warn in UI when a single pack is above this size */
-export const PDF_ATTACH_WARN_BYTES = 40 * 1024 * 1024; // 40 MB
-
-/**
- * Per-image dataUrl cap for Neon / local draft JSON.
- * After canvas compress (max edge 1100, JPEG ~0.72) typical figures are 40–180k chars.
- * 2.5M chars ≈ ~1.8 MB binary — enough headroom for HMI plates + figures.
- * PDFs are still never persisted (metadata only).
- */
+export const PDF_ATTACH_MAX_BYTES = 150 * 1024 * 1024;
+export const PDF_ATTACH_WARN_BYTES = 40 * 1024 * 1024;
 export const DRAFT_DATAURL_MAX_CHARS = 2_500_000;
 
-/** Section field ids that primarily hold vendor/component PDF packs */
 export const PDF_PACK_SECTION_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
 
 export function isPdfPackSection(fieldId: string): boolean {
   return (PDF_PACK_SECTION_IDS as readonly string[]).includes(fieldId);
 }
 
-/** Table header color by project type brand (PS / FB / CP / TRT) */
 export function tableHeaderBlue(projectType: string): string {
   return brandTableBlue(projectType);
 }
@@ -62,25 +46,19 @@ export interface SectionImage {
   caption: string;
   /** Display width as percent of content column (10–200). Default 50. */
   widthPercent?: number;
+  /** before = above section body text, still under the heading. Default after. */
+  placement?: 'before' | 'after';
 }
 
-/**
- * Tables in the O&M body.
- * - grid (default): standard blue-header data table
- * - toc: attachment index — title + dotted leaders + page (for sections 6–11)
- */
 export interface SectionTable {
   id: string;
   headers: string[];
   rows: string[][];
   title?: string;
-  /** Column widths as percentages; length matches headers */
   colWidths?: number[];
-  /** Render style. toc = TOC dotted-leader attachment list. */
   variant?: 'grid' | 'toc';
 }
 
-/** Predefined safety callout types — icons/labels locked; message is free text */
 export type SafetyAlertType = 'WARNING' | 'CAUTION' | 'NOTE' | 'DANGER';
 
 export interface SectionSafetyAlert {
@@ -89,32 +67,19 @@ export interface SectionSafetyAlert {
   message: string;
 }
 
-/**
- * Full PDF pack inserted into the final O&M (typically sections 6–11).
- * dataUrl is held in memory for the session; stripped on Save Draft.
- */
 export interface SectionPdfAttachment {
   id: string;
   fileName: string;
-  /** data:application/pdf;base64,... — empty string means re-attach required */
   dataUrl: string;
-  /** Approximate byte size of the original file */
   byteSize: number;
   pageCount?: number;
 }
 
-/**
- * HMI Touch Screen plate (Section 3.5).
- * Blue title bar + screenshot left | description right — matches official FTX plates.
- * Optional alerts stay with this plate (do not float under all plates).
- */
 export interface HmiPlate {
   id: string;
   title: string;
   description: string;
-  /** Screenshot data URL (empty until user uploads) */
   dataUrl: string;
-  /** Safety alerts tied to this plate (NOTE / WARNING / etc.) */
   alerts?: SectionSafetyAlert[];
 }
 
@@ -161,9 +126,7 @@ export interface SectionMedia {
   images: SectionImage[];
   tables: SectionTable[];
   alerts: SectionSafetyAlert[];
-  /** PDF packs (section 6–11 / appendix). Merged into final export in order. */
   pdfs?: SectionPdfAttachment[];
-  /** HMI plates (Section 3.5) — user-owned title / screenshot / description */
   hmiPlates?: HmiPlate[];
 }
 
@@ -173,7 +136,6 @@ export function emptyMedia(): SectionMedia {
   return { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
 }
 
-/** Normalize older drafts that lack alerts[] / pdfs[] / hmiPlates[] */
 export function getMedia(map: MediaMap, key: string): SectionMedia {
   const m = map[key];
   if (!m) return emptyMedia();
@@ -189,22 +151,16 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
   };
 }
 
-/** True when attachment still has binary payload for merge */
 export function pdfHasPayload(p: SectionPdfAttachment): boolean {
   return !!(p.dataUrl && p.dataUrl.length > 32);
 }
 
-/** Keep data URLs under the draft size guard; empty means re-attach after reload. */
 function maybeKeepDataUrl(dataUrl: string | undefined): string {
   if (!dataUrl) return '';
   if (dataUrl.length > DRAFT_DATAURL_MAX_CHARS) return '';
   return dataUrl;
 }
 
-/**
- * Compress an image File/Blob to a JPEG data URL for draft persistence.
- * Max edge 1100px, quality ~0.72 — keeps figures small enough for Neon + localStorage.
- */
 export function compressImageToDataUrl(
   file: Blob,
   opts?: { maxEdge?: number; quality?: number }
@@ -247,15 +203,6 @@ export function compressImageToDataUrl(
   });
 }
 
-/**
- * Strip heavy binaries for Save Draft → Neon only.
- * - PDF packs: always metadata only (re-attach after reload)
- * - Image / HMI dataUrls: kept when under DRAFT_DATAURL_MAX_CHARS (after compress)
- * Tables, alerts, captions, titles stay.
- *
- * IMPORTANT: local browser mirror should keep FULL mediaMap (do not run this
- * for localStorage) so hard-refresh can restore figures the server may strip.
- */
 export function mediaMapForDraftSave(map: MediaMap): MediaMap {
   const out: MediaMap = {};
   Object.keys(map).forEach((key) => {
@@ -265,6 +212,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         id: img.id,
         caption: img.caption || '',
         widthPercent: img.widthPercent,
+        placement: img.placement,
         dataUrl: maybeKeepDataUrl(img.dataUrl),
       })),
       tables: m.tables,
@@ -281,14 +229,13 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         fileName: p.fileName,
         byteSize: p.byteSize,
         pageCount: p.pageCount,
-        dataUrl: '', // never persist multi‑MB PDFs in Neon
+        dataUrl: '',
       })),
     };
   });
   return out;
 }
 
-/** Ordered list of PDF packs for final merge (sections 6→11, then any others) */
 export function collectOrderedPdfAttachments(mediaMap: MediaMap): SectionPdfAttachment[] {
   const out: SectionPdfAttachment[] = [];
   const seen = new Set<string>();
@@ -382,7 +329,6 @@ export function defaultTable(): Omit<SectionTable, 'id'> {
   };
 }
 
-/** Empty attachment-index (TOC-style) table for sections 6–11. No printed title by default. */
 export function defaultAttachmentIndexTable(title?: string): Omit<SectionTable, 'id'> {
   return {
     title: title || '',
