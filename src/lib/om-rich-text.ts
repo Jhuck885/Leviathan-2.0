@@ -68,12 +68,24 @@ export function indentLevelOf(line: string): number {
   return Math.min(8, Math.floor(pad.length / INDENT_UNIT.length));
 }
 
-function applyMarkers(s: string, linkColor: string): string {
-  s = s.replace(/\{color:(#[0-9A-Fa-f]{3,8})\}([\s\S]*?)\{\/color\}/g, (_m, hex: string, inner: string) => {
+const COLOR_BLOCK =
+  /\{color:\s*(#[0-9A-Fa-f]{3,8})\s*\}([\s\S]*?)\{\/color\}/gi;
+const COLOR_OPEN = /\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/gi;
+const COLOR_CLOSE = /\{\/color\}/gi;
+
+function applyColorMarkers(s: string): string {
+  s = s.replace(COLOR_BLOCK, (_m, hex: string, inner: string) => {
     const ok = normalizeHex(hex);
     if (!ok) return inner;
     return `<span class="om-color" data-color="${ok}" style="color:${ok}">${inner}</span>`;
   });
+  s = s.replace(COLOR_OPEN, '');
+  s = s.replace(COLOR_CLOSE, '');
+  return s;
+}
+
+function applyMarkers(s: string, linkColor: string): string {
+  s = applyColorMarkers(s);
 
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
     const href = url.trim();
@@ -101,7 +113,7 @@ function applyMarkers(s: string, linkColor: string): string {
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   s = s.replace(/(^|[^*])\*([^*]+)\*(?![*])/g, '$1<em>$2</em>');
   s = s.replace(/(^|[^_])_([^_]+)_(?![_])/g, '$1<em>$2</em>');
-  return s;
+  return applyColorMarkers(s);
 }
 
 export function displayLineHtml(raw: string, linkColor = '#00468B'): string {
@@ -119,8 +131,8 @@ export function serializeRichNode(node: Node): string {
     if (isSafeHttpUrl(href)) return `[${inner || href}](${href})`;
     return inner;
   }
-  if (tag === 'span' && el.dataset.color) {
-    const hex = normalizeHex(el.dataset.color);
+  if (tag === 'span' && (el.dataset.color || el.classList.contains('om-color'))) {
+    const hex = normalizeHex(el.dataset.color || el.style.color || '');
     return hex ? `{color:${hex}}${inner}{/color}` : inner;
   }
   if (tag === 'strong' || tag === 'b') return `**${inner}**`;
@@ -138,15 +150,17 @@ export function formatRichText(
   opts: FormatRichTextOptions = {}
 ): string {
   const linkColor = opts.linkColor || '#00468B';
-  let s = escHtml(raw);
+  let s = applyColorMarkers(String(raw || ''));
+  s = escHtml(s);
   s = applyMarkers(s, linkColor);
+  s = applyColorMarkers(s);
 
   const lines = s.replace(/\r\n|\r/g, '\n').split('\n');
   return lines
     .map((line) => {
       const m = line.match(/^([ \t]*)([\s\S]*)$/);
       const level = indentLevelOf(m ? m[1] : '');
-      const body = (m ? m[2] : line) || '&nbsp;';
+      let body = applyColorMarkers(m ? m[2] : line) || '&nbsp;';
       const px = level * INDENT_PX;
       return (
         `<div class="om-indent" style="margin:0 0 0.35em ${px}px;padding:0;` +
