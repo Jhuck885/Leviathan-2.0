@@ -1,0 +1,202 @@
+'use client';
+
+import {
+  type SectionImage,
+  type SectionMedia,
+  clampFigureWidth,
+  FIGURE_SIZE_PRESETS,
+  FIGURE_WIDTH_MIN,
+  FIGURE_WIDTH_MAX,
+} from '@/lib/om-media';
+import {
+  figurePlacement,
+  figuresOn,
+  moveFigureAcrossText,
+  type FigurePlacement,
+} from '@/lib/om-figure-placement';
+
+function FigureSizeControl({
+  value,
+  onChange,
+}: {
+  value: number;
+  onChange: (pct: number) => void;
+}) {
+  const w = clampFigureWidth(value);
+  return (
+    <div>
+      <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">
+        Image size (10% – 200%)
+      </div>
+      <div className="flex flex-wrap items-center gap-1.5">
+        {FIGURE_SIZE_PRESETS.map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={() => onChange(p.pct)}
+            className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+              w === p.pct
+                ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                : 'bg-white text-gray-600 border-gray-300'
+            }`}
+          >
+            {p.label}
+          </button>
+        ))}
+      </div>
+      <div className="flex items-center gap-2 mt-1.5">
+        <input
+          type="range"
+          min={FIGURE_WIDTH_MIN}
+          max={FIGURE_WIDTH_MAX}
+          step={1}
+          value={w}
+          onChange={(e) => onChange(Number(e.target.value))}
+          className="flex-1 min-w-[120px] h-1.5 accent-[#1565A3]"
+        />
+        <input
+          type="number"
+          min={FIGURE_WIDTH_MIN}
+          max={FIGURE_WIDTH_MAX}
+          step={1}
+          value={w}
+          onChange={(e) => onChange(clampFigureWidth(Number(e.target.value)))}
+          className="w-14 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
+        />
+        <span className="text-[10px] text-gray-500">%</span>
+      </div>
+    </div>
+  );
+}
+
+type Props = {
+  media: SectionMedia;
+  side: FigurePlacement;
+  onChange: (next: SectionMedia) => void;
+  onReplace?: (id: string) => void;
+  replaceBusy?: boolean;
+  replaceTargetId?: string | null;
+};
+
+export function SectionFigureCards({
+  media,
+  side,
+  onChange,
+  onReplace,
+  replaceBusy,
+  replaceTargetId,
+}: Props) {
+  const images = figuresOn(media.images, side);
+  if (!images.length) return null;
+
+  const beforeCount = figuresOn(media.images, 'before').length;
+  const afterCount = figuresOn(media.images, 'after').length;
+
+  const move = (id: string, dir: -1 | 1) => {
+    onChange({ ...media, images: moveFigureAcrossText(media.images, id, dir) });
+  };
+
+  const update = (id: string, patch: Partial<SectionImage>) => {
+    onChange({
+      ...media,
+      images: media.images.map((i) => (i.id === id ? { ...i, ...patch } : i)),
+    });
+  };
+
+  const remove = (id: string) => {
+    onChange({ ...media, images: media.images.filter((i) => i.id !== id) });
+  };
+
+  return (
+    <div className="space-y-2">
+      {images.map((img, idx) => {
+        const w = clampFigureWidth(img.widthPercent);
+        const missing = !img.dataUrl || img.dataUrl.length < 32;
+        const atStart = side === 'before' && idx === 0;
+        const atEnd = side === 'after' && idx === images.length - 1;
+        const canUp = !(side === 'before' && idx === 0 && beforeCount >= 0 && atStart);
+        const canDown = !(side === 'after' && atEnd);
+        void canUp;
+        return (
+          <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50 space-y-2">
+            <div className="flex items-start gap-2">
+              {missing ? (
+                <div
+                  className="flex items-center justify-center border border-dashed border-amber-400 bg-amber-50 text-[10px] text-amber-800 px-2 py-4 text-center"
+                  style={{ width: 100, minHeight: 64 }}
+                >
+                  Image missing — use Change image
+                </div>
+              ) : (
+                /* eslint-disable-next-line @next/next/no-img-element */
+                <img
+                  src={img.dataUrl}
+                  alt={img.caption}
+                  className="object-contain border border-gray-200 bg-white"
+                  style={{ width: `${Math.min(w, 40)}%`, maxWidth: 140, height: 'auto' }}
+                />
+              )}
+              <div className="flex-1 min-w-0">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-[10px] font-bold uppercase text-gray-400">
+                    Figure caption
+                    <span className="ml-2 font-semibold text-[#1565A3] normal-case">
+                      {figurePlacement(img) === 'before' ? 'Above text' : 'Below text'}
+                    </span>
+                  </div>
+                  <div className="flex flex-col shrink-0">
+                    <button
+                      type="button"
+                      title="Move up (can pass above the section text, not the heading)"
+                      onClick={() => move(img.id, -1)}
+                      disabled={side === 'before' && idx === 0}
+                      className="text-[10px] px-2 py-0.5 text-gray-600 hover:bg-gray-200 disabled:opacity-30 rounded"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      title="Move down (can pass below the section text)"
+                      onClick={() => move(img.id, 1)}
+                      disabled={side === 'after' && idx === afterCount - 1}
+                      className="text-[10px] px-2 py-0.5 text-gray-600 hover:bg-gray-200 disabled:opacity-30 rounded"
+                    >
+                      ↓
+                    </button>
+                  </div>
+                </div>
+                <input
+                  type="text"
+                  value={img.caption}
+                  onChange={(e) => update(img.id, { caption: e.target.value })}
+                  placeholder="e.g. Personal Protective Equipment"
+                  className="w-full text-xs px-2 py-1 border border-gray-300 rounded"
+                />
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
+                  {onReplace ? (
+                    <button
+                      type="button"
+                      onClick={() => onReplace(img.id)}
+                      disabled={replaceBusy}
+                      className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50 disabled:opacity-50"
+                    >
+                      {replaceBusy && replaceTargetId === img.id ? 'Updating…' : 'Change image'}
+                    </button>
+                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => remove(img.id)}
+                    className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded"
+                  >
+                    Remove
+                  </button>
+                </div>
+              </div>
+            </div>
+            <FigureSizeControl value={w} onChange={(pct) => update(img.id, { widthPercent: pct })} />
+          </div>
+        );
+      })}
+    </div>
+  );
+}
