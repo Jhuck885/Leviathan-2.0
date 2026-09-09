@@ -1,7 +1,8 @@
 /** Thin 1px grid. Table is inset 2px so the right stroke is not clipped. */
 export const OM_GRID_STYLE =
   '.om-grid{border-collapse:collapse;border:0;outline:0;width:calc(100% - 2px);max-width:calc(100% - 2px);}' +
-  '.om-grid th,.om-grid td{border:1px solid #111;}';
+  '.om-grid th,.om-grid td{border:1px solid #111;}' +
+  '.om-safety-alert{width:calc(100% - 2px);max-width:calc(100% - 2px);box-sizing:border-box;border:1px solid #111;}';
 
 export const OM_PRINT_TABLE_BORDER_CSS = `
   .om-revision, .om-toc, #om-root {
@@ -18,5 +19,11 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
   table:not(.om-print-shell):not(.om-cover-frame) th,
   table:not(.om-print-shell):not(.om-cover-frame) td {
     border: 1px solid #111 !important;
+  }
+  .om-safety-alert {
+    width: calc(100% - 2px) !important;
+    max-width: calc(100% - 2px) !important;
+    border: 1px solid #111 !important;
+    box-sizing: border-box !important;
   }
 `;
