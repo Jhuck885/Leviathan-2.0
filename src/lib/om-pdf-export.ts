@@ -33,6 +33,7 @@ function resolveProjectType(
 function buildPrintCss(brandBlue: string): string {
   const blue = brandBlue || '#00468B';
   const logoH = HEADER_LOGO_HEIGHT;
+  const dataTable = 'table:not(.om-print-shell):not(.om-cover-frame)';
   return `
   @page { size: letter; margin: 0.55in 0.5in 0.55in 0.5in; }
   @page :first { margin: 0.5in 0.5in 0.5in 0.5in; }
@@ -47,9 +48,18 @@ function buildPrintCss(brandBlue: string): string {
     font-family: ${OM_PRINT_FONT} !important;
   }
   .om-cover { page-break-after: always !important; break-after: page !important; }
-  .om-cover-top { text-align: center !important; margin: 0 0 20px !important; }
-  .om-cover-art { text-align: center !important; margin: 20px 0 22px !important; }
-  .om-cover-foot { text-align: center !important; }
+  table.om-cover-frame {
+    width: 100% !important; height: 9.15in !important; margin: 0 !important;
+    border: none !important; border-collapse: collapse !important; table-layout: fixed !important;
+    page-break-inside: avoid !important;
+  }
+  table.om-cover-frame td {
+    border: none !important; background: transparent !important;
+  }
+  .om-cover-top { text-align: center !important; vertical-align: top !important; }
+  .om-cover-art { text-align: center !important; vertical-align: middle !important; }
+  .om-cover-art img { max-height: 5.15in !important; max-width: 92% !important; margin: 0 auto !important; }
+  .om-cover-foot { text-align: center !important; vertical-align: bottom !important; }
   .om-revision { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-toc { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-major-section { page-break-before: auto !important; break-before: auto !important; }
@@ -75,19 +85,19 @@ function buildPrintCss(brandBlue: string): string {
   .om-page-header { display: none !important; }
   .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; margin-bottom: 14px !important; padding-bottom: 8px !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; }
   .om-revision .om-page-header img, .om-toc .om-page-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; }
-  table:not(.om-print-shell) {
+  ${dataTable} {
     width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; margin: 6px 0 12px !important;
     border: 1px solid #999 !important; page-break-inside: auto !important; break-inside: auto !important;
     page-break-before: auto !important; break-before: auto !important;
   }
-  table:not(.om-print-shell) thead { display: table-header-group !important; }
-  table:not(.om-print-shell) tr { page-break-inside: avoid !important; break-inside: avoid !important; }
-  table:not(.om-print-shell) th {
+  ${dataTable} thead { display: table-header-group !important; }
+  ${dataTable} tr { page-break-inside: avoid !important; break-inside: avoid !important; }
+  ${dataTable} th {
     color: #ffffff !important; font-weight: 600 !important; padding: 6px 8px !important; text-align: center !important;
     border: 1px solid ${blue} !important; background-color: ${blue} !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  table:not(.om-print-shell) td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #999 !important; word-wrap: break-word !important; background: #fff !important; }
+  ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #999 !important; word-wrap: break-word !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
   .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
   .om-table-title { page-break-after: avoid !important; break-after: avoid !important; margin: 8px 0 4px 0 !important; }
@@ -123,7 +133,7 @@ function buildPrintCss(brandBlue: string): string {
   .om-cover-foot p, .om-cover p.om-cover-line {
     font-size: 14px !important;
     line-height: 1.25 !important;
-    margin: 0 0 8px !important;
+    margin: 0 0 6px !important;
     font-weight: 700 !important;
   }
   a, a.om-link { color: ${blue}; text-decoration: underline; font-weight: 700; }
@@ -133,13 +143,15 @@ function buildPrintCss(brandBlue: string): string {
   }
   @media print {
     .om-cover { page-break-after: always !important; }
+    table.om-cover-frame { height: 9.15in !important; border: none !important; }
+    table.om-cover-frame td { border: none !important; background: transparent !important; }
     .om-revision, .om-toc { page-break-before: always !important; }
     .om-revision { page-break-after: always !important; }
     .om-toc { page-break-after: always !important; }
     .om-major-section { page-break-before: auto !important; }
     .om-page-header { display: none !important; }
     .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; }
-    table:not(.om-print-shell) th { background-color: ${blue} !important; color: #fff !important; }
+    ${dataTable} th { background-color: ${blue} !important; color: #fff !important; }
     .om-pdf-pack-note { display: none !important; }
     h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
@@ -150,7 +162,7 @@ function buildPrintCss(brandBlue: string): string {
       print-color-adjust: exact !important;
     }
     p.om-cover-banner { font-size: 28px !important; line-height: 1.1 !important; white-space: nowrap !important; margin: 0 !important; }
-    .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 8px !important; }
+    .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 6px !important; }
   }
 `;
 }
