@@ -47,6 +47,9 @@ function buildPrintCss(brandBlue: string): string {
     font-family: ${OM_PRINT_FONT} !important;
   }
   .om-cover { page-break-after: always !important; break-after: page !important; }
+  .om-cover-top { text-align: center !important; margin: 0 0 20px !important; }
+  .om-cover-art { text-align: center !important; margin: 20px 0 22px !important; }
+  .om-cover-foot { text-align: center !important; }
   .om-revision { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-toc { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-major-section { page-break-before: auto !important; break-before: auto !important; }
@@ -110,17 +113,17 @@ function buildPrintCss(brandBlue: string): string {
   p.om-cover-banner {
     font-size: 28px !important;
     line-height: 1.1 !important;
-    margin: 8px 0 16px !important;
+    margin: 0 !important;
     font-weight: 700 !important;
     letter-spacing: 0 !important;
     text-transform: uppercase !important;
     white-space: nowrap !important;
     color: #111 !important;
   }
-  .om-cover p:not(.om-cover-banner) {
+  .om-cover-foot p, .om-cover p.om-cover-line {
     font-size: 14px !important;
-    line-height: 1.3 !important;
-    margin: 0 0 14px !important;
+    line-height: 1.25 !important;
+    margin: 0 0 8px !important;
     font-weight: 700 !important;
   }
   a, a.om-link { color: ${blue}; text-decoration: underline; font-weight: 700; }
@@ -146,7 +149,8 @@ function buildPrintCss(brandBlue: string): string {
       -webkit-print-color-adjust: exact !important;
       print-color-adjust: exact !important;
     }
-    p.om-cover-banner { font-size: 28px !important; line-height: 1.1 !important; white-space: nowrap !important; }
+    p.om-cover-banner { font-size: 28px !important; line-height: 1.1 !important; white-space: nowrap !important; margin: 0 !important; }
+    .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 8px !important; }
   }
 `;
 }
