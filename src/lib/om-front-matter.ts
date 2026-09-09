@@ -29,6 +29,10 @@ export const LOGO_WIDTH_MIN = 20;
 export const LOGO_WIDTH_MAX = 90;
 export const DEFAULT_LOGO_WIDTH_PCT = 48;
 
+/** Cover body lines sit at 14px. Banner is 3× that. */
+const COVER_BODY_PX = 14;
+const COVER_BANNER_PX = COVER_BODY_PX * 3;
+
 export function clampLogoWidth(pct: number | undefined): number {
   const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_LOGO_WIDTH_PCT;
   return Math.min(LOGO_WIDTH_MAX, Math.max(LOGO_WIDTH_MIN, Math.round(n)));
@@ -198,8 +202,8 @@ export function renderCoverPageHtml(
   html += `</div>`;
 
   html += `<div style="text-align:center;padding:8px 12px 8px;">`;
-  html += `<p style="font-size:22px;font-weight:700;margin:0 0 20px;color:#111;letter-spacing:0.06em;text-transform:uppercase;">OPERATION AND MAINTENANCE MANUAL</p>`;
-  html += `<p style="font-size:14px;font-weight:700;margin:0 0 16px;color:#111;">${esc(title)}</p>`;
+  html += `<p class="om-cover-banner" style="font-size:${COVER_BANNER_PX}px;line-height:1.15;font-weight:700;margin:0 0 16px;color:#111;letter-spacing:0.02em;text-transform:uppercase;">OPERATION AND MAINTENANCE MANUAL</p>`;
+  html += `<p style="font-size:${COVER_BODY_PX}px;font-weight:700;margin:0 0 16px;color:#111;">${esc(title)}</p>`;
   if (specs) {
     html += `<p style="font-size:13px;font-weight:700;margin:0 0 16px;color:#111;">${esc(specs)}</p>`;
   }
