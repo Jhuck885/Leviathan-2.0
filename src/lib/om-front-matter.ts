@@ -272,14 +272,14 @@ export function renderRevisionPageHtml(
     `page-break-before:always;break-before:page;` +
     `page-break-after:always;break-after:page;` +
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
-    `padding:8px 0 16px;color:#111;background:#fff;` +
+    `padding:8px 2px 16px 0;overflow:visible;color:#111;background:#fff;` +
     `--om-table-blue:${blue};` +
     `">`;
   html += `<style>${OM_GRID_STYLE}</style>`;
   html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
-  html += `<table class="om-grid" style="width:100%;font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
+  html += `<table class="om-grid" style="width:calc(100% - 2px);font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
   html += `<colgroup>`;
   ['10%', '10%', '12%', '16%', '52%'].forEach((w) => {
     html += `<col style="width:${w};" />`;
@@ -303,7 +303,7 @@ export function renderRevisionPageHtml(
   html += `</tbody></table>`;
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">Issue Legend</h2>`;
-  html += `<table class="om-grid" style="width:100%;margin:0 0 24px;font-size:9px;table-layout:fixed;">`;
+  html += `<table class="om-grid" style="width:calc(100% - 2px);margin:0 0 24px;font-size:9px;table-layout:fixed;">`;
   html += `<thead><tr>`;
   html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;width:28%;">Revision Type</th>`;
   html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;">Definition</th>`;
