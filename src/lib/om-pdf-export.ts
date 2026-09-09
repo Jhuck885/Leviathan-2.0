@@ -9,6 +9,7 @@ import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
 import { applyMeasuredTocPages } from './om-toc-paginate';
 import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './om-mnt-prune';
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
+import { OM_PRINT_TABLE_BORDER_CSS } from './om-print-table-css';
 
 const OM_PRINT_FONT =
   "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
@@ -87,17 +88,18 @@ function buildPrintCss(brandBlue: string): string {
   .om-revision .om-page-header img, .om-toc .om-page-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; }
   ${dataTable} {
     width: 100% !important; border-collapse: collapse !important; table-layout: fixed !important; margin: 6px 0 12px !important;
-    border: 1px solid #999 !important; page-break-inside: auto !important; break-inside: auto !important;
+    border: 1px solid #111 !important; outline: 1px solid #111 !important;
+    page-break-inside: auto !important; break-inside: auto !important;
     page-break-before: auto !important; break-before: auto !important;
   }
   ${dataTable} thead { display: table-header-group !important; }
   ${dataTable} tr { page-break-inside: avoid !important; break-inside: avoid !important; }
   ${dataTable} th {
     color: #ffffff !important; font-weight: 600 !important; padding: 6px 8px !important; text-align: center !important;
-    border: 1px solid ${blue} !important; background-color: ${blue} !important;
+    border: 1px solid #111 !important; background-color: ${blue} !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #999 !important; word-wrap: break-word !important; background: #fff !important; }
+  ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; word-wrap: break-word !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
   .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
   .om-table-title { page-break-after: avoid !important; break-after: avoid !important; margin: 8px 0 4px 0 !important; }
@@ -151,7 +153,8 @@ function buildPrintCss(brandBlue: string): string {
     .om-major-section { page-break-before: auto !important; }
     .om-page-header { display: none !important; }
     .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; }
-    ${dataTable} th { background-color: ${blue} !important; color: #fff !important; }
+    ${dataTable} th { background-color: ${blue} !important; color: #fff !important; border: 1px solid #111 !important; }
+    ${dataTable} td { border: 1px solid #111 !important; }
     .om-pdf-pack-note { display: none !important; }
     h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
@@ -164,7 +167,7 @@ function buildPrintCss(brandBlue: string): string {
     p.om-cover-banner { font-size: 28px !important; line-height: 1.1 !important; white-space: nowrap !important; margin: 0 !important; }
     .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 6px !important; }
   }
-`;
+` + OM_PRINT_TABLE_BORDER_CSS;
 }
 
 function waitForImages(doc: Document, timeoutMs = 12000): Promise<void> {
