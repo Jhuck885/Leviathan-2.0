@@ -2,6 +2,7 @@
 
 import { type MediaMap, getMedia } from './om-media';
 import { renderMediaHtml, buildFigureMap } from './om-preview-media';
+import { renderFiguresHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
 import {
   type OmCoverData,
   type RevisionRow,
@@ -223,7 +224,6 @@ export function buildOmDocumentHtml(opts: {
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
-  /** Level 1 = division brand blue (WET #17B0E6 / FTX #00468B). Level 2–3 stay black. */
   const addHeading = (level: number, num: string, title: string) => {
     const color = level === 1 ? majorColor : '#111111';
     const label = boldSectionLabel(num, title, color);
@@ -251,6 +251,8 @@ export function buildOmDocumentHtml(opts: {
   const bodyPara = (text: string) =>
     `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(text, { linkColor: majorColor })}</p>`;
 
+  const afterMedia = (key: string) => mediaMapAfterFiguresOnly(mediaMap, key);
+
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     if (isHidden(id, overrides)) return;
     const val = getVal(id);
@@ -260,19 +262,21 @@ export function buildOmDocumentHtml(opts: {
     if (!val && !hasMedia && !isHmi && !trtHmi) return;
 
     addHeading(lvl, num, title);
+    html += renderFiguresHtml(id, mediaMap, figureNums, 'before');
     if (val) html += bodyPara(val);
     if (isHmi || trtHmi) {
       const plates = getMedia(mediaMap, id).hmiPlates || [];
       html += renderHmiPlatesHtml(plates);
     }
-    html += renderMediaHtml(id, mediaMap, figureNums, ctx.projectType);
+    html += renderMediaHtml(id, afterMedia(id), figureNums, ctx.projectType);
     html += renderPdfPackNote(id, mediaMap, majorColor);
   };
 
   const renderCustom = (s: CustomSec) => {
     addHeading(s.level, s.sectionNum, s.title);
+    html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if (s.content.trim()) html += bodyPara(s.content);
-    html += renderMediaHtml(s.id, mediaMap, figureNums, ctx.projectType);
+    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
     html += renderPdfPackNote(s.id, mediaMap, majorColor);
   };
 
@@ -312,8 +316,9 @@ export function buildOmDocumentHtml(opts: {
 
     const majorVal = getVal(majorId);
     if (majorVal || sectionHasMedia(mediaMap, majorId)) {
+      html += renderFiguresHtml(majorId, mediaMap, figureNums, 'before');
       if (majorVal) html += bodyPara(majorVal);
-      html += renderMediaHtml(majorId, mediaMap, figureNums, ctx.projectType);
+      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType);
       html += renderPdfPackNote(majorId, mediaMap, majorColor);
     }
 
