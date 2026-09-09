@@ -9,7 +9,6 @@ import {
   normalizeHex,
   displayLineHtml,
   serializeLineEl,
-  stripColorMarkers,
 } from '@/lib/om-rich-text';
 
 type Props = {
@@ -157,16 +156,6 @@ function wrapSelection(open: string, close: string) {
   sel.removeAllRanges();
 }
 
-function wordBounds(text: string, pos: number): { start: number; end: number } {
-  const isWord = (ch: string) => /[\w@.+-]/.test(ch);
-  let start = pos;
-  let end = pos;
-  while (start > 0 && isWord(text[start - 1])) start -= 1;
-  while (end < text.length && isWord(text[end])) end += 1;
-  if (start === end) return { start: 0, end: text.length };
-  return { start, end };
-}
-
 export function RichTextArea({
   value,
   onChange,
@@ -223,8 +212,6 @@ export function RichTextArea({
     const ok = normalizeHex(rawHex);
     if (!ok) return;
     setHex(ok);
-    const root = rootRef.current;
-    if (!root) return;
 
     const sel = window.getSelection();
     if (savedRangeRef.current) {
@@ -232,41 +219,26 @@ export function RichTextArea({
         sel?.removeAllRanges();
         sel?.addRange(savedRangeRef.current);
       } catch {
-        /* range from a detached node — fall through */
+        /* stale range */
       }
     }
 
-    const line = caretLine() || lineEls(root)[0];
-    if (!line) return;
     const live = window.getSelection();
-    const range = live && live.rangeCount ? live.getRangeAt(0) : null;
-    const full = serializeLineEl(line);
-    let start = 0;
-    let end = full.length;
-    if (range && line.contains(range.commonAncestorContainer)) {
-      const off = offsetsInLine(line, range);
-      start = off.start;
-      end = off.end;
+    if (!live || live.rangeCount === 0) return;
+    const range = live.getRangeAt(0);
+    if (range.collapsed || !String(range).length) return;
+
+    const span = document.createElement('span');
+    span.className = 'om-color';
+    span.dataset.color = ok;
+    span.style.color = ok;
+    try {
+      span.appendChild(range.extractContents());
+      range.insertNode(span);
+    } catch {
+      return;
     }
-    if (start === end) {
-      const bounds = wordBounds(full, start);
-      start = bounds.start;
-      end = bounds.end;
-    }
-    if (start > end) {
-      const t = start;
-      start = end;
-      end = t;
-    }
-    const selected = full.slice(start, end);
-    if (!selected) return;
-    const next =
-      full.slice(0, start) +
-      `{color:${ok}}` +
-      stripColorMarkers(selected) +
-      `{/color}` +
-      full.slice(end);
-    line.innerHTML = displayLineHtml(next);
+    savedRangeRef.current = null;
     emit();
   };
 
@@ -385,7 +357,7 @@ export function RichTextArea({
         </button>
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
-          title="Font color"
+          title="Font color — highlight text first"
           onMouseDown={(e) => {
             e.preventDefault();
             rememberRange();
@@ -427,7 +399,7 @@ export function RichTextArea({
         />
         <button
           type="button"
-          title="Apply hex color to selection"
+          title="Apply hex color to highlighted text only"
           onMouseDown={(e) => {
             e.preventDefault();
             rememberRange();
