@@ -133,6 +133,12 @@ export function OmFieldBlock({
 
   const displayLabel = sectionTitle ? `${sectionNum} ${sectionTitle}` : label;
 
+  const commitMedia = (m: SectionMedia) =>
+    onMediaChange(id, {
+      ...m,
+      images: m.images && m.images.length ? m.images : media.images,
+    });
+
   return (
     <div id={`om-sec-${id}`} data-om-section={id}>
       <div className="flex flex-wrap items-center gap-2 mb-1">
@@ -192,11 +198,7 @@ export function OmFieldBlock({
           <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this project.
         </p>
       )}
-      <SectionFigureCards
-        media={media}
-        side="before"
-        onChange={(m) => onMediaChange(id, m)}
-      />
+      <SectionFigureCards media={media} side="before" onChange={(m) => onMediaChange(id, m)} />
       <RichTextArea
         value={value ?? ''}
         onChange={onChange}
@@ -214,10 +216,16 @@ export function OmFieldBlock({
           onChange={(hmiPlates) => onMediaChange(id, { ...media, hmiPlates })}
         />
       )}
+      <SectionFigureCards media={media} side="after" onChange={(m) => onMediaChange(id, m)} />
       <SectionMediaControls
-        media={media}
+        media={{ ...media, images: [] }}
         headerBlue={tableHeaderBlue(projectType)}
-        onChange={(m) => onMediaChange(id, m)}
+        onChange={(m) =>
+          onMediaChange(id, {
+            ...m,
+            images: [...media.images, ...(m.images || [])],
+          })
+        }
         showHmiPlateAdd={isHmiSection}
         onAddHmiPlate={
           isHmiSection
@@ -225,7 +233,7 @@ export function OmFieldBlock({
             : undefined
         }
       />
-      <SectionPdfAttach sectionId={id} media={media} onChange={(m) => onMediaChange(id, m)} />
+      <SectionPdfAttach sectionId={id} media={media} onChange={commitMedia} />
       <div className="mt-1.5">
         <OmSectionInsert
           variant="inline"
