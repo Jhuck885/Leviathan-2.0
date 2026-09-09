@@ -150,17 +150,15 @@ export function formatRichText(
   opts: FormatRichTextOptions = {}
 ): string {
   const linkColor = opts.linkColor || '#00468B';
-  let s = applyColorMarkers(String(raw || ''));
-  s = escHtml(s);
+  let s = escHtml(String(raw || ''));
   s = applyMarkers(s, linkColor);
-  s = applyColorMarkers(s);
 
   const lines = s.replace(/\r\n|\r/g, '\n').split('\n');
   return lines
     .map((line) => {
       const m = line.match(/^([ \t]*)([\s\S]*)$/);
       const level = indentLevelOf(m ? m[1] : '');
-      let body = applyColorMarkers(m ? m[2] : line) || '&nbsp;';
+      const body = applyColorMarkers(m ? m[2] : line) || '&nbsp;';
       const px = level * INDENT_PX;
       return (
         `<div class="om-indent" style="margin:0 0 0.35em ${px}px;padding:0;` +
