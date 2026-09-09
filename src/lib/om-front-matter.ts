@@ -15,11 +15,8 @@ export interface OmCoverData {
   logoWidthPercent: number;
   numberLineAbove?: string;
   numberLineBelow?: string;
-  /** Blank lines above OPERATION AND MAINTENANCE MANUAL */
   gapBeforeBanner?: number;
-  /** Blank lines above the system image */
   gapBeforeImage?: number;
-  /** Blank lines above the project / client block */
   gapBeforeTitle?: number;
 }
 
@@ -40,6 +37,7 @@ export const COVER_GAP_MAX = 12;
 const COVER_BODY_PX = 14;
 const COVER_BANNER_PX = COVER_BODY_PX * 2;
 const COVER_SPACER_PX = 16;
+const TABLE_LINE = '#111';
 
 export function clampLogoWidth(pct: number | undefined): number {
   const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_LOGO_WIDTH_PCT;
@@ -131,6 +129,14 @@ function coverBannerHtml(): string {
     `margin:0 !important;padding:0;color:#111;letter-spacing:0;text-transform:uppercase;` +
     `white-space:nowrap;">OPERATION AND MAINTENANCE MANUAL</p>`
   );
+}
+
+function tableCell(text: string, extra = ''): string {
+  return `<td style="padding:4px 6px;border:1px solid ${TABLE_LINE};text-align:left;color:#111;background:#fff;${extra}">${esc(text)}</td>`;
+}
+
+function tableHead(text: string, extra = ''): string {
+  return `<th style="background:var(--om-table-blue,#00468B);color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${TABLE_LINE};${extra}">${esc(text)}</th>`;
 }
 
 export function pageFooterHtml(): string {
@@ -271,11 +277,12 @@ export function renderRevisionPageHtml(
     `page-break-after:always;break-after:page;` +
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
     `padding:8px 0 16px;color:#111;background:#fff;` +
+    `--om-table-blue:${blue};` +
     `">`;
   html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
-  html += `<table style="width:100%;border-collapse:collapse;font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
+  html += `<table style="width:100%;border-collapse:collapse;font-size:9px;margin-bottom:22px;table-layout:fixed;border:1px solid ${TABLE_LINE};outline:1px solid ${TABLE_LINE};">`;
   html += `<colgroup>`;
   ['10%', '10%', '12%', '16%', '52%'].forEach((w) => {
     html += `<col style="width:${w};" />`;
@@ -284,30 +291,30 @@ export function renderRevisionPageHtml(
   html += `<thead><tr>`;
   const headers = ['Issue', 'Revision', 'Date', 'Revised Sections', 'Amendment / Description Of Change'];
   headers.forEach((h) => {
-    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${blue};">${esc(h)}</th>`;
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;border:1px solid ${TABLE_LINE};">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
   rows.forEach((r) => {
     html += `<tr style="background:#fff;">`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.issue)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.revision)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.date)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;color:#111;background:#fff;">${esc(r.revisedSections)}</td>`;
-    html += `<td style="padding:4px;border:1px solid #ccc;text-align:left;word-wrap:break-word;color:#111;background:#fff;">${esc(r.description)}</td>`;
+    html += tableCell(r.issue);
+    html += tableCell(r.revision);
+    html += tableCell(r.date);
+    html += tableCell(r.revisedSections);
+    html += tableCell(r.description, 'word-wrap:break-word;');
     html += `</tr>`;
   });
   html += `</tbody></table>`;
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">Issue Legend</h2>`;
-  html += `<table style="width:72%;margin:0 auto 24px;border-collapse:collapse;font-size:9px;table-layout:fixed;">`;
+  html += `<table style="width:72%;margin:0 auto 24px;border-collapse:collapse;font-size:9px;table-layout:fixed;border:1px solid ${TABLE_LINE};outline:1px solid ${TABLE_LINE};">`;
   html += `<thead><tr>`;
-  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${blue};width:28%;">Revision Type</th>`;
-  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${blue};">Definition</th>`;
+  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${TABLE_LINE};width:28%;">Revision Type</th>`;
+  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;border:1px solid ${TABLE_LINE};">Definition</th>`;
   html += `</tr></thead><tbody>`;
   ISSUE_LEGEND.forEach(([code, def]) => {
     html += `<tr style="background:#fff;">`;
-    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;font-weight:600;color:#111;background:#fff;">${esc(code)}</td>`;
-    html += `<td style="padding:5px 6px;border:1px solid #ccc;text-align:left;word-wrap:break-word;color:#111;background:#fff;">${esc(def)}</td>`;
+    html += tableCell(code, 'font-weight:600;');
+    html += tableCell(def, 'word-wrap:break-word;');
     html += `</tr>`;
   });
   html += `</tbody></table>`;
