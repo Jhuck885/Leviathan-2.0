@@ -74,7 +74,7 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
   if (tbl.title) {
     html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(tbl.title)}</p>`;
   }
-  html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};border:1px solid ${TABLE_LINE};">`;
+  html += `<table class="om-table" style="width:100%;border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};">`;
   html += `<colgroup>`;
   widths.forEach((w) => {
     html += `<col style="width:${w}%;" />`;
