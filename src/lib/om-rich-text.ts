@@ -1,12 +1,5 @@
 /**
  * Lightweight rich text for O&M fields.
- *
- * Writers store plain text with markers:
- *   **bold**                 → <strong>
- *   *italic* / _italic_      → <em>
- *   [label](https://…)       → clickable link
- *   {color:#RRGGBB}text{/color}
- *   Tab / two spaces         → indent that paragraph (wrap stays inset)
  */
 
 export const INDENT_UNIT = '  ';
@@ -36,10 +29,15 @@ export function isSafeHttpUrl(url: string): boolean {
 export function normalizeHex(input: string): string | null {
   const raw = String(input || '').trim();
   const m = raw.match(/^#?([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/);
-  if (!m) return null;
-  let h = m[1];
-  if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
-  return '#' + h.toUpperCase();
+  if (m) {
+    let h = m[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    return '#' + h.toUpperCase();
+  }
+  const rgb = raw.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (!rgb) return null;
+  const n = (v: string) => Math.max(0, Math.min(255, parseInt(v, 10))).toString(16).padStart(2, '0');
+  return ('#' + n(rgb[1]) + n(rgb[2]) + n(rgb[3])).toUpperCase();
 }
 
 function decodeEntities(s: string): string {
@@ -54,7 +52,7 @@ function linkHtml(href: string, label: string, color: string): string {
   const c = color || '#00468B';
   return (
     `<a class="om-link" href="${escAttr(href)}" target="_blank" rel="noopener noreferrer" ` +
-    `style="color:${c};font-weight:700;text-decoration:underline;">${label}</a>`
+    `style="color:${c} !important;-webkit-text-fill-color:${c} !important;font-weight:700;text-decoration:underline;">${label}</a>`
   );
 }
 
@@ -73,11 +71,20 @@ const COLOR_BLOCK =
 const COLOR_OPEN = /\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/gi;
 const COLOR_CLOSE = /\{\/color\}/gi;
 
+function colorSpan(hex: string, inner: string): string {
+  return (
+    `<span class="om-color" data-color="${hex}" ` +
+    `style="color:${hex} !important;-webkit-text-fill-color:${hex} !important;` +
+    `-webkit-print-color-adjust:exact;print-color-adjust:exact;">` +
+    `<font color="${hex}">${inner}</font></span>`
+  );
+}
+
 function applyColorMarkers(s: string): string {
   s = s.replace(COLOR_BLOCK, (_m, hex: string, inner: string) => {
     const ok = normalizeHex(hex);
     if (!ok) return inner;
-    return `<span class="om-color" data-color="${ok}" style="color:${ok}">${inner}</span>`;
+    return colorSpan(ok, inner);
   });
   s = s.replace(COLOR_OPEN, '');
   s = s.replace(COLOR_CLOSE, '');
@@ -130,6 +137,10 @@ export function serializeRichNode(node: Node): string {
     const href = el.getAttribute('href') || '';
     if (isSafeHttpUrl(href)) return `[${inner || href}](${href})`;
     return inner;
+  }
+  if (tag === 'font' && el.getAttribute('color')) {
+    const hex = normalizeHex(el.getAttribute('color') || '');
+    return hex ? `{color:${hex}}${inner}{/color}` : inner;
   }
   if (tag === 'span' && (el.dataset.color || el.classList.contains('om-color'))) {
     const hex = normalizeHex(el.dataset.color || el.style.color || '');
