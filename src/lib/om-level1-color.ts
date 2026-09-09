@@ -7,6 +7,20 @@ function headingNum(text: string): string {
   return m ? m[1] : '';
 }
 
+function rgbToHex(input: string): string | null {
+  const raw = String(input || '').trim();
+  const hex = raw.match(/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/);
+  if (hex) {
+    let h = hex[1];
+    if (h.length === 3) h = h[0] + h[0] + h[1] + h[1] + h[2] + h[2];
+    return '#' + h.toUpperCase();
+  }
+  const rgb = raw.match(/^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i);
+  if (!rgb) return null;
+  const n = (v: string) => Math.max(0, Math.min(255, parseInt(v, 10))).toString(16).padStart(2, '0');
+  return ('#' + n(rgb[1]) + n(rgb[2]) + n(rgb[3])).toUpperCase();
+}
+
 export function paintLevel1BrandBlue(doc: Document, blue: string): void {
   const color = blue || '#00468B';
   let firstMajor = true;
@@ -54,15 +68,23 @@ export function paintLevel1BrandBlue(doc: Document, blue: string): void {
   });
 }
 
-/** Keep {color:#hex} spans and links the writer set — print CSS otherwise flattens to #111. */
+function stampInk(el: HTMLElement, hex: string) {
+  el.style.setProperty('color', hex, 'important');
+  el.style.setProperty('-webkit-text-fill-color', hex, 'important');
+  el.style.setProperty('print-color-adjust', 'exact', 'important');
+  el.style.setProperty('-webkit-print-color-adjust', 'exact', 'important');
+  el.style.setProperty('color-adjust', 'exact', 'important');
+}
+
+/** Keep writer font colors through Chrome print / Save as PDF flattening. */
 export function paintOmTextColors(doc: Document): void {
-  doc.querySelectorAll<HTMLElement>('.om-color, span[data-color], a.om-link').forEach((el) => {
+  doc.querySelectorAll<HTMLElement>('.om-color, span[data-color], a.om-link, font[color]').forEach((el) => {
     const fromData = (el.dataset.color || '').trim();
+    const fromAttr = (el.getAttribute('color') || '').trim();
     const fromStyle = (el.style.color || '').trim();
-    const hex = fromData || fromStyle;
+    const hex = rgbToHex(fromData) || rgbToHex(fromAttr) || rgbToHex(fromStyle);
     if (!hex) return;
-    el.style.setProperty('color', hex, 'important');
-    el.style.setProperty('-webkit-print-color-adjust', 'exact', 'important');
-    el.style.setProperty('print-color-adjust', 'exact', 'important');
+    stampInk(el, hex);
+    el.querySelectorAll<HTMLElement>('span, a, font, strong, em').forEach((child) => stampInk(child, hex));
   });
 }
