@@ -34,9 +34,27 @@ export function OmBuilderToolsSlot({
   setOpenSubs,
   children,
 }: Props) {
+  const parentHeadings = useMemo(() => {
+    const map: Record<string, string> = {};
+    const fixedNums = new Set(fixed.map(([, , num]) => num));
+    sectionGroups.forEach((g) => {
+      g.subs.forEach((s) => {
+        if (/^\d+\.\d+/.test(s.key) && !fixedNums.has(s.key)) map[s.key] = s.key;
+      });
+    });
+    return map;
+  }, [fixed, sectionGroups]);
+
   const entries = useMemo(
-    () => buildSectionTextEntries({ fixed, fields, customSections, sectionOverrides }),
-    [fixed, fields, customSections, sectionOverrides]
+    () =>
+      buildSectionTextEntries({
+        fixed,
+        fields,
+        customSections,
+        sectionOverrides,
+        parentHeadings,
+      }),
+    [fixed, fields, customSections, sectionOverrides, parentHeadings]
   );
 
   const expandAll = useCallback(() => {
