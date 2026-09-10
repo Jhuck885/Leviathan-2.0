@@ -19,8 +19,11 @@ export function startBlankOmSession(): boolean {
     return false;
   }
 
+  const projectType = String(ctx.projectType || '').toUpperCase();
   ctx.blankDocument = true;
   ctx.documentNumber = documentNumber;
+  if (projectType === 'TRT') ctx.wetTemplateId = 'blank';
+  if (projectType === 'PS') ctx.psTemplateId = 'blank';
   setBlankOmSession(true);
 
   const blankDraft = {
@@ -50,6 +53,12 @@ export function startBlankOmSession(): boolean {
     alert('Could not start a blank document in this browser.');
     return false;
   }
+
+  void fetch('/api/drafts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(blankDraft),
+  }).catch(() => undefined);
 
   window.location.reload();
   return true;
