@@ -11,8 +11,8 @@ import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './o
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { OM_PRINT_TABLE_BORDER_CSS } from './om-print-table-css';
 
-const OM_PRINT_FONT =
-  "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
+/** Acrobat-safe print stack. Century Gothic subset from Chrome print explodes under Fix Font. */
+const OM_PRINT_FONT = 'Arial, Helvetica, sans-serif';
 
 function resolveProjectType(
   projectType: string | undefined,
@@ -47,6 +47,9 @@ function buildPrintCss(brandBlue: string): string {
   #om-root { width: 100%; max-width: 8.5in; margin: 0 auto; color: #111; background: #fff; font-family: ${OM_PRINT_FONT}; }
   #om-root p, #om-root h1, #om-root h2, #om-root h3, #om-root h4, #om-root td, #om-root th, #om-root span, #om-root li, #om-root div {
     font-family: ${OM_PRINT_FONT} !important;
+  }
+  #om-root .om-doc-number, .om-print-thead-header .om-doc-number {
+    font-family: 'Courier New', Courier, monospace !important;
   }
   .om-cover { page-break-after: always !important; break-after: page !important; }
   table.om-cover-frame {
@@ -383,7 +386,7 @@ export async function exportOmPdf(
   }
 
   if (packsMerged) {
-    w.alert(`Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\nNext: Save as PDF for the body, then insert packs in Acrobat.`);
+    w.alert(`Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\nNext: Save as PDF for the body, then insert packs in Acrobat.\nDo not run Fix Font on the Carta PDF.`);
   } else if (packErrors.length) {
     w.alert('Section packs could not be merged:\n\n' + packErrors.join('\n'));
   }
