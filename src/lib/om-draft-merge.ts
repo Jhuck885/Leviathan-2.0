@@ -1,4 +1,6 @@
-/** Prefer the richer of Neon vs localStorage. Never drop hide/rename TOC data. */
+/** Prefer the richer of Neon vs localStorage. Never drop hide/rename TOC data.
+ *  Blank sessions must not be refilled from a prior full go-by on the same number.
+ */
 
 import type { MediaMap } from './om-media';
 import { mergeSectionOverrides } from './om-overrides-merge';
@@ -62,6 +64,15 @@ function overridesOf(d: DraftLike | null | undefined): unknown {
   if (d.sectionOverrides) return d.sectionOverrides;
   if (d.ctx && typeof d.ctx === 'object') return (d.ctx as { sectionOverrides?: unknown }).sectionOverrides;
   return undefined;
+}
+
+function isBlankCtx(ctx: Record<string, unknown> | undefined): boolean {
+  if (!ctx) return false;
+  return !(
+    !ctx.blankDocument &&
+    ctx.wetTemplateId !== 'blank' &&
+    ctx.psTemplateId !== 'blank'
+  ) && !!(ctx.blankDocument || ctx.wetTemplateId === 'blank' || ctx.psTemplateId === 'blank');
 }
 
 export function mergeFields(
@@ -141,6 +152,12 @@ export function resolveDraftForLoad(
   local: DraftLike | null
 ): DraftLike | null {
   if (!server && !local) return null;
+
+  const localBlank = isBlankCtx(local?.ctx);
+  const serverBlank = isBlankCtx(server?.ctx);
+  if (localBlank) return local;
+  if (serverBlank && !local) return server;
+
   if (!server) return local;
   if (!local) return server;
 
