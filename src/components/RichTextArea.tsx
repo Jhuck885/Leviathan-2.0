@@ -22,6 +22,8 @@ type Props = {
 
 type Line = { indent: number; text: string };
 
+type SavedSel = { line: HTMLElement; start: number; end: number };
+
 function parseLines(raw: string): Line[] {
   const parts = String(raw || '').replace(/\r\n|\r/g, '\n').split('\n');
   if (!parts.length) return [{ indent: 0, text: '' }];
@@ -117,27 +119,43 @@ function offsetsInLine(el: HTMLElement, range: Range): { start: number; end: num
 }
 
 function placeCaret(el: HTMLElement, offset: number) {
+  placeSelection(el, offset, offset);
+}
+
+function placeSelection(el: HTMLElement, start: number, end: number) {
   const sel = window.getSelection();
   if (!sel) return;
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-  let left = offset;
+  const points: { node: Node; at: number }[] = [];
+  let seen = 0;
   let node = walker.nextNode();
   while (node) {
     const len = (node.textContent || '').length;
-    if (left <= len) {
-      const r = document.createRange();
-      r.setStart(node, Math.max(0, left));
-      r.collapse(true);
-      sel.removeAllRanges();
-      sel.addRange(r);
-      return;
-    }
-    left -= len;
+    points.push({ node, at: seen });
+    seen += len;
     node = walker.nextNode();
   }
+  const find = (off: number): { node: Node; offset: number } | null => {
+    if (!points.length) return null;
+    for (let i = 0; i < points.length; i++) {
+      const len = (points[i].node.textContent || '').length;
+      if (off <= points[i].at + len) {
+        return { node: points[i].node, offset: Math.max(0, off - points[i].at) };
+      }
+    }
+    const last = points[points.length - 1];
+    return { node: last.node, offset: (last.node.textContent || '').length };
+  };
+  const a = find(Math.max(0, start));
+  const b = find(Math.max(0, end));
+  if (!a || !b) return;
   const r = document.createRange();
-  r.selectNodeContents(el);
-  r.collapse(false);
+  try {
+    r.setStart(a.node, a.offset);
+    r.setEnd(b.node, b.offset);
+  } catch {
+    return;
+  }
   sel.removeAllRanges();
   sel.addRange(r);
 }
@@ -149,12 +167,32 @@ function refreshLine(el: HTMLElement) {
   styleLine(el, indent);
 }
 
+function refreshLineKeepSel(el: HTMLElement, start: number, end: number) {
+  refreshLine(el);
+  placeSelection(el, start, end);
+}
+
+function currentOffsets(line: HTMLElement | null): { start: number; end: number } {
+  const sel = window.getSelection();
+  if (!line || !sel || !sel.rangeCount) return { start: 0, end: 0 };
+  const { start, end } = offsetsInLine(line, sel.getRangeAt(0));
+  return { start: Math.min(start, end), end: Math.max(start, end) };
+}
+
+function paintColorOnEl(el: HTMLElement, hex: string) {
+  el.classList.add('om-color');
+  el.dataset.color = hex;
+  el.style.color = hex;
+  el.style.setProperty('-webkit-text-fill-color', hex);
+}
+
 function applyInlineTag(tagName: 'strong' | 'em') {
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0) return;
   const range = sel.getRangeAt(0);
   const line = closestLine(range.commonAncestorContainer);
   if (!line) return;
+  const kept = currentOffsets(line);
 
   if (range.collapsed) return;
 
@@ -166,7 +204,7 @@ function applyInlineTag(tagName: 'strong' | 'em') {
   if (existing && line.contains(existing)) {
     const text = document.createTextNode(existing.textContent || '');
     existing.replaceWith(text);
-    refreshLine(line);
+    refreshLineKeepSel(line, kept.start, kept.end);
     return;
   }
 
@@ -180,7 +218,50 @@ function applyInlineTag(tagName: 'strong' | 'em') {
   } catch {
     return;
   }
-  refreshLine(line);
+  refreshLineKeepSel(line, kept.start, kept.end);
+}
+
+function colorSelection(hex: string): HTMLElement | null {
+  const sel = window.getSelection();
+  if (!sel || sel.rangeCount === 0) return null;
+  let range = sel.getRangeAt(0);
+  let line = closestLine(range.commonAncestorContainer);
+  if (!line) return null;
+
+  if (range.collapsed || !String(range).length) {
+    const node =
+      range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+        ? (range.commonAncestorContainer as HTMLElement)
+        : range.commonAncestorContainer.parentElement;
+    const run = node?.closest(
+      'strong, em, b, i, .om-b, .om-i, .om-color, span[data-color]'
+    ) as HTMLElement | null;
+    if (run && line.contains(run)) {
+      paintColorOnEl(run, hex);
+      return line;
+    }
+    return null;
+  }
+
+  const ancestor =
+    range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+      ? (range.commonAncestorContainer as HTMLElement)
+      : range.commonAncestorContainer.parentElement;
+  const existingColor = ancestor?.closest('.om-color, span[data-color]') as HTMLElement | null;
+  if (existingColor && line.contains(existingColor)) {
+    paintColorOnEl(existingColor, hex);
+    return line;
+  }
+
+  const span = document.createElement('span');
+  paintColorOnEl(span, hex);
+  try {
+    span.appendChild(range.extractContents());
+    range.insertNode(span);
+  } catch {
+    return null;
+  }
+  return line;
 }
 
 export function RichTextArea({
@@ -194,12 +275,20 @@ export function RichTextArea({
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
   const lastRef = useRef(value);
-  const savedRangeRef = useRef<Range | null>(null);
+  const savedSelRef = useRef<SavedSel | null>(null);
   const [hex, setHex] = useState('#1C1C1C');
 
   const rememberRange = () => {
-    const sel = window.getSelection();
-    if (sel && sel.rangeCount) savedRangeRef.current = sel.getRangeAt(0).cloneRange();
+    const line = caretLine();
+    if (!line) return;
+    const { start, end } = currentOffsets(line);
+    savedSelRef.current = { line, start, end };
+  };
+
+  const restoreSaved = () => {
+    const saved = savedSelRef.current;
+    if (!saved || !saved.line.isConnected) return;
+    placeSelection(saved.line, saved.start, saved.end);
   };
 
   const emit = useCallback(() => {
@@ -232,6 +321,7 @@ export function RichTextArea({
 
   const applyWrap = (kind: 'bold' | 'italic') => {
     applyInlineTag(kind === 'bold' ? 'strong' : 'em');
+    rememberRange();
     emit();
   };
 
@@ -239,39 +329,18 @@ export function RichTextArea({
     const ok = normalizeHex(rawHex);
     if (!ok) return;
     setHex(ok);
-
-    const sel = window.getSelection();
-    if (savedRangeRef.current) {
-      try {
-        sel?.removeAllRanges();
-        sel?.addRange(savedRangeRef.current);
-      } catch {
-        /* stale range */
-      }
-    }
-
-    const live = window.getSelection();
-    if (!live || live.rangeCount === 0) return;
-    const range = live.getRangeAt(0);
-    if (range.collapsed || !String(range).length) return;
-
-    const span = document.createElement('span');
-    span.className = 'om-color';
-    span.dataset.color = ok;
-    span.style.color = ok;
-    try {
-      span.appendChild(range.extractContents());
-      range.insertNode(span);
-    } catch {
-      return;
-    }
-    savedRangeRef.current = null;
-    const line = closestLine(span);
-    if (line) refreshLine(line);
+    restoreSaved();
+    const line = colorSelection(ok);
+    if (!line) return;
+    const kept = savedSelRef.current;
+    refreshLine(line);
+    if (kept && kept.line === line) placeSelection(line, kept.start, kept.end);
+    rememberRange();
     emit();
   };
 
   const applyLink = () => {
+    restoreSaved();
     const sel = window.getSelection();
     const selected = sel && sel.rangeCount ? sel.toString().trim() : '';
     const url = window.prompt(
@@ -388,7 +457,7 @@ export function RichTextArea({
         </button>
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
-          title="Font color — highlight text first"
+          title="Font color — works on bold/italic. Highlight first, or click inside the run."
           onMouseDown={(e) => {
             e.preventDefault();
             rememberRange();
@@ -430,7 +499,7 @@ export function RichTextArea({
         />
         <button
           type="button"
-          title="Apply hex color to highlighted text only"
+          title="Apply hex color to highlighted or current bold/italic run"
           onMouseDown={(e) => {
             e.preventDefault();
             rememberRange();
