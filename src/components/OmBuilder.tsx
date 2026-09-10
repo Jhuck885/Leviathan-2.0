@@ -184,13 +184,18 @@ export function OmBuilder() {
             setCtx,
             setSectionOverrides,
           });
-          const pt =
-            (draft?.ctx as { projectType?: string } | undefined)?.projectType || parsed.projectType;
-          const wetId =
-            (draft?.ctx as { wetTemplateId?: string } | undefined)?.wetTemplateId ||
-            parsed.wetTemplateId;
-          setOpenMajors(defaultOpenMajors(pt, wetId));
-          setOpenSubs(defaultOpenSubs(pt, wetId));
+          const dctx = (draft?.ctx || {}) as {
+            projectType?: string;
+            wetTemplateId?: string;
+            psTemplateId?: string;
+            blankDocument?: boolean;
+          };
+          const pt = dctx.projectType || parsed.projectType;
+          const wetId = parsed.wetTemplateId || dctx.wetTemplateId;
+          const psId = parsed.psTemplateId || dctx.psTemplateId;
+          const blank = !!(parsed.blankDocument || dctx.blankDocument);
+          setOpenMajors(defaultOpenMajors(pt, wetId, psId, blank));
+          setOpenSubs(defaultOpenSubs(pt, wetId, psId, blank));
         }
         try {
           localStorage.removeItem('mci_om_load_from_server');
@@ -263,8 +268,13 @@ export function OmBuilder() {
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
   const tpl = useMemo(
-    () => getOmTemplate(ctx?.projectType, { wetTemplateId: ctx?.wetTemplateId }),
-    [ctx?.projectType, ctx?.wetTemplateId]
+    () =>
+      getOmTemplate(ctx?.projectType, {
+        wetTemplateId: ctx?.wetTemplateId,
+        psTemplateId: ctx?.psTemplateId,
+        blankDocument: ctx?.blankDocument,
+      }),
+    [ctx?.projectType, ctx?.wetTemplateId, ctx?.psTemplateId, ctx?.blankDocument]
   );
 
   const handleAddSection = useCallback(
