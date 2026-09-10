@@ -27,6 +27,8 @@ export interface OmBuilderContext {
   revision: string;
   revisionLabel: string;
   wetTemplateId?: string;
+  psTemplateId?: string;
+  blankDocument?: boolean;
 }
 
 export type FieldMap = Record<string, string>;
@@ -35,6 +37,9 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
   const documentNumber = String(raw.documentNumber || raw.num || '');
   if (!documentNumber) return null;
   const wetTemplateId = raw.wetTemplateId ? String(raw.wetTemplateId) : undefined;
+  const psTemplateId = raw.psTemplateId ? String(raw.psTemplateId) : undefined;
+  const blankDocument =
+    raw.blankDocument === true || wetTemplateId === 'blank' || psTemplateId === 'blank';
   return {
     documentNumber,
     projectType: String(raw.projectType || raw.proj || ''),
@@ -46,6 +51,8 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     revision: String(raw.revision || raw.rev || ''),
     revisionLabel: String(raw.revisionLabel || ''),
     wetTemplateId,
+    psTemplateId,
+    blankDocument,
   };
 }
 
@@ -70,21 +77,43 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   return rebucketCustomSections(out);
 }
 
-export function defaultOpenMajors(projectType?: string, wetTemplateId?: string): Record<number, boolean> {
+function tplOpts(projectType?: string, wetTemplateId?: string, psTemplateId?: string, blank?: boolean) {
+  return {
+    wetTemplateId,
+    psTemplateId,
+    blankDocument: !!blank || wetTemplateId === 'blank' || psTemplateId === 'blank',
+  };
+}
+
+export function defaultOpenMajors(
+  projectType?: string,
+  wetTemplateId?: string,
+  psTemplateId?: string,
+  blank?: boolean
+): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  getOmTemplate(projectType, { wetTemplateId }).sectionGroups.forEach((g) => {
-    o[g.major] = true;
-  });
+  getOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank)).sectionGroups.forEach(
+    (g) => {
+      o[g.major] = true;
+    }
+  );
   return o;
 }
 
-export function defaultOpenSubs(projectType?: string, wetTemplateId?: string): Record<string, boolean> {
+export function defaultOpenSubs(
+  projectType?: string,
+  wetTemplateId?: string,
+  psTemplateId?: string,
+  blank?: boolean
+): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  getOmTemplate(projectType, { wetTemplateId }).sectionGroups.forEach((g) => {
-    g.subs.forEach((s) => {
-      o[s.key] = true;
-    });
-  });
+  getOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank)).sectionGroups.forEach(
+    (g) => {
+      g.subs.forEach((s) => {
+        o[s.key] = true;
+      });
+    }
+  );
   return o;
 }
 
@@ -129,7 +158,9 @@ export function applyDraftToState(
       ctx = {
         ...fromServer,
         documentNumber: parsed.documentNumber || fromServer.documentNumber,
-        wetTemplateId: fromServer.wetTemplateId || parsed.wetTemplateId,
+        wetTemplateId: parsed.wetTemplateId || fromServer.wetTemplateId,
+        psTemplateId: parsed.psTemplateId || fromServer.psTemplateId,
+        blankDocument: parsed.blankDocument || fromServer.blankDocument,
       };
     }
   }
@@ -142,13 +173,23 @@ export function applyDraftToState(
         description: ctx.description,
         client: ctx.client,
         wetTemplateId: ctx.wetTemplateId,
+        psTemplateId: ctx.psTemplateId,
+        blankDocument: ctx.blankDocument,
+        docType: ctx.docType,
       },
-      draft?.fields || null
+      ctx.blankDocument ? { s1: draft?.fields?.s1 || '' } : draft?.fields || null
     )
   );
-  const mergedMedia = applyLocalMediaMirror(ctx.documentNumber, draft?.mediaMap || {});
-  setters.setMediaMap(initialOmMedia(ctx.projectType, mergedMedia));
-  if (draft?.customSections) setters.setCustomSections(migrateCustoms(draft.customSections));
+  const mergedMedia = applyLocalMediaMirror(
+    ctx.documentNumber,
+    ctx.blankDocument ? {} : draft?.mediaMap || {}
+  );
+  setters.setMediaMap(initialOmMedia(ctx.projectType, mergedMedia, !!ctx.blankDocument));
+  if (ctx.blankDocument) {
+    setters.setCustomSections(migrateCustoms(draft?.customSections || {}));
+  } else if (draft?.customSections) {
+    setters.setCustomSections(migrateCustoms(draft.customSections));
+  }
   if (draft?.cover && typeof draft.cover === 'object') {
     setters.setCover({ ...emptyCover(), ...draft.cover });
   }
