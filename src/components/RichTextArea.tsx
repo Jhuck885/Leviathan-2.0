@@ -171,6 +171,9 @@ function applyInlineTag(tagName: 'strong' | 'em') {
   }
 
   const tag = document.createElement(tagName);
+  tag.className = tagName === 'strong' ? 'om-b' : 'om-i';
+  if (tagName === 'strong') tag.style.fontWeight = '700';
+  else tag.style.fontStyle = 'italic';
   try {
     tag.appendChild(range.extractContents());
     range.insertNode(tag);
