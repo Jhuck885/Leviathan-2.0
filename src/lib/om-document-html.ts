@@ -23,7 +23,7 @@ import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-pr
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
 import { brandTableBlue } from './brand-logos';
-import { escHtml, formatRichText } from './om-rich-text';
+import { escHtml, formatRichText, keepFieldText } from './om-rich-text';
 import {
   type SectionOverrides,
   emptySectionOverrides,
@@ -38,6 +38,7 @@ import {
   majorOfSectionNum,
   rebucketCustomSections,
 } from './om-custom-buckets';
+import { fieldIdFromSectionNum } from './om-parent-body';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -194,14 +195,14 @@ export function buildOmDocumentHtml(opts: {
 
   const getVal = (id: string) => {
     if (isHidden(id, overrides)) return '';
-    const raw = (fields[id] || '').trim();
+    const raw = keepFieldText(fields[id] || '');
     if (isPackBodyField(id)) {
       if (!raw) return '';
       return stripLegacyPackNote(raw);
     }
     if (raw) return raw;
-    if (isPs) return (FTX_STANDARD_VERBIAGE[id] || '').trim();
-    if (isTrt) return (WET_STANDARD_VERBIAGE[id] || '').trim();
+    if (isPs) return keepFieldText(FTX_STANDARD_VERBIAGE[id] || '');
+    if (isTrt) return keepFieldText(WET_STANDARD_VERBIAGE[id] || '');
     return '';
   };
 
@@ -252,6 +253,16 @@ export function buildOmDocumentHtml(opts: {
     `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(text, { linkColor: majorColor })}</p>`;
 
   const afterMedia = (key: string) => mediaMapAfterFiguresOnly(mediaMap, key);
+
+  const emitParentBody = (parentNum: string) => {
+    const pid = fieldIdFromSectionNum(parentNum);
+    if (isHidden(pid, overrides)) return;
+    html += renderFiguresHtml(pid, mediaMap, figureNums, 'before');
+    const pval = getVal(pid);
+    if (pval) html += bodyPara(pval);
+    html += renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType);
+    html += renderPdfPackNote(pid, mediaMap, majorColor);
+  };
 
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     if (isHidden(id, overrides)) return;
@@ -362,6 +373,7 @@ export function buildOmDocumentHtml(opts: {
               emittedParents.add(parentNum);
               addHeading(2, parentNum, parentTitle);
               if (parentNum === '1.3') html += renderSafetyLegendHtml();
+              emitParentBody(parentNum);
             }
           }
         }
@@ -375,6 +387,8 @@ export function buildOmDocumentHtml(opts: {
           if (parentTitle && !emittedParents.has(parentNum)) {
             emittedParents.add(parentNum);
             addHeading(2, parentNum, parentTitle);
+            if (parentNum === '1.3') html += renderSafetyLegendHtml();
+            emitParentBody(parentNum);
           }
         }
         renderCustom(s);
@@ -390,6 +404,7 @@ export function buildOmDocumentHtml(opts: {
       ) {
         if (!emittedParents.has('1.7')) {
           addHeading(2, '1.7', tpl.parentHeadings['1.7'] || 'Warranty and Limitations');
+          emitParentBody('1.7');
         }
       }
     }
