@@ -38,6 +38,11 @@ export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
   };
   if (blank && projectType === 'TRT') next.wetTemplateId = 'blank';
   if (blank && projectType === 'PS') next.psTemplateId = 'blank';
+  if (!blank) {
+    delete next.blankDocument;
+    if (next.wetTemplateId === 'blank') delete next.wetTemplateId;
+    if (next.psTemplateId === 'blank') delete next.psTemplateId;
+  }
 
   setBlankOmSession(blank);
 
@@ -71,6 +76,7 @@ export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
 export function closeOmSession() {
   try {
     localStorage.removeItem('mci_om_load_from_server');
+    localStorage.removeItem('mci_om_blank_mode');
   } catch {
     /* ignore */
   }
