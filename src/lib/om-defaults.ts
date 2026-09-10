@@ -3,13 +3,16 @@ import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage
 import { applyWetStandardVerbiage } from '@/lib/om-presets/wet-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
+import { createHousingOverviewTable } from '@/lib/om-presets/ftx-housing-overview';
 import { createAllFtxStandardTables } from '@/lib/om-presets/ftx-standard-tables';
 import { createAllAttachmentIndexes } from '@/lib/om-presets/ftx-attachment-index';
+import { createHousingAttachmentIndexes } from '@/lib/om-presets/ftx-housing-indexes';
 import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-index';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 import { isBlankOmSession } from '@/lib/om-blank-flag';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import { sanitizePsFields } from '@/lib/om-division-sanitize';
+import { isPsHousingUnit } from '@/lib/om-ps-templates';
 import {
   type WetTemplateId,
   isWetTemplateId,
@@ -47,7 +50,7 @@ function isRedundantIndexTitle(title: string): boolean {
   const t = (title || '').trim();
   if (!t) return true;
   if (/^attachment index$/i.test(t)) return true;
-  if (/^section\s+\d+/i.test(t)) return true;
+  if (/^section\\s+\\d+/i.test(t)) return true;
   return false;
 }
 
@@ -88,6 +91,7 @@ export function initialOmFields(
   const description = typeof ctx === 'string' ? '' : ctx.description || '';
   const client = typeof ctx === 'string' ? '' : ctx.client || '';
   const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
+  const psTemplateId = typeof ctx === 'string' ? null : ctx.psTemplateId;
   const docType = typeof ctx === 'string' ? '' : String(ctx.docType || '');
   const blank =
     (typeof ctx === 'object' && !!ctx.blankDocument) || isBlankOmSession();
@@ -101,7 +105,11 @@ export function initialOmFields(
   }
 
   const type = (projectType || '').toUpperCase();
-  const tpl = selectOmTemplate(projectType, { wetTemplateId: wetId });
+  const tpl = selectOmTemplate(projectType, {
+    wetTemplateId: wetId,
+    psTemplateId,
+    docType,
+  });
 
   let fields = tpl.emptyFieldMap();
   if (draftFields && typeof draftFields === 'object') {
@@ -171,25 +179,28 @@ function hasTocVariant(tables: { variant?: string }[]): boolean {
 export function initialOmMedia(
   projectType: string,
   draftMedia?: MediaMap | null,
-  blankDocument?: boolean
+  blankDocument?: boolean,
+  psTemplateId?: string | null
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
   if (blankDocument || isBlankOmSession()) return stripRedundantTocTitles(map);
 
   const type = (projectType || '').toUpperCase();
   if (type !== 'PS' && type !== 'TRT') return stripRedundantTocTitles(map);
+  const housing = type === 'PS' && isPsHousingUnit(psTemplateId);
 
   if (type === 'PS') {
     map = stripWetIndexesFromPs(map);
     const existing = getMedia(map, 's1_4');
     if (!hasTableTitle(existing.tables, 'table 1-1')) {
+      const overview = housing ? createHousingOverviewTable() : createOverviewSpecsTable();
       map.s1_4 = {
         ...emptyMedia(),
         ...existing,
         images: existing.images || [],
         alerts: existing.alerts || [],
         pdfs: existing.pdfs || [],
-        tables: [...(existing.tables || []), createOverviewSpecsTable()],
+        tables: [...(existing.tables || []), overview],
       };
     }
     const standard = createAllFtxStandardTables();
@@ -209,7 +220,11 @@ export function initialOmMedia(
   }
 
   const indexes =
-    type === 'TRT' ? createAllWetAttachmentIndexes() : createAllAttachmentIndexes();
+    type === 'TRT'
+      ? createAllWetAttachmentIndexes()
+      : housing
+        ? createHousingAttachmentIndexes()
+        : createAllAttachmentIndexes();
   for (const [sectionId, indexTable] of Object.entries(indexes)) {
     const existing = getMedia(map, sectionId);
     if (hasTocVariant(existing.tables)) continue;
