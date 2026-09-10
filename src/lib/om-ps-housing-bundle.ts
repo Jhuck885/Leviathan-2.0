@@ -1,7 +1,6 @@
 /** Pump Station Housing Unit = Carta PS TOC without turf-only HMI / filter-backwash rows. */
 
 import {
-  FTX_HOUSING_SKIP,
   OFFICIAL_TOC,
   FIXED,
   SECTION_GROUPS,
