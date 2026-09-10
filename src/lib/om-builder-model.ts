@@ -2,7 +2,7 @@ import type { CustomSection } from '@/components/OmSectionInsert';
 import type { MediaMap } from '@/lib/om-media';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
-import { getOmTemplate } from '@/lib/om-template';
+import { resolveOmTemplate } from '@/lib/resolve-om-template';
 import {
   type OmCoverData,
   type RevisionRow,
@@ -92,7 +92,7 @@ export function defaultOpenMajors(
   blank?: boolean
 ): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  getOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank)).sectionGroups.forEach(
+  resolveOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank)).sectionGroups.forEach(
     (g) => {
       o[g.major] = true;
     }
@@ -107,7 +107,7 @@ export function defaultOpenSubs(
   blank?: boolean
 ): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  getOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank)).sectionGroups.forEach(
+  resolveOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank)).sectionGroups.forEach(
     (g) => {
       g.subs.forEach((s) => {
         o[s.key] = true;
@@ -184,7 +184,9 @@ export function applyDraftToState(
     ctx.documentNumber,
     ctx.blankDocument ? {} : draft?.mediaMap || {}
   );
-  setters.setMediaMap(initialOmMedia(ctx.projectType, mergedMedia, !!ctx.blankDocument));
+  setters.setMediaMap(
+    initialOmMedia(ctx.projectType, mergedMedia, !!ctx.blankDocument, ctx.psTemplateId)
+  );
   if (ctx.blankDocument) {
     setters.setCustomSections(migrateCustoms(draft?.customSections || {}));
   } else if (draft?.customSections) {
