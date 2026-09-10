@@ -102,6 +102,13 @@ function applyColorMarkers(s: string, forPrint = false): string {
   return s;
 }
 
+function applyEmphasis(s: string): string {
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
+  s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
+  s = s.replace(/(^|[^_])_([^_]+)_/g, '$1<em>$2</em>');
+  return s;
+}
+
 function applyMarkers(s: string, linkColor: string, forPrint = false): string {
   s = applyColorMarkers(s, forPrint);
 
@@ -128,9 +135,7 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
     }
   );
 
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/(^|[^*])\*([^*]+)\*(?![*])/g, '$1<em>$2</em>');
-  s = s.replace(/(^|[^_])_([^_]+)_(?![_])/g, '$1<em>$2</em>');
+  s = applyEmphasis(s);
   return applyColorMarkers(s, forPrint);
 }
 
