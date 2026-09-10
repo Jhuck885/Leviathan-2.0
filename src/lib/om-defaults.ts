@@ -1,10 +1,11 @@
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage';
+import { applyHousingVerbiage } from '@/lib/om-presets/ftx-housing-verbiage';
 import { applyWetStandardVerbiage } from '@/lib/om-presets/wet-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
-import { createHousingOverviewTable } from '@/lib/om-presets/ftx-housing-overview';
 import { createAllFtxStandardTables } from '@/lib/om-presets/ftx-standard-tables';
+import { createAllHousingTables } from '@/lib/om-presets/ftx-housing-tables';
 import { createAllAttachmentIndexes } from '@/lib/om-presets/ftx-attachment-index';
 import { createHousingAttachmentIndexes } from '@/lib/om-presets/ftx-housing-indexes';
 import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-index';
@@ -50,7 +51,7 @@ function isRedundantIndexTitle(title: string): boolean {
   const t = (title || '').trim();
   if (!t) return true;
   if (/^attachment index$/i.test(t)) return true;
-  if (/^section\\s+\\d+/i.test(t)) return true;
+  if (/^section\s+\d+/i.test(t)) return true;
   return false;
 }
 
@@ -118,16 +119,19 @@ export function initialOmFields(
   fields = clearLegacyPackNotes(fields);
 
   if (type === 'PS') {
-    fields = applyFtxStandardVerbiage(fields);
+    const housing = isPsHousingUnit(psTemplateId);
+    fields = housing ? applyHousingVerbiage(fields) : applyFtxStandardVerbiage(fields);
     fields = clearLegacyPackNotes(fields);
     fields = sanitizePsFields(fields, { description, client });
-    if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
-      fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
-    } else if (!String(fields.s1_1 || '').trim()) {
-      fields.s1_1 = resolvePurposeText(
-        applyFtxStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
-        { description, client }
-      );
+    if (!housing) {
+      if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
+        fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
+      } else if (!String(fields.s1_1 || '').trim()) {
+        fields.s1_1 = resolvePurposeText(
+          applyFtxStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
+          { description, client }
+        );
+      }
     }
   }
 
@@ -191,19 +195,20 @@ export function initialOmMedia(
 
   if (type === 'PS') {
     map = stripWetIndexesFromPs(map);
-    const existing = getMedia(map, 's1_4');
-    if (!hasTableTitle(existing.tables, 'table 1-1')) {
-      const overview = housing ? createHousingOverviewTable() : createOverviewSpecsTable();
-      map.s1_4 = {
-        ...emptyMedia(),
-        ...existing,
-        images: existing.images || [],
-        alerts: existing.alerts || [],
-        pdfs: existing.pdfs || [],
-        tables: [...(existing.tables || []), overview],
-      };
+    if (!housing) {
+      const existing = getMedia(map, 's1_4');
+      if (!hasTableTitle(existing.tables, 'table 1-1')) {
+        map.s1_4 = {
+          ...emptyMedia(),
+          ...existing,
+          images: existing.images || [],
+          alerts: existing.alerts || [],
+          pdfs: existing.pdfs || [],
+          tables: [...(existing.tables || []), createOverviewSpecsTable()],
+        };
+      }
     }
-    const standard = createAllFtxStandardTables();
+    const standard = housing ? createAllHousingTables() : createAllFtxStandardTables();
     for (const [sectionId, tables] of Object.entries(standard)) {
       const ex = getMedia(map, sectionId);
       const toAdd = tables.filter((t) => !hasTableTitle(ex.tables, (t.title || '').slice(0, 12)));
