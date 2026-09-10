@@ -26,7 +26,11 @@ export function OmAutosaveToggle() {
       role="switch"
       aria-checked={on}
       aria-label={on ? 'AutoSave on' : 'AutoSave off'}
-      title={on ? 'AutoSave on — drafts write to this browser as you type' : 'AutoSave off — use Save Draft'}
+      title={
+        on
+          ? 'AutoSave on — this browser as you type, Neon ~10 seconds after you pause'
+          : 'AutoSave off — only Save Draft writes'
+      }
       onClick={() => setOmAutosaveOn(!on)}
       className="flex items-center gap-1.5 shrink-0 px-1 py-0.5 rounded hover:bg-white/10"
     >
