@@ -28,6 +28,7 @@ import {
 import { idsForMajor, idsExceptIntroduction } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
+import { customsBetween } from '@/lib/om-section-numbering';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-command-btn';
 
@@ -81,7 +82,11 @@ export function OmBuilderCanvas(props: {
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus,
   } = props;
-  const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId });
+  const tpl = getOmTemplate(ctx.projectType, {
+    wetTemplateId: ctx.wetTemplateId,
+    psTemplateId: ctx.psTemplateId,
+    blankDocument: ctx.blankDocument,
+  });
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, _l, _n, title]) => [id, title]));
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
@@ -89,6 +94,15 @@ export function OmBuilderCanvas(props: {
     tpl.wetTemplateLabel ||
     getWetTemplateMeta(ctx.wetTemplateId || null)?.label ||
     (isTrt ? 'WET O&M' : null);
+
+  const patchSlice = (major: number, slice: CustomSection[], nextSlice: CustomSection[]) => {
+    const ids = new Set(slice.map((s) => s.id));
+    setCustomSections((prev) => {
+      const cur = prev[major] || [];
+      const kept = cur.filter((s) => !ids.has(s.id));
+      return rebucketCustomSections({ ...prev, [major]: [...kept, ...nextSlice] });
+    });
+  };
 
   return (
     <>
@@ -113,6 +127,8 @@ export function OmBuilderCanvas(props: {
             <>
               WET (TRT){wetLabel ? <> — <em>{wetLabel}</em></> : null}
             </>
+          ) : ctx.psTemplateId === 'ps-housing-unit' ? (
+            'Flowtronex (PS) — Pump Station Housing Unit'
           ) : (
             'Flowtronex (PS) — PS Go-By'
           )}
@@ -140,6 +156,42 @@ export function OmBuilderCanvas(props: {
               fields: sub.fields.filter(([id]) => id !== majorId && !isHidden(id, sectionOverrides)),
             }))
             .filter((sub) => sub.fields.length > 0);
+
+          const majorCustoms = (customSections[major] || []).filter((s) => s.level !== 1);
+          const orderedFields: { id: string; num: string }[] = [];
+          filteredSubs.forEach((sub) => {
+            sub.fields.forEach(([id]) => {
+              const templateNum = fixedNumById[id] || sub.key;
+              orderedFields.push({
+                id,
+                num: resolveSectionNum(id, templateNum, sectionOverrides),
+              });
+            });
+          });
+          const firstFieldNum = orderedFields[0]?.num || null;
+          const lastFieldNum = orderedFields[orderedFields.length - 1]?.num || String(major);
+
+          const renderSlice = (afterNum: string, beforeNum: string | null) => {
+            const slice = customsBetween(majorCustoms, afterNum, beforeNum);
+            if (!slice.length) return null;
+            return (
+              <CustomSectionsBlock
+                major={major}
+                fixedNums={tpl.fixedNumsForMajor(major)}
+                fixed={tpl.fixed}
+                sections={slice}
+                onChange={(next) => patchSlice(major, slice, next)}
+                onDeleteCustom={(id) => handleDeleteCustom(major, id)}
+                onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+                canMoveCustom={(id, dir) => canMove(major, id, dir)}
+                mediaMap={mediaMap}
+                onMediaChange={onMediaChange}
+                projectType={ctx.projectType}
+                onAddSection={(data) => handleAddSection(major, data)}
+              />
+            );
+          };
+
           return (
             <div key={major}>
               <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
@@ -188,6 +240,7 @@ export function OmBuilderCanvas(props: {
                         onRename={(t) => renameSection(majorId, t)}
                         onDelete={major === 1 ? undefined : () => hideIds(idsForMajor(tpl.fixed, major))}
                       />
+                      {renderSlice(String(major), firstFieldNum)}
                     </div>
                     {filteredSubs.map((sub) => (
                       <div key={sub.key} className="border-b border-gray-100 last:border-0">
@@ -200,11 +253,22 @@ export function OmBuilderCanvas(props: {
                         </div>
                         {openSubs[sub.key] && (
                           <div className="px-3.5 py-3 space-y-3">
-                            {sub.fields.map(([id, label]) => {
+                            {sub.fields.map(([id, label], fieldIdx) => {
                               const templateNum = fixedNumById[id] || sub.key;
                               const num = resolveSectionNum(id, templateNum, sectionOverrides);
                               const defTitle = fixedTitleById[id] || label;
                               const title = resolveSectionTitle(id, defTitle, sectionOverrides);
+                              const globalIdx = orderedFields.findIndex((f) => f.id === id);
+                              const nextNum =
+                                globalIdx >= 0 && globalIdx < orderedFields.length - 1
+                                  ? orderedFields[globalIdx + 1].num
+                                  : fieldIdx < sub.fields.length - 1
+                                    ? resolveSectionNum(
+                                        sub.fields[fieldIdx + 1][0],
+                                        fixedNumById[sub.fields[fieldIdx + 1][0]] || sub.key,
+                                        sectionOverrides
+                                      )
+                                    : null;
                               return (
                                 <div key={id}>
                                   <OmFieldBlock
@@ -228,6 +292,7 @@ export function OmBuilderCanvas(props: {
                                     onRename={(t) => renameSection(id, t)}
                                     onDelete={() => deleteSection(id)}
                                   />
+                                  {renderSlice(num, nextNum)}
                                 </div>
                               );
                             })}
@@ -238,24 +303,10 @@ export function OmBuilderCanvas(props: {
                   </div>
                 )}
               </div>
-              <CustomSectionsBlock
-                major={major}
-                fixedNums={tpl.fixedNumsForMajor(major)}
-                fixed={tpl.fixed}
-                sections={(customSections[major] || []).filter((s) => s.level !== 1)}
-                onChange={(next) =>
-                  setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
-                }
-                onDeleteCustom={(id) => handleDeleteCustom(major, id)}
-                onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
-                canMoveCustom={(id, dir) => canMove(major, id, dir)}
-                mediaMap={mediaMap}
-                onMediaChange={onMediaChange}
-                projectType={ctx.projectType}
-                onAddSection={(data) => handleAddSection(major, data)}
-              />
+              {renderSlice(lastFieldNum, null)}
               <OmSectionInsert
                 major={major}
+                contextNum={lastFieldNum}
                 fixedNums={tpl.fixedNumsForMajor(major)}
                 existing={customSections[major] || []}
                 onAdd={(data) => handleAddSection(major, data)}
