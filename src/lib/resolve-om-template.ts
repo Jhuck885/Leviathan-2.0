@@ -2,6 +2,8 @@ import { getOmTemplate, type GetOmTemplateOpts, type OmTemplateBundle } from './
 import { blankOmTemplate } from './om-template-blank';
 import { isBlankTemplateId, isMntFilterTemplateId } from './om-wet-templates';
 import { mntFilterTemplate } from './om-template-mnt-filter';
+import { housingOmBundle } from './om-ps-housing-bundle';
+import { isPsHousingUnit } from './om-ps-templates';
 
 export type ResolveOmTemplateOpts = GetOmTemplateOpts & {
   blankDocument?: boolean | null;
@@ -29,5 +31,8 @@ export function resolveOmTemplate(
     return blankOmTemplate(projectType);
   }
   if (isMntFilterTemplateId(wetId)) return mntFilterTemplate();
+  if ((projectType || '').toUpperCase() === 'PS' && isPsHousingUnit(psId)) {
+    return housingOmBundle();
+  }
   return getOmTemplate(projectType, opts);
 }
