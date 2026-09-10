@@ -1,5 +1,5 @@
 /** Prefer the richer of Neon vs localStorage. Never drop hide/rename TOC data.
- *  Blank sessions must not be refilled from a prior full go-by on the same number.
+ *  A leftover Blank session flag must not wipe an existing book on the same number.
  */
 
 import type { MediaMap } from './om-media';
@@ -59,6 +59,15 @@ function customFillScore(raw: unknown): number {
   return n;
 }
 
+function draftScore(d: DraftLike | null | undefined): number {
+  if (!d) return 0;
+  return (
+    fieldFillScore(d.fields) * 10 +
+    mediaFillScore(d.mediaMap) * 5 +
+    customFillScore(d.customSections) * 3
+  );
+}
+
 function overridesOf(d: DraftLike | null | undefined): unknown {
   if (!d) return undefined;
   if (d.sectionOverrides) return d.sectionOverrides;
@@ -68,11 +77,7 @@ function overridesOf(d: DraftLike | null | undefined): unknown {
 
 function isBlankCtx(ctx: Record<string, unknown> | undefined): boolean {
   if (!ctx) return false;
-  return !(
-    !ctx.blankDocument &&
-    ctx.wetTemplateId !== 'blank' &&
-    ctx.psTemplateId !== 'blank'
-  ) && !!(ctx.blankDocument || ctx.wetTemplateId === 'blank' || ctx.psTemplateId === 'blank');
+  return !!(ctx.blankDocument || ctx.wetTemplateId === 'blank' || ctx.psTemplateId === 'blank');
 }
 
 export function mergeFields(
@@ -147,6 +152,14 @@ function mergeCustoms(a: unknown, b: unknown): unknown {
   return a;
 }
 
+function stripBlankFlags(ctx: Record<string, unknown> | undefined): Record<string, unknown> {
+  const next = { ...(ctx || {}) };
+  delete next.blankDocument;
+  if (next.wetTemplateId === 'blank') delete next.wetTemplateId;
+  if (next.psTemplateId === 'blank') delete next.psTemplateId;
+  return next;
+}
+
 export function resolveDraftForLoad(
   server: DraftLike | null,
   local: DraftLike | null
@@ -155,20 +168,34 @@ export function resolveDraftForLoad(
 
   const localBlank = isBlankCtx(local?.ctx);
   const serverBlank = isBlankCtx(server?.ctx);
-  if (localBlank) return local;
+  const serverScore = draftScore(server);
+  const localScore = draftScore(local);
+
+  // Leftover Blank click / stale flag: keep the Neon book.
+  if (localBlank && server && serverScore > 0 && !serverBlank) {
+    const sectionOverrides = mergeSectionOverrides(overridesOf(server), overridesOf(local));
+    return {
+      ...server,
+      fields: mergeFields(server.fields, localScore > serverScore ? local?.fields : undefined),
+      mediaMap: mergeMediaMaps(server.mediaMap, local?.mediaMap),
+      customSections: mergeCustoms(server.customSections, local?.customSections),
+      cover: server.cover && Object.keys(server.cover).length ? server.cover : local?.cover ?? server.cover,
+      revisionRows:
+        Array.isArray(server.revisionRows) && server.revisionRows.length
+          ? server.revisionRows
+          : local?.revisionRows ?? server.revisionRows,
+      sectionOverrides,
+      ctx: { ...stripBlankFlags(local?.ctx), ...stripBlankFlags(server.ctx), sectionOverrides },
+      savedAt: server.savedAt || local?.savedAt,
+      updatedAt: server.updatedAt || local?.updatedAt,
+    };
+  }
+
+  if (localBlank && (!server || serverScore === 0 || serverBlank)) return local;
   if (serverBlank && !local) return server;
 
   if (!server) return local;
   if (!local) return server;
-
-  const serverScore =
-    fieldFillScore(server.fields) * 10 +
-    mediaFillScore(server.mediaMap) * 5 +
-    customFillScore(server.customSections) * 3;
-  const localScore =
-    fieldFillScore(local.fields) * 10 +
-    mediaFillScore(local.mediaMap) * 5 +
-    customFillScore(local.customSections) * 3;
 
   let primary: DraftLike;
   let secondary: DraftLike;
