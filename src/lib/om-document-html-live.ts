@@ -9,6 +9,7 @@ import type { MediaMap } from './om-media';
 import type { OmCoverData, RevisionRow } from './om-front-matter';
 import { bindLiveTocPages } from './om-toc-bind';
 import type { TocEntry } from './om-template';
+import { keepFieldText } from './om-rich-text';
 
 function rewriteTocPagesInHtml(html: string, entries: TocEntry[]): string {
   let i = 0;
@@ -49,7 +50,7 @@ export function buildOmDocumentHtmlLive(opts: {
     fields: opts.fields || {},
     mediaMap: opts.mediaMap || {},
     customSections: opts.customSections || {},
-    getVal: (id) => (opts.fields?.[id] || '').trim(),
+    getVal: (id) => keepFieldText(opts.fields?.[id] || ''),
   });
   return rewriteTocPagesInHtml(html, stamped);
 }
