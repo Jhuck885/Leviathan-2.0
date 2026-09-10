@@ -23,13 +23,21 @@ export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
     return;
   }
 
-  const blank = !!opts?.blank;
+  const projectType = String(ctx.projectType || '').toUpperCase();
+  const blank =
+    !!opts?.blank ||
+    ctx.blankDocument === true ||
+    ctx.wetTemplateId === 'blank' ||
+    ctx.psTemplateId === 'blank';
+
   const next: Record<string, unknown> = {
     ...ctx,
     documentNumber,
     num: documentNumber,
     blankDocument: blank,
   };
+  if (blank && projectType === 'TRT') next.wetTemplateId = 'blank';
+  if (blank && projectType === 'PS') next.psTemplateId = 'blank';
 
   setBlankOmSession(blank);
 
