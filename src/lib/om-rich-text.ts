@@ -60,7 +60,6 @@ export type FormatRichTextOptions = {
   linkColor?: string;
 };
 
-/** Keep leading indent. Only drop trailing space on each line. */
 export function keepFieldText(s: string): string {
   return String(s || '')
     .replace(/\r\n|\r/g, '\n')
@@ -102,10 +101,17 @@ function applyColorMarkers(s: string, forPrint = false): string {
   return s;
 }
 
+const BOLD_OPEN = '{b}';
+const BOLD_CLOSE = '{/b}';
+const ITAL_OPEN = '{i}';
+const ITAL_CLOSE = '{/i}';
+
 function applyEmphasis(s: string): string {
-  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
-  s = s.replace(/\*([^*]+)\*/g, '<em>$1</em>');
-  s = s.replace(/(^|[^_])_([^_]+)_/g, '$1<em>$2</em>');
+  s = s.replace(/\{b\}([\s\S]*?)\{\/b\}/gi, '<strong class="om-b" style="font-weight:700">$1</strong>');
+  s = s.replace(/\{i\}([\s\S]*?)\{\/i\}/gi, '<em class="om-i" style="font-style:italic">$1</em>');
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="om-b" style="font-weight:700">$1</strong>');
+  s = s.replace(/(^|[^\*])\*([^*]+)\*(?!\*)/g, '$1<em class="om-i" style="font-style:italic">$2</em>');
+  s = s.replace(/(^|[^_])_([^_]+)_/g, '$1<em class="om-i" style="font-style:italic">$2</em>');
   return s;
 }
 
@@ -166,8 +172,12 @@ export function serializeRichNode(node: Node): string {
     const hex = normalizeHex(el.dataset.color || el.style.color || '');
     return hex ? `{color:${hex}}${stripColorMarkers(inner)}{/color}` : inner;
   }
-  if (tag === 'strong' || tag === 'b') return `**${inner}**`;
-  if (tag === 'em' || tag === 'i') return `*${inner}*`;
+  if (tag === 'strong' || tag === 'b' || el.classList.contains('om-b')) {
+    return `${BOLD_OPEN}${inner}${BOLD_CLOSE}`;
+  }
+  if (tag === 'em' || tag === 'i' || el.classList.contains('om-i')) {
+    return `${ITAL_OPEN}${inner}${ITAL_CLOSE}`;
+  }
   if (tag === 'br') return '';
   return inner;
 }
@@ -228,7 +238,7 @@ export function indentTextareaLines(
     if (i === 0) deltaStart += unit.length;
     deltaEnd += unit.length;
     return unit + line;
-  });
+    });
 
   const nextBlock = nextLines.join('\n');
   const next = value.slice(0, lineStart) + nextBlock + value.slice(lineEnd);
