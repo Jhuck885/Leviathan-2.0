@@ -156,6 +156,15 @@ export function stripColorMarkers(s: string): string {
     .replace(COLOR_CLOSE, '');
 }
 
+function colorOfEl(el: HTMLElement): string | null {
+  return normalizeHex(el.dataset.color || el.style.color || '');
+}
+
+function withColor(el: HTMLElement, inner: string): string {
+  const hex = colorOfEl(el);
+  return hex ? `{color:${hex}}${inner}{/color}` : inner;
+}
+
 export function serializeRichNode(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
@@ -167,19 +176,19 @@ export function serializeRichNode(node: Node): string {
     if (isSafeHttpUrl(href)) return `[${inner || href}](${href})`;
     return inner;
   }
-  if (tag === 'font') return inner;
+  if (tag === 'font') return withColor(el, inner);
   if (tag === 'span' && (el.dataset.color || el.classList.contains('om-color'))) {
-    const hex = normalizeHex(el.dataset.color || el.style.color || '');
+    const hex = colorOfEl(el);
     return hex ? `{color:${hex}}${stripColorMarkers(inner)}{/color}` : inner;
   }
   if (tag === 'strong' || tag === 'b' || el.classList.contains('om-b')) {
-    return `${BOLD_OPEN}${inner}${BOLD_CLOSE}`;
+    return withColor(el, `${BOLD_OPEN}${inner}${BOLD_CLOSE}`);
   }
   if (tag === 'em' || tag === 'i' || el.classList.contains('om-i')) {
-    return `${ITAL_OPEN}${inner}${ITAL_CLOSE}`;
+    return withColor(el, `${ITAL_OPEN}${inner}${ITAL_CLOSE}`);
   }
   if (tag === 'br') return '';
-  return inner;
+  return withColor(el, inner);
 }
 
 export function serializeLineEl(el: HTMLElement): string {
@@ -238,7 +247,7 @@ export function indentTextareaLines(
     if (i === 0) deltaStart += unit.length;
     deltaEnd += unit.length;
     return unit + line;
-    });
+  });
 
   const nextBlock = nextLines.join('\n');
   const next = value.slice(0, lineStart) + nextBlock + value.slice(lineEnd);
