@@ -29,6 +29,7 @@ import { idsForMajor, idsExceptIntroduction } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { customsBetween } from '@/lib/om-section-numbering';
+import { fieldIdFromSectionNum, groupNeedsParentBody } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-command-btn';
 
@@ -155,11 +156,14 @@ export function OmBuilderCanvas(props: {
               ...sub,
               fields: sub.fields.filter(([id]) => id !== majorId && !isHidden(id, sectionOverrides)),
             }))
-            .filter((sub) => sub.fields.length > 0);
+            .filter((sub) => sub.fields.length > 0 || groupNeedsParentBody(sub.key, [], tpl.fixed));
 
           const majorCustoms = (customSections[major] || []).filter((s) => s.level !== 1);
           const orderedFields: { id: string; num: string }[] = [];
           filteredSubs.forEach((sub) => {
+            if (groupNeedsParentBody(sub.key, sub.fields.map(([id]) => id), tpl.fixed)) {
+              orderedFields.push({ id: fieldIdFromSectionNum(sub.key), num: sub.key });
+            }
             sub.fields.forEach(([id]) => {
               const templateNum = fixedNumById[id] || sub.key;
               orderedFields.push({
@@ -189,6 +193,40 @@ export function OmBuilderCanvas(props: {
                 projectType={ctx.projectType}
                 onAddSection={(data) => handleAddSection(major, data)}
               />
+            );
+          };
+
+          const renderField = (id: string, num: string, title: string, label: string) => {
+            const globalIdx = orderedFields.findIndex((f) => f.id === id);
+            const nextNum =
+              globalIdx >= 0 && globalIdx < orderedFields.length - 1
+                ? orderedFields[globalIdx + 1].num
+                : null;
+            return (
+              <div key={id}>
+                <OmFieldBlock
+                  id={id}
+                  label={`${num} ${title}`}
+                  value={fields[id] || ''}
+                  onChange={(v) => setField(id, v)}
+                  rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
+                  mediaMap={mediaMap}
+                  onMediaChange={onMediaChange}
+                  projectType={ctx.projectType}
+                  major={major}
+                  sectionNum={num}
+                  fixedNums={tpl.fixedNumsForMajor(major)}
+                  existingCustoms={customSections[major] || []}
+                  onAddSection={(data) => handleAddSection(major, data)}
+                  projectDescription={ctx.description}
+                  client={ctx.client}
+                  isFixed
+                  sectionTitle={title}
+                  onRename={(t) => renameSection(id, t)}
+                  onDelete={() => deleteSection(id)}
+                />
+                {renderSlice(num, nextNum)}
+              </div>
             );
           };
 
@@ -242,64 +280,48 @@ export function OmBuilderCanvas(props: {
                       />
                       {renderSlice(String(major), firstFieldNum)}
                     </div>
-                    {filteredSubs.map((sub) => (
-                      <div key={sub.key} className="border-b border-gray-100 last:border-0">
-                        <div
-                          className="px-3.5 py-2.5 bg-gray-50 flex items-center justify-between cursor-pointer text-xs font-semibold text-gray-800 hover:bg-gray-100"
-                          onClick={() => toggleSub(sub.key)}
-                        >
-                          {sub.label}
-                          <span className="text-gray-400">{openSubs[sub.key] ? '▾' : '▸'}</span>
-                        </div>
-                        {openSubs[sub.key] && (
-                          <div className="px-3.5 py-3 space-y-3">
-                            {sub.fields.map(([id, label], fieldIdx) => {
-                              const templateNum = fixedNumById[id] || sub.key;
-                              const num = resolveSectionNum(id, templateNum, sectionOverrides);
-                              const defTitle = fixedTitleById[id] || label;
-                              const title = resolveSectionTitle(id, defTitle, sectionOverrides);
-                              const globalIdx = orderedFields.findIndex((f) => f.id === id);
-                              const nextNum =
-                                globalIdx >= 0 && globalIdx < orderedFields.length - 1
-                                  ? orderedFields[globalIdx + 1].num
-                                  : fieldIdx < sub.fields.length - 1
-                                    ? resolveSectionNum(
-                                        sub.fields[fieldIdx + 1][0],
-                                        fixedNumById[sub.fields[fieldIdx + 1][0]] || sub.key,
-                                        sectionOverrides
-                                      )
-                                    : null;
-                              return (
-                                <div key={id}>
-                                  <OmFieldBlock
-                                    id={id}
-                                    label={`${num} ${title}`}
-                                    value={fields[id] || ''}
-                                    onChange={(v) => setField(id, v)}
-                                    rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
-                                    mediaMap={mediaMap}
-                                    onMediaChange={onMediaChange}
-                                    projectType={ctx.projectType}
-                                    major={major}
-                                    sectionNum={num}
-                                    fixedNums={tpl.fixedNumsForMajor(major)}
-                                    existingCustoms={customSections[major] || []}
-                                    onAddSection={(data) => handleAddSection(major, data)}
-                                    projectDescription={ctx.description}
-                                    client={ctx.client}
-                                    isFixed
-                                    sectionTitle={title}
-                                    onRename={(t) => renameSection(id, t)}
-                                    onDelete={() => deleteSection(id)}
-                                  />
-                                  {renderSlice(num, nextNum)}
-                                </div>
-                              );
-                            })}
+                    {filteredSubs.map((sub) => {
+                      const parentId = fieldIdFromSectionNum(sub.key);
+                      const needsParent = groupNeedsParentBody(
+                        sub.key,
+                        sub.fields.map(([id]) => id),
+                        tpl.fixed
+                      );
+                      const parentTitle =
+                        tpl.parentHeadings[sub.key] ||
+                        sub.label.replace(new RegExp('^' + sub.key + '\\s*'), '') ||
+                        sub.label;
+                      return (
+                        <div key={sub.key} className="border-b border-gray-100 last:border-0">
+                          <div
+                            className="px-3.5 py-2.5 bg-gray-50 flex items-center justify-between cursor-pointer text-xs font-semibold text-gray-800 hover:bg-gray-100"
+                            onClick={() => toggleSub(sub.key)}
+                          >
+                            {sub.label}
+                            <span className="text-gray-400">{openSubs[sub.key] ? '▾' : '▸'}</span>
                           </div>
-                        )}
-                      </div>
-                    ))}
+                          {openSubs[sub.key] && (
+                            <div className="px-3.5 py-3 space-y-3">
+                              {needsParent
+                                ? renderField(
+                                    parentId,
+                                    sub.key,
+                                    resolveSectionTitle(parentId, parentTitle, sectionOverrides),
+                                    sub.label
+                                  )
+                                : null}
+                              {sub.fields.map(([id, label]) => {
+                                const templateNum = fixedNumById[id] || sub.key;
+                                const num = resolveSectionNum(id, templateNum, sectionOverrides);
+                                const defTitle = fixedTitleById[id] || label;
+                                const title = resolveSectionTitle(id, defTitle, sectionOverrides);
+                                return renderField(id, num, title, label);
+                              })}
+                            </div>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 )}
               </div>
