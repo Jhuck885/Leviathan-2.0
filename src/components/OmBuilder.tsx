@@ -33,7 +33,11 @@ import { rebucketCustomSections, standaloneCustomMajors } from '@/lib/om-custom-
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import { saveLocalMediaMirror } from '@/lib/om-local-media';
-import { persistOmDraftLocal, isOmAutosaveOn } from '@/lib/om-builder-autosave';
+import {
+  persistOmDraftLocal,
+  isOmAutosaveOn,
+  OM_AUTOSAVE_EVENT,
+} from '@/lib/om-builder-autosave';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import {
@@ -65,6 +69,8 @@ export function OmBuilder() {
   const [draftStatus, setDraftStatus] = useState('');
   const previewRef = useRef<HTMLDivElement>(null);
   const mediaMapRef = useRef<MediaMap>({});
+  const lastServerStampRef = useRef('');
+  const serverBusyRef = useRef(false);
 
   useEffect(() => {
     mediaMapRef.current = mediaMap;
@@ -91,11 +97,81 @@ export function OmBuilder() {
     });
   }, [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]);
 
+  const postDraftToNeon = useCallback(
+    async (silent: boolean) => {
+      if (!ctx || serverBusyRef.current) return false;
+      persistLocalNow(true);
+      const liveMedia = mediaMapRef.current || mediaMap;
+      const serverPayload = {
+        documentNumber: ctx.documentNumber,
+        ctx: { ...ctx, sectionOverrides },
+        fields,
+        customSections: rebucketCustomSections(customSections),
+        mediaMap: mediaMapForDraftSave(liveMedia),
+        cover,
+        revisionRows,
+        sectionOverrides,
+        status: 'draft' as const,
+        savedAt: new Date().toISOString(),
+      };
+      const stamp = JSON.stringify({
+        n: ctx.documentNumber,
+        fields,
+        customSections,
+        cover,
+        revisionRows,
+        sectionOverrides,
+      });
+      if (silent && stamp === lastServerStampRef.current) return true;
+      serverBusyRef.current = true;
+      try {
+        const res = await fetch('/api/drafts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(serverPayload),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (res.ok && data.database) {
+          lastServerStampRef.current = stamp;
+          setDraftStatus(silent ? 'AutoSaved to Neon' : 'Draft saved (server + browser figures).');
+          setTimeout(() => setDraftStatus(''), silent ? 4000 : 8000);
+          return true;
+        }
+        if (res.status === 503) {
+          setDraftStatus('Saved in this browser only — Neon not connected.');
+        } else if (!res.ok) {
+          setDraftStatus('Saved locally. Server error: ' + (data.error || res.statusText || 'unknown'));
+        } else {
+          lastServerStampRef.current = stamp;
+          setDraftStatus(silent ? 'AutoSaved locally' : 'Draft saved (local fallback).');
+        }
+        setTimeout(() => setDraftStatus(''), 8000);
+        return res.ok;
+      } catch {
+        setDraftStatus('Saved in this browser only (server unreachable).');
+        setTimeout(() => setDraftStatus(''), 8000);
+        return false;
+      } finally {
+        serverBusyRef.current = false;
+      }
+    },
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow]
+  );
+
   useEffect(() => {
     if (!ctx || !checked) return;
     const t = window.setTimeout(() => persistLocalNow(), 500);
     return () => window.clearTimeout(t);
   }, [ctx, checked, persistLocalNow]);
+
+  useEffect(() => {
+    if (!ctx || !checked) return;
+    if (!isOmAutosaveOn()) return;
+    const t = window.setTimeout(() => {
+      void postDraftToNeon(true);
+    }, 10000);
+    return () => window.clearTimeout(t);
+  }, [ctx, checked, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraftToNeon]);
 
   useEffect(() => {
     const onHide = () => persistLocalNow();
@@ -105,12 +181,17 @@ export function OmBuilder() {
       if (document.visibilityState === 'hidden') persistLocalNow();
     };
     document.addEventListener('visibilitychange', onVis);
+    const onToggle = () => {
+      if (isOmAutosaveOn()) void postDraftToNeon(true);
+    };
+    window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
       window.removeEventListener('beforeunload', onHide);
       window.removeEventListener('pagehide', onHide);
       document.removeEventListener('visibilitychange', onVis);
+      window.removeEventListener(OM_AUTOSAVE_EVENT, onToggle);
     };
-  }, [persistLocalNow]);
+  }, [persistLocalNow, postDraftToNeon]);
 
   useEffect(() => {
     let cancelled = false;
@@ -404,37 +485,8 @@ export function OmBuilder() {
     }
     setSaveBusy(true);
     setDraftStatus('');
-    persistLocalNow(true);
-    const liveMedia = mediaMapRef.current || mediaMap;
-    const serverPayload = {
-      documentNumber: ctx.documentNumber,
-      ctx: { ...ctx, sectionOverrides },
-      fields,
-      customSections: rebucketCustomSections(customSections),
-      mediaMap: mediaMapForDraftSave(liveMedia),
-      cover,
-      revisionRows,
-      sectionOverrides,
-      status: 'draft' as const,
-      savedAt: new Date().toISOString(),
-    };
     try {
-      const res = await fetch('/api/drafts', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(serverPayload),
-      });
-      const data = await res.json().catch(() => ({}));
-      if (res.ok && data.database) setDraftStatus('Draft saved (server + browser figures).');
-      else if (res.status === 503)
-        setDraftStatus('Saved in this browser only — set DATABASE_URL on Vercel for shared drafts.');
-      else if (!res.ok)
-        setDraftStatus('Saved locally. Server error: ' + (data.error || res.statusText || 'unknown'));
-      else setDraftStatus('Draft saved (local fallback).');
-      setTimeout(() => setDraftStatus(''), 8000);
-    } catch {
-      setDraftStatus('Saved in this browser only (server unreachable).');
-      setTimeout(() => setDraftStatus(''), 8000);
+      await postDraftToNeon(false);
     } finally {
       setSaveBusy(false);
     }
