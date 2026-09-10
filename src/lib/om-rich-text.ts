@@ -60,9 +60,17 @@ export type FormatRichTextOptions = {
   linkColor?: string;
 };
 
+/** Keep leading indent. Only drop trailing space on each line. */
+export function keepFieldText(s: string): string {
+  return String(s || '')
+    .replace(/\r\n|\r/g, '\n')
+    .replace(/[ \t\u00a0]+$/gm, '')
+    .replace(/\n+$/g, '');
+}
+
 export function indentLevelOf(line: string): number {
-  const m = String(line || '').match(/^[ \t]*/);
-  const pad = (m ? m[0] : '').replace(/\t/g, INDENT_UNIT);
+  const m = String(line || '').match(/^[ \t\u00a0]*/);
+  const pad = (m ? m[0] : '').replace(/\t/g, INDENT_UNIT).replace(/\u00a0/g, ' ');
   return Math.min(8, Math.floor(pad.length / INDENT_UNIT.length));
 }
 
@@ -168,13 +176,14 @@ export function formatRichText(
   opts: FormatRichTextOptions = {}
 ): string {
   const linkColor = opts.linkColor || '#00468B';
-  let s = escHtml(String(raw || ''));
+  const source = keepFieldText(raw);
+  let s = escHtml(source);
   s = applyMarkers(s, linkColor, true);
 
   const lines = s.replace(/\r\n|\r/g, '\n').split('\n');
   return lines
     .map((line) => {
-      const m = line.match(/^([ \t]*)([\s\S]*)$/);
+      const m = line.match(/^([ \t\u00a0]*)([\s\S]*)$/);
       const level = indentLevelOf(m ? m[1] : '');
       const body = applyColorMarkers(m ? m[2] : line, true) || '&nbsp;';
       const px = level * INDENT_PX;
@@ -206,7 +215,7 @@ export function indentTextareaLines(
       let cut = 0;
       if (line.startsWith(unit)) cut = unit.length;
       else if (line.startsWith('\t')) cut = 1;
-      else if (line.startsWith(' ')) cut = 1;
+      else if (line.startsWith(' ') || line.startsWith('\u00a0')) cut = 1;
       if (i === 0) deltaStart -= cut;
       deltaEnd -= cut;
       return line.slice(cut);
