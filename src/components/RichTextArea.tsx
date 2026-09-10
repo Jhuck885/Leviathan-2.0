@@ -142,18 +142,42 @@ function placeCaret(el: HTMLElement, offset: number) {
   sel.addRange(r);
 }
 
-function wrapSelection(open: string, close: string) {
+function refreshLine(el: HTMLElement) {
+  const indent = parseInt(el.dataset.indent || '0', 10) || 0;
+  const text = serializeLineEl(el);
+  el.innerHTML = displayLineHtml(text);
+  styleLine(el, indent);
+}
+
+function applyInlineTag(tagName: 'strong' | 'em') {
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0) return;
   const range = sel.getRangeAt(0);
-  const text = range.toString();
-  const next =
-    text.startsWith(open) && text.endsWith(close) && text.length >= open.length + close.length
-      ? text.slice(open.length, text.length - close.length)
-      : open + text + close;
-  range.deleteContents();
-  range.insertNode(document.createTextNode(next));
-  sel.removeAllRanges();
+  const line = closestLine(range.commonAncestorContainer);
+  if (!line) return;
+
+  if (range.collapsed) return;
+
+  const ancestor =
+    range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
+      ? (range.commonAncestorContainer as HTMLElement)
+      : range.commonAncestorContainer.parentElement;
+  const existing = ancestor?.closest(tagName) as HTMLElement | null;
+  if (existing && line.contains(existing)) {
+    const text = document.createTextNode(existing.textContent || '');
+    existing.replaceWith(text);
+    refreshLine(line);
+    return;
+  }
+
+  const tag = document.createElement(tagName);
+  try {
+    tag.appendChild(range.extractContents());
+    range.insertNode(tag);
+  } catch {
+    return;
+  }
+  refreshLine(line);
 }
 
 export function RichTextArea({
@@ -203,8 +227,8 @@ export function RichTextArea({
     emit();
   };
 
-  const applyWrap = (open: string, close: string) => {
-    wrapSelection(open, close);
+  const applyWrap = (kind: 'bold' | 'italic') => {
+    applyInlineTag(kind === 'bold' ? 'strong' : 'em');
     emit();
   };
 
@@ -239,6 +263,8 @@ export function RichTextArea({
       return;
     }
     savedRangeRef.current = null;
+    const line = closestLine(span);
+    if (line) refreshLine(line);
     emit();
   };
 
@@ -274,6 +300,8 @@ export function RichTextArea({
     } else {
       caretLine()?.appendChild(a);
     }
+    const line = closestLine(a) || caretLine();
+    if (line) refreshLine(line);
     emit();
   };
 
@@ -330,10 +358,10 @@ export function RichTextArea({
     const key = e.key.toLowerCase();
     if (key === 'b') {
       e.preventDefault();
-      applyWrap('**', '**');
+      applyWrap('bold');
     } else if (key === 'i') {
       e.preventDefault();
-      applyWrap('*', '*');
+      applyWrap('italic');
     } else if (key === 'k') {
       e.preventDefault();
       applyLink();
@@ -346,10 +374,10 @@ export function RichTextArea({
   return (
     <div className="w-full">
       <div className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}>
-        <button type="button" title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('**', '**')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
+        <button type="button" title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('bold')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="font-bold">B</span>
         </button>
-        <button type="button" title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('*', '*')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
+        <button type="button" title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('italic')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="italic font-serif">I</span>
         </button>
         <button type="button" title="Hyperlink (Ctrl+K) — clickable in builder and PDF" onMouseDown={(e) => e.preventDefault()} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
