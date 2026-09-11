@@ -102,6 +102,18 @@ function draftMediaHasPayload(map?: MediaMap | null): boolean {
   });
 }
 
+function applySavedFields(
+  fields: Record<string, string>,
+  draftFields?: Record<string, string> | null
+): Record<string, string> {
+  if (!draftFields || typeof draftFields !== 'object') return fields;
+  const next = { ...fields };
+  Object.entries(draftFields).forEach(([k, v]) => {
+    if (typeof v === 'string') next[k] = v;
+  });
+  return next;
+}
+
 export function initialOmFields(
   ctx: OmDefaultsContext | string,
   draftFields?: Record<string, string> | null
@@ -145,7 +157,7 @@ export function initialOmFields(
     if (!housing) {
       if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
         fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
-      } else if (!String(fields.s1_1 || '').trim()) {
+      } else if (!String(fields.s1_1 || '').trim() && !(draftFields && 's1_1' in draftFields)) {
         fields.s1_1 = resolvePurposeText(
           applyFtxStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
           { description, client }
@@ -159,18 +171,18 @@ export function initialOmFields(
     fields = clearLegacyPackNotes(fields);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
-    } else if (!String(fields.s1_1 || '').trim()) {
+    } else if (!String(fields.s1_1 || '').trim() && !(draftFields && 's1_1' in draftFields)) {
       fields.s1_1 = resolvePurposeText(
         applyWetStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
         { description, client }
       );
     }
-    if (!String(fields.s2 || '').trim()) {
+    if (!String(fields.s2 || '').trim() && !(draftFields && 's2' in draftFields)) {
       fields.s2 =
         wetSystemIntroBlurb(wetId) +
         ' Capacity, recovery, and power requirements are project-specific — fill the System Design / Specifications table for this job.';
     }
-    if (!String(fields.s2_1_8 || '').trim()) {
+    if (!String(fields.s2_1_8 || '').trim() && !(draftFields && 's2_1_8' in draftFields)) {
       const title = wetEnergyRecoveryTitle(wetId);
       if (wetId === 'swro-turbo') {
         fields.s2_1_8 =
@@ -187,7 +199,7 @@ export function initialOmFields(
     }
   }
 
-  return fields;
+  return applySavedFields(fields, draftFields);
 }
 
 function hasTableTitle(tables: { title?: string }[], needle: string): boolean {
