@@ -11,8 +11,12 @@ import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './o
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { OM_PRINT_TABLE_BORDER_CSS } from './om-print-table-css';
 
-/** Acrobat-safe print stack. Century Gothic subset from Chrome print explodes under Fix Font. */
 const OM_PRINT_FONT = 'Arial, Helvetica, sans-serif';
+
+const ACROBAT_PRINT_HINT =
+  'For a PDF the team can edit in Acrobat (TOC page numbers after cutsheets):\n\n' +
+  'Printer = Microsoft Print to PDF\n\n' +
+  'Do NOT use Destination: Save as PDF (Chrome). That file locks and explodes when anyone edits text.';
 
 function resolveProjectType(
   projectType: string | undefined,
@@ -44,6 +48,12 @@ function buildPrintCss(brandBlue: string): string {
     font-family: ${OM_PRINT_FONT}; font-size: 11px; line-height: 1.45;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
+  .om-acrobat-hint {
+    display: block; font-family: Arial, Helvetica, sans-serif;
+    background: #fff3cd; border: 2px solid #C41230; color: #1C1C1C;
+    max-width: 8.5in; margin: 12px auto; padding: 12px 16px;
+  }
+  .om-acrobat-hint strong { font-weight: 700; }
   #om-root { width: 100%; max-width: 8.5in; margin: 0 auto; color: #111; background: #fff; font-family: ${OM_PRINT_FONT}; }
   #om-root p, #om-root h1, #om-root h2, #om-root h3, #om-root h4, #om-root td, #om-root th, #om-root span, #om-root li, #om-root div {
     font-family: ${OM_PRINT_FONT} !important;
@@ -147,6 +157,7 @@ function buildPrintCss(brandBlue: string): string {
     print-color-adjust: exact !important;
   }
   @media print {
+    .om-acrobat-hint { display: none !important; }
     .om-cover { page-break-after: always !important; }
     table.om-cover-frame { height: 9.15in !important; border: none !important; }
     table.om-cover-frame td { border: none !important; background: transparent !important; }
@@ -338,8 +349,14 @@ export async function exportOmPdf(
   }
 
   const body = absolutizeAssetUrls(htmlBody);
+  const hint =
+    '<div class="om-acrobat-hint"><strong>Acrobat-editable PDF</strong><br/>' +
+    'Print dialog → Printer = <strong>Microsoft Print to PDF</strong>. ' +
+    'Do not use Chrome “Save as PDF”.</div>';
   w.document.open();
-  w.document.write(`<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${baseName.replace(/</g, '')}</title><style>${PRINT_CSS}</style></head><body><div id="om-root">${body}</div></body></html>`);
+  w.document.write(
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${baseName.replace(/</g, '')}</title><style>${PRINT_CSS}</style></head><body>${hint}<div id="om-root">${body}</div></body></html>`
+  );
   w.document.close();
 
   await waitForImages(w.document, 12000);
@@ -386,9 +403,13 @@ export async function exportOmPdf(
   }
 
   if (packsMerged) {
-    w.alert(`Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\nNext: Save as PDF for the body, then insert packs in Acrobat.\nDo not run Fix Font on the Carta PDF.`);
+    w.alert(
+      `Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\n` + ACROBAT_PRINT_HINT
+    );
   } else if (packErrors.length) {
     w.alert('Section packs could not be merged:\n\n' + packErrors.join('\n'));
+  } else {
+    w.alert(ACROBAT_PRINT_HINT);
   }
 
   w.focus();
