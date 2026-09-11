@@ -1,6 +1,4 @@
-/** Prefer the richer of Neon vs localStorage. Never drop hide/rename TOC data.
- *  A leftover Blank session flag must not wipe an existing book on the same number.
- */
+/** Newest saved book wins. Never restore longer template text over a user deletion. */
 
 import type { MediaMap } from './om-media';
 import { mergeSectionOverrides } from './om-overrides-merge';
@@ -80,20 +78,12 @@ function isBlankCtx(ctx: Record<string, unknown> | undefined): boolean {
   return !!(ctx.blankDocument || ctx.wetTemplateId === 'blank' || ctx.psTemplateId === 'blank');
 }
 
+/** Primary (`a`) wins on every key it owns, including empty / shorter text. */
 export function mergeFields(
   a: Record<string, string> | undefined,
   b: Record<string, string> | undefined
 ): Record<string, string> {
-  const out: Record<string, string> = { ...(a || {}) };
-  if (!b) return out;
-  Object.entries(b).forEach(([k, v]) => {
-    const bv = typeof v === 'string' ? v : '';
-    const av = typeof out[k] === 'string' ? out[k] : '';
-    if (!av.trim() && bv.trim()) out[k] = bv;
-    else if (av.trim() && bv.trim() && bv.trim().length > av.trim().length) out[k] = bv;
-    else if (!av && bv) out[k] = bv;
-  });
-  return out;
+  return { ...(b || {}), ...(a || {}) };
 }
 
 export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | undefined): MediaMap {
@@ -171,12 +161,12 @@ export function resolveDraftForLoad(
   const serverScore = draftScore(server);
   const localScore = draftScore(local);
 
-  // Leftover Blank click / stale flag: keep the Neon book.
   if (localBlank && server && serverScore > 0 && !serverBlank) {
     const sectionOverrides = mergeSectionOverrides(overridesOf(server), overridesOf(local));
+    const newestLocal = ts(local) >= ts(server);
     return {
       ...server,
-      fields: mergeFields(server.fields, localScore > serverScore ? local?.fields : undefined),
+      fields: newestLocal && local?.fields ? mergeFields(local.fields, server.fields) : server.fields,
       mediaMap: mergeMediaMaps(server.mediaMap, local?.mediaMap),
       customSections: mergeCustoms(server.customSections, local?.customSections),
       cover: server.cover && Object.keys(server.cover).length ? server.cover : local?.cover ?? server.cover,
@@ -186,8 +176,8 @@ export function resolveDraftForLoad(
           : local?.revisionRows ?? server.revisionRows,
       sectionOverrides,
       ctx: { ...stripBlankFlags(local?.ctx), ...stripBlankFlags(server.ctx), sectionOverrides },
-      savedAt: server.savedAt || local?.savedAt,
-      updatedAt: server.updatedAt || local?.updatedAt,
+      savedAt: newestLocal ? local?.savedAt || server.savedAt : server.savedAt || local?.savedAt,
+      updatedAt: newestLocal ? local?.updatedAt || server.updatedAt : server.updatedAt || local?.updatedAt,
     };
   }
 
@@ -199,13 +189,13 @@ export function resolveDraftForLoad(
 
   let primary: DraftLike;
   let secondary: DraftLike;
-  if (localScore > serverScore) {
+  if (ts(local) > ts(server)) {
     primary = local;
     secondary = server;
-  } else if (serverScore > localScore) {
+  } else if (ts(server) > ts(local)) {
     primary = server;
     secondary = local;
-  } else if (ts(local) > ts(server)) {
+  } else if (localScore > serverScore) {
     primary = local;
     secondary = server;
   } else {
