@@ -1,4 +1,4 @@
-import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
+import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -17,16 +17,26 @@ function winAnsi(s: string): string {
     .replace(/[^\t\n\r\x20-\x7e]/g, ' ');
 }
 
-function blocksFromHtml(html: string): { kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc'; text: string }[] {
-  if (typeof DOMParser === 'undefined') return [{ kind: 'p', text: winAnsi(html.replace(/<[^>]+>/g, ' ')) }];
+type Block =
+  | { kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc'; text: string }
+  | { kind: 'img'; src: string };
+
+function blocksFromHtml(html: string): Block[] {
+  if (typeof DOMParser === 'undefined') {
+    return [{ kind: 'p', text: winAnsi(html.replace(/<[^>]+>/g, ' ')) }];
+  }
   const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html');
   const root = doc.getElementById('root') || doc.body;
-  const out: { kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc'; text: string }[] = [];
+  const out: Block[] = [];
   const walk = (el: Element) => {
     const tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style') return;
     if (el.classList?.contains('om-page-header')) return;
-    if (el.classList?.contains('om-acrobat-hint')) return;
+    if (tag === 'img') {
+      const src = el.getAttribute('src') || '';
+      if (src) out.push({ kind: 'img', src });
+      return;
+    }
     if (el.classList?.contains('toc-line') || el.classList?.contains('om-attach-line')) {
       const t = winAnsi((el.textContent || '').replace(/\s+/g, ' ').trim());
       if (t) out.push({ kind: 'toc', text: t });
@@ -66,7 +76,7 @@ function blocksFromHtml(html: string): { kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc';
   return out;
 }
 
-function wrap(text: string, font: { widthOfTextAtSize: (t: string, s: number) => number }, size: number, max: number): string[] {
+function wrap(text: string, font: PDFFont, size: number, max: number): string[] {
   const words = text.split(/\s+/).filter(Boolean);
   const lines: string[] = [];
   let cur = '';
@@ -82,6 +92,32 @@ function wrap(text: string, font: { widthOfTextAtSize: (t: string, s: number) =>
   return lines.length ? lines : [''];
 }
 
+async function embedSrc(pdf: PDFDocument, src: string): Promise<PDFImage | null> {
+  try {
+    if (src.startsWith('data:image/png')) {
+      const raw = src.split(',')[1] || '';
+      const bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
+      return pdf.embedPng(bytes);
+    }
+    if (src.startsWith('data:image/jpeg') || src.startsWith('data:image/jpg')) {
+      const raw = src.split(',')[1] || '';
+      const bytes = Uint8Array.from(atob(raw), (c) => c.charCodeAt(0));
+      return pdf.embedJpg(bytes);
+    }
+    if (src.startsWith('http') || src.startsWith('/')) {
+      const res = await fetch(src);
+      if (!res.ok) return null;
+      const buf = new Uint8Array(await res.arrayBuffer());
+      const ct = (res.headers.get('content-type') || '').toLowerCase();
+      if (ct.includes('png') || src.toLowerCase().includes('.png')) return pdf.embedPng(buf);
+      return pdf.embedJpg(buf);
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(winAnsi(title || 'O&M'));
@@ -90,7 +126,7 @@ export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<
   const blocks = blocksFromHtml(htmlBody);
   const maxW = PAGE_W - MARGIN * 2;
 
-  let page = pdf.addPage([PAGE_W, PAGE_H]);
+  let page: PDFPage = pdf.addPage([PAGE_W, PAGE_H]);
   let y = PAGE_H - MARGIN;
 
   const newPage = () => {
@@ -98,7 +134,7 @@ export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<
     y = PAGE_H - MARGIN;
   };
 
-  const drawLines = (lines: string[], used: typeof font, size: number, gap: number) => {
+  const drawLines = (lines: string[], used: PDFFont, size: number, gap: number) => {
     lines.forEach((line) => {
       if (y < MARGIN + size) newPage();
       page.drawText(line || ' ', {
@@ -112,32 +148,40 @@ export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<
     });
   };
 
-  blocks.forEach((b) => {
+  for (const b of blocks) {
+    if (b.kind === 'img') {
+      const img = await embedSrc(pdf, b.src);
+      if (!img) continue;
+      const maxH = 280;
+      const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+      const w = img.width * scale;
+      const h = img.height * scale;
+      if (y - h < MARGIN) newPage();
+      page.drawImage(img, { x: MARGIN + (maxW - w) / 2, y: y - h, width: w, height: h });
+      y -= h + 10;
+      continue;
+    }
     if (b.kind === 'h1') {
       y -= 8;
       drawLines(wrap(b.text, bold, TITLE_SIZE, maxW), bold, TITLE_SIZE, TITLE_SIZE + 6);
       y -= 6;
-      return;
+      continue;
     }
     if (b.kind === 'h2') {
       y -= 10;
       drawLines(wrap(b.text, bold, 12, maxW), bold, 12, 16);
       y -= 2;
-      return;
+      continue;
     }
     if (b.kind === 'h3') {
       y -= 6;
       drawLines(wrap(b.text, bold, 11, maxW), bold, 11, 15);
-      return;
+      continue;
     }
     drawLines(wrap(b.text, font, FONT_SIZE, maxW), font, FONT_SIZE, LINE);
     if (b.kind === 'p') y -= 4;
-  });
-
-  if (pdf.getPageCount() === 0) {
-    const p = pdf.addPage([PAGE_W, PAGE_H]);
-    p.drawText('Empty document', { x: MARGIN, y: PAGE_H - MARGIN, size: 12, font });
   }
+
   return pdf.save();
 }
 
