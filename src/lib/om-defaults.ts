@@ -84,6 +84,24 @@ function stripWetIndexesFromPs(map: MediaMap): MediaMap {
   return next;
 }
 
+function draftFieldsHaveText(fields?: Record<string, string> | null): boolean {
+  if (!fields || typeof fields !== 'object') return false;
+  return Object.values(fields).some((v) => typeof v === 'string' && v.trim().length > 0);
+}
+
+function draftMediaHasPayload(map?: MediaMap | null): boolean {
+  if (!map || typeof map !== 'object') return false;
+  return Object.values(map).some((m) => {
+    if (!m) return false;
+    return (
+      (m.images && m.images.length > 0) ||
+      (m.tables && m.tables.length > 0) ||
+      (m.alerts && m.alerts.length > 0) ||
+      (m.hmiPlates && m.hmiPlates.length > 0)
+    );
+  });
+}
+
 export function initialOmFields(
   ctx: OmDefaultsContext | string,
   draftFields?: Record<string, string> | null
@@ -94,8 +112,9 @@ export function initialOmFields(
   const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
   const psTemplateId = typeof ctx === 'string' ? null : ctx.psTemplateId;
   const docType = typeof ctx === 'string' ? '' : String(ctx.docType || '');
-  const blank =
+  const blankFlag =
     (typeof ctx === 'object' && !!ctx.blankDocument) || isBlankOmSession();
+  const blank = blankFlag && !draftFieldsHaveText(draftFields);
   let wetId: WetTemplateId = isWetTemplateId(wetTemplateIdRaw)
     ? wetTemplateIdRaw
     : DEFAULT_WET_TEMPLATE_ID;
@@ -187,7 +206,9 @@ export function initialOmMedia(
   psTemplateId?: string | null
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
-  if (blankDocument || isBlankOmSession()) return stripRedundantTocTitles(map);
+  if ((blankDocument || isBlankOmSession()) && !draftMediaHasPayload(map)) {
+    return stripRedundantTocTitles(map);
+  }
 
   const type = (projectType || '').toUpperCase();
   if (type !== 'PS' && type !== 'TRT') return stripRedundantTocTitles(map);
