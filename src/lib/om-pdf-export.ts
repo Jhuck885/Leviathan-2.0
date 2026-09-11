@@ -10,13 +10,9 @@ import { applyMeasuredTocPages } from './om-toc-paginate';
 import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './om-mnt-prune';
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { OM_PRINT_TABLE_BORDER_CSS } from './om-print-table-css';
+import { sanitizePrintForAcrobat } from './om-print-acrobat';
 
-const OM_PRINT_FONT = 'Arial, Helvetica, sans-serif';
-
-const ACROBAT_PRINT_HINT =
-  'For a PDF the team can edit in Acrobat (TOC page numbers after cutsheets):\n\n' +
-  'Printer = Microsoft Print to PDF\n\n' +
-  'Do NOT use Destination: Save as PDF (Chrome). That file locks and explodes when anyone edits text.';
+const OM_PRINT_FONT = 'Helvetica, Arial, sans-serif';
 
 function resolveProjectType(
   projectType: string | undefined,
@@ -48,18 +44,15 @@ function buildPrintCss(brandBlue: string): string {
     font-family: ${OM_PRINT_FONT}; font-size: 11px; line-height: 1.45;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  .om-acrobat-hint {
-    display: block; font-family: Arial, Helvetica, sans-serif;
-    background: #fff3cd; border: 2px solid #C41230; color: #1C1C1C;
-    max-width: 8.5in; margin: 12px auto; padding: 12px 16px;
-  }
-  .om-acrobat-hint strong { font-weight: 700; }
+  .om-acrobat-hint { display: none !important; }
   #om-root { width: 100%; max-width: 8.5in; margin: 0 auto; color: #111; background: #fff; font-family: ${OM_PRINT_FONT}; }
   #om-root p, #om-root h1, #om-root h2, #om-root h3, #om-root h4, #om-root td, #om-root th, #om-root span, #om-root li, #om-root div {
     font-family: ${OM_PRINT_FONT} !important;
+    letter-spacing: 0 !important;
+    word-spacing: 0 !important;
   }
   #om-root .om-doc-number, .om-print-thead-header .om-doc-number {
-    font-family: 'Courier New', Courier, monospace !important;
+    font-family: Courier, monospace !important;
   }
   .om-cover { page-break-after: always !important; break-after: page !important; }
   table.om-cover-frame {
@@ -67,13 +60,16 @@ function buildPrintCss(brandBlue: string): string {
     border: none !important; border-collapse: collapse !important; table-layout: fixed !important;
     page-break-inside: avoid !important;
   }
-  table.om-cover-frame td {
-    border: none !important; background: transparent !important;
-  }
+  table.om-cover-frame td { border: none !important; background: transparent !important; }
   .om-cover-top { text-align: center !important; vertical-align: top !important; }
   .om-cover-art { text-align: center !important; vertical-align: middle !important; }
   .om-cover-art img { max-height: 5.15in !important; max-width: 92% !important; margin: 0 auto !important; }
   .om-cover-foot { text-align: center !important; vertical-align: bottom !important; }
+  .om-cover-line, .om-cover-banner, .toc-page, .toc-title {
+    -webkit-text-fill-color: unset !important;
+    letter-spacing: 0 !important;
+    word-spacing: 0 !important;
+  }
   .om-revision { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-toc { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-major-section { page-break-before: auto !important; break-before: auto !important; }
@@ -134,7 +130,7 @@ function buildPrintCss(brandBlue: string): string {
     margin: 14px 0 3px 0 !important; padding: 0 !important; page-break-after: avoid !important;
   }
   h4.om-sub-heading { font-size: 12px !important; margin: 10px 0 2px 0 !important; }
-  p, p.om-body-p { orphans: 3; widows: 3; margin: 0 0 8px 0 !important; font-size: 12px !important; line-height: 1.5 !important; }
+  p, p.om-body-p { orphans: 3; widows: 3; margin: 0 0 8px 0 !important; font-size: 12px !important; line-height: 1.5 !important; text-align: left !important; }
   p.om-cover-banner {
     font-size: 28px !important;
     line-height: 1.1 !important;
@@ -144,15 +140,18 @@ function buildPrintCss(brandBlue: string): string {
     text-transform: uppercase !important;
     white-space: nowrap !important;
     color: #111 !important;
+    text-align: center !important;
   }
   .om-cover-foot p, .om-cover p.om-cover-line {
     font-size: 14px !important;
     line-height: 1.25 !important;
     margin: 0 0 6px !important;
     font-weight: 700 !important;
+    text-align: center !important;
   }
   a, a.om-link { color: ${blue}; text-decoration: underline; font-weight: 700; }
   .om-color, span[data-color], a.om-link {
+    -webkit-text-fill-color: unset !important;
     -webkit-print-color-adjust: exact !important;
     print-color-adjust: exact !important;
   }
@@ -175,10 +174,6 @@ function buildPrintCss(brandBlue: string): string {
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
     h3.om-sub-heading, .om-sub-heading { color: #111111 !important; }
     .om-table-block { page-break-inside: auto !important; }
-    .om-color, span[data-color], a.om-link {
-      -webkit-print-color-adjust: exact !important;
-      print-color-adjust: exact !important;
-    }
     p.om-cover-banner { font-size: 28px !important; line-height: 1.1 !important; white-space: nowrap !important; margin: 0 !important; }
     .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 6px !important; }
   }
@@ -349,13 +344,9 @@ export async function exportOmPdf(
   }
 
   const body = absolutizeAssetUrls(htmlBody);
-  const hint =
-    '<div class="om-acrobat-hint"><strong>Acrobat-editable PDF</strong><br/>' +
-    'Print dialog → Printer = <strong>Microsoft Print to PDF</strong>. ' +
-    'Do not use Chrome “Save as PDF”.</div>';
   w.document.open();
   w.document.write(
-    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${baseName.replace(/</g, '')}</title><style>${PRINT_CSS}</style></head><body>${hint}<div id="om-root">${body}</div></body></html>`
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${baseName.replace(/</g, '')}</title><style>${PRINT_CSS}</style></head><body><div id="om-root">${body}</div></body></html>`
   );
   w.document.close();
 
@@ -402,14 +393,16 @@ export async function exportOmPdf(
     console.warn('Body text color paint failed', err);
   }
 
+  try {
+    sanitizePrintForAcrobat(w.document);
+  } catch (err) {
+    console.warn('Acrobat sanitize failed', err);
+  }
+
   if (packsMerged) {
-    w.alert(
-      `Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\n` + ACROBAT_PRINT_HINT
-    );
+    w.alert(`Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).`);
   } else if (packErrors.length) {
     w.alert('Section packs could not be merged:\n\n' + packErrors.join('\n'));
-  } else {
-    w.alert(ACROBAT_PRINT_HINT);
   }
 
   w.focus();
