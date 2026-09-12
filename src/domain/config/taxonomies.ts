@@ -119,10 +119,15 @@ export const ENGINEERING_TYPES: Record<string, [string, string][]> = {
   ],
 };
 
+/** Published Procedure dropdown — SOP + MNT only until other books are baked. */
 export const PROCEDURE_TYPES: [string, string][] = [
   ['SOP', 'Standard Operating Procedure'],
+  ['MNT', 'Maintenance Manual'],
+];
+
+/** Hidden procedure codes so old register rows still resolve a name. */
+export const PARKED_PROCEDURE_TYPES: [string, string][] = [
   ['EOP', 'Emergency Operating Procedure'],
-  ['MNT', 'Maintenance Procedure'],
   ['STA', 'Start-up Procedure'],
   ['SHD', 'Shutdown Procedure'],
   ['CAL', 'Calibration Procedure'],
@@ -131,6 +136,14 @@ export const PROCEDURE_TYPES: [string, string][] = [
   ['SAF', 'Safety Procedure'],
   ['CLN', 'Cleaning Procedure'],
 ];
+
+export function procedureTypeName(code: string | undefined | null): string {
+  if (!code) return '';
+  const hit =
+    PROCEDURE_TYPES.find(([c]) => c === code) ||
+    PARKED_PROCEDURE_TYPES.find(([c]) => c === code);
+  return hit ? hit[1] : code;
+}
 
 /** Published O&M category dropdown — OMM only until other books are baked. */
 export const OM_DOC_TYPES: [string, string][] = [['OMM', 'O&M Manual']];
