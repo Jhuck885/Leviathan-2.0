@@ -106,6 +106,9 @@ function applySavedFields(
   fields: Record<string, string>,
   draftFields?: Record<string, string> | null
 ): Record<string, string> {
+  if (!draftFields || typeof draftFields === 'object') {
+    /* keep going */
+  }
   if (!draftFields || typeof draftFields !== 'object') return fields;
   const next = { ...fields };
   Object.entries(draftFields).forEach(([k, v]) => {
@@ -184,18 +187,9 @@ export function initialOmFields(
     }
     if (!String(fields.s2_1_8 || '').trim() && !(draftFields && 's2_1_8' in draftFields)) {
       const title = wetEnergyRecoveryTitle(wetId);
-      if (wetId === 'swro-turbo') {
-        fields.s2_1_8 =
-          'This system uses an energy recovery turbocharger that transfers energy from the high-pressure reject stream to the feed stream. The turbocharger reduces the workload of the high-pressure pump, saves energy, and improves overall system efficiency. Add the turbocharger data table for this job.';
-      } else if (wetId === 'swro-px-booster') {
-        fields.s2_1_8 =
-          'This system uses a pressure exchanger with booster pump to recover energy from the high-pressure reject stream. Add the PX and booster data tables for this job. Refer to OEM documentation in Section 7 / 8.';
-      } else if (wetId === 'mmf') {
-        fields.s2_1_8 =
-          'Backwash and auxiliary equipment for the multimedia filter package are provided as shown on the project drawings. Add equipment data tables for this job.';
-      } else {
-        fields.s2_1_8 = `Where provided, the ${title.toLowerCase()} recovers energy from the reject stream or supports process auxiliaries as shown on the drawings. Add the equipment data table for this job.`;
-      }
+      fields.s2_1_8 = title
+        ? `Where provided, the ${title.toLowerCase()} recovers energy from the reject stream or supports process auxiliaries as shown on the drawings. Add the equipment data table for this job.`
+        : '';
     }
   }
 

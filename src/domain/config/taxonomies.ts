@@ -119,52 +119,12 @@ export const ENGINEERING_TYPES: Record<string, [string, string][]> = {
   ],
 };
 
-/** Published Procedure dropdown — SOP + MNT only until other books are baked. */
 export const PROCEDURE_TYPES: [string, string][] = [
   ['SOP', 'Standard Operating Procedure'],
   ['MNT', 'Maintenance Manual'],
 ];
 
-/** Hidden procedure codes so old register rows still resolve a name. */
-export const PARKED_PROCEDURE_TYPES: [string, string][] = [
-  ['EOP', 'Emergency Operating Procedure'],
-  ['STA', 'Start-up Procedure'],
-  ['SHD', 'Shutdown Procedure'],
-  ['CAL', 'Calibration Procedure'],
-  ['INS', 'Inspection Procedure'],
-  ['TST', 'Test Procedure'],
-  ['SAF', 'Safety Procedure'],
-  ['CLN', 'Cleaning Procedure'],
-];
-
-export function procedureTypeName(code: string | undefined | null): string {
-  if (!code) return '';
-  const hit =
-    PROCEDURE_TYPES.find(([c]) => c === code) ||
-    PARKED_PROCEDURE_TYPES.find(([c]) => c === code);
-  return hit ? hit[1] : code;
-}
-
-/** Published O&M category dropdown — OMM only until other books are baked. */
 export const OM_DOC_TYPES: [string, string][] = [['OMM', 'O&M Manual']];
-
-/** Hidden O&M codes so old register rows still resolve a name. */
-export const PARKED_OM_DOC_TYPES: [string, string][] = [
-  ['OPG', 'Operations Guide'],
-  ['MMG', 'Maintenance Manual'],
-  ['TSG', 'Troubleshooting Guide'],
-  ['SPC', 'Spare Parts Catalogue'],
-  ['WRN', 'Warranty Register'],
-  ['ASB', 'As-Built Document'],
-  ['TRN', 'Training Manual'],
-];
-
-export function omDocTypeName(code: string | undefined | null): string {
-  if (!code) return '';
-  const hit =
-    OM_DOC_TYPES.find(([c]) => c === code) || PARKED_OM_DOC_TYPES.find(([c]) => c === code);
-  return hit ? hit[1] : code;
-}
 
 export const REVISION_LABELS: Record<string, string> = {
   '0.1': 'Draft 1 – IFR',
