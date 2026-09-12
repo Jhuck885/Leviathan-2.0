@@ -1,7 +1,8 @@
 /**
  * WET (MCI–TRT) system templates.
- * Default O&M go-by: PLH MMF + RO + PX + CIP.
- * MNT filter loading is a separate book: mmf-filter-maint.
+ *
+ * Dropdown shows BAKED books only. Parked IDs stay valid so old drafts load.
+ * Add a template back to WET_OM_TEMPLATES when its book is actually baked.
  */
 
 export type WetTemplateId =
@@ -21,6 +22,7 @@ export type WetTemplateMeta = {
   hint: string;
 };
 
+/** Published TRT dropdown — real seeds only. */
 export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
   {
     id: 'blank',
@@ -37,45 +39,54 @@ export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
     label: 'MMF Filter Maintenance Manual',
     hint: 'MNT book from 0000001. Media load / classification / field record. Not an O&M go-by.',
   },
+] as const;
+
+/** Names we used to list. Hidden from the dropdown until a real book is baked. */
+const PARKED_WET_TEMPLATES: readonly WetTemplateMeta[] = [
   {
     id: 'bwro',
     label: 'BWRO O&M Template',
-    hint: 'Brackish water RO — cartridge prefiltration, HP pump, optional energy recovery',
+    hint: 'Parked — not baked. Old drafts still open.',
   },
   {
     id: 'generic-ro',
     label: 'Generic RO O&M Template',
-    hint: 'General RO train — customize sections for site-specific process',
+    hint: 'Parked — not baked. Old drafts still open.',
   },
   {
     id: 'lcsw-5k',
     label: 'LCSW 5K O&M Manual',
-    hint: 'Low-capacity seawater RO (~5K class) — compact SWRO package',
+    hint: 'Parked — not baked. Old drafts still open.',
   },
   {
     id: 'mmf',
     label: 'MMF O&M Template',
-    hint: 'Multimedia filtration O&M package — backwash / media focused',
+    hint: 'Parked — not baked. Old drafts still open.',
   },
   {
     id: 'swro-px-booster',
     label: 'SWRO with PX and Booster Pump O&M Template',
-    hint: 'Seawater RO with pressure exchanger + booster pump energy recovery',
+    hint: 'Parked — not baked. Old drafts still open.',
   },
   {
     id: 'swro-turbo',
     label: 'SWRO with Turbo O&M Template',
-    hint: 'Seawater RO + chem injection + turbocharger',
+    hint: 'Parked — not baked. Old drafts still open.',
   },
 ] as const;
 
+const ALL_WET_TEMPLATES: readonly WetTemplateMeta[] = [
+  ...WET_OM_TEMPLATES,
+  ...PARKED_WET_TEMPLATES,
+];
+
 export function getWetTemplateMeta(id: string | undefined | null): WetTemplateMeta | null {
   if (!id) return null;
-  return WET_OM_TEMPLATES.find((t) => t.id === id) || null;
+  return ALL_WET_TEMPLATES.find((t) => t.id === id) || null;
 }
 
 export function isWetTemplateId(id: string | undefined | null): id is WetTemplateId {
-  return !!id && WET_OM_TEMPLATES.some((t) => t.id === id);
+  return !!id && ALL_WET_TEMPLATES.some((t) => t.id === id);
 }
 
 export function isBlankTemplateId(id: string | undefined | null): boolean {
