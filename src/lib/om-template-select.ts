@@ -10,6 +10,16 @@ export type SelectOmTemplateOpts = GetOmTemplateOpts & {
   docType?: string | null;
 };
 
+function sessionDocType(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const raw = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
+    return String(raw.docType || '');
+  } catch {
+    return '';
+  }
+}
+
 export function selectOmTemplate(
   projectType?: string,
   opts?: SelectOmTemplateOpts | string | null
@@ -21,7 +31,7 @@ export function selectOmTemplate(
       : opts.wetTemplateId;
   const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
   const docType =
-    opts && typeof opts === 'object' ? String(opts.docType || '').toUpperCase() : '';
+    (opts && typeof opts === 'object' ? String(opts.docType || '') : '') || sessionDocType();
 
   if (type === 'PS' && isWspDocType(docType)) return wspWrittenSpecsTemplate();
 
