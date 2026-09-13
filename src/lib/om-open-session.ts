@@ -13,6 +13,7 @@ export type OmOpenCtx = {
   revisionLabel?: string;
   wetTemplateId?: string;
   psTemplateId?: string;
+  wspTemplateId?: string;
   blankDocument?: boolean;
 };
 
@@ -24,11 +25,14 @@ export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
   }
 
   const projectType = String(ctx.projectType || '').toUpperCase();
+  const docType = String(ctx.docType || '').toUpperCase();
+  const isWsp = docType === 'WSP' || docType === 'WS';
   const blank =
     !!opts?.blank ||
     ctx.blankDocument === true ||
-    ctx.wetTemplateId === 'blank' ||
-    ctx.psTemplateId === 'blank';
+    (!isWsp && ctx.wetTemplateId === 'blank') ||
+    (!isWsp && ctx.psTemplateId === 'blank') ||
+    (isWsp && ctx.wspTemplateId === 'wsp-blank');
 
   const next: Record<string, unknown> = {
     ...ctx,
@@ -36,41 +40,25 @@ export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
     num: documentNumber,
     blankDocument: blank,
   };
-  if (blank && projectType === 'TRT') next.wetTemplateId = 'blank';
-  if (blank && projectType === 'PS') next.psTemplateId = 'blank';
+  if (blank && !isWsp && projectType === 'TRT') next.wetTemplateId = 'blank';
+  if (blank && !isWsp && projectType === 'PS') next.psTemplateId = 'blank';
   if (!blank) {
     delete next.blankDocument;
     if (next.wetTemplateId === 'blank') delete next.wetTemplateId;
     if (next.psTemplateId === 'blank') delete next.psTemplateId;
   }
 
-  setBlankOmSession(blank);
+  if (!isWsp) setBlankOmSession(blank);
+  else setBlankOmSession(false);
 
   try {
     localStorage.setItem('mci_om_context', JSON.stringify(next));
     localStorage.setItem('mci_om_load_from_server', documentNumber);
-    if (blank) {
-      localStorage.setItem(
-        'mci_om_draft_' + documentNumber,
-        JSON.stringify({
-          documentNumber,
-          ctx: next,
-          fields: { s1: '' },
-          customSections: {},
-          mediaMap: {},
-          cover: {},
-          revisionRows: [],
-          sectionOverrides: { hidden: [], titles: {}, numbers: {} },
-          status: 'draft',
-          savedAt: new Date().toISOString(),
-        })
-      );
-    }
   } catch {
     /* private mode */
   }
 
-  window.location.href = omBuilderHref(documentNumber);
+  window.location.assign(omBuilderHref(documentNumber));
 }
 
 export function closeOmSession() {
