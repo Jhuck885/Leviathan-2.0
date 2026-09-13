@@ -88,6 +88,7 @@ export const ENGINEERING_TYPES: Record<string, [string, string][]> = {
     ['MSD', 'Material Safety Datasheet'],
   ],
   PM: [
+    ['WSP', 'Written Specs'],
     ['PEP', 'Project Execution Plan'],
     ['PES', 'Project Schedule'],
     ['RFI', 'Request for Information'],
