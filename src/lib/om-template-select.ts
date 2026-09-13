@@ -4,6 +4,7 @@ import { mntFilterTemplate } from './om-template-mnt-filter';
 import { isMntFilterTemplateId } from './om-wet-templates';
 import { housingOmBundle } from './om-ps-housing-bundle';
 import { isPsHousingUnit } from './om-ps-templates';
+import { isWspDocType, wspWrittenSpecsTemplate } from './om-template-wsp';
 
 export type SelectOmTemplateOpts = GetOmTemplateOpts & {
   docType?: string | null;
@@ -21,6 +22,8 @@ export function selectOmTemplate(
   const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
   const docType =
     opts && typeof opts === 'object' ? String(opts.docType || '').toUpperCase() : '';
+
+  if (type === 'PS' && isWspDocType(docType)) return wspWrittenSpecsTemplate();
 
   const wetFilter =
     type === 'TRT' && (isMntFilterTemplateId(wetId) || docType === 'MNT');
