@@ -1,6 +1,7 @@
-/** Owner-only reusable O&M skeletons. Branding stays on PS / TRT. */
+/** Owner-only reusable Carta skeletons. OMM and WSP stay on separate lists. */
 
 export type UserTemplateDivision = 'PS' | 'TRT';
+export type CartaDocKind = 'OMM' | 'WSP';
 
 export type UserTemplateSnapshot = {
   fields: Record<string, string>;
@@ -14,6 +15,7 @@ export type UserTemplate = {
   name: string;
   hint: string;
   division: UserTemplateDivision;
+  kind: CartaDocKind;
   ownerEmail: string;
   createdAt: string;
   snapshot: UserTemplateSnapshot;
@@ -27,7 +29,11 @@ function readAll(): UserTemplate[] {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
     const parsed = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed : [];
+    if (!Array.isArray(parsed)) return [];
+    return parsed.map((row: UserTemplate) => ({
+      ...row,
+      kind: row.kind === 'WSP' ? 'WSP' : 'OMM',
+    }));
   } catch {
     return [];
   }
@@ -37,10 +43,17 @@ function writeAll(list: UserTemplate[]): void {
   localStorage.setItem(KEY, JSON.stringify(list));
 }
 
-export function listUserTemplates(ownerEmail: string, division: UserTemplateDivision): UserTemplate[] {
+export function listUserTemplates(
+  ownerEmail: string,
+  division: UserTemplateDivision,
+  kind: CartaDocKind = 'OMM'
+): UserTemplate[] {
   const email = (ownerEmail || '').trim().toLowerCase();
   return readAll().filter(
-    (t) => t.ownerEmail.toLowerCase() === email && t.division === division
+    (t) =>
+      t.ownerEmail.toLowerCase() === email &&
+      t.division === division &&
+      (t.kind || 'OMM') === kind
   );
 }
 
@@ -72,6 +85,7 @@ export function saveUserTemplate(opts: {
   name: string;
   hint?: string;
   division: UserTemplateDivision;
+  kind?: CartaDocKind;
   ownerEmail: string;
   fields: Record<string, string>;
   customSections: unknown;
@@ -80,11 +94,18 @@ export function saveUserTemplate(opts: {
 }): UserTemplate {
   const name = String(opts.name || '').trim() || 'Untitled template';
   const ownerEmail = String(opts.ownerEmail || '').trim().toLowerCase();
+  const kind: CartaDocKind = opts.kind === 'WSP' ? 'WSP' : 'OMM';
   const row: UserTemplate = {
     id: 'user:' + Date.now().toString(36),
     name,
-    hint: String(opts.hint || 'Your saved skeleton. Branding follows PS / TRT.').trim(),
+    hint: String(
+      opts.hint ||
+        (kind === 'WSP'
+          ? 'Your Written Specs skeleton. Engineers add or delete sections per job.'
+          : 'Your saved O&M skeleton. Branding follows PS / TRT.')
+    ).trim(),
     division: opts.division,
+    kind,
     ownerEmail,
     createdAt: new Date().toISOString(),
     snapshot: {
@@ -101,4 +122,31 @@ export function saveUserTemplate(opts: {
 export function deleteUserTemplate(id: string, ownerEmail: string): void {
   const email = (ownerEmail || '').trim().toLowerCase();
   writeAll(readAll().filter((t) => !(t.id === id && t.ownerEmail.toLowerCase() === email)));
+}
+
+export function seedDraftFromUserTemplate(
+  documentNumber: string,
+  ctx: Record<string, unknown>,
+  template: UserTemplate
+): void {
+  if (typeof window === 'undefined') return;
+  const snap = template.snapshot || {
+    fields: {},
+    customSections: {},
+    sectionOverrides: {},
+    mediaMap: {},
+  };
+  const draft = {
+    documentNumber,
+    ctx,
+    fields: { ...(snap.fields || {}) },
+    customSections: snap.customSections || {},
+    mediaMap: snap.mediaMap || {},
+    cover: {},
+    revisionRows: [],
+    sectionOverrides: snap.sectionOverrides || { hidden: [], titles: {}, numbers: {} },
+    status: 'draft',
+    savedAt: new Date().toISOString(),
+  };
+  localStorage.setItem('mci_om_draft_' + documentNumber, JSON.stringify(draft));
 }
