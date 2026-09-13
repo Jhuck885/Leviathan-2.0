@@ -4,10 +4,12 @@ import { isBlankTemplateId, isMntFilterTemplateId } from './om-wet-templates';
 import { mntFilterTemplate } from './om-template-mnt-filter';
 import { housingOmBundle } from './om-ps-housing-bundle';
 import { isPsHousingUnit } from './om-ps-templates';
+import { isWspDocType, wspWrittenSpecsTemplate } from './om-template-wsp';
 
 export type ResolveOmTemplateOpts = GetOmTemplateOpts & {
   blankDocument?: boolean | null;
   psTemplateId?: string | null;
+  docType?: string | null;
 };
 
 function explicitGoBy(wetId?: string | null, psId?: string | null): boolean {
@@ -26,6 +28,11 @@ export function resolveOmTemplate(
       : opts.wetTemplateId;
   const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
   const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
+  const docType = opts && typeof opts === 'object' ? opts.docType : undefined;
+
+  if ((projectType || '').toUpperCase() === 'PS' && isWspDocType(docType)) {
+    return wspWrittenSpecsTemplate();
+  }
 
   if (!explicitGoBy(wetId, psId) && (blankOpt || isBlankTemplateId(wetId) || psId === 'blank')) {
     return blankOmTemplate(projectType);
