@@ -79,22 +79,25 @@ export const WSP_FIXED: FixedSection[] = WSP_TOC.map((e) => {
     e.num.indexOf('.') === -1
       ? 's' + e.num.replace(/[^0-9a-z]/g, '')
       : 's' + e.num.replace('.', '_');
-  return [id, e.level, e.num, e.title];
+  const row: FixedSection = [id, e.level, e.num, e.title];
+  return row;
 });
 
 export const WSP_GROUPS: SectionGroup[] = Object.keys(WSP_MAJOR_TITLES).map((k) => {
   const major = Number(k);
-  const fields = WSP_FIXED.filter(([, , num]) => num.startsWith(major + '.')) as [string, string][];
+  const childFields: [string, string][] = WSP_FIXED.filter(([, , num]) =>
+    String(num).startsWith(String(major) + '.')
+  ).map(([id, , num, title]) => [id, `${num} ${title}`]);
   return {
     major,
-    subs: fields.length
-      ? [{ key: String(major), label: WSP_MAJOR_TITLES[major], fields: fields.map(([id, , num, title]) => [id, num + ' ' + title]) }]
+    subs: childFields.length
+      ? [{ key: String(major), label: WSP_MAJOR_TITLES[major], fields: childFields }]
       : [],
   };
 });
 
 export const WSP_FIELDS: Record<string, string> = Object.fromEntries(
-  WSP_FIXED.map(([id, , , title]) => [
+  WSP_FIXED.map(([id]) => [
     id,
     id === 's1'
       ? 'To provide a single source responsibility for the manufacture, warranty, service, and operation of a prefabricated, skid mounted, fully automatic pumping system for non-potable water. The pumping system shall automatically maintain a constant discharge pressure regardless of varying flow demands within the station rating. The pumping system shall conform to the following specifications in all respects. This specification covers minimum requirements; however, it should not be construed as all inclusive.'
@@ -112,7 +115,9 @@ export function wspWrittenSpecsTemplate(): OmTemplateBundle {
     fixed: WSP_FIXED,
     sectionGroups: WSP_GROUPS,
     fixedNumsForMajor: (major) =>
-      WSP_FIXED.filter(([, , num]) => num === String(major) || num.startsWith(major + '.')).map(([, , num]) => num),
+      WSP_FIXED.filter(([, , num]) => num === String(major) || num.startsWith(major + '.')).map(
+        ([, , num]) => num
+      ),
     emptyFieldMap: () => ({ ...WSP_FIELDS }),
     isPackMajor: () => false,
   };
