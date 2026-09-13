@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { OmBuilder } from '@/components/OmBuilder';
 import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
 import { AppNav } from '@/components/AppNav';
+import { omBuilderHref } from '@/lib/om-draft-boot';
 
 function clickSaveDraft(): boolean {
   const buttons = Array.from(document.querySelectorAll('button'));
@@ -15,6 +16,17 @@ function clickSaveDraft(): boolean {
   if (!saveBtn) return false;
   saveBtn.click();
   return true;
+}
+
+function contextDocumentNumber(): string {
+  try {
+    const raw = localStorage.getItem('mci_om_context');
+    if (!raw) return '';
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    return String(parsed.documentNumber || parsed.num || '').trim();
+  } catch {
+    return '';
+  }
 }
 
 export default function OmBuilderClient() {
@@ -32,8 +44,9 @@ export default function OmBuilderClient() {
 
   useEffect(() => {
     try {
-      const doc = new URLSearchParams(window.location.search).get('doc');
-      if (doc && doc.trim()) {
+      const urlDoc = new URLSearchParams(window.location.search).get('doc');
+      const doc = (urlDoc && urlDoc.trim()) || contextDocumentNumber();
+      if (doc) {
         const n = doc.trim();
         localStorage.setItem('mci_om_load_from_server', n);
         let ctx: Record<string, unknown> = { documentNumber: n, num: n };
@@ -41,19 +54,15 @@ export default function OmBuilderClient() {
           const raw = localStorage.getItem('mci_om_context');
           if (raw) {
             const parsed = JSON.parse(raw) as Record<string, unknown>;
-            if (String(parsed.documentNumber || parsed.num || '') === n) {
-              ctx = { ...parsed, documentNumber: n, num: n };
-            } else {
-              ctx = { documentNumber: n, num: n, projectType: parsed.projectType };
-            }
+            ctx = { ...parsed, documentNumber: n, num: n };
           }
         } catch {
           /* ignore */
         }
         localStorage.setItem('mci_om_context', JSON.stringify(ctx));
-      } else {
-        localStorage.removeItem('mci_om_load_from_server');
-        localStorage.removeItem('mci_om_context');
+        if (!urlDoc || !urlDoc.trim()) {
+          window.history.replaceState({}, '', omBuilderHref(n));
+        }
       }
     } catch {
       /* private mode */
