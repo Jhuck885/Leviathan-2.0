@@ -6,8 +6,10 @@ import { useSession } from 'next-auth/react';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import {
   saveUserTemplate,
+  type CartaDocKind,
   type UserTemplateDivision,
 } from '@/lib/om-user-templates';
+import { isWspDocType } from '@/lib/om-template-wsp';
 import { OmPopupClose } from './OmPopupClose';
 
 function clickSaveDraft(): void {
@@ -21,6 +23,7 @@ function clickSaveDraft(): void {
 
 function readLiveDraft(): {
   projectType: string;
+  docType: string;
   fields: Record<string, string>;
   customSections: unknown;
   sectionOverrides: unknown;
@@ -34,6 +37,7 @@ function readLiveDraft(): {
     const draft = raw ? JSON.parse(raw) : {};
     return {
       projectType: String(ctx.projectType || draft?.ctx?.projectType || 'PS'),
+      docType: String(ctx.docType || draft?.ctx?.docType || ''),
       fields: draft.fields || {},
       customSections: draft.customSections || {},
       sectionOverrides: draft.sectionOverrides || draft?.ctx?.sectionOverrides || {},
@@ -51,6 +55,7 @@ export function OmSaveAsTemplateButton() {
   const [hint, setHint] = useState('');
   const [msg, setMsg] = useState('');
   const [mounted, setMounted] = useState(false);
+  const [kind, setKind] = useState<CartaDocKind>('OMM');
 
   useEffect(() => {
     setMounted(true);
@@ -72,7 +77,11 @@ export function OmSaveAsTemplateButton() {
 
   const openDialog = () => {
     clickSaveDraft();
-    window.setTimeout(() => setOpen(true), 500);
+    window.setTimeout(() => {
+      const live = readLiveDraft();
+      setKind(live && isWspDocType(live.docType) ? 'WSP' : 'OMM');
+      setOpen(true);
+    }, 500);
   };
 
   const closeDialog = () => {
@@ -95,19 +104,25 @@ export function OmSaveAsTemplateButton() {
       setMsg('Save Draft first, then save as template.');
       return;
     }
+    const nextKind: CartaDocKind = isWspDocType(live.docType) ? 'WSP' : 'OMM';
     const division: UserTemplateDivision =
       live.projectType.toUpperCase() === 'TRT' ? 'TRT' : 'PS';
     const row = saveUserTemplate({
       name,
       hint,
       division,
+      kind: nextKind,
       ownerEmail: email,
       fields: live.fields,
       customSections: live.customSections,
       sectionOverrides: live.sectionOverrides,
       mediaMap: live.mediaMap,
     });
-    setMsg(`Saved “${row.name}” to your ${division} list.`);
+    setMsg(
+      nextKind === 'WSP'
+        ? `Saved \u201c${row.name}\u201d under My Written Specs.`
+        : `Saved \u201c${row.name}\u201d to your ${division} O&M list.`
+    );
     setName('');
     setHint('');
     window.setTimeout(() => {
@@ -130,11 +145,12 @@ export function OmSaveAsTemplateButton() {
             <div className="relative bg-white rounded-md shadow-xl w-full max-w-md max-h-[min(90vh,520px)] overflow-y-auto p-5 pr-10">
               <OmPopupClose onClick={closeDialog} label="Close save as template" />
               <h3 id="om-save-template-title" className="text-sm font-bold text-mci-charcoal mb-1">
-                Save as Template
+                {kind === 'WSP' ? 'Save Written Specs Template' : 'Save as Template'}
               </h3>
               <p className="text-[11px] text-gray-600 mb-3">
-                Only your login sees this. Branding follows MCI–PS / MCI–TRT. Photos are not stored
-                (same as Blank).
+                {kind === 'WSP'
+                  ? 'Stores this Written Specs skeleton under My Written Specs on PS \u2192 Engineering \u2192 PM \u2192 WSP. Photos are not stored. Official O&M templates are not changed.'
+                  : 'Only your login sees this. Branding follows MCI\u2013PS / MCI\u2013TRT. Photos are not stored (same as Blank).'}
               </p>
               <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Name</label>
               <input
@@ -142,7 +158,7 @@ export function OmSaveAsTemplateButton() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full text-sm px-2.5 py-2 border border-mci-border rounded mb-2"
-                placeholder="e.g. Caribbean turf go-by"
+                placeholder={kind === 'WSP' ? 'e.g. Endurance municipal go-by' : 'e.g. Caribbean turf go-by'}
               />
               <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Hint</label>
               <input
