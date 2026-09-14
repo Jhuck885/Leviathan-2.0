@@ -1,123 +1,14 @@
 /**
- * Engineering disciplines and document types.
- * Extracted from the original index.html – do not rewrite the domain rules.
- * Later: move into ConfigRepository so Document Control can edit without code changes.
+ * Document types that have a Carta template today.
+ * Add a row here when a new official template is baked — do not re-open the old drawing catalog.
  */
 
 export const DISCIPLINE_NAMES: Record<string, string> = {
-  PR: 'Process',
-  PI: 'P&ID / Piping',
-  ME: 'Mechanical',
-  EL: 'Electrical',
-  IC: 'Instrumentation',
-  CV: 'Civil / Structural',
-  AR: 'Architecture',
-  HS: 'HSE',
   PM: 'Proj. Management',
-  PU: 'Procurement',
-  QA: 'Quality',
-  EN: 'Environmental',
 };
 
 export const ENGINEERING_TYPES: Record<string, [string, string][]> = {
-  PR: [
-    ['PFD', 'Process Flow Diagram'],
-    ['BFD', 'Block Flow Diagram'],
-    ['HMB', 'Heat & Mass Balance'],
-    ['UFD', 'Utility Flow Diagram'],
-    ['PHD', 'Process Hydraulics'],
-  ],
-  PI: [
-    ['PID', 'Piping & Instrumentation Diagram'],
-    ['PIS', 'Piping Isometric'],
-    ['PIL', 'Line Designation Table'],
-    ['PIP', 'Pipe Class Spec'],
-    ['PSS', 'P&ID Symbol Sheet'],
-    ['VDL', 'Vendor Drawing List'],
-  ],
-  ME: [
-    ['GGA', 'General Arrangement'],
-    ['GGS', 'Equipment Schedule'],
-    ['DDS', 'Datasheet'],
-    ['SPE', 'Specification'],
-    ['DRW', 'Drawing'],
-    ['CAL', 'Calculation'],
-    ['REP', 'Report'],
-    ['MTO', 'Material Take-Off'],
-  ],
-  EL: [
-    ['SLD', 'Single Line Diagram'],
-    ['ELD', 'Electrical Layout'],
-    ['ELC', 'Cable Schedule'],
-    ['LAY', 'Equipment Layout'],
-    ['SPE', 'Specification'],
-    ['CAL', 'Calculation'],
-  ],
-  IC: [
-    ['CSH', 'Cause & Effect Sheet'],
-    ['LOP', 'List of I/O Points'],
-    ['ILD', 'Instrument Loop Diagram'],
-    ['ILS', 'Instrument Schedule'],
-    ['HOA', 'Hook-Up Drawing'],
-    ['DBS', 'DCS Block Schedule'],
-    ['FDS', 'Functional Design Spec'],
-  ],
-  CV: [
-    ['FND', 'Foundation Layout'],
-    ['STR', 'Structural Drawing'],
-    ['DET', 'Detail Drawing'],
-    ['GEO', 'Geotechnical Report'],
-    ['SRV', 'Survey'],
-    ['CAL', 'Calculation'],
-    ['SPE', 'Specification'],
-  ],
-  AR: [
-    ['GAP', 'General Arrangement Plan'],
-    ['ELP', 'Elevation'],
-    ['SEC', 'Section'],
-    ['SPE', 'Specification'],
-    ['FFL', 'Finished Floor Level'],
-    ['SAR', 'Schedule of Areas'],
-  ],
-  HS: [
-    ['HAZ', 'HAZOP Study'],
-    ['ERA', 'Emergency Response Plan'],
-    ['JSA', 'Job Safety Analysis'],
-    ['SMP', 'Safety Management Plan'],
-    ['HRP', 'Hazard Register'],
-    ['MSD', 'Material Safety Datasheet'],
-  ],
-  PM: [
-    ['WSP', 'Written Specs'],
-    ['PEP', 'Project Execution Plan'],
-    ['PES', 'Project Schedule'],
-    ['RFI', 'Request for Information'],
-    ['MOM', 'Minutes of Meeting'],
-    ['REP', 'Report'],
-    ['RIS', 'Risk Register'],
-  ],
-  PU: [
-    ['RFQ', 'Request for Quotation'],
-    ['ITB', 'Invitation to Bid'],
-    ['PRR', 'Procurement Register'],
-    ['VDL', 'Vendor Drawing List'],
-    ['INS', 'Inspection Report'],
-  ],
-  QA: [
-    ['QMP', 'Quality Management Plan'],
-    ['ITP', 'Inspection & Test Plan'],
-    ['NCR', 'Non-Conformance Report'],
-    ['QAP', 'Quality Assurance Plan'],
-    ['CHK', 'Checklist'],
-    ['AUD', 'Audit Report'],
-  ],
-  EN: [
-    ['EIA', 'Environmental Impact Assessment'],
-    ['EMP', 'Environmental Management Plan'],
-    ['WMP', 'Waste Management Plan'],
-    ['ASB', 'Asbestos Register'],
-    ['HZM', 'Hazardous Material Register'],
-  ],
+  PM: [['WSP', 'Written Specs']],
 };
 
 export const PROCEDURE_TYPES: [string, string][] = [
