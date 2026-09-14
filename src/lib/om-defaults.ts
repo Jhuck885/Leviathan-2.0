@@ -14,6 +14,7 @@ import { isBlankOmSession } from '@/lib/om-blank-flag';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import { sanitizePsFields } from '@/lib/om-division-sanitize';
 import { isPsHousingUnit } from '@/lib/om-ps-templates';
+import { isWspDocType } from '@/lib/om-template-wsp';
 import {
   type WetTemplateId,
   isWetTemplateId,
@@ -31,12 +32,18 @@ export type OmDefaultsContext = {
   psTemplateId?: string | null;
   blankDocument?: boolean | null;
   docType?: string | null;
+  documentNumber?: string | null;
 };
 
 const LEGACY_PACK_NOTE_MARKER =
   'Manufacturer and component documentation for this section is provided as an attached PDF pack';
 
 const PACK_BODY_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
+
+function looksWsp(docType?: string | null, documentNumber?: string | null): boolean {
+  if (isWspDocType(docType)) return true;
+  return /(?:-|\u2013|\u2014)WSP(?:-|\u2013|\u2014)/i.test(String(documentNumber || ''));
+}
 
 function clearLegacyPackNotes(fields: Record<string, string>): Record<string, string> {
   const next = { ...fields };
@@ -106,9 +113,6 @@ function applySavedFields(
   fields: Record<string, string>,
   draftFields?: Record<string, string> | null
 ): Record<string, string> {
-  if (!draftFields || typeof draftFields === 'object') {
-    /* keep going */
-  }
   if (!draftFields || typeof draftFields !== 'object') return fields;
   const next = { ...fields };
   Object.entries(draftFields).forEach(([k, v]) => {
@@ -127,6 +131,7 @@ export function initialOmFields(
   const wetTemplateIdRaw = typeof ctx === 'string' ? null : ctx.wetTemplateId;
   const psTemplateId = typeof ctx === 'string' ? null : ctx.psTemplateId;
   const docType = typeof ctx === 'string' ? '' : String(ctx.docType || '');
+  const documentNumber = typeof ctx === 'string' ? '' : String(ctx.documentNumber || '');
   const blankFlag =
     (typeof ctx === 'object' && !!ctx.blankDocument) || isBlankOmSession();
   const blank = blankFlag && !draftFieldsHaveText(draftFields);
@@ -134,6 +139,17 @@ export function initialOmFields(
     ? wetTemplateIdRaw
     : DEFAULT_WET_TEMPLATE_ID;
   if (!wetTemplateIdRaw && docType.toUpperCase() === 'MNT') wetId = 'mmf-filter-maint';
+
+  const wsp = looksWsp(docType, documentNumber);
+
+  if (wsp) {
+    const tpl = selectOmTemplate(projectType, {
+      wetTemplateId: wetId,
+      psTemplateId,
+      docType: 'WSP',
+    });
+    return applySavedFields(tpl.emptyFieldMap(), draftFields);
+  }
 
   if (blank) {
     return { s1: '', ...(draftFields && typeof draftFields === 'object' ? draftFields : {}) };
@@ -218,6 +234,16 @@ export function initialOmMedia(
 
   const type = (projectType || '').toUpperCase();
   if (type !== 'PS' && type !== 'TRT') return stripRedundantTocTitles(map);
+  if (typeof window !== 'undefined') {
+    try {
+      const raw = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
+      if (looksWsp(String(raw.docType || ''), String(raw.documentNumber || raw.num || ''))) {
+        return stripRedundantTocTitles(map);
+      }
+    } catch {
+      /* ignore */
+    }
+  }
   const housing = type === 'PS' && isPsHousingUnit(psTemplateId);
 
   if (type === 'PS') {
