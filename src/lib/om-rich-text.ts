@@ -1,9 +1,10 @@
 /**
- * Lightweight rich text for O&M fields.
+ * Lightweight rich text for O&M / Written Spec fields.
  */
 
 export const INDENT_UNIT = '  ';
 export const INDENT_PX = 22;
+export const HANG_PX = 28;
 
 export function escHtml(s: string): string {
   return String(s || '')
@@ -195,29 +196,58 @@ export function serializeLineEl(el: HTMLElement): string {
   return [...el.childNodes].map(serializeRichNode).join('').replace(/\n/g, '');
 }
 
+const HANG_MARK =
+  /^((?:[A-Z]\.|[0-9]+(?:\.[0-9]+)*\.|[0-9]+\)|[\u2022\u25E6]|[-\u2013])(?:[ \t\u00a0]+))([\s\S]+)$/;
+
+function splitLead(line: string): { lead: string; rest: string } {
+  const m = String(line || '').match(/^([ \t\u00a0]*)([\s\S]*)$/);
+  return { lead: m ? m[1] : '', rest: m ? m[2] : line };
+}
+
+function renderSpecLine(line: string, linkColor: string): string {
+  const { lead, rest } = splitLead(line);
+  const level = indentLevelOf(lead);
+  const leadPx = level * INDENT_PX;
+  const hang = rest.match(HANG_MARK);
+  const marked = (chunk: string) => applyMarkers(escHtml(chunk), linkColor, true) || '&nbsp;';
+  if (hang) {
+    const label = hang[1].replace(/\t/g, ' ');
+    const body = hang[2].replace(/^\t+/, '');
+    return (
+      `<div class="om-indent om-hang" style="margin:0 0 0.35em ${leadPx}px;padding:0 0 0 ${HANG_PX}px;` +
+      `text-indent:-${HANG_PX}px;white-space:pre-wrap;tab-size:4;text-align:justify;` +
+      `box-decoration-break:clone;-webkit-box-decoration-break:clone;">` +
+      `<span class="om-list-label">${marked(label)}</span>${marked(body)}</div>`
+    );
+  }
+  return (
+    `<div class="om-indent" style="margin:0 0 0.35em ${leadPx}px;padding:0;` +
+    `white-space:pre-wrap;tab-size:4;text-align:justify;` +
+    `box-decoration-break:clone;-webkit-box-decoration-break:clone;">${marked(rest)}</div>`
+  );
+}
+
 export function formatRichText(
   raw: string,
   opts: FormatRichTextOptions = {}
 ): string {
   const linkColor = opts.linkColor || '#00468B';
   const source = keepFieldText(raw);
-  let s = escHtml(source);
-  s = applyMarkers(s, linkColor, true);
-
-  const lines = s.replace(/\r\n|\r/g, '\n').split('\n');
-  return lines
-    .map((line) => {
-      const m = line.match(/^([ \t\u00a0]*)([\s\S]*)$/);
-      const level = indentLevelOf(m ? m[1] : '');
-      const body = applyColorMarkers(m ? m[2] : line, true) || '&nbsp;';
-      const px = level * INDENT_PX;
-      return (
-        `<div class="om-indent" style="margin:0 0 0.35em ${px}px;padding:0;` +
-        `text-align:justify;box-decoration-break:clone;-webkit-box-decoration-break:clone;">${body}</div>`
-      );
-    })
+  return source
+    .replace(/\r\n|\r/g, '\n')
+    .split('\n')
+    .map((line) => renderSpecLine(line, linkColor))
     .join('');
 }
+
+export const OM_RICH_PRINT_CSS = `
+.om-indent, .om-hang {
+  white-space: pre-wrap !important;
+  tab-size: 4 !important;
+}
+.om-b, strong.om-b { font-weight: 700 !important; }
+.om-i, em.om-i { font-style: italic !important; }
+`;
 
 export function indentTextareaLines(
   value: string,
