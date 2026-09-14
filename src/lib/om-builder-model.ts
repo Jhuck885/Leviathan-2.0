@@ -15,6 +15,7 @@ import {
   normalizeSectionOverrides,
 } from '@/lib/om-section-overrides';
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
+import { isWspDocType } from '@/lib/om-template-wsp';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -28,10 +29,15 @@ export interface OmBuilderContext {
   revisionLabel: string;
   wetTemplateId?: string;
   psTemplateId?: string;
+  wspTemplateId?: string;
   blankDocument?: boolean;
 }
 
 export type FieldMap = Record<string, string>;
+
+function numberIsWsp(num?: string): boolean {
+  return /(?:-|\u2013|\u2014)WSP(?:-|\u2013|\u2014)/i.test(String(num || ''));
+}
 
 function filledFieldCount(fields?: Record<string, string> | null): number {
   if (!fields || typeof fields !== 'object') return 0;
@@ -64,21 +70,29 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
   if (!documentNumber) return null;
   const wetTemplateId = raw.wetTemplateId ? String(raw.wetTemplateId) : undefined;
   const psTemplateId = raw.psTemplateId ? String(raw.psTemplateId) : undefined;
-  const blankDocument =
-    raw.blankDocument === true || wetTemplateId === 'blank' || psTemplateId === 'blank';
+  const wspTemplateId = raw.wspTemplateId ? String(raw.wspTemplateId) : undefined;
+  let docType = String(raw.docType || raw.type || '');
+  if (numberIsWsp(documentNumber) || isWspDocType(docType)) {
+    docType = 'WSP';
+  }
+  const isWsp = docType === 'WSP';
+  const blankDocument = isWsp
+    ? wspTemplateId === 'wsp-blank' && raw.blankDocument === true
+    : raw.blankDocument === true || wetTemplateId === 'blank' || psTemplateId === 'blank';
   return {
     documentNumber,
     projectType: String(raw.projectType || raw.proj || ''),
     projectNumber: String(raw.projectNumber || raw.projNum || ''),
     client: String(raw.client || ''),
     description: String(raw.description || raw.desc || ''),
-    docType: String(raw.docType || raw.type || ''),
-    docTypeName: String(raw.docTypeName || raw.typeName || ''),
+    docType,
+    docTypeName: isWsp ? String(raw.docTypeName || raw.typeName || 'Written Specs') : String(raw.docTypeName || raw.typeName || ''),
     revision: String(raw.revision || raw.rev || ''),
     revisionLabel: String(raw.revisionLabel || ''),
-    wetTemplateId,
-    psTemplateId,
-    blankDocument,
+    wetTemplateId: isWsp ? undefined : wetTemplateId,
+    psTemplateId: isWsp ? undefined : psTemplateId,
+    wspTemplateId,
+    blankDocument: isWsp ? false : blankDocument,
   };
 }
 
@@ -103,11 +117,18 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   return rebucketCustomSections(out);
 }
 
-function tplOpts(projectType?: string, wetTemplateId?: string, psTemplateId?: string, blank?: boolean) {
+function tplOpts(
+  projectType?: string,
+  wetTemplateId?: string,
+  psTemplateId?: string,
+  blank?: boolean,
+  docType?: string
+) {
   return {
     wetTemplateId,
     psTemplateId,
     blankDocument: !!blank || wetTemplateId === 'blank' || psTemplateId === 'blank',
+    docType,
   };
 }
 
@@ -115,10 +136,11 @@ export function defaultOpenMajors(
   projectType?: string,
   wetTemplateId?: string,
   psTemplateId?: string,
-  blank?: boolean
+  blank?: boolean,
+  docType?: string
 ): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  resolveOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank)).sectionGroups.forEach(
+  resolveOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
     (g) => {
       o[g.major] = true;
     }
@@ -130,10 +152,11 @@ export function defaultOpenSubs(
   projectType?: string,
   wetTemplateId?: string,
   psTemplateId?: string,
-  blank?: boolean
+  blank?: boolean,
+  docType?: string
 ): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  resolveOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank)).sectionGroups.forEach(
+  resolveOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
     (g) => {
       g.subs.forEach((s) => {
         o[s.key] = true;
@@ -180,16 +203,23 @@ export function applyDraftToState(
   const savedWins = draftHasPayload(draft);
   let ctx = parsed;
   if (draft?.ctx && typeof draft.ctx === 'object') {
-    const fromServer = normalizeContext(draft.ctx);
+    const fromServer = normalizeContext({ ...draft.ctx, documentNumber: parsed.documentNumber });
     if (fromServer) {
       ctx = {
         ...fromServer,
         documentNumber: parsed.documentNumber || fromServer.documentNumber,
+        docType: numberIsWsp(parsed.documentNumber) || isWspDocType(parsed.docType) || isWspDocType(fromServer.docType)
+          ? 'WSP'
+          : parsed.docType || fromServer.docType,
         wetTemplateId: parsed.wetTemplateId || fromServer.wetTemplateId,
         psTemplateId: parsed.psTemplateId || fromServer.psTemplateId,
+        wspTemplateId: parsed.wspTemplateId || fromServer.wspTemplateId,
         blankDocument: savedWins ? false : parsed.blankDocument || fromServer.blankDocument,
       };
     }
+  }
+  if (numberIsWsp(ctx.documentNumber) || isWspDocType(ctx.docType)) {
+    ctx = { ...ctx, docType: 'WSP', blankDocument: false, psTemplateId: undefined };
   }
   if (savedWins) ctx = { ...ctx, blankDocument: false };
 
@@ -205,6 +235,7 @@ export function applyDraftToState(
         psTemplateId: ctx.psTemplateId,
         blankDocument: savedWins ? false : ctx.blankDocument,
         docType: ctx.docType,
+        documentNumber: ctx.documentNumber,
       },
       draft?.fields || null
     )
