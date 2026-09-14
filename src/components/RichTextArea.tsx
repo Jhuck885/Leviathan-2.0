@@ -22,7 +22,12 @@ type Props = {
 
 type Line = { indent: number; text: string };
 
-type SavedSel = { line: HTMLElement; start: number; end: number };
+type SavedSel = {
+  startLine: HTMLElement;
+  endLine: HTMLElement;
+  start: number;
+  end: number;
+};
 
 function parseLines(raw: string): Line[] {
   const parts = String(raw || '').replace(/\r\n|\r/g, '\n').split('\n');
@@ -99,32 +104,36 @@ function selectedLineEls(root: HTMLElement): HTMLElement[] {
   return hit.length ? hit : caretLine() ? [caretLine() as HTMLElement] : [];
 }
 
+function offsetFromLineStart(el: HTMLElement, container: Node, offset: number): number {
+  try {
+    const pre = document.createRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(container, offset);
+    return pre.toString().length;
+  } catch {
+    return -1;
+  }
+}
+
+function lineIntersection(el: HTMLElement, range: Range): { start: number; end: number } {
+  const len = (el.textContent || '').length;
+  const startAt = offsetFromLineStart(el, range.startContainer, range.startOffset);
+  const endAt = offsetFromLineStart(el, range.endContainer, range.endOffset);
+  let start = startAt >= 0 ? startAt : 0;
+  let end = endAt >= 0 ? endAt : len;
+  if (start > end) {
+    const tmp = start;
+    start = end;
+    end = tmp;
+  }
+  return { start: Math.max(0, start), end: Math.min(len, end) };
+}
+
 function offsetsInLine(el: HTMLElement, range: Range): { start: number; end: number } {
-  const pre = document.createRange();
-  pre.selectNodeContents(el);
-  try {
-    pre.setEnd(range.startContainer, range.startOffset);
-  } catch {
-    return { start: 0, end: (el.textContent || '').length };
-  }
-  const start = pre.toString().length;
-  const mid = document.createRange();
-  mid.selectNodeContents(el);
-  try {
-    mid.setEnd(range.endContainer, range.endOffset);
-  } catch {
-    return { start, end: (el.textContent || '').length };
-  }
-  return { start, end: mid.toString().length };
+  return lineIntersection(el, range);
 }
 
-function placeCaret(el: HTMLElement, offset: number) {
-  placeSelection(el, offset, offset);
-}
-
-function placeSelection(el: HTMLElement, start: number, end: number) {
-  const sel = window.getSelection();
-  if (!sel) return;
+function findTextPoint(el: HTMLElement, offset: number): { node: Node; offset: number } | null {
   const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
   const points: { node: Node; at: number }[] = [];
   let seen = 0;
@@ -135,19 +144,35 @@ function placeSelection(el: HTMLElement, start: number, end: number) {
     seen += len;
     node = walker.nextNode();
   }
-  const find = (off: number): { node: Node; offset: number } | null => {
-    if (!points.length) return null;
-    for (let i = 0; i < points.length; i++) {
-      const len = (points[i].node.textContent || '').length;
-      if (off <= points[i].at + len) {
-        return { node: points[i].node, offset: Math.max(0, off - points[i].at) };
-      }
+  if (!points.length) return null;
+  for (let i = 0; i < points.length; i++) {
+    const len = (points[i].node.textContent || '').length;
+    if (offset <= points[i].at + len) {
+      return { node: points[i].node, offset: Math.max(0, offset - points[i].at) };
     }
-    const last = points[points.length - 1];
-    return { node: last.node, offset: (last.node.textContent || '').length };
-  };
-  const a = find(Math.max(0, start));
-  const b = find(Math.max(0, end));
+  }
+  const last = points[points.length - 1];
+  return { node: last.node, offset: (last.node.textContent || '').length };
+}
+
+function placeCaret(el: HTMLElement, offset: number) {
+  placeSelection(el, offset, offset);
+}
+
+function placeSelection(el: HTMLElement, start: number, end: number) {
+  placeSelectionAcross(el, start, el, end);
+}
+
+function placeSelectionAcross(
+  startEl: HTMLElement,
+  start: number,
+  endEl: HTMLElement,
+  end: number
+) {
+  const sel = window.getSelection();
+  if (!sel) return;
+  const a = findTextPoint(startEl, Math.max(0, start));
+  const b = findTextPoint(endEl, Math.max(0, end));
   if (!a || !b) return;
   const r = document.createRange();
   try {
@@ -186,6 +211,27 @@ function paintColorOnEl(el: HTMLElement, hex: string) {
   el.style.setProperty('-webkit-text-fill-color', hex);
 }
 
+function wrapLineSlice(el: HTMLElement, hex: string, start: number, end: number) {
+  const len = (el.textContent || '').length;
+  const a = Math.max(0, Math.min(start, end));
+  const b = Math.min(len, Math.max(start, end));
+  if (b <= a) return;
+  placeSelection(el, a, b);
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return;
+  const range = sel.getRangeAt(0);
+  if (range.collapsed) return;
+  const span = document.createElement('span');
+  paintColorOnEl(span, hex);
+  try {
+    span.appendChild(range.extractContents());
+    range.insertNode(span);
+  } catch {
+    return;
+  }
+  refreshLine(el);
+}
+
 function applyInlineTag(tagName: 'strong' | 'em') {
   const sel = window.getSelection();
   if (!sel || sel.rangeCount === 0) return;
@@ -221,14 +267,16 @@ function applyInlineTag(tagName: 'strong' | 'em') {
   refreshLineKeepSel(line, kept.start, kept.end);
 }
 
-function colorSelection(hex: string): HTMLElement | null {
+function colorSelection(hex: string, root: HTMLElement): HTMLElement[] {
   const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0) return null;
-  let range = sel.getRangeAt(0);
-  let line = closestLine(range.commonAncestorContainer);
-  if (!line) return null;
+  if (!sel || sel.rangeCount === 0) return [];
+  const range = sel.getRangeAt(0);
+  const lines = selectedLineEls(root);
+  if (!lines.length) return [];
 
   if (range.collapsed || !String(range).length) {
+    const line = closestLine(range.commonAncestorContainer);
+    if (!line) return [];
     const node =
       range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
         ? (range.commonAncestorContainer as HTMLElement)
@@ -238,30 +286,15 @@ function colorSelection(hex: string): HTMLElement | null {
     ) as HTMLElement | null;
     if (run && line.contains(run)) {
       paintColorOnEl(run, hex);
-      return line;
+      refreshLine(line);
+      return [line];
     }
-    return null;
+    return [];
   }
 
-  const ancestor =
-    range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
-      ? (range.commonAncestorContainer as HTMLElement)
-      : range.commonAncestorContainer.parentElement;
-  const existingColor = ancestor?.closest('.om-color, span[data-color]') as HTMLElement | null;
-  if (existingColor && line.contains(existingColor)) {
-    paintColorOnEl(existingColor, hex);
-    return line;
-  }
-
-  const span = document.createElement('span');
-  paintColorOnEl(span, hex);
-  try {
-    span.appendChild(range.extractContents());
-    range.insertNode(span);
-  } catch {
-    return null;
-  }
-  return line;
+  const jobs = lines.map((el) => ({ el, ...lineIntersection(el, range) }));
+  jobs.forEach(({ el, start, end }) => wrapLineSlice(el, hex, start, end));
+  return jobs.map((j) => j.el);
 }
 
 export function RichTextArea({
@@ -279,16 +312,27 @@ export function RichTextArea({
   const [hex, setHex] = useState('#1C1C1C');
 
   const rememberRange = () => {
-    const line = caretLine();
-    if (!line) return;
-    const { start, end } = currentOffsets(line);
-    savedSelRef.current = { line, start, end };
+    const root = rootRef.current;
+    if (!root) return;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    const lines = selectedLineEls(root);
+    if (!lines.length) return;
+    const first = lineIntersection(lines[0], range);
+    const last = lineIntersection(lines[lines.length - 1], range);
+    savedSelRef.current = {
+      startLine: lines[0],
+      endLine: lines[lines.length - 1],
+      start: first.start,
+      end: last.end,
+    };
   };
 
   const restoreSaved = () => {
     const saved = savedSelRef.current;
-    if (!saved || !saved.line.isConnected) return;
-    placeSelection(saved.line, saved.start, saved.end);
+    if (!saved || !saved.startLine.isConnected || !saved.endLine.isConnected) return;
+    placeSelectionAcross(saved.startLine, saved.start, saved.endLine, saved.end);
   };
 
   const emit = useCallback(() => {
@@ -329,12 +373,19 @@ export function RichTextArea({
     const ok = normalizeHex(rawHex);
     if (!ok) return;
     setHex(ok);
+    const root = rootRef.current;
+    if (!root) return;
     restoreSaved();
-    const line = colorSelection(ok);
-    if (!line) return;
+    const painted = colorSelection(ok, root);
+    if (!painted.length) return;
     const kept = savedSelRef.current;
-    refreshLine(line);
-    if (kept && kept.line === line) placeSelection(line, kept.start, kept.end);
+    if (
+      kept &&
+      kept.startLine.isConnected &&
+      kept.endLine.isConnected
+    ) {
+      placeSelectionAcross(kept.startLine, kept.start, kept.endLine, kept.end);
+    }
     rememberRange();
     emit();
   };
@@ -457,7 +508,7 @@ export function RichTextArea({
         </button>
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
-          title="Font color — works on bold/italic. Highlight first, or click inside the run."
+          title="Font color — highlight any number of lines, then pick a color"
           onMouseDown={(e) => {
             e.preventDefault();
             rememberRange();
@@ -499,7 +550,7 @@ export function RichTextArea({
         />
         <button
           type="button"
-          title="Apply hex color to highlighted or current bold/italic run"
+          title="Apply hex color to the full highlight"
           onMouseDown={(e) => {
             e.preventDefault();
             rememberRange();
