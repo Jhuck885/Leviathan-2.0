@@ -13,6 +13,7 @@ import { WSP_ENDURANCE_FIELDS_P12 } from './wsp-endurance-p12';
 import { WSP_ENDURANCE_LIVE_A } from './wsp-endurance-live-a';
 import { WSP_ENDURANCE_LIVE_B } from './wsp-endurance-live-b';
 
+/** Official vault copy: Google Drive Leviathan/Templates/MCI_PS-000001_FLOWTRONEX_PUMP_STATION_WRITTEN_SPEC_WSP_REV0.1-TEMPLATE-SNAPSHOT.json */
 export const WSP_ENDURANCE_FIELDS: Record<string, string> = {
   ...WSP_ENDURANCE_FIELDS_P01,
   ...WSP_ENDURANCE_FIELDS_P02,
