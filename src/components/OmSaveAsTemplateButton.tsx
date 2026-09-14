@@ -16,7 +16,7 @@ function clickSaveDraft(): void {
   const buttons = Array.from(document.querySelectorAll('button'));
   const saveBtn = buttons.find((b) => {
     const t = (b.textContent || '').trim();
-    return t === 'Save Draft' || t === 'Saving…';
+    return t === 'Save Draft' || t === 'Saving\u2026';
   });
   if (saveBtn) saveBtn.click();
 }
@@ -68,15 +68,16 @@ function downloadOfficialSnapshot(): string {
   a.download = `${live.documentNumber.replace(/[^A-Za-z0-9._-]+/g, '_')}-TEMPLATE-SNAPSHOT.json`;
   a.click();
   URL.revokeObjectURL(url);
-  return 'Snapshot downloaded. Send that JSON and the official Endurance Go-By will be replaced with this exact text and color.';
+  return 'Snapshot downloaded. Attach that JSON here to bake official Endurance Go-By.';
 }
 
 export function OmSaveAsTemplateButton() {
-  const { data } = useSession();
+  const { data, status } = useSession();
   const [open, setOpen] = useState(false);
   const [name, setName] = useState('');
   const [hint, setHint] = useState('');
   const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
   const [mounted, setMounted] = useState(false);
   const [kind, setKind] = useState<CartaDocKind>('OMM');
 
@@ -103,54 +104,70 @@ export function OmSaveAsTemplateButton() {
     window.setTimeout(() => {
       const live = readLiveDraft();
       setKind(live && isWspDocType(live.docType) ? 'WSP' : 'OMM');
+      setMsg('');
+      setErr('');
       setOpen(true);
-    }, 500);
+    }, 800);
   };
 
   const closeDialog = () => {
     setOpen(false);
     setMsg('');
+    setErr('');
   };
 
   const save = () => {
+    setMsg('');
+    setErr('');
+    if (status === 'loading') {
+      setErr('Still signing in. Wait one second and click Save again.');
+      return;
+    }
     const email = (data?.user?.email || '').trim();
     if (!email) {
-      setMsg('Sign in first.');
+      setErr('Sign in first, then click Save as Template again.');
       return;
     }
     if (!name.trim()) {
-      setMsg('Name the template.');
+      setErr('Name the template.');
       return;
     }
     const live = readLiveDraft();
     if (!live) {
-      setMsg('Save Draft first, then save as template.');
+      setErr('Save Draft first, then save as template.');
       return;
     }
-    const nextKind: CartaDocKind = isWspDocType(live.docType) ? 'WSP' : 'OMM';
-    const division: UserTemplateDivision =
-      live.projectType.toUpperCase() === 'TRT' ? 'TRT' : 'PS';
-    const row = saveUserTemplate({
-      name,
-      hint,
-      division,
-      kind: nextKind,
-      ownerEmail: email,
-      fields: live.fields,
-      customSections: live.customSections,
-      sectionOverrides: live.sectionOverrides,
-      mediaMap: live.mediaMap,
-    });
-    setMsg(
-      nextKind === 'WSP'
-        ? `Saved \u201c${row.name}\u201d under My Written Specs.`
-        : `Saved \u201c${row.name}\u201d to your ${division} O&M list.`
-    );
-    setName('');
-    setHint('');
-    window.setTimeout(() => {
-      closeDialog();
-    }, 1400);
+    const fieldCount = Object.keys(live.fields || {}).length;
+    if (fieldCount < 1) {
+      setErr('Draft has no section text yet. Click Save Draft, wait, then Save as Template.');
+      return;
+    }
+    try {
+      const nextKind: CartaDocKind = isWspDocType(live.docType) ? 'WSP' : 'OMM';
+      const division: UserTemplateDivision =
+        live.projectType.toUpperCase() === 'TRT' ? 'TRT' : 'PS';
+      const row = saveUserTemplate({
+        name,
+        hint,
+        division,
+        kind: nextKind,
+        ownerEmail: email,
+        fields: live.fields,
+        customSections: live.customSections,
+        sectionOverrides: live.sectionOverrides,
+        mediaMap: {},
+      });
+      setMsg(
+        nextKind === 'WSP'
+          ? `Saved \u201c${row.name}\u201d under My Written Specs. New number \u2192 WSP \u2192 pick that name.`
+          : `Saved \u201c${row.name}\u201d to your ${division} O&M list.`
+      );
+      window.setTimeout(() => {
+        closeDialog();
+      }, 2200);
+    } catch (e) {
+      setErr(e instanceof Error ? e.message : String(e));
+    }
   };
 
   const dialog =
@@ -172,7 +189,7 @@ export function OmSaveAsTemplateButton() {
               </h3>
               <p className="text-[11px] text-gray-600 mb-3">
                 {kind === 'WSP'
-                  ? 'My Written Specs is this login/browser only. To make THIS job the official Endurance Go-By for every AE, download the snapshot and send it.'
+                  ? 'Save keeps a copy on this login/browser under My Written Specs. That is not the company Endurance Go-By. Download official snapshot to bake it for every AE.'
                   : 'Only your login sees this. Branding follows MCI\u2013PS / MCI\u2013TRT. Photos are not stored (same as Blank).'}
               </p>
               <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Name</label>
@@ -190,6 +207,7 @@ export function OmSaveAsTemplateButton() {
                 className="w-full text-sm px-2.5 py-2 border border-mci-border rounded mb-3"
                 placeholder="Optional one-line note"
               />
+              {err ? <p className="text-[11px] text-red-700 font-semibold mb-2">{err}</p> : null}
               {msg ? <p className="text-[11px] text-green-700 mb-2">{msg}</p> : null}
               <div className="flex justify-end gap-2 flex-wrap">
                 <button type="button" onClick={closeDialog} className="text-[11px] text-gray-500 px-2">
@@ -198,7 +216,10 @@ export function OmSaveAsTemplateButton() {
                 {kind === 'WSP' ? (
                   <button
                     type="button"
-                    onClick={() => setMsg(downloadOfficialSnapshot())}
+                    onClick={() => {
+                      setErr('');
+                      setMsg(downloadOfficialSnapshot());
+                    }}
                     className={OM_CMD_BTN}
                   >
                     Download official snapshot
