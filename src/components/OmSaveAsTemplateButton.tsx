@@ -24,6 +24,7 @@ function clickSaveDraft(): void {
 function readLiveDraft(): {
   projectType: string;
   docType: string;
+  documentNumber: string;
   fields: Record<string, string>;
   customSections: unknown;
   sectionOverrides: unknown;
@@ -38,6 +39,7 @@ function readLiveDraft(): {
     return {
       projectType: String(ctx.projectType || draft?.ctx?.projectType || 'PS'),
       docType: String(ctx.docType || draft?.ctx?.docType || ''),
+      documentNumber: doc,
       fields: draft.fields || {},
       customSections: draft.customSections || {},
       sectionOverrides: draft.sectionOverrides || draft?.ctx?.sectionOverrides || {},
@@ -46,6 +48,27 @@ function readLiveDraft(): {
   } catch {
     return null;
   }
+}
+
+function downloadOfficialSnapshot(): string {
+  const live = readLiveDraft();
+  if (!live) return 'Save Draft first, then download the snapshot.';
+  const payload = {
+    kind: isWspDocType(live.docType) ? 'WSP' : 'OMM',
+    sourceDocumentNumber: live.documentNumber,
+    exportedAt: new Date().toISOString(),
+    fields: live.fields,
+    customSections: live.customSections,
+    sectionOverrides: live.sectionOverrides,
+  };
+  const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${live.documentNumber.replace(/[^A-Za-z0-9._-]+/g, '_')}-TEMPLATE-SNAPSHOT.json`;
+  a.click();
+  URL.revokeObjectURL(url);
+  return 'Snapshot downloaded. Send that JSON and the official Endurance Go-By will be replaced with this exact text and color.';
 }
 
 export function OmSaveAsTemplateButton() {
@@ -149,7 +172,7 @@ export function OmSaveAsTemplateButton() {
               </h3>
               <p className="text-[11px] text-gray-600 mb-3">
                 {kind === 'WSP'
-                  ? 'Stores this Written Specs skeleton under My Written Specs on PS \u2192 Engineering \u2192 PM \u2192 WSP. Photos are not stored. Official O&M templates are not changed.'
+                  ? 'My Written Specs is this login/browser only. To make THIS job the official Endurance Go-By for every AE, download the snapshot and send it.'
                   : 'Only your login sees this. Branding follows MCI\u2013PS / MCI\u2013TRT. Photos are not stored (same as Blank).'}
               </p>
               <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Name</label>
@@ -168,10 +191,19 @@ export function OmSaveAsTemplateButton() {
                 placeholder="Optional one-line note"
               />
               {msg ? <p className="text-[11px] text-green-700 mb-2">{msg}</p> : null}
-              <div className="flex justify-end gap-2">
+              <div className="flex justify-end gap-2 flex-wrap">
                 <button type="button" onClick={closeDialog} className="text-[11px] text-gray-500 px-2">
                   Cancel
                 </button>
+                {kind === 'WSP' ? (
+                  <button
+                    type="button"
+                    onClick={() => setMsg(downloadOfficialSnapshot())}
+                    className={OM_CMD_BTN}
+                  >
+                    Download official snapshot
+                  </button>
+                ) : null}
                 <button type="button" onClick={save} className={OM_CMD_BTN}>
                   Save
                 </button>
