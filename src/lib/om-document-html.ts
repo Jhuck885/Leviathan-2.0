@@ -1,4 +1,4 @@
-/** Pure HTML builder for full O&M document (cover → revision → TOC → body) */
+/** Pure HTML builder for full O&M / Written Spec document (cover → revision → TOC → body) */
 
 import { type MediaMap, getMedia } from './om-media';
 import { renderMediaHtml, buildFigureMap } from './om-preview-media';
@@ -39,6 +39,7 @@ import {
   rebucketCustomSections,
 } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
+import { isWspDocType } from './om-template-wsp';
 
 export interface OmDocContext {
   documentNumber: string;
@@ -63,6 +64,11 @@ export interface CustomSec {
 
 function esc(s: string): string {
   return escHtml(s);
+}
+
+function sessionIsWsp(ctx: OmDocContext): boolean {
+  if (isWspDocType(ctx.docType)) return true;
+  return /(?:-|\u2013|\u2014)WSP(?:-|\u2013|\u2014)/i.test(String(ctx.documentNumber || ''));
 }
 
 const LEGACY_PACK_NOTE_MARKER =
@@ -180,7 +186,11 @@ export function buildOmDocumentHtml(opts: {
 }): string {
   const { ctx, cover, revisionRows, fields, mediaMap } = opts;
   const overrides = opts.sectionOverrides || emptySectionOverrides();
-  const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId });
+  const wsp = sessionIsWsp(ctx);
+  const tpl = getOmTemplate(ctx.projectType, {
+    wetTemplateId: ctx.wetTemplateId,
+    docType: wsp ? 'WSP' : ctx.docType,
+  });
   const baseFixed = opts.fixed?.length ? opts.fixed : tpl.fixed;
   const fixed = applyFixedOverrides(baseFixed, overrides);
   const fixedIds = fixed.map(([id]) => id);
@@ -201,6 +211,7 @@ export function buildOmDocumentHtml(opts: {
       return stripLegacyPackNote(raw);
     }
     if (raw) return raw;
+    if (wsp) return '';
     if (isPs) return keepFieldText(FTX_STANDARD_VERBIAGE[id] || '');
     if (isTrt) return keepFieldText(WET_STANDARD_VERBIAGE[id] || '');
     return '';
@@ -216,7 +227,7 @@ export function buildOmDocumentHtml(opts: {
     tpl.isPackMajor
   );
 
-  let html = renderCoverPageHtml(ctx, cover);
+  let html = renderCoverPageHtml({ ...ctx }, cover);
   html += renderRevisionPageHtml(ctx, revisionRows);
 
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
@@ -395,7 +406,7 @@ export function buildOmDocumentHtml(opts: {
       }
     });
 
-    if (isPs && n === 1) {
+    if (isPs && n === 1 && !wsp) {
       const warrantyKids = ['s1_7_1', 's1_7_2'];
       if (
         warrantyKids.some(
