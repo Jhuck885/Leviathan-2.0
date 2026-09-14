@@ -10,13 +10,15 @@ export type SelectOmTemplateOpts = GetOmTemplateOpts & {
   docType?: string | null;
 };
 
-function sessionDocType(): string {
-  if (typeof window === 'undefined') return '';
+function sessionLooksWsp(): boolean {
+  if (typeof window === 'undefined') return false;
   try {
     const raw = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
-    return String(raw.docType || '');
+    if (isWspDocType(String(raw.docType || ''))) return true;
+    const num = String(raw.documentNumber || raw.num || '');
+    return /(?:-|\u2013|\u2014)WSP(?:-|\u2013|\u2014)/i.test(num);
   } catch {
-    return '';
+    return false;
   }
 }
 
@@ -31,9 +33,9 @@ export function selectOmTemplate(
       : opts.wetTemplateId;
   const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
   const docType =
-    (opts && typeof opts === 'object' ? String(opts.docType || '') : '') || sessionDocType();
+    (opts && typeof opts === 'object' ? String(opts.docType || '') : '') || '';
 
-  if (type === 'PS' && isWspDocType(docType)) return wspWrittenSpecsTemplate();
+  if (isWspDocType(docType) || sessionLooksWsp()) return wspWrittenSpecsTemplate();
 
   const wetFilter =
     type === 'TRT' && (isMntFilterTemplateId(wetId) || docType === 'MNT');
