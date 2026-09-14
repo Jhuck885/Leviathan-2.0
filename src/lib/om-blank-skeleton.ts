@@ -1,5 +1,16 @@
 import type { FixedSection, OmTemplateBundle, SectionGroup, TocEntry } from './om-template';
-import { isWspDocType, wspWrittenSpecsTemplate } from './om-template-wsp';
+import { isWspDocType } from './om-template-wsp';
+import { brandedWspTemplate } from './om-template-wsp-brand';
+
+function sessionProjectType(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const raw = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
+    return String(raw.projectType || '');
+  } catch {
+    return '';
+  }
+}
 
 function sessionIsWrittenSpec(): boolean {
   if (typeof window === 'undefined') return false;
@@ -14,7 +25,9 @@ function sessionIsWrittenSpec(): boolean {
 }
 
 export function introductionOnlyBundle(brand: 'wet' | 'flowtronex'): OmTemplateBundle {
-  if (sessionIsWrittenSpec()) return wspWrittenSpecsTemplate();
+  if (sessionIsWrittenSpec()) {
+    return brandedWspTemplate(sessionProjectType() || (brand === 'wet' ? 'TRT' : 'PS'));
+  }
 
   const officialToc: TocEntry[] = [{ num: '1', title: 'Introduction', level: 1, page: 5 }];
   const fixed: FixedSection[] = [['s1', 1, '1', 'Introduction']];
