@@ -48,6 +48,12 @@ const KEEP_HEAD_PRINT_CSS = `
   break-inside: avoid-page !important;
   break-inside: avoid !important;
 }
+.om-indent, .om-hang {
+  white-space: pre-wrap !important;
+  tab-size: 4 !important;
+}
+.om-b, strong.om-b { font-weight: 700 !important; }
+.om-i, em.om-i { font-style: italic !important; }
 `;
 
 function ensureKeepHeadStyle(doc: Document): void {
