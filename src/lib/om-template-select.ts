@@ -4,12 +4,13 @@ import { mntFilterTemplate } from './om-template-mnt-filter';
 import { isMntFilterTemplateId } from './om-wet-templates';
 import { housingOmBundle } from './om-ps-housing-bundle';
 import { isPsHousingUnit } from './om-ps-templates';
-import { wspWrittenSpecsTemplate } from './om-template-wsp';
+import { brandedWspTemplate } from './om-template-wsp-brand';
 import { looksLikeWrittenSpec, sessionLooksLikeWrittenSpec } from './om-wsp-detect';
 
 export type SelectOmTemplateOpts = GetOmTemplateOpts & {
   docType?: string | null;
   documentNumber?: string | null;
+  wspTemplateId?: string | null;
 };
 
 export function selectOmTemplate(
@@ -24,9 +25,10 @@ export function selectOmTemplate(
   const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
   const docType = opts && typeof opts === 'object' ? String(opts.docType || '') : '';
   const documentNumber = opts && typeof opts === 'object' ? String(opts.documentNumber || '') : '';
+  const wspId = opts && typeof opts === 'object' ? opts.wspTemplateId : undefined;
 
   if (looksLikeWrittenSpec({ docType, documentNumber }) || sessionLooksLikeWrittenSpec()) {
-    return wspWrittenSpecsTemplate();
+    return brandedWspTemplate(projectType, wspId);
   }
 
   const wetFilter =
