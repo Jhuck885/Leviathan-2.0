@@ -1,5 +1,5 @@
 /**
- * WET (MCI–TRT) system templates. Dropdown = baked books only.
+ * WET (MCI–TRT) templates. Add a row when a new book is baked.
  */
 
 export type WetTemplateId = 'blank' | 'plh-goby' | 'mmf-filter-maint';
@@ -12,19 +12,19 @@ export type WetTemplateMeta = {
 
 export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
   {
-    id: 'blank',
-    label: 'Blank Document',
-    hint: 'Empty cover + Section 1 Untitled. TOC grows as you add Level 1 / 2 / 3 sections.',
-  },
-  {
     id: 'plh-goby',
-    label: 'WET Go-By (MMF + RO + PX + CIP)',
-    hint: 'Standard new WET O&M. Full 0000544 TOC. Delete sections this job does not use.',
+    label: 'TRT · WET · O&M',
+    hint: 'Standard WET O&M (MMF + RO + PX + CIP). Delete sections this job does not use.',
   },
   {
     id: 'mmf-filter-maint',
-    label: 'MMF Filter Maintenance Manual',
-    hint: 'MNT book from 0000001. Media load / classification / field record. Not an O&M go-by.',
+    label: 'TRT · WET · MNT · MMF Filter',
+    hint: 'Filter maintenance manual. Not an O&M.',
+  },
+  {
+    id: 'blank',
+    label: 'TRT · WET · O&M · Blank',
+    hint: 'Cover + Section 1 only. TOC grows as you add sections.',
   },
 ] as const;
 
