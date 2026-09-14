@@ -2,20 +2,28 @@
 
 import { useMemo } from 'react';
 import { useSession } from 'next-auth/react';
-import { WSP_OFFICIAL_TEMPLATES, getWspTemplateMeta } from '@/lib/om-wsp-templates';
+import {
+  defaultWspTemplateId,
+  getWspTemplateMeta,
+  wspTemplatesForProject,
+} from '@/lib/om-wsp-templates';
 import { listUserTemplates, isUserTemplateId } from '@/lib/om-user-templates';
 
 type Props = {
   value: string;
   onChange: (id: string) => void;
+  projectType?: string | null;
   required?: boolean;
 };
 
-export function WspTemplateSelect({ value, onChange, required = true }: Props) {
+export function WspTemplateSelect({ value, onChange, projectType, required = true }: Props) {
   const { data } = useSession();
   const email = data?.user?.email || '';
-  const mine = useMemo(() => listUserTemplates(email, 'PS', 'WSP'), [email]);
-  const official = getWspTemplateMeta(value || null);
+  const type = String(projectType || 'PS').toUpperCase();
+  const division = type === 'TRT' ? 'TRT' : 'PS';
+  const official = useMemo(() => wspTemplatesForProject(type), [type]);
+  const mine = useMemo(() => listUserTemplates(email, division, 'WSP'), [email, division]);
+  const officialHit = getWspTemplateMeta(value || null);
   const mineHit = mine.find((t) => t.id === value);
 
   return (
@@ -29,7 +37,7 @@ export function WspTemplateSelect({ value, onChange, required = true }: Props) {
         className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red bg-white"
       >
         <option value="">Select template…</option>
-        {WSP_OFFICIAL_TEMPLATES.map((t) => (
+        {official.map((t) => (
           <option key={t.id} value={t.id}>
             {t.label}
           </option>
@@ -46,13 +54,15 @@ export function WspTemplateSelect({ value, onChange, required = true }: Props) {
       </select>
       {mineHit ? (
         <p className="text-[11px] text-gray-500 mt-1">{mineHit.hint}</p>
-      ) : official ? (
-        <p className="text-[11px] text-gray-500 mt-1">{official.hint}</p>
+      ) : officialHit ? (
+        <p className="text-[11px] text-gray-500 mt-1">{officialHit.hint}</p>
       ) : isUserTemplateId(value) ? (
         <p className="text-[11px] text-gray-500 mt-1">Saved Written Specs skeleton.</p>
       ) : (
         <p className="text-[11px] text-amber-700 mt-1">
-          Required for WSP. Blank starts empty. Save as Template keeps your skeleton for the next number.
+          {type === 'TRT'
+            ? `Required. Default is ${defaultWspTemplateId('TRT') === 'wsp-trt-blank' ? 'TRT · WET · Written Spec · Blank' : 'WET Written Spec'}. Save a template after you write the book.`
+            : 'Required. Endurance is the PS Flowtronex book. Blank is TOC only.'}
         </p>
       )}
     </div>
