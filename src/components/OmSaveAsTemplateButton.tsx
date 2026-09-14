@@ -50,11 +50,16 @@ function readLiveDraft(): {
   }
 }
 
+function snapshotKind(docType: string): CartaDocKind {
+  return isWspDocType(docType) ? 'WSP' : 'OMM';
+}
+
 function downloadOfficialSnapshot(): string {
   const live = readLiveDraft();
   if (!live) return 'Save Draft first, then download the snapshot.';
+  const kind = snapshotKind(live.docType);
   const payload = {
-    kind: isWspDocType(live.docType) ? 'WSP' : 'OMM',
+    kind,
     sourceDocumentNumber: live.documentNumber,
     exportedAt: new Date().toISOString(),
     fields: live.fields,
@@ -68,7 +73,9 @@ function downloadOfficialSnapshot(): string {
   a.download = `${live.documentNumber.replace(/[^A-Za-z0-9._-]+/g, '_')}-TEMPLATE-SNAPSHOT.json`;
   a.click();
   URL.revokeObjectURL(url);
-  return 'Snapshot downloaded. Attach that JSON here to bake official Endurance Go-By.';
+  return kind === 'WSP'
+    ? 'Snapshot downloaded. Attach that JSON to bake the official Written Spec.'
+    : 'Snapshot downloaded. Attach that JSON to bake TRT \u00b7 WET \u00b7 O&M (MMF+RO+PX+CIP).';
 }
 
 export function OmSaveAsTemplateButton() {
@@ -103,7 +110,7 @@ export function OmSaveAsTemplateButton() {
     clickSaveDraft();
     window.setTimeout(() => {
       const live = readLiveDraft();
-      setKind(live && isWspDocType(live.docType) ? 'WSP' : 'OMM');
+      setKind(live ? snapshotKind(live.docType) : 'OMM');
       setMsg('');
       setErr('');
       setOpen(true);
@@ -143,7 +150,7 @@ export function OmSaveAsTemplateButton() {
       return;
     }
     try {
-      const nextKind: CartaDocKind = isWspDocType(live.docType) ? 'WSP' : 'OMM';
+      const nextKind: CartaDocKind = snapshotKind(live.docType);
       const division: UserTemplateDivision =
         live.projectType.toUpperCase() === 'TRT' ? 'TRT' : 'PS';
       const row = saveUserTemplate({
@@ -159,14 +166,14 @@ export function OmSaveAsTemplateButton() {
       });
       setMsg(
         nextKind === 'WSP'
-          ? `Saved \u201c${row.name}\u201d under My Written Specs. New number \u2192 WSP \u2192 pick that name.`
-          : `Saved \u201c${row.name}\u201d to your ${division} O&M list.`
+          ? `Saved \u201c${row.name}\u201d under My Written Specs on this browser only.`
+          : `Saved \u201c${row.name}\u201d under My templates on this browser only. That is not the company WET O&M. Download official snapshot to bake 0000544 for every AE.`
       );
-      window.setTimeout(() => {
-        closeDialog();
-      }, 2200);
     } catch (e) {
-      setErr(e instanceof Error ? e.message : String(e));
+      setErr(
+        (e instanceof Error ? e.message : String(e)) +
+          ' Use Download official snapshot instead.'
+      );
     }
   };
 
@@ -185,12 +192,12 @@ export function OmSaveAsTemplateButton() {
             <div className="relative bg-white rounded-md shadow-xl w-full max-w-md max-h-[min(90vh,520px)] overflow-y-auto p-5 pr-10">
               <OmPopupClose onClick={closeDialog} label="Close save as template" />
               <h3 id="om-save-template-title" className="text-sm font-bold text-mci-charcoal mb-1">
-                {kind === 'WSP' ? 'Save Written Specs Template' : 'Save as Template'}
+                {kind === 'WSP' ? 'Save Written Specs Template' : 'Save O&M Template'}
               </h3>
               <p className="text-[11px] text-gray-600 mb-3">
                 {kind === 'WSP'
-                  ? 'Save keeps a copy on this login/browser under My Written Specs. That is not the company Endurance Go-By. Download official snapshot to bake it for every AE.'
-                  : 'Only your login sees this. Branding follows MCI\u2013PS / MCI\u2013TRT. Photos are not stored (same as Blank).'}
+                  ? 'Save keeps a copy on this login/browser. Download official snapshot to bake the company Written Spec.'
+                  : 'Save keeps a copy on this login/browser only and often fails on a full book (0000544). Download official snapshot and send that JSON \u2014 that is how TRT \u00b7 WET \u00b7 O&M (MMF+RO+PX+CIP) gets baked for every AE.'}
               </p>
               <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Name</label>
               <input
@@ -198,7 +205,7 @@ export function OmSaveAsTemplateButton() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full text-sm px-2.5 py-2 border border-mci-border rounded mb-2"
-                placeholder={kind === 'WSP' ? 'e.g. Endurance municipal go-by' : 'e.g. Caribbean turf go-by'}
+                placeholder={kind === 'WSP' ? 'e.g. Endurance municipal' : 'e.g. MMF+RO+PX+CIP'}
               />
               <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Hint</label>
               <input
@@ -213,20 +220,18 @@ export function OmSaveAsTemplateButton() {
                 <button type="button" onClick={closeDialog} className="text-[11px] text-gray-500 px-2">
                   Cancel
                 </button>
-                {kind === 'WSP' ? (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setErr('');
-                      setMsg(downloadOfficialSnapshot());
-                    }}
-                    className={OM_CMD_BTN}
-                  >
-                    Download official snapshot
-                  </button>
-                ) : null}
+                <button
+                  type="button"
+                  onClick={() => {
+                    setErr('');
+                    setMsg(downloadOfficialSnapshot());
+                  }}
+                  className={OM_CMD_BTN}
+                >
+                  Download official snapshot
+                </button>
                 <button type="button" onClick={save} className={OM_CMD_BTN}>
-                  Save
+                  Save (this browser)
                 </button>
               </div>
             </div>
