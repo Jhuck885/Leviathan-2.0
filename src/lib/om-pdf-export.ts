@@ -12,6 +12,7 @@ import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { OM_PRINT_TABLE_BORDER_CSS } from './om-print-table-css';
 import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
+import { glueHeadingToFollowingContent } from './om-print-keep-head';
 
 /** One system face. Mixed Courier + Century Gothic subsets explode under Acrobat Edit. */
 const OM_PRINT_FONT = 'Arial, Helvetica, sans-serif';
@@ -207,8 +208,23 @@ function buildPrintCss(brandBlue: string): string {
     .om-table-block { page-break-inside: auto !important; }
     p.om-cover-banner { font-size: 22px !important; line-height: 1.15 !important; white-space: normal !important; margin: 0 !important; }
     .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 6px !important; white-space: normal !important; }
+    .om-keep-head { page-break-inside: avoid !important; break-inside: avoid-page !important; }
   }
-` + OM_PRINT_TABLE_BORDER_CSS;
+` + OM_PRINT_TABLE_BORDER_CSS + `
+  .om-keep-head {
+    page-break-inside: avoid !important;
+    break-inside: avoid-page !important;
+    break-inside: avoid !important;
+  }
+  h2.om-major-heading, .om-major-heading,
+  h3.om-sub-heading, .om-sub-heading,
+  h4.om-sub-heading {
+    page-break-after: avoid !important;
+    break-after: avoid-page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
+`;
 }
 
 function waitForImages(doc: Document, timeoutMs = 12000): Promise<void> {
@@ -241,9 +257,10 @@ function absolutizeAssetUrls(html: string): string {
 }
 
 const KEEP_TOGETHER_SELECTOR =
-  '.om-safety-alert, .om-safety-legend, .om-figure, .hmi-plate, .hmi-note-with-image';
+  '.om-safety-alert, .om-safety-legend, .om-figure, .hmi-plate, .hmi-note-with-image, .om-keep-head';
 
 function isKeepTogether(el: Element): boolean {
+  if (el.classList && el.classList.contains('om-keep-head')) return true;
   if (el.matches && el.matches(KEEP_TOGETHER_SELECTOR)) return true;
   return el.tagName === 'H2' || el.tagName === 'H3' || el.tagName === 'H4';
 }
@@ -300,7 +317,7 @@ function installTheadRunningHeader(doc: Document): void {
     }
   });
 
-  const bodyBlocks = collectBodyPrintBlocks(root);
+  const bodyBlocks = glueHeadingToFollowingContent(doc, collectBodyPrintBlocks(root));
   while (root.firstChild) root.removeChild(root.firstChild);
   frontMatter.forEach((el) => root.appendChild(el));
   if (!bodyBlocks.length) return;
