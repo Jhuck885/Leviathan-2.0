@@ -1,1 +1,6 @@
-export const WSP_ENDURANCE_FIELDS_P09: Record<string, string> = {};
+/** Verbatim Rev. D 9.01–9.02 */
+export const WSP_ENDURANCE_FIELDS_P09: Record<string, string> = {
+  s9: "",
+  s9_01: "Furnish UL Listed 508a complete control panel that will provide the necessary controls to efficiently control the irrigation pumping system. The system shall be comprised of the components described in this section and specified in the technical datasheet. The system will provide all the required components including but not limited to main disconnect, surge protection, phase monitor, fuses/blocks, variable speed drive, high speed drive fuse protection, dual interlocked contactors, solid state overloads, door devices, color HMI touch screen and PLC.",
+  s9_02: "Control system shall be a standard product with a configurable program. The system shall not use a custom program or one that requires modification to provide the specified system control. The HMI must use a manufacturer's standard offering without requiring screen or database changes.\n\nSupply power is as called out on the technical datasheet.\n\nRatings/Listings\nA. All products shall be UL labeled and meet the requirements of UL508a and maintain cUL.\nB. 100 ka Short Circuit Current Rating of the panel\nC. Service Entrance Rated\nD. Manufactured by an ISO9001:2015 facility.\n\nEnvironmental requirements\nA. Temperature 14 to 122 Deg F.\nB. Relative Humidity 98% maximum",
+};
