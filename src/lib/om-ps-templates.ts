@@ -1,5 +1,5 @@
 /**
- * Flowtronex (MCI–PS) O&M templates.
+ * Flowtronex (MCI–PS) O&M templates. Add a row when a new book is baked.
  */
 
 export type PsTemplateId = 'blank' | 'ps-go-by' | 'ps-housing-unit';
@@ -12,19 +12,19 @@ export type PsTemplateMeta = {
 
 export const PS_OM_TEMPLATES: readonly PsTemplateMeta[] = [
   {
-    id: 'blank',
-    label: 'Blank Document',
-    hint: 'Empty cover + Section 1 Introduction. TOC grows as you add Level 1 / 2 / 3 sections.',
-  },
-  {
     id: 'ps-go-by',
-    label: 'PS Go-By',
-    hint: 'FTX Standard Turf MPC — printed TOC (11 majors). Body 1–5 in Carta. Packs 6–11 = attachment index + X for Acrobat.',
+    label: 'PS · Flowtronex · O&M',
+    hint: 'Standard pump station O&M. Delete sections this job does not use.',
   },
   {
     id: 'ps-housing-unit',
-    label: 'Pump Station Housing Unit',
-    hint: 'Baked from MCI–PS-0001011 VSS / Sweetwater. Dual-zone overview, housing sequencing, VSS attachment indexes. Packs 6–11 = X for Acrobat.',
+    label: 'PS · Flowtronex · O&M · Housing Unit',
+    hint: 'Housing Unit book (VSS / Sweetwater). Packs 6–11 stay X for Acrobat.',
+  },
+  {
+    id: 'blank',
+    label: 'PS · Flowtronex · O&M · Blank',
+    hint: 'Cover + Section 1 only. TOC grows as you add sections.',
   },
 ] as const;
 
