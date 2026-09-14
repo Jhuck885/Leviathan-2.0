@@ -4,12 +4,14 @@ import { isBlankTemplateId, isMntFilterTemplateId } from './om-wet-templates';
 import { mntFilterTemplate } from './om-template-mnt-filter';
 import { housingOmBundle } from './om-ps-housing-bundle';
 import { isPsHousingUnit } from './om-ps-templates';
-import { isWspDocType, wspWrittenSpecsTemplate } from './om-template-wsp';
+import { isWspDocType } from './om-template-wsp';
+import { brandedWspTemplate } from './om-template-wsp-brand';
 
 export type ResolveOmTemplateOpts = GetOmTemplateOpts & {
   blankDocument?: boolean | null;
   psTemplateId?: string | null;
   docType?: string | null;
+  wspTemplateId?: string | null;
 };
 
 function explicitGoBy(wetId?: string | null, psId?: string | null): boolean {
@@ -29,9 +31,10 @@ export function resolveOmTemplate(
   const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
   const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
   const docType = opts && typeof opts === 'object' ? opts.docType : undefined;
+  const wspId = opts && typeof opts === 'object' ? opts.wspTemplateId : undefined;
 
-  if ((projectType || '').toUpperCase() === 'PS' && isWspDocType(docType)) {
-    return wspWrittenSpecsTemplate();
+  if (isWspDocType(docType)) {
+    return brandedWspTemplate(projectType, wspId);
   }
 
   if (!explicitGoBy(wetId, psId) && (blankOpt || isBlankTemplateId(wetId) || psId === 'blank')) {
