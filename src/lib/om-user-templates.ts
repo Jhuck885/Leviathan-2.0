@@ -39,8 +39,32 @@ function readAll(): UserTemplate[] {
   }
 }
 
+function compactRow(row: UserTemplate): UserTemplate {
+  return {
+    ...row,
+    snapshot: {
+      fields: row.snapshot?.fields || {},
+      customSections: row.snapshot?.customSections || {},
+      sectionOverrides: row.snapshot?.sectionOverrides || {},
+      mediaMap: {},
+    },
+  };
+}
+
 function writeAll(list: UserTemplate[]): void {
-  localStorage.setItem(KEY, JSON.stringify(list));
+  const attempts: UserTemplate[][] = [list, list.map(compactRow)];
+  let last: unknown = null;
+  for (const attempt of attempts) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(attempt));
+      return;
+    } catch (err) {
+      last = err;
+    }
+  }
+  throw new Error(
+    'Browser storage is full. Use Download official snapshot instead of Save.'
+  );
 }
 
 export function listUserTemplates(
@@ -115,7 +139,7 @@ export function saveUserTemplate(opts: {
       mediaMap: stripMediaLikeBlank(opts.mediaMap),
     },
   };
-  writeAll([...readAll(), row]);
+  writeAll([...readAll(), compactRow(row)]);
   return row;
 }
 
