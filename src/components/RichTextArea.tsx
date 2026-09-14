@@ -240,3 +240,308 @@ function applyInlineTag(tagName: 'strong' | 'em') {
 function colorSelection(hex: string, root: HTMLElement): HTMLElement[] {
   return applyMultiLineFontColor(hex, root);
 }
+
+export function RichTextArea({
+  value,
+  onChange,
+  rows = 3,
+  placeholder,
+  className,
+  compact = false,
+}: Props) {
+  const rootRef = useRef<HTMLDivElement>(null);
+  const focusedRef = useRef(false);
+  const lastRef = useRef(value);
+  const savedSelRef = useRef<SavedSel | null>(null);
+  const [hex, setHex] = useState('#1C1C1C');
+
+  const rememberRange = () => {
+    const root = rootRef.current;
+    if (!root) return;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    const lines = selectedLineEls(root);
+    if (!lines.length) return;
+    const first = lineIntersection(lines[0], range);
+    const last = lineIntersection(lines[lines.length - 1], range);
+    savedSelRef.current = {
+      startLine: lines[0],
+      endLine: lines[lines.length - 1],
+      start: first.start,
+      end: last.end,
+    };
+  };
+
+  const restoreSaved = () => {
+    const saved = savedSelRef.current;
+    if (!saved || !saved.startLine.isConnected || !saved.endLine.isConnected) return;
+    placeSelectionAcross(saved.startLine, saved.start, saved.endLine, saved.end);
+  };
+
+  const emit = useCallback(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    const next = joinLines(readLines(root));
+    lastRef.current = next;
+    onChange(next);
+  }, [onChange]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    if (focusedRef.current) return;
+    if (lastRef.current === value && root.childElementCount) return;
+    paint(root, value);
+    lastRef.current = value;
+  }, [value]);
+
+  const applyIndent = (outdent: boolean) => {
+    const root = rootRef.current;
+    if (!root) return;
+    selectedLineEls(root).forEach((el) => {
+      let n = parseInt(el.dataset.indent || '0', 10) || 0;
+      n = outdent ? Math.max(0, n - 1) : Math.min(8, n + 1);
+      styleLine(el, n);
+    });
+    emit();
+  };
+
+  const applyWrap = (kind: 'bold' | 'italic') => {
+    applyInlineTag(kind === 'bold' ? 'strong' : 'em');
+    rememberRange();
+    emit();
+  };
+
+  const applyColor = (rawHex: string) => {
+    const ok = normalizeHex(rawHex);
+    if (!ok) return;
+    setHex(ok);
+    const root = rootRef.current;
+    if (!root) return;
+    restoreSaved();
+    const painted = colorSelection(ok, root);
+    if (!painted.length) return;
+    rememberRange();
+    emit();
+  };
+
+  const applyLink = () => {
+    restoreSaved();
+    const sel = window.getSelection();
+    const selected = sel && sel.rangeCount ? sel.toString().trim() : '';
+    const url = window.prompt(
+      'Enter URL (https://\u2026)',
+      selected.startsWith('http') ? selected : 'https://'
+    );
+    if (!url || !url.trim()) return;
+    if (!isSafeHttpUrl(url.trim())) {
+      alert('Only http:// or https:// links are allowed.');
+      return;
+    }
+    const label =
+      selected && !selected.startsWith('http')
+        ? selected
+        : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
+    const a = document.createElement('a');
+    a.className = 'om-link';
+    a.href = url.trim();
+    a.target = '_blank';
+    a.rel = 'noopener noreferrer';
+    a.style.color = '#1565A3';
+    a.style.fontWeight = '700';
+    a.style.textDecoration = 'underline';
+    a.textContent = label;
+    const live = window.getSelection();
+    if (live && live.rangeCount && !live.getRangeAt(0).collapsed) {
+      live.getRangeAt(0).deleteContents();
+      live.getRangeAt(0).insertNode(a);
+    } else {
+      caretLine()?.appendChild(a);
+    }
+    const line = closestLine(a) || caretLine();
+    if (line) refreshLine(line);
+    emit();
+  };
+
+  const splitAtSelection = () => {
+    const el = caretLine();
+    if (!el) return;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    const full = serializeLineEl(el);
+    const { start } = offsetsInLine(el, range);
+    const before = full.slice(0, start);
+    const moving = full.slice(start);
+    el.innerHTML = displayLineHtml(before);
+    const neu = makeLine(parseInt(el.dataset.indent || '0', 10) || 0, moving);
+    el.after(neu);
+    placeCaret(neu, 0);
+    emit();
+  };
+
+  const mergeWithPrevious = () => {
+    const el = caretLine();
+    const prev = el?.previousElementSibling as HTMLElement | null;
+    if (!el || !prev || !prev.dataset.omLine) return false;
+    const sel = window.getSelection();
+    if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
+    const { start } = offsetsInLine(el, sel.getRangeAt(0));
+    if (start > 0) return false;
+    const keep = serializeLineEl(prev);
+    const add = serializeLineEl(el);
+    prev.innerHTML = displayLineHtml(keep + add);
+    el.remove();
+    placeCaret(prev, keep.length);
+    emit();
+    return true;
+  };
+
+  const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === 'Tab') {
+      e.preventDefault();
+      applyIndent(e.shiftKey);
+      return;
+    }
+    if (e.key === 'Enter') {
+      e.preventDefault();
+      splitAtSelection();
+      return;
+    }
+    if (e.key === 'Backspace') {
+      if (mergeWithPrevious()) e.preventDefault();
+      return;
+    }
+    if (!(e.ctrlKey || e.metaKey)) return;
+    const key = e.key.toLowerCase();
+    if (key === 'b') {
+      e.preventDefault();
+      applyWrap('bold');
+    } else if (key === 'i') {
+      e.preventDefault();
+      applyWrap('italic');
+    } else if (key === 'k') {
+      e.preventDefault();
+      applyLink();
+    }
+  };
+
+  const btn =
+    'inline-flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red font-semibold';
+
+  return (
+    <div className="w-full">
+      <div className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}>
+        <button type="button" title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('bold')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
+          <span className="font-bold">B</span>
+        </button>
+        <button type="button" title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('italic')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
+          <span className="italic font-serif">I</span>
+        </button>
+        <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={(e) => e.preventDefault()} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+          <span className="underline font-bold text-[#1565A3]">Link</span>
+        </button>
+        <label
+          className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
+          title="Font color — highlight any number of lines, then pick a color"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            rememberRange();
+          }}
+        >
+          <input
+            type="color"
+            value={normalizeHex(hex) || '#1C1C1C'}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              rememberRange();
+            }}
+            onChange={(e) => applyColor(e.target.value)}
+            className={compact ? 'w-5 h-4 p-0 border-0 bg-transparent cursor-pointer' : 'w-6 h-5 p-0 border-0 bg-transparent cursor-pointer'}
+          />
+        </label>
+        <input
+          type="text"
+          value={hex}
+          spellCheck={false}
+          title="Hex color"
+          placeholder="#1C1C1C"
+          onChange={(e) => setHex(e.target.value)}
+          onBlur={() => {
+            const ok = normalizeHex(hex);
+            if (ok) setHex(ok);
+          }}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault();
+              applyColor(hex);
+            }
+          }}
+          className={
+            compact
+              ? 'w-[72px] h-6 text-[10px] px-1 border border-gray-300 rounded font-mono'
+              : 'w-[84px] h-7 text-[11px] px-1.5 border border-gray-300 rounded font-mono'
+          }
+        />
+        <button
+          type="button"
+          title="Apply hex color to the full highlight"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            rememberRange();
+          }}
+          onClick={() => applyColor(hex)}
+          className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
+        >
+          Color
+        </button>
+        <button type="button" title="Indent" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+          \u21e5
+        </button>
+        <button type="button" title="Outdent" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+          \u21e4
+        </button>
+      </div>
+      <div
+        ref={rootRef}
+        contentEditable
+        suppressContentEditableWarning
+        role="textbox"
+        aria-multiline="true"
+        spellCheck
+        lang="en"
+        data-placeholder={placeholder || ''}
+        onFocus={() => {
+          focusedRef.current = true;
+        }}
+        onBlur={() => {
+          focusedRef.current = false;
+          emit();
+        }}
+        onInput={() => emit()}
+        onKeyDown={onKeyDown}
+        onMouseUp={rememberRange}
+        onKeyUp={rememberRange}
+        onClick={(e) => {
+          rememberRange();
+          const a = (e.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
+          if (!a || !a.href) return;
+          e.preventDefault();
+          e.stopPropagation();
+          window.open(a.href, '_blank', 'noopener,noreferrer');
+        }}
+        onPaste={(e) => {
+          e.preventDefault();
+          const text = e.clipboardData.getData('text/plain');
+          document.execCommand('insertText', false, text);
+        }}
+        style={{ minHeight: Math.max(70, rows * 22) }}
+        className={
+          className ||
+          'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'
+        }
+      />
+    </div>
+  );
+}
