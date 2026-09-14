@@ -26,6 +26,8 @@ import {
 } from './om-wet-templates';
 import { isBlankOmSession } from './om-blank-flag';
 import { introductionOnlyBundle } from './om-blank-skeleton';
+import { wspWrittenSpecsTemplate } from './om-template-wsp';
+import { sessionLooksLikeWrittenSpec } from './om-wsp-detect';
 
 export const MAJOR_SECTION_COUNT = 11;
 
@@ -353,6 +355,7 @@ export type GetOmTemplateOpts = {
   wetTemplateId?: string | null;
   psTemplateId?: string | null;
   blankDocument?: boolean | null;
+  docType?: string | null;
 };
 
 export function getOmTemplate(
@@ -364,6 +367,11 @@ export function getOmTemplate(
     typeof opts === 'string' || opts === null || opts === undefined ? opts : opts.wetTemplateId;
   const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
   const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
+  const docType = opts && typeof opts === 'object' ? String(opts.docType || '') : '';
+
+  if (docType.toUpperCase() === 'WSP' || docType.toUpperCase() === 'WS' || sessionLooksLikeWrittenSpec()) {
+    return wspWrittenSpecsTemplate();
+  }
 
   if (blankOpt || rawId === 'blank' || psId === 'blank' || isBlankOmSession()) {
     return introductionOnlyBundle(t === 'TRT' ? 'wet' : 'flowtronex');
