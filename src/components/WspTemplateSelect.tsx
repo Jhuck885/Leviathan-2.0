@@ -3,7 +3,7 @@
 import { useMemo } from 'react';
 import { useSession } from 'next-auth/react';
 import {
-  defaultWspTemplateId,
+  WSP_OFFICIAL_TEMPLATES,
   getWspTemplateMeta,
   wspTemplatesForProject,
 } from '@/lib/om-wsp-templates';
@@ -19,10 +19,14 @@ type Props = {
 export function WspTemplateSelect({ value, onChange, projectType, required = true }: Props) {
   const { data } = useSession();
   const email = data?.user?.email || '';
-  const type = String(projectType || 'PS').toUpperCase();
-  const division = type === 'TRT' ? 'TRT' : 'PS';
-  const official = useMemo(() => wspTemplatesForProject(type), [type]);
-  const mine = useMemo(() => listUserTemplates(email, division, 'WSP'), [email, division]);
+  const type = String(projectType || '').toUpperCase();
+  const official = useMemo(
+    () => (type ? wspTemplatesForProject(type) : WSP_OFFICIAL_TEMPLATES),
+    [type]
+  );
+  const minePs = useMemo(() => listUserTemplates(email, 'PS', 'WSP'), [email]);
+  const mineTrt = useMemo(() => listUserTemplates(email, 'TRT', 'WSP'), [email]);
+  const mine = type === 'TRT' ? mineTrt : type === 'PS' ? minePs : [...minePs, ...mineTrt];
   const officialHit = getWspTemplateMeta(value || null);
   const mineHit = mine.find((t) => t.id === value);
 
@@ -60,9 +64,7 @@ export function WspTemplateSelect({ value, onChange, projectType, required = tru
         <p className="text-[11px] text-gray-500 mt-1">Saved Written Specs skeleton.</p>
       ) : (
         <p className="text-[11px] text-amber-700 mt-1">
-          {type === 'TRT'
-            ? `Required. Default is ${defaultWspTemplateId('TRT') === 'wsp-trt-blank' ? 'TRT · WET · Written Spec · Blank' : 'WET Written Spec'}. Save a template after you write the book.`
-            : 'Required. Endurance is the PS Flowtronex book. Blank is TOC only.'}
+          Pick PS Flowtronex or TRT WET. WET uses the WET logo and #17B0E6. Save a WET snapshot when the book is ready.
         </p>
       )}
     </div>
