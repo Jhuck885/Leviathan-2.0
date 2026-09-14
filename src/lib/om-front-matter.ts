@@ -1,4 +1,4 @@
-/** Cover page + revision history front matter for O&M manuals */
+/** Cover page + revision history front matter for O&M manuals and Written Specs */
 
 import { OM_FONT_STACK, tableHeaderBlue } from './om-media';
 import {
@@ -6,6 +6,7 @@ import {
   HEADER_LOGO_HEIGHT,
 } from './brand-logos';
 import { coverJobTitle } from './om-cover-title';
+import { coverBannerText } from './om-cover-banner';
 import { OM_GRID_STYLE } from './om-print-table-css';
 
 export interface OmCoverData {
@@ -122,12 +123,13 @@ function coverBlankLines(count: number | undefined): string {
   return html;
 }
 
-function coverBannerHtml(): string {
+function coverBannerHtml(ctx?: { documentNumber?: string; docType?: string }): string {
+  const text = coverBannerText(ctx);
   return (
     `<p class="om-cover-banner" style="` +
     `font-size:${COVER_BANNER_PX}px !important;line-height:1.1;font-weight:700;` +
     `margin:0 !important;padding:0;color:#111;letter-spacing:0;text-transform:uppercase;` +
-    `white-space:nowrap;">OPERATION AND MAINTENANCE MANUAL</p>`
+    `white-space:nowrap;">${esc(text)}</p>`
   );
 }
 
@@ -203,6 +205,7 @@ export function renderCoverPageHtml(
     projectNumber: string;
     client: string;
     description: string;
+    docType?: string;
   },
   cover: OmCoverData
 ): string {
@@ -233,7 +236,7 @@ export function renderCoverPageHtml(
   html += `</div>`;
 
   html += coverBlankLines(cover.gapBeforeBanner);
-  html += `<div class="om-cover-top" style="margin:0;">${coverBannerHtml()}</div>`;
+  html += `<div class="om-cover-top" style="margin:0;">${coverBannerHtml(ctx)}</div>`;
 
   html += coverBlankLines(cover.gapBeforeImage);
   html += `<div class="om-cover-art" style="margin:0;">`;
