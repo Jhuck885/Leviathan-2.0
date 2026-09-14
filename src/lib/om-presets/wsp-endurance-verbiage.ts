@@ -10,6 +10,8 @@ import { WSP_ENDURANCE_FIELDS_P09 } from './wsp-endurance-p09';
 import { WSP_ENDURANCE_FIELDS_P10 } from './wsp-endurance-p10';
 import { WSP_ENDURANCE_FIELDS_P11 } from './wsp-endurance-p11';
 import { WSP_ENDURANCE_FIELDS_P12 } from './wsp-endurance-p12';
+import { WSP_ENDURANCE_LIVE_A } from './wsp-endurance-live-a';
+import { WSP_ENDURANCE_LIVE_B } from './wsp-endurance-live-b';
 
 export const WSP_ENDURANCE_FIELDS: Record<string, string> = {
   ...WSP_ENDURANCE_FIELDS_P01,
@@ -24,4 +26,6 @@ export const WSP_ENDURANCE_FIELDS: Record<string, string> = {
   ...WSP_ENDURANCE_FIELDS_P10,
   ...WSP_ENDURANCE_FIELDS_P11,
   ...WSP_ENDURANCE_FIELDS_P12,
+  ...WSP_ENDURANCE_LIVE_A,
+  ...WSP_ENDURANCE_LIVE_B,
 };
