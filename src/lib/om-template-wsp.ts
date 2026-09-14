@@ -82,6 +82,8 @@ export const WSP_TOC: readonly TocEntry[] = [
   { num: '6.05', title: 'H-Style Basket Strainer *Optional*', level: 2, page: 3 },
   { num: '8', title: 'Hardware', level: 1, page: 3 },
   { num: '9', title: 'Control and Power', level: 1, page: 3 },
+  { num: '9.01', title: 'Scope', level: 2, page: 3 },
+  { num: '9.02', title: 'Control System', level: 2, page: 3 },
   { num: '9.03', title: 'Construction', level: 2, page: 3 },
   { num: '9.04', title: 'Surge Arrestor', level: 2, page: 3 },
   { num: '9.05', title: 'Main Service Disconnect', level: 2, page: 3 },
