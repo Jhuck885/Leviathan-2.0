@@ -7,7 +7,8 @@
 import type { FixedSection, OmTemplateBundle, SectionGroup, TocEntry } from './om-template';
 
 export function isWspDocType(docType?: string | null): boolean {
-  return String(docType || '').toUpperCase() === 'WSP';
+  const t = String(docType || '').toUpperCase();
+  return t === 'WSP' || t === 'WS';
 }
 
 export const WSP_MAJOR_TITLES: Record<number, string> = {
@@ -108,6 +109,7 @@ export const WSP_FIELDS: Record<string, string> = Object.fromEntries(
 export function wspWrittenSpecsTemplate(): OmTemplateBundle {
   return {
     brand: 'flowtronex',
+    wetTemplateLabel: 'Written Specs — Endurance Go-By',
     majorSectionCount: 13,
     majorTitles: WSP_MAJOR_TITLES,
     parentHeadings: {},
