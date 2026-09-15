@@ -26,10 +26,24 @@ function offsetFromLineStart(el: HTMLElement, container: Node, offset: number): 
 
 function lineIntersection(el: HTMLElement, range: Range): { start: number; end: number } {
   const len = (el.textContent || '').length;
-  const startAt = offsetFromLineStart(el, range.startContainer, range.startOffset);
-  const endAt = offsetFromLineStart(el, range.endContainer, range.endOffset);
-  let start = el.contains(range.startContainer) && startAt >= 0 ? startAt : 0;
-  let end = el.contains(range.endContainer) && endAt >= 0 ? endAt : len;
+  if (!len) return { start: 0, end: 0 };
+  const box = document.createRange();
+  box.selectNodeContents(el);
+  const r = range.cloneRange();
+  try {
+    if (r.compareBoundaryPoints(Range.START_TO_START, box) < 0) {
+      r.setStart(box.startContainer, box.startOffset);
+    }
+    if (r.compareBoundaryPoints(Range.END_TO_END, box) > 0) {
+      r.setEnd(box.endContainer, box.endOffset);
+    }
+  } catch {
+    return { start: 0, end: 0 };
+  }
+  let start = offsetFromLineStart(el, r.startContainer, r.startOffset);
+  let end = offsetFromLineStart(el, r.endContainer, r.endOffset);
+  if (start < 0) start = 0;
+  if (end < 0) end = len;
   if (start > end) {
     const tmp = start;
     start = end;
@@ -48,7 +62,6 @@ function markerLen(s: string, i: number): number {
   return 0;
 }
 
-/** Wrap only visible characters [start, end). Bold/italic markers stay. */
 export function colorVisibleRange(serialized: string, start: number, end: number, hex: string): string {
   if (end <= start) return serialized;
   const src = stripColorMarkers(serialized);
@@ -79,12 +92,24 @@ export function colorVisibleRange(serialized: string, start: number, end: number
   return out;
 }
 
-function restyle(el: HTMLElement, next: string): void {
+function restyle(el: HTMLElement, raw: string): void {
   const indent = Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0);
-  el.innerHTML = displayLineHtml(next);
+  el.innerHTML = displayLineHtml(raw);
   el.dataset.omLine = '1';
   el.dataset.indent = String(indent);
   el.style.paddingLeft = `${8 + indent * 22}px`;
+  el.style.color = '';
+  el.style.removeProperty('-webkit-text-fill-color');
+}
+
+function liveInRoot(root: HTMLElement): boolean {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return false;
+  const range = sel.getRangeAt(0);
+  if (range.collapsed || !String(range).length) return false;
+  const node = range.commonAncestorContainer;
+  const host = node.nodeType === Node.ELEMENT_NODE ? node : node.parentNode;
+  return !!host && root.contains(host);
 }
 
 function slicesFromLive(root: HTMLElement): Slice[] {
@@ -93,9 +118,6 @@ function slicesFromLive(root: HTMLElement): Slice[] {
   if (!sel || !sel.rangeCount || !all.length) return [];
   const range = sel.getRangeAt(0);
   if (range.collapsed || !String(range).length) return [];
-  const node = range.commonAncestorContainer;
-  const host = node.nodeType === Node.ELEMENT_NODE ? (node as Node) : node.parentNode;
-  if (!host || !root.contains(host)) return [];
   return all
     .filter((el) => {
       try {
@@ -124,15 +146,28 @@ function slicesFromSaved(root: HTMLElement, saved: ColorSavedSel): Slice[] {
   return out;
 }
 
+function paintSlices(hex: string, jobs: Slice[]): HTMLElement[] {
+  jobs.forEach((job) => {
+    restyle(job.el, colorVisibleRange(serializeLineEl(job.el), job.start, job.end, hex));
+  });
+  return jobs.map((job) => job.el);
+}
+
 export function applyMultiLineFontColor(
   hex: string,
   root: HTMLElement,
   saved?: ColorSavedSel | null
 ): HTMLElement[] {
-  const jobs = slicesFromLive(root);
-  const use = jobs.length ? jobs : saved ? slicesFromSaved(root, saved) : [];
-  use.forEach((job) => {
-    restyle(job.el, colorVisibleRange(serializeLineEl(job.el), job.start, job.end, hex));
-  });
-  return use.map((job) => job.el);
+  if (liveInRoot(root)) {
+    try {
+      document.execCommand('styleWithCSS', false, 'true');
+      document.execCommand('foreColor', false, hex);
+    } catch {
+      return paintSlices(hex, slicesFromLive(root));
+    }
+    lineEls(root).forEach((el) => restyle(el, serializeLineEl(el)));
+    return slicesFromLive(root).map((job) => job.el);
+  }
+  const jobs = saved ? slicesFromSaved(root, saved) : [];
+  return paintSlices(hex, jobs);
 }
