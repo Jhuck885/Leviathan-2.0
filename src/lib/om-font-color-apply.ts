@@ -102,22 +102,15 @@ function restyle(el: HTMLElement, raw: string): void {
   el.style.removeProperty('-webkit-text-fill-color');
 }
 
-function liveInRoot(root: HTMLElement): boolean {
-  const sel = window.getSelection();
-  if (!sel || !sel.rangeCount) return false;
-  const range = sel.getRangeAt(0);
-  if (range.collapsed || !String(range).length) return false;
-  const node = range.commonAncestorContainer;
-  const host = node.nodeType === Node.ELEMENT_NODE ? node : node.parentNode;
-  return !!host && root.contains(host);
-}
-
 function slicesFromLive(root: HTMLElement): Slice[] {
   const sel = window.getSelection();
   const all = lineEls(root);
   if (!sel || !sel.rangeCount || !all.length) return [];
   const range = sel.getRangeAt(0);
   if (range.collapsed || !String(range).length) return [];
+  const node = range.commonAncestorContainer;
+  const host = node.nodeType === Node.ELEMENT_NODE ? node : node.parentNode;
+  if (!host || !root.contains(host)) return [];
   return all
     .filter((el) => {
       try {
@@ -146,28 +139,15 @@ function slicesFromSaved(root: HTMLElement, saved: ColorSavedSel): Slice[] {
   return out;
 }
 
-function paintSlices(hex: string, jobs: Slice[]): HTMLElement[] {
-  jobs.forEach((job) => {
-    restyle(job.el, colorVisibleRange(serializeLineEl(job.el), job.start, job.end, hex));
-  });
-  return jobs.map((job) => job.el);
-}
-
 export function applyMultiLineFontColor(
   hex: string,
   root: HTMLElement,
   saved?: ColorSavedSel | null
 ): HTMLElement[] {
-  if (liveInRoot(root)) {
-    try {
-      document.execCommand('styleWithCSS', false, 'true');
-      document.execCommand('foreColor', false, hex);
-    } catch {
-      return paintSlices(hex, slicesFromLive(root));
-    }
-    lineEls(root).forEach((el) => restyle(el, serializeLineEl(el)));
-    return slicesFromLive(root).map((job) => job.el);
-  }
-  const jobs = saved ? slicesFromSaved(root, saved) : [];
-  return paintSlices(hex, jobs);
+  const live = slicesFromLive(root);
+  const jobs = live.length ? live : saved ? slicesFromSaved(root, saved) : [];
+  jobs.forEach((job) => {
+    restyle(job.el, colorVisibleRange(serializeLineEl(job.el), job.start, job.end, hex));
+  });
+  return jobs.map((job) => job.el);
 }
