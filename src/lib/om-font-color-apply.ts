@@ -1,4 +1,4 @@
-import { displayLineHtml, serializeLineEl } from './om-rich-text';
+import { displayLineHtml, serializeLineEl, stripColorMarkers } from './om-rich-text';
 
 export type ColorSavedSel = {
   startIndex: number;
@@ -11,106 +11,57 @@ function lineEls(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('[data-om-line]')];
 }
 
-function restyle(el: HTMLElement): void {
+function closestLine(node: Node | null): HTMLElement | null {
+  if (!node) return null;
+  const el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement;
+  return (el?.closest?.('[data-om-line]') as HTMLElement | null) || null;
+}
+
+function paintLine(el: HTMLElement, hex: string): void {
   const indent = Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0);
-  el.innerHTML = displayLineHtml(serializeLineEl(el));
+  const raw = stripColorMarkers(serializeLineEl(el));
+  el.innerHTML = displayLineHtml('{color:' + hex + '}' + raw + '{/color}');
   el.dataset.omLine = '1';
   el.dataset.indent = String(indent);
   el.style.paddingLeft = `${8 + indent * 22}px`;
 }
 
-function markerLen(s: string, i: number): number {
-  const rest = s.slice(i);
-  const colorOpen = rest.match(/^\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/);
-  if (colorOpen) return colorOpen[0].length;
-  if (rest.startsWith('{/color}')) return 8;
-  if (rest.startsWith('{/b}') || rest.startsWith('{/i}')) return 4;
-  if (rest.startsWith('{b}') || rest.startsWith('{i}')) return 3;
-  return 0;
-}
-
-export function colorVisibleRange(serialized: string, start: number, end: number, hex: string): string {
-  if (end <= start) return serialized;
-  let vis = 0;
-  let out = '';
-  let i = 0;
-  let open = false;
-  while (i < serialized.length) {
-    const skip = markerLen(serialized, i);
-    if (skip) {
-      const raw = serialized.slice(i, i + skip);
-      const isColor = raw.startsWith('{color:') || raw === '{/color}';
-      if (open && isColor) {
-        i += skip;
-        continue;
-      }
-      out += raw;
-      i += skip;
-      continue;
-    }
-    if (vis === start && !open) {
-      out += `{color:${hex}}`;
-      open = true;
-    }
-    out += serialized[i];
-    vis += 1;
-    i += 1;
-    if (vis === end && open) {
-      out += '{/color}';
-      open = false;
-    }
-  }
-  if (open) out += '{/color}';
-  return out;
-}
-
-function jobsFromSaved(
-  root: HTMLElement,
-  saved: ColorSavedSel
-): { el: HTMLElement; start: number; end: number }[] {
-  const all = lineEls(root);
-  const a = Math.max(0, Math.min(saved.startIndex, saved.endIndex));
-  const b = Math.min(all.length - 1, Math.max(saved.startIndex, saved.endIndex));
-  if (!all.length || a > b) return [];
-  const out: { el: HTMLElement; start: number; end: number }[] = [];
-  for (let i = a; i <= b; i++) {
-    const el = all[i];
-    const len = (el.textContent || '').length;
-    const start = i === saved.startIndex ? saved.start : 0;
-    const end = i === saved.endIndex ? saved.end : len;
-    if (end > start) out.push({ el, start, end });
-  }
-  return out;
-}
-
-function liveInRoot(root: HTMLElement): boolean {
-  const sel = window.getSelection();
-  if (!sel || !sel.rangeCount) return false;
-  const range = sel.getRangeAt(0);
-  if (range.collapsed || !String(range).length) return false;
-  const node = range.commonAncestorContainer;
-  return root.contains(node.nodeType === Node.ELEMENT_NODE ? node : node.parentNode);
-}
-
+/** Proven Sept 14 path: color every line the selection hits. Never no-op if a line is focused. */
 export function applyMultiLineFontColor(
   hex: string,
   root: HTMLElement,
-  saved?: ColorSavedSel | null
+  _saved?: ColorSavedSel | null
 ): HTMLElement[] {
-  if (liveInRoot(root)) {
-    try {
-      document.execCommand('styleWithCSS', false, 'true');
-      document.execCommand('foreColor', false, hex);
-    } catch {
-      /* fall through to saved */
+  const sel = window.getSelection();
+  const all = lineEls(root);
+  if (!all.length) return [];
+
+  let lines: HTMLElement[] = [];
+  if (sel && sel.rangeCount) {
+    const range = sel.getRangeAt(0);
+    if (!range.collapsed && String(range).length) {
+      lines = all.filter((el) => {
+        try {
+          return range.intersectsNode(el);
+        } catch {
+          return false;
+        }
+      });
     }
-    lineEls(root).forEach(restyle);
-    return lineEls(root);
   }
-  const jobs = saved ? jobsFromSaved(root, saved) : [];
-  jobs.forEach((job) => {
-    job.el.innerHTML = displayLineHtml(colorVisibleRange(serializeLineEl(job.el), job.start, job.end, hex));
-    restyle(job.el);
-  });
-  return jobs.map((job) => job.el);
+  if (!lines.length) {
+    const one = closestLine(sel?.anchorNode || null);
+    if (one && root.contains(one)) lines = [one];
+  }
+  if (!lines.length && _saved) {
+    const a = Math.max(0, Math.min(_saved.startIndex, _saved.endIndex));
+    const b = Math.min(all.length - 1, Math.max(_saved.startIndex, _saved.endIndex));
+    for (let i = a; i <= b; i++) {
+      if (all[i]) lines.push(all[i]);
+    }
+  }
+  if (!lines.length) return [];
+
+  lines.forEach((el) => paintLine(el, hex));
+  return lines;
 }
