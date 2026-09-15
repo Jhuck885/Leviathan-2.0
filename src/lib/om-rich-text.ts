@@ -71,7 +71,7 @@ export function keepFieldText(s: string): string {
 export function indentLevelOf(line: string): number {
   const m = String(line || '').match(/^[ \t\u00a0]*/);
   const pad = (m ? m[0] : '').replace(/\t/g, INDENT_UNIT).replace(/\u00a0/g, ' ');
-  return Math.min(8, Math.floor(pad.length / INDENT_UNIT.length));
+  return Math.min(8, Math.min(8, Math.floor(pad.length / INDENT_UNIT.length)));
 }
 
 const COLOR_BLOCK =
@@ -80,15 +80,12 @@ const COLOR_OPEN = /\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/gi;
 const COLOR_CLOSE = /\{\/color\}/gi;
 
 function colorSpan(hex: string, inner: string, forPrint: boolean): string {
-  if (forPrint) {
-    return (
-      `<span class="om-color" data-color="${hex}" ` +
-      `style="color:${hex} !important;-webkit-text-fill-color:${hex} !important;` +
-      `-webkit-print-color-adjust:exact;print-color-adjust:exact;">` +
-      `<font color="${hex}">${inner}</font></span>`
-    );
-  }
-  return `<span class="om-color" data-color="${hex}" style="color:${hex}">${inner}</span>`;
+  return (
+    `<span class="om-color" data-color="${hex}" ` +
+    `style="color:${hex} !important;-webkit-text-fill-color:${hex} !important;` +
+    `${forPrint ? '-webkit-print-color-adjust:exact;print-color-adjust:exact;' : ''}">` +
+    `${forPrint ? `<font color="${hex}">${inner}</font>` : inner}</span>`
+  );
 }
 
 function applyColorMarkers(s: string, forPrint = false): string {
@@ -158,7 +155,12 @@ export function stripColorMarkers(s: string): string {
 }
 
 function colorOfEl(el: HTMLElement): string | null {
-  return normalizeHex(el.dataset.color || el.style.color || '');
+  return (
+    normalizeHex(el.dataset.color || '') ||
+    normalizeHex(el.getAttribute('color') || '') ||
+    normalizeHex(el.style.color || '') ||
+    normalizeHex(el.style.getPropertyValue('color') || '')
+  );
 }
 
 function withColor(el: HTMLElement, inner: string): string {
@@ -177,10 +179,10 @@ export function serializeRichNode(node: Node): string {
     if (isSafeHttpUrl(href)) return `[${inner || href}](${href})`;
     return inner;
   }
-  if (tag === 'font') return withColor(el, inner);
-  if (tag === 'span' && (el.dataset.color || el.classList.contains('om-color'))) {
+  if (tag === 'font' || tag === 'span') {
     const hex = colorOfEl(el);
-    return hex ? `{color:${hex}}${stripColorMarkers(inner)}{/color}` : inner;
+    if (hex) return `{color:${hex}}${stripColorMarkers(inner)}{/color}`;
+    if (tag === 'font') return inner;
   }
   if (tag === 'strong' || tag === 'b' || el.classList.contains('om-b')) {
     return withColor(el, `${BOLD_OPEN}${inner}${BOLD_CLOSE}`);
@@ -247,6 +249,7 @@ export const OM_RICH_PRINT_CSS = `
 }
 .om-b, strong.om-b { font-weight: 700 !important; }
 .om-i, em.om-i { font-style: italic !important; }
+.om-color, .om-color font { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 `;
 
 export function indentTextareaLines(
