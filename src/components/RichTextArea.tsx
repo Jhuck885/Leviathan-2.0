@@ -10,7 +10,7 @@ import {
   displayLineHtml,
   serializeLineEl,
 } from '@/lib/om-rich-text';
-import { applyMultiLineFontColor } from '@/lib/om-font-color-apply';
+import { applyMultiLineFontColor, type ColorSavedSel } from '@/lib/om-font-color-apply';
 
 type Props = {
   value: string;
@@ -22,13 +22,6 @@ type Props = {
 };
 
 type Line = { indent: number; text: string };
-
-type SavedSel = {
-  startLine: HTMLElement;
-  endLine: HTMLElement;
-  start: number;
-  end: number;
-};
 
 function parseLines(raw: string): Line[] {
   const parts = String(raw || '').replace(/\r\n|\r/g, '\n').split('\n');
@@ -237,10 +230,6 @@ function applyInlineTag(tagName: 'strong' | 'em') {
   refreshLineKeepSel(line, kept.start, kept.end);
 }
 
-function colorSelection(hex: string, root: HTMLElement): HTMLElement[] {
-  return applyMultiLineFontColor(hex, root);
-}
-
 export function RichTextArea({
   value,
   onChange,
@@ -252,7 +241,7 @@ export function RichTextArea({
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
   const lastRef = useRef(value);
-  const savedSelRef = useRef<SavedSel | null>(null);
+  const savedSelRef = useRef<ColorSavedSel | null>(null);
   const [hex, setHex] = useState('#1C1C1C');
 
   const rememberRange = () => {
@@ -261,22 +250,29 @@ export function RichTextArea({
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
     const range = sel.getRangeAt(0);
+    if (range.collapsed || !String(range).length) return;
+    const all = lineEls(root);
     const lines = selectedLineEls(root);
     if (!lines.length) return;
     const first = lineIntersection(lines[0], range);
     const last = lineIntersection(lines[lines.length - 1], range);
     savedSelRef.current = {
-      startLine: lines[0],
-      endLine: lines[lines.length - 1],
+      startIndex: Math.max(0, all.indexOf(lines[0])),
+      endIndex: Math.max(0, all.indexOf(lines[lines.length - 1])),
       start: first.start,
       end: last.end,
     };
   };
 
   const restoreSaved = () => {
+    const root = rootRef.current;
     const saved = savedSelRef.current;
-    if (!saved || !saved.startLine.isConnected || !saved.endLine.isConnected) return;
-    placeSelectionAcross(saved.startLine, saved.start, saved.endLine, saved.end);
+    if (!root || !saved) return;
+    const all = lineEls(root);
+    const startEl = all[saved.startIndex];
+    const endEl = all[saved.endIndex];
+    if (!startEl || !endEl) return;
+    placeSelectionAcross(startEl, saved.start, endEl, saved.end);
   };
 
   const emit = useCallback(() => {
@@ -320,7 +316,7 @@ export function RichTextArea({
     const root = rootRef.current;
     if (!root) return;
     restoreSaved();
-    const painted = colorSelection(ok, root);
+    const painted = applyMultiLineFontColor(ok, root, savedSelRef.current);
     if (!painted.length) return;
     rememberRange();
     emit();
@@ -444,7 +440,7 @@ export function RichTextArea({
         </button>
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
-          title="Font color — highlight any number of lines, then pick a color"
+          title="Font color — select words, then pick a color"
           onMouseDown={(e) => {
             e.preventDefault();
             rememberRange();
@@ -467,6 +463,7 @@ export function RichTextArea({
           spellCheck={false}
           title="Hex color"
           placeholder="#1C1C1C"
+          onFocus={rememberRange}
           onChange={(e) => setHex(e.target.value)}
           onBlur={() => {
             const ok = normalizeHex(hex);
@@ -486,7 +483,7 @@ export function RichTextArea({
         />
         <button
           type="button"
-          title="Apply hex color to the full highlight"
+          title="Apply color to the selected words only"
           onMouseDown={(e) => {
             e.preventDefault();
             rememberRange();
