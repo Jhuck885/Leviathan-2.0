@@ -1,5 +1,6 @@
 /**
  * WET (MCI–TRT) templates. Add a row when a new book is baked.
+ * Official O&M book = 0000544 PLH MMF+RO+PX+CIP. Overlay from snapshot JSON.
  */
 
 export type WetTemplateId = 'blank' | 'plh-goby' | 'mmf-filter-maint';
@@ -13,8 +14,8 @@ export type WetTemplateMeta = {
 export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
   {
     id: 'plh-goby',
-    label: 'TRT · WET · O&M',
-    hint: 'Standard WET O&M (MMF + RO + PX + CIP). Delete sections this job does not use.',
+    label: 'TRT · WET · O&M · MMF+RO+PX+CIP',
+    hint: 'Official book from MCI–TRT-0000544. Delete sections this plant does not have.',
   },
   {
     id: 'mmf-filter-maint',
