@@ -11,31 +11,12 @@ function lineEls(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('[data-om-line]')];
 }
 
-function offsetFromLineStart(el: HTMLElement, container: Node, offset: number): number {
-  try {
-    const pre = document.createRange();
-    pre.selectNodeContents(el);
-    pre.setEnd(container, offset);
-    return pre.toString().length;
-  } catch {
-    return -1;
-  }
-}
-
-export function lineIntersection(el: HTMLElement, range: Range): { start: number; end: number } {
-  const len = (el.textContent || '').length;
-  const startAt = offsetFromLineStart(el, range.startContainer, range.startOffset);
-  const endAt = offsetFromLineStart(el, range.endContainer, range.endOffset);
-  let start = startAt >= 0 ? startAt : 0;
-  let end = endAt >= 0 ? endAt : len;
-  if (!el.contains(range.startContainer)) start = 0;
-  if (!el.contains(range.endContainer)) end = len;
-  if (start > end) {
-    const tmp = start;
-    start = end;
-    end = tmp;
-  }
-  return { start: Math.max(0, start), end: Math.min(len, end) };
+function restyle(el: HTMLElement): void {
+  const indent = Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0);
+  el.innerHTML = displayLineHtml(serializeLineEl(el));
+  el.dataset.omLine = '1';
+  el.dataset.indent = String(indent);
+  el.style.paddingLeft = `${8 + indent * 22}px`;
 }
 
 function markerLen(s: string, i: number): number {
@@ -48,7 +29,6 @@ function markerLen(s: string, i: number): number {
   return 0;
 }
 
-/** Wrap only visible characters start..end. Markers stay outside the new color. */
 export function colorVisibleRange(serialized: string, start: number, end: number, hex: string): string {
   if (end <= start) return serialized;
   let vis = 0;
@@ -84,24 +64,6 @@ export function colorVisibleRange(serialized: string, start: number, end: number
   return out;
 }
 
-function jobsFromLive(root: HTMLElement): { el: HTMLElement; start: number; end: number }[] {
-  const sel = window.getSelection();
-  const all = lineEls(root);
-  if (!sel || !sel.rangeCount || !all.length) return [];
-  const range = sel.getRangeAt(0);
-  if (range.collapsed || !String(range).length) return [];
-  return all
-    .filter((el) => {
-      try {
-        return range.intersectsNode(el);
-      } catch {
-        return false;
-      }
-    })
-    .map((el) => ({ el, ...lineIntersection(el, range) }))
-    .filter((job) => job.end > job.start);
-}
-
 function jobsFromSaved(
   root: HTMLElement,
   saved: ColorSavedSel
@@ -121,14 +83,13 @@ function jobsFromSaved(
   return out;
 }
 
-function paintSlice(el: HTMLElement, start: number, end: number, hex: string): void {
-  if (end <= start) return;
-  const indent = Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0);
-  const next = colorVisibleRange(serializeLineEl(el), start, end, hex);
-  el.innerHTML = displayLineHtml(next);
-  el.dataset.omLine = '1';
-  el.dataset.indent = String(indent);
-  el.style.paddingLeft = `${8 + indent * 22}px`;
+function liveInRoot(root: HTMLElement): boolean {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return false;
+  const range = sel.getRangeAt(0);
+  if (range.collapsed || !String(range).length) return false;
+  const node = range.commonAncestorContainer;
+  return root.contains(node.nodeType === Node.ELEMENT_NODE ? node : node.parentNode);
 }
 
 export function applyMultiLineFontColor(
@@ -136,8 +97,20 @@ export function applyMultiLineFontColor(
   root: HTMLElement,
   saved?: ColorSavedSel | null
 ): HTMLElement[] {
-  const jobs = jobsFromLive(root);
-  const use = jobs.length ? jobs : saved ? jobsFromSaved(root, saved) : [];
-  use.forEach((job) => paintSlice(job.el, job.start, job.end, hex));
-  return use.map((job) => job.el);
+  if (liveInRoot(root)) {
+    try {
+      document.execCommand('styleWithCSS', false, 'true');
+      document.execCommand('foreColor', false, hex);
+    } catch {
+      /* fall through to saved */
+    }
+    lineEls(root).forEach(restyle);
+    return lineEls(root);
+  }
+  const jobs = saved ? jobsFromSaved(root, saved) : [];
+  jobs.forEach((job) => {
+    job.el.innerHTML = displayLineHtml(colorVisibleRange(serializeLineEl(job.el), job.start, job.end, hex));
+    restyle(job.el);
+  });
+  return jobs.map((job) => job.el);
 }
