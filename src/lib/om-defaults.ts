@@ -2,6 +2,7 @@ import { selectOmTemplate } from '@/lib/om-template-select';
 import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage';
 import { applyHousingVerbiage } from '@/lib/om-presets/ftx-housing-verbiage';
 import { applyWetStandardVerbiage } from '@/lib/om-presets/wet-standard-verbiage';
+import { WET_0544_LIVE } from '@/lib/om-presets/wet-0544-live';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
 import { createAllFtxStandardTables } from '@/lib/om-presets/ftx-standard-tables';
@@ -187,25 +188,10 @@ export function initialOmFields(
 
   if (type === 'TRT' && !isMntFilterTemplateId(wetId)) {
     fields = applyWetStandardVerbiage(fields);
+    fields = { ...fields, ...WET_0544_LIVE };
     fields = clearLegacyPackNotes(fields);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
-    } else if (!String(fields.s1_1 || '').trim() && !(draftFields && 's1_1' in draftFields)) {
-      fields.s1_1 = resolvePurposeText(
-        applyWetStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
-        { description, client }
-      );
-    }
-    if (!String(fields.s2 || '').trim() && !(draftFields && 's2' in draftFields)) {
-      fields.s2 =
-        wetSystemIntroBlurb(wetId) +
-        ' Capacity, recovery, and power requirements are project-specific — fill the System Design / Specifications table for this job.';
-    }
-    if (!String(fields.s2_1_8 || '').trim() && !(draftFields && 's2_1_8' in draftFields)) {
-      const title = wetEnergyRecoveryTitle(wetId);
-      fields.s2_1_8 = title
-        ? `Where provided, the ${title.toLowerCase()} recovers energy from the reject stream or supports process auxiliaries as shown on the drawings. Add the equipment data table for this job.`
-        : '';
     }
   }
 
