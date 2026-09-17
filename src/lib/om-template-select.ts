@@ -2,6 +2,7 @@ import type { OmTemplateBundle } from './om-template';
 import { getOmTemplate, type GetOmTemplateOpts } from './om-template';
 import { mntFilterTemplate } from './om-template-mnt-filter';
 import { isMntFilterTemplateId } from './om-wet-templates';
+import { isMntDocType } from './om-cover-banner';
 import { housingOmBundle } from './om-ps-housing-bundle';
 import { isPsHousingUnit } from './om-ps-templates';
 import { brandedWspTemplate } from './om-template-wsp-brand';
@@ -32,7 +33,8 @@ export function selectOmTemplate(
   }
 
   const wetFilter =
-    type === 'TRT' && (isMntFilterTemplateId(wetId) || docType === 'MNT');
+    type === 'TRT' &&
+    (isMntFilterTemplateId(wetId) || isMntDocType(docType, documentNumber));
   if (wetFilter) return mntFilterTemplate();
   if (type === 'PS' && isPsHousingUnit(psId)) return housingOmBundle();
 

@@ -1,6 +1,7 @@
 /**
  * WET (MCI–TRT) templates. Add a row when a new book is baked.
- * Official O&M book = MMF+RO+PX+CIP. No job number on the picker or in the book.
+ * Official O&M book = MMF+RO+PX+CIP. Official MNT book = MMF Filter Tank Load.
+ * No job number on the picker or in the baked book.
  */
 
 export type WetTemplateId = 'blank' | 'plh-goby' | 'mmf-filter-maint';
@@ -19,8 +20,8 @@ export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
   },
   {
     id: 'mmf-filter-maint',
-    label: 'TRT · WET · MNT · MMF Filter',
-    hint: 'Filter maintenance manual. Not an O&M.',
+    label: 'TRT · WET · MNT · MMF Filter Tank Load',
+    hint: 'Plant Maintenance Procedure — unload, gravel, Turbidex, classify. Not an O&M. Edit vessel size, bag counts, and part numbers for the job.',
   },
   {
     id: 'blank',
@@ -56,7 +57,7 @@ export function wetEnergyRecoveryTitle(id: WetTemplateId): string {
 export function wetSystemIntroBlurb(id: WetTemplateId): string {
   if (id === 'blank') return '';
   if (id === 'mmf-filter-maint') {
-    return 'This is the WET MMF Filter Maintenance Manual (media loading, classification backwash, and reload). It is not the plant O&M.';
+    return 'This is the WET MMF Filter Tank Load procedure (unload, gravel, Turbidex, classify). It is not the plant O&M.';
   }
   return 'This O&M is issued for a WET system containing multimedia filtration, reverse osmosis with pressure exchanger and booster pump, and clean-in-place as provided on the project drawings and data sheets. Delete any section that does not apply to this job.';
 }

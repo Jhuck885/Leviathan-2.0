@@ -2,6 +2,7 @@ import { getOmTemplate, type GetOmTemplateOpts, type OmTemplateBundle } from './
 import { blankOmTemplate } from './om-template-blank';
 import { isBlankTemplateId, isMntFilterTemplateId } from './om-wet-templates';
 import { mntFilterTemplate } from './om-template-mnt-filter';
+import { isMntDocType } from './om-cover-banner';
 import { housingOmBundle } from './om-ps-housing-bundle';
 import { isPsHousingUnit } from './om-ps-templates';
 import { isWspDocType } from './om-template-wsp';
@@ -11,6 +12,7 @@ export type ResolveOmTemplateOpts = GetOmTemplateOpts & {
   blankDocument?: boolean | null;
   psTemplateId?: string | null;
   docType?: string | null;
+  documentNumber?: string | null;
   wspTemplateId?: string | null;
 };
 
@@ -31,6 +33,7 @@ export function resolveOmTemplate(
   const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
   const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
   const docType = opts && typeof opts === 'object' ? opts.docType : undefined;
+  const documentNumber = opts && typeof opts === 'object' ? String(opts.documentNumber || '') : '';
   const wspId = opts && typeof opts === 'object' ? opts.wspTemplateId : undefined;
 
   if (isWspDocType(docType)) {
@@ -40,7 +43,9 @@ export function resolveOmTemplate(
   if (!explicitGoBy(wetId, psId) && (blankOpt || isBlankTemplateId(wetId) || psId === 'blank')) {
     return blankOmTemplate(projectType);
   }
-  if (isMntFilterTemplateId(wetId)) return mntFilterTemplate();
+  if (isMntFilterTemplateId(wetId) || isMntDocType(docType, documentNumber)) {
+    return mntFilterTemplate();
+  }
   if ((projectType || '').toUpperCase() === 'PS' && isPsHousingUnit(psId)) {
     return housingOmBundle();
   }
