@@ -10,7 +10,12 @@ import {
   displayLineHtml,
   serializeLineEl,
 } from '@/lib/om-rich-text';
-import { applyMultiLineFontColor, type ColorSavedSel } from '@/lib/om-font-color-apply';
+import {
+  applyMultiLineBold,
+  applyMultiLineFontColor,
+  applyMultiLineItalic,
+  type ColorSavedSel,
+} from '@/lib/om-font-color-apply';
 
 type Props = {
   value: string;
@@ -186,50 +191,6 @@ function refreshLine(el: HTMLElement) {
   styleLine(el, indent);
 }
 
-function refreshLineKeepSel(el: HTMLElement, start: number, end: number) {
-  refreshLine(el);
-  placeSelection(el, start, end);
-}
-
-function currentOffsets(line: HTMLElement | null): { start: number; end: number } {
-  const sel = window.getSelection();
-  if (!line || !sel || !sel.rangeCount) return { start: 0, end: 0 };
-  const { start, end } = offsetsInLine(line, sel.getRangeAt(0));
-  return { start: Math.min(start, end), end: Math.max(start, end) };
-}
-
-function applyInlineTag(tagName: 'strong' | 'em') {
-  const sel = window.getSelection();
-  if (!sel || sel.rangeCount === 0) return;
-  const range = sel.getRangeAt(0);
-  const line = closestLine(range.commonAncestorContainer);
-  if (!line) return;
-  const kept = currentOffsets(line);
-  if (range.collapsed) return;
-  const ancestor =
-    range.commonAncestorContainer.nodeType === Node.ELEMENT_NODE
-      ? (range.commonAncestorContainer as HTMLElement)
-      : range.commonAncestorContainer.parentElement;
-  const existing = ancestor?.closest(tagName) as HTMLElement | null;
-  if (existing && line.contains(existing)) {
-    const text = document.createTextNode(existing.textContent || '');
-    existing.replaceWith(text);
-    refreshLineKeepSel(line, kept.start, kept.end);
-    return;
-  }
-  const tag = document.createElement(tagName);
-  tag.className = tagName === 'strong' ? 'om-b' : 'om-i';
-  if (tagName === 'strong') tag.style.fontWeight = '700';
-  else tag.style.fontStyle = 'italic';
-  try {
-    tag.appendChild(range.extractContents());
-    range.insertNode(tag);
-  } catch {
-    return;
-  }
-  refreshLineKeepSel(line, kept.start, kept.end);
-}
-
 export function RichTextArea({
   value,
   onChange,
@@ -304,7 +265,14 @@ export function RichTextArea({
   };
 
   const applyWrap = (kind: 'bold' | 'italic') => {
-    applyInlineTag(kind === 'bold' ? 'strong' : 'em');
+    const root = rootRef.current;
+    if (!root) return;
+    restoreSaved();
+    const painted =
+      kind === 'bold'
+        ? applyMultiLineBold(root, savedSelRef.current)
+        : applyMultiLineItalic(root, savedSelRef.current);
+    if (!painted.length) return;
     rememberRange();
     emit();
   };
@@ -423,36 +391,35 @@ export function RichTextArea({
     }
   };
 
+  const holdSel = (e: React.MouseEvent) => {
+    e.preventDefault();
+    rememberRange();
+  };
+
   const btn =
     'inline-flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red font-semibold';
 
   return (
     <div className="w-full">
       <div className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}>
-        <button type="button" title="Bold (Ctrl+B)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('bold')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
+        <button type="button" title="Bold (Ctrl+B)" onMouseDown={holdSel} onClick={() => applyWrap('bold')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="font-bold">B</span>
         </button>
-        <button type="button" title="Italic (Ctrl+I)" onMouseDown={(e) => e.preventDefault()} onClick={() => applyWrap('italic')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
+        <button type="button" title="Italic (Ctrl+I)" onMouseDown={holdSel} onClick={() => applyWrap('italic')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="italic font-serif">I</span>
         </button>
-        <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={(e) => e.preventDefault()} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+        <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={holdSel} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           <span className="underline font-bold text-[#1565A3]">Link</span>
         </button>
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
           title="Font color — select words, then pick a color"
-          onMouseDown={(e) => {
-            e.preventDefault();
-            rememberRange();
-          }}
+          onMouseDown={rememberRange}
         >
           <input
             type="color"
             value={normalizeHex(hex) || '#1C1C1C'}
-            onMouseDown={(e) => {
-              e.preventDefault();
-              rememberRange();
-            }}
+            onMouseDown={rememberRange}
             onChange={(e) => applyColor(e.target.value)}
             className={compact ? 'w-5 h-4 p-0 border-0 bg-transparent cursor-pointer' : 'w-6 h-5 p-0 border-0 bg-transparent cursor-pointer'}
           />
@@ -484,19 +451,16 @@ export function RichTextArea({
         <button
           type="button"
           title="Apply color to the selected words only"
-          onMouseDown={(e) => {
-            e.preventDefault();
-            rememberRange();
-          }}
+          onMouseDown={holdSel}
           onClick={() => applyColor(hex)}
           className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
         >
           Color
         </button>
-        <button type="button" title="Indent" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+        <button type="button" title="Indent" onMouseDown={holdSel} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           \u21e5
         </button>
-        <button type="button" title="Outdent" onMouseDown={(e) => e.preventDefault()} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+        <button type="button" title="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           \u21e4
         </button>
       </div>
