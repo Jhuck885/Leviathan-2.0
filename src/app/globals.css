@@ -33,3 +33,19 @@ body {
 .nav-scroll::-webkit-scrollbar {
   display: none;
 }
+
+/* Carta editor — selected-character marks must stay visible */
+[data-om-line] strong,
+[data-om-line] b,
+[data-om-line] .om-b {
+  font-weight: 700 !important;
+}
+[data-om-line] em,
+[data-om-line] i,
+[data-om-line] .om-i {
+  font-style: italic !important;
+}
+[data-om-line] .om-color {
+  -webkit-print-color-adjust: exact;
+  print-color-adjust: exact;
+}
