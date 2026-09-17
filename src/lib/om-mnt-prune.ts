@@ -4,17 +4,11 @@ const DROP_TITLES =
   /^(System Description|Installation|Operation|General Maintenance|Troubleshooting Guide|Troubleshooting|Pump and Motors|Pumps and Motors|Mechanical Components|Electrical Components|Instrumentation|Mechanical and Electrical Drawings|HMI Screenshots and Navigation|APPENDIX)$/i;
 
 const FILTER_MAJORS: { num: string; title: string; field: string }[] = [
-  { num: '1', title: 'Purpose & Scope', field: 's1' },
-  { num: '2', title: 'Safety and Hold Points', field: 's2' },
-  { num: '3', title: 'Media Charge', field: 's3' },
-  { num: '4', title: 'Tools and Materials at Tank(s)', field: 's4' },
-  { num: '5', title: 'Pre-loading Inspection', field: 's5' },
-  { num: '6', title: 'Gravel Loading', field: 's6' },
-  { num: '7', title: 'Turbidex Loading', field: 's7' },
-  { num: '8', title: 'Close-out, Soak, and First Classification Backwash', field: 's8' },
-  { num: '9', title: 'Return to Service', field: 's9' },
-  { num: '10', title: 'In-service Inspection', field: 's10' },
-  { num: '11', title: 'Field Record', field: 's11' },
+  { num: '1', title: 'Introduction', field: 's1' },
+  { num: '2', title: 'Prerequisites', field: 's2' },
+  { num: '3', title: 'Media Unloading', field: 's3' },
+  { num: '4', title: 'MEDIA LOADING', field: 's4' },
+  { num: '5', title: 'CLOSE, SOAK & CLASSIFY', field: 's5' },
 ];
 
 const PS_PACK_TITLES: Record<string, string> = {
@@ -28,7 +22,7 @@ const PS_PACK_TITLES: Record<string, string> = {
 };
 
 const MNT_TITLE_RE =
-  /^(Purpose & Scope|Safety and Hold Points|Media Charge|Tools and Materials|Pre-loading Inspection|Gravel Loading|Turbidex Loading|Close-out|Return to Service|In-service Inspection|Field Record)/i;
+  /^(Purpose & Scope|Safety and Hold Points|Media Charge|Tools and Materials|Pre-loading Inspection|Gravel Loading|Turbidex Loading|Close-out|Return to Service|In-service Inspection|Field Record|Prerequisites|Media Unloading|MEDIA LOADING|CLOSE, SOAK)/i;
 
 const MNT_BANNER = 'PLANT MAINTENANCE PROCEDURE';
 const COVER_BANNER_RE =
@@ -67,7 +61,7 @@ function compareNums(a: string, b: string): number {
 export function isMntFilterExport(filename: string, html: string): boolean {
   const src = `${filename}\n${html.slice(0, 12000)}`;
   if (/MCI\s*[–—-]\s*PS\b/i.test(src)) return false;
-  if (/(?:-|–|—)MNT(?:-|–|—)/i.test(src)) return true;
+  if (/(?:-|[–—])MNT(?:-|[–—])/i.test(src)) return true;
   if (/\bMNT\b/.test(filename)) return true;
   return false;
 }
@@ -103,7 +97,6 @@ function firstHeadingAfter(root: Element, num: string): HTMLElement | null {
   return null;
 }
 
-/** PS books that inherited MNT titles/cover from a prior template. */
 export function restorePsFromMntBleed(doc: Document): void {
   const cover = doc.querySelector('.om-cover');
   if (cover) {
@@ -145,7 +138,7 @@ export function pruneMntResiduals(doc: Document): void {
   Array.from(doc.querySelectorAll('h2.om-major-heading')).forEach((h) => {
     const title = headingTitle(h.textContent || '');
     if (/^System Description$/i.test(title)) {
-      h.innerHTML = `<strong style="color:#17B0E6;">Section 2 Safety and Hold Points</strong>`;
+      h.innerHTML = `<strong style="color:#17B0E6;">Section 2 Prerequisites</strong>`;
     }
   });
 
