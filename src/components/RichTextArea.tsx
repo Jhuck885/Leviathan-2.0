@@ -69,7 +69,7 @@ function paint(root: HTMLElement, raw: string) {
 
 function readLines(root: HTMLElement): Line[] {
   const els = lineEls(root);
-  if (!els.length) return [{ indent: 0, text: '' }];
+  if (!els.length) return [{ indent: 0, text: root.innerText || root.textContent || '' }];
   return els.map((el) => ({
     indent: Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0),
     text: serializeLineEl(el),
@@ -191,6 +191,19 @@ function refreshLine(el: HTMLElement) {
   styleLine(el, indent);
 }
 
+function ensureLines(root: HTMLElement) {
+  const kids = [...root.childNodes];
+  const stray = kids.some((n) => {
+    if (n.nodeType === Node.TEXT_NODE && (n.textContent || '').trim()) return true;
+    if (n.nodeType !== Node.ELEMENT_NODE) return false;
+    const el = n as HTMLElement;
+    return !el.hasAttribute('data-om-line') && el.tagName !== 'BR';
+  });
+  if (stray || !lineEls(root).length) {
+    paint(root, (root.innerText || root.textContent || '').replace(/\n$/, ''));
+  }
+}
+
 export function RichTextArea({
   value,
   onChange,
@@ -267,12 +280,21 @@ export function RichTextArea({
   const applyWrap = (kind: 'bold' | 'italic') => {
     const root = rootRef.current;
     if (!root) return;
+    focusedRef.current = true;
+    ensureLines(root);
     restoreSaved();
-    const painted =
+    let painted =
       kind === 'bold'
         ? applyMultiLineBold(root, savedSelRef.current)
         : applyMultiLineItalic(root, savedSelRef.current);
-    if (!painted.length) return;
+    if (!painted.length) {
+      try {
+        document.execCommand(kind === 'bold' ? 'bold' : 'italic');
+      } catch {
+        /* ignore */
+      }
+      lineEls(root).forEach((el) => refreshLine(el));
+    }
     rememberRange();
     emit();
   };
@@ -283,9 +305,19 @@ export function RichTextArea({
     setHex(ok);
     const root = rootRef.current;
     if (!root) return;
+    focusedRef.current = true;
+    ensureLines(root);
     restoreSaved();
     const painted = applyMultiLineFontColor(ok, root, savedSelRef.current);
-    if (!painted.length) return;
+    if (!painted.length) {
+      try {
+        document.execCommand('styleWithCSS', false, 'true');
+        document.execCommand('foreColor', false, ok);
+      } catch {
+        /* ignore */
+      }
+      lineEls(root).forEach((el) => refreshLine(el));
+    }
     rememberRange();
     emit();
   };
@@ -480,7 +512,11 @@ export function RichTextArea({
           focusedRef.current = false;
           emit();
         }}
-        onInput={() => emit()}
+        onInput={() => {
+          const root = rootRef.current;
+          if (root) ensureLines(root);
+          emit();
+        }}
         onKeyDown={onKeyDown}
         onMouseUp={rememberRange}
         onKeyUp={rememberRange}
