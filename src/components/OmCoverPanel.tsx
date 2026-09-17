@@ -207,7 +207,7 @@ export function OmCoverPanel({
               Each click adds or removes one blank line. Cluster stays together.
             </p>
             <GapStepper
-              label="Above OPERATION AND MAINTENANCE MANUAL"
+              label="Above cover banner"
               value={cover.gapBeforeBanner ?? 1}
               onChange={(n) => onCoverChange({ ...cover, gapBeforeBanner: n })}
             />
