@@ -14,6 +14,7 @@ import {
   tableHeaderBlue,
   emptyMedia,
 } from '@/lib/om-media';
+import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
 import { FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
@@ -70,6 +71,7 @@ export function OmFieldBlock({
   const isHmiSection = id === 's3_5' && isFlowtronexFamily(projectType);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(sectionTitle || '');
+  const nextTableTitle = nextTableCaptionForMajor(major, mediaMap, existingCustoms || [], id);
 
   useEffect(() => {
     setTitleDraft(sectionTitle || '');
@@ -220,6 +222,7 @@ export function OmFieldBlock({
       <SectionMediaControls
         media={{ ...media, images: [] }}
         headerBlue={tableHeaderBlue(projectType)}
+        nextTableTitle={nextTableTitle}
         onChange={(m) =>
           onMediaChange(id, {
             ...m,

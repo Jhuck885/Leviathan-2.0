@@ -15,6 +15,7 @@ import {
   getMedia,
   tableHeaderBlue,
 } from '@/lib/om-media';
+import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
 
 interface Props {
   major: number;
@@ -220,6 +221,7 @@ export function CustomSectionsBlock({
               <SectionMediaControls
                 media={{ ...media, images: [] }}
                 headerBlue={headerBlue}
+                nextTableTitle={nextTableCaptionForMajor(major, mediaMap, sections || [], s.id)}
                 onChange={(m) =>
                   onMediaChange(s.id, {
                     ...m,
