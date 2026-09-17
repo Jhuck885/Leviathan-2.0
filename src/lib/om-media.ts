@@ -1,1 +1,407 @@
-Ly8gdGVzdA==
+/** Media (figures + tables + safety alerts + PDF packs + HMI plates) attached to O&M section fields */
+
+import { brandTableBlue } from './brand-logos';
+
+/** Flowtronex table header blue — sampled from FTX O&M Revision History table */
+export const FLOWTRONEX_TABLE_BLUE = '#00468B';
+
+/** WET table / major heading blue — Pantone 306 C (locked 2026-08-11) */
+export const WET_TABLE_BLUE = '#17B0E6';
+
+/** Primary document font for all O&M output */
+export const OM_FONT_STACK =
+  "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
+
+/** Default figure width as % of content area */
+export const DEFAULT_FIGURE_WIDTH_PCT = 50;
+
+export const FIGURE_WIDTH_MIN = 10;
+export const FIGURE_WIDTH_MAX = 200;
+
+export const FIGURE_SIZE_PRESETS: { label: string; pct: number }[] = [
+  { label: '25%', pct: 25 },
+  { label: '50%', pct: 50 },
+  { label: '75%', pct: 75 },
+  { label: '100%', pct: 100 },
+  { label: '150%', pct: 150 },
+];
+
+export const PDF_ATTACH_MAX_BYTES = 150 * 1024 * 1024;
+export const PDF_ATTACH_WARN_BYTES = 40 * 1024 * 1024;
+export const DRAFT_DATAURL_MAX_CHARS = 2_500_000;
+
+export const PDF_PACK_SECTION_IDS = ['s6', 's7', 's8', 's9', 's10', 's11'] as const;
+
+export function isPdfPackSection(fieldId: string): boolean {
+  return (PDF_PACK_SECTION_IDS as readonly string[]).includes(fieldId);
+}
+
+export function tableHeaderBlue(projectType: string): string {
+  return brandTableBlue(projectType);
+}
+
+export interface SectionImage {
+  id: string;
+  dataUrl: string;
+  caption: string;
+  /** Display width as percent of content column (10–200). Default 50. */
+  widthPercent?: number;
+  /** before = above section body text, still under the heading. Default after. */
+  placement?: 'before' | 'after';
+}
+
+export interface SectionTable {
+  id: string;
+  headers: string[];
+  rows: string[][];
+  title?: string;
+  colWidths?: number[];
+  variant?: 'grid' | 'toc';
+}
+
+export type SafetyAlertType = 'WARNING' | 'CAUTION' | 'NOTE' | 'DANGER';
+
+export interface SectionSafetyAlert {
+  id: string;
+  type: SafetyAlertType;
+  message: string;
+}
+
+export interface SectionPdfAttachment {
+  id: string;
+  fileName: string;
+  dataUrl: string;
+  byteSize: number;
+  pageCount?: number;
+}
+
+export interface HmiPlate {
+  id: string;
+  title: string;
+  description: string;
+  dataUrl: string;
+  alerts?: SectionSafetyAlert[];
+}
+
+export const SAFETY_ALERT_DEFS: Record<
+  SafetyAlertType,
+  { label: string; definition: string; iconBg: string; iconColor: string; border: string }
+> = {
+  WARNING: {
+    label: 'WARNING',
+    definition:
+      'An operation, procedure, practice, or condition which if not strictly observed could result in injury, death, or long-term health hazards to personnel.',
+    iconBg: '#F5C518',
+    iconColor: '#1a1a1a',
+    border: '#1a1a1a',
+  },
+  CAUTION: {
+    label: 'CAUTION',
+    definition:
+      'An operation, procedure, practice, or condition which if not strictly observed could result in minor or moderate injury or damage to equipment.',
+    iconBg: '#E53935',
+    iconColor: '#ffffff',
+    border: '#1a1a1a',
+  },
+  NOTE: {
+    label: 'NOTE',
+    definition:
+      'An operation, procedure or condition which is essential to observe for proper operation of equipment.',
+    iconBg: '#1E88E5',
+    iconColor: '#ffffff',
+    border: '#1a1a1a',
+  },
+  DANGER: {
+    label: 'DANGER',
+    definition: 'Dangerous or energized machine or equipment.',
+    iconBg: '#F57C00',
+    iconColor: '#ffffff',
+    border: '#1a1a1a',
+  },
+};
+
+export const SAFETY_ALERT_TYPES: SafetyAlertType[] = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'];
+
+export type MediaBlockKind = 'alert' | 'table' | 'image';
+
+export type MediaBlockRef = { kind: MediaBlockKind; id: string };
+
+export interface SectionMedia {
+  images: SectionImage[];
+  tables: SectionTable[];
+  alerts: SectionSafetyAlert[];
+  pdfs?: SectionPdfAttachment[];
+  hmiPlates?: HmiPlate[];
+  /** Optional interleaved order for alerts / images / tables. Missing => alerts then images then tables. */
+  blockOrder?: MediaBlockRef[];
+}
+
+export type MediaMap = Record<string, SectionMedia>;
+
+export function emptyMedia(): SectionMedia {
+  return { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
+}
+
+/** Default order for drafts that never set blockOrder. */
+export function defaultBlockOrder(m: SectionMedia): MediaBlockRef[] {
+  const order: MediaBlockRef[] = [];
+  (m.alerts || []).forEach((a) => order.push({ kind: 'alert', id: a.id }));
+  (m.images || []).forEach((img) => order.push({ kind: 'image', id: img.id }));
+  (m.tables || []).forEach((t) => order.push({ kind: 'table', id: t.id }));
+  return order;
+}
+
+/** Keep valid existing blockOrder entries, drop orphans, append missing in default order. */
+export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
+  const valid: Record<MediaBlockKind, Set<string>> = {
+    alert: new Set((m.alerts || []).map((a) => a.id)),
+    image: new Set((m.images || []).map((img) => img.id)),
+    table: new Set((m.tables || []).map((t) => t.id)),
+  };
+  const seen = new Set<string>();
+  const out: MediaBlockRef[] = [];
+
+  for (const ref of m.blockOrder || []) {
+    if (!ref || (ref.kind !== 'alert' && ref.kind !== 'image' && ref.kind !== 'table')) continue;
+    if (!ref.id || !valid[ref.kind].has(ref.id)) continue;
+    const key = `${ref.kind}:${ref.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ kind: ref.kind, id: ref.id });
+  }
+
+  for (const ref of defaultBlockOrder(m)) {
+    const key = `${ref.kind}:${ref.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(ref);
+  }
+
+  return out;
+}
+
+/** Swap neighbors; returns a new array. No-op when out of bounds. */
+export function moveMediaBlock(
+  order: MediaBlockRef[],
+  index: number,
+  dir: -1 | 1
+): MediaBlockRef[] {
+  const next = order.slice();
+  const j = index + dir;
+  if (index < 0 || index >= next.length || j < 0 || j >= next.length) return next;
+  const tmp = next[index];
+  next[index] = next[j];
+  next[j] = tmp;
+  return next;
+}
+
+export function getMedia(map: MediaMap, key: string): SectionMedia {
+  const m = map[key];
+  if (!m) return emptyMedia();
+  return {
+    images: m.images || [],
+    tables: m.tables || [],
+    alerts: m.alerts || [],
+    pdfs: m.pdfs || [],
+    hmiPlates: (m.hmiPlates || []).map((p) => ({
+      ...p,
+      alerts: p.alerts || [],
+    })),
+    ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
+  };
+}
+
+export function pdfHasPayload(p: SectionPdfAttachment): boolean {
+  return !!(p.dataUrl && p.dataUrl.length > 32);
+}
+
+function maybeKeepDataUrl(dataUrl: string | undefined): string {
+  if (!dataUrl) return '';
+  if (dataUrl.length > DRAFT_DATAURL_MAX_CHARS) return '';
+  return dataUrl;
+}
+
+export function compressImageToDataUrl(
+  file: Blob,
+  opts?: { maxEdge?: number; quality?: number }
+): Promise<string> {
+  const maxEdge = opts?.maxEdge ?? 1100;
+  const quality = opts?.quality ?? 0.72;
+
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read image'));
+    reader.onload = () => {
+      const src = String(reader.result || '');
+      const img = new Image();
+      img.onload = () => {
+        try {
+          let { width, height } = img;
+          const scale = Math.min(1, maxEdge / Math.max(width, height, 1));
+          width = Math.max(1, Math.round(width * scale));
+          height = Math.max(1, Math.round(height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            resolve(src);
+            return;
+          }
+          ctx.fillStyle = '#ffffff';
+          ctx.fillRect(0, 0, width, height);
+          ctx.drawImage(img, 0, 0, width, height);
+          resolve(canvas.toDataURL('image/jpeg', quality));
+        } catch {
+          resolve(src);
+        }
+      };
+      img.onerror = () => resolve(src);
+      img.src = src;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+export function mediaMapForDraftSave(map: MediaMap): MediaMap {
+  const out: MediaMap = {};
+  Object.keys(map).forEach((key) => {
+    const m = getMedia(map, key);
+    out[key] = {
+      images: (m.images || []).map((img) => ({
+        id: img.id,
+        caption: img.caption || '',
+        widthPercent: img.widthPercent,
+        placement: img.placement,
+        dataUrl: maybeKeepDataUrl(img.dataUrl),
+      })),
+      tables: m.tables,
+      alerts: m.alerts,
+      hmiPlates: (m.hmiPlates || []).map((p) => ({
+        id: p.id,
+        title: p.title || '',
+        description: p.description || '',
+        dataUrl: maybeKeepDataUrl(p.dataUrl),
+        alerts: p.alerts || [],
+      })),
+      pdfs: (m.pdfs || []).map((p) => ({
+        id: p.id,
+        fileName: p.fileName,
+        byteSize: p.byteSize,
+        pageCount: p.pageCount,
+        dataUrl: '',
+      })),
+      ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
+    };
+  });
+  return out;
+}
+
+export function collectOrderedPdfAttachments(mediaMap: MediaMap): SectionPdfAttachment[] {
+  const out: SectionPdfAttachment[] = [];
+  const seen = new Set<string>();
+
+  PDF_PACK_SECTION_IDS.forEach((id) => {
+    const media = getMedia(mediaMap, id);
+    (media.pdfs || []).forEach((p) => {
+      if (seen.has(p.id)) return;
+      if (!pdfHasPayload(p)) return;
+      seen.add(p.id);
+      out.push(p);
+    });
+  });
+
+  Object.keys(mediaMap).forEach((key) => {
+    if ((PDF_PACK_SECTION_IDS as readonly string[]).includes(key)) return;
+    const media = getMedia(mediaMap, key);
+    (media.pdfs || []).forEach((p) => {
+      if (seen.has(p.id)) return;
+      if (!pdfHasPayload(p)) return;
+      seen.add(p.id);
+      out.push(p);
+    });
+  });
+
+  return out;
+}
+
+export function clampFigureWidth(pct: number | undefined): number {
+  const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_FIGURE_WIDTH_PCT;
+  return Math.min(FIGURE_WIDTH_MAX, Math.max(FIGURE_WIDTH_MIN, Math.round(n)));
+}
+
+export function equalColWidths(count: number): number[] {
+  if (count <= 0) return [];
+  const w = Math.floor((100 / count) * 100) / 100;
+  const widths = Array.from({ length: count }, () => w);
+  const sum = widths.reduce((a, b) => a + b, 0);
+  widths[widths.length - 1] = Math.round((widths[widths.length - 1] + (100 - sum)) * 100) / 100;
+  return widths;
+}
+
+export function assignFigureNumbers(
+  orderedKeys: string[],
+  map: MediaMap
+): Map<string, number> {
+  const out = new Map<string, number>();
+  let n = 0;
+  orderedKeys.forEach((sectionKey) => {
+    const media = map[sectionKey];
+    if (!media) return;
+    (media.images || []).forEach((img) => {
+      n += 1;
+      out.set(`${sectionKey}::${img.id}`, n);
+    });
+  });
+  return out;
+}
+
+export function newImageId(): string {
+  return 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+export function newTableId(): string {
+  return 'tbl_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+export function newAlertId(): string {
+  return 'alrt_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+export function newPdfId(): string {
+  return 'pdf_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+export function newHmiPlateId(): string {
+  return 'hmi_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
+}
+
+export function defaultTable(): Omit<SectionTable, 'id'> {
+  const headers = ['Column 1', 'Column 2', 'Column 3'];
+  return {
+    title: '',
+    headers,
+    colWidths: equalColWidths(headers.length),
+    rows: [
+      ['', '', ''],
+      ['', '', ''],
+    ],
+    variant: 'grid',
+  };
+}
+
+export function defaultAttachmentIndexTable(title?: string): Omit<SectionTable, 'id'> {
+  return {
+    title: title || '',
+    headers: ['Attachment / Document', 'Page'],
+    colWidths: [88, 12],
+    rows: [['', 'X']],
+    variant: 'toc',
+  };
+}
+
+export function formatBytes(n: number): string {
+  if (n < 1024) return n + ' B';
+  if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
+  return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
