@@ -174,9 +174,14 @@ export function OmBuilderCanvas(props: {
           });
           const firstFieldNum = orderedFields[0]?.num || null;
           const lastFieldNum = orderedFields[orderedFields.length - 1]?.num || String(major);
+          const paintedCustomIds = new Set<string>();
 
           const renderSlice = (afterNum: string, beforeNum: string | null) => {
-            const slice = customsBetween(majorCustoms, afterNum, beforeNum);
+            const slice = customsBetween(majorCustoms, afterNum, beforeNum).filter((s) => {
+              if (paintedCustomIds.has(s.id)) return false;
+              paintedCustomIds.add(s.id);
+              return true;
+            });
             if (!slice.length) return null;
             return (
               <CustomSectionsBlock
