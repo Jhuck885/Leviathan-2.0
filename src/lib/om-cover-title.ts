@@ -3,7 +3,7 @@ import { projectTypeFromDocumentNumber } from './om-cover-panel-brand';
 
 const WET_ONLY = /^(WET|WATER EQUIPMENT TECHNOLOGIES|MCI[\s–-]*WET)$/i;
 const MANUAL_TYPE =
-  /^(FILTER\s+MAINTENANCE\s+MANUAL|OPERATION AND MAINTENANCE MANUAL|OPERATIONS?\s*&\s*MAINTENANCE\s+MANUAL|O\s*&\s*M\s+MANUAL)$/i;
+  /^(PLANT\s+MAINTENANCE\s+PROCEDURE|FILTER\s+MAINTENANCE\s+MANUAL|OPERATION AND MAINTENANCE MANUAL|OPERATIONS?\s*&\s*MAINTENANCE\s+MANUAL|O\s*&\s*M\s+MANUAL)$/i;
 
 export function coverJobTitle(opts: {
   projectType?: string;

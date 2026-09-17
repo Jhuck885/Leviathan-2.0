@@ -30,6 +30,10 @@ const PS_PACK_TITLES: Record<string, string> = {
 const MNT_TITLE_RE =
   /^(Purpose & Scope|Safety and Hold Points|Media Charge|Tools and Materials|Pre-loading Inspection|Gravel Loading|Turbidex Loading|Close-out|Return to Service|In-service Inspection|Field Record)/i;
 
+const MNT_BANNER = 'PLANT MAINTENANCE PROCEDURE';
+const COVER_BANNER_RE =
+  /^(OPERATION AND MAINTENANCE MANUAL|FILTER MAINTENANCE MANUAL|PLANT MAINTENANCE PROCEDURE)$/i;
+
 function headingTitle(text: string): string {
   return String(text || '')
     .replace(/^Section\s+\d+(?:\.\d+)*\s+/i, '')
@@ -62,9 +66,9 @@ function compareNums(a: string, b: string): number {
 
 export function isMntFilterExport(filename: string, html: string): boolean {
   const src = `${filename}\n${html.slice(0, 12000)}`;
-  if (/MCI\s*[\u2013\u2014-]\s*PS\b/i.test(src)) return false;
-  if (/MCI\s*[\u2013\u2014-]\s*MNT\b/i.test(src)) return true;
-  if (/\bMNT\b/.test(filename) && /FILTER MAINTENANCE|FLTR\s*MAINT/i.test(src)) return true;
+  if (/MCI\s*[–—-]\s*PS\b/i.test(src)) return false;
+  if (/(?:-|–|—)MNT(?:-|–|—)/i.test(src)) return true;
+  if (/\bMNT\b/.test(filename)) return true;
   return false;
 }
 
@@ -108,7 +112,7 @@ export function restorePsFromMntBleed(doc: Document): void {
     ps.forEach((p) => {
       const t = (p.textContent || '').trim();
       if (/^OPERATION AND MAINTENANCE MANUAL$/i.test(t)) banner = p as HTMLElement;
-      if (/^FILTER MAINTENANCE MANUAL$/i.test(t)) {
+      if (/^(FILTER MAINTENANCE MANUAL|PLANT MAINTENANCE PROCEDURE)$/i.test(t)) {
         if (banner) p.parentElement?.removeChild(p);
         else {
           p.textContent = 'OPERATION AND MAINTENANCE MANUAL';
@@ -132,10 +136,11 @@ export function restorePsFromMntBleed(doc: Document): void {
 
 export function pruneMntResiduals(doc: Document): void {
   const coverPs = Array.from(doc.querySelectorAll('.om-cover p'));
-  const omLine = coverPs.find((p) => /OPERATION AND MAINTENANCE MANUAL/i.test(p.textContent || ''));
-  const filterLine = coverPs.find((p) => /FILTER MAINTENANCE MANUAL/i.test(p.textContent || ''));
-  if (omLine && filterLine && omLine !== filterLine) omLine.remove();
-  else if (omLine) omLine.textContent = 'FILTER MAINTENANCE MANUAL';
+  const banners = coverPs.filter((p) => COVER_BANNER_RE.test((p.textContent || '').trim()));
+  if (banners.length) {
+    banners[0].textContent = MNT_BANNER;
+    banners.slice(1).forEach((p) => p.remove());
+  }
 
   Array.from(doc.querySelectorAll('h2.om-major-heading')).forEach((h) => {
     const title = headingTitle(h.textContent || '');
