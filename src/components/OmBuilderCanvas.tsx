@@ -325,7 +325,7 @@ export function OmBuilderCanvas(props: {
                   </div>
                 )}
               </div>
-              {renderSlice(lastFieldNum, null)}
+              {orderedFields.length ? renderSlice(lastFieldNum, null) : null}
               <OmSectionInsert
                 major={major}
                 contextNum={lastFieldNum}
