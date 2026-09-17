@@ -11,6 +11,7 @@ import {
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertsHtml } from './om-safety';
 import { escHtml, formatRichText } from './om-rich-text';
+import { buildTableCaptionMap } from './om-table-numbering';
 
 const TABLE_LINE = '#111';
 
@@ -63,7 +64,7 @@ function renderTocTable(tbl: SectionTable): string {
   return html;
 }
 
-function renderGridTable(tbl: SectionTable, blue: string): string {
+function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string): string {
   const widths =
     tbl.colWidths && tbl.colWidths.length === tbl.headers.length
       ? tbl.colWidths
@@ -71,8 +72,9 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
 
   let html = `<div class="om-table-block" style="margin:12px 0 18px;overflow:visible;">`;
 
-  if (tbl.title) {
-    html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(tbl.title)}</p>`;
+  const title = (assignedTitle || tbl.title || '').trim();
+  if (title) {
+    html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(title)}</p>`;
   }
   html += `<table class="om-table om-grid" style="width:calc(100% - 2px);border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};border:0;outline:0;">`;
   html += `<colgroup>`;
@@ -97,12 +99,16 @@ function renderGridTable(tbl: SectionTable, blue: string): string {
   return html;
 }
 
+let lastTableCaptions: Map<string, string> = new Map();
+
 export function renderMediaHtml(
   sectionKey: string,
   mediaMap: MediaMap,
   figureNums: Map<string, number>,
-  projectType: string
+  projectType: string,
+  tableCaptions?: Map<string, string>
 ): string {
+  const captions = tableCaptions || lastTableCaptions;
   const media = getMedia(mediaMap, sectionKey);
   if (!media.images.length && !media.tables.length && !media.alerts.length) return '';
 
@@ -124,7 +130,7 @@ export function renderMediaHtml(
     if (tbl.variant === 'toc') {
       html += renderTocTable(tbl);
     } else {
-      html += renderGridTable(tbl, blue);
+      html += renderGridTable(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`));
     }
   });
 
@@ -136,7 +142,11 @@ export function orderedMediaKeys(
   customByMajor: Record<number, { id: string }[]>
 ): string[] {
   const keys: string[] = [];
-  for (let major = 1; major <= MAJOR_SECTION_COUNT; major++) {
+  const customMajors = Object.keys(customByMajor)
+    .map((k) => parseInt(k, 10))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const maxMajor = Math.max(MAJOR_SECTION_COUNT, ...customMajors, 1);
+  for (let major = 1; major <= maxMajor; major++) {
     fixedIds
       .filter((id) => id === 's' + major || id.startsWith('s' + major + '_'))
       .forEach((id) => keys.push(id));
@@ -150,7 +160,17 @@ export function buildFigureMap(
   fixedIds: string[],
   customByMajor: Record<number, { id: string }[]>
 ): Map<string, number> {
-  return assignFigureNumbers(orderedMediaKeys(fixedIds, customByMajor), mediaMap);
+  const keys = orderedMediaKeys(fixedIds, customByMajor);
+  lastTableCaptions = buildTableCaptionMap(mediaMap, keys, customByMajor);
+  return assignFigureNumbers(keys, mediaMap);
+}
+
+export function buildTableMap(
+  mediaMap: MediaMap,
+  fixedIds: string[],
+  customByMajor: Record<number, { id: string }[]>
+): Map<string, string> {
+  return buildTableCaptionMap(mediaMap, orderedMediaKeys(fixedIds, customByMajor), customByMajor);
 }
 
 export type { MediaMap };
