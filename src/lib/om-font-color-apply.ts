@@ -62,13 +62,19 @@ function markerLen(s: string, i: number): number {
   return 0;
 }
 
-export function colorVisibleRange(serialized: string, start: number, end: number, hex: string): string {
+export function wrapVisibleRange(
+  serialized: string,
+  start: number,
+  end: number,
+  open: string,
+  close: string
+): string {
   if (end <= start) return serialized;
-  const src = stripColorMarkers(serialized);
+  const src = String(serialized || '');
   let vis = 0;
   let out = '';
   let i = 0;
-  let open = false;
+  let opened = false;
   while (i < src.length) {
     const skip = markerLen(src, i);
     if (skip) {
@@ -76,20 +82,24 @@ export function colorVisibleRange(serialized: string, start: number, end: number
       i += skip;
       continue;
     }
-    if (vis === start && !open) {
-      out += `{color:${hex}}`;
-      open = true;
+    if (vis === start && !opened) {
+      out += open;
+      opened = true;
     }
     out += src[i];
     vis += 1;
     i += 1;
-    if (vis === end && open) {
-      out += '{/color}';
-      open = false;
+    if (vis === end && opened) {
+      out += close;
+      opened = false;
     }
   }
-  if (open) out += '{/color}';
+  if (opened) out += close;
   return out;
+}
+
+export function colorVisibleRange(serialized: string, start: number, end: number, hex: string): string {
+  return wrapVisibleRange(stripColorMarkers(serialized), start, end, `{color:${hex}}`, '{/color}');
 }
 
 function restyle(el: HTMLElement, raw: string): void {
@@ -139,15 +149,36 @@ function slicesFromSaved(root: HTMLElement, saved: ColorSavedSel): Slice[] {
   return out;
 }
 
+function jobsFor(root: HTMLElement, saved?: ColorSavedSel | null): Slice[] {
+  const live = slicesFromLive(root);
+  return live.length ? live : saved ? slicesFromSaved(root, saved) : [];
+}
+
+function paintJobs(jobs: Slice[], next: (raw: string, start: number, end: number) => string): HTMLElement[] {
+  jobs.forEach((job) => {
+    restyle(job.el, next(serializeLineEl(job.el), job.start, job.end));
+  });
+  return jobs.map((job) => job.el);
+}
+
 export function applyMultiLineFontColor(
   hex: string,
   root: HTMLElement,
   saved?: ColorSavedSel | null
 ): HTMLElement[] {
-  const live = slicesFromLive(root);
-  const jobs = live.length ? live : saved ? slicesFromSaved(root, saved) : [];
-  jobs.forEach((job) => {
-    restyle(job.el, colorVisibleRange(serializeLineEl(job.el), job.start, job.end, hex));
-  });
-  return jobs.map((job) => job.el);
+  return paintJobs(jobsFor(root, saved), (raw, start, end) => colorVisibleRange(raw, start, end, hex));
+}
+
+export function applyMultiLineBold(
+  root: HTMLElement,
+  saved?: ColorSavedSel | null
+): HTMLElement[] {
+  return paintJobs(jobsFor(root, saved), (raw, start, end) => wrapVisibleRange(raw, start, end, '{b}', '{/b}'));
+}
+
+export function applyMultiLineItalic(
+  root: HTMLElement,
+  saved?: ColorSavedSel | null
+): HTMLElement[] {
+  return paintJobs(jobsFor(root, saved), (raw, start, end) => wrapVisibleRange(raw, start, end, '{i}', '{/i}'));
 }
