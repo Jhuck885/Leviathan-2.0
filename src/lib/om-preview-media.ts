@@ -7,9 +7,10 @@ import {
   equalColWidths,
   clampFigureWidth,
   OM_FONT_STACK,
+  ensureBlockOrder,
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
-import { renderSafetyAlertsHtml } from './om-safety';
+import { renderSafetyAlertHtml } from './om-safety';
 import { escHtml, formatRichText } from './om-rich-text';
 import { buildTableCaptionMap } from './om-table-numbering';
 
@@ -115,18 +116,25 @@ export function renderMediaHtml(
   const blue = tableHeaderBlue(projectType);
   let html = '';
 
-  html += renderSafetyAlertsHtml(media.alerts, blue);
-
-  media.images.forEach((img) => {
-    const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;
-    const w = clampFigureWidth(img.widthPercent);
-    html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">`;
-    html += `<img src="${img.dataUrl}" alt="${esc(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`;
-    html += `<p class="om-figure-caption" style="text-align:center;font-size:11px;font-style:italic;margin:0;font-family:${OM_FONT_STACK};">Figure – ${n} ${esc(img.caption)}</p>`;
-    html += `</div>`;
-  });
-
-  media.tables.forEach((tbl) => {
+  ensureBlockOrder(media).forEach((ref) => {
+    if (ref.kind === 'alert') {
+      const al = media.alerts.find((a) => a.id === ref.id);
+      if (al) html += renderSafetyAlertHtml(al, blue);
+      return;
+    }
+    if (ref.kind === 'image') {
+      const img = media.images.find((i) => i.id === ref.id);
+      if (!img) return;
+      const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;
+      const w = clampFigureWidth(img.widthPercent);
+      html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">`;
+      html += `<img src="${img.dataUrl}" alt="${esc(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`;
+      html += `<p class="om-figure-caption" style="text-align:center;font-size:11px;font-style:italic;margin:0;font-family:${OM_FONT_STACK};">Figure – ${n} ${esc(img.caption)}</p>`;
+      html += `</div>`;
+      return;
+    }
+    const tbl = media.tables.find((t) => t.id === ref.id);
+    if (!tbl) return;
     if (tbl.variant === 'toc') {
       html += renderTocTable(tbl);
     } else {

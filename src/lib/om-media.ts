@@ -122,18 +122,77 @@ export const SAFETY_ALERT_DEFS: Record<
 
 export const SAFETY_ALERT_TYPES: SafetyAlertType[] = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'];
 
+export type MediaBlockKind = 'alert' | 'table' | 'image';
+
+export type MediaBlockRef = { kind: MediaBlockKind; id: string };
+
 export interface SectionMedia {
   images: SectionImage[];
   tables: SectionTable[];
   alerts: SectionSafetyAlert[];
   pdfs?: SectionPdfAttachment[];
   hmiPlates?: HmiPlate[];
+  /** Optional interleaved order for alerts / images / tables. Missing => alerts then images then tables. */
+  blockOrder?: MediaBlockRef[];
 }
 
 export type MediaMap = Record<string, SectionMedia>;
 
 export function emptyMedia(): SectionMedia {
   return { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
+}
+
+/** Default order for drafts that never set blockOrder. */
+export function defaultBlockOrder(m: SectionMedia): MediaBlockRef[] {
+  const order: MediaBlockRef[] = [];
+  (m.alerts || []).forEach((a) => order.push({ kind: 'alert', id: a.id }));
+  (m.images || []).forEach((img) => order.push({ kind: 'image', id: img.id }));
+  (m.tables || []).forEach((t) => order.push({ kind: 'table', id: t.id }));
+  return order;
+}
+
+/** Keep valid existing blockOrder entries, drop orphans, append missing in default order. */
+export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
+  const valid: Record<MediaBlockKind, Set<string>> = {
+    alert: new Set((m.alerts || []).map((a) => a.id)),
+    image: new Set((m.images || []).map((img) => img.id)),
+    table: new Set((m.tables || []).map((t) => t.id)),
+  };
+  const seen = new Set<string>();
+  const out: MediaBlockRef[] = [];
+
+  for (const ref of m.blockOrder || []) {
+    if (!ref || (ref.kind !== 'alert' && ref.kind !== 'image' && ref.kind !== 'table')) continue;
+    if (!ref.id || !valid[ref.kind].has(ref.id)) continue;
+    const key = `${ref.kind}:${ref.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ kind: ref.kind, id: ref.id });
+  }
+
+  for (const ref of defaultBlockOrder(m)) {
+    const key = `${ref.kind}:${ref.id}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push(ref);
+  }
+
+  return out;
+}
+
+/** Swap neighbors; returns a new array. No-op when out of bounds. */
+export function moveMediaBlock(
+  order: MediaBlockRef[],
+  index: number,
+  dir: -1 | 1
+): MediaBlockRef[] {
+  const next = order.slice();
+  const j = index + dir;
+  if (index < 0 || index >= next.length || j < 0 || j >= next.length) return next;
+  const tmp = next[index];
+  next[index] = next[j];
+  next[j] = tmp;
+  return next;
 }
 
 export function getMedia(map: MediaMap, key: string): SectionMedia {
@@ -148,6 +207,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
       ...p,
       alerts: p.alerts || [],
     })),
+    ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
   };
 }
 
@@ -231,6 +291,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         pageCount: p.pageCount,
         dataUrl: '',
       })),
+      ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
     };
   });
   return out;

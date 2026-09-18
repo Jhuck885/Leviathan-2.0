@@ -41,6 +41,8 @@ export function CustomSectionsBlock({
   onChange,
   onDeleteCustom,
   onChangeLevel,
+  onMoveCustom,
+  canMoveCustom,
   mediaMap,
   onMediaChange,
   projectType,
@@ -160,6 +162,28 @@ export function CustomSectionsBlock({
                 )}
               </h2>
               <div className="flex items-center gap-1 shrink-0">
+                {onMoveCustom ? (
+                  <>
+                    <button
+                      type="button"
+                      title="Move up"
+                      disabled={!canMoveCustom?.(s.id, -1)}
+                      onClick={() => onMoveCustom(s.id, -1)}
+                      className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      title="Move down"
+                      disabled={!canMoveCustom?.(s.id, 1)}
+                      onClick={() => onMoveCustom(s.id, 1)}
+                      className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10 disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      ↓
+                    </button>
+                  </>
+                ) : null}
                 {([1, 2, 3] as const).map((lvl) => (
                   <button
                     key={lvl}

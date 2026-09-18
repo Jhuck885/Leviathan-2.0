@@ -16,9 +16,10 @@ import {
   defaultTable,
   defaultAttachmentIndexTable,
   equalColWidths,
-  clampFigureWidth,
   DEFAULT_FIGURE_WIDTH_PCT,
   compressImageToDataUrl,
+  ensureBlockOrder,
+  moveMediaBlock,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 
@@ -38,8 +39,16 @@ function normalizeMedia(m: SectionMedia): SectionMedia {
     alerts: m.alerts || [],
     pdfs: m.pdfs || [],
     hmiPlates: m.hmiPlates || [],
+    ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
   };
 }
+
+function withSyncedOrder(next: SectionMedia): SectionMedia {
+  return { ...next, blockOrder: ensureBlockOrder(next) };
+}
+
+const moveBtnClass =
+  'text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-300 bg-white disabled:opacity-40 disabled:cursor-not-allowed';
 
 export function SectionMediaControls({
   media: rawMedia,
@@ -56,6 +65,41 @@ export function SectionMediaControls({
   const [showAlertEditor, setShowAlertEditor] = useState(false);
   const [alertType, setAlertType] = useState<SafetyAlertType>('WARNING');
   const [alertMessage, setAlertMessage] = useState('');
+
+  const blockOrder = ensureBlockOrder(media);
+
+  function emit(next: SectionMedia) {
+    onChange(withSyncedOrder(next));
+  }
+
+  function moveBlock(index: number, dir: -1 | 1) {
+    onChange({ ...media, blockOrder: moveMediaBlock(blockOrder, index, dir) });
+  }
+
+  function MoveButtons({ index }: { index: number }) {
+    return (
+      <span className="inline-flex items-center gap-0.5 shrink-0">
+        <button
+          type="button"
+          title="Move up"
+          disabled={index <= 0}
+          onClick={() => moveBlock(index, -1)}
+          className={moveBtnClass}
+        >
+          ↑
+        </button>
+        <button
+          type="button"
+          title="Move down"
+          disabled={index >= blockOrder.length - 1}
+          onClick={() => moveBlock(index, 1)}
+          className={moveBtnClass}
+        >
+          ↓
+        </button>
+      </span>
+    );
+  }
 
   function openNewTable() {
     const draft = defaultTable();
@@ -83,7 +127,7 @@ export function SectionMediaControls({
           : equalColWidths(cols),
       variant: tableDraft.variant || 'grid',
     };
-    onChange({ ...media, tables: [...media.tables, tbl] });
+    emit({ ...media, tables: [...media.tables, tbl] });
     setShowTableEditor(false);
   }
 
@@ -93,7 +137,7 @@ export function SectionMediaControls({
       const cols = Math.max(existing.headers.length, 2);
       const blank = Array.from({ length: cols }, () => '');
       if (cols >= 2) blank[cols - 1] = 'X';
-      onChange({
+      emit({
         ...media,
         tables: media.tables.map((t) =>
           t.id === existing.id ? { ...t, rows: [...t.rows, blank] } : t
@@ -102,19 +146,19 @@ export function SectionMediaControls({
       return;
     }
     const draft = defaultAttachmentIndexTable('');
-    onChange({ ...media, tables: [...media.tables, { id: newTableId(), ...draft }] });
+    emit({ ...media, tables: [...media.tables, { id: newTableId(), ...draft }] });
   }
 
   function updateTable(id: string, next: SectionTable) {
-    onChange({ ...media, tables: media.tables.map((t) => (t.id === id ? next : t)) });
+    emit({ ...media, tables: media.tables.map((t) => (t.id === id ? next : t)) });
   }
 
   function removeTable(id: string) {
-    onChange({ ...media, tables: media.tables.filter((t) => t.id !== id) });
+    emit({ ...media, tables: media.tables.filter((t) => t.id !== id) });
   }
 
   function addTableRow(id: string) {
-    onChange({
+    emit({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id) return t;
@@ -127,7 +171,7 @@ export function SectionMediaControls({
   }
 
   function removeTableRow(id: string, rowIdx: number) {
-    onChange({
+    emit({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id || t.rows.length <= 1) return t;
@@ -137,7 +181,7 @@ export function SectionMediaControls({
   }
 
   function updateTableCell(id: string, ri: number, ci: number, value: string) {
-    onChange({
+    emit({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id) return t;
@@ -161,7 +205,7 @@ export function SectionMediaControls({
         caption: 'Untitled',
         widthPercent: DEFAULT_FIGURE_WIDTH_PCT,
       };
-      onChange({ ...media, images: [...media.images, img] });
+      emit({ ...media, images: [...media.images, img] });
     } catch {
       alert('Could not read image.');
     }
@@ -173,114 +217,157 @@ export function SectionMediaControls({
       type: alertType,
       message: alertMessage.trim() || SAFETY_ALERT_DEFS[alertType].definition,
     };
-    onChange({ ...media, alerts: [...media.alerts, alert] });
+    emit({ ...media, alerts: [...media.alerts, alert] });
     setShowAlertEditor(false);
     setAlertMessage('');
   }
 
   const busy = showTableEditor || showAlertEditor;
 
-  return (
-    <div className="mt-2 space-y-2">
-      {media.alerts.map((al) => (
-        <div key={al.id} className="border border-gray-800 rounded px-2 py-1 text-[11px] flex gap-2">
-          <strong>{al.type}</strong>
-          <span className="flex-1">{al.message}</span>
-          <button type="button" className="text-red-600" onClick={() => onChange({ ...media, alerts: media.alerts.filter((a) => a.id !== al.id) })}>
-            Remove
-          </button>
-        </div>
-      ))}
+  function renderAlert(al: SectionSafetyAlert, index: number) {
+    return (
+      <div key={al.id} className="border border-gray-800 rounded px-2 py-1 text-[11px] flex gap-2 items-start">
+        <MoveButtons index={index} />
+        <strong>{al.type}</strong>
+        <span className="flex-1">{al.message}</span>
+        <button
+          type="button"
+          className="text-red-600"
+          onClick={() => emit({ ...media, alerts: media.alerts.filter((a) => a.id !== al.id) })}
+        >
+          Remove
+        </button>
+      </div>
+    );
+  }
 
-      {media.images.map((img) => (
-        <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 text-[11px]">
+  function renderImage(img: SectionImage, index: number) {
+    return (
+      <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 text-[11px]">
+        <div className="flex items-center gap-2 mb-1">
+          <MoveButtons index={index} />
+          <span className="text-[10px] font-semibold text-gray-500 uppercase">Image</span>
+        </div>
+        <input
+          type="text"
+          value={img.caption}
+          onChange={(e) =>
+            emit({
+              ...media,
+              images: media.images.map((i) => (i.id === img.id ? { ...i, caption: e.target.value } : i)),
+            })
+          }
+          className="w-full text-xs px-2 py-1 border border-gray-300 rounded mb-1"
+        />
+        <button
+          type="button"
+          className="text-red-600"
+          onClick={() => emit({ ...media, images: media.images.filter((i) => i.id !== img.id) })}
+        >
+          Remove image
+        </button>
+      </div>
+    );
+  }
+
+  function renderTable(tbl: SectionTable, index: number) {
+    const isToc = tbl.variant === 'toc';
+    const widths =
+      tbl.colWidths && tbl.colWidths.length === tbl.headers.length
+        ? tbl.colWidths
+        : equalColWidths(tbl.headers.length);
+    return (
+      <div key={tbl.id} className="border border-gray-300 rounded overflow-hidden">
+        <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
+          <MoveButtons index={index} />
           <input
             type="text"
-            value={img.caption}
-            onChange={(e) =>
-              onChange({
-                ...media,
-                images: media.images.map((i) => (i.id === img.id ? { ...i, caption: e.target.value } : i)),
-              })
-            }
-            className="w-full text-xs px-2 py-1 border border-gray-300 rounded mb-1"
+            value={tbl.title || ''}
+            onChange={(e) => updateTable(tbl.id, { ...tbl, title: e.target.value })}
+            placeholder={isToc ? 'Optional label' : 'Table title…'}
+            className="flex-1 min-w-0 text-[11px] font-semibold bg-transparent border-0 focus:outline-none"
           />
-          <button type="button" className="text-red-600" onClick={() => onChange({ ...media, images: media.images.filter((i) => i.id !== img.id) })}>
-            Remove image
+          <button
+            type="button"
+            onClick={() => addTableRow(tbl.id)}
+            className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
+          >
+            + Row
+          </button>
+          <button
+            type="button"
+            onClick={() => removeTable(tbl.id)}
+            className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600"
+          >
+            Delete
           </button>
         </div>
-      ))}
+        <table className="w-full text-[11px] border-collapse table-fixed">
+          <colgroup>
+            {widths.map((w, i) => (
+              <col key={i} style={{ width: `${w}%` }} />
+            ))}
+          </colgroup>
+          <thead>
+            <tr>
+              {tbl.headers.map((h, i) => (
+                <th
+                  key={i}
+                  className="text-white font-semibold px-2 py-1.5"
+                  style={{ backgroundColor: headerBlue }}
+                >
+                  <input
+                    type="text"
+                    value={h}
+                    onChange={(e) => {
+                      const headers = tbl.headers.map((x, xi) => (xi === i ? e.target.value : x));
+                      updateTable(tbl.id, { ...tbl, headers });
+                    }}
+                    className="w-full bg-transparent text-white text-center font-semibold focus:outline-none"
+                  />
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {tbl.rows.map((row, ri) => (
+              <tr key={ri}>
+                {row.map((cell, ci) => (
+                  <td key={ci} className="border border-gray-200 p-0">
+                    <input
+                      type="text"
+                      value={cell}
+                      onChange={(e) => updateTableCell(tbl.id, ri, ci, e.target.value)}
+                      className="w-full px-2 py-1 text-[11px]"
+                    />
+                  </td>
+                ))}
+                <td className="border border-gray-200 w-8 text-center">
+                  <button type="button" onClick={() => removeTableRow(tbl.id, ri)} className="text-red-500">
+                    ×
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    );
+  }
 
-      {media.tables.map((tbl) => {
-        const isToc = tbl.variant === 'toc';
-        const widths =
-          tbl.colWidths && tbl.colWidths.length === tbl.headers.length
-            ? tbl.colWidths
-            : equalColWidths(tbl.headers.length);
-        return (
-          <div key={tbl.id} className="border border-gray-300 rounded overflow-hidden">
-            <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
-              <input
-                type="text"
-                value={tbl.title || ''}
-                onChange={(e) => updateTable(tbl.id, { ...tbl, title: e.target.value })}
-                placeholder={isToc ? 'Optional label' : 'Table title…'}
-                className="flex-1 min-w-0 text-[11px] font-semibold bg-transparent border-0 focus:outline-none"
-              />
-              <button type="button" onClick={() => addTableRow(tbl.id)} className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]">
-                + Row
-              </button>
-              <button type="button" onClick={() => removeTable(tbl.id)} className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600">
-                Delete
-              </button>
-            </div>
-            <table className="w-full text-[11px] border-collapse table-fixed">
-              <colgroup>
-                {widths.map((w, i) => (
-                  <col key={i} style={{ width: `${w}%` }} />
-                ))}
-              </colgroup>
-              <thead>
-                <tr>
-                  {tbl.headers.map((h, i) => (
-                    <th key={i} className="text-white font-semibold px-2 py-1.5" style={{ backgroundColor: headerBlue }}>
-                      <input
-                        type="text"
-                        value={h}
-                        onChange={(e) => {
-                          const headers = tbl.headers.map((x, xi) => (xi === i ? e.target.value : x));
-                          updateTable(tbl.id, { ...tbl, headers });
-                        }}
-                        className="w-full bg-transparent text-white text-center font-semibold focus:outline-none"
-                      />
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {tbl.rows.map((row, ri) => (
-                  <tr key={ri}>
-                    {row.map((cell, ci) => (
-                      <td key={ci} className="border border-gray-200 p-0">
-                        <input
-                          type="text"
-                          value={cell}
-                          onChange={(e) => updateTableCell(tbl.id, ri, ci, e.target.value)}
-                          className="w-full px-2 py-1 text-[11px]"
-                        />
-                      </td>
-                    ))}
-                    <td className="border border-gray-200 w-8 text-center">
-                      <button type="button" onClick={() => removeTableRow(tbl.id, ri)} className="text-red-500">
-                        ×
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        );
+  return (
+    <div className="mt-2 space-y-2">
+      {blockOrder.map((ref, index) => {
+        if (ref.kind === 'alert') {
+          const al = media.alerts.find((a) => a.id === ref.id);
+          return al ? renderAlert(al, index) : null;
+        }
+        if (ref.kind === 'image') {
+          const img = media.images.find((i) => i.id === ref.id);
+          return img ? renderImage(img, index) : null;
+        }
+        const tbl = media.tables.find((t) => t.id === ref.id);
+        return tbl ? renderTable(tbl, index) : null;
       })}
 
       {showTableEditor && (
@@ -298,10 +385,18 @@ export function SectionMediaControls({
             onChange={(headers) => setTableDraft((d) => resizeTableDraft(d, headers))}
           />
           <div className="flex gap-2">
-            <button type="button" onClick={saveTable} className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white">
+            <button
+              type="button"
+              onClick={saveTable}
+              className="text-[11px] font-semibold px-3 py-1 rounded bg-[#1565A3] text-white"
+            >
               Add Table
             </button>
-            <button type="button" onClick={() => setShowTableEditor(false)} className="text-[11px] px-3 py-1 rounded border">
+            <button
+              type="button"
+              onClick={() => setShowTableEditor(false)}
+              className="text-[11px] px-3 py-1 rounded border"
+            >
               Cancel
             </button>
           </div>
@@ -310,17 +405,36 @@ export function SectionMediaControls({
 
       {showAlertEditor && (
         <div className="border border-gray-800 rounded p-3 bg-gray-50 space-y-2">
-          <select value={alertType} onChange={(e) => setAlertType(e.target.value as SafetyAlertType)} className="w-full text-xs font-bold px-2 py-1.5 border rounded">
+          <select
+            value={alertType}
+            onChange={(e) => setAlertType(e.target.value as SafetyAlertType)}
+            className="w-full text-xs font-bold px-2 py-1.5 border rounded"
+          >
             {SAFETY_ALERT_TYPES.map((t) => (
-              <option key={t} value={t}>{t}</option>
+              <option key={t} value={t}>
+                {t}
+              </option>
             ))}
           </select>
-          <textarea value={alertMessage} onChange={(e) => setAlertMessage(e.target.value)} rows={3} className="w-full text-xs px-2 py-1.5 border rounded" />
+          <textarea
+            value={alertMessage}
+            onChange={(e) => setAlertMessage(e.target.value)}
+            rows={3}
+            className="w-full text-xs px-2 py-1.5 border rounded"
+          />
           <div className="flex gap-2">
-            <button type="button" onClick={saveAlert} className="text-[11px] font-semibold px-3 py-1 rounded bg-mci-charcoal text-white">
+            <button
+              type="button"
+              onClick={saveAlert}
+              className="text-[11px] font-semibold px-3 py-1 rounded bg-mci-charcoal text-white"
+            >
               Add Safety Alert
             </button>
-            <button type="button" onClick={() => setShowAlertEditor(false)} className="text-[11px] px-3 py-1 rounded border">
+            <button
+              type="button"
+              onClick={() => setShowAlertEditor(false)}
+              className="text-[11px] px-3 py-1 rounded border"
+            >
               Cancel
             </button>
           </div>
@@ -329,20 +443,40 @@ export function SectionMediaControls({
 
       {!busy && (
         <div className="flex flex-wrap gap-2">
-          <button type="button" onClick={() => setShowAlertEditor(true)} className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white">
+          <button
+            type="button"
+            onClick={() => setShowAlertEditor(true)}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white"
+          >
             + Add Safety Alert
           </button>
-          <button type="button" onClick={() => fileRef.current?.click()} className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white">
+          <button
+            type="button"
+            onClick={() => fileRef.current?.click()}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
+          >
             + Add Image / Figure
           </button>
-          <button type="button" onClick={openNewTable} className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white">
+          <button
+            type="button"
+            onClick={openNewTable}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
+          >
             + Add Table
           </button>
-          <button type="button" onClick={addAttachmentIndex} className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] text-[#1565A3] bg-white">
+          <button
+            type="button"
+            onClick={addAttachmentIndex}
+            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] text-[#1565A3] bg-white"
+          >
             + Attachment Index (TOC)
           </button>
           {showHmiPlateAdd && onAddHmiPlate ? (
-            <button type="button" onClick={onAddHmiPlate} className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] text-[#00468B] bg-white">
+            <button
+              type="button"
+              onClick={onAddHmiPlate}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] text-[#00468B] bg-white"
+            >
               + Add HMI Plate
             </button>
           ) : null}
