@@ -11,6 +11,25 @@ export const ENGINEERING_TYPES: Record<string, [string, string][]> = {
   PM: [['WSP', 'Written Specs']],
 };
 
+/** CP Engineering PM also issues internal OMM (VMS / control-panel family). */
+export function engineeringTypesFor(
+  projectType?: string | null,
+  discipline?: string | null
+): [string, string][] {
+  const list = [...(ENGINEERING_TYPES[discipline || ''] || [])];
+  if ((projectType || '').toUpperCase() === 'CP' && (discipline || '') === 'PM') {
+    if (!list.some(([c]) => c === 'OMM')) list.push(['OMM', 'O&M Manual']);
+  }
+  return list;
+}
+
+export function isEngineeringOmm(
+  category?: string | null,
+  docType?: string | null
+): boolean {
+  return String(category || '') === 'eng' && String(docType || '').toUpperCase() === 'OMM';
+}
+
 export const PROCEDURE_TYPES: [string, string][] = [
   ['SOP', 'Standard Operating Procedure'],
   ['MNT', 'Maintenance Manual'],
