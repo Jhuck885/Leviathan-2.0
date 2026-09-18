@@ -1,8 +1,11 @@
 import { isWspDocType } from './om-template-wsp';
+import { coverDocTypeCode } from './om-cover-project-number';
 
 function truthyBlank(v: unknown): boolean {
   return v === true || v === 1 || v === '1' || v === 'true';
 }
+
+const NOT_WSP = new Set(['OMM', 'MNT', 'SOP']);
 
 export function looksLikeWrittenSpec(input?: {
   docType?: string | null;
@@ -14,12 +17,15 @@ export function looksLikeWrittenSpec(input?: {
 } | null): boolean {
   if (!input) return false;
   if (truthyBlank(input.blankDocument)) return false;
-  const dt = String(input.docType || '').toUpperCase();
-  if (dt === 'OMM' || dt === 'MNT' || dt === 'SOP') return false;
-  if (isWspDocType(input.docType)) return true;
+
   const num = String(input.documentNumber || input.num || '');
-  if (/(?:-|\u2013|\u2014)(OMM|MNT|SOP)(?:-|\u2013|\u2014)/i.test(num)) return false;
-  if (/(?:-|\u2013|\u2014)WSP(?:-|\u2013|\u2014)/i.test(num)) return true;
+  const fromNumber = coverDocTypeCode(num, null);
+  if (NOT_WSP.has(fromNumber)) return false;
+  if (fromNumber === 'WSP' || fromNumber === 'WS') return true;
+
+  const dt = String(input.docType || '').toUpperCase();
+  if (NOT_WSP.has(dt)) return false;
+  if (isWspDocType(input.docType)) return true;
   return false;
 }
 
@@ -30,5 +36,21 @@ export function sessionLooksLikeWrittenSpec(): boolean {
     return looksLikeWrittenSpec(raw);
   } catch {
     return false;
+  }
+}
+
+export function docTypeNameFor(code: string): string {
+  switch (String(code || '').toUpperCase()) {
+    case 'WSP':
+    case 'WS':
+      return 'Written Specs';
+    case 'OMM':
+      return 'O&M Manual';
+    case 'MNT':
+      return 'Plant Maintenance Procedure';
+    case 'SOP':
+      return 'Standard Operating Procedure';
+    default:
+      return String(code || '');
   }
 }
