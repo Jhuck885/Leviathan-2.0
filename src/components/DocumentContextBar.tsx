@@ -3,6 +3,8 @@
 import { useEffect, useState } from 'react';
 import { coverProjectNumberLine } from '@/lib/om-front-matter';
 import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
+import { coverDocTypeCode } from '@/lib/om-cover-project-number';
+import { docTypeNameFor } from '@/lib/om-wsp-detect';
 import { syncStoredDivisionFromDocumentNumber } from '@/lib/om-sync-division-storage';
 import { isStaleWetProjectPhrase } from '@/lib/om-replace-wet-leak';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
@@ -30,14 +32,21 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
 
   useEffect(() => {
     const type = projectTypeFromDocumentNumber(ctx.documentNumber);
-    if (!type) return;
+    const kind = coverDocTypeCode(ctx.documentNumber, ctx.docType);
     const current = (ctx.projectType || '').toUpperCase();
     const staleDesc = type === 'PS' && isStaleWetProjectPhrase(ctx.description);
-    if (type === current && !staleDesc) {
+    const typeOk = !type || type === current;
+    const kindOk = !kind || String(ctx.docType || '').toUpperCase() === kind;
+    if (typeOk && kindOk && !staleDesc) {
       syncStoredDivisionFromDocumentNumber(ctx.documentNumber);
       return;
     }
-    const next: DocCtx = { ...ctx, projectType: type };
+    const next: DocCtx = { ...ctx };
+    if (type) next.projectType = type;
+    if (kind) {
+      next.docType = kind;
+      next.docTypeName = docTypeNameFor(kind);
+    }
     if (type === 'PS') {
       next.wetTemplateId = undefined;
       if (staleDesc) next.description = '';
@@ -46,10 +55,14 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
     onCtxChange(next);
   }, [ctx, onCtxChange]);
 
+  const shownType = coverDocTypeCode(ctx.documentNumber, ctx.docType) || ctx.docType;
+  const shownName = docTypeNameFor(shownType) || ctx.docTypeName;
+
   const projectNumberDisplay = coverProjectNumberLine({
     projectType: ctx.projectType,
     projectNumber: ctx.projectNumber,
     documentNumber: ctx.documentNumber,
+    docType: shownType,
   });
 
   return (
@@ -76,7 +89,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             Document Type
           </label>
           <div className="text-[13px] font-medium">
-            {ctx.docType} – {ctx.docTypeName}
+            {shownType} – {shownName}
           </div>
         </div>
         <div>
@@ -103,14 +116,15 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           projectType: ctx.projectType,
           revision: ctx.revision,
           revisionLabel: ctx.revisionLabel,
-          docType: ctx.docType,
-          docTypeName: ctx.docTypeName,
+          docType: shownType,
+          docTypeName: shownName,
         }}
         onClose={() => setRenameOpen(false)}
         onRenamed={({ to, ctx: next }) => {
           const type =
             projectTypeFromDocumentNumber(to) ||
             String(next.projectType ?? ctx.projectType);
+          const kind = coverDocTypeCode(to, String(next.docType ?? ctx.docType));
           onCtxChange({
             ...ctx,
             documentNumber: to,
@@ -120,8 +134,8 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             projectType: type,
             revision: String(next.revision ?? ctx.revision),
             revisionLabel: String(next.revisionLabel ?? ctx.revisionLabel),
-            docType: String(next.docType ?? ctx.docType),
-            docTypeName: String(next.docTypeName ?? ctx.docTypeName),
+            docType: kind || String(next.docType ?? ctx.docType),
+            docTypeName: kind ? docTypeNameFor(kind) : String(next.docTypeName ?? ctx.docTypeName),
             wetTemplateId: type === 'PS' ? undefined : ctx.wetTemplateId,
           });
         }}
