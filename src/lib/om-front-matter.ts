@@ -8,6 +8,8 @@ import {
 import { coverJobTitle } from './om-cover-title';
 import { coverBannerText } from './om-cover-banner';
 import { OM_GRID_STYLE } from './om-print-table-css';
+export { coverProjectNumberLine } from './om-cover-project-number';
+import { coverProjectNumberLine } from './om-cover-project-number';
 
 export interface OmCoverData {
   projectTitle: string;
@@ -166,36 +168,6 @@ export function pageHeaderHtml(projectType: string, documentNumber: string): str
     '<div style="clear:both;"></div>' +
     '</div>'
   );
-}
-
-export function coverProjectNumberLine(ctx: {
-  projectType: string;
-  projectNumber: string;
-  documentNumber: string;
-}): string {
-  const doc = (ctx.documentNumber || '').trim();
-
-  const parts = doc.split(/[\u2013\u2014-]/).map((p) => p.trim()).filter(Boolean);
-  if (parts.length >= 3 && /^MCI$/i.test(parts[0])) {
-    const type = parts[1].replace(/^MCI$/i, '').trim() || parts[1];
-    const num = parts[2];
-    if (type && num && !/^MCI$/i.test(num)) {
-      return `MCI-${type}-${num}`;
-    }
-  }
-
-  let type = (ctx.projectType || '').trim();
-  let num = (ctx.projectNumber || '').trim();
-
-  type = type.replace(/^MCI[\u2013\u2014-]*/i, '');
-  num = num
-    .replace(/^MCI[\u2013\u2014-]*/i, '')
-    .replace(new RegExp(`^${type}[\u2013\u2014-]*`, 'i'), '')
-    .trim();
-
-  if (type && num) return `MCI-${type}-${num}`;
-  if (doc) return doc;
-  return 'MCI';
 }
 
 export function renderCoverPageHtml(
