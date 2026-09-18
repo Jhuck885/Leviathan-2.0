@@ -23,6 +23,8 @@ import {
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
+import { OmTableColSliders } from './OmTableColSliders';
+import { resolvedColWidths } from '@/lib/om-table-col-widths';
 
 interface Props {
   media: SectionMedia;
@@ -267,10 +269,7 @@ export function SectionMediaControls({
 
   function renderTable(tbl: SectionTable, index: number) {
     const isToc = tbl.variant === 'toc';
-    const widths =
-      tbl.colWidths && tbl.colWidths.length === tbl.headers.length
-        ? tbl.colWidths
-        : equalColWidths(tbl.headers.length);
+    const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
     return (
       <div key={tbl.id} className="border border-gray-300 rounded overflow-hidden">
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
@@ -297,6 +296,11 @@ export function SectionMediaControls({
             Delete
           </button>
         </div>
+        <OmTableColSliders
+          headers={tbl.headers}
+          colWidths={widths}
+          onChange={(colWidths) => updateTable(tbl.id, { ...tbl, colWidths })}
+        />
         <table className="w-full text-[11px] border-collapse table-fixed">
           <colgroup>
             {widths.map((w, i) => (
@@ -378,6 +382,11 @@ export function SectionMediaControls({
           <OmNewTableHeaders
             headers={tableDraft.headers}
             onChange={(headers) => setTableDraft((d) => resizeTableDraft(d, headers))}
+          />
+          <OmTableColSliders
+            headers={tableDraft.headers}
+            colWidths={tableDraft.colWidths}
+            onChange={(colWidths) => setTableDraft((d) => ({ ...d, colWidths }))}
           />
           <div className="flex gap-2">
             <button
