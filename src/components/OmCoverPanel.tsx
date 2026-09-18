@@ -141,7 +141,6 @@ export function OmCoverPanel({
   const logoSrc = brandLogoDataUrl(type);
   const label = brandLabel(type);
   const tableBlue = brandTableBlue(type);
-  const banner = cover.bannerTitle == null || cover.bannerTitle === '' ? DEFAULT_COVER_BANNER : cover.bannerTitle;
 
   return (
     <div className="space-y-3">
@@ -173,13 +172,14 @@ export function OmCoverPanel({
             </label>
             <input
               type="text"
-              value={banner}
+              value={cover.bannerTitle ?? DEFAULT_COVER_BANNER}
               onChange={(e) => onCoverChange({ ...cover, bannerTitle: e.target.value })}
               placeholder={DEFAULT_COVER_BANNER}
+              autoComplete="off"
               className="w-full text-[15px] font-bold uppercase tracking-wide px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
             />
             <p className="text-[10px] text-gray-400 mt-1">
-              Prints under the logo. Type what this book is. Examples: OPERATION AND MAINTENANCE MANUAL · WRITTEN SPECIFICATIONS · PLANT MAINTENANCE PROCEDURE.
+              You own this line. Backspace works. Empty field prints TITLE.
             </p>
           </div>
 
@@ -315,7 +315,7 @@ export function OmCoverPanel({
                   style={{ maxWidth: 180, maxHeight: 120 }}
                 />
               ) : (
-                <div className="w-[180px] h-[100px] border border-dashed border-gray-300 rounded flex items-center justify-between text-[11px] text-gray-400">
+                <div className="w-[180px] h-[100px] border border-dashed border-gray-300 rounded flex items-center justify-center text-[11px] text-gray-400">
                   No image
                 </div>
               )}
