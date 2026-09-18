@@ -150,6 +150,25 @@ function stripBlankFlags(ctx: Record<string, unknown> | undefined): Record<strin
   return next;
 }
 
+function assemble(primary: DraftLike, secondary: DraftLike | null): DraftLike {
+  const sectionOverrides = mergeSectionOverrides(overridesOf(primary), overridesOf(secondary));
+  return {
+    ...primary,
+    fields: mergeFields(primary.fields, secondary?.fields),
+    mediaMap: mergeMediaMaps(primary.mediaMap, secondary?.mediaMap),
+    customSections: mergeCustoms(primary.customSections, secondary?.customSections),
+    cover: primary.cover && Object.keys(primary.cover).length ? primary.cover : secondary?.cover ?? primary.cover,
+    revisionRows:
+      Array.isArray(primary.revisionRows) && primary.revisionRows.length
+        ? primary.revisionRows
+        : secondary?.revisionRows ?? primary.revisionRows,
+    sectionOverrides,
+    ctx: { ...(secondary?.ctx || {}), ...(primary.ctx || {}), sectionOverrides },
+    savedAt: primary.savedAt || secondary?.savedAt,
+    updatedAt: primary.updatedAt || secondary?.updatedAt,
+  };
+}
+
 export function resolveDraftForLoad(
   server: DraftLike | null,
   local: DraftLike | null
@@ -160,6 +179,9 @@ export function resolveDraftForLoad(
   const serverBlank = isBlankCtx(server?.ctx);
   const serverScore = draftScore(server);
   const localScore = draftScore(local);
+
+  if (serverScore > 0 && localScore === 0) return assemble(server as DraftLike, local);
+  if (localScore > 0 && serverScore === 0) return assemble(local as DraftLike, server);
 
   if (localBlank && server && serverScore > 0 && !serverBlank) {
     const sectionOverrides = mergeSectionOverrides(overridesOf(server), overridesOf(local));
@@ -189,7 +211,15 @@ export function resolveDraftForLoad(
 
   let primary: DraftLike;
   let secondary: DraftLike;
-  if (ts(local) > ts(server)) {
+  if (localScore > 0 && serverScore > 0 && localScore !== serverScore) {
+    if (localScore > serverScore) {
+      primary = local;
+      secondary = server;
+    } else {
+      primary = server;
+      secondary = local;
+    }
+  } else if (ts(local) > ts(server)) {
     primary = local;
     secondary = server;
   } else if (ts(server) > ts(local)) {
@@ -203,21 +233,5 @@ export function resolveDraftForLoad(
     secondary = local;
   }
 
-  const sectionOverrides = mergeSectionOverrides(overridesOf(primary), overridesOf(secondary));
-
-  return {
-    ...primary,
-    fields: mergeFields(primary.fields, secondary.fields),
-    mediaMap: mergeMediaMaps(primary.mediaMap, secondary.mediaMap),
-    customSections: mergeCustoms(primary.customSections, secondary.customSections),
-    cover: primary.cover && Object.keys(primary.cover).length ? primary.cover : secondary.cover ?? primary.cover,
-    revisionRows:
-      Array.isArray(primary.revisionRows) && primary.revisionRows.length
-        ? primary.revisionRows
-        : secondary.revisionRows ?? primary.revisionRows,
-    sectionOverrides,
-    ctx: { ...(secondary.ctx || {}), ...(primary.ctx || {}), sectionOverrides },
-    savedAt: primary.savedAt || secondary.savedAt,
-    updatedAt: primary.updatedAt || secondary.updatedAt,
-  };
+  return assemble(primary, secondary);
 }
