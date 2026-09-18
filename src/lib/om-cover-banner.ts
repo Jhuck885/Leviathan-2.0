@@ -1,7 +1,7 @@
-import { isWspDocType } from './om-template-wsp';
-
 /** Doc-type token in MCI–TYPE–NO–CLIENT–DESC–MNT–REV. */
-const MNT_TOKEN = /(?:-|–|—)MNT(?:-|–|—)/i;
+const MNT_TOKEN = /(?:-|\u2013|\u2014)MNT(?:-|\u2013|\u2014)/i;
+
+export const DEFAULT_COVER_BANNER = 'TITLE';
 
 export function isMntDocType(
   docType?: string | null,
@@ -14,17 +14,13 @@ export function isMntDocType(
   return false;
 }
 
+/** Printed cover banner. Writer types this. Do not infer from doc type. */
 export function coverBannerText(opts?: {
   docType?: string | null;
   documentNumber?: string | null;
+  bannerTitle?: string | null;
 }): string {
-  const dt = String(opts?.docType || '').toUpperCase();
-  const num = String(opts?.documentNumber || '').toUpperCase();
-  if (isWspDocType(dt) || /(?:-|–|—)WSP(?:-|–|—)/.test(num) || /-WSP-/.test(num)) {
-    return 'WRITTEN SPECIFICATIONS';
-  }
-  if (isMntDocType(dt, num)) {
-    return 'PLANT MAINTENANCE PROCEDURE';
-  }
-  return 'OPERATION AND MAINTENANCE MANUAL';
+  const typed = String(opts?.bannerTitle ?? '').trim();
+  if (typed) return typed;
+  return DEFAULT_COVER_BANNER;
 }
