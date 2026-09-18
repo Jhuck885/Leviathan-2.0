@@ -1,18 +1,31 @@
 /** Blank mode is opt-in per click. It must not poison other manuals. */
 
-function sessionDocType(): string {
-  if (typeof window === 'undefined') return '';
+import { coverDocTypeCode } from './om-cover-project-number';
+import { looksLikeWrittenSpec } from './om-wsp-detect';
+
+function sessionCtx(): {
+  docType?: string;
+  documentNumber?: string;
+  projectType?: string;
+  blankDocument?: unknown;
+  wetTemplateId?: string;
+  psTemplateId?: string;
+} {
+  if (typeof window === 'undefined') return {};
   try {
-    const raw = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
-    return String(raw.docType || '').toUpperCase();
+    return JSON.parse(localStorage.getItem('mci_om_context') || '{}') || {};
   } catch {
-    return '';
+    return {};
   }
 }
 
-function isWspSession(docType?: string): boolean {
-  const t = String(docType || sessionDocType()).toUpperCase();
-  return t === 'WSP' || t === 'WS';
+function isWspSession(): boolean {
+  const ctx = sessionCtx();
+  return looksLikeWrittenSpec({
+    docType: ctx.docType,
+    documentNumber: ctx.documentNumber,
+    blankDocument: ctx.blankDocument,
+  });
 }
 
 export function isBlankOmSession(): boolean {
@@ -20,15 +33,13 @@ export function isBlankOmSession(): boolean {
   if (isWspSession()) return false;
   try {
     if (localStorage.getItem('mci_om_blank_mode') === '1') return true;
-    const raw = localStorage.getItem('mci_om_context');
-    if (!raw) return false;
-    const ctx = JSON.parse(raw) as {
-      blankDocument?: boolean;
-      wetTemplateId?: string;
-      psTemplateId?: string;
-      docType?: string;
-    };
-    if (isWspSession(ctx.docType)) return false;
+    const ctx = sessionCtx();
+    const kind = coverDocTypeCode(String(ctx.documentNumber || ''), ctx.docType);
+    const type = String(ctx.projectType || '').toUpperCase();
+    if (type === 'CP' && kind === 'OMM') return true;
+    if (kind === 'OMM' && (ctx.blankDocument === true || ctx.blankDocument === '1' || ctx.blankDocument === 'true')) {
+      return true;
+    }
     return !!(ctx.blankDocument || ctx.wetTemplateId === 'blank' || ctx.psTemplateId === 'blank');
   } catch {
     return false;
