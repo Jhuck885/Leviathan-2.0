@@ -6,7 +6,8 @@ import { isMntDocType } from './om-cover-banner';
 import { housingOmBundle } from './om-ps-housing-bundle';
 import { isPsHousingUnit } from './om-ps-templates';
 import { brandedWspTemplate } from './om-template-wsp-brand';
-import { looksLikeWrittenSpec, sessionLooksLikeWrittenSpec } from './om-wsp-detect';
+import { looksLikeWrittenSpec } from './om-wsp-detect';
+import { isBlankOmSession } from './om-blank-flag';
 
 export type SelectOmTemplateOpts = GetOmTemplateOpts & {
   docType?: string | null;
@@ -27,8 +28,20 @@ export function selectOmTemplate(
   const docType = opts && typeof opts === 'object' ? String(opts.docType || '') : '';
   const documentNumber = opts && typeof opts === 'object' ? String(opts.documentNumber || '') : '';
   const wspId = opts && typeof opts === 'object' ? opts.wspTemplateId : undefined;
+  const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
+  const blank =
+    blankOpt || wetId === 'blank' || psId === 'blank' || isBlankOmSession();
 
-  if (looksLikeWrittenSpec({ docType, documentNumber }) || sessionLooksLikeWrittenSpec()) {
+  if (blank && !looksLikeWrittenSpec({ docType, documentNumber })) {
+    return getOmTemplate(projectType, {
+      wetTemplateId: 'blank',
+      psTemplateId: type === 'PS' ? 'blank' : psId,
+      blankDocument: true,
+      docType,
+    });
+  }
+
+  if (looksLikeWrittenSpec({ docType, documentNumber })) {
     return brandedWspTemplate(projectType, wspId);
   }
 
