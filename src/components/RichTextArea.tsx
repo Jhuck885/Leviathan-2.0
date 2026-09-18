@@ -291,11 +291,6 @@ export function RichTextArea({
   };
 
   const prepareLines = () => {
-    const root = prepareLines_inner();
-    return root;
-  };
-
-  const prepareLines_inner = () => {
     const root = rootRef.current;
     if (!root) return null;
     focusedRef.current = true;
@@ -495,7 +490,7 @@ export function RichTextArea({
         <button type="button" title="Indent" onMouseDown={holdSel} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           ⇥
         </button>
-        <button type="button" title="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'`}>
+        <button type="button" title="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           ⇤
         </button>
       </div>
