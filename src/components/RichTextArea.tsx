@@ -16,6 +16,7 @@ import {
   applyMultiLineItalic,
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
+import { INDENT_ICON, OUTDENT_ICON } from '@/lib/om-indent-icons';
 
 type Props = {
   value: string;
@@ -487,11 +488,11 @@ export function RichTextArea({
         >
           Color
         </button>
-        <button type="button" title="Indent" onMouseDown={holdSel} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
-          \u21e5
+        <button type="button" title="Indent (Tab)" aria-label="Indent" onMouseDown={holdSel} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[13px] px-1.5 h-6' : 'text-[14px] px-2 h-7'}`}>
+          {INDENT_ICON}
         </button>
-        <button type="button" title="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
-          \u21e4
+        <button type="button" title="Outdent (Shift+Tab)" aria-label="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[13px] px-1.5 h-6' : 'text-[14px] px-2 h-7'}`}>
+          {OUTDENT_ICON}
         </button>
       </div>
       <div
