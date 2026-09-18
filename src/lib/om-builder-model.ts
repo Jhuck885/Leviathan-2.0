@@ -49,15 +49,47 @@ function filledFieldCount(fields?: Record<string, string> | null): number {
   return n;
 }
 
+export type LoadedDraft = {
+  fields?: Record<string, string>;
+  customSections?: unknown;
+  mediaMap?: MediaMap;
+  cover?: Partial<OmCoverData>;
+  revisionRows?: RevisionRow[];
+  ctx?: Record<string, unknown>;
+  sectionOverrides?: unknown;
+  savedAt?: string;
+  updatedAt?: string;
+};
+
 function draftHasPayload(draft: LoadedDraft | null): boolean {
   if (!draft) return false;
-  if (filledFieldCount(draft.fields) > 1) return true;
+  if (filledFieldCount(draft.fields) > 0) return true;
   if (draft.customSections && typeof draft.customSections === 'object') {
     const n = Object.values(draft.customSections as Record<string, unknown[]>).reduce(
       (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
       0
     );
     if (n > 0) return true;
+  }
+  if (draft.mediaMap && typeof draft.mediaMap === 'object') {
+    const has = Object.values(draft.mediaMap).some((m) => {
+      if (!m) return false;
+      return (
+        !!(m.images && m.images.length) ||
+        !!(m.tables && m.tables.length) ||
+        !!(m.alerts && m.alerts.length) ||
+        !!(m.hmiPlates && m.hmiPlates.length)
+      );
+    });
+    if (has) return true;
+  }
+  if (draft.cover && typeof draft.cover === 'object') {
+    const c = draft.cover;
+    if (String(c.projectTitle || '').trim()) return true;
+    if (String(c.systemSpecs || '').trim()) return true;
+    if (String(c.systemImageDataUrl || '').trim()) return true;
+    const banner = String(c.bannerTitle || '').trim();
+    if (banner && banner.toUpperCase() !== 'TITLE') return true;
   }
   return false;
 }
@@ -170,18 +202,6 @@ export function defaultOpenSubs(
   return o;
 }
 
-export type LoadedDraft = {
-  fields?: Record<string, string>;
-  customSections?: unknown;
-  mediaMap?: MediaMap;
-  cover?: Partial<OmCoverData>;
-  revisionRows?: RevisionRow[];
-  ctx?: Record<string, unknown>;
-  sectionOverrides?: unknown;
-  savedAt?: string;
-  updatedAt?: string;
-};
-
 export function extractOverrides(draft: LoadedDraft | null): SectionOverrides {
   if (!draft) return emptySectionOverrides();
   if (draft.sectionOverrides) return normalizeSectionOverrides(draft.sectionOverrides);
@@ -210,12 +230,14 @@ export function applyDraftToState(
     blankDocument: parsed.blankDocument,
   });
   const kind = coverDocTypeCode(parsed.documentNumber, parsed.docType);
-  const incomingBlank =
+  const hasWork = draftHasPayload(draft);
+  const firstOpenBlank =
+    !hasWork &&
     !incomingWsp &&
     (!!parsed.blankDocument || ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM'));
   let ctx = parsed;
 
-  if (!incomingBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
+  if (!firstOpenBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
     const fromServer = normalizeContext({ ...draft.ctx, documentNumber: parsed.documentNumber });
     if (fromServer) {
       ctx = {
@@ -230,7 +252,7 @@ export function applyDraftToState(
     }
   }
 
-  if (incomingBlank) {
+  if (firstOpenBlank) {
     ctx = {
       ...parsed,
       docType: kind || parsed.docType,
@@ -238,10 +260,15 @@ export function applyDraftToState(
       blankDocument: true,
       wspTemplateId: undefined,
     };
+  } else if (hasWork) {
+    ctx = {
+      ...parsed,
+      blankDocument: parsed.blankDocument,
+    };
   }
 
   setters.setCtx(ctx);
-  setters.setSectionOverrides(incomingBlank ? emptySectionOverrides() : extractOverrides(draft));
+  setters.setSectionOverrides(firstOpenBlank ? emptySectionOverrides() : extractOverrides(draft));
   setters.setFields(
     initialOmFields(
       {
@@ -250,30 +277,30 @@ export function applyDraftToState(
         client: ctx.client,
         wetTemplateId: ctx.wetTemplateId,
         psTemplateId: ctx.psTemplateId,
-        blankDocument: incomingBlank || !!ctx.blankDocument,
+        blankDocument: firstOpenBlank || !!ctx.blankDocument,
         docType: ctx.docType,
         documentNumber: ctx.documentNumber,
       },
-      incomingBlank ? null : draft?.fields || null
+      firstOpenBlank ? null : draft?.fields || null
     )
   );
-  const mergedMedia = incomingBlank
+  const mergedMedia = firstOpenBlank
     ? {}
     : applyLocalMediaMirror(ctx.documentNumber, draft?.mediaMap || {});
   setters.setMediaMap(
-    initialOmMedia(ctx.projectType, mergedMedia, incomingBlank || !!ctx.blankDocument, ctx.psTemplateId)
+    initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank || !!ctx.blankDocument, ctx.psTemplateId)
   );
-  if (!incomingBlank && draft?.customSections) {
+  if (!firstOpenBlank && draft?.customSections) {
     setters.setCustomSections(migrateCustoms(draft.customSections));
   } else {
     setters.setCustomSections({});
   }
-  if (!incomingBlank && draft?.cover && typeof draft.cover === 'object') {
+  if (!firstOpenBlank && draft?.cover && typeof draft.cover === 'object') {
     setters.setCover({ ...emptyCover(), ...draft.cover });
-  } else if (incomingBlank) {
+  } else if (firstOpenBlank) {
     setters.setCover(emptyCover());
   }
-  if (!incomingBlank && Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
+  if (!firstOpenBlank && Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
     setters.setRevisionRows(draft.revisionRows);
   } else {
     setters.setRevisionRows(defaultRevisionRows(ctx));
