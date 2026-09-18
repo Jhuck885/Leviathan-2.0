@@ -49,7 +49,6 @@ export function selectOmTemplate(
       psTemplateId: type === 'PS' ? 'blank' : psId,
       blankDocument: true,
       docType: kind || docType,
-      documentNumber,
     });
   }
 
@@ -59,5 +58,14 @@ export function selectOmTemplate(
   if (wetFilter) return mntFilterTemplate();
   if (type === 'PS' && isPsHousingUnit(psId)) return housingOmBundle();
 
-  return getOmTemplate(projectType, opts);
+  const nextOpts: GetOmTemplateOpts | string | null | undefined =
+    opts && typeof opts === 'object'
+      ? {
+          wetTemplateId: opts.wetTemplateId,
+          psTemplateId: opts.psTemplateId,
+          blankDocument: opts.blankDocument,
+          docType: opts.docType,
+        }
+      : opts;
+  return getOmTemplate(projectType, nextOpts);
 }
