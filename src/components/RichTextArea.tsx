@@ -325,7 +325,7 @@ export function RichTextArea({
     const sel = window.getSelection();
     const selected = sel && sel.rangeCount ? sel.toString().trim() : '';
     const url = window.prompt(
-      'Enter URL (https://\u2026)',
+      'Enter URL (https://…)',
       selected.startsWith('http') ? selected : 'https://'
     );
     if (!url || !url.trim()) return;
@@ -435,10 +435,10 @@ export function RichTextArea({
         <button type="button" title="Bold (Ctrl+B)" onMouseDown={holdSel} onClick={() => applyWrap('bold')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="font-bold">B</span>
         </button>
-        <button type="button" title="Italic (Ctrl+I)" onMouseDown={holdSel} onClick={() => applyWrap('italic')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
+        <button type="button" title="Italic (Ctrl+I)" onMouseDown={holdSel} onClick={() => applyWrap('italic')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'`}>
           <span className="italic font-serif">I</span>
         </button>
-        <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={holdSel} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
+        <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={holdSel} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'`}>
           <span className="underline font-bold text-[#1565A3]">Link</span>
         </button>
         <label
@@ -487,11 +487,11 @@ export function RichTextArea({
         >
           Color
         </button>
-        <button type="button" title="Indent" onMouseDown={holdSel} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
-          \u21e5
+        <button type="button" title="Indent" onMouseDown={holdSel} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'`}>
+          ⇥
         </button>
-        <button type="button" title="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
-          \u21e4
+        <button type="button" title="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'`}>
+          ⇤
         </button>
       </div>
       <div
