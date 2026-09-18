@@ -22,6 +22,7 @@ import {
   moveMediaBlock,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
+import { OmSafetyAlertRow } from './OmSafetyAlertRow';
 
 interface Props {
   media: SectionMedia;
@@ -226,18 +227,12 @@ export function SectionMediaControls({
 
   function renderAlert(al: SectionSafetyAlert, index: number) {
     return (
-      <div key={al.id} className="border border-gray-800 rounded px-2 py-1 text-[11px] flex gap-2 items-start">
-        <MoveButtons index={index} />
-        <strong>{al.type}</strong>
-        <span className="flex-1">{al.message}</span>
-        <button
-          type="button"
-          className="text-red-600"
-          onClick={() => emit({ ...media, alerts: media.alerts.filter((a) => a.id !== al.id) })}
-        >
-          Remove
-        </button>
-      </div>
+      <OmSafetyAlertRow
+        key={al.id}
+        alert={al}
+        leading={<MoveButtons index={index} />}
+        onRemove={() => emit({ ...media, alerts: media.alerts.filter((a) => a.id !== al.id) })}
+      />
     );
   }
 
