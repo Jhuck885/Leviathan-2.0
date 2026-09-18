@@ -53,6 +53,13 @@ function withSyncedOrder(next: SectionMedia): SectionMedia {
 const moveBtnClass =
   'text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-300 bg-white disabled:opacity-40 disabled:cursor-not-allowed';
 
+function blankRow(tbl: SectionTable): string[] {
+  const cols = Math.max(tbl.headers.length, 1);
+  const blank = Array.from({ length: cols }, () => '');
+  if (tbl.variant === 'toc' && cols >= 2) blank[cols - 1] = 'X';
+  return blank;
+}
+
 export function SectionMediaControls({
   media: rawMedia,
   headerBlue = FLOWTRONEX_TABLE_BLUE,
@@ -137,13 +144,10 @@ export function SectionMediaControls({
   function addAttachmentIndex() {
     const existing = media.tables.find((t) => t.variant === 'toc');
     if (existing) {
-      const cols = Math.max(existing.headers.length, 2);
-      const blank = Array.from({ length: cols }, () => '');
-      if (cols >= 2) blank[cols - 1] = 'X';
       emit({
         ...media,
         tables: media.tables.map((t) =>
-          t.id === existing.id ? { ...t, rows: [...t.rows, blank] } : t
+          t.id === existing.id ? { ...t, rows: [...t.rows, blankRow(t)] } : t
         ),
       });
       return;
@@ -165,10 +169,7 @@ export function SectionMediaControls({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id) return t;
-        const cols = Math.max(t.headers.length, 1);
-        const blank = Array.from({ length: cols }, () => '');
-        if (t.variant === 'toc' && cols >= 2) blank[cols - 1] = 'X';
-        return { ...t, rows: [...t.rows, blank] };
+        return { ...t, rows: [...t.rows, blankRow(t)] };
       }),
     });
   }
@@ -177,8 +178,9 @@ export function SectionMediaControls({
     emit({
       ...media,
       tables: media.tables.map((t) => {
-        if (t.id !== id || t.rows.length <= 1) return t;
-        return { ...t, rows: t.rows.filter((_, i) => i !== rowIdx) };
+        if (t.id !== id) return t;
+        const next = t.rows.filter((_, i) => i !== rowIdx);
+        return { ...t, rows: next.length ? next : [blankRow(t)] };
       }),
     });
   }
@@ -271,7 +273,7 @@ export function SectionMediaControls({
     const isToc = tbl.variant === 'toc';
     const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
     return (
-      <div key={tbl.id} className="border border-gray-300 rounded overflow-hidden">
+      <div key={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
           <MoveButtons index={index} />
           <input
@@ -293,7 +295,7 @@ export function SectionMediaControls({
             onClick={() => removeTable(tbl.id)}
             className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600"
           >
-            Delete
+            Delete table
           </button>
         </div>
         <OmTableColSliders
@@ -301,11 +303,12 @@ export function SectionMediaControls({
           colWidths={widths}
           onChange={(colWidths) => updateTable(tbl.id, { ...tbl, colWidths })}
         />
-        <table className="w-full text-[11px] border-collapse table-fixed">
+        <table className="w-full text-[11px] border-collapse" style={{ tableLayout: 'fixed' }}>
           <colgroup>
             {widths.map((w, i) => (
               <col key={i} style={{ width: `${w}%` }} />
             ))}
+            <col style={{ width: 72 }} />
           </colgroup>
           <thead>
             <tr>
@@ -326,6 +329,12 @@ export function SectionMediaControls({
                   />
                 </th>
               ))}
+              <th
+                className="text-white text-[10px] font-semibold px-1 py-1.5 w-[72px]"
+                style={{ backgroundColor: headerBlue }}
+              >
+                {' '}
+              </th>
             </tr>
           </thead>
           <tbody>
@@ -341,9 +350,14 @@ export function SectionMediaControls({
                     />
                   </td>
                 ))}
-                <td className="border border-gray-200 w-8 text-center">
-                  <button type="button" onClick={() => removeTableRow(tbl.id, ri)} className="text-red-500">
-                    ×
+                <td className="border border-gray-200 text-center align-middle w-[72px]">
+                  <button
+                    type="button"
+                    onClick={() => removeTableRow(tbl.id, ri)}
+                    className="text-[10px] font-semibold text-red-600 px-1 py-0.5"
+                    title="Delete this row"
+                  >
+                    Delete
                   </button>
                 </td>
               </tr>
