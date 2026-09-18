@@ -15,7 +15,8 @@ import {
   normalizeSectionOverrides,
 } from '@/lib/om-section-overrides';
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
-import { isWspDocType } from '@/lib/om-template-wsp';
+import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
+import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -34,10 +35,6 @@ export interface OmBuilderContext {
 }
 
 export type FieldMap = Record<string, string>;
-
-function numberIsWsp(num?: string): boolean {
-  return /(?:-|\u2013|\u2014)WSP(?:-|\u2013|\u2014)/i.test(String(num || ''));
-}
 
 function truthyBlank(v: unknown): boolean {
   return v === true || v === 1 || v === '1' || v === 'true';
@@ -71,30 +68,35 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
   const wetTemplateId = raw.wetTemplateId ? String(raw.wetTemplateId) : undefined;
   const psTemplateId = raw.psTemplateId ? String(raw.psTemplateId) : undefined;
   const wspTemplateId = raw.wspTemplateId ? String(raw.wspTemplateId) : undefined;
-  let docType = String(raw.docType || raw.type || '');
-  if (numberIsWsp(documentNumber) || isWspDocType(docType)) {
-    docType = 'WSP';
-  }
-  const isWsp = docType === 'WSP';
+  const kind = coverDocTypeCode(documentNumber, String(raw.docType || raw.type || ''));
+  const docType = kind || String(raw.docType || raw.type || '');
+  const isWsp = looksLikeWrittenSpec({
+    docType,
+    documentNumber,
+    blankDocument: raw.blankDocument,
+  });
+  const projectType = String(raw.projectType || raw.proj || '');
+  const cpOmm = projectType.toUpperCase() === 'CP' && docType === 'OMM';
   const blankDocument = isWsp
-    ? wspTemplateId === 'wsp-blank' && truthyBlank(raw.blankDocument)
-    : truthyBlank(raw.blankDocument) || wetTemplateId === 'blank' || psTemplateId === 'blank';
+    ? false
+    : truthyBlank(raw.blankDocument) ||
+      wetTemplateId === 'blank' ||
+      psTemplateId === 'blank' ||
+      cpOmm;
   return {
     documentNumber,
-    projectType: String(raw.projectType || raw.proj || ''),
+    projectType,
     projectNumber: String(raw.projectNumber || raw.projNum || ''),
     client: String(raw.client || ''),
     description: String(raw.description || raw.desc || ''),
     docType,
-    docTypeName: isWsp
-      ? String(raw.docTypeName || raw.typeName || 'Written Specs')
-      : String(raw.docTypeName || raw.typeName || ''),
+    docTypeName: isWsp ? 'Written Specs' : docTypeNameFor(docType) || String(raw.docTypeName || raw.typeName || ''),
     revision: String(raw.revision || raw.rev || ''),
     revisionLabel: String(raw.revisionLabel || ''),
     wetTemplateId: isWsp ? undefined : wetTemplateId,
     psTemplateId: isWsp ? undefined : psTemplateId,
-    wspTemplateId,
-    blankDocument: isWsp ? false : blankDocument,
+    wspTemplateId: isWsp ? wspTemplateId : undefined,
+    blankDocument,
   };
 }
 
@@ -202,31 +204,40 @@ export function applyDraftToState(
     setSectionOverrides: (v: SectionOverrides) => void;
   }
 ) {
-  const incomingWsp = numberIsWsp(parsed.documentNumber) || isWspDocType(parsed.docType);
-  const incomingBlank = !!parsed.blankDocument && !incomingWsp;
-  const savedWins = !incomingBlank && incomingWsp && draftHasPayload(draft);
+  const incomingWsp = looksLikeWrittenSpec({
+    docType: parsed.docType,
+    documentNumber: parsed.documentNumber,
+    blankDocument: parsed.blankDocument,
+  });
+  const kind = coverDocTypeCode(parsed.documentNumber, parsed.docType);
+  const incomingBlank =
+    !incomingWsp &&
+    (!!parsed.blankDocument || ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM'));
   let ctx = parsed;
 
-  if (!incomingBlank && draft?.ctx && typeof draft.ctx === 'object') {
+  if (!incomingBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
     const fromServer = normalizeContext({ ...draft.ctx, documentNumber: parsed.documentNumber });
     if (fromServer) {
-      const serverWsp = isWspDocType(fromServer.docType) || numberIsWsp(fromServer.documentNumber);
       ctx = {
         ...fromServer,
         documentNumber: parsed.documentNumber || fromServer.documentNumber,
-        docType: incomingWsp || serverWsp ? 'WSP' : parsed.docType || fromServer.docType,
+        docType: 'WSP',
         wetTemplateId: parsed.wetTemplateId || fromServer.wetTemplateId,
         psTemplateId: parsed.psTemplateId || fromServer.psTemplateId,
         wspTemplateId: parsed.wspTemplateId || fromServer.wspTemplateId,
-        blankDocument: savedWins ? false : parsed.blankDocument || fromServer.blankDocument,
+        blankDocument: false,
       };
     }
   }
 
   if (incomingBlank) {
-    ctx = { ...parsed, blankDocument: true };
-  } else if (numberIsWsp(ctx.documentNumber) || isWspDocType(ctx.docType)) {
-    ctx = { ...ctx, docType: 'WSP', blankDocument: false, psTemplateId: undefined };
+    ctx = {
+      ...parsed,
+      docType: kind || parsed.docType,
+      docTypeName: docTypeNameFor(kind || parsed.docType),
+      blankDocument: true,
+      wspTemplateId: undefined,
+    };
   }
 
   setters.setCtx(ctx);
@@ -259,7 +270,7 @@ export function applyDraftToState(
   }
   if (!incomingBlank && draft?.cover && typeof draft.cover === 'object') {
     setters.setCover({ ...emptyCover(), ...draft.cover });
-  } else {
+  } else if (incomingBlank) {
     setters.setCover(emptyCover());
   }
   if (!incomingBlank && Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
