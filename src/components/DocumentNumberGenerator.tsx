@@ -10,7 +10,8 @@ import type {
 import { PROJECT_TYPES, getProjectType } from '@/domain/config/project-types';
 import {
   DISCIPLINE_NAMES,
-  ENGINEERING_TYPES,
+  engineeringTypesFor,
+  isEngineeringOmm,
   PROCEDURE_TYPES,
   OM_DOC_TYPES,
   IFR_REVISIONS,
@@ -47,6 +48,7 @@ import {
   seedDraftFromUserTemplate,
 } from '@/lib/om-user-templates';
 import { isWspDocType } from '@/lib/om-template-wsp';
+import { setBlankOmSession } from '@/lib/om-blank-flag';
 
 const EM = '\u2013';
 
@@ -88,7 +90,7 @@ export function DocumentNumberGenerator() {
 
   const docTypeName = (() => {
     if (category === 'eng' && discipline) {
-      const found = (ENGINEERING_TYPES[discipline] || []).find(([c]) => c === docType);
+      const found = engineeringTypesFor(projectType, discipline).find(([c]) => c === docType);
       return found ? found[1] : docType;
     }
     if (category === 'proc') {
@@ -117,6 +119,7 @@ export function DocumentNumberGenerator() {
       : null;
 
   const isWsp = category === 'eng' && isWspDocType(currentDocType);
+  const isEngOmm = isEngineeringOmm(category, currentDocType);
   const needsWetTemplate = projectType === 'TRT' && category === 'om';
   const needsPsTemplate = projectType === 'PS' && category === 'om';
   const needsWspTemplate = isWsp;
@@ -127,6 +130,7 @@ export function DocumentNumberGenerator() {
   const canAdd = !!fullNumber;
   const canOpenOm = !!fullNumber && category === 'om' && wetTemplateReady && psTemplateReady;
   const canOpenWsp = !!fullNumber && isWsp && wspTemplateReady;
+  const canOpenEngOmm = !!fullNumber && isEngOmm;
 
   function selectProject(code: ProjectTypeCode) {
     setProjectType(code);
@@ -189,12 +193,13 @@ export function DocumentNumberGenerator() {
   function openCartaBuilder() {
     if (!fullNumber) return;
     const openingWsp = isWspDocType(currentDocType);
-    if (!openingWsp && category !== 'om') return;
-    if (!openingWsp && projectType === 'TRT' && !isWetTemplateId(wetTemplateId)) {
+    const openingEngOmm = isEngineeringOmm(category, currentDocType);
+    if (!openingWsp && !openingEngOmm && category !== 'om') return;
+    if (!openingWsp && !openingEngOmm && projectType === 'TRT' && !isWetTemplateId(wetTemplateId)) {
       alert('Select a WET System O&M Template before opening the builder.');
       return;
     }
-    if (!openingWsp && projectType === 'PS' && !isPsTemplateId(psTemplateId)) {
+    if (!openingWsp && !openingEngOmm && projectType === 'PS' && !isPsTemplateId(psTemplateId)) {
       alert('Select PS Go-By before opening the builder.');
       return;
     }
@@ -214,9 +219,11 @@ export function DocumentNumberGenerator() {
       revisionLabel: getRevisionLabel(revision!),
     };
     if (isWetTemplateId(wetTemplateId)) ctx.wetTemplateId = wetTemplateId;
-    if (!openingWsp && projectType === 'PS') ctx.psTemplateId = normalizePsTemplateId(psTemplateId);
+    if (!openingWsp && !openingEngOmm && projectType === 'PS') ctx.psTemplateId = normalizePsTemplateId(psTemplateId);
     if (openingWsp) ctx.wspTemplateId = wspTemplateId || DEFAULT_WSP_TEMPLATE_ID;
+    if (openingEngOmm) ctx.blankDocument = '1';
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+    setBlankOmSession(openingEngOmm);
     if (openingWsp && isUserTemplateId(wspTemplateId)) {
       const saved = getUserTemplate(wspTemplateId);
       if (saved) seedDraftFromUserTemplate(fullNumber, ctx, saved);
@@ -226,7 +233,8 @@ export function DocumentNumberGenerator() {
 
   function openOMFromRegister(entry: DocumentRegisterEntry) {
     const wspRow = isWspDocType(entry.docType);
-    if ((!wspRow && entry.category !== 'om') || entry.status !== 'Current') return;
+    const engOmmRow = isEngineeringOmm(entry.category, entry.docType);
+    if ((!wspRow && !engOmmRow && entry.category !== 'om') || entry.status !== 'Current') return;
     const ctx: Record<string, string> = {
       documentNumber: entry.documentNumber,
       projectType: entry.projectType,
@@ -238,9 +246,11 @@ export function DocumentNumberGenerator() {
       revision: entry.revision,
       revisionLabel: entry.revisionLabel,
     };
-    if (!wspRow && entry.projectType === 'PS') ctx.psTemplateId = DEFAULT_PS_TEMPLATE_ID;
+    if (!wspRow && !engOmmRow && entry.projectType === 'PS') ctx.psTemplateId = DEFAULT_PS_TEMPLATE_ID;
     if (wspRow) ctx.wspTemplateId = DEFAULT_WSP_TEMPLATE_ID;
+    if (engOmmRow) ctx.blankDocument = '1';
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+    setBlankOmSession(engOmmRow);
     window.location.href = '/om-builder';
   }
 
@@ -445,7 +455,7 @@ export function DocumentNumberGenerator() {
                 <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Document Type</label>
                 <select value={docType} onChange={(e) => setDocType(e.target.value)} disabled={!discipline} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 focus:outline-none focus:border-mci-red">
                   <option value="">{discipline ? 'Select type…' : 'Select discipline first…'}</option>
-                  {(ENGINEERING_TYPES[discipline] || []).map(([c, n]) => (
+                  {engineeringTypesFor(projectType, discipline).map(([c, n]) => (
                     <option key={c} value={c}>{c} – {n}</option>
                   ))}
                 </select>
@@ -531,6 +541,9 @@ export function DocumentNumberGenerator() {
             {category === 'om' && fullNumber && (
               <button type="button" disabled={!canOpenOm} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open O&M Builder</button>
             )}
+            {isEngOmm && fullNumber && (
+              <button type="button" disabled={!canOpenEngOmm} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open O&M Builder</button>
+            )}
             {isWsp && fullNumber && (
               <button type="button" disabled={!canOpenWsp} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open Written Specs</button>
             )}
@@ -583,7 +596,7 @@ export function DocumentNumberGenerator() {
                       <td className="px-2 py-2 text-xs max-w-[140px] truncate">{r.description || '\u2014'}</td>
                       <td className="px-2 py-2 text-[10px]">{r.projectType}</td>
                       <td className="px-2 py-2 whitespace-nowrap">
-                        {r.category === 'om' && r.status === 'Current' && (
+                        {(r.category === 'om' || isEngineeringOmm(r.category, r.docType)) && r.status === 'Current' && (
                           <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">O&M</button>
                         )}
                         {isWspDocType(r.docType) && r.status === 'Current' && (
