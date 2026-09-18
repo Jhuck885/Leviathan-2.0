@@ -6,7 +6,7 @@ import {
   HEADER_LOGO_HEIGHT,
 } from './brand-logos';
 import { coverJobTitle } from './om-cover-title';
-import { coverBannerText } from './om-cover-banner';
+import { coverBannerText, DEFAULT_COVER_BANNER } from './om-cover-banner';
 import { OM_GRID_STYLE } from './om-print-table-css';
 export { coverProjectNumberLine } from './om-cover-project-number';
 import { coverProjectNumberLine } from './om-cover-project-number';
@@ -22,6 +22,7 @@ export interface OmCoverData {
   gapBeforeBanner?: number;
   gapBeforeImage?: number;
   gapBeforeTitle?: number;
+  bannerTitle?: string;
 }
 
 export interface RevisionRow {
@@ -64,6 +65,7 @@ export function emptyCover(): OmCoverData {
     gapBeforeBanner: 1,
     gapBeforeImage: 1,
     gapBeforeTitle: 1,
+    bannerTitle: DEFAULT_COVER_BANNER,
   };
 }
 
@@ -125,8 +127,8 @@ function coverBlankLines(count: number | undefined): string {
   return html;
 }
 
-function coverBannerHtml(ctx?: { documentNumber?: string; docType?: string }): string {
-  const text = coverBannerText(ctx);
+function coverBannerHtml(cover: OmCoverData): string {
+  const text = coverBannerText({ bannerTitle: cover.bannerTitle });
   return (
     `<p class="om-cover-banner" style="` +
     `font-size:${COVER_BANNER_PX}px !important;line-height:1.1;font-weight:700;` +
@@ -208,7 +210,7 @@ export function renderCoverPageHtml(
   html += `</div>`;
 
   html += coverBlankLines(cover.gapBeforeBanner);
-  html += `<div class="om-cover-top" style="margin:0;">${coverBannerHtml(ctx)}</div>`;
+  html += `<div class="om-cover-top" style="margin:0;">${coverBannerHtml(cover)}</div>`;
 
   html += coverBlankLines(cover.gapBeforeImage);
   html += `<div class="om-cover-art" style="margin:0;">`;
