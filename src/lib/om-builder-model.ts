@@ -39,6 +39,10 @@ function numberIsWsp(num?: string): boolean {
   return /(?:-|\u2013|\u2014)WSP(?:-|\u2013|\u2014)/i.test(String(num || ''));
 }
 
+function truthyBlank(v: unknown): boolean {
+  return v === true || v === 1 || v === '1' || v === 'true';
+}
+
 function filledFieldCount(fields?: Record<string, string> | null): number {
   if (!fields || typeof fields !== 'object') return 0;
   let n = 0;
@@ -51,16 +55,12 @@ function filledFieldCount(fields?: Record<string, string> | null): number {
 function draftHasPayload(draft: LoadedDraft | null): boolean {
   if (!draft) return false;
   if (filledFieldCount(draft.fields) > 1) return true;
-  if (draft.mediaMap && Object.keys(draft.mediaMap).length > 0) return true;
   if (draft.customSections && typeof draft.customSections === 'object') {
     const n = Object.values(draft.customSections as Record<string, unknown[]>).reduce(
       (sum, list) => sum + (Array.isArray(list) ? list.length : 0),
       0
     );
     if (n > 0) return true;
-  }
-  if (draft.cover && typeof draft.cover === 'object' && Object.keys(draft.cover).length > 0) {
-    return true;
   }
   return false;
 }
@@ -77,8 +77,8 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
   }
   const isWsp = docType === 'WSP';
   const blankDocument = isWsp
-    ? wspTemplateId === 'wsp-blank' && raw.blankDocument === true
-    : raw.blankDocument === true || wetTemplateId === 'blank' || psTemplateId === 'blank';
+    ? wspTemplateId === 'wsp-blank' && truthyBlank(raw.blankDocument)
+    : truthyBlank(raw.blankDocument) || wetTemplateId === 'blank' || psTemplateId === 'blank';
   return {
     documentNumber,
     projectType: String(raw.projectType || raw.proj || ''),
@@ -86,7 +86,9 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     client: String(raw.client || ''),
     description: String(raw.description || raw.desc || ''),
     docType,
-    docTypeName: isWsp ? String(raw.docTypeName || raw.typeName || 'Written Specs') : String(raw.docTypeName || raw.typeName || ''),
+    docTypeName: isWsp
+      ? String(raw.docTypeName || raw.typeName || 'Written Specs')
+      : String(raw.docTypeName || raw.typeName || ''),
     revision: String(raw.revision || raw.rev || ''),
     revisionLabel: String(raw.revisionLabel || ''),
     wetTemplateId: isWsp ? undefined : wetTemplateId,
@@ -200,17 +202,19 @@ export function applyDraftToState(
     setSectionOverrides: (v: SectionOverrides) => void;
   }
 ) {
-  const savedWins = draftHasPayload(draft);
+  const incomingWsp = numberIsWsp(parsed.documentNumber) || isWspDocType(parsed.docType);
+  const incomingBlank = !!parsed.blankDocument && !incomingWsp;
+  const savedWins = !incomingBlank && incomingWsp && draftHasPayload(draft);
   let ctx = parsed;
-  if (draft?.ctx && typeof draft.ctx === 'object') {
+
+  if (!incomingBlank && draft?.ctx && typeof draft.ctx === 'object') {
     const fromServer = normalizeContext({ ...draft.ctx, documentNumber: parsed.documentNumber });
     if (fromServer) {
+      const serverWsp = isWspDocType(fromServer.docType) || numberIsWsp(fromServer.documentNumber);
       ctx = {
         ...fromServer,
         documentNumber: parsed.documentNumber || fromServer.documentNumber,
-        docType: numberIsWsp(parsed.documentNumber) || isWspDocType(parsed.docType) || isWspDocType(fromServer.docType)
-          ? 'WSP'
-          : parsed.docType || fromServer.docType,
+        docType: incomingWsp || serverWsp ? 'WSP' : parsed.docType || fromServer.docType,
         wetTemplateId: parsed.wetTemplateId || fromServer.wetTemplateId,
         psTemplateId: parsed.psTemplateId || fromServer.psTemplateId,
         wspTemplateId: parsed.wspTemplateId || fromServer.wspTemplateId,
@@ -218,13 +222,15 @@ export function applyDraftToState(
       };
     }
   }
-  if (numberIsWsp(ctx.documentNumber) || isWspDocType(ctx.docType)) {
+
+  if (incomingBlank) {
+    ctx = { ...parsed, blankDocument: true };
+  } else if (numberIsWsp(ctx.documentNumber) || isWspDocType(ctx.docType)) {
     ctx = { ...ctx, docType: 'WSP', blankDocument: false, psTemplateId: undefined };
   }
-  if (savedWins) ctx = { ...ctx, blankDocument: false };
 
   setters.setCtx(ctx);
-  setters.setSectionOverrides(extractOverrides(draft));
+  setters.setSectionOverrides(incomingBlank ? emptySectionOverrides() : extractOverrides(draft));
   setters.setFields(
     initialOmFields(
       {
@@ -233,26 +239,30 @@ export function applyDraftToState(
         client: ctx.client,
         wetTemplateId: ctx.wetTemplateId,
         psTemplateId: ctx.psTemplateId,
-        blankDocument: savedWins ? false : ctx.blankDocument,
+        blankDocument: incomingBlank || !!ctx.blankDocument,
         docType: ctx.docType,
         documentNumber: ctx.documentNumber,
       },
-      draft?.fields || null
+      incomingBlank ? null : draft?.fields || null
     )
   );
-  const mergedMedia = applyLocalMediaMirror(ctx.documentNumber, draft?.mediaMap || {});
+  const mergedMedia = incomingBlank
+    ? {}
+    : applyLocalMediaMirror(ctx.documentNumber, draft?.mediaMap || {});
   setters.setMediaMap(
-    initialOmMedia(ctx.projectType, mergedMedia, savedWins ? false : !!ctx.blankDocument, ctx.psTemplateId)
+    initialOmMedia(ctx.projectType, mergedMedia, incomingBlank || !!ctx.blankDocument, ctx.psTemplateId)
   );
-  if (draft?.customSections) {
+  if (!incomingBlank && draft?.customSections) {
     setters.setCustomSections(migrateCustoms(draft.customSections));
   } else {
     setters.setCustomSections({});
   }
-  if (draft?.cover && typeof draft.cover === 'object') {
+  if (!incomingBlank && draft?.cover && typeof draft.cover === 'object') {
     setters.setCover({ ...emptyCover(), ...draft.cover });
+  } else {
+    setters.setCover(emptyCover());
   }
-  if (Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
+  if (!incomingBlank && Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
     setters.setRevisionRows(draft.revisionRows);
   } else {
     setters.setRevisionRows(defaultRevisionRows(ctx));
