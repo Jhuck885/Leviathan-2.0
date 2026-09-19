@@ -12,6 +12,19 @@ import { escHtml, formatRichText } from './om-rich-text';
 
 const LINE = '#111';
 
+/** Keep typed line breaks. Lift mid-paragraph • items onto their own lines. */
+export function normalizeSafetyAlertMessage(raw: string): string {
+  let s = String(raw || '').replace(/\r\n|\r/g, '\n');
+  s = s.replace(/[ \t]*\u2022[ \t]*/g, (match, offset: number, full: string) => {
+    if (offset === 0) return '\u2022 ';
+    const prev = full[offset - 1];
+    if (prev === '\n') return '\u2022 ';
+    return '\n\u2022 ';
+  });
+  s = s.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+$/gm, '').replace(/^\n+/, '').replace(/\n+$/, '');
+  return s;
+}
+
 function iconHtml(type: SafetyAlertType): string {
   const src = SAFETY_ICON_DATA[type];
   const s = SAFETY_ICON_SIZE_PX;
@@ -40,7 +53,7 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
     `display:flex;align-items:center;` +
     `">${label}</div>` +
     `<div class="om-safety-msg" style="` +
-    `padding:8px 10px;display:flex;align-items:center;` +
+    `padding:8px 10px;display:block;` +
     `">${bodyHtml}</div>` +
     `</div>`
   );
@@ -65,7 +78,7 @@ export function renderSafetyAlertHtml(
   linkColor = '#00468B'
 ): string {
   const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
-  const msg = (alert.message || '').trim() || '\u2014';
+  const msg = normalizeSafetyAlertMessage(alert.message || '') || '\u2014';
   return alertBoxHtml(
     iconHtml(alert.type),
     d.label,
