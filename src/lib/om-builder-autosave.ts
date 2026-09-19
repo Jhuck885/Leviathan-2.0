@@ -1,4 +1,5 @@
 import type { MediaMap } from '@/lib/om-media';
+import { mediaMapForDraftSave } from '@/lib/om-media';
 import { saveLocalMediaMirror } from '@/lib/om-local-media';
 
 export const OM_AUTOSAVE_KEY = 'mci_carta_autosave';
@@ -38,16 +39,43 @@ export function setOmAutosaveOn(on: boolean): void {
   window.dispatchEvent(new CustomEvent(OM_AUTOSAVE_EVENT, { detail: on }));
 }
 
-/** Always writes. Callers that are background autosave must check isOmAutosaveOn first. */
+function writeKey(key: string, value: string): boolean {
+  try {
+    localStorage.setItem(key, value);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Always writes text first. Images are mirrored separately so quota cannot drop sections. */
 export function persistOmDraftLocal(payload: AutosavePayload): void {
   if (typeof window === 'undefined') return;
   const doc = String(payload.documentNumber || '').trim();
   if (!doc) return;
+
+  const slim: AutosavePayload = {
+    ...payload,
+    mediaMap: mediaMapForDraftSave(payload.mediaMap || {}),
+  };
+
+  writeKey('mci_om_customs_' + doc, JSON.stringify(payload.customSections || {}));
+  writeKey(
+    'mci_om_fields_' + doc,
+    JSON.stringify({
+      fields: payload.fields || {},
+      cover: payload.cover || {},
+      revisionRows: payload.revisionRows || [],
+      sectionOverrides: payload.sectionOverrides || {},
+      ctx: payload.ctx || {},
+      savedAt: payload.savedAt,
+    })
+  );
+  writeKey('mci_om_context', JSON.stringify(payload.ctx));
+  writeKey('mci_om_draft_' + doc, JSON.stringify(slim));
   try {
-    localStorage.setItem('mci_om_draft_' + doc, JSON.stringify(payload));
-    localStorage.setItem('mci_om_context', JSON.stringify(payload.ctx));
     saveLocalMediaMirror(doc, payload.mediaMap);
   } catch {
-    /* quota / private mode */
+    /* quota on photos only */
   }
 }
