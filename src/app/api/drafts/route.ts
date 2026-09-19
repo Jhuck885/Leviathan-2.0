@@ -7,6 +7,8 @@ import {
   isNeonDraftOwner,
   NEON_DRAFT_OWNER_EMAIL,
 } from '@/lib/neon-draft-policy';
+import { DRIVE_DRAFTS_FOLDER_ID, draftFileName } from '@/lib/drive-cabinet';
+import { driveDraftsConfigured, saveDraftToDrive } from '@/lib/drive-drafts';
 
 export const runtime = 'nodejs';
 
@@ -21,7 +23,8 @@ export async function GET() {
     return NextResponse.json({
       drafts: [],
       database: false,
-      message: 'DATABASE_URL not set — drafts are local-only until Postgres is connected.',
+      driveFolderId: DRIVE_DRAFTS_FOLDER_ID,
+      message: 'Draft list from Neon is empty until DATABASE_URL is set. Live books belong in Drive/Drafts.',
     });
   }
 
@@ -33,6 +36,7 @@ export async function GET() {
       database: true,
       purged: 0,
       neonOwner: NEON_DRAFT_OWNER_EMAIL,
+      driveFolderId: DRIVE_DRAFTS_FOLDER_ID,
     });
   } catch (err) {
     console.error('GET /api/drafts', err);
@@ -49,30 +53,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
 
-  if (!isDatabaseConfigured()) {
-    return NextResponse.json(
-      {
-        error: 'DATABASE_URL not configured',
-        message: 'Add Neon/Vercel Postgres DATABASE_URL, then run prisma db push.',
-      },
-      { status: 503 }
-    );
-  }
-
   const email = session.user.email;
-
-  if (!isNeonDraftOwner(email)) {
-    return NextResponse.json(
-      {
-        error: 'Neon draft storage is limited to the primary writer',
-        message: `Only ${NEON_DRAFT_OWNER_EMAIL} can Save Draft to the server on the free Neon plan. Your work stays in this browser only until the internal Windows database is online.`,
-        database: true,
-        localOnly: true,
-        neonOwner: NEON_DRAFT_OWNER_EMAIL,
-      },
-      { status: 403 }
-    );
-  }
 
   try {
     const body = await req.json();
@@ -81,28 +62,61 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: 'documentNumber required' }, { status: 400 });
     }
 
-    const repo = getPrismaOmManualRepository();
-
-    const ctxIn = body.ctx && typeof body.ctx === 'object' ? { ...body.ctx } : {};
-    if (body.sectionOverrides && typeof body.sectionOverrides === 'object') {
-      (ctxIn as Record<string, unknown>).sectionOverrides = body.sectionOverrides;
+    let drive: { fileId: string; name: string; folderId: string } | null = null;
+    let driveError = '';
+    if (driveDraftsConfigured()) {
+      try {
+        drive = await saveDraftToDrive({
+          documentNumber,
+          body: {
+            ...body,
+            savedAt: new Date().toISOString(),
+            savedBy: email,
+            fileName: draftFileName(documentNumber),
+          },
+        });
+      } catch (err) {
+        driveError = err instanceof Error ? err.message : 'Drive save failed';
+      }
     }
 
-    const saved = await repo.saveFull({
-      documentNumber,
-      templateId: body.templateId || 'flowtronex-ps-standard',
-      ctx: ctxIn,
-      fields: body.fields || {},
-      customSections: body.customSections || {},
-      mediaMap: body.mediaMap || {},
-      cover: body.cover || {},
-      revisionRows: Array.isArray(body.revisionRows) ? body.revisionRows : [],
-      status: 'draft',
-      createdBy: email,
-      updatedBy: email,
-    });
+    let saved = null;
+    let neonError = '';
+    if (isDatabaseConfigured() && isNeonDraftOwner(email)) {
+      try {
+        const repo = getPrismaOmManualRepository();
+        const ctxIn = body.ctx && typeof body.ctx === 'object' ? { ...body.ctx } : {};
+        if (body.sectionOverrides && typeof body.sectionOverrides === 'object') {
+          (ctxIn as Record<string, unknown>).sectionOverrides = body.sectionOverrides;
+        }
+        saved = await repo.saveFull({
+          documentNumber,
+          templateId: body.templateId || 'flowtronex-ps-standard',
+          ctx: ctxIn,
+          fields: body.fields || {},
+          customSections: body.customSections || {},
+          mediaMap: body.mediaMap || {},
+          cover: body.cover || {},
+          revisionRows: Array.isArray(body.revisionRows) ? body.revisionRows : [],
+          status: 'draft',
+          createdBy: email,
+          updatedBy: email,
+        });
+      } catch (err) {
+        neonError = err instanceof Error ? err.message : 'Neon save failed';
+      }
+    }
 
-    return NextResponse.json({ draft: saved, database: true });
+    return NextResponse.json({
+      draft: saved,
+      database: !!saved,
+      drive,
+      driveConfigured: driveDraftsConfigured(),
+      driveFolderId: DRIVE_DRAFTS_FOLDER_ID,
+      driveFolderUrl: 'https://drive.google.com/drive/folders/' + DRIVE_DRAFTS_FOLDER_ID,
+      driveError: driveError || undefined,
+      neonError: neonError || undefined,
+    });
   } catch (err) {
     console.error('POST /api/drafts', err);
     return NextResponse.json(
