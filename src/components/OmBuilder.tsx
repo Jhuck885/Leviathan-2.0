@@ -37,6 +37,7 @@ import {
   persistOmDraftLocal,
   isOmAutosaveOn,
   OM_AUTOSAVE_EVENT,
+  applyLocalDraftSidecars,
 } from '@/lib/om-builder-autosave';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
@@ -138,7 +139,7 @@ export function OmBuilder() {
           return true;
         }
         if (res.status === 503) {
-          setDraftStatus('Saved in this browser only — Neon not connected.');
+          setDraftStatus('Saved in this browser only \u2014 Neon not connected.');
         } else if (!res.ok) {
           setDraftStatus('Saved locally. Server error: ' + (data.error || res.statusText || 'unknown'));
         } else {
@@ -254,6 +255,7 @@ export function OmBuilder() {
         } catch {
           localDraft = null;
         }
+        localDraft = applyLocalDraftSidecars(parsed.documentNumber, localDraft);
         const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
         if (!cancelled) {
           applyDraftToState(parsed, draft, {
@@ -462,13 +464,13 @@ export function OmBuilder() {
 
   const generatePdf = async () => {
     if (!ctx) {
-      alert('No document context — open O&M from the generator first.');
+      alert('No document context \u2014 open O&M from the generator first.');
       return;
     }
     setPdfBusy(true);
     try {
       const html = buildPreviewHTML();
-      const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\-–— ]/g, '_');
+      const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\-\u2013\u2014 ]/g, '_');
       await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType);
     } catch (err) {
       console.error(err);
@@ -480,7 +482,7 @@ export function OmBuilder() {
 
   const saveDraft = async () => {
     if (!ctx) {
-      alert('No document context — open O&M from the generator first.');
+      alert('No document context \u2014 open O&M from the generator first.');
       return;
     }
     setSaveBusy(true);
@@ -495,7 +497,7 @@ export function OmBuilder() {
   if (!checked) {
     return (
       <div className="flex items-center justify-center py-24">
-        <p className="text-sm text-gray-400">Loading…</p>
+        <p className="text-sm text-gray-400">Loading\u2026</p>
       </div>
     );
   }
@@ -512,7 +514,7 @@ export function OmBuilder() {
             href="/"
             className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
           >
-            ← Document Number Generator
+            \u2190 Document Number Generator
           </Link>
         </div>
         <DraftsList />
