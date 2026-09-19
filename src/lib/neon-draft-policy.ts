@@ -1,19 +1,19 @@
 /**
- * Free-tier Neon is limited. Until Windows host is online, only one writer
- * is allowed to persist O&M drafts to Postgres. Everyone else uses the app
- * but their Save Draft does not write to Neon (browser local only).
- *
- * Change NEON_DRAFT_OWNER_EMAIL when IT moves to internal server / paid DB.
+ * Who may persist O&M drafts to Neon.
+ * All approved @motorcontrols.com writers. Same list as /register.
  */
+
+import { DEFAULT_ALLOWED_EMAILS, normalizeEmail as authNormalize } from './auth-users';
 
 export const NEON_DRAFT_OWNER_EMAIL = 'jhuckabee@motorcontrols.com';
 
 export function normalizeEmail(email: string | null | undefined): string {
-  return String(email || '')
-    .trim()
-    .toLowerCase();
+  return authNormalize(String(email || ''));
 }
 
 export function isNeonDraftOwner(email: string | null | undefined): boolean {
-  return normalizeEmail(email) === normalizeEmail(NEON_DRAFT_OWNER_EMAIL);
+  const e = normalizeEmail(email);
+  if (!e) return false;
+  if (e === normalizeEmail(NEON_DRAFT_OWNER_EMAIL)) return true;
+  return DEFAULT_ALLOWED_EMAILS.map(authNormalize).includes(e);
 }
