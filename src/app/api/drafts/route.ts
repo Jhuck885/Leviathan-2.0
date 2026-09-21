@@ -24,7 +24,7 @@ export async function GET() {
       drafts: [],
       database: false,
       driveFolderId: DRIVE_DRAFTS_FOLDER_ID,
-      message: 'Draft list from Neon is empty until DATABASE_URL is set. Live books belong in Drive/Drafts.',
+      message: 'Live books belong in Drive/Drafts.',
     });
   }
 
@@ -78,6 +78,8 @@ export async function POST(req: NextRequest) {
       } catch (err) {
         driveError = err instanceof Error ? err.message : 'Drive save failed';
       }
+    } else {
+      driveError = 'GOOGLE_SERVICE_ACCOUNT_JSON is not set on Vercel';
     }
 
     let saved = null;
@@ -107,9 +109,11 @@ export async function POST(req: NextRequest) {
       }
     }
 
+    const ok = !!(drive || saved);
     return NextResponse.json({
-      draft: saved,
-      database: !!saved,
+      draft: saved || body,
+      database: ok,
+      source: drive ? 'drive' : saved ? 'neon' : 'none',
       drive,
       driveConfigured: driveDraftsConfigured(),
       driveFolderId: DRIVE_DRAFTS_FOLDER_ID,
