@@ -1,6 +1,7 @@
 import { projectTypeFromDocumentNumber } from './om-cover-panel-brand';
 import { coverDocTypeCode } from './om-cover-project-number';
 import { docTypeNameFor } from './om-wsp-detect';
+import { isCpVmsTemplate, DEFAULT_CP_TEMPLATE_ID } from './om-cp-templates';
 
 const KEY = 'mci_om_context';
 
@@ -29,8 +30,14 @@ export function syncStoredDivisionFromDocumentNumber(documentNumber: string): vo
     if (kind && kind !== 'WSP' && kind !== 'WS') {
       delete obj.wspTemplateId;
       if (kind === 'OMM' && type === 'CP') {
-        obj.blankDocument = '1';
-        obj.psTemplateId = undefined;
+        if (obj.psTemplateId === 'blank') {
+          obj.blankDocument = '1';
+        } else {
+          obj.psTemplateId = isCpVmsTemplate(obj.psTemplateId)
+            ? obj.psTemplateId
+            : DEFAULT_CP_TEMPLATE_ID;
+          delete obj.blankDocument;
+        }
       }
       dirty = true;
     }
