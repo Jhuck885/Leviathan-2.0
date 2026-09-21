@@ -43,7 +43,7 @@ function isRedundantSectionTitle(title: string): boolean {
   const t = (title || '').trim();
   if (!t) return true;
   if (/^attachment index$/i.test(t)) return true;
-  if (/^section\s+\d+(\s+[–—\-].*)?$/i.test(t)) return true;
+  if (/^section\s+\d+(\s+[\u2013\u2014\-].*)?$/i.test(t)) return true;
   return false;
 }
 
@@ -129,7 +129,7 @@ export function renderMediaHtml(
       const w = clampFigureWidth(img.widthPercent);
       html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">`;
       html += `<img src="${img.dataUrl}" alt="${esc(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`;
-      html += `<p class="om-figure-caption" style="text-align:center;font-size:11px;font-style:italic;margin:0;font-family:${OM_FONT_STACK};">Figure – ${n} ${esc(img.caption)}</p>`;
+      html += `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:11px;font-style:italic;margin:0 auto 2px;font-family:${OM_FONT_STACK};">Figure – ${n} ${esc(img.caption)}</p>`;
       html += `</div>`;
       return;
     }
