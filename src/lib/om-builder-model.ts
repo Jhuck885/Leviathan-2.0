@@ -37,10 +37,6 @@ export interface OmBuilderContext {
 
 export type FieldMap = Record<string, string>;
 
-function truthyBlank(v: unknown): boolean {
-  return v === true || v === 1 || v === '1' || v === 'true';
-}
-
 function filledFieldCount(fields?: Record<string, string> | null): number {
   if (!fields || typeof fields !== 'object') return 0;
   let n = 0;
@@ -110,13 +106,11 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
   });
   const projectType = String(raw.projectType || raw.proj || '');
   const cpOmm = projectType.toUpperCase() === 'CP' && docType === 'OMM';
-  const wantBlank = psTemplateId === 'blank' || wetTemplateId === 'blank' || truthyBlank(raw.blankDocument);
-  if (cpOmm && !wantBlank) {
+  const pickedBlank = psTemplateId === 'blank' || wetTemplateId === 'blank';
+  if (cpOmm && !pickedBlank) {
     psTemplateId = isCpVmsTemplate(psTemplateId) ? psTemplateId : DEFAULT_CP_TEMPLATE_ID;
   }
-  const blankDocument = isWsp
-    ? false
-    : wantBlank && !isCpVmsTemplate(psTemplateId);
+  const blankDocument = isWsp ? false : pickedBlank;
   return {
     documentNumber,
     projectType,
@@ -291,9 +285,7 @@ export function applyDraftToState(
   const mergedMedia = firstOpenBlank
     ? {}
     : applyLocalMediaMirror(ctx.documentNumber, draft?.mediaMap || {});
-  setters.setMediaMap(
-    initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank, ctx.psTemplateId)
-  );
+  setters.setMediaMap(initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank, ctx.psTemplateId));
   if (!firstOpenBlank && draft?.customSections) {
     setters.setCustomSections(migrateCustoms(draft.customSections));
   } else {
