@@ -21,7 +21,7 @@ export function renderFiguresHtml(
     const w = clampFigureWidth(img.widthPercent);
     html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">`;
     html += `<img src="${img.dataUrl}" alt="${escHtml(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`;
-    html += `<p class="om-figure-caption" style="text-align:center;font-size:11px;font-style:italic;margin:0;font-family:${OM_FONT_STACK};">Figure – ${n} ${escHtml(img.caption)}</p>`;
+    html += `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:11px;font-style:italic;margin:0 auto 2px;font-family:${OM_FONT_STACK};">Figure – ${n} ${escHtml(img.caption)}</p>`;
     html += `</div>`;
   });
   return html;
