@@ -10,8 +10,8 @@ export function OmTemplateSelects(props: {
   projectType: string | null;
   wetTemplateId: WetTemplateId | '';
   onWetChange: (id: WetTemplateId | '') => void;
-  psTemplateId: string;
-  onPsChange: (id: string) => void;
+  psTemplateId: PsTemplateId | string;
+  onPsChange: (id: PsTemplateId | '') => void;
 }) {
   if (props.projectType === 'TRT') {
     return (
@@ -26,7 +26,7 @@ export function OmTemplateSelects(props: {
     return (
       <PsOmTemplateSelect
         value={props.psTemplateId}
-        onChange={(id) => props.onPsChange(id || '')}
+        onChange={(id) => props.onPsChange((id || '') as PsTemplateId | '')}
         required
       />
     );
@@ -39,7 +39,7 @@ export function OmTemplateSelects(props: {
         </label>
         <select
           value={props.psTemplateId || 'cp-vms-omm'}
-          onChange={(e) => props.onPsChange(e.target.value)}
+          onChange={(e) => props.onPsChange(e.target.value as PsTemplateId)}
           className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red bg-white"
         >
           {CP_OM_TEMPLATES.map((t) => (
