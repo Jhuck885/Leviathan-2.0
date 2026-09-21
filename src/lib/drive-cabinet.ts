@@ -19,6 +19,9 @@ export const DRIVE_FOLDERS = {
 export const DRIVE_DRAFTS_FOLDER_ID =
   process.env.LEVIATHAN_DRIVE_DRAFTS_FOLDER_ID || DRIVE_FOLDERS.drafts;
 
+export const DRIVE_DRAFTS_FOLDER_URL =
+  'https://drive.google.com/drive/folders/' + DRIVE_DRAFTS_FOLDER_ID;
+
 export function draftFileName(documentNumber: string): string {
   const safe = String(documentNumber || 'DRAFT')
     .replace(/[\u2013\u2014]/g, '-')
