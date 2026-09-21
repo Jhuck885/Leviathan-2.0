@@ -2,6 +2,7 @@
 
 import { coverDocTypeCode } from './om-cover-project-number';
 import { looksLikeWrittenSpec } from './om-wsp-detect';
+import { isCpVmsTemplate } from './om-cp-templates';
 
 function sessionCtx(): {
   docType?: string;
@@ -32,15 +33,21 @@ export function isBlankOmSession(): boolean {
   if (typeof window === 'undefined') return false;
   if (isWspSession()) return false;
   try {
-    if (localStorage.getItem('mci_om_blank_mode') === '1') return true;
     const ctx = sessionCtx();
     const kind = coverDocTypeCode(String(ctx.documentNumber || ''), ctx.docType);
     const type = String(ctx.projectType || '').toUpperCase();
-    if (type === 'CP' && kind === 'OMM') return true;
-    if (kind === 'OMM' && (ctx.blankDocument === true || ctx.blankDocument === '1' || ctx.blankDocument === 'true')) {
+    if (isCpVmsTemplate(ctx.psTemplateId)) return false;
+    if (type === 'CP' && kind === 'OMM' && ctx.psTemplateId !== 'blank') return false;
+    if (localStorage.getItem('mci_om_blank_mode') === '1') {
+      if (type === 'CP' && kind === 'OMM' && ctx.psTemplateId !== 'blank') return false;
       return true;
     }
-    return !!(ctx.blankDocument || ctx.wetTemplateId === 'blank' || ctx.psTemplateId === 'blank');
+    if (ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank') return true;
+    if (kind === 'OMM' && (ctx.blankDocument === true || ctx.blankDocument === '1' || ctx.blankDocument === 'true')) {
+      if (type === 'CP') return ctx.psTemplateId === 'blank';
+      return true;
+    }
+    return !!ctx.blankDocument;
   } catch {
     return false;
   }
