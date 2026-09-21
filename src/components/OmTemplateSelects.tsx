@@ -4,14 +4,14 @@ import { WetOmTemplateSelect } from './WetOmTemplateSelect';
 import { PsOmTemplateSelect } from './PsOmTemplateSelect';
 import type { WetTemplateId } from '@/lib/om-wet-templates';
 import type { PsTemplateId } from '@/lib/om-ps-templates';
-import { CP_OM_TEMPLATES, type CpTemplateId } from '@/lib/om-cp-templates';
+import { CP_OM_TEMPLATES } from '@/lib/om-cp-templates';
 
 export function OmTemplateSelects(props: {
   projectType: string | null;
   wetTemplateId: WetTemplateId | '';
   onWetChange: (id: WetTemplateId | '') => void;
-  psTemplateId: PsTemplateId | '';
-  onPsChange: (id: PsTemplateId | '') => void;
+  psTemplateId: string;
+  onPsChange: (id: string) => void;
 }) {
   if (props.projectType === 'TRT') {
     return (
@@ -26,7 +26,7 @@ export function OmTemplateSelects(props: {
     return (
       <PsOmTemplateSelect
         value={props.psTemplateId}
-        onChange={(id) => props.onPsChange((id || '') as PsTemplateId | '')}
+        onChange={(id) => props.onPsChange(id || '')}
         required
       />
     );
@@ -39,7 +39,7 @@ export function OmTemplateSelects(props: {
         </label>
         <select
           value={props.psTemplateId || 'cp-vms-omm'}
-          onChange={(e) => props.onPsChange(e.target.value as CpTemplateId)}
+          onChange={(e) => props.onPsChange(e.target.value)}
           className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red bg-white"
         >
           {CP_OM_TEMPLATES.map((t) => (
