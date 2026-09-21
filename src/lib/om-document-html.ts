@@ -71,6 +71,11 @@ function sessionIsWsp(ctx: OmDocContext): boolean {
   return /(?:-|\u2013|\u2014)WSP(?:-|\u2013|\u2014)/i.test(String(ctx.documentNumber || ''));
 }
 
+function sessionIsCp(ctx: OmDocContext): boolean {
+  if (String(ctx.projectType || '').toUpperCase() === 'CP') return true;
+  return /MCI[-\u2013\u2014]CP[-\u2013\u2014]/i.test(String(ctx.documentNumber || ''));
+}
+
 const LEGACY_PACK_NOTE_MARKER =
   'Manufacturer and component documentation for this section is provided as an attached PDF pack';
 
@@ -94,6 +99,14 @@ function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
     (m.pdfs && m.pdfs.length) ||
     (m.hmiPlates && m.hmiPlates.length)
   );
+}
+
+function stripLeadingNum(num: string, title: string): string {
+  const t = (title || '').trim();
+  if (!t) return t;
+  const re = new RegExp('^' + String(num).replace(/\./g, '\\.') + '[.\\s:\\-]+');
+  const next = t.replace(re, '').trim();
+  return next || t;
 }
 
 function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, accent: string): string {
@@ -187,11 +200,13 @@ export function buildOmDocumentHtml(opts: {
   const { ctx, cover, revisionRows, fields, mediaMap } = opts;
   const overrides = opts.sectionOverrides || emptySectionOverrides();
   const wsp = sessionIsWsp(ctx);
+  const isCp = sessionIsCp(ctx);
   const tpl = getOmTemplate(ctx.projectType, {
     wetTemplateId: ctx.wetTemplateId,
     docType: wsp ? 'WSP' : ctx.docType,
+    psTemplateId: isCp ? 'cp-vms-omm' : undefined,
   });
-  const baseFixed = opts.fixed?.length ? opts.fixed : tpl.fixed;
+  const baseFixed = isCp ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
   const fixed = applyFixedOverrides(baseFixed, overrides);
   const fixedIds = fixed.map(([id]) => id);
   const type = (ctx.projectType || '').toUpperCase();
@@ -206,7 +221,7 @@ export function buildOmDocumentHtml(opts: {
   const getVal = (id: string) => {
     if (isHidden(id, overrides)) return '';
     const raw = keepFieldText(fields[id] || '');
-    if (isPackBodyField(id)) {
+    if (isPackBodyField(id) && !isCp) {
       if (!raw) return '';
       return stripLegacyPackNote(raw);
     }
@@ -238,7 +253,7 @@ export function buildOmDocumentHtml(opts: {
 
   const addHeading = (level: number, num: string, title: string) => {
     const color = level === 1 ? majorColor : '#111111';
-    const label = boldSectionLabel(num, title, color);
+    const label = boldSectionLabel(num, stripLeadingNum(num, title), color);
     if (level === 1) {
       html +=
         `<h2 class="om-major-heading" style="` +
@@ -294,13 +309,15 @@ export function buildOmDocumentHtml(opts: {
     html += renderPdfPackNote(id, mediaMap, majorColor);
   };
 
-  const renderCustom = (s: CustomSec) => {
-    addHeading(s.level, s.sectionNum, s.title);
+  const renderCustom = (s: CustomSec, skipHeading = false) => {
+    if (!skipHeading) addHeading(s.level, s.sectionNum, s.title);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if (s.content.trim()) html += bodyPara(s.content);
     html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
     html += renderPdfPackNote(s.id, mediaMap, majorColor);
   };
+
+  const renderedMajors = new Set<number>();
 
   for (let n = 1; n <= tpl.majorSectionCount; n++) {
     const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
@@ -316,25 +333,29 @@ export function buildOmDocumentHtml(opts: {
     const customs = (customSections[n] || []).filter(
       (s) => !isStandaloneMajorCustom(s, tpl.majorSectionCount) || majorOfSectionNum(s.sectionNum, n) === n
     );
+    const majorCustom = (customSections[n] || []).find(
+      (s) => s.level === 1 && String(s.sectionNum) === String(n)
+    );
     const underThisMajor = customs.filter((s) => {
       const maj = majorOfSectionNum(s.sectionNum, n);
       if (s.level === 1 && maj !== n) return false;
       if (s.level === 1 && maj === n) return false;
       return maj === n;
     });
-    const alwaysShow = n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
-    if (!hasContent && !underThisMajor.length && !alwaysShow) continue;
+    const customMajorHasMedia = !!(majorCustom && sectionHasMedia(mediaMap, majorCustom.id));
+    const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
+    if (!hasContent && !underThisMajor.length && !alwaysShow && !majorCustom && !customMajorHasMedia) continue;
 
     const majorId = majorBodyFieldId(n);
-    const majorTitle = resolveSectionTitle(
-      majorId,
-      tpl.majorTitles[n] || `Section ${n}`,
-      overrides
-    );
+    const rawMajorTitle = majorCustom
+      ? majorCustom.title
+      : resolveSectionTitle(majorId, tpl.majorTitles[n] || `Section ${n}`, overrides);
+    const majorTitle = stripLeadingNum(String(n), rawMajorTitle);
 
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
     addHeading(1, String(n), majorTitle);
+    renderedMajors.add(n);
 
     const majorVal = getVal(majorId);
     if (majorVal || sectionHasMedia(mediaMap, majorId)) {
@@ -342,6 +363,10 @@ export function buildOmDocumentHtml(opts: {
       if (majorVal) html += bodyPara(majorVal);
       html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType);
       html += renderPdfPackNote(majorId, mediaMap, majorColor);
+    }
+
+    if (majorCustom) {
+      renderCustom(majorCustom, true);
     }
 
     type BodyItem =
@@ -366,9 +391,22 @@ export function buildOmDocumentHtml(opts: {
       return compareSectionNums(na, nb);
     });
 
+    const seenNums = new Set<string>();
+    const dedupedItems: BodyItem[] = [];
+    for (const item of bodyItems) {
+      const num = item.kind === 'fixed' ? item.num : item.section.sectionNum;
+      if (seenNums.has(num)) continue;
+      const customTwin = bodyItems.find(
+        (x) => x.kind === 'custom' && x.section.sectionNum === num
+      );
+      if (item.kind === 'fixed' && customTwin) continue;
+      seenNums.add(num);
+      dedupedItems.push(item);
+    }
+
     const emittedParents = new Set<string>();
 
-    bodyItems.forEach((item) => {
+    dedupedItems.forEach((item) => {
       if (item.kind === 'fixed') {
         const { id, lvl, num, title } = item;
         const parts = num.split('.');
@@ -425,7 +463,7 @@ export function buildOmDocumentHtml(opts: {
 
   const extraMajors = Object.keys(customSections)
     .map((k) => parseInt(k, 10))
-    .filter((n) => n > tpl.majorSectionCount)
+    .filter((n) => Number.isFinite(n) && n > 0 && !renderedMajors.has(n))
     .sort((a, b) => a - b);
 
   extraMajors.forEach((n) => {
