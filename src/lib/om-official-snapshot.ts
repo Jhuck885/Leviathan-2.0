@@ -1,4 +1,5 @@
 import { isWspDocType } from './om-template-wsp';
+import { applyLocalDraftSidecars } from './om-builder-autosave';
 
 export type LiveCartaDraft = {
   projectType: string;
@@ -16,13 +17,14 @@ export function readLiveCartaDraft(): LiveCartaDraft | null {
     if (!doc) return null;
     const raw = localStorage.getItem('mci_om_draft_' + doc);
     const draft = raw ? JSON.parse(raw) : {};
+    const merged = applyLocalDraftSidecars(doc, draft) || draft;
     return {
-      projectType: String(ctx.projectType || draft?.ctx?.projectType || 'PS'),
-      docType: String(ctx.docType || draft?.ctx?.docType || ''),
+      projectType: String(ctx.projectType || merged?.ctx?.projectType || 'PS'),
+      docType: String(ctx.docType || merged?.ctx?.docType || ''),
       documentNumber: doc,
-      fields: draft.fields || {},
-      customSections: draft.customSections || {},
-      sectionOverrides: draft.sectionOverrides || draft?.ctx?.sectionOverrides || {},
+      fields: merged.fields || {},
+      customSections: merged.customSections || {},
+      sectionOverrides: merged.sectionOverrides || merged?.ctx?.sectionOverrides || {},
     };
   } catch {
     return null;
