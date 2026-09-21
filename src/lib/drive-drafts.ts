@@ -104,3 +104,20 @@ export async function saveDraftToDrive(payload: {
   }
   return { fileId: data.id, name, folderId: DRIVE_DRAFTS_FOLDER_ID };
 }
+
+export async function loadDraftFromDrive(
+  documentNumber: string
+): Promise<Record<string, unknown> | null> {
+  if (!driveDraftsConfigured()) return null;
+  const token = await accessToken();
+  const name = draftFileName(documentNumber);
+  const id = await findDraftFile(token, name);
+  if (!id) return null;
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`, {
+    headers: { Authorization: `Bearer ${token}` },
+  });
+  if (!res.ok) return null;
+  const data = (await res.json()) as Record<string, unknown>;
+  if (!data || typeof data !== 'object') return null;
+  return data;
+}
