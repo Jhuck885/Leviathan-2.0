@@ -1,5 +1,6 @@
 import { buildOmDocumentHtml, type OmDocContext, type CustomSec } from './om-document-html';
-import { getOmTemplate, type FixedSection } from './om-template';
+import { type FixedSection } from './om-template';
+import { selectOmTemplate } from './om-template-select';
 import {
   buildEffectiveToc,
   emptySectionOverrides,
@@ -34,11 +35,18 @@ export function buildOmDocumentHtmlLive(opts: {
   sectionOverrides?: SectionOverrides;
 }): string {
   const html = buildOmDocumentHtml(opts);
-  const tpl = getOmTemplate(opts.ctx.projectType, { wetTemplateId: opts.ctx.wetTemplateId });
+  const tpl = selectOmTemplate(opts.ctx.projectType, {
+    wetTemplateId: opts.ctx.wetTemplateId,
+    docType: opts.ctx.docType,
+    documentNumber: opts.ctx.documentNumber,
+    psTemplateId:
+      String(opts.ctx.projectType || '').toUpperCase() === 'CP' ? 'cp-vms-omm' : undefined,
+  });
   const overrides = opts.sectionOverrides || emptySectionOverrides();
+  const useFixed = tpl.wetTemplateLabel === 'CP Internal VMS OMM' ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
   const raw = buildEffectiveToc(
     tpl.officialToc,
-    opts.fixed?.length ? opts.fixed : tpl.fixed,
+    useFixed,
     overrides,
     opts.customSections || {},
     tpl.isPackMajor
@@ -46,7 +54,7 @@ export function buildOmDocumentHtmlLive(opts: {
   const stamped = bindLiveTocPages({
     entries: raw,
     isPackMajor: tpl.isPackMajor,
-    fixed: opts.fixed?.length ? opts.fixed : tpl.fixed,
+    fixed: useFixed,
     fields: opts.fields || {},
     mediaMap: opts.mediaMap || {},
     customSections: opts.customSections || {},
