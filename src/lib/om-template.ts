@@ -4,6 +4,7 @@
  * MCI–PS → Flowtronex. Official pack split is the Carta TOC:
  * 6 Pumps and Motors … 8 Electrical … 9 Instrumentation … 10 Drawings … 11 APPENDIX.
  * MCI–TRT → WET (om-template-wet.ts) — do not change from here.
+ * MCI–CP + OMM → Internal VMS book (om-template-cp-vms.ts). Never the PS pack.
  */
 
 import {
@@ -28,6 +29,7 @@ import { isBlankOmSession } from './om-blank-flag';
 import { introductionOnlyBundle } from './om-blank-skeleton';
 import { wspWrittenSpecsTemplate } from './om-template-wsp';
 import { sessionLooksLikeWrittenSpec } from './om-wsp-detect';
+import { cpVmsOmTemplate } from './om-template-cp-vms';
 
 export const MAJOR_SECTION_COUNT = 11;
 
@@ -168,6 +170,7 @@ export function emptyFieldMap(): Record<string, string> {
 export function isPackMajor(major: number, projectType?: string): boolean {
   const t = (projectType || '').toUpperCase();
   if (t === 'TRT') return wetIsPackMajor(major);
+  if (t === 'CP') return false;
   return major >= 6 && major <= 11;
 }
 
@@ -329,7 +332,7 @@ function buildWetBundle(wetTemplateId: WetTemplateId): OmTemplateBundle {
     subs: g.subs.map((sub) => ({
       key: sub.key,
       label: sub.label,
-      fields: sub.fields.map(([id, label]): [string, string] =>
+      fields: sub.fields.map(([id, label]: [string, string]): [string, string] =>
         id === 's2_1_8' ? [id, `2.1.8 ${erTitle}`] : [id, label]
       ),
     })),
@@ -373,7 +376,12 @@ export function getOmTemplate(
     return wspWrittenSpecsTemplate();
   }
 
-  if (blankOpt || rawId === 'blank' || psId === 'blank' || isBlankOmSession()) {
+  // CP VMS before the blank hammer. Blank only when the writer picked Blank.
+  if (t === 'CP' && psId !== 'blank' && rawId !== 'blank' && !blankOpt) {
+    return cpVmsOmTemplate();
+  }
+
+  if (blankOpt || rawId === 'blank' || psId === 'blank' || (isBlankOmSession() && t !== 'CP')) {
     return introductionOnlyBundle(t === 'TRT' ? 'wet' : 'flowtronex');
   }
 
