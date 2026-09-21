@@ -18,7 +18,8 @@ import {
   type RevisionRow,
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
-import { majorBodyFieldId, getOmTemplate } from '@/lib/om-template';
+import { majorBodyFieldId } from '@/lib/om-template';
+import { selectOmTemplate } from '@/lib/om-template-select';
 import {
   type SectionOverrides,
   isHidden,
@@ -83,14 +84,17 @@ export function OmBuilderCanvas(props: {
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus,
   } = props;
-  const tpl = getOmTemplate(ctx.projectType, {
+  const tpl = selectOmTemplate(ctx.projectType, {
     wetTemplateId: ctx.wetTemplateId,
     psTemplateId: ctx.psTemplateId,
     blankDocument: ctx.blankDocument,
+    docType: ctx.docType,
+    documentNumber: ctx.documentNumber,
   });
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, _l, _n, title]) => [id, title]));
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
+  const isCp = (ctx.projectType || '').toUpperCase() === 'CP';
   const wetLabel =
     tpl.wetTemplateLabel ||
     getWetTemplateMeta(ctx.wetTemplateId || null)?.label ||
@@ -128,6 +132,8 @@ export function OmBuilderCanvas(props: {
             <>
               WET (TRT){wetLabel ? <> — <em>{wetLabel}</em></> : null}
             </>
+          ) : isCp ? (
+            ctx.psTemplateId === 'blank' ? 'CP — Blank' : 'CP — Internal VMS OMM'
           ) : ctx.psTemplateId === 'ps-housing-unit' ? (
             'Flowtronex (PS) — Pump Station Housing Unit'
           ) : (
@@ -303,7 +309,7 @@ export function OmBuilderCanvas(props: {
                             onClick={() => toggleSub(sub.key)}
                           >
                             {sub.label}
-                            <span className="text-gray-400">{openSubs[sub.key] ? '▾' : '▸'}</span>
+                            <span className="text-gray-400">{openSubs[sub.key] ? '\u25be' : '\u25b8'}</span>
                           </div>
                           {openSubs[sub.key] && (
                             <div className="px-3.5 py-3 space-y-3">
@@ -394,10 +400,10 @@ export function OmBuilderCanvas(props: {
           Preview Document
         </button>
         <button type="button" onClick={generatePdf} disabled={pdfBusy} className={OM_CMD_BTN_INDIGO}>
-          {pdfBusy ? 'Generating…' : 'Generate PDF'}
+          {pdfBusy ? 'Generating\u2026' : 'Generate PDF'}
         </button>
         <button type="button" onClick={saveDraft} disabled={saveBusy} className={OM_CMD_BTN_CHARCOAL}>
-          {saveBusy ? 'Saving…' : 'Save Draft'}
+          {saveBusy ? 'Saving\u2026' : 'Save Draft'}
         </button>
         {draftStatus ? <span className="text-[10px] font-medium text-green-700 ml-1">{draftStatus}</span> : null}
       </OmBuilderToolsSlot>
