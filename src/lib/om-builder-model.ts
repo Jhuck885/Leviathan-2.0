@@ -17,6 +17,7 @@ import {
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
+import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -98,7 +99,7 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
   const documentNumber = String(raw.documentNumber || raw.num || '');
   if (!documentNumber) return null;
   const wetTemplateId = raw.wetTemplateId ? String(raw.wetTemplateId) : undefined;
-  const psTemplateId = raw.psTemplateId ? String(raw.psTemplateId) : undefined;
+  let psTemplateId = raw.psTemplateId ? String(raw.psTemplateId) : undefined;
   const wspTemplateId = raw.wspTemplateId ? String(raw.wspTemplateId) : undefined;
   const kind = coverDocTypeCode(documentNumber, String(raw.docType || raw.type || ''));
   const docType = kind || String(raw.docType || raw.type || '');
@@ -109,12 +110,13 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
   });
   const projectType = String(raw.projectType || raw.proj || '');
   const cpOmm = projectType.toUpperCase() === 'CP' && docType === 'OMM';
+  const wantBlank = psTemplateId === 'blank' || wetTemplateId === 'blank' || truthyBlank(raw.blankDocument);
+  if (cpOmm && !wantBlank) {
+    psTemplateId = isCpVmsTemplate(psTemplateId) ? psTemplateId : DEFAULT_CP_TEMPLATE_ID;
+  }
   const blankDocument = isWsp
     ? false
-    : truthyBlank(raw.blankDocument) ||
-      wetTemplateId === 'blank' ||
-      psTemplateId === 'blank' ||
-      cpOmm;
+    : wantBlank && !isCpVmsTemplate(psTemplateId);
   return {
     documentNumber,
     projectType,
@@ -231,10 +233,11 @@ export function applyDraftToState(
   });
   const kind = coverDocTypeCode(parsed.documentNumber, parsed.docType);
   const hasWork = draftHasPayload(draft);
+  const vms =
+    isCpVmsTemplate(parsed.psTemplateId) ||
+    ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM' && parsed.psTemplateId !== 'blank');
   const firstOpenBlank =
-    !hasWork &&
-    !incomingWsp &&
-    (!!parsed.blankDocument || ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM'));
+    !hasWork && !incomingWsp && !vms && !!parsed.blankDocument;
   let ctx = parsed;
 
   if (!firstOpenBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
@@ -260,10 +263,11 @@ export function applyDraftToState(
       blankDocument: true,
       wspTemplateId: undefined,
     };
-  } else if (hasWork) {
+  } else if (hasWork || vms) {
     ctx = {
       ...parsed,
-      blankDocument: parsed.blankDocument,
+      blankDocument: vms ? false : parsed.blankDocument,
+      psTemplateId: vms ? parsed.psTemplateId || DEFAULT_CP_TEMPLATE_ID : parsed.psTemplateId,
     };
   }
 
@@ -277,7 +281,7 @@ export function applyDraftToState(
         client: ctx.client,
         wetTemplateId: ctx.wetTemplateId,
         psTemplateId: ctx.psTemplateId,
-        blankDocument: firstOpenBlank || !!ctx.blankDocument,
+        blankDocument: firstOpenBlank,
         docType: ctx.docType,
         documentNumber: ctx.documentNumber,
       },
@@ -288,7 +292,7 @@ export function applyDraftToState(
     ? {}
     : applyLocalMediaMirror(ctx.documentNumber, draft?.mediaMap || {});
   setters.setMediaMap(
-    initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank || !!ctx.blankDocument, ctx.psTemplateId)
+    initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank, ctx.psTemplateId)
   );
   if (!firstOpenBlank && draft?.customSections) {
     setters.setCustomSections(migrateCustoms(draft.customSections));
