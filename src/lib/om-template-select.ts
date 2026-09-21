@@ -9,6 +9,8 @@ import { brandedWspTemplate } from './om-template-wsp-brand';
 import { looksLikeWrittenSpec } from './om-wsp-detect';
 import { isBlankOmSession } from './om-blank-flag';
 import { coverDocTypeCode } from './om-cover-project-number';
+import { isCpVmsTemplate } from './om-cp-templates';
+import { cpVmsOmTemplate } from './om-template-cp-vms';
 
 export type SelectOmTemplateOpts = GetOmTemplateOpts & {
   docType?: string | null;
@@ -32,16 +34,21 @@ export function selectOmTemplate(
   const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
   const kind = coverDocTypeCode(documentNumber, docType);
   const cpOmm = type === 'CP' && kind === 'OMM';
+
+  if (isCpVmsTemplate(psId) || (cpOmm && psId !== 'blank')) {
+    return cpVmsOmTemplate();
+  }
+
+  if (looksLikeWrittenSpec({ docType: kind || docType, documentNumber })) {
+    return brandedWspTemplate(projectType, wspId);
+  }
+
   const blank =
     blankOpt ||
     cpOmm ||
     wetId === 'blank' ||
     psId === 'blank' ||
     isBlankOmSession();
-
-  if (looksLikeWrittenSpec({ docType: kind || docType, documentNumber })) {
-    return brandedWspTemplate(projectType, wspId);
-  }
 
   if (blank) {
     return getOmTemplate(projectType, {
