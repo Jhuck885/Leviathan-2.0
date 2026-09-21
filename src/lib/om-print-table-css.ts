@@ -33,4 +33,20 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
     border: 1px solid #111 !important;
     box-sizing: border-box !important;
   }
+  .om-figure {
+    text-align: center !important;
+  }
+  .om-figure img {
+    display: block !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
+  .om-figure-caption {
+    display: block !important;
+    width: 100% !important;
+    text-align: center !important;
+    margin-left: auto !important;
+    margin-right: auto !important;
+    font-style: italic !important;
+  }
 `;
