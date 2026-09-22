@@ -73,9 +73,7 @@ function downloadOfficialSnapshot(): string {
   a.download = `${live.documentNumber.replace(/[^A-Za-z0-9._-]+/g, '_')}-TEMPLATE-SNAPSHOT.json`;
   a.click();
   URL.revokeObjectURL(url);
-  return kind === 'WSP'
-    ? 'Snapshot downloaded. Attach that JSON to bake the official Written Spec.'
-    : 'Snapshot downloaded. Attach that JSON to bake TRT \u00b7 WET \u00b7 O&M (MMF+RO+PX+CIP).';
+  return 'Snapshot downloaded. Fallback only \u2014 prefer Save to Google Drive.';
 }
 
 export function OmSaveAsTemplateButton() {
@@ -87,6 +85,7 @@ export function OmSaveAsTemplateButton() {
   const [err, setErr] = useState('');
   const [mounted, setMounted] = useState(false);
   const [kind, setKind] = useState<CartaDocKind>('OMM');
+  const [driveBusy, setDriveBusy] = useState(false);
 
   useEffect(() => {
     setMounted(true);
@@ -111,6 +110,13 @@ export function OmSaveAsTemplateButton() {
     window.setTimeout(() => {
       const live = readLiveDraft();
       setKind(live ? snapshotKind(live.docType) : 'OMM');
+      if (live) {
+        const def =
+          live.projectType.toUpperCase() === 'TRT'
+            ? `TRT WET OMM ${live.documentNumber}`
+            : `${live.projectType} ${live.docType} ${live.documentNumber}`;
+        setName((current) => current || def);
+      }
       setMsg('');
       setErr('');
       setOpen(true);
@@ -123,7 +129,7 @@ export function OmSaveAsTemplateButton() {
     setErr('');
   };
 
-  const save = () => {
+  const saveBrowserCopy = () => {
     setMsg('');
     setErr('');
     if (status === 'loading') {
@@ -144,11 +150,6 @@ export function OmSaveAsTemplateButton() {
       setErr('Save Draft first, then save as template.');
       return;
     }
-    const fieldCount = Object.keys(live.fields || {}).length;
-    if (fieldCount < 1) {
-      setErr('Draft has no section text yet. Click Save Draft, wait, then Save as Template.');
-      return;
-    }
     try {
       const nextKind: CartaDocKind = snapshotKind(live.docType);
       const division: UserTemplateDivision =
@@ -164,16 +165,52 @@ export function OmSaveAsTemplateButton() {
         sectionOverrides: live.sectionOverrides,
         mediaMap: {},
       });
+      setMsg(`Browser copy saved as "${row.name}". Company copy is Save to Google Drive.`);
+    } catch (e) {
+      setErr((e instanceof Error ? e.message : String(e)) + ' Use Save to Google Drive instead.');
+    }
+  };
+
+  const saveToDrive = async () => {
+    setMsg('');
+    setErr('');
+    if (!name.trim()) {
+      setErr('Name the template.');
+      return;
+    }
+    const live = readLiveDraft();
+    if (!live) {
+      setErr('Save Draft first, then save as template.');
+      return;
+    }
+    setDriveBusy(true);
+    try {
+      const res = await fetch('/api/templates/drive', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          name: name.trim(),
+          hint: hint.trim(),
+          kind: snapshotKind(live.docType),
+          division: live.projectType.toUpperCase() === 'TRT' ? 'TRT' : live.projectType,
+          sourceDocumentNumber: live.documentNumber,
+          fields: live.fields,
+          customSections: live.customSections,
+          sectionOverrides: live.sectionOverrides,
+        }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setErr(data.error || data.message || 'Drive save failed');
+        return;
+      }
       setMsg(
-        nextKind === 'WSP'
-          ? `Saved \u201c${row.name}\u201d under My Written Specs on this browser only.`
-          : `Saved \u201c${row.name}\u201d under My templates on this browser only. That is not the company WET O&M. Download official snapshot to bake 0000544 for every AE.`
+        `Saved to Google Drive Templates as ${data.name}.`
       );
     } catch (e) {
-      setErr(
-        (e instanceof Error ? e.message : String(e)) +
-          ' Use Download official snapshot instead.'
-      );
+      setErr(e instanceof Error ? e.message : 'Drive save failed');
+    } finally {
+      setDriveBusy(false);
     }
   };
 
@@ -189,15 +226,15 @@ export function OmSaveAsTemplateButton() {
               if (e.target === e.currentTarget) closeDialog();
             }}
           >
-            <div className="relative bg-white rounded-md shadow-xl w-full max-w-md max-h-[min(90vh,520px)] overflow-y-auto p-5 pr-10">
+            <div className="relative bg-white rounded-md shadow-xl w-full max-w-md max-h-[min(90vh,560px)] overflow-y-auto p-5 pr-10">
               <OmPopupClose onClick={closeDialog} label="Close save as template" />
               <h3 id="om-save-template-title" className="text-sm font-bold text-mci-charcoal mb-1">
                 {kind === 'WSP' ? 'Save Written Specs Template' : 'Save O&M Template'}
               </h3>
               <p className="text-[11px] text-gray-600 mb-3">
-                {kind === 'WSP'
-                  ? 'Save keeps a copy on this login/browser. Download official snapshot to bake the company Written Spec.'
-                  : 'Save keeps a copy on this login/browser only and often fails on a full book (0000544). Download official snapshot and send that JSON \u2014 that is how TRT \u00b7 WET \u00b7 O&M (MMF+RO+PX+CIP) gets baked for every AE.'}
+                Company templates live in <strong>Google Drive \u2192 Leviathan \u2192 Templates</strong>.
+                Snapshot includes renamed titles, added/deleted sections, and body text.
+                The next job gets its own cover number.
               </p>
               <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Name</label>
               <input
@@ -205,7 +242,7 @@ export function OmSaveAsTemplateButton() {
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 className="w-full text-sm px-2.5 py-2 border border-mci-border rounded mb-2"
-                placeholder={kind === 'WSP' ? 'e.g. Endurance municipal' : 'e.g. MMF+RO+PX+CIP'}
+                placeholder={kind === 'WSP' ? 'e.g. Endurance municipal' : 'e.g. WET MEGA RO MMF+UF+RO+PX+CIP'}
               />
               <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Hint</label>
               <input
@@ -228,10 +265,13 @@ export function OmSaveAsTemplateButton() {
                   }}
                   className={OM_CMD_BTN}
                 >
-                  Download official snapshot
+                  Download JSON
                 </button>
-                <button type="button" onClick={save} className={OM_CMD_BTN}>
-                  Save (this browser)
+                <button type="button" onClick={saveBrowserCopy} className={OM_CMD_BTN}>
+                  This browser only
+                </button>
+                <button type="button" onClick={saveToDrive} disabled={driveBusy} className={OM_CMD_BTN}>
+                  {driveBusy ? 'Saving to Drive\u2026' : 'Save to Google Drive'}
                 </button>
               </div>
             </div>
