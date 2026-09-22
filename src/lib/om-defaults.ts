@@ -148,6 +148,7 @@ export function initialOmFields(
       wetTemplateId: wetId,
       psTemplateId,
       docType: 'WSP',
+      documentNumber,
     });
     return applySavedFields(tpl.emptyFieldMap(), draftFields);
   }
@@ -161,6 +162,8 @@ export function initialOmFields(
     wetTemplateId: wetId,
     psTemplateId,
     docType,
+    documentNumber,
+    blankDocument: blankFlag,
   });
 
   let fields = tpl.emptyFieldMap();

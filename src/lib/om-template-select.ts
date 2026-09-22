@@ -1,5 +1,18 @@
-import type { OmTemplateBundle } from './om-template';
-import { getOmTemplate, type GetOmTemplateOpts } from './om-template';
+/**
+ * THE template router. Every builder/print/preview path must call this.
+ * getOmTemplate and resolveOmTemplate are aliases — do not add a third copy.
+ *
+ * Order:
+ *  1. Control Panel → VMS go-by, or blank if the writer picked Blank
+ *  2. Written Specs (WSP token on the number)
+ *  3. Explicit blank
+ *  4. MNT filter-tank procedure
+ *  5. PS housing unit
+ *  6. TRT → WET
+ *  7. PS / default → Flowtronex 11-pack
+ */
+import type { GetOmTemplateOpts, OmTemplateBundle } from './om-template';
+import { ftxOmTemplate, wetOmTemplate } from './om-template';
 import { mntFilterTemplate } from './om-template-mnt-filter';
 import { isMntFilterTemplateId } from './om-wet-templates';
 import { isMntDocType } from './om-cover-banner';
@@ -7,10 +20,11 @@ import { housingOmBundle } from './om-ps-housing-bundle';
 import { isPsHousingUnit } from './om-ps-templates';
 import { brandedWspTemplate } from './om-template-wsp-brand';
 import { looksLikeWrittenSpec } from './om-wsp-detect';
-import { isBlankOmSession } from './om-blank-flag';
 import { coverDocTypeCode } from './om-cover-project-number';
 import { isCpVmsTemplate } from './om-cp-templates';
 import { cpVmsOmTemplate } from './om-template-cp-vms';
+import { introductionOnlyBundle } from './om-blank-skeleton';
+import { sessionIsCp } from './om-cp-print';
 
 export type SelectOmTemplateOpts = GetOmTemplateOpts & {
   docType?: string | null;
@@ -18,61 +32,65 @@ export type SelectOmTemplateOpts = GetOmTemplateOpts & {
   wspTemplateId?: string | null;
 };
 
+function readOpts(opts?: SelectOmTemplateOpts | string | null) {
+  const wetId =
+    typeof opts === 'string' || opts === null || opts === undefined ? opts : opts.wetTemplateId;
+  const obj = opts && typeof opts === 'object' ? opts : null;
+  return {
+    wetId: wetId || undefined,
+    psId: obj?.psTemplateId || undefined,
+    blankOpt: !!(obj && obj.blankDocument),
+    docType: obj ? String(obj.docType || '') : '',
+    documentNumber: obj ? String(obj.documentNumber || '') : '',
+    wspId: obj?.wspTemplateId || undefined,
+  };
+}
+
+function pickedBlank(wetId?: string, psId?: string, blankOpt?: boolean): boolean {
+  return !!blankOpt || wetId === 'blank' || psId === 'blank';
+}
+
 export function selectOmTemplate(
   projectType?: string,
   opts?: SelectOmTemplateOpts | string | null
 ): OmTemplateBundle {
   const type = (projectType || '').toUpperCase();
-  const wetId =
-    typeof opts === 'string' || opts === null || opts === undefined
-      ? opts
-      : opts.wetTemplateId;
-  const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
-  const docType = opts && typeof opts === 'object' ? String(opts.docType || '') : '';
-  const documentNumber = opts && typeof opts === 'object' ? String(opts.documentNumber || '') : '';
-  const wspId = opts && typeof opts === 'object' ? opts.wspTemplateId : undefined;
-  const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
+  const { wetId, psId, blankOpt, docType, documentNumber, wspId } = readOpts(opts);
   const kind = coverDocTypeCode(documentNumber, docType);
-  const cpOmm = type === 'CP' && kind === 'OMM';
+  const cp = sessionIsCp({ projectType: type, documentNumber });
 
-  if (isCpVmsTemplate(psId) || (cpOmm && psId !== 'blank')) {
+  if (cp) {
+    if (pickedBlank(wetId, psId, blankOpt) && !isCpVmsTemplate(psId)) {
+      return introductionOnlyBundle('flowtronex');
+    }
     return cpVmsOmTemplate();
   }
 
-  if (looksLikeWrittenSpec({ docType: kind || docType, documentNumber })) {
+  if (
+    looksLikeWrittenSpec({
+      docType: kind || docType,
+      documentNumber,
+      blankDocument: blankOpt,
+    })
+  ) {
     return brandedWspTemplate(projectType, wspId);
   }
 
-  const blank =
-    blankOpt ||
-    cpOmm ||
-    wetId === 'blank' ||
-    psId === 'blank' ||
-    isBlankOmSession();
-
-  if (blank) {
-    return getOmTemplate(projectType, {
-      wetTemplateId: 'blank',
-      psTemplateId: type === 'PS' ? 'blank' : psId,
-      blankDocument: true,
-      docType: kind || docType,
-    });
+  if (pickedBlank(wetId, psId, blankOpt)) {
+    return introductionOnlyBundle(type === 'TRT' ? 'wet' : 'flowtronex');
   }
 
-  const wetFilter =
-    type === 'TRT' &&
-    (isMntFilterTemplateId(wetId) || isMntDocType(docType, documentNumber));
-  if (wetFilter) return mntFilterTemplate();
-  if (type === 'PS' && isPsHousingUnit(psId)) return housingOmBundle();
+  if (isMntFilterTemplateId(wetId) || isMntDocType(docType, documentNumber) || kind === 'MNT') {
+    return mntFilterTemplate();
+  }
 
-  const nextOpts: GetOmTemplateOpts | string | null | undefined =
-    opts && typeof opts === 'object'
-      ? {
-          wetTemplateId: opts.wetTemplateId,
-          psTemplateId: opts.psTemplateId,
-          blankDocument: opts.blankDocument,
-          docType: opts.docType,
-        }
-      : opts;
-  return getOmTemplate(projectType, nextOpts);
+  if (type === 'PS' && isPsHousingUnit(psId)) {
+    return housingOmBundle();
+  }
+
+  if (type === 'TRT') {
+    return wetOmTemplate(wetId);
+  }
+
+  return ftxOmTemplate();
 }

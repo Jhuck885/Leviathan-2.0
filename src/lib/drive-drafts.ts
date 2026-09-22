@@ -6,6 +6,20 @@ type ServiceAccount = {
   private_key?: string;
 };
 
+export type DriveDraftSummary = {
+  id: string;
+  documentNumber: string;
+  client: string;
+  description: string;
+  projectType: string;
+  revision: string;
+  status: string;
+  updatedAt: string;
+  createdBy: string | null;
+  updatedBy: string | null;
+  sizeBytes?: number;
+};
+
 export function driveDraftsConfigured(): boolean {
   return !!readServiceAccount();
 }
@@ -20,6 +34,13 @@ function readServiceAccount(): ServiceAccount | null {
   } catch {
     return null;
   }
+}
+
+function docKey(s: string): string {
+  return String(s || '')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[^A-Za-z0-9]+/g, '')
+    .toUpperCase();
 }
 
 async function accessToken(): Promise<string> {
@@ -54,29 +75,67 @@ async function accessToken(): Promise<string> {
   return data.access_token;
 }
 
-async function findDraftFile(token: string, name: string): Promise<string | null> {
+type DriveFile = { id: string; name: string; modifiedTime?: string; size?: string };
+
+async function listDraftFiles(token: string): Promise<DriveFile[]> {
   const q = encodeURIComponent(
-    `name='${name.replace(/'/g, "\\'")}' and '${DRIVE_DRAFTS_FOLDER_ID}' in parents and trashed=false`
+    `'${DRIVE_DRAFTS_FOLDER_ID}' in parents and trashed=false`
   );
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name)&pageSize=1`, {
+  const res = await fetch(
+    `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime,size)&pageSize=100&orderBy=modifiedTime desc`,
+    { headers: { Authorization: `Bearer ${token}` } }
+  );
+  const data = (await res.json()) as { files?: DriveFile[]; error?: { message?: string } };
+  if (!res.ok) {
+    throw new Error(data.error?.message || 'Drive list failed');
+  }
+  return (data.files || []).filter(
+    (f) => /-DRAFT\.json$/i.test(f.name) && !/TEMPLATE-SNAPSHOT/i.test(f.name)
+  );
+}
+
+async function findDraftFile(token: string, documentNumber: string): Promise<DriveFile | null> {
+  const name = draftFileName(documentNumber);
+  const files = await listDraftFiles(token);
+  const exact = files.find((f) => f.name === name);
+  if (exact) return exact;
+  const key = docKey(documentNumber);
+  if (!key) return null;
+  return (
+    files.find((f) => docKey(f.name.replace(/-DRAFT\.json$/i, '')) === key) ||
+    files.find((f) => docKey(f.name).includes(key) || key.includes(docKey(f.name.replace(/-DRAFT\.json$/i, '')))) ||
+    null
+  );
+}
+
+async function readFileJson(token: string, id: string): Promise<Record<string, unknown> | null> {
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`, {
     headers: { Authorization: `Bearer ${token}` },
   });
-  const data = (await res.json()) as { files?: { id: string }[] };
-  return data.files?.[0]?.id || null;
+  if (!res.ok) return null;
+  const data = (await res.json()) as Record<string, unknown>;
+  if (!data || typeof data !== 'object') return null;
+  return data;
 }
 
 export async function saveDraftToDrive(payload: {
   documentNumber: string;
   body: unknown;
+  /** Pass an id to PATCH that file. Pass null to always create. Omit to look up by number. */
+  existingId?: string | null;
 }): Promise<{ fileId: string; name: string; folderId: string }> {
   const token = await accessToken();
   const name = draftFileName(payload.documentNumber);
   const json = JSON.stringify(payload.body, null, 2);
-  const existing = await findDraftFile(token, name);
+  let existingId = payload.existingId;
+  if (existingId === undefined) {
+    const found = await findDraftFile(token, payload.documentNumber);
+    existingId = found?.id || null;
+  }
   const meta = {
     name,
     mimeType: 'application/json',
-    parents: existing ? undefined : [DRIVE_DRAFTS_FOLDER_ID],
+    parents: existingId ? undefined : [DRIVE_DRAFTS_FOLDER_ID],
   };
   const boundary = 'leviathan_draft_' + Date.now();
   const body =
@@ -87,11 +146,11 @@ export async function saveDraftToDrive(payload: {
     `Content-Type: application/json\r\n\r\n` +
     `${json}\r\n` +
     `--${boundary}--`;
-  const url = existing
-    ? `https://www.googleapis.com/upload/drive/v3/files/${existing}?uploadType=multipart`
+  const url = existingId
+    ? `https://www.googleapis.com/upload/drive/v3/files/${existingId}?uploadType=multipart`
     : 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart';
   const res = await fetch(url, {
-    method: existing ? 'PATCH' : 'POST',
+    method: existingId ? 'PATCH' : 'POST',
     headers: {
       Authorization: `Bearer ${token}`,
       'Content-Type': `multipart/related; boundary=${boundary}`,
@@ -110,14 +169,105 @@ export async function loadDraftFromDrive(
 ): Promise<Record<string, unknown> | null> {
   if (!driveDraftsConfigured()) return null;
   const token = await accessToken();
-  const name = draftFileName(documentNumber);
-  const id = await findDraftFile(token, name);
-  if (!id) return null;
-  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${id}?alt=media`, {
-    headers: { Authorization: `Bearer ${token}` },
+  const file = await findDraftFile(token, documentNumber);
+  if (!file) return null;
+  return readFileJson(token, file.id);
+}
+
+export async function listDraftsFromDrive(): Promise<DriveDraftSummary[]> {
+  const token = await accessToken();
+  const files = await listDraftFiles(token);
+  const out: DriveDraftSummary[] = [];
+  for (const f of files) {
+    const raw = await readFileJson(token, f.id);
+    const ctx =
+      raw && typeof raw.ctx === 'object' && raw.ctx
+        ? (raw.ctx as Record<string, unknown>)
+        : {};
+    const documentNumber = String(
+      raw?.documentNumber ||
+        ctx.documentNumber ||
+        raw?.sourceDocumentNumber ||
+        f.name.replace(/-DRAFT\.json$/i, '')
+    );
+    out.push({
+      id: f.id,
+      documentNumber,
+      client: String(ctx.client || raw?.client || ''),
+      description: String(ctx.description || raw?.description || ''),
+      projectType: String(ctx.projectType || ''),
+      revision: String(ctx.revision || ''),
+      status: String(raw?.status || 'draft'),
+      updatedAt: String(raw?.savedAt || raw?.updatedAt || f.modifiedTime || ''),
+      createdBy: raw?.savedBy ? String(raw.savedBy) : null,
+      updatedBy: raw?.savedBy ? String(raw.savedBy) : null,
+      sizeBytes: f.size ? parseInt(f.size, 10) : undefined,
+    });
+  }
+  return out;
+}
+
+export async function deleteDraftFromDrive(documentNumber: string): Promise<boolean> {
+  const token = await accessToken();
+  const file = await findDraftFile(token, documentNumber);
+  if (!file) return false;
+  const res = await fetch(`https://www.googleapis.com/drive/v3/files/${file.id}`, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${token}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ trashed: true }),
   });
-  if (!res.ok) return null;
-  const data = (await res.json()) as Record<string, unknown>;
-  if (!data || typeof data !== 'object') return null;
-  return data;
+  if (!res.ok) {
+    const data = (await res.json()) as { error?: { message?: string } };
+    throw new Error(data.error?.message || 'Drive delete failed');
+  }
+  return true;
+}
+
+export async function renameDraftOnDrive(opts: {
+  from: string;
+  to: string;
+  ctxPatch?: Record<string, unknown>;
+  savedBy?: string;
+}): Promise<{ fileId: string; name: string; folderId: string }> {
+  const token = await accessToken();
+  const existing = await findDraftFile(token, opts.from);
+  if (!existing) {
+    throw new Error(`No Drive draft found for ${opts.from}. Save Draft once, then rename.`);
+  }
+  const raw = (await readFileJson(token, existing.id)) || {};
+  const prevCtx =
+    raw.ctx && typeof raw.ctx === 'object' ? (raw.ctx as Record<string, unknown>) : {};
+  const nextCtx: Record<string, unknown> = {
+    ...prevCtx,
+    ...(opts.ctxPatch || {}),
+    documentNumber: opts.to,
+    num: opts.to,
+  };
+  const body = {
+    ...raw,
+    documentNumber: opts.to,
+    ctx: nextCtx,
+    savedAt: new Date().toISOString(),
+    savedBy: opts.savedBy || raw.savedBy,
+    fileName: draftFileName(opts.to),
+  };
+  const saved = await saveDraftToDrive({
+    documentNumber: opts.to,
+    body,
+    existingId: opts.from === opts.to ? existing.id : null,
+  });
+  if (opts.from !== opts.to) {
+    await fetch(`https://www.googleapis.com/drive/v3/files/${existing.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${token}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ trashed: true }),
+    });
+  }
+  return saved;
 }

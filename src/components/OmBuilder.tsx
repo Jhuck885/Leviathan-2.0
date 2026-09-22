@@ -98,7 +98,7 @@ export function OmBuilder() {
     });
   }, [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]);
 
-  const postDraftToNeon = useCallback(
+  const postDraft = useCallback(
     async (silent: boolean) => {
       if (!ctx || serverBusyRef.current) return false;
       persistLocalNow(true);
@@ -132,16 +132,16 @@ export function OmBuilder() {
           body: JSON.stringify(serverPayload),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && data.database) {
+        if (res.ok && (data.source === 'drive' || data.drive || data.database)) {
           lastServerStampRef.current = stamp;
-          setDraftStatus(silent ? 'AutoSaved to Neon' : 'Draft saved (server + browser figures).');
+          setDraftStatus(silent ? 'AutoSaved to Google Drive' : 'Draft saved to Google Drive.');
           setTimeout(() => setDraftStatus(''), silent ? 4000 : 8000);
           return true;
         }
         if (res.status === 503) {
-          setDraftStatus('Saved in this browser only \u2014 Neon not connected.');
+          setDraftStatus('Saved in this browser only — Google Drive is not connected.');
         } else if (!res.ok) {
-          setDraftStatus('Saved locally. Server error: ' + (data.error || res.statusText || 'unknown'));
+          setDraftStatus('Saved locally. Drive error: ' + (data.error || res.statusText || 'unknown'));
         } else {
           lastServerStampRef.current = stamp;
           setDraftStatus(silent ? 'AutoSaved locally' : 'Draft saved (local fallback).');
@@ -169,10 +169,10 @@ export function OmBuilder() {
     if (!ctx || !checked) return;
     if (!isOmAutosaveOn()) return;
     const t = window.setTimeout(() => {
-      void postDraftToNeon(true);
+      void postDraft(true);
     }, 10000);
     return () => window.clearTimeout(t);
-  }, [ctx, checked, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraftToNeon]);
+  }, [ctx, checked, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraft]);
 
   useEffect(() => {
     const onHide = () => persistLocalNow();
@@ -183,7 +183,7 @@ export function OmBuilder() {
     };
     document.addEventListener('visibilitychange', onVis);
     const onToggle = () => {
-      if (isOmAutosaveOn()) void postDraftToNeon(true);
+      if (isOmAutosaveOn()) void postDraft(true);
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
@@ -192,7 +192,7 @@ export function OmBuilder() {
       document.removeEventListener('visibilitychange', onVis);
       window.removeEventListener(OM_AUTOSAVE_EVENT, onToggle);
     };
-  }, [persistLocalNow, postDraftToNeon]);
+  }, [persistLocalNow, postDraft]);
 
   useEffect(() => {
     let cancelled = false;
@@ -356,8 +356,19 @@ export function OmBuilder() {
         wetTemplateId: ctx?.wetTemplateId,
         psTemplateId: ctx?.psTemplateId,
         blankDocument: ctx?.blankDocument,
+        docType: ctx?.docType,
+        documentNumber: ctx?.documentNumber,
+        wspTemplateId: ctx?.wspTemplateId,
       }),
-    [ctx?.projectType, ctx?.wetTemplateId, ctx?.psTemplateId, ctx?.blankDocument]
+    [
+      ctx?.projectType,
+      ctx?.wetTemplateId,
+      ctx?.psTemplateId,
+      ctx?.blankDocument,
+      ctx?.docType,
+      ctx?.documentNumber,
+      ctx?.wspTemplateId,
+    ]
   );
 
   const handleAddSection = useCallback(
@@ -488,7 +499,7 @@ export function OmBuilder() {
     setSaveBusy(true);
     setDraftStatus('');
     try {
-      await postDraftToNeon(false);
+      await postDraft(false);
     } finally {
       setSaveBusy(false);
     }

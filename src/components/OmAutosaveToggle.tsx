@@ -28,7 +28,7 @@ export function OmAutosaveToggle() {
       aria-label={on ? 'AutoSave on' : 'AutoSave off'}
       title={
         on
-          ? 'AutoSave on — this browser as you type, Neon ~10 seconds after you pause'
+          ? 'AutoSave on — this browser as you type, Google Drive ~10 seconds after you pause'
           : 'AutoSave off — only Save Draft writes'
       }
       onClick={() => setOmAutosaveOn(!on)}

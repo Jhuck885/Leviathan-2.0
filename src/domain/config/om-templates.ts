@@ -1,9 +1,10 @@
 /**
- * Starter O&M templates.
- * These will be expanded to full section trees extracted from the official
- * Flowtronex (PS) and WET (TRT) manuals.
+ * STALE SKELETON. Do not import for the builder.
+ * Runtime books live in src/lib/om-template-select.ts
  *
- * For now we provide the skeleton so the dual-template architecture is in place.
+ *   PS  → Flowtronex 11-pack
+ *   TRT → WET
+ *   CP  → VMS OMM (never this Flowtronex object)
  */
 
 import type { OmTemplate } from '../types';
@@ -69,5 +70,5 @@ export const OM_TEMPLATES: OmTemplate[] = [FLOWTRONEX_PS_TEMPLATE, WET_RO_TEMPLA
 
 export function getTemplateForProjectType(projectType: string): OmTemplate {
   if (projectType === 'TRT') return WET_RO_TEMPLATE;
-  return FLOWTRONEX_PS_TEMPLATE; // PS, CP, FB
+  return FLOWTRONEX_PS_TEMPLATE; // PS / FB only — CP uses src/lib/om-template-cp-vms.ts
 }
