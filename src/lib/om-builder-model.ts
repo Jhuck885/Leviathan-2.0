@@ -18,6 +18,7 @@ import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
+import { lockSession } from '@/lib/om-division-lock';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -94,37 +95,31 @@ function draftHasPayload(draft: LoadedDraft | null): boolean {
 export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext | null {
   const documentNumber = String(raw.documentNumber || raw.num || '');
   if (!documentNumber) return null;
-  const wetTemplateId = raw.wetTemplateId ? String(raw.wetTemplateId) : undefined;
-  let psTemplateId = raw.psTemplateId ? String(raw.psTemplateId) : undefined;
-  const wspTemplateId = raw.wspTemplateId ? String(raw.wspTemplateId) : undefined;
-  const kind = coverDocTypeCode(documentNumber, String(raw.docType || raw.type || ''));
-  const docType = kind || String(raw.docType || raw.type || '');
-  const isWsp = looksLikeWrittenSpec({
-    docType,
+  const locked = lockSession({
+    projectType: String(raw.projectType || raw.proj || ''),
     documentNumber,
+    docType: String(raw.docType || raw.type || ''),
+    wetTemplateId: raw.wetTemplateId ? String(raw.wetTemplateId) : undefined,
+    psTemplateId: raw.psTemplateId ? String(raw.psTemplateId) : undefined,
+    wspTemplateId: raw.wspTemplateId ? String(raw.wspTemplateId) : undefined,
     blankDocument: raw.blankDocument,
   });
-  const projectType = String(raw.projectType || raw.proj || '');
-  const cpOmm = projectType.toUpperCase() === 'CP' && docType === 'OMM';
-  const pickedBlank = psTemplateId === 'blank' || wetTemplateId === 'blank';
-  if (cpOmm && !pickedBlank) {
-    psTemplateId = isCpVmsTemplate(psTemplateId) ? psTemplateId : DEFAULT_CP_TEMPLATE_ID;
-  }
-  const blankDocument = isWsp ? false : pickedBlank;
+  const kind = locked.kind === 'OTHER' ? coverDocTypeCode(documentNumber, String(raw.docType || raw.type || '')) : locked.kind;
+  const isWsp = locked.kind === 'WSP';
   return {
     documentNumber,
-    projectType,
+    projectType: locked.division,
     projectNumber: String(raw.projectNumber || raw.projNum || ''),
     client: String(raw.client || ''),
     description: String(raw.description || raw.desc || ''),
-    docType,
-    docTypeName: isWsp ? 'Written Specs' : docTypeNameFor(docType) || String(raw.docTypeName || raw.typeName || ''),
+    docType: kind || String(raw.docType || raw.type || ''),
+    docTypeName: isWsp ? 'Written Specs' : docTypeNameFor(kind || String(raw.docType || '')) || String(raw.docTypeName || raw.typeName || ''),
     revision: String(raw.revision || raw.rev || ''),
     revisionLabel: String(raw.revisionLabel || ''),
-    wetTemplateId: isWsp ? undefined : wetTemplateId,
-    psTemplateId: isWsp ? undefined : psTemplateId,
-    wspTemplateId: isWsp ? wspTemplateId : undefined,
-    blankDocument,
+    wetTemplateId: isWsp ? undefined : locked.wetTemplateId,
+    psTemplateId: isWsp ? undefined : locked.psTemplateId,
+    wspTemplateId: isWsp ? locked.wspTemplateId : undefined,
+    blankDocument: locked.blank,
   };
 }
 
@@ -154,13 +149,17 @@ function tplOpts(
   wetTemplateId?: string,
   psTemplateId?: string,
   blank?: boolean,
-  docType?: string
+  docType?: string,
+  documentNumber?: string,
+  wspTemplateId?: string
 ) {
   return {
     wetTemplateId,
     psTemplateId,
     blankDocument: !!blank || wetTemplateId === 'blank' || psTemplateId === 'blank',
     docType,
+    documentNumber,
+    wspTemplateId,
   };
 }
 

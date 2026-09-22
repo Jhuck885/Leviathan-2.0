@@ -1,4 +1,5 @@
+import { lockDivision } from './om-division-lock';
+
 export function sessionIsCp(ctx: { projectType?: string; documentNumber?: string }): boolean {
-  if (String(ctx.projectType || '').toUpperCase() === 'CP') return true;
-  return /MCI[-\u2013\u2014]CP[-\u2013\u2014]/i.test(String(ctx.documentNumber || ''));
+  return lockDivision(ctx.projectType, ctx.documentNumber) === 'CP';
 }

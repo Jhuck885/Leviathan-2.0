@@ -31,16 +31,20 @@ import {
 } from '@/lib/register-api';
 import { OmTemplateSelects } from './OmTemplateSelects';
 import { WspTemplateSelect } from './WspTemplateSelect';
-import { type WetTemplateId, isWetTemplateId } from '@/lib/om-wet-templates';
+import { type WetTemplateId, isWetTemplateId, DEFAULT_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
 import {
-  type PsTemplateId,
   isPsTemplateId,
   DEFAULT_PS_TEMPLATE_ID,
   normalizePsTemplateId,
 } from '@/lib/om-ps-templates';
 import {
-  DEFAULT_WSP_TEMPLATE_ID,
+  DEFAULT_CP_TEMPLATE_ID,
+  isCpTemplateId,
+  normalizeCpTemplateId,
+} from '@/lib/om-cp-templates';
+import {
   isWspOfficialId,
+  defaultWspTemplateId,
 } from '@/lib/om-wsp-templates';
 import {
   getUserTemplate,
@@ -63,7 +67,7 @@ export function DocumentNumberGenerator() {
   const [revision, setRevision] = useState<string | null>(null);
   const [revisionType, setRevisionType] = useState<RevisionType | null>(null);
   const [wetTemplateId, setWetTemplateId] = useState<WetTemplateId | ''>('');
-  const [psTemplateId, setPsTemplateId] = useState<PsTemplateId | ''>('');
+  const [psTemplateId, setPsTemplateId] = useState<string>('');
   const [wspTemplateId, setWspTemplateId] = useState('');
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
@@ -122,13 +126,16 @@ export function DocumentNumberGenerator() {
   const isEngOmm = isEngineeringOmm(category, currentDocType);
   const needsWetTemplate = projectType === 'TRT' && category === 'om';
   const needsPsTemplate = projectType === 'PS' && category === 'om';
+  const needsCpTemplate = projectType === 'CP' && category === 'om';
   const needsWspTemplate = isWsp;
   const wetTemplateReady = !needsWetTemplate || isWetTemplateId(wetTemplateId);
   const psTemplateReady = !needsPsTemplate || isPsTemplateId(psTemplateId);
+  const cpTemplateReady = !needsCpTemplate || isCpTemplateId(psTemplateId);
   const wspTemplateReady =
     !needsWspTemplate || isWspOfficialId(wspTemplateId) || isUserTemplateId(wspTemplateId);
   const canAdd = !!fullNumber;
-  const canOpenOm = !!fullNumber && category === 'om' && wetTemplateReady && psTemplateReady;
+  const canOpenOm =
+    !!fullNumber && category === 'om' && wetTemplateReady && psTemplateReady && cpTemplateReady;
   const canOpenWsp = !!fullNumber && isWsp && wspTemplateReady;
   const canOpenEngOmm = !!fullNumber && isEngOmm;
 
@@ -153,6 +160,10 @@ export function DocumentNumberGenerator() {
       setPsTemplateId('');
     } else if (projectType === 'PS') {
       setPsTemplateId(DEFAULT_PS_TEMPLATE_ID);
+    } else if (projectType === 'CP') {
+      setPsTemplateId(DEFAULT_CP_TEMPLATE_ID);
+    } else if (projectType === 'TRT') {
+      setWetTemplateId(DEFAULT_WET_TEMPLATE_ID);
     }
     if (cat !== 'eng') setWspTemplateId('');
   }
@@ -203,6 +214,10 @@ export function DocumentNumberGenerator() {
       alert('Select PS Go-By before opening the builder.');
       return;
     }
+    if (!openingWsp && !openingEngOmm && projectType === 'CP' && !isCpTemplateId(psTemplateId)) {
+      alert('Select a CP OMM template before opening the builder.');
+      return;
+    }
     if (openingWsp && !wspTemplateReady) {
       alert('Select a Written Specs template before opening the builder.');
       return;
@@ -218,9 +233,13 @@ export function DocumentNumberGenerator() {
       revision: revision!,
       revisionLabel: getRevisionLabel(revision!),
     };
-    if (isWetTemplateId(wetTemplateId)) ctx.wetTemplateId = wetTemplateId;
+    if (isWetTemplateId(wetTemplateId) && projectType === 'TRT' && !openingWsp) ctx.wetTemplateId = wetTemplateId;
     if (!openingWsp && !openingEngOmm && projectType === 'PS') ctx.psTemplateId = normalizePsTemplateId(psTemplateId);
-    if (openingWsp) ctx.wspTemplateId = wspTemplateId || DEFAULT_WSP_TEMPLATE_ID;
+    if (!openingWsp && !openingEngOmm && projectType === 'CP') {
+      ctx.psTemplateId = normalizeCpTemplateId(psTemplateId);
+      if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
+    }
+    if (openingWsp) ctx.wspTemplateId = wspTemplateId || defaultWspTemplateId(projectType);
     if (openingEngOmm) ctx.blankDocument = '1';
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
     setBlankOmSession(openingEngOmm);
@@ -247,7 +266,9 @@ export function DocumentNumberGenerator() {
       revisionLabel: entry.revisionLabel,
     };
     if (!wspRow && !engOmmRow && entry.projectType === 'PS') ctx.psTemplateId = DEFAULT_PS_TEMPLATE_ID;
-    if (wspRow) ctx.wspTemplateId = DEFAULT_WSP_TEMPLATE_ID;
+    if (!wspRow && !engOmmRow && entry.projectType === 'TRT') ctx.wetTemplateId = DEFAULT_WET_TEMPLATE_ID;
+    if (!wspRow && !engOmmRow && entry.projectType === 'CP') ctx.psTemplateId = DEFAULT_CP_TEMPLATE_ID;
+    if (wspRow) ctx.wspTemplateId = defaultWspTemplateId(entry.projectType);
     if (engOmmRow) ctx.blankDocument = '1';
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
     setBlankOmSession(engOmmRow);

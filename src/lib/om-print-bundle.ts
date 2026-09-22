@@ -9,6 +9,7 @@ export function printOmBundle(
     blankDocument?: boolean | null;
     docType?: string | null;
     documentNumber?: string | null;
+    wspTemplateId?: string | null;
   }
 ): OmTemplateBundle {
   return selectOmTemplate(projectType, opts || {});
