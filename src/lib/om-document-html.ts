@@ -52,6 +52,9 @@ export interface OmDocContext {
   revision: string;
   revisionLabel: string;
   wetTemplateId?: string;
+  psTemplateId?: string;
+  wspTemplateId?: string;
+  blankDocument?: boolean;
 }
 
 export interface CustomSec {
@@ -204,7 +207,10 @@ export function buildOmDocumentHtml(opts: {
   const tpl = getOmTemplate(ctx.projectType, {
     wetTemplateId: ctx.wetTemplateId,
     docType: wsp ? 'WSP' : ctx.docType,
-    psTemplateId: isCp ? 'cp-vms-omm' : undefined,
+    documentNumber: ctx.documentNumber,
+    psTemplateId: ctx.psTemplateId,
+    blankDocument: ctx.blankDocument,
+    wspTemplateId: ctx.wspTemplateId,
   });
   const baseFixed = isCp ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
   const fixed = applyFixedOverrides(baseFixed, overrides);

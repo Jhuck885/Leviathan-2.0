@@ -2,7 +2,7 @@ import type { CustomSection } from '@/components/OmSectionInsert';
 import type { MediaMap } from '@/lib/om-media';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
-import { resolveOmTemplate } from '@/lib/resolve-om-template';
+import { selectOmTemplate } from '@/lib/om-template-select';
 import {
   type OmCoverData,
   type RevisionRow,
@@ -172,7 +172,7 @@ export function defaultOpenMajors(
   docType?: string
 ): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  resolveOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
+  selectOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
     (g) => {
       o[g.major] = true;
     }
@@ -188,7 +188,7 @@ export function defaultOpenSubs(
   docType?: string
 ): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  resolveOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
+  selectOmTemplate(projectType, tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType)).sectionGroups.forEach(
     (g) => {
       g.subs.forEach((s) => {
         o[s.key] = true;

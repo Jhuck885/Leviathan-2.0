@@ -25,11 +25,6 @@ import {
   wetEnergyRecoveryTitle,
   getWetTemplateMeta,
 } from './om-wet-templates';
-import { isBlankOmSession } from './om-blank-flag';
-import { introductionOnlyBundle } from './om-blank-skeleton';
-import { wspWrittenSpecsTemplate } from './om-template-wsp';
-import { sessionLooksLikeWrittenSpec } from './om-wsp-detect';
-import { cpVmsOmTemplate } from './om-template-cp-vms';
 
 export const MAJOR_SECTION_COUNT = 11;
 
@@ -359,34 +354,20 @@ export type GetOmTemplateOpts = {
   psTemplateId?: string | null;
   blankDocument?: boolean | null;
   docType?: string | null;
+  documentNumber?: string | null;
+  wspTemplateId?: string | null;
 };
 
-export function getOmTemplate(
-  projectType?: string,
-  opts?: GetOmTemplateOpts | string | null
-): OmTemplateBundle {
-  const t = (projectType || '').toUpperCase();
-  const rawId =
-    typeof opts === 'string' || opts === null || opts === undefined ? opts : opts.wetTemplateId;
-  const psId = opts && typeof opts === 'object' ? opts.psTemplateId : undefined;
-  const blankOpt = opts && typeof opts === 'object' ? !!opts.blankDocument : false;
-  const docType = opts && typeof opts === 'object' ? String(opts.docType || '') : '';
+/** Flowtronex 11-pack. Not for CP. */
+export function ftxOmTemplate(): OmTemplateBundle {
+  return FTX_BUNDLE;
+}
 
-  if (docType.toUpperCase() === 'WSP' || docType.toUpperCase() === 'WS' || sessionLooksLikeWrittenSpec()) {
-    return wspWrittenSpecsTemplate();
-  }
-
-  // CP VMS before the blank hammer. Blank only when the writer picked Blank.
-  if (t === 'CP' && psId !== 'blank' && rawId !== 'blank' && !blankOpt) {
-    return cpVmsOmTemplate();
-  }
-
-  if (blankOpt || rawId === 'blank' || psId === 'blank' || (isBlankOmSession() && t !== 'CP')) {
-    return introductionOnlyBundle(t === 'TRT' ? 'wet' : 'flowtronex');
-  }
-
-  if (t !== 'TRT') return FTX_BUNDLE;
-
-  const wetId: WetTemplateId = isWetTemplateId(rawId) ? rawId : DEFAULT_WET_TEMPLATE_ID;
+/** WET treatment book. */
+export function wetOmTemplate(wetTemplateId?: string | null): OmTemplateBundle {
+  const wetId: WetTemplateId = isWetTemplateId(wetTemplateId) ? wetTemplateId : DEFAULT_WET_TEMPLATE_ID;
   return buildWetBundle(wetId);
 }
+
+/** Alias of selectOmTemplate — the only router. */
+export { selectOmTemplate as getOmTemplate } from './om-template-select';

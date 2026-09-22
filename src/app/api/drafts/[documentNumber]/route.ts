@@ -1,9 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { isDatabaseConfigured } from '@/lib/prisma';
-import { getPrismaOmManualRepository } from '@/repositories/implementations/prisma-om-manual-repository';
-import { loadDraftFromDrive } from '@/lib/drive-drafts';
+import { deleteDraftFromDrive, driveDraftsConfigured, loadDraftFromDrive } from '@/lib/drive-drafts';
 
 export const runtime = 'nodejs';
 
@@ -18,7 +16,9 @@ function asDraft(raw: Record<string, unknown> | null) {
     cover: raw.cover || {},
     revisionRows: raw.revisionRows || [],
     ctx: raw.ctx || {},
-    sectionOverrides: raw.sectionOverrides || (raw.ctx as { sectionOverrides?: unknown } | undefined)?.sectionOverrides,
+    sectionOverrides:
+      raw.sectionOverrides ||
+      (raw.ctx as { sectionOverrides?: unknown } | undefined)?.sectionOverrides,
     savedAt: raw.savedAt || raw.updatedAt,
     updatedAt: raw.updatedAt || raw.savedAt,
     documentNumber: raw.documentNumber,
@@ -38,27 +38,17 @@ export async function GET(_req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'documentNumber required' }, { status: 400 });
   }
 
-  try {
-    const fromDrive = await loadDraftFromDrive(documentNumber);
-    const driveDraft = asDraft(fromDrive);
-    if (driveDraft && (Object.keys(driveDraft.fields as object).length || driveDraft.customSections)) {
-      return NextResponse.json({ draft: driveDraft, database: false, source: 'drive' });
-    }
-  } catch (err) {
-    console.error('GET drive draft', err);
-  }
-
-  if (!isDatabaseConfigured()) {
+  if (!driveDraftsConfigured()) {
     return NextResponse.json({ draft: null, database: false, source: 'none' });
   }
 
   try {
-    const repo = getPrismaOmManualRepository();
-    const draft = await repo.getFull(documentNumber);
-    if (!draft) {
-      return NextResponse.json({ draft: null, database: true, source: 'neon' }, { status: 404 });
+    const fromDrive = await loadDraftFromDrive(documentNumber);
+    const driveDraft = asDraft(fromDrive);
+    if (!driveDraft) {
+      return NextResponse.json({ draft: null, database: true, source: 'drive' }, { status: 404 });
     }
-    return NextResponse.json({ draft, database: true, source: 'neon' });
+    return NextResponse.json({ draft: driveDraft, database: true, source: 'drive' });
   } catch (err) {
     console.error('GET /api/drafts/[id]', err);
     return NextResponse.json(
@@ -81,14 +71,16 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     return NextResponse.json({ error: 'documentNumber required' }, { status: 400 });
   }
 
-  if (!isDatabaseConfigured()) {
-    return NextResponse.json({ error: 'DATABASE_URL not configured' }, { status: 503 });
+  if (!driveDraftsConfigured()) {
+    return NextResponse.json({ error: 'Google Drive is not connected' }, { status: 503 });
   }
 
   try {
-    const repo = getPrismaOmManualRepository();
-    await repo.delete(documentNumber);
-    return NextResponse.json({ ok: true });
+    const ok = await deleteDraftFromDrive(documentNumber);
+    if (!ok) {
+      return NextResponse.json({ error: `No Drive draft found for ${documentNumber}` }, { status: 404 });
+    }
+    return NextResponse.json({ ok: true, source: 'drive' });
   } catch (err) {
     console.error('DELETE /api/drafts/[id]', err);
     return NextResponse.json(

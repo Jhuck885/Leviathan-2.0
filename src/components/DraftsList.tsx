@@ -81,7 +81,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
         setDatabase(!!data.database);
         setMessage(data.message || '');
         if (typeof data.purged === 'number' && data.purged > 0) {
-          setPurgedNote(`Auto-removed ${data.purged} non-owner draft(s) from Neon.`);
+          setPurgedNote(`Cleared ${data.purged} leftover file(s).`);
         }
         setSelected(new Set());
       }
@@ -202,7 +202,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   };
 
   const removeDraft = async (docNum: string) => {
-    if (!confirm(`Delete this draft from Neon after PDF is on the network?\n\n${docNum}\n\nCannot be undone.`)) {
+    if (!confirm(`Delete this draft from Google Drive?\n\n${docNum}\n\nCannot be undone.`)) {
       return;
     }
     setDeleting(true);
@@ -226,7 +226,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     if (!list.length) return;
     if (
       !confirm(
-        `Delete ${list.length} draft(s) from Neon?\n\nOnly do this after the PDF is saved to the network.\n\nFrees ~${formatSize(selectedBytes)}. Cannot be undone.`
+        `Delete ${list.length} draft(s) from Google Drive?\n\nCannot be undone.`
       )
     ) {
       return;
@@ -283,16 +283,15 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       {database === false ? (
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2 mb-3">
           {message ||
-            'Postgres not connected yet. Drafts save to this browser only until DATABASE_URL is set on Vercel.'}
+            'Google Drive is not connected. Drafts stay in this browser until GOOGLE_SERVICE_ACCOUNT_JSON is set on Vercel.'}
         </p>
       ) : (
         <div className="text-[11px] text-gray-600 mb-3 space-y-1">
           <p>
-            <strong>Workflow:</strong> Generate PDF \u2192 save to network \u2192 select draft(s) below \u2192{' '}
-            <strong>Delete selected</strong> to free Neon.
+            <strong>Vault:</strong> Leviathan/Drafts on Google Drive. Save Draft writes here. Open a row to resume.
           </p>
           <p className="font-semibold text-mci-charcoal">
-            On Neon now: {formatSize(totalBytes)} \u00b7 {drafts.length} row{drafts.length === 1 ? '' : 's'}
+            {formatSize(totalBytes)} \u00b7 {drafts.length} book{drafts.length === 1 ? '' : 's'}
           </p>
           {purgedNote ? <p className="text-amber-700">{purgedNote}</p> : null}
         </div>
@@ -302,7 +301,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
 
       {!drafts.length && database !== false ? (
         <p className="text-sm text-gray-500 py-2">
-          No server drafts. Save Draft from the O&M Builder when you need a live job on Neon.
+          No saved books in Google Drive yet. Click Save Draft in the O&M Builder.
         </p>
       ) : null}
 

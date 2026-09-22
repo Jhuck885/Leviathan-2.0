@@ -39,8 +39,9 @@ export function buildOmDocumentHtmlLive(opts: {
     wetTemplateId: opts.ctx.wetTemplateId,
     docType: opts.ctx.docType,
     documentNumber: opts.ctx.documentNumber,
-    psTemplateId:
-      String(opts.ctx.projectType || '').toUpperCase() === 'CP' ? 'cp-vms-omm' : undefined,
+    psTemplateId: opts.ctx.psTemplateId,
+    blankDocument: opts.ctx.blankDocument,
+    wspTemplateId: opts.ctx.wspTemplateId,
   });
   const overrides = opts.sectionOverrides || emptySectionOverrides();
   const useFixed = tpl.wetTemplateLabel === 'CP Internal VMS OMM' ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;

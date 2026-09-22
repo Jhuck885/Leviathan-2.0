@@ -2,13 +2,11 @@
  * Repository factory / singleton accessors.
  *
  * Document register (shared):
- *   Browser UI → GET/POST/DELETE /api/register → PrismaDocumentRegisterRepository (Neon)
- *   LocalDocumentRegisterRepository remains for offline/dev fallback only.
+ *   Browser UI → GET/POST/DELETE /api/register → Prisma (login DB only)
  *
- * O&M drafts (shared):
- *   Browser UI → /api/drafts → PrismaOmManualRepository (Neon)
- *
- * // SHAREPOINT ADAPTER POINT — swap Prisma repos for Graph list implementations.
+ * O&M drafts:
+ *   Browser UI → /api/drafts → Google Drive Leviathan/Drafts
+ *   Neon is not used for books.
  */
 
 import type { DocumentRegisterRepository } from '@/repositories/document-register-repository';
