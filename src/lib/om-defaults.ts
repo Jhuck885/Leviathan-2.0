@@ -13,9 +13,10 @@ import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-i
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 import { isBlankOmSession } from '@/lib/om-blank-flag';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
-import { sanitizePsFields } from '@/lib/om-division-sanitize';
+import { sanitizePsFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
 import { isPsHousingUnit } from '@/lib/om-ps-templates';
 import { isWspDocType } from '@/lib/om-template-wsp';
+import { lockSession, lockDivision } from '@/lib/om-division-lock';
 import {
   type WetTemplateId,
   isWetTemplateId,
@@ -136,34 +137,48 @@ export function initialOmFields(
   const blankFlag =
     (typeof ctx === 'object' && !!ctx.blankDocument) || isBlankOmSession();
   const blank = blankFlag && !draftFieldsHaveText(draftFields);
-  let wetId: WetTemplateId = isWetTemplateId(wetTemplateIdRaw)
-    ? wetTemplateIdRaw
-    : DEFAULT_WET_TEMPLATE_ID;
-  if (!wetTemplateIdRaw && docType.toUpperCase() === 'MNT') wetId = 'mmf-filter-maint';
 
-  const wsp = looksWsp(docType, documentNumber);
+  const locked = lockSession({
+    projectType,
+    documentNumber,
+    docType,
+    wetTemplateId: wetTemplateIdRaw,
+    psTemplateId,
+    blankDocument: blankFlag,
+  });
+  const type = locked.division;
+  const wetId: WetTemplateId = isWetTemplateId(locked.wetTemplateId)
+    ? locked.wetTemplateId
+    : DEFAULT_WET_TEMPLATE_ID;
+
+  const wsp = locked.kind === 'WSP' || looksWsp(docType, documentNumber);
 
   if (wsp) {
-    const tpl = selectOmTemplate(projectType, {
-      wetTemplateId: wetId,
-      psTemplateId,
+    const tpl = selectOmTemplate(type, {
+      wetTemplateId: locked.wetTemplateId,
+      psTemplateId: locked.psTemplateId,
       docType: 'WSP',
       documentNumber,
+      wspTemplateId: locked.wspTemplateId,
     });
-    return applySavedFields(tpl.emptyFieldMap(), draftFields);
+    return stripForeignGoByFields(
+      applySavedFields(tpl.emptyFieldMap(), draftFields),
+      type,
+      'WSP'
+    );
   }
 
-  if (blank) {
+  if (blank || locked.blank) {
     return { s1: '', ...(draftFields && typeof draftFields === 'object' ? draftFields : {}) };
   }
 
-  const type = (projectType || '').toUpperCase();
-  const tpl = selectOmTemplate(projectType, {
-    wetTemplateId: wetId,
-    psTemplateId,
+  const tpl = selectOmTemplate(type, {
+    wetTemplateId: locked.wetTemplateId,
+    psTemplateId: locked.psTemplateId,
     docType,
     documentNumber,
-    blankDocument: blankFlag,
+    blankDocument: locked.blank,
+    wspTemplateId: locked.wspTemplateId,
   });
 
   let fields = tpl.emptyFieldMap();
@@ -171,12 +186,14 @@ export function initialOmFields(
     fields = { ...fields, ...draftFields };
   }
   fields = clearLegacyPackNotes(fields);
+  fields = stripForeignGoByFields(fields, type, locked.kind);
 
   if (type === 'PS') {
-    const housing = isPsHousingUnit(psTemplateId);
+    const housing = isPsHousingUnit(locked.psTemplateId);
     fields = housing ? applyHousingVerbiage(fields) : applyFtxStandardVerbiage(fields);
     fields = clearLegacyPackNotes(fields);
     fields = sanitizePsFields(fields, { description, client });
+    fields = stripForeignGoByFields(fields, 'PS', locked.kind);
     if (!housing) {
       if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
         fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
@@ -189,16 +206,17 @@ export function initialOmFields(
     }
   }
 
-  if (type === 'TRT' && !isMntFilterTemplateId(wetId)) {
+  if (type === 'TRT' && !isMntFilterTemplateId(locked.wetTemplateId || wetId)) {
     fields = applyWetStandardVerbiage(fields);
     fields = { ...fields, ...WET_0544_LIVE };
     fields = clearLegacyPackNotes(fields);
+    fields = stripForeignGoByFields(fields, 'TRT', locked.kind);
     if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
       fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
     }
   }
 
-  return applySavedFields(fields, draftFields);
+  return fields;
 }
 
 function hasTableTitle(tables: { title?: string }[], needle: string): boolean {
@@ -221,7 +239,7 @@ export function initialOmMedia(
     return stripRedundantTocTitles(map);
   }
 
-  const type = (projectType || '').toUpperCase();
+  const type = lockDivision(projectType);
   if (type !== 'PS' && type !== 'TRT') return stripRedundantTocTitles(map);
   if (typeof window !== 'undefined') {
     try {

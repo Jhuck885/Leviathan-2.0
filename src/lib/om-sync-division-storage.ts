@@ -1,7 +1,7 @@
 import { projectTypeFromDocumentNumber } from './om-cover-panel-brand';
 import { coverDocTypeCode } from './om-cover-project-number';
 import { docTypeNameFor } from './om-wsp-detect';
-import { isCpVmsTemplate, DEFAULT_CP_TEMPLATE_ID } from './om-cp-templates';
+import { lockSession } from './om-division-lock';
 
 const KEY = 'mci_om_context';
 
@@ -13,9 +13,18 @@ export function syncStoredDivisionFromDocumentNumber(documentNumber: string): vo
     const raw = window.localStorage.getItem(KEY);
     const obj = raw ? JSON.parse(raw) : {};
     if (!obj || typeof obj !== 'object') return;
+    const locked = lockSession({
+      projectType: obj.projectType || type,
+      documentNumber,
+      docType: kind || obj.docType,
+      wetTemplateId: obj.wetTemplateId,
+      psTemplateId: obj.psTemplateId,
+      wspTemplateId: obj.wspTemplateId,
+      blankDocument: obj.blankDocument,
+    });
     let dirty = false;
-    if (type && obj.projectType !== type) {
-      obj.projectType = type;
+    if (obj.projectType !== locked.division) {
+      obj.projectType = locked.division;
       dirty = true;
     }
     if (documentNumber && obj.documentNumber !== documentNumber) {
@@ -27,21 +36,26 @@ export function syncStoredDivisionFromDocumentNumber(documentNumber: string): vo
       obj.docTypeName = docTypeNameFor(kind);
       dirty = true;
     }
-    if (kind && kind !== 'WSP' && kind !== 'WS') {
-      delete obj.wspTemplateId;
-      if (kind === 'OMM' && type === 'CP') {
-        if (obj.psTemplateId === 'blank') {
-          obj.blankDocument = '1';
-        } else {
-          obj.psTemplateId = isCpVmsTemplate(obj.psTemplateId)
-            ? obj.psTemplateId
-            : DEFAULT_CP_TEMPLATE_ID;
-          delete obj.blankDocument;
-        }
-      }
+    const nextWet = locked.wetTemplateId;
+    const nextPs = locked.psTemplateId;
+    const nextWsp = locked.wspTemplateId;
+    if (obj.wetTemplateId !== nextWet) {
+      if (nextWet) obj.wetTemplateId = nextWet;
+      else delete obj.wetTemplateId;
       dirty = true;
     }
-    if (type === 'PS') delete obj.wetTemplateId;
+    if (obj.psTemplateId !== nextPs) {
+      if (nextPs) obj.psTemplateId = nextPs;
+      else delete obj.psTemplateId;
+      dirty = true;
+    }
+    if (obj.wspTemplateId !== nextWsp) {
+      if (nextWsp) obj.wspTemplateId = nextWsp;
+      else delete obj.wspTemplateId;
+      dirty = true;
+    }
+    if (locked.blank) obj.blankDocument = '1';
+    else delete obj.blankDocument;
     if (dirty) window.localStorage.setItem(KEY, JSON.stringify(obj));
   } catch {
     /* ignore quota / parse */

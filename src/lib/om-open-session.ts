@@ -42,6 +42,7 @@ export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
   };
   if (blank && !isWsp && projectType === 'TRT') next.wetTemplateId = 'blank';
   if (blank && !isWsp && projectType === 'PS') next.psTemplateId = 'blank';
+  if (blank && !isWsp && projectType === 'CP') next.psTemplateId = 'blank';
   if (!blank) {
     delete next.blankDocument;
     if (next.wetTemplateId === 'blank') delete next.wetTemplateId;
