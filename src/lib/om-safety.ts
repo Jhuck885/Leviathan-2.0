@@ -12,14 +12,14 @@ import { escHtml, formatRichText } from './om-rich-text';
 
 const LINE = '#111';
 
-/** Keep typed line breaks. Lift mid-paragraph • items onto their own lines. */
+/** Keep typed line breaks. Lift mid-paragraph bullet items onto their own lines. */
 export function normalizeSafetyAlertMessage(raw: string): string {
   let s = String(raw || '').replace(/\r\n|\r/g, '\n');
-  s = s.replace(/[ \t]*\u2022[ \t]*/g, (match, offset: number, full: string) => {
-    if (offset === 0) return '\u2022 ';
+  s = s.replace(/[ \t]*[\u2022\u25cf\u25e6][ \t]*/gi, (_match, offset: number, full: string) => {
+    if (offset === 0) return '- ';
     const prev = full[offset - 1];
-    if (prev === '\n') return '\u2022 ';
-    return '\n\u2022 ';
+    if (prev === '\n') return '- ';
+    return '\n- ';
   });
   s = s.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+$/gm, '').replace(/^\n+/, '').replace(/\n+$/, '');
   return s;
