@@ -3,11 +3,14 @@
 function asciiText(s: string): string {
   return String(s || '')
     .replace(/[\u2013\u2014\u2212]/g, '-')
+    .replace(/[\u2192\u21d2\u2794\u279c]/g, '->')
+    .replace(/[\u2190]/g, '<-')
     .replace(/[\u00a0\u202f]/g, ' ')
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/\u2026/g, '...')
     .replace(/\u00b0/g, ' deg')
+    .replace(/[\u2022\u25cf\u25e6\u25a0\u25aa\u00b7]/gi, '-')
     .replace(/[^\t\n\r\x20-\x7e]/g, ' ');
 }
 
