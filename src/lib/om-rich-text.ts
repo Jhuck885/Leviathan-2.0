@@ -68,6 +68,14 @@ export function keepFieldText(s: string): string {
     .replace(/\n+$/g, '');
 }
 
+/** VMS go-by uses U+25CF. Print face cannot keep that glyph. */
+function normalizeListMarks(s: string): string {
+  return String(s || '').replace(
+    /^([ \t\u00a0]*)[\u2022\u25cf\u25e6]([ \t\u00a0]*)/gim,
+    '$1- '
+  );
+}
+
 export function indentLevelOf(line: string): number {
   const m = String(line || '').match(/^[ \t\u00a0]*/);
   const pad = (m ? m[0] : '').replace(/\t/g, INDENT_UNIT).replace(/\u00a0/g, ' ');
@@ -199,7 +207,7 @@ export function serializeLineEl(el: HTMLElement): string {
 }
 
 const HANG_MARK =
-  /^((?:[A-Z]\.|[0-9]+(?:\.[0-9]+)*\.|[0-9]+\)|[\u2022\u25E6]|[-\u2013])(?:[ \t\u00a0]+))([\s\S]+)$/;
+  /^((?:[A-Z]\.|[0-9]+(?:\.[0-9]+)*\.|[0-9]+\)|[\u2022\u25E6\u25CF]|[-\u2013])(?:[ \t\u00a0]+))([\s\S]+)$/;
 
 function splitLead(line: string): { lead: string; rest: string } {
   const m = String(line || '').match(/^([ \t\u00a0]*)([\s\S]*)$/);
@@ -234,7 +242,7 @@ export function formatRichText(
   opts: FormatRichTextOptions = {}
 ): string {
   const linkColor = opts.linkColor || '#00468B';
-  const source = keepFieldText(raw);
+  const source = normalizeListMarks(keepFieldText(raw));
   return source
     .replace(/\r\n|\r/g, '\n')
     .split('\n')
