@@ -235,6 +235,12 @@ export function SectionMediaControls({
         key={al.id}
         alert={al}
         leading={<MoveButtons index={index} />}
+        onChange={(patch) =>
+          emit({
+            ...media,
+            alerts: media.alerts.map((a) => (a.id === al.id ? { ...a, ...patch } : a)),
+          })
+        }
         onRemove={() => emit({ ...media, alerts: media.alerts.filter((a) => a.id !== al.id) })}
       />
     );

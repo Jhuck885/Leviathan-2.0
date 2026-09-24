@@ -1,25 +1,27 @@
 'use client';
 
-import type { ReactNode } from 'react';
-import type { SectionSafetyAlert } from '@/lib/om-media';
-import { SAFETY_ALERT_DEFS } from '@/lib/om-media';
+import { useState, type ReactNode } from 'react';
+import type { SafetyAlertType, SectionSafetyAlert } from '@/lib/om-media';
+import { SAFETY_ALERT_DEFS, SAFETY_ALERT_TYPES } from '@/lib/om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { normalizeSafetyAlertMessage } from '@/lib/om-safety';
 
 export function OmSafetyAlertRow({
   alert,
   onRemove,
+  onChange,
   leading,
 }: {
   alert: SectionSafetyAlert;
   onRemove: () => void;
+  onChange?: (patch: Partial<Pick<SectionSafetyAlert, 'type' | 'message'>>) => void;
   leading?: ReactNode;
 }) {
   const type = alert.type in SAFETY_ICON_DATA ? alert.type : 'NOTE';
   const src = SAFETY_ICON_DATA[type];
-  const label = (SAFETY_ALERT_DEFS[type] || SAFETY_ALERT_DEFS.NOTE).label;
   const s = SAFETY_ICON_SIZE_PX;
-  const message = normalizeSafetyAlertMessage(alert.message || '');
+  const [draft, setDraft] = useState<string | null>(null);
+  const message = draft ?? normalizeSafetyAlertMessage(alert.message || '');
 
   return (
     <div className="border border-[#111] bg-white text-[11px] overflow-hidden">
@@ -35,15 +37,36 @@ export function OmSafetyAlertRow({
             style={{ width: s, height: s, display: 'block' }}
           />
         </div>
-        <div className="flex items-center border-r border-[#111] px-2 font-bold tracking-wide">
-          {label}
+        <div className="flex items-center border-r border-[#111] px-1">
+          <select
+            aria-label="Safety alert type"
+            value={type}
+            onChange={(e) => onChange?.({ type: e.target.value as SafetyAlertType })}
+            className="w-full bg-transparent font-bold tracking-wide text-[11px] border-0 focus:outline-none cursor-pointer"
+          >
+            {SAFETY_ALERT_TYPES.map((t) => (
+              <option key={t} value={t}>
+                {SAFETY_ALERT_DEFS[t].label}
+              </option>
+            ))}
+          </select>
         </div>
-        <div
-          className="px-2.5 py-1.5 leading-snug"
-          style={{ whiteSpace: 'pre-wrap' }}
-        >
-          {message}
-        </div>
+        <textarea
+          aria-label="Safety alert text"
+          value={message}
+          rows={Math.min(18, Math.max(3, message.split('\n').length))}
+          onChange={(e) => {
+            const next = e.target.value;
+            setDraft(next);
+            onChange?.({ message: next });
+          }}
+          onBlur={() => {
+            const next = normalizeSafetyAlertMessage(draft ?? alert.message ?? '');
+            setDraft(null);
+            if (next !== (alert.message || '')) onChange?.({ message: next });
+          }}
+          className="w-full text-[11px] leading-snug px-2.5 py-1.5 border-0 bg-transparent focus:outline-none focus:bg-amber-50/50 resize-y"
+        />
         <div className="flex items-start p-1">
           <button type="button" className="text-red-600 text-[10px]" onClick={onRemove}>
             Remove
