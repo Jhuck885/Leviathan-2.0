@@ -393,6 +393,10 @@ export function OmBuilderCanvas(props: {
         sectionOverrides={sectionOverrides}
         sectionGroups={tpl.sectionGroups}
         extraMajors={extraMajors}
+        mediaMap={mediaMap}
+        cover={cover}
+        revisionRows={revisionRows}
+        documentNumber={ctx.documentNumber}
         setOpenMajors={setOpenMajors}
         setOpenSubs={setOpenSubs}
       >

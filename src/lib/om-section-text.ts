@@ -1,6 +1,6 @@
 /**
- * Level 1 / 2 / 3 text corpus for O&M Search and Spell Check.
- * Body sections only — not cover, TOC chrome, or pack attachment rows.
+ * Search and spell corpus for the open book.
+ * Titles, body, tables, captions, and alerts. Not text inside PDF images.
  */
 
 import { stripRichMarkers } from './om-rich-text';
@@ -49,9 +49,14 @@ export function searchSectionText(
   for (const e of entries) {
     const title = e.title || '';
     const body = stripRichMarkers(e.body || '');
+    let sectionHits = 0;
+    const push = (hit: SectionSearchHit) => {
+      hits.push(hit);
+      sectionHits += 1;
+    };
     const ti = title.toLowerCase().indexOf(lower);
     if (ti >= 0) {
-      hits.push({
+      push({
         key: e.key,
         major: e.major,
         sectionNum: e.sectionNum,
@@ -65,10 +70,10 @@ export function searchSectionText(
     }
     let from = 0;
     const bl = body.toLowerCase();
-    while (from < bl.length) {
+    while (from < bl.length && sectionHits < 12 && hits.length < 400) {
       const bi = bl.indexOf(lower, from);
       if (bi < 0) break;
-      hits.push({
+      push({
         key: e.key,
         major: e.major,
         sectionNum: e.sectionNum,
@@ -80,8 +85,8 @@ export function searchSectionText(
         matchLength: qLen,
       });
       from = bi + Math.max(qLen, 1);
-      if (hits.length > 200) return hits;
     }
+    if (hits.length >= 400) return hits;
   }
   return hits;
 }

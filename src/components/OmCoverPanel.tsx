@@ -144,7 +144,7 @@ export function OmCoverPanel({
 
   return (
     <div className="space-y-3">
-      <div className="bg-white border border-mci-border rounded-md overflow-hidden">
+      <div id="om-sec-cover" className="bg-white border border-mci-border rounded-md overflow-hidden">
         <div className="bg-mci-charcoal text-white px-3.5 py-2.5">
           <h2 className="text-[13px] font-bold tracking-wide uppercase">Cover Page</h2>
         </div>
@@ -368,7 +368,7 @@ export function OmCoverPanel({
         </div>
       </div>
 
-      <div className="bg-white border border-mci-border rounded-md overflow-hidden">
+      <div id="om-sec-revision" className="bg-white border border-mci-border rounded-md overflow-hidden">
         <div className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between">
           <h2 className="text-[13px] font-bold tracking-wide uppercase">
             Revision History (Page 2)

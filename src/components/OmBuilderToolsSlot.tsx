@@ -11,6 +11,8 @@ import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
 import { applySearchHighlight, type SectionSearchHit } from '@/lib/om-section-text';
+import type { MediaMap } from '@/lib/om-media';
+import type { OmCoverData, RevisionRow } from '@/lib/om-front-matter';
 
 type Props = {
   fixed: FixedSection[];
@@ -19,6 +21,10 @@ type Props = {
   sectionOverrides: SectionOverrides;
   sectionGroups: { major: number; subs: { key: string }[] }[];
   extraMajors: number[];
+  mediaMap?: MediaMap;
+  cover?: OmCoverData | null;
+  revisionRows?: RevisionRow[];
+  documentNumber?: string;
   setOpenMajors: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
   setOpenSubs: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   children?: ReactNode;
@@ -31,6 +37,10 @@ export function OmBuilderToolsSlot({
   sectionOverrides,
   sectionGroups,
   extraMajors,
+  mediaMap,
+  cover,
+  revisionRows,
+  documentNumber,
   setOpenMajors,
   setOpenSubs,
   children,
@@ -54,8 +64,12 @@ export function OmBuilderToolsSlot({
         customSections,
         sectionOverrides,
         parentHeadings,
+        mediaMap,
+        cover,
+        revisionRows,
+        documentNumber,
       }),
-    [fixed, fields, customSections, sectionOverrides, parentHeadings]
+    [fixed, fields, customSections, sectionOverrides, parentHeadings, mediaMap, cover, revisionRows, documentNumber]
   );
 
   const expandAll = useCallback(() => {

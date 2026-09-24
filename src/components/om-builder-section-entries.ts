@@ -8,6 +8,45 @@ import {
 } from '@/lib/om-section-overrides';
 import type { SectionTextEntry } from '@/lib/om-section-text';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
+import type { MediaMap, SectionMedia } from '@/lib/om-media';
+import type { OmCoverData, RevisionRow } from '@/lib/om-front-matter';
+
+function levelOf(level: number): 1 | 2 | 3 {
+  if (level <= 1) return 1;
+  if (level === 2) return 2;
+  return 3;
+}
+
+function majorOf(num: string): number {
+  return parseInt(String(num).split('.')[0], 10) || 0;
+}
+
+function mediaText(media: SectionMedia | undefined): string {
+  if (!media) return '';
+  const parts: string[] = [];
+  (media.images || []).forEach((img) => {
+    if (img.caption) parts.push(img.caption);
+  });
+  (media.tables || []).forEach((t) => {
+    if (t.title) parts.push(t.title);
+    (t.headers || []).forEach((h) => parts.push(h));
+    (t.rows || []).forEach((row) => row.forEach((cell) => parts.push(cell)));
+  });
+  (media.alerts || []).forEach((a) => {
+    if (a.message) parts.push(a.message);
+  });
+  (media.pdfs || []).forEach((p) => {
+    if (p.fileName) parts.push(p.fileName);
+  });
+  (media.hmiPlates || []).forEach((p) => {
+    if (p.title) parts.push(p.title);
+    if (p.description) parts.push(p.description);
+    (p.alerts || []).forEach((a) => {
+      if (a.message) parts.push(a.message);
+    });
+  });
+  return parts.filter((p) => String(p || '').trim()).join('\n');
+}
 
 export function buildSectionTextEntries(opts: {
   fixed: FixedSection[];
@@ -15,36 +54,40 @@ export function buildSectionTextEntries(opts: {
   customSections: Record<number, CustomSection[]>;
   sectionOverrides: SectionOverrides;
   parentHeadings?: Record<string, string>;
+  mediaMap?: MediaMap;
+  cover?: OmCoverData | null;
+  revisionRows?: RevisionRow[];
+  documentNumber?: string;
 }): SectionTextEntry[] {
-  const { fixed, fields, customSections, sectionOverrides } = opts;
+  const { fixed, fields, customSections, sectionOverrides, mediaMap } = opts;
   const list: SectionTextEntry[] = [];
   const seen = new Set<string>();
 
+  const push = (entry: SectionTextEntry) => {
+    if (seen.has(entry.key)) return;
+    if (isHidden(entry.key, sectionOverrides)) return;
+    seen.add(entry.key);
+    list.push(entry);
+  };
+
   fixed.forEach(([id, level, num, title]) => {
-    if (level < 1 || level > 3) return;
-    if (isHidden(id, sectionOverrides)) return;
     const resolvedNum = resolveSectionNum(id, num, sectionOverrides);
     const resolvedTitle = resolveSectionTitle(id, title, sectionOverrides);
-    const major = parseInt(String(resolvedNum).split('.')[0], 10) || 1;
-    seen.add(id);
-    list.push({
+    push({
       key: id,
-      major,
+      major: majorOf(resolvedNum),
       sectionNum: resolvedNum,
       title: resolvedTitle,
-      level: level as 1 | 2 | 3,
+      level: levelOf(level),
       body: fields[id] || '',
     });
   });
 
   Object.entries(opts.parentHeadings || {}).forEach(([num, title]) => {
     const id = fieldIdFromSectionNum(num);
-    if (seen.has(id)) return;
-    if (isHidden(id, sectionOverrides)) return;
-    const major = parseInt(String(num).split('.')[0], 10) || 1;
-    list.push({
+    push({
       key: id,
-      major,
+      major: majorOf(num),
       sectionNum: num,
       title,
       level: 2,
@@ -52,19 +95,95 @@ export function buildSectionTextEntries(opts: {
     });
   });
 
+  Object.entries(fields).forEach(([id, body]) => {
+    if (!String(body || '').trim()) return;
+    const num = id.startsWith('s') ? id.slice(1).replace(/_/g, '.') : id;
+    const dots = (num.match(/\./g) || []).length;
+    push({
+      key: id,
+      major: majorOf(num),
+      sectionNum: num,
+      title: num,
+      level: levelOf(dots + 1),
+      body,
+    });
+  });
+
   Object.values(customSections).forEach((arr) => {
     (arr || []).forEach((s) => {
-      const major = parseInt(String(s.sectionNum).split('.')[0], 10) || 1;
-      list.push({
+      push({
         key: s.id,
-        major,
+        major: majorOf(s.sectionNum),
         sectionNum: s.sectionNum,
         title: s.title || 'Untitled',
-        level: s.level,
+        level: levelOf(s.level),
         body: s.content || '',
       });
     });
   });
+
+  if (mediaMap) {
+    Object.entries(mediaMap).forEach(([id, media]) => {
+      const extra = mediaText(media);
+      if (!extra) return;
+      const hit = list.find((e) => e.key === id);
+      if (hit) {
+        hit.body = hit.body ? hit.body + '\n' + extra : extra;
+        return;
+      }
+      const num = id.startsWith('s') ? id.slice(1).replace(/_/g, '.') : id;
+      push({
+        key: id,
+        major: majorOf(num),
+        sectionNum: num,
+        title: num,
+        level: 2,
+        body: extra,
+      });
+    });
+  }
+
+  let front = 0;
+  const cover = opts.cover;
+  if (cover) {
+    const body = [
+      opts.documentNumber || '',
+      cover.bannerTitle || '',
+      cover.projectTitle || '',
+      cover.systemSpecs || '',
+      cover.numberLineAbove || '',
+      cover.numberLineBelow || '',
+    ]
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .join('\n');
+    if (body) {
+      list.unshift({
+        key: 'cover',
+        major: 0,
+        sectionNum: 'Cover',
+        title: 'Cover page',
+        level: 1,
+        body,
+      });
+      front = 1;
+    }
+  }
+
+  const revBody = (opts.revisionRows || [])
+    .map((r) => [r.issue, r.revision, r.date, r.revisedSections, r.description].filter(Boolean).join(' '))
+    .filter(Boolean)
+    .join('\n');
+  if (revBody) {
+    list.splice(front, 0, {
+      key: 'revision',
+      major: 0,
+      sectionNum: 'Rev',
+      title: 'Revision history',
+      level: 1,
+      body: revBody,
+    });
+  }
 
   return list;
 }

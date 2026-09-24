@@ -135,7 +135,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
           <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-52 flex overflow-hidden">
             <div className="flex-1 min-w-0 overflow-y-auto">
               {hits.length === 0 ? (
-                <p className="text-[12px] text-gray-500 px-3 py-2">No matches in Level 1–3 sections.</p>
+                <p className="text-[12px] text-gray-500 px-3 py-2">No matches in this document.</p>
               ) : (
                 <ul className="divide-y divide-gray-100 text-[12px]">
                   {hits.map((h, i) => (
@@ -161,7 +161,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
           <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-56 flex overflow-hidden">
             <div className="flex-1 min-w-0 overflow-y-auto p-3">
               <div className="flex flex-wrap items-center gap-2 mb-2">
-                <p className="text-[12px] text-gray-700 flex-1">Level 1–3 titles and body. Expand, then use browser spell underlines.</p>
+                <p className="text-[12px] text-gray-700 flex-1">Titles and body across the whole book. Expand, then use browser spell underlines.</p>
                 <button type="button" onClick={onExpandAll} className={OM_CMD_BTN}>Expand all</button>
               </div>
               <ul className="divide-y divide-gray-100 text-[12px]">
