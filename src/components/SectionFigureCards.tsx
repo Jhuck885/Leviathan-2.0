@@ -25,6 +25,25 @@ function FigureSizeControl({
   onChange: (pct: number) => void;
 }) {
   const w = clampFigureWidth(value);
+  const [draft, setDraft] = useState<string | null>(null);
+  const shown = draft === null ? String(w) : draft;
+
+  const setPct = (pct: number) => {
+    setDraft(null);
+    onChange(clampFigureWidth(pct));
+  };
+
+  const commit = (raw: string) => {
+    const n = Number(raw);
+    if (!raw.trim() || Number.isNaN(n)) {
+      setDraft(null);
+      return;
+    }
+    setDraft(null);
+    const next = clampFigureWidth(n);
+    if (next !== w) onChange(next);
+  };
+
   return (
     <div>
       <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">
@@ -35,7 +54,7 @@ function FigureSizeControl({
           <button
             key={p.label}
             type="button"
-            onClick={() => onChange(p.pct)}
+            onClick={() => setPct(p.pct)}
             className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
               w === p.pct
                 ? 'bg-[#1565A3] text-white border-[#1565A3]'
@@ -53,7 +72,7 @@ function FigureSizeControl({
           max={FIGURE_WIDTH_MAX}
           step={1}
           value={w}
-          onChange={(e) => onChange(Number(e.target.value))}
+          onChange={(e) => setPct(Number(e.target.value))}
           className="flex-1 min-w-[120px] h-1.5 accent-[#1565A3]"
         />
         <input
@@ -61,8 +80,16 @@ function FigureSizeControl({
           min={FIGURE_WIDTH_MIN}
           max={FIGURE_WIDTH_MAX}
           step={1}
-          value={w}
-          onChange={(e) => onChange(clampFigureWidth(Number(e.target.value)))}
+          value={shown}
+          onFocus={(e) => {
+            setDraft(String(w));
+            e.target.select();
+          }}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={(e) => commit(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+          }}
           className="w-14 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
         />
         <span className="text-[10px] text-gray-500">%</span>
