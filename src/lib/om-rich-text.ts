@@ -68,12 +68,28 @@ export function keepFieldText(s: string): string {
     .replace(/\n+$/g, '');
 }
 
-/** VMS go-by uses U+25CF. Print face cannot keep that glyph. */
-function normalizeListMarks(s: string): string {
-  return String(s || '').replace(
-    /^([ \t\u00a0]*)[\u2022\u25cf\u25e6]([ \t\u00a0]*)/gim,
-    '$1- '
-  );
+/** Marks the writer can insert. Print keeps the glyph; it does not swap it for a hyphen. */
+export const BULLET_OPTIONS: readonly { mark: string; label: string }[] = [
+  { mark: '\u2022', label: 'Bullet' },
+  { mark: '\u25CF', label: 'Filled circle' },
+  { mark: '\u25CB', label: 'Open circle' },
+  { mark: '\u25AA', label: 'Square' },
+  { mark: '-', label: 'Dash' },
+];
+
+const LIST_MARK_CHARS = '[\\u2022\\u00B7\\u25E6\\u25CB\\u25CF\\u25AA\\u25A0\\u2013\\u2014-]';
+const LIST_MARK_AT_START = new RegExp('^(' + LIST_MARK_CHARS + ')(?:[ \\t\\u00a0]+|$)');
+
+export function listMarkOf(line: string): string | null {
+  const m = String(line || '').match(LIST_MARK_AT_START);
+  return m ? m[1] : null;
+}
+
+export function withListMark(line: string, mark: string): string {
+  const rest = String(line || '')
+    .replace(new RegExp('^' + LIST_MARK_CHARS + '(?:[ \\t\\u00a0]+)?'), '')
+    .replace(/^\s+/, '');
+  return rest ? mark + ' ' + rest : mark + ' ';
 }
 
 export function indentLevelOf(line: string): number {
@@ -207,7 +223,7 @@ export function serializeLineEl(el: HTMLElement): string {
 }
 
 const HANG_MARK =
-  /^((?:[A-Z]\.|[0-9]+(?:\.[0-9]+)*\.|[0-9]+\)|[\u2022\u25E6\u25CF]|[-\u2013])(?:[ \t\u00a0]+))([\s\S]+)$/;
+  /^((?:[A-Z]\.|[0-9]+(?:\.[0-9]+)*\.|[0-9]+\)|[\u2022\u00B7\u25E6\u25CB\u25CF\u25AA\u25A0]|[-\u2013\u2014])(?:[ \t\u00a0]+))([\s\S]+)$/;
 
 function splitLead(line: string): { lead: string; rest: string } {
   const m = String(line || '').match(/^([ \t\u00a0]*)([\s\S]*)$/);
@@ -242,7 +258,7 @@ export function formatRichText(
   opts: FormatRichTextOptions = {}
 ): string {
   const linkColor = opts.linkColor || '#00468B';
-  const source = normalizeListMarks(keepFieldText(raw));
+  const source = keepFieldText(raw);
   return source
     .replace(/\r\n|\r/g, '\n')
     .split('\n')

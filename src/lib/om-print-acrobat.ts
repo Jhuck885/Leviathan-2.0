@@ -10,8 +10,7 @@ function asciiText(s: string): string {
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/\u2026/g, '...')
     .replace(/\u00b0/g, ' deg')
-    .replace(/[\u2022\u25cf\u25e6\u25a0\u25aa\u00b7]/gi, '-')
-    .replace(/[^\t\n\r\x20-\x7e]/g, ' ');
+    .replace(/[^\t\n\r\x20-\x7e\u2022\u00B7\u25E6\u25CB\u25CF\u25AA\u25A0]/g, ' ');
 }
 
 function flattenToText(el: Element): void {

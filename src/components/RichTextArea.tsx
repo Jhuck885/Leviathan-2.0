@@ -9,6 +9,9 @@ import {
   normalizeHex,
   displayLineHtml,
   serializeLineEl,
+  BULLET_OPTIONS,
+  listMarkOf,
+  withListMark,
 } from '@/lib/om-rich-text';
 import {
   applyMultiLineBold,
@@ -220,6 +223,7 @@ export function RichTextArea({
   const lastRef = useRef(value);
   const savedSelRef = useRef<ColorSavedSel | null>(null);
   const [hex, setHex] = useState('#1C1C1C');
+  const [bulletOpen, setBulletOpen] = useState(false);
 
   const rememberRange = () => {
     const root = rootRef.current;
@@ -301,6 +305,23 @@ export function RichTextArea({
     return root;
   };
 
+  const applyBullet = (mark: string) => {
+    const root = prepareLines();
+    if (!root) return;
+    restoreSaved();
+    const lines = selectedLineEls(root);
+    const targets = lines.length ? lines : caretLine() ? [caretLine() as HTMLElement] : [];
+    targets.forEach((el) => {
+      const indent = parseInt(el.dataset.indent || '0', 10) || 0;
+      el.innerHTML = displayLineHtml(withListMark(serializeLineEl(el), mark));
+      styleLine(el, indent);
+    });
+    const last = targets[targets.length - 1];
+    if (last) placeCaret(last, (last.textContent || '').length);
+    setBulletOpen(false);
+    emit();
+  };
+
   const applyWrap = (kind: 'bold' | 'italic') => {
     const root = prepareLines();
     if (!root) return;
@@ -368,11 +389,20 @@ export function RichTextArea({
     const full = serializeLineEl(el);
     const { start } = offsetsInLine(el, range);
     const before = full.slice(0, start);
-    const moving = full.slice(start);
+    let moving = full.slice(start);
+    const mark = listMarkOf(before);
+    if (mark && before.trim() === mark && !moving.trim()) {
+      el.innerHTML = displayLineHtml('');
+      placeCaret(el, 0);
+      emit();
+      return;
+    }
+    if (mark && !listMarkOf(moving)) moving = withListMark(moving, mark);
     el.innerHTML = displayLineHtml(before);
     const neu = makeLine(parseInt(el.dataset.indent || '0', 10) || 0, moving);
     el.after(neu);
-    placeCaret(neu, 0);
+    const caretAt = mark && moving.startsWith(mark) ? mark.length + 1 : 0;
+    placeCaret(neu, caretAt);
     emit();
   };
 
@@ -439,6 +469,36 @@ export function RichTextArea({
         <button type="button" title="Italic (Ctrl+I)" onMouseDown={holdSel} onClick={() => applyWrap('italic')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="italic font-serif">I</span>
         </button>
+        <span className="relative inline-flex">
+          <button
+            type="button"
+            title="Bullet"
+            aria-expanded={bulletOpen}
+            aria-label="Bullet"
+            onMouseDown={holdSel}
+            onClick={() => setBulletOpen((open) => !open)}
+            className={`${btn} ${compact ? 'text-[12px] w-6 h-6' : 'text-[14px] w-7 h-7'}`}
+          >
+            {'\u2022'}
+          </button>
+          {bulletOpen ? (
+            <span className="absolute left-0 top-full z-20 mt-1 flex gap-1 rounded border border-gray-300 bg-white p-1 shadow-md">
+              {BULLET_OPTIONS.map((opt) => (
+                <button
+                  key={opt.mark}
+                  type="button"
+                  title={opt.label}
+                  aria-label={opt.label}
+                  onMouseDown={holdSel}
+                  onClick={() => applyBullet(opt.mark)}
+                  className={`${btn} ${compact ? 'text-[12px] w-6 h-6' : 'text-[14px] w-7 h-7'}`}
+                >
+                  {opt.mark}
+                </button>
+              ))}
+            </span>
+          ) : null}
+        </span>
         <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={holdSel} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
           <span className="underline font-bold text-[#1565A3]">Link</span>
         </button>

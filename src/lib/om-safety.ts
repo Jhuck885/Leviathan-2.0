@@ -15,12 +15,14 @@ const LINE = '#111';
 /** Keep typed line breaks. Lift mid-paragraph bullet items onto their own lines. */
 export function normalizeSafetyAlertMessage(raw: string): string {
   let s = String(raw || '').replace(/\r\n|\r/g, '\n');
-  s = s.replace(/[ \t]*[\u2022\u25cf\u25e6][ \t]*/gi, (_match, offset: number, full: string) => {
-    if (offset === 0) return '- ';
-    const prev = full[offset - 1];
-    if (prev === '\n') return '- ';
-    return '\n- ';
-  });
+  s = s.replace(
+    /[ \t]*([\u2022\u25cf\u25e6\u25cb\u25aa\u25a0])[ \t]*/gi,
+    (_match, mark: string, offset: number, full: string) => {
+      const lead = mark + ' ';
+      if (offset === 0 || full[offset - 1] === '\n') return lead;
+      return '\n' + lead;
+    }
+  );
   s = s.replace(/\n{3,}/g, '\n\n').replace(/[ \t]+$/gm, '').replace(/^\n+/, '').replace(/\n+$/, '');
   return s;
 }
