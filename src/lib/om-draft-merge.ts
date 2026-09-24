@@ -150,6 +150,44 @@ function stripBlankFlags(ctx: Record<string, unknown> | undefined): Record<strin
   return next;
 }
 
+function coverImage(cover: Record<string, unknown> | undefined): string {
+  const img = String(cover?.systemImageDataUrl || '');
+  return img.length > 32 ? img : '';
+}
+
+export function mergeCoverRecords(
+  primary: Record<string, unknown> | undefined,
+  secondary: Record<string, unknown> | undefined
+): Record<string, unknown> | undefined {
+  const p = primary && typeof primary === 'object' ? primary : undefined;
+  const s = secondary && typeof secondary === 'object' ? secondary : undefined;
+  if (!p && !s) return undefined;
+  const base = { ...(s || {}), ...(p || {}) };
+  const img = coverImage(p) || coverImage(s);
+  if (img) base.systemImageDataUrl = img;
+  return base;
+}
+
+function revisionFill(rows: unknown): number {
+  if (!Array.isArray(rows)) return 0;
+  return rows.reduce((n, row) => {
+    if (!row || typeof row !== 'object') return n;
+    const rec = row as Record<string, unknown>;
+    return (
+      n +
+      ['issue', 'revision', 'date', 'revisedSections', 'description'].filter((k) =>
+        String(rec[k] || '').trim()
+      ).length
+    );
+  }, 0);
+}
+
+export function mergeRevisionRows(primary: unknown, secondary: unknown): unknown {
+  if (revisionFill(primary) > 0) return primary;
+  if (revisionFill(secondary) > 0) return secondary;
+  return primary ?? secondary;
+}
+
 function assemble(primary: DraftLike, secondary: DraftLike | null): DraftLike {
   const sectionOverrides = mergeSectionOverrides(overridesOf(primary), overridesOf(secondary));
   return {
@@ -157,11 +195,8 @@ function assemble(primary: DraftLike, secondary: DraftLike | null): DraftLike {
     fields: mergeFields(primary.fields, secondary?.fields),
     mediaMap: mergeMediaMaps(primary.mediaMap, secondary?.mediaMap),
     customSections: mergeCustoms(primary.customSections, secondary?.customSections),
-    cover: primary.cover && Object.keys(primary.cover).length ? primary.cover : secondary?.cover ?? primary.cover,
-    revisionRows:
-      Array.isArray(primary.revisionRows) && primary.revisionRows.length
-        ? primary.revisionRows
-        : secondary?.revisionRows ?? primary.revisionRows,
+    cover: mergeCoverRecords(primary.cover, secondary?.cover),
+    revisionRows: mergeRevisionRows(primary.revisionRows, secondary?.revisionRows) as unknown[],
     sectionOverrides,
     ctx: { ...(secondary?.ctx || {}), ...(primary.ctx || {}), sectionOverrides },
     savedAt: primary.savedAt || secondary?.savedAt,
@@ -191,11 +226,8 @@ export function resolveDraftForLoad(
       fields: newestLocal && local?.fields ? mergeFields(local.fields, server.fields) : server.fields,
       mediaMap: mergeMediaMaps(server.mediaMap, local?.mediaMap),
       customSections: mergeCustoms(server.customSections, local?.customSections),
-      cover: server.cover && Object.keys(server.cover).length ? server.cover : local?.cover ?? server.cover,
-      revisionRows:
-        Array.isArray(server.revisionRows) && server.revisionRows.length
-          ? server.revisionRows
-          : local?.revisionRows ?? server.revisionRows,
+      cover: mergeCoverRecords(server.cover, local?.cover),
+      revisionRows: mergeRevisionRows(server.revisionRows, local?.revisionRows) as unknown[],
       sectionOverrides,
       ctx: { ...stripBlankFlags(local?.ctx), ...stripBlankFlags(server.ctx), sectionOverrides },
       savedAt: newestLocal ? local?.savedAt || server.savedAt : server.savedAt || local?.savedAt,

@@ -221,46 +221,64 @@ function maybeKeepDataUrl(dataUrl: string | undefined): string {
   return dataUrl;
 }
 
-export function compressImageToDataUrl(
-  file: Blob,
+export function compressDataUrl(
+  src: string,
   opts?: { maxEdge?: number; quality?: number }
 ): Promise<string> {
   const maxEdge = opts?.maxEdge ?? 1100;
   const quality = opts?.quality ?? 0.72;
+  if (!src) return Promise.resolve('');
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let { width, height } = img;
+        const scale = Math.min(1, maxEdge / Math.max(width, height, 1));
+        width = Math.max(1, Math.round(width * scale));
+        height = Math.max(1, Math.round(height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = width;
+        canvas.height = height;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) {
+          resolve(src);
+          return;
+        }
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(0, 0, width, height);
+        ctx.drawImage(img, 0, 0, width, height);
+        resolve(canvas.toDataURL('image/jpeg', quality));
+      } catch {
+        resolve(src);
+      }
+    };
+    img.onerror = () => resolve(src);
+    img.src = src;
+  });
+}
 
+export function compressImageToDataUrl(
+  file: Blob,
+  opts?: { maxEdge?: number; quality?: number }
+): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error('Could not read image'));
     reader.onload = () => {
-      const src = String(reader.result || '');
-      const img = new Image();
-      img.onload = () => {
-        try {
-          let { width, height } = img;
-          const scale = Math.min(1, maxEdge / Math.max(width, height, 1));
-          width = Math.max(1, Math.round(width * scale));
-          height = Math.max(1, Math.round(height * scale));
-          const canvas = document.createElement('canvas');
-          canvas.width = width;
-          canvas.height = height;
-          const ctx = canvas.getContext('2d');
-          if (!ctx) {
-            resolve(src);
-            return;
-          }
-          ctx.fillStyle = '#ffffff';
-          ctx.fillRect(0, 0, width, height);
-          ctx.drawImage(img, 0, 0, width, height);
-          resolve(canvas.toDataURL('image/jpeg', quality));
-        } catch {
-          resolve(src);
-        }
-      };
-      img.onerror = () => resolve(src);
-      img.src = src;
+      void compressDataUrl(String(reader.result || ''), opts).then(resolve);
     };
     reader.readAsDataURL(file);
   });
+}
+
+/** Cover art is stored with the book. Shrink it or the whole save, including section text, is rejected. */
+export async function shrinkCoverImage<T extends { systemImageDataUrl?: string }>(cover: T): Promise<T> {
+  const img = String(cover?.systemImageDataUrl || '');
+  if (!img.startsWith('data:image')) return cover;
+  if (img.startsWith('data:image/jpeg') && img.length < 500_000) return cover;
+  const next = await compressDataUrl(img, { maxEdge: 1600, quality: 0.8 });
+  if (!next || next.length >= img.length) return cover;
+  return { ...cover, systemImageDataUrl: next };
 }
 
 export function mediaMapForDraftSave(map: MediaMap): MediaMap {

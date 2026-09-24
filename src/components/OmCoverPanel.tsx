@@ -12,7 +12,7 @@ import {
   coverProjectNumberLine,
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
-import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX } from '@/lib/om-media';
+import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX, compressImageToDataUrl } from '@/lib/om-media';
 import {
   brandLogoDataUrl,
   brandTableBlue,
@@ -97,26 +97,27 @@ export function OmCoverPanel({
     documentNumber,
   });
 
-  function onImagePick(e: React.ChangeEvent<HTMLInputElement>) {
+  async function onImagePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
     if (!file.type.startsWith('image/')) {
       alert('Please select an image file.');
       return;
     }
-    if (file.size > 6 * 1024 * 1024) {
-      alert('Image is larger than 6MB. Please use a smaller file.');
+    if (file.size > 25 * 1024 * 1024) {
+      alert('Image is larger than 25MB. Please use a smaller file.');
       return;
     }
-    const reader = new FileReader();
-    reader.onload = () => {
+    try {
+      const dataUrl = await compressImageToDataUrl(file, { maxEdge: 1600, quality: 0.8 });
       onCoverChange({
         ...cover,
-        systemImageDataUrl: String(reader.result || ''),
+        systemImageDataUrl: dataUrl,
       });
-    };
-    reader.readAsDataURL(file);
-    e.target.value = '';
+    } catch {
+      alert('Could not read that image.');
+    }
   }
 
   function setRow(idx: number, patch: Partial<RevisionRow>) {

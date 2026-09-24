@@ -9,6 +9,7 @@ import {
   type MediaMap,
   type SectionMedia,
   mediaMapForDraftSave,
+  shrinkCoverImage,
 } from '@/lib/om-media';
 import {
   type OmCoverData,
@@ -101,7 +102,21 @@ export function OmBuilder() {
   const postDraft = useCallback(
     async (silent: boolean) => {
       if (!ctx || serverBusyRef.current) return false;
-      persistLocalNow(true);
+      const coverOut = await shrinkCoverImage(cover);
+      if (coverOut.systemImageDataUrl !== cover.systemImageDataUrl) setCover(coverOut);
+      const savedAt = new Date().toISOString();
+      persistOmDraftLocal({
+        documentNumber: ctx.documentNumber,
+        ctx: { ...ctx, sectionOverrides },
+        fields,
+        customSections: rebucketCustomSections(customSections),
+        mediaMap: mediaMapRef.current || mediaMap,
+        cover: coverOut,
+        revisionRows,
+        sectionOverrides,
+        status: 'draft',
+        savedAt,
+      });
       const liveMedia = mediaMapRef.current || mediaMap;
       const serverPayload = {
         documentNumber: ctx.documentNumber,
@@ -109,17 +124,17 @@ export function OmBuilder() {
         fields,
         customSections: rebucketCustomSections(customSections),
         mediaMap: mediaMapForDraftSave(liveMedia),
-        cover,
+        cover: coverOut,
         revisionRows,
         sectionOverrides,
         status: 'draft' as const,
-        savedAt: new Date().toISOString(),
+        savedAt,
       };
       const stamp = JSON.stringify({
         n: ctx.documentNumber,
         fields,
         customSections,
-        cover,
+        cover: coverOut,
         revisionRows,
         sectionOverrides,
       });
@@ -160,7 +175,7 @@ export function OmBuilder() {
         serverBusyRef.current = false;
       }
     },
-    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow]
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]
   );
 
   useEffect(() => {

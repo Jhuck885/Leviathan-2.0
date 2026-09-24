@@ -1,6 +1,7 @@
 import type { MediaMap } from '@/lib/om-media';
 import { mediaMapForDraftSave } from '@/lib/om-media';
 import { saveLocalMediaMirror } from '@/lib/om-local-media';
+import { mergeCoverRecords, mergeRevisionRows } from '@/lib/om-draft-merge';
 
 export const OM_AUTOSAVE_KEY = 'mci_carta_autosave';
 export const OM_AUTOSAVE_EVENT = 'om-autosave-changed';
@@ -73,6 +74,23 @@ function fieldCount(raw: unknown): number {
   ).length;
 }
 
+function coverImageKey(doc: string): string {
+  return 'mci_om_coverimg_' + doc;
+}
+
+function coverText(cover: unknown): Record<string, unknown> {
+  const src = cover && typeof cover === 'object' ? (cover as Record<string, unknown>) : {};
+  const next = { ...src };
+  delete next.systemImageDataUrl;
+  return next;
+}
+
+function coverImage(cover: unknown): string {
+  if (!cover || typeof cover !== 'object') return '';
+  const img = String((cover as { systemImageDataUrl?: string }).systemImageDataUrl || '');
+  return img.length > 32 ? img : '';
+}
+
 /** Merge sidecar text onto a local draft so a quota-failed blob cannot hide later sections. */
 export function applyLocalDraftSidecars<T extends { fields?: Record<string, string>; customSections?: unknown; cover?: unknown; revisionRows?: unknown; sectionOverrides?: unknown; ctx?: unknown; savedAt?: string }>(
   documentNumber: string,
@@ -97,12 +115,32 @@ export function applyLocalDraftSidecars<T extends { fields?: Record<string, stri
   if (customCount(customs) >= customCount(base.customSections)) {
     next.customSections = customs || base.customSections;
   }
-  if (pack && fieldCount(pack.fields) >= fieldCount(base.fields)) {
-    next.fields = pack.fields || base.fields;
-    if (pack.cover) next.cover = pack.cover as T['cover'];
-    if (pack.revisionRows) next.revisionRows = pack.revisionRows as T['revisionRows'];
+  if (pack) {
+    if (fieldCount(pack.fields) >= fieldCount(base.fields)) {
+      next.fields = pack.fields || base.fields;
+    }
+    const cover = mergeCoverRecords(
+      pack.cover && typeof pack.cover === 'object' ? (pack.cover as Record<string, unknown>) : undefined,
+      base.cover && typeof base.cover === 'object' ? (base.cover as Record<string, unknown>) : undefined
+    );
+    if (cover) next.cover = cover as T['cover'];
+    const rows = mergeRevisionRows(pack.revisionRows, base.revisionRows);
+    if (rows) next.revisionRows = rows as T['revisionRows'];
     if (pack.sectionOverrides) next.sectionOverrides = pack.sectionOverrides as T['sectionOverrides'];
-    if (pack.ctx) next.ctx = pack.ctx as T['ctx'];
+    if (pack.ctx && !base.ctx) next.ctx = pack.ctx as T['ctx'];
+  }
+  try {
+    const img = localStorage.getItem(coverImageKey(doc)) || '';
+    if (img.length > 32) {
+      const cover =
+        next.cover && typeof next.cover === 'object' ? { ...(next.cover as Record<string, unknown>) } : {};
+      if (String(cover.systemImageDataUrl || '').length < 32) {
+        cover.systemImageDataUrl = img;
+        next.cover = cover as T['cover'];
+      }
+    }
+  } catch {
+    /* ignore */
   }
   return next;
 }
@@ -113,8 +151,11 @@ export function persistOmDraftLocal(payload: AutosavePayload): void {
   const doc = String(payload.documentNumber || '').trim();
   if (!doc) return;
 
+  const textCover = coverText(payload.cover);
+  const img = coverImage(payload.cover);
   const slim: AutosavePayload = {
     ...payload,
+    cover: textCover,
     mediaMap: mediaMapForDraftSave(payload.mediaMap || {}),
   };
 
@@ -123,7 +164,7 @@ export function persistOmDraftLocal(payload: AutosavePayload): void {
     'mci_om_fields_' + doc,
     JSON.stringify({
       fields: payload.fields || {},
-      cover: payload.cover || {},
+      cover: textCover,
       revisionRows: payload.revisionRows || [],
       sectionOverrides: payload.sectionOverrides || {},
       ctx: payload.ctx || {},
@@ -132,6 +173,14 @@ export function persistOmDraftLocal(payload: AutosavePayload): void {
   );
   writeKey('mci_om_context', JSON.stringify(payload.ctx));
   writeKey('mci_om_draft_' + doc, JSON.stringify(slim));
+  if (img) writeKey(coverImageKey(doc), img);
+  else {
+    try {
+      localStorage.removeItem(coverImageKey(doc));
+    } catch {
+      /* ignore */
+    }
+  }
   try {
     saveLocalMediaMirror(doc, payload.mediaMap);
   } catch {
