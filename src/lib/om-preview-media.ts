@@ -122,17 +122,7 @@ export function renderMediaHtml(
       if (al) html += renderSafetyAlertHtml(al, blue);
       return;
     }
-    if (ref.kind === 'image') {
-      const img = media.images.find((i) => i.id === ref.id);
-      if (!img) return;
-      const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;
-      const w = clampFigureWidth(img.widthPercent);
-      html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">`;
-      html += `<img src="${img.dataUrl}" alt="${esc(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`;
-      html += `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:11px;font-style:italic;margin:0 auto 2px;font-family:${OM_FONT_STACK};">Figure – ${n} ${esc(img.caption)}</p>`;
-      html += `</div>`;
-      return;
-    }
+    if (ref.kind === 'image') return;
     const tbl = media.tables.find((t) => t.id === ref.id);
     if (!tbl) return;
     if (tbl.variant === 'toc') {

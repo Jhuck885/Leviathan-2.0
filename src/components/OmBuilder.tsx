@@ -170,6 +170,14 @@ export function OmBuilder() {
   }, [ctx, checked, persistLocalNow]);
 
   useEffect(() => {
+    const onSave = () => {
+      void postDraft(false);
+    };
+    window.addEventListener('mci-om-save-draft', onSave);
+    return () => window.removeEventListener('mci-om-save-draft', onSave);
+  }, [postDraft]);
+
+  useEffect(() => {
     if (!ctx || !checked) return;
     if (!isOmAutosaveOn()) return;
     const t = window.setTimeout(() => {

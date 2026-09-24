@@ -1,5 +1,7 @@
 'use client';
 
+import { useState } from 'react';
+
 import {
   type SectionImage,
   type SectionMedia,
@@ -87,6 +89,7 @@ export function SectionFigureCards({
   replaceTargetId,
 }: Props) {
   const images = figuresOn(media.images, side);
+  const [savedId, setSavedId] = useState<string | null>(null);
   if (!images.length) return null;
 
   const beforeCount = figuresOn(media.images, 'before').length;
@@ -105,6 +108,17 @@ export function SectionFigureCards({
 
   const remove = (id: string) => {
     onChange({ ...media, images: media.images.filter((i) => i.id !== id) });
+  };
+
+  const saveFigure = (id: string) => {
+    const img = media.images.find((i) => i.id === id);
+    if (!img) return;
+    const caption = (img.caption || '').trim();
+    if (caption !== img.caption) update(id, { caption });
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('mci-om-save-draft'));
+    }
+    setSavedId(id);
   };
 
   return (
@@ -168,7 +182,10 @@ export function SectionFigureCards({
                 <input
                   type="text"
                   value={img.caption}
-                  onChange={(e) => update(img.id, { caption: e.target.value })}
+                  onChange={(e) => {
+                    if (savedId === img.id) setSavedId(null);
+                    update(img.id, { caption: e.target.value });
+                  }}
                   placeholder="e.g. Personal Protective Equipment"
                   className="w-full text-xs px-2 py-1 border border-gray-300 rounded"
                 />
@@ -183,6 +200,13 @@ export function SectionFigureCards({
                       {replaceBusy && replaceTargetId === img.id ? 'Updating…' : 'Change image'}
                     </button>
                   ) : null}
+                  <button
+                    type="button"
+                    onClick={() => saveFigure(img.id)}
+                    className="text-[10px] font-semibold px-2.5 py-0.5 rounded bg-mci-charcoal text-white hover:opacity-90"
+                  >
+                    {savedId === img.id ? 'Saved' : 'Save'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => remove(img.id)}

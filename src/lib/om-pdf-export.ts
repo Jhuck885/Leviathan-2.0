@@ -253,7 +253,7 @@ function absolutizeAssetUrls(html: string): string {
 }
 
 const KEEP_TOGETHER_SELECTOR =
-  '.om-safety-alert, .om-safety-legend, .om-figure, .hmi-plate, .hmi-note-with-image';
+  '.om-safety-alert, .om-safety-legend, .hmi-plate, .hmi-note-with-image';
 
 function isKeepTogether(el: Element): boolean {
   if (el.classList && el.classList.contains('om-keep-head')) return false;
@@ -337,6 +337,8 @@ function installTheadRunningHeader(doc: Document): void {
       if (el.classList?.contains('om-table-block')) {
         const tooTallForOnePage = (el.offsetHeight || 0) > 8.4 * 96;
         row.className = tooTallForOnePage ? 'om-shell-flow' : 'om-shell-keep';
+      } else if (el.classList?.contains('om-figure')) {
+        row.className = 'om-shell-flow';
       } else if (isFlowBlock(el)) row.className = 'om-shell-flow';
       else if (isKeepTogether(el)) row.className = 'om-shell-keep';
     }
