@@ -1,13 +1,13 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
   WSP_OFFICIAL_TEMPLATES,
   getWspTemplateMeta,
   wspTemplatesForProject,
 } from '@/lib/om-wsp-templates';
-import { listUserTemplates, isUserTemplateId } from '@/lib/om-user-templates';
+import { listUserTemplates, isUserTemplateId, subscribeUserTemplates } from '@/lib/om-user-templates';
 
 type Props = {
   value: string;
@@ -19,14 +19,18 @@ type Props = {
 export function WspTemplateSelect({ value, onChange, projectType, required = true }: Props) {
   const { data } = useSession();
   const email = data?.user?.email || '';
+  const [tick, setTick] = useState(0);
+  useEffect(() => subscribeUserTemplates(() => setTick((n) => n + 1)), []);
   const type = String(projectType || '').toUpperCase();
   const official = useMemo(
     () => (type ? wspTemplatesForProject(type) : WSP_OFFICIAL_TEMPLATES),
     [type]
   );
-  const minePs = useMemo(() => listUserTemplates(email, 'PS', 'WSP'), [email]);
-  const mineTrt = useMemo(() => listUserTemplates(email, 'TRT', 'WSP'), [email]);
-  const mine = type === 'TRT' ? mineTrt : type === 'PS' ? minePs : [...minePs, ...mineTrt];
+  const minePs = useMemo(() => listUserTemplates(email, 'PS', 'WSP'), [email, tick]);
+  const mineTrt = useMemo(() => listUserTemplates(email, 'TRT', 'WSP'), [email, tick]);
+  const mineCp = useMemo(() => listUserTemplates(email, 'CP', 'WSP'), [email, tick]);
+  const mine =
+    type === 'TRT' ? mineTrt : type === 'PS' ? minePs : type === 'CP' ? mineCp : [...minePs, ...mineTrt, ...mineCp];
   const officialHit = getWspTemplateMeta(value || null);
   const mineHit = mine.find((t) => t.id === value);
 

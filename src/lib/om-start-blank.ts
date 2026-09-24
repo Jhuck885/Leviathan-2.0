@@ -1,6 +1,28 @@
 import { setBlankOmSession } from './om-blank-flag';
+import { postIssuedDraft } from './om-user-templates';
 
-export function startBlankOmSession(): boolean {
+export function blankBookPayload(documentNumber: string, ctx: Record<string, unknown>) {
+  return {
+    documentNumber,
+    ctx,
+    fields: { s1: '' },
+    customSections: {},
+    mediaMap: {},
+    cover: {
+      documentNumber,
+      projectTitle: '',
+      systemLine: '',
+      logoScale: 50,
+      systemImageScale: 70,
+    },
+    revisionRows: [],
+    sectionOverrides: { hidden: [], titles: {}, numbers: {} },
+    status: 'draft',
+    savedAt: new Date().toISOString(),
+  };
+}
+
+export async function startBlankOmSession(): Promise<boolean> {
   if (typeof window === 'undefined') return false;
   const ok = window.confirm(
     'Start a blank document on this number? Cover, sections, and figures will be cleared. Save Draft first if you still need the current book.'
@@ -23,27 +45,10 @@ export function startBlankOmSession(): boolean {
   ctx.blankDocument = true;
   ctx.documentNumber = documentNumber;
   if (projectType === 'TRT') ctx.wetTemplateId = 'blank';
-  if (projectType === 'PS') ctx.psTemplateId = 'blank';
+  if (projectType === 'PS' || projectType === 'CP' || projectType === 'FB') ctx.psTemplateId = 'blank';
   setBlankOmSession(true);
 
-  const blankDraft = {
-    documentNumber,
-    ctx,
-    fields: { s1: '' },
-    customSections: {},
-    mediaMap: {},
-    cover: {
-      documentNumber,
-      projectTitle: '',
-      systemLine: '',
-      logoScale: 50,
-      systemImageScale: 70,
-    },
-    revisionRows: [],
-    sectionOverrides: { hidden: [], titles: {}, numbers: {} },
-    status: 'draft',
-    savedAt: new Date().toISOString(),
-  };
+  const blankDraft = blankBookPayload(documentNumber, ctx);
 
   try {
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
@@ -54,12 +59,10 @@ export function startBlankOmSession(): boolean {
     return false;
   }
 
-  void fetch('/api/drafts', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(blankDraft),
-  }).catch(() => undefined);
-
+  const posted = await postIssuedDraft(blankDraft);
+  if (!posted.ok) {
+    alert('Blank is open on this number. Click Save Draft so it stays. ' + (posted.error || ''));
+  }
   window.location.reload();
   return true;
 }

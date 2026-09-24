@@ -1,13 +1,13 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
   PS_OM_TEMPLATES,
   type PsTemplateId,
   getPsTemplateMeta,
 } from '@/lib/om-ps-templates';
-import { listUserTemplates } from '@/lib/om-user-templates';
+import { listUserTemplates, subscribeUserTemplates } from '@/lib/om-user-templates';
 
 type Props = {
   value: PsTemplateId | string;
@@ -18,7 +18,9 @@ type Props = {
 export function PsOmTemplateSelect({ value, onChange, required = true }: Props) {
   const { data } = useSession();
   const email = data?.user?.email || '';
-  const mine = useMemo(() => listUserTemplates(email, 'PS'), [email]);
+  const [tick, setTick] = useState(0);
+  useEffect(() => subscribeUserTemplates(() => setTick((n) => n + 1)), []);
+  const mine = useMemo(() => listUserTemplates(email, 'PS'), [email, tick]);
   const meta = getPsTemplateMeta(value || null);
   const mineHit = mine.find((t) => t.id === value);
 

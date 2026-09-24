@@ -49,8 +49,11 @@ import {
 import {
   getUserTemplate,
   isUserTemplateId,
+  postIssuedDraft,
+  refreshUserTemplatesFromServer,
   seedDraftFromUserTemplate,
 } from '@/lib/om-user-templates';
+import { blankBookPayload } from '@/lib/om-start-blank';
 import { isWspDocType } from '@/lib/om-template-wsp';
 import { setBlankOmSession } from '@/lib/om-blank-flag';
 
@@ -128,9 +131,12 @@ export function DocumentNumberGenerator() {
   const needsPsTemplate = projectType === 'PS' && category === 'om';
   const needsCpTemplate = projectType === 'CP' && category === 'om';
   const needsWspTemplate = isWsp;
-  const wetTemplateReady = !needsWetTemplate || isWetTemplateId(wetTemplateId);
-  const psTemplateReady = !needsPsTemplate || isPsTemplateId(psTemplateId);
-  const cpTemplateReady = !needsCpTemplate || isCpTemplateId(psTemplateId);
+  const wetTemplateReady =
+    !needsWetTemplate || isWetTemplateId(wetTemplateId) || isUserTemplateId(wetTemplateId);
+  const psTemplateReady =
+    !needsPsTemplate || isPsTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
+  const cpTemplateReady =
+    !needsCpTemplate || isCpTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
   const wspTemplateReady =
     !needsWspTemplate || isWspOfficialId(wspTemplateId) || isUserTemplateId(wspTemplateId);
   const canAdd = !!fullNumber;
@@ -201,20 +207,24 @@ export function DocumentNumberGenerator() {
     }
   }
 
-  function openCartaBuilder() {
+  async function openCartaBuilder() {
     if (!fullNumber) return;
     const openingWsp = isWspDocType(currentDocType);
     const openingEngOmm = isEngineeringOmm(category, currentDocType);
     if (!openingWsp && !openingEngOmm && category !== 'om') return;
-    if (!openingWsp && !openingEngOmm && projectType === 'TRT' && !isWetTemplateId(wetTemplateId)) {
+    const userWet = !openingWsp && !openingEngOmm && projectType === 'TRT' && isUserTemplateId(wetTemplateId);
+    const userPs = !openingWsp && !openingEngOmm && projectType === 'PS' && isUserTemplateId(psTemplateId);
+    const userCp = !openingWsp && !openingEngOmm && projectType === 'CP' && isUserTemplateId(psTemplateId);
+    const userWsp = openingWsp && isUserTemplateId(wspTemplateId);
+    if (!openingWsp && !openingEngOmm && projectType === 'TRT' && !isWetTemplateId(wetTemplateId) && !userWet) {
       alert('Select a WET System O&M Template before opening the builder.');
       return;
     }
-    if (!openingWsp && !openingEngOmm && projectType === 'PS' && !isPsTemplateId(psTemplateId)) {
+    if (!openingWsp && !openingEngOmm && projectType === 'PS' && !isPsTemplateId(psTemplateId) && !userPs) {
       alert('Select PS Go-By before opening the builder.');
       return;
     }
-    if (!openingWsp && !openingEngOmm && projectType === 'CP' && !isCpTemplateId(psTemplateId)) {
+    if (!openingWsp && !openingEngOmm && projectType === 'CP' && !isCpTemplateId(psTemplateId) && !userCp) {
       alert('Select a CP OMM template before opening the builder.');
       return;
     }
@@ -233,20 +243,81 @@ export function DocumentNumberGenerator() {
       revision: revision!,
       revisionLabel: getRevisionLabel(revision!),
     };
-    if (isWetTemplateId(wetTemplateId) && projectType === 'TRT' && !openingWsp) ctx.wetTemplateId = wetTemplateId;
-    if (!openingWsp && !openingEngOmm && projectType === 'PS') ctx.psTemplateId = normalizePsTemplateId(psTemplateId);
-    if (!openingWsp && !openingEngOmm && projectType === 'CP') {
+    if (isWetTemplateId(wetTemplateId) && projectType === 'TRT' && !openingWsp && !userWet) {
+      ctx.wetTemplateId = wetTemplateId;
+    }
+    if (!openingWsp && !openingEngOmm && projectType === 'PS' && !userPs) {
+      ctx.psTemplateId = normalizePsTemplateId(psTemplateId);
+    }
+    if (!openingWsp && !openingEngOmm && projectType === 'CP' && !userCp) {
       ctx.psTemplateId = normalizeCpTemplateId(psTemplateId);
       if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
     }
-    if (openingWsp) ctx.wspTemplateId = wspTemplateId || defaultWspTemplateId(projectType);
+    if (openingWsp && !userWsp) ctx.wspTemplateId = wspTemplateId || defaultWspTemplateId(projectType);
     if (openingEngOmm) ctx.blankDocument = '1';
-    localStorage.setItem('mci_om_context', JSON.stringify(ctx));
-    setBlankOmSession(openingEngOmm);
-    if (openingWsp && isUserTemplateId(wspTemplateId)) {
-      const saved = getUserTemplate(wspTemplateId);
-      if (saved) seedDraftFromUserTemplate(fullNumber, ctx, saved);
+
+    const userId = userWsp
+      ? wspTemplateId
+      : userWet
+        ? wetTemplateId
+        : userPs || userCp
+          ? psTemplateId
+          : '';
+    let userTpl = userId ? getUserTemplate(userId) : null;
+    if (userId && !userTpl) {
+      await refreshUserTemplatesFromServer();
+      userTpl = getUserTemplate(userId);
     }
+    if (userId && !userTpl) {
+      alert('That template is not on this login. Save as Template again, then open the number.');
+      return;
+    }
+
+    let hasBook = false;
+    try {
+      const existing = await fetch('/api/drafts/' + encodeURIComponent(fullNumber));
+      if (existing.ok) {
+        const data = await existing.json();
+        hasBook = !!data.draft;
+      }
+    } catch {
+      hasBook = false;
+    }
+
+    if (!hasBook && userTpl) {
+      const base = String(userTpl.baseTemplateId || '');
+      if (userWsp) {
+        ctx.wspTemplateId = isWspOfficialId(base) ? base : defaultWspTemplateId(projectType);
+      } else if (userWet) {
+        ctx.wetTemplateId = isWetTemplateId(base) ? base : DEFAULT_WET_TEMPLATE_ID;
+        if (ctx.wetTemplateId === 'blank') ctx.blankDocument = '1';
+      } else if (userCp) {
+        ctx.psTemplateId = isCpTemplateId(base) ? base : DEFAULT_CP_TEMPLATE_ID;
+        if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
+      } else if (userPs) {
+        ctx.psTemplateId = isPsTemplateId(base) ? base : DEFAULT_PS_TEMPLATE_ID;
+        if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
+      }
+      const draft = seedDraftFromUserTemplate(fullNumber, ctx, userTpl);
+      const posted = await postIssuedDraft(draft);
+      if (!posted.ok) {
+        alert('The template is in the builder. Click Save Draft so this number keeps it. ' + (posted.error || ''));
+      }
+    } else if (!hasBook && (openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank')) {
+      const draft = blankBookPayload(fullNumber, ctx);
+      try {
+        localStorage.setItem('mci_om_draft_' + fullNumber, JSON.stringify(draft));
+      } catch {
+        /* private mode */
+      }
+      const posted = await postIssuedDraft(draft);
+      if (!posted.ok) {
+        alert('Blank is open on this number. Click Save Draft so it stays. ' + (posted.error || ''));
+      }
+    }
+
+    localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+    setBlankOmSession(openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank');
     window.location.href = '/om-builder';
   }
 

@@ -5,6 +5,7 @@ import { createPortal } from 'react-dom';
 import { useSession } from 'next-auth/react';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import {
+  publishUserTemplate,
   saveUserTemplate,
   type CartaDocKind,
   type UserTemplateDivision,
@@ -29,6 +30,9 @@ function readLiveDraft(): {
   customSections: unknown;
   sectionOverrides: unknown;
   mediaMap?: Record<string, any>;
+  wetTemplateId?: string;
+  psTemplateId?: string;
+  wspTemplateId?: string;
 } | null {
   try {
     const ctx = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
@@ -44,6 +48,9 @@ function readLiveDraft(): {
       customSections: draft.customSections || {},
       sectionOverrides: draft.sectionOverrides || draft?.ctx?.sectionOverrides || {},
       mediaMap: draft.mediaMap || {},
+      wetTemplateId: String(ctx.wetTemplateId || draft?.ctx?.wetTemplateId || ''),
+      psTemplateId: String(ctx.psTemplateId || draft?.ctx?.psTemplateId || ''),
+      wspTemplateId: String(ctx.wspTemplateId || draft?.ctx?.wspTemplateId || ''),
     };
   } catch {
     return null;
@@ -123,7 +130,7 @@ export function OmSaveAsTemplateButton() {
     setErr('');
   };
 
-  const save = () => {
+  const save = async () => {
     setMsg('');
     setErr('');
     if (status === 'loading') {
@@ -151,29 +158,32 @@ export function OmSaveAsTemplateButton() {
     }
     try {
       const nextKind: CartaDocKind = snapshotKind(live.docType);
-      const division: UserTemplateDivision =
-        live.projectType.toUpperCase() === 'TRT' ? 'TRT' : 'PS';
+      const pt = live.projectType.toUpperCase();
+      const division: UserTemplateDivision = pt === 'TRT' ? 'TRT' : pt === 'CP' ? 'CP' : 'PS';
+      const baseTemplateId =
+        nextKind === 'WSP'
+          ? live.wspTemplateId
+          : pt === 'TRT'
+            ? live.wetTemplateId
+            : live.psTemplateId;
       const row = saveUserTemplate({
         name,
         hint,
         division,
         kind: nextKind,
         ownerEmail: email,
+        baseTemplateId,
         fields: live.fields,
         customSections: live.customSections,
         sectionOverrides: live.sectionOverrides,
-        mediaMap: {},
+        mediaMap: live.mediaMap,
       });
+      await publishUserTemplate(row);
       setMsg(
-        nextKind === 'WSP'
-          ? `Saved \u201c${row.name}\u201d under My Written Specs on this browser only.`
-          : `Saved \u201c${row.name}\u201d under My templates on this browser only. That is not the company WET O&M. Download official snapshot to bake 0000544 for every AE.`
+        `Saved \u201c${row.name}\u201d. Issue a new document number and pick it under My templates.`
       );
     } catch (e) {
-      setErr(
-        (e instanceof Error ? e.message : String(e)) +
-          ' Use Download official snapshot instead.'
-      );
+      setErr(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -196,8 +206,8 @@ export function OmSaveAsTemplateButton() {
               </h3>
               <p className="text-[11px] text-gray-600 mb-3">
                 {kind === 'WSP'
-                  ? 'Save keeps a copy on this login/browser. Download official snapshot to bake the company Written Spec.'
-                  : 'Save keeps a copy on this login/browser only and often fails on a full book (0000544). Download official snapshot and send that JSON \u2014 that is how TRT \u00b7 WET \u00b7 O&M (MMF+RO+PX+CIP) gets baked for every AE.'}
+                  ? 'Saves this Written Spec as a template. Issue a new document number and pick it under My Written Specs.'
+                  : 'Saves this book as a template. Issue a new document number and pick it under My templates.'}
               </p>
               <label className="text-[10px] font-bold uppercase text-gray-400 block mb-0.5">Name</label>
               <input
@@ -230,8 +240,8 @@ export function OmSaveAsTemplateButton() {
                 >
                   Download official snapshot
                 </button>
-                <button type="button" onClick={save} className={OM_CMD_BTN}>
-                  Save (this browser)
+                <button type="button" onClick={() => void save()} className={OM_CMD_BTN}>
+                  Save template
                 </button>
               </div>
             </div>

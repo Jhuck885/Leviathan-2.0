@@ -1,0 +1,353 @@
+/**
+ * One cabinet for issued books.
+ * Google Drive when the service account is set.
+ * Otherwise the database already configured for login, so a number can be reopened.
+ * Never fail the save just because Drive is absent.
+ */
+import { DRIVE_DRAFTS_FOLDER_URL } from './drive-cabinet';
+import {
+  driveDraftsConfigured,
+  deleteDraftFromDrive,
+  listDraftsFromDrive,
+  loadDraftFromDrive,
+  saveDraftToDrive,
+  type DriveDraftSummary,
+} from './drive-drafts';
+import { isDatabaseConfigured } from './prisma';
+import {
+  getPrismaOmManualRepository,
+  type OmDraftRecord,
+} from '@/repositories/implementations/prisma-om-manual-repository';
+
+export type BookSummary = DriveDraftSummary;
+
+function keyOf(s: string): string {
+  return String(s || '')
+    .replace(/[\u2013\u2014]/g, '-')
+    .replace(/[^A-Za-z0-9]+/g, '')
+    .toUpperCase();
+}
+
+function stampOf(raw: Record<string, unknown> | null | undefined): number {
+  if (!raw) return 0;
+  const t = Date.parse(String(raw.savedAt || raw.updatedAt || ''));
+  return Number.isFinite(t) ? t : 0;
+}
+
+export function isTemplateNumber(documentNumber: string): boolean {
+  return String(documentNumber || '').startsWith('TEMPLATE::');
+}
+
+function asBook(raw: Record<string, unknown> | null) {
+  if (!raw) return null;
+  const ctx =
+    raw.ctx && typeof raw.ctx === 'object' ? (raw.ctx as Record<string, unknown>) : {};
+  return {
+    fields: raw.fields || {},
+    customSections: raw.customSections || {},
+    mediaMap: raw.mediaMap || {},
+    cover: raw.cover || {},
+    revisionRows: raw.revisionRows || [],
+    ctx,
+    sectionOverrides: raw.sectionOverrides || ctx.sectionOverrides,
+    savedAt: raw.savedAt || raw.updatedAt,
+    updatedAt: raw.updatedAt || raw.savedAt,
+    documentNumber: raw.documentNumber,
+    status: raw.status || 'draft',
+  };
+}
+
+function fromRecord(row: OmDraftRecord): Record<string, unknown> {
+  const ctx = row.ctx || {};
+  return {
+    documentNumber: row.documentNumber,
+    ctx,
+    fields: row.fields,
+    customSections: row.customSections,
+    mediaMap: row.mediaMap,
+    cover: row.cover,
+    revisionRows: row.revisionRows,
+    sectionOverrides: ctx.sectionOverrides,
+    savedAt: row.updatedAt,
+    updatedAt: row.updatedAt,
+    status: row.status,
+    savedBy: row.updatedBy || row.createdBy,
+  };
+}
+
+function summaryFromRecord(row: {
+  id: string;
+  documentNumber: string;
+  client: string;
+  description: string;
+  projectType: string;
+  revision: string;
+  status: string;
+  updatedAt: string;
+  createdBy: string | null;
+  updatedBy: string | null;
+  sizeBytes: number;
+}): BookSummary {
+  return row;
+}
+
+async function readServer(documentNumber: string): Promise<Record<string, unknown> | null> {
+  if (!isDatabaseConfigured()) return null;
+  const row = await getPrismaOmManualRepository().getFull(documentNumber);
+  return row ? fromRecord(row) : null;
+}
+
+async function writeServer(
+  documentNumber: string,
+  body: Record<string, unknown>,
+  email: string,
+  status: 'draft' | 'template'
+): Promise<void> {
+  if (!isDatabaseConfigured()) return;
+  const ctxIn =
+    body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
+  const ctx: Record<string, unknown> = {
+    ...ctxIn,
+    documentNumber,
+    sectionOverrides: body.sectionOverrides || ctxIn.sectionOverrides || { hidden: [], titles: {}, numbers: {} },
+  };
+  await getPrismaOmManualRepository().saveFull({
+    documentNumber,
+    templateId: String(ctx.psTemplateId || ctx.wetTemplateId || ctx.wspTemplateId || 'issued'),
+    ctx,
+    fields: (body.fields as Record<string, string>) || {},
+    customSections: (body.customSections as Record<string, unknown>) || {},
+    mediaMap: (body.mediaMap as Record<string, unknown>) || {},
+    cover: (body.cover as Record<string, unknown>) || {},
+    revisionRows: Array.isArray(body.revisionRows) ? body.revisionRows : [],
+    status,
+    createdBy: email,
+    updatedBy: email,
+  });
+}
+
+export async function saveBook(email: string, body: Record<string, unknown>) {
+  const documentNumber = String(body.documentNumber || '').trim();
+  if (!documentNumber) throw new Error('documentNumber required');
+  const payload: Record<string, unknown> = {
+    ...body,
+    documentNumber,
+    savedAt: new Date().toISOString(),
+    savedBy: email,
+    status: 'draft',
+  };
+
+  let drive: { fileId: string; name: string; folderId: string } | null = null;
+  let driveError = '';
+  if (driveDraftsConfigured()) {
+    try {
+      drive = await saveDraftToDrive({ documentNumber, body: payload });
+    } catch (err) {
+      driveError = err instanceof Error ? err.message : 'Drive save failed';
+    }
+  }
+
+  let database = false;
+  if (isDatabaseConfigured()) {
+    await writeServer(documentNumber, payload, email, 'draft');
+    database = true;
+  }
+
+  if (!drive && !database) {
+    throw new Error(driveError || 'This book was not stored. Sign in and try Save Draft again.');
+  }
+
+  const source = drive && database ? 'both' : drive ? 'drive' : 'server';
+  return {
+    ok: true,
+    source,
+    drive,
+    database,
+    driveConfigured: driveDraftsConfigured(),
+    driveError,
+    driveFolderUrl: DRIVE_DRAFTS_FOLDER_URL,
+    documentNumber,
+  };
+}
+
+export async function listBooks(): Promise<{
+  drafts: BookSummary[];
+  source: 'drive' | 'server' | 'both' | 'none';
+  database: boolean;
+  driveConfigured: boolean;
+}> {
+  const byKey = new Map<string, BookSummary>();
+  let sawServer = false;
+  let sawDrive = false;
+
+  if (isDatabaseConfigured()) {
+    const rows = await getPrismaOmManualRepository().listSummaries(200);
+    sawServer = true;
+    rows.forEach((row) => {
+      if (isTemplateNumber(row.documentNumber) || row.status === 'template') return;
+      byKey.set(keyOf(row.documentNumber) || row.id, summaryFromRecord(row));
+    });
+  }
+
+  if (driveDraftsConfigured()) {
+    try {
+      const files = await listDraftsFromDrive();
+      sawDrive = true;
+      files.forEach((row) => {
+        if (isTemplateNumber(row.documentNumber)) return;
+        const key = keyOf(row.documentNumber) || row.id;
+        const prev = byKey.get(key);
+        if (!prev || String(row.updatedAt) > String(prev.updatedAt)) byKey.set(key, row);
+      });
+    } catch (err) {
+      console.error('list Drive drafts', err);
+    }
+  }
+
+  const drafts = [...byKey.values()].sort((a, b) =>
+    String(b.updatedAt).localeCompare(String(a.updatedAt))
+  );
+  const source = sawDrive && sawServer ? 'both' : sawDrive ? 'drive' : sawServer ? 'server' : 'none';
+  return {
+    drafts,
+    source,
+    database: sawServer || sawDrive,
+    driveConfigured: driveDraftsConfigured(),
+  };
+}
+
+export async function loadBook(documentNumber: string) {
+  let driveRaw: Record<string, unknown> | null = null;
+  if (driveDraftsConfigured()) {
+    try {
+      driveRaw = await loadDraftFromDrive(documentNumber);
+    } catch (err) {
+      console.error('load Drive draft', err);
+    }
+  }
+  const serverRaw = await readServer(documentNumber);
+  const pick =
+    stampOf(driveRaw) >= stampOf(serverRaw) && driveRaw ? driveRaw : serverRaw || driveRaw;
+  return asBook(pick);
+}
+
+export async function deleteBook(documentNumber: string): Promise<boolean> {
+  let removed = false;
+  if (isDatabaseConfigured()) {
+    const existing = await readServer(documentNumber);
+    if (existing) {
+      await getPrismaOmManualRepository().delete(documentNumber);
+      removed = true;
+    }
+  }
+  if (driveDraftsConfigured()) {
+    try {
+      if (await deleteDraftFromDrive(documentNumber)) removed = true;
+    } catch (err) {
+      if (!removed) throw err;
+      console.error('delete Drive draft', err);
+    }
+  }
+  return removed;
+}
+
+export async function renameBook(opts: {
+  from: string;
+  to: string;
+  ctxPatch?: Record<string, unknown>;
+  email: string;
+}) {
+  const from = opts.from.trim();
+  const to = opts.to.trim();
+  const current = await loadBook(from);
+  if (!current) {
+    throw new Error(`No saved book for ${from}. Save Draft once, then rename.`);
+  }
+  const prevCtx =
+    current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
+  const nextCtx = {
+    ...prevCtx,
+    ...(opts.ctxPatch || {}),
+    documentNumber: to,
+    num: to,
+  };
+  const body: Record<string, unknown> = {
+    ...current,
+    documentNumber: to,
+    ctx: nextCtx,
+    status: 'draft',
+  };
+  const saved = await saveBook(opts.email, body);
+  if (from !== to) await deleteBook(from);
+  return saved;
+}
+
+export function templateNumber(id: string): string {
+  return 'TEMPLATE::' + String(id || '').trim();
+}
+
+export async function saveTemplateRecord(email: string, row: Record<string, unknown>) {
+  if (!isDatabaseConfigured()) {
+    throw new Error('Templates cannot be stored until the server database is available.');
+  }
+  const id = String(row.id || '').trim();
+  if (!id) throw new Error('template id required');
+  const snap =
+    row.snapshot && typeof row.snapshot === 'object'
+      ? (row.snapshot as Record<string, unknown>)
+      : {};
+  await writeServer(
+    templateNumber(id),
+    {
+      documentNumber: templateNumber(id),
+      ctx: {
+        id,
+        name: row.name,
+        hint: row.hint,
+        division: row.division,
+        kind: row.kind,
+        baseTemplateId: row.baseTemplateId,
+        ownerEmail: row.ownerEmail || email,
+        createdAt: row.createdAt,
+      },
+      fields: (snap.fields as Record<string, string>) || {},
+      customSections: (snap.customSections as Record<string, unknown>) || {},
+      mediaMap: (snap.mediaMap as Record<string, unknown>) || {},
+      sectionOverrides: snap.sectionOverrides || { hidden: [], titles: {}, numbers: {} },
+      cover: {},
+      revisionRows: [],
+    },
+    email,
+    'template'
+  );
+  return { ok: true, id };
+}
+
+export async function listTemplateRecords(): Promise<Record<string, unknown>[]> {
+  if (!isDatabaseConfigured()) return [];
+  const rows = await getPrismaOmManualRepository().listSummaries(200);
+  const out: Record<string, unknown>[] = [];
+  for (const row of rows) {
+    if (row.status !== 'template' && !isTemplateNumber(row.documentNumber)) continue;
+    const full = await getPrismaOmManualRepository().getFull(row.documentNumber);
+    if (!full) continue;
+    const ctx = full.ctx || {};
+    out.push({
+      id: ctx.id || String(row.documentNumber).replace(/^TEMPLATE::/, ''),
+      name: ctx.name || 'Untitled template',
+      hint: ctx.hint || '',
+      division: ctx.division || 'PS',
+      kind: ctx.kind === 'WSP' ? 'WSP' : 'OMM',
+      baseTemplateId: ctx.baseTemplateId || '',
+      ownerEmail: ctx.ownerEmail || full.createdBy || '',
+      createdAt: ctx.createdAt || full.createdAt,
+      snapshot: {
+        fields: full.fields || {},
+        customSections: full.customSections || {},
+        sectionOverrides: ctx.sectionOverrides || { hidden: [], titles: {}, numbers: {} },
+        mediaMap: full.mediaMap || {},
+      },
+    });
+  }
+  return out;
+}

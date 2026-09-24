@@ -1,7 +1,9 @@
-/** Owner-only reusable Carta skeletons. OMM and WSP stay on separate lists. */
+/** Owner templates you can issue onto a new document number. */
 
-export type UserTemplateDivision = 'PS' | 'TRT';
+export type UserTemplateDivision = 'PS' | 'TRT' | 'CP';
 export type CartaDocKind = 'OMM' | 'WSP';
+
+export const USER_TEMPLATES_EVENT = 'mci-carta-user-templates';
 
 export type UserTemplateSnapshot = {
   fields: Record<string, string>;
@@ -18,10 +20,41 @@ export type UserTemplate = {
   kind: CartaDocKind;
   ownerEmail: string;
   createdAt: string;
+  /** Official template this skeleton was built on. Structure only. Text comes from the snapshot. */
+  baseTemplateId?: string;
   snapshot: UserTemplateSnapshot;
 };
 
 const KEY = 'mci_carta_user_templates';
+
+function asDivision(raw: unknown): UserTemplateDivision {
+  const d = String(raw || '').toUpperCase();
+  if (d === 'TRT' || d === 'CP' || d === 'PS') return d;
+  return 'PS';
+}
+
+function asTemplate(row: Partial<UserTemplate> | Record<string, unknown>): UserTemplate | null {
+  const id = String((row as UserTemplate).id || '');
+  if (!id.startsWith('user:')) return null;
+  const snap = ((row as UserTemplate).snapshot || {}) as Partial<UserTemplateSnapshot>;
+  const kind = (row as UserTemplate).kind === 'WSP' ? 'WSP' : 'OMM';
+  return {
+    id,
+    name: String((row as UserTemplate).name || 'Untitled template'),
+    hint: String((row as UserTemplate).hint || ''),
+    division: asDivision((row as UserTemplate).division),
+    kind,
+    ownerEmail: String((row as UserTemplate).ownerEmail || '').trim().toLowerCase(),
+    createdAt: String((row as UserTemplate).createdAt || new Date().toISOString()),
+    baseTemplateId: String((row as UserTemplate).baseTemplateId || ''),
+    snapshot: {
+      fields: (snap.fields || {}) as Record<string, string>,
+      customSections: (snap.customSections || {}) as Record<string, unknown>,
+      sectionOverrides: (snap.sectionOverrides || {}) as Record<string, unknown>,
+      mediaMap: stripMediaLikeBlank(snap.mediaMap as Record<string, unknown>),
+    },
+  };
+}
 
 function readAll(): UserTemplate[] {
   if (typeof window === 'undefined') return [];
@@ -30,10 +63,9 @@ function readAll(): UserTemplate[] {
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (!Array.isArray(parsed)) return [];
-    return parsed.map((row: UserTemplate) => ({
-      ...row,
-      kind: row.kind === 'WSP' ? 'WSP' : 'OMM',
-    }));
+    return parsed
+      .map((row: UserTemplate) => asTemplate(row))
+      .filter((row: UserTemplate | null): row is UserTemplate => !!row);
   } catch {
     return [];
   }
@@ -111,6 +143,7 @@ export function saveUserTemplate(opts: {
   division: UserTemplateDivision;
   kind?: CartaDocKind;
   ownerEmail: string;
+  baseTemplateId?: string;
   fields: Record<string, string>;
   customSections: unknown;
   sectionOverrides: unknown;
@@ -125,13 +158,14 @@ export function saveUserTemplate(opts: {
     hint: String(
       opts.hint ||
         (kind === 'WSP'
-          ? 'Your Written Specs skeleton. Engineers add or delete sections per job.'
-          : 'Your saved O&M skeleton. Branding follows PS / TRT.')
+          ? 'Your Written Specs skeleton. Issue it onto a new document number.'
+          : 'Your O&M skeleton. Issue it onto a new document number.')
     ).trim(),
     division: opts.division,
     kind,
     ownerEmail,
     createdAt: new Date().toISOString(),
+    baseTemplateId: String(opts.baseTemplateId || ''),
     snapshot: {
       fields: { ...(opts.fields || {}) },
       customSections: (opts.customSections || {}) as Record<string, unknown>,
@@ -139,8 +173,73 @@ export function saveUserTemplate(opts: {
       mediaMap: stripMediaLikeBlank(opts.mediaMap),
     },
   };
-  writeAll([...readAll(), compactRow(row)]);
+  const list = readAll().filter((t) => t.id !== row.id);
+  try {
+    writeAll([...list, row]);
+    if (typeof window !== 'undefined') {
+      window.dispatchEvent(new Event(USER_TEMPLATES_EVENT));
+    }
+  } catch {
+    /* full book may not fit in the browser; the server copy is the one that issues */
+  }
   return row;
+}
+
+export async function publishUserTemplate(row: UserTemplate): Promise<void> {
+  const res = await fetch('/api/templates', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(row),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || data.ok === false) {
+    throw new Error(data.error || 'Template was not stored.');
+  }
+}
+
+export async function refreshUserTemplatesFromServer(): Promise<void> {
+  if (typeof window === 'undefined') return;
+  try {
+    const res = await fetch('/api/templates');
+    if (!res.ok) return;
+    const data = await res.json().catch(() => ({}));
+    const incoming = Array.isArray(data.templates) ? data.templates : [];
+    const byId = new Map(readAll().map((t) => [t.id, t]));
+    incoming.forEach((raw: Record<string, unknown>) => {
+      const next = asTemplate(raw);
+      if (!next) return;
+      byId.set(next.id, next);
+    });
+    writeAll([...byId.values()]);
+    window.dispatchEvent(new Event(USER_TEMPLATES_EVENT));
+  } catch {
+    /* offline — local templates still list */
+  }
+}
+
+export function subscribeUserTemplates(onChange: () => void): () => void {
+  if (typeof window === 'undefined') return () => undefined;
+  const handler = () => onChange();
+  window.addEventListener(USER_TEMPLATES_EVENT, handler);
+  void refreshUserTemplatesFromServer();
+  return () => window.removeEventListener(USER_TEMPLATES_EVENT, handler);
+}
+
+export async function postIssuedDraft(
+  draft: Record<string, unknown>
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/drafts', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) return { ok: true };
+    return { ok: false, error: data.error || 'The book was not stored.' };
+  } catch {
+    return { ok: false, error: 'The server did not answer.' };
+  }
 }
 
 export function deleteUserTemplate(id: string, ownerEmail: string): void {
@@ -152,8 +251,7 @@ export function seedDraftFromUserTemplate(
   documentNumber: string,
   ctx: Record<string, unknown>,
   template: UserTemplate
-): void {
-  if (typeof window === 'undefined') return;
+): Record<string, unknown> {
   const snap = template.snapshot || {
     fields: {},
     customSections: {},
@@ -172,5 +270,8 @@ export function seedDraftFromUserTemplate(
     status: 'draft',
     savedAt: new Date().toISOString(),
   };
-  localStorage.setItem('mci_om_draft_' + documentNumber, JSON.stringify(draft));
+  if (typeof window !== 'undefined') {
+    localStorage.setItem('mci_om_draft_' + documentNumber, JSON.stringify(draft));
+  }
+  return draft;
 }

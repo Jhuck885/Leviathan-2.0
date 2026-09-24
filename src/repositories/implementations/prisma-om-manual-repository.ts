@@ -20,7 +20,7 @@ export type OmDraftPayload = {
   mediaMap: Record<string, unknown>;
   cover: Record<string, unknown>;
   revisionRows: unknown[];
-  status?: 'draft' | 'final';
+  status?: 'draft' | 'final' | 'template';
   createdBy?: string | null;
   updatedBy?: string | null;
 };
@@ -70,7 +70,7 @@ function toRecord(row: {
     mediaMap: (row.mediaMap as Record<string, unknown>) || {},
     cover: (row.cover as Record<string, unknown>) || {},
     revisionRows: Array.isArray(row.revisionRows) ? row.revisionRows : [],
-    status: (row.status as 'draft' | 'final') || 'draft',
+    status: (row.status as 'draft' | 'final' | 'template') || 'draft',
     createdBy: row.createdBy,
     updatedBy: row.updatedBy,
     createdAt: row.createdAt.toISOString(),

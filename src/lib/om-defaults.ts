@@ -216,6 +216,20 @@ export function initialOmFields(
     }
   }
 
+  // A saved book wins over the go-by, including fields the writer cleared.
+  if (draftFields && typeof draftFields === 'object') {
+    const next = { ...fields };
+    Object.entries(draftFields).forEach(([id, v]) => {
+      if (typeof v === 'string') next[id] = v;
+    });
+    fields = clearLegacyPackNotes(next);
+    fields = stripForeignGoByFields(fields, type, locked.kind);
+    if (type === 'PS') fields = sanitizePsFields(fields, { description, client });
+  }
+  if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
+    fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
+  }
+
   return fields;
 }
 

@@ -12,6 +12,7 @@ import { isWspDocType } from './om-template-wsp';
 import { isPsTemplateId, isPsHousingUnit, normalizePsTemplateId } from './om-ps-templates';
 import { isWetTemplateId, isMntFilterTemplateId, DEFAULT_WET_TEMPLATE_ID } from './om-wet-templates';
 import { isCpTemplateId, isCpVmsTemplate, DEFAULT_CP_TEMPLATE_ID } from './om-cp-templates';
+import { isUserTemplateId } from './om-user-templates';
 import {
   isWspOfficialId,
   defaultWspTemplateId,
@@ -95,6 +96,12 @@ export function lockSession(opts: {
   const locked: LockedSession = { division, kind, blank: false };
 
   if (kind === 'WSP') {
+    const rawWsp = String(opts.wspTemplateId || '');
+    if (isUserTemplateId(rawWsp)) {
+      locked.wspTemplateId = rawWsp;
+      locked.blank = false;
+      return locked;
+    }
     locked.wspTemplateId = wspIdForDivision(division, opts.wspTemplateId);
     locked.blank =
       division === 'TRT' ||
@@ -104,6 +111,10 @@ export function lockSession(opts: {
   }
 
   if (division === 'TRT') {
+    if (isUserTemplateId(rawWet)) {
+      locked.wetTemplateId = rawWet;
+      return locked;
+    }
     if (kind === 'MNT' || isMntFilterTemplateId(rawWet)) {
       locked.wetTemplateId = 'mmf-filter-maint';
       locked.kind = 'MNT';
@@ -119,6 +130,10 @@ export function lockSession(opts: {
   }
 
   if (division === 'CP') {
+    if (isUserTemplateId(rawPs)) {
+      locked.psTemplateId = rawPs;
+      return locked;
+    }
     if (rawPs === 'blank' || (explicitBlank && !isCpVmsTemplate(rawPs))) {
       locked.psTemplateId = 'blank';
       locked.blank = true;
@@ -129,6 +144,10 @@ export function lockSession(opts: {
   }
 
   // PS / FB — never honor a leftover CP / WET template id
+  if (isUserTemplateId(rawPs)) {
+    locked.psTemplateId = rawPs;
+    return locked;
+  }
   if (rawPs === 'blank' || (explicitBlank && !(isPsTemplateId(rawPs) && rawPs !== 'blank'))) {
     locked.psTemplateId = 'blank';
     locked.blank = true;

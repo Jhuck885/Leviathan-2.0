@@ -73,13 +73,13 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       const res = await fetch('/api/drafts');
       const data = await res.json();
       if (!res.ok) {
-        setError(data.error || 'Failed to load drafts');
+        setError(data.error || data.message || 'Failed to load drafts');
         setDrafts([]);
         setDatabase(false);
       } else {
         setDrafts(Array.isArray(data.drafts) ? data.drafts : []);
-        setDatabase(!!data.database);
-        setMessage(data.message || '');
+        setDatabase(data.database !== false);
+        setMessage(data.source === 'drive' || data.source === 'both' ? 'drive' : 'server');
         if (typeof data.purged === 'number' && data.purged > 0) {
           setPurgedNote(`Cleared ${data.purged} leftover file(s).`);
         }
@@ -202,7 +202,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   };
 
   const removeDraft = async (docNum: string) => {
-    if (!confirm(`Delete this draft from Google Drive?\n\n${docNum}\n\nCannot be undone.`)) {
+    if (!confirm(`Delete this draft?\n\n${docNum}\n\nThe document number stays on the register. The book is removed.`)) {
       return;
     }
     setDeleting(true);
@@ -282,13 +282,15 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
 
       {database === false ? (
         <p className="text-xs text-amber-800 bg-amber-50 border border-amber-200 rounded px-3 py-2 mb-3">
-          {message ||
-            'Google Drive is not connected. Drafts stay in this browser until GOOGLE_SERVICE_ACCOUNT_JSON is set on Vercel.'}
+          {error || 'Saved drafts could not be loaded.'}
         </p>
       ) : (
         <div className="text-[11px] text-gray-600 mb-3 space-y-1">
           <p>
-            <strong>Vault:</strong> Leviathan/Drafts on Google Drive. Save Draft writes here. Open a row to resume.
+            <strong>Vault:</strong>{' '}
+            {message === 'drive'
+              ? 'Leviathan/Drafts on Google Drive. Open a row to resume or rev the book.'
+              : 'Each document number keeps its book here. Open a row to edit it or rev it up.'}
           </p>
           <p className="font-semibold text-mci-charcoal">
             {formatSize(totalBytes)} \u00b7 {drafts.length} book{drafts.length === 1 ? '' : 's'}
@@ -297,11 +299,9 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
         </div>
       )}
 
-      {error ? <p className="text-xs text-red-600 mb-2">{error}</p> : null}
-
       {!drafts.length && database !== false ? (
         <p className="text-sm text-gray-500 py-2">
-          No saved books in Google Drive yet. Click Save Draft in the O&M Builder.
+          No saved books yet. Save Draft in the builder, or open a blank on a new number.
         </p>
       ) : null}
 

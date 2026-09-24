@@ -132,20 +132,24 @@ export function OmBuilder() {
           body: JSON.stringify(serverPayload),
         });
         const data = await res.json().catch(() => ({}));
-        if (res.ok && (data.source === 'drive' || data.drive || data.database)) {
+        if (res.ok && data.ok) {
           lastServerStampRef.current = stamp;
-          setDraftStatus(silent ? 'AutoSaved to Google Drive' : 'Draft saved to Google Drive.');
+          const onDrive = data.source === 'drive' || data.source === 'both';
+          setDraftStatus(
+            onDrive
+              ? silent
+                ? 'AutoSaved to Google Drive'
+                : 'Draft saved to Google Drive.'
+              : silent
+                ? 'AutoSaved'
+                : 'Draft saved. Open this number again any time.'
+          );
           setTimeout(() => setDraftStatus(''), silent ? 4000 : 8000);
           return true;
         }
-        if (res.status === 503) {
-          setDraftStatus('Saved in this browser only — Google Drive is not connected.');
-        } else if (!res.ok) {
-          setDraftStatus('Saved locally. Drive error: ' + (data.error || res.statusText || 'unknown'));
-        } else {
-          lastServerStampRef.current = stamp;
-          setDraftStatus(silent ? 'AutoSaved locally' : 'Draft saved (local fallback).');
-        }
+        setDraftStatus(
+          'Saved in this browser only. ' + (data.error || 'The server did not keep this book.')
+        );
         setTimeout(() => setDraftStatus(''), 8000);
         return res.ok;
       } catch {

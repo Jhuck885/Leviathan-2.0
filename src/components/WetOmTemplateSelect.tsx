@@ -1,13 +1,13 @@
 'use client';
 
-import { useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
   WET_OM_TEMPLATES,
   type WetTemplateId,
   getWetTemplateMeta,
 } from '@/lib/om-wet-templates';
-import { listUserTemplates } from '@/lib/om-user-templates';
+import { listUserTemplates, subscribeUserTemplates } from '@/lib/om-user-templates';
 
 type Props = {
   value: WetTemplateId | string;
@@ -18,7 +18,9 @@ type Props = {
 export function WetOmTemplateSelect({ value, onChange, required = true }: Props) {
   const { data } = useSession();
   const email = data?.user?.email || '';
-  const mine = useMemo(() => listUserTemplates(email, 'TRT'), [email]);
+  const [tick, setTick] = useState(0);
+  useEffect(() => subscribeUserTemplates(() => setTick((n) => n + 1)), []);
+  const mine = useMemo(() => listUserTemplates(email, 'TRT'), [email, tick]);
   const meta = getWetTemplateMeta(value || null);
   const mineHit = mine.find((t) => t.id === value);
 

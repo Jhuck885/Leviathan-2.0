@@ -1,26 +1,15 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { driveDraftsConfigured, renameDraftOnDrive } from '@/lib/drive-drafts';
-import { DRIVE_DRAFTS_FOLDER_URL } from '@/lib/drive-cabinet';
+import { renameBook } from '@/lib/draft-cabinet';
 
 export const runtime = 'nodejs';
 
-/**
- * POST /api/drafts/rename
- * Body: { from: string, to: string, ctx?: Partial<OmBuilderContext> }
- */
+/** POST /api/drafts/rename — new document number, same book. */
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
-  }
-
-  if (!driveDraftsConfigured()) {
-    return NextResponse.json(
-      { error: 'Google Drive is not connected — rename requires Drive.' },
-      { status: 503 }
-    );
   }
 
   try {
@@ -28,9 +17,7 @@ export async function POST(req: NextRequest) {
     const from = String(body.from || '').trim();
     const to = String(body.to || '').trim();
     const ctxPatch =
-      body.ctx && typeof body.ctx === 'object'
-        ? (body.ctx as Record<string, unknown>)
-        : {};
+      body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
 
     if (!from || !to) {
       return NextResponse.json(
@@ -45,23 +32,8 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const saved = await renameDraftOnDrive({
-      from,
-      to,
-      ctxPatch,
-      savedBy: session.user.email,
-    });
-
-    return NextResponse.json({
-      ok: true,
-      from,
-      to,
-      ctx: { ...ctxPatch, documentNumber: to, num: to },
-      database: true,
-      source: 'drive',
-      drive: saved,
-      driveFolderUrl: DRIVE_DRAFTS_FOLDER_URL,
-    });
+    const saved = await renameBook({ from, to, ctxPatch, email: session.user.email });
+    return NextResponse.json({ ...saved, from, to });
   } catch (err) {
     console.error('POST /api/drafts/rename', err);
     return NextResponse.json(
