@@ -19,13 +19,24 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
     border: none !important;
     outline: none !important;
     box-shadow: none !important;
-    border-collapse: collapse !important;
+    border-collapse: separate !important;
+    border-spacing: 0 !important;
     width: calc(100% - 2px) !important;
     max-width: calc(100% - 2px) !important;
   }
   table:not(.om-print-shell):not(.om-cover-frame) th,
   table:not(.om-print-shell):not(.om-cover-frame) td {
-    border: 1px solid #111 !important;
+    border: 0 !important;
+    border-top: 1px solid #111 !important;
+    border-left: 1px solid #111 !important;
+  }
+  table:not(.om-print-shell):not(.om-cover-frame) th:last-child,
+  table:not(.om-print-shell):not(.om-cover-frame) td:last-child {
+    border-right: 1px solid #111 !important;
+  }
+  table:not(.om-print-shell):not(.om-cover-frame) tr:last-child th,
+  table:not(.om-print-shell):not(.om-cover-frame) tr:last-child td {
+    border-bottom: 1px solid #111 !important;
   }
   .om-safety-alert {
     width: calc(100% - 2px) !important;
