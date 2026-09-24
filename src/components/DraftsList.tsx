@@ -256,7 +256,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   };
 
   if (loading) {
-    return <div className="text-sm text-gray-400 py-4">Loading drafts\u2026</div>;
+    return <div className="text-sm text-gray-400 py-4">Loading drafts…</div>;
   }
 
   return (
@@ -293,7 +293,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
               : 'Each document number keeps its book here. Open a row to edit it or rev it up.'}
           </p>
           <p className="font-semibold text-mci-charcoal">
-            {formatSize(totalBytes)} \u00b7 {drafts.length} book{drafts.length === 1 ? '' : 's'}
+            {formatSize(totalBytes)} · {drafts.length} book{drafts.length === 1 ? '' : 's'}
           </p>
           {purgedNote ? <p className="text-amber-700">{purgedNote}</p> : null}
         </div>
@@ -324,7 +324,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     <div className="text-[12px] font-medium mt-1">{d.client || '\u2014'}</div>
                     <div className="text-[11px] text-gray-500">{d.description || '\u2014'}</div>
                     <div className="text-[10px] text-gray-400 mt-1">
-                      {formatSize(d.sizeBytes)} \u00b7 {formatWhen(d.updatedAt)}
+                      {formatSize(d.sizeBytes)} · {formatWhen(d.updatedAt)}
                     </div>
                   </div>
                 </label>
@@ -394,7 +394,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                         {d.documentNumber}
                       </div>
                       <div className="text-[10px] text-gray-400 mt-0.5">
-                        {d.projectType || '\u2014'} \u00b7 Rev {d.revision || '\u2014'} \u00b7 draft
+                        {d.projectType || '\u2014'} · Rev {d.revision || '\u2014'} · draft
                       </div>
                     </td>
                     <td className="py-2.5 pr-2 align-top">

@@ -230,28 +230,6 @@ export function OmBuilder() {
           if (!cancelled) setChecked(true);
           return;
         }
-        let serverDraft: DraftLike | null = null;
-        try {
-          const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber));
-          if (res.ok) {
-            const data = await res.json();
-            if (data.draft) {
-              serverDraft = {
-                fields: data.draft.fields,
-                customSections: data.draft.customSections,
-                mediaMap: data.draft.mediaMap,
-                cover: data.draft.cover,
-                revisionRows: data.draft.revisionRows,
-                ctx: data.draft.ctx,
-                sectionOverrides: data.draft.sectionOverrides,
-                savedAt: data.draft.updatedAt || data.draft.savedAt,
-                updatedAt: data.draft.updatedAt,
-              };
-            }
-          }
-        } catch {
-          /* offline */
-        }
         let localDraft: DraftLike | null = null;
         try {
           const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
@@ -260,8 +238,7 @@ export function OmBuilder() {
           localDraft = null;
         }
         localDraft = applyLocalDraftSidecars(parsed.documentNumber, localDraft);
-        const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
-        if (!cancelled) {
+        const paint = (draft: LoadedDraft | null) => {
           applyDraftToState(parsed, draft, {
             setFields,
             setMediaMap,
@@ -283,7 +260,41 @@ export function OmBuilder() {
           const blank = !!(parsed.blankDocument || dctx.blankDocument);
           setOpenMajors(defaultOpenMajors(pt, wetId, psId, blank));
           setOpenSubs(defaultOpenSubs(pt, wetId, psId, blank));
+        };
+        if (!cancelled) {
+          paint(localDraft as LoadedDraft | null);
+          setChecked(true);
         }
+        let serverDraft: DraftLike | null = null;
+        const ctrl = new AbortController();
+        const timer = window.setTimeout(() => ctrl.abort(), 12000);
+        try {
+          const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber), {
+            signal: ctrl.signal,
+          });
+          if (res.ok) {
+            const data = await res.json();
+            if (data.draft) {
+              serverDraft = {
+                fields: data.draft.fields,
+                customSections: data.draft.customSections,
+                mediaMap: data.draft.mediaMap,
+                cover: data.draft.cover,
+                revisionRows: data.draft.revisionRows,
+                ctx: data.draft.ctx,
+                sectionOverrides: data.draft.sectionOverrides,
+                savedAt: data.draft.updatedAt || data.draft.savedAt,
+                updatedAt: data.draft.updatedAt,
+              };
+            }
+          }
+        } catch {
+          /* offline or slow — the book already on this browser stays open */
+        } finally {
+          window.clearTimeout(timer);
+        }
+        const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
+        if (!cancelled && draft && draft !== localDraft) paint(draft);
         try {
           localStorage.removeItem('mci_om_load_from_server');
         } catch {
@@ -512,7 +523,7 @@ export function OmBuilder() {
   if (!checked) {
     return (
       <div className="flex items-center justify-center py-24">
-        <p className="text-sm text-gray-400">Loading\u2026</p>
+        <p className="text-sm text-gray-400">Loading…</p>
       </div>
     );
   }
@@ -529,7 +540,7 @@ export function OmBuilder() {
             href="/"
             className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
           >
-            \u2190 Document Number Generator
+            ← Document Number Generator
           </Link>
         </div>
         <DraftsList />
