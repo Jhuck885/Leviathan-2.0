@@ -1,4 +1,4 @@
-import { displayLineHtml, serializeLineEl, stripColorMarkers } from './om-rich-text';
+import { applyRichStyle, displayLineHtml, serializeLineEl } from './om-rich-text';
 
 export type ColorSavedSel = {
   startIndex: number;
@@ -50,56 +50,6 @@ function lineIntersection(el: HTMLElement, range: Range): { start: number; end: 
     end = tmp;
   }
   return { start: Math.max(0, start), end: Math.min(len, end) };
-}
-
-function markerLen(s: string, i: number): number {
-  const rest = s.slice(i);
-  const colorOpen = rest.match(/^\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/);
-  if (colorOpen) return colorOpen[0].length;
-  if (rest.startsWith('{/color}')) return 8;
-  if (rest.startsWith('{/b}') || rest.startsWith('{/i}')) return 4;
-  if (rest.startsWith('{b}') || rest.startsWith('{i}')) return 3;
-  return 0;
-}
-
-export function wrapVisibleRange(
-  serialized: string,
-  start: number,
-  end: number,
-  open: string,
-  close: string
-): string {
-  if (end <= start) return serialized;
-  const src = String(serialized || '');
-  let vis = 0;
-  let out = '';
-  let i = 0;
-  let opened = false;
-  while (i < src.length) {
-    const skip = markerLen(src, i);
-    if (skip) {
-      out += src.slice(i, i + skip);
-      i += skip;
-      continue;
-    }
-    if (vis === start && !opened) {
-      out += open;
-      opened = true;
-    }
-    out += src[i];
-    vis += 1;
-    i += 1;
-    if (vis === end && opened) {
-      out += close;
-      opened = false;
-    }
-  }
-  if (opened) out += close;
-  return out;
-}
-
-export function colorVisibleRange(serialized: string, start: number, end: number, hex: string): string {
-  return wrapVisibleRange(stripColorMarkers(serialized), start, end, `{color:${hex}}`, '{/color}');
 }
 
 function restyle(el: HTMLElement, raw: string): void {
@@ -166,19 +116,19 @@ export function applyMultiLineFontColor(
   root: HTMLElement,
   saved?: ColorSavedSel | null
 ): HTMLElement[] {
-  return paintJobs(jobsFor(root, saved), (raw, start, end) => colorVisibleRange(raw, start, end, hex));
+  return paintJobs(jobsFor(root, saved), (raw, start, end) => applyRichStyle(raw, start, end, 'color', hex));
 }
 
 export function applyMultiLineBold(
   root: HTMLElement,
   saved?: ColorSavedSel | null
 ): HTMLElement[] {
-  return paintJobs(jobsFor(root, saved), (raw, start, end) => wrapVisibleRange(raw, start, end, '{b}', '{/b}'));
+  return paintJobs(jobsFor(root, saved), (raw, start, end) => applyRichStyle(raw, start, end, 'b'));
 }
 
 export function applyMultiLineItalic(
   root: HTMLElement,
   saved?: ColorSavedSel | null
 ): HTMLElement[] {
-  return paintJobs(jobsFor(root, saved), (raw, start, end) => wrapVisibleRange(raw, start, end, '{i}', '{/i}'));
+  return paintJobs(jobsFor(root, saved), (raw, start, end) => applyRichStyle(raw, start, end, 'i'));
 }

@@ -3,6 +3,8 @@
  * Body sections only — not cover, TOC chrome, or pack attachment rows.
  */
 
+import { stripRichMarkers } from './om-rich-text';
+
 export type SectionTextEntry = {
   key: string;
   major: number;
@@ -46,7 +48,7 @@ export function searchSectionText(
 
   for (const e of entries) {
     const title = e.title || '';
-    const body = e.body || '';
+    const body = stripRichMarkers(e.body || '');
     const ti = title.toLowerCase().indexOf(lower);
     if (ti >= 0) {
       hits.push({

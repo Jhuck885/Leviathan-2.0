@@ -8,14 +8,14 @@ export const HANG_PX = 28;
 
 export function escHtml(s: string): string {
   return String(s || '')
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/&/g, '\u0026amp;')
+    .replace(/</g, '\u0026lt;')
+    .replace(/>/g, '\u0026gt;')
+    .replace(/"/g, '\u0026quot;');
 }
 
 function escAttr(s: string): string {
-  return escHtml(s).replace(/'/g, '&#39;');
+  return escHtml(s).replace(/'/g, '\u0026#39;');
 }
 
 export function isSafeHttpUrl(url: string): boolean {
@@ -137,7 +137,183 @@ function applyEmphasis(s: string): string {
   return s;
 }
 
+/** Drop any marker the renderer did not consume so `{b}` never prints as text. */
+function stripDanglingMarkers(s: string): string {
+  return s.replace(/\{\/?b\}|\{\/?i\}|\{\/color\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/gi, '');
+}
+
+export type RichRun = { text: string; b: boolean; i: boolean; color: string | null };
+
+function mergeRuns(runs: RichRun[]): RichRun[] {
+  const out: RichRun[] = [];
+  for (const run of runs) {
+    if (!run.text) continue;
+    const prev = out[out.length - 1];
+    if (prev && prev.b === run.b && prev.i === run.i && prev.color === run.color) prev.text += run.text;
+    else out.push({ text: run.text, b: run.b, i: run.i, color: run.color });
+  }
+  return out;
+}
+
+/** One level of bold, italic, and color. Nested `{b}{b}` stays bold through the outer close. */
+export function parseRichRuns(raw: string): RichRun[] {
+  const s = String(raw || '');
+  const runs: RichRun[] = [];
+  let buf = '';
+  let b = 0;
+  let i = 0;
+  const colors: string[] = [];
+  const flush = () => {
+    if (!buf) return;
+    runs.push({
+      text: buf,
+      b: b > 0,
+      i: i > 0,
+      color: colors.length ? colors[colors.length - 1] : null,
+    });
+    buf = '';
+  };
+  let p = 0;
+  while (p < s.length) {
+    const rest = s.slice(p);
+    const lower = rest.slice(0, 12).toLowerCase();
+    if (lower.startsWith('{b}')) {
+      flush();
+      b += 1;
+      p += 3;
+      continue;
+    }
+    if (lower.startsWith('{/b}')) {
+      flush();
+      b = Math.max(0, b - 1);
+      p += 4;
+      continue;
+    }
+    if (lower.startsWith('{i}')) {
+      flush();
+      i += 1;
+      p += 3;
+      continue;
+    }
+    if (lower.startsWith('{/i}')) {
+      flush();
+      i = Math.max(0, i - 1);
+      p += 4;
+      continue;
+    }
+    if (lower.startsWith('{/color}')) {
+      flush();
+      colors.pop();
+      p += 8;
+      continue;
+    }
+    const colorOpen = rest.match(/^\{color:\s*(#[0-9A-Fa-f]{3,8})\s*\}/i);
+    if (colorOpen) {
+      flush();
+      const hex = normalizeHex(colorOpen[1]);
+      if (hex) colors.push(hex);
+      p += colorOpen[0].length;
+      continue;
+    }
+    buf += s[p];
+    p += 1;
+  }
+  flush();
+  return mergeRuns(runs);
+}
+
+export function serializeRichRuns(runs: RichRun[]): string {
+  let out = '';
+  let b = false;
+  let i = false;
+  let color: string | null = null;
+  const close = () => {
+    if (color) {
+      out += '{/color}';
+      color = null;
+    }
+    if (i) {
+      out += '{/i}';
+      i = false;
+    }
+    if (b) {
+      out += '{/b}';
+      b = false;
+    }
+  };
+  for (const run of runs) {
+    if (!run.text) continue;
+    if (b !== run.b || i !== run.i || color !== run.color) {
+      close();
+      if (run.b) {
+        out += '{b}';
+        b = true;
+      }
+      if (run.i) {
+        out += '{i}';
+        i = true;
+      }
+      if (run.color) {
+        out += '{color:' + run.color + '}';
+        color = run.color;
+      }
+    }
+    out += run.text;
+  }
+  close();
+  return out;
+}
+
+export function canonicalizeRichText(raw: string): string {
+  return serializeRichRuns(parseRichRuns(raw));
+}
+
+export function stripRichMarkers(raw: string): string {
+  return parseRichRuns(raw).map((run) => run.text).join('');
+}
+
+export function applyRichStyle(
+  raw: string,
+  start: number,
+  end: number,
+  kind: 'b' | 'i' | 'color',
+  hex?: string | null
+): string {
+  const chars: { ch: string; b: boolean; i: boolean; color: string | null }[] = [];
+  parseRichRuns(raw).forEach((run) => {
+    for (const ch of run.text) chars.push({ ch, b: run.b, i: run.i, color: run.color });
+  });
+  const from = Math.max(0, start);
+  const to = Math.min(chars.length, end);
+  if (to <= from) return canonicalizeRichText(raw);
+  const slice = chars.slice(from, to);
+  if (kind === 'b') {
+    const on = !slice.every((c) => c.b);
+    slice.forEach((c) => {
+      c.b = on;
+    });
+  } else if (kind === 'i') {
+    const on = !slice.every((c) => c.i);
+    slice.forEach((c) => {
+      c.i = on;
+    });
+  } else {
+    const next = hex ? normalizeHex(hex) : null;
+    slice.forEach((c) => {
+      c.color = next;
+    });
+  }
+  const next: RichRun[] = [];
+  chars.forEach((c) => {
+    const prev = next[next.length - 1];
+    if (prev && prev.b === c.b && prev.i === c.i && prev.color === c.color) prev.text += c.ch;
+    else next.push({ text: c.ch, b: c.b, i: c.i, color: c.color });
+  });
+  return serializeRichRuns(next);
+}
+
 function applyMarkers(s: string, linkColor: string, forPrint = false): string {
+  s = canonicalizeRichText(s);
   s = applyColorMarkers(s, forPrint);
 
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
@@ -164,6 +340,7 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
   );
 
   s = applyEmphasis(s);
+  s = stripDanglingMarkers(s);
   return applyColorMarkers(s, forPrint);
 }
 

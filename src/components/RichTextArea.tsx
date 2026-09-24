@@ -12,6 +12,7 @@ import {
   BULLET_OPTIONS,
   listMarkOf,
   withListMark,
+  canonicalizeRichText,
 } from '@/lib/om-rich-text';
 import {
   applyMultiLineBold,
@@ -76,7 +77,7 @@ function readLines(root: HTMLElement): Line[] {
   if (!els.length) return [{ indent: 0, text: root.innerText || root.textContent || '' }];
   return els.map((el) => ({
     indent: Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0),
-    text: serializeLineEl(el),
+    text: canonicalizeRichText(serializeLineEl(el)),
   }));
 }
 
@@ -186,6 +187,17 @@ function placeSelectionAcross(
   }
   sel.removeAllRanges();
   sel.addRange(r);
+}
+
+function repairLeakedMarkers(root: HTMLElement): void {
+  lineEls(root).forEach((el) => {
+    if (!/\{(?:\/)?b\}|\{(?:\/)?i\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}|\{\/color\}/i.test(el.textContent || '')) {
+      return;
+    }
+    const indent = parseInt(el.dataset.indent || '0', 10) || 0;
+    el.innerHTML = displayLineHtml(serializeLineEl(el));
+    styleLine(el, indent);
+  });
 }
 
 function refreshLine(el: HTMLElement) {
@@ -571,7 +583,11 @@ export function RichTextArea({
           focusedRef.current = false;
           emit();
         }}
-        onInput={() => emit()}
+        onInput={() => {
+          const root = rootRef.current;
+          if (root) repairLeakedMarkers(root);
+          emit();
+        }}
         onKeyDown={onKeyDown}
         onMouseUp={rememberRange}
         onKeyUp={rememberRange}
