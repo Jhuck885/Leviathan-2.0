@@ -22,9 +22,11 @@ export type SectionSearchHit = {
   level: 1 | 2 | 3;
   where: 'title' | 'body';
   snippet: string;
-  /** Character offset of the match in title or body */
+  /** Character offset of the match in the title or body. */
   matchStart: number;
   matchLength: number;
+  /** Exact characters that matched, so the page can mark them without rewriting the book. */
+  matchText?: string;
 };
 
 function snippetAround(text: string, idx: number, len: number, radius = 42): string {
@@ -66,6 +68,7 @@ export function searchSectionText(
         snippet: snippetAround(title, ti, qLen),
         matchStart: ti,
         matchLength: qLen,
+        matchText: title.slice(ti, ti + qLen),
       });
     }
     let from = 0;
@@ -83,6 +86,7 @@ export function searchSectionText(
         snippet: snippetAround(body, bi, qLen),
         matchStart: bi,
         matchLength: qLen,
+        matchText: body.slice(bi, bi + qLen),
       });
       from = bi + Math.max(qLen, 1);
     }
@@ -101,14 +105,123 @@ export function tokenizeForSpell(text: string): string[] {
   return words;
 }
 
+const WORD_HL = 'om-search-word';
+
+function highlightSet(): { set: (name: string, value: unknown) => void; delete: (name: string) => void } | null {
+  const css = (globalThis as { CSS?: { highlights?: { set: (name: string, value: unknown) => void; delete: (name: string) => void } } }).CSS;
+  return css?.highlights || null;
+}
+
+function paintRange(range: Range): void {
+  const set = highlightSet();
+  const Ctor = (globalThis as { Highlight?: new (...ranges: Range[]) => unknown }).Highlight;
+  if (set && Ctor) {
+    set.set(WORD_HL, new Ctor(range));
+    return;
+  }
+  const sel = window.getSelection();
+  if (!sel) return;
+  sel.removeAllRanges();
+  sel.addRange(range);
+}
+
+function clearWordHighlight(): void {
+  highlightSet()?.delete(WORD_HL);
+}
+
+function textMap(root: HTMLElement): { text: string; boxes: { node: Text; start: number }[] } {
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  const boxes: { node: Text; start: number }[] = [];
+  let text = '';
+  let n: Node | null = walker.nextNode();
+  while (n) {
+    const node = n as Text;
+    const parent = node.parentElement;
+    if (parent && !parent.closest('button, select, script, style')) {
+      const value = node.data || '';
+      if (value) {
+        boxes.push({ node, start: text.length });
+        text += value;
+      }
+    }
+    n = walker.nextNode();
+  }
+  return { text, boxes };
+}
+
+function rangeFor(text: string, boxes: { node: Text; start: number }[], index: number, len: number): Range | null {
+  const end = index + len;
+  let startNode: Text | null = null;
+  let startOff = 0;
+  let endNode: Text | null = null;
+  let endOff = 0;
+  for (let i = 0; i < boxes.length; i++) {
+    const box = boxes[i];
+    const next = i + 1 < boxes.length ? boxes[i + 1].start : text.length;
+    if (!startNode && index >= box.start && index < next) {
+      startNode = box.node;
+      startOff = index - box.start;
+    }
+    if (end > box.start && end <= next) {
+      endNode = box.node;
+      endOff = end - box.start;
+    }
+    if (startNode && endNode) break;
+  }
+  if (!startNode || !endNode) return null;
+  try {
+    const range = document.createRange();
+    range.setStart(startNode, Math.min(startOff, startNode.data.length));
+    range.setEnd(endNode, Math.min(endOff, endNode.data.length));
+    return range;
+  } catch {
+    return null;
+  }
+}
+
+function findNeedle(root: HTMLElement, needle: string, preferStart: number): Range | null {
+  const n = needle.toLowerCase();
+  if (!n) return null;
+  const { text, boxes } = textMap(root);
+  const lower = text.toLowerCase();
+  if (lower.slice(preferStart, preferStart + n.length) === n) {
+    return rangeFor(text, boxes, preferStart, n.length);
+  }
+  let best = -1;
+  let from = 0;
+  while (from < lower.length) {
+    const i = lower.indexOf(n, from);
+    if (i < 0) break;
+    if (best < 0 || Math.abs(i - preferStart) < Math.abs(best - preferStart)) best = i;
+    from = i + Math.max(n.length, 1);
+  }
+  if (best < 0) return null;
+  return rangeFor(text, boxes, best, n.length);
+}
+
+function selectField(el: HTMLInputElement | HTMLTextAreaElement, needle: string): boolean {
+  const value = el.value || '';
+  const i = value.toLowerCase().indexOf(needle.toLowerCase());
+  if (i < 0) return false;
+  el.focus({ preventScroll: true });
+  try {
+    el.setSelectionRange(i, i + needle.length);
+  } catch {
+    /* ignore */
+  }
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  return true;
+}
+
 export function clearSearchHighlight(): void {
   if (typeof document === 'undefined') return;
   document.querySelectorAll('.om-search-hit').forEach((el) => {
     el.classList.remove('om-search-hit');
   });
+  clearWordHighlight();
 }
 
-/** Clear previous search highlights and apply to the hit section + select match in textarea. */
+/** Outline the section and mark the matched word. Does not write into the book. */
 export function applySearchHighlight(hit: SectionSearchHit): void {
   if (typeof document === 'undefined') return;
 
@@ -118,29 +231,41 @@ export function applySearchHighlight(hit: SectionSearchHit): void {
   if (!root) return;
 
   root.classList.add('om-search-hit');
-  root.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  const needle = hit.matchText || '';
 
-  if (hit.where === 'body') {
-    const ta = root.querySelector('textarea');
-    if (ta instanceof HTMLTextAreaElement) {
-      const start = hit.matchStart;
-      const end = hit.matchStart + hit.matchLength;
-      ta.focus({ preventScroll: true });
-      try {
-        ta.setSelectionRange(start, end);
-      } catch {
-        /* ignore */
+  if (hit.where === 'title' && needle) {
+    const label = root.querySelector('label');
+    const range = label ? findNeedle(label, needle, hit.matchStart) : findNeedle(root, needle, hit.matchStart);
+    if (range) {
+      paintRange(range);
+      (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement)?.scrollIntoView({
+        behavior: 'smooth',
+        block: 'center',
+      });
+      return;
+    }
+  }
+
+  if (hit.where === 'body' && needle) {
+    const editor = root.querySelector('[contenteditable="true"]');
+    if (editor instanceof HTMLElement && hit.matchStart <= (editor.textContent || '').length) {
+      const range = findNeedle(editor, needle, hit.matchStart);
+      if (range) {
+        paintRange(range);
+        (range.startContainer instanceof Element ? range.startContainer : range.startContainer.parentElement)?.scrollIntoView({
+          behavior: 'smooth',
+          block: 'center',
+        });
+        return;
       }
-      try {
-        const before = ta.value.slice(0, start);
-        const lines = before.split('\n').length;
-        const style = window.getComputedStyle(ta);
-        const lineHeight = parseFloat(style.lineHeight) || 18;
-        const pad = parseFloat(style.paddingTop) || 0;
-        ta.scrollTop = Math.max(0, (lines - 2) * lineHeight - pad);
-      } catch {
-        /* ignore */
+    }
+    const fields = root.querySelectorAll('textarea, td input, th input');
+    for (const el of fields) {
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        if (selectField(el, needle)) return;
       }
     }
   }
+
+  root.scrollIntoView({ behavior: 'smooth', block: 'center' });
 }

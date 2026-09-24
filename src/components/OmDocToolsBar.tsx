@@ -7,6 +7,7 @@ import {
   searchSectionText,
   tokenizeForSpell,
   clearSearchHighlight,
+  applySearchHighlight,
 } from '@/lib/om-section-text';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import { OmPopupClose } from './OmPopupClose';
@@ -41,6 +42,13 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
   useEffect(() => {
     setActiveHit(0);
   }, [query]);
+
+  useEffect(() => {
+    if (panel !== 'search' || !query.trim() || !hits.length) return;
+    const hit = hits[activeHit] || hits[0];
+    const t = window.setTimeout(() => applySearchHighlight(hit), 60);
+    return () => window.clearTimeout(t);
+  }, [panel, query, hits, activeHit]);
 
   useEffect(() => {
     if (panel !== 'search' || !query.trim()) {
@@ -125,8 +133,11 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
         .om-search-hit {
           outline: 2px solid #f59e0b !important;
           outline-offset: 3px;
-          background-color: rgba(254, 243, 199, 0.55) !important;
           border-radius: 6px;
+        }
+        ::highlight(om-search-word) {
+          background-color: #facc15;
+          color: #111;
         }
       `}</style>
 
