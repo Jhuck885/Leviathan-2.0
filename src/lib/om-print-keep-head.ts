@@ -25,16 +25,6 @@ const KEEP_HEAD_PRINT_CSS = `
   page-break-inside: avoid !important;
   break-inside: avoid !important;
 }
-#om-root h2.om-major-heading::after,
-#om-root h3.om-sub-heading::after,
-#om-root h4.om-sub-heading::after,
-#om-root .om-major-heading::after,
-#om-root .om-sub-heading::after {
-  content: "";
-  display: block;
-  height: 1.35in;
-  margin-bottom: -1.35in;
-}
 #om-root p.om-body-p,
 #om-root .om-keep-head + p,
 #om-root h2 + p,
@@ -42,11 +32,6 @@ const KEEP_HEAD_PRINT_CSS = `
 #om-root h4 + p {
   page-break-before: avoid !important;
   break-before: avoid-page !important;
-}
-.om-keep-head {
-  page-break-inside: avoid !important;
-  break-inside: avoid-page !important;
-  break-inside: avoid !important;
 }
 .om-indent, .om-hang {
   white-space: pre-wrap !important;

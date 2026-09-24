@@ -208,14 +208,8 @@ function buildPrintCss(brandBlue: string): string {
     .om-table-block { page-break-inside: auto !important; }
     p.om-cover-banner { font-size: 22px !important; line-height: 1.15 !important; white-space: normal !important; margin: 0 !important; }
     .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 6px !important; white-space: normal !important; }
-    .om-keep-head { page-break-inside: avoid !important; break-inside: avoid-page !important; }
   }
 ` + OM_PRINT_TABLE_BORDER_CSS + `
-  .om-keep-head {
-    page-break-inside: avoid !important;
-    break-inside: avoid-page !important;
-    break-inside: avoid !important;
-  }
   h2.om-major-heading, .om-major-heading,
   h3.om-sub-heading, .om-sub-heading,
   h4.om-sub-heading {
@@ -257,10 +251,10 @@ function absolutizeAssetUrls(html: string): string {
 }
 
 const KEEP_TOGETHER_SELECTOR =
-  '.om-safety-alert, .om-safety-legend, .om-figure, .hmi-plate, .hmi-note-with-image, .om-keep-head';
+  '.om-safety-alert, .om-safety-legend, .om-figure, .hmi-plate, .hmi-note-with-image';
 
 function isKeepTogether(el: Element): boolean {
-  if (el.classList && el.classList.contains('om-keep-head')) return true;
+  if (el.classList && el.classList.contains('om-keep-head')) return false;
   if (el.matches && el.matches(KEEP_TOGETHER_SELECTOR)) return true;
   return el.tagName === 'H2' || el.tagName === 'H3' || el.tagName === 'H4';
 }

@@ -94,18 +94,20 @@ async function listDraftFiles(token: string): Promise<DriveFile[]> {
   );
 }
 
+function newestFile(files: DriveFile[]): DriveFile | null {
+  if (!files.length) return null;
+  return files.slice().sort((a, b) => String(b.modifiedTime || '').localeCompare(String(a.modifiedTime || '')))[0];
+}
+
 async function findDraftFile(token: string, documentNumber: string): Promise<DriveFile | null> {
   const name = draftFileName(documentNumber);
   const files = await listDraftFiles(token);
-  const exact = files.find((f) => f.name === name);
-  if (exact) return exact;
+  const exactName = files.filter((f) => f.name === name);
+  if (exactName.length) return newestFile(exactName);
   const key = docKey(documentNumber);
   if (!key) return null;
-  return (
-    files.find((f) => docKey(f.name.replace(/-DRAFT\.json$/i, '')) === key) ||
-    files.find((f) => docKey(f.name).includes(key) || key.includes(docKey(f.name.replace(/-DRAFT\.json$/i, '')))) ||
-    null
-  );
+  const exactKey = files.filter((f) => docKey(f.name.replace(/-DRAFT\.json$/i, '')) === key);
+  return newestFile(exactKey);
 }
 
 async function readFileJson(token: string, id: string): Promise<Record<string, unknown> | null> {
