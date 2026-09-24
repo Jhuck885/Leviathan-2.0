@@ -2,6 +2,13 @@
 
 import { useState, useEffect } from 'react';
 import { OmPopupClose } from './OmPopupClose';
+import { omBuilderHref } from '@/lib/om-draft-boot';
+import {
+  bareRevision,
+  getRevisionLabel,
+  replaceRevisionSegment,
+} from '@/domain/document-number';
+import { IFA_REVISIONS, IFR_REVISIONS, REVISION_LABELS } from '@/domain/config/taxonomies';
 
 export type RenameCtx = {
   documentNumber: string;
@@ -23,6 +30,76 @@ type Props = {
   onRenamed: (result: { to: string; ctx: Record<string, unknown> }) => void;
 };
 
+type Mode = 'correct' | 'revise';
+
+function suggestNext(current: string): string {
+  const bare = bareRevision(current);
+  const ifr = IFR_REVISIONS.indexOf(bare as (typeof IFR_REVISIONS)[number]);
+  if (ifr >= 0 && ifr < IFR_REVISIONS.length - 1) return IFR_REVISIONS[ifr + 1];
+  if (ifr === IFR_REVISIONS.length - 1) return IFA_REVISIONS[0];
+  const ifa = IFA_REVISIONS.indexOf(bare as (typeof IFA_REVISIONS)[number]);
+  if (ifa >= 0 && ifa < IFA_REVISIONS.length - 1) return IFA_REVISIONS[ifa + 1];
+  return IFR_REVISIONS[0];
+}
+
+function retargetLocal(prefix: string, from: string, to: string, mode: 'move' | 'copy') {
+  const raw = localStorage.getItem(prefix + from);
+  if (!raw) return;
+  let next = raw;
+  try {
+    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    if (parsed && typeof parsed === 'object') {
+      parsed.documentNumber = to;
+      if (parsed.ctx && typeof parsed.ctx === 'object') {
+        const ctx = parsed.ctx as Record<string, unknown>;
+        ctx.documentNumber = to;
+        ctx.num = to;
+        parsed.ctx = ctx;
+      }
+      next = JSON.stringify(parsed);
+    }
+  } catch {
+    /* keep the raw copy */
+  }
+  localStorage.setItem(prefix + to, next);
+  if (mode === 'move' && from !== to) localStorage.removeItem(prefix + from);
+}
+
+function rememberNumber(to: string, extra: Record<string, unknown>) {
+  let ctx: Record<string, unknown> = {};
+  try {
+    const raw = localStorage.getItem('mci_om_context');
+    if (raw) ctx = JSON.parse(raw) as Record<string, unknown>;
+  } catch {
+    ctx = {};
+  }
+  const next = { ...ctx, ...extra, documentNumber: to, num: to };
+  localStorage.setItem('mci_om_context', JSON.stringify(next));
+  localStorage.setItem('mci_om_load_from_server', to);
+  window.history.replaceState({}, '', omBuilderHref(to));
+}
+
+function saveOpenBook(): Promise<boolean> {
+  return new Promise((resolve) => {
+    let settled = false;
+    const timer = window.setTimeout(() => {
+      if (!settled) resolve(false);
+    }, 15000);
+    window.dispatchEvent(
+      new CustomEvent('mci-om-save-draft-now', {
+        detail: {
+          done: (ok: boolean) => {
+            if (settled) return;
+            settled = true;
+            window.clearTimeout(timer);
+            resolve(!!ok);
+          },
+        },
+      })
+    );
+  });
+}
+
 export function RenameDocumentDialog({
   open,
   onClose,
@@ -30,35 +107,67 @@ export function RenameDocumentDialog({
   initialCtx,
   onRenamed,
 }: Props) {
+  const [mode, setMode] = useState<Mode>('revise');
   const [to, setTo] = useState(from);
   const [projectNumber, setProjectNumber] = useState(initialCtx?.projectNumber || '');
   const [client, setClient] = useState(initialCtx?.client || '');
   const [description, setDescription] = useState(initialCtx?.description || '');
+  const [revision, setRevision] = useState('0.2');
+  const [changeDescription, setChangeDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (open) {
-      setTo(from);
-      setProjectNumber(initialCtx?.projectNumber || '');
-      setClient(initialCtx?.client || '');
-      setDescription(initialCtx?.description || '');
-      setError('');
-      setBusy(false);
-    }
-  }, [open, from, initialCtx?.projectNumber, initialCtx?.client, initialCtx?.description]);
+    if (!open) return;
+    setMode('revise');
+    setTo(from);
+    setProjectNumber(initialCtx?.projectNumber || '');
+    setClient(initialCtx?.client || '');
+    setDescription(initialCtx?.description || '');
+    setRevision(suggestNext(initialCtx?.revision || from.match(/REV([0-9A-Za-z.]+)$/i)?.[1] || ''));
+    setChangeDescription('');
+    setError('');
+    setBusy(false);
+  }, [open, from, initialCtx?.projectNumber, initialCtx?.client, initialCtx?.description, initialCtx?.revision]);
 
   if (!open) return null;
 
-  const submit = async () => {
+  const nextNumber = replaceRevisionSegment(from, revision) || '';
+  const currentBare = bareRevision(
+    initialCtx?.revision || from.match(/REV([0-9A-Za-z.]+)$/i)?.[1] || ''
+  ).toUpperCase();
+
+  const finish = (next: string, ctx: Record<string, unknown>, move: 'move' | 'copy') => {
+    try {
+      retargetLocal('mci_om_draft_', from, next, move);
+      retargetLocal('mci_om_media_', from, next, move);
+      rememberNumber(next, ctx);
+    } catch {
+      /* the server copy is what a refresh loads */
+    }
+    onRenamed({ to: next, ctx: { ...ctx, documentNumber: next } });
+    onClose();
+  };
+
+  const submitCorrect = async () => {
     const next = to.trim();
     if (!next) {
       setError('Enter the corrected document number.');
       return;
     }
+    if (next === from) {
+      setError('The corrected number is the same as this one.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
+      const saved = await saveOpenBook();
+      if (!saved) {
+        setError('Save the draft to the server before correcting the number.');
+        setBusy(false);
+        return;
+      }
       const res = await fetch('/api/drafts/rename', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -74,36 +183,62 @@ export function RenameDocumentDialog({
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
-        setError(data.error || `Rename failed (${res.status})`);
+        setError(data.error || `Could not correct the number (${res.status})`);
         setBusy(false);
         return;
       }
-
-      try {
-        const oldKey = 'mci_om_draft_' + from;
-        const newKey = 'mci_om_draft_' + next;
-        const raw = localStorage.getItem(oldKey);
-        if (raw) {
-          const parsed = JSON.parse(raw);
-          parsed.documentNumber = next;
-          parsed.ctx = { ...(parsed.ctx || {}), ...(data.ctx || {}), documentNumber: next };
-          localStorage.setItem(newKey, JSON.stringify(parsed));
-          if (oldKey !== newKey) localStorage.removeItem(oldKey);
-        }
-        localStorage.setItem(
-          'mci_om_context',
-          JSON.stringify({ ...(data.ctx || {}), documentNumber: next, num: next })
-        );
-        localStorage.setItem('mci_om_load_from_server', next);
-      } catch {
-        // ignore localStorage errors
-      }
-
-      onRenamed({ to: next, ctx: data.ctx || { documentNumber: next } });
-      onClose();
+      finish(next, (data.ctx as Record<string, unknown>) || {}, 'move');
     } catch {
       setError('Could not reach the server.');
-    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitRevise = async () => {
+    if (!nextNumber) {
+      setError('This number has no REV segment, so the next revision cannot be built.');
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const saved = await saveOpenBook();
+      if (!saved) {
+        setError('Save the draft to the server before issuing the next revision.');
+        setBusy(false);
+        return;
+      }
+      const res = await fetch('/api/drafts/revise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          from,
+          revision,
+          changeDescription: changeDescription.trim(),
+          ctx: {
+            client: client.trim() || initialCtx?.client || '',
+            description: description.trim() || initialCtx?.description || '',
+            docType: initialCtx?.docType || '',
+            docTypeName: initialCtx?.docTypeName || '',
+            category: '',
+          },
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || `Could not issue the revision (${res.status})`);
+        setBusy(false);
+        return;
+      }
+      const ctx = {
+        ...((data.ctx as Record<string, unknown>) || {}),
+        revision,
+        revisionLabel: getRevisionLabel(revision),
+        documentNumber: String(data.to || nextNumber),
+      };
+      finish(String(data.to || nextNumber), ctx, 'copy');
+    } catch {
+      setError('Could not reach the server.');
       setBusy(false);
     }
   };
@@ -115,16 +250,40 @@ export function RenameDocumentDialog({
       aria-modal="true"
       aria-labelledby="rename-doc-title"
     >
-      <div className="relative w-full max-w-lg rounded-lg border border-mci-border bg-white shadow-xl">
-        <OmPopupClose onClick={onClose} label="Close rename" />
+      <div className="relative w-full max-w-lg rounded-lg border border-mci-border bg-white shadow-xl max-h-[90vh] overflow-y-auto">
+        <OmPopupClose onClick={onClose} label="Close change number" />
         <div className="border-b border-gray-100 px-4 py-3 pr-10">
           <h2 id="rename-doc-title" className="text-sm font-bold text-mci-charcoal uppercase tracking-wide">
             Change document number
           </h2>
           <p className="mt-1 text-[11px] text-gray-500">
-            Correct a wrong project / client code without losing O&M progress. Draft content stays;
-            only the number (and register row, if any) is updated.
+            Correct a draft that was never issued, or issue the next revision and keep the old number.
           </p>
+        </div>
+
+        <div className="flex gap-2 px-4 pt-3">
+          <button
+            type="button"
+            onClick={() => { setMode('revise'); setError(''); }}
+            className={`rounded px-2.5 py-1 text-[11px] font-semibold border ${
+              mode === 'revise'
+                ? 'bg-mci-charcoal text-white border-mci-charcoal'
+                : 'bg-white text-gray-600 border-gray-300'
+            }`}
+          >
+            Issue next revision
+          </button>
+          <button
+            type="button"
+            onClick={() => { setMode('correct'); setError(''); }}
+            className={`rounded px-2.5 py-1 text-[11px] font-semibold border ${
+              mode === 'correct'
+                ? 'bg-mci-charcoal text-white border-mci-charcoal'
+                : 'bg-white text-gray-600 border-gray-300'
+            }`}
+          >
+            Correct this draft
+          </button>
         </div>
 
         <div className="space-y-3 px-4 py-4">
@@ -137,56 +296,112 @@ export function RenameDocumentDialog({
             </div>
           </div>
 
-          <div>
-            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              New document number
-            </label>
-            <input
-              type="text"
-              value={to}
-              onChange={(e) => setTo(e.target.value)}
-              className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
-              placeholder="MCI–PS–12345–CLIENT–DESC–OMM–REV0.1"
-              autoFocus
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Project number
-              </label>
-              <input
-                type="text"
-                value={projectNumber}
-                onChange={(e) => setProjectNumber(e.target.value)}
-                className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
-              />
-            </div>
-            <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Client
-              </label>
-              <input
-                type="text"
-                value={client}
-                onChange={(e) => setClient(e.target.value)}
-                className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-              Description
-            </label>
-            <input
-              type="text"
-              value={description}
-              onChange={(e) => setDescription(e.target.value)}
-              className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
-            />
-          </div>
+          {mode === 'revise' ? (
+            <>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  Next revision
+                </label>
+                <select
+                  value={revision}
+                  onChange={(e) => setRevision(e.target.value)}
+                  className="w-full rounded border border-mci-border px-2.5 py-2 text-[13px] focus:border-mci-red focus:outline-none"
+                >
+                  <optgroup label="Issued for review">
+                    {IFR_REVISIONS.map((code) => (
+                      <option key={code} value={code} disabled={code.toUpperCase() === currentBare}>
+                        {code} – {REVISION_LABELS[code]}
+                      </option>
+                    ))}
+                  </optgroup>
+                  <optgroup label="Issued for approval">
+                    {IFA_REVISIONS.map((code) => (
+                      <option key={code} value={code} disabled={code.toUpperCase() === currentBare}>
+                        {code} – {REVISION_LABELS[code]}
+                      </option>
+                    ))}
+                  </optgroup>
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  New number
+                </label>
+                <div className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 font-mono text-[12px] text-gray-800 break-all">
+                  {nextNumber || 'Cannot build the next number from this one.'}
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  What changed
+                </label>
+                <input
+                  type="text"
+                  value={changeDescription}
+                  onChange={(e) => setChangeDescription(e.target.value)}
+                  placeholder="Shown on the revision history"
+                  className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                />
+                <p className="mt-1 text-[10px] text-gray-400">
+                  The book is copied forward. This number stays on the register as Superseded. The new number becomes Current.
+                </p>
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  Corrected document number
+                </label>
+                <input
+                  type="text"
+                  value={to}
+                  onChange={(e) => setTo(e.target.value)}
+                  className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
+                  placeholder="MCI–PS–12345–CLIENT–DESC–OMM–REV0.1"
+                  autoFocus
+                />
+                <p className="mt-1 text-[10px] text-gray-400">
+                  Only for a number that was never Current. The draft moves. A Current number has to be revised, not renamed.
+                </p>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                    Project number
+                  </label>
+                  <input
+                    type="text"
+                    value={projectNumber}
+                    onChange={(e) => setProjectNumber(e.target.value)}
+                    className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                  />
+                </div>
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                    Client
+                  </label>
+                  <input
+                    type="text"
+                    value={client}
+                    onChange={(e) => setClient(e.target.value)}
+                    className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                  />
+                </div>
+              </div>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  Description
+                </label>
+                <input
+                  type="text"
+                  value={description}
+                  onChange={(e) => setDescription(e.target.value)}
+                  className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                />
+              </div>
+            </>
+          )}
 
           {error ? (
             <p className="rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[12px] text-red-700">
@@ -204,14 +419,25 @@ export function RenameDocumentDialog({
           >
             Cancel
           </button>
-          <button
-            type="button"
-            onClick={submit}
-            disabled={busy}
-            className="rounded bg-mci-red px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-mci-red-dark disabled:opacity-50"
-          >
-            {busy ? 'Updating…' : 'Save new number'}
-          </button>
+          {mode === 'revise' ? (
+            <button
+              type="button"
+              onClick={submitRevise}
+              disabled={busy || !nextNumber}
+              className="rounded bg-mci-red px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-mci-red-dark disabled:opacity-50"
+            >
+              {busy ? 'Issuing…' : 'Issue revision'}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={submitCorrect}
+              disabled={busy}
+              className="rounded bg-mci-red px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-mci-red-dark disabled:opacity-50"
+            >
+              {busy ? 'Updating…' : 'Save corrected number'}
+            </button>
+          )}
         </div>
       </div>
     </div>

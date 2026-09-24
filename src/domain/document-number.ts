@@ -88,3 +88,71 @@ export function getRevisionLabel(revision: string): string {
   const bare = revision.replace(/^REV/i, '').trim();
   return REVISION_LABELS[bare] ?? REVISION_LABELS[revision] ?? revision;
 }
+
+const PROJECT_TYPE_RE = 'PS|CP|TRT|FB';
+
+export interface ParsedDocumentNumber {
+  projectType: ProjectTypeCode;
+  projectNumber: string;
+  docType: string;
+  revision: string;
+  baseKey: string;
+}
+
+/** Bare revision code: REV0.1 → 0.1, A → A. */
+export function bareRevision(revision: string): string {
+  return (revision || '').trim().replace(/^REV/i, '').trim();
+}
+
+/**
+ * Swap only the trailing REV segment. Keeps the rest of the number,
+ * including whatever dash the book already uses.
+ */
+export function replaceRevisionSegment(documentNumber: string, revision: string): string | null {
+  const current = (documentNumber || '').trim();
+  const revTag = formatRevisionTag(revision);
+  if (!current || !revTag) return null;
+  if (!/REV[0-9A-Za-z.]+$/i.test(current)) return null;
+  return current.replace(/REV[0-9A-Za-z.]+$/i, revTag);
+}
+
+/** Pull type, project, doc type, and revision out of an issued number. */
+export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
+  const s = (raw || '').trim();
+  const revMatch = s.match(/REV([0-9A-Za-z.]+)$/i);
+  if (!revMatch) return null;
+  const revision = revMatch[1];
+  const parts = s.split(/[\u2013\u2014]/);
+
+  let projectType = '';
+  let projectNumber = '';
+  let docType = '';
+
+  if (parts.length >= 4 && parts[0].toUpperCase() === 'MCI') {
+    const typeProj = parts[1].match(new RegExp(`^(${PROJECT_TYPE_RE})-(.+)$`, 'i'));
+    if (!typeProj) return null;
+    projectType = typeProj[1].toUpperCase();
+    projectNumber = typeProj[2].trim();
+    const last = parts[parts.length - 1].trim();
+    docType = (/^REV/i.test(last) ? parts[parts.length - 2] : last).trim().toUpperCase();
+  } else {
+    const flat = s.match(
+      new RegExp(`^MCI-(${PROJECT_TYPE_RE})-([^-]+)-(.+)-([A-Za-z]{2,4})-REV[0-9A-Za-z.]+$`, 'i')
+    );
+    if (!flat) return null;
+    projectType = flat[1].toUpperCase();
+    projectNumber = flat[2].trim();
+    docType = flat[4].toUpperCase();
+  }
+
+  if (!projectType || !projectNumber || !docType) return null;
+  const baseKey = buildBaseKey(projectType as ProjectTypeCode, projectNumber, docType);
+  if (!baseKey) return null;
+  return {
+    projectType: projectType as ProjectTypeCode,
+    projectNumber,
+    docType,
+    revision,
+    baseKey,
+  };
+}

@@ -279,7 +279,70 @@ export async function renameBook(opts: {
   };
   const saved = await saveBook(opts.email, body);
   if (from !== to) await deleteBook(from);
-  return saved;
+  return { ...saved, ctx: nextCtx };
+}
+
+function issuedOnDate(): string {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago',
+    month: '2-digit',
+    day: '2-digit',
+    year: 'numeric',
+  }).format(new Date());
+  return parts.replace(/\//g, '.');
+}
+
+/** Copy the book onto the next revision. The previous number stays. */
+export async function copyBookForward(opts: {
+  from: string;
+  to: string;
+  revision: string;
+  revisionLabel: string;
+  changeDescription?: string;
+  email: string;
+}) {
+  const from = opts.from.trim();
+  const to = opts.to.trim();
+  if (!from || !to) throw new Error('Both document numbers are required.');
+  if (from === to) throw new Error('The next revision needs a different document number.');
+
+  const current = await loadBook(from);
+  if (!current) {
+    throw new Error(`No saved book for ${from}. Save Draft once, then issue the revision.`);
+  }
+  const already = await loadBook(to);
+  if (already) {
+    throw new Error(`${to} already has a book. Open that number or pick a different revision.`);
+  }
+
+  const prevCtx =
+    current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
+  const bare = opts.revision.replace(/^REV/i, '').trim();
+  const nextCtx = {
+    ...prevCtx,
+    documentNumber: to,
+    num: to,
+    revision: bare,
+    revisionLabel: opts.revisionLabel,
+  };
+  const rows = Array.isArray(current.revisionRows) ? [...current.revisionRows] : [];
+  rows.push({
+    issue: /^[A-E]$/i.test(bare) ? 'IFA' : 'IFR',
+    revision: bare,
+    date: issuedOnDate(),
+    revisedSections: '',
+    description: (opts.changeDescription || '').trim() || opts.revisionLabel || 'Issued revision',
+  });
+
+  const body: Record<string, unknown> = {
+    ...current,
+    documentNumber: to,
+    ctx: nextCtx,
+    revisionRows: rows,
+    status: 'draft',
+  };
+  const saved = await saveBook(opts.email, body);
+  return { ...saved, ctx: nextCtx };
 }
 
 export function templateNumber(id: string): string {

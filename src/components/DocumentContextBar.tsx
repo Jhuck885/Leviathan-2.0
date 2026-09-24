@@ -78,7 +78,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
               type="button"
               onClick={() => setRenameOpen(true)}
               className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded border border-gray-300 text-gray-600 hover:border-mci-red hover:text-mci-red"
-              title="Correct a wrong document number without losing O&M progress"
+              title="Correct a draft number, or issue the next revision"
             >
               Change number
             </button>

@@ -173,8 +173,16 @@ export function OmBuilder() {
     const onSave = () => {
       void postDraft(false);
     };
+    const onSaveNow = (event: Event) => {
+      const done = (event as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done;
+      void postDraft(false).then((ok) => done?.(ok));
+    };
     window.addEventListener('mci-om-save-draft', onSave);
-    return () => window.removeEventListener('mci-om-save-draft', onSave);
+    window.addEventListener('mci-om-save-draft-now', onSaveNow);
+    return () => {
+      window.removeEventListener('mci-om-save-draft', onSave);
+      window.removeEventListener('mci-om-save-draft-now', onSaveNow);
+    };
   }, [postDraft]);
 
   useEffect(() => {

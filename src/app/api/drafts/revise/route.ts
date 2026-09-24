@@ -1,0 +1,139 @@
+import { NextRequest, NextResponse } from 'next/server';
+import { getServerSession } from 'next-auth';
+import { authOptions } from '@/lib/auth';
+import {
+  bareRevision,
+  getRevisionLabel,
+  parseDocumentNumber,
+  replaceRevisionSegment,
+} from '@/domain/document-number';
+import { getProjectType } from '@/domain/config/project-types';
+import type { DocumentCategory, RevisionType } from '@/domain/types';
+import { copyBookForward, deleteBook } from '@/lib/draft-cabinet';
+import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
+import { ENGINEERING_TYPES, OM_DOC_TYPES, PROCEDURE_TYPES } from '@/domain/config/taxonomies';
+
+export const runtime = 'nodejs';
+
+function categoryFor(docType: string, ctx: Record<string, unknown>): DocumentCategory {
+  const given = String(ctx.category || '');
+  if (given === 'eng' || given === 'proc' || given === 'om') return given;
+  const code = docType.toUpperCase();
+  if (code === 'WSP') return 'eng';
+  if (code === 'SOP' || code === 'MNT') return 'proc';
+  return 'om';
+}
+
+function nameForDocType(docType: string, fallback: string): string {
+  const code = docType.toUpperCase();
+  const lists = [
+    ...OM_DOC_TYPES,
+    ...PROCEDURE_TYPES,
+    ...Object.values(ENGINEERING_TYPES).flat(),
+  ];
+  const hit = lists.find(([c]) => c === code);
+  return hit ? hit[1] : fallback || code;
+}
+
+function revisionKind(bare: string): RevisionType {
+  return /^[A-E]$/i.test(bare) ? 'approval' : 'review';
+}
+
+/** POST /api/drafts/revise — copy the book forward and supersede the old number. */
+export async function POST(req: NextRequest) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.email) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+
+  let to = '';
+  let copied = false;
+  try {
+    const body = await req.json();
+    const from = String(body.from || '').trim();
+    const revision = bareRevision(String(body.revision || ''));
+    const changeDescription = String(body.changeDescription || '').trim();
+    if (!from || !revision) {
+      return NextResponse.json(
+        { error: 'The current number and the next revision are required.' },
+        { status: 400 }
+      );
+    }
+
+    const identity = parseDocumentNumber(from);
+    if (!identity) {
+      return NextResponse.json(
+        { error: 'This document number is not in the MCI format, so it cannot be revised from here.' },
+        { status: 400 }
+      );
+    }
+    if (bareRevision(identity.revision).toUpperCase() === revision.toUpperCase()) {
+      return NextResponse.json(
+        { error: 'Pick the next revision. This one is already the current revision.' },
+        { status: 400 }
+      );
+    }
+
+    const nextNumber = replaceRevisionSegment(from, revision);
+    const nextIdentity = nextNumber ? parseDocumentNumber(nextNumber) : null;
+    if (!nextNumber || !nextIdentity || nextIdentity.baseKey !== identity.baseKey) {
+      return NextResponse.json(
+        { error: 'The next revision must keep the same project and document type.' },
+        { status: 400 }
+      );
+    }
+    to = nextNumber;
+
+    const ctxIn =
+      body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
+    const label = getRevisionLabel(revision);
+    const fromBare = bareRevision(identity.revision);
+    const saved = await copyBookForward({
+      from,
+      to,
+      revision,
+      revisionLabel: label,
+      changeDescription,
+      email: session.user.email,
+    });
+    copied = true;
+
+    const project = getProjectType(identity.projectType);
+    const repo = getPrismaDocumentRegisterRepository();
+    const prior = await repo.getByDocumentNumber(from);
+    const entry = await repo.issueNextRevision({
+      fromNumber: from,
+      documentNumber: to,
+      baseKey: identity.baseKey,
+      projectType: identity.projectType,
+      projectTypeName: prior?.projectTypeName || project.name,
+      projectNumber: identity.projectNumber,
+      client: String(ctxIn.client || prior?.client || ''),
+      description: String(ctxIn.description || prior?.description || ''),
+      category: prior?.category || categoryFor(identity.docType, ctxIn),
+      docType: identity.docType,
+      docTypeName: prior?.docTypeName || nameForDocType(identity.docType, String(ctxIn.docTypeName || '')),
+      revision,
+      revisionType: revisionKind(revision),
+      revisionLabel: label,
+      fromRevision: prior?.revision || fromBare,
+      fromRevisionType: prior?.revisionType || revisionKind(fromBare),
+      fromRevisionLabel: prior?.revisionLabel || getRevisionLabel(fromBare),
+      createdBy: session.user.email,
+    });
+
+    return NextResponse.json({ ...saved, from, to, revision, register: entry });
+  } catch (err) {
+    if (copied && to) {
+      try {
+        await deleteBook(to);
+      } catch (rollbackErr) {
+        console.error('POST /api/drafts/revise rollback', rollbackErr);
+      }
+    }
+    console.error('POST /api/drafts/revise', err);
+    const message = err instanceof Error ? err.message : 'Could not issue the revision.';
+    const status = /already/i.test(message) ? 409 : 500;
+    return NextResponse.json({ error: message }, { status });
+  }
+}

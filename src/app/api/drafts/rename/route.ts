@@ -2,10 +2,11 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { renameBook } from '@/lib/draft-cabinet';
+import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 
 export const runtime = 'nodejs';
 
-/** POST /api/drafts/rename — new document number, same book. */
+/** POST /api/drafts/rename — move a draft that was never Current. */
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
@@ -30,6 +31,27 @@ export async function POST(req: NextRequest) {
         { error: 'New document number is the same as the current one.' },
         { status: 400 }
       );
+    }
+
+    if (from !== to) {
+      try {
+        const row = await getPrismaDocumentRegisterRepository().getByDocumentNumber(from);
+        if (row?.status === 'Current') {
+          return NextResponse.json(
+            {
+              error:
+                'This number is Current. Issue the next revision. Correcting the number is only for a draft that was never issued.',
+            },
+            { status: 409 }
+          );
+        }
+      } catch (err) {
+        console.error('POST /api/drafts/rename register check', err);
+        return NextResponse.json(
+          { error: 'Could not check the register. The number was not changed.' },
+          { status: 503 }
+        );
+      }
     }
 
     const saved = await renameBook({ from, to, ctxPatch, email: session.user.email });

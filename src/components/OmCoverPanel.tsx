@@ -88,7 +88,6 @@ export function OmCoverPanel({
   documentNumber,
   projectType,
   projectNumber,
-  onDocumentNumberChange,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const type = resolveDivisionProjectType(projectType, documentNumber);
@@ -156,13 +155,12 @@ export function OmCoverPanel({
             <input
               type="text"
               value={documentNumber}
-              onChange={(e) => onDocumentNumberChange?.(e.target.value)}
-              readOnly={!onDocumentNumberChange}
-              className="w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
+              readOnly
+              className="w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded bg-gray-50 text-gray-800"
               placeholder="MCI–PS–000001–CLIENT–DESC–OMM–REV0.1"
             />
             <p className="text-[10px] text-gray-400 mt-1">
-              Prints on the cover and in the header of every page. Save Draft after changing it.
+              Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.
             </p>
           </div>
 
