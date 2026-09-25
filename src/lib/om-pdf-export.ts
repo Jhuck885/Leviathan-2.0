@@ -69,7 +69,7 @@ function buildPrintCss(brandBlue: string): string {
   }
   ${acrobatTypeCss()}
   .om-acrobat-hint {
-    display: block; font-family: Arial, Helvetica, sans-serif;
+    display: block; font-family: ${OM_PRINT_FONT};
     background: #fff3cd; border: 2px solid #C41230; color: #1C1C1C;
     max-width: 8.5in; margin: 12px auto; padding: 12px 16px;
   }
