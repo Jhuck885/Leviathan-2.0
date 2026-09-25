@@ -112,20 +112,29 @@ function buildPrintCss(brandBlue: string): string {
     border: none !important; padding: 0 !important; background: transparent !important; vertical-align: top !important;
     overflow: visible !important; height: auto !important;
   }
+  table.om-print-shell > thead > tr > td {
+    height: ${logoH + 18}px !important;
+    padding: 0 0 6px 0 !important;
+    overflow: hidden !important;
+    background: #fff !important;
+  }
   table.om-print-shell > tbody > tr.om-shell-keep { page-break-inside: avoid !important; break-inside: avoid !important; }
   table.om-print-shell > tbody > tr.om-shell-flow { page-break-inside: auto !important; break-inside: auto !important; }
   .om-print-thead-header {
-    padding: 0 0 10px 0 !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; background: #fff !important;
+    display: flex !important; justify-content: space-between !important; align-items: flex-start !important;
+    box-sizing: border-box !important;
+    height: ${logoH + 14}px !important; min-height: ${logoH + 14}px !important;
+    padding: 0 0 8px 0 !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; background: #fff !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  .om-print-thead-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; float: left !important; display: block !important; }
+  .om-print-thead-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; float: none !important; display: block !important; }
   .om-print-thead-header span {
-    float: right !important; font-size: 8px !important; color: #333 !important; line-height: 1.25 !important;
+    float: none !important; font-size: 8px !important; color: #333 !important; line-height: 1.25 !important;
     max-width: 58% !important; text-align: right !important; font-weight: 600 !important;
     white-space: normal !important;
     font-family: ${OM_PRINT_FONT} !important;
   }
-  .om-print-thead-header::after { content: ''; display: block; clear: both; }
+  .om-print-thead-header::after { content: none !important; display: none !important; }
   .om-page-header { display: none !important; }
   .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; margin-bottom: 14px !important; padding-bottom: 8px !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; }
   .om-revision .om-page-header img, .om-toc .om-page-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; }
@@ -347,8 +356,10 @@ function installTheadRunningHeader(doc: Document): void {
         el.classList?.contains('om-table-block') ||
         el.querySelector?.('.om-table-block, table.om-grid, table.om-table')
       );
-      if (holdsTable || el.classList?.contains('om-figure') || el.classList?.contains('om-keep-head') || el.tagName === 'P') {
+      if (holdsTable || el.classList?.contains('om-figure')) {
         row.className = 'om-shell-flow';
+      } else if (el.classList?.contains('om-keep-head') || el.tagName === 'P') {
+        row.className = 'om-shell-keep';
       } else if (isFlowBlock(el)) row.className = 'om-shell-flow';
       else if (isKeepTogether(el)) row.className = 'om-shell-keep';
     }
