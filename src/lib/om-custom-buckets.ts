@@ -14,23 +14,6 @@ export function isStandaloneMajorCustom(
   return String(s.sectionNum).indexOf('.') === -1 && maj > templateMajorCount;
 }
 
-function sessionProjectType(): string {
-  if (typeof window === 'undefined') return '';
-  try {
-    const ctx = JSON.parse(localStorage.getItem('mci_om_context') || '{}') as {
-      projectType?: string;
-      documentNumber?: string;
-    };
-    const t = String(ctx.projectType || '').toUpperCase();
-    if (t) return t;
-    const n = String(ctx.documentNumber || '').toUpperCase();
-    const m = n.match(/MCI[-\u2013\u2014]([A-Z]+)/);
-    return m ? m[1] : '';
-  } catch {
-    return '';
-  }
-}
-
 /** Keep the section number the writer saved. Do not slide 12+ down onto 6, 7, or 8. */
 export function collapseSkippedPackMajors(
   map: Record<number, CustomSection[]>
@@ -76,9 +59,7 @@ export function standaloneCustomMajors(
   const hiddenMajors = hiddenMajorSet(hiddenIds);
   const stripped = (hiddenIds || []).length >= 20 || hiddenMajors.size >= 8;
   const out = new Set<number>();
-  const type = sessionProjectType();
-  const cpBook = type === 'CP' || type === 'FB';
-  const cap = cpBook ? Math.min(templateMajorCount, 5) : templateMajorCount;
+  const cap = templateMajorCount;
 
   Object.values(customSections || {}).forEach((list) => {
     (list || []).forEach((s) => {

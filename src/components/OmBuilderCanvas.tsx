@@ -289,6 +289,26 @@ export function OmBuilderCanvas(props: {
                         onRename={(t) => renameSection(majorId, t)}
                         onDelete={major === 1 ? undefined : () => hideIds(idsForMajor(tpl.fixed, major))}
                       />
+                      {(() => {
+                        const levelOne = (customSections[major] || []).filter((s) => s.level === 1);
+                        if (!levelOne.length) return null;
+                        return (
+                          <CustomSectionsBlock
+                            major={major}
+                            fixedNums={tpl.fixedNumsForMajor(major)}
+                            fixed={tpl.fixed}
+                            sections={levelOne}
+                            onChange={(next) => patchSlice(major, levelOne, next)}
+                            onDeleteCustom={(id) => handleDeleteCustom(major, id)}
+                            onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+                            canMoveCustom={(id, dir) => canMove(major, id, dir)}
+                            mediaMap={mediaMap}
+                            onMediaChange={onMediaChange}
+                            projectType={ctx.projectType}
+                            onAddSection={(data) => handleAddSection(major, data)}
+                          />
+                        );
+                      })()}
                       {renderSlice(String(major), firstFieldNum)}
                     </div>
                     {filteredSubs.map((sub) => {
