@@ -10,7 +10,12 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
   #om-root p, #om-root h1, #om-root h2, #om-root h3, #om-root h4,
   #om-root td, #om-root th, #om-root span, #om-root li, #om-root div, #om-root strong,
   #om-root .om-doc-number, .om-print-thead-header, .om-print-thead-header span {
-    font-family: 'Century Gothic', CenturyGothic, sans-serif !important;
+    font-family: 'Century Gothic', sans-serif !important;
+    font-synthesis: none !important;
+  }
+  #om-root p, #om-root .om-indent, #om-root .om-hang, #om-root li {
+    font-weight: 400 !important;
+    font-synthesis: none !important;
   }
   .om-revision, .om-toc, #om-root {
     overflow: visible !important;

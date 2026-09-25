@@ -9,8 +9,7 @@ export const FLOWTRONEX_TABLE_BLUE = '#00468B';
 export const WET_TABLE_BLUE = '#17B0E6';
 
 /** Primary document font for all O&M output */
-export const OM_FONT_STACK =
-  "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
+export const OM_FONT_STACK = "'Century Gothic', sans-serif";
 
 /** Default figure width as % of content area */
 export const DEFAULT_FIGURE_WIDTH_PCT = 50;

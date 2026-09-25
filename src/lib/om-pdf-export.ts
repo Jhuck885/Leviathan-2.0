@@ -16,7 +16,7 @@ import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
 
 /** Company face for the whole book. Century Gothic only. */
-const OM_PRINT_FONT = "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
+const OM_PRINT_FONT = "'Century Gothic', sans-serif";
 
 const ACROBAT_PRINT_HINT =
   'For a PDF the team can Edit in Acrobat (TOC page numbers after cutsheets):\n\n' +
@@ -151,6 +151,7 @@ function buildPrintCss(brandBlue: string): string {
   }
   ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; word-wrap: break-word !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
+  .om-table-print { page-break-inside: auto !important; break-inside: auto !important; }
   tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
   .om-table-title { page-break-after: avoid !important; break-after: avoid !important; margin: 8px 0 4px 0 !important; }
   .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
@@ -327,31 +328,58 @@ function installTheadRunningHeader(doc: Document): void {
   frontMatter.forEach((el) => root.appendChild(el));
   if (!bodyBlocks.length) return;
 
-  const table = doc.createElement('table');
-  table.className = 'om-print-shell';
-  table.setAttribute('border', '0');
-  table.style.cssText = 'width:100%;border:none;border-collapse:collapse;margin:0;padding:0;';
-  const thead = doc.createElement('thead');
-  const headRow = doc.createElement('tr');
-  const headTd = doc.createElement('td');
-  headTd.style.cssText = 'border:none;padding:0;background:transparent;';
-  headTd.appendChild(headerCell);
-  headRow.appendChild(headTd);
-  thead.appendChild(headRow);
-  const tbody = doc.createElement('tbody');
+  const holdsTable = (node: Node): boolean => {
+    if (node.nodeType !== 1) return false;
+    const el = node as HTMLElement;
+    return !!(
+      el.classList?.contains('om-table-block') ||
+      el.querySelector?.('.om-table-block, table.om-grid, table.om-table')
+    );
+  };
+
+  const startShell = () => {
+    const table = doc.createElement('table');
+    table.className = 'om-print-shell';
+    table.setAttribute('border', '0');
+    table.style.cssText = 'width:100%;border:none;border-collapse:collapse;margin:0;padding:0;';
+    const thead = doc.createElement('thead');
+    const headRow = doc.createElement('tr');
+    const headTd = doc.createElement('td');
+    headTd.style.cssText = 'border:none;padding:0;background:transparent;';
+    headTd.appendChild(headerCell.cloneNode(true));
+    headRow.appendChild(headTd);
+    thead.appendChild(headRow);
+    const tbody = doc.createElement('tbody');
+    table.appendChild(thead);
+    table.appendChild(tbody);
+    return { table, tbody };
+  };
+
+  let shell = startShell();
+  let shellRows = 0;
+  const flushShell = () => {
+    if (!shellRows) return;
+    root.appendChild(shell.table);
+    shell = startShell();
+    shellRows = 0;
+  };
+
   bodyBlocks.forEach((node) => {
+    if (holdsTable(node)) {
+      flushShell();
+      const wrap = doc.createElement('div');
+      wrap.className = 'om-table-print';
+      wrap.appendChild(headerCell.cloneNode(true));
+      wrap.appendChild(node);
+      root.appendChild(wrap);
+      return;
+    }
     const row = doc.createElement('tr');
     const td = doc.createElement('td');
     td.style.cssText = 'border:none;padding:0;background:transparent;vertical-align:top;';
     if (node.nodeType === 1) {
       const el = node as HTMLElement;
-      const holdsTable = !!(
-        el.classList?.contains('om-table-block') ||
-        el.querySelector?.('.om-table-block, table.om-grid, table.om-table')
-      );
-      if (holdsTable) {
-        row.className = 'om-shell-flow om-shell-block';
-      } else if (el.classList?.contains('om-figure')) {
+      if (el.classList?.contains('om-figure')) {
         row.className = 'om-shell-flow';
       } else if (el.classList?.contains('om-keep-head') || el.tagName === 'P') {
         row.className = 'om-shell-flow';
@@ -360,11 +388,10 @@ function installTheadRunningHeader(doc: Document): void {
     }
     td.appendChild(node);
     row.appendChild(td);
-    tbody.appendChild(row);
+    shell.tbody.appendChild(row);
+    shellRows += 1;
   });
-  table.appendChild(thead);
-  table.appendChild(tbody);
-  root.appendChild(table);
+  flushShell();
 }
 
 export async function exportOmPdf(
