@@ -9,7 +9,6 @@ import {
   parentSlotId,
 } from './om-section-numbering';
 import { assignFlowingTocPages } from './om-toc-flow';
-import { sessionSkipsPsPacks } from './om-session-division';
 
 export type SectionOverrides = {
   titles: Record<string, string>;
@@ -123,40 +122,12 @@ function resolveParentNum(
   return templateNum;
 }
 
-function tocFromLiveBook(
-  customSections: Record<number, { sectionNum: string; title: string; level: 1 | 2 | 3 }[]>,
-  isPackMajor: (m: number) => boolean
-): TocEntry[] {
-  const rows: TocEntry[] = [];
-  const seen = new Set<string>();
-  const majors = new Set<number>();
-
-  Object.values(customSections || {}).forEach((list) => {
-    (list || []).forEach((s) => {
-      const num = String(s.sectionNum || '').trim();
-      if (!num || seen.has(num)) return;
-      seen.add(num);
-      const lvl: 1 | 2 | 3 = s.level === 1 ? 1 : s.level === 3 ? 3 : 2;
-      const maj = parseInt(num.split('.')[0], 10) || 0;
-      if (maj) majors.add(maj);
-      rows.push({ num, title: s.title || 'Untitled', level: lvl, page: 0 });
-    });
-  });
-
-  majors.forEach((m) => {
-    const id = String(m);
-    if (seen.has(id)) return;
-    seen.add(id);
-    rows.push({
-      num: id,
-      title: m === 1 ? 'Introduction' : `Section ${m}`,
-      level: 1,
-      page: 0,
-    });
-  });
-
-  rows.sort((a, b) => compareSectionNums(a.num, b.num));
-  return assignFlowingTocPages(rows, isPackMajor);
+function stripNumPrefix(num: string, title: string): string {
+  const t = (title || '').trim();
+  if (!t) return t;
+  const re = new RegExp('^' + String(num).replace(/\./g, '\\.') + '[.\\s:\\-]+', 'i');
+  const next = t.replace(re, '').trim();
+  return next || t;
 }
 
 export function buildEffectiveToc(
@@ -170,14 +141,6 @@ export function buildEffectiveToc(
   isPackMajor: (m: number) => boolean
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
-  const customCount = Object.values(customSections || {}).reduce(
-    (n, list) => n + (Array.isArray(list) ? list.length : 0),
-    0
-  );
-
-  if (sessionSkipsPsPacks() && customCount > 0) {
-    return tocFromLiveBook(customSections, () => false);
-  }
 
   type Row = TocEntry & { major: number; source: 'fixed' | 'custom' | 'parent' };
   const rows: Row[] = [];
@@ -240,7 +203,7 @@ export function buildEffectiveToc(
 
       rows.push({
         num: s.sectionNum,
-        title: s.title,
+        title: stripNumPrefix(s.sectionNum, s.title || 'Untitled'),
         level: lvl,
         page: pageFor(s.sectionNum, maj),
         major: maj,
@@ -257,11 +220,13 @@ export function buildEffectiveToc(
     return rank(a.source) - rank(b.source);
   });
 
-  const seen = new Set<string>();
   const deduped: Row[] = [];
   for (const row of rows) {
-    if (seen.has(row.num)) continue;
-    seen.add(row.num);
+    const prev = deduped.find((r) => r.num === row.num);
+    if (prev) {
+      if (row.source === 'custom' && row.title.trim()) prev.title = row.title;
+      continue;
+    }
     deduped.push(row);
   }
 

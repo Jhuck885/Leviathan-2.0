@@ -82,7 +82,7 @@ function buildPrintCss(brandBlue: string): string {
   }
   #om-root .om-doc-number, .om-print-thead-header .om-doc-number {
     font-family: ${OM_PRINT_FONT} !important;
-    white-space: nowrap !important;
+    white-space: normal !important;
   }
   .om-cover { page-break-after: always !important; break-after: page !important; }
   table.om-cover-frame {
@@ -118,8 +118,9 @@ function buildPrintCss(brandBlue: string): string {
   }
   .om-print-thead-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; float: left !important; display: block !important; }
   .om-print-thead-header span {
-    float: right !important; font-size: 10px !important; color: #333 !important; line-height: ${logoH}px !important;
-    max-width: 50% !important; text-align: right !important; font-weight: 600 !important;
+    float: right !important; font-size: 8px !important; color: #333 !important; line-height: 1.25 !important;
+    max-width: 58% !important; text-align: right !important; font-weight: 600 !important;
+    white-space: normal !important;
     font-family: ${OM_PRINT_FONT} !important;
   }
   .om-print-thead-header::after { content: ''; display: block; clear: both; }

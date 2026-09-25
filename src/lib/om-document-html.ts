@@ -93,6 +93,37 @@ function stripLegacyPackNote(text: string): string {
   return t;
 }
 
+function normBody(text: string): string {
+  return String(text || '')
+    .replace(/\{[^}]*\}/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+
+/** A custom block that repeats a template section word for word, and has no figure of its own, is not a second section. */
+function dropRepeatedCustoms(
+  customs: Record<number, CustomSec[]>,
+  fields: Record<string, string>,
+  fixed: FixedSection[],
+  mediaMap: MediaMap
+): Record<number, CustomSec[]> {
+  const fixedText = fixed
+    .map(([id]) => normBody(fields[id] || ''))
+    .filter((t) => t.length >= 40);
+  const out: Record<number, CustomSec[]> = {};
+  Object.entries(customs || {}).forEach(([k, list]) => {
+    const kept = (list || []).filter((s) => {
+      if (sectionHasMedia(mediaMap, s.id)) return true;
+      const mine = normBody(s.content || '');
+      if (mine.length < 40) return true;
+      return !fixedText.some((t) => t === mine);
+    });
+    if (kept.length) out[Number(k)] = kept;
+  });
+  return out;
+}
+
 function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
   const m = getMedia(mediaMap, key);
   return !!(
@@ -220,9 +251,14 @@ export function buildOmDocumentHtml(opts: {
   const isTrt = type === 'TRT';
   const majorColor = brandTableBlue(ctx.projectType);
 
-  const customSections = rebucketCustomSections(
-    (opts.customSections || {}) as Record<number, import('@/components/OmSectionInsert').CustomSection[]>
-  ) as Record<number, CustomSec[]>;
+  const customSections = dropRepeatedCustoms(
+    rebucketCustomSections(
+      (opts.customSections || {}) as Record<number, import('@/components/OmSectionInsert').CustomSection[]>
+    ) as Record<number, CustomSec[]>,
+    fields,
+    fixed,
+    mediaMap
+  );
 
   const getVal = (id: string) => {
     if (isHidden(id, overrides)) return '';
@@ -376,7 +412,16 @@ export function buildOmDocumentHtml(opts: {
     }
 
     if (majorCustom) {
-      renderCustom(majorCustom, true);
+      const sameText =
+        normBody(majorCustom.content || '') === normBody(majorVal || '') &&
+        normBody(majorVal || '').length > 0;
+      if (!sameText) {
+        renderCustom(majorCustom, true);
+      } else if (sectionHasMedia(mediaMap, majorCustom.id)) {
+        html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'before');
+        html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'after');
+        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, ctx.projectType);
+      }
     }
 
     type BodyItem =

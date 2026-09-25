@@ -159,12 +159,10 @@ export function pageHeaderHtml(projectType: string, documentNumber: string): str
     h +
     'px;width:auto;max-width:40%;float:left;display:block;border:0;" />' +
     '<span class="om-doc-number" style="' +
-    'float:right;max-width:58%;text-align:right;' +
+    'display:block;margin-left:42%;text-align:right;' +
     'font-size:8px;color:#1C1C1C;font-weight:700;' +
     'font-family:Courier New,Courier,monospace;' +
-    'line-height:' +
-    h +
-    'px;white-space:nowrap;">' +
+    'line-height:1.3;white-space:normal;word-break:break-word;">' +
     esc(title) +
     '</span>' +
     '<div style="clear:both;"></div>' +
