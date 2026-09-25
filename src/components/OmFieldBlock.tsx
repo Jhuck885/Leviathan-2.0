@@ -18,6 +18,7 @@ import { FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
 import { isWetBoilerplate } from '@/lib/om-replace-wet-leak';
+import { isPackMajor } from '@/lib/om-template';
 
 interface Props {
   id: string;
@@ -208,7 +209,9 @@ export function OmFieldBlock({
             : undefined
         }
       />
-      <SectionPdfAttach sectionId={id} media={media} onChange={commitMedia} />
+      {isPackMajor(major, projectType) && (
+        <SectionPdfAttach sectionId={id} media={media} onChange={commitMedia} />
+      )}
       <div className="mt-1.5">
         <OmSectionInsert
           variant="inline"
