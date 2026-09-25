@@ -1,1 +1,0 @@
-export const FTX_LOGO_PART_1 = 'PLACEHOLDER1';
