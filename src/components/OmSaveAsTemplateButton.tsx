@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useSession } from 'next-auth/react';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
+import { applyLocalDraftSidecars } from '@/lib/om-builder-autosave';
 import {
   publishUserTemplate,
   saveUserTemplate,
@@ -39,7 +40,7 @@ function readLiveDraft(): {
     const doc = String(ctx.documentNumber || '');
     if (!doc) return null;
     const raw = localStorage.getItem('mci_om_draft_' + doc);
-    const draft = raw ? JSON.parse(raw) : {};
+    const draft = applyLocalDraftSidecars(doc, raw ? JSON.parse(raw) : {}) || {};
     return {
       projectType: String(ctx.projectType || draft?.ctx?.projectType || 'PS'),
       docType: String(ctx.docType || draft?.ctx?.docType || ''),
