@@ -15,8 +15,8 @@ import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
 
-/** One system face. Mixed Courier + Century Gothic subsets explode under Acrobat Edit. */
-const OM_PRINT_FONT = 'Arial, Helvetica, sans-serif';
+/** Company face for the whole book. Century Gothic only. */
+const OM_PRINT_FONT = "'Century Gothic', CenturyGothic, AppleGothic, 'Avant Garde', sans-serif";
 
 const ACROBAT_PRINT_HINT =
   'For a PDF the team can Edit in Acrobat (TOC page numbers after cutsheets):\n\n' +

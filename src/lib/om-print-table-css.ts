@@ -4,7 +4,7 @@ export const OM_GRID_STYLE =
   '.om-grid th,.om-grid td{border:1px solid #111;}' +
   '.om-safety-alert{width:calc(100% - 2px);max-width:calc(100% - 2px);box-sizing:border-box;border:1px solid #111;}';
 
-/** MCI company face. Appended last so it wins over the Arial experiment. */
+/** Company face. Same stack as the book. Not a second font. */
 export const OM_PRINT_TABLE_BORDER_CSS = `
   html, body, #om-root,
   #om-root p, #om-root h1, #om-root h2, #om-root h3, #om-root h4,
