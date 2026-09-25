@@ -15,8 +15,8 @@ import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
 
-/** One face for the whole book. Do not override this later in the sheet. */
-const OM_PRINT_FONT = "'Century Gothic', CenturyGothic, sans-serif";
+/** One system face. Mixed Courier + Century Gothic subsets explode under Acrobat Edit. */
+const OM_PRINT_FONT = 'Arial, Helvetica, sans-serif';
 
 const ACROBAT_PRINT_HINT =
   'For a PDF the team can Edit in Acrobat (TOC page numbers after cutsheets):\n\n' +
@@ -129,9 +129,7 @@ function buildPrintCss(brandBlue: string): string {
   .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; margin-bottom: 14px !important; padding-bottom: 8px !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; }
   .om-revision .om-page-header img, .om-toc .om-page-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; }
   ${dataTable} {
-    width: calc(100% - 2px) !important; max-width: calc(100% - 2px) !important;
-    border-collapse: collapse !important; border-spacing: 0 !important; table-layout: fixed !important;
-    margin: 6px 0 12px !important;
+    width: 100% !important; border-collapse: collapse !important; border-spacing: 0 !important; table-layout: fixed !important; margin: 6px 0 12px !important;
     border: 1px solid #111 !important; outline: none !important; box-shadow: none !important;
     page-break-inside: auto !important; break-inside: auto !important;
     page-break-before: auto !important; break-before: auto !important;
@@ -145,6 +143,7 @@ function buildPrintCss(brandBlue: string): string {
   }
   ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; word-wrap: break-word !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
+  tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
   .om-table-title { page-break-after: avoid !important; break-after: avoid !important; margin: 8px 0 4px 0 !important; }
   .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
   img { max-width: 100%; height: auto; display: block; }
@@ -202,14 +201,27 @@ function buildPrintCss(brandBlue: string): string {
     .om-major-section { page-break-before: auto !important; }
     .om-page-header { display: none !important; }
     .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; }
+    ${dataTable} { border: none !important; outline: none !important; }
+    ${dataTable} th { background-color: ${blue} !important; color: #fff !important; border: 1px solid #111 !important; }
+    ${dataTable} td { border: 1px solid #111 !important; }
     .om-pdf-pack-note { display: none !important; }
     h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
     h3.om-sub-heading, .om-sub-heading { color: #111111 !important; }
+    .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
+    tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
     p.om-cover-banner { font-size: 22px !important; line-height: 1.15 !important; white-space: normal !important; margin: 0 !important; }
     .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 6px !important; white-space: normal !important; }
   }
 ` + OM_PRINT_TABLE_BORDER_CSS + `
+  h2.om-major-heading, .om-major-heading,
+  h3.om-sub-heading, .om-sub-heading,
+  h4.om-sub-heading {
+    page-break-after: avoid !important;
+    break-after: avoid-page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
   ${OM_RICH_PRINT_CSS}
 `;
 }
