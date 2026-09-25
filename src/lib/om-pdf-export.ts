@@ -145,7 +145,7 @@ function buildPrintCss(brandBlue: string): string {
     page-break-before: auto !important; break-before: auto !important;
   }
   ${dataTable} thead { display: table-header-group !important; }
-  ${dataTable} tr, ${dataTable} th, ${dataTable} td { page-break-inside: avoid !important; break-inside: avoid !important; }
+  ${dataTable} tr, ${dataTable} th, ${dataTable} td { page-break-inside: auto !important; break-inside: auto !important; }
   ${dataTable} th {
     color: #ffffff !important; font-weight: 600 !important; padding: 6px 8px !important; text-align: center !important;
     border: 1px solid #111 !important; background-color: ${blue} !important;
