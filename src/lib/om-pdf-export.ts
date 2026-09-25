@@ -81,9 +81,9 @@ function buildPrintCss(brandBlue: string): string {
     word-spacing: 0 !important;
     font-kerning: none !important;
   }
-  #om-root .om-doc-number, .om-print-thead-header .om-doc-number {
+  #om-root .om-doc-number {
     font-family: ${OM_PRINT_FONT} !important;
-    white-space: normal !important;
+    white-space: nowrap !important;
   }
   .om-cover { page-break-after: always !important; break-after: page !important; }
   table.om-cover-frame {
@@ -121,17 +121,20 @@ function buildPrintCss(brandBlue: string): string {
   table.om-print-shell > tbody > tr.om-shell-keep { page-break-inside: avoid !important; break-inside: avoid !important; }
   table.om-print-shell > tbody > tr.om-shell-flow { page-break-inside: auto !important; break-inside: auto !important; }
   .om-print-thead-header {
-    display: flex !important; justify-content: space-between !important; align-items: flex-start !important;
+    display: flex !important; justify-content: space-between !important; align-items: center !important;
     box-sizing: border-box !important;
     height: ${logoH + 14}px !important; min-height: ${logoH + 14}px !important;
     padding: 0 0 8px 0 !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; background: #fff !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  .om-print-thead-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; float: none !important; display: block !important; }
-  .om-print-thead-header span {
-    float: none !important; font-size: 8px !important; color: #333 !important; line-height: 1.25 !important;
-    max-width: 58% !important; text-align: right !important; font-weight: 600 !important;
-    white-space: normal !important;
+  .om-print-thead-header img { height: ${logoH}px !important; width: auto !important; max-width: 42% !important; float: none !important; display: block !important; flex: 0 0 auto !important; }
+  .om-print-thead-header span,
+  .om-print-thead-header .om-doc-number {
+    float: none !important; display: block !important; flex: 1 1 auto !important;
+    margin: 0 0 0 10px !important; max-width: none !important; width: auto !important;
+    font-size: 7.5px !important; color: #333 !important; line-height: 1.15 !important;
+    text-align: right !important; font-weight: 600 !important;
+    white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important;
     font-family: ${OM_PRINT_FONT} !important;
   }
   .om-print-thead-header::after { content: none !important; display: none !important; }
