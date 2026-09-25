@@ -32,13 +32,6 @@ const VMS_PAINT_MARKERS = [
   'VIBRATION-MONITORING',
 ];
 
-const FTX_PAINT_MARKERS = [
-  'FLOWTRONEX',
-  'RECEIVING THE PUMP STATION',
-  'LEVELING THE PUMP STATION',
-  'COUPLING GUARD PRECAUTIONS',
-];
-
 export function divisionFromDocOrType(documentNumber: string, projectType?: string): string {
   return projectTypeFromDocumentNumber(documentNumber) || (projectType || 'PS').toUpperCase();
 }
@@ -66,12 +59,6 @@ function textHasVmsPaint(text: string): boolean {
   return VMS_PAINT_MARKERS.some((m) => t.includes(m));
 }
 
-function textHasFtxPaint(text: string): boolean {
-  const t = upper(text);
-  if (!t.trim()) return false;
-  return FTX_PAINT_MARKERS.some((m) => t.includes(m));
-}
-
 function stockFor(division: DivisionCode, kind: DocKind, id: string): string {
   if (kind === 'WSP') return '';
   if (division === 'CP') return CP_VMS_FIELDS[id] || '';
@@ -79,7 +66,8 @@ function stockFor(division: DivisionCode, kind: DocKind, id: string): string {
   return FTX_STANDARD_VERBIAGE[id] || '';
 }
 
-/** Drop exact/marker copy that belongs to another division's go-by. */
+/** Replace a field only when it is an exact copy of another division's stock paragraph.
+ *  Do not match keywords. A VMS manual is allowed to say Flowtronex and WET. */
 export function stripForeignGoByFields(
   fields: Record<string, string>,
   division: DivisionCode,
@@ -89,12 +77,9 @@ export function stripForeignGoByFields(
   for (const [id, raw] of Object.entries(next)) {
     const v = String(raw || '');
     if (!v.trim()) continue;
-    const isVms = sameStock(v, CP_VMS_FIELDS[id]) || textHasVmsPaint(v);
-    const isFtx = sameStock(v, FTX_STANDARD_VERBIAGE[id]) || textHasFtxPaint(v);
-    const isWet =
-      sameStock(v, WET_STANDARD_VERBIAGE[id]) ||
-      sameStock(v, WET_0544_LIVE[id]) ||
-      textHasForeignWetPaint(v);
+    const isVms = sameStock(v, CP_VMS_FIELDS[id]);
+    const isFtx = sameStock(v, FTX_STANDARD_VERBIAGE[id]);
+    const isWet = sameStock(v, WET_STANDARD_VERBIAGE[id]) || sameStock(v, WET_0544_LIVE[id]);
     const isWsp = sameStock(v, WSP_FIELDS[id]);
     let foreign = false;
     if (kind === 'WSP') {
@@ -112,14 +97,20 @@ export function stripForeignGoByFields(
   return next;
 }
 
-/** PS fields: replace any WET/MMF leftover with Flowtronex REVB for that id. */
+/** PS fields: replace an exact WET or VMS stock paragraph with the Flowtronex paragraph. */
 export function sanitizePsFields(
   fields: Record<string, string>,
   opts?: { description?: string; client?: string }
 ): Record<string, string> {
   const next = { ...fields };
   for (const [id, raw] of Object.entries(next)) {
-    if (!textHasForeignWetPaint(String(raw || '')) && !textHasVmsPaint(String(raw || ''))) continue;
+    const text = String(raw || '');
+    const exactForeign =
+      sameStock(text, WET_STANDARD_VERBIAGE[id]) ||
+      sameStock(text, WET_0544_LIVE[id]) ||
+      sameStock(text, CP_VMS_FIELDS[id]) ||
+      isWetBoilerplate(text);
+    if (!exactForeign) continue;
     const stock = FTX_STANDARD_VERBIAGE[id] || '';
     next[id] =
       id === 's1_1' && stock

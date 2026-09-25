@@ -31,67 +31,11 @@ function sessionProjectType(): string {
   }
 }
 
-function remapMajorPrefix(num: string, from: number, to: number): string {
-  const parts = String(num || '').split('.');
-  if (parseInt(parts[0], 10) !== from) return num;
-  parts[0] = String(to);
-  return parts.join('.');
-}
-
-/** CP/FB only: 12, 13… were PS pack leftovers. Slide them to 6, 7, 8… */
+/** Keep the section number the writer saved. Do not slide 12+ down onto 6, 7, or 8. */
 export function collapseSkippedPackMajors(
-  map: Record<number, CustomSection[]>,
-  projectType?: string
+  map: Record<number, CustomSection[]>
 ): Record<number, CustomSection[]> {
-  const type = String(projectType || sessionProjectType()).toUpperCase();
-  if (type !== 'CP' && type !== 'FB') return map;
-
-  const list: CustomSection[] = [];
-  Object.values(map || {}).forEach((rows) => {
-    (rows || []).forEach((s) => {
-      if (!list.some((x) => x.id === s.id)) list.push(s);
-    });
-  });
-
-  const occupied = new Set<number>();
-  list.forEach((s) => {
-    const n = majorOfSectionNum(s.sectionNum, 0);
-    if (n >= 2 && n <= 11) occupied.add(n);
-  });
-
-  const orphans = [
-    ...new Set(
-      list
-        .filter((s) => s.level === 1 || String(s.sectionNum || '').indexOf('.') === -1)
-        .map((s) => majorOfSectionNum(s.sectionNum, 0))
-        .filter((n) => n >= 12)
-    ),
-  ].sort((a, b) => a - b);
-
-  if (!orphans.length) return map;
-
-  const nextList = list.map((s) => ({ ...s }));
-  orphans.forEach((from) => {
-    let to = 6;
-    while (occupied.has(to) || to === from) to += 1;
-    nextList.forEach((s, i) => {
-      if (majorOfSectionNum(s.sectionNum, 0) !== from) return;
-      nextList[i] = {
-        ...s,
-        sectionNum: remapMajorPrefix(s.sectionNum, from, to),
-        insertAfter: s.insertAfter ? remapMajorPrefix(s.insertAfter, from, to) : s.insertAfter,
-      };
-    });
-    occupied.add(to);
-  });
-
-  const out: Record<number, CustomSection[]> = {};
-  nextList.forEach((s) => {
-    const dest = majorOfSectionNum(s.sectionNum, 0);
-    if (!out[dest]) out[dest] = [];
-    out[dest].push(s);
-  });
-  return out;
+  return map;
 }
 
 export function rebucketCustomSections(

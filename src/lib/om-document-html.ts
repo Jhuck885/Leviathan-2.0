@@ -262,13 +262,14 @@ export function buildOmDocumentHtml(opts: {
 
   const getVal = (id: string) => {
     if (isHidden(id, overrides)) return '';
+    const hasKey = Object.prototype.hasOwnProperty.call(fields, id);
     const raw = keepFieldText(fields[id] || '');
     if (isPackBodyField(id) && !isCp) {
       if (!raw) return '';
       return stripLegacyPackNote(raw);
     }
     if (raw) return raw;
-    if (wsp) return '';
+    if (hasKey || wsp || isCp) return '';
     if (isPs) return keepFieldText(FTX_STANDARD_VERBIAGE[id] || '');
     if (isTrt) return keepFieldText(WET_STANDARD_VERBIAGE[id] || '');
     return '';

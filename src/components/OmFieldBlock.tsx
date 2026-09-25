@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
 import { SectionPdfAttach } from './SectionPdfAttach';
@@ -12,12 +12,10 @@ import {
   type SectionMedia,
   getMedia,
   tableHeaderBlue,
-  emptyMedia,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
 import { FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
-import { createOverviewSpecsTable } from '@/lib/om-presets/ftx-overview-table';
 import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
 import { isWetBoilerplate } from '@/lib/om-replace-wet-leak';
 
@@ -67,7 +65,6 @@ export function OmFieldBlock({
   isFixed = false,
 }: Props) {
   const media = getMedia(mediaMap, id);
-  const seededRef = useRef(false);
   const isHmiSection = id === 's3_5' && isFlowtronexFamily(projectType);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(sectionTitle || '');
@@ -78,39 +75,14 @@ export function OmFieldBlock({
   }, [sectionTitle]);
 
   useEffect(() => {
-    if ((projectType || '').toUpperCase() !== 'PS') {
-      seededRef.current = true;
-      return;
-    }
-    const wetLeak = isWetBoilerplate(value);
-    const empty = !String(value || '').trim();
-    if (!wetLeak && !empty) {
-      seededRef.current = true;
-      return;
-    }
+    if ((projectType || '').toUpperCase() !== 'PS') return;
+    if (!isWetBoilerplate(value)) return;
     let text = FTX_STANDARD_VERBIAGE[id] || '';
     if (id === 's1_1' && text) {
       text = resolvePurposeText(text, { description: projectDescription, client });
     }
-    if (text) onChange(text);
-    seededRef.current = true;
-    if (id === 's1_4') {
-      const m = getMedia(mediaMap, id);
-      const hasOverview = (m.tables || []).some((t) =>
-        (t.title || '').toLowerCase().includes('table 1-1')
-      );
-      if (!hasOverview) {
-        const table = createOverviewSpecsTable();
-        onMediaChange(id, {
-          ...emptyMedia(),
-          images: m.images || [],
-          alerts: m.alerts || [],
-          pdfs: m.pdfs || [],
-          hmiPlates: m.hmiPlates || [],
-          tables: [...(m.tables || []), table],
-        });
-      }
-    }
+    if (text && text !== value) onChange(text);
+    // Only replace a leaked WET paragraph. An empty section stays empty.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, projectType]);
 

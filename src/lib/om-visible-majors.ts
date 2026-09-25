@@ -1,5 +1,4 @@
 import type { FixedSection } from './om-template';
-import { sessionSkipsPsPacks } from './om-session-division';
 
 function firstDigit(num: string): number {
   const n = parseInt(String(num || '').split('.')[0], 10);
@@ -44,12 +43,10 @@ export function usedVisibleMajors(
 ): Set<number> {
   const hidden = new Set(hiddenIds || []);
   const used = new Set<number>(extraUsed.filter((n) => n > 0));
-  const skipPacks = sessionSkipsPsPacks();
   fixed.forEach(([id, lvl, num]) => {
     if (lvl !== 1) return;
     const maj = firstDigit(num);
     if (!maj) return;
-    if (skipPacks && maj >= 6 && maj <= 11) return;
     if (hidden.has(id) || hidden.has('s' + maj)) return;
     used.add(maj);
   });
