@@ -20,6 +20,9 @@ import {
   compressImageToDataUrl,
   ensureBlockOrder,
   moveMediaBlock,
+  syncedRowKinds,
+  headerRowCells,
+  moveTableRow,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
@@ -169,7 +172,25 @@ export function SectionMediaControls({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id) return t;
-        return { ...t, rows: [...t.rows, blankRow(t)] };
+        return {
+          ...t,
+          rows: [...t.rows, blankRow(t)],
+          rowKinds: [...syncedRowKinds(t), 'data'],
+        };
+      }),
+    });
+  }
+
+  function addTableHeader(id: string) {
+    emit({
+      ...media,
+      tables: media.tables.map((t) => {
+        if (t.id !== id) return t;
+        return {
+          ...t,
+          rows: [...t.rows, headerRowCells(t.headers.length, '')],
+          rowKinds: [...syncedRowKinds(t), 'header'],
+        };
       }),
     });
   }
@@ -179,9 +200,20 @@ export function SectionMediaControls({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id) return t;
-        const next = t.rows.filter((_, i) => i !== rowIdx);
-        return { ...t, rows: next.length ? next : [blankRow(t)] };
+        const nextRows = t.rows.filter((_, i) => i !== rowIdx);
+        const nextKinds = syncedRowKinds(t).filter((_, i) => i !== rowIdx);
+        if (!nextRows.length) {
+          return { ...t, rows: [blankRow(t)], rowKinds: ['data'] };
+        }
+        return { ...t, rows: nextRows, rowKinds: nextKinds };
       }),
+    });
+  }
+
+  function shiftTableRow(id: string, rowIdx: number, dir: -1 | 1) {
+    emit({
+      ...media,
+      tables: media.tables.map((t) => (t.id === id ? moveTableRow(t, rowIdx, dir) : t)),
     });
   }
 
@@ -193,6 +225,25 @@ export function SectionMediaControls({
         return {
           ...t,
           rows: t.rows.map((r, i) => (i === ri ? r.map((c, j) => (j === ci ? value : c)) : r)),
+        };
+      }),
+    });
+  }
+
+  function updateHeaderLabel(id: string, ri: number, value: string) {
+    emit({
+      ...media,
+      tables: media.tables.map((t) => {
+        if (t.id !== id) return t;
+        return {
+          ...t,
+          rows: t.rows.map((r, i) => {
+            if (i !== ri) return r;
+            const next = r.slice();
+            if (!next.length) next.push(value);
+            else next[0] = value;
+            return next;
+          }),
         };
       }),
     });
@@ -278,6 +329,8 @@ export function SectionMediaControls({
   function renderTable(tbl: SectionTable, index: number) {
     const isToc = tbl.variant === 'toc';
     const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
+    const kinds = syncedRowKinds(tbl);
+    const colCount = Math.max(tbl.headers.length, 1);
     return (
       <div key={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
@@ -296,6 +349,16 @@ export function SectionMediaControls({
           >
             + Row
           </button>
+          {!isToc ? (
+            <button
+              type="button"
+              onClick={() => addTableHeader(tbl.id)}
+              className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
+              title="Insert a procedure header you can move between steps"
+            >
+              + Header
+            </button>
+          ) : null}
           <button
             type="button"
             onClick={() => removeTable(tbl.id)}
@@ -314,7 +377,7 @@ export function SectionMediaControls({
             {widths.map((w, i) => (
               <col key={i} style={{ width: `${w}%` }} />
             ))}
-            <col style={{ width: 72 }} />
+            <col style={{ width: 96 }} />
           </colgroup>
           <thead>
             <tr>
@@ -336,7 +399,7 @@ export function SectionMediaControls({
                 </th>
               ))}
               <th
-                className="text-white text-[10px] font-semibold px-1 py-1.5 w-[72px]"
+                className="text-white text-[10px] font-semibold px-1 py-1.5 w-[96px]"
                 style={{ backgroundColor: headerBlue }}
               >
                 {' '}
@@ -344,30 +407,104 @@ export function SectionMediaControls({
             </tr>
           </thead>
           <tbody>
-            {tbl.rows.map((row, ri) => (
-              <tr key={ri}>
-                {row.map((cell, ci) => (
-                  <td key={ci} className="border border-gray-200 p-0">
-                    <input
-                      type="text"
-                      value={cell}
-                      onChange={(e) => updateTableCell(tbl.id, ri, ci, e.target.value)}
-                      className="w-full px-2 py-1 text-[11px]"
-                    />
+            {tbl.rows.map((row, ri) => {
+              if (kinds[ri] === 'header') {
+                return (
+                  <tr key={ri}>
+                    <td
+                      colSpan={colCount}
+                      className="p-0"
+                      style={{ backgroundColor: headerBlue }}
+                    >
+                      <input
+                        type="text"
+                        value={row[0] || ''}
+                        onChange={(e) => updateHeaderLabel(tbl.id, ri, e.target.value)}
+                        placeholder="Procedure name…"
+                        className="w-full bg-transparent text-white text-left font-semibold px-2 py-1.5 focus:outline-none"
+                      />
+                    </td>
+                    <td
+                      className="text-center align-middle w-[96px] px-1"
+                      style={{ backgroundColor: headerBlue }}
+                    >
+                      <span className="inline-flex items-center justify-center gap-0.5">
+                        <button
+                          type="button"
+                          title="Move header up"
+                          disabled={ri <= 0}
+                          onClick={() => shiftTableRow(tbl.id, ri, -1)}
+                          className="text-white text-[10px] font-semibold px-1 disabled:opacity-40"
+                        >
+                          ↑
+                        </button>
+                        <button
+                          type="button"
+                          title="Move header down"
+                          disabled={ri >= tbl.rows.length - 1}
+                          onClick={() => shiftTableRow(tbl.id, ri, 1)}
+                          className="text-white text-[10px] font-semibold px-1 disabled:opacity-40"
+                        >
+                          ↓
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => removeTableRow(tbl.id, ri)}
+                          className="text-[10px] font-semibold text-red-100 px-1"
+                          title="Delete this header"
+                        >
+                          Del
+                        </button>
+                      </span>
+                    </td>
+                  </tr>
+                );
+              }
+              return (
+                <tr key={ri}>
+                  {row.map((cell, ci) => (
+                    <td key={ci} className="border border-gray-200 p-0">
+                      <input
+                        type="text"
+                        value={cell}
+                        onChange={(e) => updateTableCell(tbl.id, ri, ci, e.target.value)}
+                        className="w-full px-2 py-1 text-[11px]"
+                      />
+                    </td>
+                  ))}
+                  <td className="border border-gray-200 text-center align-middle w-[96px]">
+                    <span className="inline-flex items-center justify-center gap-0.5">
+                      <button
+                        type="button"
+                        title="Move row up"
+                        disabled={ri <= 0}
+                        onClick={() => shiftTableRow(tbl.id, ri, -1)}
+                        className="text-[10px] font-semibold text-gray-600 px-1 disabled:opacity-30"
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        title="Move row down"
+                        disabled={ri >= tbl.rows.length - 1}
+                        onClick={() => shiftTableRow(tbl.id, ri, 1)}
+                        className="text-[10px] font-semibold text-gray-600 px-1 disabled:opacity-30"
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => removeTableRow(tbl.id, ri)}
+                        className="text-[10px] font-semibold text-red-600 px-1"
+                        title="Delete this row"
+                      >
+                        Del
+                      </button>
+                    </span>
                   </td>
-                ))}
-                <td className="border border-gray-200 text-center align-middle w-[72px]">
-                  <button
-                    type="button"
-                    onClick={() => removeTableRow(tbl.id, ri)}
-                    className="text-[10px] font-semibold text-red-600 px-1 py-0.5"
-                    title="Delete this row"
-                  >
-                    Delete
-                  </button>
-                </td>
-              </tr>
-            ))}
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
