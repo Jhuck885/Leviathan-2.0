@@ -8,6 +8,7 @@ import {
   clampFigureWidth,
   OM_FONT_STACK,
   ensureBlockOrder,
+  syncedRowKinds,
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml } from './om-safety';
@@ -48,7 +49,8 @@ function isRedundantSectionTitle(title: string): boolean {
 }
 
 function renderTocTable(tbl: SectionTable): string {
-  const rows = tbl.rows.filter((row) => (row[0] || '').trim());
+  const kinds = syncedRowKinds(tbl);
+  const rows = tbl.rows.filter((row, i) => kinds[i] !== 'header' && (row[0] || '').trim());
   if (!rows.length) return '';
 
   let html = `<div class="om-attach-index" style="margin:8px 0 18px;font-family:${OM_FONT_STACK};">`;
@@ -70,6 +72,8 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
     tbl.colWidths && tbl.colWidths.length === tbl.headers.length
       ? tbl.colWidths
       : equalColWidths(tbl.headers.length);
+  const kinds = syncedRowKinds(tbl);
+  const colCount = Math.max(tbl.headers.length, 1);
 
   let html = `<div class="om-table-block" style="margin:12px 0 18px;overflow:visible;">`;
 
@@ -88,7 +92,14 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
     html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
-  tbl.rows.forEach((row) => {
+  tbl.rows.forEach((row, ri) => {
+    if (kinds[ri] === 'header') {
+      const label = (row[0] || '').trim() || 'Procedure';
+      html += `<tr class="om-table-section-head">`;
+      html += `<th colspan="${colCount}" style="background:${blue};color:#fff;font-weight:700;padding:6px 8px;text-align:left;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${esc(label)}</th>`;
+      html += `</tr>`;
+      return;
+    }
     html += `<tr style="background:#fff;">`;
     row.forEach((cell) => {
       html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:#fff;">${cellHtml(cell, blue)}</td>`;
