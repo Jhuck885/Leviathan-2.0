@@ -2,7 +2,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  indentLevelOf,
   INDENT_UNIT,
   INDENT_PX,
   isSafeHttpUrl,
@@ -37,8 +36,11 @@ function parseLines(raw: string): Line[] {
   const parts = String(raw || '').replace(/\r\n|\r/g, '\n').split('\n');
   if (!parts.length) return [{ indent: 0, text: '' }];
   return parts.map((line) => {
-    const m = line.match(/^([ \t]*)([\s\S]*)$/);
-    return { indent: indentLevelOf(m ? m[1] : ''), text: m ? m[2] : line };
+    const m = line.match(/^([ \t\u00a0]*)([\s\S]*)$/);
+    const lead = (m ? m[1] : '').replace(/\t/g, INDENT_UNIT).replace(/\u00a0/g, ' ');
+    const level = Math.min(8, Math.floor(lead.length / INDENT_UNIT.length));
+    const leftover = lead.slice(level * INDENT_UNIT.length);
+    return { indent: level, text: leftover + (m ? m[2] : line) };
   });
 }
 
@@ -73,12 +75,34 @@ function paint(root: HTMLElement, raw: string) {
 }
 
 function readLines(root: HTMLElement): Line[] {
-  const els = lineEls(root);
-  if (!els.length) return [{ indent: 0, text: root.innerText || root.textContent || '' }];
-  return els.map((el) => ({
-    indent: Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0),
-    text: canonicalizeRichText(serializeLineEl(el)),
-  }));
+  const out: Line[] = [];
+  const pushRaw = (raw: string, baseIndent: number) => {
+    String(raw || '')
+      .replace(/\r\n|\r/g, '\n')
+      .split('\n')
+      .forEach((part) => {
+        const parsed = parseLines(part)[0] || { indent: 0, text: '' };
+        out.push({
+          indent: Math.min(8, baseIndent + parsed.indent),
+          text: canonicalizeRichText(parsed.text),
+        });
+      });
+  };
+  const nodes = [...root.childNodes];
+  if (!nodes.length) return [{ indent: 0, text: '' }];
+  nodes.forEach((node) => {
+    if (node.nodeType === Node.TEXT_NODE) {
+      const t = node.textContent || '';
+      if (!t.replace(/\n/g, '').length) return;
+      pushRaw(t, 0);
+      return;
+    }
+    if (node.nodeType !== Node.ELEMENT_NODE) return;
+    const el = node as HTMLElement;
+    const base = Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0);
+    pushRaw(serializeLineEl(el), base);
+  });
+  return out.length ? out : [{ indent: 0, text: '' }];
 }
 
 function closestLine(node: Node | null): HTMLElement | null {
@@ -404,8 +428,11 @@ export function RichTextArea({
     let moving = full.slice(start);
     const mark = listMarkOf(before);
     if (mark && before.trim() === mark && !moving.trim()) {
-      el.innerHTML = displayLineHtml('');
-      placeCaret(el, 0);
+      el.innerHTML = displayLineHtml(before);
+      styleLine(el, parseInt(el.dataset.indent || '0', 10) || 0);
+      const neu = makeLine(parseInt(el.dataset.indent || '0', 10) || 0, '');
+      el.after(neu);
+      placeCaret(neu, 0);
       emit();
       return;
     }
@@ -602,7 +629,78 @@ export function RichTextArea({
         onPaste={(e) => {
           e.preventDefault();
           const text = e.clipboardData.getData('text/plain');
-          document.execCommand('insertText', false, text);
+          if (!text) return;
+          const root = rootRef.current;
+          if (!root) return;
+          focusedRef.current = true;
+          if (!lineEls(root).length) paint(root, root.innerText || '');
+          const lines = readLines(root);
+          const pasted = parseLines(text);
+          let startLine = Math.max(0, lines.length - 1);
+          let endLine = startLine;
+          let startOff = lines[startLine]?.text.length || 0;
+          let endOff = startOff;
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount) {
+            const range = sel.getRangeAt(0);
+            const nodes = lineEls(root);
+            const a = closestLine(range.startContainer);
+            const b = closestLine(range.endContainer);
+            if (a) {
+              const idx = nodes.indexOf(a);
+              if (idx >= 0) {
+                startLine = idx;
+                const off = offsetFromLineStart(a, range.startContainer, range.startOffset);
+                startOff = off >= 0 ? off : (lines[idx]?.text.length || 0);
+              }
+            }
+            if (b) {
+              const idx = nodes.indexOf(b);
+              if (idx >= 0) {
+                endLine = idx;
+                const off = offsetFromLineStart(b, range.endContainer, range.endOffset);
+                endOff = off >= 0 ? off : (lines[idx]?.text.length || 0);
+              }
+            }
+          }
+          if (startLine > endLine || (startLine === endLine && startOff > endOff)) {
+            const sl = startLine;
+            const so = startOff;
+            startLine = endLine;
+            startOff = endOff;
+            endLine = sl;
+            endOff = so;
+          }
+          const before = (lines[startLine]?.text || '').slice(0, startOff);
+          const after = (lines[endLine]?.text || '').slice(endOff);
+          const baseIndent = lines[startLine]?.indent || 0;
+          const merged: Line[] = lines.slice(0, startLine);
+          if (pasted.length === 1) {
+            merged.push({
+              indent: before ? baseIndent : baseIndent + pasted[0].indent,
+              text: before + pasted[0].text + after,
+            });
+          } else {
+            merged.push({
+              indent: before ? baseIndent : baseIndent + pasted[0].indent,
+              text: before + pasted[0].text,
+            });
+            for (let i = 1; i < pasted.length - 1; i++) merged.push(pasted[i]);
+            const last = pasted[pasted.length - 1];
+            merged.push({ indent: last.indent, text: last.text + after });
+          }
+          merged.push(...lines.slice(endLine + 1));
+          const next = joinLines(merged);
+          paint(root, next);
+          lastRef.current = next;
+          onChange(next);
+          const caretLineIndex = startLine + pasted.length - 1;
+          const caretOff =
+            pasted.length === 1
+              ? before.length + pasted[0].text.length
+              : pasted[pasted.length - 1].text.length;
+          const el = lineEls(root)[caretLineIndex];
+          if (el) placeCaret(el, caretOff);
         }}
         style={{ minHeight: Math.max(70, rows * 22) }}
         className={

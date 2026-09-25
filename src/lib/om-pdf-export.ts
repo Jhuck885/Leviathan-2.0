@@ -11,6 +11,7 @@ import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './o
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { OM_PRINT_TABLE_BORDER_CSS } from './om-print-table-css';
 import { sanitizePrintForAcrobat } from './om-print-acrobat';
+import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
 
@@ -221,6 +222,7 @@ function buildPrintCss(brandBlue: string): string {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
+  ${OM_RICH_PRINT_CSS}
 `;
 }
 

@@ -391,12 +391,13 @@ export function serializeRichNode(node: Node): string {
   if (tag === 'em' || tag === 'i' || el.classList.contains('om-i')) {
     return withColor(el, `${ITAL_OPEN}${inner}${ITAL_CLOSE}`);
   }
-  if (tag === 'br') return '';
+  if (tag === 'br') return '\n';
+  if (tag === 'div' || tag === 'p' || tag === 'li') return '\n' + inner;
   return withColor(el, inner);
 }
 
 export function serializeLineEl(el: HTMLElement): string {
-  return [...el.childNodes].map(serializeRichNode).join('').replace(/\n/g, '');
+  return [...el.childNodes].map(serializeRichNode).join('');
 }
 
 const HANG_MARK =
