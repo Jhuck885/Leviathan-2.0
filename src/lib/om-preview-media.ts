@@ -95,8 +95,8 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   tbl.rows.forEach((row, ri) => {
     if (kinds[ri] === 'header') {
       const label = (row[0] || '').trim() || 'Procedure';
-      html += `<tr class="om-table-section-head">`;
-      html += `<th colspan="${colCount}" style="background:${blue};color:#fff;font-weight:700;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${esc(label)}</th>`;
+      html += `<tr>`;
+      html += `<td class="om-proc-banner" colspan="${colCount}" style="background:${blue};color:#fff;font-weight:700;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${esc(label)}</td>`;
       html += `</tr>`;
       return;
     }

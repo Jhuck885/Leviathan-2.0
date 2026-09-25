@@ -149,6 +149,11 @@ function buildPrintCss(brandBlue: string): string {
     border: 1px solid #111 !important; background-color: ${blue} !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
+  ${dataTable} td.om-proc-banner {
+    background-color: ${blue} !important; color: #ffffff !important; font-weight: 700 !important;
+    text-align: center !important; border: 1px solid #111 !important;
+    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
+  }
   ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; word-wrap: break-word !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
   .om-table-print { page-break-inside: auto !important; break-inside: auto !important; }
