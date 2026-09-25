@@ -421,7 +421,7 @@ export function SectionMediaControls({
                         value={row[0] || ''}
                         onChange={(e) => updateHeaderLabel(tbl.id, ri, e.target.value)}
                         placeholder="Procedure name…"
-                        className="w-full bg-transparent text-white text-left font-semibold px-2 py-1.5 focus:outline-none"
+                        className="w-full bg-transparent text-white text-center font-semibold px-2 py-1.5 focus:outline-none"
                       />
                     </td>
                     <td
