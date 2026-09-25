@@ -50,6 +50,9 @@ export interface SectionImage {
   placement?: 'before' | 'after';
 }
 
+/** data = normal step row. header = full-width procedure banner inside the table. */
+export type TableRowKind = 'data' | 'header';
+
 export interface SectionTable {
   id: string;
   headers: string[];
@@ -57,6 +60,8 @@ export interface SectionTable {
   title?: string;
   colWidths?: number[];
   variant?: 'grid' | 'toc';
+  /** Parallel to rows. Missing or short array = remaining rows are data. */
+  rowKinds?: TableRowKind[];
 }
 
 export type SafetyAlertType = 'WARNING' | 'CAUTION' | 'NOTE' | 'DANGER';
@@ -193,6 +198,37 @@ export function moveMediaBlock(
   next[index] = next[j];
   next[j] = tmp;
   return next;
+}
+
+export function syncedRowKinds(tbl: Pick<SectionTable, 'rows' | 'rowKinds'>): TableRowKind[] {
+  const n = (tbl.rows || []).length;
+  const raw = tbl.rowKinds || [];
+  const out: TableRowKind[] = [];
+  for (let i = 0; i < n; i++) out.push(raw[i] === 'header' ? 'header' : 'data');
+  return out;
+}
+
+export function tableRowKind(tbl: Pick<SectionTable, 'rowKinds'>, index: number): TableRowKind {
+  return tbl.rowKinds?.[index] === 'header' ? 'header' : 'data';
+}
+
+export function headerRowCells(colCount: number, label = ''): string[] {
+  const cols = Math.max(colCount, 1);
+  return Array.from({ length: cols }, (_, i) => (i === 0 ? label : ''));
+}
+
+export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): SectionTable {
+  const j = index + dir;
+  if (index < 0 || j < 0 || index >= tbl.rows.length || j >= tbl.rows.length) return tbl;
+  const rows = tbl.rows.slice();
+  const kinds = syncedRowKinds(tbl);
+  const tmp = rows[index];
+  rows[index] = rows[j];
+  rows[j] = tmp;
+  const tk = kinds[index];
+  kinds[index] = kinds[j];
+  kinds[j] = tk;
+  return { ...tbl, rows, rowKinds: kinds };
 }
 
 export function getMedia(map: MediaMap, key: string): SectionMedia {
