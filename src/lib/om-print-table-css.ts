@@ -27,16 +27,20 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
   table:not(.om-print-shell):not(.om-cover-frame) th,
   table:not(.om-print-shell):not(.om-cover-frame) td {
     border: 0 !important;
-    border-top: 1px solid #111 !important;
     border-left: 1px solid #111 !important;
+    border-bottom: 1px solid #111 !important;
   }
   table:not(.om-print-shell):not(.om-cover-frame) th:last-child,
   table:not(.om-print-shell):not(.om-cover-frame) td:last-child {
     border-right: 1px solid #111 !important;
   }
-  table:not(.om-print-shell):not(.om-cover-frame) tr:last-child th,
-  table:not(.om-print-shell):not(.om-cover-frame) tr:last-child td {
-    border-bottom: 1px solid #111 !important;
+  table:not(.om-print-shell):not(.om-cover-frame) thead tr:first-child th,
+  table:not(.om-print-shell):not(.om-cover-frame) thead tr:first-child td,
+  table:not(.om-print-shell):not(.om-cover-frame) > tr:first-child > th,
+  table:not(.om-print-shell):not(.om-cover-frame) > tr:first-child > td,
+  table:not(.om-print-shell):not(.om-cover-frame) > tbody:first-child > tr:first-child > th,
+  table:not(.om-print-shell):not(.om-cover-frame) > tbody:first-child > tr:first-child > td {
+    border-top: 1px solid #111 !important;
   }
   .om-safety-alert {
     width: calc(100% - 2px) !important;
