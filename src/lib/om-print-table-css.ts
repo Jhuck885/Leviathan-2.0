@@ -16,31 +16,25 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
     overflow: visible !important;
   }
   table:not(.om-print-shell):not(.om-cover-frame) {
-    border: none !important;
+    border: 1px solid #111 !important;
     outline: none !important;
     box-shadow: none !important;
-    border-collapse: separate !important;
+    border-collapse: collapse !important;
     border-spacing: 0 !important;
     width: calc(100% - 2px) !important;
     max-width: calc(100% - 2px) !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
+  table:not(.om-print-shell):not(.om-cover-frame) tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
   table:not(.om-print-shell):not(.om-cover-frame) th,
   table:not(.om-print-shell):not(.om-cover-frame) td {
-    border: 0 !important;
-    border-left: 1px solid #111 !important;
-    border-bottom: 1px solid #111 !important;
-  }
-  table:not(.om-print-shell):not(.om-cover-frame) th:last-child,
-  table:not(.om-print-shell):not(.om-cover-frame) td:last-child {
-    border-right: 1px solid #111 !important;
-  }
-  table:not(.om-print-shell):not(.om-cover-frame) thead tr:first-child th,
-  table:not(.om-print-shell):not(.om-cover-frame) thead tr:first-child td,
-  table:not(.om-print-shell):not(.om-cover-frame) > tr:first-child > th,
-  table:not(.om-print-shell):not(.om-cover-frame) > tr:first-child > td,
-  table:not(.om-print-shell):not(.om-cover-frame) > tbody:first-child > tr:first-child > th,
-  table:not(.om-print-shell):not(.om-cover-frame) > tbody:first-child > tr:first-child > td {
-    border-top: 1px solid #111 !important;
+    border: 1px solid #111 !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
   .om-safety-alert {
     width: calc(100% - 2px) !important;

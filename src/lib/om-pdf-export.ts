@@ -129,8 +129,8 @@ function buildPrintCss(brandBlue: string): string {
   .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; margin-bottom: 14px !important; padding-bottom: 8px !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; }
   .om-revision .om-page-header img, .om-toc .om-page-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; }
   ${dataTable} {
-    width: 100% !important; border-collapse: separate !important; border-spacing: 0 !important; table-layout: fixed !important; margin: 6px 0 12px !important;
-    border: none !important; outline: none !important; box-shadow: none !important;
+    width: 100% !important; border-collapse: collapse !important; border-spacing: 0 !important; table-layout: fixed !important; margin: 6px 0 12px !important;
+    border: 1px solid #111 !important; outline: none !important; box-shadow: none !important;
     page-break-inside: auto !important; break-inside: auto !important;
     page-break-before: auto !important; break-before: auto !important;
   }
@@ -142,7 +142,7 @@ function buildPrintCss(brandBlue: string): string {
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
   ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; word-wrap: break-word !important; background: #fff !important; }
-  .om-table-block { page-break-inside: avoid !important; break-inside: avoid !important; page-break-before: auto !important; }
+  .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
   tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
   .om-table-title { page-break-after: avoid !important; break-after: avoid !important; margin: 8px 0 4px 0 !important; }
   .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
@@ -208,7 +208,7 @@ function buildPrintCss(brandBlue: string): string {
     h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
     h3.om-sub-heading, .om-sub-heading { color: #111111 !important; }
-    .om-table-block { page-break-inside: avoid !important; break-inside: avoid !important; }
+    .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
     tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
     p.om-cover-banner { font-size: 22px !important; line-height: 1.15 !important; white-space: normal !important; margin: 0 !important; }
     .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 6px !important; white-space: normal !important; }
@@ -338,8 +338,7 @@ function installTheadRunningHeader(doc: Document): void {
     if (node.nodeType === 1) {
       const el = node as HTMLElement;
       if (el.classList?.contains('om-table-block')) {
-        const tooTallForOnePage = (el.offsetHeight || 0) > 8.4 * 96;
-        row.className = tooTallForOnePage ? 'om-shell-flow' : 'om-shell-keep';
+        row.className = 'om-shell-flow';
       } else if (el.classList?.contains('om-figure')) {
         row.className = 'om-shell-flow';
       } else if (isFlowBlock(el)) row.className = 'om-shell-flow';
