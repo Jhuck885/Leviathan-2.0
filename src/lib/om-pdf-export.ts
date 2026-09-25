@@ -114,6 +114,13 @@ function buildPrintCss(brandBlue: string): string {
   }
   table.om-print-shell > tbody > tr.om-shell-keep { page-break-inside: avoid !important; break-inside: avoid !important; }
   table.om-print-shell > tbody > tr.om-shell-flow { page-break-inside: auto !important; break-inside: auto !important; }
+  table.om-print-shell > tbody > tr.om-shell-block,
+  table.om-print-shell > tbody > tr.om-shell-block > td {
+    display: block !important;
+    width: 100% !important;
+    page-break-inside: auto !important;
+    break-inside: auto !important;
+  }
   .om-print-thead-header {
     padding: 0 0 10px 0 !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; background: #fff !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
@@ -338,7 +345,13 @@ function installTheadRunningHeader(doc: Document): void {
     td.style.cssText = 'border:none;padding:0;background:transparent;vertical-align:top;';
     if (node.nodeType === 1) {
       const el = node as HTMLElement;
-      if (el.classList?.contains('om-table-block') || el.classList?.contains('om-figure')) {
+      const holdsTable = !!(
+        el.classList?.contains('om-table-block') ||
+        el.querySelector?.('.om-table-block, table.om-grid, table.om-table')
+      );
+      if (holdsTable) {
+        row.className = 'om-shell-flow om-shell-block';
+      } else if (el.classList?.contains('om-figure')) {
         row.className = 'om-shell-flow';
       } else if (el.classList?.contains('om-keep-head') || el.tagName === 'P') {
         row.className = 'om-shell-flow';
