@@ -466,6 +466,30 @@ export function buildOmDocumentHtml(opts: {
       dedupedItems.push(item);
     }
 
+    const fixedByNum = new Map<string, string>();
+    bodyItems.forEach((item) => {
+      if (item.kind === 'fixed') fixedByNum.set(item.num, item.id);
+    });
+
+    const renderMediaLeftOnFixed = (fixedId: string, customId: string) => {
+      const fixed = getMedia(mediaMap, fixedId);
+      const custom = getMedia(mediaMap, customId);
+      const tableIds = new Set((custom.tables || []).map((t) => t.id));
+      const imageIds = new Set((custom.images || []).map((img) => img.id));
+      const alertIds = new Set((custom.alerts || []).map((a) => a.id));
+      const tables = (fixed.tables || []).filter((t) => !tableIds.has(t.id));
+      const images = (fixed.images || []).filter((img) => !imageIds.has(img.id));
+      const alerts = (fixed.alerts || []).filter((a) => !alertIds.has(a.id));
+      if (!tables.length && !images.length && !alerts.length) return;
+      const overlay: MediaMap = {
+        ...mediaMap,
+        [fixedId]: { images, tables, alerts, pdfs: [], hmiPlates: [] },
+      };
+      html += renderFiguresHtml(fixedId, overlay, figureNums, 'before');
+      html += renderFiguresHtml(fixedId, overlay, figureNums, 'after');
+      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, ctx.projectType);
+    };
+
     const emittedParents = new Set<string>();
 
     dedupedItems.forEach((item) => {
@@ -503,6 +527,8 @@ export function buildOmDocumentHtml(opts: {
           }
         }
         renderCustom(s);
+        const twinId = fixedByNum.get(s.sectionNum);
+        if (twinId) renderMediaLeftOnFixed(twinId, s.id);
       }
     });
 

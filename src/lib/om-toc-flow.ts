@@ -26,7 +26,7 @@ export function assignFlowingTocPages(
   let lastMajor = 0;
   return entries.map((e) => {
     const major = parseInt(String(e.num).split('.')[0], 10) || 0;
-    const pack = isPackMajor(major) || major >= 7;
+    const pack = isPackMajor(major);
     if (pack) {
       return { ...e, page: 0 };
     }
