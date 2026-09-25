@@ -30,8 +30,8 @@ const KEEP_HEAD_PRINT_CSS = `
 #om-root h4.om-sub-heading,
 #om-root .om-major-heading,
 #om-root .om-sub-heading {
-  page-break-after: avoid !important;
-  break-after: avoid-page !important;
+  page-break-after: auto !important;
+  break-after: auto !important;
   page-break-inside: avoid !important;
   break-inside: avoid !important;
 }

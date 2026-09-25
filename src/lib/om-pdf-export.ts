@@ -235,8 +235,8 @@ function buildPrintCss(brandBlue: string): string {
   h2.om-major-heading, .om-major-heading,
   h3.om-sub-heading, .om-sub-heading,
   h4.om-sub-heading {
-    page-break-after: avoid !important;
-    break-after: avoid-page !important;
+    page-break-after: auto !important;
+    break-after: auto !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }

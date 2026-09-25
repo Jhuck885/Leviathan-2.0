@@ -93,16 +93,16 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   });
   html += `</tr></thead><tbody>`;
   tbl.rows.forEach((row, ri) => {
-    if (kinds[ri] === 'header') {
-      const label = (row[0] || '').trim() || 'Procedure';
-      html += `<tr>`;
-      html += `<td class="om-proc-banner" colspan="${colCount}" style="background:${blue};color:#fff;font-weight:700;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${esc(label)}</td>`;
-      html += `</tr>`;
-      return;
-    }
-    html += `<tr style="background:#fff;">`;
-    row.forEach((cell) => {
-      html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:left;font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:#fff;">${cellHtml(cell, blue)}</td>`;
+    const banner = kinds[ri] === 'header';
+    const cells = row.length >= colCount ? row : [...row, ...Array(colCount - row.length).fill('')];
+    const bg = banner ? blue : '#fff';
+    const color = banner ? '#fff' : '#111';
+    const weight = banner ? '700' : '400';
+    const align = banner ? 'center' : 'left';
+    html += `<tr style="background:${bg};">`;
+    cells.slice(0, colCount).forEach((cell, ci) => {
+      const text = banner ? (ci === 0 ? (row[0] || '').trim() || 'Procedure' : '') : cell;
+      html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:${align};font-weight:${weight};color:${color};font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:${bg};">${banner ? esc(text) : cellHtml(text, blue)}</td>`;
     });
     html += `</tr>`;
   });
