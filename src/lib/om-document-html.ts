@@ -319,7 +319,13 @@ export function buildOmDocumentHtml(opts: {
   };
 
   const bodyPara = (text: string) =>
-    `<p class="om-body-p" style="margin:0 0 8px 0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(text, { linkColor: majorColor })}</p>`;
+    keepFieldText(text)
+      .split('\n')
+      .map(
+        (line) =>
+          `<p class="om-body-p" style="margin:0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(line, { linkColor: majorColor })}</p>`
+      )
+      .join('');
 
   const afterMedia = (key: string) => mediaMapAfterFiguresOnly(mediaMap, key);
 

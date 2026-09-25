@@ -4,6 +4,16 @@ function isHeadingEl(el: Element): boolean {
   return el.tagName === 'H2' || el.tagName === 'H3' || el.tagName === 'H4';
 }
 
+function isBlockedFollower(node: Node): boolean {
+  if (node.nodeType !== 1) return false;
+  const el = node as Element;
+  return (
+    el.tagName === 'TABLE' ||
+    el.classList.contains('om-table-block') ||
+    el.classList.contains('om-figure')
+  );
+}
+
 function isEmptyBlock(node: Node): boolean {
   if (node.nodeType === 3) return !(node.textContent || '').trim();
   if (node.nodeType !== 1) return true;
@@ -25,7 +35,6 @@ const KEEP_HEAD_PRINT_CSS = `
   page-break-inside: avoid !important;
   break-inside: avoid !important;
 }
-#om-root p.om-body-p,
 #om-root .om-keep-head + p,
 #om-root h2 + p,
 #om-root h3 + p,
@@ -67,10 +76,12 @@ export function glueHeadingToFollowingContent(doc: Document, blocks: Node[]): No
     }
     if (j < blocks.length) {
       const follow = blocks[j];
-      if (follow.nodeType !== 1 || !isHeadingEl(follow as Element)) {
-        wrap.appendChild(follow);
-        i = j;
+      if (follow.nodeType === 1 && (isHeadingEl(follow as Element) || isBlockedFollower(follow))) {
+        out.push(wrap);
+        continue;
       }
+      wrap.appendChild(follow);
+      i = j;
     }
     out.push(wrap);
   }

@@ -110,6 +110,7 @@ function buildPrintCss(brandBlue: string): string {
   table.om-print-shell > tbody { display: table-row-group !important; }
   table.om-print-shell > thead > tr > td, table.om-print-shell > tbody > tr > td {
     border: none !important; padding: 0 !important; background: transparent !important; vertical-align: top !important;
+    overflow: visible !important; height: auto !important;
   }
   table.om-print-shell > tbody > tr.om-shell-keep { page-break-inside: avoid !important; break-inside: avoid !important; }
   table.om-print-shell > tbody > tr.om-shell-flow { page-break-inside: auto !important; break-inside: auto !important; }
@@ -337,9 +338,9 @@ function installTheadRunningHeader(doc: Document): void {
     td.style.cssText = 'border:none;padding:0;background:transparent;vertical-align:top;';
     if (node.nodeType === 1) {
       const el = node as HTMLElement;
-      if (el.classList?.contains('om-table-block')) {
+      if (el.classList?.contains('om-table-block') || el.classList?.contains('om-figure')) {
         row.className = 'om-shell-flow';
-      } else if (el.classList?.contains('om-figure')) {
+      } else if (el.classList?.contains('om-keep-head') || el.tagName === 'P') {
         row.className = 'om-shell-flow';
       } else if (isFlowBlock(el)) row.className = 'om-shell-flow';
       else if (isKeepTogether(el)) row.className = 'om-shell-keep';
