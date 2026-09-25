@@ -34,6 +34,27 @@ function frontPages(doc: Document): number {
   return cover + rev + tocPages;
 }
 
+function bodyUnits(doc: Document): HTMLElement[] {
+  const root = doc.getElementById('om-root');
+  if (!root) return [];
+  const units: HTMLElement[] = [];
+  Array.from(root.children).forEach((el) => {
+    if (
+      el.classList.contains('om-cover') ||
+      el.classList.contains('om-revision') ||
+      el.classList.contains('om-toc')
+    ) {
+      return;
+    }
+    if (el.classList.contains('om-print-shell')) {
+      units.push(...(Array.from(el.querySelectorAll(':scope > tbody > tr')) as HTMLElement[]));
+      return;
+    }
+    units.push(el as HTMLElement);
+  });
+  return units;
+}
+
 export function applyMeasuredTocPages(doc: Document): Record<string, number> {
   const root = doc.getElementById('om-root') as HTMLElement | null;
   if (root) {
@@ -43,10 +64,7 @@ export function applyMeasuredTocPages(doc: Document): Record<string, number> {
 
   const start = frontPages(doc) + 1;
   const byNum: Record<string, number> = {};
-  const shell = doc.querySelector('table.om-print-shell') as HTMLElement | null;
-  const rows = shell
-    ? (Array.from(shell.querySelectorAll(':scope > tbody > tr')) as HTMLElement[])
-    : [];
+  const rows = bodyUnits(doc);
 
   let page = start;
   let used = 0;
@@ -54,15 +72,9 @@ export function applyMeasuredTocPages(doc: Document): Record<string, number> {
   rows.forEach((row) => {
     const h = Math.max(row.getBoundingClientRect().height, row.offsetHeight, 1);
     const keep = row.classList.contains('om-shell-keep');
-    const pack =
-      row.classList.contains('om-pack-break') ||
-      !!row.querySelector('.om-pack-break, h2.om-major-heading');
-    const isMajor = !!row.querySelector('h2.om-major-heading');
-    const packMajor =
-      isMajor &&
-      /Section\s+(6|7|8|9|10|11)\b/i.test(row.textContent || '');
+    const pack = row.classList.contains('om-pack-break') || !!row.querySelector('.om-pack-break');
 
-    if ((packMajor || row.querySelector('.om-pack-break')) && used > 12) {
+    if (pack && used > 12) {
       page += 1;
       used = 0;
     } else if (keep && used > 16 && used + h > PAGE_PX) {
