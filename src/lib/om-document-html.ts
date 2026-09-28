@@ -32,7 +32,7 @@ import {
   resolveSectionTitle,
   isHidden,
 } from './om-section-overrides';
-import { compareSectionNums } from './om-section-numbering';
+import { compareSectionNums, reflowSectionNumbers } from './om-section-numbering';
 import {
   isStandaloneMajorCustom,
   majorOfSectionNum,
@@ -232,7 +232,6 @@ export function buildOmDocumentHtml(opts: {
   sectionOverrides?: SectionOverrides;
 }): string {
   const { ctx, cover, revisionRows, fields, mediaMap } = opts;
-  const overrides = opts.sectionOverrides || emptySectionOverrides();
   const wsp = sessionIsWsp(ctx);
   const isCp = sessionIsCp(ctx);
   const tpl = getOmTemplate(ctx.projectType, {
@@ -244,6 +243,19 @@ export function buildOmDocumentHtml(opts: {
     wspTemplateId: ctx.wspTemplateId,
   });
   const baseFixed = isCp ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
+  const overridesIn = opts.sectionOverrides || emptySectionOverrides();
+  const healedNumbers = reflowSectionNumbers(
+    baseFixed,
+    Object.values(opts.customSections || {}).flat() as CustomSec[],
+    overridesIn.numbers || {}
+  );
+  const overrides = { ...overridesIn, numbers: healedNumbers.numberOverrides };
+  const healedCustoms: Record<number, CustomSec[]> = {};
+  healedNumbers.customs.forEach((s) => {
+    const major = parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
+    if (!healedCustoms[major]) healedCustoms[major] = [];
+    healedCustoms[major].push(s as CustomSec);
+  });
   const fixed = applyFixedOverrides(baseFixed, overrides);
   const fixedIds = fixed.map(([id]) => id);
   const type = (ctx.projectType || '').toUpperCase();
@@ -252,9 +264,7 @@ export function buildOmDocumentHtml(opts: {
   const majorColor = brandTableBlue(ctx.projectType);
 
   const customSections = dropRepeatedCustoms(
-    rebucketCustomSections(
-      (opts.customSections || {}) as Record<number, import('@/components/OmSectionInsert').CustomSection[]>
-    ) as Record<number, CustomSec[]>,
+    rebucketCustomSections(healedCustoms) as Record<number, CustomSec[]>,
     fields,
     fixed,
     mediaMap
@@ -294,7 +304,9 @@ export function buildOmDocumentHtml(opts: {
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
+  const emittedNums = new Set<string>();
   const addHeading = (level: number, num: string, title: string) => {
+    emittedNums.add(num);
     const color = level === 1 ? majorColor : '#111111';
     const label = boldSectionLabel(num, stripLeadingNum(num, title), color);
     if (level === 1) {
@@ -506,11 +518,13 @@ export function buildOmDocumentHtml(opts: {
             const kids = baseFixed.filter(([, , n2]) => n2.startsWith(prefix));
             const allHidden =
               kids.length > 0 && kids.every(([kidId]) => isHidden(kidId, overrides));
-            if (!allHidden) {
+            if (!allHidden && !emittedNums.has(displayParent)) {
               emittedParents.add(templateParent);
               addHeading(2, displayParent, resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides));
               if (templateParent === '1.3') html += renderSafetyLegendHtml();
               emitParentBody(templateParent);
+            } else if (!allHidden) {
+              emittedParents.add(templateParent);
             }
           }
         }

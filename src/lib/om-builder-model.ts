@@ -15,6 +15,7 @@ import {
   normalizeSectionOverrides,
 } from '@/lib/om-section-overrides';
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
+import { reflowSectionNumbers } from '@/lib/om-section-numbering';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
@@ -265,7 +266,29 @@ export function applyDraftToState(
   }
 
   setters.setCtx(ctx);
-  setters.setSectionOverrides(firstOpenBlank ? emptySectionOverrides() : extractOverrides(draft));
+  const rawOverrides = firstOpenBlank ? emptySectionOverrides() : extractOverrides(draft);
+  const openedCustoms =
+    !firstOpenBlank && draft?.customSections ? migrateCustoms(draft.customSections) : {};
+  const tplForNumbers = selectOmTemplate(ctx.projectType, {
+    wetTemplateId: ctx.wetTemplateId,
+    psTemplateId: ctx.psTemplateId,
+    blankDocument: firstOpenBlank,
+    docType: ctx.docType,
+    documentNumber: ctx.documentNumber,
+    wspTemplateId: ctx.wspTemplateId,
+  });
+  const flowed = firstOpenBlank
+    ? { customs: [] as CustomSection[], numberOverrides: {} }
+    : reflowSectionNumbers(tplForNumbers.fixed, Object.values(openedCustoms).flat(), rawOverrides.numbers || {});
+  const flowedCustoms: Record<number, CustomSection[]> = {};
+  (firstOpenBlank ? [] : flowed.customs).forEach((s) => {
+    const major = parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
+    if (!flowedCustoms[major]) flowedCustoms[major] = [];
+    flowedCustoms[major].push(s);
+  });
+  setters.setSectionOverrides(
+    firstOpenBlank ? emptySectionOverrides() : { ...rawOverrides, numbers: flowed.numberOverrides }
+  );
   setters.setFields(
     initialOmFields(
       {
@@ -288,7 +311,7 @@ export function applyDraftToState(
     initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank, ctx.psTemplateId, ctx.wetTemplateId)
   );
   if (!firstOpenBlank && draft?.customSections) {
-    setters.setCustomSections(migrateCustoms(draft.customSections));
+    setters.setCustomSections(rebucketCustomSections(flowedCustoms));
   } else {
     setters.setCustomSections({});
   }

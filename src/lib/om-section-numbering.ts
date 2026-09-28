@@ -183,6 +183,7 @@ function resequenceSiblings(
     oldToNew[it.num] = num;
     if (it.kind === 'fixed') {
       numberOverrides[it.id] = num;
+      if (it.templateNum) oldToNew[it.templateNum] = num;
     } else {
       customNumMap[it.id] = num;
     }
@@ -222,6 +223,62 @@ function resequenceSiblings(
 
   nextCustoms.sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
   return { customs: nextCustoms, numberOverrides };
+}
+
+/** One continuous sequence. A heading such as 5.10 does not consume a second number. */
+export function reflowSectionNumbers(
+  fixed: FixedSection[],
+  customs: CustomSection[],
+  numberOverrides: NumberOverrides
+): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
+  let numbers: NumberOverrides = { ...numberOverrides };
+  let nextCustoms = customs.map((s) => ({ ...s }));
+  const majors = new Set<number>();
+  fixed.forEach(([, , num]) => {
+    const m = parseSectionNum(num)[0];
+    if (m) majors.add(m);
+  });
+  nextCustoms.forEach((s) => {
+    const m = parseSectionNum(s.sectionNum)[0];
+    if (m) majors.add(m);
+  });
+
+  majors.forEach((major) => {
+    const level2 = collectSiblings(String(major), 2, fixed, nextCustoms, numbers);
+    if (level2.length) {
+      const flowed = resequenceSiblings(String(major), 2, level2, nextCustoms, numbers, fixed);
+      numbers = flowed.numberOverrides;
+      nextCustoms = flowed.customs;
+    }
+    const parents = new Set<string>();
+    fixed.forEach(([, , num]) => {
+      if (parseSectionNum(num)[0] === major && depthOf(num) >= 3) parents.add(parentOf(num));
+    });
+    nextCustoms.forEach((s) => {
+      if (parseSectionNum(s.sectionNum)[0] === major && depthOf(s.sectionNum) >= 3) {
+        parents.add(parentOf(s.sectionNum));
+      }
+    });
+    parents.forEach((templateParent) => {
+      const shown =
+        (numbers[parentSlotId(templateParent)] || '').trim() ||
+        (() => {
+          const hit = fixed.find(([, , num]) => num === templateParent);
+          return hit ? (numbers[hit[0]] || '').trim() || templateParent : templateParent;
+        })();
+      const kids = collectSiblings(templateParent, depthOf(templateParent) + 1, fixed, nextCustoms, numbers);
+      if (!kids.length) return;
+      const flowed = resequenceSiblings(shown, depthOf(shown) + 1, kids, nextCustoms, numbers, fixed);
+      numbers = flowed.numberOverrides;
+      nextCustoms = flowed.customs;
+    });
+  });
+
+  Object.keys(numbers).forEach((key) => {
+    if (!key.startsWith('parent:')) return;
+    delete numbers[key];
+  });
+  return { customs: nextCustoms, numberOverrides: numbers };
 }
 
 export function moveCustomSibling(opts: {

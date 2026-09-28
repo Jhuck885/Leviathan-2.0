@@ -106,8 +106,6 @@ function resolveParentNum(
   overrides: SectionOverrides
 ): string {
   const slotted = (overrides.numbers?.[parentSlotId(templateNum)] || '').trim();
-  if (slotted) return slotted;
-
   const prefix = templateNum + '.';
   for (const [id, , tn] of fixed) {
     if (isHidden(id, overrides)) continue;
@@ -119,6 +117,7 @@ function resolveParentNum(
     }
     if (tn === templateNum) return childDisp;
   }
+  if (slotted) return slotted;
   return templateNum;
 }
 
