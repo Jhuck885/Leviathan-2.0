@@ -158,7 +158,14 @@ export function orderedMediaKeys(
   for (let major = 1; major <= maxMajor; major++) {
     fixedIds
       .filter((id) => id === 's' + major || id.startsWith('s' + major + '_'))
-      .forEach((id) => keys.push(id));
+      .forEach((id) => {
+        const parts = id.split('_');
+        if (parts.length > 2 && parts[0] === 's') {
+          const parent = parts.slice(0, -1).join('_');
+          if (!keys.includes(parent)) keys.push(parent);
+        }
+        if (!keys.includes(id)) keys.push(id);
+      });
     (customByMajor[major] || []).forEach((s) => keys.push(s.id));
   }
   return keys;
