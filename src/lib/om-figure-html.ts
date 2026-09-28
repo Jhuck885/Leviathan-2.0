@@ -17,7 +17,16 @@ export function renderFiguresHtml(
   if (!images.length) return '';
   let html = '';
   images.forEach((img) => {
-    const n = figureNums.get(`${sectionKey}::${img.id}`) || 0;
+    const direct = figureNums.get(`${sectionKey}::${img.id}`);
+    let n = direct || 0;
+    if (!n && img.id) {
+      for (const [key, value] of figureNums) {
+        if (key.endsWith(`::${img.id}`) && value) {
+          n = value;
+          break;
+        }
+      }
+    }
     const w = clampFigureWidth(img.widthPercent);
     html += `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">`;
     html += `<img src="${img.dataUrl}" alt="${escHtml(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`;

@@ -402,6 +402,7 @@ export function assignFigureNumbers(
     const media = map[sectionKey];
     if (!media) return;
     (media.images || []).forEach((img) => {
+      if (!img) return;
       n += 1;
       out.set(`${sectionKey}::${img.id}`, n);
     });

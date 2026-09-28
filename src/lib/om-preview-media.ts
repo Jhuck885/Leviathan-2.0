@@ -146,6 +146,47 @@ export function renderMediaHtml(
   return html;
 }
 
+function sectionParts(id: string): number[] | null {
+  const m = /^s(\d+(?:_\d+)*)$/.exec(id);
+  if (!m) return null;
+  return m[1].split('_').map((n) => parseInt(n, 10) || 0);
+}
+
+function compareParts(a: number[], b: number[]): number {
+  const len = Math.max(a.length, b.length);
+  for (let i = 0; i < len; i++) {
+    const d = (a[i] || 0) - (b[i] || 0);
+    if (d) return d;
+  }
+  return 0;
+}
+
+/** Number a figure stored on a heading key even when that key is not in the template list. */
+function includeStoredFigureKeys(keys: string[], mediaMap: MediaMap): string[] {
+  const next = keys.slice();
+  Object.keys(mediaMap).forEach((id) => {
+    if (next.includes(id)) return;
+    const images = mediaMap[id]?.images;
+    if (!images || !images.length) return;
+    const parts = sectionParts(id);
+    if (!parts) {
+      next.push(id);
+      return;
+    }
+    let at = next.length;
+    for (let i = 0; i < next.length; i++) {
+      const other = sectionParts(next[i]);
+      if (!other) continue;
+      if (compareParts(other, parts) > 0) {
+        at = i;
+        break;
+      }
+    }
+    next.splice(at, 0, id);
+  });
+  return next;
+}
+
 export function orderedMediaKeys(
   fixedIds: string[],
   customByMajor: Record<number, { id: string }[]>
@@ -176,7 +217,7 @@ export function buildFigureMap(
   fixedIds: string[],
   customByMajor: Record<number, { id: string }[]>
 ): Map<string, number> {
-  const keys = orderedMediaKeys(fixedIds, customByMajor);
+  const keys = includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor), mediaMap);
   lastTableCaptions = buildTableCaptionMap(mediaMap, keys, customByMajor);
   return assignFigureNumbers(keys, mediaMap);
 }
