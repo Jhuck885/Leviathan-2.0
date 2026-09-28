@@ -15,7 +15,8 @@ import {
   normalizeSectionOverrides,
 } from '@/lib/om-section-overrides';
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
-import { reflowSectionNumbers } from '@/lib/om-section-numbering';
+import { isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from '@/lib/om-section-numbering';
+import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
@@ -279,9 +280,24 @@ export function applyDraftToState(
   });
   const flowed = firstOpenBlank
     ? { customs: [] as CustomSection[], numberOverrides: {} }
-    : reflowSectionNumbers(tplForNumbers.fixed, Object.values(openedCustoms).flat(), rawOverrides.numbers || {});
+    : reflowSectionNumbers(
+        tplForNumbers.fixed,
+        Object.values(openedCustoms).flat(),
+        rawOverrides.numbers || {},
+        rawOverrides.hidden || [],
+        tplForNumbers.parentHeadings
+      );
+  const fieldPatches: Record<string, string> = {};
+  const mediaMoves: { from: string; to: string }[] = [];
   const flowedCustoms: Record<number, CustomSection[]> = {};
   (firstOpenBlank ? [] : flowed.customs).forEach((s) => {
+    if (isParentBodyDuplicate(s, tplForNumbers.parentHeadings)) {
+      const parentNum = parentNumForTitle(s.title || '', tplForNumbers.parentHeadings);
+      const pid = parentNum ? fieldIdFromSectionNum(parentNum) : '';
+      if (pid && (s.content || '').trim()) fieldPatches[pid] = s.content;
+      if (pid) mediaMoves.push({ from: s.id, to: pid });
+      return;
+    }
     const major = parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
     if (!flowedCustoms[major]) flowedCustoms[major] = [];
     flowedCustoms[major].push(s);
@@ -289,24 +305,39 @@ export function applyDraftToState(
   setters.setSectionOverrides(
     firstOpenBlank ? emptySectionOverrides() : { ...rawOverrides, numbers: flowed.numberOverrides }
   );
-  setters.setFields(
-    initialOmFields(
-      {
-        projectType: ctx.projectType,
-        description: ctx.description,
-        client: ctx.client,
-        wetTemplateId: ctx.wetTemplateId,
-        psTemplateId: ctx.psTemplateId,
-        blankDocument: firstOpenBlank,
-        docType: ctx.docType,
-        documentNumber: ctx.documentNumber,
-      },
-      firstOpenBlank ? null : draft?.fields || null
-    )
+  const openedFields = initialOmFields(
+    {
+      projectType: ctx.projectType,
+      description: ctx.description,
+      client: ctx.client,
+      wetTemplateId: ctx.wetTemplateId,
+      psTemplateId: ctx.psTemplateId,
+      blankDocument: firstOpenBlank,
+      docType: ctx.docType,
+      documentNumber: ctx.documentNumber,
+    },
+    firstOpenBlank ? null : draft?.fields || null
   );
+  Object.entries(fieldPatches).forEach(([id, text]) => {
+    if (!(openedFields[id] || '').trim()) openedFields[id] = text;
+  });
+  setters.setFields(openedFields);
   const mergedMedia = firstOpenBlank
     ? {}
     : applyLocalMediaMirror(ctx.documentNumber, draft?.mediaMap || {});
+  mediaMoves.forEach(({ from, to }) => {
+    const src = mergedMedia[from];
+    if (!src) return;
+    const dest = mergedMedia[to] || { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
+    mergedMedia[to] = {
+      images: [...(dest.images || []), ...(src.images || [])],
+      tables: [...(dest.tables || []), ...(src.tables || [])],
+      alerts: [...(dest.alerts || []), ...(src.alerts || [])],
+      pdfs: [...(dest.pdfs || []), ...(src.pdfs || [])],
+      hmiPlates: [...(dest.hmiPlates || []), ...(src.hmiPlates || [])],
+    };
+    delete mergedMedia[from];
+  });
   setters.setMediaMap(
     initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank, ctx.psTemplateId, ctx.wetTemplateId)
   );

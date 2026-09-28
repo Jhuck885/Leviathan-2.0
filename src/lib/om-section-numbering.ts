@@ -123,12 +123,16 @@ function collectSiblings(
   fixed: FixedSection[],
   customs: CustomSection[],
   numberOverrides: NumberOverrides,
-  reservedParents: string[] = []
+  reservedParents: string[] = [],
+  hiddenIds: string[] = [],
+  parentTitles: Record<string, string> = {}
 ): Sibling[] {
   const seen = new Set<string>();
+  const hidden = new Set(hiddenIds);
   const items: Sibling[] = [];
 
   fixed.forEach(([id, , templateNum]) => {
+    if (hidden.has(id)) return;
     if (seen.has('f:' + id)) return;
     const display = resolveFixedNum(id, templateNum, numberOverrides);
     if (depthOf(display) !== depth) return;
@@ -141,6 +145,9 @@ function collectSiblings(
 
   resolveReserved(fixed, reservedParents).forEach((templateNum) => {
     if (!templateNum) return;
+    const prefix = templateNum + '.';
+    const kids = fixed.filter(([, , num]) => num.startsWith(prefix));
+    if (kids.length > 0 && kids.every(([id]) => hidden.has(id))) return;
     const slot = parentSlotId(templateNum);
     if (seen.has('f:' + slot) || seen.has('p:' + templateNum)) return;
     if (items.some((it) => it.kind === 'fixed' && it.templateNum === templateNum)) return;
@@ -154,6 +161,8 @@ function collectSiblings(
   });
 
   customs.forEach((s) => {
+    if (s.id === 'c_gap_5_11') return;
+    if (isParentBodyDuplicate(s, parentTitles)) return;
     if (seen.has('c:' + s.id)) return;
     if (depthOf(s.sectionNum) !== depth) return;
     if (parent && !isDirectChildOf(s.sectionNum, parent)) return;
@@ -163,6 +172,25 @@ function collectSiblings(
 
   items.sort((a, b) => compareSectionNums(a.num, b.num));
   return items;
+}
+
+/** The blank filler and a second copy of a heading such as Preservation are not their own sections. */
+export function isParentBodyDuplicate(
+  section: { id: string; title?: string; level?: number; sectionNum: string },
+  parentTitles: Record<string, string>
+): boolean {
+  if (section.id === 'c_gap_5_11') return true;
+  const title = (section.title || '').replace(/^\d+(?:\.\d+)*\s+/, '').trim().toLowerCase();
+  if (!title) return false;
+  if ((section.level || depthOf(section.sectionNum)) === 1) return false;
+  if (depthOf(section.sectionNum) !== 2) return false;
+  return Object.values(parentTitles).some((t) => (t || '').trim().toLowerCase() === title);
+}
+
+export function parentNumForTitle(title: string, parentTitles: Record<string, string>): string {
+  const want = (title || '').replace(/^\d+(?:\.\d+)*\s+/, '').trim().toLowerCase();
+  const hit = Object.entries(parentTitles).find(([, t]) => (t || '').trim().toLowerCase() === want);
+  return hit ? hit[0] : '';
 }
 
 function resequenceSiblings(
@@ -229,29 +257,12 @@ function resequenceSiblings(
 export function reflowSectionNumbers(
   fixed: FixedSection[],
   customs: CustomSection[],
-  numberOverrides: NumberOverrides
+  numberOverrides: NumberOverrides,
+  hiddenIds: string[] = [],
+  parentTitles: Record<string, string> = {}
 ): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
   let numbers: NumberOverrides = { ...numberOverrides };
-  let nextCustoms = customs.map((s) => ({ ...s }));
-  const shown = (id: string, templateNum: string) => (numbers[id] || '').trim() || templateNum;
-  const occupies = (wanted: string) =>
-    fixed.some(([id, , templateNum]) => shown(id, templateNum) === wanted) ||
-    nextCustoms.some((s) => s.sectionNum === wanted);
-  if (
-    !nextCustoms.some((s) => s.id === 'c_gap_5_11') &&
-    !occupies('5.11') &&
-    occupies('5.12') &&
-    (occupies('5.10') || occupies('5.10.3'))
-  ) {
-    nextCustoms.push({
-      id: 'c_gap_5_11',
-      sectionNum: '5.11',
-      title: '',
-      content: '',
-      level: 2,
-      insertAfter: '5.10.3',
-    });
-  }
+  let nextCustoms = customs.filter((s) => s.id !== 'c_gap_5_11').map((s) => ({ ...s }));
   const majors = new Set<number>();
   fixed.forEach(([, , num]) => {
     const m = parseSectionNum(num)[0];
@@ -263,7 +274,7 @@ export function reflowSectionNumbers(
   });
 
   majors.forEach((major) => {
-    const level2 = collectSiblings(String(major), 2, fixed, nextCustoms, numbers);
+    const level2 = collectSiblings(String(major), 2, fixed, nextCustoms, numbers, [], hiddenIds, parentTitles);
     if (level2.length) {
       const flowed = resequenceSiblings(String(major), 2, level2, nextCustoms, numbers, fixed);
       numbers = flowed.numberOverrides;
@@ -285,7 +296,16 @@ export function reflowSectionNumbers(
           const hit = fixed.find(([, , num]) => num === templateParent);
           return hit ? (numbers[hit[0]] || '').trim() || templateParent : templateParent;
         })();
-      const kids = collectSiblings(templateParent, depthOf(templateParent) + 1, fixed, nextCustoms, numbers);
+      const kids = collectSiblings(
+        templateParent,
+        depthOf(templateParent) + 1,
+        fixed,
+        nextCustoms,
+        numbers,
+        [],
+        hiddenIds,
+        parentTitles
+      );
       if (!kids.length) return;
       const flowed = resequenceSiblings(shown, depthOf(shown) + 1, kids, nextCustoms, numbers, fixed);
       numbers = flowed.numberOverrides;

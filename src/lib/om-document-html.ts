@@ -32,7 +32,7 @@ import {
   resolveSectionTitle,
   isHidden,
 } from './om-section-overrides';
-import { compareSectionNums, reflowSectionNumbers } from './om-section-numbering';
+import { compareSectionNums, isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from './om-section-numbering';
 import {
   isStandaloneMajorCustom,
   majorOfSectionNum,
@@ -247,11 +247,14 @@ export function buildOmDocumentHtml(opts: {
   const healedNumbers = reflowSectionNumbers(
     baseFixed,
     Object.values(opts.customSections || {}).flat() as CustomSec[],
-    overridesIn.numbers || {}
+    overridesIn.numbers || {},
+    overridesIn.hidden || [],
+    tpl.parentHeadings
   );
   const overrides = { ...overridesIn, numbers: healedNumbers.numberOverrides };
   const healedCustoms: Record<number, CustomSec[]> = {};
   healedNumbers.customs.forEach((s) => {
+    if (isParentBodyDuplicate(s, tpl.parentHeadings)) return;
     const major = parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
     if (!healedCustoms[major]) healedCustoms[major] = [];
     healedCustoms[major].push(s as CustomSec);
@@ -347,6 +350,17 @@ export function buildOmDocumentHtml(opts: {
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'before');
     const pval = getVal(pid);
     if (pval) html += bodyPara(pval);
+    const extra = (opts.customSections
+      ? Object.values(opts.customSections).flat()
+      : []) as CustomSec[];
+    extra.forEach((s) => {
+      if (!isParentBodyDuplicate(s, tpl.parentHeadings)) return;
+      if (parentNumForTitle(s.title, tpl.parentHeadings) !== parentNum) return;
+      html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
+      if ((s.content || '').trim()) html += bodyPara(s.content);
+      html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
+      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
+    });
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'after');
     html += renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType);
     html += renderPdfPackNote(pid, mediaMap, majorColor);
@@ -456,6 +470,7 @@ export function buildOmDocumentHtml(opts: {
       });
 
     underThisMajor.forEach((s) => {
+      if (isParentBodyDuplicate(s, tpl.parentHeadings)) return;
       bodyItems.push({ kind: 'custom', section: s });
     });
 
