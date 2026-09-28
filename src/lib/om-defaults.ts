@@ -10,6 +10,7 @@ import { createAllHousingTables } from '@/lib/om-presets/ftx-housing-tables';
 import { createAllAttachmentIndexes } from '@/lib/om-presets/ftx-attachment-index';
 import { createHousingAttachmentIndexes } from '@/lib/om-presets/ftx-housing-indexes';
 import { createAllWetAttachmentIndexes } from '@/lib/om-presets/wet-attachment-index';
+import { createWetPreventiveMaintenanceTable } from '@/lib/om-presets/wet-pm-table';
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 import { isBlankOmSession } from '@/lib/om-blank-flag';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
@@ -246,7 +247,8 @@ export function initialOmMedia(
   projectType: string,
   draftMedia?: MediaMap | null,
   blankDocument?: boolean,
-  psTemplateId?: string | null
+  psTemplateId?: string | null,
+  wetTemplateId?: string | null
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
   if ((blankDocument || isBlankOmSession()) && !draftMediaHasPayload(map)) {
@@ -294,6 +296,21 @@ export function initialOmMedia(
         alerts: ex.alerts || [],
         pdfs: ex.pdfs || [],
         tables: [...(ex.tables || []), ...toAdd],
+      };
+    }
+  }
+
+  if (type === 'TRT' && !isMntFilterTemplateId(wetTemplateId) && wetTemplateId !== 'blank') {
+    const pm = createWetPreventiveMaintenanceTable();
+    const ex = getMedia(map, 's5_3');
+    if (!hasTableTitle(ex.tables, 'table 5-1')) {
+      map.s5_3 = {
+        ...emptyMedia(),
+        ...ex,
+        images: ex.images || [],
+        alerts: ex.alerts || [],
+        pdfs: ex.pdfs || [],
+        tables: [...(ex.tables || []), pm],
       };
     }
   }

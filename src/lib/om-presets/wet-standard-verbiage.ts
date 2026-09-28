@@ -211,7 +211,7 @@ export const WET_STANDARD_VERBIAGE: Record<string, string> = {
     'Verify that all buttons on the front of the control panel(s) operate correctly. Inspect indicator lamps and HMI screens. Keep the enclosure clean and dry.',
 
   s5_3:
-    'Follow the preventative maintenance tasks in Section 5.12. Keep consumables and critical spares in stock. Add or edit the preventative maintenance table for this project.',
+    'To maintain system performance, periodically check the equipment in Table 5-1. Preventive maintenance reduces unplanned shutdowns. Keep consumables and critical spares in stock.',
 
   s5_4:
     'Mineral scale, biological matter, colloidal particles, and organic foulants can reduce membrane performance. Clean when normalized performance declines per the membrane OEM guidance. Cleaning more than once per month may indicate inadequate pretreatment.',

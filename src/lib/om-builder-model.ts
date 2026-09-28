@@ -284,7 +284,9 @@ export function applyDraftToState(
   const mergedMedia = firstOpenBlank
     ? {}
     : applyLocalMediaMirror(ctx.documentNumber, draft?.mediaMap || {});
-  setters.setMediaMap(initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank, ctx.psTemplateId));
+  setters.setMediaMap(
+    initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank, ctx.psTemplateId, ctx.wetTemplateId)
+  );
   if (!firstOpenBlank && draft?.customSections) {
     setters.setCustomSections(migrateCustoms(draft.customSections));
   } else {
