@@ -125,7 +125,9 @@ export function applyMeasuredTocPages(doc: Document): Record<string, number> {
     if (!num) return;
     const measured = byNum[num];
     const pageNum = measured && measured > 0 ? measured : last;
-    pageEl.textContent = String(pageNum);
+    const fallback = pageEl.querySelector('.toc-fallback');
+    if (fallback) fallback.textContent = String(pageNum);
+    else if (!pageEl.querySelector('a')) pageEl.textContent = String(pageNum);
     last = pageNum;
   });
 

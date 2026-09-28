@@ -101,6 +101,11 @@ function buildPrintCss(brandBlue: string): string {
     letter-spacing: 0 !important;
     word-spacing: 0 !important;
   }
+  .toc-page a.toc-pageref { color: inherit; text-decoration: none; }
+  @media print {
+    .toc-page a.toc-pageref .toc-fallback { display: none !important; }
+    .toc-page a.toc-pageref::after { content: target-counter(attr(href), page); }
+  }
   .om-revision { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-toc { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-major-section { page-break-before: auto !important; break-before: auto !important; }

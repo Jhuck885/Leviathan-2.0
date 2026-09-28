@@ -23,7 +23,6 @@ const FLATTEN_SEL = [
   '.om-cover-line',
   '.om-cover-banner',
   '.om-cover-spacer',
-  '.toc-page',
   '.toc-title',
   '.toc-num',
   '.om-attach-page',

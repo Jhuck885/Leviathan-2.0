@@ -160,6 +160,10 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, accent: strin
   return html;
 }
 
+function sectionAnchor(num: string): string {
+  return 'om-sec-' + String(num || '').replace(/\./g, '-');
+}
+
 function boldSectionLabel(num: string, title: string, color: string): string {
   return `<strong style="color:${color};">Section ${esc(num)} ${esc(title)}</strong>`;
 }
@@ -194,7 +198,11 @@ function tocLine(
     `<span class="toc-num" style="display:table-cell;width:${numW};white-space:nowrap;vertical-align:bottom;color:${color};">${esc(num)}</span>` +
     `<span class="toc-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;color:${color};">${esc(title)}</span>` +
     `<span class="toc-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
-    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;color:${color};">${esc(pageStr)}</span>` +
+    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;color:${color};">` +
+    (manualAcrobatZone
+      ? esc(pageStr)
+      : `<a class="toc-pageref" href="#${sectionAnchor(num)}" style="color:${color};text-decoration:none;"><span class="toc-fallback">${esc(pageStr)}</span></a>`) +
+    `</span>` +
     `</div>`
   );
 }
@@ -314,19 +322,19 @@ export function buildOmDocumentHtml(opts: {
     const label = boldSectionLabel(num, stripLeadingNum(num, title), color);
     if (level === 1) {
       html +=
-        `<h2 class="om-major-heading" style="` +
+        `<h2 id="${sectionAnchor(num)}" class="om-major-heading" style="` +
         `color:${color};font-weight:700;font-size:15px;line-height:1.25;` +
         `margin:0 0 4px 0;padding:0;` +
         `">${label}</h2>`;
     } else if (level === 2) {
       html +=
-        `<h3 class="om-sub-heading" style="` +
+        `<h3 id="${sectionAnchor(num)}" class="om-sub-heading" style="` +
         `color:#111111;font-weight:700;font-size:13px;line-height:1.25;` +
         `margin:14px 0 3px 0;padding:0;` +
         `">${label}</h3>`;
     } else {
       html +=
-        `<h4 class="om-sub-heading" style="` +
+        `<h4 id="${sectionAnchor(num)}" class="om-sub-heading" style="` +
         `color:#111111;font-weight:700;font-size:12px;line-height:1.25;` +
         `margin:10px 0 2px 0;padding:0;` +
         `">${label}</h4>`;
