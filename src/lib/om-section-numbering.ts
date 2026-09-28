@@ -233,6 +233,25 @@ export function reflowSectionNumbers(
 ): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
   let numbers: NumberOverrides = { ...numberOverrides };
   let nextCustoms = customs.map((s) => ({ ...s }));
+  const shown = (id: string, templateNum: string) => (numbers[id] || '').trim() || templateNum;
+  const occupies = (wanted: string) =>
+    fixed.some(([id, , templateNum]) => shown(id, templateNum) === wanted) ||
+    nextCustoms.some((s) => s.sectionNum === wanted);
+  if (
+    !nextCustoms.some((s) => s.id === 'c_gap_5_11') &&
+    !occupies('5.11') &&
+    occupies('5.12') &&
+    (occupies('5.10') || occupies('5.10.3'))
+  ) {
+    nextCustoms.push({
+      id: 'c_gap_5_11',
+      sectionNum: '5.11',
+      title: '',
+      content: '',
+      level: 2,
+      insertAfter: '5.10.3',
+    });
+  }
   const majors = new Set<number>();
   fixed.forEach(([, , num]) => {
     const m = parseSectionNum(num)[0];
