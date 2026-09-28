@@ -495,20 +495,22 @@ export function buildOmDocumentHtml(opts: {
     dedupedItems.forEach((item) => {
       if (item.kind === 'fixed') {
         const { id, lvl, num, title } = item;
-        const parts = num.split('.');
-        if (parts.length >= 3) {
-          const parentNum = parts.slice(0, 2).join('.');
-          const parentTitle = tpl.parentHeadings[parentNum];
-          if (parentTitle && !emittedParents.has(parentNum)) {
-            const prefix = parentNum + '.';
+        const templateNum = baseFixed.find(([fid]) => fid === id)?.[2] || num;
+        const templateParts = templateNum.split('.');
+        if (templateParts.length >= 3) {
+          const templateParent = templateParts.slice(0, 2).join('.');
+          const displayParent = num.split('.').slice(0, 2).join('.');
+          const parentTitle = tpl.parentHeadings[templateParent];
+          if (parentTitle && !emittedParents.has(templateParent)) {
+            const prefix = templateParent + '.';
             const kids = baseFixed.filter(([, , n2]) => n2.startsWith(prefix));
             const allHidden =
               kids.length > 0 && kids.every(([kidId]) => isHidden(kidId, overrides));
             if (!allHidden) {
-              emittedParents.add(parentNum);
-              addHeading(2, parentNum, parentTitle);
-              if (parentNum === '1.3') html += renderSafetyLegendHtml();
-              emitParentBody(parentNum);
+              emittedParents.add(templateParent);
+              addHeading(2, displayParent, resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides));
+              if (templateParent === '1.3') html += renderSafetyLegendHtml();
+              emitParentBody(templateParent);
             }
           }
         }

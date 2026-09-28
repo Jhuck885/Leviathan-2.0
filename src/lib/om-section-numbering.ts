@@ -170,7 +170,8 @@ function resequenceSiblings(
   depth: number,
   ordered: Sibling[],
   allCustoms: CustomSection[],
-  prevOverrides: NumberOverrides
+  prevOverrides: NumberOverrides,
+  fixed: FixedSection[] = []
 ): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
   const numberOverrides: NumberOverrides = { ...prevOverrides };
   const customNumMap: Record<string, string> = {};
@@ -188,17 +189,17 @@ function resequenceSiblings(
   });
 
   if (depth === 2) {
-    Object.entries(oldToNew).forEach(([oldNum, newNum]) => {
-      if (oldNum === newNum) return;
-      Object.entries(numberOverrides).forEach(([fid, fnum]) => {
-        if (isDirectChildOf(fnum, oldNum)) {
-          const tail = parseSectionNum(fnum).slice(2);
-          numberOverrides[fid] = formatSectionNum([
-            ...parseSectionNum(newNum),
-            ...tail,
-          ]);
-        }
-      });
+    fixed.forEach(([fid, , templateNum]) => {
+      const current = (prevOverrides[fid] || '').trim() || templateNum;
+      const parts = parseSectionNum(current);
+      for (let len = parts.length - 1; len >= 2; len--) {
+        const oldParent = formatSectionNum(parts.slice(0, len));
+        const moved = oldToNew[oldParent];
+        if (!moved || moved === oldParent) continue;
+        const tail = parts.slice(len);
+        numberOverrides[fid] = formatSectionNum([...parseSectionNum(moved), ...tail]);
+        break;
+      }
     });
   }
 
@@ -279,7 +280,8 @@ export function moveCustomSibling(opts: {
     depth,
     ordered,
     opts.customs,
-    opts.numberOverrides || {}
+    opts.numberOverrides || {},
+    opts.fixed
   );
 }
 
@@ -391,7 +393,8 @@ export function insertCustomAfter(opts: {
     depth,
     ordered,
     customsWithNew,
-    prevOverrides
+    prevOverrides,
+    fixed
   );
 
   const created = nextCustoms.find((s) => s.id === newId);
@@ -465,7 +468,7 @@ export function deleteCustomAndResequence(opts: {
   const prevOverrides = { ...opts.numberOverrides };
 
   const siblings = collectSiblings(parent, depth, fixed, remaining, prevOverrides, reserved);
-  return resequenceSiblings(parent, depth, siblings, remaining, prevOverrides);
+  return resequenceSiblings(parent, depth, siblings, remaining, prevOverrides, fixed);
 }
 
 export function deleteAndRenumber(

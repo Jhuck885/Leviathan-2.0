@@ -29,8 +29,8 @@ import {
 import { idsForMajor, idsExceptIntroduction } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
-import { customsBetween } from '@/lib/om-section-numbering';
-import { fieldIdFromSectionNum, groupNeedsParentBody } from '@/lib/om-parent-body';
+import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
+import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-command-btn';
 
@@ -166,12 +166,24 @@ export function OmBuilderCanvas(props: {
 
           const majorCustoms = (customSections[major] || []).filter((s) => s.level !== 1);
           const orderedFields: { id: string; num: string }[] = [];
+          const seenParent = new Set<string>();
+          const renderedParent = new Set<string>();
+          const parentDisplay = (templateNum: string) =>
+            resolveSectionNum(parentSlotId(templateNum), templateNum, sectionOverrides);
+          const pushParent = (templateNum: string) => {
+            const pid = fieldIdFromSectionNum(templateNum);
+            if (seenParent.has(pid)) return;
+            seenParent.add(pid);
+            orderedFields.push({ id: pid, num: parentDisplay(templateNum) });
+          };
           filteredSubs.forEach((sub) => {
             if (groupNeedsParentBody(sub.key, sub.fields.map(([id]) => id), tpl.fixed)) {
-              orderedFields.push({ id: fieldIdFromSectionNum(sub.key), num: sub.key });
+              pushParent(sub.key);
             }
             sub.fields.forEach(([id]) => {
               const templateNum = fixedNumById[id] || sub.key;
+              const implied = impliedParentNum(templateNum, tpl.fixed);
+              if (implied) pushParent(implied);
               orderedFields.push({
                 id,
                 num: resolveSectionNum(id, templateNum, sectionOverrides),
@@ -322,6 +334,41 @@ export function OmBuilderCanvas(props: {
                         tpl.parentHeadings[sub.key] ||
                         sub.label.replace(new RegExp('^' + sub.key + '\\s*'), '') ||
                         sub.label;
+                      const rows: ReturnType<typeof renderField>[] = [];
+                      if (needsParent && !renderedParent.has(parentId)) {
+                        renderedParent.add(parentId);
+                        rows.push(
+                          renderField(
+                            parentId,
+                            parentDisplay(sub.key),
+                            resolveSectionTitle(parentId, parentTitle, sectionOverrides),
+                            sub.label
+                          )
+                        );
+                      }
+                      sub.fields.forEach(([id, label]) => {
+                        const templateNum = fixedNumById[id] || sub.key;
+                        const implied = impliedParentNum(templateNum, tpl.fixed);
+                        if (implied) {
+                          const pid = fieldIdFromSectionNum(implied);
+                          if (!renderedParent.has(pid)) {
+                            renderedParent.add(pid);
+                            const ptitle = tpl.parentHeadings[implied] || implied;
+                            rows.push(
+                              renderField(
+                                pid,
+                                parentDisplay(implied),
+                                resolveSectionTitle(pid, ptitle, sectionOverrides),
+                                `${parentDisplay(implied)} ${ptitle}`
+                              )
+                            );
+                          }
+                        }
+                        const num = resolveSectionNum(id, templateNum, sectionOverrides);
+                        const defTitle = fixedTitleById[id] || label;
+                        const title = resolveSectionTitle(id, defTitle, sectionOverrides);
+                        rows.push(renderField(id, num, title, label));
+                      });
                       return (
                         <div key={sub.key} className="border-b border-gray-100 last:border-0">
                           <div
@@ -331,25 +378,7 @@ export function OmBuilderCanvas(props: {
                             {sub.label}
                             <span className="text-gray-400">{openSubs[sub.key] ? '\u25be' : '\u25b8'}</span>
                           </div>
-                          {openSubs[sub.key] && (
-                            <div className="px-3.5 py-3 space-y-3">
-                              {needsParent
-                                ? renderField(
-                                    parentId,
-                                    sub.key,
-                                    resolveSectionTitle(parentId, parentTitle, sectionOverrides),
-                                    sub.label
-                                  )
-                                : null}
-                              {sub.fields.map(([id, label]) => {
-                                const templateNum = fixedNumById[id] || sub.key;
-                                const num = resolveSectionNum(id, templateNum, sectionOverrides);
-                                const defTitle = fixedTitleById[id] || label;
-                                const title = resolveSectionTitle(id, defTitle, sectionOverrides);
-                                return renderField(id, num, title, label);
-                              })}
-                            </div>
-                          )}
+                          {openSubs[sub.key] && <div className="px-3.5 py-3 space-y-3">{rows}</div>}
                         </div>
                       );
                     })}
