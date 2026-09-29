@@ -198,11 +198,7 @@ function tocLine(
     `<span class="toc-num" style="display:table-cell;width:${numW};white-space:nowrap;vertical-align:bottom;color:${color};">${esc(num)}</span>` +
     `<span class="toc-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;color:${color};">${esc(title)}</span>` +
     `<span class="toc-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
-    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;color:${color};">` +
-    (manualAcrobatZone
-      ? esc(pageStr)
-      : `<a class="toc-pageref" href="#${sectionAnchor(num)}" style="color:${color};text-decoration:none;"><span class="toc-fallback">${esc(pageStr)}</span></a>`) +
-    `</span>` +
+    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;color:${color};">${esc(pageStr)}</span>` +
     `</div>`
   );
 }
