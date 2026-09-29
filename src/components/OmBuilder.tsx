@@ -460,11 +460,12 @@ export function OmBuilder() {
         fixed: tpl.fixed,
         customs: customSections[major] || [],
         numberOverrides: sectionOverrides.numbers || {},
+        hiddenIds: sectionOverrides.hidden || [],
       });
       setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
-    [tpl.fixed, customSections, sectionOverrides.numbers]
+    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );
 
   const handleMoveCustom = useCallback(
@@ -475,12 +476,13 @@ export function OmBuilder() {
         fixed: tpl.fixed,
         customs: customSections[major] || [],
         numberOverrides: sectionOverrides.numbers || {},
+        hiddenIds: sectionOverrides.hidden || [],
       });
       if (!result) return;
       setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
-    [tpl.fixed, customSections, sectionOverrides.numbers]
+    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );
 
   const canMove = useCallback(
@@ -491,8 +493,9 @@ export function OmBuilder() {
         fixed: tpl.fixed,
         customs: customSections[major] || [],
         numberOverrides: sectionOverrides.numbers || {},
+        hiddenIds: sectionOverrides.hidden || [],
       }),
-    [tpl.fixed, customSections, sectionOverrides.numbers]
+    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );
 
   const extraMajors = useMemo(

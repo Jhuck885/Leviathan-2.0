@@ -27,6 +27,7 @@ interface Props {
   onChangeLevel?: (id: string, level: 1 | 2 | 3) => void;
   onMoveCustom?: (id: string, dir: -1 | 1) => void;
   canMoveCustom?: (id: string, dir: -1 | 1) => boolean;
+  hiddenIds?: string[];
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
@@ -43,6 +44,7 @@ export function CustomSectionsBlock({
   onChangeLevel,
   onMoveCustom,
   canMoveCustom,
+  hiddenIds,
   mediaMap,
   onMediaChange,
   projectType,
@@ -88,6 +90,7 @@ export function CustomSectionsBlock({
       fixed,
       customs: sections,
       numberOverrides: {},
+      hiddenIds,
     });
     if (result) onChange(result.customs);
     else onChange(sections.map((s) => (s.id === id ? { ...s, level } : s)));

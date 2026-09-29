@@ -206,6 +206,7 @@ export function OmBuilderCanvas(props: {
                 major={major}
                 fixedNums={tpl.fixedNumsForMajor(major)}
                 fixed={tpl.fixed}
+                hiddenIds={sectionOverrides.hidden}
                 sections={slice}
                 onChange={(next) => patchSlice(major, slice, next)}
                 onDeleteCustom={(id) => handleDeleteCustom(major, id)}
@@ -309,6 +310,7 @@ export function OmBuilderCanvas(props: {
                             major={major}
                             fixedNums={tpl.fixedNumsForMajor(major)}
                             fixed={tpl.fixed}
+                            hiddenIds={sectionOverrides.hidden}
                             sections={levelOne}
                             onChange={(next) => patchSlice(major, levelOne, next)}
                             onDeleteCustom={(id) => handleDeleteCustom(major, id)}
@@ -403,6 +405,7 @@ export function OmBuilderCanvas(props: {
               major={major}
               fixedNums={[]}
               fixed={tpl.fixed}
+              hiddenIds={sectionOverrides.hidden}
               sections={customSections[major] || []}
               onChange={(next) =>
                 setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))

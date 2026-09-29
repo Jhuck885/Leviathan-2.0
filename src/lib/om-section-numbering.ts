@@ -280,6 +280,44 @@ export function reflowSectionNumbers(
       numbers = flowed.numberOverrides;
       nextCustoms = flowed.customs;
     }
+    const hiddenSet = new Set(hiddenIds);
+    const hosts = new Set<string>();
+    fixed.forEach(([id, , templateNum]) => {
+      if (hiddenSet.has(id)) return;
+      const display = (numbers[id] || '').trim() || templateNum;
+      const parts = parseSectionNum(display);
+      if (parts[0] === major && parts.length === 2) hosts.add(display);
+    });
+    nextCustoms.forEach((s) => {
+      const parts = parseSectionNum(s.sectionNum);
+      if (parts[0] === major && parts.length === 2) hosts.add(s.sectionNum);
+    });
+    resolveReserved(fixed).forEach((templateNum) => {
+      const head = parseSectionNum(templateNum);
+      if (head[0] !== major || head.length !== 2) return;
+      const prefix = templateNum + '.';
+      const visibleChild = fixed.some(([id, , num]) => num.startsWith(prefix) && !hiddenSet.has(id));
+      if (!visibleChild) return;
+      const display = (numbers[parentSlotId(templateNum)] || '').trim() || templateNum;
+      hosts.add(display);
+    });
+    if (hosts.size) {
+      const hostList = [...hosts].sort(compareSectionNums);
+      nextCustoms = nextCustoms.map((s) => {
+        const parts = parseSectionNum(s.sectionNum);
+        if (parts[0] !== major || parts.length < 3) return s;
+        const parent = formatSectionNum(parts.slice(0, 2));
+        if (hosts.has(parent)) return s;
+        let host = hostList[0];
+        hostList.forEach((h) => {
+          if (compareSectionNums(h, parent) <= 0) host = h;
+        });
+        return {
+          ...s,
+          sectionNum: formatSectionNum([...parseSectionNum(host), ...parts.slice(2)]),
+        };
+      });
+    }
     const parents = new Set<string>();
     fixed.forEach(([, , num]) => {
       if (parseSectionNum(num)[0] === major && depthOf(num) >= 3) parents.add(parentOf(num));
@@ -327,6 +365,7 @@ export function moveCustomSibling(opts: {
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
   reservedParents?: string[];
+  hiddenIds?: string[];
 }): { customs: CustomSection[]; numberOverrides: NumberOverrides } | null {
   const target = opts.customs.find((s) => s.id === opts.id);
   if (!target) return null;
@@ -357,7 +396,8 @@ export function moveCustomSibling(opts: {
     opts.fixed,
     opts.customs,
     opts.numberOverrides || {},
-    reserved
+    reserved,
+    opts.hiddenIds || []
   );
 
   const idx = siblings.findIndex((it) => it.kind === 'custom' && it.id === opts.id);
@@ -388,6 +428,7 @@ export function canMoveCustomSibling(opts: {
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
   reservedParents?: string[];
+  hiddenIds?: string[];
 }): boolean {
   return moveCustomSibling(opts) !== null;
 }
@@ -452,7 +493,15 @@ export function insertCustomAfter(opts: {
     parent = String(major);
   }
 
-  const siblings = collectSiblings(parent, depth, fixed, customs, prevOverrides, reserved);
+  const siblings = collectSiblings(
+    parent,
+    depth,
+    fixed,
+    customs,
+    prevOverrides,
+    reserved,
+    opts.hiddenIds || []
+  );
 
   let insertAt = siblings.findIndex((it) => it.num === contextNum);
   if (insertAt < 0) {
@@ -538,9 +587,11 @@ export function deleteCustomAndResequence(opts: {
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
   reservedParents?: string[];
+  hiddenIds?: string[];
 }): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
   const { idToDelete, fixed } = opts;
   const reserved = resolveReserved(fixed, opts.reservedParents);
+  const hiddenIds = opts.hiddenIds || [];
   const target = opts.customs.find((s) => s.id === idToDelete);
   if (!target) {
     return { customs: opts.customs, numberOverrides: opts.numberOverrides };
@@ -563,7 +614,7 @@ export function deleteCustomAndResequence(opts: {
   const parent = parentOf(target.sectionNum);
   const prevOverrides = { ...opts.numberOverrides };
 
-  const siblings = collectSiblings(parent, depth, fixed, remaining, prevOverrides, reserved);
+  const siblings = collectSiblings(parent, depth, fixed, remaining, prevOverrides, reserved, hiddenIds);
   return resequenceSiblings(parent, depth, siblings, remaining, prevOverrides, fixed);
 }
 

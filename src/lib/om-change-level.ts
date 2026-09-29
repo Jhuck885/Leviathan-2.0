@@ -13,6 +13,7 @@ export function changeCustomLevel(opts: {
   fixed: FixedSection[];
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
+  hiddenIds?: string[];
 }): { customs: CustomSection[]; numberOverrides: NumberOverrides } | null {
   const target = opts.customs.find((s) => s.id === opts.id);
   if (!target) return null;
@@ -26,6 +27,7 @@ export function changeCustomLevel(opts: {
     fixed: opts.fixed,
     customs: opts.customs,
     numberOverrides: opts.numberOverrides,
+    hiddenIds: opts.hiddenIds,
   });
 
   const inserted = insertCustomAfter({
@@ -37,6 +39,7 @@ export function changeCustomLevel(opts: {
     fixed: opts.fixed,
     customs: afterRemove.customs,
     numberOverrides: afterRemove.numberOverrides,
+    hiddenIds: opts.hiddenIds,
   });
 
   const created = inserted.customs.find(
