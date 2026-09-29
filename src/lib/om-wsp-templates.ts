@@ -25,8 +25,8 @@ export const WSP_OFFICIAL_TEMPLATES: readonly WspTemplateMeta[] = [
   {
     id: 'wsp-trt-blank',
     projectType: 'TRT',
-    label: 'TRT · WET · Written Spec · Blank',
-    hint: 'WET logo and color. Same Written Spec TOC. Bodies empty until the WET snapshot is baked.',
+    label: 'TRT · WET · Written Spec · Endurance',
+    hint: 'Flowtronex Endurance book with the WET logo and color. Edit it for the plant. Replace this with the WET snapshot when that book is finished.',
   },
 ];
 

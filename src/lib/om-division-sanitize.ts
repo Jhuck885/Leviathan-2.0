@@ -84,7 +84,6 @@ export function stripForeignGoByFields(
     let foreign = false;
     if (kind === 'WSP') {
       foreign = isVms || isFtx || isWet;
-      if (division === 'TRT' && isWsp) foreign = true;
     } else if (division === 'PS' || division === 'FB') {
       foreign = isVms || isWet || isWsp;
     } else if (division === 'TRT') {

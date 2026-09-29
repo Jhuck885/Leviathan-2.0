@@ -2,7 +2,7 @@
  * One lane per division. Document number wins over leftover context.
  *
  *   PS  → Flowtronex OMM / Endurance WSP
- *   TRT → WET OMM / MNT / WET WSP blank
+ *   TRT → WET OMM / MNT / WET Written Spec (Endurance text, WET brand)
  *   CP  → Internal VMS OMM (never PS packs, never Endurance)
  *   FB  → Flowtronex structure until a FloBoy book is baked
  */
@@ -103,10 +103,7 @@ export function lockSession(opts: {
       return locked;
     }
     locked.wspTemplateId = wspIdForDivision(division, opts.wspTemplateId);
-    locked.blank =
-      division === 'TRT' ||
-      locked.wspTemplateId === 'wsp-blank' ||
-      locked.wspTemplateId === 'wsp-trt-blank';
+    locked.blank = locked.wspTemplateId === 'wsp-blank';
     return locked;
   }
 

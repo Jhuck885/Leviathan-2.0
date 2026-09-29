@@ -10,12 +10,12 @@ export function brandedWspTemplate(
   const wet = String(projectType || '').toUpperCase() === 'TRT';
   const id = String(wspTemplateId || '');
   const user = isUserTemplateId(id);
-  const blank = user || wet || id === 'wsp-blank' || id === 'wsp-trt-blank';
+  const blank = user || id === 'wsp-blank';
   return {
     ...base,
     brand: wet ? 'wet' : 'flowtronex',
     wetTemplateLabel: wet
-      ? 'TRT · WET · Written Spec · Blank'
+      ? 'TRT · WET · Written Spec · Endurance'
       : id === 'wsp-blank'
         ? 'PS · Flowtronex · Written Spec · Blank'
         : 'PS · Flowtronex · Written Spec · Endurance',
