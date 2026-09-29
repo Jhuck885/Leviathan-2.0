@@ -269,7 +269,7 @@ export function DocumentNumberGenerator() {
       userTpl = getUserTemplate(userId);
     }
     if (userId && !userTpl) {
-      alert('That template is not on this login. Save as Template again, then open the number.');
+      alert('That template is not on this login. Pick an official template.');
       return;
     }
 
