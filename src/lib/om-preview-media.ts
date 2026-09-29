@@ -105,7 +105,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
     html += `<tr style="background:${bg};">`;
     cells.slice(0, colCount).forEach((cell, ci) => {
       const text = banner ? (ci === 0 ? (row[0] || '').trim() || 'Procedure' : '') : cell;
-      html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:${align};font-weight:${weight};color:${color};font-family:${OM_FONT_STACK};word-wrap:break-word;vertical-align:top;background:${bg};">${banner ? esc(text) : cellHtml(text, blue)}</td>`;
+      html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:${align};font-weight:${weight};color:${color};font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:${bg};">${banner ? esc(text) : cellHtml(text, blue)}</td>`;
     });
     html += `</tr>`;
   });

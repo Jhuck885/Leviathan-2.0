@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   type SectionImage,
   type SectionTable,
@@ -28,6 +28,34 @@ import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
 import { OmTableColSliders } from './OmTableColSliders';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
+
+function GrowingCell({
+  value,
+  onChange,
+  className,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  className: string;
+}) {
+  const ref = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.style.height = 'auto';
+    el.style.height = `${el.scrollHeight}px`;
+  }, [value]);
+  return (
+    <textarea
+      ref={ref}
+      rows={1}
+      value={value}
+      onChange={(e) => onChange(e.target.value)}
+      className={className}
+      style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none' }}
+    />
+  );
+}
 
 interface Props {
   media: SectionMedia;
@@ -470,12 +498,11 @@ export function SectionMediaControls({
               return (
                 <tr key={ri}>
                   {row.map((cell, ci) => (
-                    <td key={ci} className="border border-gray-200 p-0">
-                      <input
-                        type="text"
+                    <td key={ci} className="border border-gray-200 p-0 align-top">
+                      <GrowingCell
                         value={cell}
-                        onChange={(e) => updateTableCell(tbl.id, ri, ci, e.target.value)}
-                        className="w-full px-2 py-1 text-[11px]"
+                        onChange={(next) => updateTableCell(tbl.id, ri, ci, next)}
+                        className="w-full px-2 py-1 text-[11px] block"
                       />
                     </td>
                   ))}
