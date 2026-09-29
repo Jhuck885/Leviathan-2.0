@@ -58,6 +58,8 @@ export interface SectionTable {
   rows: string[][];
   title?: string;
   colWidths?: number[];
+  /** Share of the text width, 40–100. Missing means full width. */
+  widthPct?: number;
   variant?: 'grid' | 'toc';
   /** Parallel to rows. Missing or short array = remaining rows are data. */
   rowKinds?: TableRowKind[];

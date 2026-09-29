@@ -14,6 +14,7 @@ import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml } from './om-safety';
 import { escHtml, formatRichText } from './om-rich-text';
 import { buildTableCaptionMap } from './om-table-numbering';
+import { resolvedTableWidth } from './om-table-col-widths';
 
 const TABLE_LINE = '#111';
 
@@ -75,13 +76,15 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   const kinds = syncedRowKinds(tbl);
   const colCount = Math.max(tbl.headers.length, 1);
 
+  const tableWidth = resolvedTableWidth(tbl.widthPct);
+  const widthCss = tableWidth >= 100 ? 'calc(100% - 2px)' : `${tableWidth}%`;
   let html = `<div class="om-table-block" style="margin:12px 0 18px;overflow:visible;">`;
 
   const title = (assignedTitle || tbl.title || '').trim();
   if (title) {
     html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(title)}</p>`;
   }
-  html += `<table class="om-table om-grid" style="width:calc(100% - 2px);border-collapse:collapse;margin:0;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};border:0;outline:0;">`;
+  html += `<table class="om-table om-grid" style="width:${widthCss};margin:0 auto;border-collapse:collapse;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};border:0;outline:0;">`;
   html += `<colgroup>`;
   widths.forEach((w) => {
     html += `<col style="width:${w}%;" />`;

@@ -2,6 +2,13 @@ import { equalColWidths } from './om-media';
 
 export const COL_WIDTH_MIN = 8;
 export const COL_WIDTH_MAX = 92;
+export const TABLE_WIDTH_MIN = 40;
+export const TABLE_WIDTH_MAX = 100;
+
+export function resolvedTableWidth(stored?: number): number {
+  if (typeof stored !== 'number' || Number.isNaN(stored)) return 100;
+  return Math.min(TABLE_WIDTH_MAX, Math.max(TABLE_WIDTH_MIN, Math.round(stored)));
+}
 
 export function resolvedColWidths(headers: string[], stored?: number[]): number[] {
   const n = headers.length;

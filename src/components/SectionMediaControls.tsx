@@ -27,7 +27,7 @@ import {
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
 import { OmTableColSliders } from './OmTableColSliders';
-import { resolvedColWidths } from '@/lib/om-table-col-widths';
+import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 
 interface Props {
   media: SectionMedia;
@@ -139,6 +139,7 @@ export function SectionMediaControls({
           ? tableDraft.colWidths
           : equalColWidths(cols),
       variant: tableDraft.variant || 'grid',
+      widthPct: tableDraft.widthPct,
     };
     emit({ ...media, tables: [...media.tables, tbl] });
     setShowTableEditor(false);
@@ -370,9 +371,15 @@ export function SectionMediaControls({
         <OmTableColSliders
           headers={tbl.headers}
           colWidths={widths}
+          tableWidth={tbl.widthPct}
           onChange={(colWidths) => updateTable(tbl.id, { ...tbl, colWidths })}
+          onTableWidth={(widthPct) => updateTable(tbl.id, { ...tbl, widthPct })}
         />
-        <table className="w-full text-[11px] border-collapse" style={{ tableLayout: 'fixed' }}>
+        <div className="flex justify-center bg-white">
+        <table
+          className="text-[11px] border-collapse"
+          style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%` }}
+        >
           <colgroup>
             {widths.map((w, i) => (
               <col key={i} style={{ width: `${w}%` }} />
@@ -507,6 +514,7 @@ export function SectionMediaControls({
             })}
           </tbody>
         </table>
+        </div>
       </div>
     );
   }
@@ -543,7 +551,9 @@ export function SectionMediaControls({
           <OmTableColSliders
             headers={tableDraft.headers}
             colWidths={tableDraft.colWidths}
+            tableWidth={tableDraft.widthPct}
             onChange={(colWidths) => setTableDraft((d) => ({ ...d, colWidths }))}
+            onTableWidth={(widthPct) => setTableDraft((d) => ({ ...d, widthPct }))}
           />
           <div className="flex gap-2">
             <button

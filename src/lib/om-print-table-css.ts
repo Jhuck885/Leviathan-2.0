@@ -26,8 +26,6 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
     box-shadow: none !important;
     border-collapse: collapse !important;
     border-spacing: 0 !important;
-    width: calc(100% - 2px) !important;
-    max-width: calc(100% - 2px) !important;
     page-break-inside: auto !important;
     break-inside: auto !important;
   }
