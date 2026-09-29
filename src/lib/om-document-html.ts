@@ -320,31 +320,24 @@ export function buildOmDocumentHtml(opts: {
       html +=
         `<h2 id="${sectionAnchor(num)}" class="om-major-heading" style="` +
         `color:${color};font-weight:700;font-size:15px;line-height:1.25;` +
-        `margin:0 0 4px 0;padding:0;` +
+        `margin:8px 0 2px 0;padding:0;` +
         `">${label}</h2>`;
     } else if (level === 2) {
       html +=
         `<h3 id="${sectionAnchor(num)}" class="om-sub-heading" style="` +
         `color:#111111;font-weight:700;font-size:13px;line-height:1.25;` +
-        `margin:14px 0 3px 0;padding:0;` +
+        `margin:8px 0 2px 0;padding:0;` +
         `">${label}</h3>`;
     } else {
       html +=
         `<h4 id="${sectionAnchor(num)}" class="om-sub-heading" style="` +
         `color:#111111;font-weight:700;font-size:12px;line-height:1.25;` +
-        `margin:10px 0 2px 0;padding:0;` +
+        `margin:6px 0 2px 0;padding:0;` +
         `">${label}</h4>`;
     }
   };
 
-  const bodyPara = (text: string) =>
-    keepFieldText(text)
-      .split('\n')
-      .map(
-        (line) =>
-          `<p class="om-body-p" style="margin:0;padding:0;font-size:12px;line-height:1.5;">${formatRichText(line, { linkColor: majorColor })}</p>`
-      )
-      .join('');
+  const bodyPara = (text: string) => formatRichText(keepFieldText(text), { linkColor: majorColor });
 
   const afterMedia = (key: string) => mediaMapAfterFiguresOnly(mediaMap, key);
 

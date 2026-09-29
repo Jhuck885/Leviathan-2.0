@@ -162,7 +162,6 @@ function buildPrintCss(brandBlue: string): string {
   ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; word-wrap: break-word !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
   tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
-  .om-table-title { page-break-after: avoid !important; break-after: avoid !important; margin: 8px 0 4px 0 !important; }
   .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
   img { max-width: 100%; height: auto; display: block; }
   .hmi-plate img { max-height: 3.8in; width: auto; margin: 0 auto; }
@@ -174,15 +173,16 @@ function buildPrintCss(brandBlue: string): string {
     color: ${blue} !important; font-weight: 700 !important;
   }
   h2.om-major-heading, .om-major-heading {
-    font-size: 15px !important; line-height: 1.25 !important;
-    margin: 16px 0 4px 0 !important; padding: 0 !important; page-break-after: avoid !important;
+    font-size: 15px !important; line-height: 1.2 !important;
+    margin: 8px 0 2px 0 !important; padding: 0 !important; page-break-after: avoid !important;
   }
   h3.om-sub-heading, .om-sub-heading {
-    color: #111111 !important; font-weight: 700 !important; font-size: 13px !important; line-height: 1.25 !important;
-    margin: 14px 0 3px 0 !important; padding: 0 !important; page-break-after: avoid !important;
+    color: #111111 !important; font-weight: 700 !important; font-size: 13px !important; line-height: 1.2 !important;
+    margin: 8px 0 2px 0 !important; padding: 0 !important; page-break-after: avoid !important;
   }
-  h4.om-sub-heading { font-size: 12px !important; margin: 10px 0 2px 0 !important; }
-  p, p.om-body-p { orphans: 3; widows: 3; margin: 0 0 8px 0 !important; font-size: 12px !important; line-height: 1.5 !important; text-align: left !important; }
+  h4.om-sub-heading { font-size: 12px !important; margin: 6px 0 2px 0 !important; }
+  .om-indent, .om-hang { margin-top: 0 !important; margin-bottom: 2px !important; line-height: 1.2 !important; }
+  p.om-body-p { margin: 0 !important; padding: 0 !important; line-height: 1.2 !important; }
   p.om-cover-banner {
     font-size: 22px !important;
     line-height: 1.15 !important;

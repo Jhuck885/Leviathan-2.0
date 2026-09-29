@@ -418,15 +418,15 @@ function renderSpecLine(line: string, linkColor: string): string {
     const label = hang[1].replace(/\t/g, ' ');
     const body = hang[2].replace(/^\t+/, '');
     return (
-      `<div class="om-indent om-hang" style="margin:0 0 0.35em ${leadPx}px;padding:0 0 0 ${HANG_PX}px;` +
-      `text-indent:-${HANG_PX}px;white-space:pre-wrap;tab-size:4;text-align:justify;` +
+      `<div class="om-indent om-hang" style="margin:0 0 2px ${leadPx}px;padding:0 0 0 ${HANG_PX}px;` +
+      `line-height:1.2;text-indent:-${HANG_PX}px;white-space:pre-wrap;tab-size:4;text-align:left;` +
       `box-decoration-break:clone;-webkit-box-decoration-break:clone;">` +
       `<span class="om-list-label">${marked(label)}</span>${marked(body)}</div>`
     );
   }
   return (
-    `<div class="om-indent" style="margin:0 0 0.35em ${leadPx}px;padding:0;` +
-    `white-space:pre-wrap;tab-size:4;text-align:justify;` +
+    `<div class="om-indent" style="margin:0 0 2px ${leadPx}px;padding:0;` +
+    `line-height:1.2;white-space:pre-wrap;tab-size:4;text-align:left;` +
     `box-decoration-break:clone;-webkit-box-decoration-break:clone;">${marked(rest)}</div>`
   );
 }
@@ -436,12 +436,21 @@ export function formatRichText(
   opts: FormatRichTextOptions = {}
 ): string {
   const linkColor = opts.linkColor || '#00468B';
-  const source = keepFieldText(raw);
-  return source
+  const lines = keepFieldText(raw)
     .replace(/\r\n|\r/g, '\n')
-    .split('\n')
-    .map((line) => renderSpecLine(line, linkColor))
-    .join('');
+    .split('\n');
+  const out: string[] = [];
+  let blank = false;
+  lines.forEach((line) => {
+    if (!line.trim()) {
+      blank = true;
+      return;
+    }
+    if (blank && out.length) out.push('<div class="om-blank" style="height:4px;margin:0;padding:0;line-height:0;"></div>');
+    blank = false;
+    out.push(renderSpecLine(line, linkColor));
+  });
+  return out.join('');
 }
 
 export const OM_RICH_PRINT_CSS = `

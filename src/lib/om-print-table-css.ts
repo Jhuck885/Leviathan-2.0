@@ -13,7 +13,7 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
     font-family: 'Century Gothic', sans-serif !important;
     font-synthesis: none !important;
   }
-  #om-root p, #om-root .om-indent, #om-root .om-hang, #om-root li {
+  #om-root p:not(.om-table-title):not(.om-figure-caption), #om-root .om-indent, #om-root .om-hang, #om-root li {
     font-weight: 400 !important;
     font-synthesis: none !important;
   }
@@ -55,12 +55,23 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
     margin-left: auto !important;
     margin-right: auto !important;
   }
+  .om-table-title {
+    display: block !important;
+    width: 100% !important;
+    text-align: center !important;
+    font-weight: 700 !important;
+    font-style: normal !important;
+    margin: 6px 0 4px !important;
+    page-break-after: avoid !important;
+    break-after: avoid !important;
+  }
   .om-figure-caption {
     display: block !important;
     width: 100% !important;
     text-align: center !important;
     margin-left: auto !important;
     margin-right: auto !important;
-    font-style: italic !important;
+    font-weight: 700 !important;
+    font-style: normal !important;
   }
 `;
