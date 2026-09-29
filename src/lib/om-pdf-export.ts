@@ -142,7 +142,7 @@ function buildPrintCss(brandBlue: string): string {
   .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; margin-bottom: 14px !important; padding-bottom: 8px !important; border-bottom: 1px solid #ccc !important; overflow: hidden !important; }
   .om-revision .om-page-header img, .om-toc .om-page-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; }
   ${dataTable} {
-    width: 100% !important; border-collapse: collapse !important; border-spacing: 0 !important; table-layout: fixed !important; margin: 6px 0 12px !important;
+    border-collapse: collapse !important; border-spacing: 0 !important; table-layout: fixed !important;
     border: 1px solid #111 !important; outline: none !important; box-shadow: none !important;
     page-break-inside: auto !important; break-inside: auto !important;
     page-break-before: auto !important; break-before: auto !important;
