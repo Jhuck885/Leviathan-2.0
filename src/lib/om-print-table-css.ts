@@ -13,7 +13,7 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
     font-family: 'Century Gothic', sans-serif !important;
     font-synthesis: none !important;
   }
-  #om-root p:not(.om-table-title):not(.om-figure-caption), #om-root .om-indent, #om-root .om-hang, #om-root li {
+  #om-root p:not(.om-table-title):not(.om-figure-caption):not(.om-cover-banner), #om-root .om-indent, #om-root .om-hang, #om-root li {
     font-weight: 400 !important;
     font-synthesis: none !important;
   }
