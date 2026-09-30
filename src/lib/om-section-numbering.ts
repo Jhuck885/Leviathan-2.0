@@ -318,7 +318,7 @@ export function reflowSectionNumbers(
       const parts = parseSectionNum(s.sectionNum);
       if (parts[0] !== major) return;
       if (s.level === 1 || parts.length < 2) return;
-      const level: 2 | 3 = s.level === 1 ? 2 : s.level === 3 ? 3 : s.level === 2 ? 2 : parts.length >= 3 ? 3 : 2;
+      const level: 2 | 3 = s.level === 3 ? 3 : 2;
       items.push({ kind: 'custom', level, num: s.sectionNum, id: s.id, insertAfter: s.insertAfter });
     });
 
