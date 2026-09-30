@@ -20,6 +20,7 @@ import {
 } from '@/lib/om-front-matter';
 import { majorBodyFieldId } from '@/lib/om-template';
 import { selectOmTemplate } from '@/lib/om-template-select';
+import { displaySectionNum } from '@/lib/om-section-numbering';
 import {
   type SectionOverrides,
   isHidden,
@@ -262,7 +263,7 @@ export function OmBuilderCanvas(props: {
                   onClick={() => toggleMajor(major)}
                 >
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
-                    Section {major} — {majorTitle}
+                    Section {displaySectionNum(String(major))} — {majorTitle}
                   </h2>
                   <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     {major !== 1 ? (

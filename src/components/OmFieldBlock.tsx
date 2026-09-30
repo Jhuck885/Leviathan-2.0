@@ -18,6 +18,7 @@ import { FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
 import { isWetBoilerplate } from '@/lib/om-replace-wet-leak';
+import { displaySectionNum } from '@/lib/om-section-numbering';
 import { isPackMajor } from '@/lib/om-template';
 
 interface Props {
@@ -106,7 +107,8 @@ export function OmFieldBlock({
     onDelete();
   };
 
-  const displayLabel = sectionTitle ? `${sectionNum} ${sectionTitle}` : label;
+  const shownNum = displaySectionNum(sectionNum);
+  const displayLabel = sectionTitle ? `${shownNum} ${sectionTitle}` : label;
 
   const commitMedia = (m: SectionMedia) =>
     onMediaChange(id, {
@@ -119,7 +121,7 @@ export function OmFieldBlock({
       <div className="flex flex-wrap items-center gap-2 mb-1">
         {isFixed && onRename && editingTitle ? (
           <div className="flex items-center gap-1.5 flex-1 min-w-0">
-            <span className="text-[11px] font-mono text-gray-500 shrink-0">{sectionNum}</span>
+            <span className="text-[11px] font-mono text-gray-500 shrink-0">{shownNum}</span>
             <input
               type="text"
               value={titleDraft}

@@ -32,7 +32,7 @@ import {
   resolveSectionTitle,
   isHidden,
 } from './om-section-overrides';
-import { compareSectionNums, isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from './om-section-numbering';
+import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from './om-section-numbering';
 import {
   isStandaloneMajorCustom,
   majorOfSectionNum,
@@ -187,7 +187,7 @@ function tocLine(
   } else {
     pageStr = '';
   }
-  const numW = level === 1 ? '28px' : level === 2 ? '40px' : '48px';
+  const numW = level === 1 ? '42px' : level === 2 ? '40px' : '48px';
 
   return (
     `<div class="toc-line l${level}" style="` +
@@ -195,7 +195,7 @@ function tocLine(
     `font-size:12px;line-height:1.55;` +
     `padding:1px 0 1px ${padLeft};font-weight:${weight};color:${color};` +
     `">` +
-    `<span class="toc-num" style="display:table-cell;width:${numW};white-space:nowrap;vertical-align:bottom;color:${color};">${esc(num)}</span>` +
+    `<span class="toc-num" style="display:table-cell;width:${numW};white-space:nowrap;vertical-align:bottom;color:${color};">${esc(displaySectionNum(num))}</span>` +
     `<span class="toc-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;color:${color};">${esc(title)}</span>` +
     `<span class="toc-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
     `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;color:${color};">${esc(pageStr)}</span>` +
@@ -315,7 +315,8 @@ export function buildOmDocumentHtml(opts: {
   const addHeading = (level: number, num: string, title: string) => {
     emittedNums.add(num);
     const color = level === 1 ? majorColor : '#111111';
-    const label = boldSectionLabel(num, stripLeadingNum(num, title), color);
+    const shown = displaySectionNum(num);
+    const label = boldSectionLabel(shown, stripLeadingNum(num, title), color);
     if (level === 1) {
       html +=
         `<h2 id="${sectionAnchor(num)}" class="om-major-heading" style="` +

@@ -5,7 +5,7 @@ import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
 import { RichTextArea } from './RichTextArea';
-import { compareSectionNums } from '@/lib/om-section-numbering';
+import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
 import { changeCustomLevel } from '@/lib/om-change-level';
 import { customHeadingBar } from '@/lib/om-heading-color';
 import type { FixedSection } from '@/lib/om-template';
@@ -115,6 +115,7 @@ export function CustomSectionsBlock({
     <>
       {ordered.map((s) => {
         const isMajor = s.level === 1;
+        const shownNum = displaySectionNum(s.sectionNum);
         const barBg = customHeadingBar(s.level);
         const isEditing = editingId === s.id;
         const media = getMedia(mediaMap, s.id);
@@ -134,7 +135,7 @@ export function CustomSectionsBlock({
               <h2 className="text-[13px] font-bold tracking-wide uppercase flex items-center gap-2 min-w-0 flex-1">
                 {isEditing ? (
                   <>
-                    <span className="font-mono shrink-0">{s.sectionNum}</span>
+                    <span className="font-mono shrink-0">{shownNum}</span>
                     <input
                       type="text"
                       value={titleDraft}
@@ -154,12 +155,12 @@ export function CustomSectionsBlock({
                   </>
                 ) : isMajor ? (
                   <>
-                    <span className="font-mono shrink-0">SECTION {s.sectionNum}</span>
+                    <span className="font-mono shrink-0">SECTION {shownNum}</span>
                     <span className="truncate">{'\u2014'} {s.title}</span>
                   </>
                 ) : (
                   <>
-                    <span className="font-mono shrink-0">{s.sectionNum}</span>
+                    <span className="font-mono shrink-0">{shownNum}</span>
                     <span className="truncate">{s.title}</span>
                   </>
                 )}
@@ -226,8 +227,8 @@ export function CustomSectionsBlock({
             <div className="px-3.5 py-3">
               <label className="text-[11px] font-semibold text-gray-600 block mb-1">
                 {isMajor
-                  ? `Section ${s.sectionNum} \u2014 ${s.title}`
-                  : `${s.sectionNum} ${s.title}`}
+                  ? `Section ${shownNum} \u2014 ${s.title}`
+                  : `${shownNum} ${s.title}`}
               </label>
               <SectionFigureCards
                 media={media}

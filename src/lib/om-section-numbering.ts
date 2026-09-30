@@ -109,6 +109,12 @@ export function resolveFixedNum(
   return (numberOverrides[id] || '').trim() || templateNum;
 }
 
+export function displaySectionNum(num: string): string {
+  const parts = parseSectionNum(num);
+  if (parts.length === 1) return parts[0] + '.0';
+  return formatSectionNum(parts);
+}
+
 export function depthOf(num: string): number {
   return parseSectionNum(num).length;
 }
@@ -253,7 +259,7 @@ function resequenceSiblings(
   return { customs: nextCustoms, numberOverrides };
 }
 
-/** One continuous sequence. A heading such as 5.10 does not consume a second number. */
+/** Visible headings only. 2.0 is the section, 2.1 the next heading, 2.1.1 the first part under it. */
 export function reflowSectionNumbers(
   fixed: FixedSection[],
   customs: CustomSection[],
@@ -261,8 +267,9 @@ export function reflowSectionNumbers(
   hiddenIds: string[] = [],
   parentTitles: Record<string, string> = {}
 ): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
-  let numbers: NumberOverrides = { ...numberOverrides };
+  const numbers: NumberOverrides = { ...numberOverrides };
   let nextCustoms = customs.filter((s) => s.id !== 'c_gap_5_11').map((s) => ({ ...s }));
+  const hiddenSet = new Set(hiddenIds);
   const majors = new Set<number>();
   fixed.forEach(([, , num]) => {
     const m = parseSectionNum(num)[0];
@@ -273,87 +280,123 @@ export function reflowSectionNumbers(
     if (m) majors.add(m);
   });
 
+  const reservedAnchors = new Set<string>();
+  resolveReserved(fixed).forEach((templateNum) => {
+    const prefix = templateNum + '.';
+    const visibleChild = fixed.some(([id, , num]) => num.startsWith(prefix) && !hiddenSet.has(id));
+    if (!visibleChild) return;
+    reservedAnchors.add((numbers[parentSlotId(templateNum)] || '').trim() || templateNum);
+  });
+
   majors.forEach((major) => {
-    const level2 = collectSiblings(String(major), 2, fixed, nextCustoms, numbers, [], hiddenIds, parentTitles);
-    if (level2.length) {
-      const flowed = resequenceSiblings(String(major), 2, level2, nextCustoms, numbers, fixed);
-      numbers = flowed.numberOverrides;
-      nextCustoms = flowed.customs;
-    }
-    const hiddenSet = new Set(hiddenIds);
-    const hosts = new Set<string>();
+    type Item = {
+      kind: 'fixed' | 'custom';
+      level: 2 | 3;
+      num: string;
+      id: string;
+      insertAfter?: string;
+    };
+    const items: Item[] = [];
+    const fixedL2Seconds = new Set<number>();
+
     fixed.forEach(([id, , templateNum]) => {
       if (hiddenSet.has(id)) return;
       const display = (numbers[id] || '').trim() || templateNum;
       const parts = parseSectionNum(display);
-      if (parts[0] === major && parts.length === 2) hosts.add(display);
+      if (parts[0] !== major || parts.length < 2) return;
+      const level: 2 | 3 = parts.length >= 3 ? 3 : 2;
+      if (level === 2) fixedL2Seconds.add(parts[1]);
+      items.push({ kind: 'fixed', level, num: display, id });
     });
+    reservedAnchors.forEach((num) => {
+      const parts = parseSectionNum(num);
+      if (parts[0] === major && parts.length === 2) fixedL2Seconds.add(parts[1]);
+    });
+
     nextCustoms.forEach((s) => {
+      if (isParentBodyDuplicate(s, parentTitles)) return;
       const parts = parseSectionNum(s.sectionNum);
-      if (parts[0] === major && parts.length === 2) hosts.add(s.sectionNum);
+      if (parts[0] !== major) return;
+      if (s.level === 1 || parts.length < 2) return;
+      const level: 2 | 3 = s.level === 1 ? 2 : s.level === 3 ? 3 : s.level === 2 ? 2 : parts.length >= 3 ? 3 : 2;
+      items.push({ kind: 'custom', level, num: s.sectionNum, id: s.id, insertAfter: s.insertAfter });
     });
-    resolveReserved(fixed).forEach((templateNum) => {
-      const head = parseSectionNum(templateNum);
-      if (head[0] !== major || head.length !== 2) return;
-      const prefix = templateNum + '.';
-      const visibleChild = fixed.some(([id, , num]) => num.startsWith(prefix) && !hiddenSet.has(id));
-      if (!visibleChild) return;
-      const display = (numbers[parentSlotId(templateNum)] || '').trim() || templateNum;
-      hosts.add(display);
-    });
-    if (hosts.size) {
-      const hostList = [...hosts].sort(compareSectionNums);
-      nextCustoms = nextCustoms.map((s) => {
-        const parts = parseSectionNum(s.sectionNum);
-        if (parts[0] !== major || parts.length < 3) return s;
-        const parent = formatSectionNum(parts.slice(0, 2));
-        if (hosts.has(parent)) return s;
-        let host = hostList[0];
-        hostList.forEach((h) => {
-          if (compareSectionNums(h, parent) <= 0) host = h;
-        });
-        return {
-          ...s,
-          sectionNum: formatSectionNum([...parseSectionNum(host), ...parts.slice(2)]),
-        };
-      });
-    }
-    const parents = new Set<string>();
-    fixed.forEach(([, , num]) => {
-      if (parseSectionNum(num)[0] === major && depthOf(num) >= 3) parents.add(parentOf(num));
-    });
-    nextCustoms.forEach((s) => {
-      if (parseSectionNum(s.sectionNum)[0] === major && depthOf(s.sectionNum) >= 3) {
-        parents.add(parentOf(s.sectionNum));
+
+    items.sort((a, b) => compareSectionNums(a.num, b.num) || (a.kind === 'fixed' ? -1 : 1));
+
+    const oldToNewL2 = new Map<string, string>();
+    let cursor = 0;
+    let lastL2 = '';
+    items.forEach((it) => {
+      if (it.level !== 2) return;
+      if (it.kind === 'fixed') {
+        cursor = parseSectionNum(it.num)[1] || cursor;
+        oldToNewL2.set(it.num, it.num);
+        lastL2 = it.num;
+        return;
       }
+      cursor += 1;
+      while (fixedL2Seconds.has(cursor)) cursor += 1;
+      const assigned = `${major}.${cursor}`;
+      fixedL2Seconds.add(cursor);
+      oldToNewL2.set(it.num, assigned);
+      lastL2 = assigned;
     });
-    parents.forEach((templateParent) => {
-      const shown =
-        (numbers[parentSlotId(templateParent)] || '').trim() ||
-        (() => {
-          const hit = fixed.find(([, , num]) => num === templateParent);
-          return hit ? (numbers[hit[0]] || '').trim() || templateParent : templateParent;
-        })();
-      const kids = collectSiblings(
-        templateParent,
-        depthOf(templateParent) + 1,
-        fixed,
-        nextCustoms,
-        numbers,
-        [],
-        hiddenIds,
-        parentTitles
-      );
-      if (!kids.length) return;
-      const flowed = resequenceSiblings(shown, depthOf(shown) + 1, kids, nextCustoms, numbers, fixed);
-      numbers = flowed.numberOverrides;
-      nextCustoms = flowed.customs;
+
+    const usedThird = new Map<string, Set<number>>();
+    const takenThird = (parent: string) => {
+      let set = usedThird.get(parent);
+      if (set) return set;
+      set = new Set<number>();
+      items.forEach((it) => {
+        if (it.kind !== 'fixed' || it.level !== 3) return;
+        if (parentOf(it.num) !== parent) return;
+        const third = parseSectionNum(it.num)[2];
+        if (third) set!.add(third);
+      });
+      usedThird.set(parent, set);
+      return set;
+    };
+    const nextThird = (parent: string) => {
+      const set = takenThird(parent);
+      let n = 1;
+      while (set.has(n)) n += 1;
+      set.add(n);
+      return n;
+    };
+
+    const assigned = new Map<string, string>();
+    lastL2 = '';
+    items.forEach((it) => {
+      if (it.level === 2) {
+        lastL2 = it.kind === 'fixed' ? it.num : oldToNewL2.get(it.num) || it.num;
+        if (it.kind === 'custom') assigned.set(it.id, lastL2);
+        return;
+      }
+      if (it.kind === 'fixed') {
+        const parent = parentOf(it.num);
+        if (oldToNewL2.has(parent) || reservedAnchors.has(parent)) lastL2 = oldToNewL2.get(parent) || parent;
+        return;
+      }
+      const after = (it.insertAfter || '').trim();
+      const afterParent = depthOf(after) >= 3 ? parentOf(after) : depthOf(after) === 2 ? after : '';
+      const storedParent = depthOf(it.num) >= 3 ? parentOf(it.num) : '';
+      const parent =
+        (afterParent && (oldToNewL2.get(afterParent) || (reservedAnchors.has(afterParent) ? afterParent : ''))) ||
+        (storedParent && (oldToNewL2.get(storedParent) || (reservedAnchors.has(storedParent) ? storedParent : ''))) ||
+        lastL2 ||
+        `${major}.1`;
+      assigned.set(it.id, `${parent}.${nextThird(parent)}`);
+    });
+
+    nextCustoms = nextCustoms.map((s) => {
+      const num = assigned.get(s.id);
+      return num ? { ...s, sectionNum: num } : s;
     });
   });
 
   Object.keys(numbers).forEach((key) => {
-    if (!key.startsWith('parent:')) return;
-    delete numbers[key];
+    if (key.startsWith('parent:')) delete numbers[key];
   });
   return { customs: nextCustoms, numberOverrides: numbers };
 }
@@ -411,7 +454,7 @@ export function moveCustomSibling(opts: {
   ordered[idx] = ordered[j];
   ordered[j] = tmp;
 
-  return resequenceSiblings(
+  const moved = resequenceSiblings(
     parent,
     depth,
     ordered,
@@ -419,6 +462,7 @@ export function moveCustomSibling(opts: {
     opts.numberOverrides || {},
     opts.fixed
   );
+  return reflowSectionNumbers(opts.fixed, moved.customs, moved.numberOverrides, opts.hiddenIds || []);
 }
 
 export function canMoveCustomSibling(opts: {
@@ -543,13 +587,13 @@ export function insertCustomAfter(opts: {
   );
 
   const created = nextCustoms.find((s) => s.id === newId);
-  const newSectionNum =
-    created?.sectionNum || (parent ? `${parent}.${place + 1}` : String(place + 1));
-
+  const placed = created?.sectionNum || (parent ? `${parent}.${place + 1}` : String(place + 1));
+  const healed = reflowSectionNumbers(fixed, nextCustoms, numberOverrides, opts.hiddenIds || []);
+  const healedNum = healed.customs.find((s) => s.id === newId)?.sectionNum || placed;
   return {
-    customs: nextCustoms,
-    numberOverrides,
-    newSectionNum,
+    customs: healed.customs,
+    numberOverrides: healed.numberOverrides,
+    newSectionNum: healedNum,
   };
 }
 
@@ -615,7 +659,8 @@ export function deleteCustomAndResequence(opts: {
   const prevOverrides = { ...opts.numberOverrides };
 
   const siblings = collectSiblings(parent, depth, fixed, remaining, prevOverrides, reserved, hiddenIds);
-  return resequenceSiblings(parent, depth, siblings, remaining, prevOverrides, fixed);
+  const packed = resequenceSiblings(parent, depth, siblings, remaining, prevOverrides, fixed);
+  return reflowSectionNumbers(fixed, packed.customs, packed.numberOverrides, hiddenIds);
 }
 
 export function deleteAndRenumber(
