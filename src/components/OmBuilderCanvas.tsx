@@ -148,10 +148,49 @@ export function OmBuilderCanvas(props: {
           hiddenIds={sectionOverrides.hidden}
         />
 
-        {tpl.sectionGroups
-          .filter(({ major }) => !isHidden(majorBodyFieldId(major), sectionOverrides))
-          .map(({ major, subs }) => {
-          const majorId = majorBodyFieldId(major);
+        {(() => {
+          const visibleGroups = tpl.sectionGroups.filter(
+            ({ major }) => !isHidden(majorBodyFieldId(major), sectionOverrides)
+          );
+          const visibleSet = new Set(visibleGroups.map((g) => g.major));
+          const customOnly = extraMajors.filter((major) => !visibleSet.has(major));
+          const ordered = [
+            ...visibleGroups.map((g) => ({ major: g.major, subs: g.subs, customOnly: false })),
+            ...customOnly.map((major) => ({ major, subs: [] as typeof visibleGroups[number]['subs'], customOnly: true })),
+          ].sort((a, b) => a.major - b.major);
+
+          return ordered.map(({ major, subs, customOnly: onlyCustom }) => {
+            if (onlyCustom) {
+              return (
+                <div key={'extra-' + major}>
+                  <CustomSectionsBlock
+                    major={major}
+                    fixedNums={[]}
+                    fixed={tpl.fixed}
+                    hiddenIds={sectionOverrides.hidden}
+                    sections={customSections[major] || []}
+                    onChange={(next) =>
+                      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
+                    }
+                    onDeleteCustom={(id) => handleDeleteCustom(major, id)}
+                    onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+                    canMoveCustom={(id, dir) => canMove(major, id, dir)}
+                    mediaMap={mediaMap}
+                    onMediaChange={onMediaChange}
+                    projectType={ctx.projectType}
+                    onAddSection={(data) => handleAddSection(major, data)}
+                  />
+                  <OmSectionInsert
+                    major={major}
+                    contextNum={String(major)}
+                    fixedNums={[]}
+                    existing={customSections[major] || []}
+                    onAdd={(data) => handleAddSection(major, data)}
+                  />
+                </div>
+              );
+            }
+            const majorId = majorBodyFieldId(major);
           const isPackSection = tpl.isPackMajor(major);
           const majorTitle = resolveSectionTitle(
             majorId,
@@ -397,37 +436,9 @@ export function OmBuilderCanvas(props: {
                 onAdd={(data) => handleAddSection(major, data)}
               />
             </div>
-          );
-        })}
-
-        {extraMajors.map((major) => (
-          <div key={'extra-' + major}>
-            <CustomSectionsBlock
-              major={major}
-              fixedNums={[]}
-              fixed={tpl.fixed}
-              hiddenIds={sectionOverrides.hidden}
-              sections={customSections[major] || []}
-              onChange={(next) =>
-                setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
-              }
-              onDeleteCustom={(id) => handleDeleteCustom(major, id)}
-              onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
-              canMoveCustom={(id, dir) => canMove(major, id, dir)}
-              mediaMap={mediaMap}
-              onMediaChange={onMediaChange}
-              projectType={ctx.projectType}
-              onAddSection={(data) => handleAddSection(major, data)}
-            />
-            <OmSectionInsert
-              major={major}
-              contextNum={String(major)}
-              fixedNums={[]}
-              existing={customSections[major] || []}
-              onAdd={(data) => handleAddSection(major, data)}
-            />
-          </div>
-        ))}
+            );
+          });
+        })()}
 
         {showPreview && (
           <div
