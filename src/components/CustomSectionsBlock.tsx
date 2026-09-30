@@ -192,7 +192,13 @@ export function CustomSectionsBlock({
                   <button
                     key={lvl}
                     type="button"
-                    title={`Change to Level ${lvl}`}
+                    title={
+                      lvl === 1
+                        ? 'Major section'
+                        : lvl === 2
+                          ? 'Next section: 2.2 then 2.3'
+                          : 'Part of the section above: 2.2.1 then 2.2.2'
+                    }
                     onClick={() => handleLevel(s.id, lvl)}
                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
                       s.level === lvl

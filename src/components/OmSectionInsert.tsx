@@ -79,7 +79,7 @@ export function OmSectionInsert({
 }: Props) {
   const [open, setOpen] = useState(false);
   const defaultMode: Mode =
-    contextNum && parseNum(contextNum).length >= 2 ? 'three' : 'two';
+    contextNum && parseNum(contextNum).length >= 3 ? 'three' : 'two';
   const [mode, setMode] = useState<Mode>(defaultMode);
   const [title, setTitle] = useState('');
   const [customNum, setCustomNum] = useState('');
@@ -263,17 +263,15 @@ export function OmSectionInsert({
         )}
         {mode === 'two' && (
           <>
-            Inserts a <strong>Level 2</strong> after{' '}
-            <strong className="font-mono">{contextNum || major}</strong> and shifts later
-            numbers. Preview slot:{' '}
+            Inserts the <strong>next section</strong> after{' '}
+            <strong className="font-mono">{contextNum || major}</strong>. Preview:{' '}
             <strong className="font-mono text-[#1565A3]">{level2Preview}</strong>
           </>
         )}
         {mode === 'three' && (
           <>
-            Inserts a <strong>Level 3</strong> right after{' '}
-            <strong className="font-mono">{contextNum || major}</strong> and renumbers what
-            follows (e.g. 4.1.6 → 4.1.7). Preview slot:{' '}
+            Inserts a <strong>part under</strong>{' '}
+            <strong className="font-mono">{contextNum || major}</strong>. Preview:{' '}
             <strong className="font-mono text-[#1565A3]">{level3Preview}</strong>
           </>
         )}
