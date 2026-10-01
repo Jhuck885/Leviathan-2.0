@@ -8,8 +8,10 @@ import { OmBuilderCanvas } from './OmBuilderCanvas';
 import {
   type MediaMap,
   type SectionMedia,
-  mediaMapForDraftSave,
+  shrinkMediaMapForSave,
+  dropOversizedDraftImages,
   shrinkCoverImage,
+  compressDataUrl,
 } from '@/lib/om-media';
 import {
   type OmCoverData,
@@ -102,7 +104,17 @@ export function OmBuilder() {
   const postDraft = useCallback(
     async (silent: boolean) => {
       if (!ctx || serverBusyRef.current) return false;
-      const coverOut = await shrinkCoverImage(cover);
+      const liveMedia = mediaMapRef.current || mediaMap;
+      let coverOut = await shrinkCoverImage(cover);
+      if (String(coverOut.systemImageDataUrl || '').length > 400_000) {
+        const smaller = await compressDataUrl(String(coverOut.systemImageDataUrl || ''), {
+          maxEdge: 1200,
+          quality: 0.68,
+        });
+        if (smaller.startsWith('data:image') && smaller.length < String(coverOut.systemImageDataUrl || '').length) {
+          coverOut = { ...coverOut, systemImageDataUrl: smaller };
+        }
+      }
       if (coverOut.systemImageDataUrl !== cover.systemImageDataUrl) setCover(coverOut);
       const savedAt = new Date().toISOString();
       persistOmDraftLocal({
@@ -110,25 +122,57 @@ export function OmBuilder() {
         ctx: { ...ctx, sectionOverrides },
         fields,
         customSections: rebucketCustomSections(customSections),
-        mediaMap: mediaMapRef.current || mediaMap,
+        mediaMap: liveMedia,
         cover: coverOut,
         revisionRows,
         sectionOverrides,
         status: 'draft',
         savedAt,
       });
-      const liveMedia = mediaMapRef.current || mediaMap;
+      let serverMedia = await shrinkMediaMapForSave(liveMedia);
       const serverPayload = {
         documentNumber: ctx.documentNumber,
         ctx: { ...ctx, sectionOverrides },
         fields,
         customSections: rebucketCustomSections(customSections),
-        mediaMap: mediaMapForDraftSave(liveMedia),
+        mediaMap: serverMedia,
         cover: coverOut,
         revisionRows,
         sectionOverrides,
         status: 'draft' as const,
         savedAt,
+      };
+      const withoutMedia = JSON.stringify({ ...serverPayload, mediaMap: {} }).length;
+      serverMedia = dropOversizedDraftImages(serverMedia, Math.max(80_000, 3_200_000 - withoutMedia));
+      serverPayload.mediaMap = serverMedia;
+      if (JSON.stringify(serverPayload).length > 3_400_000) {
+        serverPayload.cover = { ...coverOut, systemImageDataUrl: '' };
+      }
+      const send = async (payload: typeof serverPayload) => {
+        const res = await fetch('/api/drafts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          redirect: 'manual',
+        });
+        if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 302 || res.status === 307) {
+          return {
+            res,
+            data: { error: 'Sign in again, then Save Draft. This browser copy is safe.' },
+          };
+        }
+        const raw = await res.text();
+        let data: { ok?: boolean; error?: string; source?: string } = {};
+        try {
+          data = raw ? JSON.parse(raw) : {};
+        } catch {
+          data = {
+            error: raw.trim().startsWith('<')
+              ? 'Sign in again, then Save Draft. This browser copy is safe.'
+              : raw.replace(/\s+/g, ' ').slice(0, 180),
+          };
+        }
+        return { res, data };
       };
       const stamp = JSON.stringify({
         n: ctx.documentNumber,
@@ -141,12 +185,30 @@ export function OmBuilder() {
       if (silent && stamp === lastServerStampRef.current) return true;
       serverBusyRef.current = true;
       try {
-        const res = await fetch('/api/drafts', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(serverPayload),
-        });
-        const data = await res.json().catch(() => ({}));
+        let { res, data } = await send(serverPayload);
+        const tooBig =
+          res.status === 413 ||
+          /too large|payload|entity too large/i.test(String(data.error || ''));
+        if (!res.ok && tooBig) {
+          const textOnly = {
+            ...serverPayload,
+            mediaMap: dropOversizedDraftImages(serverPayload.mediaMap, 1),
+            cover: { ...serverPayload.cover, systemImageDataUrl: '' },
+          };
+          const retry = await send(textOnly);
+          res = retry.res;
+          data = retry.data;
+          if (res.ok && data.ok) {
+            lastServerStampRef.current = stamp;
+            setDraftStatus(
+              silent
+                ? 'AutoSaved text. Pictures stayed in this browser.'
+                : 'Book text saved. Pictures were too large for one upload and stayed in this browser.'
+            );
+            setTimeout(() => setDraftStatus(''), 8000);
+            return true;
+          }
+        }
         if (res.ok && data.ok) {
           lastServerStampRef.current = stamp;
           const onDrive = data.source === 'drive' || data.source === 'both';
@@ -162,9 +224,10 @@ export function OmBuilder() {
           setTimeout(() => setDraftStatus(''), silent ? 4000 : 8000);
           return true;
         }
-        setDraftStatus(
-          'Saved in this browser only. ' + (data.error || 'The server did not keep this book.')
-        );
+        const reason =
+          (typeof data.error === 'string' && data.error) ||
+          (res.status ? 'Server said ' + res.status + '.' : 'The server did not keep this book.');
+        setDraftStatus('Saved in this browser only. ' + reason);
         setTimeout(() => setDraftStatus(''), 8000);
         return res.ok;
       } catch {

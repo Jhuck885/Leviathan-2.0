@@ -352,6 +352,66 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
   return out;
 }
 
+const SERVER_IMAGE_BUDGET = 160_000;
+const SERVER_BODY_BUDGET = 3_200_000;
+
+async function fitServerImage(src: string | undefined): Promise<string> {
+  const raw = String(src || '');
+  if (!raw.startsWith('data:image')) return '';
+  if (raw.startsWith('data:image/jpeg') && raw.length <= SERVER_IMAGE_BUDGET) return raw;
+  let next = await compressDataUrl(raw, { maxEdge: 1200, quality: 0.68 });
+  if (next.length > SERVER_IMAGE_BUDGET) {
+    next = await compressDataUrl(raw, { maxEdge: 800, quality: 0.55 });
+  }
+  if (!next.startsWith('data:image') || next.length > SERVER_IMAGE_BUDGET * 2) return '';
+  return next;
+}
+
+/** Pictures are shrunk so one Save Draft can reach the server. Text is never dropped to keep a picture. */
+export async function shrinkMediaMapForSave(map: MediaMap): Promise<MediaMap> {
+  const out = mediaMapForDraftSave(map);
+  const jobs: Promise<void>[] = [];
+  Object.keys(out).forEach((key) => {
+    const media = out[key];
+    (media.images || []).forEach((img) => {
+      jobs.push(
+        fitServerImage(img.dataUrl).then((dataUrl) => {
+          img.dataUrl = dataUrl;
+        })
+      );
+    });
+    (media.hmiPlates || []).forEach((plate) => {
+      jobs.push(
+        fitServerImage(plate.dataUrl).then((dataUrl) => {
+          plate.dataUrl = dataUrl;
+        })
+      );
+    });
+  });
+  await Promise.all(jobs);
+  return out;
+}
+
+export function dropOversizedDraftImages(map: MediaMap, budget = SERVER_BODY_BUDGET): MediaMap {
+  if (JSON.stringify(map).length <= budget) return map;
+  const ranked: { clear: () => void; len: number }[] = [];
+  Object.keys(map).forEach((key) => {
+    const media = map[key];
+    (media.images || []).forEach((img) => {
+      if (img.dataUrl) ranked.push({ len: img.dataUrl.length, clear: () => { img.dataUrl = ''; } });
+    });
+    (media.hmiPlates || []).forEach((plate) => {
+      if (plate.dataUrl) ranked.push({ len: plate.dataUrl.length, clear: () => { plate.dataUrl = ''; } });
+    });
+  });
+  ranked.sort((a, b) => b.len - a.len);
+  ranked.forEach((item) => {
+    if (JSON.stringify(map).length <= budget) return;
+    item.clear();
+  });
+  return map;
+}
+
 export function collectOrderedPdfAttachments(mediaMap: MediaMap): SectionPdfAttachment[] {
   const out: SectionPdfAttachment[] = [];
   const seen = new Set<string>();
