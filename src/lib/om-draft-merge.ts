@@ -73,11 +73,6 @@ function overridesOf(d: DraftLike | null | undefined): unknown {
   return undefined;
 }
 
-function isBlankCtx(ctx: Record<string, unknown> | undefined): boolean {
-  if (!ctx) return false;
-  return !!(ctx.blankDocument || ctx.wetTemplateId === 'blank' || ctx.psTemplateId === 'blank');
-}
-
 /** Primary (`a`) wins on every key it owns, including empty / shorter text. */
 export function mergeFields(
   a: Record<string, string> | undefined,
@@ -134,20 +129,10 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
   return out;
 }
 
-function mergeCustoms(a: unknown, b: unknown): unknown {
-  if (!a && b) return b;
-  if (a && !b) return a;
-  if (!a && !b) return {};
-  if (customFillScore(b) > customFillScore(a)) return b;
-  return a;
-}
-
-function stripBlankFlags(ctx: Record<string, unknown> | undefined): Record<string, unknown> {
-  const next = { ...(ctx || {}) };
-  delete next.blankDocument;
-  if (next.wetTemplateId === 'blank') delete next.wetTemplateId;
-  if (next.psTemplateId === 'blank') delete next.psTemplateId;
-  return next;
+function mergeCustoms(primary: unknown, secondary: unknown): unknown {
+  if (customFillScore(primary) > 0) return primary;
+  if (customFillScore(secondary) > 0) return secondary;
+  return primary ?? secondary ?? {};
 }
 
 function coverImage(cover: Record<string, unknown> | undefined): string {
@@ -209,61 +194,23 @@ export function resolveDraftForLoad(
   local: DraftLike | null
 ): DraftLike | null {
   if (!server && !local) return null;
-
-  const localBlank = isBlankCtx(local?.ctx);
-  const serverBlank = isBlankCtx(server?.ctx);
-  const serverScore = draftScore(server);
-  const localScore = draftScore(local);
-
-  if (serverScore > 0 && localScore === 0) return assemble(server as DraftLike, local);
-  if (localScore > 0 && serverScore === 0) return assemble(local as DraftLike, server);
-
-  if (localBlank && server && serverScore > 0 && !serverBlank) {
-    const sectionOverrides = mergeSectionOverrides(overridesOf(server), overridesOf(local));
-    const newestLocal = ts(local) >= ts(server);
-    return {
-      ...server,
-      fields: newestLocal && local?.fields ? mergeFields(local.fields, server.fields) : server.fields,
-      mediaMap: mergeMediaMaps(server.mediaMap, local?.mediaMap),
-      customSections: mergeCustoms(server.customSections, local?.customSections),
-      cover: mergeCoverRecords(server.cover, local?.cover),
-      revisionRows: mergeRevisionRows(server.revisionRows, local?.revisionRows) as unknown[],
-      sectionOverrides,
-      ctx: { ...stripBlankFlags(local?.ctx), ...stripBlankFlags(server.ctx), sectionOverrides },
-      savedAt: newestLocal ? local?.savedAt || server.savedAt : server.savedAt || local?.savedAt,
-      updatedAt: newestLocal ? local?.updatedAt || server.updatedAt : server.updatedAt || local?.updatedAt,
-    };
-  }
-
-  if (localBlank && (!server || serverScore === 0 || serverBlank)) return local;
-  if (serverBlank && !local) return server;
-
   if (!server) return local;
   if (!local) return server;
 
-  let primary: DraftLike;
-  let secondary: DraftLike;
-  if (localScore > 0 && serverScore > 0 && localScore !== serverScore) {
-    if (localScore > serverScore) {
-      primary = local;
-      secondary = server;
-    } else {
-      primary = server;
-      secondary = local;
-    }
-  } else if (ts(local) > ts(server)) {
-    primary = local;
-    secondary = server;
-  } else if (ts(server) > ts(local)) {
-    primary = server;
-    secondary = local;
-  } else if (localScore > serverScore) {
-    primary = local;
-    secondary = server;
-  } else {
-    primary = server;
-    secondary = local;
+  const localTime = ts(local);
+  const serverTime = ts(server);
+  if (localTime !== serverTime) {
+    const newer = localTime > serverTime ? local : server;
+    const older = newer === local ? server : local;
+    return assemble(newer, older);
   }
 
-  return assemble(primary, secondary);
+  const localScore = draftScore(local);
+  const serverScore = draftScore(server);
+  if (localScore !== serverScore) {
+    const richer = localScore > serverScore ? local : server;
+    const other = richer === local ? server : local;
+    return assemble(richer, other);
+  }
+  return assemble(local, server);
 }
