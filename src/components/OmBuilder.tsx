@@ -35,7 +35,7 @@ import {
 import { rebucketCustomSections, standaloneCustomMajors } from '@/lib/om-custom-buckets';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
-import { saveLocalMediaMirror } from '@/lib/om-local-media';
+import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import {
   persistOmDraftLocal,
   isOmAutosaveOn,
@@ -332,6 +332,12 @@ export function OmBuilder() {
           localDraft = null;
         }
         localDraft = applyLocalDraftSidecars(parsed.documentNumber, localDraft);
+        if (localDraft) {
+          localDraft = {
+            ...localDraft,
+            mediaMap: applyLocalMediaMirror(parsed.documentNumber, localDraft.mediaMap),
+          };
+        }
         const paint = (draft: LoadedDraft | null) => {
           applyDraftToState(parsed, draft, {
             setFields,

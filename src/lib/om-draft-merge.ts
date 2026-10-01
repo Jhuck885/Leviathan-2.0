@@ -1,7 +1,6 @@
 /** Newest saved book wins. Never restore longer template text over a user deletion. */
 
 import type { MediaMap } from './om-media';
-import { mergeSectionOverrides } from './om-overrides-merge';
 
 export type DraftLike = {
   fields?: Record<string, string>;
@@ -24,61 +23,6 @@ function ts(d: DraftLike | null | undefined): number {
 
 function hasPayload(dataUrl: string | undefined): boolean {
   return !!(dataUrl && dataUrl.length > 32);
-}
-
-function fieldFillScore(fields: Record<string, string> | undefined): number {
-  if (!fields || typeof fields !== 'object') return 0;
-  let n = 0;
-  Object.values(fields).forEach((v) => {
-    if (typeof v === 'string' && v.trim().length > 0) n += 1;
-  });
-  return n;
-}
-
-function mediaFillScore(map: MediaMap | undefined): number {
-  if (!map || typeof map !== 'object') return 0;
-  let n = 0;
-  Object.values(map).forEach((m) => {
-    if (!m) return;
-    n += (m.images || []).filter((i) => hasPayload(i.dataUrl)).length;
-    n += (m.tables || []).length;
-    n += (m.alerts || []).length;
-    n += (m.hmiPlates || []).filter((p) => hasPayload(p.dataUrl)).length;
-  });
-  return n;
-}
-
-function customFillScore(raw: unknown): number {
-  if (!raw || typeof raw !== 'object') return 0;
-  let n = 0;
-  Object.values(raw as Record<string, unknown[]>).forEach((list) => {
-    if (Array.isArray(list)) n += list.length;
-  });
-  return n;
-}
-
-function draftScore(d: DraftLike | null | undefined): number {
-  if (!d) return 0;
-  return (
-    fieldFillScore(d.fields) * 10 +
-    mediaFillScore(d.mediaMap) * 5 +
-    customFillScore(d.customSections) * 3
-  );
-}
-
-function overridesOf(d: DraftLike | null | undefined): unknown {
-  if (!d) return undefined;
-  if (d.sectionOverrides) return d.sectionOverrides;
-  if (d.ctx && typeof d.ctx === 'object') return (d.ctx as { sectionOverrides?: unknown }).sectionOverrides;
-  return undefined;
-}
-
-/** Primary (`a`) wins on every key it owns, including empty / shorter text. */
-export function mergeFields(
-  a: Record<string, string> | undefined,
-  b: Record<string, string> | undefined
-): Record<string, string> {
-  return { ...(b || {}), ...(a || {}) };
 }
 
 export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | undefined): MediaMap {
@@ -129,12 +73,49 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
   return out;
 }
 
-function mergeCustoms(primary: unknown, secondary: unknown): unknown {
-  if (customFillScore(primary) > 0) return primary;
-  if (customFillScore(secondary) > 0) return secondary;
-  return primary ?? secondary ?? {};
+function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | undefined): MediaMap {
+  const out: MediaMap = { ...(newer || {}) };
+  if (!older) return out;
+  Object.keys(out).forEach((key) => {
+    const current = out[key];
+    const previous = older[key];
+    if (!current || !previous) return;
+    out[key] = {
+      ...current,
+      images: (current.images || []).map((img) => {
+        if (hasPayload(img.dataUrl)) return img;
+        const match = (previous.images || []).find((item) => item.id === img.id);
+        return match && hasPayload(match.dataUrl) ? { ...img, dataUrl: match.dataUrl } : img;
+      }),
+      hmiPlates: (current.hmiPlates || []).map((plate) => {
+        if (hasPayload(plate.dataUrl)) return plate;
+        const match = (previous.hmiPlates || []).find((item) => item.id === plate.id);
+        return match && hasPayload(match.dataUrl) ? { ...plate, dataUrl: match.dataUrl } : plate;
+      }),
+    };
+  });
+  return out;
 }
 
+/** The newer save is the whole book. The older save may only put back picture bytes. */
+export function resolveDraftForLoad(
+  server: DraftLike | null,
+  local: DraftLike | null
+): DraftLike | null {
+  if (!server && !local) return null;
+  if (!server) return local;
+  if (!local) return server;
+
+  const newer = ts(local) >= ts(server) ? local : server;
+  const older = newer === local ? server : local;
+  return {
+    ...newer,
+    mediaMap: fillMissingPictureBytes(newer.mediaMap, older.mediaMap),
+    cover: mergeCoverRecords(newer.cover, older.cover),
+    savedAt: newer.savedAt || older.savedAt,
+    updatedAt: newer.updatedAt || older.updatedAt,
+  };
+}
 function coverImage(cover: Record<string, unknown> | undefined): string {
   const img = String(cover?.systemImageDataUrl || '');
   return img.length > 32 ? img : '';
@@ -171,46 +152,4 @@ export function mergeRevisionRows(primary: unknown, secondary: unknown): unknown
   if (revisionFill(primary) > 0) return primary;
   if (revisionFill(secondary) > 0) return secondary;
   return primary ?? secondary;
-}
-
-function assemble(primary: DraftLike, secondary: DraftLike | null): DraftLike {
-  const sectionOverrides = mergeSectionOverrides(overridesOf(primary), overridesOf(secondary));
-  return {
-    ...primary,
-    fields: mergeFields(primary.fields, secondary?.fields),
-    mediaMap: mergeMediaMaps(primary.mediaMap, secondary?.mediaMap),
-    customSections: mergeCustoms(primary.customSections, secondary?.customSections),
-    cover: mergeCoverRecords(primary.cover, secondary?.cover),
-    revisionRows: mergeRevisionRows(primary.revisionRows, secondary?.revisionRows) as unknown[],
-    sectionOverrides,
-    ctx: { ...(secondary?.ctx || {}), ...(primary.ctx || {}), sectionOverrides },
-    savedAt: primary.savedAt || secondary?.savedAt,
-    updatedAt: primary.updatedAt || secondary?.updatedAt,
-  };
-}
-
-export function resolveDraftForLoad(
-  server: DraftLike | null,
-  local: DraftLike | null
-): DraftLike | null {
-  if (!server && !local) return null;
-  if (!server) return local;
-  if (!local) return server;
-
-  const localTime = ts(local);
-  const serverTime = ts(server);
-  if (localTime !== serverTime) {
-    const newer = localTime > serverTime ? local : server;
-    const older = newer === local ? server : local;
-    return assemble(newer, older);
-  }
-
-  const localScore = draftScore(local);
-  const serverScore = draftScore(server);
-  if (localScore !== serverScore) {
-    const richer = localScore > serverScore ? local : server;
-    const other = richer === local ? server : local;
-    return assemble(richer, other);
-  }
-  return assemble(local, server);
 }
