@@ -103,7 +103,7 @@ function buildPrintCss(brandBlue: string): string {
   }
   .om-revision { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-toc { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
-  .om-major-section { page-break-before: auto !important; break-before: auto !important; }
+  .om-major-section, tr.om-major-break { page-break-before: always !important; break-before: page !important; }
   .om-pack-break { page-break-before: always !important; break-before: page !important; }
   table.om-print-shell { width: 100% !important; border-collapse: collapse !important; border: none !important; margin: 0 !important; table-layout: fixed !important; }
   table.om-print-shell > thead { display: table-header-group !important; }
@@ -225,7 +225,6 @@ function buildPrintCss(brandBlue: string): string {
     .om-revision, .om-toc { page-break-before: always !important; }
     .om-revision { page-break-after: always !important; }
     .om-toc { page-break-after: always !important; }
-    .om-major-section { page-break-before: auto !important; }
     .om-page-header { display: none !important; }
     .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; }
     ${dataTable} { border: none !important; outline: none !important; }
@@ -358,6 +357,7 @@ function installTheadRunningHeader(doc: Document): void {
   headRow.appendChild(headTd);
   thead.appendChild(headRow);
   const tbody = doc.createElement('tbody');
+  let majorBreaks = 0;
   bodyBlocks.forEach((node) => {
     const row = doc.createElement('tr');
     const td = doc.createElement('td');
@@ -374,6 +374,12 @@ function installTheadRunningHeader(doc: Document): void {
         row.className = 'om-shell-keep';
       } else if (isFlowBlock(el)) row.className = 'om-shell-flow';
       else if (isKeepTogether(el)) row.className = 'om-shell-keep';
+      const isMajor =
+        el.matches('h2.om-major-heading') || !!el.querySelector('h2.om-major-heading');
+      if (isMajor) {
+        if (majorBreaks > 0) row.classList.add('om-major-break');
+        majorBreaks += 1;
+      }
     }
     td.appendChild(node);
     row.appendChild(td);

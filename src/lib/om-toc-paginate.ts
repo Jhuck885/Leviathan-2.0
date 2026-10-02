@@ -39,6 +39,7 @@ type Unit = {
   height: number;
   gap: number;
   keep: boolean;
+  major: boolean;
   heads: { sec: string; dy: number }[];
 };
 
@@ -105,7 +106,10 @@ function unitFrom(els: HTMLElement[], keep: boolean): Unit | null {
   const bottom = Math.max(...rects.map((r) => r.bottom));
   const height = bottom - top;
   if (height < 1 && !headsIn(els, top).length) return null;
-  return { height: Math.max(height, 0), gap: 0, keep, heads: headsIn(els, top) };
+  const major = els.some(
+    (el) => el.matches('h2.om-major-heading') || !!el.querySelector('h2.om-major-heading')
+  );
+  return { height: Math.max(height, 0), gap: 0, keep, major, heads: headsIn(els, top) };
 }
 
 function flattenBody(root: HTMLElement): HTMLElement[] {
@@ -214,7 +218,10 @@ function pack(units: Unit[], firstBodyPage: number): Record<string, number> {
       return;
     }
     const keep = u.keep && h <= BODY_H;
-    if (used > 8 && keep && used + h > BODY_H + 12) {
+    if (u.major && used > 0) {
+      page += 1;
+      used = 0;
+    } else if (used > 8 && keep && used + h > BODY_H + 12) {
       page += 1;
       used = 0;
     }

@@ -1,12 +1,5 @@
 /** Level 1 titles + TOC majors use division blue. Level 2/3 stay black. */
 
-function headingNum(text: string): string {
-  const m = String(text || '')
-    .trim()
-    .match(/^Section\s+(\d+(?:\.\d+)*)\b/i);
-  return m ? m[1] : '';
-}
-
 function rgbToHex(input: string): string | null {
   const raw = String(input || '').trim();
   const hex = raw.match(/^#([0-9A-Fa-f]{3}|[0-9A-Fa-f]{6})$/);
@@ -23,29 +16,17 @@ function rgbToHex(input: string): string | null {
 
 export function paintLevel1BrandBlue(doc: Document, blue: string): void {
   const color = blue || '#00468B';
-  let firstMajor = true;
 
   doc.querySelectorAll('h2, h3, h4').forEach((node) => {
     const el = node as HTMLElement;
-    const num = headingNum(el.textContent || '');
-    const isSectionHeading = !!num;
-    const isMajor =
-      isSectionHeading &&
-      !num.includes('.') &&
-      (el.classList.contains('om-major-heading') || el.tagName === 'H2');
-    const isSub = isSectionHeading && num.includes('.');
+    const isMajor = el.classList.contains('om-major-heading');
+    const isSub = el.classList.contains('om-sub-heading');
 
     if (isMajor) {
       el.style.setProperty('color', color, 'important');
       el.querySelectorAll('strong, span').forEach((child) => {
         (child as HTMLElement).style.setProperty('color', color, 'important');
       });
-      if (firstMajor) {
-        firstMajor = false;
-      } else {
-        el.style.setProperty('page-break-before', 'always', 'important');
-        el.style.setProperty('break-before', 'page', 'important');
-      }
       return;
     }
 
