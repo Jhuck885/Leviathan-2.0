@@ -66,7 +66,14 @@ export function AppNav() {
               Sign out
             </button>
           </div>
-        ) : null}
+        ) : (
+          <Link
+            href={'/login?callbackUrl=' + encodeURIComponent(pathname || '/om-builder')}
+            className="ml-auto sm:ml-0 text-[11px] font-semibold uppercase tracking-wide text-amber-200 hover:text-white whitespace-nowrap"
+          >
+            Sign in
+          </Link>
+        )}
       </div>
     </header>
   );

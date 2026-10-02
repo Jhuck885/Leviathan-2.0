@@ -158,21 +158,34 @@ export function OmBuilder() {
         if (res.type === 'opaqueredirect' || res.status === 401 || res.status === 302 || res.status === 307) {
           return {
             res,
+            needsAuth: true,
             data: { error: 'Sign in again, then Save Draft. This browser copy is safe.' },
           };
         }
         const raw = await res.text();
         let data: { ok?: boolean; error?: string; source?: string } = {};
+        let needsAuth = false;
         try {
           data = raw ? JSON.parse(raw) : {};
         } catch {
+          const signedOut = raw.trim().startsWith('<');
+          needsAuth = signedOut;
           data = {
-            error: raw.trim().startsWith('<')
+            error: signedOut
               ? 'Sign in again, then Save Draft. This browser copy is safe.'
               : raw.replace(/\s+/g, ' ').slice(0, 180),
           };
         }
-        return { res, data };
+        return { res, data, needsAuth };
+      };
+      const goSignIn = () => {
+        try {
+          sessionStorage.setItem('mci_om_pending_server_save', ctx.documentNumber);
+        } catch {
+          /* ignore */
+        }
+        const back = window.location.pathname + window.location.search;
+        window.location.assign('/login?callbackUrl=' + encodeURIComponent(back || '/om-builder'));
       };
       const stamp = JSON.stringify({
         n: ctx.documentNumber,
@@ -185,7 +198,11 @@ export function OmBuilder() {
       if (silent && stamp === lastServerStampRef.current) return true;
       serverBusyRef.current = true;
       try {
-        let { res, data } = await send(serverPayload);
+        let { res, data, needsAuth } = await send(serverPayload);
+        if (needsAuth) {
+          goSignIn();
+          return false;
+        }
         const tooBig =
           res.status === 413 ||
           /too large|payload|entity too large/i.test(String(data.error || ''));
@@ -198,6 +215,10 @@ export function OmBuilder() {
           const retry = await send(textOnly);
           res = retry.res;
           data = retry.data;
+          if (retry.needsAuth) {
+            goSignIn();
+            return false;
+          }
           if (res.ok && data.ok) {
             lastServerStampRef.current = stamp;
             setDraftStatus(
@@ -246,6 +267,23 @@ export function OmBuilder() {
     const t = window.setTimeout(() => persistLocalNow(), 500);
     return () => window.clearTimeout(t);
   }, [ctx, checked, persistLocalNow]);
+
+  useEffect(() => {
+    if (!ctx || !checked) return;
+    let pending = '';
+    try {
+      pending = sessionStorage.getItem('mci_om_pending_server_save') || '';
+    } catch {
+      pending = '';
+    }
+    if (!pending || pending !== ctx.documentNumber) return;
+    try {
+      sessionStorage.removeItem('mci_om_pending_server_save');
+    } catch {
+      /* ignore */
+    }
+    void postDraft(false);
+  }, [ctx, checked, postDraft]);
 
   useEffect(() => {
     const onSave = () => {
