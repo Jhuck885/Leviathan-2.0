@@ -1,11 +1,12 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 
 import {
   type SectionImage,
   type SectionMedia,
   clampFigureWidth,
+  compressImageToDataUrl,
   FIGURE_SIZE_PRESETS,
   FIGURE_WIDTH_MIN,
   FIGURE_WIDTH_MAX,
@@ -102,21 +103,14 @@ type Props = {
   media: SectionMedia;
   side: FigurePlacement;
   onChange: (next: SectionMedia) => void;
-  onReplace?: (id: string) => void;
-  replaceBusy?: boolean;
-  replaceTargetId?: string | null;
 };
 
-export function SectionFigureCards({
-  media,
-  side,
-  onChange,
-  onReplace,
-  replaceBusy,
-  replaceTargetId,
-}: Props) {
+export function SectionFigureCards({ media, side, onChange }: Props) {
   const images = figuresOn(media.images, side);
   const [savedId, setSavedId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const fileRef = useRef<HTMLInputElement>(null);
+  const pendingId = useRef<string | null>(null);
   if (!images.length) return null;
 
   const beforeCount = figuresOn(media.images, 'before').length;
@@ -148,8 +142,38 @@ export function SectionFigureCards({
     setSavedId(id);
   };
 
+  const openUpdate = (id: string) => {
+    pendingId.current = id;
+    fileRef.current?.click();
+  };
+
+  const onUpdateFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const id = pendingId.current;
+    pendingId.current = null;
+    if (!file || !id || !file.type.startsWith('image/')) return;
+    setBusyId(id);
+    try {
+      const dataUrl = await compressImageToDataUrl(file);
+      update(id, { dataUrl });
+      if (savedId === id) setSavedId(null);
+    } catch {
+      alert('Could not read image.');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
   return (
     <div className="space-y-2">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        className="hidden"
+        onChange={onUpdateFile}
+      />
       {images.map((img, idx) => {
         const w = clampFigureWidth(img.widthPercent);
         const missing = !img.dataUrl || img.dataUrl.length < 32;
@@ -166,7 +190,7 @@ export function SectionFigureCards({
                   className="flex items-center justify-center border border-dashed border-amber-400 bg-amber-50 text-[10px] text-amber-800 px-2 py-4 text-center"
                   style={{ width: 100, minHeight: 64 }}
                 >
-                  Image missing — use Change image
+                  Image missing — use Update Image
                 </div>
               ) : (
                 /* eslint-disable-next-line @next/next/no-img-element */
@@ -217,16 +241,14 @@ export function SectionFigureCards({
                   className="w-full text-xs px-2 py-1 border border-gray-300 rounded"
                 />
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
-                  {onReplace ? (
-                    <button
-                      type="button"
-                      onClick={() => onReplace(img.id)}
-                      disabled={replaceBusy}
-                      className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50 disabled:opacity-50"
-                    >
-                      {replaceBusy && replaceTargetId === img.id ? 'Updating…' : 'Change image'}
-                    </button>
-                  ) : null}
+                  <button
+                    type="button"
+                    onClick={() => openUpdate(img.id)}
+                    disabled={busyId === img.id}
+                    className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50 disabled:opacity-50"
+                  >
+                    {busyId === img.id ? 'Updating…' : 'Update Image'}
+                  </button>
                   <button
                     type="button"
                     onClick={() => saveFigure(img.id)}
