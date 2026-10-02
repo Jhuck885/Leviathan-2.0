@@ -168,8 +168,8 @@ function buildPrintCss(brandBlue: string): string {
     max-width: 100% !important;
     margin: 0 !important;
   }
-  ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; background: #fff !important; }
-  #om-root td.om-proc-banner, ${dataTable} td.om-proc-banner {
+  ${dataTable} td:not(.om-proc-banner) { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; background: #fff !important; }
+  #om-root td.om-proc-banner {
     background: ${blue} !important;
     background-color: ${blue} !important;
     color: #ffffff !important;
@@ -241,13 +241,6 @@ function buildPrintCss(brandBlue: string): string {
     ${dataTable} { border: none !important; outline: none !important; }
     ${dataTable} th { background-color: ${blue} !important; color: #fff !important; border: 1px solid #111 !important; }
     ${dataTable} td { border: 1px solid #111 !important; }
-    #om-root td.om-proc-banner, ${dataTable} td.om-proc-banner {
-      background: ${blue} !important;
-      background-color: ${blue} !important;
-      color: #ffffff !important;
-      font-weight: 700 !important;
-      text-align: center !important;
-    }
     .om-pdf-pack-note { display: none !important; }
     h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
