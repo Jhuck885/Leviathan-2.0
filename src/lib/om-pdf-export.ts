@@ -148,17 +148,12 @@ function buildPrintCss(brandBlue: string): string {
     page-break-before: auto !important; break-before: auto !important;
   }
   ${dataTable} thead { display: table-header-group !important; }
-  ${dataTable} tr, ${dataTable} th, ${dataTable} td { page-break-inside: auto !important; break-inside: auto !important; }
   ${dataTable} th {
     color: #ffffff !important; font-weight: 600 !important; padding: 6px 8px !important; text-align: center !important;
     border: 1px solid #111 !important; background-color: ${blue} !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  ${dataTable} td.om-proc-banner {
-    background-color: ${blue} !important; color: #ffffff !important; font-weight: 700 !important;
-    text-align: center !important; border: 1px solid #111 !important;
-    -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
-  }
+  ${dataTable} tr, ${dataTable} th, ${dataTable} td { page-break-inside: auto !important; break-inside: auto !important; }
   ${dataTable} td, ${dataTable} th {
     white-space: normal !important;
     overflow-wrap: break-word !important;
@@ -174,6 +169,16 @@ function buildPrintCss(brandBlue: string): string {
     margin: 0 !important;
   }
   ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; background: #fff !important; }
+  #om-root td.om-proc-banner, ${dataTable} td.om-proc-banner {
+    background: ${blue} !important;
+    background-color: ${blue} !important;
+    color: #ffffff !important;
+    font-weight: 700 !important;
+    text-align: center !important;
+    border: 1px solid #111 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
   tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
   .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
@@ -236,6 +241,13 @@ function buildPrintCss(brandBlue: string): string {
     ${dataTable} { border: none !important; outline: none !important; }
     ${dataTable} th { background-color: ${blue} !important; color: #fff !important; border: 1px solid #111 !important; }
     ${dataTable} td { border: 1px solid #111 !important; }
+    #om-root td.om-proc-banner, ${dataTable} td.om-proc-banner {
+      background: ${blue} !important;
+      background-color: ${blue} !important;
+      color: #ffffff !important;
+      font-weight: 700 !important;
+      text-align: center !important;
+    }
     .om-pdf-pack-note { display: none !important; }
     h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
