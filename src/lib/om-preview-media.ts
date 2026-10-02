@@ -101,10 +101,10 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
       const text = (row[0] || '').trim();
       html += `<tr>`;
       html +=
-        `<td class="om-proc-banner" colspan="${colCount}" style="` +
+        `<th class="om-proc-banner" colspan="${colCount}" scope="colgroup" style="` +
         `padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;` +
         `color:#fff;background:${blue};background-color:${blue};font-family:${OM_FONT_STACK};` +
-        `-webkit-print-color-adjust:exact;print-color-adjust:exact;">${esc(text)}</td>`;
+        `-webkit-print-color-adjust:exact;print-color-adjust:exact;">${esc(text)}</th>`;
       html += `</tr>`;
       return;
     }

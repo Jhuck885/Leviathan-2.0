@@ -168,17 +168,7 @@ function buildPrintCss(brandBlue: string): string {
     max-width: 100% !important;
     margin: 0 !important;
   }
-  ${dataTable} td:not(.om-proc-banner) { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; background: #fff !important; }
-  #om-root td.om-proc-banner {
-    background: ${blue} !important;
-    background-color: ${blue} !important;
-    color: #ffffff !important;
-    font-weight: 700 !important;
-    text-align: center !important;
-    border: 1px solid #111 !important;
-    -webkit-print-color-adjust: exact !important;
-    print-color-adjust: exact !important;
-  }
+  ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
   tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
   .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
