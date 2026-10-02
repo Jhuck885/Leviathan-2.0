@@ -151,9 +151,20 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
         /* offline */
       }
       try {
-        localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+        const localRaw = localStorage.getItem('mci_om_draft_' + docNum);
+        const sideRaw = localStorage.getItem('mci_om_fields_' + docNum);
+        const localDraft = localRaw ? (JSON.parse(localRaw) as { savedAt?: string }) : null;
+        const side = sideRaw ? (JSON.parse(sideRaw) as { savedAt?: string }) : null;
+        const localTime = Math.max(
+          Date.parse(String(localDraft?.savedAt || '')) || 0,
+          Date.parse(String(side?.savedAt || '')) || 0
+        );
+        const serverTime =
+          Date.parse(String(draftPayload?.updatedAt || draftPayload?.savedAt || '')) || 0;
+        const keepLocal = localTime > 0 && localTime >= serverTime;
+        localStorage.setItem('mci_om_context', JSON.stringify(keepLocal ? { ...ctx, documentNumber: docNum, num: docNum } : ctx));
         localStorage.setItem('mci_om_load_from_server', docNum);
-        if (draftPayload) {
+        if (draftPayload && !keepLocal) {
           localStorage.setItem(
             'mci_om_draft_' + docNum,
             JSON.stringify({
@@ -169,7 +180,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                 (ctx as { sectionOverrides?: unknown }).sectionOverrides ||
                 {},
               status: 'draft',
-              savedAt: new Date().toISOString(),
+              savedAt: String(draftPayload.updatedAt || draftPayload.savedAt || ''),
             })
           );
         }

@@ -112,21 +112,22 @@ export function applyLocalDraftSidecars<T extends { fields?: Record<string, stri
   if (!draft && !customs && !pack) return draft;
   const base = (draft || {}) as T;
   const next = { ...base } as T;
-  if (customCount(customs) >= customCount(base.customSections)) {
-    next.customSections = customs || base.customSections;
+  const packTime = Date.parse(String(pack?.savedAt || '')) || 0;
+  const draftTime = Date.parse(String(base.savedAt || '')) || 0;
+  const sameSave = packTime > 0 && draftTime > 0 && Math.abs(packTime - draftTime) < 5000;
+  if (customs && (!sameSave || customCount(customs) >= customCount(base.customSections))) {
+    next.customSections = customs;
   }
-  if (pack) {
-    if (fieldCount(pack.fields) >= fieldCount(base.fields)) {
-      next.fields = pack.fields || base.fields;
-    }
+  if (pack && (!sameSave || fieldCount(pack.fields) >= fieldCount(base.fields))) {
+    if (pack.fields) next.fields = pack.fields;
+    if (pack.revisionRows) next.revisionRows = pack.revisionRows as T['revisionRows'];
+    if (pack.sectionOverrides) next.sectionOverrides = pack.sectionOverrides as T['sectionOverrides'];
+    if (pack.savedAt && !sameSave) next.savedAt = pack.savedAt;
     const cover = mergeCoverRecords(
       pack.cover && typeof pack.cover === 'object' ? (pack.cover as Record<string, unknown>) : undefined,
       base.cover && typeof base.cover === 'object' ? (base.cover as Record<string, unknown>) : undefined
     );
     if (cover) next.cover = cover as T['cover'];
-    const rows = mergeRevisionRows(pack.revisionRows, base.revisionRows);
-    if (rows) next.revisionRows = rows as T['revisionRows'];
-    if (pack.sectionOverrides) next.sectionOverrides = pack.sectionOverrides as T['sectionOverrides'];
     if (pack.ctx && !base.ctx) next.ctx = pack.ctx as T['ctx'];
   }
   try {
