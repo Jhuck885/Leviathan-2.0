@@ -172,55 +172,31 @@ function tocLine(
   level: 1 | 2 | 3,
   num: string,
   title: string,
-  page: number | string | undefined,
-  manualAcrobatZone: boolean,
   level1Color: string
 ): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
   const color = level === 1 ? level1Color : '#111';
-  let pageStr: string;
-  if (manualAcrobatZone) {
-    pageStr = 'X';
-  } else if (page !== undefined && page !== '' && Number(page) > 0) {
-    pageStr = String(page);
-  } else {
-    pageStr = '';
-  }
-  const numW = level === 1 ? '42px' : level === 2 ? '40px' : '48px';
+  const shown = displaySectionNum(num);
 
   return (
-    `<div class="toc-line l${level}" style="` +
-    `display:table;width:100%;table-layout:fixed;` +
+    `<div class="toc-line l${level}" data-toc-sec="${esc(num)}" style="` +
+    `display:flex;align-items:flex-end;width:100%;box-sizing:border-box;` +
     `font-size:12px;line-height:1.55;` +
     `padding:1px 0 1px ${padLeft};font-weight:${weight};color:${color};` +
     `">` +
-    `<span class="toc-num" style="display:table-cell;width:${numW};white-space:nowrap;vertical-align:bottom;color:${color};">${esc(displaySectionNum(num))}</span>` +
-    `<span class="toc-title" style="display:table-cell;width:auto;white-space:nowrap;vertical-align:bottom;padding-right:4px;color:${color};">${esc(title)}</span>` +
-    `<span class="toc-dots" style="display:table-cell;width:99%;border-bottom:1px dotted #555;vertical-align:bottom;line-height:1em;">&nbsp;</span>` +
-    `<span class="toc-page" style="display:table-cell;width:2em;text-align:right;white-space:nowrap;vertical-align:bottom;padding-left:4px;color:${color};">${esc(pageStr)}</span>` +
+    `<span class="toc-num" style="flex:0 0 auto;white-space:nowrap;margin-right:8px;color:${color};">${esc(shown)}</span>` +
+    `<span class="toc-title" style="flex:0 1 auto;white-space:nowrap;color:${color};">${esc(title)}</span>` +
+    `<span class="toc-dots" style="flex:1 1 auto;border-bottom:1px dotted #555;margin:0 6px 3px;min-width:12px;"></span>` +
+    `<span class="toc-page" style="flex:0 0 auto;min-width:2em;text-align:right;white-space:nowrap;padding-left:4px;color:${color};"></span>` +
     `</div>`
   );
 }
 
-function renderEffectiveToc(
-  entries: TocEntry[],
-  isPackMajor: (m: number) => boolean,
-  level1Color: string
-): string {
-  let packStart = 99;
-  for (let m = 1; m <= 20; m++) {
-    if (isPackMajor(m)) {
-      packStart = m;
-      break;
-    }
-  }
-
+function renderEffectiveToc(entries: TocEntry[], level1Color: string): string {
   let html = '';
   for (const entry of entries) {
-    const major = parseInt(entry.num.split('.')[0], 10);
-    const manualAcrobatZone = major >= packStart || isPackMajor(major);
-    html += tocLine(entry.level, entry.num, entry.title, entry.page, manualAcrobatZone, level1Color);
+    html += tocLine(entry.level, entry.num, entry.title, level1Color);
   }
   return html;
 }
@@ -298,15 +274,14 @@ export function buildOmDocumentHtml(opts: {
     tpl.officialToc,
     baseFixed,
     overrides,
-    customSections,
-    tpl.isPackMajor
+    customSections
   );
 
   let html = renderCoverPageHtml({ ...ctx }, cover);
   html += renderRevisionPageHtml(ctx, revisionRows);
 
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
-  html += renderEffectiveToc(effectiveToc, tpl.isPackMajor, majorColor);
+  html += renderEffectiveToc(effectiveToc, majorColor);
   html += renderTocPageEnd();
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
@@ -319,19 +294,19 @@ export function buildOmDocumentHtml(opts: {
     const label = boldSectionLabel(shown, stripLeadingNum(num, title), color);
     if (level === 1) {
       html +=
-        `<h2 id="${sectionAnchor(num)}" class="om-major-heading" style="` +
+        `<h2 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-major-heading" style="` +
         `color:${color};font-weight:700;font-size:15px;line-height:1.25;` +
         `margin:8px 0 2px 0;padding:0;` +
         `">${label}</h2>`;
     } else if (level === 2) {
       html +=
-        `<h3 id="${sectionAnchor(num)}" class="om-sub-heading" style="` +
+        `<h3 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading" style="` +
         `color:#111111;font-weight:700;font-size:13px;line-height:1.25;` +
         `margin:8px 0 2px 0;padding:0;` +
         `">${label}</h3>`;
     } else {
       html +=
-        `<h4 id="${sectionAnchor(num)}" class="om-sub-heading" style="` +
+        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading" style="` +
         `color:#111111;font-weight:700;font-size:12px;line-height:1.25;` +
         `margin:6px 0 2px 0;padding:0;` +
         `">${label}</h4>`;

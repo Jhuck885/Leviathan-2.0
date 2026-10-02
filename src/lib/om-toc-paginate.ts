@@ -1,119 +1,292 @@
-/** Stamp TOC page numbers from the same page breaks Chrome uses. Cover is page 1. */
+/** One TOC page count. Cover is page 1. Preview and PDF both call this. */
 
-const PAGE_IN = 11;
-const MARGIN_TOP_IN = 0.55;
-const HEADER_PX = 52;
-const SLACK_PX = 36;
-const PAGE_PX = (PAGE_IN - MARGIN_TOP_IN - MARGIN_TOP_IN) * 96 - HEADER_PX;
+const PAGE_H = Math.round((11 - 0.55 - 0.55) * 96);
+const RUNNING_HEADER = 34 + 18;
+const BODY_H = PAGE_H - RUNNING_HEADER;
 
-function headingNum(text: string): string {
-  const m = String(text || '')
+const MEASURE_CSS = `
+.om-toc-measuring {
+  width: 7.5in !important;
+  max-width: 7.5in !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+  font-family: "Century Gothic", CenturyGothic, sans-serif !important;
+  font-size: 11px !important;
+  line-height: 1.45 !important;
+}
+.om-toc-measuring .om-body .om-page-header,
+.om-toc-measuring .om-major-section > .om-page-header { display: none !important; }
+.om-toc-measuring .om-pdf-pack-note { display: none !important; }
+.om-toc-measuring .om-indent,
+.om-toc-measuring .om-hang { font-size: 11px !important; line-height: 1.2 !important; }
+.om-toc-measuring h2.om-major-heading,
+.om-toc-measuring .om-major-heading {
+  font-size: 15px !important; line-height: 1.2 !important; margin: 8px 0 2px 0 !important; padding: 0 !important;
+}
+.om-toc-measuring h3.om-sub-heading,
+.om-toc-measuring .om-sub-heading {
+  font-size: 13px !important; line-height: 1.2 !important; margin: 8px 0 2px 0 !important; padding: 0 !important;
+}
+.om-toc-measuring h4.om-sub-heading {
+  font-size: 12px !important; line-height: 1.2 !important; margin: 6px 0 2px 0 !important; padding: 0 !important;
+}
+.om-toc-measuring img { max-width: 100% !important; height: auto !important; }
+.om-toc-measuring .hmi-plate img { max-height: 3.8in !important; width: auto !important; }
+.om-toc-measuring .om-cover-art img { max-height: 5.15in !important; max-width: 92% !important; }
+`;
+
+type Unit = {
+  height: number;
+  gap: number;
+  keep: boolean;
+  heads: { sec: string; dy: number }[];
+};
+
+function normSec(num: string): string {
+  return String(num || '')
     .trim()
-    .match(/^Section\s+(\d+(?:\.\d+)*)\b/i);
-  return m ? m[1] : '';
+    .replace(/\.0$/, '');
 }
 
-function pagesFor(height: number, capacity: number): number {
-  if (height <= capacity + SLACK_PX) return 1;
-  return 1 + pagesFor(height - capacity, capacity);
+function remember(map: Record<string, number>, num: string, page: number) {
+  if (!num || page < 1 || map[num]) return;
+  map[num] = page;
+  const bare = normSec(num);
+  if (!map[bare]) map[bare] = page;
 }
 
-function stampHeadings(el: Element, page: number, byNum: Record<string, number>): void {
-  const nodes: Element[] = [];
-  if (/^H[2-4]$/.test(el.tagName)) nodes.push(el);
-  nodes.push(...Array.from(el.querySelectorAll('h2.om-major-heading, h3.om-sub-heading, h4.om-sub-heading')));
-  nodes.forEach((h) => {
-    const num = headingNum(h.textContent || '');
-    if (num && !byNum[num]) byNum[num] = page;
+function lookup(map: Record<string, number>, key: string): number | undefined {
+  if (!key) return undefined;
+  if (map[key]) return map[key];
+  const bare = normSec(key);
+  if (map[bare]) return map[bare];
+  if (map[bare + '.0']) return map[bare + '.0'];
+  return undefined;
+}
+
+function isHeading(el: Element): boolean {
+  return el.tagName === 'H2' || el.tagName === 'H3' || el.tagName === 'H4';
+}
+
+function isFlowEl(el: Element): boolean {
+  if (el.classList.contains('om-shell-flow')) return true;
+  if (el.classList.contains('om-shell-keep') || el.classList.contains('om-keep-head')) return false;
+  if (el.classList.contains('om-figure')) return false;
+  if (el.classList.contains('om-table-block')) return true;
+  if (el.tagName === 'TABLE') return true;
+  if (el.querySelector('table.om-grid, table.om-table, table')) {
+    if (!isHeading(el) && !el.classList.contains('om-keep-head')) return true;
+  }
+  return false;
+}
+
+function headsIn(els: HTMLElement[], top: number): { sec: string; dy: number }[] {
+  const heads: { sec: string; dy: number }[] = [];
+  els.forEach((el) => {
+    const list: Element[] = [];
+    if (el.matches('[data-sec]')) list.push(el);
+    el.querySelectorAll('[data-sec]').forEach((node) => {
+      if (!node.closest('.om-toc')) list.push(node);
+    });
+    list.forEach((node) => {
+      heads.push({
+        sec: node.getAttribute('data-sec') || '',
+        dy: node.getBoundingClientRect().top - top,
+      });
+    });
   });
+  return heads;
 }
 
-function frontPages(doc: Document): number {
-  const cover = doc.querySelector('.om-cover') ? 1 : 0;
-  const rev = doc.querySelector('.om-revision') ? 1 : 0;
-  const toc = doc.querySelector('.om-toc') as HTMLElement | null;
-  const tocPages = toc ? pagesFor(Math.max(toc.scrollHeight || 0, toc.offsetHeight || 0), PAGE_PX) : 0;
-  return cover + rev + tocPages;
+function unitFrom(els: HTMLElement[], keep: boolean): Unit | null {
+  const rects = els.map((el) => el.getBoundingClientRect()).filter((r) => r.height >= 1 || r.width >= 1);
+  if (!rects.length) return null;
+  const top = Math.min(...rects.map((r) => r.top));
+  const bottom = Math.max(...rects.map((r) => r.bottom));
+  const height = bottom - top;
+  if (height < 1 && !headsIn(els, top).length) return null;
+  return { height: Math.max(height, 0), gap: 0, keep, heads: headsIn(els, top) };
 }
 
-function bodyUnits(doc: Document): HTMLElement[] {
-  const root = doc.getElementById('om-root');
-  if (!root) return [];
-  const units: HTMLElement[] = [];
-  Array.from(root.children).forEach((el) => {
-    if (
-      el.classList.contains('om-cover') ||
-      el.classList.contains('om-revision') ||
-      el.classList.contains('om-toc')
-    ) {
-      return;
+function flattenBody(root: HTMLElement): HTMLElement[] {
+  const body = root.querySelector('.om-body');
+  if (!body) return [];
+  const out: HTMLElement[] = [];
+  const walk = (parent: Element) => {
+    Array.from(parent.children).forEach((child) => {
+      const el = child as HTMLElement;
+      if (el.tagName === 'STYLE' || el.tagName === 'SCRIPT') return;
+      if (el.classList.contains('om-page-header')) return;
+      if (el.classList.contains('om-major-section') || el.classList.contains('om-body')) {
+        walk(el);
+        return;
+      }
+      out.push(el);
+    });
+  };
+  walk(body);
+  return out;
+}
+
+function previewUnits(root: HTMLElement): Unit[] {
+  const els = flattenBody(root);
+  const grouped: { els: HTMLElement[]; keep: boolean }[] = [];
+  for (let i = 0; i < els.length; i += 1) {
+    const el = els[i];
+    if (isHeading(el)) {
+      const next = els[i + 1];
+      const canGlue =
+        !!next &&
+        !isHeading(next) &&
+        !isFlowEl(next) &&
+        !next.classList.contains('om-figure') &&
+        next.getBoundingClientRect().height >= 1;
+      if (canGlue && next) {
+        grouped.push({ els: [el, next], keep: true });
+        i += 1;
+        continue;
+      }
+      grouped.push({ els: [el], keep: true });
+      continue;
     }
-    if (el.classList.contains('om-print-shell')) {
-      units.push(...(Array.from(el.querySelectorAll(':scope > tbody > tr')) as HTMLElement[]));
-      return;
+    grouped.push({ els: [el], keep: !isFlowEl(el) });
+  }
+  const units: Unit[] = [];
+  grouped.forEach((g, i) => {
+    const unit = unitFrom(g.els, g.keep);
+    if (!unit) return;
+    const next = grouped[i + 1];
+    if (next) {
+      const a = g.els[g.els.length - 1].getBoundingClientRect().bottom;
+      const b = next.els[0].getBoundingClientRect().top;
+      if (b > a) unit.gap = b - a;
     }
-    units.push(el as HTMLElement);
+    units.push(unit);
   });
   return units;
 }
 
-export function applyMeasuredTocPages(doc: Document): Record<string, number> {
-  const root = doc.getElementById('om-root') as HTMLElement | null;
-  if (root) {
-    root.style.width = '7.5in';
-    root.style.maxWidth = '7.5in';
-    void root.offsetHeight;
+function shellKeep(row: HTMLElement): boolean {
+  const avoid = row.querySelector(
+    '.om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend, .om-keep-head, h2, h3, h4'
+  );
+  const table = row.querySelector('table.om-grid, table.om-table, .om-table-block');
+  if (avoid && !table) return true;
+  if (row.classList.contains('om-shell-flow')) return false;
+  return true;
+}
+
+function shellUnits(root: HTMLElement): Unit[] {
+  const rows = Array.from(root.querySelectorAll('table.om-print-shell > tbody > tr')) as HTMLElement[];
+  const units: Unit[] = [];
+  rows.forEach((row, i) => {
+    const unit = unitFrom([row], shellKeep(row));
+    if (!unit) return;
+    const next = rows[i + 1];
+    if (next) {
+      const gap = next.getBoundingClientRect().top - row.getBoundingClientRect().bottom;
+      if (gap > 0) unit.gap = gap;
+    }
+    units.push(unit);
+  });
+  return units;
+}
+
+function frontPages(el: HTMLElement | null): number {
+  if (!el) return 0;
+  const h = Math.max(el.offsetHeight, el.getBoundingClientRect().height);
+  if (h < 2) return 0;
+  return Math.max(1, Math.ceil(h / PAGE_H));
+}
+
+function pack(units: Unit[], firstBodyPage: number): Record<string, number> {
+  const byNum: Record<string, number> = {};
+  let page = firstBodyPage;
+  let used = 0;
+  const addGap = (gap: number) => {
+    if (gap <= 0) return;
+    if (used + gap <= BODY_H) used += gap;
+  };
+  units.forEach((u) => {
+    const h = u.height;
+    if (h < 1) {
+      addGap(u.gap);
+      return;
+    }
+    const keep = u.keep && h <= BODY_H;
+    if (used > 8 && keep && used + h > BODY_H + 12) {
+      page += 1;
+      used = 0;
+    }
+    const startUsed = used;
+    u.heads.forEach((hd) => {
+      const at = startUsed + Math.max(0, hd.dy);
+      const extra = Math.floor(at / BODY_H);
+      remember(byNum, hd.sec, page + extra);
+    });
+    if (startUsed + h <= BODY_H) {
+      used = startUsed + h;
+      addGap(u.gap);
+      return;
+    }
+    const total = startUsed + h;
+    const span = Math.max(1, Math.ceil(total / BODY_H));
+    page += span - 1;
+    used = total - (span - 1) * BODY_H;
+    if (used < 0.5) used = 0;
+    addGap(u.gap);
+  });
+  return byNum;
+}
+
+function stampToc(root: HTMLElement, byNum: Record<string, number>, firstBodyPage: number) {
+  const lines = Array.from(root.querySelectorAll('.om-toc .toc-line'));
+  let prev = firstBodyPage;
+  lines.forEach((line) => {
+    const key = line.getAttribute('data-toc-sec') || '';
+    const found = lookup(byNum, key);
+    const n = found && found > 0 ? found : prev;
+    const pageEl = line.querySelector('.toc-page');
+    if (pageEl) pageEl.textContent = String(n);
+    prev = n;
+  });
+}
+
+export function applyMeasuredTocPages(root: HTMLElement): Record<string, number> {
+  const printShell = !!root.querySelector('table.om-print-shell');
+  const doc = root.ownerDocument;
+  const prevWidth = root.style.width;
+  const prevMax = root.style.maxWidth;
+  let style: HTMLStyleElement | null = null;
+
+  root.style.width = '7.5in';
+  root.style.maxWidth = '7.5in';
+  if (!printShell) {
+    root.classList.add('om-toc-measuring');
+    style = doc.createElement('style');
+    style.setAttribute('data-om-toc-measure', '1');
+    style.textContent = MEASURE_CSS;
+    (doc.head || doc.documentElement).appendChild(style);
   }
 
-  const start = frontPages(doc) + 1;
-  const byNum: Record<string, number> = {};
-  const rows = bodyUnits(doc);
-
-  let page = start;
-  let used = 0;
-
-  rows.forEach((row) => {
-    const h = Math.max(row.getBoundingClientRect().height, row.offsetHeight);
-    if (h < 2) return;
-    const keep = row.classList.contains('om-shell-keep');
-    const pack = row.classList.contains('om-pack-break') || !!row.querySelector('.om-pack-break');
-
-    if (pack && used > 12) {
-      page += 1;
-      used = 0;
-    } else if (keep && used > 16 && used + h > PAGE_PX + SLACK_PX) {
-      page += 1;
-      used = 0;
-    }
-
-    stampHeadings(row, page, byNum);
-
-    if (h <= PAGE_PX - used + SLACK_PX) {
-      used += h;
-    } else {
-      let left = h - Math.max(0, PAGE_PX - used);
-      page += 1;
-      while (left > PAGE_PX + SLACK_PX) {
-        page += 1;
-        left -= PAGE_PX;
-      }
-      used = Math.max(0, left);
-    }
-  });
-
-  const lines = Array.from(doc.querySelectorAll('.om-toc .toc-line'));
-  let last = start;
-  lines.forEach((line) => {
-    const numEl = line.querySelector('.toc-num');
-    const pageEl = line.querySelector('.toc-page');
-    if (!numEl || !pageEl) return;
-    const num = (numEl.textContent || '').trim();
-    if (!num) return;
-    const measured = byNum[num];
-    const pageNum = measured && measured > 0 ? measured : last;
-    pageEl.textContent = String(pageNum);
-    last = pageNum;
-  });
-
-  return byNum;
+  try {
+    void root.offsetHeight;
+    let next = 1;
+    const cover = root.querySelector('.om-cover') as HTMLElement | null;
+    const revision = root.querySelector('.om-revision') as HTMLElement | null;
+    const toc = root.querySelector('.om-toc') as HTMLElement | null;
+    if (cover) next += frontPages(cover);
+    if (revision) next += frontPages(revision);
+    if (toc) next += frontPages(toc);
+    const firstBodyPage = next;
+    const units = printShell ? shellUnits(root) : previewUnits(root);
+    const byNum = pack(units, firstBodyPage);
+    stampToc(root, byNum, firstBodyPage);
+    return byNum;
+  } finally {
+    root.style.width = prevWidth;
+    root.style.maxWidth = prevMax;
+    root.classList.remove('om-toc-measuring');
+    if (style && style.parentNode) style.parentNode.removeChild(style);
+  }
 }

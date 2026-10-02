@@ -470,7 +470,8 @@ export async function exportOmPdf(
   installTheadRunningHeader(w.document);
 
   try {
-    applyMeasuredTocPages(w.document);
+    const root = w.document.getElementById('om-root');
+    if (root) applyMeasuredTocPages(root);
   } catch (err) {
     console.warn('TOC page measure failed', err);
   }

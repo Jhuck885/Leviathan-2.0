@@ -8,7 +8,6 @@ import {
   parentOf,
   parentSlotId,
 } from './om-section-numbering';
-import { assignFlowingTocPages } from './om-toc-flow';
 
 export type SectionOverrides = {
   titles: Record<string, string>;
@@ -73,33 +72,6 @@ export function numToFixedId(fixed: FixedSection[]): Record<string, string> {
   return m;
 }
 
-function pageHintForCustom(
-  sectionNum: string,
-  major: number,
-  officialToc: readonly TocEntry[]
-): number {
-  let best = 0;
-  let bestDist = Infinity;
-  for (const e of officialToc) {
-    const em = parseInt(e.num.split('.')[0], 10);
-    if (em !== major) continue;
-    if (!e.page || e.page <= 0) continue;
-    const dist = Math.abs(compareSectionNums(e.num, sectionNum));
-    const beforeOrAt = compareSectionNums(e.num, sectionNum) <= 0;
-    const score = beforeOrAt ? dist : dist + 1000;
-    if (score < bestDist) {
-      bestDist = score;
-      best = e.page;
-    }
-  }
-  if (best > 0) return best;
-  for (const e of officialToc) {
-    const em = parseInt(e.num.split('.')[0], 10);
-    if (em < major && e.page > 0) best = Math.max(best, e.page);
-  }
-  return best;
-}
-
 function resolveParentNum(
   templateNum: string,
   fixed: FixedSection[],
@@ -136,8 +108,7 @@ export function buildEffectiveToc(
   customSections: Record<
     number,
     { sectionNum: string; title: string; level: 1 | 2 | 3 }[]
-  >,
-  isPackMajor: (m: number) => boolean
+  >
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
 
@@ -145,20 +116,6 @@ export function buildEffectiveToc(
   const rows: Row[] = [];
 
   const fixedByTemplateNum = numToFixedId(fixed);
-
-  let packStart = 99;
-  for (let m = 1; m <= 20; m++) {
-    if (isPackMajor(m)) {
-      packStart = m;
-      break;
-    }
-  }
-
-  const pageFor = (num: string, major: number, officialPage?: number) => {
-    if (major >= packStart || isPackMajor(major)) return 0;
-    if (officialPage && officialPage > 0) return officialPage;
-    return pageHintForCustom(num, major, officialToc);
-  };
 
   for (const entry of officialToc) {
     const id = fixedByTemplateNum[entry.num];
@@ -185,7 +142,7 @@ export function buildEffectiveToc(
       num,
       title,
       level: entry.level,
-      page: pageFor(num, major, entry.page),
+      page: 0,
       major,
       source: id ? 'fixed' : 'parent',
     });
@@ -204,7 +161,7 @@ export function buildEffectiveToc(
         num: s.sectionNum,
         title: stripNumPrefix(s.sectionNum, s.title || 'Untitled'),
         level: lvl,
-        page: pageFor(s.sectionNum, maj),
+        page: 0,
         major: maj,
         source: 'custom',
       });
@@ -230,10 +187,6 @@ export function buildEffectiveToc(
   }
 
   const mapped = deduped.map(({ num, title, level, page }) => ({ num, title, level, page }));
-  const customish = deduped.filter((r) => r.source === 'custom').length;
-  if (customish >= 4 || (safe.hidden || []).length >= 20) {
-    return assignFlowingTocPages(mapped, isPackMajor);
-  }
   return mapped;
 }
 

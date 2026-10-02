@@ -1,6 +1,6 @@
 'use client';
 
-import type { Dispatch, RefObject, SetStateAction } from 'react';
+import { useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
@@ -33,6 +33,7 @@ import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
+import { applyMeasuredTocPages } from '@/lib/om-toc-paginate';
 import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-command-btn';
 
 type FieldMap = Record<string, string>;
@@ -85,6 +86,41 @@ export function OmBuilderCanvas(props: {
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus,
   } = props;
+
+  const previewHtml = showPreview ? buildPreviewHTML() : '';
+
+  useLayoutEffect(() => {
+    if (!showPreview) return;
+    const root = previewRef.current;
+    if (!root) return;
+    let cancel = false;
+    const run = () => {
+      if (!cancel && previewRef.current) applyMeasuredTocPages(previewRef.current);
+    };
+    const imgs = Array.from(root.querySelectorAll('img'));
+    let pending = 0;
+    const finish = () => {
+      pending -= 1;
+      if (pending <= 0) run();
+    };
+    const pendingImgs: HTMLImageElement[] = [];
+    imgs.forEach((img) => {
+      if (img.complete) return;
+      pending += 1;
+      pendingImgs.push(img);
+      img.addEventListener('load', finish);
+      img.addEventListener('error', finish);
+    });
+    run();
+    return () => {
+      cancel = true;
+      pendingImgs.forEach((img) => {
+        img.removeEventListener('load', finish);
+        img.removeEventListener('error', finish);
+      });
+    };
+  }, [showPreview, previewHtml, previewRef]);
+
   const tpl = selectOmTemplate(ctx.projectType, {
     wetTemplateId: ctx.wetTemplateId,
     psTemplateId: ctx.psTemplateId,
@@ -445,7 +481,7 @@ export function OmBuilderCanvas(props: {
             ref={previewRef}
             className="om-preview bg-white border border-mci-border rounded-md p-6 mt-6 mb-4"
             style={{ fontFamily: OM_FONT_STACK }}
-            dangerouslySetInnerHTML={{ __html: buildPreviewHTML() }}
+            dangerouslySetInnerHTML={{ __html: previewHtml }}
           />
         )}
       </div>
