@@ -703,6 +703,7 @@ export function OmBuilder() {
       revisionRows={revisionRows}
       setRevisionRows={setRevisionRows}
       sectionOverrides={sectionOverrides}
+      setSectionOverrides={setSectionOverrides}
       setCtx={setCtx}
       handleDocumentNumberChange={handleDocumentNumberChange}
       handleAddSection={handleAddSection}

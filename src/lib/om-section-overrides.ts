@@ -13,10 +13,12 @@ export type SectionOverrides = {
   titles: Record<string, string>;
   hidden: string[];
   numbers: Record<string, string>;
+  /** Manual TOC page numbers keyed by section number. Empty means use the counted page. */
+  pages: Record<string, string>;
 };
 
 export function emptySectionOverrides(): SectionOverrides {
-  return { titles: {}, hidden: [], numbers: {} };
+  return { titles: {}, hidden: [], numbers: {}, pages: {} };
 }
 
 export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
@@ -37,7 +39,14 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
   const hidden = Array.isArray(o.hidden)
     ? o.hidden.map((x) => String(x)).filter(Boolean)
     : [];
-  return { titles, hidden, numbers };
+  const pages: Record<string, string> = {};
+  if (o.pages && typeof o.pages === 'object') {
+    Object.entries(o.pages as Record<string, unknown>).forEach(([k, v]) => {
+      const n = String(v ?? '').trim();
+      if (k && /^\d+$/.test(n)) pages[k] = n;
+    });
+  }
+  return { titles, hidden, numbers, pages };
 }
 
 export function isHidden(id: string, overrides?: SectionOverrides | null): boolean {

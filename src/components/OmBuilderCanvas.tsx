@@ -1,6 +1,6 @@
 'use client';
 
-import { useLayoutEffect, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
@@ -8,6 +8,7 @@ import { OmCoverPanel } from './OmCoverPanel';
 import { DocumentContextBar } from './DocumentContextBar';
 import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
 import { OmStripToIntro } from './OmStripToIntro';
+import { OmTocPanel } from './OmTocPanel';
 import {
   type MediaMap,
   type SectionMedia,
@@ -23,6 +24,7 @@ import { selectOmTemplate } from '@/lib/om-template-select';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import {
   type SectionOverrides,
+  buildEffectiveToc,
   isHidden,
   resolveSectionTitle,
   resolveSectionNum,
@@ -33,7 +35,7 @@ import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
-import { applyMeasuredTocPages } from '@/lib/om-toc-paginate';
+import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
 import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-command-btn';
 
 type FieldMap = Record<string, string>;
@@ -51,6 +53,7 @@ export function OmBuilderCanvas(props: {
   revisionRows: RevisionRow[];
   setRevisionRows: (rows: RevisionRow[]) => void;
   sectionOverrides: SectionOverrides;
+  setSectionOverrides: Dispatch<SetStateAction<SectionOverrides>>;
   setCtx: Dispatch<SetStateAction<OmBuilderContext | null>>;
   handleDocumentNumberChange: (n: string) => void;
   handleAddSection: (major: number, data: AddSectionPayload) => void;
@@ -79,13 +82,16 @@ export function OmBuilderCanvas(props: {
 }) {
   const {
     ctx, fields, setField, customSections, setCustomSections, mediaMap, onMediaChange,
-    cover, setCover, revisionRows, setRevisionRows, sectionOverrides, setCtx,
+    cover, setCover, revisionRows, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
     handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus,
   } = props;
+
+  const [counted, setCounted] = useState<Record<string, number> | null>(null);
+  const [counting, setCounting] = useState(false);
 
   const previewHtml = showPreview ? buildPreviewHTML() : '';
 
@@ -95,7 +101,7 @@ export function OmBuilderCanvas(props: {
     if (!root) return;
     let cancel = false;
     const run = () => {
-      if (!cancel && previewRef.current) applyMeasuredTocPages(previewRef.current);
+      if (!cancel && previewRef.current) setCounted(applyMeasuredTocPages(previewRef.current));
     };
     const imgs = Array.from(root.querySelectorAll('img'));
     let pending = 0;
@@ -121,6 +127,39 @@ export function OmBuilderCanvas(props: {
     };
   }, [showPreview, previewHtml, previewRef]);
 
+  const updateCount = useCallback(async () => {
+    setCounting(true);
+    const host = document.createElement('div');
+    host.id = 'om-toc-measure-host';
+    host.style.cssText =
+      'position:fixed;left:-12000px;top:0;width:7.5in;visibility:hidden;pointer-events:none;';
+    try {
+      host.innerHTML = buildPreviewHTML();
+      document.body.appendChild(host);
+      const imgs = Array.from(host.querySelectorAll('img'));
+      await Promise.race([
+        Promise.all(
+          imgs.map(
+            (img) =>
+              img.complete
+                ? Promise.resolve()
+                : new Promise((resolve) => {
+                    img.addEventListener('load', () => resolve(null), { once: true });
+                    img.addEventListener('error', () => resolve(null), { once: true });
+                  })
+          )
+        ),
+        new Promise((resolve) => setTimeout(resolve, 2500)),
+      ]);
+      setCounted(applyMeasuredTocPages(host));
+    } catch (err) {
+      console.warn('TOC count failed', err);
+    } finally {
+      host.remove();
+      setCounting(false);
+    }
+  }, [buildPreviewHTML]);
+
   const tpl = selectOmTemplate(ctx.projectType, {
     wetTemplateId: ctx.wetTemplateId,
     psTemplateId: ctx.psTemplateId,
@@ -136,6 +175,26 @@ export function OmBuilderCanvas(props: {
     tpl.wetTemplateLabel ||
     getWetTemplateMeta(ctx.wetTemplateId || null)?.label ||
     (isTrt ? 'WET O&M' : null);
+
+  const customsFlat = useMemo(
+    () => Object.values(customSections).flat().map((s) => ({ id: s.id, sectionNum: s.sectionNum })),
+    [customSections]
+  );
+  const tocEntries = useMemo(
+    () => buildEffectiveToc(tpl.officialToc, tpl.fixed, sectionOverrides, customSections),
+    [tpl, sectionOverrides, customSections]
+  );
+  const pdfBySec = useMemo(
+    () => pdfPageCountsBySection(mediaMap, tpl.fixed, customsFlat),
+    [mediaMap, tpl, customsFlat]
+  );
+  const pdfBefore = useMemo(() => {
+    const out: Record<string, number> = {};
+    tocEntries.forEach((entry) => {
+      out[entry.num] = pdfPagesInsertedBefore(entry.num, pdfBySec);
+    });
+    return out;
+  }, [tocEntries, pdfBySec]);
 
   const patchSlice = (major: number, slice: CustomSection[], nextSlice: CustomSection[]) => {
     const ids = new Set(slice.map((s) => s.id));
@@ -177,6 +236,25 @@ export function OmBuilderCanvas(props: {
             'Flowtronex (PS) — PS Go-By'
           )}
         </div>
+
+        <OmTocPanel
+          entries={tocEntries}
+          counted={counted}
+          pdfBefore={pdfBefore}
+          pdfOn={pdfBySec}
+          pages={sectionOverrides.pages || {}}
+          onPage={(num, value) =>
+            setSectionOverrides((prev) => {
+              const pages = { ...(prev.pages || {}) };
+              if (value) pages[num] = value;
+              else delete pages[num];
+              return { ...prev, pages };
+            })
+          }
+          onClear={() => setSectionOverrides((prev) => ({ ...prev, pages: {} }))}
+          onUpdate={() => void updateCount()}
+          counting={counting}
+        />
 
         <OmStripToIntro
           hiddenCount={sectionOverrides.hidden.length}

@@ -1,5 +1,9 @@
 /** One TOC page count. Cover is page 1. Preview and PDF both call this. */
 
+import { compareSectionNums } from './om-section-numbering';
+import type { MediaMap } from './om-media';
+import type { FixedSection } from './om-template';
+
 const PAGE_H = Math.round((11 - 0.55 - 0.55) * 96);
 const RUNNING_HEADER = 34 + 18;
 const BODY_H = PAGE_H - RUNNING_HEADER;
@@ -252,11 +256,59 @@ function stampToc(root: HTMLElement, byNum: Record<string, number>, firstBodyPag
   lines.forEach((line) => {
     const key = line.getAttribute('data-toc-sec') || '';
     const found = lookup(byNum, key);
-    const n = found && found > 0 ? found : prev;
+    const override = (line.getAttribute('data-toc-override') || '').trim();
+    const extra = Number(line.getAttribute('data-pdf-before') || '0');
+    const pdfBefore = Number.isFinite(extra) && extra > 0 ? Math.round(extra) : 0;
+    const measured = found && found > 0 ? found : 0;
+    let n = prev;
+    if (/^\d+$/.test(override)) n = parseInt(override, 10);
+    else if (measured) n = measured + pdfBefore;
     const pageEl = line.querySelector('.toc-page');
     if (pageEl) pageEl.textContent = String(n);
     prev = n;
   });
+}
+
+/** Cutsheet PDFs attached to a section. The counter does not see these pages. */
+export function pdfPageCountsBySection(
+  mediaMap: MediaMap,
+  fixed: FixedSection[],
+  customs: { id: string; sectionNum: string }[]
+): Record<string, number> {
+  const numFor = new Map<string, string>();
+  fixed.forEach(([id, , num]) => {
+    if (id && num) numFor.set(id, num);
+  });
+  customs.forEach((s) => {
+    if (s.id && s.sectionNum) numFor.set(s.id, s.sectionNum);
+  });
+  const out: Record<string, number> = {};
+  Object.entries(mediaMap || {}).forEach(([key, media]) => {
+    let num = numFor.get(key) || '';
+    if (!num) {
+      const m = key.match(/^s(\d+(?:_\d+)*)$/);
+      if (m) num = m[1].replace(/_/g, '.');
+    }
+    if (!num) return;
+    const pages = (media?.pdfs || []).reduce((sum, p) => {
+      const n = p?.pageCount;
+      return sum + (typeof n === 'number' && n > 0 ? n : 0);
+    }, 0);
+    if (pages > 0) out[num] = (out[num] || 0) + pages;
+  });
+  return out;
+}
+
+/** Pages inserted by cutsheets that sort before this TOC line and are not inside it. */
+export function pdfPagesInsertedBefore(entryNum: string, bySec: Record<string, number>): number {
+  let sum = 0;
+  Object.entries(bySec).forEach(([sec, pages]) => {
+    if (!pages || !sec) return;
+    if (compareSectionNums(sec, entryNum) >= 0) return;
+    if (entryNum === sec || entryNum.startsWith(sec + '.')) return;
+    sum += pages;
+  });
+  return sum;
 }
 
 export function applyMeasuredTocPages(root: HTMLElement): Record<string, number> {

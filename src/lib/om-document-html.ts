@@ -33,6 +33,7 @@ import {
   isHidden,
 } from './om-section-overrides';
 import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from './om-section-numbering';
+import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginate';
 import {
   isStandaloneMajorCustom,
   majorOfSectionNum,
@@ -172,15 +173,18 @@ function tocLine(
   level: 1 | 2 | 3,
   num: string,
   title: string,
-  level1Color: string
+  level1Color: string,
+  override: string,
+  pdfBefore: number
 ): string {
   const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
   const weight = level === 1 ? '700' : '400';
   const color = level === 1 ? level1Color : '#111';
   const shown = displaySectionNum(num);
+  const manual = /^\d+$/.test(override) ? override : '';
 
   return (
-    `<div class="toc-line l${level}" data-toc-sec="${esc(num)}" style="` +
+    `<div class="toc-line l${level}" data-toc-sec="${esc(num)}" data-toc-override="${esc(manual)}" data-pdf-before="${pdfBefore}" style="` +
     `display:flex;align-items:flex-end;width:100%;box-sizing:border-box;` +
     `font-size:12px;line-height:1.55;` +
     `padding:1px 0 1px ${padLeft};font-weight:${weight};color:${color};` +
@@ -193,10 +197,17 @@ function tocLine(
   );
 }
 
-function renderEffectiveToc(entries: TocEntry[], level1Color: string): string {
+function renderEffectiveToc(
+  entries: TocEntry[],
+  level1Color: string,
+  pages: Record<string, string> | undefined,
+  pdfBySec: Record<string, number>
+): string {
   let html = '';
   for (const entry of entries) {
-    html += tocLine(entry.level, entry.num, entry.title, level1Color);
+    const override = (pages?.[entry.num] || '').trim();
+    const pdfBefore = pdfPagesInsertedBefore(entry.num, pdfBySec);
+    html += tocLine(entry.level, entry.num, entry.title, level1Color, override, pdfBefore);
   }
   return html;
 }
@@ -276,12 +287,17 @@ export function buildOmDocumentHtml(opts: {
     overrides,
     customSections
   );
+  const pdfBySec = pdfPageCountsBySection(
+    mediaMap,
+    baseFixed,
+    Object.values(customSections).flat().map((s) => ({ id: s.id, sectionNum: s.sectionNum }))
+  );
 
   let html = renderCoverPageHtml({ ...ctx }, cover);
   html += renderRevisionPageHtml(ctx, revisionRows);
 
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
-  html += renderEffectiveToc(effectiveToc, majorColor);
+  html += renderEffectiveToc(effectiveToc, majorColor, overrides.pages, pdfBySec);
   html += renderTocPageEnd();
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
