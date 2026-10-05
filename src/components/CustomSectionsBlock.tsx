@@ -290,16 +290,7 @@ export function CustomSectionsBlock({
               <RichTextArea
                 value={s.content}
                 onChange={(content) => handleContent(s.id, content)}
-                align={!s.box && media.bodyAlign === 'justify' ? 'justify' : undefined}
-                onAlign={
-                  s.box
-                    ? undefined
-                    : (next) =>
-                        onMediaChange(s.id, {
-                          ...media,
-                          bodyAlign: next === 'justify' ? 'justify' : undefined,
-                        })
-                }
+                alignButtons={!s.box}
                 rows={isMajor ? 5 : 4}
                 placeholder={s.box ? 'Type in the box. Use the font tools above.' : 'Optional — leave blank for an empty structural section'}
               />

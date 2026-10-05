@@ -59,7 +59,10 @@ function linkHtml(href: string, label: string, color: string): string {
 
 export type FormatRichTextOptions = {
   linkColor?: string;
+  /** When set, every line uses this. Text box. */
   align?: 'left' | 'center' | 'right' | 'justify';
+  /** Used only on lines that have no alignment of their own. */
+  fallbackAlign?: 'left' | 'center' | 'right' | 'justify';
 };
 
 export function keepFieldText(s: string): string {
@@ -377,8 +380,22 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
   return applyColorMarkers(s, forPrint);
 }
 
+const LINE_ALIGN = /^\{align:(center|right|justify)\}/;
+
+export function splitLineAlign(text: string): { align: 'left' | 'center' | 'right' | 'justify'; text: string } {
+  const m = String(text || '').match(LINE_ALIGN);
+  if (!m) return { align: 'left', text: String(text || '') };
+  return { align: m[1] as 'center' | 'right' | 'justify', text: String(text || '').slice(m[0].length) };
+}
+
+export function withLineAlign(text: string, align: 'left' | 'center' | 'right' | 'justify'): string {
+  const body = splitLineAlign(text).text;
+  if (!align || align === 'left') return body;
+  return `{align:${align}}` + body;
+}
+
 export function displayLineHtml(raw: string, linkColor = '#00468B'): string {
-  return applyMarkers(escHtml(raw), linkColor, false);
+  return applyMarkers(escHtml(splitLineAlign(raw).text), linkColor, false);
 }
 
 export function stripColorMarkers(s: string): string {
@@ -472,7 +489,12 @@ export function formatRichText(
   opts: FormatRichTextOptions = {}
 ): string {
   const linkColor = opts.linkColor || '#00468B';
-  const align = opts.align === 'center' || opts.align === 'right' || opts.align === 'justify' ? opts.align : 'left';
+  const forced = opts.align === 'center' || opts.align === 'right' || opts.align === 'justify' || opts.align === 'left'
+    ? opts.align
+    : undefined;
+  const fallback = opts.fallbackAlign === 'center' || opts.fallbackAlign === 'right' || opts.fallbackAlign === 'justify'
+    ? opts.fallbackAlign
+    : 'left';
   const lines = keepFieldText(raw)
     .replace(/\r\n|\r/g, '\n')
     .split('\n');
@@ -485,7 +507,10 @@ export function formatRichText(
     }
     if (blank && out.length) out.push('<div class="om-blank" style="height:4px;margin:0;padding:0;line-height:0;"></div>');
     blank = false;
-    out.push(renderSpecLine(line, linkColor, align));
+    const { lead, rest } = splitLead(line);
+    const marked = splitLineAlign(rest);
+    const align = forced || (marked.align !== 'left' ? marked.align : fallback);
+    out.push(renderSpecLine(lead + marked.text, linkColor, align));
   });
   return out.join('');
 }

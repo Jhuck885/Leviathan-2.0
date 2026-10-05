@@ -12,6 +12,8 @@ import {
   listMarkOf,
   withListMark,
   canonicalizeRichText,
+  splitLineAlign,
+  withLineAlign,
 } from '@/lib/om-rich-text';
 import {
   applyMultiLineBold,
@@ -29,8 +31,8 @@ type Props = {
   placeholder?: string;
   className?: string;
   compact?: boolean;
-  align?: 'left' | 'justify';
-  onAlign?: (align: 'left' | 'justify') => void;
+  /** Left, Center, Right, Justify for the highlighted lines. */
+  alignButtons?: boolean;
 };
 
 type Line = { indent: number; text: string };
@@ -55,20 +57,24 @@ function lineEls(root: HTMLElement): HTMLElement[] {
   return [...root.querySelectorAll<HTMLElement>('[data-om-line]')];
 }
 
-function styleLine(el: HTMLElement, indent: number) {
+function styleLine(el: HTMLElement, indent: number, align?: 'left' | 'center' | 'right' | 'justify') {
+  const next = align || (el.dataset.align as 'left' | 'center' | 'right' | 'justify') || 'left';
   el.dataset.omLine = '1';
   el.dataset.indent = String(indent);
+  el.dataset.align = next;
   el.style.paddingLeft = `${8 + indent * INDENT_PX}px`;
   el.style.minHeight = '1.35em';
   el.style.outline = 'none';
   el.style.whiteSpace = 'pre-wrap';
   el.style.wordBreak = 'break-word';
+  el.style.textAlign = next;
 }
 
 function makeLine(indent: number, text: string): HTMLElement {
+  const split = splitLineAlign(text);
   const el = document.createElement('div');
-  styleLine(el, indent);
-  el.innerHTML = displayLineHtml(text);
+  styleLine(el, indent, split.align);
+  el.innerHTML = displayLineHtml(split.text);
   return el;
 }
 
@@ -103,7 +109,8 @@ function readLines(root: HTMLElement): Line[] {
     if (node.nodeType !== Node.ELEMENT_NODE) return;
     const el = node as HTMLElement;
     const base = Math.max(0, parseInt(el.dataset.indent || '0', 10) || 0);
-    pushRaw(serializeLineEl(el), base);
+    const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
+    pushRaw(withLineAlign(serializeLineEl(el), align), base);
   });
   return out.length ? out : [{ indent: 0, text: '' }];
 }
@@ -256,8 +263,7 @@ export function RichTextArea({
   placeholder,
   className,
   compact = false,
-  align,
-  onAlign,
+  alignButtons = false,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
@@ -505,6 +511,19 @@ export function RichTextArea({
     rememberRange();
   };
 
+  const [lineAlign, setLineAlign] = useState<'left' | 'center' | 'right' | 'justify'>('left');
+
+  const applyLineAlign = (next: 'left' | 'center' | 'right' | 'justify') => {
+    const root = prepareLines();
+    if (!root) return;
+    restoreSaved();
+    const lines = selectedLineEls(root);
+    const targets = lines.length ? lines : caretLine() ? [caretLine() as HTMLElement] : [];
+    targets.forEach((el) => styleLine(el, parseInt(el.dataset.indent || '0', 10) || 0, next));
+    setLineAlign(next);
+    emit();
+  };
+
   const btn =
     'inline-flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red font-semibold';
 
@@ -605,17 +624,20 @@ export function RichTextArea({
         <button type="button" title="Outdent (Shift+Tab)" aria-label="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[13px] px-1.5 h-6' : 'text-[14px] px-2 h-7'}`}>
           {OUTDENT_ICON}
         </button>
-        {onAlign ? (
-          <button
-            type="button"
-            title="Justify the section text"
-            onMouseDown={holdSel}
-            onClick={() => onAlign(align === 'justify' ? 'left' : 'justify')}
-            className={`${btn} ${align === 'justify' ? 'bg-[#1565A3] text-white border-[#1565A3]' : ''} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
-          >
-            Justify
-          </button>
-        ) : null}
+        {alignButtons
+          ? (['left', 'center', 'right', 'justify'] as const).map((side) => (
+              <button
+                key={side}
+                type="button"
+                title={side === 'justify' ? 'Justify the highlighted lines' : side[0].toUpperCase() + side.slice(1) + ' the highlighted lines'}
+                onMouseDown={holdSel}
+                onClick={() => applyLineAlign(side)}
+                className={`${btn} ${lineAlign === side ? 'bg-[#1565A3] text-white border-[#1565A3]' : ''} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
+              >
+                {side === 'left' ? 'Left' : side === 'center' ? 'Center' : side === 'right' ? 'Right' : 'Justify'}
+              </button>
+            ))
+          : null}
       </div>
       <div
         ref={rootRef}
@@ -727,9 +749,8 @@ export function RichTextArea({
         }}
         style={{ minHeight: Math.max(70, rows * 22) }}
         className={
-          (align === 'justify' ? '[&_[data-om-line]]:text-justify ' : '') +
-          (className ||
-            'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white')
+          className ||
+          'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'
         }
       />
     </div>

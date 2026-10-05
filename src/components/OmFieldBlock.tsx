@@ -248,10 +248,7 @@ export function OmFieldBlock({
       <RichTextArea
         value={value ?? ''}
         onChange={onChange}
-        align={media.bodyAlign === 'justify' ? 'justify' : 'left'}
-        onAlign={(next) =>
-          onMediaChange(id, { ...media, bodyAlign: next === 'justify' ? 'justify' : undefined })
-        }
+        alignButtons
         rows={id === 's1_4' ? 2 : isHmiSection ? 4 : rows}
         placeholder={
           isHmiSection
