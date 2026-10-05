@@ -64,6 +64,10 @@ export interface CustomSec {
   title: string;
   content: string;
   level: 1 | 2 | 3;
+  insertAfter?: string;
+  box?: boolean;
+  align?: 'left' | 'center' | 'right';
+  border?: boolean;
 }
 
 function esc(s: string): string {
@@ -329,7 +333,17 @@ export function buildOmDocumentHtml(opts: {
     }
   };
 
-  const bodyPara = (text: string) => formatRichText(keepFieldText(text), { linkColor: majorColor });
+  const bodyPara = (text: string, align?: 'left' | 'center' | 'right') =>
+    formatRichText(keepFieldText(text), { linkColor: majorColor, align });
+
+  const renderBox = (s: CustomSec) => {
+    const align = s.align === 'center' || s.align === 'right' ? s.align : 'left';
+    const border = s.border === false ? '' : 'border:1px solid #111;';
+    html +=
+      `<div class="om-text-box" style="margin:8px 0;padding:8px 10px;${border}text-align:${align};">` +
+      bodyPara(s.content || '', align) +
+      `</div>`;
+  };
 
   const afterMedia = (key: string) => mediaMapAfterFiguresOnly(mediaMap, key);
 
@@ -376,6 +390,10 @@ export function buildOmDocumentHtml(opts: {
   };
 
   const renderCustom = (s: CustomSec, skipHeading = false) => {
+    if (s.box) {
+      renderBox(s);
+      return;
+    }
     if (!skipHeading) addHeading(s.level, s.sectionNum, s.title);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if (s.content.trim()) html += bodyPara(s.content);
@@ -398,7 +416,7 @@ export function buildOmDocumentHtml(opts: {
         (useHmi && id === HMI_SECTION_ID)
     );
     const customs = (customSections[n] || []).filter(
-      (s) => !isStandaloneMajorCustom(s, tpl.majorSectionCount) || majorOfSectionNum(s.sectionNum, n) === n
+      (s) => !s.box && (!isStandaloneMajorCustom(s, tpl.majorSectionCount) || majorOfSectionNum(s.sectionNum, n) === n)
     );
     const majorCustom = (customSections[n] || []).find(
       (s) => s.level === 1 && String(s.sectionNum) === String(n)
@@ -432,6 +450,9 @@ export function buildOmDocumentHtml(opts: {
       html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType);
       html += renderPdfPackNote(majorId, mediaMap, majorColor);
     }
+    (customSections[n] || [])
+      .filter((s) => s.box && (s.insertAfter || s.sectionNum) === String(n))
+      .forEach((s) => renderBox(s));
 
     if (majorCustom) {
       const sameText =
@@ -533,6 +554,9 @@ export function buildOmDocumentHtml(opts: {
           }
         }
         renderFieldBlock(id, lvl, num, title, useHmi);
+        (customSections[n] || [])
+          .filter((s) => s.box && (s.insertAfter || s.sectionNum) === num)
+          .forEach((s) => renderBox(s));
       } else {
         const s = item.section;
         const parts = s.sectionNum.split('.');
@@ -547,6 +571,9 @@ export function buildOmDocumentHtml(opts: {
           }
         }
         renderCustom(s);
+        (customSections[n] || [])
+          .filter((s2) => s2.box && (s2.insertAfter || s2.sectionNum) === s.sectionNum)
+          .forEach((s2) => renderBox(s2));
         const twinId = fixedByNum.get(s.sectionNum);
         if (twinId) renderMediaLeftOnFixed(twinId, s.id);
       }

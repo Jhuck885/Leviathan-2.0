@@ -31,7 +31,11 @@ export function customsBetween(
   afterNum: string,
   beforeNum: string | null
 ): CustomSection[] {
-  return sections
+  const boxes = sections.filter(
+    (s) => s.box && (s.insertAfter || s.sectionNum) === afterNum
+  );
+  const rest = sections
+    .filter((s) => !s.box)
     .filter((s) => s.level !== 1)
     .filter((s) => {
       if (compareSectionNums(s.sectionNum, afterNum) <= 0) return false;
@@ -39,6 +43,7 @@ export function customsBetween(
       return true;
     })
     .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
+  return [...boxes, ...rest];
 }
 
 export function maxSecondDigit(major: number, nums: string[]): number {
@@ -167,6 +172,7 @@ function collectSiblings(
   });
 
   customs.forEach((s) => {
+    if (s.box) return;
     if (s.id === 'c_gap_5_11') return;
     if (isParentBodyDuplicate(s, parentTitles)) return;
     if (seen.has('c:' + s.id)) return;
@@ -239,6 +245,12 @@ function resequenceSiblings(
   }
 
   const nextCustoms = allCustoms.map((s) => {
+    if (s.box) {
+      const anchor = (s.insertAfter || s.sectionNum || '').trim();
+      const moved = oldToNew[anchor];
+      if (moved && moved !== anchor) return { ...s, insertAfter: moved, sectionNum: moved };
+      return s;
+    }
     if (customNumMap[s.id]) {
       return { ...s, sectionNum: customNumMap[s.id] };
     }
@@ -314,6 +326,7 @@ export function reflowSectionNumbers(
     });
 
     nextCustoms.forEach((s) => {
+      if (s.box) return;
       if (isParentBodyDuplicate(s, parentTitles)) return;
       const parts = parseSectionNum(s.sectionNum);
       if (parts[0] !== major) return;
@@ -365,12 +378,16 @@ export function reflowSectionNumbers(
       return n;
     };
 
+    const renumbered = new Map<string, string>();
     const assigned = new Map<string, string>();
     lastL2 = '';
     items.forEach((it) => {
       if (it.level === 2) {
         lastL2 = it.kind === 'fixed' ? it.num : oldToNewL2.get(it.num) || it.num;
-        if (it.kind === 'custom') assigned.set(it.id, lastL2);
+        if (it.kind === 'custom') {
+          assigned.set(it.id, lastL2);
+          renumbered.set(it.num, lastL2);
+        }
         return;
       }
       if (it.kind === 'fixed') {
@@ -387,9 +404,16 @@ export function reflowSectionNumbers(
         lastL2 ||
         `${major}.1`;
       assigned.set(it.id, `${parent}.${nextThird(parent)}`);
+      renumbered.set(it.num, assigned.get(it.id) || it.num);
     });
 
     nextCustoms = nextCustoms.map((s) => {
+      if (s.box) {
+        const anchor = (s.insertAfter || s.sectionNum || '').trim();
+        const moved = renumbered.get(anchor);
+        if (moved && moved !== anchor) return { ...s, insertAfter: moved, sectionNum: moved };
+        return s;
+      }
       const num = assigned.get(s.id);
       return num ? { ...s, sectionNum: num } : s;
     });
@@ -639,6 +663,12 @@ export function deleteCustomAndResequence(opts: {
   const target = opts.customs.find((s) => s.id === idToDelete);
   if (!target) {
     return { customs: opts.customs, numberOverrides: opts.numberOverrides };
+  }
+  if (target.box) {
+    return {
+      customs: opts.customs.filter((s) => s.id !== idToDelete),
+      numberOverrides: opts.numberOverrides,
+    };
   }
 
   if (target.level === 1 || depthOf(target.sectionNum) === 1) {

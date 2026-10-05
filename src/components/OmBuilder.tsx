@@ -527,6 +527,23 @@ export function OmBuilder() {
   const handleAddSection = useCallback(
     (major: number, data: AddSectionPayload) => {
       const contextNum = (data.insertAfter || String(major)).trim();
+      if (data.box) {
+        const box: CustomSection = {
+          id: 'c' + Date.now() + Math.floor(Math.random() * 1000),
+          sectionNum: contextNum,
+          title: '',
+          content: data.content || '',
+          level: 2,
+          insertAfter: contextNum,
+          box: true,
+          border: data.border !== false,
+          align: data.align === 'center' || data.align === 'right' ? data.align : 'left',
+        };
+        setCustomSections((prev) =>
+          rebucketCustomSections({ ...prev, [major]: [...(prev[major] || []), box] })
+        );
+        return;
+      }
       const allCustoms =
         data.level === 1
           ? Object.values(customSections).flat()

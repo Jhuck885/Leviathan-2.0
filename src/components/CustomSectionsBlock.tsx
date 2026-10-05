@@ -116,9 +116,10 @@ export function CustomSectionsBlock({
       {ordered.map((s) => {
         const isMajor = s.level === 1;
         const shownNum = displaySectionNum(s.sectionNum);
-        const barBg = customHeadingBar(s.level);
+        const barBg = s.box ? '#5c6b7a' : customHeadingBar(s.level);
         const isEditing = editingId === s.id;
         const media = getMedia(mediaMap, s.id);
+        const align = s.align === 'center' || s.align === 'right' ? s.align : 'left';
         return (
           <div
             key={s.id}
@@ -158,6 +159,8 @@ export function CustomSectionsBlock({
                     <span className="font-mono shrink-0">SECTION {shownNum}</span>
                     <span className="truncate">{'\u2014'} {s.title}</span>
                   </>
+                ) : s.box ? (
+                  <span className="truncate">Text box</span>
                 ) : (
                   <>
                     <span className="font-mono shrink-0">{shownNum}</span>
@@ -166,7 +169,7 @@ export function CustomSectionsBlock({
                 )}
               </h2>
               <div className="flex items-center gap-1 shrink-0">
-                {onMoveCustom ? (
+                {onMoveCustom && !s.box ? (
                   <>
                     <button
                       type="button"
@@ -188,7 +191,40 @@ export function CustomSectionsBlock({
                     </button>
                   </>
                 ) : null}
-                {([1, 2, 3] as const).map((lvl) => (
+                {s.box ? (
+                  <>
+                    {(['left', 'center', 'right'] as const).map((side) => (
+                      <button
+                        key={side}
+                        type="button"
+                        onClick={() =>
+                          onChange(sections.map((row) => (row.id === s.id ? { ...row, align: side } : row)))
+                        }
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                          align === side ? 'bg-white text-gray-900 border-white' : 'border-white/30 hover:bg-white/10'
+                        }`}
+                      >
+                        {side === 'left' ? 'Left' : side === 'center' ? 'Center' : 'Right'}
+                      </button>
+                    ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onChange(
+                          sections.map((row) =>
+                            row.id === s.id ? { ...row, border: row.border === false } : row
+                          )
+                        )
+                      }
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                        s.border === false ? 'border-white/30 hover:bg-white/10' : 'bg-white text-gray-900 border-white'
+                      }`}
+                    >
+                      Border
+                    </button>
+                  </>
+                ) : null}
+                {!s.box ? ([1, 2, 3] as const).map((lvl) => (
                   <button
                     key={lvl}
                     type="button"
@@ -208,8 +244,8 @@ export function CustomSectionsBlock({
                   >
                     L{lvl}
                   </button>
-                ))}
-                {!isEditing && (
+                )) : null}
+                {!isEditing && !s.box && (
                   <button
                     type="button"
                     onClick={() => {
@@ -232,21 +268,32 @@ export function CustomSectionsBlock({
             </div>
             <div className="px-3.5 py-3">
               <label className="text-[11px] font-semibold text-gray-600 block mb-1">
-                {isMajor
-                  ? `Section ${shownNum} \u2014 ${s.title}`
-                  : `${shownNum} ${s.title}`}
+                {s.box
+                  ? 'Text box'
+                  : isMajor
+                    ? `Section ${shownNum} \u2014 ${s.title}`
+                    : `${shownNum} ${s.title}`}
               </label>
               <SectionFigureCards
                 media={media}
                 side="before"
                 onChange={(m) => onMediaChange(s.id, m)}
               />
+              <div
+                className="mb-1"
+                style={{
+                  textAlign: align,
+                  border: s.box && s.border !== false ? '1px solid #111' : undefined,
+                  padding: s.box && s.border !== false ? '8px 10px' : undefined,
+                }}
+              >
               <RichTextArea
                 value={s.content}
                 onChange={(content) => handleContent(s.id, content)}
                 rows={isMajor ? 5 : 4}
-                placeholder="Optional — leave blank for an empty structural section"
+                placeholder={s.box ? 'Type in the box. Use the font tools above.' : 'Optional — leave blank for an empty structural section'}
               />
+              </div>
               <SectionFigureCards
                 media={media}
                 side="after"

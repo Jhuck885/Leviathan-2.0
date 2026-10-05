@@ -13,6 +13,10 @@ export interface CustomSection {
   level: 1 | 2 | 3;
   /** Section number this was inserted after (controls placement) */
   insertAfter?: string;
+  /** Not a numbered heading. A bordered block of rich text. */
+  box?: boolean;
+  align?: 'left' | 'center' | 'right';
+  border?: boolean;
 }
 
 export type AddSectionPayload = Omit<CustomSection, 'id' | 'content'> & {
@@ -67,7 +71,7 @@ function previewLevel1(contextNum: string | undefined, major: number): string {
   return String(major + 1);
 }
 
-type Mode = 'one' | 'two' | 'three' | 'custom';
+type Mode = 'one' | 'two' | 'three' | 'custom' | 'box';
 
 export function OmSectionInsert({
   major,
@@ -83,6 +87,8 @@ export function OmSectionInsert({
   const [mode, setMode] = useState<Mode>(defaultMode);
   const [title, setTitle] = useState('');
   const [customNum, setCustomNum] = useState('');
+  const [boxBorder, setBoxBorder] = useState(true);
+  const [boxAlign, setBoxAlign] = useState<'left' | 'center' | 'right'>('left');
 
   const level1Preview = useMemo(
     () => previewLevel1(contextNum, major),
@@ -100,6 +106,26 @@ export function OmSectionInsert({
   function handleAdd() {
     const name = title.trim() || 'Untitled';
     const after = (contextNum || String(major)).trim();
+
+    if (mode === 'box') {
+      onAdd({
+        sectionNum: after,
+        title: '',
+        level: 2,
+        content: '',
+        insertAfter: after,
+        box: true,
+        border: boxBorder,
+        align: boxAlign,
+      });
+      setTitle('');
+      setCustomNum('');
+      setOpen(false);
+      setMode(defaultMode);
+      setBoxBorder(true);
+      setBoxAlign('left');
+      return;
+    }
 
     if (mode === 'one') {
       onAdd({
@@ -251,6 +277,18 @@ export function OmSectionInsert({
         >
           Customize…
         </button>
+        <button
+          type="button"
+          onClick={() => setMode('box')}
+          className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
+            mode === 'box'
+              ? 'bg-[#1565A3] text-white border-[#1565A3]'
+              : 'bg-white text-gray-600 border-gray-300'
+          }`}
+          title="A text box. Not a numbered section."
+        >
+          Text box
+        </button>
       </div>
 
       <p className="text-[11px] text-gray-600">
@@ -281,6 +319,14 @@ export function OmSectionInsert({
             It will insert after {contextNum || major} and shift following numbers if needed.
           </>
         )}
+        {mode === 'box' && (
+          <>
+            Inserts a text box after{' '}
+            <strong className="font-mono">{contextNum || major}</strong>. It is not a section
+            and does not change the TOC. Bold, italic, color, and the other font tools work
+            inside the box.
+          </>
+        )}
       </p>
 
       {mode === 'custom' && (
@@ -298,21 +344,49 @@ export function OmSectionInsert({
         </div>
       )}
 
-      <div>
-        <label className="text-[10px] font-semibold text-gray-500 uppercase block mb-1">
-          Section title (optional — blank allowed)
-        </label>
-        <input
-          type="text"
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Leave blank for Untitled / empty section"
-          className="w-full text-xs px-2.5 py-1.5 border border-gray-300 rounded"
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') handleAdd();
-          }}
-        />
-      </div>
+      {mode === 'box' ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="text-[10px] font-semibold text-gray-500 uppercase">Align</span>
+          {(['left', 'center', 'right'] as const).map((side) => (
+            <button
+              key={side}
+              type="button"
+              onClick={() => setBoxAlign(side)}
+              className={`text-[11px] font-semibold px-2.5 py-1 rounded border ${
+                boxAlign === side
+                  ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                  : 'bg-white text-gray-600 border-gray-300'
+              }`}
+            >
+              {side[0].toUpperCase() + side.slice(1)}
+            </button>
+          ))}
+          <label className="inline-flex items-center gap-1.5 text-[11px] text-gray-700 ml-1">
+            <input
+              type="checkbox"
+              checked={boxBorder}
+              onChange={(e) => setBoxBorder(e.target.checked)}
+            />
+            Border
+          </label>
+        </div>
+      ) : (
+        <div>
+          <label className="text-[10px] font-semibold text-gray-500 uppercase block mb-1">
+            Section title (optional — blank allowed)
+          </label>
+          <input
+            type="text"
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Leave blank for Untitled / empty section"
+            className="w-full text-xs px-2.5 py-1.5 border border-gray-300 rounded"
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') handleAdd();
+            }}
+          />
+        </div>
+      )}
 
       <div className="flex gap-2">
         <button
@@ -320,7 +394,7 @@ export function OmSectionInsert({
           onClick={handleAdd}
           className="text-[11px] font-semibold px-3 py-1.5 rounded bg-[#1565A3] text-white font-mono"
         >
-          Add after {contextNum || major} → {assignedNum}
+          {mode === 'box' ? 'Add text box' : `Add after ${contextNum || major} → ${assignedNum}`}
         </button>
         <button
           type="button"

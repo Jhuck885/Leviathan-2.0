@@ -59,6 +59,7 @@ function linkHtml(href: string, label: string, color: string): string {
 
 export type FormatRichTextOptions = {
   linkColor?: string;
+  align?: 'left' | 'center' | 'right';
 };
 
 export function keepFieldText(s: string): string {
@@ -408,7 +409,7 @@ function splitLead(line: string): { lead: string; rest: string } {
   return { lead: m ? m[1] : '', rest: m ? m[2] : line };
 }
 
-function renderSpecLine(line: string, linkColor: string): string {
+function renderSpecLine(line: string, linkColor: string, align: 'left' | 'center' | 'right'): string {
   const { lead, rest } = splitLead(line);
   const level = indentLevelOf(lead);
   const leadPx = level * INDENT_PX;
@@ -419,14 +420,14 @@ function renderSpecLine(line: string, linkColor: string): string {
     const body = hang[2].replace(/^\t+/, '');
     return (
       `<div class="om-indent om-hang" style="margin:0 0 2px ${leadPx}px;padding:0 0 0 ${HANG_PX}px;` +
-      `line-height:1.2;text-indent:-${HANG_PX}px;white-space:pre-wrap;tab-size:4;text-align:left;` +
+      `line-height:1.2;text-indent:-${HANG_PX}px;white-space:pre-wrap;tab-size:4;text-align:${align};` +
       `box-decoration-break:clone;-webkit-box-decoration-break:clone;">` +
       `<span class="om-list-label">${marked(label)}</span>${marked(body)}</div>`
     );
   }
   return (
     `<div class="om-indent" style="margin:0 0 2px ${leadPx}px;padding:0;` +
-    `line-height:1.2;white-space:pre-wrap;tab-size:4;text-align:left;` +
+    `line-height:1.2;white-space:pre-wrap;tab-size:4;text-align:${align};` +
     `box-decoration-break:clone;-webkit-box-decoration-break:clone;">${marked(rest)}</div>`
   );
 }
@@ -436,6 +437,7 @@ export function formatRichText(
   opts: FormatRichTextOptions = {}
 ): string {
   const linkColor = opts.linkColor || '#00468B';
+  const align = opts.align === 'center' || opts.align === 'right' ? opts.align : 'left';
   const lines = keepFieldText(raw)
     .replace(/\r\n|\r/g, '\n')
     .split('\n');
@@ -448,7 +450,7 @@ export function formatRichText(
     }
     if (blank && out.length) out.push('<div class="om-blank" style="height:4px;margin:0;padding:0;line-height:0;"></div>');
     blank = false;
-    out.push(renderSpecLine(line, linkColor));
+    out.push(renderSpecLine(line, linkColor, align));
   });
   return out.join('');
 }
