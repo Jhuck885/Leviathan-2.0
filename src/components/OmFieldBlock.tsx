@@ -12,6 +12,7 @@ import {
   type SectionMedia,
   type SectionTextBox,
   getMedia,
+  sectionTextBoxes,
   tableHeaderBlue,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
@@ -113,6 +114,23 @@ export function OmFieldBlock({
   isFixed = false,
 }: Props) {
   const media = getMedia(mediaMap, id);
+  const boxes = sectionTextBoxes(media);
+
+  const addTextBox = (border = true) => {
+    onMediaChange(id, {
+      ...media,
+      textBox: undefined,
+      textBoxes: [
+        ...boxes,
+        {
+          id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
+          content: '',
+          align: 'left',
+          border,
+        },
+      ],
+    });
+  };
   const isHmiSection = id === 's3_5' && isFlowtronexFamily(projectType);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(sectionTitle || '');
@@ -233,16 +251,17 @@ export function OmFieldBlock({
             : placeholder
         }
       />
-      {(media.textBoxes || []).map((box) => (
+      {(boxes).map((box) => (
         <TextBoxEditor
           key={box.id}
           box={box}
           onChange={(next) =>
             onMediaChange(id, {
               ...media,
+              textBox: undefined,
               textBoxes: next
-                ? (media.textBoxes || []).map((row) => (row.id === box.id ? next : row))
-                : (media.textBoxes || []).filter((row) => row.id !== box.id),
+                ? boxes.map((row) => (row.id === box.id ? next : row))
+                : boxes.filter((row) => row.id !== box.id),
             })
           }
         />
@@ -282,7 +301,13 @@ export function OmFieldBlock({
           contextNum={sectionNum}
           fixedNums={fixedNums}
           existing={existingCustoms}
-          onAdd={onAddSection}
+          onAdd={(data) => {
+            if (data.box) {
+              addTextBox(data.border !== false);
+              return;
+            }
+            onAddSection(data);
+          }}
         />
       </div>
     </div>
