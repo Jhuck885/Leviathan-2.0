@@ -345,6 +345,39 @@ export async function copyBookForward(opts: {
   return { ...saved, ctx: nextCtx };
 }
 
+/** Second draft of the same book. Does not rename, delete, or supersede the source. */
+export async function copyBookToNewNumber(opts: { from: string; to: string; email: string }) {
+  const from = opts.from.trim();
+  const to = opts.to.trim();
+  if (!from || !to) throw new Error('Both document numbers are required.');
+  if (from === to) throw new Error('The new number has to be different from the open book.');
+
+  const current = await loadBook(from);
+  if (!current) {
+    throw new Error(`No saved book for ${from}. Save Draft once, then copy.`);
+  }
+  const already = await loadBook(to);
+  if (already) {
+    throw new Error(`${to} already has a book. Open that number or pick a different one.`);
+  }
+
+  const prevCtx =
+    current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
+  const nextCtx: Record<string, unknown> = {
+    ...prevCtx,
+    documentNumber: to,
+    num: to,
+  };
+  const body: Record<string, unknown> = {
+    ...current,
+    documentNumber: to,
+    ctx: nextCtx,
+    status: 'draft',
+  };
+  const saved = await saveBook(opts.email, body);
+  return { ...saved, ctx: nextCtx };
+}
+
 export function templateNumber(id: string): string {
   return 'TEMPLATE::' + String(id || '').trim();
 }
