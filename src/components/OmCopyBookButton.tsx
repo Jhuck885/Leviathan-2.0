@@ -11,7 +11,7 @@ type Props = {
 function suggestCopyNumber(from: string): string {
   const parts = from.split(/[\u2013\u2014]/);
   if (parts.length < 4 || parts[0].toUpperCase() !== 'MCI') return '';
-  parts[1] = parts[1].replace(/^((?:PS|CP|TRT|FB)-).+$/i, '$1TEMPLATE');
+  parts[1] = parts[1].replace(/^((?:PS|CP|TRT|FB|ENG)-).+$/i, '$1TEMPLATE');
   return parts.join('\u2013');
 }
 

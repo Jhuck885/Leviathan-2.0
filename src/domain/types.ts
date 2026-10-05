@@ -3,7 +3,7 @@
  * Plain TypeScript interfaces — map cleanly to SQL tables when multi-user storage is added.
  */
 
-export type ProjectTypeCode = 'PS' | 'CP' | 'TRT' | 'FB';
+export type ProjectTypeCode = 'PS' | 'CP' | 'TRT' | 'FB' | 'ENG';
 
 /** Operating division under MCI */
 export type Division = 'flowtronex' | 'floboy' | 'mci' | 'wet';

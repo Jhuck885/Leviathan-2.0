@@ -20,8 +20,8 @@ import {
   type WspOfficialId,
 } from './om-wsp-templates';
 
-export type DivisionCode = 'PS' | 'TRT' | 'CP' | 'FB';
-export type DocKind = 'OMM' | 'WSP' | 'MNT' | 'SOP' | 'OTHER';
+export type DivisionCode = 'PS' | 'TRT' | 'CP' | 'FB' | 'ENG';
+export type DocKind = 'OMM' | 'WSP' | 'MNT' | 'SOP' | 'PCN' | 'OTHER';
 
 export type LockedSession = {
   division: DivisionCode;
@@ -37,11 +37,11 @@ export function lockDivision(
   documentNumber?: string | null
 ): DivisionCode {
   const fromDoc = projectTypeFromDocumentNumber(String(documentNumber || ''));
-  if (fromDoc === 'PS' || fromDoc === 'TRT' || fromDoc === 'CP' || fromDoc === 'FB') {
+  if (fromDoc === 'PS' || fromDoc === 'TRT' || fromDoc === 'CP' || fromDoc === 'FB' || fromDoc === 'ENG') {
     return fromDoc;
   }
   const t = String(projectType || '').toUpperCase();
-  if (t === 'PS' || t === 'TRT' || t === 'CP' || t === 'FB') return t;
+  if (t === 'PS' || t === 'TRT' || t === 'CP' || t === 'FB' || t === 'ENG') return t;
   return 'PS';
 }
 
@@ -53,11 +53,13 @@ export function lockDocKind(
   if (fromNum === 'WSP' || fromNum === 'WS') return 'WSP';
   if (fromNum === 'MNT') return 'MNT';
   if (fromNum === 'SOP') return 'SOP';
+  if (fromNum === 'PCN') return 'PCN';
   if (fromNum === 'OMM') return 'OMM';
   const dt = String(docType || '').toUpperCase();
   if (dt === 'WSP' || dt === 'WS' || isWspDocType(docType)) return 'WSP';
   if (dt === 'MNT') return 'MNT';
   if (dt === 'SOP') return 'SOP';
+  if (dt === 'PCN') return 'PCN';
   if (dt === 'OMM') return 'OMM';
   return 'OTHER';
 }
@@ -94,6 +96,13 @@ export function lockSession(opts: {
   const explicitBlank = truthyBlank(opts.blankDocument);
 
   const locked: LockedSession = { division, kind, blank: false };
+
+  if (division === 'ENG' || kind === 'PCN') {
+    locked.psTemplateId = 'blank';
+    locked.blank = true;
+    locked.kind = kind === 'PCN' ? 'PCN' : kind;
+    return locked;
+  }
 
   if (kind === 'WSP') {
     const rawWsp = String(opts.wspTemplateId || '');

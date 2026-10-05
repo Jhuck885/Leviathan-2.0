@@ -8,7 +8,10 @@ export const DISCIPLINE_NAMES: Record<string, string> = {
 };
 
 export const ENGINEERING_TYPES: Record<string, [string, string][]> = {
-  PM: [['WSP', 'Written Specs']],
+  PM: [
+    ['WSP', 'Written Specs'],
+    ['PCN', 'Project Change Notification'],
+  ],
 };
 
 /** CP Engineering PM also issues internal OMM (VMS / control-panel family). */
@@ -16,8 +19,13 @@ export function engineeringTypesFor(
   projectType?: string | null,
   discipline?: string | null
 ): [string, string][] {
-  const list = [...(ENGINEERING_TYPES[discipline || ''] || [])];
-  if ((projectType || '').toUpperCase() === 'CP' && (discipline || '') === 'PM') {
+  const type = (projectType || '').toUpperCase();
+  const disc = discipline || '';
+  if (type === 'ENG' && disc === 'PM') {
+    return [['PCN', 'Project Change Notification']];
+  }
+  const list = [...(ENGINEERING_TYPES[disc] || [])];
+  if (type === 'CP' && disc === 'PM') {
     if (!list.some(([c]) => c === 'OMM')) list.push(['OMM', 'O&M Manual']);
   }
   return list;
@@ -28,6 +36,13 @@ export function isEngineeringOmm(
   docType?: string | null
 ): boolean {
   return String(category || '') === 'eng' && String(docType || '').toUpperCase() === 'OMM';
+}
+
+export function isPcnDoc(
+  category?: string | null,
+  docType?: string | null
+): boolean {
+  return String(category || '') === 'eng' && String(docType || '').toUpperCase() === 'PCN';
 }
 
 export const PROCEDURE_TYPES: [string, string][] = [

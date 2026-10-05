@@ -89,7 +89,7 @@ export function getRevisionLabel(revision: string): string {
   return REVISION_LABELS[bare] ?? REVISION_LABELS[revision] ?? revision;
 }
 
-const PROJECT_TYPE_RE = 'PS|CP|TRT|FB';
+const PROJECT_TYPE_RE = 'PS|CP|TRT|FB|ENG';
 
 export interface ParsedDocumentNumber {
   projectType: ProjectTypeCode;

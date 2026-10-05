@@ -45,7 +45,7 @@ export async function startBlankOmSession(): Promise<boolean> {
   ctx.blankDocument = true;
   ctx.documentNumber = documentNumber;
   if (projectType === 'TRT') ctx.wetTemplateId = 'blank';
-  if (projectType === 'PS' || projectType === 'CP' || projectType === 'FB') ctx.psTemplateId = 'blank';
+  if (projectType === 'PS' || projectType === 'CP' || projectType === 'FB' || projectType === 'ENG') ctx.psTemplateId = 'blank';
   setBlankOmSession(true);
 
   const blankDraft = blankBookPayload(documentNumber, ctx);

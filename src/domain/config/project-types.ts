@@ -8,6 +8,7 @@ import type { ProjectTypeConfig, ProjectTypeCode, Division } from '../types';
  *   MCI–FB–…  → FloBoy
  *   MCI–CP–…  → MCI
  *   MCI–TRT–… → WET
+ *   MCI–ENG–… → Engineering (all departments, MCI mark)
  */
 export const PROJECT_TYPES: ProjectTypeConfig[] = [
   {
@@ -33,6 +34,12 @@ export const PROJECT_TYPES: ProjectTypeConfig[] = [
     name: 'Treatment',
     division: 'wet',
     branding: 'wet',
+  },
+  {
+    code: 'ENG',
+    name: 'Engineering',
+    division: 'mci',
+    branding: 'mci',
   },
 ];
 

@@ -12,6 +12,7 @@ import {
   DISCIPLINE_NAMES,
   engineeringTypesFor,
   isEngineeringOmm,
+  isPcnDoc,
   PROCEDURE_TYPES,
   OM_DOC_TYPES,
   IFR_REVISIONS,
@@ -127,6 +128,7 @@ export function DocumentNumberGenerator() {
 
   const isWsp = category === 'eng' && isWspDocType(currentDocType);
   const isEngOmm = isEngineeringOmm(category, currentDocType);
+  const isPcn = isPcnDoc(category, currentDocType);
   const needsWetTemplate = projectType === 'TRT' && category === 'om';
   const needsPsTemplate = projectType === 'PS' && category === 'om';
   const needsCpTemplate = projectType === 'CP' && category === 'om';
@@ -144,6 +146,7 @@ export function DocumentNumberGenerator() {
     !!fullNumber && category === 'om' && wetTemplateReady && psTemplateReady && cpTemplateReady;
   const canOpenWsp = !!fullNumber && isWsp && wspTemplateReady;
   const canOpenEngOmm = !!fullNumber && isEngOmm;
+  const canOpenPcn = !!fullNumber && isPcn;
 
   function selectProject(code: ProjectTypeCode) {
     setProjectType(code);
@@ -211,7 +214,8 @@ export function DocumentNumberGenerator() {
     if (!fullNumber) return;
     const openingWsp = isWspDocType(currentDocType);
     const openingEngOmm = isEngineeringOmm(category, currentDocType);
-    if (!openingWsp && !openingEngOmm && category !== 'om') return;
+    const openingPcn = isPcnDoc(category, currentDocType);
+    if (!openingWsp && !openingEngOmm && !openingPcn && category !== 'om') return;
     const userWet = !openingWsp && !openingEngOmm && projectType === 'TRT' && isUserTemplateId(wetTemplateId);
     const userPs = !openingWsp && !openingEngOmm && projectType === 'PS' && isUserTemplateId(psTemplateId);
     const userCp = !openingWsp && !openingEngOmm && projectType === 'CP' && isUserTemplateId(psTemplateId);
@@ -255,6 +259,10 @@ export function DocumentNumberGenerator() {
     }
     if (openingWsp && !userWsp) ctx.wspTemplateId = wspTemplateId || defaultWspTemplateId(projectType);
     if (openingEngOmm) ctx.blankDocument = '1';
+    if (openingPcn) {
+      ctx.blankDocument = '1';
+      ctx.psTemplateId = 'blank';
+    }
 
     const userId = userWsp
       ? wspTemplateId
@@ -303,7 +311,7 @@ export function DocumentNumberGenerator() {
       if (!posted.ok) {
         alert('The template is in the builder. Click Save Draft so this number keeps it. ' + (posted.error || ''));
       }
-    } else if (!hasBook && (openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank')) {
+    } else if (!hasBook && (openingEngOmm || openingPcn || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank')) {
       const draft = blankBookPayload(fullNumber, ctx);
       try {
         localStorage.setItem('mci_om_draft_' + fullNumber, JSON.stringify(draft));
@@ -317,14 +325,15 @@ export function DocumentNumberGenerator() {
     }
 
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
-    setBlankOmSession(openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank');
+    setBlankOmSession(openingEngOmm || openingPcn || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank');
     window.location.href = '/om-builder';
   }
 
   function openOMFromRegister(entry: DocumentRegisterEntry) {
     const wspRow = isWspDocType(entry.docType);
     const engOmmRow = isEngineeringOmm(entry.category, entry.docType);
-    if ((!wspRow && !engOmmRow && entry.category !== 'om') || entry.status !== 'Current') return;
+    const pcnRow = isPcnDoc(entry.category, entry.docType);
+    if ((!wspRow && !engOmmRow && !pcnRow && entry.category !== 'om') || entry.status !== 'Current') return;
     const ctx: Record<string, string> = {
       documentNumber: entry.documentNumber,
       projectType: entry.projectType,
@@ -340,9 +349,10 @@ export function DocumentNumberGenerator() {
     if (!wspRow && !engOmmRow && entry.projectType === 'TRT') ctx.wetTemplateId = DEFAULT_WET_TEMPLATE_ID;
     if (!wspRow && !engOmmRow && entry.projectType === 'CP') ctx.psTemplateId = DEFAULT_CP_TEMPLATE_ID;
     if (wspRow) ctx.wspTemplateId = defaultWspTemplateId(entry.projectType);
-    if (engOmmRow) ctx.blankDocument = '1';
+    if (engOmmRow || pcnRow) ctx.blankDocument = '1';
+    if (pcnRow) ctx.psTemplateId = 'blank';
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
-    setBlankOmSession(engOmmRow);
+    setBlankOmSession(engOmmRow || pcnRow);
     window.location.href = '/om-builder';
   }
 
@@ -470,7 +480,7 @@ export function DocumentNumberGenerator() {
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">1</div>
             <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Select Project Type</h2>
           </div>
-          <div className="grid grid-cols-4 gap-2.5">
+          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
             {PROJECT_TYPES.map((pt) => (
               <button
                 key={pt.code}
@@ -486,7 +496,7 @@ export function DocumentNumberGenerator() {
             ))}
           </div>
           <p className="text-[11px] text-gray-500 mt-3">
-            <strong>PS</strong> → Flowtronex (PS Go-By) · <strong>TRT</strong> → WET · <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI
+            <strong>PS</strong> → Flowtronex (PS Go-By) · <strong>TRT</strong> → WET · <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI · <strong>ENG</strong> → Engineering, all departments. PM discipline. PCN opens a blank.
           </p>
         </div>
 
@@ -639,6 +649,9 @@ export function DocumentNumberGenerator() {
             {isWsp && fullNumber && (
               <button type="button" disabled={!canOpenWsp} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open Written Specs</button>
             )}
+            {isPcn && fullNumber && (
+              <button type="button" disabled={!canOpenPcn} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open blank</button>
+            )}
             <button type="button" onClick={resetForm} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-transparent text-gray-500 border-gray-300 uppercase tracking-wide h-9 hover:bg-gray-50">Reset</button>
           </div>
           {needsWetTemplate && !wetTemplateReady && fullNumber ? (
@@ -690,6 +703,9 @@ export function DocumentNumberGenerator() {
                       <td className="px-2 py-2 whitespace-nowrap">
                         {(r.category === 'om' || isEngineeringOmm(r.category, r.docType)) && r.status === 'Current' && (
                           <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">O&M</button>
+                        )}
+                        {isPcnDoc(r.category, r.docType) && r.status === 'Current' && (
+                          <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">PCN</button>
                         )}
                         {isWspDocType(r.docType) && r.status === 'Current' && (
                           <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">WSP</button>
