@@ -133,13 +133,21 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
     if (!Array.isArray(list)) return;
     out[major] = list.map((item: any, i: number) => {
       const lvl: 1 | 2 | 3 = item.level === 1 ? 1 : item.level === 3 ? 3 : 2;
+      const sectionNum = String(item.sectionNum || `${major}.${10 + i}`);
+      const storedTitle = String(item.title || '');
+      const anchor = item.insertAfter ? String(item.insertAfter) : '';
+      const isBox =
+        item.box === true ||
+        (lvl !== 1 && !!anchor && anchor === sectionNum && (storedTitle === '' || storedTitle === 'Custom'));
+      const align = item.align === 'center' || item.align === 'right' ? item.align : 'left';
       return {
         id: String(item.id || 'c' + Date.now() + i),
-        sectionNum: String(item.sectionNum || `${major}.${10 + i}`),
-        title: String(item.title || 'Custom'),
+        sectionNum,
+        title: isBox ? (storedTitle === 'Custom' ? '' : storedTitle) : storedTitle || 'Custom',
         content: String(item.content || ''),
         level: lvl,
-        insertAfter: item.insertAfter ? String(item.insertAfter) : undefined,
+        insertAfter: anchor || undefined,
+        ...(isBox ? { box: true as const, align, border: item.border !== false } : {}),
       };
     });
   });
