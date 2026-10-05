@@ -44,6 +44,7 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
           (m.alerts && m.alerts.length) ||
           (m.hmiPlates && m.hmiPlates.length) ||
           (m.pdfs && m.pdfs.length) ||
+          (m.textBoxes && m.textBoxes.some((box) => (box.content || '').trim())) ||
           (m.textBox && (m.textBox.content || '').trim()) ||
           (m.bodyAlign && m.bodyAlign !== 'left');
         if (has) slim[k] = m;

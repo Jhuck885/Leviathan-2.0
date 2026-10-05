@@ -1,6 +1,7 @@
 /** Newest saved book wins. Never restore longer template text over a user deletion. */
 
 import type { MediaMap } from './om-media';
+import { sectionTextBoxes } from './om-media';
 
 export type DraftLike = {
   fields?: Record<string, string>;
@@ -68,7 +69,9 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
       alerts,
       pdfs: (b.pdfs && b.pdfs.length ? b.pdfs : f.pdfs) || [],
       hmiPlates,
-      ...(b.textBox || f.textBox ? { textBox: b.textBox || f.textBox } : {}),
+      ...(sectionTextBoxes(b).length || sectionTextBoxes(f).length
+        ? { textBoxes: sectionTextBoxes(b).length ? sectionTextBoxes(b) : sectionTextBoxes(f) }
+        : {}),
       ...(b.bodyAlign || f.bodyAlign ? { bodyAlign: b.bodyAlign || f.bodyAlign } : {}),
     };
   });

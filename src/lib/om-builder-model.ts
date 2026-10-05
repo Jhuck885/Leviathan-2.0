@@ -1,6 +1,6 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { MediaMap } from '@/lib/om-media';
-import { textAlignOf } from '@/lib/om-media';
+import { sectionTextBoxes, textAlignOf } from '@/lib/om-media';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import { selectOmTemplate } from '@/lib/om-template-select';
@@ -360,17 +360,23 @@ export function applyDraftToState(
       alerts: [...(dest.alerts || []), ...(src.alerts || [])],
       pdfs: [...(dest.pdfs || []), ...(src.pdfs || [])],
       hmiPlates: [...(dest.hmiPlates || []), ...(src.hmiPlates || [])],
-      ...(dest.textBox ? { textBox: dest.textBox } : {}),
+      ...(sectionTextBoxes(dest).length ? { textBoxes: sectionTextBoxes(dest) } : {}),
       ...(dest.bodyAlign ? { bodyAlign: dest.bodyAlign } : {}),
     };
     delete mergedMedia[from];
   });
   boxMoves.forEach((box) => {
     const dest = mergedMedia[box.pid] || { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
-    if ((dest.textBox?.content || '').trim()) return;
+    const boxes = sectionTextBoxes(dest);
+    if (boxes.some((row) => row.content === box.content && (box.content || '').trim())) return;
+    const rest = { ...dest };
+    delete rest.textBox;
     mergedMedia[box.pid] = {
-      ...dest,
-      textBox: { content: box.content, align: box.align, border: box.border },
+      ...rest,
+      textBoxes: [
+        ...boxes,
+        { id: 'tb' + box.pid + boxes.length, content: box.content, align: box.align, border: box.border },
+      ],
     };
   });
   setters.setMediaMap(

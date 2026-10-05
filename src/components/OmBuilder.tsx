@@ -10,6 +10,7 @@ import {
   type SectionMedia,
   emptyMedia,
   textAlignOf,
+  sectionTextBoxes,
   shrinkMediaMapForSave,
   dropOversizedDraftImages,
   shrinkCoverImage,
@@ -537,15 +538,22 @@ export function OmBuilder() {
         const align = textAlignOf(data.align);
         setMediaMap((prev) => {
           const cur = prev[pid] || emptyMedia();
+          const boxes = sectionTextBoxes(cur);
+          const rest = { ...cur };
+          delete rest.textBox;
           const next: MediaMap = {
             ...prev,
             [pid]: {
-              ...cur,
-              textBox: {
-                content: data.content || cur.textBox?.content || '',
-                align,
-                border: data.border !== false,
-              },
+              ...rest,
+              textBoxes: [
+                ...boxes,
+                {
+                  id: 'tb' + Date.now(),
+                  content: data.content || '',
+                  align,
+                  border: data.border !== false,
+                },
+              ],
             },
           };
           mediaMapRef.current = next;

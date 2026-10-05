@@ -233,12 +233,20 @@ export function OmFieldBlock({
             : placeholder
         }
       />
-      {media.textBox ? (
+      {(media.textBoxes || []).map((box) => (
         <TextBoxEditor
-          box={media.textBox}
-          onChange={(textBox) => onMediaChange(id, { ...media, textBox })}
+          key={box.id}
+          box={box}
+          onChange={(next) =>
+            onMediaChange(id, {
+              ...media,
+              textBoxes: next
+                ? (media.textBoxes || []).map((row) => (row.id === box.id ? next : row))
+                : (media.textBoxes || []).filter((row) => row.id !== box.id),
+            })
+          }
         />
-      ) : null}
+      ))}
       {isHmiSection && (
         <HmiPlateEditor
           plates={media.hmiPlates || []}

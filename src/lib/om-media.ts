@@ -139,9 +139,21 @@ export function textAlignOf(value: unknown): TextAlign {
 }
 
 export interface SectionTextBox {
+  id: string;
   content: string;
   align: TextAlign;
   border: boolean;
+}
+
+export function sectionTextBoxes(m: { textBoxes?: SectionTextBox[]; textBox?: SectionTextBox } | undefined): SectionTextBox[] {
+  if (!m) return [];
+  const list = Array.isArray(m.textBoxes) && m.textBoxes.length ? m.textBoxes : m.textBox ? [m.textBox] : [];
+  return list.map((box, index) => ({
+    id: box.id || `tb${index}`,
+    content: box.content || '',
+    align: textAlignOf(box.align),
+    border: box.border !== false,
+  }));
 }
 
 export interface SectionMedia {
@@ -152,7 +164,9 @@ export interface SectionMedia {
   hmiPlates?: HmiPlate[];
   /** Optional interleaved order for alerts / images / tables. Missing => alerts then images then tables. */
   blockOrder?: MediaBlockRef[];
-  /** Callout inside the section. Not a heading. */
+  /** Callouts inside the section. Not headings. */
+  textBoxes?: SectionTextBox[];
+  /** Older drafts stored one box. Read by sectionTextBoxes, not written. */
   textBox?: SectionTextBox;
   /** Section body alignment. Missing means left. */
   bodyAlign?: TextAlign;
@@ -261,7 +275,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
       alerts: p.alerts || [],
     })),
     ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
-    ...(m.textBox ? { textBox: m.textBox } : {}),
+    ...(sectionTextBoxes(m).length ? { textBoxes: sectionTextBoxes(m) } : {}),
     ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
   };
 }
@@ -365,13 +379,14 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         dataUrl: '',
       })),
       ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
-      ...(m.textBox
+      ...(sectionTextBoxes(m).length
         ? {
-            textBox: {
-              content: m.textBox.content || '',
-              align: textAlignOf(m.textBox.align),
-              border: m.textBox.border !== false,
-            },
+            textBoxes: sectionTextBoxes(m).map((box) => ({
+              id: box.id,
+              content: box.content || '',
+              align: textAlignOf(box.align),
+              border: box.border !== false,
+            })),
           }
         : {}),
       ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),

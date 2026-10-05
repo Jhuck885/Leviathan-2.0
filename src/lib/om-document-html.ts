@@ -1,6 +1,6 @@
 /** Pure HTML builder for full O&M / Written Spec document (cover → revision → TOC → body) */
 
-import { type MediaMap, getMedia } from './om-media';
+import { type MediaMap, getMedia, sectionTextBoxes } from './om-media';
 import { renderMediaHtml, buildFigureMap } from './om-preview-media';
 import { renderFiguresHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
 import {
@@ -137,7 +137,7 @@ function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
     m.alerts.length ||
     (m.pdfs && m.pdfs.length) ||
     (m.hmiPlates && m.hmiPlates.length) ||
-    (m.textBox && (m.textBox.content || '').trim())
+    (sectionTextBoxes(m).some((box) => (box.content || '').trim()))
   );
 }
 
@@ -347,13 +347,14 @@ export function buildOmDocumentHtml(opts: {
     });
 
   const emitTextBox = (id: string) => {
-    const box = getMedia(mediaMap, id).textBox;
-    if (!box || !(box.content || '').trim()) return;
-    const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
-    html +=
-      `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="margin:8px 0;padding:8px 10px;${border}">` +
-      bodyPara(box.content) +
-      `</div>`;
+    sectionTextBoxes(getMedia(mediaMap, id)).forEach((box) => {
+      if (!(box.content || '').trim()) return;
+      const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
+      html +=
+        `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="margin:8px 0;padding:8px 10px;${border}">` +
+        bodyPara(box.content) +
+        `</div>`;
+    });
   };
 
   const afterMedia = (key: string) => mediaMapAfterFiguresOnly(mediaMap, key);
