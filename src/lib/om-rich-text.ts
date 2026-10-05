@@ -127,6 +127,33 @@ function applyColorMarkers(s: string, forPrint = false): string {
   return s;
 }
 
+const FONT_STEPS = [12, 14, 16, 18, 22, 28];
+
+export function nextFontSize(current: number | null, dir: 1 | -1): number | null {
+  const now = current && current > 11 ? current : 0;
+  if (dir > 0) return FONT_STEPS.find((n) => n > now) ?? FONT_STEPS[FONT_STEPS.length - 1];
+  if (!now) return null;
+  return [...FONT_STEPS].reverse().find((n) => n < now) ?? null;
+}
+
+function clampFontSize(raw: string): number | null {
+  const n = parseInt(String(raw || ''), 10);
+  if (!Number.isFinite(n) || n < 12 || n > 36) return null;
+  return n;
+}
+
+function applySizeMarkers(s: string): string {
+  const block = /\{size:\s*(\d{1,2})\s*\}([\s\S]*?)\{\/size\}/i;
+  for (let guard = 0; guard < 12 && block.test(s); guard += 1) {
+    s = s.replace(block, (_m, n: string, inner: string) => {
+      const px = clampFontSize(n);
+      if (!px) return inner;
+      return `<span class="om-size" data-size="${px}" style="font-size:${px}px !important;line-height:1.25;">${inner}</span>`;
+    });
+  }
+  return s.replace(/\{size:\s*\d{1,2}\s*\}|\{\/size\}/gi, '');
+}
+
 const BOLD_OPEN = '{b}';
 const BOLD_CLOSE = '{/b}';
 const ITAL_OPEN = '{i}';
@@ -147,18 +174,25 @@ function applyEmphasis(s: string): string {
 
 /** Drop any marker the renderer did not consume so `{b}` never prints as text. */
 function stripDanglingMarkers(s: string): string {
-  return s.replace(/\{\/?b\}|\{\/?i\}|\{\/?u\}|\{\/color\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/gi, '');
+  return s.replace(
+    /\{\/?b\}|\{\/?i\}|\{\/?u\}|\{\/color\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}|\{\/size\}|\{size:\s*\d{1,2}\s*\}/gi,
+    ''
+  );
 }
 
-export type RichRun = { text: string; b: boolean; i: boolean; u: boolean; color: string | null };
+export type RichRun = { text: string; b: boolean; i: boolean; u: boolean; color: string | null; size: number | null };
+
+function sameRun(a: RichRun, b: RichRun): boolean {
+  return a.b === b.b && a.i === b.i && a.u === b.u && a.color === b.color && a.size === b.size;
+}
 
 function mergeRuns(runs: RichRun[]): RichRun[] {
   const out: RichRun[] = [];
   for (const run of runs) {
     if (!run.text) continue;
     const prev = out[out.length - 1];
-    if (prev && prev.b === run.b && prev.i === run.i && prev.u === run.u && prev.color === run.color) prev.text += run.text;
-    else out.push({ text: run.text, b: run.b, i: run.i, u: run.u, color: run.color });
+    if (prev && sameRun(prev, run)) prev.text += run.text;
+    else out.push({ ...run });
   }
   return out;
 }
@@ -172,6 +206,7 @@ export function parseRichRuns(raw: string): RichRun[] {
   let i = 0;
   let u = 0;
   const colors: string[] = [];
+  const sizes: number[] = [];
   const flush = () => {
     if (!buf) return;
     runs.push({
@@ -180,6 +215,7 @@ export function parseRichRuns(raw: string): RichRun[] {
       i: i > 0,
       u: u > 0,
       color: colors.length ? colors[colors.length - 1] : null,
+      size: sizes.length ? sizes[sizes.length - 1] : null,
     });
     buf = '';
   };
@@ -229,6 +265,20 @@ export function parseRichRuns(raw: string): RichRun[] {
       p += 8;
       continue;
     }
+    if (lower.startsWith('{/size}')) {
+      flush();
+      sizes.pop();
+      p += 7;
+      continue;
+    }
+    const sizeOpen = rest.match(/^\{size:\s*(\d{1,2})\s*\}/i);
+    if (sizeOpen) {
+      flush();
+      const px = clampFontSize(sizeOpen[1]);
+      if (px) sizes.push(px);
+      p += sizeOpen[0].length;
+      continue;
+    }
     const colorOpen = rest.match(/^\{color:\s*(#[0-9A-Fa-f]{3,8})\s*\}/i);
     if (colorOpen) {
       flush();
@@ -250,6 +300,7 @@ export function serializeRichRuns(runs: RichRun[]): string {
   let i = false;
   let u = false;
   let color: string | null = null;
+  let size: number | null = null;
   const close = () => {
     if (color) {
       out += '{/color}';
@@ -267,11 +318,19 @@ export function serializeRichRuns(runs: RichRun[]): string {
       out += '{/b}';
       b = false;
     }
+    if (size) {
+      out += '{/size}';
+      size = null;
+    }
   };
   for (const run of runs) {
     if (!run.text) continue;
-    if (b !== run.b || i !== run.i || u !== run.u || color !== run.color) {
+    if (b !== run.b || i !== run.i || u !== run.u || color !== run.color || size !== run.size) {
       close();
+      if (run.size) {
+        out += '{size:' + run.size + '}';
+        size = run.size;
+      }
       if (run.b) {
         out += '{b}';
         b = true;
@@ -307,12 +366,12 @@ export function applyRichStyle(
   raw: string,
   start: number,
   end: number,
-  kind: 'b' | 'i' | 'u' | 'color',
+  kind: 'b' | 'i' | 'u' | 'color' | 'size',
   hex?: string | null
 ): string {
-  const chars: { ch: string; b: boolean; i: boolean; u: boolean; color: string | null }[] = [];
+  const chars: { ch: string; b: boolean; i: boolean; u: boolean; color: string | null; size: number | null }[] = [];
   parseRichRuns(raw).forEach((run) => {
-    for (const ch of run.text) chars.push({ ch, b: run.b, i: run.i, u: run.u, color: run.color });
+    for (const ch of run.text) chars.push({ ch, b: run.b, i: run.i, u: run.u, color: run.color, size: run.size });
   });
   const from = Math.max(0, start);
   const to = Math.min(chars.length, end);
@@ -333,6 +392,11 @@ export function applyRichStyle(
     slice.forEach((c) => {
       c.u = on;
     });
+  } else if (kind === 'size') {
+    const dir: 1 | -1 = hex === '-' ? -1 : 1;
+    slice.forEach((c) => {
+      c.size = nextFontSize(c.size, dir);
+    });
   } else {
     const next = hex ? normalizeHex(hex) : null;
     slice.forEach((c) => {
@@ -342,14 +406,15 @@ export function applyRichStyle(
   const next: RichRun[] = [];
   chars.forEach((c) => {
     const prev = next[next.length - 1];
-    if (prev && prev.b === c.b && prev.i === c.i && prev.u === c.u && prev.color === c.color) prev.text += c.ch;
-    else next.push({ text: c.ch, b: c.b, i: c.i, u: c.u, color: c.color });
+    if (prev && prev.b === c.b && prev.i === c.i && prev.u === c.u && prev.color === c.color && prev.size === c.size) prev.text += c.ch;
+    else next.push({ text: c.ch, b: c.b, i: c.i, u: c.u, color: c.color, size: c.size });
   });
   return serializeRichRuns(next);
 }
 
 function applyMarkers(s: string, linkColor: string, forPrint = false): string {
   s = canonicalizeRichText(s);
+  s = applySizeMarkers(s);
   s = applyColorMarkers(s, forPrint);
 
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
@@ -414,6 +479,10 @@ function colorOfEl(el: HTMLElement): string | null {
   );
 }
 
+function sizeOfEl(el: HTMLElement): number | null {
+  return clampFontSize(el.dataset.size || '') || clampFontSize(String(el.style.fontSize || '').replace(/px$/i, ''));
+}
+
 function withColor(el: HTMLElement, inner: string): string {
   const hex = colorOfEl(el);
   return hex ? `{color:${hex}}${inner}{/color}` : inner;
@@ -431,8 +500,12 @@ export function serializeRichNode(node: Node): string {
     return inner;
   }
   if (tag === 'font' || tag === 'span') {
+    let marked = inner;
     const hex = colorOfEl(el);
-    if (hex) return `{color:${hex}}${stripColorMarkers(inner)}{/color}`;
+    if (hex) marked = `{color:${hex}}${stripColorMarkers(inner)}{/color}`;
+    const px = sizeOfEl(el);
+    if (px) marked = `{size:${px}}${marked}{/size}`;
+    if (hex || px) return marked;
     if (tag === 'font') return inner;
   }
   if (tag === 'strong' || tag === 'b' || el.classList.contains('om-b')) {

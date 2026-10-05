@@ -17,6 +17,7 @@ import {
 } from '@/lib/om-rich-text';
 import {
   applyMultiLineBold,
+  applyMultiLineFontSize,
   applyMultiLineFontColor,
   applyMultiLineItalic,
   applyMultiLineUnderline,
@@ -369,6 +370,14 @@ export function RichTextArea({
     emit();
   };
 
+  const applySize = (dir: 1 | -1) => {
+    const root = prepareLines();
+    if (!root) return;
+    restoreSaved();
+    applyMultiLineFontSize(root, dir, savedSelRef.current);
+    emit();
+  };
+
   const applyWrap = (kind: 'bold' | 'italic' | 'underline') => {
     const root = prepareLines();
     if (!root) return;
@@ -530,6 +539,12 @@ export function RichTextArea({
   return (
     <div className="w-full">
       <div className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}>
+        <button type="button" title="Smaller text" onMouseDown={holdSel} onClick={() => applySize(-1)} className={`${btn} ${compact ? 'text-[10px] px-1 h-6' : 'text-[11px] px-1.5 h-7'}`}>
+          A-
+        </button>
+        <button type="button" title="Larger text" onMouseDown={holdSel} onClick={() => applySize(1)} className={`${btn} ${compact ? 'text-[12px] px-1 h-6' : 'text-[14px] px-1.5 h-7'}`}>
+          A+
+        </button>
         <button type="button" title="Bold (Ctrl+B)" onMouseDown={holdSel} onClick={() => applyWrap('bold')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="font-bold">B</span>
         </button>

@@ -133,6 +133,15 @@ export function applyMultiLineItalic(
   return paintJobs(jobsFor(root, saved), (raw, start, end) => applyRichStyle(raw, start, end, 'i'));
 }
 
+export function applyMultiLineFontSize(
+  root: HTMLElement,
+  dir: 1 | -1,
+  saved?: ColorSavedSel | null
+): HTMLElement[] {
+  return paintJobs(jobsFor(root, saved), (raw, start, end) =>
+    applyRichStyle(raw, start, end, 'size', dir > 0 ? '+' : '-')
+  );
+}
 export function applyMultiLineUnderline(
   root: HTMLElement,
   saved?: ColorSavedSel | null
