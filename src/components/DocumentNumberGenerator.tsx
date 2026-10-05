@@ -76,6 +76,10 @@ export function DocumentNumberGenerator() {
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
   const [registerNote, setRegisterNote] = useState('');
+  const [pcnFloor, setPcnFloor] = useState('');
+  const [pcnLast, setPcnLast] = useState(0);
+  const [pcnScanned, setPcnScanned] = useState(0);
+  const [pcnNext, setPcnNext] = useState<number | null>(null);
 
   const loadRegister = useCallback(async () => {
     try {
@@ -92,6 +96,15 @@ export function DocumentNumberGenerator() {
   useEffect(() => {
     loadRegister();
   }, [loadRegister]);
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem('mci_pcn_floor') || '';
+      if (saved) setPcnFloor(saved);
+    } catch {
+      /* private mode */
+    }
+  }, []);
 
   const currentDocType =
     category === 'eng' ? docType : category === 'proc' ? docType : category === 'om' ? docType : '';
@@ -112,11 +125,41 @@ export function DocumentNumberGenerator() {
     return '';
   })();
 
+  const isWsp = category === 'eng' && isWspDocType(currentDocType);
+  const isEngOmm = isEngineeringOmm(category, currentDocType);
+  const isPcn = isPcnDoc(category, currentDocType);
+  const issuedProjectNumber = isPcn ? (pcnNext ? String(pcnNext) : '') : projectNumber;
+
+  useEffect(() => {
+    if (!isPcn) return;
+    let cancel = false;
+    fetch('/api/pcn-next')
+      .then((res) => res.json())
+      .then((data) => {
+        if (cancel) return;
+        const scanned = Number(data.last) || 0;
+        const floor = parseInt(pcnFloor, 10) || 0;
+        const last = scanned > 0 ? scanned : floor;
+        setPcnScanned(scanned);
+        setPcnLast(last);
+        setPcnNext(last > 0 ? last + 1 : null);
+      })
+      .catch(() => {
+        if (cancel) return;
+        const floor = parseInt(pcnFloor, 10) || 0;
+        setPcnLast(floor);
+        setPcnNext(floor > 0 ? floor + 1 : null);
+      });
+    return () => {
+      cancel = true;
+    };
+  }, [isPcn, register.length, pcnFloor]);
+
   const fullNumber =
-    projectType && projectNumber && currentDocType && revision
+    projectType && issuedProjectNumber && currentDocType && revision
       ? buildDocumentNumber({
           projectType,
-          projectNumber,
+          projectNumber: issuedProjectNumber,
           client,
           description,
           category: category!,
@@ -126,9 +169,6 @@ export function DocumentNumberGenerator() {
         })
       : null;
 
-  const isWsp = category === 'eng' && isWspDocType(currentDocType);
-  const isEngOmm = isEngineeringOmm(category, currentDocType);
-  const isPcn = isPcnDoc(category, currentDocType);
   const needsWetTemplate = projectType === 'TRT' && category === 'om';
   const needsPsTemplate = projectType === 'PS' && category === 'om';
   const needsCpTemplate = projectType === 'CP' && category === 'om';
@@ -184,7 +224,7 @@ export function DocumentNumberGenerator() {
 
   async function handleAddToRegister() {
     if (!fullNumber || !projectType || !category || !revision || !revisionType) return;
-    const baseKey = buildBaseKey(projectType, projectNumber, currentDocType);
+    const baseKey = buildBaseKey(projectType, issuedProjectNumber, currentDocType);
     if (!baseKey) return;
     try {
       await addToRegister({
@@ -192,7 +232,7 @@ export function DocumentNumberGenerator() {
         baseKey,
         projectType,
         projectTypeName: getProjectType(projectType).name,
-        projectNumber: projectNumber.trim(),
+        projectNumber: issuedProjectNumber.trim(),
         client: client.trim(),
         description: description.trim(),
         category,
@@ -239,7 +279,7 @@ export function DocumentNumberGenerator() {
     const ctx: Record<string, string> = {
       documentNumber: fullNumber,
       projectType: projectType!,
-      projectNumber: projectNumber.trim(),
+      projectNumber: issuedProjectNumber.trim(),
       client: client.trim(),
       description: description.trim(),
       docType: currentDocType,
@@ -441,7 +481,7 @@ export function DocumentNumberGenerator() {
   const formatParts = isPcn
     ? [
         { label: 'PCN', value: 'PCN', filled: true },
-        { label: 'NUMBER', value: projectNumber.replace(/^PCN[\s\-–—]*/i, '') || null, filled: !!projectNumber },
+        { label: 'NUMBER', value: issuedProjectNumber || null, filled: !!issuedProjectNumber },
       ]
     : [
         { label: 'MCI', value: 'MCI', filled: true },
@@ -500,21 +540,58 @@ export function DocumentNumberGenerator() {
             ))}
           </div>
           <p className="text-[11px] text-gray-500 mt-3">
-            <strong>PS</strong> → Flowtronex (PS Go-By) · <strong>TRT</strong> → WET · <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI · <strong>ENG</strong> → Engineering, all departments. PM discipline. PCN opens a blank.
+            <strong>PS</strong> → Flowtronex (PS Go-By) · <strong>TRT</strong> → WET · <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI · <strong>ENG</strong> → Engineering. A PCN number is the next one after the last PCN.
           </p>
         </div>
 
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">2</div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Enter Project Number</h2>
+            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">{isPcn ? 'PCN number' : 'Enter Project Number'}</h2>
           </div>
           <div className="max-w-xs">
-            <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Number</label>
-            <input type="text" value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder={isPcn ? 'e.g. 161' : 'e.g. 0000502'} maxLength={15} disabled={!projectType} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-mci-red" />
             {isPcn ? (
-              <p className="text-[11px] text-gray-500 mt-1">PCN numbers are only PCN-161. Enter the number. Cover, revision table, and contents stay in front. The notice starts after them.</p>
-            ) : null}
+              <>
+                <div className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 font-mono text-sm font-bold text-mci-charcoal">
+                  {pcnNext ? `PCN-${pcnNext}` : 'Waiting for the last PCN'}
+                </div>
+                {pcnScanned > 0 ? (
+                  <p className="text-[11px] text-gray-500 mt-1">
+                    Last one on file is PCN-{pcnLast}. This notice is the next number. 161 was only an example.
+                  </p>
+                ) : (
+                  <>
+                    <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mt-2 mb-1">
+                      Last PCN already issued
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      value={pcnFloor}
+                      onChange={(e) => {
+                        const next = e.target.value.replace(/\D/g, '');
+                        setPcnFloor(next);
+                        try {
+                          localStorage.setItem('mci_pcn_floor', next);
+                        } catch {
+                          /* private mode */
+                        }
+                      }}
+                      placeholder="Last number, not this one"
+                      className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red"
+                    />
+                    <p className="text-[11px] text-gray-500 mt-1">
+                      None are saved here yet. Enter the last PCN that already exists. The next number is assigned from that, once.
+                    </p>
+                  </>
+                )}
+              </>
+            ) : (
+              <>
+                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Number</label>
+                <input type="text" value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder="e.g. 0000502" maxLength={15} disabled={!projectType} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-mci-red" />
+              </>
+            )}
           </div>
         </div>
 

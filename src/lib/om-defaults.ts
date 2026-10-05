@@ -183,11 +183,20 @@ export function initialOmFields(
       documentNumber,
       blankDocument: false,
     });
-    const seeded = tpl.emptyFieldMap();
+    const stamp = (fields: Record<string, string>) => {
+      const num = /^PCN-/i.test(documentNumber) ? documentNumber : '';
+      if (!num) return fields;
+      const next: Record<string, string> = {};
+      Object.entries(fields).forEach(([id, value]) => {
+        next[id] = String(value || '').split('PCN-XXX').join(num);
+      });
+      return next;
+    };
+    const seeded = stamp(tpl.emptyFieldMap());
     if (!draftFields || typeof draftFields !== 'object') return seeded;
     const hasText = Object.values(draftFields).some((v) => typeof v === 'string' && v.trim());
     if (!hasText) return seeded;
-    return applySavedFields(seeded, draftFields);
+    return stamp(applySavedFields(seeded, draftFields));
   }
 
   if (blank || locked.blank) {
