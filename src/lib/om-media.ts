@@ -132,6 +132,12 @@ export type MediaBlockKind = 'alert' | 'table' | 'image';
 
 export type MediaBlockRef = { kind: MediaBlockKind; id: string };
 
+export interface SectionTextBox {
+  content: string;
+  align: 'left' | 'center' | 'right';
+  border: boolean;
+}
+
 export interface SectionMedia {
   images: SectionImage[];
   tables: SectionTable[];
@@ -140,6 +146,8 @@ export interface SectionMedia {
   hmiPlates?: HmiPlate[];
   /** Optional interleaved order for alerts / images / tables. Missing => alerts then images then tables. */
   blockOrder?: MediaBlockRef[];
+  /** Callout inside the section. Not a heading. */
+  textBox?: SectionTextBox;
 }
 
 export type MediaMap = Record<string, SectionMedia>;
@@ -245,6 +253,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
       alerts: p.alerts || [],
     })),
     ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
+    ...(m.textBox ? { textBox: m.textBox } : {}),
   };
 }
 
@@ -347,6 +356,15 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         dataUrl: '',
       })),
       ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
+      ...(m.textBox
+        ? {
+            textBox: {
+              content: m.textBox.content || '',
+              align: m.textBox.align === 'center' || m.textBox.align === 'right' ? m.textBox.align : 'left',
+              border: m.textBox.border !== false,
+            },
+          }
+        : {}),
     };
   });
   return out;

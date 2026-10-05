@@ -17,6 +17,7 @@ import {
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
+import { majorBodyFieldId } from '@/lib/om-template';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
@@ -297,8 +298,23 @@ export function applyDraftToState(
       );
   const fieldPatches: Record<string, string> = {};
   const mediaMoves: { from: string; to: string }[] = [];
+  const boxMoves: { pid: string; content: string; align: 'left' | 'center' | 'right'; border: boolean }[] = [];
   const flowedCustoms: Record<number, CustomSection[]> = {};
   (firstOpenBlank ? [] : flowed.customs).forEach((s) => {
+    if (s.box) {
+      const anchor = String(s.insertAfter || s.sectionNum || '').replace(/\.0$/, '');
+      const majorN = parseInt(anchor.split('.')[0], 10) || 0;
+      const pid = !anchor || !anchor.includes('.') ? majorBodyFieldId(majorN) : fieldIdFromSectionNum(anchor);
+      if (pid) {
+        boxMoves.push({
+          pid,
+          content: s.content || '',
+          align: s.align === 'center' || s.align === 'right' ? s.align : 'left',
+          border: s.border !== false,
+        });
+      }
+      return;
+    }
     if (isParentBodyDuplicate(s, tplForNumbers.parentHeadings)) {
       const parentNum = parentNumForTitle(s.title || '', tplForNumbers.parentHeadings);
       const pid = parentNum ? fieldIdFromSectionNum(parentNum) : '';
@@ -343,8 +359,17 @@ export function applyDraftToState(
       alerts: [...(dest.alerts || []), ...(src.alerts || [])],
       pdfs: [...(dest.pdfs || []), ...(src.pdfs || [])],
       hmiPlates: [...(dest.hmiPlates || []), ...(src.hmiPlates || [])],
+      ...(dest.textBox ? { textBox: dest.textBox } : {}),
     };
     delete mergedMedia[from];
+  });
+  boxMoves.forEach((box) => {
+    const dest = mergedMedia[box.pid] || { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
+    if ((dest.textBox?.content || '').trim()) return;
+    mergedMedia[box.pid] = {
+      ...dest,
+      textBox: { content: box.content, align: box.align, border: box.border },
+    };
   });
   setters.setMediaMap(
     initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank, ctx.psTemplateId, ctx.wetTemplateId)

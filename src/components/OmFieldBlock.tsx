@@ -10,6 +10,7 @@ import { RichTextArea } from './RichTextArea';
 import {
   type MediaMap,
   type SectionMedia,
+  type SectionTextBox,
   getMedia,
   tableHeaderBlue,
 } from '@/lib/om-media';
@@ -42,6 +43,64 @@ interface Props {
   onRename?: (title: string) => void;
   onDelete?: () => void;
   isFixed?: boolean;
+}
+
+function TextBoxEditor({
+  box,
+  onChange,
+}: {
+  box: SectionTextBox;
+  onChange: (next: SectionTextBox | undefined) => void;
+}) {
+  const align = box.align === 'center' || box.align === 'right' ? box.align : 'left';
+  return (
+    <div className="mt-2">
+      <div className="flex flex-wrap items-center gap-1 mb-1">
+        {(['left', 'center', 'right'] as const).map((side) => (
+          <button
+            key={side}
+            type="button"
+            onClick={() => onChange({ ...box, align: side })}
+            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+              align === side ? 'bg-[#1565A3] text-white border-[#1565A3]' : 'border-gray-300 text-gray-600'
+            }`}
+          >
+            {side === 'left' ? 'Left' : side === 'center' ? 'Center' : 'Right'}
+          </button>
+        ))}
+        <button
+          type="button"
+          onClick={() => onChange({ ...box, border: box.border === false })}
+          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
+            box.border === false ? 'border-gray-300 text-gray-600' : 'bg-[#1565A3] text-white border-[#1565A3]'
+          }`}
+        >
+          Border
+        </button>
+        <button
+          type="button"
+          onClick={() => onChange(undefined)}
+          className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-200 text-red-600"
+        >
+          Remove box
+        </button>
+      </div>
+      <div
+        style={{
+          textAlign: align,
+          border: box.border === false ? undefined : '1px solid #111',
+          padding: box.border === false ? undefined : '8px 10px',
+        }}
+      >
+        <RichTextArea
+          value={box.content || ''}
+          onChange={(content) => onChange({ ...box, content })}
+          rows={4}
+          placeholder="Type in the box. Use the font tools above."
+        />
+      </div>
+    </div>
+  );
 }
 
 export function OmFieldBlock({
@@ -186,6 +245,12 @@ export function OmFieldBlock({
             : placeholder
         }
       />
+      {media.textBox ? (
+        <TextBoxEditor
+          box={media.textBox}
+          onChange={(textBox) => onMediaChange(id, { ...media, textBox })}
+        />
+      ) : null}
       {isHmiSection && (
         <HmiPlateEditor
           plates={media.hmiPlates || []}

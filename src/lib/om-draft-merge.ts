@@ -68,6 +68,7 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
       alerts,
       pdfs: (b.pdfs && b.pdfs.length ? b.pdfs : f.pdfs) || [],
       hmiPlates,
+      ...(b.textBox || f.textBox ? { textBox: b.textBox || f.textBox } : {}),
     };
   });
   return out;

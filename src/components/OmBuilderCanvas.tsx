@@ -318,7 +318,7 @@ export function OmBuilderCanvas(props: {
             }))
             .filter((sub) => sub.fields.length > 0 || groupNeedsParentBody(sub.key, [], tpl.fixed));
 
-          const majorCustoms = (customSections[major] || []).filter((s) => s.level !== 1);
+          const majorCustoms = (customSections[major] || []).filter((s) => s.level !== 1 && !s.box);
           const orderedFields: { id: string; num: string }[] = [];
           const seenParent = new Set<string>();
           const renderedParent = new Set<string>();

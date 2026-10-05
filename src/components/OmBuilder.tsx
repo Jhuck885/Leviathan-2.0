@@ -8,6 +8,7 @@ import { OmBuilderCanvas } from './OmBuilderCanvas';
 import {
   type MediaMap,
   type SectionMedia,
+  emptyMedia,
   shrinkMediaMapForSave,
   dropOversizedDraftImages,
   shrinkCoverImage,
@@ -21,7 +22,7 @@ import {
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { exportOmPdf } from '@/lib/om-pdf-export';
-import { getOmTemplate, emptyFieldMap } from '@/lib/om-template';
+import { getOmTemplate, emptyFieldMap, majorBodyFieldId } from '@/lib/om-template';
 import {
   type SectionOverrides,
   emptySectionOverrides,
@@ -42,6 +43,7 @@ import {
   OM_AUTOSAVE_EVENT,
   applyLocalDraftSidecars,
 } from '@/lib/om-builder-autosave';
+import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import {
@@ -528,20 +530,27 @@ export function OmBuilder() {
     (major: number, data: AddSectionPayload) => {
       const contextNum = (data.insertAfter || String(major)).trim();
       if (data.box) {
-        const box: CustomSection = {
-          id: 'c' + Date.now() + Math.floor(Math.random() * 1000),
-          sectionNum: contextNum,
-          title: '',
-          content: data.content || '',
-          level: 2,
-          insertAfter: contextNum,
-          box: true,
-          border: data.border !== false,
-          align: data.align === 'center' || data.align === 'right' ? data.align : 'left',
-        };
-        setCustomSections((prev) =>
-          rebucketCustomSections({ ...prev, [major]: [...(prev[major] || []), box] })
-        );
+        const anchor = contextNum.replace(/\.0$/, '');
+        const majorN = parseInt(anchor.split('.')[0], 10) || major;
+        const pid = !anchor.includes('.') ? majorBodyFieldId(majorN) : fieldIdFromSectionNum(anchor);
+        const align: 'left' | 'center' | 'right' =
+          data.align === 'center' || data.align === 'right' ? data.align : 'left';
+        setMediaMap((prev) => {
+          const cur = prev[pid] || emptyMedia();
+          const next: MediaMap = {
+            ...prev,
+            [pid]: {
+              ...cur,
+              textBox: {
+                content: data.content || cur.textBox?.content || '',
+                align,
+                border: data.border !== false,
+              },
+            },
+          };
+          mediaMapRef.current = next;
+          return next;
+        });
         return;
       }
       const allCustoms =

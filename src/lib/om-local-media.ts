@@ -43,7 +43,8 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
           (m.tables && m.tables.length) ||
           (m.alerts && m.alerts.length) ||
           (m.hmiPlates && m.hmiPlates.length) ||
-          (m.pdfs && m.pdfs.length);
+          (m.pdfs && m.pdfs.length) ||
+          (m.textBox && (m.textBox.content || '').trim());
         if (has) slim[k] = m;
       });
       localStorage.setItem(mediaKey(documentNumber), JSON.stringify(slim));
