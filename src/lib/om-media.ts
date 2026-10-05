@@ -132,9 +132,15 @@ export type MediaBlockKind = 'alert' | 'table' | 'image';
 
 export type MediaBlockRef = { kind: MediaBlockKind; id: string };
 
+export type TextAlign = 'left' | 'center' | 'right' | 'justify';
+
+export function textAlignOf(value: unknown): TextAlign {
+  return value === 'center' || value === 'right' || value === 'justify' ? value : 'left';
+}
+
 export interface SectionTextBox {
   content: string;
-  align: 'left' | 'center' | 'right';
+  align: TextAlign;
   border: boolean;
 }
 
@@ -360,7 +366,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         ? {
             textBox: {
               content: m.textBox.content || '',
-              align: m.textBox.align === 'center' || m.textBox.align === 'right' ? m.textBox.align : 'left',
+              align: textAlignOf(m.textBox.align),
               border: m.textBox.border !== false,
             },
           }

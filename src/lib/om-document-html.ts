@@ -66,7 +66,7 @@ export interface CustomSec {
   level: 1 | 2 | 3;
   insertAfter?: string;
   box?: boolean;
-  align?: 'left' | 'center' | 'right';
+  align?: 'left' | 'center' | 'right' | 'justify';
   border?: boolean;
 }
 
@@ -334,13 +334,13 @@ export function buildOmDocumentHtml(opts: {
     }
   };
 
-  const bodyPara = (text: string, align?: 'left' | 'center' | 'right') =>
+  const bodyPara = (text: string, align?: 'left' | 'center' | 'right' | 'justify') =>
     formatRichText(keepFieldText(text), { linkColor: majorColor, align });
 
   const emitTextBox = (id: string) => {
     const box = getMedia(mediaMap, id).textBox;
     if (!box || !(box.content || '').trim()) return;
-    const align = box.align === 'center' || box.align === 'right' ? box.align : 'left';
+    const align = box.align === 'center' || box.align === 'right' || box.align === 'justify' ? box.align : 'left';
     const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
     html +=
       `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="margin:8px 0;padding:8px 10px;${border}text-align:${align};">` +

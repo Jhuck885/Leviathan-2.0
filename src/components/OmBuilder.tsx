@@ -9,6 +9,7 @@ import {
   type MediaMap,
   type SectionMedia,
   emptyMedia,
+  textAlignOf,
   shrinkMediaMapForSave,
   dropOversizedDraftImages,
   shrinkCoverImage,
@@ -533,8 +534,7 @@ export function OmBuilder() {
         const anchor = contextNum.replace(/\.0$/, '');
         const majorN = parseInt(anchor.split('.')[0], 10) || major;
         const pid = !anchor.includes('.') ? majorBodyFieldId(majorN) : fieldIdFromSectionNum(anchor);
-        const align: 'left' | 'center' | 'right' =
-          data.align === 'center' || data.align === 'right' ? data.align : 'left';
+        const align = textAlignOf(data.align);
         setMediaMap((prev) => {
           const cur = prev[pid] || emptyMedia();
           const next: MediaMap = {

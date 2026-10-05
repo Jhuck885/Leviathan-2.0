@@ -1,5 +1,6 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { MediaMap } from '@/lib/om-media';
+import { textAlignOf } from '@/lib/om-media';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import { selectOmTemplate } from '@/lib/om-template-select';
@@ -140,7 +141,7 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
       const isBox =
         item.box === true ||
         (lvl !== 1 && !!anchor && anchor === sectionNum && (storedTitle === '' || storedTitle === 'Custom'));
-      const align = item.align === 'center' || item.align === 'right' ? item.align : 'left';
+      const align = textAlignOf(item.align);
       return {
         id: String(item.id || 'c' + Date.now() + i),
         sectionNum,
@@ -298,7 +299,7 @@ export function applyDraftToState(
       );
   const fieldPatches: Record<string, string> = {};
   const mediaMoves: { from: string; to: string }[] = [];
-  const boxMoves: { pid: string; content: string; align: 'left' | 'center' | 'right'; border: boolean }[] = [];
+  const boxMoves: { pid: string; content: string; align: 'left' | 'center' | 'right' | 'justify'; border: boolean }[] = [];
   const flowedCustoms: Record<number, CustomSection[]> = {};
   (firstOpenBlank ? [] : flowed.customs).forEach((s) => {
     if (s.box) {
@@ -309,7 +310,7 @@ export function applyDraftToState(
         boxMoves.push({
           pid,
           content: s.content || '',
-          align: s.align === 'center' || s.align === 'right' ? s.align : 'left',
+          align: textAlignOf(s.align),
           border: s.border !== false,
         });
       }

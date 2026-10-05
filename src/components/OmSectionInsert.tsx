@@ -15,7 +15,7 @@ export interface CustomSection {
   insertAfter?: string;
   /** Not a numbered heading. A bordered block of rich text. */
   box?: boolean;
-  align?: 'left' | 'center' | 'right';
+  align?: 'left' | 'center' | 'right' | 'justify';
   border?: boolean;
 }
 
@@ -88,7 +88,7 @@ export function OmSectionInsert({
   const [title, setTitle] = useState('');
   const [customNum, setCustomNum] = useState('');
   const [boxBorder, setBoxBorder] = useState(true);
-  const [boxAlign, setBoxAlign] = useState<'left' | 'center' | 'right'>('left');
+  const [boxAlign, setBoxAlign] = useState<'left' | 'center' | 'right' | 'justify'>('left');
 
   const level1Preview = useMemo(
     () => previewLevel1(contextNum, major),
@@ -347,7 +347,7 @@ export function OmSectionInsert({
       {mode === 'box' ? (
         <div className="flex flex-wrap items-center gap-2">
           <span className="text-[10px] font-semibold text-gray-500 uppercase">Align</span>
-          {(['left', 'center', 'right'] as const).map((side) => (
+          {(['left', 'center', 'right', 'justify'] as const).map((side) => (
             <button
               key={side}
               type="button"
@@ -358,7 +358,7 @@ export function OmSectionInsert({
                   : 'bg-white text-gray-600 border-gray-300'
               }`}
             >
-              {side[0].toUpperCase() + side.slice(1)}
+              {side === 'justify' ? 'Justify' : side[0].toUpperCase() + side.slice(1)}
             </button>
           ))}
           <label className="inline-flex items-center gap-1.5 text-[11px] text-gray-700 ml-1">

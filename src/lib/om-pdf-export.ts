@@ -235,6 +235,7 @@ function buildPrintCss(brandBlue: string): string {
     ${dataTable} th { background-color: ${blue} !important; color: #fff !important; border: 1px solid #111 !important; }
     ${dataTable} td { border: 1px solid #111 !important; }
     .om-text-box { border: 1px solid #111 !important; box-sizing: border-box !important; }
+    .om-text-box .om-indent, .om-text-box .om-hang { text-align: inherit !important; }
     .om-text-box-plain { border: none !important; }
     .om-pdf-pack-note { display: none !important; }
     h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
