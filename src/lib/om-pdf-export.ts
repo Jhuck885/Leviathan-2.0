@@ -212,6 +212,10 @@ function buildPrintCss(brandBlue: string): string {
     white-space: normal !important;
   }
   a, a.om-link { color: ${blue}; text-decoration: underline; font-weight: 700; }
+  u.om-u, .om-u {
+    text-decoration: none !important;
+    border-bottom: 1px solid currentColor !important;
+  }
   .om-color, span[data-color], a.om-link {
     -webkit-text-fill-color: unset !important;
     -webkit-print-color-adjust: exact !important;

@@ -17,6 +17,7 @@ import {
   applyMultiLineBold,
   applyMultiLineFontColor,
   applyMultiLineItalic,
+  applyMultiLineUnderline,
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
 import { INDENT_ICON, OUTDENT_ICON } from '@/lib/om-indent-icons';
@@ -358,11 +359,12 @@ export function RichTextArea({
     emit();
   };
 
-  const applyWrap = (kind: 'bold' | 'italic') => {
+  const applyWrap = (kind: 'bold' | 'italic' | 'underline') => {
     const root = prepareLines();
     if (!root) return;
     restoreSaved();
     if (kind === 'bold') applyMultiLineBold(root, savedSelRef.current);
+    else if (kind === 'underline') applyMultiLineUnderline(root, savedSelRef.current);
     else applyMultiLineItalic(root, savedSelRef.current);
     emit();
   };
@@ -485,6 +487,9 @@ export function RichTextArea({
     } else if (key === 'i') {
       e.preventDefault();
       applyWrap('italic');
+    } else if (key === 'u') {
+      e.preventDefault();
+      applyWrap('underline');
     } else if (key === 'k') {
       e.preventDefault();
       applyLink();
@@ -507,6 +512,9 @@ export function RichTextArea({
         </button>
         <button type="button" title="Italic (Ctrl+I)" onMouseDown={holdSel} onClick={() => applyWrap('italic')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
           <span className="italic font-serif">I</span>
+        </button>
+        <button type="button" title="Underline (Ctrl+U)" onMouseDown={holdSel} onClick={() => applyWrap('underline')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
+          <span className="underline">U</span>
         </button>
         <span className="relative inline-flex">
           <button

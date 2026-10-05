@@ -132,6 +132,10 @@ const ITAL_CLOSE = '{/i}';
 function applyEmphasis(s: string): string {
   s = s.replace(/\{b\}([\s\S]*?)\{\/b\}/gi, '<strong class="om-b" style="font-weight:700">$1</strong>');
   s = s.replace(/\{i\}([\s\S]*?)\{\/i\}/gi, '<em class="om-i" style="font-style:italic">$1</em>');
+  s = s.replace(
+    /\{u\}([\s\S]*?)\{\/u\}/gi,
+    '<u class="om-u" style="text-decoration:underline;text-underline-offset:2px">$1</u>'
+  );
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="om-b" style="font-weight:700">$1</strong>');
   s = s.replace(/(^|[^\*])\*([^*]+)\*(?!\*)/g, '$1<em class="om-i" style="font-style:italic">$2</em>');
   s = s.replace(/(^|[^_])_([^_]+)_/g, '$1<em class="om-i" style="font-style:italic">$2</em>');
@@ -140,18 +144,18 @@ function applyEmphasis(s: string): string {
 
 /** Drop any marker the renderer did not consume so `{b}` never prints as text. */
 function stripDanglingMarkers(s: string): string {
-  return s.replace(/\{\/?b\}|\{\/?i\}|\{\/color\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/gi, '');
+  return s.replace(/\{\/?b\}|\{\/?i\}|\{\/?u\}|\{\/color\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}/gi, '');
 }
 
-export type RichRun = { text: string; b: boolean; i: boolean; color: string | null };
+export type RichRun = { text: string; b: boolean; i: boolean; u: boolean; color: string | null };
 
 function mergeRuns(runs: RichRun[]): RichRun[] {
   const out: RichRun[] = [];
   for (const run of runs) {
     if (!run.text) continue;
     const prev = out[out.length - 1];
-    if (prev && prev.b === run.b && prev.i === run.i && prev.color === run.color) prev.text += run.text;
-    else out.push({ text: run.text, b: run.b, i: run.i, color: run.color });
+    if (prev && prev.b === run.b && prev.i === run.i && prev.u === run.u && prev.color === run.color) prev.text += run.text;
+    else out.push({ text: run.text, b: run.b, i: run.i, u: run.u, color: run.color });
   }
   return out;
 }
@@ -163,6 +167,7 @@ export function parseRichRuns(raw: string): RichRun[] {
   let buf = '';
   let b = 0;
   let i = 0;
+  let u = 0;
   const colors: string[] = [];
   const flush = () => {
     if (!buf) return;
@@ -170,6 +175,7 @@ export function parseRichRuns(raw: string): RichRun[] {
       text: buf,
       b: b > 0,
       i: i > 0,
+      u: u > 0,
       color: colors.length ? colors[colors.length - 1] : null,
     });
     buf = '';
@@ -202,6 +208,18 @@ export function parseRichRuns(raw: string): RichRun[] {
       p += 4;
       continue;
     }
+    if (lower.startsWith('{u}')) {
+      flush();
+      u += 1;
+      p += 3;
+      continue;
+    }
+    if (lower.startsWith('{/u}')) {
+      flush();
+      u = Math.max(0, u - 1);
+      p += 4;
+      continue;
+    }
     if (lower.startsWith('{/color}')) {
       flush();
       colors.pop();
@@ -227,11 +245,16 @@ export function serializeRichRuns(runs: RichRun[]): string {
   let out = '';
   let b = false;
   let i = false;
+  let u = false;
   let color: string | null = null;
   const close = () => {
     if (color) {
       out += '{/color}';
       color = null;
+    }
+    if (u) {
+      out += '{/u}';
+      u = false;
     }
     if (i) {
       out += '{/i}';
@@ -244,7 +267,7 @@ export function serializeRichRuns(runs: RichRun[]): string {
   };
   for (const run of runs) {
     if (!run.text) continue;
-    if (b !== run.b || i !== run.i || color !== run.color) {
+    if (b !== run.b || i !== run.i || u !== run.u || color !== run.color) {
       close();
       if (run.b) {
         out += '{b}';
@@ -253,6 +276,10 @@ export function serializeRichRuns(runs: RichRun[]): string {
       if (run.i) {
         out += '{i}';
         i = true;
+      }
+      if (run.u) {
+        out += '{u}';
+        u = true;
       }
       if (run.color) {
         out += '{color:' + run.color + '}';
@@ -277,12 +304,12 @@ export function applyRichStyle(
   raw: string,
   start: number,
   end: number,
-  kind: 'b' | 'i' | 'color',
+  kind: 'b' | 'i' | 'u' | 'color',
   hex?: string | null
 ): string {
-  const chars: { ch: string; b: boolean; i: boolean; color: string | null }[] = [];
+  const chars: { ch: string; b: boolean; i: boolean; u: boolean; color: string | null }[] = [];
   parseRichRuns(raw).forEach((run) => {
-    for (const ch of run.text) chars.push({ ch, b: run.b, i: run.i, color: run.color });
+    for (const ch of run.text) chars.push({ ch, b: run.b, i: run.i, u: run.u, color: run.color });
   });
   const from = Math.max(0, start);
   const to = Math.min(chars.length, end);
@@ -298,6 +325,11 @@ export function applyRichStyle(
     slice.forEach((c) => {
       c.i = on;
     });
+  } else if (kind === 'u') {
+    const on = !slice.every((c) => c.u);
+    slice.forEach((c) => {
+      c.u = on;
+    });
   } else {
     const next = hex ? normalizeHex(hex) : null;
     slice.forEach((c) => {
@@ -307,8 +339,8 @@ export function applyRichStyle(
   const next: RichRun[] = [];
   chars.forEach((c) => {
     const prev = next[next.length - 1];
-    if (prev && prev.b === c.b && prev.i === c.i && prev.color === c.color) prev.text += c.ch;
-    else next.push({ text: c.ch, b: c.b, i: c.i, color: c.color });
+    if (prev && prev.b === c.b && prev.i === c.i && prev.u === c.u && prev.color === c.color) prev.text += c.ch;
+    else next.push({ text: c.ch, b: c.b, i: c.i, u: c.u, color: c.color });
   });
   return serializeRichRuns(next);
 }
@@ -392,6 +424,9 @@ export function serializeRichNode(node: Node): string {
   if (tag === 'em' || tag === 'i' || el.classList.contains('om-i')) {
     return withColor(el, `${ITAL_OPEN}${inner}${ITAL_CLOSE}`);
   }
+  if (tag === 'u' || el.classList.contains('om-u') || el.style.textDecoration === 'underline') {
+    return withColor(el, `{u}${inner}{/u}`);
+  }
   if (tag === 'br') return '\n';
   if (tag === 'div' || tag === 'p' || tag === 'li') return '\n' + inner;
   return withColor(el, inner);
@@ -462,6 +497,10 @@ export const OM_RICH_PRINT_CSS = `
 }
 .om-b, strong.om-b { font-weight: 700 !important; }
 .om-i, em.om-i { font-style: italic !important; }
+u.om-u, .om-u {
+  text-decoration: none !important;
+  border-bottom: 1px solid currentColor !important;
+}
 .om-color, .om-color font { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
 `;
 

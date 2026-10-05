@@ -132,3 +132,10 @@ export function applyMultiLineItalic(
 ): HTMLElement[] {
   return paintJobs(jobsFor(root, saved), (raw, start, end) => applyRichStyle(raw, start, end, 'i'));
 }
+
+export function applyMultiLineUnderline(
+  root: HTMLElement,
+  saved?: ColorSavedSel | null
+): HTMLElement[] {
+  return paintJobs(jobsFor(root, saved), (raw, start, end) => applyRichStyle(raw, start, end, 'u'));
+}
