@@ -89,21 +89,6 @@ export function buildBaseKey(
   return `${projectType}|${projectNumber.trim()}|${docType}`;
 }
 
-/** Highest PCN-### already used. 0 when none of these strings contain one. */
-export function highestPcnSerial(values: Iterable<string>): number {
-  let max = 0;
-  for (const raw of values) {
-    const s = String(raw || '').toUpperCase();
-    const re = /PCN-(\d+)\b/g;
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(s))) {
-      const n = parseInt(match[1], 10);
-      if (n > max) max = n;
-    }
-  }
-  return max;
-}
-
 export function getRevisionLabel(revision: string): string {
   // Labels keyed by bare code (0.1, A, …)
   const bare = revision.replace(/^REV/i, '').trim();
