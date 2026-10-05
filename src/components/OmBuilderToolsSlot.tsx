@@ -4,6 +4,7 @@ import { useCallback, useMemo, type ReactNode } from 'react';
 import { OmDocToolsBar } from './OmDocToolsBar';
 import { OmNewDocumentButton } from './OmNewDocumentButton';
 import { OmDownloadSnapshotButton } from './OmDownloadSnapshotButton';
+import { OmSaveAsTemplateButton } from './OmSaveAsTemplateButton';
 import { OmSaveCloseButton } from './OmSaveCloseButton';
 import { buildSectionTextEntries } from './om-builder-section-entries';
 import type { CustomSection } from './OmSectionInsert';
@@ -132,6 +133,13 @@ export function OmBuilderToolsSlot({
     >
       <OmNewDocumentButton />
       {children}
+      <OmSaveAsTemplateButton
+        documentNumber={documentNumber || ''}
+        fields={fields}
+        customSections={customSections}
+        sectionOverrides={sectionOverrides}
+        mediaMap={mediaMap}
+      />
       <OmDownloadSnapshotButton />
       <OmSaveCloseButton />
     </OmDocToolsBar>
