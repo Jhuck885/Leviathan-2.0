@@ -44,6 +44,8 @@ export function docTypeNameFor(code: string): string {
     case 'WSP':
     case 'WS':
       return 'Written Specs';
+    case 'PCN':
+      return 'Project Change Notification';
     case 'OMM':
       return 'O&M Manual';
     case 'MNT':

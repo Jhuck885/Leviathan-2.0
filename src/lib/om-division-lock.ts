@@ -97,10 +97,15 @@ export function lockSession(opts: {
 
   const locked: LockedSession = { division, kind, blank: false };
 
-  if (division === 'ENG' || kind === 'PCN') {
+  if (kind === 'PCN') {
+    locked.kind = 'PCN';
+    locked.blank = false;
+    return locked;
+  }
+
+  if (division === 'ENG') {
     locked.psTemplateId = 'blank';
     locked.blank = true;
-    locked.kind = kind === 'PCN' ? 'PCN' : kind;
     return locked;
   }
 

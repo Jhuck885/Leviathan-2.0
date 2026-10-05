@@ -117,7 +117,11 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     client: String(raw.client || ''),
     description: String(raw.description || raw.desc || ''),
     docType: kind || String(raw.docType || raw.type || ''),
-    docTypeName: isWsp ? 'Written Specs' : docTypeNameFor(kind || String(raw.docType || '')) || String(raw.docTypeName || raw.typeName || ''),
+    docTypeName: kind === 'PCN'
+      ? 'Project Change Notification'
+      : isWsp
+        ? 'Written Specs'
+        : docTypeNameFor(kind || String(raw.docType || '')) || String(raw.docTypeName || raw.typeName || ''),
     revision: String(raw.revision || raw.rev || ''),
     revisionLabel: String(raw.revisionLabel || ''),
     wetTemplateId: isWsp ? undefined : locked.wetTemplateId,
@@ -380,7 +384,15 @@ export function applyDraftToState(
     };
   });
   setters.setMediaMap(
-    initialOmMedia(ctx.projectType, mergedMedia, firstOpenBlank, ctx.psTemplateId, ctx.wetTemplateId)
+    initialOmMedia(
+      ctx.projectType,
+      mergedMedia,
+      firstOpenBlank,
+      ctx.psTemplateId,
+      ctx.wetTemplateId,
+      ctx.docType,
+      ctx.documentNumber
+    )
   );
   if (!firstOpenBlank && draft?.customSections) {
     setters.setCustomSections(rebucketCustomSections(flowedCustoms));

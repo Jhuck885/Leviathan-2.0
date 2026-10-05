@@ -50,6 +50,12 @@ export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
   const { projectType, projectNumber, client, description, docType, revision } = parts;
   if (!projectType || !projectNumber.trim() || !docType || !revision) return null;
 
+  if (docType.toUpperCase() === 'PCN') {
+    const n = projectNumber.trim().replace(/^PCN[\s\-–—]*/i, '');
+    if (!n) return null;
+    return `PCN-${n}`;
+  }
+
   const revTag = formatRevisionTag(revision);
 
   return [

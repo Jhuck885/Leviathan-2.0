@@ -220,15 +220,15 @@ export function DocumentNumberGenerator() {
     const userPs = !openingWsp && !openingEngOmm && projectType === 'PS' && isUserTemplateId(psTemplateId);
     const userCp = !openingWsp && !openingEngOmm && projectType === 'CP' && isUserTemplateId(psTemplateId);
     const userWsp = openingWsp && isUserTemplateId(wspTemplateId);
-    if (!openingWsp && !openingEngOmm && projectType === 'TRT' && !isWetTemplateId(wetTemplateId) && !userWet) {
+    if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'TRT' && !isWetTemplateId(wetTemplateId) && !userWet) {
       alert('Select a WET System O&M Template before opening the builder.');
       return;
     }
-    if (!openingWsp && !openingEngOmm && projectType === 'PS' && !isPsTemplateId(psTemplateId) && !userPs) {
+    if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'PS' && !isPsTemplateId(psTemplateId) && !userPs) {
       alert('Select PS Go-By before opening the builder.');
       return;
     }
-    if (!openingWsp && !openingEngOmm && projectType === 'CP' && !isCpTemplateId(psTemplateId) && !userCp) {
+    if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'CP' && !isCpTemplateId(psTemplateId) && !userCp) {
       alert('Select a CP OMM template before opening the builder.');
       return;
     }
@@ -260,8 +260,8 @@ export function DocumentNumberGenerator() {
     if (openingWsp && !userWsp) ctx.wspTemplateId = wspTemplateId || defaultWspTemplateId(projectType);
     if (openingEngOmm) ctx.blankDocument = '1';
     if (openingPcn) {
-      ctx.blankDocument = '1';
-      ctx.psTemplateId = 'blank';
+      ctx.docType = 'PCN';
+      ctx.docTypeName = 'Project Change Notification';
     }
 
     const userId = userWsp
@@ -311,7 +311,7 @@ export function DocumentNumberGenerator() {
       if (!posted.ok) {
         alert('The template is in the builder. Click Save Draft so this number keeps it. ' + (posted.error || ''));
       }
-    } else if (!hasBook && (openingEngOmm || openingPcn || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank')) {
+    } else if (!hasBook && (openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank')) {
       const draft = blankBookPayload(fullNumber, ctx);
       try {
         localStorage.setItem('mci_om_draft_' + fullNumber, JSON.stringify(draft));
@@ -325,7 +325,7 @@ export function DocumentNumberGenerator() {
     }
 
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
-    setBlankOmSession(openingEngOmm || openingPcn || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank');
+    setBlankOmSession(openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank');
     window.location.href = '/om-builder';
   }
 
@@ -349,10 +349,9 @@ export function DocumentNumberGenerator() {
     if (!wspRow && !engOmmRow && entry.projectType === 'TRT') ctx.wetTemplateId = DEFAULT_WET_TEMPLATE_ID;
     if (!wspRow && !engOmmRow && entry.projectType === 'CP') ctx.psTemplateId = DEFAULT_CP_TEMPLATE_ID;
     if (wspRow) ctx.wspTemplateId = defaultWspTemplateId(entry.projectType);
-    if (engOmmRow || pcnRow) ctx.blankDocument = '1';
-    if (pcnRow) ctx.psTemplateId = 'blank';
+    if (engOmmRow) ctx.blankDocument = '1';
     localStorage.setItem('mci_om_context', JSON.stringify(ctx));
-    setBlankOmSession(engOmmRow || pcnRow);
+    setBlankOmSession(engOmmRow);
     window.location.href = '/om-builder';
   }
 
@@ -439,15 +438,20 @@ export function DocumentNumberGenerator() {
     URL.revokeObjectURL(url);
   }
 
-  const formatParts = [
-    { label: 'MCI', value: 'MCI', filled: true },
-    { label: 'TYPE', value: projectType, filled: !!projectType },
-    { label: 'PROJ NO.', value: projectNumber || null, filled: !!projectNumber },
-    { label: 'CLIENT', value: client || null, filled: !!client },
-    { label: 'DESCRIPTION', value: description || null, filled: !!description },
-    { label: 'DOC TYPE', value: currentDocType || null, filled: !!currentDocType },
-    { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
-  ];
+  const formatParts = isPcn
+    ? [
+        { label: 'PCN', value: 'PCN', filled: true },
+        { label: 'NUMBER', value: projectNumber.replace(/^PCN[\s\-–—]*/i, '') || null, filled: !!projectNumber },
+      ]
+    : [
+        { label: 'MCI', value: 'MCI', filled: true },
+        { label: 'TYPE', value: projectType, filled: !!projectType },
+        { label: 'PROJ NO.', value: projectNumber || null, filled: !!projectNumber },
+        { label: 'CLIENT', value: client || null, filled: !!client },
+        { label: 'DESCRIPTION', value: description || null, filled: !!description },
+        { label: 'DOC TYPE', value: currentDocType || null, filled: !!currentDocType },
+        { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
+      ];
 
   return (
     <div className="bg-[#f5f5f5]">
@@ -507,7 +511,10 @@ export function DocumentNumberGenerator() {
           </div>
           <div className="max-w-xs">
             <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Number</label>
-            <input type="text" value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder="e.g. 0000502" maxLength={15} disabled={!projectType} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-mci-red" />
+            <input type="text" value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder={isPcn ? 'e.g. 161' : 'e.g. 0000502'} maxLength={15} disabled={!projectType} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-mci-red" />
+            {isPcn ? (
+              <p className="text-[11px] text-gray-500 mt-1">PCN numbers are only PCN-161. Enter the number. Cover, revision table, and contents stay in front. The notice starts after them.</p>
+            ) : null}
           </div>
         </div>
 
@@ -650,7 +657,7 @@ export function DocumentNumberGenerator() {
               <button type="button" disabled={!canOpenWsp} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open Written Specs</button>
             )}
             {isPcn && fullNumber && (
-              <button type="button" disabled={!canOpenPcn} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open blank</button>
+              <button type="button" disabled={!canOpenPcn} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open PCN</button>
             )}
             <button type="button" onClick={resetForm} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-transparent text-gray-500 border-gray-300 uppercase tracking-wide h-9 hover:bg-gray-50">Reset</button>
           </div>

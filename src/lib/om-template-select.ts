@@ -10,6 +10,7 @@ import { ftxOmTemplate, wetOmTemplate } from './om-template';
 import { mntFilterTemplate } from './om-template-mnt-filter';
 import { housingOmBundle } from './om-ps-housing-bundle';
 import { brandedWspTemplate } from './om-template-wsp-brand';
+import { pcnTemplate } from './om-template-pcn';
 import { cpVmsOmTemplate } from './om-template-cp-vms';
 import { introductionOnlyBundle } from './om-blank-skeleton';
 import { lockSession, sessionIsHousing } from './om-division-lock';
@@ -48,6 +49,10 @@ export function selectOmTemplate(
     wspTemplateId: wspId,
     blankDocument: blankOpt,
   });
+
+  if (locked.kind === 'PCN') {
+    return pcnTemplate();
+  }
 
   if (locked.kind === 'WSP') {
     if (locked.division === 'CP' || locked.division === 'FB') {

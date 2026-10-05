@@ -17,6 +17,14 @@ import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import { sanitizePsFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
 import { isPsHousingUnit } from '@/lib/om-ps-templates';
 import { isWspDocType } from '@/lib/om-template-wsp';
+import { isPcnDocType } from '@/lib/om-template-pcn';
+import {
+  createPcnApprovalTable,
+  createPcnChangeTypeTable,
+  createPcnDistributionTable,
+  createPcnProductsTable,
+  createPcnRevisionTable,
+} from '@/lib/om-presets/pcn-tables';
 import { lockSession, lockDivision } from '@/lib/om-division-lock';
 import {
   type WetTemplateId,
@@ -169,6 +177,19 @@ export function initialOmFields(
     );
   }
 
+  if (locked.kind === 'PCN' || isPcnDocType(docType, documentNumber)) {
+    const tpl = selectOmTemplate(type, {
+      docType: 'PCN',
+      documentNumber,
+      blankDocument: false,
+    });
+    const seeded = tpl.emptyFieldMap();
+    if (!draftFields || typeof draftFields !== 'object') return seeded;
+    const hasText = Object.values(draftFields).some((v) => typeof v === 'string' && v.trim());
+    if (!hasText) return seeded;
+    return applySavedFields(seeded, draftFields);
+  }
+
   if (blank || locked.blank) {
     return { s1: '', ...(draftFields && typeof draftFields === 'object' ? draftFields : {}) };
   }
@@ -248,9 +269,33 @@ export function initialOmMedia(
   draftMedia?: MediaMap | null,
   blankDocument?: boolean,
   psTemplateId?: string | null,
-  wetTemplateId?: string | null
+  wetTemplateId?: string | null,
+  docType?: string | null,
+  documentNumber?: string | null
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
+  if (isPcnDocType(docType, documentNumber)) {
+    const seed: [string, ReturnType<typeof createPcnRevisionTable>][] = [
+      ['s2', createPcnRevisionTable()],
+      ['s3', createPcnApprovalTable()],
+      ['s4', createPcnChangeTypeTable()],
+      ['s4_1', createPcnProductsTable()],
+      ['s11', createPcnDistributionTable()],
+    ];
+    seed.forEach(([id, table]) => {
+      const existing = map[id] || { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
+      if (hasTableTitle(existing.tables || [], table.title || '')) return;
+      map[id] = {
+        ...existing,
+        images: existing.images || [],
+        alerts: existing.alerts || [],
+        pdfs: existing.pdfs || [],
+        hmiPlates: existing.hmiPlates || [],
+        tables: [...(existing.tables || []), table],
+      };
+    });
+    return stripRedundantTocTitles(map);
+  }
   if ((blankDocument || isBlankOmSession()) && !draftMediaHasPayload(map)) {
     return stripRedundantTocTitles(map);
   }

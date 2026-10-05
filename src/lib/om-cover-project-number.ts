@@ -49,6 +49,7 @@ export function coverProjectNumberLine(ctx: {
   docType?: string;
 }): string {
   const doc = (ctx.documentNumber || '').trim();
+  if (/^PCN[-–—]/i.test(doc)) return doc;
   const parts = tokens(doc);
 
   let type = '';
