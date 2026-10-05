@@ -231,9 +231,11 @@ function buildPrintCss(brandBlue: string): string {
     .om-toc { page-break-after: always !important; }
     .om-page-header { display: none !important; }
     .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; }
-    ${dataTable} { border: none !important; outline: none !important; }
+    ${dataTable} { border: 1px solid #111 !important; outline: none !important; }
     ${dataTable} th { background-color: ${blue} !important; color: #fff !important; border: 1px solid #111 !important; }
     ${dataTable} td { border: 1px solid #111 !important; }
+    .om-text-box { border: 1px solid #111 !important; box-sizing: border-box !important; }
+    .om-text-box-plain { border: none !important; }
     .om-pdf-pack-note { display: none !important; }
     h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong,
     .toc-line.l1, .toc-line.l1 span { color: ${blue} !important; }
