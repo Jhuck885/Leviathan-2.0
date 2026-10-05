@@ -76,10 +76,8 @@ export function DocumentNumberGenerator() {
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
   const [registerNote, setRegisterNote] = useState('');
-  const [pcnFloor, setPcnFloor] = useState('');
   const [pcnLast, setPcnLast] = useState(0);
-  const [pcnScanned, setPcnScanned] = useState(0);
-  const [pcnNext, setPcnNext] = useState<number | null>(null);
+  const [pcnNext, setPcnNext] = useState<number | null>(161);
 
   const loadRegister = useCallback(async () => {
     try {
@@ -96,15 +94,6 @@ export function DocumentNumberGenerator() {
   useEffect(() => {
     loadRegister();
   }, [loadRegister]);
-
-  useEffect(() => {
-    try {
-      const saved = localStorage.getItem('mci_pcn_floor') || '';
-      if (saved) setPcnFloor(saved);
-    } catch {
-      /* private mode */
-    }
-  }, []);
 
   const currentDocType =
     category === 'eng' ? docType : category === 'proc' ? docType : category === 'om' ? docType : '';
@@ -138,22 +127,18 @@ export function DocumentNumberGenerator() {
       .then((data) => {
         if (cancel) return;
         const scanned = Number(data.last) || 0;
-        const floor = parseInt(pcnFloor, 10) || 0;
-        const last = scanned > 0 ? scanned : floor;
-        setPcnScanned(scanned);
-        setPcnLast(last);
-        setPcnNext(last > 0 ? last + 1 : null);
+        setPcnLast(scanned);
+        setPcnNext(scanned >= 161 ? scanned + 1 : 161);
       })
       .catch(() => {
         if (cancel) return;
-        const floor = parseInt(pcnFloor, 10) || 0;
-        setPcnLast(floor);
-        setPcnNext(floor > 0 ? floor + 1 : null);
+        setPcnLast(0);
+        setPcnNext(161);
       });
     return () => {
       cancel = true;
     };
-  }, [isPcn, register.length, pcnFloor]);
+  }, [isPcn, register.length]);
 
   const fullNumber =
     projectType && issuedProjectNumber && currentDocType && revision
@@ -553,38 +538,13 @@ export function DocumentNumberGenerator() {
             {isPcn ? (
               <>
                 <div className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 font-mono text-sm font-bold text-mci-charcoal">
-                  {pcnNext ? `PCN-${pcnNext}` : 'Waiting for the last PCN'}
+                  {pcnNext ? `PCN-${pcnNext}` : 'PCN-161'}
                 </div>
-                {pcnScanned > 0 ? (
-                  <p className="text-[11px] text-gray-500 mt-1">
-                    Last one on file is PCN-{pcnLast}. This notice is the next number. 161 was only an example.
-                  </p>
-                ) : (
-                  <>
-                    <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mt-2 mb-1">
-                      Last PCN already issued
-                    </label>
-                    <input
-                      type="text"
-                      inputMode="numeric"
-                      value={pcnFloor}
-                      onChange={(e) => {
-                        const next = e.target.value.replace(/\D/g, '');
-                        setPcnFloor(next);
-                        try {
-                          localStorage.setItem('mci_pcn_floor', next);
-                        } catch {
-                          /* private mode */
-                        }
-                      }}
-                      placeholder="Last number, not this one"
-                      className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red"
-                    />
-                    <p className="text-[11px] text-gray-500 mt-1">
-                      None are saved here yet. Enter the last PCN that already exists. The next number is assigned from that, once.
-                    </p>
-                  </>
-                )}
+                <p className="text-[11px] text-gray-500 mt-1">
+                  {pcnLast > 0
+                    ? `Last notice created here is PCN-${pcnLast}. This one is next.`
+                    : 'This notice is PCN-161. The next one created here follows it.'}
+                </p>
               </>
             ) : (
               <>
