@@ -7,7 +7,7 @@ import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { docTypeNameFor } from '@/lib/om-wsp-detect';
 import { syncStoredDivisionFromDocumentNumber } from '@/lib/om-sync-division-storage';
 import { isStaleWetProjectPhrase } from '@/lib/om-replace-wet-leak';
-import { RenameDocumentDialog } from './RenameDocumentDialog';
+import { RenameDocumentDialog, saveSameNumberParameters } from './RenameDocumentDialog';
 
 export type DocCtx = {
   documentNumber: string;
@@ -29,6 +29,19 @@ type Props = {
 
 export function DocumentContextBar({ ctx, onCtxChange }: Props) {
   const [renameOpen, setRenameOpen] = useState(false);
+  const [client, setClient] = useState(ctx.client || '');
+  const [description, setDescription] = useState(ctx.description || '');
+  const [projectNumber, setProjectNumber] = useState(ctx.projectNumber || '');
+  const [paramNote, setParamNote] = useState('');
+  const [savingParams, setSavingParams] = useState(false);
+
+  useEffect(() => {
+    const active = document.activeElement as HTMLElement | null;
+    if (active?.dataset?.paramField) return;
+    setClient(ctx.client || '');
+    setDescription(ctx.description || '');
+    setProjectNumber(ctx.projectNumber || '');
+  }, [ctx.client, ctx.description, ctx.projectNumber]);
 
   useEffect(() => {
     const type = projectTypeFromDocumentNumber(ctx.documentNumber);
@@ -65,6 +78,36 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
     docType: shownType,
   });
 
+  const saveParameters = async () => {
+    const patch = {
+      client: client.trim(),
+      description: description.trim(),
+      projectNumber: projectNumber.trim(),
+    };
+    if (
+      patch.client === (ctx.client || '').trim() &&
+      patch.description === (ctx.description || '').trim() &&
+      patch.projectNumber === (ctx.projectNumber || '').trim()
+    ) {
+      return;
+    }
+    setSavingParams(true);
+    setParamNote('');
+    const result = await saveSameNumberParameters(ctx.documentNumber, patch);
+    setSavingParams(false);
+    if (!result.ok) {
+      setParamNote(result.error);
+      return;
+    }
+    onCtxChange({
+      ...ctx,
+      client: patch.client,
+      description: patch.description,
+      projectNumber: patch.projectNumber,
+    });
+    setParamNote('Saved. The document number did not change.');
+  };
+
   return (
     <>
       <div className="bg-white border border-mci-border rounded-md p-3.5 mb-4 grid grid-cols-2 gap-2.5">
@@ -96,15 +139,44 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
             Client
           </label>
-          <div className="text-[13px] font-medium">{ctx.client || '—'}</div>
+          <input
+            type="text"
+            value={client}
+            onChange={(e) => setClient(e.target.value)}
+            onBlur={saveParameters}
+            data-param-field="client"
+            className="w-full text-[13px] font-medium px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none"
+          />
         </div>
         <div>
           <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
-            Project Number
+            Description
           </label>
-          <div className="text-[13px] font-medium font-mono">{projectNumberDisplay}</div>
+          <input
+            type="text"
+            value={description}
+            onChange={(e) => setDescription(e.target.value)}
+            onBlur={saveParameters}
+            data-param-field="description"
+            className="w-full text-[13px] font-medium px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none"
+          />
+        </div>
+        <div>
+          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
+            Project number
+          </label>
+          <input
+            type="text"
+            value={projectNumber}
+            onChange={(e) => setProjectNumber(e.target.value)}
+            onBlur={saveParameters}
+            data-param-field="project"
+            className="w-full text-[13px] font-medium font-mono px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none"
+          />
+          <p className="mt-1 text-[10px] text-gray-400 font-mono">{projectNumberDisplay}</p>
         </div>
       </div>
+      {paramNote ? <p className="text-[11px] text-gray-500 -mt-3 mb-4">{savingParams ? 'Saving…' : paramNote}</p> : null}
 
       <RenameDocumentDialog
         open={renameOpen}

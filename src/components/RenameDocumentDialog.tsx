@@ -42,7 +42,13 @@ function suggestNext(current: string): string {
   return IFR_REVISIONS[0];
 }
 
-function retargetLocal(prefix: string, from: string, to: string, mode: 'move' | 'copy') {
+function retargetLocal(
+  prefix: string,
+  from: string,
+  to: string,
+  mode: 'move' | 'copy',
+  ctxPatch?: Record<string, unknown>
+) {
   const raw = localStorage.getItem(prefix + from);
   if (!raw) return;
   let next = raw;
@@ -52,8 +58,7 @@ function retargetLocal(prefix: string, from: string, to: string, mode: 'move' | 
       parsed.documentNumber = to;
       if (parsed.ctx && typeof parsed.ctx === 'object') {
         const ctx = parsed.ctx as Record<string, unknown>;
-        ctx.documentNumber = to;
-        ctx.num = to;
+        Object.assign(ctx, ctxPatch || {}, { documentNumber: to, num: to });
         parsed.ctx = ctx;
       }
       next = JSON.stringify(parsed);
@@ -100,6 +105,35 @@ function saveOpenBook(): Promise<boolean> {
   });
 }
 
+export async function saveSameNumberParameters(
+  from: string,
+  patch: { projectNumber: string; client: string; description: string }
+): Promise<{ ok: true; ctx: Record<string, unknown> } | { ok: false; error: string }> {
+  const saved = await saveOpenBook();
+  if (!saved) return { ok: false, error: 'Save the draft first, then change these fields.' };
+  try {
+    const res = await fetch('/api/drafts/rename', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: from, ctx: patch }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) return { ok: false, error: data.error || 'Could not save these fields.' };
+    const ctx = {
+      ...((data.ctx as Record<string, unknown>) || {}),
+      projectNumber: patch.projectNumber,
+      client: patch.client,
+      description: patch.description,
+      documentNumber: from,
+    };
+    retargetLocal('mci_om_draft_', from, from, 'move', ctx);
+    rememberNumber(from, ctx);
+    return { ok: true, ctx };
+  } catch {
+    return { ok: false, error: 'Could not reach the server.' };
+  }
+}
+
 export function RenameDocumentDialog({
   open,
   onClose,
@@ -139,8 +173,8 @@ export function RenameDocumentDialog({
 
   const finish = (next: string, ctx: Record<string, unknown>, move: 'move' | 'copy') => {
     try {
-      retargetLocal('mci_om_draft_', from, next, move);
-      retargetLocal('mci_om_media_', from, next, move);
+      retargetLocal('mci_om_draft_', from, next, move, ctx);
+      retargetLocal('mci_om_media_', from, next, move, ctx);
       rememberNumber(next, ctx);
     } catch {
       /* the server copy is what a refresh loads */
@@ -151,12 +185,22 @@ export function RenameDocumentDialog({
 
   const submitCorrect = async () => {
     const next = to.trim();
+    const patch = {
+      projectNumber: projectNumber.trim(),
+      client: client.trim(),
+      description: description.trim(),
+    };
     if (!next) {
       setError('Enter the corrected document number.');
       return;
     }
-    if (next === from) {
-      setError('The corrected number is the same as this one.');
+    const changed =
+      next !== from ||
+      patch.projectNumber !== (initialCtx?.projectNumber || '').trim() ||
+      patch.client !== (initialCtx?.client || '').trim() ||
+      patch.description !== (initialCtx?.description || '').trim();
+    if (!changed) {
+      setError('Change the client, project number, description, or the document number.');
       return;
     }
     setBusy(true);
@@ -164,7 +208,7 @@ export function RenameDocumentDialog({
     try {
       const saved = await saveOpenBook();
       if (!saved) {
-        setError('Save the draft to the server before correcting the number.');
+        setError('Save the draft to the server before correcting these fields.');
         setBusy(false);
         return;
       }
@@ -174,11 +218,7 @@ export function RenameDocumentDialog({
         body: JSON.stringify({
           from,
           to: next,
-          ctx: {
-            projectNumber: projectNumber.trim(),
-            client: client.trim(),
-            description: description.trim(),
-          },
+          ctx: patch,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -362,7 +402,8 @@ export function RenameDocumentDialog({
                   autoFocus
                 />
                 <p className="mt-1 text-[10px] text-gray-400">
-                  Only for a number that was never Current. The draft moves. A Current number has to be revised, not renamed.
+                  Change the client, project number, or description without touching the document number.
+                  Change the number only if this draft was never issued. A Current number has to be revised, not renamed.
                 </p>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -435,7 +476,7 @@ export function RenameDocumentDialog({
               disabled={busy}
               className="rounded bg-mci-red px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-mci-red-dark disabled:opacity-50"
             >
-              {busy ? 'Updating…' : 'Save corrected number'}
+              {busy ? 'Updating…' : to.trim() === from ? 'Save parameters' : 'Save corrected number'}
             </button>
           )}
         </div>
