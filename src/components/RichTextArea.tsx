@@ -632,7 +632,12 @@ export function RichTextArea({
                 title={side === 'justify' ? 'Justify the highlighted lines' : side[0].toUpperCase() + side.slice(1) + ' the highlighted lines'}
                 onMouseDown={holdSel}
                 onClick={() => applyLineAlign(side)}
-                className={`${btn} ${lineAlign === side ? 'bg-[#1565A3] text-white border-[#1565A3]' : ''} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
+                className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
+                style={
+                  lineAlign === side
+                    ? { background: '#1565A3', color: '#fff', borderColor: '#1565A3' }
+                    : undefined
+                }
               >
                 {side === 'left' ? 'Left' : side === 'center' ? 'Center' : side === 'right' ? 'Right' : 'Justify'}
               </button>

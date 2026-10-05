@@ -119,7 +119,6 @@ export function CustomSectionsBlock({
         const barBg = s.box ? '#5c6b7a' : customHeadingBar(s.level);
         const isEditing = editingId === s.id;
         const media = getMedia(mediaMap, s.id);
-        const align = s.align === 'center' || s.align === 'right' ? s.align : 'left';
         return (
           <div
             key={s.id}
@@ -192,37 +191,21 @@ export function CustomSectionsBlock({
                   </>
                 ) : null}
                 {s.box ? (
-                  <>
-                    {(['left', 'center', 'right'] as const).map((side) => (
-                      <button
-                        key={side}
-                        type="button"
-                        onClick={() =>
-                          onChange(sections.map((row) => (row.id === s.id ? { ...row, align: side } : row)))
-                        }
-                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                          align === side ? 'bg-white text-gray-900 border-white' : 'border-white/30 hover:bg-white/10'
-                        }`}
-                      >
-                        {side === 'left' ? 'Left' : side === 'center' ? 'Center' : 'Right'}
-                      </button>
-                    ))}
-                    <button
-                      type="button"
-                      onClick={() =>
-                        onChange(
-                          sections.map((row) =>
-                            row.id === s.id ? { ...row, border: row.border === false } : row
-                          )
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onChange(
+                        sections.map((row) =>
+                          row.id === s.id ? { ...row, border: row.border === false } : row
                         )
-                      }
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                        s.border === false ? 'border-white/30 hover:bg-white/10' : 'bg-white text-gray-900 border-white'
-                      }`}
-                    >
-                      Border
-                    </button>
-                  </>
+                      )
+                    }
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                      s.border === false ? 'border-white/30 hover:bg-white/10' : 'bg-white text-gray-900 border-white'
+                    }`}
+                  >
+                    Border
+                  </button>
                 ) : null}
                 {!s.box ? ([1, 2, 3] as const).map((lvl) => (
                   <button
@@ -282,7 +265,6 @@ export function CustomSectionsBlock({
               <div
                 className="mb-1"
                 style={{
-                  textAlign: align,
                   border: s.box && s.border !== false ? '1px solid #111' : undefined,
                   padding: s.box && s.border !== false ? '8px 10px' : undefined,
                 }}
@@ -290,7 +272,7 @@ export function CustomSectionsBlock({
               <RichTextArea
                 value={s.content}
                 onChange={(content) => handleContent(s.id, content)}
-                alignButtons={!s.box}
+                alignButtons
                 rows={isMajor ? 5 : 4}
                 placeholder={s.box ? 'Type in the box. Use the font tools above.' : 'Optional — leave blank for an empty structural section'}
               />

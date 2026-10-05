@@ -349,11 +349,10 @@ export function buildOmDocumentHtml(opts: {
   const emitTextBox = (id: string) => {
     const box = getMedia(mediaMap, id).textBox;
     if (!box || !(box.content || '').trim()) return;
-    const align = box.align === 'center' || box.align === 'right' || box.align === 'justify' ? box.align : 'left';
     const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
     html +=
-      `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="margin:8px 0;padding:8px 10px;${border}text-align:${align};">` +
-      bodyPara(box.content, align) +
+      `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="margin:8px 0;padding:8px 10px;${border}">` +
+      bodyPara(box.content) +
       `</div>`;
   };
 

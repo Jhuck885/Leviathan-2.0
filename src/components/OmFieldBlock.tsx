@@ -11,7 +11,6 @@ import {
   type MediaMap,
   type SectionMedia,
   type SectionTextBox,
-  textAlignOf,
   getMedia,
   tableHeaderBlue,
 } from '@/lib/om-media';
@@ -53,30 +52,9 @@ function TextBoxEditor({
   box: SectionTextBox;
   onChange: (next: SectionTextBox | undefined) => void;
 }) {
-  const align = textAlignOf(box.align);
-  const lineAlign =
-    align === 'center'
-      ? '[&_[data-om-line]]:text-center'
-      : align === 'right'
-        ? '[&_[data-om-line]]:text-right'
-        : align === 'justify'
-          ? '[&_[data-om-line]]:text-justify'
-          : '[&_[data-om-line]]:text-left';
   return (
     <div className="mt-2">
       <div className="flex flex-wrap items-center gap-1 mb-1">
-        {(['left', 'center', 'right', 'justify'] as const).map((side) => (
-          <button
-            key={side}
-            type="button"
-            onClick={() => onChange({ ...box, align: side })}
-            className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
-              align === side ? 'bg-[#1565A3] text-white border-[#1565A3]' : 'border-gray-300 text-gray-600'
-            }`}
-          >
-            {side === 'left' ? 'Left' : side === 'center' ? 'Center' : side === 'right' ? 'Right' : 'Justify'}
-          </button>
-        ))}
         <button
           type="button"
           onClick={() => onChange({ ...box, border: box.border === false })}
@@ -95,9 +73,7 @@ function TextBoxEditor({
         </button>
       </div>
       <div
-        className={lineAlign}
         style={{
-          textAlign: align,
           border: box.border === false ? undefined : '1px solid #111',
           padding: box.border === false ? undefined : '8px 10px',
         }}
@@ -105,8 +81,9 @@ function TextBoxEditor({
         <RichTextArea
           value={box.content || ''}
           onChange={(content) => onChange({ ...box, content })}
+          alignButtons
           rows={4}
-          placeholder="Type in the box. Use the font tools above."
+          placeholder="Type in the box. Highlight the lines, then use Left, Center, Right, or Justify."
         />
       </div>
     </div>
