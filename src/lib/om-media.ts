@@ -154,6 +154,8 @@ export interface SectionMedia {
   blockOrder?: MediaBlockRef[];
   /** Callout inside the section. Not a heading. */
   textBox?: SectionTextBox;
+  /** Section body alignment. Missing means left. */
+  bodyAlign?: TextAlign;
 }
 
 export type MediaMap = Record<string, SectionMedia>;
@@ -260,6 +262,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     })),
     ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
     ...(m.textBox ? { textBox: m.textBox } : {}),
+    ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
   };
 }
 
@@ -371,6 +374,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
             },
           }
         : {}),
+      ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
     };
   });
   return out;

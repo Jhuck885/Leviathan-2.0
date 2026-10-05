@@ -361,6 +361,7 @@ export function applyDraftToState(
       pdfs: [...(dest.pdfs || []), ...(src.pdfs || [])],
       hmiPlates: [...(dest.hmiPlates || []), ...(src.hmiPlates || [])],
       ...(dest.textBox ? { textBox: dest.textBox } : {}),
+      ...(dest.bodyAlign ? { bodyAlign: dest.bodyAlign } : {}),
     };
     delete mergedMedia[from];
   });

@@ -334,6 +334,8 @@ export function buildOmDocumentHtml(opts: {
     }
   };
 
+  const bodyAlignOf = (id: string) => (getMedia(mediaMap, id).bodyAlign === 'justify' ? 'justify' : undefined);
+
   const bodyPara = (text: string, align?: 'left' | 'center' | 'right' | 'justify') =>
     formatRichText(keepFieldText(text), { linkColor: majorColor, align });
 
@@ -355,7 +357,7 @@ export function buildOmDocumentHtml(opts: {
     if (isHidden(pid, overrides)) return;
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'before');
     const pval = getVal(pid);
-    if (pval) html += bodyPara(pval);
+    if (pval) html += bodyPara(pval, bodyAlignOf(pid));
     emitTextBox(pid);
     const extra = (opts.customSections
       ? Object.values(opts.customSections).flat()
@@ -364,7 +366,7 @@ export function buildOmDocumentHtml(opts: {
       if (!isParentBodyDuplicate(s, tpl.parentHeadings)) return;
       if (parentNumForTitle(s.title, tpl.parentHeadings) !== parentNum) return;
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
-      if ((s.content || '').trim()) html += bodyPara(s.content);
+      if ((s.content || '').trim()) html += bodyPara(s.content, bodyAlignOf(s.id));
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
       html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
     });
@@ -383,7 +385,7 @@ export function buildOmDocumentHtml(opts: {
 
     addHeading(lvl, num, title);
     html += renderFiguresHtml(id, mediaMap, figureNums, 'before');
-    if (val) html += bodyPara(val);
+    if (val) html += bodyPara(val, bodyAlignOf(id));
     emitTextBox(id);
     html += renderFiguresHtml(id, mediaMap, figureNums, 'after');
     if (isHmi || trtHmi) {
@@ -398,7 +400,7 @@ export function buildOmDocumentHtml(opts: {
     if (s.box) return;
     if (!skipHeading) addHeading(s.level, s.sectionNum, s.title);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
-    if (s.content.trim()) html += bodyPara(s.content);
+    if (s.content.trim()) html += bodyPara(s.content, bodyAlignOf(s.id));
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
     html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
     html += renderPdfPackNote(s.id, mediaMap, majorColor);
@@ -447,7 +449,7 @@ export function buildOmDocumentHtml(opts: {
     const majorVal = getVal(majorId);
     if (majorVal || sectionHasMedia(mediaMap, majorId)) {
       html += renderFiguresHtml(majorId, mediaMap, figureNums, 'before');
-      if (majorVal) html += bodyPara(majorVal);
+      if (majorVal) html += bodyPara(majorVal, bodyAlignOf(majorId));
       emitTextBox(majorId);
       html += renderFiguresHtml(majorId, mediaMap, figureNums, 'after');
       html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType);

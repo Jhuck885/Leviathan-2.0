@@ -29,6 +29,8 @@ type Props = {
   placeholder?: string;
   className?: string;
   compact?: boolean;
+  align?: 'left' | 'justify';
+  onAlign?: (align: 'left' | 'justify') => void;
 };
 
 type Line = { indent: number; text: string };
@@ -254,6 +256,8 @@ export function RichTextArea({
   placeholder,
   className,
   compact = false,
+  align,
+  onAlign,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
@@ -601,6 +605,17 @@ export function RichTextArea({
         <button type="button" title="Outdent (Shift+Tab)" aria-label="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[13px] px-1.5 h-6' : 'text-[14px] px-2 h-7'}`}>
           {OUTDENT_ICON}
         </button>
+        {onAlign ? (
+          <button
+            type="button"
+            title="Justify the section text"
+            onMouseDown={holdSel}
+            onClick={() => onAlign(align === 'justify' ? 'left' : 'justify')}
+            className={`${btn} ${align === 'justify' ? 'bg-[#1565A3] text-white border-[#1565A3]' : ''} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
+          >
+            Justify
+          </button>
+        ) : null}
       </div>
       <div
         ref={rootRef}
@@ -712,8 +727,9 @@ export function RichTextArea({
         }}
         style={{ minHeight: Math.max(70, rows * 22) }}
         className={
-          className ||
-          'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'
+          (align === 'justify' ? '[&_[data-om-line]]:text-justify ' : '') +
+          (className ||
+            'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white')
         }
       />
     </div>
