@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
@@ -32,6 +32,7 @@ interface Props {
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
+  afterSection?: (sectionNum: string) => ReactNode;
 }
 
 export function CustomSectionsBlock({
@@ -49,6 +50,7 @@ export function CustomSectionsBlock({
   onMediaChange,
   projectType,
   onAddSection,
+  afterSection,
 }: Props) {
   const headerBlue = tableHeaderBlue(projectType);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -319,6 +321,7 @@ export function CustomSectionsBlock({
                 />
               </div>
             </div>
+            {afterSection?.(s.sectionNum)}
           </div>
         );
       })}

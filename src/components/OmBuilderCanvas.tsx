@@ -49,6 +49,134 @@ import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-com
 
 type FieldMap = Record<string, string>;
 
+function SoloPageCard({
+  page,
+  media,
+  projectType,
+  onMediaChange,
+  onPatch,
+  onRemove,
+}: {
+  page: CustomSection;
+  media: SectionMedia;
+  projectType: string;
+  onMediaChange: (next: SectionMedia) => void;
+  onPatch: (patch: Partial<CustomSection>) => void;
+  onRemove: () => void;
+}) {
+  const boxes = sectionTextBoxes(media);
+  const flow = pageFlowOf(media);
+  const movePageBlock = (index: number, dir: -1 | 1) => {
+    const j = index + dir;
+    if (j < 0 || j >= flow.length) return;
+    const next = flow.slice();
+    const swap = next[index];
+    next[index] = next[j];
+    next[j] = swap;
+    onMediaChange({ ...media, pageFlow: next });
+  };
+  return (
+    <div className="mt-2 rounded border border-[#1565A3]/40 bg-white p-2">
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <span className="text-[10px] font-semibold text-gray-500">
+          {page.insertAfter && page.insertAfter !== 'front' ? `Page after ${page.insertAfter}` : 'Page before the sections'}
+        </span>
+        <button type="button" onClick={onRemove} className="text-[10px] font-semibold text-red-600">
+          Remove page
+        </button>
+      </div>
+      <input
+        value={page.title || ''}
+        onChange={(e) => onPatch({ title: e.target.value })}
+        placeholder="Optional title"
+        className="w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1"
+      />
+      <SectionFigureCards media={media} side="before" onChange={onMediaChange} />
+      {flow.map((item, index) => (
+        <div key={`${item.kind}:${item.id}`} className="mt-2">
+          <div className="flex justify-end gap-1 mb-0.5">
+            <button type="button" title="Move up" disabled={index === 0} onClick={() => movePageBlock(index, -1)} className="text-[11px] font-semibold px-1.5 border border-gray-300 rounded disabled:opacity-30">↑</button>
+            <button type="button" title="Move down" disabled={index === flow.length - 1} onClick={() => movePageBlock(index, 1)} className="text-[11px] font-semibold px-1.5 border border-gray-300 rounded disabled:opacity-30">↓</button>
+          </div>
+          {item.kind === 'body' ? (
+            <RichTextArea alignButtons rows={4} value={page.content || ''} onChange={(content) => onPatch({ content })} placeholder="Page text" />
+          ) : null}
+          {item.kind === 'box'
+            ? boxes.filter((box) => box.id === item.id).map((box) => (
+                <TextBoxEditor
+                  key={box.id}
+                  box={box}
+                  onChange={(next) =>
+                    onMediaChange({
+                      ...media,
+                      textBox: undefined,
+                      pageFlow: flow,
+                      textBoxes: next ? boxes.map((row) => (row.id === box.id ? next : row)) : boxes.filter((row) => row.id !== box.id),
+                    })
+                  }
+                />
+              ))
+            : null}
+          {item.kind === 'table'
+            ? (media.tables || []).filter((table) => table.id === item.id).map((table) => (
+                <SectionMediaControls
+                  key={table.id}
+                  editorOnly
+                  tablesOnly
+                  headerBlue={tableHeaderBlue(projectType)}
+                  media={{ ...emptyMedia(), tables: [table], blockOrder: [{ kind: 'table', id: table.id }] }}
+                  onChange={(next) => {
+                    const updated = (next.tables || [])[0];
+                    onMediaChange({
+                      ...media,
+                      pageFlow: flow,
+                      tables: updated ? media.tables.map((row) => (row.id === table.id ? updated : row)) : media.tables.filter((row) => row.id !== table.id),
+                    });
+                  }}
+                />
+              ))
+            : null}
+        </div>
+      ))}
+      <SectionFigureCards media={media} side="after" onChange={onMediaChange} />
+      <div className="mt-2">
+        <button
+          type="button"
+          onClick={() => {
+            const id = 'tb' + Date.now();
+            onMediaChange({
+              ...media,
+              textBox: undefined,
+              textBoxes: [...boxes, { id, content: '', align: 'left', border: true }],
+              pageFlow: [...flow, { kind: 'box', id }],
+            });
+          }}
+          className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+        >
+          + Text box
+        </button>
+      </div>
+      <SectionMediaControls
+        media={{ ...emptyMedia(), alerts: media.alerts || [] }}
+        headerBlue={tableHeaderBlue(projectType)}
+        onChange={(next) => {
+          const known = new Set((media.tables || []).map((table) => table.id));
+          const added = (next.tables || []).filter((table) => table && !known.has(table.id));
+          onMediaChange({
+            ...media,
+            alerts: next.alerts || [],
+            images: [...(media.images || []), ...(next.images || [])],
+            tables: [...(media.tables || []), ...added],
+            textBoxes: sectionTextBoxes(media),
+            textBox: undefined,
+            pageFlow: [...flow, ...added.map((table) => ({ kind: 'table' as const, id: table.id }))],
+          });
+        }}
+      />
+    </div>
+  );
+}
+
 export function OmBuilderCanvas(props: {
   ctx: OmBuilderContext;
   fields: FieldMap;
@@ -214,6 +342,34 @@ export function OmBuilderCanvas(props: {
     });
   };
 
+  const renderSoloPage = (page: CustomSection) => (
+    <SoloPageCard
+      key={page.id}
+      page={page}
+      media={getMedia(mediaMap, page.id)}
+      projectType={ctx.projectType}
+      onMediaChange={(next) => onMediaChange(page.id, next)}
+      onPatch={(patch) =>
+        setCustomSections((prev) => {
+          const next: Record<number, CustomSection[]> = {};
+          Object.entries(prev).forEach(([k, list]) => {
+            next[Number(k)] = (list || []).map((s) => (s.id === page.id ? { ...s, ...patch } : s));
+          });
+          return next;
+        })
+      }
+      onRemove={() => {
+        onMediaChange(page.id, emptyMedia());
+        handleDeleteCustom(0, page.id);
+      }}
+    />
+  );
+
+  const pagesAt = (anchor: string) =>
+    soloPagesOf(customSections)
+      .filter((page) => String(page.insertAfter || 'front') === anchor)
+      .map((page) => renderSoloPage(page));
+
   return (
     <>
       <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-28">
@@ -291,180 +447,24 @@ export function OmBuilderCanvas(props: {
             </button>
           </div>
           <p className="text-[10px] text-gray-500 mt-1 mb-2">
-            Its own page. Use + Page before sections here, or + Page after on any section. Same tools as a section. Not numbered.
+            Pages before the sections. Use + Page after on a section to put a page under it. Not numbered.
           </p>
-          {soloPagesOf(customSections).map((page) => {
-            const media = getMedia(mediaMap, page.id);
-            const boxes = sectionTextBoxes(media);
-            const setMedia = (next: SectionMedia) => onMediaChange(page.id, next);
-            const movePageBlock = (flow: PageBlock[], index: number, dir: -1 | 1) => {
-              const j = index + dir;
-              if (j < 0 || j >= flow.length) return;
-              const next = flow.slice();
-              const swap = next[index];
-              next[index] = next[j];
-              next[j] = swap;
-              setMedia({ ...media, pageFlow: next });
-            };
-            return (
-            <div key={page.id} className="mt-2 rounded border border-gray-200 p-2">
-              <div className="flex items-center justify-between gap-2 mb-1">
-                <span className="text-[10px] font-semibold text-gray-500">
-                  {page.insertAfter && page.insertAfter !== 'front'
-                    ? `After ${page.insertAfter}`
-                    : 'Before the sections'}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onMediaChange(page.id, emptyMedia());
-                    handleDeleteCustom(0, page.id);
-                  }}
-                  className="text-[10px] font-semibold text-red-600"
-                >
-                  Remove page
-                </button>
-              </div>
-              <input
-                value={page.title || ''}
-                onChange={(e) => {
-                  const title = e.target.value;
-                  setCustomSections((prev) => {
-                    const next: Record<number, CustomSection[]> = {};
-                    Object.entries(prev).forEach(([k, list]) => {
-                      next[Number(k)] = (list || []).map((s) => (s.id === page.id ? { ...s, title } : s));
-                    });
-                    return next;
-                  });
-                }}
-                placeholder="Optional title"
-                className="w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1"
-              />
-              <SectionFigureCards media={media} side="before" onChange={setMedia} />
-              {pageFlowOf(media).map((item, index, flow) => (
-                <div key={`${item.kind}:${item.id}`} className="mt-2">
-                  <div className="flex justify-end gap-1 mb-0.5">
-                    <button
-                      type="button"
-                      title="Move up"
-                      disabled={index === 0}
-                      onClick={() => movePageBlock(flow, index, -1)}
-                      className="text-[11px] font-semibold px-1.5 border border-gray-300 rounded disabled:opacity-30"
-                    >
-                      ↑
-                    </button>
-                    <button
-                      type="button"
-                      title="Move down"
-                      disabled={index === flow.length - 1}
-                      onClick={() => movePageBlock(flow, index, 1)}
-                      className="text-[11px] font-semibold px-1.5 border border-gray-300 rounded disabled:opacity-30"
-                    >
-                      ↓
-                    </button>
-                  </div>
-                  {item.kind === 'body' ? (
-                    <RichTextArea
-                      alignButtons
-                      rows={4}
-                      value={page.content || ''}
-                      onChange={(content) => {
-                        setCustomSections((prev) => {
-                          const next: Record<number, CustomSection[]> = {};
-                          Object.entries(prev).forEach(([k, list]) => {
-                            next[Number(k)] = (list || []).map((s) => (s.id === page.id ? { ...s, content } : s));
-                          });
-                          return next;
-                        });
-                      }}
-                      placeholder="Page text"
-                    />
-                  ) : null}
-                  {item.kind === 'box'
-                    ? boxes
-                        .filter((box) => box.id === item.id)
-                        .map((box) => (
-                          <TextBoxEditor
-                            key={box.id}
-                            box={box}
-                            onChange={(next) =>
-                              setMedia({
-                                ...media,
-                                textBox: undefined,
-                                pageFlow: flow,
-                                textBoxes: next
-                                  ? boxes.map((row) => (row.id === box.id ? next : row))
-                                  : boxes.filter((row) => row.id !== box.id),
-                              })
-                            }
-                          />
-                        ))
-                    : null}
-                  {item.kind === 'table'
-                    ? media.tables
-                        .filter((table) => table.id === item.id)
-                        .map((table) => (
-                          <SectionMediaControls
-                            key={table.id}
-                            editorOnly
-                            tablesOnly
-                            headerBlue={tableHeaderBlue(ctx.projectType)}
-                            media={{ ...emptyMedia(), tables: [table], blockOrder: [{ kind: 'table', id: table.id }] }}
-                            onChange={(next) => {
-                              const updated = (next.tables || [])[0];
-                              setMedia({
-                                ...media,
-                                pageFlow: flow,
-                                tables: updated
-                                  ? media.tables.map((row) => (row.id === table.id ? updated : row))
-                                  : media.tables.filter((row) => row.id !== table.id),
-                              });
-                            }}
-                          />
-                        ))
-                    : null}
-                </div>
-              ))}
-              <SectionFigureCards media={media} side="after" onChange={setMedia} />
-              <div className="flex flex-wrap gap-2 mt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const id = 'tb' + Date.now();
-                    const flow = pageFlowOf(media);
-                    setMedia({
-                      ...media,
-                      textBox: undefined,
-                      textBoxes: [...boxes, { id, content: '', align: 'left', border: true }],
-                      pageFlow: [...flow, { kind: 'box', id }],
-                    });
-                  }}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-                >
-                  + Text box
-                </button>
-              </div>
-              <SectionMediaControls
-                media={{ ...emptyMedia(), alerts: media.alerts || [] }}
-                headerBlue={tableHeaderBlue(ctx.projectType)}
-                onChange={(next) => {
-                  const known = new Set((media.tables || []).map((table) => table.id));
-                  const added = (next.tables || []).filter((table) => table && !known.has(table.id));
-                  const flow = pageFlowOf(media);
-                  setMedia({
-                    ...media,
-                    alerts: next.alerts || [],
-                    images: [...(media.images || []), ...(next.images || [])],
-                    tables: [...(media.tables || []), ...added],
-                    textBoxes: sectionTextBoxes(media),
-                    textBox: undefined,
-                    pageFlow: [...flow, ...added.map((table) => ({ kind: 'table' as const, id: table.id }))],
-                  });
-                }}
-              />
-            </div>
-            );
-          })}
+          {pagesAt('front')}
+          {soloPagesOf(customSections)
+            .filter((page) => {
+              const anchor = String(page.insertAfter || 'front');
+              if (anchor === 'front') return false;
+              const known = new Set<string>([
+                ...tpl.sectionGroups.map((group) => String(group.major)),
+                ...tpl.fixed.map((row) => row[2]),
+                ...Object.values(customSections)
+                  .flat()
+                  .filter((section) => !section.page)
+                  .map((section) => section.sectionNum),
+              ]);
+              return !known.has(anchor);
+            })
+            .map((page) => renderSoloPage(page))}
         </div>
 
         {(() => {
@@ -498,6 +498,7 @@ export function OmBuilderCanvas(props: {
                     onMediaChange={onMediaChange}
                     projectType={ctx.projectType}
                     onAddSection={(data) => handleAddSection(major, data)}
+                    afterSection={pagesAt}
                   />
                   <OmSectionInsert
                     major={major}
@@ -575,6 +576,7 @@ export function OmBuilderCanvas(props: {
                 onMediaChange={onMediaChange}
                 projectType={ctx.projectType}
                 onAddSection={(data) => handleAddSection(major, data)}
+                afterSection={pagesAt}
               />
             );
           };
@@ -608,6 +610,7 @@ export function OmBuilderCanvas(props: {
                   onRename={(t) => renameSection(id, t)}
                   onDelete={() => deleteSection(id)}
                 />
+                {pagesAt(num)}
                 {renderSlice(num, nextNum)}
               </div>
             );
@@ -661,6 +664,7 @@ export function OmBuilderCanvas(props: {
                         onRename={(t) => renameSection(majorId, t)}
                         onDelete={major === 1 ? undefined : () => hideIds(idsForMajor(tpl.fixed, major))}
                       />
+                      {pagesAt(String(major))}
                       {(() => {
                         const levelOne = (customSections[major] || []).filter((s) => s.level === 1);
                         if (!levelOne.length) return null;
@@ -679,6 +683,7 @@ export function OmBuilderCanvas(props: {
                             onMediaChange={onMediaChange}
                             projectType={ctx.projectType}
                             onAddSection={(data) => handleAddSection(major, data)}
+                            afterSection={pagesAt}
                           />
                         );
                       })()}
