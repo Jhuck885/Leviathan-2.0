@@ -35,6 +35,8 @@ export interface OmCoverData {
   revisionHeaderLabels?: Partial<Record<string, string>>;
   /** Width of the revision table, 40–100. Absent = full width. */
   revisionTableWidth?: number;
+  /** undefined = the standard Issue Legend. null = removed on this document. */
+  issueLegend?: IssueLegendData | null;
   /** Extra tables on the revision page. Not numbered. Not in the table count. */
   revisionTables?: SectionTable[];
 }
@@ -161,6 +163,22 @@ const ISSUE_LEGEND: [string, string][] = [
   ['IFR', 'ISSUED FOR REVIEW (INTERNAL/CLIENT)'],
   ['IFA', 'ISSUE FOR APPROVAL'],
 ];
+
+export interface IssueLegendData {
+  title: string;
+  headers: string[];
+  rows: string[][];
+  width?: number;
+  headerSize?: number;
+}
+
+export function defaultIssueLegend(): IssueLegendData {
+  return {
+    title: 'Issue Legend',
+    headers: ['Revision Type', 'Definition'],
+    rows: ISSUE_LEGEND.map((row) => [...row]),
+  };
+}
 
 function esc(s: string): string {
   return String(s || '')
@@ -301,6 +319,65 @@ export function renderCoverPageHtml(
   return html;
 }
 
+function standardIssueLegendHtml(blue: string): string {
+  let html = `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">Issue Legend</h2>`;
+  html += `<table class="om-grid" style="width:calc(100% - 2px);margin:0 0 24px;font-size:9px;table-layout:fixed;">`;
+  html += `<thead><tr>`;
+  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;width:28%;">Revision Type</th>`;
+  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;">Definition</th>`;
+  html += `</tr></thead><tbody>`;
+  ISSUE_LEGEND.forEach(([code, def]) => {
+    html += `<tr style="background:#fff;">`;
+    html += tableCell(code, 'font-weight:700;');
+    html += tableCell(def, 'word-wrap:break-word;');
+    html += `</tr>`;
+  });
+  html += `</tbody></table>`;
+  return html;
+}
+
+function issueLegendHtml(legend: IssueLegendData, blue: string): string {
+  const headers = legend.headers.length ? legend.headers : ['Column'];
+  const rows = (legend.rows.length ? legend.rows : [['']]).map((row) => {
+    const next = row.slice(0, headers.length);
+    while (next.length < headers.length) next.push('');
+    return next;
+  });
+  const width = resolvedTableWidth(legend.width);
+  const sized = typeof legend.width === 'number' && width < 100;
+  const headerSize =
+    typeof legend.headerSize === 'number' && (REVISION_HEADER_SIZES as readonly number[]).includes(legend.headerSize) && legend.headerSize !== 9
+      ? legend.headerSize
+      : null;
+  const title = (legend.title || '').trim();
+  let html = '';
+  if (title) {
+    html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">${esc(title)}</h2>`;
+  }
+  html += `<table class="om-grid" style="width:${sized ? `${width}%` : 'calc(100% - 2px)'};${sized ? 'margin-left:auto;margin-right:auto;' : ''}margin:0 0 24px;font-size:9px;table-layout:fixed;">`;
+  html += `<colgroup>`;
+  const colW =
+    headers.length === 2 ? ['28%', '72%'] : headers.map(() => `${Math.round(100 / headers.length)}%`);
+  colW.forEach((w) => {
+    html += `<col style="width:${w};" />`;
+  });
+  html += `</colgroup><thead><tr>`;
+  const thSize = headerSize ? `font-size:${headerSize}px;` : '';
+  headers.forEach((h) => {
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;${thSize}">${esc(h)}</th>`;
+  });
+  html += `</tr></thead><tbody>`;
+  rows.forEach((row) => {
+    html += `<tr style="background:#fff;">`;
+    row.forEach((cell, i) => {
+      html += tableCell(cell, i === 0 ? 'font-weight:700;' : 'word-wrap:break-word;');
+    });
+    html += `</tr>`;
+  });
+  html += `</tbody></table>`;
+  return html;
+}
+
 function revisionColumnWidths(standardWidths: number[], extraCount: number): string[] {
   const extra = Math.max(0, extraCount);
   const each = 12;
@@ -323,6 +400,7 @@ export function renderRevisionPageHtml(
     revisionHiddenColumns?: string[];
     revisionHeaderLabels?: Partial<Record<string, string>>;
     revisionTableWidth?: number;
+    issueLegend?: IssueLegendData | null;
     revisionTables?: SectionTable[];
   } | null
 ): string {
@@ -381,19 +459,9 @@ export function renderRevisionPageHtml(
   });
   html += `</tbody></table>`;
 
-  html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">Issue Legend</h2>`;
-  html += `<table class="om-grid" style="width:calc(100% - 2px);margin:0 0 24px;font-size:9px;table-layout:fixed;">`;
-  html += `<thead><tr>`;
-  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;width:28%;">Revision Type</th>`;
-  html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;">Definition</th>`;
-  html += `</tr></thead><tbody>`;
-  ISSUE_LEGEND.forEach(([code, def]) => {
-    html += `<tr style="background:#fff;">`;
-    html += tableCell(code, 'font-weight:700;');
-    html += tableCell(def, 'word-wrap:break-word;');
-    html += `</tr>`;
-  });
-  html += `</tbody></table>`;
+  if (cover?.issueLegend !== null) {
+    html += cover?.issueLegend ? issueLegendHtml(cover.issueLegend, blue) : standardIssueLegendHtml(blue);
+  }
 
   (cover?.revisionTables || []).forEach((tbl) => {
     if (!tbl || !tbl.headers || !tbl.headers.length) return;

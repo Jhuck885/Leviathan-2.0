@@ -16,6 +16,8 @@ import {
   hiddenRevisionColumns,
   visibleRevisionColumns,
   revisionHeaderText,
+  defaultIssueLegend,
+  type IssueLegendData,
   type RevisionColumnKey,
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
@@ -205,6 +207,21 @@ export function OmCoverPanel({
     const at = Math.max(0, sizes.indexOf(current));
     const next = sizes[Math.min(sizes.length - 1, Math.max(0, at + dir))];
     onCoverChange({ ...cover, revisionHeaderSize: next === 9 ? undefined : next });
+  }
+
+  const legend = cover.issueLegend === null ? null : cover.issueLegend || defaultIssueLegend();
+
+  function editLegend(next: IssueLegendData) {
+    onCoverChange({ ...cover, issueLegend: next });
+  }
+
+  function legendHeaderSize(dir: -1 | 1) {
+    if (!legend) return;
+    const sizes = REVISION_HEADER_SIZES as readonly number[];
+    const current = legend.headerSize && legend.headerSize !== 9 ? legend.headerSize : 9;
+    const at = Math.max(0, sizes.indexOf(current));
+    const next = sizes[Math.min(sizes.length - 1, Math.max(0, at + dir))];
+    editLegend({ ...legend, headerSize: next === 9 ? undefined : next });
   }
 
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
@@ -584,6 +601,127 @@ export function OmCoverPanel({
               ))}
             </tbody>
           </table>
+          {legend && (
+            <div className="mt-4">
+              <div className="flex items-center justify-between gap-2 mb-2">
+                <input
+                  value={legend.title}
+                  onChange={(e) => editLegend({ ...legend, title: e.target.value })}
+                  className="text-[13px] font-bold bg-transparent border-b border-transparent focus:border-gray-300 focus:outline-none"
+                />
+                <div className="flex items-center gap-1">
+                  <button type="button" onClick={() => legendHeaderSize(-1)} className="text-[11px] font-semibold px-1.5 py-0.5 rounded border border-gray-300">A−</button>
+                  <button type="button" onClick={() => legendHeaderSize(1)} className="text-[11px] font-semibold px-1.5 py-0.5 rounded border border-gray-300">A+</button>
+                  <button
+                    type="button"
+                    onClick={() => editLegend({ ...legend, headers: [...legend.headers, 'Column'], rows: legend.rows.map((row) => [...row, '']) })}
+                    className="text-[11px] font-semibold px-2 py-0.5 rounded border border-gray-300"
+                  >
+                    + Column
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => editLegend({ ...legend, rows: [...legend.rows, legend.headers.map(() => '')] })}
+                    className="text-[11px] font-semibold px-2 py-0.5 rounded border border-gray-300"
+                  >
+                    + Row
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onCoverChange({ ...cover, issueLegend: null })}
+                    className="text-[11px] font-semibold px-2 py-0.5 rounded border border-red-200 text-red-600"
+                  >
+                    Delete table
+                  </button>
+                </div>
+              </div>
+              <div className="flex items-center gap-2 mb-2">
+                <span className="w-28 shrink-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">Table width</span>
+                <input
+                  type="range"
+                  min={TABLE_WIDTH_MIN}
+                  max={TABLE_WIDTH_MAX}
+                  step={1}
+                  value={resolvedTableWidth(legend.width)}
+                  onChange={(e) => {
+                    const next = resolvedTableWidth(Number(e.target.value));
+                    editLegend({ ...legend, width: next >= 100 ? undefined : next });
+                  }}
+                  className="flex-1 min-w-0 accent-[#00468B]"
+                />
+                <span className="w-10 text-right text-[10px] font-mono text-gray-700">{resolvedTableWidth(legend.width)}%</span>
+              </div>
+              <table
+                className="text-[11px] border-collapse"
+                style={{ width: `${resolvedTableWidth(legend.width)}%`, marginLeft: 'auto', marginRight: 'auto' }}
+              >
+                <thead>
+                  <tr style={{ background: tableBlue, fontSize: legend.headerSize && legend.headerSize !== 9 ? legend.headerSize : undefined }} className="text-white">
+                    {legend.headers.map((header, ci) => (
+                      <th key={ci} className="px-2 py-1.5 text-center font-semibold">
+                        <input
+                          value={header}
+                          onChange={(e) => editLegend({ ...legend, headers: legend.headers.map((h, i) => (i === ci ? e.target.value : h)) })}
+                          className="w-full bg-transparent text-white text-center font-semibold focus:outline-none"
+                        />
+                        {legend.headers.length > 1 && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              editLegend({
+                                ...legend,
+                                headers: legend.headers.filter((_, i) => i !== ci),
+                                rows: legend.rows.map((row) => row.filter((_, i) => i !== ci)),
+                              })
+                            }
+                            className="mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
+                          >
+                            Remove
+                          </button>
+                        )}
+                      </th>
+                    ))}
+                    <th className="w-8" />
+                  </tr>
+                </thead>
+                <tbody>
+                  {legend.rows.map((row, ri) => (
+                    <tr key={ri} className={ri % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
+                      {legend.headers.map((_, ci) => (
+                        <td key={ci} className="border border-gray-200 p-0">
+                          <input
+                            value={row[ci] || ''}
+                            onChange={(e) =>
+                              editLegend({
+                                ...legend,
+                                rows: legend.rows.map((r, i) =>
+                                  i === ri ? legend.headers.map((_, c) => (c === ci ? e.target.value : r[c] || '')) : r
+                                ),
+                              })
+                            }
+                            className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
+                          />
+                        </td>
+                      ))}
+                      <td className="border border-gray-200 text-center">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            if (legend.rows.length <= 1) return;
+                            editLegend({ ...legend, rows: legend.rows.filter((_, i) => i !== ri) });
+                          }}
+                          className="text-[10px] text-red-500 px-1"
+                          title="Remove row"
+                        >
+                          ×
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
           <p className="text-[11px] text-gray-500 mt-4 mb-1">
             Extra tables on this page. They are not numbered and are not in the table count.
           </p>
