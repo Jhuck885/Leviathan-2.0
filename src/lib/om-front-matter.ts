@@ -30,6 +30,8 @@ export interface OmCoverData {
   revisionHeaderSize?: number;
   /** Standard columns hidden on this document only. A new document still starts with all five. */
   revisionHiddenColumns?: string[];
+  /** Replacement heading text for a standard column. Absent = the standard heading. */
+  revisionHeaderLabels?: Partial<Record<string, string>>;
   /** Extra tables on the revision page. Not numbered. Not in the table count. */
   revisionTables?: SectionTable[];
 }
@@ -68,6 +70,15 @@ export function hiddenRevisionColumns(
   const raw = cover?.revisionHiddenColumns;
   if (!Array.isArray(raw)) return [];
   return raw.filter((key): key is RevisionColumnKey => allowed.has(key as RevisionColumnKey));
+}
+
+export function revisionHeaderText(
+  cover: { revisionHeaderLabels?: Partial<Record<string, string>> } | null | undefined,
+  key: string,
+  fallback: string
+): string {
+  const custom = cover?.revisionHeaderLabels?.[key];
+  return typeof custom === 'string' ? custom : fallback;
 }
 
 export function visibleRevisionColumns(cover: { revisionHiddenColumns?: string[] } | null | undefined) {
@@ -307,6 +318,7 @@ export function renderRevisionPageHtml(
     revisionExtraColumns?: RevisionExtraColumn[];
     revisionHeaderSize?: number;
     revisionHiddenColumns?: string[];
+    revisionHeaderLabels?: Partial<Record<string, string>>;
     revisionTables?: SectionTable[];
   } | null
 ): string {
@@ -338,7 +350,10 @@ export function renderRevisionPageHtml(
   });
   html += `</colgroup>`;
   html += `<thead><tr>`;
-  const headers = [...visible.map((col) => col.print), ...extras.map((col) => col.label || 'Column')];
+  const headers = [
+    ...visible.map((col) => revisionHeaderText(cover, col.key, col.print)),
+    ...extras.map((col) => col.label || 'Column'),
+  ];
   const thSize = headerSize ? `font-size:${headerSize}px;` : '';
   headers.forEach((h) => {
     html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;${thSize}">${esc(h)}</th>`;

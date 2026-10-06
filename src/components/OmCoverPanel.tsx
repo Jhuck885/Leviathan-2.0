@@ -15,6 +15,7 @@ import {
   REVISION_HEADER_SIZES,
   hiddenRevisionColumns,
   visibleRevisionColumns,
+  revisionHeaderText,
   type RevisionColumnKey,
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
@@ -153,6 +154,14 @@ export function OmCoverPanel({
     onRevisionChange(
       revisionRows.map((row) => ({ ...row, extra: { ...(row.extra || {}), [id]: '' } }))
     );
+  }
+
+  function renameStandardHeader(key: RevisionColumnKey, label: string) {
+    const next = { ...(cover.revisionHeaderLabels || {}) };
+    const standard = visibleRevisionColumns({}).find((col) => col.key === key);
+    if (standard && label === standard.print) delete next[key];
+    else next[key] = label;
+    onCoverChange({ ...cover, revisionHeaderLabels: next });
   }
 
   function renameColumn(id: string, label: string) {
@@ -499,7 +508,11 @@ export function OmCoverPanel({
               <tr style={{ background: tableBlue, fontSize: revisionHeaderSize(cover) || undefined }} className="text-white">
                 {visibleRevisionColumns(cover).map((col) => (
                   <th key={col.key} className="px-2 py-1.5 text-center font-semibold">
-                    <div>{col.label}</div>
+                    <input
+                      value={revisionHeaderText(cover, col.key, col.print)}
+                      onChange={(e) => renameStandardHeader(col.key, e.target.value)}
+                      className="w-full bg-transparent text-white text-center font-semibold focus:outline-none"
+                    />
                     <button
                       type="button"
                       onClick={() => hideStandardColumn(col.key)}
