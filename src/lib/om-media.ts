@@ -181,6 +181,8 @@ export interface SectionTextBox {
   content: string;
   align: TextAlign;
   border: boolean;
+  /** Width of the box, 40–100. Absent = full width. */
+  widthPct?: number;
 }
 
 export function sectionTextBoxes(m: { textBoxes?: SectionTextBox[]; textBox?: SectionTextBox } | undefined): SectionTextBox[] {
@@ -191,6 +193,9 @@ export function sectionTextBoxes(m: { textBoxes?: SectionTextBox[]; textBox?: Se
     content: box.content || '',
     align: textAlignOf(box.align),
     border: box.border !== false,
+    ...(typeof box.widthPct === 'number' && !Number.isNaN(box.widthPct)
+      ? { widthPct: Math.min(100, Math.max(40, Math.round(box.widthPct))) }
+      : {}),
   }));
 }
 
@@ -533,6 +538,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
               content: box.content || '',
               align: textAlignOf(box.align),
               border: box.border !== false,
+              ...(typeof box.widthPct === 'number' ? { widthPct: box.widthPct } : {}),
             })),
           }
         : {}),

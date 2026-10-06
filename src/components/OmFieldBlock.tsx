@@ -16,6 +16,7 @@ import {
   tableHeaderBlue,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
+import { resolvedTableWidth, TABLE_WIDTH_MAX, TABLE_WIDTH_MIN } from '@/lib/om-table-col-widths';
 import { FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
 import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
@@ -53,8 +54,9 @@ export function TextBoxEditor({
   box: SectionTextBox;
   onChange: (next: SectionTextBox | undefined) => void;
 }) {
+  const width = resolvedTableWidth(box.widthPct);
   return (
-    <div className="mt-2">
+    <div className="mt-2" style={{ width: `${width}%`, marginLeft: 'auto', marginRight: 'auto' }}>
       <div className="flex flex-wrap items-center gap-1 mb-1">
         <button
           type="button"
@@ -72,6 +74,19 @@ export function TextBoxEditor({
         >
           Remove box
         </button>
+      </div>
+      <div className="flex items-center gap-2 mb-1">
+        <span className="w-16 shrink-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">Width</span>
+        <input
+          type="range"
+          min={TABLE_WIDTH_MIN}
+          max={TABLE_WIDTH_MAX}
+          step={1}
+          value={width}
+          onChange={(e) => onChange({ ...box, widthPct: resolvedTableWidth(Number(e.target.value)) })}
+          className="flex-1 min-w-0 accent-[#00468B]"
+        />
+        <span className="w-10 text-right text-[10px] font-mono text-gray-700">{width}%</span>
       </div>
       <div
         style={{

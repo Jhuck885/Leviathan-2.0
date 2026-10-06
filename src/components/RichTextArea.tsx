@@ -566,6 +566,36 @@ export function RichTextArea({
     emit();
   };
 
+  const insertSymbol = (symbol: string) => {
+    const root = prepareLines();
+    if (!root) return;
+    restoreSaved();
+    const lines = lineEls(root);
+    const line = caretLine() || lines[lines.length - 1];
+    if (!line) return;
+    const sel = window.getSelection();
+    let start = (line.textContent || '').length;
+    let end = start;
+    if (sel && sel.rangeCount && line.contains(sel.getRangeAt(0).startContainer)) {
+      const hit = lineIntersection(line, sel.getRangeAt(0));
+      start = hit.start;
+      end = hit.end;
+    } else if (savedSelRef.current) {
+      const idx = lines.indexOf(line);
+      if (idx === savedSelRef.current.startIndex) {
+        start = savedSelRef.current.start;
+        end = savedSelRef.current.endIndex === idx ? savedSelRef.current.end : start;
+      }
+    }
+    const raw = serializeLineEl(line);
+    const next = splitRichTextAt(raw, start).before + symbol + splitRichTextAt(raw, end).after;
+    const indent = parseInt(line.dataset.indent || '0', 10) || 0;
+    line.innerHTML = displayLineHtml(next);
+    styleLine(line, indent);
+    placeCaret(line, start + Array.from(symbol).length);
+    emit();
+  };
+
   const btn =
     'inline-flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red font-semibold';
 
@@ -616,6 +646,43 @@ export function RichTextArea({
           <option value="center">Center</option>
           <option value="right">Right</option>
           <option value="justify">Justify</option>
+        </select>
+        <select
+          defaultValue=""
+          aria-label="Symbol"
+          onMouseDown={() => {
+            const root = rootRef.current;
+            const sel = window.getSelection();
+            if (!root || !sel || !sel.rangeCount) return;
+            const range = sel.getRangeAt(0);
+            const all = lineEls(root);
+            const line = closestLine(range.startContainer);
+            if (!line || all.indexOf(line) < 0) {
+              rememberRange();
+              return;
+            }
+            const idx = all.indexOf(line);
+            const hit = lineIntersection(line, range);
+            savedSelRef.current = {
+              startIndex: idx,
+              endIndex: range.collapsed ? idx : Math.max(idx, all.indexOf(closestLine(range.endContainer) || line)),
+              start: hit.start,
+              end: range.collapsed ? hit.start : hit.end,
+            };
+          }}
+          onChange={(e) => {
+            const picked = e.currentTarget.value;
+            e.currentTarget.value = '';
+            if (picked) insertSymbol(picked);
+          }}
+          className="text-[11px] h-7 px-2 rounded border border-gray-300 bg-white text-gray-800"
+        >
+          <option value="">Symbol</option>
+          <option value={'\u00B0'}>Degree °</option>
+          <option value={'\u2713'}>Check ✓</option>
+          <option value={'\u00B5m'}>Micron µm</option>
+          <option value={'\u00A9'}>Copyright ©</option>
+          <option value={'\u2122'}>Trademark ™</option>
         </select>
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}

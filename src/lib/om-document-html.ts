@@ -34,6 +34,7 @@ import {
 } from './om-section-overrides';
 import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from './om-section-numbering';
 import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginate';
+import { resolvedTableWidth } from './om-table-col-widths';
 import {
   isStandaloneMajorCustom,
   isSoloPage,
@@ -357,8 +358,9 @@ export function buildOmDocumentHtml(opts: {
     sectionTextBoxes(getMedia(mediaMap, id)).forEach((box) => {
       if (!(box.content || '').trim()) return;
       const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
+      const width = resolvedTableWidth(box.widthPct);
       out +=
-        `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="margin:8px 0;padding:8px 10px;${border}">` +
+        `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:8px 10px;box-sizing:border-box;${border}">` +
         bodyPara(box.content) +
         `</div>`;
     });
@@ -451,8 +453,9 @@ export function buildOmDocumentHtml(opts: {
         const box = sectionTextBoxes(getMedia(mediaMap, s.id)).find((row) => row.id === item.id);
         if (!box || !(box.content || '').trim()) return;
         const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
+        const width = resolvedTableWidth(box.widthPct);
         inner +=
-          `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="margin:8px 0;padding:8px 10px;${border}">` +
+          `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:8px 10px;box-sizing:border-box;${border}">` +
           bodyPara(box.content) +
           `</div>`;
         return;
