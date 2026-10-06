@@ -56,6 +56,7 @@ function SoloPageCard({
   onMediaChange,
   onPatch,
   onRemove,
+  onAddBeside,
 }: {
   page: CustomSection;
   media: SectionMedia;
@@ -63,6 +64,7 @@ function SoloPageCard({
   onMediaChange: (next: SectionMedia) => void;
   onPatch: (patch: Partial<CustomSection>) => void;
   onRemove: () => void;
+  onAddBeside: (side: 'before' | 'after') => void;
 }) {
   const boxes = sectionTextBoxes(media);
   const flow = pageFlowOf(media);
@@ -159,6 +161,24 @@ function SoloPageCard({
       <SectionMediaControls
         media={{ ...emptyMedia(), alerts: media.alerts || [] }}
         headerBlue={tableHeaderBlue(projectType)}
+        extraButtons={
+          <>
+            <button
+              type="button"
+              onClick={() => onAddBeside('before')}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+            >
+              + Page before
+            </button>
+            <button
+              type="button"
+              onClick={() => onAddBeside('after')}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+            >
+              + Page after
+            </button>
+          </>
+        }
         onChange={(next) => {
           const known = new Set((media.tables || []).map((table) => table.id));
           const added = (next.tables || []).filter((table) => table && !known.has(table.id));
@@ -362,12 +382,30 @@ export function OmBuilderCanvas(props: {
         onMediaChange(page.id, emptyMedia());
         handleDeleteCustom(0, page.id);
       }}
+      onAddBeside={(side) =>
+        handleAddSection(1, {
+          sectionNum: '0',
+          title: '',
+          level: 1,
+          page: true,
+          besideId: page.id,
+          beside: side,
+          ...(page.insertBefore
+            ? { insertBefore: page.insertBefore }
+            : { insertAfter: page.insertAfter || 'front' }),
+        })
+      }
     />
   );
 
   const pagesAt = (anchor: string) =>
     soloPagesOf(customSections)
-      .filter((page) => String(page.insertAfter || 'front') === anchor)
+      .filter((page) => !page.insertBefore && String(page.insertAfter || 'front') === anchor)
+      .map((page) => renderSoloPage(page));
+
+  const pagesBefore = (anchor: string) =>
+    soloPagesOf(customSections)
+      .filter((page) => String(page.insertBefore || '') === anchor)
       .map((page) => renderSoloPage(page));
 
   return (
@@ -447,13 +485,11 @@ export function OmBuilderCanvas(props: {
             </button>
           </div>
           <p className="text-[10px] text-gray-500 mt-1 mb-2">
-            Pages before the sections. Use + Page after on a section to put a page under it. Not numbered.
+            Pages before the sections. + Page before and + Page after add another page in that spot. Not numbered.
           </p>
           {pagesAt('front')}
           {soloPagesOf(customSections)
             .filter((page) => {
-              const anchor = String(page.insertAfter || 'front');
-              if (anchor === 'front') return false;
               const known = new Set<string>([
                 ...tpl.sectionGroups.map((group) => String(group.major)),
                 ...tpl.fixed.map((row) => row[2]),
@@ -462,6 +498,9 @@ export function OmBuilderCanvas(props: {
                   .filter((section) => !section.page)
                   .map((section) => section.sectionNum),
               ]);
+              if (page.insertBefore) return !known.has(page.insertBefore);
+              const anchor = String(page.insertAfter || 'front');
+              if (anchor === 'front') return false;
               return !known.has(anchor);
             })
             .map((page) => renderSoloPage(page))}
@@ -499,6 +538,7 @@ export function OmBuilderCanvas(props: {
                     projectType={ctx.projectType}
                     onAddSection={(data) => handleAddSection(major, data)}
                     afterSection={pagesAt}
+                    beforeSection={pagesBefore}
                   />
                   <OmSectionInsert
                     major={major}
@@ -577,6 +617,7 @@ export function OmBuilderCanvas(props: {
                 projectType={ctx.projectType}
                 onAddSection={(data) => handleAddSection(major, data)}
                 afterSection={pagesAt}
+                    beforeSection={pagesBefore}
               />
             );
           };
@@ -589,6 +630,7 @@ export function OmBuilderCanvas(props: {
                 : null;
             return (
               <div key={id}>
+                {pagesBefore(num)}
                 <OmFieldBlock
                   id={id}
                   label={`${num} ${title}`}
@@ -642,6 +684,7 @@ export function OmBuilderCanvas(props: {
                 {openMajors[major] && (
                   <div>
                     <div className="px-3.5 py-3 border-b-2 border-[#00468B]/30 bg-[#eef4fa]">
+                      {pagesBefore(String(major))}
                       <OmFieldBlock
                         id={majorId}
                         label=""
@@ -684,6 +727,7 @@ export function OmBuilderCanvas(props: {
                             projectType={ctx.projectType}
                             onAddSection={(data) => handleAddSection(major, data)}
                             afterSection={pagesAt}
+                    beforeSection={pagesBefore}
                           />
                         );
                       })()}

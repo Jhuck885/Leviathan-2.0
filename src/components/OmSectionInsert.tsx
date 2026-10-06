@@ -14,6 +14,8 @@ export interface CustomSection {
   level: 1 | 2 | 3;
   /** Section number this was inserted after (controls placement) */
   insertAfter?: string;
+  /** Section number this page sits in front of. */
+  insertBefore?: string;
   /** Not a numbered heading. A bordered block of rich text. */
   box?: boolean;
   /** Its own page. Not a section and not in the TOC. */
@@ -26,6 +28,10 @@ export type AddSectionPayload = Omit<CustomSection, 'id' | 'content'> & {
   content?: string;
   /** Prefer inserting after this number (from the + Add Section control) */
   insertAfter?: string;
+  insertBefore?: string;
+  /** Put this page immediately beside an existing page. */
+  besideId?: string;
+  beside?: 'before' | 'after';
 };
 
 interface Props {

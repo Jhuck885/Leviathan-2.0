@@ -532,7 +532,6 @@ export function OmBuilder() {
     (major: number, data: AddSectionPayload) => {
       const contextNum = (data.insertAfter || String(major)).trim();
       if (data.page) {
-        const place = (data.insertAfter || 'front').trim() || 'front';
         const page: CustomSection = {
           id: 'pg' + Date.now(),
           sectionNum: '0',
@@ -540,9 +539,23 @@ export function OmBuilder() {
           content: data.content || '',
           level: 1,
           page: true,
-          insertAfter: place,
+          ...(data.insertBefore
+            ? { insertBefore: data.insertBefore }
+            : { insertAfter: (data.insertAfter || 'front').trim() || 'front' }),
         };
-        setCustomSections((prev) => rebucketCustomSections({ ...prev, 0: [...(prev[0] || []), page] }));
+        setCustomSections((prev) => {
+          const list = [...(prev[0] || [])];
+          const besideId = data.besideId;
+          if (besideId) {
+            const idx = list.findIndex((s) => s.id === besideId);
+            if (idx >= 0) {
+              list.splice(data.beside === 'before' ? idx : idx + 1, 0, page);
+              return rebucketCustomSections({ ...prev, 0: list });
+            }
+          }
+          list.push(page);
+          return rebucketCustomSections({ ...prev, 0: list });
+        });
         return;
       }
       if (data.box) {

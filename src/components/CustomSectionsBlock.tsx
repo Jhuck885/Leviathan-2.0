@@ -33,6 +33,7 @@ interface Props {
   projectType: string;
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
   afterSection?: (sectionNum: string) => ReactNode;
+  beforeSection?: (sectionNum: string) => ReactNode;
 }
 
 export function CustomSectionsBlock({
@@ -51,6 +52,7 @@ export function CustomSectionsBlock({
   projectType,
   onAddSection,
   afterSection,
+  beforeSection,
 }: Props) {
   const headerBlue = tableHeaderBlue(projectType);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -130,6 +132,7 @@ export function CustomSectionsBlock({
               isMajor ? 'border-mci-border' : 'border-blue-300'
             }`}
           >
+            {beforeSection?.(s.sectionNum)}
             <div
               className="text-white px-3.5 py-2.5 flex items-center justify-between gap-2"
               style={{ backgroundColor: barBg }}
@@ -296,6 +299,21 @@ export function CustomSectionsBlock({
                 }
               />
               <div className="mt-1.5 flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onAddSection({
+                      sectionNum: '0',
+                      title: '',
+                      level: 1,
+                      page: true,
+                      insertBefore: s.sectionNum,
+                    })
+                  }
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+                >
+                  + Page before
+                </button>
                 <button
                   type="button"
                   onClick={() =>

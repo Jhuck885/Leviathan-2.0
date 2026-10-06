@@ -66,6 +66,7 @@ export interface CustomSec {
   content: string;
   level: 1 | 2 | 3;
   insertAfter?: string;
+  insertBefore?: string;
   box?: boolean;
   page?: boolean;
   align?: 'left' | 'center' | 'right' | 'justify';
@@ -467,6 +468,14 @@ export function buildOmDocumentHtml(opts: {
       `${mid ? 'page-break-after:always;break-after:page;' : ''}">${inner || '<p>&nbsp;</p>'}</div>`
     );
   };
+  const emitPagesBefore = (anchor: string) => {
+    soloPages.forEach((s) => {
+      if (usedPages.has(s.id)) return;
+      if (String(s.insertBefore || '') !== anchor) return;
+      html += soloPageHtml(s);
+      usedPages.add(s.id);
+    });
+  };
   const emitPagesAt = (anchor: string) => {
     soloPages.forEach((s) => {
       if (usedPages.has(s.id)) return;
@@ -513,6 +522,7 @@ export function buildOmDocumentHtml(opts: {
       : resolveSectionTitle(majorId, tpl.majorTitles[n] || `Section ${n}`, overrides);
     const majorTitle = stripLeadingNum(String(n), rawMajorTitle);
 
+    emitPagesBefore(String(n));
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
     addHeading(1, String(n), majorTitle);
@@ -627,6 +637,7 @@ export function buildOmDocumentHtml(opts: {
             }
           }
         }
+        emitPagesBefore(num);
         renderFieldBlock(id, lvl, num, title, useHmi);
         emitPagesAt(num);
       } else {
@@ -642,6 +653,7 @@ export function buildOmDocumentHtml(opts: {
             emitParentBody(parentNum);
           }
         }
+        emitPagesBefore(s.sectionNum);
         renderCustom(s);
         emitPagesAt(s.sectionNum);
         const twinId = fixedByNum.get(s.sectionNum);
@@ -683,14 +695,17 @@ export function buildOmDocumentHtml(opts: {
       list.find((s) => String(s.sectionNum) === String(n));
     const rest = list.filter((s) => !heading || s.id !== heading.id);
 
+    emitPagesBefore(String(n));
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
     if (heading) {
+      emitPagesBefore(heading.sectionNum);
       renderCustom(heading);
     } else {
       addHeading(1, String(n), `Section ${n}`);
     }
     rest.forEach((s) => {
+      emitPagesBefore(s.sectionNum);
       renderCustom(s);
       emitPagesAt(s.sectionNum);
     });

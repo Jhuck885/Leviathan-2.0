@@ -304,6 +304,22 @@ export function OmFieldBlock({
               level: 1,
               content: '',
               page: true,
+              insertBefore: sectionNum,
+            })
+          }
+          className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+        >
+          + Page before
+        </button>
+        <button
+          type="button"
+          onClick={() =>
+            onAddSection({
+              sectionNum: '0',
+              title: '',
+              level: 1,
+              content: '',
+              page: true,
               insertAfter: sectionNum,
             })
           }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   type SectionImage,
   type SectionTable,
@@ -77,6 +77,7 @@ interface Props {
   editorOnly?: boolean;
   /** Page already has its own table button. */
   hideTableAdd?: boolean;
+  extraButtons?: ReactNode;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
@@ -114,6 +115,7 @@ export function SectionMediaControls({
   tablesOnly = false,
   editorOnly = false,
   hideTableAdd = false,
+  extraButtons,
 }: Props) {
   const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -910,6 +912,7 @@ export function SectionMediaControls({
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
             </>
           )}
+          {extraButtons}
         </div>
       )}
     </div>

@@ -25,7 +25,6 @@ import {
   applyMultiLineUnderline,
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
-import { INDENT_ICON, OUTDENT_ICON } from '@/lib/om-indent-icons';
 
 type Props = {
   value: string;
@@ -279,14 +278,12 @@ export function RichTextArea({
   placeholder,
   className,
   compact = false,
-  alignButtons = false,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
   const lastRef = useRef(value);
   const savedSelRef = useRef<ColorSavedSel | null>(null);
   const [hex, setHex] = useState('#1C1C1C');
-  const [bulletOpen, setBulletOpen] = useState(false);
 
   const rememberRange = () => {
     const root = rootRef.current;
@@ -381,7 +378,6 @@ export function RichTextArea({
     });
     const last = targets[targets.length - 1];
     if (last) placeCaret(last, (last.textContent || '').length);
-    setBulletOpen(false);
     emit();
   };
 
@@ -576,54 +572,47 @@ export function RichTextArea({
   return (
     <div className="w-full">
       <div className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}>
-        <button type="button" title="Smaller text" onMouseDown={holdSel} onClick={() => applySize(-1)} className={`${btn} ${compact ? 'text-[10px] px-1 h-6' : 'text-[11px] px-1.5 h-7'}`}>
-          A-
-        </button>
-        <button type="button" title="Larger text" onMouseDown={holdSel} onClick={() => applySize(1)} className={`${btn} ${compact ? 'text-[12px] px-1 h-6' : 'text-[14px] px-1.5 h-7'}`}>
-          A+
-        </button>
-        <button type="button" title="Bold (Ctrl+B)" onMouseDown={holdSel} onClick={() => applyWrap('bold')} className={`${btn} ${compact ? 'text-[10px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
-          <span className="font-bold">B</span>
-        </button>
-        <button type="button" title="Italic (Ctrl+I)" onMouseDown={holdSel} onClick={() => applyWrap('italic')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
-          <span className="italic font-serif">I</span>
-        </button>
-        <button type="button" title="Underline (Ctrl+U)" onMouseDown={holdSel} onClick={() => applyWrap('underline')} className={`${btn} ${compact ? 'text-[11px] w-6 h-6' : 'text-[11px] w-7 h-7'}`}>
-          <span className="underline">U</span>
-        </button>
-        <span className="relative inline-flex">
-          <button
-            type="button"
-            title="Bullet"
-            aria-expanded={bulletOpen}
-            aria-label="Bullet"
-            onMouseDown={holdSel}
-            onClick={() => setBulletOpen((open) => !open)}
-            className={`${btn} ${compact ? 'text-[12px] w-6 h-6' : 'text-[14px] w-7 h-7'}`}
-          >
-            {'\u2022'}
-          </button>
-          {bulletOpen ? (
-            <span className="absolute left-0 top-full z-20 mt-1 flex gap-1 rounded border border-gray-300 bg-white p-1 shadow-md">
-              {BULLET_OPTIONS.map((opt) => (
-                <button
-                  key={opt.mark}
-                  type="button"
-                  title={opt.label}
-                  aria-label={opt.label}
-                  onMouseDown={holdSel}
-                  onClick={() => applyBullet(opt.mark)}
-                  className={`${btn} ${compact ? 'text-[12px] w-6 h-6' : 'text-[14px] w-7 h-7'}`}
-                >
-                  {opt.mark}
-                </button>
-              ))}
-            </span>
-          ) : null}
-        </span>
-        <button type="button" title="Hyperlink (Ctrl+K)" onMouseDown={holdSel} onClick={applyLink} className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}>
-          <span className="underline font-bold text-[#1565A3]">Link</span>
-        </button>
+        <select
+          value=""
+          aria-label="Format"
+          onMouseDown={holdSel}
+          onChange={(e) => {
+            const picked = e.currentTarget.value;
+            if (picked === 'smaller') applySize(-1);
+            else if (picked === 'larger') applySize(1);
+            else if (picked === 'bold') applyWrap('bold');
+            else if (picked === 'italic') applyWrap('italic');
+            else if (picked === 'underline') applyWrap('underline');
+            else if (picked === 'link') applyLink();
+            else if (picked === 'indent') applyIndent(false);
+            else if (picked === 'outdent') applyIndent(true);
+            else if (picked === 'left' || picked === 'center' || picked === 'right' || picked === 'justify') applyLineAlign(picked);
+            else if (picked.startsWith('bullet:')) {
+              const opt = BULLET_OPTIONS[Number(picked.slice(7))];
+              if (opt) applyBullet(opt.mark);
+            }
+          }}
+          className="text-[11px] h-7 px-2 rounded border border-gray-300 bg-white text-gray-800"
+        >
+          <option value="">Format</option>
+          <option value="smaller">Smaller</option>
+          <option value="larger">Larger</option>
+          <option value="bold">Bold</option>
+          <option value="italic">Italic</option>
+          <option value="underline">Underline</option>
+          {BULLET_OPTIONS.map((opt, index) => (
+            <option key={opt.mark} value={`bullet:${index}`}>
+              {opt.label}
+            </option>
+          ))}
+          <option value="link">Link</option>
+          <option value="indent">Indent</option>
+          <option value="outdent">Outdent</option>
+          <option value="left">Left</option>
+          <option value="center">Center</option>
+          <option value="right">Right</option>
+          <option value="justify">Justify</option>
+        </select>
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
           title="Font color — select words, then pick a color"
@@ -637,31 +626,6 @@ export function RichTextArea({
             className={compact ? 'w-5 h-4 p-0 border-0 bg-transparent cursor-pointer' : 'w-6 h-5 p-0 border-0 bg-transparent cursor-pointer'}
           />
         </label>
-        <button type="button" title="Indent (Tab)" aria-label="Indent" onMouseDown={holdSel} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[13px] px-1.5 h-6' : 'text-[14px] px-2 h-7'}`}>
-          {INDENT_ICON}
-        </button>
-        <button type="button" title="Outdent (Shift+Tab)" aria-label="Outdent" onMouseDown={holdSel} onClick={() => applyIndent(true)} className={`${btn} ${compact ? 'text-[13px] px-1.5 h-6' : 'text-[14px] px-2 h-7'}`}>
-          {OUTDENT_ICON}
-        </button>
-        {alignButtons
-          ? (['left', 'center', 'right', 'justify'] as const).map((side) => (
-              <button
-                key={side}
-                type="button"
-                title={side === 'justify' ? 'Justify the highlighted lines' : side[0].toUpperCase() + side.slice(1) + ' the highlighted lines'}
-                onMouseDown={holdSel}
-                onClick={() => applyLineAlign(side)}
-                className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
-                style={
-                  lineAlign === side
-                    ? { background: '#1565A3', color: '#fff', borderColor: '#1565A3' }
-                    : undefined
-                }
-              >
-                {side === 'left' ? 'Left' : side === 'center' ? 'Center' : side === 'right' ? 'Right' : 'Justify'}
-              </button>
-            ))
-          : null}
       </div>
       <div
         ref={rootRef}
