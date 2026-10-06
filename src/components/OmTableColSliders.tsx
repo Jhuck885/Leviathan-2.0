@@ -13,12 +13,14 @@ export function OmTableColSliders({
   tableWidth,
   onChange,
   onTableWidth,
+  onRemoveColumn,
 }: {
   headers: string[];
   colWidths?: number[];
   tableWidth?: number;
   onChange: (next: number[]) => void;
   onTableWidth?: (next: number) => void;
+  onRemoveColumn?: (index: number) => void;
 }) {
   const width = resolvedTableWidth(tableWidth);
   const widths = resolvedColWidths(headers, colWidths);
@@ -61,6 +63,15 @@ export function OmTableColSliders({
                 className="flex-1 min-w-0 accent-[#00468B]"
               />
               <span className="w-10 text-right text-[10px] font-mono text-gray-700">{Math.round(widths[i])}%</span>
+              {onRemoveColumn ? (
+                <button
+                  type="button"
+                  onClick={() => onRemoveColumn(i)}
+                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-200 text-red-600 bg-white"
+                >
+                  Remove
+                </button>
+              ) : null}
             </div>
           ))}
         </>

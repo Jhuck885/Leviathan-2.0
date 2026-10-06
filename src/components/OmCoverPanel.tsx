@@ -13,6 +13,9 @@ import {
   revisionExtraColumns,
   revisionHeaderSize,
   REVISION_HEADER_SIZES,
+  hiddenRevisionColumns,
+  visibleRevisionColumns,
+  type RevisionColumnKey,
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX, compressImageToDataUrl } from '@/lib/om-media';
@@ -160,9 +163,12 @@ export function OmCoverPanel({
   }
 
   function removeColumn(id: string) {
+    const extras = revisionExtraColumns(cover);
+    const visible = visibleRevisionColumns(cover);
+    if (visible.length + extras.length <= 1) return;
     onCoverChange({
       ...cover,
-      revisionExtraColumns: revisionExtraColumns(cover).filter((col) => col.id !== id),
+      revisionExtraColumns: extras.filter((col) => col.id !== id),
     });
     onRevisionChange(
       revisionRows.map((row) => {
@@ -172,6 +178,22 @@ export function OmCoverPanel({
         return { ...row, extra };
       })
     );
+  }
+
+  function hideStandardColumn(key: RevisionColumnKey) {
+    const extras = revisionExtraColumns(cover);
+    const visible = visibleRevisionColumns(cover);
+    if (visible.length + extras.length <= 1) return;
+    const hidden = hiddenRevisionColumns(cover);
+    if (hidden.includes(key)) return;
+    onCoverChange({ ...cover, revisionHiddenColumns: [...hidden, key] });
+  }
+
+  function showStandardColumn(key: RevisionColumnKey) {
+    onCoverChange({
+      ...cover,
+      revisionHiddenColumns: hiddenRevisionColumns(cover).filter((k) => k !== key),
+    });
   }
 
   function stepHeaderSize(dir: -1 | 1) {
@@ -453,35 +475,54 @@ export function OmCoverPanel({
         </div>
         <div className="px-3.5 py-3 overflow-x-auto">
           <p className="text-[11px] text-gray-500 mb-2">
-            Appears on page 2 with Issue Legend. The five standard columns stay unless you add one.
+            Appears on page 2 with Issue Legend. A new document still starts with the five standard columns.
           </p>
+          {hiddenRevisionColumns(cover).length > 0 && (
+            <div className="flex flex-wrap gap-1 mb-2">
+              {hiddenRevisionColumns(cover).map((key) => {
+                const col = visibleRevisionColumns({}).find((c) => c.key === key);
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    onClick={() => showStandardColumn(key)}
+                    className="text-[10px] font-semibold px-2 py-0.5 rounded border border-gray-300 text-gray-600"
+                  >
+                    Show {col?.label || key}
+                  </button>
+                );
+              })}
+            </div>
+          )}
           <table className="w-full text-[11px] border-collapse min-w-[640px]">
             <thead>
               <tr style={{ background: tableBlue, fontSize: revisionHeaderSize(cover) || undefined }} className="text-white">
-                <th className="px-2 py-1.5 text-center font-semibold">Issue</th>
-                <th className="px-2 py-1.5 text-center font-semibold">Revision</th>
-                <th className="px-2 py-1.5 text-center font-semibold">Date</th>
-                <th className="px-2 py-1.5 text-center font-semibold">Revised Sections</th>
-                <th className="px-2 py-1.5 text-center font-semibold">
-                  Amendment / Description
-                </th>
+                {visibleRevisionColumns(cover).map((col) => (
+                  <th key={col.key} className="px-2 py-1.5 text-center font-semibold">
+                    <div>{col.label}</div>
+                    <button
+                      type="button"
+                      onClick={() => hideStandardColumn(col.key)}
+                      className="mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
+                    >
+                      Remove
+                    </button>
+                  </th>
+                ))}
                 {revisionExtraColumns(cover).map((col) => (
                   <th key={col.id} className="px-1 py-1 text-center font-semibold">
-                    <span className="inline-flex items-center gap-1">
-                      <input
-                        value={col.label}
-                        onChange={(e) => renameColumn(col.id, e.target.value)}
-                        className="w-24 bg-transparent text-white text-center font-semibold placeholder:text-white/70 focus:outline-none"
-                      />
-                      <button
-                        type="button"
-                        onClick={() => removeColumn(col.id)}
-                        className="text-[10px] text-white/80"
-                        title="Remove column"
-                      >
-                        ×
-                      </button>
-                    </span>
+                    <input
+                      value={col.label}
+                      onChange={(e) => renameColumn(col.id, e.target.value)}
+                      className="w-full bg-transparent text-white text-center font-semibold placeholder:text-white/70 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => removeColumn(col.id)}
+                      className="mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
+                    >
+                      Remove
+                    </button>
                   </th>
                 ))}
                 <th className="px-1 py-1.5 w-8" />
@@ -490,14 +531,12 @@ export function OmCoverPanel({
             <tbody>
               {revisionRows.map((r, i) => (
                 <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                  {(
-                    ['issue', 'revision', 'date', 'revisedSections', 'description'] as const
-                  ).map((key) => (
-                    <td key={key} className="border border-gray-200 p-0">
+                  {visibleRevisionColumns(cover).map((col) => (
+                    <td key={col.key} className="border border-gray-200 p-0">
                       <input
                         type="text"
-                        value={r[key]}
-                        onChange={(e) => setRow(i, { [key]: e.target.value })}
+                        value={r[col.key]}
+                        onChange={(e) => setRow(i, { [col.key]: e.target.value })}
                         className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
                       />
                     </td>

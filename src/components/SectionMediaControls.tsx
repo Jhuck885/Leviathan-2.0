@@ -436,6 +436,7 @@ export function SectionMediaControls({
           tableWidth={tbl.widthPct}
           onChange={(colWidths) => updateTable(tbl.id, { ...tbl, colWidths })}
           onTableWidth={(widthPct) => updateTable(tbl.id, { ...tbl, widthPct })}
+          onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => updateTable(tbl.id, dropTableColumn(tbl, i))}
         />
         <div className="flex justify-center bg-white">
         <table
@@ -465,15 +466,14 @@ export function SectionMediaControls({
                     }}
                     className="w-full bg-transparent text-white text-center font-semibold focus:outline-none"
                   />
-                  {!isToc ? (
+                  {!isToc && tbl.headers.length > 1 ? (
                     <button
                       type="button"
-                      title="Delete column"
-                      disabled={tbl.headers.length <= 1}
+                      title="Remove column"
                       onClick={() => updateTable(tbl.id, dropTableColumn(tbl, i))}
-                      className="text-[10px] text-white/90 disabled:opacity-30"
+                      className="mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
                     >
-                      ×
+                      Remove
                     </button>
                   ) : null}
                 </th>

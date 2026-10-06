@@ -28,6 +28,8 @@ export interface OmCoverData {
   revisionExtraColumns?: RevisionExtraColumn[];
   /** Column-heading size in px. Absent = the standard heading. */
   revisionHeaderSize?: number;
+  /** Standard columns hidden on this document only. A new document still starts with all five. */
+  revisionHiddenColumns?: string[];
   /** Extra tables on the revision page. Not numbered. Not in the table count. */
   revisionTables?: SectionTable[];
 }
@@ -47,13 +49,31 @@ export interface RevisionExtraColumn {
   label: string;
 }
 
-export const REVISION_STANDARD_HEADERS = [
-  'Issue',
-  'Revision',
-  'Date',
-  'Revised Sections',
-  'Amendment / Description Of Change',
+export const REVISION_STANDARD_COLUMNS = [
+  { key: 'issue', label: 'Issue', print: 'Issue', width: 10 },
+  { key: 'revision', label: 'Revision', print: 'Revision', width: 10 },
+  { key: 'date', label: 'Date', print: 'Date', width: 12 },
+  { key: 'revisedSections', label: 'Revised Sections', print: 'Revised Sections', width: 16 },
+  { key: 'description', label: 'Amendment / Description', print: 'Amendment / Description Of Change', width: 52 },
 ] as const;
+
+export type RevisionColumnKey = (typeof REVISION_STANDARD_COLUMNS)[number]['key'];
+
+export const REVISION_STANDARD_HEADERS = REVISION_STANDARD_COLUMNS.map((col) => col.print);
+
+export function hiddenRevisionColumns(
+  cover: { revisionHiddenColumns?: string[] } | null | undefined
+): RevisionColumnKey[] {
+  const allowed = new Set(REVISION_STANDARD_COLUMNS.map((col) => col.key));
+  const raw = cover?.revisionHiddenColumns;
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((key): key is RevisionColumnKey => allowed.has(key as RevisionColumnKey));
+}
+
+export function visibleRevisionColumns(cover: { revisionHiddenColumns?: string[] } | null | undefined) {
+  const hidden = new Set(hiddenRevisionColumns(cover));
+  return REVISION_STANDARD_COLUMNS.filter((col) => !hidden.has(col.key));
+}
 
 export const REVISION_HEADER_SIZES = [8, 9, 10, 11, 12, 14, 16] as const;
 
@@ -267,14 +287,13 @@ export function renderCoverPageHtml(
   return html;
 }
 
-function revisionColumnWidths(extraCount: number): string[] {
+function revisionColumnWidths(standardWidths: number[], extraCount: number): string[] {
   const extra = Math.max(0, extraCount);
   const each = 12;
-  const taken = extra * each;
-  const description = Math.max(20, 52 - taken);
-  const scale = 100 / (10 + 10 + 12 + 16 + description + taken);
-  const widths = [10, 10, 12, 16, description, ...Array(extra).fill(each)];
-  return widths.map((n) => `${Math.round(n * scale)}%`);
+  const base = standardWidths.length ? standardWidths : [100];
+  const weights = [...base, ...Array(extra).fill(each)];
+  const sum = weights.reduce((n, w) => n + w, 0) || 1;
+  return weights.map((n) => `${Math.round((n / sum) * 100)}%`);
 }
 
 export function renderRevisionPageHtml(
@@ -287,13 +306,15 @@ export function renderRevisionPageHtml(
   cover?: {
     revisionExtraColumns?: RevisionExtraColumn[];
     revisionHeaderSize?: number;
+    revisionHiddenColumns?: string[];
     revisionTables?: SectionTable[];
   } | null
 ): string {
   const blue = tableHeaderBlue(ctx.projectType);
   const extras = revisionExtraColumns(cover);
   const headerSize = revisionHeaderSize(cover);
-  const standard = !extras.length && !headerSize;
+  const visible = visibleRevisionColumns(cover);
+  const standard = visible.length === REVISION_STANDARD_COLUMNS.length && !extras.length && !headerSize;
 
   let html =
     `<div class="om-page om-revision" style="` +
@@ -311,13 +332,13 @@ export function renderRevisionPageHtml(
   html += `<colgroup>`;
   const widths = standard
     ? ['10%', '10%', '12%', '16%', '52%']
-    : revisionColumnWidths(extras.length);
+    : revisionColumnWidths(visible.map((col) => col.width), extras.length);
   widths.forEach((w) => {
     html += `<col style="width:${w};" />`;
   });
   html += `</colgroup>`;
   html += `<thead><tr>`;
-  const headers = [...REVISION_STANDARD_HEADERS, ...extras.map((col) => col.label || 'Column')];
+  const headers = [...visible.map((col) => col.print), ...extras.map((col) => col.label || 'Column')];
   const thSize = headerSize ? `font-size:${headerSize}px;` : '';
   headers.forEach((h) => {
     html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;${thSize}">${esc(h)}</th>`;
@@ -325,11 +346,13 @@ export function renderRevisionPageHtml(
   html += `</tr></thead><tbody>`;
   rows.forEach((r) => {
     html += `<tr style="background:#fff;">`;
-    html += tableCell(r.issue, 'font-weight:700;');
-    html += tableCell(r.revision);
-    html += tableCell(r.date);
-    html += tableCell(r.revisedSections);
-    html += tableCell(r.description, 'word-wrap:break-word;');
+    visible.forEach((col) => {
+      const text = r[col.key] || '';
+      html += tableCell(
+        text,
+        col.key === 'issue' ? 'font-weight:700;' : col.key === 'description' ? 'word-wrap:break-word;' : ''
+      );
+    });
     extras.forEach((col) => {
       html += tableCell((r.extra || {})[col.id] || '', 'word-wrap:break-word;');
     });
