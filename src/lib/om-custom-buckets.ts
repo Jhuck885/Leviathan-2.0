@@ -28,7 +28,7 @@ export function rebucketCustomSections(
   Object.entries(map || {}).forEach(([k, list]) => {
     const fallback = parseInt(k, 10) || 0;
     (list || []).forEach((s) => {
-      const dest = majorOfSectionNum(s.sectionNum, fallback);
+      const dest = s.page ? 0 : majorOfSectionNum(s.sectionNum, fallback);
       if (!out[dest]) out[dest] = [];
       if (!out[dest].some((x) => x.id === s.id)) out[dest].push(s);
     });
@@ -63,6 +63,7 @@ export function standaloneCustomMajors(
 
   Object.values(customSections || {}).forEach((list) => {
     (list || []).forEach((s) => {
+      if (s.page) return;
       const standalone =
         s.level === 1 || String(s.sectionNum || '').indexOf('.') === -1;
       if (!standalone) return;

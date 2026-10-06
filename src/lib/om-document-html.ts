@@ -66,6 +66,7 @@ export interface CustomSec {
   level: 1 | 2 | 3;
   insertAfter?: string;
   box?: boolean;
+  page?: boolean;
   align?: 'left' | 'center' | 'right' | 'justify';
   border?: boolean;
 }
@@ -119,6 +120,7 @@ function dropRepeatedCustoms(
   const out: Record<number, CustomSec[]> = {};
   Object.entries(customs || {}).forEach(([k, list]) => {
     const kept = (list || []).filter((s) => {
+      if (s.page) return true;
       if (sectionHasMedia(mediaMap, s.id)) return true;
       const mine = normBody(s.content || '');
       if (mine.length < 40) return true;
@@ -404,7 +406,7 @@ export function buildOmDocumentHtml(opts: {
   };
 
   const renderCustom = (s: CustomSec, skipHeading = false) => {
-    if (s.box) return;
+    if (s.box || s.page) return;
     if (!skipHeading) addHeading(s.level, s.sectionNum, s.title);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
@@ -412,6 +414,37 @@ export function buildOmDocumentHtml(opts: {
     html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
     html += renderPdfPackNote(s.id, mediaMap, majorColor);
   };
+
+  const soloPages: CustomSec[] = [];
+  Object.values(customSections || {}).forEach((list) => {
+    (list || []).forEach((s) => {
+      if (s.page) soloPages.push(s);
+    });
+  });
+  const usedPages = new Set<string>();
+  const soloPageHtml = (s: CustomSec) => {
+    const mid = String(s.insertAfter || '').includes('.');
+    const title = (s.title || '').trim();
+    let inner = '';
+    if (title) {
+      inner += `<p style="text-align:center;font-weight:700;font-size:14px;margin:0 0 12px;color:#111;">${esc(title)}</p>`;
+    }
+    if ((s.content || '').trim()) inner += bodyPara(s.content);
+    return (
+      `<div class="om-solo-page${mid ? ' om-solo-page-mid' : ''}" style="page-break-before:always;break-before:page;` +
+      `${mid ? 'page-break-after:always;break-after:page;' : ''}">${inner || '<p>&nbsp;</p>'}</div>`
+    );
+  };
+  const emitPagesAt = (anchor: string) => {
+    soloPages.forEach((s) => {
+      if (usedPages.has(s.id)) return;
+      if (String(s.insertAfter || 'front') !== anchor) return;
+      html += soloPageHtml(s);
+      usedPages.add(s.id);
+    });
+  };
+
+  emitPagesAt('front');
 
   const renderedMajors = new Set<number>();
 
@@ -427,10 +460,10 @@ export function buildOmDocumentHtml(opts: {
         (useHmi && id === HMI_SECTION_ID)
     );
     const customs = (customSections[n] || []).filter(
-      (s) => !s.box && (!isStandaloneMajorCustom(s, tpl.majorSectionCount) || majorOfSectionNum(s.sectionNum, n) === n)
+      (s) => !s.page && !s.box && (!isStandaloneMajorCustom(s, tpl.majorSectionCount) || majorOfSectionNum(s.sectionNum, n) === n)
     );
     const majorCustom = (customSections[n] || []).find(
-      (s) => s.level === 1 && String(s.sectionNum) === String(n)
+      (s) => !s.page && s.level === 1 && String(s.sectionNum) === String(n)
     );
     const underThisMajor = customs.filter((s) => {
       const maj = majorOfSectionNum(s.sectionNum, n);
@@ -563,6 +596,7 @@ export function buildOmDocumentHtml(opts: {
           }
         }
         renderFieldBlock(id, lvl, num, title, useHmi);
+        emitPagesAt(num);
       } else {
         const s = item.section;
         const parts = s.sectionNum.split('.');
@@ -577,6 +611,7 @@ export function buildOmDocumentHtml(opts: {
           }
         }
         renderCustom(s);
+        emitPagesAt(s.sectionNum);
         const twinId = fixedByNum.get(s.sectionNum);
         if (twinId) renderMediaLeftOnFixed(twinId, s.id);
       }
@@ -597,6 +632,7 @@ export function buildOmDocumentHtml(opts: {
     }
 
     html += `</div>`;
+    emitPagesAt(String(n));
   }
 
   const extraMajors = Object.keys(customSections)
@@ -605,9 +641,10 @@ export function buildOmDocumentHtml(opts: {
     .sort((a, b) => a - b);
 
   extraMajors.forEach((n) => {
-    const list = (customSections[n] || []).slice().sort((a, b) =>
-      compareSectionNums(a.sectionNum, b.sectionNum)
-    );
+    const list = (customSections[n] || [])
+      .filter((s) => !s.page)
+      .slice()
+      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
     if (!list.length) return;
     const heading =
       list.find((s) => s.level === 1) ||
@@ -621,8 +658,16 @@ export function buildOmDocumentHtml(opts: {
     } else {
       addHeading(1, String(n), `Section ${n}`);
     }
-    rest.forEach((s) => renderCustom(s));
+    rest.forEach((s) => {
+      renderCustom(s);
+      emitPagesAt(s.sectionNum);
+    });
     html += `</div>`;
+    emitPagesAt(String(n));
+  });
+
+  soloPages.forEach((s) => {
+    if (!usedPages.has(s.id)) html += soloPageHtml(s);
   });
 
   html += `</div>`;

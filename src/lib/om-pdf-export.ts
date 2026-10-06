@@ -104,6 +104,8 @@ function buildPrintCss(brandBlue: string): string {
   .om-revision { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-toc { page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   .om-major-section, tr.om-major-break { page-break-before: always !important; break-before: page !important; }
+  .om-solo-page { page-break-before: always !important; break-before: page !important; }
+  .om-solo-page-mid { page-break-after: always !important; break-after: page !important; }
   .om-pack-break { page-break-before: always !important; break-before: page !important; }
   table.om-print-shell { width: 100% !important; border-collapse: collapse !important; border: none !important; margin: 0 !important; table-layout: fixed !important; }
   table.om-print-shell > thead { display: table-header-group !important; }

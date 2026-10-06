@@ -116,7 +116,7 @@ export function buildEffectiveToc(
   overrides: SectionOverrides,
   customSections: Record<
     number,
-    { sectionNum: string; title: string; level: 1 | 2 | 3; box?: boolean }[]
+    { sectionNum: string; title: string; level: 1 | 2 | 3; box?: boolean; page?: boolean }[]
   >
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
@@ -160,7 +160,7 @@ export function buildEffectiveToc(
   Object.entries(customSections || {}).forEach(([majStr, list]) => {
     const major = parseInt(majStr, 10);
     (list || []).forEach((s) => {
-      if (s.box) return;
+      if (s.box || s.page) return;
       const lvl: 1 | 2 | 3 = s.level === 1 ? 1 : s.level === 3 ? 3 : 2;
       const maj =
         lvl === 1

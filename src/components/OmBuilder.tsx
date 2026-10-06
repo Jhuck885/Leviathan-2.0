@@ -531,6 +531,20 @@ export function OmBuilder() {
   const handleAddSection = useCallback(
     (major: number, data: AddSectionPayload) => {
       const contextNum = (data.insertAfter || String(major)).trim();
+      if (data.page) {
+        const place = (data.insertAfter || 'front').trim() || 'front';
+        const page: CustomSection = {
+          id: 'pg' + Date.now(),
+          sectionNum: '0',
+          title: (data.title || '').trim(),
+          content: data.content || '',
+          level: 1,
+          page: true,
+          insertAfter: place,
+        };
+        setCustomSections((prev) => rebucketCustomSections({ ...prev, 0: [...(prev[0] || []), page] }));
+        return;
+      }
       if (data.box) {
         const anchor = contextNum.replace(/\.0$/, '');
         const majorN = parseInt(anchor.split('.')[0], 10) || major;
@@ -595,6 +609,19 @@ export function OmBuilder() {
 
   const handleDeleteCustom = useCallback(
     (major: number, id: string) => {
+      const hit = Object.values(customSections)
+        .flat()
+        .find((s) => s.id === id);
+      if (hit?.page) {
+        setCustomSections((prev) => {
+          const next: Record<number, CustomSection[]> = {};
+          Object.entries(prev).forEach(([k, list]) => {
+            next[Number(k)] = (list || []).filter((s) => s.id !== id);
+          });
+          return next;
+        });
+        return;
+      }
       const result = deleteCustomAndResequence({
         major,
         idToDelete: id,

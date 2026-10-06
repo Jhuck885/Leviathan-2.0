@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useLayoutEffect, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
-import { OmSectionInsert, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
+import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
+import { RichTextArea } from './RichTextArea';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock } from './OmFieldBlock';
 import { OmCoverPanel } from './OmCoverPanel';
@@ -261,6 +262,78 @@ export function OmBuilderCanvas(props: {
           onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
           hiddenIds={sectionOverrides.hidden}
         />
+
+        <div className="mb-3 rounded border border-[#1565A3]/40 bg-white p-3">
+          <div className="flex items-center justify-between gap-2">
+            <p className="text-[11px] font-bold uppercase tracking-wider text-[#1565A3]">Standalone pages</p>
+            <button
+              type="button"
+              onClick={() =>
+                handleAddSection(1, {
+                  sectionNum: '0',
+                  title: '',
+                  level: 1,
+                  page: true,
+                  insertAfter: 'front',
+                })
+              }
+              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3] hover:bg-blue-50"
+            >
+              + Page before sections
+            </button>
+          </div>
+          <p className="text-[10px] text-gray-500 mt-1 mb-2">
+            Its own page after the table of contents, or after a section. Not a numbered section.
+          </p>
+          {soloPagesOf(customSections).map((page) => (
+            <div key={page.id} className="mt-2 rounded border border-gray-200 p-2">
+              <div className="flex items-center justify-between gap-2 mb-1">
+                <span className="text-[10px] font-semibold text-gray-500">
+                  {page.insertAfter && page.insertAfter !== 'front'
+                    ? `After ${page.insertAfter}`
+                    : 'Before the sections'}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => handleDeleteCustom(0, page.id)}
+                  className="text-[10px] font-semibold text-red-600"
+                >
+                  Remove page
+                </button>
+              </div>
+              <input
+                value={page.title || ''}
+                onChange={(e) => {
+                  const title = e.target.value;
+                  setCustomSections((prev) => {
+                    const next: Record<number, CustomSection[]> = {};
+                    Object.entries(prev).forEach(([k, list]) => {
+                      next[Number(k)] = (list || []).map((s) => (s.id === page.id ? { ...s, title } : s));
+                    });
+                    return next;
+                  });
+                }}
+                placeholder="Optional title"
+                className="w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1"
+              />
+              <RichTextArea
+                alignButtons
+                rows={4}
+                value={page.content || ''}
+                onChange={(content) => {
+                  setCustomSections((prev) => {
+                    const next: Record<number, CustomSection[]> = {};
+                    Object.entries(prev).forEach(([k, list]) => {
+                      next[Number(k)] = (list || []).map((s) => (s.id === page.id ? { ...s, content } : s));
+                    });
+                    return next;
+                  });
+                }}
+                placeholder="Page text"
+              />
+            </div>
+          ))}
+        </div>
 
         {(() => {
           const visibleGroups = tpl.sectionGroups.filter(

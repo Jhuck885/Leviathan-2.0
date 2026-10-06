@@ -15,6 +15,8 @@ export interface CustomSection {
   insertAfter?: string;
   /** Not a numbered heading. A bordered block of rich text. */
   box?: boolean;
+  /** Its own page. Not a section and not in the TOC. */
+  page?: boolean;
   align?: 'left' | 'center' | 'right' | 'justify';
   border?: boolean;
 }
@@ -71,7 +73,7 @@ function previewLevel1(contextNum: string | undefined, major: number): string {
   return String(major + 1);
 }
 
-type Mode = 'one' | 'two' | 'three' | 'custom' | 'box';
+type Mode = 'one' | 'two' | 'three' | 'custom' | 'box' | 'page';
 
 export function OmSectionInsert({
   major,
@@ -122,6 +124,22 @@ export function OmSectionInsert({
       setOpen(false);
       setMode(defaultMode);
       setBoxBorder(true);
+      return;
+    }
+
+    if (mode === 'page') {
+      onAdd({
+        sectionNum: '0',
+        title: title.trim(),
+        level: 1,
+        content: '',
+        insertAfter: contextNum ? after : 'front',
+        page: true,
+      });
+      setTitle('');
+      setCustomNum('');
+      setOpen(false);
+      setMode(defaultMode);
       return;
     }
 
@@ -287,6 +305,18 @@ export function OmSectionInsert({
         >
           Text box
         </button>
+        <button
+          type="button"
+          onClick={() => setMode('page')}
+          className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
+            mode === 'page'
+              ? 'bg-[#1565A3] text-white border-[#1565A3]'
+              : 'bg-white text-gray-600 border-gray-300'
+          }`}
+          title="A full page by itself. Not a numbered section."
+        >
+          Page
+        </button>
       </div>
 
       <p className="text-[11px] text-gray-600">
@@ -325,6 +355,19 @@ export function OmSectionInsert({
             inside the box.
           </>
         )}
+        {mode === 'page' && (
+          <>
+            Inserts a <strong>page by itself</strong>{' '}
+            {contextNum ? (
+              <>
+                after <strong className="font-mono">{contextNum}</strong>
+              </>
+            ) : (
+              <>after the table of contents and before the sections</>
+            )}
+            . It is not a numbered section and it does not change the TOC.
+          </>
+        )}
       </p>
 
       {mode === 'custom' && (
@@ -354,13 +397,13 @@ export function OmSectionInsert({
       ) : (
         <div>
           <label className="text-[10px] font-semibold text-gray-500 uppercase block mb-1">
-            Section title (optional — blank allowed)
+            {mode === 'page' ? 'Page title (optional)' : 'Section title (optional — blank allowed)'}
           </label>
           <input
             type="text"
             value={title}
             onChange={(e) => setTitle(e.target.value)}
-            placeholder="Leave blank for Untitled / empty section"
+            placeholder={mode === 'page' ? 'Leave blank if this page has no heading' : 'Leave blank for Untitled / empty section'}
             className="w-full text-xs px-2.5 py-1.5 border border-gray-300 rounded"
             onKeyDown={(e) => {
               if (e.key === 'Enter') handleAdd();
@@ -375,7 +418,7 @@ export function OmSectionInsert({
           onClick={handleAdd}
           className="text-[11px] font-semibold px-3 py-1.5 rounded bg-[#1565A3] text-white font-mono"
         >
-          {mode === 'box' ? 'Add text box' : `Add after ${contextNum || major} → ${assignedNum}`}
+          {mode === 'box' ? 'Add text box' : mode === 'page' ? 'Add page' : `Add after ${contextNum || major} → ${assignedNum}`}
         </button>
         <button
           type="button"
@@ -393,4 +436,14 @@ export function OmSectionInsert({
   }
 
   return <div className="mb-2.5">{panel}</div>;
+}
+
+export function soloPagesOf(customSections: Record<number, CustomSection[]>): CustomSection[] {
+  const out: CustomSection[] = [];
+  Object.values(customSections || {}).forEach((list) => {
+    (list || []).forEach((s) => {
+      if (s.page) out.push(s);
+    });
+  });
+  return out;
 }

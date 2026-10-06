@@ -326,7 +326,7 @@ export function reflowSectionNumbers(
     });
 
     nextCustoms.forEach((s) => {
-      if (s.box) return;
+      if (s.box || s.page) return;
       if (isParentBodyDuplicate(s, parentTitles)) return;
       const parts = parseSectionNum(s.sectionNum);
       if (parts[0] !== major) return;
