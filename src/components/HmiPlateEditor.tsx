@@ -210,7 +210,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                     >
                       {al.type === 'NOTE' ? 'i' : al.type === 'DANGER' ? '⚙' : '!'}
                     </div>
-                    <div className="w-36 flex items-center px-2 font-bold tracking-wide border-r border-gray-300 shrink-0">
+                    <div className="w-40 flex items-center px-2 font-bold tracking-wide border-r border-gray-300 shrink-0">
                       <select
                         value={al.type}
                         onChange={(e) =>

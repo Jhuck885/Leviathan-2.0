@@ -39,7 +39,7 @@ function iconHtml(type: SafetyAlertType): string {
 function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
   return (
     `<div class="om-safety-alert" style="` +
-    `display:grid;grid-template-columns:48px 132px 1fr;` +
+    `display:grid;grid-template-columns:48px 158px 1fr;` +
     `width:calc(100% - 2px);max-width:calc(100% - 2px);box-sizing:border-box;` +
     `border:1px solid ${LINE};margin:12px 0 14px;` +
     `font-family:${OM_FONT_STACK};font-size:11px;background:#fff;` +
