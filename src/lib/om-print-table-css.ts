@@ -20,6 +20,10 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
   .om-revision, .om-toc, #om-root {
     overflow: visible !important;
   }
+  table.om-grid, table.om-table {
+    margin-left: auto !important;
+    margin-right: auto !important;
+  }
   table:not(.om-print-shell):not(.om-cover-frame) {
     border: 1px solid #111 !important;
     outline: none !important;

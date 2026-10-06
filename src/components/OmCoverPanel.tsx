@@ -571,6 +571,7 @@ export function OmCoverPanel({
                         type="text"
                         value={r[col.key]}
                         onChange={(e) => setRow(i, { [col.key]: e.target.value })}
+                        style={{ textAlign: r.rowAlign === 'center' ? 'center' : 'left' }}
                         className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
                       />
                     </td>
@@ -583,11 +584,20 @@ export function OmCoverPanel({
                         onChange={(e) =>
                           setRow(i, { extra: { ...(r.extra || {}), [col.id]: e.target.value } })
                         }
+                        style={{ textAlign: r.rowAlign === 'center' ? 'center' : 'left' }}
                         className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
                       />
                     </td>
                   ))}
                   <td className="border border-gray-200 text-center">
+                    <button
+                      type="button"
+                      onClick={() => setRow(i, { rowAlign: r.rowAlign === 'center' ? undefined : 'center' })}
+                      className={`text-[10px] font-semibold px-1 ${r.rowAlign === 'center' ? 'text-[#1565A3]' : 'text-gray-500'}`}
+                      title="Center this row"
+                    >
+                      Center
+                    </button>
                     <button
                       type="button"
                       onClick={() => removeRow(i)}
@@ -699,6 +709,7 @@ export function OmCoverPanel({
                                 ),
                               })
                             }
+                            style={{ textAlign: legend.rowAlign?.[ri] === 'center' ? 'center' : 'left' }}
                             className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
                           />
                         </td>
@@ -707,8 +718,29 @@ export function OmCoverPanel({
                         <button
                           type="button"
                           onClick={() => {
+                            const align = (legend.rowAlign || []).slice();
+                            while (align.length < legend.rows.length) align.push('left');
+                            align[ri] = align[ri] === 'center' ? 'left' : 'center';
+                            editLegend({
+                              ...legend,
+                              rowAlign: align.some((a) => a === 'center') ? align : undefined,
+                            });
+                          }}
+                          className={`text-[10px] font-semibold px-1 ${legend.rowAlign?.[ri] === 'center' ? 'text-[#1565A3]' : 'text-gray-500'}`}
+                          title="Center this row"
+                        >
+                          Center
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
                             if (legend.rows.length <= 1) return;
-                            editLegend({ ...legend, rows: legend.rows.filter((_, i) => i !== ri) });
+                            const align = (legend.rowAlign || []).filter((_, i) => i !== ri);
+                            editLegend({
+                              ...legend,
+                              rows: legend.rows.filter((_, i) => i !== ri),
+                              rowAlign: align.some((a) => a === 'center') ? align : undefined,
+                            });
                           }}
                           className="text-[10px] text-red-500 px-1"
                           title="Remove row"

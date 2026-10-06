@@ -268,6 +268,18 @@ export function SectionMediaControls({
     });
   }
 
+  function setRowAlign(id: string, ri: number, align: 'left' | 'center') {
+    emit({
+      ...media,
+      tables: media.tables.map((t) => {
+        if (t.id !== id) return t;
+        const grid = t.rows.map((row, r) => row.map((_, c) => (r === ri ? align : tableCellAlign(t, r, c))));
+        const used = grid.some((row) => row.some((a) => a !== 'left'));
+        return { ...t, cellAlign: used ? grid : undefined };
+      }),
+    });
+  }
+
   function setCellAlign(id: string, ri: number, ci: number, align: 'left' | 'center' | 'right') {
     emit({
       ...media,
@@ -591,6 +603,21 @@ export function SectionMediaControls({
                         className="text-[10px] font-semibold text-gray-600 px-1 disabled:opacity-30"
                       >
                         ↓
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const centered = row.every((_, ci) => tableCellAlign(tbl, ri, ci) === 'center');
+                          setRowAlign(tbl.id, ri, centered ? 'left' : 'center');
+                        }}
+                        className={`text-[10px] font-semibold px-1 ${
+                          row.every((_, ci) => tableCellAlign(tbl, ri, ci) === 'center')
+                            ? 'text-[#1565A3]'
+                            : 'text-gray-500'
+                        }`}
+                        title="Center this row"
+                      >
+                        Center
                       </button>
                       <button
                         type="button"

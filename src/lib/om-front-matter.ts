@@ -47,6 +47,8 @@ export interface RevisionRow {
   date: string;
   revisedSections: string;
   description: string;
+  /** Whole-row text alignment. Absent = left. */
+  rowAlign?: 'left' | 'center';
   /** Values for columns added on this document. */
   extra?: Record<string, string>;
 }
@@ -168,6 +170,8 @@ export interface IssueLegendData {
   title: string;
   headers: string[];
   rows: string[][];
+  /** Parallel to rows. Absent = left. */
+  rowAlign?: ('left' | 'center')[];
   width?: number;
   headerSize?: number;
 }
@@ -321,7 +325,7 @@ export function renderCoverPageHtml(
 
 function standardIssueLegendHtml(blue: string): string {
   let html = `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">Issue Legend</h2>`;
-  html += `<table class="om-grid" style="width:calc(100% - 2px);margin:0 0 24px;font-size:9px;table-layout:fixed;">`;
+  html += `<table class="om-grid" style="width:calc(100% - 2px);margin:0 auto 24px;font-size:9px;table-layout:fixed;">`;
   html += `<thead><tr>`;
   html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;width:28%;">Revision Type</th>`;
   html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;">Definition</th>`;
@@ -354,7 +358,7 @@ function issueLegendHtml(legend: IssueLegendData, blue: string): string {
   if (title) {
     html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:18px 0 10px;color:#111;">${esc(title)}</h2>`;
   }
-  html += `<table class="om-grid" style="width:${sized ? `${width}%` : 'calc(100% - 2px)'};${sized ? 'margin-left:auto;margin-right:auto;' : ''}margin:0 0 24px;font-size:9px;table-layout:fixed;">`;
+  html += `<table class="om-grid" style="width:${sized ? `${width}%` : 'calc(100% - 2px)'};margin:0 auto 24px;font-size:9px;table-layout:fixed;">`;
   html += `<colgroup>`;
   const colW =
     headers.length === 2 ? ['28%', '72%'] : headers.map(() => `${Math.round(100 / headers.length)}%`);
@@ -367,10 +371,11 @@ function issueLegendHtml(legend: IssueLegendData, blue: string): string {
     html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;${thSize}">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
-  rows.forEach((row) => {
+  rows.forEach((row, ri) => {
     html += `<tr style="background:#fff;">`;
+    const centered = legend.rowAlign?.[ri] === 'center' ? 'text-align:center;' : '';
     row.forEach((cell, i) => {
-      html += tableCell(cell, i === 0 ? 'font-weight:700;' : 'word-wrap:break-word;');
+      html += tableCell(cell, (i === 0 ? 'font-weight:700;' : 'word-wrap:break-word;') + centered);
     });
     html += `</tr>`;
   });
@@ -424,7 +429,7 @@ export function renderRevisionPageHtml(
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   const tableWidth = resolvedTableWidth(cover?.revisionTableWidth);
   const sized = typeof cover?.revisionTableWidth === 'number' && tableWidth < 100;
-  html += `<table class="om-grid" style="width:${sized ? `${tableWidth}%` : 'calc(100% - 2px)'};${sized ? 'margin-left:auto;margin-right:auto;' : ''}font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
+  html += `<table class="om-grid" style="width:${sized ? `${tableWidth}%` : 'calc(100% - 2px)'};margin:0 auto 22px;font-size:9px;table-layout:fixed;">`;
   html += `<colgroup>`;
   const widths = standard
     ? ['10%', '10%', '12%', '16%', '52%']
@@ -445,15 +450,16 @@ export function renderRevisionPageHtml(
   html += `</tr></thead><tbody>`;
   rows.forEach((r) => {
     html += `<tr style="background:#fff;">`;
+    const centered = r.rowAlign === 'center' ? 'text-align:center;' : '';
     visible.forEach((col) => {
       const text = r[col.key] || '';
       html += tableCell(
         text,
-        col.key === 'issue' ? 'font-weight:700;' : col.key === 'description' ? 'word-wrap:break-word;' : ''
+        (col.key === 'issue' ? 'font-weight:700;' : col.key === 'description' ? 'word-wrap:break-word;' : '') + centered
       );
     });
     extras.forEach((col) => {
-      html += tableCell((r.extra || {})[col.id] || '', 'word-wrap:break-word;');
+      html += tableCell((r.extra || {})[col.id] || '', 'word-wrap:break-word;' + centered);
     });
     html += `</tr>`;
   });
