@@ -46,7 +46,7 @@ interface Props {
   isFixed?: boolean;
 }
 
-function TextBoxEditor({
+export function TextBoxEditor({
   box,
   onChange,
 }: {

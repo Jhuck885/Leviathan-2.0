@@ -4,7 +4,9 @@ import { useCallback, useLayoutEffect, useMemo, useState, type Dispatch, type Re
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
-import { OmFieldBlock } from './OmFieldBlock';
+import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
+import { SectionMediaControls } from './SectionMediaControls';
+import { SectionFigureCards } from './SectionFigureCards';
 import { OmCoverPanel } from './OmCoverPanel';
 import { DocumentContextBar } from './DocumentContextBar';
 import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
@@ -13,6 +15,10 @@ import { OmTocPanel } from './OmTocPanel';
 import {
   type MediaMap,
   type SectionMedia,
+  getMedia,
+  sectionTextBoxes,
+  tableHeaderBlue,
+  emptyMedia,
   OM_FONT_STACK,
 } from '@/lib/om-media';
 import {
@@ -285,7 +291,11 @@ export function OmBuilderCanvas(props: {
           <p className="text-[10px] text-gray-500 mt-1 mb-2">
             Its own page after the table of contents, or after a section. Not a numbered section.
           </p>
-          {soloPagesOf(customSections).map((page) => (
+          {soloPagesOf(customSections).map((page) => {
+            const media = getMedia(mediaMap, page.id);
+            const boxes = sectionTextBoxes(media);
+            const setMedia = (next: SectionMedia) => onMediaChange(page.id, next);
+            return (
             <div key={page.id} className="mt-2 rounded border border-gray-200 p-2">
               <div className="flex items-center justify-between gap-2 mb-1">
                 <span className="text-[10px] font-semibold text-gray-500">
@@ -295,7 +305,10 @@ export function OmBuilderCanvas(props: {
                 </span>
                 <button
                   type="button"
-                  onClick={() => handleDeleteCustom(0, page.id)}
+                  onClick={() => {
+                    onMediaChange(page.id, emptyMedia());
+                    handleDeleteCustom(0, page.id);
+                  }}
                   className="text-[10px] font-semibold text-red-600"
                 >
                   Remove page
@@ -331,8 +344,47 @@ export function OmBuilderCanvas(props: {
                 }}
                 placeholder="Page text"
               />
+              {boxes.map((box) => (
+                <TextBoxEditor
+                  key={box.id}
+                  box={box}
+                  onChange={(next) =>
+                    setMedia({
+                      ...media,
+                      textBox: undefined,
+                      textBoxes: next
+                        ? boxes.map((row) => (row.id === box.id ? next : row))
+                        : boxes.filter((row) => row.id !== box.id),
+                    })
+                  }
+                />
+              ))}
+              <SectionFigureCards media={media} side="before" onChange={setMedia} />
+              <SectionFigureCards media={media} side="after" onChange={setMedia} />
+              <SectionMediaControls
+                media={{ ...media, images: [] }}
+                headerBlue={tableHeaderBlue(ctx.projectType)}
+                onChange={(m) => setMedia({ ...m, images: [...media.images, ...(m.images || [])] })}
+              />
+              <button
+                type="button"
+                onClick={() =>
+                  setMedia({
+                    ...media,
+                    textBox: undefined,
+                    textBoxes: [
+                      ...boxes,
+                      { id: 'tb' + Date.now(), content: '', align: 'left', border: true },
+                    ],
+                  })
+                }
+                className="mt-1.5 text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+              >
+                + Add text box
+              </button>
             </div>
-          ))}
+            );
+          })}
         </div>
 
         {(() => {

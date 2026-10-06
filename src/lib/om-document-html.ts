@@ -348,15 +348,21 @@ export function buildOmDocumentHtml(opts: {
       fallbackAlign: fallback,
     });
 
-  const emitTextBox = (id: string) => {
+  const textBoxHtml = (id: string) => {
+    let out = '';
     sectionTextBoxes(getMedia(mediaMap, id)).forEach((box) => {
       if (!(box.content || '').trim()) return;
       const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
-      html +=
+      out +=
         `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="margin:8px 0;padding:8px 10px;${border}">` +
         bodyPara(box.content) +
         `</div>`;
     });
+    return out;
+  };
+
+  const emitTextBox = (id: string) => {
+    html += textBoxHtml(id);
   };
 
   const afterMedia = (key: string) => mediaMapAfterFiguresOnly(mediaMap, key);
@@ -429,7 +435,11 @@ export function buildOmDocumentHtml(opts: {
     if (title) {
       inner += `<p style="text-align:center;font-weight:700;font-size:14px;margin:0 0 12px;color:#111;">${esc(title)}</p>`;
     }
+    inner += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if ((s.content || '').trim()) inner += bodyPara(s.content);
+    inner += textBoxHtml(s.id);
+    inner += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
+    inner += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
     return (
       `<div class="om-solo-page${mid ? ' om-solo-page-mid' : ''}" style="page-break-before:always;break-before:page;` +
       `${mid ? 'page-break-after:always;break-after:page;' : ''}">${inner || '<p>&nbsp;</p>'}</div>`
