@@ -20,8 +20,6 @@ import {
   tableHeaderBlue,
   emptyMedia,
   pageFlowOf,
-  newTableId,
-  defaultTable,
   OM_FONT_STACK,
   type PageBlock,
 } from '@/lib/om-media';
@@ -293,7 +291,7 @@ export function OmBuilderCanvas(props: {
             </button>
           </div>
           <p className="text-[10px] text-gray-500 mt-1 mb-2">
-            Its own page after the table of contents, or after a section. Not a numbered section.
+            Its own page. Use + Page before sections here, or + Page after on any section. Same tools as a section. Not numbered.
           </p>
           {soloPagesOf(customSections).map((page) => {
             const media = getMedia(mediaMap, page.id);
@@ -445,37 +443,24 @@ export function OmBuilderCanvas(props: {
                 >
                   + Text box
                 </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    const id = newTableId();
-                    const flow = pageFlowOf(media);
-                    setMedia({
-                      ...media,
-                      tables: [...(media.tables || []), { id, ...defaultTable(), variant: 'info', title: '' }],
-                      pageFlow: [...flow, { kind: 'table', id }],
-                    });
-                  }}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white"
-                >
-                  + Table
-                </button>
               </div>
               <SectionMediaControls
-                hideTableAdd
-                media={{ ...media, tables: [] }}
+                media={{ ...emptyMedia(), alerts: media.alerts || [] }}
                 headerBlue={tableHeaderBlue(ctx.projectType)}
-                onChange={(next) =>
+                onChange={(next) => {
+                  const known = new Set((media.tables || []).map((table) => table.id));
+                  const added = (next.tables || []).filter((table) => table && !known.has(table.id));
+                  const flow = pageFlowOf(media);
                   setMedia({
                     ...media,
-                    alerts: next.alerts,
-                    images: next.images || [],
-                    tables: media.tables,
+                    alerts: next.alerts || [],
+                    images: [...(media.images || []), ...(next.images || [])],
+                    tables: [...(media.tables || []), ...added],
                     textBoxes: sectionTextBoxes(media),
                     textBox: undefined,
-                    pageFlow: media.pageFlow,
-                  })
-                }
+                    pageFlow: [...flow, ...added.map((table) => ({ kind: 'table' as const, id: table.id }))],
+                  });
+                }}
               />
             </div>
             );

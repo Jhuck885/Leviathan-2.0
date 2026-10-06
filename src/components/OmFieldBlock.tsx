@@ -294,7 +294,23 @@ export function OmFieldBlock({
       {isPackMajor(major, projectType) && (
         <SectionPdfAttach sectionId={id} media={media} onChange={commitMedia} />
       )}
-      <div className="mt-1.5">
+      <div className="mt-1.5 flex flex-wrap gap-2">
+        <button
+          type="button"
+          onClick={() =>
+            onAddSection({
+              sectionNum: '0',
+              title: '',
+              level: 1,
+              content: '',
+              page: true,
+              insertAfter: sectionNum,
+            })
+          }
+          className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+        >
+          + Page after
+        </button>
         <OmSectionInsert
           variant="inline"
           major={major}
