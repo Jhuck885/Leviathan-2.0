@@ -5,6 +5,20 @@ export function majorOfSectionNum(num: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
+/** A page by itself. Not a numbered section. Survives a save that dropped the flag. */
+export function isSoloPage(s: {
+  page?: boolean;
+  sectionNum?: string;
+  insertAfter?: string;
+  id?: string;
+}): boolean {
+  if (s.page) return true;
+  if (String(s.insertAfter || '') === 'front') return true;
+  if (String(s.id || '').startsWith('pg')) return true;
+  const num = String(s.sectionNum || '');
+  return num === '0' || num === '0.0';
+}
+
 export function isStandaloneMajorCustom(
   s: { level: 1 | 2 | 3; sectionNum: string },
   templateMajorCount: number
@@ -28,7 +42,7 @@ export function rebucketCustomSections(
   Object.entries(map || {}).forEach(([k, list]) => {
     const fallback = parseInt(k, 10) || 0;
     (list || []).forEach((s) => {
-      const dest = s.page ? 0 : majorOfSectionNum(s.sectionNum, fallback);
+      const dest = isSoloPage(s) ? 0 : majorOfSectionNum(s.sectionNum, fallback);
       if (!out[dest]) out[dest] = [];
       if (!out[dest].some((x) => x.id === s.id)) out[dest].push(s);
     });
@@ -63,7 +77,7 @@ export function standaloneCustomMajors(
 
   Object.values(customSections || {}).forEach((list) => {
     (list || []).forEach((s) => {
-      if (s.page) return;
+      if (isSoloPage(s)) return;
       const standalone =
         s.level === 1 || String(s.sectionNum || '').indexOf('.') === -1;
       if (!standalone) return;

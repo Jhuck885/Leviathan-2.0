@@ -15,7 +15,7 @@ import {
   emptySectionOverrides,
   normalizeSectionOverrides,
 } from '@/lib/om-section-overrides';
-import { rebucketCustomSections } from '@/lib/om-custom-buckets';
+import { rebucketCustomSections, isSoloPage } from '@/lib/om-custom-buckets';
 import { isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { majorBodyFieldId } from '@/lib/om-template';
@@ -145,15 +145,17 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
       const isBox =
         item.box === true ||
         (lvl !== 1 && !!anchor && anchor === sectionNum && (storedTitle === '' || storedTitle === 'Custom'));
+      const solo = isSoloPage(item);
       const align = textAlignOf(item.align);
       return {
         id: String(item.id || 'c' + Date.now() + i),
-        sectionNum,
-        title: isBox ? (storedTitle === 'Custom' ? '' : storedTitle) : storedTitle || 'Custom',
+        sectionNum: solo ? '0' : sectionNum,
+        title: isBox || solo ? (storedTitle === 'Custom' ? '' : storedTitle) : storedTitle || 'Custom',
         content: String(item.content || ''),
         level: lvl,
-        insertAfter: anchor || undefined,
+        insertAfter: anchor || (solo ? 'front' : undefined),
         ...(isBox ? { box: true as const, align, border: item.border !== false } : {}),
+        ...(solo ? { page: true as const } : {}),
       };
     });
   });
@@ -306,6 +308,11 @@ export function applyDraftToState(
   const boxMoves: { pid: string; content: string; align: 'left' | 'center' | 'right' | 'justify'; border: boolean }[] = [];
   const flowedCustoms: Record<number, CustomSection[]> = {};
   (firstOpenBlank ? [] : flowed.customs).forEach((s) => {
+    if (isSoloPage(s)) {
+      if (!flowedCustoms[0]) flowedCustoms[0] = [];
+      flowedCustoms[0].push({ ...s, page: true, sectionNum: '0', level: 1 });
+      return;
+    }
     if (s.box) {
       const anchor = String(s.insertAfter || s.sectionNum || '').replace(/\.0$/, '');
       const majorN = parseInt(anchor.split('.')[0], 10) || 0;

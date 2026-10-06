@@ -8,6 +8,7 @@ import {
   parentOf,
   parentSlotId,
 } from './om-section-numbering';
+import { isSoloPage } from './om-custom-buckets';
 
 export type SectionOverrides = {
   titles: Record<string, string>;
@@ -160,7 +161,7 @@ export function buildEffectiveToc(
   Object.entries(customSections || {}).forEach(([majStr, list]) => {
     const major = parseInt(majStr, 10);
     (list || []).forEach((s) => {
-      if (s.box || s.page) return;
+      if (s.box || s.page || isSoloPage(s)) return;
       const lvl: 1 | 2 | 3 = s.level === 1 ? 1 : s.level === 3 ? 3 : 2;
       const maj =
         lvl === 1

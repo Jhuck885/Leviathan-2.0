@@ -1,6 +1,7 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection } from './om-template';
 import { nextVisibleMajor, readHiddenSectionIds } from './om-visible-majors';
+import { isSoloPage } from './om-custom-buckets';
 
 export function parseSectionNum(s: string): number[] {
   return String(s || '')
@@ -326,7 +327,7 @@ export function reflowSectionNumbers(
     });
 
     nextCustoms.forEach((s) => {
-      if (s.box || s.page) return;
+      if (s.box || s.page || isSoloPage(s)) return;
       if (isParentBodyDuplicate(s, parentTitles)) return;
       const parts = parseSectionNum(s.sectionNum);
       if (parts[0] !== major) return;

@@ -35,7 +35,7 @@ import {
   deleteCustomAndResequence,
   canMoveCustomSibling,
 } from '@/lib/om-section-numbering';
-import { rebucketCustomSections, standaloneCustomMajors } from '@/lib/om-custom-buckets';
+import { rebucketCustomSections, standaloneCustomMajors, isSoloPage } from '@/lib/om-custom-buckets';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
@@ -612,7 +612,7 @@ export function OmBuilder() {
       const hit = Object.values(customSections)
         .flat()
         .find((s) => s.id === id);
-      if (hit?.page) {
+      if (hit && isSoloPage(hit)) {
         setCustomSections((prev) => {
           const next: Record<number, CustomSection[]> = {};
           Object.entries(prev).forEach(([k, list]) => {

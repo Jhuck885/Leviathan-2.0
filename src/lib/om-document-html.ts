@@ -36,6 +36,7 @@ import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNum
 import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginate';
 import {
   isStandaloneMajorCustom,
+  isSoloPage,
   majorOfSectionNum,
   rebucketCustomSections,
 } from './om-custom-buckets';
@@ -120,7 +121,7 @@ function dropRepeatedCustoms(
   const out: Record<number, CustomSec[]> = {};
   Object.entries(customs || {}).forEach(([k, list]) => {
     const kept = (list || []).filter((s) => {
-      if (s.page) return true;
+      if (isSoloPage(s)) return true;
       if (sectionHasMedia(mediaMap, s.id)) return true;
       const mine = normBody(s.content || '');
       if (mine.length < 40) return true;
@@ -412,7 +413,7 @@ export function buildOmDocumentHtml(opts: {
   };
 
   const renderCustom = (s: CustomSec, skipHeading = false) => {
-    if (s.box || s.page) return;
+    if (s.box || isSoloPage(s)) return;
     if (!skipHeading) addHeading(s.level, s.sectionNum, s.title);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
@@ -424,7 +425,7 @@ export function buildOmDocumentHtml(opts: {
   const soloPages: CustomSec[] = [];
   Object.values(customSections || {}).forEach((list) => {
     (list || []).forEach((s) => {
-      if (s.page) soloPages.push(s);
+      if (isSoloPage(s)) soloPages.push(s);
     });
   });
   const usedPages = new Set<string>();
@@ -470,10 +471,10 @@ export function buildOmDocumentHtml(opts: {
         (useHmi && id === HMI_SECTION_ID)
     );
     const customs = (customSections[n] || []).filter(
-      (s) => !s.page && !s.box && (!isStandaloneMajorCustom(s, tpl.majorSectionCount) || majorOfSectionNum(s.sectionNum, n) === n)
+      (s) => !isSoloPage(s) && !s.box && (!isStandaloneMajorCustom(s, tpl.majorSectionCount) || majorOfSectionNum(s.sectionNum, n) === n)
     );
     const majorCustom = (customSections[n] || []).find(
-      (s) => !s.page && s.level === 1 && String(s.sectionNum) === String(n)
+      (s) => !isSoloPage(s) && s.level === 1 && String(s.sectionNum) === String(n)
     );
     const underThisMajor = customs.filter((s) => {
       const maj = majorOfSectionNum(s.sectionNum, n);
@@ -652,7 +653,7 @@ export function buildOmDocumentHtml(opts: {
 
   extraMajors.forEach((n) => {
     const list = (customSections[n] || [])
-      .filter((s) => !s.page)
+      .filter((s) => !isSoloPage(s))
       .slice()
       .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
     if (!list.length) return;

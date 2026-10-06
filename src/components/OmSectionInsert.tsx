@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { isSoloPage } from '@/lib/om-custom-buckets';
 
 export interface CustomSection {
   id: string;
@@ -442,7 +443,7 @@ export function soloPagesOf(customSections: Record<number, CustomSection[]>): Cu
   const out: CustomSection[] = [];
   Object.values(customSections || {}).forEach((list) => {
     (list || []).forEach((s) => {
-      if (s.page) out.push(s);
+      if (isSoloPage(s)) out.push(s);
     });
   });
   return out;
