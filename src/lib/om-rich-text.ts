@@ -156,6 +156,29 @@ function applySizeMarkers(s: string): string {
 
 const BOLD_OPEN = '{b}';
 const BOLD_CLOSE = '{/b}';
+const BOLD_WRAP = /^\{b\}([\s\S]*)\{\/b\}$/;
+
+/** Whole cell or heading wrapped in bold. */
+export function isWrappedBold(raw: string): boolean {
+  return BOLD_WRAP.test(String(raw || '').trim());
+}
+
+export function unwrapBold(raw: string): string {
+  const text = String(raw || '');
+  const match = text.trim().match(BOLD_WRAP);
+  return match ? match[1] : text;
+}
+
+export function toggleWrappedBold(raw: string): string {
+  const text = String(raw || '');
+  if (isWrappedBold(text)) return unwrapBold(text);
+  return `${BOLD_OPEN}${text}${BOLD_CLOSE}`;
+}
+
+export function wrapBoldIf(raw: string, on: boolean): string {
+  const plain = unwrapBold(raw);
+  return on ? `${BOLD_OPEN}${plain}${BOLD_CLOSE}` : plain;
+}
 const ITAL_OPEN = '{i}';
 const ITAL_CLOSE = '{/i}';
 
@@ -170,6 +193,11 @@ function applyEmphasis(s: string): string {
   s = s.replace(/(^|[^\*])\*([^*]+)\*(?!\*)/g, '$1<em class="om-i" style="font-style:italic">$2</em>');
   s = s.replace(/(^|[^_])_([^_]+)_/g, '$1<em class="om-i" style="font-style:italic">$2</em>');
   return s;
+}
+
+/** Bold markers inside a table cell. Does not add a block. */
+export function formatInlineMarks(raw: string): string {
+  return applyEmphasis(escHtml(String(raw || '')));
 }
 
 /** Drop any marker the renderer did not consume so `{b}` never prints as text. */

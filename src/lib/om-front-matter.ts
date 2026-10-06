@@ -12,6 +12,7 @@ import { renderStandaloneTableHtml } from './om-preview-media';
 import { resolvedTableWidth } from './om-table-col-widths';
 export { coverProjectNumberLine } from './om-cover-project-number';
 import { coverProjectNumberLine } from './om-cover-project-number';
+import { formatInlineMarks } from './om-rich-text';
 
 export interface OmCoverData {
   projectTitle: string;
@@ -229,7 +230,7 @@ function coverBannerHtml(cover: OmCoverData): string {
 }
 
 function tableCell(text: string, extra = ''): string {
-  return `<td style="padding:4px 6px;text-align:left;color:#111;background:#fff;${extra}">${esc(text)}</td>`;
+  return `<td style="padding:4px 6px;text-align:left;color:#111;background:#fff;${extra}">${formatInlineMarks(text)}</td>`;
 }
 
 export function pageFooterHtml(): string {
@@ -368,7 +369,7 @@ function issueLegendHtml(legend: IssueLegendData, blue: string): string {
   html += `</colgroup><thead><tr>`;
   const thSize = headerSize ? `font-size:${headerSize}px;` : '';
   headers.forEach((h) => {
-    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;${thSize}">${esc(h)}</th>`;
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 6px;text-align:center;${thSize}">${formatInlineMarks(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
   rows.forEach((row, ri) => {
@@ -445,7 +446,7 @@ export function renderRevisionPageHtml(
   ];
   const thSize = headerSize ? `font-size:${headerSize}px;` : '';
   headers.forEach((h) => {
-    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;${thSize}">${esc(h)}</th>`;
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;${thSize}">${formatInlineMarks(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
   rows.forEach((r) => {

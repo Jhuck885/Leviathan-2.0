@@ -14,7 +14,7 @@ import {
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml } from './om-safety';
-import { escHtml, formatRichText } from './om-rich-text';
+import { escHtml, formatRichText, formatInlineMarks } from './om-rich-text';
 import { buildTableCaptionMap } from './om-table-numbering';
 import { resolvedTableWidth } from './om-table-col-widths';
 
@@ -110,7 +110,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   if (tbl.variant !== 'info') {
     html += `<thead><tr>`;
     tbl.headers.forEach((h) => {
-      html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
+      html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${formatInlineMarks(h)}</th>`;
     });
     html += `</tr></thead>`;
   }
@@ -118,7 +118,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   tbl.rows.forEach((row, ri) => {
     if (kinds[ri] === 'title') {
       const text = (row[0] || '').trim();
-      html += `<tr><td colspan="${colCount}" style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;color:#111;background:#fff;font-family:${OM_FONT_STACK};">${esc(text)}</td></tr>`;
+      html += `<tr><td colspan="${colCount}" style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;color:#111;background:#fff;font-family:${OM_FONT_STACK};">${formatInlineMarks(text)}</td></tr>`;
       return;
     }
     const banner = kinds[ri] === 'header';
@@ -129,7 +129,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
         `<th class="om-proc-banner" colspan="${colCount}" scope="colgroup" style="` +
         `padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;` +
         `color:#fff;background:${blue};background-color:${blue};font-family:${OM_FONT_STACK};` +
-        `-webkit-print-color-adjust:exact;print-color-adjust:exact;">${esc(text)}</th>`;
+        `-webkit-print-color-adjust:exact;print-color-adjust:exact;">${formatInlineMarks(text)}</th>`;
       html += `</tr>`;
       return;
     }

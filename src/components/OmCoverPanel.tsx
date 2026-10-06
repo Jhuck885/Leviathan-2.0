@@ -31,6 +31,38 @@ import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
 import { resolvedTableWidth, TABLE_WIDTH_MIN, TABLE_WIDTH_MAX } from '@/lib/om-table-col-widths';
 import { SectionMediaControls } from './SectionMediaControls';
 import { emptyMedia, type SectionTable } from '@/lib/om-media';
+import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
+
+function BoldCell({
+  value,
+  onChange,
+  align,
+}: {
+  value: string;
+  onChange: (next: string) => void;
+  align?: 'left' | 'center';
+}) {
+  const bold = isWrappedBold(value);
+  return (
+    <div className="flex items-center">
+      <input
+        type="text"
+        value={unwrapBold(value)}
+        onChange={(e) => onChange(wrapBoldIf(e.target.value, bold))}
+        style={{ textAlign: align === 'center' ? 'center' : 'left' }}
+        className={`min-w-0 flex-1 px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50 ${bold ? 'font-bold' : ''}`}
+      />
+      <button
+        type="button"
+        title="Bold"
+        onClick={() => onChange(toggleWrappedBold(value))}
+        className={`shrink-0 text-[10px] font-bold px-1 ${bold ? 'text-[#1565A3]' : 'text-gray-400'}`}
+      >
+        B
+      </button>
+    </div>
+  );
+}
 
 interface Props {
   cover: OmCoverData;
@@ -567,25 +599,19 @@ export function OmCoverPanel({
                 <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
                   {visibleRevisionColumns(cover).map((col) => (
                     <td key={col.key} className="border border-gray-200 p-0">
-                      <input
-                        type="text"
+                      <BoldCell
                         value={r[col.key]}
-                        onChange={(e) => setRow(i, { [col.key]: e.target.value })}
-                        style={{ textAlign: r.rowAlign === 'center' ? 'center' : 'left' }}
-                        className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
+                        align={r.rowAlign === 'center' ? 'center' : 'left'}
+                        onChange={(next) => setRow(i, { [col.key]: next })}
                       />
                     </td>
                   ))}
                   {revisionExtraColumns(cover).map((col) => (
                     <td key={col.id} className="border border-gray-200 p-0">
-                      <input
-                        type="text"
+                      <BoldCell
                         value={(r.extra || {})[col.id] || ''}
-                        onChange={(e) =>
-                          setRow(i, { extra: { ...(r.extra || {}), [col.id]: e.target.value } })
-                        }
-                        style={{ textAlign: r.rowAlign === 'center' ? 'center' : 'left' }}
-                        className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
+                        align={r.rowAlign === 'center' ? 'center' : 'left'}
+                        onChange={(next) => setRow(i, { extra: { ...(r.extra || {}), [col.id]: next } })}
                       />
                     </td>
                   ))}
@@ -699,18 +725,17 @@ export function OmCoverPanel({
                     <tr key={ri} className={ri % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
                       {legend.headers.map((_, ci) => (
                         <td key={ci} className="border border-gray-200 p-0">
-                          <input
+                          <BoldCell
                             value={row[ci] || ''}
-                            onChange={(e) =>
+                            align={legend.rowAlign?.[ri] === 'center' ? 'center' : 'left'}
+                            onChange={(next) =>
                               editLegend({
                                 ...legend,
                                 rows: legend.rows.map((r, i) =>
-                                  i === ri ? legend.headers.map((_, c) => (c === ci ? e.target.value : r[c] || '')) : r
+                                  i === ri ? legend.headers.map((_, c) => (c === ci ? next : r[c] || '')) : r
                                 ),
                               })
                             }
-                            style={{ textAlign: legend.rowAlign?.[ri] === 'center' ? 'center' : 'left' }}
-                            className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
                           />
                         </td>
                       ))}

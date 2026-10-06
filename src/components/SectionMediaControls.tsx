@@ -34,6 +34,7 @@ import { OmSafetyAlertRow } from './OmSafetyAlertRow';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders } from './OmTableColSliders';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
+import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
 
 function GrowingCell({
   value,
@@ -47,19 +48,21 @@ function GrowingCell({
   style?: { textAlign?: 'left' | 'center' | 'right' };
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
+  const bold = isWrappedBold(value);
+  const shown = unwrapBold(value);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
-  }, [value]);
+  }, [shown]);
   return (
     <textarea
       ref={ref}
       rows={1}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
-      className={className}
+      value={shown}
+      onChange={(e) => onChange(wrapBoldIf(e.target.value, bold))}
+      className={`${className}${bold ? ' font-bold' : ''}`}
       style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none', textAlign: style?.textAlign }}
     />
   );
@@ -531,23 +534,36 @@ export function SectionMediaControls({
                 >
                   <input
                     type="text"
-                    value={h}
+                    value={unwrapBold(h)}
                     onChange={(e) => {
-                      const headers = tbl.headers.map((x, xi) => (xi === i ? e.target.value : x));
+                      const headers = tbl.headers.map((x, xi) => (xi === i ? wrapBoldIf(e.target.value, isWrappedBold(h)) : x));
                       updateTable(tbl.id, { ...tbl, headers });
                     }}
-                    className="w-full bg-transparent text-white text-center font-semibold focus:outline-none"
+                    className={`w-full bg-transparent text-white text-center focus:outline-none ${isWrappedBold(h) ? 'font-bold' : 'font-semibold'}`}
                   />
-                  {!isToc && tbl.headers.length > 1 ? (
+                  <span className="mt-1 inline-flex gap-1">
                     <button
                       type="button"
-                      title="Remove column"
-                      onClick={() => updateTable(tbl.id, dropTableColumn(tbl, i))}
-                      className="mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
+                      title="Bold"
+                      onClick={() => {
+                        const headers = tbl.headers.map((x, xi) => (xi === i ? toggleWrappedBold(h) : x));
+                        updateTable(tbl.id, { ...tbl, headers });
+                      }}
+                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${isWrappedBold(h) ? 'bg-[#1565A3] text-white' : 'bg-white text-gray-800'}`}
                     >
-                      Remove
+                      B
                     </button>
-                  ) : null}
+                    {!isToc && tbl.headers.length > 1 ? (
+                      <button
+                        type="button"
+                        title="Remove column"
+                        onClick={() => updateTable(tbl.id, dropTableColumn(tbl, i))}
+                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
+                      >
+                        Remove
+                      </button>
+                    ) : null}
+                  </span>
                 </th>
               ))}
               <th
@@ -572,13 +588,23 @@ export function SectionMediaControls({
                     >
                       <input
                         type="text"
-                        value={row[0] || ''}
-                        onChange={(e) => updateHeaderLabel(tbl.id, ri, e.target.value)}
+                        value={unwrapBold(row[0] || '')}
+                        onChange={(e) => updateHeaderLabel(tbl.id, ri, wrapBoldIf(e.target.value, isWrappedBold(row[0] || '')))}
                         placeholder={titleRow ? 'Centered title…' : 'Procedure name…'}
-                        className={`w-full text-center font-semibold px-2 py-1.5 focus:outline-none ${
-                          titleRow ? 'text-gray-900 bg-white' : 'bg-transparent text-white'
-                        }`}
+                        className={`w-full text-center px-2 py-1.5 focus:outline-none ${
+                          isWrappedBold(row[0] || '') ? 'font-bold' : 'font-semibold'
+                        } ${titleRow ? 'text-gray-900 bg-white' : 'bg-transparent text-white'}`}
                       />
+                      <button
+                        type="button"
+                        title="Bold"
+                        onClick={() => updateHeaderLabel(tbl.id, ri, toggleWrappedBold(row[0] || ''))}
+                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
+                          isWrappedBold(row[0] || '') ? 'bg-[#1565A3] text-white' : 'bg-white text-gray-800'
+                        }`}
+                      >
+                        B
+                      </button>
                     </td>
                     <td
                       className="text-center align-middle w-[96px] px-1"
@@ -680,6 +706,18 @@ export function SectionMediaControls({
                           className="text-[9px] font-semibold px-1 rounded border bg-white text-gray-600 border-gray-200"
                         >
                           + Choice
+                        </button>
+                        <button
+                          type="button"
+                          title="Bold"
+                          onClick={() => writeCell(toggleWrappedBold(parsed.rest), parsed.choices)}
+                          className={`text-[9px] font-bold px-1 rounded border ${
+                            isWrappedBold(parsed.rest)
+                              ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                              : 'bg-white text-gray-700 border-gray-200'
+                          }`}
+                        >
+                          B
                         </button>
                         {(['left', 'center', 'right'] as const).map((a) => (
                           <button
