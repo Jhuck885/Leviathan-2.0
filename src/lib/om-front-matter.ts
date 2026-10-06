@@ -9,6 +9,7 @@ import { coverJobTitle } from './om-cover-title';
 import { coverBannerText, DEFAULT_COVER_BANNER } from './om-cover-banner';
 import { OM_GRID_STYLE } from './om-print-table-css';
 import { renderStandaloneTableHtml } from './om-preview-media';
+import { resolvedTableWidth } from './om-table-col-widths';
 export { coverProjectNumberLine } from './om-cover-project-number';
 import { coverProjectNumberLine } from './om-cover-project-number';
 
@@ -32,6 +33,8 @@ export interface OmCoverData {
   revisionHiddenColumns?: string[];
   /** Replacement heading text for a standard column. Absent = the standard heading. */
   revisionHeaderLabels?: Partial<Record<string, string>>;
+  /** Width of the revision table, 40–100. Absent = full width. */
+  revisionTableWidth?: number;
   /** Extra tables on the revision page. Not numbered. Not in the table count. */
   revisionTables?: SectionTable[];
 }
@@ -319,6 +322,7 @@ export function renderRevisionPageHtml(
     revisionHeaderSize?: number;
     revisionHiddenColumns?: string[];
     revisionHeaderLabels?: Partial<Record<string, string>>;
+    revisionTableWidth?: number;
     revisionTables?: SectionTable[];
   } | null
 ): string {
@@ -340,7 +344,9 @@ export function renderRevisionPageHtml(
   html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
-  html += `<table class="om-grid" style="width:calc(100% - 2px);font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
+  const tableWidth = resolvedTableWidth(cover?.revisionTableWidth);
+  const sized = typeof cover?.revisionTableWidth === 'number' && tableWidth < 100;
+  html += `<table class="om-grid" style="width:${sized ? `${tableWidth}%` : 'calc(100% - 2px)'};${sized ? 'margin-left:auto;margin-right:auto;' : ''}font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
   html += `<colgroup>`;
   const widths = standard
     ? ['10%', '10%', '12%', '16%', '52%']

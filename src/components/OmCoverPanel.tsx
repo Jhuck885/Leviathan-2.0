@@ -26,6 +26,7 @@ import {
   brandingFromProjectType,
 } from '@/lib/brand-logos';
 import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
+import { resolvedTableWidth, TABLE_WIDTH_MIN, TABLE_WIDTH_MAX } from '@/lib/om-table-col-widths';
 import { SectionMediaControls } from './SectionMediaControls';
 import { emptyMedia, type SectionTable } from '@/lib/om-media';
 
@@ -479,7 +480,34 @@ export function OmCoverPanel({
           <p className="text-[11px] text-gray-500 mb-2">
             Appears on page 2 with Issue Legend. A new document still starts with the five standard columns.
           </p>
-          <table className="w-full text-[11px] border-collapse min-w-[640px]">
+          <div className="flex items-center gap-2 mb-2">
+            <span className="w-28 shrink-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">
+              Table width
+            </span>
+            <input
+              type="range"
+              min={TABLE_WIDTH_MIN}
+              max={TABLE_WIDTH_MAX}
+              step={1}
+              value={resolvedTableWidth(cover.revisionTableWidth)}
+              onChange={(e) => {
+                const next = resolvedTableWidth(Number(e.target.value));
+                onCoverChange({ ...cover, revisionTableWidth: next >= 100 ? undefined : next });
+              }}
+              className="flex-1 min-w-0 accent-[#00468B]"
+            />
+            <span className="w-10 text-right text-[10px] font-mono text-gray-700">
+              {resolvedTableWidth(cover.revisionTableWidth)}%
+            </span>
+          </div>
+          <table
+            className="text-[11px] border-collapse"
+            style={{
+              width: `${resolvedTableWidth(cover.revisionTableWidth)}%`,
+              marginLeft: 'auto',
+              marginRight: 'auto',
+            }}
+          >
             <thead>
               <tr style={{ background: tableBlue, fontSize: revisionHeaderSize(cover) || undefined }} className="text-white">
                 {visibleRevisionColumns(cover).map((col) => (
