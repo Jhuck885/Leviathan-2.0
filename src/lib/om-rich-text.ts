@@ -526,6 +526,29 @@ export function serializeLineEl(el: HTMLElement): string {
   return [...el.childNodes].map(serializeRichNode).join('');
 }
 
+/** Split on visible characters. Markers stay wrapped around each side and never count as text. */
+export function splitRichTextAt(raw: string, at: number): { before: string; after: string } {
+  const runs = parseRichRuns(raw);
+  const total = runs.reduce((n, run) => n + run.text.length, 0);
+  const cut = Math.max(0, Math.min(total, at));
+  const head: RichRun[] = [];
+  const tail: RichRun[] = [];
+  let seen = 0;
+  runs.forEach((run) => {
+    if (!run.text) return;
+    const end = seen + run.text.length;
+    if (end <= cut) head.push(run);
+    else if (seen >= cut) tail.push(run);
+    else {
+      const n = cut - seen;
+      head.push({ ...run, text: run.text.slice(0, n) });
+      tail.push({ ...run, text: run.text.slice(n) });
+    }
+    seen = end;
+  });
+  return { before: serializeRichRuns(head), after: serializeRichRuns(tail) };
+}
+
 const HANG_MARK =
   /^((?:[A-Z]\.|[0-9]+(?:\.[0-9]+)*\.|[0-9]+\)|[\u2022\u00B7\u25E6\u25CB\u25CF\u25AA\u25A0]|[-\u2013\u2014])(?:[ \t\u00a0]+))([\s\S]+)$/;
 

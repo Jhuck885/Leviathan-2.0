@@ -15,6 +15,7 @@ import {
   splitLineAlign,
   withLineAlign,
   stripRichMarkers,
+  splitRichTextAt,
 } from '@/lib/om-rich-text';
 import {
   applyMultiLineBold,
@@ -68,7 +69,8 @@ function styleLine(el: HTMLElement, indent: number, align?: 'left' | 'center' | 
   el.style.minHeight = '1.35em';
   el.style.outline = 'none';
   el.style.whiteSpace = 'pre-wrap';
-  el.style.wordBreak = 'break-word';
+  el.style.wordBreak = 'normal';
+  el.style.overflowWrap = 'break-word';
   el.style.textAlign = next;
 }
 
@@ -459,20 +461,26 @@ export function RichTextArea({
     const range = sel.getRangeAt(0);
     if (!el.contains(range.startContainer)) return;
     if (!range.collapsed) range.deleteContents();
+    const live = window.getSelection();
+    const current = live && live.rangeCount ? live.getRangeAt(0) : range;
 
     const indent = parseInt(el.dataset.indent || '0', 10) || 0;
     const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
-    const tail = document.createRange();
-    tail.selectNodeContents(el);
+    const full = serializeLineEl(el);
+    const total = stripRichMarkers(full).length;
+    let tailText = '';
     try {
-      tail.setStart(range.startContainer, range.startOffset);
+      const rest = document.createRange();
+      rest.selectNodeContents(el);
+      rest.setStart(current.endContainer, current.endOffset);
+      tailText = rest.toString();
     } catch {
-      return;
+      tailText = '';
     }
-    const holder = document.createElement('div');
-    holder.appendChild(tail.extractContents());
-    let moving = serializeLineEl(holder);
-    const before = serializeLineEl(el);
+    const at = tailText ? Math.max(0, total - tailText.length) : total;
+    const parts = splitRichTextAt(full, at);
+    const before = parts.before;
+    let moving = parts.after;
     const plainBefore = stripRichMarkers(before);
     const mark = listMarkOf(plainBefore);
     if (mark && plainBefore.trim() === mark && !stripRichMarkers(moving).trim()) {
