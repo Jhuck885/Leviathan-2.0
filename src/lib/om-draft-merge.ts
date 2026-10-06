@@ -73,6 +73,11 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
         ? { textBoxes: sectionTextBoxes(b).length ? sectionTextBoxes(b) : sectionTextBoxes(f) }
         : {}),
       ...(b.bodyAlign || f.bodyAlign ? { bodyAlign: b.bodyAlign || f.bodyAlign } : {}),
+      ...(Array.isArray(b.pageFlow) && b.pageFlow.length
+        ? { pageFlow: b.pageFlow }
+        : Array.isArray(f.pageFlow) && f.pageFlow.length
+          ? { pageFlow: f.pageFlow }
+          : {}),
     };
   });
   return out;

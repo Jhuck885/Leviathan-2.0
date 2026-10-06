@@ -73,6 +73,10 @@ interface Props {
   nextTableTitle?: string;
   /** Revision-page tables. Same editor. No figure, alert, or table number. */
   tablesOnly?: boolean;
+  /** One table already on the page. Hide the add buttons. */
+  editorOnly?: boolean;
+  /** Page already has its own table button. */
+  hideTableAdd?: boolean;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
@@ -108,6 +112,8 @@ export function SectionMediaControls({
   onAddHmiPlate,
   nextTableTitle,
   tablesOnly = false,
+  editorOnly = false,
+  hideTableAdd = false,
 }: Props) {
   const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -839,7 +845,7 @@ export function SectionMediaControls({
         </div>
       )}
 
-      {!busy && (
+      {!busy && !editorOnly && (
         <div className="flex flex-wrap gap-2">
           {tablesOnly ? (
             <button
@@ -865,6 +871,8 @@ export function SectionMediaControls({
               >
                 + Add Image / Figure
               </button>
+              {hideTableAdd ? null : (
+                <>
               <button
                 type="button"
                 onClick={() => openNewTable('grid')}
@@ -886,6 +894,8 @@ export function SectionMediaControls({
               >
                 + Attachment Index (TOC)
               </button>
+                </>
+              )}
               {showHmiPlateAdd && onAddHmiPlate ? (
                 <button
                   type="button"

@@ -1,7 +1,7 @@
 /** Pure HTML builder for full O&M / Written Spec document (cover → revision → TOC → body) */
 
-import { type MediaMap, getMedia, sectionTextBoxes } from './om-media';
-import { renderMediaHtml, buildFigureMap } from './om-preview-media';
+import { type MediaMap, getMedia, sectionTextBoxes, pageFlowOf } from './om-media';
+import { renderMediaHtml, buildFigureMap, renderStandaloneTableHtml } from './om-preview-media';
 import { renderFiguresHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
 import {
   type OmCoverData,
@@ -437,10 +437,31 @@ export function buildOmDocumentHtml(opts: {
       inner += `<p style="text-align:center;font-weight:700;font-size:14px;margin:0 0 12px;color:#111;">${esc(title)}</p>`;
     }
     inner += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
-    if ((s.content || '').trim()) inner += bodyPara(s.content);
-    inner += textBoxHtml(s.id);
+    const flow = pageFlowOf(getMedia(mediaMap, s.id));
+    flow.forEach((item) => {
+      if (item.kind === 'body') {
+        if ((s.content || '').trim()) inner += bodyPara(s.content);
+        return;
+      }
+      if (item.kind === 'box') {
+        const box = sectionTextBoxes(getMedia(mediaMap, s.id)).find((row) => row.id === item.id);
+        if (!box || !(box.content || '').trim()) return;
+        const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
+        inner +=
+          `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="margin:8px 0;padding:8px 10px;${border}">` +
+          bodyPara(box.content) +
+          `</div>`;
+        return;
+      }
+      const table = (getMedia(mediaMap, s.id).tables || []).find((row) => row.id === item.id);
+      if (table) inner += renderStandaloneTableHtml(table, ctx.projectType);
+    });
     inner += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
-    inner += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
+    const alertsOnly: MediaMap = {
+      ...mediaMap,
+      [s.id]: { ...getMedia(mediaMap, s.id), tables: [] },
+    };
+    inner += renderMediaHtml(s.id, alertsOnly, figureNums, ctx.projectType);
     return (
       `<div class="om-solo-page${mid ? ' om-solo-page-mid' : ''}" style="page-break-before:always;break-before:page;` +
       `${mid ? 'page-break-after:always;break-after:page;' : ''}">${inner || '<p>&nbsp;</p>'}</div>`

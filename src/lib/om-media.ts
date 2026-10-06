@@ -172,6 +172,39 @@ export interface SectionMedia {
   textBox?: SectionTextBox;
   /** Section body alignment. Missing means left. */
   bodyAlign?: TextAlign;
+  /** Standalone page order: the letter, text boxes, and tables. */
+  pageFlow?: PageBlock[];
+}
+
+export type PageBlock = { kind: 'body' | 'box' | 'table'; id: string };
+
+export function pageFlowOf(m: SectionMedia | undefined): PageBlock[] {
+  const boxes = sectionTextBoxes(m);
+  const tables = m?.tables || [];
+  const boxIds = new Set(boxes.map((box) => box.id));
+  const tableIds = new Set(tables.map((table) => table.id));
+  const seen = new Set<string>();
+  const out: PageBlock[] = [];
+  const push = (item: PageBlock) => {
+    const key = `${item.kind}:${item.id}`;
+    if (seen.has(key)) return;
+    if (item.kind === 'box' && !boxIds.has(item.id)) return;
+    if (item.kind === 'table' && !tableIds.has(item.id)) return;
+    seen.add(key);
+    out.push(item);
+  };
+  const saved = m?.pageFlow;
+  if (Array.isArray(saved) && saved.length) saved.forEach((item) => item && push(item));
+  else {
+    push({ kind: 'body', id: 'body' });
+    boxes.forEach((box) => push({ kind: 'box', id: box.id }));
+    tables.forEach((table) => push({ kind: 'table', id: table.id }));
+    return out;
+  }
+  if (!seen.has('body:body')) out.unshift({ kind: 'body', id: 'body' });
+  boxes.forEach((box) => push({ kind: 'box', id: box.id }));
+  tables.forEach((table) => push({ kind: 'table', id: table.id }));
+  return out;
 }
 
 export type MediaMap = Record<string, SectionMedia>;
@@ -354,6 +387,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
     ...(sectionTextBoxes(m).length ? { textBoxes: sectionTextBoxes(m) } : {}),
     ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
+    ...(Array.isArray(m.pageFlow) ? { pageFlow: m.pageFlow } : {}),
   };
 }
 

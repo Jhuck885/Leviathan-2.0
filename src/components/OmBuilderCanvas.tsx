@@ -19,7 +19,11 @@ import {
   sectionTextBoxes,
   tableHeaderBlue,
   emptyMedia,
+  pageFlowOf,
+  newTableId,
+  defaultTable,
   OM_FONT_STACK,
+  type PageBlock,
 } from '@/lib/om-media';
 import {
   type OmCoverData,
@@ -295,6 +299,15 @@ export function OmBuilderCanvas(props: {
             const media = getMedia(mediaMap, page.id);
             const boxes = sectionTextBoxes(media);
             const setMedia = (next: SectionMedia) => onMediaChange(page.id, next);
+            const movePageBlock = (flow: PageBlock[], index: number, dir: -1 | 1) => {
+              const j = index + dir;
+              if (j < 0 || j >= flow.length) return;
+              const next = flow.slice();
+              const swap = next[index];
+              next[index] = next[j];
+              next[j] = swap;
+              setMedia({ ...media, pageFlow: next });
+            };
             return (
             <div key={page.id} className="mt-2 rounded border border-gray-200 p-2">
               <div className="flex items-center justify-between gap-2 mb-1">
@@ -329,59 +342,156 @@ export function OmBuilderCanvas(props: {
                 placeholder="Optional title"
                 className="w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1"
               />
-              <RichTextArea
-                alignButtons
-                rows={4}
-                value={page.content || ''}
-                onChange={(content) => {
+              <input
+                value={page.title || ''}
+                onChange={(e) => {
+                  const title = e.target.value;
                   setCustomSections((prev) => {
                     const next: Record<number, CustomSection[]> = {};
                     Object.entries(prev).forEach(([k, list]) => {
-                      next[Number(k)] = (list || []).map((s) => (s.id === page.id ? { ...s, content } : s));
+                      next[Number(k)] = (list || []).map((s) => (s.id === page.id ? { ...s, title } : s));
                     });
                     return next;
                   });
                 }}
-                placeholder="Page text"
+                placeholder="Optional title"
+                className="w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1"
               />
-              {boxes.map((box) => (
-                <TextBoxEditor
-                  key={box.id}
-                  box={box}
-                  onChange={(next) =>
+              <SectionFigureCards media={media} side="before" onChange={setMedia} />
+              {pageFlowOf(media).map((item, index, flow) => (
+                <div key={`${item.kind}:${item.id}`} className="mt-2">
+                  <div className="flex justify-end gap-1 mb-0.5">
+                    <button
+                      type="button"
+                      title="Move up"
+                      disabled={index === 0}
+                      onClick={() => movePageBlock(flow, index, -1)}
+                      className="text-[11px] font-semibold px-1.5 border border-gray-300 rounded disabled:opacity-30"
+                    >
+                      ↑
+                    </button>
+                    <button
+                      type="button"
+                      title="Move down"
+                      disabled={index === flow.length - 1}
+                      onClick={() => movePageBlock(flow, index, 1)}
+                      className="text-[11px] font-semibold px-1.5 border border-gray-300 rounded disabled:opacity-30"
+                    >
+                      ↓
+                    </button>
+                  </div>
+                  {item.kind === 'body' ? (
+                    <RichTextArea
+                      alignButtons
+                      rows={4}
+                      value={page.content || ''}
+                      onChange={(content) => {
+                        setCustomSections((prev) => {
+                          const next: Record<number, CustomSection[]> = {};
+                          Object.entries(prev).forEach(([k, list]) => {
+                            next[Number(k)] = (list || []).map((s) => (s.id === page.id ? { ...s, content } : s));
+                          });
+                          return next;
+                        });
+                      }}
+                      placeholder="Page text"
+                    />
+                  ) : null}
+                  {item.kind === 'box'
+                    ? boxes
+                        .filter((box) => box.id === item.id)
+                        .map((box) => (
+                          <TextBoxEditor
+                            key={box.id}
+                            box={box}
+                            onChange={(next) =>
+                              setMedia({
+                                ...media,
+                                textBox: undefined,
+                                pageFlow: flow,
+                                textBoxes: next
+                                  ? boxes.map((row) => (row.id === box.id ? next : row))
+                                  : boxes.filter((row) => row.id !== box.id),
+                              })
+                            }
+                          />
+                        ))
+                    : null}
+                  {item.kind === 'table'
+                    ? media.tables
+                        .filter((table) => table.id === item.id)
+                        .map((table) => (
+                          <SectionMediaControls
+                            key={table.id}
+                            editorOnly
+                            tablesOnly
+                            headerBlue={tableHeaderBlue(ctx.projectType)}
+                            media={{ ...emptyMedia(), tables: [table], blockOrder: [{ kind: 'table', id: table.id }] }}
+                            onChange={(next) => {
+                              const updated = (next.tables || [])[0];
+                              setMedia({
+                                ...media,
+                                pageFlow: flow,
+                                tables: updated
+                                  ? media.tables.map((row) => (row.id === table.id ? updated : row))
+                                  : media.tables.filter((row) => row.id !== table.id),
+                              });
+                            }}
+                          />
+                        ))
+                    : null}
+                </div>
+              ))}
+              <SectionFigureCards media={media} side="after" onChange={setMedia} />
+              <div className="flex flex-wrap gap-2 mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = 'tb' + Date.now();
+                    const flow = pageFlowOf(media);
                     setMedia({
                       ...media,
                       textBox: undefined,
-                      textBoxes: next
-                        ? boxes.map((row) => (row.id === box.id ? next : row))
-                        : boxes.filter((row) => row.id !== box.id),
-                    })
-                  }
-                />
-              ))}
-              <SectionFigureCards media={media} side="before" onChange={setMedia} />
-              <SectionFigureCards media={media} side="after" onChange={setMedia} />
+                      textBoxes: [...boxes, { id, content: '', align: 'left', border: true }],
+                      pageFlow: [...flow, { kind: 'box', id }],
+                    });
+                  }}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+                >
+                  + Text box
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const id = newTableId();
+                    const flow = pageFlowOf(media);
+                    setMedia({
+                      ...media,
+                      tables: [...(media.tables || []), { id, ...defaultTable(), variant: 'info', title: '' }],
+                      pageFlow: [...flow, { kind: 'table', id }],
+                    });
+                  }}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white"
+                >
+                  + Table
+                </button>
+              </div>
               <SectionMediaControls
-                media={{ ...media, images: [] }}
+                hideTableAdd
+                media={{ ...media, tables: [] }}
                 headerBlue={tableHeaderBlue(ctx.projectType)}
-                onChange={(m) => setMedia({ ...m, images: [...media.images, ...(m.images || [])] })}
-              />
-              <button
-                type="button"
-                onClick={() =>
+                onChange={(next) =>
                   setMedia({
                     ...media,
+                    alerts: next.alerts,
+                    images: next.images || [],
+                    tables: media.tables,
+                    textBoxes: sectionTextBoxes(media),
                     textBox: undefined,
-                    textBoxes: [
-                      ...boxes,
-                      { id: 'tb' + Date.now(), content: '', align: 'left', border: true },
-                    ],
+                    pageFlow: media.pageFlow,
                   })
                 }
-                className="mt-1.5 text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-              >
-                + Add text box
-              </button>
+              />
             </div>
             );
           })}
