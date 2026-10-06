@@ -302,7 +302,7 @@ export function buildOmDocumentHtml(opts: {
   );
 
   let html = renderCoverPageHtml({ ...ctx }, cover);
-  html += renderRevisionPageHtml(ctx, revisionRows);
+  html += renderRevisionPageHtml(ctx, revisionRows, cover);
 
   html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
   html += renderEffectiveToc(effectiveToc, majorColor, overrides.pages, pdfBySec);

@@ -148,7 +148,8 @@ function revisionFill(rows: unknown): number {
       n +
       ['issue', 'revision', 'date', 'revisedSections', 'description'].filter((k) =>
         String(rec[k] || '').trim()
-      ).length
+      ).length +
+      Object.values((rec.extra as Record<string, unknown>) || {}).filter((v) => String(v || '').trim()).length
     );
   }, 0);
 }

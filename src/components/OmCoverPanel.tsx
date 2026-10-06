@@ -10,6 +10,9 @@ import {
   LOGO_WIDTH_MAX,
   DEFAULT_LOGO_WIDTH_PCT,
   coverProjectNumberLine,
+  revisionExtraColumns,
+  revisionHeaderSize,
+  REVISION_HEADER_SIZES,
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX, compressImageToDataUrl } from '@/lib/om-media';
@@ -134,6 +137,47 @@ export function OmCoverPanel({
   function removeRow(idx: number) {
     if (revisionRows.length <= 1) return;
     onRevisionChange(revisionRows.filter((_, i) => i !== idx));
+  }
+
+  function addColumn() {
+    const id = 'c' + Date.now();
+    onCoverChange({
+      ...cover,
+      revisionExtraColumns: [...revisionExtraColumns(cover), { id, label: 'Column' }],
+    });
+    onRevisionChange(
+      revisionRows.map((row) => ({ ...row, extra: { ...(row.extra || {}), [id]: '' } }))
+    );
+  }
+
+  function renameColumn(id: string, label: string) {
+    onCoverChange({
+      ...cover,
+      revisionExtraColumns: revisionExtraColumns(cover).map((col) => (col.id === id ? { ...col, label } : col)),
+    });
+  }
+
+  function removeColumn(id: string) {
+    onCoverChange({
+      ...cover,
+      revisionExtraColumns: revisionExtraColumns(cover).filter((col) => col.id !== id),
+    });
+    onRevisionChange(
+      revisionRows.map((row) => {
+        if (!row.extra || !(id in row.extra)) return row;
+        const extra = { ...row.extra };
+        delete extra[id];
+        return { ...row, extra };
+      })
+    );
+  }
+
+  function stepHeaderSize(dir: -1 | 1) {
+    const sizes = REVISION_HEADER_SIZES as readonly number[];
+    const current = revisionHeaderSize(cover) ?? 9;
+    const at = Math.max(0, sizes.indexOf(current));
+    const next = sizes[Math.min(sizes.length - 1, Math.max(0, at + dir))];
+    onCoverChange({ ...cover, revisionHeaderSize: next === 9 ? undefined : next });
   }
 
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
@@ -372,21 +416,46 @@ export function OmCoverPanel({
           <h2 className="text-[13px] font-bold tracking-wide uppercase">
             Revision History (Page 2)
           </h2>
-          <button
-            type="button"
-            onClick={addRow}
-            className="text-[11px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10"
-          >
-            + Row
-          </button>
+          <div className="flex items-center gap-1">
+            <button
+              type="button"
+              onClick={() => stepHeaderSize(-1)}
+              className="text-[11px] font-semibold px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10"
+              title="Smaller heading"
+            >
+              A−
+            </button>
+            <button
+              type="button"
+              onClick={() => stepHeaderSize(1)}
+              className="text-[11px] font-semibold px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10"
+              title="Larger heading"
+            >
+              A+
+            </button>
+            <button
+              type="button"
+              onClick={addColumn}
+              className="text-[11px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10"
+            >
+              + Column
+            </button>
+            <button
+              type="button"
+              onClick={addRow}
+              className="text-[11px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10"
+            >
+              + Row
+            </button>
+          </div>
         </div>
         <div className="px-3.5 py-3 overflow-x-auto">
           <p className="text-[11px] text-gray-500 mb-2">
-            Appears on page 2 with Issue Legend. Issue Legend is standard and not edited here.
+            Appears on page 2 with Issue Legend. The five standard columns stay unless you add one.
           </p>
           <table className="w-full text-[11px] border-collapse min-w-[640px]">
             <thead>
-              <tr style={{ background: tableBlue }} className="text-white">
+              <tr style={{ background: tableBlue, fontSize: revisionHeaderSize(cover) || undefined }} className="text-white">
                 <th className="px-2 py-1.5 text-center font-semibold">Issue</th>
                 <th className="px-2 py-1.5 text-center font-semibold">Revision</th>
                 <th className="px-2 py-1.5 text-center font-semibold">Date</th>
@@ -394,6 +463,25 @@ export function OmCoverPanel({
                 <th className="px-2 py-1.5 text-center font-semibold">
                   Amendment / Description
                 </th>
+                {revisionExtraColumns(cover).map((col) => (
+                  <th key={col.id} className="px-1 py-1 text-center font-semibold">
+                    <span className="inline-flex items-center gap-1">
+                      <input
+                        value={col.label}
+                        onChange={(e) => renameColumn(col.id, e.target.value)}
+                        className="w-24 bg-transparent text-white text-center font-semibold placeholder:text-white/70 focus:outline-none"
+                      />
+                      <button
+                        type="button"
+                        onClick={() => removeColumn(col.id)}
+                        className="text-[10px] text-white/80"
+                        title="Remove column"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  </th>
+                ))}
                 <th className="px-1 py-1.5 w-8" />
               </tr>
             </thead>
@@ -408,6 +496,18 @@ export function OmCoverPanel({
                         type="text"
                         value={r[key]}
                         onChange={(e) => setRow(i, { [key]: e.target.value })}
+                        className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
+                      />
+                    </td>
+                  ))}
+                  {revisionExtraColumns(cover).map((col) => (
+                    <td key={col.id} className="border border-gray-200 p-0">
+                      <input
+                        type="text"
+                        value={(r.extra || {})[col.id] || ''}
+                        onChange={(e) =>
+                          setRow(i, { extra: { ...(r.extra || {}), [col.id]: e.target.value } })
+                        }
                         className="w-full px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50"
                       />
                     </td>

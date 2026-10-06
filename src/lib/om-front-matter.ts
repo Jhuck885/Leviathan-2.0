@@ -23,6 +23,10 @@ export interface OmCoverData {
   gapBeforeImage?: number;
   gapBeforeTitle?: number;
   bannerTitle?: string;
+  /** Extra revision-table columns for this document only. Absent = the standard five. */
+  revisionExtraColumns?: RevisionExtraColumn[];
+  /** Column-heading size in px. Absent = the standard heading. */
+  revisionHeaderSize?: number;
 }
 
 export interface RevisionRow {
@@ -31,6 +35,34 @@ export interface RevisionRow {
   date: string;
   revisedSections: string;
   description: string;
+  /** Values for columns added on this document. */
+  extra?: Record<string, string>;
+}
+
+export interface RevisionExtraColumn {
+  id: string;
+  label: string;
+}
+
+export const REVISION_STANDARD_HEADERS = [
+  'Issue',
+  'Revision',
+  'Date',
+  'Revised Sections',
+  'Amendment / Description Of Change',
+] as const;
+
+export const REVISION_HEADER_SIZES = [8, 9, 10, 11, 12, 14, 16] as const;
+
+export function revisionExtraColumns(cover: { revisionExtraColumns?: RevisionExtraColumn[] } | null | undefined): RevisionExtraColumn[] {
+  const list = cover?.revisionExtraColumns;
+  if (!Array.isArray(list)) return [];
+  return list.filter((col) => col && String(col.id || '').trim());
+}
+
+export function revisionHeaderSize(cover: { revisionHeaderSize?: number } | null | undefined): number | null {
+  const n = cover?.revisionHeaderSize;
+  return typeof n === 'number' && (REVISION_HEADER_SIZES as readonly number[]).includes(n) && n !== 9 ? n : null;
 }
 
 export const LOGO_WIDTH_MIN = 20;
@@ -232,15 +264,29 @@ export function renderCoverPageHtml(
   return html;
 }
 
+function revisionColumnWidths(extraCount: number): string[] {
+  const extra = Math.max(0, extraCount);
+  const each = 12;
+  const taken = extra * each;
+  const description = Math.max(20, 52 - taken);
+  const scale = 100 / (10 + 10 + 12 + 16 + description + taken);
+  const widths = [10, 10, 12, 16, description, ...Array(extra).fill(each)];
+  return widths.map((n) => `${Math.round(n * scale)}%`);
+}
+
 export function renderRevisionPageHtml(
   ctx: {
     documentNumber: string;
     projectType: string;
     description: string;
   },
-  rows: RevisionRow[]
+  rows: RevisionRow[],
+  cover?: { revisionExtraColumns?: RevisionExtraColumn[]; revisionHeaderSize?: number } | null
 ): string {
   const blue = tableHeaderBlue(ctx.projectType);
+  const extras = revisionExtraColumns(cover);
+  const headerSize = revisionHeaderSize(cover);
+  const standard = !extras.length && !headerSize;
 
   let html =
     `<div class="om-page om-revision" style="` +
@@ -256,14 +302,18 @@ export function renderRevisionPageHtml(
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   html += `<table class="om-grid" style="width:calc(100% - 2px);font-size:9px;margin-bottom:22px;table-layout:fixed;">`;
   html += `<colgroup>`;
-  ['10%', '10%', '12%', '16%', '52%'].forEach((w) => {
+  const widths = standard
+    ? ['10%', '10%', '12%', '16%', '52%']
+    : revisionColumnWidths(extras.length);
+  widths.forEach((w) => {
     html += `<col style="width:${w};" />`;
   });
   html += `</colgroup>`;
   html += `<thead><tr>`;
-  const headers = ['Issue', 'Revision', 'Date', 'Revised Sections', 'Amendment / Description Of Change'];
+  const headers = [...REVISION_STANDARD_HEADERS, ...extras.map((col) => col.label || 'Column')];
+  const thSize = headerSize ? `font-size:${headerSize}px;` : '';
   headers.forEach((h) => {
-    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;">${esc(h)}</th>`;
+    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:5px 4px;text-align:center;${thSize}">${esc(h)}</th>`;
   });
   html += `</tr></thead><tbody>`;
   rows.forEach((r) => {
@@ -273,6 +323,9 @@ export function renderRevisionPageHtml(
     html += tableCell(r.date);
     html += tableCell(r.revisedSections);
     html += tableCell(r.description, 'word-wrap:break-word;');
+    extras.forEach((col) => {
+      html += tableCell((r.extra || {})[col.id] || '', 'word-wrap:break-word;');
+    });
     html += `</tr>`;
   });
   html += `</tbody></table>`;
