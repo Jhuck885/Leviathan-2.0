@@ -517,8 +517,8 @@ export function serializeRichNode(node: Node): string {
   if (tag === 'u' || el.classList.contains('om-u') || el.style.textDecoration === 'underline') {
     return withColor(el, `{u}${inner}{/u}`);
   }
-  if (tag === 'br') return '\n';
-  if (tag === 'div' || tag === 'p' || tag === 'li') return '\n' + inner;
+  if (tag === 'br') return '';
+  if (tag === 'div' || tag === 'p' || tag === 'li') return inner;
   return withColor(el, inner);
 }
 

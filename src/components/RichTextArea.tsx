@@ -14,6 +14,7 @@ import {
   canonicalizeRichText,
   splitLineAlign,
   withLineAlign,
+  stripRichMarkers,
 } from '@/lib/om-rich-text';
 import {
   applyMultiLineBold,
@@ -75,7 +76,8 @@ function makeLine(indent: number, text: string): HTMLElement {
   const split = splitLineAlign(text);
   const el = document.createElement('div');
   styleLine(el, indent, split.align);
-  el.innerHTML = displayLineHtml(split.text);
+  if (!split.text) el.appendChild(document.createElement('br'));
+  else el.innerHTML = displayLineHtml(split.text);
   return el;
 }
 
@@ -195,7 +197,18 @@ function findTextPoint(el: HTMLElement, offset: number): { node: Node; offset: n
 }
 
 function placeCaret(el: HTMLElement, offset: number) {
-  placeSelection(el, offset, offset);
+  const point = findTextPoint(el, Math.max(0, offset));
+  if (point) {
+    placeSelection(el, offset, offset);
+    return;
+  }
+  const sel = window.getSelection();
+  if (!sel) return;
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  r.collapse(true);
+  sel.removeAllRanges();
+  sel.addRange(r);
 }
 
 function placeSelection(el: HTMLElement, start: number, end: number) {
@@ -226,12 +239,12 @@ function placeSelectionAcross(
 
 function repairLeakedMarkers(root: HTMLElement): void {
   lineEls(root).forEach((el) => {
-    if (!/\{(?:\/)?b\}|\{(?:\/)?i\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}|\{\/color\}/i.test(el.textContent || '')) {
-      return;
-    }
+    if (!/\{(?:\/)?(?:b|i|u|size|color|align)\b/i.test(el.textContent || '')) return;
     const indent = parseInt(el.dataset.indent || '0', 10) || 0;
-    el.innerHTML = displayLineHtml(serializeLineEl(el));
-    styleLine(el, indent);
+    const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
+    const text = serializeLineEl(el);
+    el.innerHTML = displayLineHtml(text);
+    styleLine(el, indent, align);
   });
 }
 
@@ -396,6 +409,7 @@ export function RichTextArea({
     if (!root) return;
     restoreSaved();
     applyMultiLineFontColor(ok, root, savedSelRef.current);
+    repairLeakedMarkers(root);
     emit();
   };
 
@@ -443,25 +457,40 @@ export function RichTextArea({
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
     const range = sel.getRangeAt(0);
-    const full = serializeLineEl(el);
-    const { start } = offsetsInLine(el, range);
-    const before = full.slice(0, start);
-    let moving = full.slice(start);
-    const mark = listMarkOf(before);
-    if (mark && before.trim() === mark && !moving.trim()) {
+    if (!el.contains(range.startContainer)) return;
+    if (!range.collapsed) range.deleteContents();
+
+    const indent = parseInt(el.dataset.indent || '0', 10) || 0;
+    const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
+    const tail = document.createRange();
+    tail.selectNodeContents(el);
+    try {
+      tail.setStart(range.startContainer, range.startOffset);
+    } catch {
+      return;
+    }
+    const holder = document.createElement('div');
+    holder.appendChild(tail.extractContents());
+    let moving = serializeLineEl(holder);
+    const before = serializeLineEl(el);
+    const plainBefore = stripRichMarkers(before);
+    const mark = listMarkOf(plainBefore);
+    if (mark && plainBefore.trim() === mark && !stripRichMarkers(moving).trim()) {
       el.innerHTML = displayLineHtml(before);
-      styleLine(el, parseInt(el.dataset.indent || '0', 10) || 0);
-      const neu = makeLine(parseInt(el.dataset.indent || '0', 10) || 0, '');
+      styleLine(el, indent, align);
+      const neu = makeLine(indent, '');
       el.after(neu);
       placeCaret(neu, 0);
       emit();
       return;
     }
-    if (mark && !listMarkOf(moving)) moving = withListMark(moving, mark);
+    if (mark && !listMarkOf(stripRichMarkers(moving))) moving = withListMark(moving, mark);
     el.innerHTML = displayLineHtml(before);
-    const neu = makeLine(parseInt(el.dataset.indent || '0', 10) || 0, moving);
+    styleLine(el, indent, align);
+    const neu = makeLine(indent, withLineAlign(moving, align));
     el.after(neu);
-    const caretAt = mark && moving.startsWith(mark) ? mark.length + 1 : 0;
+    const plainMoving = stripRichMarkers(moving);
+    const caretAt = mark && plainMoving.startsWith(mark) ? mark.length + 1 : 0;
     placeCaret(neu, caretAt);
     emit();
   };
@@ -474,11 +503,11 @@ export function RichTextArea({
     if (!sel || !sel.rangeCount || !sel.isCollapsed) return false;
     const { start } = offsetsInLine(el, sel.getRangeAt(0));
     if (start > 0) return false;
-    const keep = serializeLineEl(prev);
-    const add = serializeLineEl(el);
-    prev.innerHTML = displayLineHtml(keep + add);
+    const keepVisible = (prev.textContent || '').replace(/\n/g, '').length;
+    while (el.firstChild) prev.appendChild(el.firstChild);
     el.remove();
-    placeCaret(prev, keep.length);
+    refreshLine(prev);
+    placeCaret(prev, keepVisible);
     emit();
     return true;
   };
@@ -600,39 +629,6 @@ export function RichTextArea({
             className={compact ? 'w-5 h-4 p-0 border-0 bg-transparent cursor-pointer' : 'w-6 h-5 p-0 border-0 bg-transparent cursor-pointer'}
           />
         </label>
-        <input
-          type="text"
-          value={hex}
-          spellCheck={false}
-          title="Hex color"
-          placeholder="#1C1C1C"
-          onFocus={rememberRange}
-          onChange={(e) => setHex(e.target.value)}
-          onBlur={() => {
-            const ok = normalizeHex(hex);
-            if (ok) setHex(ok);
-          }}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') {
-              e.preventDefault();
-              applyColor(hex);
-            }
-          }}
-          className={
-            compact
-              ? 'w-[72px] h-6 text-[10px] px-1 border border-gray-300 rounded font-mono'
-              : 'w-[84px] h-7 text-[11px] px-1.5 border border-gray-300 rounded font-mono'
-          }
-        />
-        <button
-          type="button"
-          title="Apply color to the selected words only"
-          onMouseDown={holdSel}
-          onClick={() => applyColor(hex)}
-          className={`${btn} ${compact ? 'text-[10px] px-1.5 h-6' : 'text-[11px] px-2 h-7'}`}
-        >
-          Color
-        </button>
         <button type="button" title="Indent (Tab)" aria-label="Indent" onMouseDown={holdSel} onClick={() => applyIndent(false)} className={`${btn} ${compact ? 'text-[13px] px-1.5 h-6' : 'text-[14px] px-2 h-7'}`}>
           {INDENT_ICON}
         </button>
