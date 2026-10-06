@@ -25,7 +25,7 @@ export function OmSafetyAlertRow({
 
   return (
     <div className="border border-[#111] bg-white text-[11px] overflow-hidden">
-      <div className="grid items-stretch" style={{ gridTemplateColumns: 'auto 48px 88px 1fr auto' }}>
+      <div className="grid items-stretch" style={{ gridTemplateColumns: 'auto 48px 132px 1fr auto' }}>
         <div className="flex items-center px-1 border-r border-[#111]">{leading}</div>
         <div className="flex items-center justify-center border-r border-[#111] py-1.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}

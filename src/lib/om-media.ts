@@ -67,7 +67,14 @@ export interface SectionTable {
   rowKinds?: TableRowKind[];
 }
 
-export type SafetyAlertType = 'WARNING' | 'CAUTION' | 'NOTE' | 'DANGER';
+export type SafetyAlertType =
+  | 'WARNING'
+  | 'CAUTION'
+  | 'NOTE'
+  | 'DANGER'
+  | 'CHECK'
+  | 'DONT'
+  | 'ATTENTION';
 
 export interface SectionSafetyAlert {
   id: string;
@@ -126,9 +133,38 @@ export const SAFETY_ALERT_DEFS: Record<
     iconColor: '#ffffff',
     border: '#1a1a1a',
   },
+  CHECK: {
+    label: 'Safety Check Item',
+    definition: 'An item that must be checked and confirmed before continuing.',
+    iconBg: '#ffffff',
+    iconColor: '#111111',
+    border: '#111111',
+  },
+  DONT: {
+    label: "Don't Do This",
+    definition: 'An action that must not be performed.',
+    iconBg: '#ffffff',
+    iconColor: '#111111',
+    border: '#111111',
+  },
+  ATTENTION: {
+    label: 'Special Attention',
+    definition: 'An item that requires special attention.',
+    iconBg: '#ffffff',
+    iconColor: '#111111',
+    border: '#111111',
+  },
 };
 
-export const SAFETY_ALERT_TYPES: SafetyAlertType[] = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'];
+export const SAFETY_ALERT_TYPES: SafetyAlertType[] = [
+  'WARNING',
+  'CAUTION',
+  'NOTE',
+  'DANGER',
+  'CHECK',
+  'DONT',
+  'ATTENTION',
+];
 
 export type MediaBlockKind = 'alert' | 'table' | 'image';
 

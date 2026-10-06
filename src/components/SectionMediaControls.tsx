@@ -31,6 +31,7 @@ import {
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
+import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders } from './OmTableColSliders';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 
@@ -813,17 +814,28 @@ export function SectionMediaControls({
 
       {showAlertEditor && (
         <div className="border border-gray-800 rounded p-3 bg-gray-50 space-y-2">
-          <select
-            value={alertType}
-            onChange={(e) => setAlertType(e.target.value as SafetyAlertType)}
-            className="w-full text-xs font-bold px-2 py-1.5 border rounded"
-          >
+          <div className="grid grid-cols-1 gap-1">
             {SAFETY_ALERT_TYPES.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
+              <button
+                key={t}
+                type="button"
+                onClick={() => setAlertType(t)}
+                className={`flex items-center gap-2 text-left text-xs font-bold px-2 py-1.5 border rounded bg-white ${
+                  alertType === t ? 'border-[#1565A3] ring-1 ring-[#1565A3]' : 'border-gray-300'
+                }`}
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src={SAFETY_ICON_DATA[t]}
+                  alt=""
+                  width={SAFETY_ICON_SIZE_PX}
+                  height={SAFETY_ICON_SIZE_PX}
+                  style={{ width: SAFETY_ICON_SIZE_PX, height: SAFETY_ICON_SIZE_PX }}
+                />
+                {SAFETY_ALERT_DEFS[t].label}
+              </button>
             ))}
-          </select>
+          </div>
           <textarea
             value={alertMessage}
             onChange={(e) => setAlertMessage(e.target.value)}
