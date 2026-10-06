@@ -10,6 +10,7 @@ import {
   ensureBlockOrder,
   syncedRowKinds,
   tableCellAlign,
+  parseCellChoices,
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml } from './om-safety';
@@ -23,8 +24,23 @@ function esc(s: string): string {
   return escHtml(s);
 }
 
+function choiceBox(on: boolean): string {
+  return `<span style="display:inline-block;width:11px;height:11px;min-width:11px;border:1px solid #111;text-align:center;line-height:9px;font-size:9px;margin-right:4px;vertical-align:middle;font-family:${OM_FONT_STACK};">${on ? '✓' : ''}</span>`;
+}
+
 function cellHtml(s: string, linkColor: string, align: 'left' | 'center' | 'right' = 'left'): string {
-  return formatRichText(s, { linkColor, ...(align === 'left' ? {} : { align }) });
+  const { choices, rest } = parseCellChoices(s);
+  const body = rest.trim()
+    ? formatRichText(rest, { linkColor, ...(align === 'left' ? {} : { align }) })
+    : '';
+  if (!choices.length) return body || formatRichText(s, { linkColor, ...(align === 'left' ? {} : { align }) });
+  let html = body;
+  html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;${body ? 'margin-top:4px;' : ''}">`;
+  choices.forEach((choice) => {
+    html += `<span style="display:flex;align-items:flex-start;">${choiceBox(choice.on)}<span>${esc(choice.label) || '&nbsp;'}</span></span>`;
+  });
+  html += `</div>`;
+  return html;
 }
 
 function renderTocAttachmentLine(title: string, page: string): string {
@@ -52,7 +68,7 @@ function isRedundantSectionTitle(title: string): boolean {
 
 function renderTocTable(tbl: SectionTable): string {
   const kinds = syncedRowKinds(tbl);
-  const rows = tbl.rows.filter((row, i) => kinds[i] !== 'header' && (row[0] || '').trim());
+  const rows = tbl.rows.filter((row, i) => kinds[i] === 'data' && (row[0] || '').trim());
   if (!rows.length) return '';
 
   let html = `<div class="om-attach-index" style="margin:8px 0 18px;font-family:${OM_FONT_STACK};">`;
@@ -97,6 +113,11 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   });
   html += `</tr></thead><tbody>`;
   tbl.rows.forEach((row, ri) => {
+    if (kinds[ri] === 'title') {
+      const text = (row[0] || '').trim();
+      html += `<tr><td colspan="${colCount}" style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;color:#111;background:#fff;font-family:${OM_FONT_STACK};">${esc(text)}</td></tr>`;
+      return;
+    }
     const banner = kinds[ri] === 'header';
     if (banner) {
       const text = (row[0] || '').trim();
@@ -154,6 +175,8 @@ export function renderMediaHtml(
     if (!tbl) return;
     if (tbl.variant === 'toc') {
       html += renderTocTable(tbl);
+    } else if (tbl.variant === 'info') {
+      html += renderGridTable(tbl, blue);
     } else {
       html += renderGridTable(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`));
     }

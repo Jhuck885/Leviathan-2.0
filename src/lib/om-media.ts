@@ -49,8 +49,8 @@ export interface SectionImage {
   placement?: 'before' | 'after';
 }
 
-/** data = normal step row. header = full-width procedure banner inside the table. */
-export type TableRowKind = 'data' | 'header';
+/** data = normal step row. header = full-width procedure banner. title = merged centered row. */
+export type TableRowKind = 'data' | 'header' | 'title';
 
 export interface SectionTable {
   id: string;
@@ -62,7 +62,7 @@ export interface SectionTable {
   widthPct?: number;
   /** Parallel to rows. Missing cell means left. */
   cellAlign?: ('left' | 'center' | 'right')[][];
-  variant?: 'grid' | 'toc';
+  variant?: 'grid' | 'toc' | 'info';
   /** Parallel to rows. Missing or short array = remaining rows are data. */
   rowKinds?: TableRowKind[];
 }
@@ -237,12 +237,44 @@ export function syncedRowKinds(tbl: Pick<SectionTable, 'rows' | 'rowKinds'>): Ta
   const n = (tbl.rows || []).length;
   const raw = tbl.rowKinds || [];
   const out: TableRowKind[] = [];
-  for (let i = 0; i < n; i++) out.push(raw[i] === 'header' ? 'header' : 'data');
+  for (let i = 0; i < n; i++) {
+    if (raw[i] === 'header') out.push('header');
+    else if (raw[i] === 'title') out.push('title');
+    else out.push('data');
+  }
   return out;
 }
 
 export function tableRowKind(tbl: Pick<SectionTable, 'rowKinds'>, index: number): TableRowKind {
-  return tbl.rowKinds?.[index] === 'header' ? 'header' : 'data';
+  if (tbl.rowKinds?.[index] === 'header') return 'header';
+  if (tbl.rowKinds?.[index] === 'title') return 'title';
+  return 'data';
+}
+
+export interface CellChoice {
+  on: boolean;
+  label: string;
+}
+
+const CHECK_LINE = /^\{check:(on|off)\}(.*)$/;
+
+export function parseCellChoices(text: string): { choices: CellChoice[]; rest: string } {
+  const choices: CellChoice[] = [];
+  const rest: string[] = [];
+  String(text || '').split('\n').forEach((line) => {
+    const match = CHECK_LINE.exec(line);
+    if (match) choices.push({ on: match[1] === 'on', label: match[2] });
+    else rest.push(line);
+  });
+  return { choices, rest: rest.join('\n').replace(/^\n+|\n+$/g, '') };
+}
+
+export function serializeCell(rest: string, choices: CellChoice[]): string {
+  const lines = choices.map((choice) => `{check:${choice.on ? 'on' : 'off'}}${choice.label}`);
+  const body = String(rest || '').replace(/\n+$/g, '');
+  if (!lines.length) return body;
+  if (!body.trim()) return lines.join('\n');
+  return `${body}\n${lines.join('\n')}`;
 }
 
 export function headerRowCells(colCount: number, label = ''): string[] {

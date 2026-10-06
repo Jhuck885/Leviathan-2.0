@@ -3,7 +3,7 @@
 import { type MediaMap, type SectionTable, getMedia } from './om-media';
 
 export function isGridTable(t: SectionTable): boolean {
-  return (t.variant || 'grid') !== 'toc';
+  return (t.variant || 'grid') === 'grid';
 }
 
 export function formatTableNumber(major: number, index: number): string {

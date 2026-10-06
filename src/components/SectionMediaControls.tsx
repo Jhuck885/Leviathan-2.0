@@ -26,6 +26,8 @@ import {
   tableCellAlign,
   addTableColumn,
   dropTableColumn,
+  parseCellChoices,
+  serializeCell,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
@@ -150,9 +152,10 @@ export function SectionMediaControls({
     );
   }
 
-  function openNewTable() {
+  function openNewTable(kind: 'grid' | 'info' = tablesOnly ? 'info' : 'grid') {
     const draft = defaultTable();
-    if (!tablesOnly && nextTableTitle) draft.title = nextTableTitle;
+    draft.variant = kind;
+    if (kind === 'grid' && !tablesOnly && nextTableTitle) draft.title = nextTableTitle;
     setTableDraft(draft);
     setShowTableEditor(true);
   }
@@ -167,7 +170,7 @@ export function SectionMediaControls({
     });
     const tbl: SectionTable = {
       id: newTableId(),
-      title: (tableDraft.title || nextTableTitle || '').trim(),
+      title: tableDraft.variant === 'info' ? (tableDraft.title || '').trim() : (tableDraft.title || nextTableTitle || '').trim(),
       headers,
       rows,
       colWidths:
@@ -215,6 +218,27 @@ export function SectionMediaControls({
           rowKinds: [...syncedRowKinds(t), 'data'],
         };
       }),
+    });
+  }
+
+  function addTableTitle(id: string) {
+    emit({
+      ...media,
+      tables: media.tables.map((t) => {
+        if (t.id !== id) return t;
+        return {
+          ...t,
+          rows: [...t.rows, headerRowCells(t.headers.length, '')],
+          rowKinds: [...syncedRowKinds(t), 'title'],
+        };
+      }),
+    });
+  }
+
+  function dropTableCount(id: string) {
+    emit({
+      ...media,
+      tables: media.tables.map((t) => (t.id === id ? { ...t, variant: 'info', title: '' } : t)),
     });
   }
 
@@ -405,7 +429,13 @@ export function SectionMediaControls({
             type="text"
             value={tbl.title || ''}
             onChange={(e) => updateTable(tbl.id, { ...tbl, title: e.target.value })}
-            placeholder={tablesOnly ? 'Title (not numbered)' : isToc ? 'Optional label' : 'Table title…'}
+            placeholder={
+              tbl.variant === 'info' || tablesOnly
+                ? 'Title (not numbered)'
+                : isToc
+                  ? 'Optional label'
+                  : 'Table title…'
+            }
             className="flex-1 min-w-0 text-[11px] font-semibold bg-transparent border-0 focus:outline-none"
           />
           <button
@@ -432,6 +462,26 @@ export function SectionMediaControls({
               title="Insert a procedure header you can move between steps"
             >
               + Header
+            </button>
+          ) : null}
+          {!isToc ? (
+            <button
+              type="button"
+              onClick={() => addTableTitle(tbl.id)}
+              className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
+              title="Merged row, centered, for a title inside the table"
+            >
+              + Title row
+            </button>
+          ) : null}
+          {!isToc && tbl.variant !== 'info' ? (
+            <button
+              type="button"
+              onClick={() => dropTableCount(tbl.id)}
+              className="text-[10px] font-semibold px-2 py-0.5 rounded border border-gray-300 text-gray-700"
+              title="Stop numbering this table and clear its title"
+            >
+              Remove count
             </button>
           ) : null}
           <button
@@ -500,25 +550,28 @@ export function SectionMediaControls({
           </thead>
           <tbody>
             {tbl.rows.map((row, ri) => {
-              if (kinds[ri] === 'header') {
+              if (kinds[ri] === 'header' || kinds[ri] === 'title') {
+                const titleRow = kinds[ri] === 'title';
                 return (
                   <tr key={ri}>
                     <td
                       colSpan={colCount}
                       className="p-0"
-                      style={{ backgroundColor: headerBlue }}
+                      style={{ backgroundColor: titleRow ? '#fff' : headerBlue }}
                     >
                       <input
                         type="text"
                         value={row[0] || ''}
                         onChange={(e) => updateHeaderLabel(tbl.id, ri, e.target.value)}
-                        placeholder="Procedure name…"
-                        className="w-full bg-transparent text-white text-center font-semibold px-2 py-1.5 focus:outline-none"
+                        placeholder={titleRow ? 'Centered title…' : 'Procedure name…'}
+                        className={`w-full text-center font-semibold px-2 py-1.5 focus:outline-none ${
+                          titleRow ? 'text-gray-900 bg-white' : 'bg-transparent text-white'
+                        }`}
                       />
                     </td>
                     <td
                       className="text-center align-middle w-[96px] px-1"
-                      style={{ backgroundColor: headerBlue }}
+                      style={{ backgroundColor: titleRow ? '#fff' : headerBlue }}
                     >
                       <span className="inline-flex items-center justify-center gap-0.5">
                         <button
@@ -526,7 +579,7 @@ export function SectionMediaControls({
                           title="Move header up"
                           disabled={ri <= 0}
                           onClick={() => shiftTableRow(tbl.id, ri, -1)}
-                          className="text-white text-[10px] font-semibold px-1 disabled:opacity-40"
+                          className={`${titleRow ? 'text-gray-700' : 'text-white'} text-[10px] font-semibold px-1 disabled:opacity-40`}
                         >
                           ↑
                         </button>
@@ -535,7 +588,7 @@ export function SectionMediaControls({
                           title="Move header down"
                           disabled={ri >= tbl.rows.length - 1}
                           onClick={() => shiftTableRow(tbl.id, ri, 1)}
-                          className="text-white text-[10px] font-semibold px-1 disabled:opacity-40"
+                          className={`${titleRow ? 'text-gray-700' : 'text-white'} text-[10px] font-semibold px-1 disabled:opacity-40`}
                         >
                           ↓
                         </button>
@@ -556,15 +609,67 @@ export function SectionMediaControls({
                 <tr key={ri}>
                   {row.map((cell, ci) => {
                     const align = tableCellAlign(tbl, ri, ci);
+                    const parsed = parseCellChoices(cell);
+                    function writeCell(rest: string, choices: typeof parsed.choices) {
+                      updateTableCell(tbl.id, ri, ci, serializeCell(rest, choices));
+                    }
                     return (
                     <td key={ci} className="border border-gray-200 p-0 align-top">
-                      <GrowingCell
-                        value={cell}
-                        onChange={(next) => updateTableCell(tbl.id, ri, ci, next)}
-                        className="w-full px-2 py-1 text-[11px] block"
-                        style={{ textAlign: align }}
-                      />
+                      {(parsed.rest.trim() || !parsed.choices.length) && (
+                        <GrowingCell
+                          value={parsed.rest}
+                          onChange={(next) => writeCell(next, parsed.choices)}
+                          className="w-full px-2 py-1 text-[11px] block"
+                          style={{ textAlign: align }}
+                        />
+                      )}
+                      {parsed.choices.map((choice, n) => (
+                        <span key={n} className="flex items-center gap-1 px-1 py-0.5">
+                          <input
+                            type="checkbox"
+                            checked={choice.on}
+                            onChange={(e) =>
+                              writeCell(
+                                parsed.rest,
+                                parsed.choices.map((item, i) => (i === n ? { ...item, on: e.target.checked } : item))
+                              )
+                            }
+                          />
+                          <input
+                            value={choice.label}
+                            onChange={(e) =>
+                              writeCell(
+                                parsed.rest,
+                                parsed.choices.map((item, i) => (i === n ? { ...item, label: e.target.value } : item))
+                              )
+                            }
+                            placeholder="Choice"
+                            className="flex-1 min-w-0 text-[11px] px-1 py-0.5 border border-gray-200"
+                          />
+                          <button
+                            type="button"
+                            title="Remove choice"
+                            onClick={() =>
+                              writeCell(
+                                parsed.rest,
+                                parsed.choices.filter((_, i) => i !== n)
+                              )
+                            }
+                            className="text-[10px] text-red-500 px-1"
+                          >
+                            ×
+                          </button>
+                        </span>
+                      ))}
                       <span className="flex justify-end gap-0.5 px-1 pb-0.5">
+                        <button
+                          type="button"
+                          title="Add a checkbox"
+                          onClick={() => writeCell(parsed.rest, [...parsed.choices, { on: false, label: '' }])}
+                          className="text-[9px] font-semibold px-1 rounded border bg-white text-gray-600 border-gray-200"
+                        >
+                          + Choice
+                        </button>
                         {(['left', 'center', 'right'] as const).map((a) => (
                           <button
                             key={a}
@@ -656,12 +761,14 @@ export function SectionMediaControls({
 
       {showTableEditor && (
         <div className="border border-[#1565A3] rounded p-3 bg-blue-50 space-y-2">
-          <div className="text-[11px] font-bold uppercase text-[#1565A3]">New table</div>
+          <div className="text-[11px] font-bold uppercase text-[#1565A3]">
+            {tableDraft.variant === 'info' ? 'New info table' : 'New data table'}
+          </div>
           <input
             type="text"
             value={tableDraft.title || ''}
             onChange={(e) => setTableDraft((d) => ({ ...d, title: e.target.value }))}
-            placeholder="e.g. Table 1-1"
+            placeholder={tableDraft.variant === 'info' ? 'Optional title' : 'e.g. Table 1-1'}
             className="w-full text-xs px-2 py-1 border border-gray-300 rounded"
           />
           <OmNewTableHeaders
@@ -737,7 +844,7 @@ export function SectionMediaControls({
           {tablesOnly ? (
             <button
               type="button"
-              onClick={openNewTable}
+              onClick={() => openNewTable('info')}
               className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
             >
               + Add Table
@@ -760,10 +867,17 @@ export function SectionMediaControls({
               </button>
               <button
                 type="button"
-                onClick={openNewTable}
+                onClick={() => openNewTable('grid')}
                 className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
               >
-                + Add Table
+                + Data Table
+              </button>
+              <button
+                type="button"
+                onClick={() => openNewTable('info')}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
+              >
+                + Info Table
               </button>
               <button
                 type="button"
