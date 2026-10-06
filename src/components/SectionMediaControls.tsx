@@ -460,7 +460,7 @@ export function SectionMediaControls({
               + Column
             </button>
           ) : null}
-          {!isToc ? (
+          {!isToc && tbl.variant !== 'info' ? (
             <button
               type="button"
               onClick={() => addTableHeader(tbl.id)}
@@ -517,6 +517,7 @@ export function SectionMediaControls({
             ))}
             <col style={{ width: 96 }} />
           </colgroup>
+          {tbl.variant === 'info' ? null : (
           <thead>
             <tr>
               {tbl.headers.map((h, i) => (
@@ -554,6 +555,7 @@ export function SectionMediaControls({
               </th>
             </tr>
           </thead>
+          )}
           <tbody>
             {tbl.rows.map((row, ri) => {
               if (kinds[ri] === 'header' || kinds[ri] === 'title') {

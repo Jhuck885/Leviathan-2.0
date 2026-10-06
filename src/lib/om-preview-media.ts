@@ -107,11 +107,14 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
     html += `<col style="width:${w}%;" />`;
   });
   html += `</colgroup>`;
-  html += `<thead><tr>`;
-  tbl.headers.forEach((h) => {
-    html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
-  });
-  html += `</tr></thead><tbody>`;
+  if (tbl.variant !== 'info') {
+    html += `<thead><tr>`;
+    tbl.headers.forEach((h) => {
+      html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${esc(h)}</th>`;
+    });
+    html += `</tr></thead>`;
+  }
+  html += `<tbody>`;
   tbl.rows.forEach((row, ri) => {
     if (kinds[ri] === 'title') {
       const text = (row[0] || '').trim();
