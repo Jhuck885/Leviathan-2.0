@@ -23,6 +23,7 @@ import {
   syncedRowKinds,
   headerRowCells,
   moveTableRow,
+  tableCellAlign,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
@@ -33,10 +34,12 @@ function GrowingCell({
   value,
   onChange,
   className,
+  style,
 }: {
   value: string;
   onChange: (next: string) => void;
   className: string;
+  style?: { textAlign?: 'left' | 'center' | 'right' };
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
@@ -52,7 +55,7 @@ function GrowingCell({
       value={value}
       onChange={(e) => onChange(e.target.value)}
       className={className}
-      style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none' }}
+      style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none', textAlign: style?.textAlign }}
     />
   );
 }
@@ -234,10 +237,11 @@ export function SectionMediaControls({
         if (t.id !== id) return t;
         const nextRows = t.rows.filter((_, i) => i !== rowIdx);
         const nextKinds = syncedRowKinds(t).filter((_, i) => i !== rowIdx);
+        const nextAlign = (t.cellAlign || []).filter((_, i) => i !== rowIdx);
         if (!nextRows.length) {
-          return { ...t, rows: [blankRow(t)], rowKinds: ['data'] };
+          return { ...t, rows: [blankRow(t)], rowKinds: ['data'], cellAlign: [] };
         }
-        return { ...t, rows: nextRows, rowKinds: nextKinds };
+        return { ...t, rows: nextRows, rowKinds: nextKinds, cellAlign: nextAlign };
       }),
     });
   }
@@ -258,6 +262,22 @@ export function SectionMediaControls({
           ...t,
           rows: t.rows.map((r, i) => (i === ri ? r.map((c, j) => (j === ci ? value : c)) : r)),
         };
+      }),
+    });
+  }
+
+  function setCellAlign(id: string, ri: number, ci: number, align: 'left' | 'center' | 'right') {
+    emit({
+      ...media,
+      tables: media.tables.map((t) => {
+        if (t.id !== id) return t;
+        const grid = t.rows.map((row, r) =>
+          row.map((_, c) => tableCellAlign(t, r, c))
+        );
+        if (!grid[ri]) return t;
+        grid[ri][ci] = align;
+        const used = grid.some((row) => row.some((a) => a !== 'left'));
+        return { ...t, cellAlign: used ? grid : undefined };
       }),
     });
   }
@@ -500,15 +520,36 @@ export function SectionMediaControls({
               }
               return (
                 <tr key={ri}>
-                  {row.map((cell, ci) => (
+                  {row.map((cell, ci) => {
+                    const align = tableCellAlign(tbl, ri, ci);
+                    return (
                     <td key={ci} className="border border-gray-200 p-0 align-top">
                       <GrowingCell
                         value={cell}
                         onChange={(next) => updateTableCell(tbl.id, ri, ci, next)}
                         className="w-full px-2 py-1 text-[11px] block"
+                        style={{ textAlign: align }}
                       />
+                      <span className="flex justify-end gap-0.5 px-1 pb-0.5">
+                        {(['left', 'center', 'right'] as const).map((a) => (
+                          <button
+                            key={a}
+                            type="button"
+                            title={a === 'left' ? 'Left' : a === 'center' ? 'Center' : 'Right'}
+                            onClick={() => setCellAlign(tbl.id, ri, ci, a)}
+                            className={`text-[9px] font-semibold px-1 rounded border ${
+                              align === a
+                                ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                                : 'bg-white text-gray-500 border-gray-200'
+                            }`}
+                          >
+                            {a === 'left' ? 'L' : a === 'center' ? 'C' : 'R'}
+                          </button>
+                        ))}
+                      </span>
                     </td>
-                  ))}
+                    );
+                  })}
                   <td className="border border-gray-200 text-center align-middle w-[96px]">
                     <span className="inline-flex items-center justify-center gap-0.5">
                       <button

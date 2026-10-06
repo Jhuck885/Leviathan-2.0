@@ -9,6 +9,7 @@ import {
   OM_FONT_STACK,
   ensureBlockOrder,
   syncedRowKinds,
+  tableCellAlign,
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml } from './om-safety';
@@ -22,8 +23,8 @@ function esc(s: string): string {
   return escHtml(s);
 }
 
-function cellHtml(s: string, linkColor: string): string {
-  return formatRichText(s, { linkColor });
+function cellHtml(s: string, linkColor: string, align: 'left' | 'center' | 'right' = 'left'): string {
+  return formatRichText(s, { linkColor, ...(align === 'left' ? {} : { align }) });
 }
 
 function renderTocAttachmentLine(title: string, page: string): string {
@@ -110,8 +111,9 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
     }
     const cells = row.length >= colCount ? row : [...row, ...Array(colCount - row.length).fill('')];
     html += `<tr style="background:#fff;">`;
-    cells.slice(0, colCount).forEach((cell) => {
-      html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:left;font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${cellHtml(cell, blue)}</td>`;
+    cells.slice(0, colCount).forEach((cell, ci) => {
+      const align = tableCellAlign(tbl, ri, ci);
+      html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${cellHtml(cell, blue, align)}</td>`;
     });
     html += `</tr>`;
   });

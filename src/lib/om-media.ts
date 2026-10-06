@@ -60,6 +60,8 @@ export interface SectionTable {
   colWidths?: number[];
   /** Share of the text width, 40–100. Missing means full width. */
   widthPct?: number;
+  /** Parallel to rows. Missing cell means left. */
+  cellAlign?: ('left' | 'center' | 'right')[][];
   variant?: 'grid' | 'toc';
   /** Parallel to rows. Missing or short array = remaining rows are data. */
   rowKinds?: TableRowKind[];
@@ -248,6 +250,15 @@ export function headerRowCells(colCount: number, label = ''): string[] {
   return Array.from({ length: cols }, (_, i) => (i === 0 ? label : ''));
 }
 
+export function tableCellAlign(
+  tbl: Pick<SectionTable, 'cellAlign'>,
+  row: number,
+  col: number
+): 'left' | 'center' | 'right' {
+  const a = tbl.cellAlign?.[row]?.[col];
+  return a === 'center' || a === 'right' ? a : 'left';
+}
+
 export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): SectionTable {
   const j = index + dir;
   if (index < 0 || j < 0 || index >= tbl.rows.length || j >= tbl.rows.length) return tbl;
@@ -259,7 +270,13 @@ export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): Sec
   const tk = kinds[index];
   kinds[index] = kinds[j];
   kinds[j] = tk;
-  return { ...tbl, rows, rowKinds: kinds };
+  const align = (tbl.cellAlign || []).slice();
+  if (align.length) {
+    const ta = align[index];
+    align[index] = align[j];
+    align[j] = ta;
+  }
+  return { ...tbl, rows, rowKinds: kinds, ...(align.length ? { cellAlign: align } : {}) };
 }
 
 export function getMedia(map: MediaMap, key: string): SectionMedia {
