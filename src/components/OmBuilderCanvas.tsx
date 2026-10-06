@@ -342,21 +342,6 @@ export function OmBuilderCanvas(props: {
                 placeholder="Optional title"
                 className="w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1"
               />
-              <input
-                value={page.title || ''}
-                onChange={(e) => {
-                  const title = e.target.value;
-                  setCustomSections((prev) => {
-                    const next: Record<number, CustomSection[]> = {};
-                    Object.entries(prev).forEach(([k, list]) => {
-                      next[Number(k)] = (list || []).map((s) => (s.id === page.id ? { ...s, title } : s));
-                    });
-                    return next;
-                  });
-                }}
-                placeholder="Optional title"
-                className="w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1"
-              />
               <SectionFigureCards media={media} side="before" onChange={setMedia} />
               {pageFlowOf(media).map((item, index, flow) => (
                 <div key={`${item.kind}:${item.id}`} className="mt-2">
