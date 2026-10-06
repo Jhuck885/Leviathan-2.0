@@ -198,13 +198,6 @@ export function OmCoverPanel({
     onCoverChange({ ...cover, revisionHiddenColumns: [...hidden, key] });
   }
 
-  function showStandardColumn(key: RevisionColumnKey) {
-    onCoverChange({
-      ...cover,
-      revisionHiddenColumns: hiddenRevisionColumns(cover).filter((k) => k !== key),
-    });
-  }
-
   function stepHeaderSize(dir: -1 | 1) {
     const sizes = REVISION_HEADER_SIZES as readonly number[];
     const current = revisionHeaderSize(cover) ?? 9;
@@ -486,23 +479,6 @@ export function OmCoverPanel({
           <p className="text-[11px] text-gray-500 mb-2">
             Appears on page 2 with Issue Legend. A new document still starts with the five standard columns.
           </p>
-          {hiddenRevisionColumns(cover).length > 0 && (
-            <div className="flex flex-wrap gap-1 mb-2">
-              {hiddenRevisionColumns(cover).map((key) => {
-                const col = visibleRevisionColumns({}).find((c) => c.key === key);
-                return (
-                  <button
-                    key={key}
-                    type="button"
-                    onClick={() => showStandardColumn(key)}
-                    className="text-[10px] font-semibold px-2 py-0.5 rounded border border-gray-300 text-gray-600"
-                  >
-                    Show {col?.label || key}
-                  </button>
-                );
-              })}
-            </div>
-          )}
           <table className="w-full text-[11px] border-collapse min-w-[640px]">
             <thead>
               <tr style={{ background: tableBlue, fontSize: revisionHeaderSize(cover) || undefined }} className="text-white">
