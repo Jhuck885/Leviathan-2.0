@@ -64,6 +64,8 @@ interface Props {
   showHmiPlateAdd?: boolean;
   onAddHmiPlate?: () => void;
   nextTableTitle?: string;
+  /** Revision-page tables. Same editor. No figure, alert, or table number. */
+  tablesOnly?: boolean;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
@@ -98,6 +100,7 @@ export function SectionMediaControls({
   showHmiPlateAdd = false,
   onAddHmiPlate,
   nextTableTitle,
+  tablesOnly = false,
 }: Props) {
   const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -144,7 +147,7 @@ export function SectionMediaControls({
 
   function openNewTable() {
     const draft = defaultTable();
-    if (nextTableTitle) draft.title = nextTableTitle;
+    if (!tablesOnly && nextTableTitle) draft.title = nextTableTitle;
     setTableDraft(draft);
     setShowTableEditor(true);
   }
@@ -368,7 +371,7 @@ export function SectionMediaControls({
             type="text"
             value={tbl.title || ''}
             onChange={(e) => updateTable(tbl.id, { ...tbl, title: e.target.value })}
-            placeholder={isToc ? 'Optional label' : 'Table title…'}
+            placeholder={tablesOnly ? 'Title (not numbered)' : isToc ? 'Optional label' : 'Table title…'}
             className="flex-1 min-w-0 text-[11px] font-semibold bg-transparent border-0 focus:outline-none"
           />
           <button
@@ -641,44 +644,56 @@ export function SectionMediaControls({
 
       {!busy && (
         <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => setShowAlertEditor(true)}
-            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white"
-          >
-            + Add Safety Alert
-          </button>
-          <button
-            type="button"
-            onClick={() => fileRef.current?.click()}
-            className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
-          >
-            + Add Image / Figure
-          </button>
-          <button
-            type="button"
-            onClick={openNewTable}
-            className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
-          >
-            + Add Table
-          </button>
-          <button
-            type="button"
-            onClick={addAttachmentIndex}
-            className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] text-[#1565A3] bg-white"
-          >
-            + Attachment Index (TOC)
-          </button>
-          {showHmiPlateAdd && onAddHmiPlate ? (
+          {tablesOnly ? (
             <button
               type="button"
-              onClick={onAddHmiPlate}
-              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] text-[#00468B] bg-white"
+              onClick={openNewTable}
+              className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
             >
-              + Add HMI Plate
+              + Add Table
             </button>
-          ) : null}
-          <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
+          ) : (
+            <>
+              <button
+                type="button"
+                onClick={() => setShowAlertEditor(true)}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white"
+              >
+                + Add Safety Alert
+              </button>
+              <button
+                type="button"
+                onClick={() => fileRef.current?.click()}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
+              >
+                + Add Image / Figure
+              </button>
+              <button
+                type="button"
+                onClick={openNewTable}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
+              >
+                + Add Table
+              </button>
+              <button
+                type="button"
+                onClick={addAttachmentIndex}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] text-[#1565A3] bg-white"
+              >
+                + Attachment Index (TOC)
+              </button>
+              {showHmiPlateAdd && onAddHmiPlate ? (
+                <button
+                  type="button"
+                  onClick={onAddHmiPlate}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] text-[#00468B] bg-white"
+                >
+                  + Add HMI Plate
+                </button>
+              ) : null}
+              <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
+            </>
+          )}
         </div>
       )}
     </div>

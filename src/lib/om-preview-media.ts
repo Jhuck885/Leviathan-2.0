@@ -120,6 +120,11 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   return html;
 }
 
+/** A table with its own title. No Table N-M number and not part of the count. */
+export function renderStandaloneTableHtml(tbl: SectionTable, projectType: string): string {
+  return renderGridTable(tbl, tableHeaderBlue(projectType));
+}
+
 let lastTableCaptions: Map<string, string> = new Map();
 
 export function renderMediaHtml(

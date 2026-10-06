@@ -1,6 +1,6 @@
 /** Cover page + revision history front matter for O&M manuals and Written Specs */
 
-import { OM_FONT_STACK, tableHeaderBlue } from './om-media';
+import { OM_FONT_STACK, tableHeaderBlue, type SectionTable } from './om-media';
 import {
   brandLogoDataUrl,
   HEADER_LOGO_HEIGHT,
@@ -8,6 +8,7 @@ import {
 import { coverJobTitle } from './om-cover-title';
 import { coverBannerText, DEFAULT_COVER_BANNER } from './om-cover-banner';
 import { OM_GRID_STYLE } from './om-print-table-css';
+import { renderStandaloneTableHtml } from './om-preview-media';
 export { coverProjectNumberLine } from './om-cover-project-number';
 import { coverProjectNumberLine } from './om-cover-project-number';
 
@@ -27,6 +28,8 @@ export interface OmCoverData {
   revisionExtraColumns?: RevisionExtraColumn[];
   /** Column-heading size in px. Absent = the standard heading. */
   revisionHeaderSize?: number;
+  /** Extra tables on the revision page. Not numbered. Not in the table count. */
+  revisionTables?: SectionTable[];
 }
 
 export interface RevisionRow {
@@ -281,7 +284,11 @@ export function renderRevisionPageHtml(
     description: string;
   },
   rows: RevisionRow[],
-  cover?: { revisionExtraColumns?: RevisionExtraColumn[]; revisionHeaderSize?: number } | null
+  cover?: {
+    revisionExtraColumns?: RevisionExtraColumn[];
+    revisionHeaderSize?: number;
+    revisionTables?: SectionTable[];
+  } | null
 ): string {
   const blue = tableHeaderBlue(ctx.projectType);
   const extras = revisionExtraColumns(cover);
@@ -343,6 +350,11 @@ export function renderRevisionPageHtml(
     html += `</tr>`;
   });
   html += `</tbody></table>`;
+
+  (cover?.revisionTables || []).forEach((tbl) => {
+    if (!tbl || !tbl.headers || !tbl.headers.length) return;
+    html += renderStandaloneTableHtml(tbl, ctx.projectType);
+  });
 
   html += `</div>`;
   return html;

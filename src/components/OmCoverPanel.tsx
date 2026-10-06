@@ -22,6 +22,8 @@ import {
   brandingFromProjectType,
 } from '@/lib/brand-logos';
 import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
+import { SectionMediaControls } from './SectionMediaControls';
+import { emptyMedia, type SectionTable } from '@/lib/om-media';
 
 interface Props {
   cover: OmCoverData;
@@ -526,6 +528,27 @@ export function OmCoverPanel({
               ))}
             </tbody>
           </table>
+          <p className="text-[11px] text-gray-500 mt-4 mb-1">
+            Extra tables on this page. They are not numbered and are not in the table count.
+          </p>
+          <SectionMediaControls
+            tablesOnly
+            headerBlue={tableBlue}
+            media={{ ...emptyMedia(), tables: cover.revisionTables || [] }}
+            onChange={(next) => {
+              const byId = new Map((next.tables || []).map((tbl) => [tbl.id, tbl]));
+              const ordered: SectionTable[] = [];
+              (next.blockOrder || []).forEach((ref) => {
+                if (ref.kind !== 'table') return;
+                const tbl = byId.get(ref.id);
+                if (!tbl) return;
+                ordered.push(tbl);
+                byId.delete(ref.id);
+              });
+              byId.forEach((tbl) => ordered.push(tbl));
+              onCoverChange({ ...cover, revisionTables: ordered });
+            }}
+          />
         </div>
       </div>
     </div>
