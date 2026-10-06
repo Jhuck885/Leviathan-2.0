@@ -5,6 +5,7 @@ import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
 import { RichTextArea } from './RichTextArea';
+import { TextBoxEditor } from './OmFieldBlock';
 import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
 import { changeCustomLevel } from '@/lib/om-change-level';
 import { customHeadingBar } from '@/lib/om-heading-color';
@@ -13,6 +14,7 @@ import {
   type MediaMap,
   type SectionMedia,
   getMedia,
+  sectionTextBoxes,
   tableHeaderBlue,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
@@ -281,6 +283,46 @@ export function CustomSectionsBlock({
                 rows={isMajor ? 5 : 4}
                 placeholder={s.box ? 'Type in the box. Use the font tools above.' : 'Optional — leave blank for an empty structural section'}
               />
+              </div>
+              {sectionTextBoxes(media).map((box) => (
+                <TextBoxEditor
+                  key={box.id}
+                  box={box}
+                  onChange={(next) => {
+                    const boxes = sectionTextBoxes(media);
+                    onMediaChange(s.id, {
+                      ...media,
+                      textBox: undefined,
+                      textBoxes: next
+                        ? boxes.map((row) => (row.id === box.id ? next : row))
+                        : boxes.filter((row) => row.id !== box.id),
+                    });
+                  }}
+                />
+              ))}
+              <div className="mt-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    const boxes = sectionTextBoxes(media);
+                    onMediaChange(s.id, {
+                      ...media,
+                      textBox: undefined,
+                      textBoxes: [
+                        ...boxes,
+                        {
+                          id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
+                          content: '',
+                          align: 'left',
+                          border: true,
+                        },
+                      ],
+                    });
+                  }}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+                >
+                  + Text box
+                </button>
               </div>
               <SectionFigureCards
                 media={media}

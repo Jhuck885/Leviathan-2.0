@@ -274,6 +274,15 @@ export function OmFieldBlock({
         />
       )}
       <SectionFigureCards media={media} side="after" onChange={(m) => onMediaChange(id, m)} />
+      <div className="mt-2">
+        <button
+          type="button"
+          onClick={() => addTextBox(true)}
+          className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
+        >
+          + Text box
+        </button>
+      </div>
       <SectionMediaControls
         media={{ ...media, images: [] }}
         headerBlue={tableHeaderBlue(projectType)}

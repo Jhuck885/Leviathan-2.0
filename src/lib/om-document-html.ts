@@ -420,6 +420,7 @@ export function buildOmDocumentHtml(opts: {
     if (!skipHeading) addHeading(s.level, s.sectionNum, s.title);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
+    emitTextBox(s.id);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
     html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
     html += renderPdfPackNote(s.id, mediaMap, majorColor);
