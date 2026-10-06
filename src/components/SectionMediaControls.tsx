@@ -24,6 +24,8 @@ import {
   headerRowCells,
   moveTableRow,
   tableCellAlign,
+  addTableColumn,
+  dropTableColumn,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
@@ -404,6 +406,15 @@ export function SectionMediaControls({
           {!isToc ? (
             <button
               type="button"
+              onClick={() => updateTable(tbl.id, addTableColumn(tbl))}
+              className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
+            >
+              + Column
+            </button>
+          ) : null}
+          {!isToc ? (
+            <button
+              type="button"
               onClick={() => addTableHeader(tbl.id)}
               className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
               title="Insert a procedure header you can move between steps"
@@ -454,6 +465,17 @@ export function SectionMediaControls({
                     }}
                     className="w-full bg-transparent text-white text-center font-semibold focus:outline-none"
                   />
+                  {!isToc ? (
+                    <button
+                      type="button"
+                      title="Delete column"
+                      disabled={tbl.headers.length <= 1}
+                      onClick={() => updateTable(tbl.id, dropTableColumn(tbl, i))}
+                      className="text-[10px] text-white/90 disabled:opacity-30"
+                    >
+                      ×
+                    </button>
+                  ) : null}
                 </th>
               ))}
               <th

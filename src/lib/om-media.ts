@@ -279,6 +279,34 @@ export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): Sec
   return { ...tbl, rows, rowKinds: kinds, ...(align.length ? { cellAlign: align } : {}) };
 }
 
+export function addTableColumn(tbl: SectionTable, label = 'Column'): SectionTable {
+  const headers = [...tbl.headers, label];
+  const rows = tbl.rows.map((row) => [...row, '']);
+  const cellAlign = tbl.cellAlign?.map((row) => [...(row || []), 'left' as const]);
+  return {
+    ...tbl,
+    headers,
+    rows,
+    colWidths: equalColWidths(headers.length),
+    ...(cellAlign ? { cellAlign } : {}),
+  };
+}
+
+export function dropTableColumn(tbl: SectionTable, index: number): SectionTable {
+  if (tbl.headers.length <= 1) return tbl;
+  if (index < 0 || index >= tbl.headers.length) return tbl;
+  const headers = tbl.headers.filter((_, i) => i !== index);
+  const rows = tbl.rows.map((row) => row.filter((_, i) => i !== index));
+  const cellAlign = tbl.cellAlign?.map((row) => (row || []).filter((_, i) => i !== index));
+  return {
+    ...tbl,
+    headers,
+    rows,
+    colWidths: equalColWidths(headers.length),
+    ...(cellAlign ? { cellAlign } : {}),
+  };
+}
+
 export function getMedia(map: MediaMap, key: string): SectionMedia {
   const m = map[key];
   if (!m) return emptyMedia();
