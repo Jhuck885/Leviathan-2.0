@@ -573,11 +573,15 @@ export function RichTextArea({
     <div className="w-full">
       <div className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}>
         <select
-          value=""
+          defaultValue=""
           aria-label="Format"
-          onMouseDown={holdSel}
+          onMouseDown={() => {
+            rememberRange();
+          }}
           onChange={(e) => {
             const picked = e.currentTarget.value;
+            e.currentTarget.value = '';
+            if (!picked) return;
             if (picked === 'smaller') applySize(-1);
             else if (picked === 'larger') applySize(1);
             else if (picked === 'bold') applyWrap('bold');
