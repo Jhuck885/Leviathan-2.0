@@ -16,6 +16,8 @@ export type SectionOverrides = {
   numbers: Record<string, string>;
   /** Manual TOC page numbers keyed by section number. Empty means use the counted page. */
   pages: Record<string, string>;
+  /** This document only. Absent means the table of contents is included. */
+  omitToc?: boolean;
 };
 
 export function emptySectionOverrides(): SectionOverrides {
@@ -47,7 +49,7 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
       if (k && /^\d+$/.test(n)) pages[k] = n;
     });
   }
-  return { titles, hidden, numbers, pages };
+  return { titles, hidden, numbers, pages, omitToc: o.omitToc === true };
 }
 
 export function isHidden(id: string, overrides?: SectionOverrides | null): boolean {

@@ -305,9 +305,11 @@ export function buildOmDocumentHtml(opts: {
   let html = renderCoverPageHtml({ ...ctx }, cover);
   html += renderRevisionPageHtml(ctx, revisionRows, cover);
 
-  html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
-  html += renderEffectiveToc(effectiveToc, majorColor, overrides.pages, pdfBySec);
-  html += renderTocPageEnd();
+  if (!overrides.omitToc) {
+    html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
+    html += renderEffectiveToc(effectiveToc, majorColor, overrides.pages, pdfBySec);
+    html += renderTocPageEnd();
+  }
 
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
@@ -490,6 +492,7 @@ export function buildOmDocumentHtml(opts: {
   const renderedMajors = new Set<number>();
 
   for (let n = 1; n <= tpl.majorSectionCount; n++) {
+    if (isHidden(majorBodyFieldId(n), overrides)) continue;
     const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
     const majorFields = fixed.filter(
       ([id, lvl]) => (lvl === 1 ? id === 's' + n : id.startsWith('s' + n + '_') || id === 's' + n)

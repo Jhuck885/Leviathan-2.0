@@ -27,6 +27,8 @@ type Props = {
   onClear: () => void;
   onUpdate: () => void;
   counting: boolean;
+  omitted?: boolean;
+  onOmit: (omit: boolean) => void;
 };
 
 export function OmTocPanel({
@@ -39,8 +41,27 @@ export function OmTocPanel({
   onClear,
   onUpdate,
   counting,
+  omitted = false,
+  onOmit,
 }: Props) {
   const edited = Object.keys(pages).length;
+  if (omitted) {
+    return (
+      <div className="mb-4 rounded border border-[#1565A3]/40 bg-white">
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2">
+          <div className="text-[12px] font-bold text-[#0d3d66]">Table of Contents</div>
+          <span className="text-[10px] text-gray-500">Off for this document. It is not printed.</span>
+          <button
+            type="button"
+            onClick={() => onOmit(false)}
+            className="text-[10px] font-semibold px-2.5 py-0.5 rounded bg-[#1565A3] text-white"
+          >
+            Include table of contents
+          </button>
+        </div>
+      </div>
+    );
+  }
   return (
     <div className="mb-4 rounded border border-[#1565A3]/40 bg-white">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b bg-[#f4f8fb]">
@@ -60,6 +81,13 @@ export function OmTocPanel({
           className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-gray-300 text-gray-600 disabled:opacity-40"
         >
           Use counted pages
+        </button>
+        <button
+          type="button"
+          onClick={() => onOmit(true)}
+          className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-red-200 text-red-600"
+        >
+          Remove from this document
         </button>
         <span className="text-[10px] text-gray-500">
           Count is automatic. Cutsheet PDFs are added after that section. Type a page to override it.

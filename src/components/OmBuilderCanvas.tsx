@@ -457,6 +457,8 @@ export function OmBuilderCanvas(props: {
           onClear={() => setSectionOverrides((prev) => ({ ...prev, pages: {} }))}
           onUpdate={() => void updateCount()}
           counting={counting}
+          omitted={sectionOverrides.omitToc === true}
+          onOmit={(omit) => setSectionOverrides((prev) => ({ ...prev, omitToc: omit }))}
         />
 
         <OmStripToIntro
@@ -669,15 +671,13 @@ export function OmBuilderCanvas(props: {
                     Section {displaySectionNum(String(major))} — {majorTitle}
                   </h2>
                   <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
-                    {major !== 1 ? (
-                      <button
-                        type="button"
-                        onClick={() => hideIds(idsForMajor(tpl.fixed, major))}
-                        className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white/15 hover:bg-red-600"
-                      >
-                        Delete
-                      </button>
-                    ) : null}
+                    <button
+                      type="button"
+                      onClick={() => hideIds(idsForMajor(tpl.fixed, major))}
+                      className="text-[10px] font-semibold px-2 py-0.5 rounded bg-white/15 hover:bg-red-600"
+                    >
+                      Delete
+                    </button>
                     <span className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>
                   </span>
                 </div>
@@ -705,7 +705,7 @@ export function OmBuilderCanvas(props: {
                         isFixed
                         sectionTitle={majorTitle}
                         onRename={(t) => renameSection(majorId, t)}
-                        onDelete={major === 1 ? undefined : () => hideIds(idsForMajor(tpl.fixed, major))}
+                        onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
                       />
                       {pagesAt(String(major))}
                       {(() => {
