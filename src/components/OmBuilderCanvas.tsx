@@ -38,7 +38,7 @@ import {
   resolveSectionTitle,
   resolveSectionNum,
 } from '@/lib/om-section-overrides';
-import { idsForMajor, idsExceptIntroduction } from '@/lib/om-hide-sections';
+import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
@@ -464,6 +464,7 @@ export function OmBuilderCanvas(props: {
         <OmStripToIntro
           hiddenCount={sectionOverrides.hidden.length}
           onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
+          onRemoveAll={() => hideIds(idsForAllSections(tpl.fixed, tpl.majorSectionCount))}
           hiddenIds={sectionOverrides.hidden}
         />
 

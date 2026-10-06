@@ -7,6 +7,7 @@ import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 export function OmStripToIntro(props: {
   hiddenCount: number;
   onKeepIntro: () => void;
+  onRemoveAll: () => void;
   hiddenItems?: { id: string; label: string }[];
   onRestore?: (id: string) => void;
   hiddenIds?: string[];
@@ -44,6 +45,21 @@ export function OmStripToIntro(props: {
           className="text-[11px] font-semibold uppercase tracking-wide px-3 py-1.5 rounded bg-mci-red text-white hover:bg-mci-red-dark"
         >
           Keep Introduction only
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            if (
+              !confirm(
+                'Remove every section from this document?\n\nCover, revision history, and standalone pages stay. Add pages and text boxes for the body. Other documents are not changed.'
+              )
+            )
+              return;
+            props.onRemoveAll();
+          }}
+          className="text-[11px] font-semibold uppercase tracking-wide px-3 py-1.5 rounded border border-mci-red text-mci-red bg-white hover:bg-red-50"
+        >
+          Remove all sections
         </button>
         {props.hiddenCount > 0 ? (
           <span className="text-[11px] text-gray-500">{props.hiddenCount} removed.</span>

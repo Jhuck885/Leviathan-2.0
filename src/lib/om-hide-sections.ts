@@ -12,7 +12,14 @@ export function idsForMajor(fixed: FixedSection[], major: number): string[] {
   return ids;
 }
 
-/** Every preset field except Section 1 Introduction (s1). */
+/** Every preset section, including Section 1. Used to clear a document down to pages and text boxes. */
+export function idsForAllSections(fixed: FixedSection[], majorCount: number): string[] {
+  const ids: string[] = [];
+  const last = Math.max(1, majorCount || 1);
+  for (let n = 1; n <= last; n++) ids.push(...idsForMajor(fixed, n));
+  return Array.from(new Set(ids));
+}
+
 export function idsExceptIntroduction(fixed: FixedSection[]): string[] {
   return fixed.filter(([id]) => id !== 's1').map(([id]) => id);
 }
