@@ -2,7 +2,7 @@
 
 import { type MediaMap, getMedia, sectionTextBoxes, pageFlowOf } from './om-media';
 import { renderMediaHtml, buildFigureMap, renderStandaloneTableHtml } from './om-preview-media';
-import { renderFiguresHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
+import { renderFiguresHtml, renderOneFigureHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
 import {
   type OmCoverData,
   type RevisionRow,
@@ -442,8 +442,8 @@ export function buildOmDocumentHtml(opts: {
     if (title) {
       inner += `<p style="text-align:center;font-weight:700;font-size:14px;margin:0 0 12px;color:#111;">${esc(title)}</p>`;
     }
-    inner += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     const flow = pageFlowOf(getMedia(mediaMap, s.id));
+    const flowImageIds = new Set(flow.filter((item) => item.kind === 'image').map((item) => item.id));
     flow.forEach((item) => {
       if (item.kind === 'body') {
         if ((s.content || '').trim()) inner += bodyPara(s.content);
@@ -461,9 +461,13 @@ export function buildOmDocumentHtml(opts: {
         return;
       }
       const table = (getMedia(mediaMap, s.id).tables || []).find((row) => row.id === item.id);
-      if (table) inner += renderStandaloneTableHtml(table, ctx.projectType);
+      if (item.kind === 'table' && table) inner += renderStandaloneTableHtml(table, ctx.projectType);
+      if (item.kind === 'image') {
+        const img = (getMedia(mediaMap, s.id).images || []).find((row) => row.id === item.id);
+        if (img) inner += renderOneFigureHtml(s.id, img, figureNums);
+      }
     });
-    inner += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
+    if (!flowImageIds.size) inner += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
     const alertsOnly: MediaMap = {
       ...mediaMap,
       [s.id]: { ...getMedia(mediaMap, s.id), tables: [] },

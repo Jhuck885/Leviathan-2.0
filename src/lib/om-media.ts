@@ -217,13 +217,15 @@ export interface SectionMedia {
   pageFlow?: PageBlock[];
 }
 
-export type PageBlock = { kind: 'body' | 'box' | 'table'; id: string };
+export type PageBlock = { kind: 'body' | 'box' | 'table' | 'image'; id: string };
 
 export function pageFlowOf(m: SectionMedia | undefined): PageBlock[] {
   const boxes = sectionTextBoxes(m);
   const tables = m?.tables || [];
+  const images = m?.images || [];
   const boxIds = new Set(boxes.map((box) => box.id));
   const tableIds = new Set(tables.map((table) => table.id));
+  const imageIds = new Set(images.map((img) => img.id));
   const seen = new Set<string>();
   const out: PageBlock[] = [];
   const push = (item: PageBlock) => {
@@ -231,6 +233,7 @@ export function pageFlowOf(m: SectionMedia | undefined): PageBlock[] {
     if (seen.has(key)) return;
     if (item.kind === 'box' && !boxIds.has(item.id)) return;
     if (item.kind === 'table' && !tableIds.has(item.id)) return;
+    if (item.kind === 'image' && !imageIds.has(item.id)) return;
     seen.add(key);
     out.push(item);
   };
@@ -239,12 +242,22 @@ export function pageFlowOf(m: SectionMedia | undefined): PageBlock[] {
   else {
     push({ kind: 'body', id: 'body' });
     boxes.forEach((box) => push({ kind: 'box', id: box.id }));
-    tables.forEach((table) => push({ kind: 'table', id: table.id }));
-    return out;
   }
   if (!seen.has('body:body')) out.unshift({ kind: 'body', id: 'body' });
   boxes.forEach((box) => push({ kind: 'box', id: box.id }));
   tables.forEach((table) => push({ kind: 'table', id: table.id }));
+  const missingBefore = images.filter((img) => img.placement === 'before' && !seen.has(`image:${img.id}`));
+  const missingAfter = images.filter((img) => img.placement !== 'before' && !seen.has(`image:${img.id}`));
+  if (missingBefore.length) {
+    const bodyAt = out.findIndex((item) => item.kind === 'body');
+    const at = bodyAt >= 0 ? bodyAt : 0;
+    missingBefore.forEach((img, i) => out.splice(at + i, 0, { kind: 'image', id: img.id }));
+  }
+  if (missingAfter.length) {
+    const tableAt = out.findIndex((item) => item.kind === 'table');
+    const at = tableAt >= 0 ? tableAt : out.length;
+    missingAfter.forEach((img, i) => out.splice(at + i, 0, { kind: 'image', id: img.id }));
+  }
   return out;
 }
 

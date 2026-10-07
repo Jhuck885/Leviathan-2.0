@@ -93,7 +93,6 @@ function SoloPageCard({
         placeholder="Optional title"
         className="w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1"
       />
-      <SectionFigureCards media={media} side="before" onChange={onMediaChange} />
       {flow.map((item, index) => (
         <div key={`${item.kind}:${item.id}`} className="mt-2">
           <div className="flex justify-end gap-1 mb-0.5">
@@ -119,6 +118,25 @@ function SoloPageCard({
                 />
               ))
             : null}
+          {item.kind === 'image'
+            ? (media.images || []).filter((img) => img.id === item.id).map((img) => (
+                <SectionFigureCards
+                  key={img.id}
+                  media={media}
+                  side={img.placement === 'before' ? 'before' : 'after'}
+                  onlyId={img.id}
+                  hideMove
+                  onChange={(next) => {
+                    const gone = !(next.images || []).some((row) => row.id === img.id);
+                    onMediaChange({
+                      ...media,
+                      images: next.images,
+                      pageFlow: gone ? flow.filter((block) => !(block.kind === 'image' && block.id === img.id)) : flow,
+                    });
+                  }}
+                />
+              ))
+            : null}
           {item.kind === 'table'
             ? (media.tables || []).filter((table) => table.id === item.id).map((table) => (
                 <SectionMediaControls
@@ -140,7 +158,6 @@ function SoloPageCard({
             : null}
         </div>
       ))}
-      <SectionFigureCards media={media} side="after" onChange={onMediaChange} />
       <div className="mt-2">
         <button
           type="button"

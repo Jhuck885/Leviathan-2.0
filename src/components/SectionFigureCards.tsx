@@ -103,10 +103,17 @@ type Props = {
   media: SectionMedia;
   side: FigurePlacement;
   onChange: (next: SectionMedia) => void;
+  /** Show one image inside a shared order list. */
+  onlyId?: string;
+  /** The list around this card already has the move arrows. */
+  hideMove?: boolean;
 };
 
-export function SectionFigureCards({ media, side, onChange }: Props) {
-  const images = figuresOn(media.images, side);
+export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: Props) {
+  const images = (onlyId
+    ? (media.images || []).filter((img) => img.id === onlyId)
+    : figuresOn(media.images, side)
+  );
   const [savedId, setSavedId] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -210,6 +217,8 @@ export function SectionFigureCards({ media, side, onChange }: Props) {
                     </span>
                   </div>
                   <div className="flex flex-col shrink-0">
+                    {hideMove ? null : (
+                      <>
                     <button
                       type="button"
                       title="Move up (can pass above the section text, not the heading)"
@@ -228,6 +237,8 @@ export function SectionFigureCards({ media, side, onChange }: Props) {
                     >
                       ↓
                     </button>
+                      </>
+                    )}
                   </div>
                 </div>
                 <input
