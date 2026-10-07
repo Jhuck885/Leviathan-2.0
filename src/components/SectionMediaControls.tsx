@@ -284,6 +284,13 @@ export function SectionMediaControls({
     });
   }
 
+  function liftBanner(id: string, above: boolean) {
+    emit({
+      ...media,
+      tables: media.tables.map((t) => (t.id === id ? { ...t, bannerAbove: above } : t)),
+    });
+  }
+
   function shiftTableRow(id: string, rowIdx: number, dir: -1 | 1) {
     emit({
       ...media,
@@ -433,6 +440,7 @@ export function SectionMediaControls({
     const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
     const kinds = syncedRowKinds(tbl);
     const colCount = Math.max(tbl.headers.length, 1);
+    const lift = Boolean(tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title'));
     return (
       <div key={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
@@ -523,8 +531,58 @@ export function SectionMediaControls({
             ))}
             <col style={{ width: 96 }} />
           </colgroup>
-          {tbl.variant === 'info' ? null : (
+          {(tbl.variant === 'info' && !lift) ? null : (
           <thead>
+            {lift ? (
+              <tr>
+                <td
+                  colSpan={colCount}
+                  className="p-0"
+                  style={{ backgroundColor: kinds[0] === 'title' ? '#fff' : headerBlue }}
+                >
+                  <input
+                    type="text"
+                    value={unwrapBold((tbl.rows[0] || [])[0] || '')}
+                    onChange={(e) =>
+                      updateHeaderLabel(
+                        tbl.id,
+                        0,
+                        wrapBoldIf(e.target.value, isWrappedBold((tbl.rows[0] || [])[0] || ''))
+                      )
+                    }
+                    placeholder={kinds[0] === 'title' ? 'Centered title…' : 'Procedure name…'}
+                    className={`w-full text-center px-2 py-1.5 focus:outline-none ${
+                      kinds[0] === 'title' ? 'text-gray-900 bg-white' : 'bg-transparent text-white'
+                    }`}
+                  />
+                </td>
+                <td
+                  className="text-center align-middle w-[96px] px-1"
+                  style={{ backgroundColor: kinds[0] === 'title' ? '#fff' : headerBlue }}
+                >
+                  <span className="inline-flex items-center justify-center gap-0.5">
+                    <button type="button" disabled className="text-white text-[10px] font-semibold px-1 opacity-40">↑</button>
+                    <button
+                      type="button"
+                      title="Move header down"
+                      onClick={() => liftBanner(tbl.id, false)}
+                      className="text-white text-[10px] font-semibold px-1"
+                    >
+                      ↓
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => removeTableRow(tbl.id, 0)}
+                      className="text-[10px] font-semibold text-white px-1"
+                      title="Delete this header"
+                    >
+                      Del
+                    </button>
+                  </span>
+                </td>
+              </tr>
+            ) : null}
+            {tbl.variant === 'info' ? null : (
             <tr>
               {tbl.headers.map((h, i) => (
                 <th
@@ -573,10 +631,12 @@ export function SectionMediaControls({
                 {' '}
               </th>
             </tr>
+            )}
           </thead>
           )}
           <tbody>
             {tbl.rows.map((row, ri) => {
+              if (lift && ri === 0) return null;
               if (kinds[ri] === 'header' || kinds[ri] === 'title') {
                 const titleRow = kinds[ri] === 'title';
                 return (
@@ -614,8 +674,14 @@ export function SectionMediaControls({
                         <button
                           type="button"
                           title="Move header up"
-                          disabled={ri <= 0}
-                          onClick={() => shiftTableRow(tbl.id, ri, -1)}
+                          disabled={ri > 0 ? false : !(kinds[ri] === 'header' || kinds[ri] === 'title') || !!tbl.bannerAbove}
+                          onClick={() => {
+                            if (ri === 0 && (kinds[ri] === 'header' || kinds[ri] === 'title') && !tbl.bannerAbove) {
+                              liftBanner(tbl.id, true);
+                              return;
+                            }
+                            shiftTableRow(tbl.id, ri, -1);
+                          }}
                           className={`${titleRow ? 'text-gray-700' : 'text-white'} text-[10px] font-semibold px-1 disabled:opacity-40`}
                         >
                           ↑
@@ -623,8 +689,14 @@ export function SectionMediaControls({
                         <button
                           type="button"
                           title="Move header down"
-                          disabled={ri >= tbl.rows.length - 1}
-                          onClick={() => shiftTableRow(tbl.id, ri, 1)}
+                          disabled={ri >= tbl.rows.length - 1 && !(ri === 0 && tbl.bannerAbove)}
+                          onClick={() => {
+                            if (ri === 0 && tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title')) {
+                              liftBanner(tbl.id, false);
+                              return;
+                            }
+                            shiftTableRow(tbl.id, ri, 1);
+                          }}
                           className={`${titleRow ? 'text-gray-700' : 'text-white'} text-[10px] font-semibold px-1 disabled:opacity-40`}
                         >
                           ↓

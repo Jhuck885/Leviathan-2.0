@@ -92,6 +92,23 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
       : equalColWidths(tbl.headers.length);
   const kinds = syncedRowKinds(tbl);
   const colCount = Math.max(tbl.headers.length, 1);
+  const lead =
+    tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title') ? 1 : 0;
+
+  const bannerCell = (ri: number) => {
+    const row = tbl.rows[ri] || [];
+    const titleRow = kinds[ri] === 'title';
+    const text = (row[0] || '').trim();
+    if (titleRow) {
+      return `<tr><td colspan="${colCount}" style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;color:#111;background:#fff;font-family:${OM_FONT_STACK};">${formatInlineMarks(text)}</td></tr>`;
+    }
+    return (
+      `<tr><th class="om-proc-banner" colspan="${colCount}" scope="colgroup" style="` +
+      `padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;` +
+      `color:#fff;background:${blue};background-color:${blue};font-family:${OM_FONT_STACK};` +
+      `-webkit-print-color-adjust:exact;print-color-adjust:exact;">${formatInlineMarks(text)}</th></tr>`
+    );
+  };
 
   const tableWidth = resolvedTableWidth(tbl.widthPct);
   const widthCss = tableWidth >= 100 ? 'calc(100% - 2px)' : `${tableWidth}%`;
@@ -107,30 +124,21 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
     html += `<col style="width:${w}%;" />`;
   });
   html += `</colgroup>`;
+  if (tbl.variant !== 'info' || lead) html += `<thead>`;
+  if (lead) html += bannerCell(0);
   if (tbl.variant !== 'info') {
-    html += `<thead><tr>`;
+    html += `<tr>`;
     tbl.headers.forEach((h) => {
       html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${formatInlineMarks(h)}</th>`;
     });
-    html += `</tr></thead>`;
+    html += `</tr>`;
   }
+  if (tbl.variant !== 'info' || lead) html += `</thead>`;
   html += `<tbody>`;
   tbl.rows.forEach((row, ri) => {
-    if (kinds[ri] === 'title') {
-      const text = (row[0] || '').trim();
-      html += `<tr><td colspan="${colCount}" style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;color:#111;background:#fff;font-family:${OM_FONT_STACK};">${formatInlineMarks(text)}</td></tr>`;
-      return;
-    }
-    const banner = kinds[ri] === 'header';
-    if (banner) {
-      const text = (row[0] || '').trim();
-      html += `<tr>`;
-      html +=
-        `<th class="om-proc-banner" colspan="${colCount}" scope="colgroup" style="` +
-        `padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;` +
-        `color:#fff;background:${blue};background-color:${blue};font-family:${OM_FONT_STACK};` +
-        `-webkit-print-color-adjust:exact;print-color-adjust:exact;">${formatInlineMarks(text)}</th>`;
-      html += `</tr>`;
+    if (ri < lead) return;
+    if (kinds[ri] === 'title' || kinds[ri] === 'header') {
+      html += bannerCell(ri);
       return;
     }
     const cells = row.length >= colCount ? row : [...row, ...Array(colCount - row.length).fill('')];

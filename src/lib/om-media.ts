@@ -65,6 +65,8 @@ export interface SectionTable {
   variant?: 'grid' | 'toc' | 'info';
   /** Parallel to rows. Missing or short array = remaining rows are data. */
   rowKinds?: TableRowKind[];
+  /** Leading header or title row sits above the column labels. */
+  bannerAbove?: boolean;
 }
 
 export type SafetyAlertType =
