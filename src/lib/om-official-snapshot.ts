@@ -1,6 +1,5 @@
 import { isWspDocType } from './om-template-wsp';
 import { applyLocalDraftSidecars } from './om-builder-autosave';
-import { applyFtxStandardVerbiage } from './om-presets/ftx-standard-verbiage';
 
 export type LiveCartaDraft = {
   projectType: string;
@@ -46,15 +45,9 @@ function countCustoms(raw: unknown): number {
   );
 }
 
-/** Stock Flowtronex paragraphs live in the program. An untouched book stores them as blank fields. */
+/** Do not fill holes with the old Flowtronex go-by. The snapshot is the open book only. */
 function fieldsForSnapshot(live: LiveCartaDraft): Record<string, string> {
-  const fields = { ...(live.fields || {}) };
-  const type = String(live.projectType || '').toUpperCase();
-  const kind = isWspDocType(live.docType) ? 'WSP' : 'OMM';
-  if (kind === 'OMM' && (type === 'PS' || type === 'FB' || type === '')) {
-    return applyFtxStandardVerbiage(fields);
-  }
-  return fields;
+  return { ...(live.fields || {}) };
 }
 
 export async function downloadOfficialSnapshot(live?: LiveCartaDraft | null): Promise<string> {

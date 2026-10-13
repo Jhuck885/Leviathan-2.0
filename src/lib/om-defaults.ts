@@ -1,7 +1,7 @@
 import { selectOmTemplate } from '@/lib/om-template-select';
-import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage';
+import { applyFtxStandardVerbiage, FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { applyHousingVerbiage } from '@/lib/om-presets/ftx-housing-verbiage';
-import { applyWtpVerbiage } from '@/lib/om-presets/ftx-wtp-verbiage';
+import { applyWtpVerbiage, WTP_FIELDS } from '@/lib/om-presets/ftx-wtp-verbiage';
 import { applyWetStandardVerbiage } from '@/lib/om-presets/wet-standard-verbiage';
 import { WET_0544_LIVE } from '@/lib/om-presets/wet-0544-live';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
@@ -236,7 +236,9 @@ export function initialOmFields(
         );
       }
     }
-    if (isPsWtp(locked.psTemplateId)) fields = applyWtpVerbiage(fields);
+    if (isPsWtp(locked.psTemplateId) || /SOLEDAD/i.test(documentNumber)) {
+      fields = applyWtpVerbiage(fields);
+    }
   }
 
   if (type === 'TRT' && !isMntFilterTemplateId(locked.wetTemplateId || wetId)) {
@@ -253,7 +255,12 @@ export function initialOmFields(
   if (draftFields && typeof draftFields === 'object') {
     const next = { ...fields };
     Object.entries(draftFields).forEach(([id, v]) => {
-      if (typeof v === 'string') next[id] = v;
+      if (typeof v !== 'string') return;
+      const wtp = /SOLEDAD/i.test(documentNumber) || isPsWtp(locked.psTemplateId);
+      const stock = (FTX_STANDARD_VERBIAGE[id] || '').trim();
+      const edited = (WTP_FIELDS[id] || '').trim();
+      if (wtp && edited && stock && v.trim() === stock && edited !== stock) return;
+      next[id] = v;
     });
     fields = clearLegacyPackNotes(next);
     fields = stripForeignGoByFields(fields, type, locked.kind);
