@@ -306,6 +306,11 @@ export function applyDraftToState(
   const fieldPatches: Record<string, string> = {};
   const mediaMoves: { from: string; to: string }[] = [];
   const boxMoves: { pid: string; content: string; align: 'left' | 'center' | 'right' | 'justify'; border: boolean }[] = [];
+  const home = new Map<string, number>();
+  Object.entries(openedCustoms).forEach(([k, list]) => {
+    const bucket = parseInt(k, 10) || 0;
+    (list || []).forEach((s) => home.set(s.id, bucket));
+  });
   const flowedCustoms: Record<number, CustomSection[]> = {};
   (firstOpenBlank ? [] : flowed.customs).forEach((s) => {
     if (isSoloPage(s)) {
@@ -334,7 +339,9 @@ export function applyDraftToState(
       if (pid) mediaMoves.push({ from: s.id, to: pid });
       return;
     }
-    const major = parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
+    const major = home.has(s.id)
+      ? home.get(s.id) || 0
+      : parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
     if (!flowedCustoms[major]) flowedCustoms[major] = [];
     flowedCustoms[major].push(s);
   });

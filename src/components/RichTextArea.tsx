@@ -601,7 +601,12 @@ export function RichTextArea({
 
   return (
     <div className="w-full">
-      <div className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}>
+      <div
+        className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}
+        onMouseDownCapture={() => {
+          rememberRange();
+        }}
+      >
         <select
           defaultValue=""
           aria-label="Format"
@@ -686,17 +691,28 @@ export function RichTextArea({
         </select>
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
-          title="Font color — select words, then pick a color"
-          onMouseDown={holdSel}
+          title="Font color — select the words, pick a color. Enter applies it to every font size in the selection."
         >
           <input
             type="color"
-            value={normalizeHex(hex) || '#1C1C1C'}
-            onMouseDown={holdSel}
-            onChange={(e) => applyColor(e.target.value)}
+            defaultValue={normalizeHex(hex) || '#1C1C1C'}
+            onInput={(e) => applyColor(e.currentTarget.value)}
+            onChange={(e) => applyColor(e.currentTarget.value)}
             className={compact ? 'w-5 h-4 p-0 border-0 bg-transparent cursor-pointer' : 'w-6 h-5 p-0 border-0 bg-transparent cursor-pointer'}
           />
         </label>
+        <button
+          type="button"
+          className={`${btn} ${compact ? 'h-6 px-1.5 text-[10px]' : 'h-7 px-2 text-[11px]'}`}
+          title="Apply the chosen color to the selected text, including mixed font sizes"
+          onMouseDown={(e) => {
+            e.preventDefault();
+            const picker = (e.currentTarget.previousElementSibling?.querySelector('input[type="color"]') as HTMLInputElement | null);
+            applyColor(picker?.value || hex);
+          }}
+        >
+          Enter
+        </button>
       </div>
       <div
         ref={rootRef}

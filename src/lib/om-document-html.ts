@@ -253,10 +253,17 @@ export function buildOmDocumentHtml(opts: {
     tpl.parentHeadings
   );
   const overrides = { ...overridesIn, numbers: healedNumbers.numberOverrides };
+  const home = new Map<string, number>();
+  Object.entries(opts.customSections || {}).forEach(([k, list]) => {
+    const bucket = parseInt(k, 10) || 0;
+    (list || []).forEach((s) => home.set(s.id, bucket));
+  });
   const healedCustoms: Record<number, CustomSec[]> = {};
   healedNumbers.customs.forEach((s) => {
     if (isParentBodyDuplicate(s, tpl.parentHeadings)) return;
-    const major = parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
+    const major = home.has(s.id)
+      ? (home.get(s.id) as number)
+      : parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
     if (!healedCustoms[major]) healedCustoms[major] = [];
     healedCustoms[major].push(s as CustomSec);
   });
@@ -517,12 +524,7 @@ export function buildOmDocumentHtml(opts: {
     const majorCustom = (customSections[n] || []).find(
       (s) => !isSoloPage(s) && s.level === 1 && String(s.sectionNum) === String(n)
     );
-    const underThisMajor = customs.filter((s) => {
-      const maj = majorOfSectionNum(s.sectionNum, n);
-      if (s.level === 1 && maj !== n) return false;
-      if (s.level === 1 && maj === n) return false;
-      return maj === n;
-    });
+    const underThisMajor = customs.filter((s) => s.level !== 1);
     const customMajorHasMedia = !!(majorCustom && sectionHasMedia(mediaMap, majorCustom.id));
     const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
     if (!hasContent && !underThisMajor.length && !alwaysShow && !majorCustom && !customMajorHasMedia) continue;
@@ -533,10 +535,11 @@ export function buildOmDocumentHtml(opts: {
       : resolveSectionTitle(majorId, tpl.majorTitles[n] || `Section ${n}`, overrides);
     const majorTitle = stripLeadingNum(String(n), rawMajorTitle);
 
+    const shownMajor = (overrides.numbers?.[majorId] || '').trim() || String(n);
     emitPagesBefore(String(n));
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
-    addHeading(1, String(n), majorTitle);
+    addHeading(1, shownMajor, majorTitle);
     renderedMajors.add(n);
 
     const majorVal = getVal(majorId);

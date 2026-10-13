@@ -4,7 +4,6 @@ import {
   type SafetyAlertType,
   type SectionSafetyAlert,
   SAFETY_ALERT_DEFS,
-  SAFETY_ALERT_TYPES,
   OM_FONT_STACK,
 } from './om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
@@ -61,13 +60,16 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
   );
 }
 
+/** Printed safety key. The extra picker types are not part of this legend. */
+const SAFETY_LEGEND_TYPES: SafetyAlertType[] = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'];
+
 export function renderSafetyLegendHtml(): string {
   let html =
     `<div class="om-safety-legend" style="` +
     `margin:14px 0 18px;font-family:${OM_FONT_STACK};` +
     `page-break-inside:avoid;break-inside:avoid;` +
     `">`;
-  SAFETY_ALERT_TYPES.forEach((type) => {
+  SAFETY_LEGEND_TYPES.forEach((type) => {
     const d = SAFETY_ALERT_DEFS[type];
     html += alertBoxHtml(iconHtml(type), d.label, escHtml(d.definition));
   });

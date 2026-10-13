@@ -34,8 +34,9 @@ import {
   moveCustomSibling,
   deleteCustomAndResequence,
   canMoveCustomSibling,
+  reflowSectionNumbers,
 } from '@/lib/om-section-numbering';
-import { rebucketCustomSections, standaloneCustomMajors, isSoloPage } from '@/lib/om-custom-buckets';
+import { rebucketCustomSections, standaloneCustomMajors, isSoloPage, zipCustomSections } from '@/lib/om-custom-buckets';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
@@ -45,6 +46,7 @@ import {
   OM_AUTOSAVE_EVENT,
   applyLocalDraftSidecars,
 } from '@/lib/om-builder-autosave';
+import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapshot';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
@@ -104,6 +106,28 @@ export function OmBuilder() {
       savedAt: new Date().toISOString(),
     });
   }, [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]);
+
+  const snapshotRef = useRef<LiveCartaDraft | null>(null);
+  snapshotRef.current = ctx
+    ? {
+        projectType: ctx.projectType,
+        docType: ctx.docType || '',
+        documentNumber: ctx.documentNumber,
+        fields,
+        customSections,
+        sectionOverrides,
+      }
+    : null;
+
+  useEffect(() => {
+    const onSnapshot = (event: Event) => {
+      const detail = (event as CustomEvent<{ draft?: LiveCartaDraft | null }>).detail;
+      if (!detail) return;
+      detail.draft = snapshotRef.current;
+    };
+    window.addEventListener(OM_SNAPSHOT_EVENT, onSnapshot);
+    return () => window.removeEventListener(OM_SNAPSHOT_EVENT, onSnapshot);
+  }, [persistLocalNow]);
 
   const postDraft = useCallback(
     async (silent: boolean) => {
@@ -492,18 +516,32 @@ export function OmBuilder() {
     setSectionOverrides((prev) => ({ ...prev, titles: { ...prev.titles, [id]: title } }));
   }, []);
   const deleteSection = useCallback((id: string) => {
-    setSectionOverrides((prev) => ({
-      ...prev,
-      hidden: prev.hidden.includes(id) ? prev.hidden : [...prev.hidden, id],
-    }));
-  }, []);
+    const hidden = sectionOverrides.hidden.includes(id)
+      ? sectionOverrides.hidden
+      : [...sectionOverrides.hidden, id];
+    const flowed = reflowSectionNumbers(
+      tpl.fixed,
+      Object.values(customSections).flat(),
+      sectionOverrides.numbers || {},
+      hidden,
+      tpl.parentHeadings
+    );
+    setCustomSections((cur) => zipCustomSections(cur, flowed.customs));
+    setSectionOverrides((prev) => ({ ...prev, hidden, numbers: flowed.numberOverrides }));
+  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers]);
   const hideIds = useCallback((ids: string[]) => {
-    setSectionOverrides((prev) => {
-      const hidden = mergeHidden(prev.hidden, ids);
-      setHiddenSectionIds(hidden);
-      return { ...prev, hidden };
-    });
-  }, []);
+    const hidden = mergeHidden(sectionOverrides.hidden, ids);
+    const flowed = reflowSectionNumbers(
+      tpl.fixed,
+      Object.values(customSections).flat(),
+      sectionOverrides.numbers || {},
+      hidden,
+      tpl.parentHeadings
+    );
+    setHiddenSectionIds(hidden);
+    setCustomSections((cur) => zipCustomSections(cur, flowed.customs));
+    setSectionOverrides((prev) => ({ ...prev, hidden, numbers: flowed.numberOverrides }));
+  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers]);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -588,10 +626,7 @@ export function OmBuilder() {
         });
         return;
       }
-      const allCustoms =
-        data.level === 1
-          ? Object.values(customSections).flat()
-          : customSections[major] || [];
+      const allCustoms = Object.values(customSections).flat();
       const result = insertCustomAfter({
         major,
         contextNum,
@@ -603,18 +638,7 @@ export function OmBuilder() {
         numberOverrides: sectionOverrides.numbers || {},
         hiddenIds: sectionOverrides.hidden || [],
       });
-      setCustomSections((prev) => {
-        if (data.level === 1) {
-          const map: Record<number, CustomSection[]> = {};
-          result.customs.forEach((s) => {
-            const dest = parseInt(String(s.sectionNum).split('.')[0], 10) || major;
-            if (!map[dest]) map[dest] = [];
-            map[dest].push(s);
-          });
-          return rebucketCustomSections({ ...prev, ...map });
-        }
-        return rebucketCustomSections({ ...prev, [major]: result.customs });
-      });
+      setCustomSections((prev) => zipCustomSections(prev, result.customs));
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
@@ -639,11 +663,11 @@ export function OmBuilder() {
         major,
         idToDelete: id,
         fixed: tpl.fixed,
-        customs: customSections[major] || [],
+        customs: Object.values(customSections).flat(),
         numberOverrides: sectionOverrides.numbers || {},
         hiddenIds: sectionOverrides.hidden || [],
       });
-      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
+      setCustomSections((prev) => zipCustomSections(prev, result.customs));
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
@@ -655,12 +679,12 @@ export function OmBuilder() {
         id,
         dir,
         fixed: tpl.fixed,
-        customs: customSections[major] || [],
+        customs: Object.values(customSections).flat(),
         numberOverrides: sectionOverrides.numbers || {},
         hiddenIds: sectionOverrides.hidden || [],
       });
       if (!result) return;
-      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: result.customs }));
+      setCustomSections((prev) => zipCustomSections(prev, result.customs));
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]

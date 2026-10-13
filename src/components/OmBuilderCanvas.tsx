@@ -686,7 +686,7 @@ export function OmBuilderCanvas(props: {
                   onClick={() => toggleMajor(major)}
                 >
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
-                    Section {displaySectionNum(String(major))} — {majorTitle}
+                    Section {displaySectionNum((sectionOverrides.numbers?.[majorId] || '').trim() || String(major))} — {majorTitle}
                   </h2>
                   <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     <button
@@ -714,7 +714,7 @@ export function OmBuilderCanvas(props: {
                         onMediaChange={onMediaChange}
                         projectType={ctx.projectType}
                         major={major}
-                        sectionNum={String(major)}
+                        sectionNum={(sectionOverrides.numbers?.[majorId] || '').trim() || String(major)}
                         fixedNums={tpl.fixedNumsForMajor(major)}
                         existingCustoms={customSections[major] || []}
                         onAddSection={(data) => handleAddSection(major, data)}

@@ -101,7 +101,11 @@ function slicesFromSaved(root: HTMLElement, saved: ColorSavedSel): Slice[] {
 
 function jobsFor(root: HTMLElement, saved?: ColorSavedSel | null): Slice[] {
   const live = slicesFromLive(root);
-  return live.length ? live : saved ? slicesFromSaved(root, saved) : [];
+  const remembered = saved ? slicesFromSaved(root, saved) : [];
+  if (!remembered.length) return live;
+  if (!live.length) return remembered;
+  const width = (jobs: Slice[]) => jobs.reduce((n, job) => n + (job.end - job.start), 0);
+  return width(remembered) >= width(live) ? remembered : live;
 }
 
 function paintJobs(jobs: Slice[], next: (raw: string, start: number, end: number) => string): HTMLElement[] {
@@ -116,7 +120,9 @@ export function applyMultiLineFontColor(
   root: HTMLElement,
   saved?: ColorSavedSel | null
 ): HTMLElement[] {
-  return paintJobs(jobsFor(root, saved), (raw, start, end) => applyRichStyle(raw, start, end, 'color', hex));
+  const remembered = saved ? slicesFromSaved(root, saved) : [];
+  const jobs = remembered.length ? remembered : slicesFromLive(root);
+  return paintJobs(jobs, (raw, start, end) => applyRichStyle(raw, start, end, 'color', hex));
 }
 
 export function applyMultiLineBold(

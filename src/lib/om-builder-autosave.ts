@@ -115,10 +115,10 @@ export function applyLocalDraftSidecars<T extends { fields?: Record<string, stri
   const packTime = Date.parse(String(pack?.savedAt || '')) || 0;
   const draftTime = Date.parse(String(base.savedAt || '')) || 0;
   const sameSave = packTime > 0 && draftTime > 0 && Math.abs(packTime - draftTime) < 5000;
-  if (customs && (!sameSave || customCount(customs) >= customCount(base.customSections))) {
+  if (customs && customCount(customs) > 0 && customCount(customs) >= customCount(base.customSections)) {
     next.customSections = customs;
   }
-  if (pack && (!sameSave || fieldCount(pack.fields) >= fieldCount(base.fields))) {
+  if (pack && fieldCount(pack.fields) > 0 && fieldCount(pack.fields) >= fieldCount(base.fields)) {
     if (pack.fields) next.fields = pack.fields;
     if (pack.revisionRows) next.revisionRows = pack.revisionRows as T['revisionRows'];
     if (pack.sectionOverrides) next.sectionOverrides = pack.sectionOverrides as T['sectionOverrides'];

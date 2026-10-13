@@ -42,12 +42,37 @@ export function rebucketCustomSections(
   Object.entries(map || {}).forEach(([k, list]) => {
     const fallback = parseInt(k, 10) || 0;
     (list || []).forEach((s) => {
-      const dest = isSoloPage(s) ? 0 : majorOfSectionNum(s.sectionNum, fallback);
+      const dest = isSoloPage(s) ? 0 : fallback;
       if (!out[dest]) out[dest] = [];
       if (!out[dest].some((x) => x.id === s.id)) out[dest].push(s);
     });
   });
   return collapseSkippedPackMajors(out);
+}
+
+/** Put renumbered sections back in the bucket they already lived in. */
+export function zipCustomSections(
+  prev: Record<number, CustomSection[]>,
+  packed: CustomSection[]
+): Record<number, CustomSection[]> {
+  const byId = new Map(packed.map((s) => [s.id, s]));
+  const next: Record<number, CustomSection[]> = {};
+  Object.entries(prev || {}).forEach(([k, list]) => {
+    const bucket = parseInt(k, 10) || 0;
+    (list || []).forEach((s) => {
+      const row = byId.get(s.id);
+      if (!row) return;
+      if (!next[bucket]) next[bucket] = [];
+      next[bucket].push(row);
+      byId.delete(s.id);
+    });
+  });
+  byId.forEach((s) => {
+    const dest = isSoloPage(s) ? 0 : majorOfSectionNum(s.sectionNum, 0);
+    if (!next[dest]) next[dest] = [];
+    next[dest].push(s);
+  });
+  return next;
 }
 
 function hiddenMajorSet(hiddenIds: string[] | undefined): Set<number> {
