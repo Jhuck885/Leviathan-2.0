@@ -515,6 +515,26 @@ export function OmBuilder() {
   const renameSection = useCallback((id: string, title: string) => {
     setSectionOverrides((prev) => ({ ...prev, titles: { ...prev.titles, [id]: title } }));
   }, []);
+  const tpl = useMemo(
+    () =>
+      getOmTemplate(ctx?.projectType, {
+        wetTemplateId: ctx?.wetTemplateId,
+        psTemplateId: ctx?.psTemplateId,
+        blankDocument: ctx?.blankDocument,
+        docType: ctx?.docType,
+        documentNumber: ctx?.documentNumber,
+        wspTemplateId: ctx?.wspTemplateId,
+      }),
+    [
+      ctx?.projectType,
+      ctx?.wetTemplateId,
+      ctx?.psTemplateId,
+      ctx?.blankDocument,
+      ctx?.docType,
+      ctx?.documentNumber,
+      ctx?.wspTemplateId,
+    ]
+  );
   const deleteSection = useCallback((id: string) => {
     const hidden = sectionOverrides.hidden.includes(id)
       ? sectionOverrides.hidden
@@ -544,27 +564,6 @@ export function OmBuilder() {
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers]);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
-
-  const tpl = useMemo(
-    () =>
-      getOmTemplate(ctx?.projectType, {
-        wetTemplateId: ctx?.wetTemplateId,
-        psTemplateId: ctx?.psTemplateId,
-        blankDocument: ctx?.blankDocument,
-        docType: ctx?.docType,
-        documentNumber: ctx?.documentNumber,
-        wspTemplateId: ctx?.wspTemplateId,
-      }),
-    [
-      ctx?.projectType,
-      ctx?.wetTemplateId,
-      ctx?.psTemplateId,
-      ctx?.blankDocument,
-      ctx?.docType,
-      ctx?.documentNumber,
-      ctx?.wspTemplateId,
-    ]
-  );
 
   const handleAddSection = useCallback(
     (major: number, data: AddSectionPayload) => {
