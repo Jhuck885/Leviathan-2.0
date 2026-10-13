@@ -2,7 +2,7 @@
  * Flowtronex (MCI–PS) O&M templates. Add a row when a new book is baked.
  */
 
-export type PsTemplateId = 'blank' | 'ps-go-by' | 'ps-housing-unit';
+export type PsTemplateId = 'blank' | 'ps-go-by' | 'ps-housing-unit' | 'ps-wtp';
 
 export type PsTemplateMeta = {
   id: PsTemplateId;
@@ -22,6 +22,11 @@ export const PS_OM_TEMPLATES: readonly PsTemplateMeta[] = [
     hint: 'Housing Unit book (VSS / Sweetwater). Packs 6–11 stay X for Acrobat.',
   },
   {
+    id: 'ps-wtp',
+    label: 'FTX Pump Station WTP OMM',
+    hint: 'Soledad WTP pump station book. Delete the sections this job does not use.',
+  },
+  {
     id: 'blank',
     label: 'PS · Flowtronex · O&M · Blank',
     hint: 'Cover + Section 1 only. TOC grows as you add sections.',
@@ -35,6 +40,7 @@ const LEGACY_PS_TEMPLATE_IDS = ['ps-go-by', 'ftx-standard-turf-mpc', 'custom-mpc
 export function normalizePsTemplateId(id: string | undefined | null): PsTemplateId {
   if (id === 'blank') return 'blank';
   if (id === 'ps-housing-unit') return 'ps-housing-unit';
+  if (id === 'ps-wtp') return 'ps-wtp';
   if (id && (LEGACY_PS_TEMPLATE_IDS as readonly string[]).includes(id)) {
     return 'ps-go-by';
   }
@@ -53,10 +59,14 @@ export function getPsTemplateMeta(id: string | undefined | null): PsTemplateMeta
 
 export function isPsTemplateId(id: string | undefined | null): boolean {
   if (!id) return false;
-  if (id === 'blank' || id === 'ps-housing-unit') return true;
+  if (id === 'blank' || id === 'ps-housing-unit' || id === 'ps-wtp') return true;
   return (LEGACY_PS_TEMPLATE_IDS as readonly string[]).includes(id);
 }
 
 export function isPsHousingUnit(id: string | undefined | null): boolean {
   return id === 'ps-housing-unit';
+}
+
+export function isPsWtp(id: string | undefined | null): boolean {
+  return id === 'ps-wtp';
 }

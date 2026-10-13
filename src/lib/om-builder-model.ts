@@ -23,6 +23,8 @@ import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
 import { lockSession } from '@/lib/om-division-lock';
+import { isPsWtp } from '@/lib/om-ps-templates';
+import { WTP_HIDDEN, WTP_TITLES } from '@/lib/om-presets/ftx-wtp-verbiage';
 
 export interface OmBuilderContext {
   documentNumber: string;
@@ -284,6 +286,17 @@ export function applyDraftToState(
 
   setters.setCtx(ctx);
   const rawOverrides = firstOpenBlank ? emptySectionOverrides() : extractOverrides(draft);
+  const savedOverrides = !!(
+    draft &&
+    (draft.sectionOverrides ||
+      (draft.ctx &&
+        typeof draft.ctx === 'object' &&
+        (draft.ctx as { sectionOverrides?: unknown }).sectionOverrides))
+  );
+  if (!firstOpenBlank && isPsWtp(ctx.psTemplateId) && !savedOverrides) {
+    rawOverrides.hidden = [...WTP_HIDDEN];
+    rawOverrides.titles = { ...rawOverrides.titles, ...WTP_TITLES };
+  }
   const openedCustoms =
     !firstOpenBlank && draft?.customSections ? migrateCustoms(draft.customSections) : {};
   const tplForNumbers = selectOmTemplate(ctx.projectType, {

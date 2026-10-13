@@ -452,6 +452,8 @@ export function OmBuilderCanvas(props: {
             ctx.psTemplateId === 'blank' ? 'CP — Blank' : 'CP — Internal VMS OMM'
           ) : ctx.psTemplateId === 'ps-housing-unit' ? (
             'Flowtronex (PS) — Pump Station Housing Unit'
+          ) : ctx.psTemplateId === 'ps-wtp' ? (
+            'Flowtronex (PS) — FTX Pump Station WTP OMM'
           ) : (
             'Flowtronex (PS) — PS Go-By'
           )}

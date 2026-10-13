@@ -1,6 +1,7 @@
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { applyFtxStandardVerbiage } from '@/lib/om-presets/ftx-standard-verbiage';
 import { applyHousingVerbiage } from '@/lib/om-presets/ftx-housing-verbiage';
+import { applyWtpVerbiage } from '@/lib/om-presets/ftx-wtp-verbiage';
 import { applyWetStandardVerbiage } from '@/lib/om-presets/wet-standard-verbiage';
 import { WET_0544_LIVE } from '@/lib/om-presets/wet-0544-live';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
@@ -15,7 +16,7 @@ import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 import { isBlankOmSession } from '@/lib/om-blank-flag';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
 import { sanitizePsFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
-import { isPsHousingUnit } from '@/lib/om-ps-templates';
+import { isPsHousingUnit, isPsWtp } from '@/lib/om-ps-templates';
 import { isWspDocType } from '@/lib/om-template-wsp';
 import { isPcnDocType } from '@/lib/om-template-pcn';
 import {
@@ -235,6 +236,7 @@ export function initialOmFields(
         );
       }
     }
+    if (isPsWtp(locked.psTemplateId)) fields = applyWtpVerbiage(fields);
   }
 
   if (type === 'TRT' && !isMntFilterTemplateId(locked.wetTemplateId || wetId)) {
