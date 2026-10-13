@@ -10,7 +10,7 @@ export function OmDownloadSnapshotButton() {
 
   const onClick = () => {
     setBusy(true);
-    setMsg('Reading the saved book…');
+    setMsg('Reading the open book…');
     const detail: { draft?: LiveCartaDraft | null } = {};
     window.dispatchEvent(new CustomEvent(OM_SNAPSHOT_EVENT, { detail }));
     void downloadOfficialSnapshot(detail.draft).then((msg) => {

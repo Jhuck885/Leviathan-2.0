@@ -8,6 +8,9 @@ export type LiveCartaDraft = {
   fields: Record<string, string>;
   customSections: unknown;
   sectionOverrides: unknown;
+  cover?: unknown;
+  revisionRows?: unknown;
+  mediaMap?: unknown;
 };
 
 export const OM_SNAPSHOT_EVENT = 'mci-om-snapshot';
@@ -27,6 +30,9 @@ export function readLiveCartaDraft(): LiveCartaDraft | null {
       fields: merged.fields || {},
       customSections: merged.customSections || {},
       sectionOverrides: merged.sectionOverrides || merged?.ctx?.sectionOverrides || {},
+      cover: merged.cover,
+      revisionRows: merged.revisionRows,
+      mediaMap: merged.mediaMap,
     };
   } catch {
     return null;
@@ -37,111 +43,33 @@ function countText(fields: Record<string, string> | undefined): number {
   return Object.values(fields || {}).filter((v) => String(v || '').trim()).length;
 }
 
-function countCustoms(raw: unknown): number {
-  if (!raw || typeof raw !== 'object') return 0;
-  return Object.values(raw as Record<string, unknown[]>).reduce(
-    (n, list) => n + (Array.isArray(list) ? list.length : 0),
-    0
-  );
-}
-
-/** Do not fill holes with the old Flowtronex go-by. The snapshot is the open book only. */
-function fieldsForSnapshot(live: LiveCartaDraft): Record<string, string> {
-  return { ...(live.fields || {}) };
-}
-
+/** The open book only. Do not mix in an older server copy or the stock go-by. */
 export async function downloadOfficialSnapshot(live?: LiveCartaDraft | null): Promise<string> {
-  const local = readLiveCartaDraft();
-  const number =
-    (live?.documentNumber || '').trim() ||
-    (local?.documentNumber || '').trim();
-  if (!number) return 'Open the book, then download the snapshot.';
-  const server = await fetchSavedBook(number);
-  const source = mergeBooks(
-    [live, local, server].filter((row): row is LiveCartaDraft => !!row && !!row.documentNumber)
-  );
+  const source = live?.documentNumber ? live : readLiveCartaDraft();
+  if (!source?.documentNumber) return 'Open the book, then download the snapshot.';
   const kind = isWspDocType(source.docType) ? 'WSP' : 'OMM';
-  const fields = fieldsForSnapshot({ ...source, documentNumber: number });
-  const customSections = source.customSections || {};
-  const sectionOverrides = source.sectionOverrides || {};
+  const fields = { ...(source.fields || {}) };
   const textCount = countText(fields);
-  if (!textCount && !countCustoms(customSections)) {
-    return 'Snapshot refused. The saved book came back with no section text.';
+  if (!textCount) {
+    return 'Snapshot refused. The open book has no section text.';
   }
   const payload = {
     kind,
-    sourceDocumentNumber: number,
+    sourceDocumentNumber: source.documentNumber,
     exportedAt: new Date().toISOString(),
     fields,
-    customSections,
-    sectionOverrides,
+    customSections: source.customSections || {},
+    sectionOverrides: source.sectionOverrides || {},
+    cover: source.cover || {},
+    revisionRows: source.revisionRows || [],
+    mediaMap: source.mediaMap || {},
   };
   const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
-  a.download = `${number.replace(/[^A-Za-z0-9._-]+/g, '_')}-TEMPLATE-SNAPSHOT.json`;
+  a.download = `${source.documentNumber.replace(/[^A-Za-z0-9._-]+/g, '_')}-TEMPLATE-SNAPSHOT.json`;
   a.click();
   URL.revokeObjectURL(url);
-  return `Snapshot downloaded (${textCount} sections, ${kind} ${number}).`;
-}
-
-async function fetchSavedBook(documentNumber: string): Promise<LiveCartaDraft | null> {
-  try {
-    const res = await fetch('/api/drafts/' + encodeURIComponent(documentNumber));
-    if (!res.ok) return null;
-    const data = await res.json();
-    const draft = data?.draft;
-    if (!draft || typeof draft !== 'object') return null;
-    const ctx = draft.ctx && typeof draft.ctx === 'object' ? draft.ctx : {};
-    return {
-      projectType: String(ctx.projectType || draft.projectType || 'PS'),
-      docType: String(ctx.docType || draft.docType || ''),
-      documentNumber: String(draft.documentNumber || documentNumber),
-      fields: (draft.fields || {}) as Record<string, string>,
-      customSections: draft.customSections || {},
-      sectionOverrides: draft.sectionOverrides || ctx.sectionOverrides || {},
-    };
-  } catch {
-    return null;
-  }
-}
-
-function mergeBooks(rows: LiveCartaDraft[]): LiveCartaDraft {
-  const base = rows[0];
-  const fields: Record<string, string> = {};
-  let customSections: unknown = {};
-  let customCount = -1;
-  let sectionOverrides: unknown = {};
-  let hiddenCount = -1;
-  let projectType = '';
-  let docType = '';
-  rows.forEach((row) => {
-    Object.entries(row.fields || {}).forEach(([id, value]) => {
-      const text = String(value || '');
-      if (text.trim() && !String(fields[id] || '').trim()) fields[id] = text;
-    });
-    const customs = countCustoms(row.customSections);
-    if (customs > customCount) {
-      customCount = customs;
-      customSections = row.customSections || {};
-    }
-    const hidden = Array.isArray((row.sectionOverrides as { hidden?: unknown } | undefined)?.hidden)
-      ? ((row.sectionOverrides as { hidden: unknown[] }).hidden.length)
-      : 0;
-    if (hidden > hiddenCount) {
-      hiddenCount = hidden;
-      sectionOverrides = row.sectionOverrides || {};
-    }
-    if (!projectType && row.projectType) projectType = row.projectType;
-    if (!docType && row.docType) docType = row.docType;
-  });
-  return {
-    projectType: projectType || base.projectType || 'PS',
-    docType: docType || base.docType || '',
-    documentNumber: base.documentNumber,
-    fields,
-    customSections,
-    sectionOverrides,
-  };
+  return `Snapshot downloaded. It matches the open book (${textCount} sections).`;
 }

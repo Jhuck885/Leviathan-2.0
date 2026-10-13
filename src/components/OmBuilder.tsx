@@ -116,6 +116,9 @@ export function OmBuilder() {
         fields,
         customSections,
         sectionOverrides,
+        cover,
+        revisionRows,
+        mediaMap: mediaMapRef.current || mediaMap,
       }
     : null;
 
