@@ -1,9 +1,4 @@
-/**
- * Postgres (Neon) DocumentRegisterRepository.
- * Shared across all authenticated writers — replaces per-browser localStorage.
- *
- * // SHAREPOINT ADAPTER POINT — same interface, Graph list ops later.
- */
+
 
 import type { DocumentRegisterEntry, DocumentCategory, DocumentStatus, ProjectTypeCode, RevisionType } from '@/domain/types';
 import type { DocumentRegisterRepository } from '../document-register-repository';
@@ -83,7 +78,7 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
       throw new Error(`${entry.documentNumber} is already in the register as Current.`);
     }
 
-    // Supersede previous Current rows that share baseKey
+    
     await prisma.documentRegisterEntry.updateMany({
       where: { baseKey: entry.baseKey, status: 'Current' },
       data: {
@@ -116,11 +111,7 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     return mapRow(created);
   }
 
-  /**
-   * Make `to` the Current revision.
-   * The previous number stays on the register as Superseded.
-   * Any other Current row with the same base key is superseded too.
-   */
+  
   async issueNextRevision(input: {
     fromNumber: string;
     documentNumber: string;
@@ -215,7 +206,7 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
 
   async remove(id: string): Promise<void> {
     await prisma.documentRegisterEntry.delete({ where: { id } }).catch(() => {
-      // already gone
+      
     });
   }
 

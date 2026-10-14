@@ -25,7 +25,7 @@ body {
   letter-spacing: 0.5px;
 }
 
-/* Phone: swipe nav / draft table without covering desktop */
+
 .nav-scroll {
   -webkit-overflow-scrolling: touch;
   scrollbar-width: none;
@@ -34,7 +34,7 @@ body {
   display: none;
 }
 
-/* Carta editor — selected-character marks must stay visible */
+
 [data-om-line] strong,
 [data-om-line] b,
 [data-om-line] .om-b {

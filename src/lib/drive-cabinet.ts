@@ -1,8 +1,4 @@
-/**
- * Google Drive cabinet for Carta.
- * Vercel is the app. This folder tree is the file vault.
- * // SHAREPOINT ADAPTER POINT — same IDs until Graph replaces Drive.
- */
+
 
 export const LEVIATHAN_DRIVE_ROOT_ID = '190jJlBUQdQ3y2jMQmphq64AKFxkMnn1-';
 

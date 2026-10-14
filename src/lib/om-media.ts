@@ -1,17 +1,17 @@
-/** Media (figures + tables + safety alerts + PDF packs + HMI plates) attached to O&M section fields */
+
 
 import { brandTableBlue } from './brand-logos';
 
-/** Flowtronex table header blue — sampled from FTX O&M Revision History table */
+
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
 
-/** WET table / major heading blue — Pantone 306 C (locked 2026-08-11) */
+
 export const WET_TABLE_BLUE = '#17B0E6';
 
-/** Primary document font for all O&M output */
+
 export const OM_FONT_STACK = "'Century Gothic', sans-serif";
 
-/** Default figure width as % of content area */
+
 export const DEFAULT_FIGURE_WIDTH_PCT = 50;
 
 export const FIGURE_WIDTH_MIN = 10;
@@ -43,13 +43,13 @@ export interface SectionImage {
   id: string;
   dataUrl: string;
   caption: string;
-  /** Display width as percent of content column (10–200). Default 50. */
+  
   widthPercent?: number;
-  /** before = above section body text, still under the heading. Default after. */
+  
   placement?: 'before' | 'after';
 }
 
-/** data = normal step row. header = full-width procedure banner. title = merged centered row. */
+
 export type TableRowKind = 'data' | 'header' | 'title';
 
 export interface SectionTable {
@@ -58,14 +58,14 @@ export interface SectionTable {
   rows: string[][];
   title?: string;
   colWidths?: number[];
-  /** Share of the text width, 40–100. Missing means full width. */
+  
   widthPct?: number;
-  /** Parallel to rows. Missing cell means left. */
+  
   cellAlign?: ('left' | 'center' | 'right')[][];
   variant?: 'grid' | 'toc' | 'info';
-  /** Parallel to rows. Missing or short array = remaining rows are data. */
+  
   rowKinds?: TableRowKind[];
-  /** Leading header or title row sits above the column labels. */
+  
   bannerAbove?: boolean;
 }
 
@@ -183,7 +183,7 @@ export interface SectionTextBox {
   content: string;
   align: TextAlign;
   border: boolean;
-  /** Width of the box, 40–100. Absent = full width. */
+  
   widthPct?: number;
 }
 
@@ -207,15 +207,15 @@ export interface SectionMedia {
   alerts: SectionSafetyAlert[];
   pdfs?: SectionPdfAttachment[];
   hmiPlates?: HmiPlate[];
-  /** Optional interleaved order for alerts / images / tables. Missing => alerts then images then tables. */
+  
   blockOrder?: MediaBlockRef[];
-  /** Callouts inside the section. Not headings. */
+  
   textBoxes?: SectionTextBox[];
-  /** Older drafts stored one box. Read by sectionTextBoxes, not written. */
+  
   textBox?: SectionTextBox;
-  /** Section body alignment. Missing means left. */
+  
   bodyAlign?: TextAlign;
-  /** Standalone page order: the letter, text boxes, and tables. */
+  
   pageFlow?: PageBlock[];
 }
 
@@ -269,7 +269,7 @@ export function emptyMedia(): SectionMedia {
   return { images: [], tables: [], alerts: [], pdfs: [], hmiPlates: [] };
 }
 
-/** Default order for drafts that never set blockOrder. */
+
 export function defaultBlockOrder(m: SectionMedia): MediaBlockRef[] {
   const order: MediaBlockRef[] = [];
   (m.alerts || []).forEach((a) => order.push({ kind: 'alert', id: a.id }));
@@ -278,7 +278,7 @@ export function defaultBlockOrder(m: SectionMedia): MediaBlockRef[] {
   return order;
 }
 
-/** Keep valid existing blockOrder entries, drop orphans, append missing in default order. */
+
 export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
   const valid: Record<MediaBlockKind, Set<string>> = {
     alert: new Set((m.alerts || []).map((a) => a.id)),
@@ -307,7 +307,7 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
   return out;
 }
 
-/** Swap neighbors; returns a new array. No-op when out of bounds. */
+
 export function moveMediaBlock(
   order: MediaBlockRef[],
   index: number,
@@ -507,7 +507,7 @@ export function compressImageToDataUrl(
   });
 }
 
-/** Cover art is stored with the book. Shrink it or the whole save, including section text, is rejected. */
+
 export async function shrinkCoverImage<T extends { systemImageDataUrl?: string }>(cover: T): Promise<T> {
   const img = String(cover?.systemImageDataUrl || '');
   if (!img.startsWith('data:image')) return cover;
@@ -578,7 +578,7 @@ async function fitServerImage(src: string | undefined): Promise<string> {
   return next;
 }
 
-/** Pictures are shrunk so one Save Draft can reach the server. Text is never dropped to keep a picture. */
+
 export async function shrinkMediaMapForSave(map: MediaMap): Promise<MediaMap> {
   const out = mediaMapForDraftSave(map);
   const jobs: Promise<void>[] = [];

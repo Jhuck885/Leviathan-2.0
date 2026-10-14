@@ -1,11 +1,4 @@
-/**
- * Flowtronex HMI Touch Screen Interface — Section 3.5 plate renderer.
- * Applies to MCI–PS–… (Flowtronex) only.
- *
- * Plates are USER-OWNED (draft mediaMap.hmiPlates). No hard-coded pack.
- * Layout matches official FTX plates: blue title bar + image left | description right.
- * Optional per-plate safety alerts render immediately under that plate.
- */
+
 
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 import type { HmiPlate } from '@/lib/om-media';
@@ -15,7 +8,7 @@ export const HMI_PRESET_VERSION = '2.1.0-plate-alerts';
 export const HMI_SECTION_ID = 's3_5';
 export const HMI_SECTION_NUM = '3.5';
 export const HMI_SECTION_TITLE = 'HMI Touch Screen Interface';
-export const FLOWTRONEX_HMI_BLUE = FTX_BRAND_BLUE; // #00468B
+export const FLOWTRONEX_HMI_BLUE = FTX_BRAND_BLUE; 
 
 export function isFlowtronexFamily(projectType: string): boolean {
   return (projectType || '').toUpperCase() === 'PS';
@@ -29,7 +22,7 @@ function esc(s: string): string {
     .replace(/"/g, '"');
 }
 
-/** One screen block: blue title + image left / description right */
+
 export function renderHmiScreenBlock(title: string, description: string, imageSrc: string): string {
   const blue = FLOWTRONEX_HMI_BLUE;
   let html = `<div class="hmi-plate" style="margin:0 0 14px;page-break-inside:avoid;break-inside:avoid;font-family:'Century Gothic',CenturyGothic,sans-serif;">`;
@@ -52,7 +45,7 @@ export function renderHmiScreenBlock(title: string, description: string, imageSr
   return html;
 }
 
-/** Render all user-owned HMI plates in order (alerts stay under their plate). */
+
 export function renderHmiPlatesHtml(plates: HmiPlate[] | undefined): string {
   if (!plates || !plates.length) return '';
   let html = '';

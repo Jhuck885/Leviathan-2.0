@@ -1,8 +1,4 @@
-/**
- * MCI–PS Written Specs (WSP).
- * Source: MCI Endurance PS Written Specs Template Rev. D
- * Brand = Flowtronex.
- */
+
 
 import type { FixedSection, OmTemplateBundle, SectionGroup, TocEntry } from './om-template';
 import { WSP_ENDURANCE_FIELDS } from './om-presets/wsp-endurance-verbiage';

@@ -1,4 +1,4 @@
-/** Pump Station Housing Unit — rebaked from MCI–PS-0001011–VSS–SWTWTR–OMM–REV0.1. Packs 6–11 stay blank. */
+
 
 export const HOUSING_VERBIAGE: Record<string, string> = {
   s1_1:
@@ -74,7 +74,7 @@ export const HOUSING_VERBIAGE: Record<string, string> = {
   s11: '',
 };
 
-/** Apply housing verbiage for PS Housing Unit (does not overwrite non-empty draft fields). */
+
 export function applyHousingVerbiage(
   fields: Record<string, string>,
   opts?: { overwrite?: boolean }

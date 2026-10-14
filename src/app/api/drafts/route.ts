@@ -5,7 +5,7 @@ import { listBooks, saveBook } from '@/lib/draft-cabinet';
 
 export const runtime = 'nodejs';
 
-/** GET /api/drafts — books you can reopen, by document number. */
+
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {

@@ -1,8 +1,4 @@
-/**
- * WET (MCI–TRT) templates. Add a row when a new book is baked.
- * Official O&M book = MMF+RO+PX+CIP. Official MNT book = MMF Filter Tank Load.
- * No job number on the picker or in the baked book.
- */
+
 
 export type WetTemplateId = 'blank' | 'plh-goby' | 'mmf-filter-maint';
 

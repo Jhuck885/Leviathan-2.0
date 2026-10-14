@@ -123,7 +123,7 @@ async function readFileJson(token: string, id: string): Promise<Record<string, u
 export async function saveDraftToDrive(payload: {
   documentNumber: string;
   body: unknown;
-  /** Pass an id to PATCH that file. Pass null to always create. Omit to look up by number. */
+  
   existingId?: string | null;
 }): Promise<{ fileId: string; name: string; folderId: string }> {
   const token = await accessToken();

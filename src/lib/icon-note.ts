@@ -1,4 +1,4 @@
-/** NOTE safety icon — blue circle + white i, transparent background (no black plate) */
+
 export const ICON_NOTE =
   'data:image/svg+xml,' +
   encodeURIComponent(

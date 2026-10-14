@@ -6,7 +6,7 @@ import { copyBookToNewNumber } from '@/lib/draft-cabinet';
 
 export const runtime = 'nodejs';
 
-/** POST /api/drafts/copy — second draft. The source number stays Current. */
+
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {

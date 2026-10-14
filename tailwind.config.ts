@@ -9,7 +9,7 @@ const config: Config = {
   theme: {
     extend: {
       colors: {
-        // MCI Design Tokens – locked
+        
         mci: {
           red: '#C41230',
           'red-dark': '#9E0E26',
@@ -20,9 +20,9 @@ const config: Config = {
           border: '#E0E0E0',
           white: '#FFFFFF',
         },
-        // Division accents
+        
         flowtronex: {
-          blue: '#003366', // reserved for future FTX accents
+          blue: '#003366', 
         },
         wet: {
           blue: '#00A3E0',

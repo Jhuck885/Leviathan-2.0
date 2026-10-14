@@ -103,9 +103,9 @@ type Props = {
   media: SectionMedia;
   side: FigurePlacement;
   onChange: (next: SectionMedia) => void;
-  /** Show one image inside a shared order list. */
+  
   onlyId?: string;
-  /** The list around this card already has the move arrows. */
+  
   hideMove?: boolean;
 };
 

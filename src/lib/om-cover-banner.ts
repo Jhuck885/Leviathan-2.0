@@ -1,4 +1,4 @@
-/** Doc-type token in MCI–TYPE–NO–CLIENT–DESC–MNT–REV. */
+
 const MNT_TOKEN = /(?:-|\u2013|\u2014)MNT(?:-|\u2013|\u2014)/i;
 
 export const DEFAULT_COVER_BANNER = 'TITLE';
@@ -14,7 +14,7 @@ export function isMntDocType(
   return false;
 }
 
-/** Printed cover banner. Writer types this. Do not infer from doc type. */
+
 export function coverBannerText(opts?: {
   docType?: string | null;
   documentNumber?: string | null;

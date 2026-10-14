@@ -1,15 +1,6 @@
 import type { ProjectTypeConfig, ProjectTypeCode, Division } from '../types';
 
-/**
- * Canonical project type → division → branding.
- *
- * LOCKED:
- *   MCI–PS–…  → Flowtronex
- *   MCI–FB–…  → FloBoy
- *   MCI–CP–…  → MCI
- *   MCI–TRT–… → WET
- *   MCI–ENG–… → Engineering (all departments, MCI mark)
- */
+
 export const PROJECT_TYPES: ProjectTypeConfig[] = [
   {
     code: 'PS',

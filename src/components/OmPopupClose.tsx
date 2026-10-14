@@ -3,11 +3,11 @@
 type Props = {
   onClick: () => void;
   label?: string;
-  /** Override default absolute top-right placement. */
+  
   className?: string;
 };
 
-/** Top-right X used on Carta popups. */
+
 export function OmPopupClose({ onClick, label = 'Close', className }: Props) {
   return (
     <button

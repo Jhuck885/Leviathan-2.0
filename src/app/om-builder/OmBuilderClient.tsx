@@ -57,7 +57,7 @@ export default function OmBuilderClient() {
             ctx = { ...parsed, documentNumber: n, num: n };
           }
         } catch {
-          /* ignore */
+          
         }
         localStorage.setItem('mci_om_context', JSON.stringify(ctx));
         if (!urlDoc || !urlDoc.trim()) {
@@ -65,7 +65,7 @@ export default function OmBuilderClient() {
         }
       }
     } catch {
-      /* private mode */
+      
     }
     setBooted(true);
     setLeaveOpen(false);

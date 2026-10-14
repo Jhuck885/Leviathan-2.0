@@ -2,9 +2,7 @@ import { DraftsList } from '@/components/DraftsList';
 import { AppNav } from '@/components/AppNav';
 import Link from 'next/link';
 
-/**
- * Post-login home: shared server drafts + entry to generator / O&M builder.
- */
+
 export default function DashboardPage() {
   return (
     <div className="min-h-screen bg-[#f0f2f5]">

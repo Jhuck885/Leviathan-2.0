@@ -1,4 +1,4 @@
-/** Cover page + revision history front matter for O&M manuals and Written Specs */
+
 
 import { OM_FONT_STACK, tableHeaderBlue, type SectionTable } from './om-media';
 import {
@@ -26,19 +26,19 @@ export interface OmCoverData {
   gapBeforeImage?: number;
   gapBeforeTitle?: number;
   bannerTitle?: string;
-  /** Extra revision-table columns for this document only. Absent = the standard five. */
+  
   revisionExtraColumns?: RevisionExtraColumn[];
-  /** Column-heading size in px. Absent = the standard heading. */
+  
   revisionHeaderSize?: number;
-  /** Standard columns hidden on this document only. A new document still starts with all five. */
+  
   revisionHiddenColumns?: string[];
-  /** Replacement heading text for a standard column. Absent = the standard heading. */
+  
   revisionHeaderLabels?: Partial<Record<string, string>>;
-  /** Width of the revision table, 40–100. Absent = full width. */
+  
   revisionTableWidth?: number;
-  /** undefined = the standard Issue Legend. null = removed on this document. */
+  
   issueLegend?: IssueLegendData | null;
-  /** Extra tables on the revision page. Not numbered. Not in the table count. */
+  
   revisionTables?: SectionTable[];
 }
 
@@ -48,9 +48,9 @@ export interface RevisionRow {
   date: string;
   revisedSections: string;
   description: string;
-  /** Whole-row text alignment. Absent = left. */
+  
   rowAlign?: 'left' | 'center';
-  /** Values for columns added on this document. */
+  
   extra?: Record<string, string>;
 }
 
@@ -171,7 +171,7 @@ export interface IssueLegendData {
   title: string;
   headers: string[];
   rows: string[][];
-  /** Parallel to rows. Absent = left. */
+  
   rowAlign?: ('left' | 'center')[];
   width?: number;
   headerSize?: number;

@@ -12,7 +12,7 @@ import {
   pdfHasPayload,
 } from '@/lib/om-media';
 
-/** Frozen on Vercel free tier — re-enable when Windows host does server-side pack merge. */
+
 const ATTACH_PDF_ENABLED = false;
 
 interface Props {
@@ -68,7 +68,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
         const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
         pageCount = doc.getPageCount();
       } catch {
-        // page count optional
+        
       }
 
       const att: SectionPdfAttachment = {

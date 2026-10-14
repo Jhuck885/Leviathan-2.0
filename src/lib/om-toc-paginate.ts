@@ -1,4 +1,4 @@
-/** One TOC page count. Cover is page 1. Preview and PDF both call this. */
+
 
 import { compareSectionNums } from './om-section-numbering';
 import type { MediaMap } from './om-media';
@@ -269,7 +269,7 @@ function stampToc(root: HTMLElement, byNum: Record<string, number>, firstBodyPag
   });
 }
 
-/** Cutsheet PDFs attached to a section. The counter does not see these pages. */
+
 export function pdfPageCountsBySection(
   mediaMap: MediaMap,
   fixed: FixedSection[],
@@ -299,7 +299,7 @@ export function pdfPageCountsBySection(
   return out;
 }
 
-/** Pages inserted by cutsheets that sort before this TOC line and are not inside it. */
+
 export function pdfPagesInsertedBefore(entryNum: string, bySec: Record<string, number>): number {
   let sum = 0;
   Object.entries(bySec).forEach(([sec, pages]) => {

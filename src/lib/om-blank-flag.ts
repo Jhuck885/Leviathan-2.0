@@ -1,4 +1,4 @@
-/** Blank mode is opt-in per click. It must not poison other manuals. */
+
 
 import { coverDocTypeCode } from './om-cover-project-number';
 import { looksLikeWrittenSpec } from './om-wsp-detect';
@@ -62,6 +62,6 @@ export function setBlankOmSession(on: boolean) {
     }
     localStorage.removeItem('mci_om_blank_mode');
   } catch {
-    /* ignore */
+    
   }
 }

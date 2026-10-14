@@ -43,7 +43,7 @@ function countText(fields: Record<string, string> | undefined): number {
   return Object.values(fields || {}).filter((v) => String(v || '').trim()).length;
 }
 
-/** The open book only. Do not mix in an older server copy or the stock go-by. */
+
 export async function downloadOfficialSnapshot(live?: LiveCartaDraft | null): Promise<string> {
   const source = live?.documentNumber ? live : readLiveCartaDraft();
   if (!source?.documentNumber) return 'Open the book, then download the snapshot.';

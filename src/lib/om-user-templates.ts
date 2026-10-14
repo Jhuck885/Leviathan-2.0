@@ -1,4 +1,4 @@
-/** Owner templates you can issue onto a new document number. */
+
 
 export type UserTemplateDivision = 'PS' | 'TRT' | 'CP';
 export type CartaDocKind = 'OMM' | 'WSP';
@@ -20,7 +20,7 @@ export type UserTemplate = {
   kind: CartaDocKind;
   ownerEmail: string;
   createdAt: string;
-  /** Official template this skeleton was built on. Structure only. Text comes from the snapshot. */
+  
   baseTemplateId?: string;
   snapshot: UserTemplateSnapshot;
 };
@@ -180,7 +180,7 @@ export function saveUserTemplate(opts: {
       window.dispatchEvent(new Event(USER_TEMPLATES_EVENT));
     }
   } catch {
-    /* full book may not fit in the browser; the server copy is the one that issues */
+    
   }
   return row;
 }
@@ -213,7 +213,7 @@ export async function refreshUserTemplatesFromServer(): Promise<void> {
     writeAll([...byId.values()]);
     window.dispatchEvent(new Event(USER_TEMPLATES_EVENT));
   } catch {
-    /* offline — local templates still list */
+    
   }
 }
 

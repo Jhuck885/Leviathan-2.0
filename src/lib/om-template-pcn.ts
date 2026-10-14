@@ -1,8 +1,4 @@
-/**
- * Product Change Notice. Separate from O&M and Written Specs.
- * Cover, revision history, and TOC are the generator's. This is the body after them.
- * Source: PCN-XXX template.
- */
+
 
 import type { FixedSection, OmTemplateBundle, SectionGroup, TocEntry } from './om-template';
 

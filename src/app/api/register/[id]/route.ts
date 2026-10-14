@@ -8,7 +8,7 @@ export const runtime = 'nodejs';
 
 type Ctx = { params: Promise<{ id: string }> };
 
-/** DELETE /api/register/[id] */
+
 export async function DELETE(_req: NextRequest, context: Ctx) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {

@@ -1,6 +1,4 @@
-/**
- * Flowtronex (MCI–PS) O&M templates. Add a row when a new book is baked.
- */
+
 
 export type PsTemplateId = 'blank' | 'ps-go-by' | 'ps-housing-unit' | 'ps-wtp';
 

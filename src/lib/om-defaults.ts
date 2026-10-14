@@ -251,7 +251,7 @@ export function initialOmFields(
     }
   }
 
-  // A saved book wins over the go-by, including fields the writer cleared.
+  
   if (draftFields && typeof draftFields === 'object') {
     const next = { ...fields };
     Object.entries(draftFields).forEach(([id, v]) => {
@@ -327,7 +327,7 @@ export function initialOmMedia(
         return stripRedundantTocTitles(map);
       }
     } catch {
-      /* ignore */
+      
     }
   }
   const housing = type === 'PS' && isPsHousingUnit(psTemplateId);

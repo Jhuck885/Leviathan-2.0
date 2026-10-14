@@ -5,20 +5,20 @@ import { isSoloPage } from '@/lib/om-custom-buckets';
 
 export interface CustomSection {
   id: string;
-  /** e.g. "1.3" or "1.2.8" or major "12" for Level 1 */
+  
   sectionNum: string;
-  /** Display title without number */
+  
   title: string;
   content: string;
-  /** 1 = major (brand blue), 2 = two-decimal (1.3), 3 = three-decimal (1.2.8) */
+  
   level: 1 | 2 | 3;
-  /** Section number this was inserted after (controls placement) */
+  
   insertAfter?: string;
-  /** Section number this page sits in front of. */
+  
   insertBefore?: string;
-  /** Not a numbered heading. A bordered block of rich text. */
+  
   box?: boolean;
-  /** Its own page. Not a section and not in the TOC. */
+  
   page?: boolean;
   align?: 'left' | 'center' | 'right' | 'justify';
   border?: boolean;
@@ -26,10 +26,10 @@ export interface CustomSection {
 
 export type AddSectionPayload = Omit<CustomSection, 'id' | 'content'> & {
   content?: string;
-  /** Prefer inserting after this number (from the + Add Section control) */
+  
   insertAfter?: string;
   insertBefore?: string;
-  /** Put this page immediately beside an existing page. */
+  
   besideId?: string;
   beside?: 'before' | 'after';
 };
@@ -39,7 +39,7 @@ interface Props {
   fixedNums: string[];
   existing: CustomSection[];
   onAdd: (section: AddSectionPayload) => void;
-  /** Section number of the field this control sits under (e.g. "4.1.5") */
+  
   contextNum?: string;
   variant?: 'block' | 'inline';
 }
@@ -51,7 +51,7 @@ function parseNum(s: string): number[] {
     .filter((n) => !Number.isNaN(n));
 }
 
-/** Preview only — real number assigned by insertCustomAfter on add. */
+
 function previewLevel3(contextNum: string | undefined, major: number): string {
   if (contextNum) {
     const p = parseNum(contextNum);
@@ -185,7 +185,7 @@ export function OmSectionInsert({
         alert('Enter a valid section number.');
         return;
       }
-      // Level 1 = single digit whole number; otherwise must stay under this major
+      
       const level: 1 | 2 | 3 =
         parts.length === 1 ? 1 : parts.length >= 3 ? 3 : 2;
       if (level !== 1 && parts[0] !== major) {

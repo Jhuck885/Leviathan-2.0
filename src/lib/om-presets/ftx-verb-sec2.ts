@@ -1,4 +1,4 @@
-/** FTX REVB standard verbiage — Section 2 Installation */
+
 export const FTX_VERB_SEC2: Record<string, string> = {
   s2_1:
     'These instructions apply to all Pump Stations except as noted. Only qualified personnel shall perform the Pump Station installation. Ensure that all local, state and OSHA regulations are followed when installing, operating, repairing, or maintaining the Pump Station. Locate the pump station in a clean, well ventilated, and properly drained location. The installation location shall be clear to allow crane and or fork lift access. For Vertical Turbine Pump Station, measure each pump from the bottom of the head to the end of the pump and record for each pump. Confirm wet well probe measurements. Measure the distance from the bottom of the wet well to the top of the skid to ensure that pumps were ordered with the correct length. Preferred length is 12 inches above the bottom of the wet well.\n\nWhen placing the pump station over a wet well, take precautions to safely place and locate the station according to installation requirements.',

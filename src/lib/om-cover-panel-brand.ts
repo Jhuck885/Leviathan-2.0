@@ -1,4 +1,4 @@
-/** MCI–PS / MCI–TRT in the document number is the branding source of truth. */
+
 
 export function projectTypeFromDocumentNumber(documentNumber: string): string | null {
   const raw = String(documentNumber || '');

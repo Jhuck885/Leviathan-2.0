@@ -35,7 +35,7 @@ export function setOmAutosaveOn(on: boolean): void {
   try {
     localStorage.setItem(OM_AUTOSAVE_KEY, on ? '1' : '0');
   } catch {
-    /* ignore */
+    
   }
   window.dispatchEvent(new CustomEvent(OM_AUTOSAVE_EVENT, { detail: on }));
 }
@@ -91,7 +91,7 @@ function coverImage(cover: unknown): string {
   return img.length > 32 ? img : '';
 }
 
-/** Merge sidecar text onto a local draft so a quota-failed blob cannot hide later sections. */
+
 export function applyLocalDraftSidecars<T extends { fields?: Record<string, string>; customSections?: unknown; cover?: unknown; revisionRows?: unknown; sectionOverrides?: unknown; ctx?: unknown; savedAt?: string }>(
   documentNumber: string,
   draft: T | null
@@ -141,12 +141,12 @@ export function applyLocalDraftSidecars<T extends { fields?: Record<string, stri
       }
     }
   } catch {
-    /* ignore */
+    
   }
   return next;
 }
 
-/** Always writes text first. Images are mirrored separately so quota cannot drop sections. */
+
 export function persistOmDraftLocal(payload: AutosavePayload): void {
   if (typeof window === 'undefined') return;
   const doc = String(payload.documentNumber || '').trim();
@@ -179,12 +179,12 @@ export function persistOmDraftLocal(payload: AutosavePayload): void {
     try {
       localStorage.removeItem(coverImageKey(doc));
     } catch {
-      /* ignore */
+      
     }
   }
   try {
     saveLocalMediaMirror(doc, payload.mediaMap);
   } catch {
-    /* quota on photos only */
+    
   }
 }

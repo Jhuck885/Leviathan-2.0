@@ -1,11 +1,4 @@
-/**
- * One lane per division. Document number wins over leftover context.
- *
- *   PS  → Flowtronex OMM / Endurance WSP
- *   TRT → WET OMM / MNT / WET Written Spec (Endurance text, WET brand)
- *   CP  → Internal VMS OMM (never PS packs, never Endurance)
- *   FB  → Flowtronex structure until a FloBoy book is baked
- */
+
 import { projectTypeFromDocumentNumber } from './om-cover-panel-brand';
 import { coverDocTypeCode } from './om-cover-project-number';
 import { isWspDocType } from './om-template-wsp';
@@ -154,7 +147,7 @@ export function lockSession(opts: {
     return locked;
   }
 
-  // PS / FB — never honor a leftover CP / WET template id
+  
   if (isUserTemplateId(rawPs)) {
     locked.psTemplateId = rawPs;
     return locked;

@@ -1,4 +1,4 @@
-/** Special Attention — black triangle and exclamation, same as the sheet. */
+
 export const ICON_ATTENTION =
   'data:image/svg+xml,' +
   encodeURIComponent(

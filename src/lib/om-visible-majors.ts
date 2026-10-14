@@ -11,7 +11,7 @@ export function readHiddenSectionIds(): string[] {
     const fromWin = (window as unknown as { __mciHiddenIds?: string[] }).__mciHiddenIds;
     if (Array.isArray(fromWin) && fromWin.length) return fromWin;
   } catch {
-    /* ignore */
+    
   }
   try {
     const ctx = JSON.parse(localStorage.getItem('mci_om_context') || '{}') as {

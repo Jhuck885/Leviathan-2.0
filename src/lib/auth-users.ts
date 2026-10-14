@@ -1,20 +1,11 @@
-/**
- * Auth helpers for Path A.
- *
- * Registration: approved @motorcontrols.com writers set their own password at /register.
- * Built-in allowlist + optional LEVIATHAN_ALLOWED_EMAILS env (merged, not replaced).
- * No Supabase — Prisma User table + NextAuth credentials.
- */
+
 
 import bcrypt from 'bcryptjs';
 import { prisma, isDatabaseConfigured } from './prisma';
 
 export const AUTH_DOMAIN = '@motorcontrols.com';
 
-/**
- * Approved writers (code source of truth).
- * Env LEVIATHAN_ALLOWED_EMAILS can add more; it does not remove these.
- */
+
 export const DEFAULT_ALLOWED_EMAILS: readonly string[] = [
   'jhuckabee@motorcontrols.com',
   'ysantos@motorcontrols.com',
@@ -34,7 +25,7 @@ export function isCompanyEmail(email: string): boolean {
   return normalizeEmail(email).endsWith(AUTH_DOMAIN);
 }
 
-/** Merged allowlist: defaults + optional env list. */
+
 export function getAllowedEmailList(): string[] {
   const fromEnv = (process.env.LEVIATHAN_ALLOWED_EMAILS || '')
     .split(',')
@@ -120,7 +111,7 @@ export async function createUser(opts: {
   });
 }
 
-/** Login path — DB user with bcrypt. */
+
 export async function verifyUserCredentials(
   email: string,
   password: string

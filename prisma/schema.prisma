@@ -1,5 +1,5 @@
-// Leviathan Prisma schema
-// Maps 1:1 to domain interfaces. Same fields flatten to SQL Server later on Windows host.
+
+
 
 generator client {
   provider = "prisma-client-js"
@@ -34,7 +34,7 @@ model DocumentRegisterEntry {
   revision        String
   revisionType    String
   revisionLabel   String
-  status          String // Current | Superseded
+  status          String 
   supersededBy    String?
   createdBy       String?
   createdAt       DateTime @default(now())
@@ -45,21 +45,18 @@ model DocumentRegisterEntry {
   @@index([projectType, projectNumber])
 }
 
-/**
- * Full O&M builder draft.
- * mediaMap stores images/HMI/tables; PDF pack binaries are stripped (re-attach after reload).
- */
+
 model OmManualDraft {
   id              String   @id @default(cuid())
   documentNumber  String   @unique
   templateId      String   @default("flowtronex-ps-standard")
-  ctx             Json // OmBuilderContext
-  fields          Json // Record<fieldId, string>
-  customSections  Json // Record<major, CustomSection[]>
-  mediaMap        Json // MediaMap (PDFs metadata only)
+  ctx             Json 
+  fields          Json 
+  customSections  Json 
+  mediaMap        Json 
   cover           Json
   revisionRows    Json
-  status          String   @default("draft") // draft | final
+  status          String   @default("draft") 
   createdBy       String?
   updatedBy       String?
   createdAt       DateTime @default(now())

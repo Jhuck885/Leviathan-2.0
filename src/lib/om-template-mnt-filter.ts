@@ -1,10 +1,4 @@
-/**
- * Official WET MNT go-by — MMF filter unload / load / classify.
- * Source snapshot: MCI–TRT-0000001–WET–FLTR TNK LDN–MNT–REV0.1
- * Baked 2026-09-17. Job number is NOT painted onto the next project.
- * Writers edit vessel size, bag counts, part numbers, and plant name.
- * Keep this file a real TS module with named exports — never replace with PLACEHOLDER.
- */
+
 
 import type { FixedSection, OmTemplateBundle, SectionGroup, TocEntry } from './om-template';
 

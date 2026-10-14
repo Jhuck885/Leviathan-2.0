@@ -1,4 +1,4 @@
-/** Level 1 titles + TOC majors use division blue. Level 2/3 stay black. */
+
 
 function rgbToHex(input: string): string | null {
   const raw = String(input || '').trim();
@@ -57,7 +57,7 @@ function stampInk(el: HTMLElement, hex: string) {
   el.style.setProperty('color-adjust', 'exact', 'important');
 }
 
-/** Keep writer font colors through Chrome print / Save as PDF flattening. */
+
 export function paintOmTextColors(doc: Document): void {
   doc.querySelectorAll<HTMLElement>('.om-color, span[data-color], a.om-link, font[color]').forEach((el) => {
     const fromData = (el.dataset.color || '').trim();

@@ -317,7 +317,7 @@ export function DocumentNumberGenerator() {
       try {
         localStorage.setItem('mci_om_draft_' + fullNumber, JSON.stringify(draft));
       } catch {
-        /* private mode */
+        
       }
       const posted = await postIssuedDraft(draft);
       if (!posted.ok) {

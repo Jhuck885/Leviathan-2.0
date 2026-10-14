@@ -1,4 +1,4 @@
-/** Verbatim Rev. D 9.01–9.02 */
+
 export const WSP_ENDURANCE_FIELDS_P09: Record<string, string> = {
   s9: "",
   s9_01: "Furnish UL Listed 508a complete control panel that will provide the necessary controls to efficiently control the irrigation pumping system. The system shall be comprised of the components described in this section and specified in the technical datasheet. The system will provide all the required components including but not limited to main disconnect, surge protection, phase monitor, fuses/blocks, variable speed drive, high speed drive fuse protection, dual interlocked contactors, solid state overloads, door devices, color HMI touch screen and PLC.",

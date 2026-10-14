@@ -33,7 +33,7 @@ type Props = {
   placeholder?: string;
   className?: string;
   compact?: boolean;
-  /** Left, Center, Right, Justify for the highlighted lines. */
+  
   alignButtons?: boolean;
 };
 

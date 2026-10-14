@@ -1,14 +1,11 @@
-/**
- * Leviathan Domain Types
- * Plain TypeScript interfaces — map cleanly to SQL tables when multi-user storage is added.
- */
+
 
 export type ProjectTypeCode = 'PS' | 'CP' | 'TRT' | 'FB' | 'ENG';
 
-/** Operating division under MCI */
+
 export type Division = 'flowtronex' | 'floboy' | 'mci' | 'wet';
 
-/** Visual branding package for O&M / headers */
+
 export type BrandingKey = 'flowtronex' | 'floboy' | 'mci' | 'wet';
 
 export type DocumentCategory = 'eng' | 'proc' | 'om';
@@ -19,14 +16,11 @@ export type DocumentStatus = 'Current' | 'Superseded';
 
 export type OmDraftStatus = 'draft' | 'final';
 
-/**
- * Core document register entry.
- * Browser localStorage for prototype; SQL table row later for multi-user.
- */
+
 export interface DocumentRegisterEntry {
   id: string;
   documentNumber: string;
-  baseKey: string; // projectType|projectNumber|docType – used for superseding
+  baseKey: string; 
   projectType: ProjectTypeCode;
   projectTypeName: string;
   projectNumber: string;
@@ -41,19 +35,16 @@ export interface DocumentRegisterEntry {
   status: DocumentStatus;
   supersededBy: string | null;
   createdBy: string | null;
-  createdAt: string; // ISO
-  updatedAt: string; // ISO
+  createdAt: string; 
+  updatedAt: string; 
 }
 
-/**
- * O&M Manual draft storage.
- * sections + customSections as JSON (localStorage now; DB later).
- */
+
 export interface OmManualDraft {
   id: string;
   documentNumber: string;
-  templateId: string; // e.g. 'flowtronex-ps-standard' | 'wet-ro-standard'
-  sections: Record<string, string>; // fieldId → content
+  templateId: string; 
+  sections: Record<string, string>; 
   customSections: CustomSection[];
   status: OmDraftStatus;
   createdBy: string | null;
@@ -68,12 +59,7 @@ export interface CustomSection {
   content: string;
 }
 
-/**
- * Configuration items live in data (not hardcoded UI).
- *
- * LOCKED branding:
- *   PS → flowtronex | FB → floboy | CP → mci | TRT → wet
- */
+
 export interface ProjectTypeConfig {
   code: ProjectTypeCode;
   name: string;
@@ -100,7 +86,7 @@ export interface OmTemplate {
   sections: OmSectionDefinition[];
 }
 
-/** Context passed from Document Number Generator → O&M Builder. */
+
 export interface OmContext {
   documentNumber: string;
   projectType: ProjectTypeCode;

@@ -1,4 +1,4 @@
-/** FTX standard verbiage — Section 1 Introduction (locked FTX Standard Turf MPC go-by). */
+
 import { isStaleWetProjectPhrase } from '@/lib/om-replace-wet-leak';
 
 export const FTX_VERB_SEC1: Record<string, string> = {
@@ -30,7 +30,7 @@ export const FTX_VERB_SEC1: Record<string, string> = {
     'Conditions That Void or Limit Warranty Coverage are as follows:\nThis warranty does not apply, and Seller shall have no obligation, in the event of any of the following:\n1. Misuse, abuse, or operation of the equipment outside its intended design parameters or application.\n2. Failure to perform required maintenance in accordance with the supplied O&M Manual or manufacturer recommendations.\n3. Operation with water, fluids, or process conditions outside the design parameters stated in the proposal, specifications, or water analysis provided to Seller.\n4. Exposure to electrolysis, erosion, cavitation, or corrosive conditions beyond those specified in the design basis.\n5. Water chemistry or quality parameters outside the acceptable ranges defined in the proposal or O&M Manual, including but not limited to salinity, Langelier Saturation Index, destructive gases, chemicals, or incompatible treatment residuals without appropriate countermeasures.\n6. Any modification, alteration, or repair performed by parties other than Seller or its authorized representatives without prior written approval.',
 };
 
-/** Replace {PROJECT} in Purpose with client/description context. */
+
 export function resolvePurposeText(
   template: string,
   opts: { description?: string; client?: string }

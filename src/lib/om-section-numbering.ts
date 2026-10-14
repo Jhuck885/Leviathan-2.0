@@ -26,7 +26,7 @@ export function compareSectionNums(a: string, b: string): number {
   return 0;
 }
 
-/** Customs whose number sits after `afterNum` and before `beforeNum` (builder interleave). */
+
 export function customsBetween(
   sections: CustomSection[],
   afterNum: string,
@@ -187,7 +187,7 @@ function collectSiblings(
   return items;
 }
 
-/** The blank filler and a second copy of a heading such as Preservation are not their own sections. */
+
 export function isParentBodyDuplicate(
   section: { id: string; title?: string; level?: number; sectionNum: string },
   parentTitles: Record<string, string>
@@ -272,7 +272,7 @@ function resequenceSiblings(
   return { customs: nextCustoms, numberOverrides };
 }
 
-/** Visible headings, in the order they already have, packed to 1, 2, 3 with no holes. */
+
 export function reflowSectionNumbers(
   fixed: FixedSection[],
   customs: CustomSection[],

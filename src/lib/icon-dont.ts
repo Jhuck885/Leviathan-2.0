@@ -1,4 +1,4 @@
-/** Don't Do This — black circle and X, same as the sheet. */
+
 export const ICON_DONT =
   'data:image/svg+xml,' +
   encodeURIComponent(

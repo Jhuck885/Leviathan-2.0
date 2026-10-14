@@ -1,10 +1,4 @@
-/**
- * THE template router. Every builder/print/preview path must call this.
- * getOmTemplate and resolveOmTemplate are aliases — do not add a third copy.
- *
- * Division (from MCI–PS / MCI–TRT / MCI–CP in the number) wins.
- * A leftover template id from another division cannot steal the book.
- */
+
 import type { GetOmTemplateOpts, OmTemplateBundle } from './om-template';
 import { ftxOmTemplate, wetOmTemplate } from './om-template';
 import { mntFilterTemplate } from './om-template-mnt-filter';

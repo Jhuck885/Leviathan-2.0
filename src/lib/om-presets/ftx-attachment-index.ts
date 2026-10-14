@@ -1,7 +1,4 @@
-/**
- * Sections 6–11 attachment indexes — TOC-style dotted leaders + page X.
- * Title is blank so the major heading is the only section title.
- */
+
 
 import { type SectionTable, newTableId } from '@/lib/om-media';
 

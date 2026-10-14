@@ -1,4 +1,4 @@
-/** Safety legend + per-section alert callout HTML for O&M documents */
+
 
 import {
   type SafetyAlertType,
@@ -11,7 +11,7 @@ import { escHtml, formatRichText } from './om-rich-text';
 
 const LINE = '#111';
 
-/** Keep typed line breaks. Lift mid-paragraph bullet items onto their own lines. */
+
 export function normalizeSafetyAlertMessage(raw: string): string {
   let s = String(raw || '').replace(/\r\n|\r/g, '\n');
   s = s.replace(
@@ -60,7 +60,7 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
   );
 }
 
-/** Printed safety key. The extra picker types are not part of this legend. */
+
 const SAFETY_LEGEND_TYPES: SafetyAlertType[] = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'];
 
 export function renderSafetyLegendHtml(): string {

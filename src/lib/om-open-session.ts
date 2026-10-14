@@ -56,7 +56,7 @@ export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
     localStorage.setItem('mci_om_context', JSON.stringify(next));
     localStorage.setItem('mci_om_load_from_server', documentNumber);
   } catch {
-    /* private mode */
+    
   }
 
   window.location.assign(omBuilderHref(documentNumber));
@@ -67,7 +67,7 @@ export function closeOmSession() {
     localStorage.removeItem('mci_om_load_from_server');
     localStorage.removeItem('mci_om_blank_mode');
   } catch {
-    /* ignore */
+    
   }
   window.location.href = '/dashboard';
 }

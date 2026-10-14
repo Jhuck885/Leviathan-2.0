@@ -1,4 +1,4 @@
-/** WET (MCI-TRT) O&M section template — 0544 / PLH go-by. */
+
 import type { TocEntry, FixedSection, SectionGroup } from './om-template';
 
 export const WET_MAJOR_SECTION_COUNT = 12;
@@ -16,7 +16,7 @@ export const WET_PARENT_HEADINGS: Record<string, string> = {
   '4.2': 'Start-Up and Shut Down', '5.10': 'Preservation',
 };
 
-/** p1 cover, p2 rev, p3-p4 TOC. Packs 7+ = X. */
+
 export const WET_OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '1', title: 'Introduction', level: 1, page: 5 },
   { num: '1.1', title: 'Purpose', level: 2, page: 5 },

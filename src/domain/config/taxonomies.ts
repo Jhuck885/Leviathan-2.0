@@ -1,7 +1,4 @@
-/**
- * Document types that have a Carta template today.
- * Add a row here when a new official template is baked — do not re-open the old drawing catalog.
- */
+
 
 export const DISCIPLINE_NAMES: Record<string, string> = {
   PM: 'Proj. Management',
@@ -14,7 +11,7 @@ export const ENGINEERING_TYPES: Record<string, [string, string][]> = {
   ],
 };
 
-/** CP Engineering PM also issues internal OMM (VMS / control-panel family). */
+
 export function engineeringTypesFor(
   projectType?: string | null,
   discipline?: string | null

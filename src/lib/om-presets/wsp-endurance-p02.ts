@@ -1,4 +1,4 @@
-/** Verbatim Rev. D part 02 */
+
 export const WSP_ENDURANCE_FIELDS_P02: Record<string, string> = {
   s1_06: "A. Without exception, the pumping system shall be UL listed as finally assembled under UL category QCZJ/QCZJ7.\nB. Control panel with controls shall be built in accordance with NEC (National Electrical Code), and U.L. standards. Without exception, the electrical components and enclosure shall be labeled as a complete U.L. listed industrial control panel assembly, with manufacturer's U.L. label applied to the door, under UL category UL508A, control panels.",
   s2: "",

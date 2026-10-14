@@ -1,4 +1,4 @@
-/** Pump Station Housing Unit tables from MCI–PS-0001011. Do not use turf Lake Fill row. */
+
 
 import { type SectionTable, newTableId, equalColWidths } from '@/lib/om-media';
 import { createHousingOverviewTable } from './ftx-housing-overview';

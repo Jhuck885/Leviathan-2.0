@@ -1,16 +1,11 @@
-/**
- * Postgres implementation of OmManualRepository.
- * Used on Vercel (Neon) now and on Windows host later — same interface.
- *
- * // SHAREPOINT ADAPTER POINT – swap this class for Graph list ops later if needed.
- */
+
 
 import type { Prisma } from '@prisma/client';
 import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { normalizeEmail, NEON_DRAFT_OWNER_EMAIL } from '@/lib/neon-draft-policy';
 
-/** Full builder payload stored as JSON columns. */
+
 export type OmDraftPayload = {
   documentNumber: string;
   templateId?: string;
@@ -31,7 +26,7 @@ export type OmDraftRecord = OmDraftPayload & {
   updatedAt: string;
 };
 
-/** Prisma Json columns require InputJsonValue — cast at the boundary. */
+
 function asJson(value: unknown): Prisma.InputJsonValue {
   return (value ?? {}) as Prisma.InputJsonValue;
 }
@@ -146,11 +141,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
     await prisma.omManualDraft.deleteMany({ where: { documentNumber } });
   }
 
-  /**
-   * Delete every O&M draft row that is NOT owned by the given email
-   * (createdBy and updatedBy both fail the match, or are null).
-   * Used to keep free Neon under control until Windows host.
-   */
+  
   async purgeDraftsNotOwnedBy(ownerEmail: string = NEON_DRAFT_OWNER_EMAIL): Promise<number> {
     if (!isDatabaseConfigured()) return 0;
     const owner = normalizeEmail(ownerEmail);
@@ -161,7 +152,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
       .filter((r) => {
         const c = normalizeEmail(r.createdBy);
         const u = normalizeEmail(r.updatedBy);
-        // Keep only if created or last-updated by owner
+        
         return c !== owner && u !== owner;
       })
       .map((r) => r.id);

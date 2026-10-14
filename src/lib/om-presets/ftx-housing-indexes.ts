@@ -1,4 +1,4 @@
-/** Sections 6–11 attachment indexes — Pump Station Housing Unit (VSS 0001011). */
+
 
 import { type SectionTable, newTableId } from '@/lib/om-media';
 

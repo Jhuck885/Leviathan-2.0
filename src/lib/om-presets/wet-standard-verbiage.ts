@@ -1,18 +1,7 @@
-/**
- * WET (MCI–TRT) O&M standard verbiage — typical RO + Chem Injection + Turbo.
- * Baseline from MCI–TRT-0000516–PLAYA 3–RO_CI_PP–OMM–REV0.1.
- *
- * Pre-fills builder fields; every field remains fully editable / clearable.
- * Project tables (GPD, membrane qty, voltages, chem pump models, etc.) are
- * NOT hard-coded — add/edit tables per job in the builder.
- * HMI plates (4.1.2) stay user-owned — no hard-coded screenshots.
- *
- * Sections 7–11 are PDF packs: NO intro paragraph. Attachment index / component
- * callouts only (see wet-attachment-index.ts).
- */
+
 
 export const WET_STANDARD_VERBIAGE: Record<string, string> = {
-  // —— 1 Introduction ——
+  
   s1_1:
     'This manual provides information about the operation and maintenance of Reverse Osmosis (RO) water purification systems designed and built by Water Equipment Technologies (WET), a division of Motor Controls Incorporated (MCI). Use this manual with the component manufacturers\' documentation for comprehensive and accurate information about the operation and maintenance of this RO system. All trademarks, service marks, and trade names used in this document are the property of their respective owners.\n\n' +
     'MCI WET wants your complete satisfaction with our products and services. To achieve this goal, we offer customers our worldwide network of technical resources, backed by the diverse capabilities of the MCI Industries corporate family. We strive for continuous improvement and welcome your comments. For sales, technical support, and service, contact your MCI WET representative.\n\n' +
@@ -77,7 +66,7 @@ export const WET_STANDARD_VERBIAGE: Record<string, string> = {
     '• To avoid contact with chemicals, wear eye and skin protection equipment.\n' +
     '• Avoid breathing chemical fumes.',
 
-  // —— 2 System Description ——
+  
   s2:
     'This WET RO system is configured for reverse osmosis with chemical injection and energy recovery (turbo booster) as provided on the project drawings and data sheets. Capacity, recovery, and power requirements are project-specific — fill the System Design / Specifications table for this job.',
 
@@ -122,7 +111,7 @@ export const WET_STANDARD_VERBIAGE: Record<string, string> = {
   s2_2_1:
     'A permeate flush is incorporated into the system. This allows the system to flush the membranes with product water on shutdown and supports clean-in-place operations using the CIP tank and pump. Follow the control sequence for flush timing and interlocks.',
 
-  // —— 3 Installation ——
+  
   s3_1:
     'When you receive the RO system, thoroughly examine the skid and components for shipping damage. Document any damage with photographs and notify the carrier and MCI WET immediately. Verify the packing list against received items. Delayed inspection may affect freight claims.',
 
@@ -151,7 +140,7 @@ export const WET_STANDARD_VERBIAGE: Record<string, string> = {
   s3_6_4:
     'To properly load the membranes, you will need clean technique, correct orientation (direction of flow), and the tools recommended by the membrane OEM. Do not damage brine seals or O-rings. Record element serial numbers in the project log. Refer to Mechanical Drawing in Section 11 for vessel arrangement.',
 
-  // —— 4 Operation ——
+  
   s4:
     'System start and stop may be initiated by tank level, operator command, or remote signal depending on the project control strategy. The control panel sequences pumps, valves, and flush as configured. Always verify permissives before placing the system in Auto.',
 
@@ -200,7 +189,7 @@ export const WET_STANDARD_VERBIAGE: Record<string, string> = {
   s4_3:
     'After the operator enters setpoints for alarms and delay times in the HMI, the PLC monitors process values and device status. Active alarms display on the HMI. Use RESET after the condition is cleared and it is safe to restart.',
 
-  // —— 5 General Maintenance ——
+  
   s5:
     'To maintain system performance, ensure that qualified personnel perform periodic inspection and maintenance. For assistance contact your MCI WET representative.',
 
@@ -249,7 +238,7 @@ export const WET_STANDARD_VERBIAGE: Record<string, string> = {
   s5_13:
     'Record each membrane cleaning on the RO cleaning log sheet (date, chemistry, pH, temperature, duration, differential pressure before/after).',
 
-  // —— 6 Troubleshooting ——
+  
   s6:
     'The key concept in troubleshooting is isolating the problem. Use instrument readings, the HMI alarm list, and the guide table in this section. Only qualified electrical and mechanical technicians should install, adjust, or service this equipment.',
 
@@ -259,7 +248,7 @@ export const WET_STANDARD_VERBIAGE: Record<string, string> = {
   s6_2:
     'O-ring leakage usually appears abruptly. Inspect vessel end-cap O-rings, interconnectors, and instrument ports. Replace damaged O-rings with the correct material and lubricate only with approved products.',
 
-  // —— 7–11 packs: blank on purpose (component callouts / attachment index only) ——
+  
   s7: '',
   s8: '',
   s9: '',

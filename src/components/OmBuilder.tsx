@@ -213,7 +213,7 @@ export function OmBuilder() {
         try {
           sessionStorage.setItem('mci_om_pending_server_save', ctx.documentNumber);
         } catch {
-          /* ignore */
+          
         }
         const back = window.location.pathname + window.location.search;
         window.location.assign('/login?callbackUrl=' + encodeURIComponent(back || '/om-builder'));
@@ -311,7 +311,7 @@ export function OmBuilder() {
     try {
       sessionStorage.removeItem('mci_om_pending_server_save');
     } catch {
-      /* ignore */
+      
     }
     void postDraft(false);
   }, [ctx, checked, postDraft]);
@@ -458,7 +458,7 @@ export function OmBuilder() {
             }
           }
         } catch {
-          /* offline or slow — the book already on this browser stays open */
+          
         } finally {
           window.clearTimeout(timer);
         }
@@ -467,10 +467,10 @@ export function OmBuilder() {
         try {
           localStorage.removeItem('mci_om_load_from_server');
         } catch {
-          /* ignore */
+          
         }
       } catch {
-        /* ignore */
+        
       }
       if (!cancelled) setChecked(true);
     }
@@ -496,7 +496,7 @@ export function OmBuilder() {
           '';
         if (doc) saveLocalMediaMirror(String(doc), next);
       } catch {
-        /* ignore */
+        
       }
       return next;
     });
@@ -509,7 +509,7 @@ export function OmBuilder() {
       try {
         localStorage.setItem('mci_om_context', JSON.stringify(next));
       } catch {
-        /* ignore */
+        
       }
       return next;
     });

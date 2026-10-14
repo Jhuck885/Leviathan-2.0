@@ -1,4 +1,4 @@
-/** Official Written Spec templates. Add a row when a new book is baked. */
+
 
 export type WspOfficialId = 'wsp-blank' | 'wsp-endurance' | 'wsp-trt-blank';
 

@@ -1,4 +1,4 @@
-/** FTX standard verbiage — Section 4 from attached Standard Turf MPC book. */
+
 export const FTX_VERB_SEC4: Record<string, string> = {
   s4_1:
     'The control panel is designed to provide years of service with little or no maintenance. The most important item is to keep the panel clean and dry. Periodically inspect terminals for tightness, signs of overheating, and corrosion. Do not use the panel interior for storage. Follow the electrical schematics when replacing components. Only qualified electricians shall service the panel.',

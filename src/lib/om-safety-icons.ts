@@ -1,4 +1,4 @@
-/** Embedded safety icon data URLs — displayed at 26px */
+
 import type { SafetyAlertType } from './om-media';
 import { ICON_WARNING } from './icon-warning';
 import { ICON_CAUTION } from './icon-caution';

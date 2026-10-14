@@ -154,7 +154,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   return html;
 }
 
-/** A table with its own title. No Table N-M number and not part of the count. */
+
 export function renderStandaloneTableHtml(tbl: SectionTable, projectType: string): string {
   return renderGridTable(tbl, tableHeaderBlue(projectType));
 }
@@ -211,7 +211,7 @@ function compareParts(a: number[], b: number[]): number {
   return 0;
 }
 
-/** Number a figure stored on a heading key even when that key is not in the template list. */
+
 function includeStoredFigureKeys(keys: string[], mediaMap: MediaMap): string[] {
   const next = keys.slice();
   Object.keys(mediaMap).forEach((id) => {

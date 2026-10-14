@@ -6,7 +6,7 @@ import { getPrismaDocumentRegisterRepository } from '@/repositories/implementati
 
 export const runtime = 'nodejs';
 
-/** POST /api/drafts/rename — move a draft that was never Current. */
+
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {

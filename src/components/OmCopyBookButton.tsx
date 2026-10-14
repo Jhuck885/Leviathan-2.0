@@ -32,7 +32,7 @@ function retargetLocal(prefix: string, from: string, to: string) {
       next = JSON.stringify(parsed);
     }
   } catch {
-    /* keep the raw copy */
+    
   }
   localStorage.setItem(prefix + to, next);
 }
@@ -103,7 +103,7 @@ export function OmCopyBookButton({ documentNumber }: Props) {
         );
         localStorage.setItem('mci_om_load_from_server', next);
       } catch {
-        /* the server copy is what opens */
+        
       }
       window.location.href = omBuilderHref(next);
     } catch {

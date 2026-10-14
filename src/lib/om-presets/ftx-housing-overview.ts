@@ -1,4 +1,4 @@
-/** Pump Station Housing Unit — Table 1-1 from MCI–PS-0001011 VSS. Specs stay project-dynamic. */
+
 
 import { type SectionTable, newTableId, equalColWidths } from '@/lib/om-media';
 

@@ -1,21 +1,9 @@
-/**
- * Pure document number construction & base-key logic.
- * Extracted from the original index.html – domain rules unchanged.
- *
- * Format (non-negotiable):
- * MCI–[TYPE]-[PROJ NO.]–[CLIENT]–[DESCRIPTION]–[DOC TYPE]–[REVISION]
- *
- * Revision segment is always REV + code with NO spaces:
- *   0.1 → REV0.1
- *   A   → REVA
- *
- * Uses en-dash (–) between major segments and hyphen (-) between TYPE and PROJ NO.
- */
+
 
 import type { ProjectTypeCode, DocumentCategory, RevisionType } from './types';
 import { REVISION_LABELS } from './config/taxonomies';
 
-const EM = '\u2013'; // en-dash
+const EM = '\u2013'; 
 const HY = '-';
 
 export interface DocumentNumberParts {
@@ -29,12 +17,7 @@ export interface DocumentNumberParts {
   revisionType: RevisionType;
 }
 
-/**
- * Format revision for document titles / numbers: REV + code, no spaces.
- *   formatRevisionTag('0.1') → 'REV0.1'
- *   formatRevisionTag('A')   → 'REVA'
- *   formatRevisionTag('REV0.1') → 'REV0.1' (idempotent)
- */
+
 export function formatRevisionTag(revision: string): string {
   const r = (revision || '').trim().replace(/\s+/g, '');
   if (!r) return '';
@@ -42,10 +25,7 @@ export function formatRevisionTag(revision: string): string {
   return 'REV' + r;
 }
 
-/**
- * Build the full MCI document number.
- * Returns null if required parts are missing.
- */
+
 export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
   const { projectType, projectNumber, client, description, docType, revision } = parts;
   if (!projectType || !projectNumber.trim() || !docType || !revision) return null;
@@ -75,11 +55,7 @@ export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
   ].join('');
 }
 
-/**
- * Base key used for superseding logic.
- * Two documents share a base key when they have the same
- * Project Type + Project Number + Doc Type.
- */
+
 export function buildBaseKey(
   projectType: ProjectTypeCode,
   projectNumber: string,
@@ -90,7 +66,7 @@ export function buildBaseKey(
 }
 
 export function getRevisionLabel(revision: string): string {
-  // Labels keyed by bare code (0.1, A, …)
+  
   const bare = revision.replace(/^REV/i, '').trim();
   return REVISION_LABELS[bare] ?? REVISION_LABELS[revision] ?? revision;
 }
@@ -105,15 +81,12 @@ export interface ParsedDocumentNumber {
   baseKey: string;
 }
 
-/** Bare revision code: REV0.1 → 0.1, A → A. */
+
 export function bareRevision(revision: string): string {
   return (revision || '').trim().replace(/^REV/i, '').trim();
 }
 
-/**
- * Swap only the trailing REV segment. Keeps the rest of the number,
- * including whatever dash the book already uses.
- */
+
 export function replaceRevisionSegment(documentNumber: string, revision: string): string | null {
   const current = (documentNumber || '').trim();
   const revTag = formatRevisionTag(revision);
@@ -122,7 +95,7 @@ export function replaceRevisionSegment(documentNumber: string, revision: string)
   return current.replace(/REV[0-9A-Za-z.]+$/i, revTag);
 }
 
-/** Pull type, project, doc type, and revision out of an issued number. */
+
 export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
   const s = (raw || '').trim();
   const revMatch = s.match(/REV([0-9A-Za-z.]+)$/i);

@@ -1,8 +1,6 @@
 import { withAuth } from 'next-auth/middleware';
 
-/**
- * Protect app routes. Login, register, auth API, and health stay public.
- */
+
 export default withAuth({
   pages: {
     signIn: '/login',

@@ -15,7 +15,7 @@ import { FLOWTRONEX_HMI_BLUE } from '@/lib/om-presets/hmi-touchscreen';
 interface Props {
   plates: HmiPlate[];
   onChange: (next: HmiPlate[]) => void;
-  /** When true, hide the bottom + Add HMI Plate (parent puts it in media button row). */
+  
   hideAddButton?: boolean;
 }
 
@@ -198,7 +198,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
               </div>
             </div>
 
-            {/* Per-plate safety alerts — stay with this plate */}
+            
             {plateAlerts(p).map((al) => {
               const def = SAFETY_ALERT_DEFS[al.type];
               return (
@@ -347,7 +347,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
   );
 }
 
-/** Used by OmFieldBlock when the shared media row triggers + Add HMI Plate */
+
 export function appendEmptyHmiPlate(plates: HmiPlate[]): HmiPlate[] {
   return [
     ...plates,

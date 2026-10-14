@@ -1,4 +1,4 @@
-/** Pure HTML builder for full O&M / Written Spec document (cover → revision → TOC → body) */
+
 
 import { type MediaMap, getMedia, sectionTextBoxes, pageFlowOf } from './om-media';
 import { renderMediaHtml, buildFigureMap, renderStandaloneTableHtml } from './om-preview-media';
@@ -110,7 +110,7 @@ function normBody(text: string): string {
     .toLowerCase();
 }
 
-/** A custom block that repeats a template section word for word, and has no figure of its own, is not a second section. */
+
 function dropRepeatedCustoms(
   customs: Record<number, CustomSec[]>,
   fields: Record<string, string>,

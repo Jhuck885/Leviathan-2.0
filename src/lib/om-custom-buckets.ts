@@ -5,7 +5,7 @@ export function majorOfSectionNum(num: string, fallback: number): number {
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-/** A page by itself. Not a numbered section. Survives a save that dropped the flag. */
+
 export function isSoloPage(s: {
   page?: boolean;
   sectionNum?: string;
@@ -28,7 +28,7 @@ export function isStandaloneMajorCustom(
   return String(s.sectionNum).indexOf('.') === -1 && maj > templateMajorCount;
 }
 
-/** Keep the section number the writer saved. Do not slide 12+ down onto 6, 7, or 8. */
+
 export function collapseSkippedPackMajors(
   map: Record<number, CustomSection[]>
 ): Record<number, CustomSection[]> {
@@ -50,7 +50,7 @@ export function rebucketCustomSections(
   return collapseSkippedPackMajors(out);
 }
 
-/** Put renumbered sections back in the bucket they already lived in. */
+
 export function zipCustomSections(
   prev: Record<number, CustomSection[]>,
   packed: CustomSection[]
@@ -86,10 +86,7 @@ function hiddenMajorSet(hiddenIds: string[] | undefined): Set<number> {
   return set;
 }
 
-/**
- * Custom Level 1 blocks that must render because their template major
- * is hidden/removed, or they sit past the template.
- */
+
 export function standaloneCustomMajors(
   customSections: Record<number, CustomSection[]>,
   templateMajorCount: number,

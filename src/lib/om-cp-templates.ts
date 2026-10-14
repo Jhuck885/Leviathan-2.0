@@ -1,4 +1,4 @@
-/** MCI–CP O&M templates. Official bake: Internal VMS OMM. */
+
 
 export type CpTemplateId = 'blank' | 'cp-vms-omm';
 

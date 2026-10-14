@@ -1,11 +1,4 @@
-/**
- * O&M section templates by division.
- *
- * MCI–PS → Flowtronex. Official pack split is the Carta TOC:
- * 6 Pumps and Motors … 8 Electrical … 9 Instrumentation … 10 Drawings … 11 APPENDIX.
- * MCI–TRT → WET (om-template-wet.ts) — do not change from here.
- * MCI–CP + OMM → Internal VMS book (om-template-cp-vms.ts). Never the PS pack.
- */
+
 
 import {
   WET_MAJOR_SECTION_COUNT,
@@ -358,16 +351,16 @@ export type GetOmTemplateOpts = {
   wspTemplateId?: string | null;
 };
 
-/** Flowtronex 11-pack. Not for CP. */
+
 export function ftxOmTemplate(): OmTemplateBundle {
   return FTX_BUNDLE;
 }
 
-/** WET treatment book. */
+
 export function wetOmTemplate(wetTemplateId?: string | null): OmTemplateBundle {
   const wetId: WetTemplateId = isWetTemplateId(wetTemplateId) ? wetTemplateId : DEFAULT_WET_TEMPLATE_ID;
   return buildWetBundle(wetId);
 }
 
-/** Alias of selectOmTemplate — the only router. */
+
 export { selectOmTemplate as getOmTemplate } from './om-template-select';

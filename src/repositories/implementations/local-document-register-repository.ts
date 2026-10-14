@@ -1,10 +1,4 @@
-/**
- * LocalStorage implementation of DocumentRegisterRepository.
- * Preserves the exact behavior of the original static prototype.
- * Used during development and as a fallback until Postgres is wired.
- *
- * // SHAREPOINT ADAPTER POINT – replace this class with the Graph implementation later.
- */
+
 
 import type { DocumentRegisterEntry } from '@/domain/types';
 import type { DocumentRegisterRepository } from '../document-register-repository';
@@ -44,14 +38,14 @@ export class LocalDocumentRegisterRepository implements DocumentRegisterReposito
   ): Promise<DocumentRegisterEntry> {
     const register = load();
 
-    // Prevent exact duplicate Current numbers
+    
     if (register.some((r) => r.documentNumber === entry.documentNumber && r.status === 'Current')) {
       throw new Error(`${entry.documentNumber} is already in the register as Current.`);
     }
 
     const now = new Date().toISOString();
 
-    // Supersede any previous Current entries that share the same baseKey
+    
     register.forEach((r) => {
       if (r.baseKey === entry.baseKey && r.status === 'Current') {
         r.status = 'Superseded';

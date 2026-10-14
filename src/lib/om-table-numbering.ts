@@ -1,4 +1,4 @@
-/** Per-major grid-table captions: Table 1-1, Table 1-2, Table 2-1 … */
+
 
 import { type MediaMap, type SectionTable, getMedia } from './om-media';
 

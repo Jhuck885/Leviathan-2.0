@@ -6,7 +6,7 @@ import { getPrismaDocumentRegisterRepository } from '@/repositories/implementati
 
 export const runtime = 'nodejs';
 
-/** GET /api/register — list all register entries (shared) */
+
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
@@ -34,7 +34,7 @@ export async function GET() {
   }
 }
 
-/** POST /api/register — add Current entry; supersedes prior baseKey Currents */
+
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
   }
 }
 
-/** DELETE /api/register — clear entire register (writers only) */
+
 export async function DELETE() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {

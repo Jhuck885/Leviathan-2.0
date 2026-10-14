@@ -1,10 +1,4 @@
-/**
- * Browser-only media mirror.
- *
- * Neon receives a size-capped mediaMap (mediaMapForDraftSave).
- * This module keeps the FULL mediaMap (with dataUrls) in localStorage
- * so a hard refresh can restore figures the server may have stripped.
- */
+
 
 import type { MediaMap } from './om-media';
 import { mergeMediaMaps } from './om-draft-merge';
@@ -31,7 +25,7 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
   try {
     localStorage.setItem(mediaKey(documentNumber), JSON.stringify(map || {}));
   } catch (err) {
-    // Quota exceeded — try a lighter pass (drop empty keys only)
+    
     console.warn('Local media mirror save failed (quota?):', err);
     try {
       const slim: MediaMap = {};
@@ -51,12 +45,12 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
       });
       localStorage.setItem(mediaKey(documentNumber), JSON.stringify(slim));
     } catch {
-      // give up — server draft still has metadata
+      
     }
   }
 }
 
-/** Merge server/local draft media with the dedicated media mirror (mirror wins on dataUrl). */
+
 export function applyLocalMediaMirror(
   documentNumber: string,
   mediaMap: MediaMap | undefined

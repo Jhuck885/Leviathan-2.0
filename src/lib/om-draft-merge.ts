@@ -1,4 +1,4 @@
-/** Newest saved book wins. Never restore longer template text over a user deletion. */
+
 
 import type { MediaMap } from './om-media';
 import { sectionTextBoxes } from './om-media';
@@ -107,7 +107,7 @@ function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | 
   return out;
 }
 
-/** The newer save is the whole book. The older save may only put back picture bytes. */
+
 export function resolveDraftForLoad(
   server: DraftLike | null,
   local: DraftLike | null

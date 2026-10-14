@@ -35,7 +35,7 @@ export function normalizeColWidths(widths: number[]): number[] {
   return out;
 }
 
-/** Set one column to pct. Other columns keep their relative share of the leftover. */
+
 export function setColWidthAt(widths: number[], index: number, pct: number): number[] {
   const n = widths.length;
   if (n <= 0) return [];

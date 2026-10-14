@@ -1,9 +1,4 @@
-/**
- * Official CP VMS OMM go-by.
- * Verbiage: src/lib/om-presets/cp-vms-go-by.json (hand this file a new snapshot to reissue).
- * Structure stays here. Job number is NOT painted onto the next project.
- * Duplicate custom sections from builder exports are not part of the go-by.
- */
+
 
 import type { FixedSection, OmTemplateBundle, SectionGroup, TocEntry } from './om-template';
 import goBy from './om-presets/cp-vms-go-by.json';

@@ -66,8 +66,7 @@ function stockFor(division: DivisionCode, kind: DocKind, id: string): string {
   return FTX_STANDARD_VERBIAGE[id] || '';
 }
 
-/** Replace a field only when it is an exact copy of another division's stock paragraph.
- *  Do not match keywords. A VMS manual is allowed to say Flowtronex and WET. */
+
 export function stripForeignGoByFields(
   fields: Record<string, string>,
   division: DivisionCode,
@@ -96,7 +95,7 @@ export function stripForeignGoByFields(
   return next;
 }
 
-/** PS fields: replace an exact WET or VMS stock paragraph with the Flowtronex paragraph. */
+
 export function sanitizePsFields(
   fields: Record<string, string>,
   opts?: { description?: string; client?: string }
@@ -124,7 +123,7 @@ export function sanitizePsFields(
   return next;
 }
 
-/** Print pass: drop WET attachment / TOC lines from a PS document. */
+
 export function pruneWetPaintFromPsDocument(doc: Document): void {
   const lines = Array.from(
     doc.querySelectorAll('.om-attach-line, .toc-line, .om-attach-row, li, p')

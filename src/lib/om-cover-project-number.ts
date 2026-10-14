@@ -1,8 +1,4 @@
-/**
- * Short cover project line: MCI-{TYPE}-{PROJ}-{DOC TYPE}
- * Used by Cover panel, printed cover, and Document Context bar.
- * Does not rewrite the official full document number.
- */
+
 
 const SEP = /[\u2013\u2014-]/;
 
@@ -21,7 +17,7 @@ function asDocType(raw: string | undefined): string {
   return '';
 }
 
-/** Token immediately before REV…, else an explicit ctx.docType, else OMM. */
+
 export function coverDocTypeCode(
   documentNumber?: string | null,
   explicitDocType?: string | null

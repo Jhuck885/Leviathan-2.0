@@ -1,4 +1,4 @@
-/** Official PCN tables. Seeded once. Editable in the builder after that. */
+
 
 import { type SectionTable, newTableId, equalColWidths } from '@/lib/om-media';
 

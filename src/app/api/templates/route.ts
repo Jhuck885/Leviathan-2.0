@@ -5,7 +5,7 @@ import { listTemplateRecords, saveTemplateRecord } from '@/lib/draft-cabinet';
 
 export const runtime = 'nodejs';
 
-/** GET /api/templates — skeletons you can issue onto a new document number. */
+
 export async function GET() {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {

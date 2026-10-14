@@ -1,8 +1,4 @@
-/**
- * Flowtronex Standard Turf MPC O&M — official tables from attached book.
- * Titles and headers are editable in the builder (SectionMediaControls).
- * Seeded for MCI–PS via initialOmMedia().
- */
+
 
 import { type SectionTable, newTableId, equalColWidths } from '@/lib/om-media';
 
@@ -21,7 +17,7 @@ function makeTable(
   };
 }
 
-/** Table 3-1 – MPC Start Up Operations (Section 3.1) */
+
 export function createTable31StartUp(): SectionTable {
   return makeTable(
     'Table 3-1 – MPC Start Up Operations',
@@ -96,7 +92,7 @@ export function createTable31StartUp(): SectionTable {
   );
 }
 
-/** Table 3-2 – Door Switch Operation Description (Section 3.2) */
+
 export function createTable32DoorSwitch(): SectionTable {
   return makeTable(
     'Table 3-2 – Door Switch Operation Description',
@@ -185,7 +181,7 @@ export function createTable32DoorSwitch(): SectionTable {
   );
 }
 
-/** Table 4-1 – Maintenance Schedule (Section 4.5) */
+
 export function createTable41MaintenanceSchedule(): SectionTable {
   return makeTable(
     'Table 4-1 – Maintenance Schedule',
@@ -208,7 +204,7 @@ export function createTable41MaintenanceSchedule(): SectionTable {
   );
 }
 
-/** Table 4-2 – Maintenance Type Definitions (Section 4.5) */
+
 export function createTable42MaintenanceTypeDefs(): SectionTable {
   return makeTable(
     'Table 4-2 – Maintenance Type Definitions',
@@ -235,7 +231,7 @@ export function createTable42MaintenanceTypeDefs(): SectionTable {
   );
 }
 
-/** Table 5-1 – Troubleshooting Common Faults (Section 5.1) */
+
 export function createTable51Troubleshooting(): SectionTable {
   return makeTable(
     'Table 5-1 – Troubleshooting Common Faults',
@@ -296,7 +292,7 @@ export function createTable51Troubleshooting(): SectionTable {
   );
 }
 
-/** All standard FTX tables keyed by section field id. */
+
 export function createAllFtxStandardTables(): Record<string, SectionTable[]> {
   return {
     s3_1: [createTable31StartUp()],

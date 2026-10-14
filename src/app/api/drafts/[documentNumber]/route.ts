@@ -7,7 +7,7 @@ export const runtime = 'nodejs';
 
 type Params = { params: Promise<{ documentNumber: string }> };
 
-/** GET /api/drafts/[documentNumber] */
+
 export async function GET(_req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
@@ -35,7 +35,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
   }
 }
 
-/** DELETE /api/drafts/[documentNumber] */
+
 export async function DELETE(_req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {

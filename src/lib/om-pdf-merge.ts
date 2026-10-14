@@ -1,7 +1,4 @@
-/**
- * Client-side PDF pack merge (sections 6–11 / appendix).
- * Uses pdf-lib already in the project. Packs stay in session memory as data URLs.
- */
+
 
 import { PDFDocument } from 'pdf-lib';
 import {
@@ -19,7 +16,7 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
 }
 
 function triggerDownload(bytes: Uint8Array, filename: string): void {
-  // Copy into a fresh ArrayBuffer-backed view so Blob accepts it under strict DOM types
+  
   const copy = new Uint8Array(bytes.byteLength);
   copy.set(bytes);
   const blob = new Blob([copy.buffer], { type: 'application/pdf' });
@@ -42,10 +39,7 @@ export type MergePacksResult = {
   bytes?: Uint8Array;
 };
 
-/**
- * Merge ordered section packs into one PDF (page order = attachment order).
- * Skips entries without a session payload (re-attach required after Save Draft).
- */
+
 export async function mergePdfPacks(
   attachments: SectionPdfAttachment[]
 ): Promise<MergePacksResult> {
@@ -87,7 +81,7 @@ export async function mergePdfPacks(
   };
 }
 
-/** Merge packs and trigger a browser download. */
+
 export async function downloadMergedPdfPacks(
   attachments: SectionPdfAttachment[],
   filename: string

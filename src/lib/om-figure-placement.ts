@@ -13,12 +13,7 @@ export function figuresOn(
   return (images || []).filter((img) => figurePlacement(img) === side);
 }
 
-/**
- * Visual order in a section: [before figures] [body text] [after figures].
- * Up on the first after-figure crosses above the text.
- * Down on the last before-figure crosses below the text.
- * Cannot pass the section heading.
- */
+
 export function moveFigureAcrossText(
   images: SectionImage[],
   id: string,

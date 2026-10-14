@@ -1,4 +1,4 @@
-/** Flatten print text into single runs so Acrobat Edit PDF does not explode glyphs. */
+
 
 function asciiText(s: string): string {
   return String(s || '')

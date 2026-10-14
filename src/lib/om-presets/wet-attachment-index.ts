@@ -1,7 +1,4 @@
-/**
- * WET (MCI–TRT) pack attachment indexes — Sections 7–11.
- * Title is blank: the major heading is the only section title (same as Section 12).
- */
+
 
 import { type SectionTable, newTableId } from '@/lib/om-media';
 

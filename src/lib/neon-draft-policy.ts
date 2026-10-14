@@ -1,7 +1,4 @@
-/**
- * Who may persist O&M drafts to Neon.
- * All approved @motorcontrols.com writers. Same list as /register.
- */
+
 
 import { DEFAULT_ALLOWED_EMAILS, normalizeEmail as authNormalize } from './auth-users';
 

@@ -1,9 +1,4 @@
-/**
- * OmManualRepository interface.
- * Completely separate concern from the Document Register.
- *
- * // SHAREPOINT ADAPTER POINT
- */
+
 
 import type { OmManualDraft } from '@/domain/types';
 

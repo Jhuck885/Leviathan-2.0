@@ -1,4 +1,4 @@
-/** FTX standard verbiage — Section 3 from attached Standard Turf MPC book. */
+
 export const FTX_VERB_SEC3: Record<string, string> = {
   s3_1:
     'Below are the recommended procedures for starting or restarting the Pump Station with empty manifolds.\n\nIt is necessary to limit the flow rate throughout the Start-Up procedure to prevent damage to the system.\n\nUse Table 3-1 – MPC Start Up Operations.',

@@ -75,11 +75,11 @@ interface Props {
   showHmiPlateAdd?: boolean;
   onAddHmiPlate?: () => void;
   nextTableTitle?: string;
-  /** Revision-page tables. Same editor. No figure, alert, or table number. */
+  
   tablesOnly?: boolean;
-  /** One table already on the page. Hide the add buttons. */
+  
   editorOnly?: boolean;
-  /** Page already has its own table button. */
+  
   hideTableAdd?: boolean;
   extraButtons?: ReactNode;
 }

@@ -1,6 +1,4 @@
-/**
- * Per-draft overrides on the preset template.
- */
+
 
 import type { FixedSection, TocEntry } from './om-template';
 import {
@@ -14,9 +12,9 @@ export type SectionOverrides = {
   titles: Record<string, string>;
   hidden: string[];
   numbers: Record<string, string>;
-  /** Manual TOC page numbers keyed by section number. Empty means use the counted page. */
+  
   pages: Record<string, string>;
-  /** This document only. Absent means the table of contents is included. */
+  
   omitToc?: boolean;
 };
 

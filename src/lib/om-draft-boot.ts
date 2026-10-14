@@ -1,4 +1,4 @@
-/** Boot key for the Carta builder. URL wins; session context is the fallback. */
+
 
 function contextDocumentNumber(): string {
   if (typeof window === 'undefined') return '';
@@ -18,7 +18,7 @@ export function bootDocumentNumberFromWindow(): string {
     const urlDoc = new URLSearchParams(window.location.search).get('doc');
     if (urlDoc && urlDoc.trim()) return urlDoc.trim();
   } catch {
-    /* ignore */
+    
   }
   const fromCtx = contextDocumentNumber();
   if (fromCtx) {
@@ -27,7 +27,7 @@ export function bootDocumentNumberFromWindow(): string {
       url.searchParams.set('doc', fromCtx);
       window.history.replaceState({}, '', url.toString());
     } catch {
-      /* ignore */
+      
     }
     return fromCtx;
   }

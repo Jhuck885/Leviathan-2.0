@@ -1,7 +1,4 @@
-/**
- * Official Table 5-1 for the one WET O&M (MMF+RO+PX+CIP).
- * Seeded on section 5.3. Not used by the filter-tank maintenance procedure.
- */
+
 
 import { type SectionTable, newTableId, equalColWidths } from '@/lib/om-media';
 

@@ -58,6 +58,6 @@ export function syncStoredDivisionFromDocumentNumber(documentNumber: string): vo
     else delete obj.blankDocument;
     if (dirty) window.localStorage.setItem(KEY, JSON.stringify(obj));
   } catch {
-    /* ignore quota / parse */
+    
   }
 }

@@ -1,6 +1,4 @@
-/**
- * Lightweight rich text for O&M / Written Spec fields.
- */
+
 
 export const INDENT_UNIT = '  ';
 export const INDENT_PX = 22;
@@ -59,9 +57,9 @@ function linkHtml(href: string, label: string, color: string): string {
 
 export type FormatRichTextOptions = {
   linkColor?: string;
-  /** When set, every line uses this. Text box. */
+  
   align?: 'left' | 'center' | 'right' | 'justify';
-  /** Used only on lines that have no alignment of their own. */
+  
   fallbackAlign?: 'left' | 'center' | 'right' | 'justify';
 };
 
@@ -72,7 +70,7 @@ export function keepFieldText(s: string): string {
     .replace(/\n+$/g, '');
 }
 
-/** Marks the writer can insert. Print keeps the glyph; it does not swap it for a hyphen. */
+
 export const BULLET_OPTIONS: readonly { mark: string; label: string }[] = [
   { mark: '\u2022', label: 'Bullet' },
   { mark: '\u25CF', label: 'Filled circle' },
@@ -158,7 +156,7 @@ const BOLD_OPEN = '{b}';
 const BOLD_CLOSE = '{/b}';
 const BOLD_WRAP = /^\{b\}([\s\S]*)\{\/b\}$/;
 
-/** Whole cell or heading wrapped in bold. */
+
 export function isWrappedBold(raw: string): boolean {
   return BOLD_WRAP.test(String(raw || '').trim());
 }
@@ -195,12 +193,12 @@ function applyEmphasis(s: string): string {
   return s;
 }
 
-/** Bold markers inside a table cell. Does not add a block. */
+
 export function formatInlineMarks(raw: string): string {
   return applyEmphasis(escHtml(String(raw || '')));
 }
 
-/** Drop any marker the renderer did not consume so `{b}` never prints as text. */
+
 function stripDanglingMarkers(s: string): string {
   return s.replace(
     /\{\/?b\}|\{\/?i\}|\{\/?u\}|\{\/color\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}|\{\/size\}|\{size:\s*\d{1,2}\s*\}/gi,
@@ -225,7 +223,7 @@ function mergeRuns(runs: RichRun[]): RichRun[] {
   return out;
 }
 
-/** One level of bold, italic, and color. Nested `{b}{b}` stays bold through the outer close. */
+
 export function parseRichRuns(raw: string): RichRun[] {
   const s = String(raw || '');
   const runs: RichRun[] = [];
@@ -554,7 +552,7 @@ export function serializeLineEl(el: HTMLElement): string {
   return [...el.childNodes].map(serializeRichNode).join('');
 }
 
-/** Split on visible characters. Markers stay wrapped around each side and never count as text. */
+
 export function splitRichTextAt(raw: string, at: number): { before: string; after: string } {
   const runs = parseRichRuns(raw);
   const total = runs.reduce((n, run) => n + run.text.length, 0);

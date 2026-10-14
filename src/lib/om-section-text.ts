@@ -1,7 +1,4 @@
-/**
- * Search and spell corpus for the open book.
- * Titles, body, tables, captions, and alerts. Not text inside PDF images.
- */
+
 
 import { stripRichMarkers } from './om-rich-text';
 
@@ -22,10 +19,10 @@ export type SectionSearchHit = {
   level: 1 | 2 | 3;
   where: 'title' | 'body';
   snippet: string;
-  /** Character offset of the match in the title or body. */
+  
   matchStart: number;
   matchLength: number;
-  /** Exact characters that matched, so the page can mark them without rewriting the book. */
+  
   matchText?: string;
 };
 
@@ -95,7 +92,7 @@ export function searchSectionText(
   return hits;
 }
 
-/** Rough token list for spell-check review (skips URLs, numbers, markdown markers). */
+
 export function tokenizeForSpell(text: string): string[] {
   const raw = (text || '')
     .replace(/\[[^\]]*\]\([^)]+\)/g, ' ')
@@ -207,7 +204,7 @@ function selectField(el: HTMLInputElement | HTMLTextAreaElement, needle: string)
   try {
     el.setSelectionRange(i, i + needle.length);
   } catch {
-    /* ignore */
+    
   }
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   return true;
@@ -221,7 +218,7 @@ export function clearSearchHighlight(): void {
   clearWordHighlight();
 }
 
-/** Outline the section and mark the matched word. Does not write into the book. */
+
 export function applySearchHighlight(hit: SectionSearchHit): void {
   if (typeof document === 'undefined') return;
 

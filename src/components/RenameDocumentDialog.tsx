@@ -64,7 +64,7 @@ function retargetLocal(
       next = JSON.stringify(parsed);
     }
   } catch {
-    /* keep the raw copy */
+    
   }
   localStorage.setItem(prefix + to, next);
   if (mode === 'move' && from !== to) localStorage.removeItem(prefix + from);
@@ -177,7 +177,7 @@ export function RenameDocumentDialog({
       retargetLocal('mci_om_media_', from, next, move, ctx);
       rememberNumber(next, ctx);
     } catch {
-      /* the server copy is what a refresh loads */
+      
     }
     onRenamed({ to: next, ctx: { ...ctx, documentNumber: next } });
     onClose();

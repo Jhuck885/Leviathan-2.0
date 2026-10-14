@@ -1,17 +1,4 @@
-/**
- * Division logos + branding for O&M headers / cover.
- *
- * LOCKED (do not re-lump):
- *   MCI–PS–…  → Flowtronex
- *   MCI–FB–…  → FloBoy
- *   MCI–CP–…  → MCI
- *   MCI–TRT–… → WET
- *
- * WET primary (locked 2026-08-11):
- *   Pantone 306 C (Solid Coated)
- *   HEX #17B0E6 · RGB 20,177,231 · CMYK 75,0,1,0
- *   Logo: public/branding/WET_Primary_Logo.png
- */
+
 
 import { FTX_LOGO_DATA } from './ftx-logo-data';
 import { WET_LOGO_DATA } from './wet-logo-data';
@@ -19,22 +6,22 @@ import type { BrandingKey } from '@/domain/types';
 
 export { FTX_LOGO_DATA, WET_LOGO_DATA };
 
-/** Page header logo height (px) — Flowtronex + WET print headers (slightly larger for readability) */
+
 export const HEADER_LOGO_HEIGHT = 34;
 
-/** Cover logo height — matches official FTX O&M cover scale */
+
 export const COVER_LOGO_HEIGHT = 48;
 
-/** Flowtronex table / section bar blue (from FTX O&M samples) */
+
 export const FTX_BRAND_BLUE = '#00468B';
 
-/** MCI red */
+
 export const MCI_RED = '#C41230';
 
-/** WET primary — Pantone 306 C (table headers, major section titles, hyperlinks) */
+
 export const WET_BRAND_BLUE = '#17B0E6';
 
-/** FloBoy accent (placeholder until FloBoy sample locked) */
+
 export const FLOBOY_BRAND_BLUE = '#2E7D32';
 
 function wordmarkDataUrl(label: string, fill: string): string {
@@ -46,10 +33,10 @@ function wordmarkDataUrl(label: string, fill: string): string {
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-/** Public path for official MCI mark (login / CP branding) */
+
 export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
 
-/** Public path for official WET mark */
+
 export const WET_LOGO_PATH = '/branding/WET_Primary_Logo.png';
 
 const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);

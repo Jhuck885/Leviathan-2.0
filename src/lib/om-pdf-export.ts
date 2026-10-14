@@ -15,7 +15,7 @@ import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
 
-/** Company face for the whole book. Century Gothic only. */
+
 const OM_PRINT_FONT = "'Century Gothic', sans-serif";
 
 const ACROBAT_PRINT_HINT =

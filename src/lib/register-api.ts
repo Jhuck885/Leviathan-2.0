@@ -1,8 +1,4 @@
-/**
- * Browser client for the shared Document Register (Neon via /api/register).
- * On first load after the Neon switch, any old localStorage register rows
- * are POSTed once into Neon so numbers are not lost.
- */
+
 
 import type { DocumentRegisterEntry } from '@/domain/types';
 
@@ -21,7 +17,7 @@ function readLocalRegister(): DocumentRegisterEntry[] {
   }
 }
 
-/** Push any leftover browser-only rows into Neon (once per browser). */
+
 async function migrateLocalToNeon(): Promise<void> {
   if (typeof window === 'undefined') return;
   try {
@@ -35,12 +31,12 @@ async function migrateLocalToNeon(): Promise<void> {
     try {
       localStorage.setItem(MIGRATED_FLAG, '1');
     } catch {
-      // ignore
+      
     }
     return;
   }
 
-  // Newest last in local array historically — migrate Current first
+  
   const ordered = [...local].sort((a, b) => {
     if (a.status === 'Current' && b.status !== 'Current') return -1;
     if (b.status === 'Current' && a.status !== 'Current') return 1;
@@ -71,17 +67,17 @@ async function migrateLocalToNeon(): Promise<void> {
           supersededBy: null,
         }),
       });
-      // 409 already exists is fine — still counts as migrated
+      
     } catch {
-      // continue other rows
+      
     }
   }
 
   try {
     localStorage.setItem(MIGRATED_FLAG, '1');
-    // Keep local copy as backup until user confirms Neon list looks right
+    
   } catch {
-    // ignore
+    
   }
 }
 
@@ -91,7 +87,7 @@ export async function listRegister(): Promise<DocumentRegisterEntry[]> {
   const res = await fetch('/api/register');
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    // Fail soft: show local numbers so the Generator is not empty
+    
     const local = readLocalRegister();
     if (local.length) return local;
     throw new Error(data.error || 'Failed to load register');
@@ -138,6 +134,6 @@ export async function clearRegister(): Promise<void> {
   try {
     localStorage.removeItem(LOCAL_KEY);
   } catch {
-    // ignore
+    
   }
 }

@@ -1,4 +1,4 @@
-/** Keep a section heading on the same printed page as its first real body block. */
+
 
 function isHeadingEl(el: Element): boolean {
   return el.tagName === 'H2' || el.tagName === 'H3' || el.tagName === 'H4';

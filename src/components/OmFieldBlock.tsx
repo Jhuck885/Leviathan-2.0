@@ -163,7 +163,7 @@ export function OmFieldBlock({
       text = resolvePurposeText(text, { description: projectDescription, client });
     }
     if (text && text !== value) onChange(text);
-    // Only replace a leaked WET paragraph. An empty section stays empty.
+    
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [id, projectType]);
 

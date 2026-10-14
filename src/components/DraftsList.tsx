@@ -148,7 +148,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           }
         }
       } catch {
-        /* offline */
+        
       }
       try {
         const localRaw = localStorage.getItem('mci_om_draft_' + docNum);
@@ -185,7 +185,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           );
         }
       } catch {
-        /* iOS storage full — URL still opens the draft */
+        
       }
       router.push(omBuilderHref(docNum));
     } finally {
@@ -198,7 +198,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       localStorage.removeItem('mci_om_draft_' + docNum);
       localStorage.removeItem('mci_om_media_' + docNum);
     } catch {
-      /* ignore */
+      
     }
   };
 
@@ -472,7 +472,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           try {
             localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: to, num: to }));
           } catch {
-            /* ignore */
+            
           }
         }}
       />

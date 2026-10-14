@@ -39,7 +39,7 @@ function revisionKind(bare: string): RevisionType {
   return /^[A-E]$/i.test(bare) ? 'approval' : 'review';
 }
 
-/** POST /api/drafts/revise — copy the book forward and supersede the old number. */
+
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {

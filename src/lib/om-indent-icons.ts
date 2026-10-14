@@ -1,6 +1,6 @@
 import { createElement, type ReactNode } from 'react';
 
-/** Shared indent/outdent icons for RichTextArea — used by OMM, WSP, MNT, Blank, custom sections. */
+
 function TabArrow({ outdent }: { outdent?: boolean }): ReactNode {
   return createElement(
     'svg',

@@ -1,9 +1,4 @@
-/**
- * One cabinet for issued books.
- * Google Drive when the service account is set.
- * Otherwise the database already configured for login, so a number can be reopened.
- * Never fail the save just because Drive is absent.
- */
+
 import { DRIVE_DRAFTS_FOLDER_URL } from './drive-cabinet';
 import {
   driveDraftsConfigured,
@@ -292,7 +287,7 @@ function issuedOnDate(): string {
   return parts.replace(/\//g, '.');
 }
 
-/** Copy the book onto the next revision. The previous number stays. */
+
 export async function copyBookForward(opts: {
   from: string;
   to: string;
@@ -345,7 +340,7 @@ export async function copyBookForward(opts: {
   return { ...saved, ctx: nextCtx };
 }
 
-/** Second draft of the same book. Does not rename, delete, or supersede the source. */
+
 export async function copyBookToNewNumber(opts: { from: string; to: string; email: string }) {
   const from = opts.from.trim();
   const to = opts.to.trim();

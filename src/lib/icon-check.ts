@@ -1,4 +1,4 @@
-/** Safety Check Item — black circle and check, same as the sheet. */
+
 export const ICON_CHECK =
   'data:image/svg+xml,' +
   encodeURIComponent(
