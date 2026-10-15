@@ -46,7 +46,7 @@ export function LeaveSaveDialog({ open, busy, onSave, onDiscard, onCancel }: Pro
             onClick={onDiscard}
             className="text-xs font-semibold uppercase tracking-wide px-3.5 py-2 rounded border border-gray-300 text-gray-700 bg-white hover:bg-gray-100 disabled:opacity-50"
           >
-            Don't save
+            Don&apos;t save
           </button>
           <button
             type="button"
