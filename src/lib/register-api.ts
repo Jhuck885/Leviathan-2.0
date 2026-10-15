@@ -1,3 +1,4 @@
+import { REGISTER_CLEAR_CONFIRM } from './register-admin';
 
 
 import type { DocumentRegisterEntry } from '@/domain/types';
@@ -126,7 +127,11 @@ export async function removeFromRegister(id: string): Promise<void> {
 }
 
 export async function clearRegister(): Promise<void> {
-  const res = await fetch('/api/register', { method: 'DELETE' });
+  const res = await fetch('/api/register', {
+    method: 'DELETE',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: REGISTER_CLEAR_CONFIRM }),
+  });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
     throw new Error(data.error || 'Failed to clear register');

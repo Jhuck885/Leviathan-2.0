@@ -366,7 +366,8 @@ export function DocumentNumberGenerator() {
   }
 
   async function clearAll() {
-    if (!confirm('Clear all documents from the shared register?')) return;
+    const typed = prompt('This permanently clears every number in the shared register (admins only).\nType CLEAR to confirm.');
+    if (typed?.trim() !== 'CLEAR') return;
     try {
       await clearRegister();
       await loadRegister();
