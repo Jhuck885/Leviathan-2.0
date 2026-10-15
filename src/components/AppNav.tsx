@@ -11,6 +11,7 @@ const LINKS = [
   { href: '/dashboard', label: 'Dashboard' },
   { href: '/', label: 'Generator' },
   { href: '/om-builder', label: 'O&M Builder' },
+  { href: '/components', label: 'Components' },
 ] as const;
 
 export function AppNav() {

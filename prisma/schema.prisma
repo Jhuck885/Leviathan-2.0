@@ -66,3 +66,21 @@ model OmManualDraft {
   @@index([createdBy])
   @@index([status])
 }
+
+/// Component list (BOM) for a project, imported from CSV/XLSX. Replaced in full on each import.
+model ProjectComponent {
+  id            String   @id @default(cuid())
+  projectNumber String
+  manufacturer  String
+  partNumber    String
+  description   String
+  quantity      Int
+  tag           String?
+  section       String?
+  rowNumber     Int
+  sourceFile    String?
+  createdBy     String?
+  createdAt     DateTime @default(now())
+
+  @@index([projectNumber])
+}
