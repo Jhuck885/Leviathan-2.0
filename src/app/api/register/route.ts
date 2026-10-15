@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { isDatabaseConfigured } from '@/lib/prisma';
+import { checkRegisterClear } from '@/lib/register-admin';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 
 export const runtime = 'nodejs';
@@ -85,10 +86,12 @@ export async function POST(req: NextRequest) {
 }
 
 
-export async function DELETE() {
+export async function DELETE(req: NextRequest) {
   const session = await getServerSession(authOptions);
-  if (!session?.user?.email) {
-    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  const body = await req.json().catch(() => ({}));
+  const check = checkRegisterClear(session?.user?.email, body?.confirm);
+  if (!check.ok) {
+    return NextResponse.json({ error: check.error }, { status: check.status });
   }
 
   if (!isDatabaseConfigured()) {
