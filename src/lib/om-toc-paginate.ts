@@ -1,7 +1,7 @@
 
 
 import { compareSectionNums } from './om-section-numbering';
-import type { MediaMap } from './om-media';
+import type { MediaMap, SectionPdfAttachment } from './om-media';
 import type { FixedSection } from './om-template';
 import { isHidden, resolveSectionNum, type SectionOverrides } from './om-section-overrides';
 
@@ -271,6 +271,33 @@ function stampToc(root: HTMLElement, byNum: Record<string, number>, firstBodyPag
 }
 
 
+/**
+ * Page count for one pack. Uses the count read at attach time; if that is
+ * missing, scans the PDF bytes for page objects. Returns null when the count
+ * is unknown, so callers can warn instead of silently counting 0.
+ */
+export function packPageCount(p: Pick<SectionPdfAttachment, 'pageCount' | 'dataUrl'> | null | undefined): number | null {
+  const n = p?.pageCount;
+  if (typeof n === 'number' && n > 0) return n;
+  const url = p?.dataUrl || '';
+  if (url.length <= 32) return null;
+  try {
+    const i = url.indexOf(',');
+    const bin = atob(i >= 0 ? url.slice(i + 1) : url);
+    const found = bin.match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
+    return found > 0 ? found : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Fixed sections hidden directly, or whose major section (s<N>) is hidden. */
+function isPackSectionHidden(key: string, overrides?: SectionOverrides | null): boolean {
+  if (isHidden(key, overrides)) return true;
+  const major = key.match(/^s(\d+)_/);
+  return !!major && isHidden('s' + major[1], overrides);
+}
+
 export function pdfPageCountsBySection(
   mediaMap: MediaMap,
   fixed: FixedSection[],
@@ -283,7 +310,7 @@ export function pdfPageCountsBySection(
   const hidden = new Set<string>();
   fixed.forEach(([id, , num]) => {
     if (!id || !num) return;
-    if (isHidden(id, overrides)) hidden.add(id);
+    if (isPackSectionHidden(id, overrides)) hidden.add(id);
     else numFor.set(id, resolveSectionNum(id, num, overrides));
   });
   customs.forEach((s) => {
@@ -291,17 +318,14 @@ export function pdfPageCountsBySection(
   });
   const out: Record<string, number> = {};
   Object.entries(mediaMap || {}).forEach(([key, media]) => {
-    if (hidden.has(key)) return;
+    if (hidden.has(key) || isPackSectionHidden(key, overrides)) return;
     let num = numFor.get(key) || '';
     if (!num) {
       const m = key.match(/^s(\d+(?:_\d+)*)$/);
       if (m) num = m[1].replace(/_/g, '.');
     }
     if (!num) return;
-    const pages = (media?.pdfs || []).reduce((sum, p) => {
-      const n = p?.pageCount;
-      return sum + (typeof n === 'number' && n > 0 ? n : 0);
-    }, 0);
+    const pages = (media?.pdfs || []).reduce((sum, p) => sum + (packPageCount(p) ?? 0), 0);
     if (pages > 0) out[num] = (out[num] || 0) + pages;
   });
   return out;

@@ -12,7 +12,7 @@ import {
   type SectionPdfAttachment,
 } from '@/lib/om-media';
 import { mergeMediaMaps } from '@/lib/om-draft-merge';
-import { pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
+import { packPageCount, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
 import { buildEffectiveToc } from '@/lib/om-section-overrides';
 import type { FixedSection, TocEntry } from '@/lib/om-template';
 
@@ -121,9 +121,22 @@ describe('pain point 3: TOC page offsets from PDF packs', () => {
     expect(pdfPagesInsertedBefore(seven.num, by)).toBe(0);
   });
 
-  it.fails('a pack whose page count failed to read is not silently counted as 0 (SectionPdfAttach.tsx:64-72)', async () => {
+  it('a pack whose page count failed to read is not silently counted as 0 (SectionPdfAttach.tsx:64-72)', async () => {
     const m: MediaMap = { s6: { ...emptyMedia(), pdfs: [att('p6', await pdfBytes(3), undefined)] } };
     const by = pdfPageCountsBySection(m, fixed, []);
     expect(pdfPagesInsertedBefore('7', by)).toBe(3);
+  });
+
+  it('subsection packs are skipped when their major section is hidden', async () => {
+    const m: MediaMap = { s6_1: { ...emptyMedia(), pdfs: [att('p61', await pdfBytes(1), 4)] } };
+    const overrides = { titles: {}, hidden: ['s6'], numbers: {}, pages: {} };
+    expect(pdfPageCountsBySection(m, fixed, [], overrides)).toEqual({});
+    expect(pdfPageCountsBySection(m, fixed, [])).toEqual({ '6.1': 4 });
+  });
+
+  it('reports an unknown page count as null, not 0', () => {
+    expect(packPageCount({ pageCount: undefined, dataUrl: 'data:application/pdf;base64,' + Buffer.from('x'.repeat(64)).toString('base64') })).toBeNull();
+    expect(packPageCount({ pageCount: undefined, dataUrl: '' })).toBeNull();
+    expect(packPageCount({ pageCount: 5, dataUrl: '' })).toBe(5);
   });
 });
