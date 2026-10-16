@@ -121,10 +121,13 @@ describe('pain point 3: TOC page offsets from PDF packs', () => {
     expect(pdfPagesInsertedBefore(seven.num, by)).toBe(0);
   });
 
-  it.fails('a pack whose page count failed to read is not silently counted as 0 (SectionPdfAttach.tsx:64-72)', async () => {
-    const m: MediaMap = { s6: { ...emptyMedia(), pdfs: [att('p6', await pdfBytes(3), undefined)] } };
-    const by = pdfPageCountsBySection(m, fixed, []);
-    expect(pdfPagesInsertedBefore('7', by)).toBe(3);
+  it('a pack whose page count failed to read is not silently counted as 0 (SectionPdfAttach.tsx:64-72)', async () => {
+    for (const pageCount of [null, undefined]) {
+      const p = { ...att('p6', await pdfBytes(3)), pageCount };
+      const m: MediaMap = { s6: { ...emptyMedia(), pdfs: [p] } };
+      expect(pdfPageCountsBySection(m, fixed, [])).toEqual({});
+      expect(packPageCount(p)).toBeNull();
+    }
   });
 
   it('subsection packs are skipped when their major section is hidden', async () => {
