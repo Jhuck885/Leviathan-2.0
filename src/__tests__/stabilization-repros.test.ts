@@ -64,7 +64,7 @@ describe('pain point 2: mergePdfPacks', () => {
     expect(r.pageCount).toBe(5);
   });
 
-  it.fails('reports an error for an encrypted PDF instead of merging it silently (om-pdf-merge.ts:59)', async () => {
+  it('reports an error for an encrypted PDF instead of merging it silently (om-pdf-merge.ts:59)', async () => {
     const r = await mergePdfPacks([att('enc', await encryptedPdf())]);
     expect(r.errors.length).toBeGreaterThan(0);
   });
