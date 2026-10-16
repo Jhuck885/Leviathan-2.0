@@ -49,7 +49,7 @@ describe('pain point 1: section PDF attach does not survive save/reload', () => 
     expect(mediaMapForDraftSave(map).s6.pdfs![0].dataUrl.length).toBeGreaterThan(32);
   });
 
-  it.fails('draft merge restores a PDF payload from the local copy (om-draft-merge.ts:70)', async () => {
+  it('draft merge restores a PDF payload from the local copy (om-draft-merge.ts:70)', async () => {
     const local = att('p', await pdfBytes(1), 1);
     const server: MediaMap = { s6: { ...emptyMedia(), pdfs: [{ ...local, dataUrl: '' }] } };
     const fill: MediaMap = { s6: { ...emptyMedia(), pdfs: [local] } };
