@@ -69,7 +69,7 @@ describe('pain point 2: mergePdfPacks', () => {
     expect(r.errors.length).toBeGreaterThan(0);
   });
 
-  it.fails('flags a truncated PDF instead of silently merging only part of it (om-pdf-merge.ts:59-63)', async () => {
+  it('flags a truncated PDF instead of silently merging only part of it (om-pdf-merge.ts:59-63)', async () => {
     // 2-page pack cut at 70%: pdf-lib recovers 1 page, no error. Today: ok:true, pageCount:3, errors:[].
     const good = await pdfBytes(2);
     const r = await mergePdfPacks([att('good', good), att('trunc', good.slice(0, Math.floor(good.length * 0.7)))]);

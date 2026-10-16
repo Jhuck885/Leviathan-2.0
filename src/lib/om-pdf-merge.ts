@@ -1,6 +1,6 @@
 
 
-import { PDFDocument } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFNumber } from 'pdf-lib';
 import {
   type SectionPdfAttachment,
   pdfHasPayload,
@@ -62,6 +62,14 @@ export async function mergePdfPacks(
         throw new Error('PDF is encrypted or password-protected. Save an unprotected copy and re-attach it.');
       }
       const indices = src.getPageIndices();
+      // A truncated/corrupt file can still parse but lose pages: compare the
+      // page tree's declared /Count with the pages actually recovered.
+      const declared = src.catalog.Pages().lookupMaybe(PDFName.of('Count'), PDFNumber)?.asNumber();
+      if (declared !== undefined && declared !== indices.length) {
+        throw new Error(
+          `PDF looks truncated or damaged: ${indices.length} of ${declared} pages could be read. Re-export the file and re-attach it.`
+        );
+      }
       const copied = await out.copyPages(src, indices);
       copied.forEach((p) => out.addPage(p));
       pageCount += indices.length;
