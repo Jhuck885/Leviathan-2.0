@@ -105,19 +105,18 @@ describe('pain point 3: TOC page offsets from PDF packs', () => {
     expect(pdfPagesInsertedBefore('8', by)).toBe(10);
   });
 
-  it.fails('hidden section packs are not counted (om-toc-paginate.ts:286-297 ignores hidden)', async () => {
+  it('hidden section packs are not counted (om-toc-paginate.ts:286-297 ignores hidden)', async () => {
     const overrides = { titles: {}, hidden: ['s6'], numbers: {}, pages: {} };
     const entries = buildEffectiveToc(toc, fixed, overrides, {});
-    // Callers (om-document-html.ts:307, OmBuilderCanvas.tsx:362) pass template fixed, no overrides.
-    const by = pdfPageCountsBySection(await map(), fixed, []);
+    const by = pdfPageCountsBySection(await map(), fixed, [], overrides);
     entries.forEach((e) => expect(pdfPagesInsertedBefore(e.num, by)).toBe(0));
   });
 
-  it.fails('renumbered section carries its pack offset to its new number (om-toc-paginate.ts:279-281)', async () => {
+  it('renumbered section carries its pack offset to its new number (om-toc-paginate.ts:279-281)', async () => {
     // Swap: s6 now displays as 8, s8 as 6. The pack (in s6) now sits last, so nothing follows it.
     const overrides = { titles: {}, hidden: [], numbers: { s6: '8', s8: '6' }, pages: {} };
     const entries = buildEffectiveToc(toc, fixed, overrides, {});
-    const by = pdfPageCountsBySection(await map(), fixed, []);
+    const by = pdfPageCountsBySection(await map(), fixed, [], overrides);
     const seven = entries.find((e) => e.num === '7')!;
     expect(pdfPagesInsertedBefore(seven.num, by)).toBe(0);
   });

@@ -307,7 +307,8 @@ export function buildOmDocumentHtml(opts: {
   const pdfBySec = pdfPageCountsBySection(
     mediaMap,
     baseFixed,
-    Object.values(customSections).flat().map((s) => ({ id: s.id, sectionNum: s.sectionNum }))
+    Object.values(customSections).flat().map((s) => ({ id: s.id, sectionNum: s.sectionNum })),
+    overrides
   );
 
   let html = renderCoverPageHtml({ ...ctx }, cover);
