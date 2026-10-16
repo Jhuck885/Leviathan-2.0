@@ -1,6 +1,6 @@
 
 
-import type { MediaMap } from './om-media';
+import type { MediaMap, SectionPdfAttachment } from './om-media';
 import { sectionTextBoxes } from './om-media';
 
 export type DraftLike = {
@@ -67,7 +67,7 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
       images,
       tables,
       alerts,
-      pdfs: (b.pdfs && b.pdfs.length ? b.pdfs : f.pdfs) || [],
+      pdfs: fillPdfBytes(b.pdfs && b.pdfs.length ? b.pdfs : f.pdfs, f.pdfs),
       hmiPlates,
       ...(sectionTextBoxes(b).length || sectionTextBoxes(f).length
         ? { textBoxes: sectionTextBoxes(b).length ? sectionTextBoxes(b) : sectionTextBoxes(f) }
@@ -81,6 +81,18 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
     };
   });
   return out;
+}
+
+/** Keep local PDF bytes when the chosen entry was stripped (draft storage drops PDF bodies). */
+function fillPdfBytes(
+  current: SectionPdfAttachment[] | undefined,
+  previous: SectionPdfAttachment[] | undefined
+): SectionPdfAttachment[] {
+  return (current || []).map((p) => {
+    if (hasPayload(p.dataUrl)) return p;
+    const match = (previous || []).find((item) => item.id === p.id);
+    return match && hasPayload(match.dataUrl) ? { ...p, dataUrl: match.dataUrl } : p;
+  });
 }
 
 function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | undefined): MediaMap {
@@ -97,6 +109,7 @@ function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | 
         const match = (previous.images || []).find((item) => item.id === img.id);
         return match && hasPayload(match.dataUrl) ? { ...img, dataUrl: match.dataUrl } : img;
       }),
+      ...(current.pdfs ? { pdfs: fillPdfBytes(current.pdfs, previous.pdfs) } : {}),
       hmiPlates: (current.hmiPlates || []).map((plate) => {
         if (hasPayload(plate.dataUrl)) return plate;
         const match = (previous.hmiPlates || []).find((item) => item.id === plate.id);
