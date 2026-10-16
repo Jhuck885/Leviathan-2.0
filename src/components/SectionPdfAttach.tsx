@@ -1,6 +1,7 @@
 'use client';
 
 import { useRef, useState } from 'react';
+import { packPageCount } from '@/lib/om-toc-paginate';
 import {
   type SectionMedia,
   type SectionPdfAttachment,
@@ -61,14 +62,15 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
         reader.readAsDataURL(file);
       });
 
-      let pageCount: number | undefined;
+      let pageCount: number | null = null;
       try {
         const { PDFDocument } = await import('pdf-lib');
         const bytes = dataUrlToUint8Array(dataUrl);
         const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-        pageCount = doc.getPageCount();
+        const n = doc.getPageCount();
+        pageCount = n > 0 ? n : null;
       } catch {
-        
+        pageCount = null; // unknown: the pack shows a warning instead of counting 0
       }
 
       const att: SectionPdfAttachment = {
@@ -144,11 +146,17 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
               <div className="text-[12px] font-semibold text-gray-800 truncate">{p.fileName}</div>
               <div className="text-[10px] text-gray-500">
                 {formatBytes(p.byteSize)}
-                {typeof p.pageCount === 'number'
-                  ? ` · ${p.pageCount} page${p.pageCount === 1 ? '' : 's'}`
-                  : ''}
+                {(() => {
+                  const n = packPageCount(p);
+                  return n === null ? '' : ` · ${n} page${n === 1 ? '' : 's'}`;
+                })()}
                 {ready ? ' · ready to merge' : ' · re-attach required (not in draft storage)'}
               </div>
+              {ready && packPageCount(p) === null && (
+                <div className="text-[10px] font-semibold text-red-700">
+                  Page count could not be read. TOC page numbers after this section may be wrong; re-attach or check this PDF.
+                </div>
+              )}
             </div>
             <button
               type="button"
