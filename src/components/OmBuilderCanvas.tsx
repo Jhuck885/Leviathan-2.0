@@ -359,8 +359,8 @@ export function OmBuilderCanvas(props: {
     [tpl, sectionOverrides, customSections]
   );
   const pdfBySec = useMemo(
-    () => pdfPageCountsBySection(mediaMap, tpl.fixed, customsFlat),
-    [mediaMap, tpl, customsFlat]
+    () => pdfPageCountsBySection(mediaMap, tpl.fixed, customsFlat, sectionOverrides),
+    [mediaMap, tpl, customsFlat, sectionOverrides]
   );
   const pdfBefore = useMemo(() => {
     const out: Record<string, number> = {};

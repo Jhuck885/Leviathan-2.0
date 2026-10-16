@@ -3,6 +3,7 @@
 import { compareSectionNums } from './om-section-numbering';
 import type { MediaMap } from './om-media';
 import type { FixedSection } from './om-template';
+import { isHidden, resolveSectionNum, type SectionOverrides } from './om-section-overrides';
 
 const PAGE_H = Math.round((11 - 0.55 - 0.55) * 96);
 const RUNNING_HEADER = 34 + 18;
@@ -273,17 +274,24 @@ function stampToc(root: HTMLElement, byNum: Record<string, number>, firstBodyPag
 export function pdfPageCountsBySection(
   mediaMap: MediaMap,
   fixed: FixedSection[],
-  customs: { id: string; sectionNum: string }[]
+  customs: { id: string; sectionNum: string }[],
+  overrides?: SectionOverrides | null
 ): Record<string, number> {
+  // Key packs by the number the section actually displays (renumber overrides)
+  // and skip hidden sections, so offsets match the rendered TOC.
   const numFor = new Map<string, string>();
+  const hidden = new Set<string>();
   fixed.forEach(([id, , num]) => {
-    if (id && num) numFor.set(id, num);
+    if (!id || !num) return;
+    if (isHidden(id, overrides)) hidden.add(id);
+    else numFor.set(id, resolveSectionNum(id, num, overrides));
   });
   customs.forEach((s) => {
     if (s.id && s.sectionNum) numFor.set(s.id, s.sectionNum);
   });
   const out: Record<string, number> = {};
   Object.entries(mediaMap || {}).forEach(([key, media]) => {
+    if (hidden.has(key)) return;
     let num = numFor.get(key) || '';
     if (!num) {
       const m = key.match(/^s(\d+(?:_\d+)*)$/);
