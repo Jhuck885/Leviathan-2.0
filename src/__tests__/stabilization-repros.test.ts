@@ -76,7 +76,7 @@ describe('pain point 2: mergePdfPacks', () => {
     expect(r.errors.length > 0 || r.pageCount === 4).toBe(true);
   });
 
-  it.fails('does not report ok when one of the packs failed (om-pdf-merge.ts:74-80)', async () => {
+  it('does not report ok when one of the packs failed (om-pdf-merge.ts:74-80)', async () => {
     const corrupt = new Uint8Array(Buffer.from('not a pdf at all, just junk bytes here'));
     const r = await mergePdfPacks([att('good', await pdfBytes(2)), att('bad', corrupt)]);
     expect(r.errors.length).toBe(1);

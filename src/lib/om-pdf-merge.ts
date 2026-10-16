@@ -67,15 +67,17 @@ export async function mergePdfPacks(
     }
   }
 
-  if (pageCount === 0) {
-    return { ok: false, pageCount: 0, fileCount: ready.length, errors };
+  // Any failed pack fails the whole merge: a partial pack would silently drop
+  // cutsheets, so report the per-file errors instead of a short download.
+  if (pageCount === 0 || errors.length) {
+    return { ok: false, pageCount: 0, fileCount: ready.length - errors.length, errors };
   }
 
   const saved = await out.save();
   return {
     ok: true,
     pageCount,
-    fileCount: ready.length - errors.length,
+    fileCount: ready.length,
     errors,
     bytes: saved,
   };
