@@ -10,8 +10,9 @@ import {
   newPdfId,
   formatBytes,
   isPdfPackSection,
-  pdfHasPayload,
+  pdfIsAvailable,
 } from '@/lib/om-media';
+import { uploadPdfToBlob } from '@/lib/pdf-blob-client';
 
 
 const ATTACH_PDF_ENABLED = false;
@@ -73,12 +74,24 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
         pageCount = null; // unknown: the pack shows a warning instead of counting 0
       }
 
+      // Store the PDF in Blob so Save Draft keeps a reference; on failure keep
+      // session-only bytes (previous behaviour) and say so.
+      let blob: SectionPdfAttachment['blob'];
+      try {
+        blob = await uploadPdfToBlob(file);
+      } catch (err) {
+        alert(
+          `${err instanceof Error ? err.message : 'PDF upload failed.'}\n\nThe PDF is attached for this session only; re-attach it after reload.`
+        );
+      }
+
       const att: SectionPdfAttachment = {
         id: newPdfId(),
         fileName: file.name,
         dataUrl,
         byteSize: file.size,
         pageCount,
+        ...(blob ? { blob } : {}),
       };
 
       onChange({
@@ -132,7 +145,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       )}
 
       {pdfs.map((p) => {
-        const ready = pdfHasPayload(p);
+        const ready = pdfIsAvailable(p);
         return (
           <div
             key={p.id}

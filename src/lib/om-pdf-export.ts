@@ -5,6 +5,7 @@ import {
   pdfHasPayload,
 } from './om-media';
 import { downloadMergedPdfPacks } from './om-pdf-merge';
+import { hydratePdfBlobs } from './pdf-blob-client';
 import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
 import { applyMeasuredTocPages } from './om-toc-paginate';
 import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './om-mnt-prune';
@@ -412,14 +413,20 @@ export async function exportOmPdf(
   const brandBlue = brandTableBlue(type);
   const PRINT_CSS = buildPrintCss(brandBlue);
 
-  const attachments: SectionPdfAttachment[] = mediaMap ? collectOrderedPdfAttachments(mediaMap) : [];
+  // PDFs saved to Blob come back from drafts as references; fetch their bytes first.
+  const hydrated = mediaMap ? await hydratePdfBlobs(mediaMap) : { mediaMap, errors: [] as string[] };
+  const attachments: SectionPdfAttachment[] = hydrated.mediaMap
+    ? collectOrderedPdfAttachments(hydrated.mediaMap)
+    : [];
   const ready = attachments.filter(pdfHasPayload);
   const baseName = (filename || 'O&M').replace(/\.pdf$/i, '');
   let packsMerged = false;
   let packPages = 0;
-  let packErrors: string[] = [];
+  let packErrors: string[] = [...hydrated.errors];
 
-  if (ready.length) {
+  if (packErrors.length) {
+    // A pack could not be fetched: do not download a pack file that is missing it (R2c).
+  } else if (ready.length) {
     try {
       const result = await downloadMergedPdfPacks(ready, `${baseName}-SECTION-PACKS.pdf`);
       packsMerged = result.ok;

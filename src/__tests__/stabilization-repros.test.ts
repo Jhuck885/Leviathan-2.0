@@ -44,9 +44,15 @@ describe('pain point 1: section PDF attach does not survive save/reload', () => 
     expect(mediaMapForDraftSave(map).s6.images[0].dataUrl.length).toBeGreaterThan(32);
   });
 
-  it.fails('keeps a small PDF payload on draft save (om-media.ts:538 always blanks it)', async () => {
-    const map: MediaMap = { s6: { ...emptyMedia(), pdfs: [att('p', await pdfBytes(1), 1)] } };
-    expect(mediaMapForDraftSave(map).s6.pdfs![0].dataUrl.length).toBeGreaterThan(32);
+  // R1b: drafts keep a private Blob reference instead of the bytes (browser/draft
+  // storage is too small for PDF bodies); export fetches the bytes back.
+  it('keeps a small PDF payload on draft save (om-media.ts:538 always blanks it)', async () => {
+    const blob = { pathname: 'om-pdfs/p-abc.pdf', size: 1234 };
+    const map: MediaMap = { s6: { ...emptyMedia(), pdfs: [{ ...att('p', await pdfBytes(1), 1), blob }] } };
+    const saved = mediaMapForDraftSave(map).s6.pdfs![0];
+    expect(saved.blob).toEqual(blob);
+    expect(saved.pageCount).toBe(1);
+    expect(saved.dataUrl).toBe('');
   });
 
   it('draft merge restores a PDF payload from the local copy (om-draft-merge.ts:70)', async () => {

@@ -84,6 +84,12 @@ export interface SectionSafetyAlert {
   message: string;
 }
 
+/** Reference to the PDF in the private Blob store (bytes are not kept in drafts). */
+export interface SectionPdfBlobRef {
+  pathname: string;
+  size: number;
+}
+
 export interface SectionPdfAttachment {
   id: string;
   fileName: string;
@@ -91,6 +97,8 @@ export interface SectionPdfAttachment {
   byteSize: number;
   /** Read once at attach time; null when it could not be read. */
   pageCount?: number | null;
+  /** Set when the PDF was stored in Blob; draft save keeps this instead of the bytes. */
+  blob?: SectionPdfBlobRef;
 }
 
 export interface HmiPlate {
@@ -452,6 +460,11 @@ export function pdfHasPayload(p: SectionPdfAttachment): boolean {
   return !!(p.dataUrl && p.dataUrl.length > 32);
 }
 
+/** Bytes in this session, or a stored Blob reference that export can fetch. */
+export function pdfIsAvailable(p: SectionPdfAttachment): boolean {
+  return pdfHasPayload(p) || !!p.blob?.pathname;
+}
+
 function maybeKeepDataUrl(dataUrl: string | undefined): string {
   if (!dataUrl) return '';
   if (dataUrl.length > DRAFT_DATAURL_MAX_CHARS) return '';
@@ -545,6 +558,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         byteSize: p.byteSize,
         pageCount: p.pageCount,
         dataUrl: '',
+        ...(p.blob?.pathname ? { blob: { pathname: p.blob.pathname, size: p.blob.size } } : {}),
       })),
       ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
       ...(sectionTextBoxes(m).length
