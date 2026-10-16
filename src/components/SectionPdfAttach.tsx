@@ -62,14 +62,15 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
         reader.readAsDataURL(file);
       });
 
-      let pageCount: number | undefined;
+      let pageCount: number | null = null;
       try {
         const { PDFDocument } = await import('pdf-lib');
         const bytes = dataUrlToUint8Array(dataUrl);
         const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-        pageCount = doc.getPageCount();
+        const n = doc.getPageCount();
+        pageCount = n > 0 ? n : null;
       } catch {
-        
+        pageCount = null; // unknown: the pack shows a warning instead of counting 0
       }
 
       const att: SectionPdfAttachment = {

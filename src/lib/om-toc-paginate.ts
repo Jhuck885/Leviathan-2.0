@@ -272,23 +272,12 @@ function stampToc(root: HTMLElement, byNum: Record<string, number>, firstBodyPag
 
 
 /**
- * Page count for one pack. Uses the count read at attach time; if that is
- * missing, scans the PDF bytes for page objects. Returns null when the count
- * is unknown, so callers can warn instead of silently counting 0.
+ * Page count for one pack, as read once at attach time. Returns null when it
+ * is unknown (read failed), so callers can warn instead of silently using 0.
  */
-export function packPageCount(p: Pick<SectionPdfAttachment, 'pageCount' | 'dataUrl'> | null | undefined): number | null {
+export function packPageCount(p: Pick<SectionPdfAttachment, 'pageCount'> | null | undefined): number | null {
   const n = p?.pageCount;
-  if (typeof n === 'number' && n > 0) return n;
-  const url = p?.dataUrl || '';
-  if (url.length <= 32) return null;
-  try {
-    const i = url.indexOf(',');
-    const bin = atob(i >= 0 ? url.slice(i + 1) : url);
-    const found = bin.match(/\/Type\s*\/Page(?![a-zA-Z])/g)?.length ?? 0;
-    return found > 0 ? found : null;
-  } catch {
-    return null;
-  }
+  return typeof n === 'number' && n > 0 ? n : null;
 }
 
 /** Fixed sections hidden directly, or whose major section (s<N>) is hidden. */

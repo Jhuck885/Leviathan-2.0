@@ -89,7 +89,8 @@ export interface SectionPdfAttachment {
   fileName: string;
   dataUrl: string;
   byteSize: number;
-  pageCount?: number;
+  /** Read once at attach time; null when it could not be read. */
+  pageCount?: number | null;
 }
 
 export interface HmiPlate {
