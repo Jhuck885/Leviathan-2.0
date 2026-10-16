@@ -24,6 +24,7 @@ import {
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { exportOmPdf } from '@/lib/om-pdf-export';
+import { markPdfBlobsSaved } from '@/lib/pdf-blob-client';
 import { getOmTemplate, emptyFieldMap, majorBodyFieldId } from '@/lib/om-template';
 import {
   type SectionOverrides,
@@ -179,6 +180,8 @@ export function OmBuilder() {
       if (JSON.stringify(serverPayload).length > 3_400_000) {
         serverPayload.cover = { ...coverOut, systemImageDataUrl: '' };
       }
+      // Once a server save is attempted, uploaded PDFs may be referenced by a draft: stop auto-deleting them.
+      markPdfBlobsSaved();
       const send = async (payload: typeof serverPayload) => {
         const res = await fetch('/api/drafts', {
           method: 'POST',

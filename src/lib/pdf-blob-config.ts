@@ -16,3 +16,19 @@ export function isValidPdfBlobPathname(pathname: unknown): pathname is string {
   if (pathname.includes('..') || pathname.includes('\\') || pathname.includes('//')) return false;
   return /\.pdf$/i.test(pathname);
 }
+
+/** Signed download URLs are short-lived and scoped to one pathname, read-only. */
+export const PDF_BLOB_URL_TTL_MS = 5 * 60 * 1000;
+
+export const PDF_NOT_A_PDF = 'Stored file is not a PDF (missing %PDF header). Re-attach the original PDF.';
+
+/** True when the bytes start with the PDF magic "%PDF-" (allowing up to 1 KB of leading junk, per spec practice). */
+export function hasPdfMagic(bytes: Uint8Array): boolean {
+  const limit = Math.min(bytes.length - 5, 1024);
+  for (let i = 0; i <= limit; i++) {
+    if (bytes[i] === 0x25 && bytes[i + 1] === 0x50 && bytes[i + 2] === 0x44 && bytes[i + 3] === 0x46 && bytes[i + 4] === 0x2d) {
+      return true;
+    }
+  }
+  return false;
+}

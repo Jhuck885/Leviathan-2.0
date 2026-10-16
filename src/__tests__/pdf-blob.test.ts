@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const { getMock, handleUploadMock, session } = vi.hoisted(() => ({
+const { getMock, handleUploadMock, delMock, issueMock, presignMock, session } = vi.hoisted(() => ({
   getMock: vi.fn(),
   handleUploadMock: vi.fn(),
+  delMock: vi.fn(),
+  issueMock: vi.fn(),
+  presignMock: vi.fn(),
   session: { email: null as string | null },
 }));
 
@@ -11,13 +14,19 @@ vi.mock('next-auth', () => ({
   getServerSession: async () => (session.email ? { user: { email: session.email } } : null),
 }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
-vi.mock('@vercel/blob', () => ({ get: getMock }));
+vi.mock('@vercel/blob', () => ({ get: getMock, del: delMock, issueSignedToken: issueMock, presignUrl: presignMock }));
 vi.mock('@vercel/blob/client', () => ({ handleUpload: handleUploadMock }));
 
-import { GET } from '@/app/api/pdf-blobs/file/route';
+import { DELETE, GET } from '@/app/api/pdf-blobs/file/route';
 import { POST } from '@/app/api/pdf-blobs/upload/route';
-import { isValidPdfBlobPathname } from '@/lib/pdf-blob-config';
-import { hydratePdfBlobs } from '@/lib/pdf-blob-client';
+import { hasPdfMagic, isValidPdfBlobPathname } from '@/lib/pdf-blob-config';
+import {
+  _fetchPdfDataUrlForTest,
+  _trackUploadedForTest,
+  deleteUnsavedPdfBlob,
+  hydratePdfBlobs,
+  markPdfBlobsSaved,
+} from '@/lib/pdf-blob-client';
 import { emptyMedia, type MediaMap } from '@/lib/om-media';
 
 const fileReq = (pathname: string) =>
@@ -29,8 +38,9 @@ const tokenBody = { type: 'blob.generate-client-token', payload: { pathname: 'om
 beforeEach(() => {
   session.email = 'writer@motorcontrols.com';
   process.env.BLOB_READ_WRITE_TOKEN = 'test-token';
-  getMock.mockReset();
-  handleUploadMock.mockReset();
+  [getMock, handleUploadMock, delMock, issueMock, presignMock].forEach((m) => m.mockReset());
+  issueMock.mockResolvedValue({ delegationToken: 'd', clientSigningToken: 'c', validUntil: 0 });
+  presignMock.mockResolvedValue({ presignedUrl: 'https://store.private.blob.vercel-storage.com/om-pdfs/a.pdf?sig=x' });
 });
 afterEach(() => {
   delete process.env.BLOB_READ_WRITE_TOKEN;
@@ -57,17 +67,54 @@ describe('GET /api/pdf-blobs/file', () => {
     expect(getMock).not.toHaveBeenCalled();
   });
 
-  it('returns 404 when the blob is missing and streams it privately when found', async () => {
+  it('returns 404 when the blob is missing', async () => {
     getMock.mockResolvedValueOnce(null);
     expect((await GET(fileReq('om-pdfs/a.pdf'))).status).toBe(404);
+    expect(presignMock).not.toHaveBeenCalled();
+  });
 
-    getMock.mockResolvedValueOnce({ statusCode: 200, stream: new Blob(['%PDF-1.7']).stream(), blob: {} });
+  it('rejects a stored file without the %PDF header (b)', async () => {
+    getMock.mockResolvedValueOnce({ statusCode: 206, stream: new Blob(['<html>nope</html>']).stream(), blob: {} });
+    const res = await GET(fileReq('om-pdfs/a.pdf'));
+    expect(res.status).toBe(415);
+    expect((await res.json()).error).toMatch(/not a PDF/);
+    expect(presignMock).not.toHaveBeenCalled();
+  });
+
+  it('returns a short-lived GET-only signed URL scoped to the pathname (G1)', async () => {
+    getMock.mockResolvedValueOnce({ statusCode: 206, stream: new Blob(['%PDF-1.7\n...']).stream(), blob: {} });
+    const before = Date.now();
     const res = await GET(fileReq('om-pdfs/a.pdf'));
     expect(res.status).toBe(200);
-    expect(res.headers.get('content-type')).toBe('application/pdf');
-    expect(res.headers.get('cache-control')).toMatch(/private/);
-    expect(await res.text()).toBe('%PDF-1.7');
-    expect(getMock).toHaveBeenLastCalledWith('om-pdfs/a.pdf', { access: 'private' });
+    expect(res.headers.get('cache-control')).toMatch(/no-store/);
+    const json = await res.json();
+    expect(json.url).toMatch(/sig=/);
+    expect(getMock).toHaveBeenCalledWith('om-pdfs/a.pdf', { access: 'private', headers: { Range: 'bytes=0-1028' } });
+    const issued = issueMock.mock.calls[0][0];
+    expect(issued.pathname).toBe('om-pdfs/a.pdf');
+    expect(issued.operations).toEqual(['get']);
+    expect(issued.validUntil - before).toBeLessThanOrEqual(5 * 60 * 1000 + 1000);
+    expect(presignMock.mock.calls[0][1]).toMatchObject({ operation: 'get', pathname: 'om-pdfs/a.pdf', access: 'private' });
+  });
+});
+
+describe('DELETE /api/pdf-blobs/file (G2)', () => {
+  const delReq = (p: string) => fileReq(p);
+
+  it('requires a session, the token, and an om-pdfs/ pathname', async () => {
+    session.email = null;
+    expect((await DELETE(delReq('om-pdfs/a.pdf'))).status).toBe(401);
+    session.email = 'writer@motorcontrols.com';
+    expect((await DELETE(delReq('other/a.pdf'))).status).toBe(400);
+    delete process.env.BLOB_READ_WRITE_TOKEN;
+    expect((await DELETE(delReq('om-pdfs/a.pdf'))).status).toBe(503);
+    expect(delMock).not.toHaveBeenCalled();
+  });
+
+  it('deletes the blob', async () => {
+    const res = await DELETE(delReq('om-pdfs/a.pdf'));
+    expect(res.status).toBe(200);
+    expect(delMock).toHaveBeenCalledWith('om-pdfs/a.pdf');
   });
 });
 
@@ -96,6 +143,18 @@ describe('POST /api/pdf-blobs/upload', () => {
     const json = await res.json();
     expect(json.opts.allowedContentTypes).toEqual(['application/pdf']);
     expect(json.opts.addRandomSuffix).toBe(true);
+  });
+
+  it('returns a generic error and logs details server-side (c)', async () => {
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    handleUploadMock.mockRejectedValueOnce(new Error('internal store detail xyz'));
+    const res = await POST(uploadReq(tokenBody));
+    expect(res.status).toBe(400);
+    const json = await res.json();
+    expect(json.error).toBe('Could not start the PDF upload.');
+    expect(JSON.stringify(json)).not.toMatch(/xyz/);
+    expect(String(log.mock.calls[0])).toMatch(/xyz/);
+    log.mockRestore();
   });
 });
 
@@ -131,5 +190,49 @@ describe('pdf blob helpers', () => {
     expect(pdfs[3].dataUrl).toBe(local);
     expect(errors).toEqual(['gone.pdf: PDF not found']);
     expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+
+  it('checks the %PDF magic bytes', () => {
+    const enc = (t: string) => new TextEncoder().encode(t);
+    expect(hasPdfMagic(enc('%PDF-1.7 rest'))).toBe(true);
+    expect(hasPdfMagic(enc('\n\n%PDF-1.4'))).toBe(true);
+    expect(hasPdfMagic(enc('<html>'))).toBe(false);
+    expect(hasPdfMagic(new Uint8Array())).toBe(false);
+  });
+
+  it('downloads via the signed URL and rejects non-PDF bytes (G1, b)', async () => {
+    const pdf = new TextEncoder().encode('%PDF-1.7 body');
+    const fetcher = vi.fn(async (url: string) =>
+      url.startsWith('/api/')
+        ? new Response(JSON.stringify({ url: 'https://signed.example/x' }), { status: 200 })
+        : new Response(pdf, { status: 200 })
+    ) as unknown as typeof fetch;
+    const dataUrl = await _fetchPdfDataUrlForTest('om-pdfs/a.pdf', fetcher);
+    expect(dataUrl).toBe('data:application/pdf;base64,' + Buffer.from(pdf).toString('base64'));
+    expect((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[1][0]).toBe('https://signed.example/x');
+
+    const bad = vi.fn(async (url: string) =>
+      url.startsWith('/api/')
+        ? new Response(JSON.stringify({ url: 'https://signed.example/x' }), { status: 200 })
+        : new Response('<html>', { status: 200 })
+    ) as unknown as typeof fetch;
+    await expect(_fetchPdfDataUrlForTest('om-pdfs/a.pdf', bad)).rejects.toThrow(/not a PDF/);
+  });
+
+  it('deletes only unsaved session uploads, best-effort (G2)', async () => {
+    const ok = vi.fn(async () => new Response('{}', { status: 200 })) as unknown as typeof fetch;
+    expect(await deleteUnsavedPdfBlob('om-pdfs/never-uploaded.pdf', ok)).toBe(false);
+    expect(ok).not.toHaveBeenCalled();
+
+    _trackUploadedForTest('om-pdfs/fresh.pdf');
+    expect(await deleteUnsavedPdfBlob('om-pdfs/fresh.pdf', ok)).toBe(true);
+
+    _trackUploadedForTest('om-pdfs/saved.pdf');
+    markPdfBlobsSaved();
+    expect(await deleteUnsavedPdfBlob('om-pdfs/saved.pdf', ok)).toBe(false);
+
+    _trackUploadedForTest('om-pdfs/net.pdf');
+    const boom = vi.fn(async () => { throw new Error('offline'); }) as unknown as typeof fetch;
+    await expect(deleteUnsavedPdfBlob('om-pdfs/net.pdf', boom)).resolves.toBe(false);
   });
 });

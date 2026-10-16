@@ -39,9 +39,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json(result);
   } catch (err) {
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Upload token failed' },
-      { status: 400 }
-    );
+    console.error('POST /api/pdf-blobs/upload', err);
+    return NextResponse.json({ error: 'Could not start the PDF upload.' }, { status: 400 });
   }
 }

@@ -12,7 +12,7 @@ import {
   isPdfPackSection,
   pdfIsAvailable,
 } from '@/lib/om-media';
-import { uploadPdfToBlob } from '@/lib/pdf-blob-client';
+import { deleteUnsavedPdfBlob, uploadPdfToBlob } from '@/lib/pdf-blob-client';
 
 
 const ATTACH_PDF_ENABLED = false;
@@ -110,6 +110,8 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
   }
 
   function remove(id: string) {
+    const removed = pdfs.find((p) => p.id === id);
+    void deleteUnsavedPdfBlob(removed?.blob?.pathname); // best-effort; never blocks the UI
     onChange({
       ...media,
       images: media.images || [],
