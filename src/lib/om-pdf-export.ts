@@ -506,7 +506,10 @@ export async function exportOmPdf(
   if (packsMerged) {
     w.alert(`Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\n` + ACROBAT_PRINT_HINT);
   } else if (packErrors.length) {
-    w.alert('Section packs could not be merged:\n\n' + packErrors.join('\n'));
+    w.alert(
+      'Section packs were NOT downloaded. Fix or re-attach these PDFs and export again:\n\n' +
+        packErrors.join('\n')
+    );
   } else {
     w.alert(ACROBAT_PRINT_HINT);
   }
