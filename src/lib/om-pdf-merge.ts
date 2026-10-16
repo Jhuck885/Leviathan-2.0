@@ -57,6 +57,10 @@ export async function mergePdfPacks(
     try {
       const bytes = dataUrlToUint8Array(att.dataUrl);
       const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      if (src.isEncrypted) {
+        // pdf-lib cannot decrypt; copying would produce blank pages.
+        throw new Error('PDF is encrypted or password-protected. Save an unprotected copy and re-attach it.');
+      }
       const indices = src.getPageIndices();
       const copied = await out.copyPages(src, indices);
       copied.forEach((p) => out.addPage(p));
