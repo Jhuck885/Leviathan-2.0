@@ -32,3 +32,6 @@ export function hasPdfMagic(bytes: Uint8Array): boolean {
   }
   return false;
 }
+
+/** DELETE refuses blobs uploaded longer ago than this (they may be referenced by saved drafts). */
+export const PDF_BLOB_DELETE_MAX_AGE_MS = 60 * 60 * 1000;

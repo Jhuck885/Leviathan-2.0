@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const { getMock, handleUploadMock, delMock, issueMock, presignMock, session } = vi.hoisted(() => ({
+const { getMock, handleUploadMock, delMock, headMock, issueMock, presignMock, NotFound, session } = vi.hoisted(() => ({
+  headMock: vi.fn(),
+  NotFound: class BlobNotFoundError extends Error {},
   getMock: vi.fn(),
   handleUploadMock: vi.fn(),
   delMock: vi.fn(),
@@ -14,12 +16,19 @@ vi.mock('next-auth', () => ({
   getServerSession: async () => (session.email ? { user: { email: session.email } } : null),
 }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
-vi.mock('@vercel/blob', () => ({ get: getMock, del: delMock, issueSignedToken: issueMock, presignUrl: presignMock }));
+vi.mock('@vercel/blob', () => ({
+  get: getMock,
+  del: delMock,
+  head: headMock,
+  issueSignedToken: issueMock,
+  presignUrl: presignMock,
+  BlobNotFoundError: NotFound,
+}));
 vi.mock('@vercel/blob/client', () => ({ handleUpload: handleUploadMock }));
 
 import { DELETE, GET } from '@/app/api/pdf-blobs/file/route';
 import { POST } from '@/app/api/pdf-blobs/upload/route';
-import { hasPdfMagic, isValidPdfBlobPathname } from '@/lib/pdf-blob-config';
+import { PDF_BLOB_DELETE_MAX_AGE_MS, hasPdfMagic, isValidPdfBlobPathname } from '@/lib/pdf-blob-config';
 import {
   _fetchPdfDataUrlForTest,
   _trackUploadedForTest,
@@ -38,7 +47,7 @@ const tokenBody = { type: 'blob.generate-client-token', payload: { pathname: 'om
 beforeEach(() => {
   session.email = 'writer@motorcontrols.com';
   process.env.BLOB_READ_WRITE_TOKEN = 'test-token';
-  [getMock, handleUploadMock, delMock, issueMock, presignMock].forEach((m) => m.mockReset());
+  [getMock, handleUploadMock, delMock, headMock, issueMock, presignMock].forEach((m) => m.mockReset());
   issueMock.mockResolvedValue({ delegationToken: 'd', clientSigningToken: 'c', validUntil: 0 });
   presignMock.mockResolvedValue({ presignedUrl: 'https://store.private.blob.vercel-storage.com/om-pdfs/a.pdf?sig=x' });
 });
@@ -111,10 +120,24 @@ describe('DELETE /api/pdf-blobs/file (G2)', () => {
     expect(delMock).not.toHaveBeenCalled();
   });
 
-  it('deletes the blob', async () => {
+  it('deletes a fresh blob', async () => {
+    headMock.mockResolvedValueOnce({ uploadedAt: new Date(Date.now() - 5 * 60 * 1000) });
     const res = await DELETE(delReq('om-pdfs/a.pdf'));
     expect(res.status).toBe(200);
+    expect(headMock).toHaveBeenCalledWith('om-pdfs/a.pdf');
     expect(delMock).toHaveBeenCalledWith('om-pdfs/a.pdf');
+  });
+
+  it('refuses an old blob with 409 and does not delete it', async () => {
+    headMock.mockResolvedValueOnce({ uploadedAt: new Date(Date.now() - PDF_BLOB_DELETE_MAX_AGE_MS - 60_000) });
+    expect((await DELETE(delReq('om-pdfs/a.pdf'))).status).toBe(409);
+    expect(delMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 for a missing blob', async () => {
+    headMock.mockRejectedValueOnce(new NotFound('missing'));
+    expect((await DELETE(delReq('om-pdfs/a.pdf'))).status).toBe(404);
+    expect(delMock).not.toHaveBeenCalled();
   });
 });
 

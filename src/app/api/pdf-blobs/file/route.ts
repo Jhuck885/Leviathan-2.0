@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { del, get, issueSignedToken, presignUrl } from '@vercel/blob';
+import { BlobNotFoundError, del, get, head, issueSignedToken, presignUrl } from '@vercel/blob';
 import { authOptions } from '@/lib/auth';
 import {
+  PDF_BLOB_DELETE_MAX_AGE_MS,
   PDF_BLOB_NOT_CONFIGURED,
   PDF_BLOB_URL_TTL_MS,
   PDF_NOT_A_PDF,
@@ -97,6 +98,19 @@ export async function DELETE(req: NextRequest) {
   const g = await gate(req);
   if (!g.ok) return g.res;
   try {
+    let uploadedAt: Date;
+    try {
+      uploadedAt = (await head(g.pathname)).uploadedAt;
+    } catch (err) {
+      if (err instanceof BlobNotFoundError) {
+        return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
+      }
+      throw err;
+    }
+    // Server-side limit: only fresh uploads (never yet referenced by a saved draft) may be deleted.
+    if (Date.now() - new Date(uploadedAt).getTime() > PDF_BLOB_DELETE_MAX_AGE_MS) {
+      return NextResponse.json({ error: 'PDF is too old to delete here' }, { status: 409 });
+    }
     await del(g.pathname);
     return NextResponse.json({ ok: true });
   } catch (err) {
