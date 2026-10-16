@@ -1,5 +1,8 @@
 import type { MediaMap, SectionPdfAttachment, SectionPdfBlobRef } from './om-media';
-import { PDF_BLOB_PREFIX } from './pdf-blob-config';
+import { PDF_BLOB_PREFIX, PDF_NOT_A_PDF, hasPdfMagic } from './pdf-blob-config';
+
+/** Pathnames uploaded in this browser session that no saved draft can reference yet. */
+const uploadedThisSession = new Set<string>();
 
 /** Upload a PDF to the private store via the auth-gated token route. Throws with a readable message. */
 export async function uploadPdfToBlob(file: File): Promise<SectionPdfBlobRef> {
@@ -10,25 +13,60 @@ export async function uploadPdfToBlob(file: File): Promise<SectionPdfBlobRef> {
     handleUploadUrl: '/api/pdf-blobs/upload',
     contentType: 'application/pdf',
   });
+  uploadedThisSession.add(res.pathname);
   return { pathname: res.pathname, size: file.size };
 }
 
-async function fetchPdfDataUrl(pathname: string): Promise<string> {
-  const res = await fetch('/api/pdf-blobs/file?pathname=' + encodeURIComponent(pathname), {
+/** Call after a successful Save Draft: those blobs may now be referenced and must not be auto-deleted. */
+export function markPdfBlobsSaved(): void {
+  uploadedThisSession.clear();
+}
+
+/**
+ * Best-effort delete when a pack is removed. Only blobs uploaded in this session
+ * (never saved into a draft, so no draft or draft copy points at them) are deleted;
+ * anything else is left for a later sweep. Never throws.
+ */
+export async function deleteUnsavedPdfBlob(
+  pathname: string | undefined,
+  doFetch: typeof fetch = fetch
+): Promise<boolean> {
+  if (!pathname || !uploadedThisSession.has(pathname)) return false;
+  try {
+    const res = await doFetch('/api/pdf-blobs/file?pathname=' + encodeURIComponent(pathname), { method: 'DELETE' });
+    if (res.ok) uploadedThisSession.delete(pathname);
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/** Test hook. */
+export function _trackUploadedForTest(pathname: string): void {
+  uploadedThisSession.add(pathname);
+}
+
+async function fetchPdfDataUrl(pathname: string, doFetch: typeof fetch = fetch): Promise<string> {
+  const res = await doFetch('/api/pdf-blobs/file?pathname=' + encodeURIComponent(pathname), {
     cache: 'no-store',
   });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok || typeof data.url !== 'string') {
     throw new Error(data.error || `PDF download failed (${res.status})`);
   }
-  const blob = await res.blob();
-  return await new Promise<string>((resolve, reject) => {
-    const reader = new FileReader();
-    reader.onload = () => resolve(String(reader.result || ''));
-    reader.onerror = () => reject(new Error('Could not read downloaded PDF.'));
-    reader.readAsDataURL(blob);
-  });
+  // Direct download from Blob via the short-lived signed URL (no function size cap).
+  const file = await doFetch(data.url, { cache: 'no-store' });
+  if (!file.ok) throw new Error(`PDF download failed (${file.status})`);
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  if (!hasPdfMagic(bytes)) throw new Error(PDF_NOT_A_PDF);
+  let bin = '';
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  }
+  return 'data:application/pdf;base64,' + btoa(bin);
 }
+
+export { fetchPdfDataUrl as _fetchPdfDataUrlForTest };
 
 /**
  * Fill in bytes for PDFs that only have a blob reference (e.g. after draft load).

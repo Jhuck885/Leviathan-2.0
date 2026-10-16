@@ -46,7 +46,7 @@ describe('pain point 1: section PDF attach does not survive save/reload', () => 
 
   // R1b: drafts keep a private Blob reference instead of the bytes (browser/draft
   // storage is too small for PDF bodies); export fetches the bytes back.
-  it('keeps a small PDF payload on draft save (om-media.ts:538 always blanks it)', async () => {
+  it('draft save keeps the PDF blob reference and page count, not the bytes (om-media.ts:538)', async () => {
     const blob = { pathname: 'om-pdfs/p-abc.pdf', size: 1234 };
     const map: MediaMap = { s6: { ...emptyMedia(), pdfs: [{ ...att('p', await pdfBytes(1), 1), blob }] } };
     const saved = mediaMapForDraftSave(map).s6.pdfs![0];
