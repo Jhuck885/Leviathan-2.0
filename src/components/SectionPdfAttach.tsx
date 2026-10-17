@@ -15,7 +15,7 @@ import {
 import { deleteUnsavedPdfBlob, uploadPdfToBlob } from '@/lib/pdf-blob-client';
 
 
-const ATTACH_PDF_ENABLED = false;
+const ATTACH_PDF_ENABLED = true;
 
 interface Props {
   sectionId: string;
@@ -49,7 +49,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     }
     if (file.size > PDF_ATTACH_WARN_BYTES) {
       const ok = confirm(
-        `This PDF is ${formatBytes(file.size)}. It will stay in memory for this session and merge into Generate PDF.\n\nSave Draft will NOT keep the file body (browser storage is too small) — you will re-attach after reload.\n\nContinue?`
+        `This PDF is ${formatBytes(file.size)}. Large PDFs take longer to upload and to merge into Generate PDF.\n\nContinue?`
       );
       if (!ok) return;
     }
