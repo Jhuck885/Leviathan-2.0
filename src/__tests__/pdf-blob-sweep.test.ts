@@ -4,7 +4,7 @@ import {
   collectReferencedPathnames,
   cronAuthorized,
   runSweep,
-  toBlobPathname,
+  extractBlobPathnames,
   type ListedBlob,
   type SweepDeps,
 } from '@/lib/pdf-blob-sweep';
@@ -46,9 +46,14 @@ describe('assertSweepablePath', () => {
 
 describe('references', () => {
   it('normalizes full blob URLs to pathnames', () => {
-    expect(toBlobPathname('https://abc.private.blob.vercel-storage.com/om-pdfs/u/a%20b.pdf?x=1')).toBe('om-pdfs/u/a b.pdf');
-    expect(toBlobPathname('om-pdfs/u/a.pdf')).toBe('om-pdfs/u/a.pdf');
-    expect(toBlobPathname('library/a.pdf')).toBeNull();
+    expect(extractBlobPathnames('https://abc.private.blob.vercel-storage.com/om-pdfs/u/a%20b.pdf?x=1')).toContain('om-pdfs/u/a b.pdf');
+    expect(extractBlobPathnames('https://abc.blob.vercel-storage.com/om-pdfs%2Fu%2Fc.pdf')).toContain('om-pdfs/u/c.pdf');
+    expect(extractBlobPathnames('om-pdfs/u/a.pdf')).toEqual(['om-pdfs/u/a.pdf']);
+    expect(extractBlobPathnames('library/a.pdf')).toEqual([]);
+  });
+  it('finds pathnames embedded in rich-text HTML', () => {
+    const html = '<p>See <a href="https://x.public.blob.vercel-storage.com/om-pdfs/foo-abc.pdf">cutsheet</a> and om-pdfs/bar-1.pdf.</p>';
+    expect(extractBlobPathnames(html).sort()).toEqual(['om-pdfs/bar-1.pdf', 'om-pdfs/foo-abc.pdf']);
   });
   it('finds references anywhere in the draft JSON', () => {
     const refs = collectReferencedPathnames([draft('om-pdfs/a.pdf'), { customSections: { x: [{ note: 'om-pdfs/b.pdf' }] } }]);
@@ -92,6 +97,26 @@ describe('runSweep', () => {
     expect(deleted.some((p) => !p.startsWith('om-pdfs/'))).toBe(false);
   });
 
+  it('keeps a blob referenced only inside rich-text HTML', async () => {
+    const { d, del } = deps(
+      [...filler.map((p) => blob(p)), blob('om-pdfs/foo-abc.pdf')],
+      [...fillerDrafts, { fields: { note: '<a href="https://x.public.blob.vercel-storage.com/om-pdfs/foo-abc.pdf">x</a>' } }]
+    );
+    const r = await runSweep(d, { dryRun: false });
+    expect(r.orphans).toEqual([]);
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it('ratio breaker is skipped for small listings (3 blobs, 1 orphan)', async () => {
+    const { d, del } = deps(
+      [blob('om-pdfs/k1.pdf'), blob('om-pdfs/k2.pdf'), blob('om-pdfs/o.pdf')],
+      [draft('om-pdfs/k1.pdf'), draft('om-pdfs/k2.pdf')]
+    );
+    const r = await runSweep(d, { dryRun: false });
+    expect(r.aborted).toBeUndefined();
+    expect(del.mock.calls[0][0]).toEqual(['om-pdfs/o.pdf']);
+  });
+
   it('dry run deletes nothing', async () => {
     const { d, del } = deps([...filler.map((p) => blob(p)), blob('om-pdfs/orphan.pdf')], fillerDrafts);
     const r = await runSweep(d, { dryRun: true });
@@ -113,13 +138,14 @@ describe('runSweep', () => {
     expect(del).not.toHaveBeenCalled();
   });
 
-  it('breaker: more than 25% orphans aborts unless forced', async () => {
-    const blobs = [blob('om-pdfs/keep.pdf'), blob('om-pdfs/o1.pdf'), blob('om-pdfs/o2.pdf')];
-    const a = deps(blobs, [draft('om-pdfs/keep.pdf')]);
+  it('breaker: more than 25% orphans aborts unless forced (20+ blobs)', async () => {
+    const keepP = Array.from({ length: 14 }, (_, i) => `om-pdfs/k${i}.pdf`);
+    const blobs = [...keepP.map((p) => blob(p)), ...Array.from({ length: 6 }, (_, i) => blob(`om-pdfs/o${i}.pdf`))];
+    const a = deps(blobs, keepP.map(draft));
     expect((await runSweep(a.d, { dryRun: false })).aborted).toBeTruthy();
     expect(a.del).not.toHaveBeenCalled();
-    const b = deps(blobs, [draft('om-pdfs/keep.pdf')]);
-    expect((await runSweep(b.d, { dryRun: false, force: true })).deleted).toHaveLength(2);
+    const b = deps(blobs, keepP.map(draft));
+    expect((await runSweep(b.d, { dryRun: false, force: true })).deleted).toHaveLength(6);
   });
 
   it('breaker: more than 50 orphans aborts', async () => {

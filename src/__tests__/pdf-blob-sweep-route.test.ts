@@ -80,6 +80,15 @@ describe('sweep route', () => {
     expect(body.deleted).toEqual(['om-pdfs/orphan.pdf']);
   });
 
+  it('cron with ?dry=1 reports without deleting', async () => {
+    const r = req('GET', { authorization: 'Bearer test-secret' });
+    (r as unknown as { nextUrl: URL }).nextUrl = new URL('http://localhost/api/pdf-blobs/sweep?dry=1');
+    const body = await (await GET(r)).json();
+    expect(body.dryRun).toBe(true);
+    expect(body.orphans).toHaveLength(1);
+    expect(del).not.toHaveBeenCalled();
+  });
+
   it('cron with the right Bearer runs the sweep', async () => {
     const body = await (await GET(req('GET', { authorization: 'Bearer test-secret' }))).json();
     expect(body.dryRun).toBe(false);

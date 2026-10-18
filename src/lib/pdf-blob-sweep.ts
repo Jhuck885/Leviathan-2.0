@@ -10,6 +10,8 @@ export const SWEEP_PREFIX = PDF_BLOB_PREFIX;
 export const SWEEP_CONFIRM = 'SWEEP';
 export const SWEEP_MAX_ORPHANS = 50;
 export const SWEEP_MAX_ORPHAN_RATIO = 0.25;
+/** The ratio check only applies once the listing has at least this many blobs. */
+export const SWEEP_RATIO_MIN_BLOBS = 20;
 
 export class UnsweepablePathError extends Error {}
 
@@ -25,21 +27,25 @@ export function assertSweepablePath(pathname: unknown): asserts pathname is stri
   }
 }
 
-/** A stored blob pathname or full blob URL -> om-pdfs/... pathname, else null. */
-export function toBlobPathname(value: string): string | null {
-  const i = value.indexOf(SWEEP_PREFIX);
-  if (i < 0) return null;
-  let path = value;
-  if (/^https?:\/\//i.test(value)) {
-    try {
-      path = decodeURIComponent(new URL(value).pathname).replace(/^\/+/, '');
-    } catch {
-      return null;
-    }
-  } else {
-    path = value.slice(i).split(/[?#\s"']/)[0];
+const PATH_RES = [/om-pdfs\/[^\s"'<>?#]*?\.pdf/gi, /om-pdfs\/[^\n"'<>?#]*?\.pdf/gi];
+
+/**
+ * Every om-pdfs/...pdf substring in a string (full URLs, bare pathnames, or
+ * pathnames inside rich-text HTML). Over-matching only keeps more blobs.
+ */
+export function extractBlobPathnames(value: string): string[] {
+  if (!value.includes('om-pdfs')) return [];
+  const out = new Set<string>();
+  const scan = (text: string) => {
+    for (const re of PATH_RES) for (const m of text.match(re) || []) out.add(m);
+  };
+  scan(value);
+  try {
+    scan(decodeURIComponent(value));
+  } catch {
+    scan(value.replace(/%2F/gi, '/').replace(/%20/g, ' '));
   }
-  return path.startsWith(SWEEP_PREFIX) ? path : null;
+  return [...out];
 }
 
 /** Every om-pdfs/ pathname mentioned anywhere in the given draft JSON. */
@@ -48,8 +54,7 @@ export function collectReferencedPathnames(values: unknown[]): Set<string> {
   const walk = (v: unknown, depth: number) => {
     if (depth > 64 || v == null) return;
     if (typeof v === 'string') {
-      const p = toBlobPathname(v);
-      if (p) out.add(p);
+      extractBlobPathnames(v).forEach((p) => out.add(p));
       return;
     }
     if (Array.isArray(v)) {
@@ -143,7 +148,7 @@ export async function runSweep(
     if (drafts.length === 0 && inPrefix.length > 0) report.aborted = 'no draft rows returned while blobs exist';
     else if (
       report.orphans.length > SWEEP_MAX_ORPHANS ||
-      (inPrefix.length > 0 && report.orphans.length / inPrefix.length > SWEEP_MAX_ORPHAN_RATIO)
+      (inPrefix.length >= SWEEP_RATIO_MIN_BLOBS && report.orphans.length / inPrefix.length > SWEEP_MAX_ORPHAN_RATIO)
     ) {
       report.aborted = `orphan count ${report.orphans.length} of ${inPrefix.length} exceeds the limit`;
     }
@@ -181,6 +186,7 @@ export async function runSweep(
       draftRows: report.draftRows,
       orphans: report.orphans.length,
       aborted: report.aborted || null,
+      orphanPathnames: report.orphans.map((o) => o.pathname),
       deleted: report.deleted,
       errors: report.errors.length,
     })

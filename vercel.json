@@ -4,7 +4,7 @@
   "installCommand": "npm ci",
   "crons": [
     {
-      "path": "/api/pdf-blobs/sweep",
+      "path": "/api/pdf-blobs/sweep?dry=1",
       "schedule": "0 9 * * *"
     }
   ]
