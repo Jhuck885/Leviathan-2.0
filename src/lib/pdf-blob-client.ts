@@ -17,6 +17,27 @@ export async function uploadPdfToBlob(file: File): Promise<SectionPdfBlobRef> {
   return { pathname: res.pathname, size: file.size };
 }
 
+/** Event OmBuilder listens for to run Save Draft (postDraft(false)). */
+export const DRAFT_SAVE_EVENT = 'mci-om-save-draft';
+
+type UploadAndSaveDeps = {
+  upload?: (file: File) => Promise<SectionPdfBlobRef>;
+  schedule?: (fn: () => void) => void;
+  requestSave?: () => void;
+};
+
+/**
+ * Upload, then ask the builder to save the draft so the blob reference reaches
+ * the server (even with AutoSave off). The save is scheduled for the next tick,
+ * after the caller has put the attachment into the media map. No save on failure.
+ */
+export async function uploadPdfAndScheduleSave(file: File, deps: UploadAndSaveDeps = {}): Promise<SectionPdfBlobRef> {
+  const ref = await (deps.upload || uploadPdfToBlob)(file);
+  const requestSave = deps.requestSave || (() => window.dispatchEvent(new Event(DRAFT_SAVE_EVENT)));
+  (deps.schedule || ((fn) => window.setTimeout(fn, 0)))(requestSave);
+  return ref;
+}
+
 /** Call after a successful Save Draft: those blobs may now be referenced and must not be auto-deleted. */
 export function markPdfBlobsSaved(): void {
   uploadedThisSession.clear();

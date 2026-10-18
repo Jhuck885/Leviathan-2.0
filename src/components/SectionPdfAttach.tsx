@@ -12,7 +12,7 @@ import {
   isPdfPackSection,
   pdfIsAvailable,
 } from '@/lib/om-media';
-import { deleteUnsavedPdfBlob, uploadPdfToBlob } from '@/lib/pdf-blob-client';
+import { deleteUnsavedPdfBlob, uploadPdfAndScheduleSave } from '@/lib/pdf-blob-client';
 
 
 const ATTACH_PDF_ENABLED = true;
@@ -78,7 +78,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       // session-only bytes (previous behaviour) and say so.
       let blob: SectionPdfAttachment['blob'];
       try {
-        blob = await uploadPdfToBlob(file);
+        blob = await uploadPdfAndScheduleSave(file);
       } catch (err) {
         alert(
           `${err instanceof Error ? err.message : 'PDF upload failed.'}\n\nThe PDF is attached for this session only; re-attach it after reload.`
