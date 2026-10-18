@@ -1,5 +1,6 @@
 'use client';
 
+import { psBannerLabel } from '@/lib/om-ps-banner';
 import { useCallback, useLayoutEffect, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
@@ -450,12 +451,8 @@ export function OmBuilderCanvas(props: {
             </>
           ) : isCp ? (
             ctx.psTemplateId === 'blank' ? 'CP — Blank' : 'CP — Internal VMS OMM'
-          ) : ctx.psTemplateId === 'ps-housing-unit' ? (
-            'Flowtronex (PS) — Pump Station Housing Unit'
-          ) : ctx.psTemplateId === 'ps-wtp' ? (
-            'Flowtronex (PS) — FTX Pump Station WTP OMM'
           ) : (
-            'Flowtronex (PS) — PS Go-By'
+            psBannerLabel(ctx.psTemplateId, ctx.blankDocument)
           )}
         </div>
 
