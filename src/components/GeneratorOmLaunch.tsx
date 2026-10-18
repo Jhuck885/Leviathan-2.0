@@ -2,17 +2,13 @@
 
 import { useEffect } from 'react';
 import { openOmSession } from '@/lib/om-open-session';
-import { buildLaunchContext } from '@/lib/om-launch-context';
+import { buildLaunchContext, launchActionFor, type RegisterRowInfo } from '@/lib/om-launch-context';
 
 function readGeneratedNumber(): string {
   const bar = document.querySelector('.bg-mci-charcoal .font-mono');
   const text = (bar?.textContent || '').trim();
   if (text.startsWith('MCI-') || text.startsWith('MCI–')) return text;
   return '';
-}
-
-function selectedTemplateIsBlank(): boolean {
-  return Array.from(document.querySelectorAll('select')).some((s) => (s as HTMLSelectElement).value === 'blank');
 }
 
 function readRowNumber(el: HTMLElement): string {
@@ -26,7 +22,17 @@ function readRowNumber(el: HTMLElement): string {
   return '';
 }
 
-function openForNumber(documentNumber: string, forceBlank: boolean) {
+function readRowInfo(el: HTMLElement | null): RegisterRowInfo | undefined {
+  const cells = el?.closest('tr')?.querySelectorAll('td');
+  if (!cells || cells.length < 5) return undefined;
+  const text = (i: number) => {
+    const t = (cells[i].textContent || '').trim();
+    return t === '\u2014' ? '' : t;
+  };
+  return { client: text(3), description: text(4) };
+}
+
+function openForNumber(documentNumber: string, forceBlank: boolean, row?: RegisterRowInfo) {
   const n = documentNumber.trim();
   if (!n) {
     alert('Generate or pick a document number in the register first.');
@@ -38,7 +44,7 @@ function openForNumber(documentNumber: string, forceBlank: boolean) {
   } catch {
     stored = {};
   }
-  openOmSession(buildLaunchContext(n, stored), { blank: forceBlank });
+  openOmSession(buildLaunchContext(n, stored, row), { blank: forceBlank });
 }
 
 function decorateRegisterRows() {
@@ -71,28 +77,12 @@ export function GeneratorOmLaunch() {
       const btn = target.closest('button');
       const label = (btn?.textContent || '').replace(/\s+/g, ' ').trim();
 
-      if (label === 'Open O&M Builder') {
+      if (launchActionFor(label) === 'blank') {
         e.preventDefault();
         e.stopPropagation();
-        openForNumber(readGeneratedNumber(), selectedTemplateIsBlank());
-        return;
-      }
-
-      if (label === 'O&M') {
-        const n = readRowNumber(btn as HTMLElement);
-        if (!n) return;
-        e.preventDefault();
-        e.stopPropagation();
-        openForNumber(n, false);
-        return;
-      }
-
-      if (label === 'Blank' || label === 'BLANK' || label === 'Open Blank Doc') {
-        e.preventDefault();
-        e.stopPropagation();
-        const n = (btn && readRowNumber(btn as HTMLElement)) || readGeneratedNumber();
-        openForNumber(n, true);
-        return;
+        const rowNum = btn ? readRowNumber(btn as HTMLElement) : '';
+        const n = rowNum || readGeneratedNumber();
+        openForNumber(n, true, rowNum ? readRowInfo(btn as HTMLElement) : undefined);
       }
     };
 

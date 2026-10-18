@@ -6,16 +6,16 @@ import { buildLaunchContext, launchActionFor } from '@/lib/om-launch-context';
 const NUM = 'MCI-PS-9999997-OMM-REV0.1';
 
 describe('O&M launch context', () => {
-  it.fails('Generator "Open O&M Builder" is left to the Generator handler (typed Client/Description/template)', () => {
+  it('Generator "Open O&M Builder" is left to the Generator handler (typed Client/Description/template)', () => {
     expect(launchActionFor('Open O&M Builder')).toBeNull();
   });
 
-  it('register O&M and Blank buttons are still handled', () => {
-    expect(launchActionFor('O&M')).toBe('om');
+  it('register O&M is left to the Generator (full register entry); Blank is still handled', () => {
+    expect(launchActionFor('O&M')).toBeNull();
     expect(launchActionFor('Blank')).toBe('blank');
   });
 
-  it.fails('a stored context for a different number does not leak in', () => {
+  it('a stored context for a different number does not leak in', () => {
     const stored = {
       documentNumber: 'MCI-CP-1111111-OMM-REV0',
       client: 'Old Client',
@@ -33,7 +33,7 @@ describe('O&M launch context', () => {
     expect(ctx.blankDocument).toBeUndefined();
   });
 
-  it.fails('register row values are used when nothing is stored', () => {
+  it('register row values are used when nothing is stored', () => {
     const ctx = buildLaunchContext(NUM, {}, { client: 'Acme', description: 'Pump Station' });
     expect(ctx.client).toBe('Acme');
     expect(ctx.description).toBe('Pump Station');
