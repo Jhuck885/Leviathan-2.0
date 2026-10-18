@@ -759,7 +759,7 @@ export function OmBuilder() {
     try {
       const html = buildPreviewHTML();
       const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\-\u2013\u2014 ]/g, '_');
-      await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType);
+      await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType, sectionOverrides);
     } catch (err) {
       console.error(err);
       alert(err instanceof Error ? err.message : 'Generate PDF failed');

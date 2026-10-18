@@ -281,10 +281,19 @@ export function packPageCount(p: Pick<SectionPdfAttachment, 'pageCount'> | null 
 }
 
 /** Fixed sections hidden directly, or whose major section (s<N>) is hidden. */
-function isPackSectionHidden(key: string, overrides?: SectionOverrides | null): boolean {
+export function isPackSectionHidden(key: string, overrides?: SectionOverrides | null): boolean {
   if (isHidden(key, overrides)) return true;
   const major = key.match(/^s(\d+)_/);
   return !!major && isHidden('s' + major[1], overrides);
+}
+
+/** Media map without hidden sections (same test as the TOC page offsets above). */
+export function withoutHiddenSections(mediaMap: MediaMap, overrides?: SectionOverrides | null): MediaMap {
+  const out: MediaMap = {};
+  Object.entries(mediaMap || {}).forEach(([key, media]) => {
+    if (!isPackSectionHidden(key, overrides)) out[key] = media;
+  });
+  return out;
 }
 
 export function pdfPageCountsBySection(
