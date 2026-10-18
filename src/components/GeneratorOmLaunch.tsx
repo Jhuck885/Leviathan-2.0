@@ -2,6 +2,7 @@
 
 import { useEffect } from 'react';
 import { openOmSession } from '@/lib/om-open-session';
+import { buildLaunchContext } from '@/lib/om-launch-context';
 
 function readGeneratedNumber(): string {
   const bar = document.querySelector('.bg-mci-charcoal .font-mono');
@@ -25,22 +26,6 @@ function readRowNumber(el: HTMLElement): string {
   return '';
 }
 
-function ctxFromNumber(documentNumber: string, extra?: Record<string, string>) {
-  const parts = documentNumber.split(/[–-]/).map((p) => p.trim()).filter(Boolean);
-  return {
-    documentNumber,
-    projectType: extra?.projectType || parts[1] || '',
-    projectNumber: extra?.projectNumber || parts[2] || '',
-    client: extra?.client || '',
-    description: extra?.description || '',
-    docType: extra?.docType || '',
-    docTypeName: extra?.docTypeName || '',
-    revision: extra?.revision || '',
-    revisionLabel: extra?.revisionLabel || '',
-    ...extra,
-  };
-}
-
 function openForNumber(documentNumber: string, forceBlank: boolean) {
   const n = documentNumber.trim();
   if (!n) {
@@ -53,7 +38,7 @@ function openForNumber(documentNumber: string, forceBlank: boolean) {
   } catch {
     stored = {};
   }
-  openOmSession({ ...ctxFromNumber(n, stored), documentNumber: n }, { blank: forceBlank });
+  openOmSession(buildLaunchContext(n, stored), { blank: forceBlank });
 }
 
 function decorateRegisterRows() {
