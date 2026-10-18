@@ -7,7 +7,8 @@ import {
 import { downloadMergedPdfPacks } from './om-pdf-merge';
 import { hydratePdfBlobs } from './pdf-blob-client';
 import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
-import { applyMeasuredTocPages } from './om-toc-paginate';
+import { applyMeasuredTocPages, withoutHiddenSections } from './om-toc-paginate';
+import type { SectionOverrides } from './om-section-overrides';
 import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './om-mnt-prune';
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { OM_PRINT_TABLE_BORDER_CSS } from './om-print-table-css';
@@ -403,7 +404,8 @@ export async function exportOmPdf(
   htmlBody: string,
   filename: string,
   mediaMap?: MediaMap,
-  projectType?: string
+  projectType?: string,
+  sectionOverrides?: SectionOverrides | null
 ): Promise<{ packsMerged: boolean; packPages: number; packErrors: string[] }> {
   if (!htmlBody || htmlBody.length < 10) {
     throw new Error('Nothing to export — document is empty.');
@@ -414,7 +416,9 @@ export async function exportOmPdf(
   const PRINT_CSS = buildPrintCss(brandBlue);
 
   // PDFs saved to Blob come back from drafts as references; fetch their bytes first.
-  const hydrated = mediaMap ? await hydratePdfBlobs(mediaMap) : { mediaMap, errors: [] as string[] };
+  // Hidden sections are left out of SECTION-PACKS.pdf, as they are out of the TOC.
+  const visibleMedia = mediaMap ? withoutHiddenSections(mediaMap, sectionOverrides) : undefined;
+  const hydrated = visibleMedia ? await hydratePdfBlobs(visibleMedia) : { mediaMap, errors: [] as string[] };
   const attachments: SectionPdfAttachment[] = hydrated.mediaMap
     ? collectOrderedPdfAttachments(hydrated.mediaMap)
     : [];
