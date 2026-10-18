@@ -35,3 +35,9 @@ export function hasPdfMagic(bytes: Uint8Array): boolean {
 
 /** DELETE refuses blobs uploaded longer ago than this (they may be referenced by saved drafts). */
 export const PDF_BLOB_DELETE_MAX_AGE_MS = 60 * 60 * 1000;
+
+/**
+ * The orphan sweep only deletes unreferenced blobs older than this. Long enough to
+ * cover drafts kept in one browser for days before Save Draft.
+ */
+export const PDF_BLOB_ORPHAN_GRACE_MS = 7 * 24 * 60 * 60 * 1000;

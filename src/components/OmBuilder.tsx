@@ -319,9 +319,27 @@ export function OmBuilder() {
     void postDraft(false);
   }, [ctx, checked, postDraft]);
 
+  const postDraftRef = useRef(postDraft);
   useEffect(() => {
+    postDraftRef.current = postDraft;
+  }, [postDraft]);
+
+  useEffect(() => {
+    // If another save is in flight, retry so the request is not dropped silently.
     const onSave = () => {
-      void postDraft(false);
+      const run = (tries: number) => {
+        if (serverBusyRef.current) {
+          if (tries < 20) {
+            window.setTimeout(() => run(tries + 1), 500);
+            return;
+          }
+          setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
+          window.setTimeout(() => setDraftStatus(''), 8000);
+          return;
+        }
+        void postDraftRef.current(false);
+      };
+      run(0);
     };
     const onSaveNow = (event: Event) => {
       const done = (event as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done;
