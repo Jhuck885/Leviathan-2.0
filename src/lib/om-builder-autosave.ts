@@ -1,7 +1,7 @@
 import type { MediaMap } from '@/lib/om-media';
 import { mediaMapForDraftSave } from '@/lib/om-media';
 import { saveLocalMediaMirror } from '@/lib/om-local-media';
-import { mergeCoverRecords, mergeRevisionRows } from '@/lib/om-draft-merge';
+import { mergeCoverRecords } from '@/lib/om-draft-merge';
 
 export const OM_AUTOSAVE_KEY = 'mci_carta_autosave';
 export const OM_AUTOSAVE_EVENT = 'om-autosave-changed';

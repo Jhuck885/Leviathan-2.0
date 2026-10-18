@@ -5,7 +5,6 @@ import {
   tableHeaderBlue,
   getMedia,
   equalColWidths,
-  clampFigureWidth,
   OM_FONT_STACK,
   ensureBlockOrder,
   syncedRowKinds,

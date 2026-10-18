@@ -141,9 +141,8 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
               data.draft.ctx && typeof data.draft.ctx === 'object'
                 ? (data.draft.ctx as Record<string, unknown>)
                 : {};
-            const { sectionOverrides: _ignored, ...rest } = serverCtx as Record<string, unknown> & {
-              sectionOverrides?: unknown;
-            };
+            const rest: Record<string, unknown> = { ...serverCtx };
+            delete rest.sectionOverrides;
             ctx = { ...rest, documentNumber: docNum, num: docNum };
           }
         }

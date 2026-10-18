@@ -85,13 +85,12 @@ function compactRow(row: UserTemplate): UserTemplate {
 
 function writeAll(list: UserTemplate[]): void {
   const attempts: UserTemplate[][] = [list, list.map(compactRow)];
-  let last: unknown = null;
   for (const attempt of attempts) {
     try {
       localStorage.setItem(KEY, JSON.stringify(attempt));
       return;
-    } catch (err) {
-      last = err;
+    } catch {
+      // try the compact copy next
     }
   }
   throw new Error(
@@ -121,17 +120,22 @@ export function isUserTemplateId(id: string | undefined | null): boolean {
   return !!id && String(id).startsWith('user:');
 }
 
-export function stripMediaLikeBlank(mediaMap: Record<string, any> | null | undefined): Record<string, any> {
-  const out: Record<string, any> = {};
+type StrippedMedia = { images: []; pdfs: []; hmiPlates: []; alerts: unknown[]; tables: unknown[] };
+
+export function stripMediaLikeBlank(
+  mediaMap: Record<string, unknown> | null | undefined
+): Record<string, StrippedMedia> {
+  const out: Record<string, StrippedMedia> = {};
   if (!mediaMap || typeof mediaMap !== 'object') return out;
   Object.entries(mediaMap).forEach(([key, media]) => {
     if (!media || typeof media !== 'object') return;
+    const m = media as { alerts?: unknown; tables?: unknown };
     out[key] = {
       images: [],
       pdfs: [],
       hmiPlates: [],
-      alerts: Array.isArray(media.alerts) ? media.alerts : [],
-      tables: Array.isArray(media.tables) ? media.tables : [],
+      alerts: Array.isArray(m.alerts) ? m.alerts : [],
+      tables: Array.isArray(m.tables) ? m.tables : [],
     };
   });
   return out;
@@ -147,7 +151,7 @@ export function saveUserTemplate(opts: {
   fields: Record<string, string>;
   customSections: unknown;
   sectionOverrides: unknown;
-  mediaMap?: Record<string, any>;
+  mediaMap?: Record<string, unknown>;
 }): UserTemplate {
   const name = String(opts.name || '').trim() || 'Untitled template';
   const ownerEmail = String(opts.ownerEmail || '').trim().toLowerCase();

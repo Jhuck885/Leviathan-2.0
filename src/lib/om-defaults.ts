@@ -32,8 +32,6 @@ import {
   isWetTemplateId,
   isMntFilterTemplateId,
   DEFAULT_WET_TEMPLATE_ID,
-  wetSystemIntroBlurb,
-  wetEnergyRecoveryTitle,
 } from '@/lib/om-wet-templates';
 
 export type OmDefaultsContext = {

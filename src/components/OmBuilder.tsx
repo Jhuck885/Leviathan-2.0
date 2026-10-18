@@ -232,7 +232,9 @@ export function OmBuilder() {
       if (silent && stamp === lastServerStampRef.current) return true;
       serverBusyRef.current = true;
       try {
-        let { res, data, needsAuth } = await send(serverPayload);
+        const first = await send(serverPayload);
+        let { res, data } = first;
+        const { needsAuth } = first;
         if (needsAuth) {
           goSignIn();
           return false;

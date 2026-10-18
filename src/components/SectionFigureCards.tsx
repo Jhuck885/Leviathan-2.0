@@ -185,9 +185,7 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
         const w = clampFigureWidth(img.widthPercent);
         const missing = !img.dataUrl || img.dataUrl.length < 32;
         const atStart = side === 'before' && idx === 0;
-        const atEnd = side === 'after' && idx === images.length - 1;
         const canUp = !(side === 'before' && idx === 0 && beforeCount >= 0 && atStart);
-        const canDown = !(side === 'after' && atEnd);
         void canUp;
         return (
           <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50 space-y-2">

@@ -26,8 +26,11 @@ export function WspTemplateSelect({ value, onChange, projectType, required = tru
     () => (type ? wspTemplatesForProject(type) : WSP_OFFICIAL_TEMPLATES),
     [type]
   );
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- tick forces a re-read of stored user templates
   const minePs = useMemo(() => listUserTemplates(email, 'PS', 'WSP'), [email, tick]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- tick forces a re-read of stored user templates
   const mineTrt = useMemo(() => listUserTemplates(email, 'TRT', 'WSP'), [email, tick]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- tick forces a re-read of stored user templates
   const mineCp = useMemo(() => listUserTemplates(email, 'CP', 'WSP'), [email, tick]);
   const mine =
     type === 'TRT' ? mineTrt : type === 'PS' ? minePs : type === 'CP' ? mineCp : [...minePs, ...mineTrt, ...mineCp];

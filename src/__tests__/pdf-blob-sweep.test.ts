@@ -20,7 +20,7 @@ const draft = (pathnameOrUrl: string) => ({
 });
 
 function deps(blobs: ListedBlob[], drafts: unknown[], pageSize = 1000) {
-  const del = vi.fn(async (_p: string[]) => {});
+  const del = vi.fn(async (paths: string[]) => void paths);
   const listPage = vi.fn(async (cursor?: string) => {
     const start = cursor ? Number(cursor) : 0;
     const page = blobs.slice(start, start + pageSize);
