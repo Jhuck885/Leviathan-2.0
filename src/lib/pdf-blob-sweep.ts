@@ -27,7 +27,8 @@ export function assertSweepablePath(pathname: unknown): asserts pathname is stri
   }
 }
 
-const PATH_RES = [/om-pdfs\/[^\s"'<>?#]*?\.pdf/gi, /om-pdfs\/[^\n"'<>?#]*?\.pdf/gi];
+// Characters a path may contain: strict (our upload names) and lenient (spaces too).
+const PATH_RUNS = [/^[A-Za-z0-9._/-]+/, /^[^\n"'<>?#]+/];
 
 /**
  * Every om-pdfs/...pdf substring in a string (full URLs, bare pathnames, or
@@ -36,8 +37,18 @@ const PATH_RES = [/om-pdfs\/[^\s"'<>?#]*?\.pdf/gi, /om-pdfs\/[^\n"'<>?#]*?\.pdf/
 export function extractBlobPathnames(value: string): string[] {
   if (!value.includes('om-pdfs')) return [];
   const out = new Set<string>();
+  // For every om-pdfs/ occurrence, emit each candidate ending at a ".pdf" boundary,
+  // so "om-pdfs/a.pdf-x.pdf" yields both "om-pdfs/a.pdf" and the full name.
   const scan = (text: string) => {
-    for (const re of PATH_RES) for (const m of text.match(re) || []) out.add(m);
+    for (let i = text.indexOf('om-pdfs/'); i >= 0; i = text.indexOf('om-pdfs/', i + 1)) {
+      for (const re of PATH_RUNS) {
+        const run = text.slice(i).match(re)?.[0] || '';
+        const lower = run.toLowerCase();
+        for (let j = lower.indexOf('.pdf'); j >= 0; j = lower.indexOf('.pdf', j + 1)) {
+          out.add(run.slice(0, j + 4));
+        }
+      }
+    }
   };
   scan(value);
   try {

@@ -53,7 +53,21 @@ describe('references', () => {
   });
   it('finds pathnames embedded in rich-text HTML', () => {
     const html = '<p>See <a href="https://x.public.blob.vercel-storage.com/om-pdfs/foo-abc.pdf">cutsheet</a> and om-pdfs/bar-1.pdf.</p>';
-    expect(extractBlobPathnames(html).sort()).toEqual(['om-pdfs/bar-1.pdf', 'om-pdfs/foo-abc.pdf']);
+    const got = extractBlobPathnames(html);
+    expect(got).toContain('om-pdfs/foo-abc.pdf');
+    expect(got).toContain('om-pdfs/bar-1.pdf');
+    expect(got.some((p) => /[."']$/.test(p) && !p.endsWith('.pdf'))).toBe(false);
+    expect(got.every((p) => p.endsWith('.pdf'))).toBe(true);
+  });
+  it('emits every .pdf-terminated candidate (names containing ".pdf")', () => {
+    const got = extractBlobPathnames('om-pdfs/report.pdf-AbC1.pdf');
+    expect(got).toContain('om-pdfs/report.pdf-AbC1.pdf');
+    expect(got).toContain('om-pdfs/report.pdf');
+  });
+  it('keeps both of two space-separated paths', () => {
+    const got = extractBlobPathnames('om-pdfs/a.pdf om-pdfs/b.pdf');
+    expect(got).toContain('om-pdfs/a.pdf');
+    expect(got).toContain('om-pdfs/b.pdf');
   });
   it('finds references anywhere in the draft JSON', () => {
     const refs = collectReferencedPathnames([draft('om-pdfs/a.pdf'), { customSections: { x: [{ note: 'om-pdfs/b.pdf' }] } }]);
@@ -101,6 +115,16 @@ describe('runSweep', () => {
     const { d, del } = deps(
       [...filler.map((p) => blob(p)), blob('om-pdfs/foo-abc.pdf')],
       [...fillerDrafts, { fields: { note: '<a href="https://x.public.blob.vercel-storage.com/om-pdfs/foo-abc.pdf">x</a>' } }]
+    );
+    const r = await runSweep(d, { dryRun: false });
+    expect(r.orphans).toEqual([]);
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it('keeps a blob whose name contains ".pdf" before the suffix', async () => {
+    const { d, del } = deps(
+      [...filler.map((p) => blob(p)), blob('om-pdfs/report.pdf-AbC1.pdf')],
+      [...fillerDrafts, draft('om-pdfs/report.pdf-AbC1.pdf')]
     );
     const r = await runSweep(d, { dryRun: false });
     expect(r.orphans).toEqual([]);
