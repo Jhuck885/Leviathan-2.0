@@ -50,6 +50,11 @@ describe('Copy to new number resets the old job', () => {
     expect(draft.revision).toBe('0.1');
     expect(draft.revisionLabel).toBe('Draft 1 \u2013 IFR');
   });
+  it('a lower-case revision in the new number gets the upper-case code and its label', () => {
+    const c = copyContext(source.ctx, 'MCI-TRT-9999997-NEWJOB-WET-OMM-REVa');
+    expect(c.revision).toBe('A');
+    expect(c.revisionLabel).toBe('Rev A \u2013 IFA');
+  });
   it('revision and label are cleared when the new number does not parse', () => {
     const c = copyContext(source.ctx, 'UNNUMBERED-abc');
     expect(c.revision).toBe('');

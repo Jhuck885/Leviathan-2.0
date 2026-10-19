@@ -29,8 +29,10 @@ export function copyContext(prevCtx: unknown, to: string): Record<string, unknow
   const parsed = parseDocumentNumber(to);
   if (parsed?.projectNumber) ctx.projectNumber = parsed.projectNumber;
   if (parsed?.revision) {
-    ctx.revision = parsed.revision;
-    ctx.revisionLabel = getRevisionLabel(parsed.revision);
+    // REVA and REVa are the same revision; the labels are keyed by the upper-case code ('A').
+    const revision = parsed.revision.toUpperCase();
+    ctx.revision = revision;
+    ctx.revisionLabel = getRevisionLabel(revision);
   }
   return ctx;
 }
