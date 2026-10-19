@@ -46,3 +46,11 @@ export class RegisterCheckError extends Error {
     this.name = 'RegisterCheckError';
   }
 }
+
+/** No saved book under the number (exact or loosely spelled). */
+export class NoSavedBookError extends Error {
+  constructor(readonly documentNumber: string, action = 'rename') {
+    super(`No saved book for ${documentNumber}. Save Draft once, then ${action}.`);
+    this.name = 'NoSavedBookError';
+  }
+}
