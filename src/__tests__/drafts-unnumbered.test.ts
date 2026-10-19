@@ -73,13 +73,14 @@ vi.mock('@/lib/drive-drafts', () => ({
   loadDraftFromDrive: (...a: unknown[]) => drive.load(...a),
   listDraftsFromDrive: async () => [],
 }));
-const register = vi.hoisted(() => ({ calls: [] as string[] }));
+const register = vi.hoisted(() => ({ calls: [] as string[], args: [] as [string, unknown[]][] }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
   // Records every register call; only the read used by the Current check is expected.
   getPrismaDocumentRegisterRepository: () =>
     new Proxy({}, {
-      get: (_t, name) => async () => {
+      get: (_t, name) => async (...args: unknown[]) => {
         register.calls.push(String(name));
+        register.args.push([String(name), args]);
         return null;
       },
     }),
@@ -87,6 +88,8 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 
 import { POST } from '@/app/api/drafts/rename/route';
 import { POST as COPY } from '@/app/api/drafts/copy/route';
+import { POST as REVISE } from '@/app/api/drafts/revise/route';
+import { parseDocumentNumber } from '@/domain/document-number';
 import { GET as LIST } from '@/app/api/drafts/route';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 
@@ -126,6 +129,7 @@ const snap = (n: string) => JSON.stringify(db.rows.get(n) ?? null);
 
 beforeEach(() => {
   register.calls = [];
+  register.args = [];
   db.rows = new Map();
   db.seq = 0;
   db.blindFind = '';
@@ -210,6 +214,151 @@ describe('unnumbered manual (placeholder key)', () => {
     expect(snap(U)).toBe(before);
     expect(db.rows.size).toBe(1);
     expect(drive.save).not.toHaveBeenCalled();
+  });
+
+  it('assigning the short form MCI-PS-9999997-OMM-REV0 is accepted (200) and keeps content', async () => {
+    seedUnnumbered('u');
+    const res = await rename(U, 'MCI-PS-9999997-OMM-REV0');
+    expect(res.status).toBe(200);
+    expect(db.rows.has(U)).toBe(false);
+    const row = db.rows.get('MCI-PS-9999997-OMM-REV0')!;
+    expect(row.fields).toEqual({ marker: 'u' });
+    expect((row.ctx as Record<string, unknown>).manualStatus).toBeUndefined();
+    expect(register.calls.every((c) => c === 'getByDocumentNumber')).toBe(true);
+  });
+
+  it('assigning the short form onto a taken number still gives 409', async () => {
+    seedUnnumbered('u');
+    seed('MCI-PS-9999997-OMM-REV0', 'a');
+    const before = [snap(U), snap('MCI-PS-9999997-OMM-REV0')];
+    const res = await rename(U, 'MCI-PS-9999997-OMM-REV0');
+    expect(res.status).toBe(409);
+    expect([snap(U), snap('MCI-PS-9999997-OMM-REV0')]).toEqual(before);
+  });
+
+  it('the short form works end to end: assign, then Revise 200 and Copy 200 with the right baseKey', async () => {
+    const S = 'MCI-PS-9999997-OMM-REV0';
+    seedUnnumbered('u');
+    expect((await rename(U, S)).status).toBe(200);
+
+    const rev = await REVISE(
+      new Request('http://localhost/api/drafts/revise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: S, revision: '0.1', ctx: {} }),
+      }) as unknown as NextRequest
+    );
+    expect(rev.status).toBe(200);
+    expect((await rev.json()).to).toBe('MCI-PS-9999997-OMM-REV0.1');
+    expect(db.rows.get('MCI-PS-9999997-OMM-REV0.1')?.fields).toEqual({ marker: 'u' });
+    const issued = register.args.find(([n]) => n === 'issueNextRevision')?.[1][0] as Record<string, unknown>;
+    expect(issued).toMatchObject({ baseKey: 'PS|9999997|OMM', projectType: 'PS', projectNumber: '9999997', docType: 'OMM', documentNumber: 'MCI-PS-9999997-OMM-REV0.1' });
+
+    const C = 'MCI-PS-9999997-OMM-REVA';
+    const cp = await copy(S, C);
+    expect(cp.status).toBe(200);
+    expect(db.rows.get(C)?.fields).toEqual({ marker: 'u' });
+    expect(parseDocumentNumber(C)?.baseKey).toBe('PS|9999997|OMM');
+  });
+
+  it('assign gives 400 for no REV, an unknown division and a placeholder target, and writes nothing', async () => {
+    seedUnnumbered('u');
+    const before = snap(U);
+    for (const to of ['MCI-PS-9999997', 'MCI-XX-9999997-OMM-REV0', 'UNNUMBERED-zzzzzzzzzzzzzzzzzzzz', 'MCI-PS-9999997-XYZ-REV0']) {
+      const res = await rename(U, to);
+      expect(res.status, to).toBe(400);
+    }
+    expect(snap(U)).toBe(before);
+    expect(db.rows.size).toBe(1);
+  });
+
+  it('numbered Change # refuses template, unnumbered and non-MCI targets (400) and writes nothing', async () => {
+    seed(A, 'a');
+    const before = snap(A);
+    for (const to of ['TEMPLATE::user:x', 'UNNUMBERED-zzzzzzzzzzzzzzzzzzzz', 'UNNUMBERED-anything', 'not a number', 'MCI-PS-9999997']) {
+      const res = await rename(A, to);
+      expect(res.status, to).toBe(400);
+    }
+    expect(snap(A)).toBe(before);
+    expect(db.rows.size).toBe(1);
+    expect(drive.save).not.toHaveBeenCalled();
+  });
+
+  it('numbered Change # still allows an MCI number and a same-number save', async () => {
+    seed(A, 'a');
+    const S = 'MCI-PS-9999997-OMM-REV0';
+    expect((await rename(A, S)).status).toBe(200);
+    expect(db.rows.get(S)?.fields).toEqual({ marker: 'a' });
+    const same = await rename(S, S, { client: 'New client' });
+    expect(same.status).toBe(200);
+    expect((db.rows.get(S)!.ctx as Record<string, unknown>).client).toBe('New client');
+  });
+
+  it('PCN: an OMM book renamed to PCN-77 gives 400 and writes nothing; a PCN book can move to another PCN (200)', async () => {
+    seed(A, 'a');
+    const before = snap(A);
+    const bad = await rename(A, 'PCN-77');
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toMatch(/Only a PCN book/);
+    expect(snap(A)).toBe(before);
+    expect(db.rows.has('PCN-77')).toBe(false);
+
+    seed('PCN-12', 'p');
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' };
+    const ok = await rename('PCN-12', 'PCN-77');
+    expect(ok.status).toBe(200);
+    expect(db.rows.has('PCN-12')).toBe(false);
+    expect(db.rows.get('PCN-77')?.fields).toEqual({ marker: 'p' });
+    const same = await rename('PCN-77', 'PCN-77', { client: 'New client' });
+    expect(same.status).toBe(200);
+    expect((db.rows.get('PCN-77')!.ctx as Record<string, unknown>).client).toBe('New client');
+  });
+
+  it('division: a same-number save cannot rewrite the stored division; a TRT number then still gives 400', async () => {
+    seed(A, 'a'); // PS book
+    const same = await rename(A, A, { projectType: 'TRT', client: 'C' });
+    expect(same.status).toBe(200);
+    const ctx = db.rows.get(A)!.ctx as Record<string, unknown>;
+    expect(ctx.projectType).toBe('PS');
+    expect(ctx.client).toBe('C');
+    const before = snap(A);
+    const res = await rename(A, 'MCI-TRT-9999997-OMM-REV0');
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/division TRT, but this manual is PS/);
+    expect(snap(A)).toBe(before);
+    expect(db.rows.has('MCI-TRT-9999997-OMM-REV0')).toBe(false);
+  });
+
+  it('division: assign and Change # give 400 when the number is for another division, and write nothing', async () => {
+    seedUnnumbered('u'); // ctx.projectType PS
+    seed(A, 'a'); // PS book
+    const before = [snap(U), snap(A)];
+    for (const [from, to] of [[U, 'MCI-TRT-9999997-OMM-REV0'], [U, 'MCI-CP-9999997-E2E-OMM-REV0'], [A, 'MCI-TRT-9999997-OMM-REV0']]) {
+      const res = await rename(from, to);
+      expect(res.status, `${from} -> ${to}`).toBe(400);
+      expect((await res.json()).error).toMatch(/division/);
+    }
+    expect([snap(U), snap(A)]).toEqual(before);
+    expect(db.rows.size).toBe(2);
+    expect(drive.save).not.toHaveBeenCalled();
+  });
+
+  it('division: a TRT unnumbered manual is assignable to a TRT number (200)', async () => {
+    seedUnnumbered('u');
+    const row = db.rows.get(U)!;
+    row.ctx = { documentNumber: U, projectType: 'TRT', docType: 'OMM', manualStatus: 'Working' };
+    const res = await rename(U, 'MCI-TRT-9999997-OMM-REV0');
+    expect(res.status).toBe(200);
+    expect(db.rows.get('MCI-TRT-9999997-OMM-REV0')?.fields).toEqual({ marker: 'u' });
+  });
+
+  it('division: same-number saves and PCN-to-PCN moves are not checked', async () => {
+    seed(A, 'a');
+    db.rows.get(A)!.ctx = { documentNumber: A, projectType: 'TRT' };
+    expect((await rename(A, A, { client: 'C' })).status).toBe(200);
+    seed('PCN-12', 'p');
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'TRT', docType: 'PCN' };
+    expect((await rename('PCN-12', 'PCN-78')).status).toBe(200);
   });
 
   it('a numbered book cannot be moved onto a placeholder key (400)', async () => {

@@ -6,6 +6,7 @@ import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
 import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
+import { checkNumberTarget, manualDivision } from '@/lib/om-number-target';
 import {
   bareRevision,
   getRevisionLabel,
@@ -211,7 +212,13 @@ export function RenameDocumentDialog({
     if (unnumbered) {
       setBusy(true);
       setError('');
-      const result = await assignDocumentNumber({ from, to: next, patch, flush: saveOpenBook });
+      const result = await assignDocumentNumber({
+        from,
+        to: next,
+        patch,
+        flush: saveOpenBook,
+        division: manualDivision(initialCtx?.projectType, from),
+      });
       if (!result.ok) {
         setError(result.error);
         setBusy(false);
@@ -227,6 +234,11 @@ export function RenameDocumentDialog({
       patch.description !== (initialCtx?.description || '').trim();
     if (!changed) {
       setError('Change the client, project number, description, or the document number.');
+      return;
+    }
+    const target = checkNumberTarget(from, next, { division: manualDivision(initialCtx?.projectType, from) });
+    if (!target.ok) {
+      setError(target.error);
       return;
     }
     setBusy(true);
@@ -433,7 +445,7 @@ export function RenameDocumentDialog({
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
                   className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
-                  placeholder="MCI–PS–12345–CLIENT–DESC–OMM–REV0.1"
+                  placeholder="MCI–PS-12345–CLIENT–DESC–OMM–REV0.1"
                   autoFocus
                 />
                 <p className="mt-1 text-[10px] text-gray-400">

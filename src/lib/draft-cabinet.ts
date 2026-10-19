@@ -11,6 +11,7 @@ import {
 } from './drive-drafts';
 import { isDatabaseConfigured } from './prisma';
 import { BookExistsError, DriveCheckError } from './draft-number-guard';
+import { checkNumberTarget, manualDivision, NumberTargetError } from './om-number-target';
 import { isPlaceholderDocNumber } from './om-unnumbered';
 import {
   getPrismaOmManualRepository,
@@ -274,9 +275,15 @@ export async function renameBook(opts: {
   }
   const prevCtx =
     current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
+  // The stored manual's division decides; the caller's patch cannot change it.
+  const target = checkNumberTarget(from, to, { division: manualDivision(prevCtx.projectType, from) });
+  if (!target.ok) throw new NumberTargetError(target.error);
+  // The division is never taken from the patch, so a same-number save cannot rewrite it.
+  const ctxPatch: Record<string, unknown> = { ...(opts.ctxPatch || {}) };
+  delete ctxPatch.projectType;
   const nextCtx: Record<string, unknown> = {
     ...prevCtx,
-    ...(opts.ctxPatch || {}),
+    ...ctxPatch,
     documentNumber: to,
     num: to,
   };

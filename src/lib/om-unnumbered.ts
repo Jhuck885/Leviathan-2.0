@@ -46,3 +46,51 @@ export function manualStatusOf(ctx: { documentNumber?: string; manualStatus?: un
 export function unnumberedLabel(ctx: { documentNumber?: string; manualStatus?: unknown }): string {
   return `Unnumbered (${manualStatusOf(ctx) || 'Working'})`;
 }
+
+/** Divisions offered for a manual without a number (dashboard card and delete prompt). */
+export const UNNUMBERED_DIVISIONS = [
+  ['PS', 'PS – FlowTronex pump stations'],
+  ['TRT', 'TRT – WET water treatment'],
+  ['CP', 'CP – Control panels'],
+] as const;
+
+function divisionName(code: unknown): string {
+  const c = String(code || '').trim().toUpperCase();
+  if (!c) return 'Unknown division';
+  const hit = UNNUMBERED_DIVISIONS.find(([k]) => k === c);
+  return hit ? hit[1] : c;
+}
+
+/** Saved time in America/Chicago, e.g. "Oct 19, 2026, 1:31 PM CT". */
+export function savedTimeCentral(iso: unknown): string {
+  const t = Date.parse(String(iso || ''));
+  if (!Number.isFinite(t)) return 'unknown';
+  const s = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago',
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    hour: 'numeric',
+    minute: '2-digit',
+  }).format(new Date(t));
+  return `${s} CT`;
+}
+
+/** Confirm text for deleting a saved book from the Drafts list. */
+export function draftDeletePrompt(d: {
+  documentNumber: string;
+  projectType?: string;
+  manualStatus?: unknown;
+  updatedAt?: string;
+}): string {
+  if (!isPlaceholderDocNumber(d.documentNumber)) {
+    return `Delete this draft?\n\n${d.documentNumber}\n\nThe document number stays on the register. The book is removed.`;
+  }
+  return (
+    'Delete this unnumbered manual?\n\n' +
+    `Division: ${divisionName(d.projectType)}\n` +
+    `Label: ${manualStatusOf(d) || 'Working'}\n` +
+    `Saved: ${savedTimeCentral(d.updatedAt)}\n\n` +
+    'The book is removed.'
+  );
+}
