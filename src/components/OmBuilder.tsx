@@ -342,6 +342,7 @@ export function OmBuilder() {
   }, [postDraft]);
 
   useEffect(() => {
+    const pendingSaveNow = new Set<() => void>();
     // If another save is in flight, retry so the request is not dropped silently.
     const onSave = () => {
       const run = (tries: number) => {
@@ -362,15 +363,26 @@ export function OmBuilder() {
       event.preventDefault(); // tells the caller an open book is answering this save request
       const done = (event as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done;
       // Wait for a save already in flight (up to 10 s, inside the caller's 15 s backstop), then save again.
-      whenIdle(
+      let cancel = () => {};
+      const finish = (ok: boolean) => {
+        pendingSaveNow.delete(abort);
+        done?.(ok);
+      };
+      const abort = () => {
+        cancel();
+        finish(false); // the builder is going away; tell the caller now instead of at the backstop
+      };
+      pendingSaveNow.add(abort);
+      cancel = whenIdle(
         () => serverBusyRef.current,
         () => {
+          pendingSaveNow.delete(abort);
           void postDraftRef.current(false).then(
             (ok) => done?.(ok),
             () => done?.(false)
           );
         },
-        () => done?.(false)
+        () => finish(false)
       );
     };
     window.addEventListener('mci-om-save-draft', onSave);
@@ -378,8 +390,11 @@ export function OmBuilder() {
     return () => {
       window.removeEventListener('mci-om-save-draft', onSave);
       window.removeEventListener('mci-om-save-draft-now', onSaveNow);
+      // Unmount: stop any save-now request still waiting for an in-flight save.
+      for (const abort of [...pendingSaveNow]) abort();
     };
-  }, [postDraft]);
+    // Both handlers read postDraftRef, so this runs once per mount and the cleanup means unmount.
+  }, []);
 
   // Tell a dashboard in another tab that this book is open here, so it does not rename it underneath us.
   const openDocNumber = ctx?.documentNumber || '';
