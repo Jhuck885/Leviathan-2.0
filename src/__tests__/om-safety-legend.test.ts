@@ -19,13 +19,14 @@ vi.mock('@/repositories/implementations/prisma-om-manual-repository', () => ({
 }));
 
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
-import { renderSafetyLegendHtml } from '@/lib/om-safety';
+import { effectiveAlertLabel, effectiveAlertText, renderSafetyAlertHtml, renderSafetyLegendHtml } from '@/lib/om-safety';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides, normalizeSectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { SAFETY_ALERT_DEFS } from '@/lib/om-media';
 import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
 import {
+  legendOverrideFor,
   moveLegendItem,
   normalizeSafetyLegend,
   resetLegendItem,
@@ -355,5 +356,89 @@ describe('inline safety alerts follow the legend', () => {
     expect(danger[0].label).toBe('&lt;i&gt;HAZ&lt;/i&gt;');
     expect(html).not.toContain('<img src=x');
     expect(danger[0].msg).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; more');
+  });
+});
+
+describe('legend definitions render the same everywhere', () => {
+  const tricky = 'See <b>bold</b> {b}markers{/b} at https://example.com/manual?a=1&b=2\nSecond line';
+  const legend = () => normalizeSafetyLegend({ items: { DANGER: { definition: tricky } } });
+  const msgOf = (html: string) => html.match(/class="om-safety-msg"[^>]*>([\s\S]*?)<\/div><\/div>/)![1];
+
+  it('legend box and inherited inline box print the definition as identical plain text', () => {
+    const legendHtml = renderSafetyLegendHtml(legend());
+    const legendMsg = [...legendHtml.matchAll(/class="om-safety-msg"[^>]*>([\s\S]*?)<\/div><\/div>/g)][3][1];
+    const inlineMsg = msgOf(renderSafetyAlertHtml({ id: 'x', type: 'DANGER', message: SAFETY_ALERT_DEFS.DANGER.definition }, '#00468B', legend()));
+    expect(inlineMsg).toBe(legendMsg);
+    expect(inlineMsg).toBe(
+      'See &lt;b&gt;bold&lt;/b&gt; {b}markers{/b} at https://example.com/manual?a=1&amp;b=2<br>Second line'
+    );
+    expect(inlineMsg).not.toContain('<a ');
+    expect(inlineMsg).not.toContain('<strong');
+  });
+
+  it('a typed message keeps the rich-text rendering, unchanged by the legend', () => {
+    const typed = { id: 'y', type: 'DANGER' as const, message: 'Typed {b}bold{/b} see https://example.com' };
+    expect(renderSafetyAlertHtml(typed, '#00468B', legend())).toBe(renderSafetyAlertHtml(typed, '#00468B', undefined));
+    expect(msgOf(renderSafetyAlertHtml(typed))).toContain('<strong');
+  });
+
+  it('the replacement definition is normalized like a typed message', () => {
+    const o = normalizeSafetyLegend({ items: { NOTE: { definition: 'One   \n\n\n\nTwo \u2022 three' } } });
+    const eff = effectiveAlertText({ type: 'NOTE', message: SAFETY_ALERT_DEFS.NOTE.definition }, o);
+    expect(eff.message).toBe('One\n\nTwo\n\u2022 three');
+    const html = renderSafetyAlertHtml({ id: 'n', type: 'NOTE', message: SAFETY_ALERT_DEFS.NOTE.definition }, '#00468B', o);
+    expect(msgOf(html)).toBe('One<br><br>Two<br>\u2022 three');
+  });
+});
+
+describe('box editor text (effectiveAlertText)', () => {
+  const o = () => normalizeSafetyLegend({ items: { DANGER: { label: 'HAZARD', definition: 'New danger text.' } } });
+  it('shows the legend label and definition when inherited; stores nothing new', () => {
+    const al = { type: 'DANGER' as const, message: SAFETY_ALERT_DEFS.DANGER.definition };
+    const eff = effectiveAlertText(al, o());
+    expect(eff).toEqual({ label: 'HAZARD', message: 'New danger text.', labelFromLegend: true, definitionFromLegend: true });
+    expect(al.message).toBe(SAFETY_ALERT_DEFS.DANGER.definition);
+    expect(effectiveAlertLabel('DANGER', o())).toBe('HAZARD');
+    expect(effectiveAlertLabel('CHECK', o())).toBe(SAFETY_ALERT_DEFS.CHECK.label);
+  });
+  it('keeps a typed message, and shows stock text without overrides', () => {
+    expect(effectiveAlertText({ type: 'DANGER', message: 'Typed.' }, o())).toEqual({
+      label: 'HAZARD',
+      message: 'Typed.',
+      labelFromLegend: true,
+      definitionFromLegend: false,
+    });
+    expect(effectiveAlertText({ type: 'DANGER', message: SAFETY_ALERT_DEFS.DANGER.definition }, undefined)).toEqual({
+      label: 'DANGER',
+      message: SAFETY_ALERT_DEFS.DANGER.definition,
+      labelFromLegend: false,
+      definitionFromLegend: false,
+    });
+  });
+});
+
+describe('legend override keys are limited to the four legend alerts', () => {
+  const hostile = () =>
+    JSON.parse(
+      '{"items":{"__proto__":{"label":"P"},"constructor":{"label":"C","definition":"C"},"toString":{"label":"T"},' +
+        '"BOGUS":{"label":"B"},"CHECK":{"label":"K"},"DANGER":{"label":"OK"}},' +
+        '"order":["__proto__","constructor","BOGUS","CHECK","NOTE"]}'
+    );
+
+  it('drops __proto__, constructor, made-up and non-legend keys', () => {
+    const o = normalizeSafetyLegend(hostile());
+    expect(o).toEqual({ items: { DANGER: { label: 'OK' } }, order: ['NOTE', 'WARNING', 'CAUTION', 'DANGER'] });
+    expect(Object.keys(o!.items!)).toEqual(['DANGER']);
+    expect(({} as Record<string, unknown>).label).toBeUndefined();
+    expect(Object.getPrototypeOf(o!.items)).toBe(Object.prototype);
+  });
+
+  it('lookups for those keys return nothing and render stock', () => {
+    const raw = hostile();
+    for (const k of ['__proto__', 'constructor', 'toString', 'BOGUS', 'CHECK']) expect(legendOverrideFor(raw, k)).toBeNull();
+    expect(resolveSafetyLegend(raw).map((r) => r.label)).toEqual(['NOTE', 'WARNING', 'CAUTION', 'OK']);
+    expect(effectiveAlertText({ type: 'CHECK', message: 'x' }, raw).label).toBe(SAFETY_ALERT_DEFS.CHECK.label);
+    expect(normalizeSafetyLegend({ items: { constructor: { label: 'C' } } })).toBeUndefined();
+    expect(normalizeSafetyLegend({ items: Object.create({ DANGER: { label: 'inherited' } }) })).toBeUndefined();
   });
 });

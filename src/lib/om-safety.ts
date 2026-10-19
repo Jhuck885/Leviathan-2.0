@@ -62,6 +62,11 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
 }
 
 
+/** A legend-supplied definition prints as plain text: escaped, line breaks kept. */
+export function legendDefinitionHtml(definition: string): string {
+  return escHtml(normalizeSafetyAlertMessage(definition)).replace(/\r\n|\r|\n/g, '<br>');
+}
+
 /**
  * Section 1.3 legend. `legend` is the manual's stored overrides (sectionOverrides.safetyLegend);
  * without overrides the output is the stock legend. Icons always come from the alert type.
@@ -73,17 +78,55 @@ export function renderSafetyLegendHtml(legend?: unknown): string {
     `page-break-inside:avoid;break-inside:avoid;` +
     `">`;
   resolveSafetyLegend(legend).forEach((row) => {
-    const definition = escHtml(row.definition).replace(/\r\n|\r|\n/g, '<br>');
-    html += alertBoxHtml(iconHtml(row.type), escHtml(row.label), definition);
+    html += alertBoxHtml(iconHtml(row.type), escHtml(row.label), legendDefinitionHtml(row.definition));
   });
   html += `</div>`;
   return html;
 }
 
+export type EffectiveAlertText = {
+  /** Label the box prints (plain text). */
+  label: string;
+  /** Message the box prints. */
+  message: string;
+  /** True when the label comes from the manual's legend rather than the stock label. */
+  labelFromLegend: boolean;
+  /** True when the message is the legend's definition (the stored message is the stock definition). */
+  definitionFromLegend: boolean;
+};
+
+/**
+ * What an alert box shows for the manual's legend. The label follows the legend for its type; a stored
+ * message that is still the stock definition follows the legend's definition. A typed message is kept.
+ * Nothing stored is changed.
+ */
+export function effectiveAlertText(
+  alert: Pick<SectionSafetyAlert, 'type' | 'message'>,
+  legend?: unknown
+): EffectiveAlertText {
+  const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
+  const stored = normalizeSafetyAlertMessage(alert.message || '');
+  const over = legendOverrideFor(legend, alert.type);
+  const definitionFromLegend =
+    over?.definition !== undefined && stored === normalizeSafetyAlertMessage(d.definition);
+  return {
+    label: over?.label !== undefined ? over.label : d.label,
+    message: definitionFromLegend ? normalizeSafetyAlertMessage(over!.definition!) : stored,
+    labelFromLegend: over?.label !== undefined,
+    definitionFromLegend,
+  };
+}
+
+/** Label shown for an alert type in pickers and the print (legend label when the manual changed it). */
+export function effectiveAlertLabel(type: SafetyAlertType, legend?: unknown): string {
+  return effectiveAlertText({ type, message: '' }, legend).label;
+}
+
 /**
  * One inline alert box. With the manual's legend overrides, the box uses the legend's label for its
- * type, and a message that is still the stock definition prints the legend's definition instead.
- * Messages the writer typed are kept. Without overrides the output is unchanged.
+ * type, and a message that is still the stock definition prints the legend's definition as plain text
+ * (the same rendering as the 1.3 legend). Messages the writer typed keep the rich-text rendering.
+ * Without overrides the output is unchanged.
  */
 export function renderSafetyAlertHtml(
   alert: SectionSafetyAlert,
@@ -91,16 +134,11 @@ export function renderSafetyAlertHtml(
   legend?: unknown
 ): string {
   const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
-  let msg = normalizeSafetyAlertMessage(alert.message || '') || '\u2014';
-  const over = legendOverrideFor(legend, alert.type);
-  if (over?.definition !== undefined && msg === normalizeSafetyAlertMessage(d.definition)) {
-    msg = over.definition;
-  }
-  return alertBoxHtml(
-    iconHtml(alert.type),
-    over?.label !== undefined ? escHtml(over.label) : d.label,
-    formatRichText(msg, { linkColor })
-  );
+  const eff = effectiveAlertText(alert, legend);
+  const body = eff.definitionFromLegend
+    ? legendDefinitionHtml(eff.message)
+    : formatRichText(normalizeSafetyAlertMessage(alert.message || '') || '\u2014', { linkColor });
+  return alertBoxHtml(iconHtml(alert.type), eff.labelFromLegend ? escHtml(eff.label) : d.label, body);
 }
 
 export function renderSafetyAlertsHtml(
