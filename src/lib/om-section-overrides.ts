@@ -7,6 +7,7 @@ import {
   parentSlotId,
 } from './om-section-numbering';
 import { isSoloPage } from './om-custom-buckets';
+import { normalizeSafetyLegend, type SafetyLegendOverrides } from './om-safety-legend';
 
 export type SectionOverrides = {
   titles: Record<string, string>;
@@ -16,6 +17,8 @@ export type SectionOverrides = {
   pages: Record<string, string>;
   
   omitToc?: boolean;
+  /** Section 1.3 legend text/order changes; absent when the legend is stock. */
+  safetyLegend?: SafetyLegendOverrides;
 };
 
 export function emptySectionOverrides(): SectionOverrides {
@@ -47,7 +50,10 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
       if (k && /^\d+$/.test(n)) pages[k] = n;
     });
   }
-  return { titles, hidden, numbers, pages, omitToc: o.omitToc === true };
+  const out: SectionOverrides = { titles, hidden, numbers, pages, omitToc: o.omitToc === true };
+  const safetyLegend = normalizeSafetyLegend(o.safetyLegend);
+  if (safetyLegend) out.safetyLegend = safetyLegend;
+  return out;
 }
 
 export function isHidden(id: string, overrides?: SectionOverrides | null): boolean {
