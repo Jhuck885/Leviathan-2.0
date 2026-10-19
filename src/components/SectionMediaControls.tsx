@@ -128,6 +128,8 @@ export function SectionMediaControls({
   const media = normalizeMedia(rawMedia);
   // Last table cell field the user was in, so the table's Symbol dropdown inserts at its caret.
   const lastCellRef = useRef<{ tableId: string; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
+  // Table whose Symbol dropdown was used before any of its cells or its title was clicked.
+  const [symbolHint, setSymbolHint] = useState<string | null>(null);
 
   function rememberCell(tableId: string, target: EventTarget) {
     const el = target as HTMLInputElement | HTMLTextAreaElement;
@@ -136,9 +138,19 @@ export function SectionMediaControls({
     }
   }
 
+  function rememberField(tableId: string, target: EventTarget) {
+    rememberCell(tableId, target);
+    setSymbolHint((hint) => (hint === tableId ? null : hint));
+  }
+
   function insertCellSymbol(tableId: string, symbol: string) {
     const cell = lastCellRef.current;
-    if (!cell || cell.tableId !== tableId || !cell.el.isConnected) return;
+    if (!cell || cell.tableId !== tableId || !cell.el.isConnected) {
+      // Nothing in this table was clicked last (or it was in another table): say so instead of doing nothing.
+      setSymbolHint(tableId);
+      return;
+    }
+    setSymbolHint(null);
     const { el } = cell;
     const next = insertSymbolText(el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, symbol);
     // Set the value the way typing does, so the field's own onChange saves it.
@@ -480,6 +492,7 @@ export function SectionMediaControls({
             type="text"
             value={tbl.title || ''}
             onChange={(e) => updateTable(tbl.id, { ...tbl, title: e.target.value })}
+            onFocus={(e) => rememberField(tbl.id, e.target)}
             placeholder={
               tbl.variant === 'info' || tablesOnly
                 ? 'Title (not numbered)'
@@ -538,7 +551,7 @@ export function SectionMediaControls({
           <select
             defaultValue=""
             aria-label="Symbol"
-            title="Insert a symbol at the cursor in the last table cell you clicked"
+            title="Insert a symbol at the cursor in the last cell or title of this table you clicked"
             onChange={(e) => {
               const picked = e.currentTarget.value;
               e.currentTarget.value = '';
@@ -553,6 +566,11 @@ export function SectionMediaControls({
               </option>
             ))}
           </select>
+          {symbolHint === tbl.id ? (
+            <span role="status" className="text-[10px] text-amber-800">
+              Click a cell or the title of this table first, then pick the symbol.
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={() => removeTable(tbl.id)}
@@ -571,7 +589,7 @@ export function SectionMediaControls({
         />
         <div className="flex justify-center bg-white">
         <table
-          onFocus={(e) => rememberCell(tbl.id, e.target)}
+          onFocus={(e) => rememberField(tbl.id, e.target)}
           className="text-[11px] border-collapse"
           style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%` }}
         >
