@@ -179,9 +179,16 @@ export function renderMediaHtml(
   if (!media.images.length && !media.tables.length && !media.alerts.length && !legendHere && !ordered.size) return '';
 
   const blue = tableHeaderBlue(projectType);
-  let html = legendHere ? renderSafetyLegendHtml(safetyLegend) : '';
+  const order = ensureBlockOrder(media);
+  // The legend prints after the section's text: after the last text box placed in the block
+  // order, or first (right after the body text and unordered text boxes) when none is.
+  let legendAfter = -1;
+  if (legendHere) order.forEach((ref, i) => {
+    if (ref.kind === 'box' && ordered.has(ref.id)) legendAfter = i;
+  });
+  let html = legendHere && legendAfter < 0 ? renderSafetyLegendHtml(safetyLegend) : '';
 
-  ensureBlockOrder(media).forEach((ref) => {
+  order.forEach((ref, i) => {
     if (ref.kind === 'alert') {
       const al = media.alerts.find((a) => a.id === ref.id);
       if (al) html += renderSafetyAlertHtml(al, blue, safetyLegend);
@@ -191,6 +198,7 @@ export function renderMediaHtml(
     if (ref.kind === 'box') {
       const box = ordered.has(ref.id) ? sectionTextBoxes(media).find((row) => row.id === ref.id) : undefined;
       if (box && renderTextBox) html += renderTextBox(box);
+      if (i === legendAfter) html += renderSafetyLegendHtml(safetyLegend);
       return;
     }
     const tbl = media.tables.find((t) => t.id === ref.id);

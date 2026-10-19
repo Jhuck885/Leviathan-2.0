@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   type SectionImage,
   type SectionTable,
@@ -887,33 +887,39 @@ export function SectionMediaControls({
     emit(on ? { ...next, safetyLegend: true } : next);
   }
 
+  // The legend card sits where the legend prints: after the last text box placed in the block
+  // order, or above the blocks when no text box is placed there.
+  const legendAfterBox = blockOrder.map((ref) => ref.kind).lastIndexOf('box');
+  const legendCard =
+    media.safetyLegend && !tablesOnly ? (
+      <div
+        className="border border-gray-300 rounded p-2 bg-white flex items-center justify-between gap-2"
+        data-testid="section-safety-legend"
+      >
+        <span className="text-[11px] text-gray-700">
+          {templateLegend ? (
+            <>
+              <span className="font-semibold">Safety legend</span> already prints under 1.3, so it is not printed again here.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold">Safety legend</span> prints here, after this section&apos;s text.
+            </>
+          )}
+        </span>
+        <button
+          type="button"
+          onClick={() => setLegendHere(false)}
+          className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-300 bg-white"
+        >
+          Remove
+        </button>
+      </div>
+    ) : null;
+
   return (
     <div className="mt-2 space-y-2">
-      {media.safetyLegend && !tablesOnly ? (
-        <div
-          className="border border-gray-300 rounded p-2 bg-white flex items-center justify-between gap-2"
-          data-testid="section-safety-legend"
-        >
-          <span className="text-[11px] text-gray-700">
-            {templateLegend ? (
-              <>
-                <span className="font-semibold">Safety legend</span> already prints under 1.3, so it is not printed again here.
-              </>
-            ) : (
-              <>
-                <span className="font-semibold">Safety legend</span> prints here, after this section&apos;s text.
-              </>
-            )}
-          </span>
-          <button
-            type="button"
-            onClick={() => setLegendHere(false)}
-            className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-300 bg-white"
-          >
-            Remove
-          </button>
-        </div>
-      ) : null}
+      {legendAfterBox < 0 ? legendCard : null}
       {blockOrder.map((ref, index) => {
         if (ref.kind === 'alert') {
           const al = media.alerts.find((a) => a.id === ref.id);
@@ -927,18 +933,21 @@ export function SectionMediaControls({
           const box = sectionTextBoxes(media).find((b) => b.id === ref.id);
           if (!box) return null;
           return (
-            <div key={`box-${box.id}`} className="flex items-start gap-1.5" data-testid="ordered-text-box">
-              <MoveButtons index={index} />
-              <div className="flex-1 min-w-0">
-                {renderTextBox ? (
-                  renderTextBox(box)
-                ) : (
-                  <div className="text-[11px] text-gray-600 border border-dashed border-gray-300 rounded px-2 py-1 truncate">
-                    Text box: {box.content || '(empty)'}
-                  </div>
-                )}
+            <Fragment key={`box-${box.id}`}>
+              <div className="flex items-start gap-1.5" data-testid="ordered-text-box">
+                <MoveButtons index={index} />
+                <div className="flex-1 min-w-0">
+                  {renderTextBox ? (
+                    renderTextBox(box)
+                  ) : (
+                    <div className="text-[11px] text-gray-600 border border-dashed border-gray-300 rounded px-2 py-1 truncate">
+                      Text box: {box.content || '(empty)'}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+              {index === legendAfterBox ? legendCard : null}
+            </Fragment>
           );
         }
         const tbl = media.tables.find((t) => t.id === ref.id);

@@ -112,6 +112,45 @@ describe('section legend option', () => {
     expect(html).toContain(renderSafetyLegendHtml(undefined));
   });
 
+  it('with text boxes placed in the block order, prints after the last one and before the blocks after it', () => {
+    const html = blankManual({
+      c13: legendMedia({
+        alerts: [{ id: 'a1', type: 'WARNING', message: 'Early warning' }],
+        tables: [{ id: 't1', title: 'After table', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' }],
+        textBoxes: [
+          { id: 'b1', content: 'First ordered text', align: 'left', border: false },
+          { id: 'b2', content: 'Last ordered text', align: 'left', border: false },
+        ],
+        blockOrder: [
+          { kind: 'box', id: 'b1' },
+          { kind: 'alert', id: 'a1' },
+          { kind: 'box', id: 'b2' },
+          { kind: 'table', id: 't1' },
+        ],
+      }),
+    });
+    expect(legendCount(html)).toBe(1);
+    const at = (needle: string) => html.indexOf(needle);
+    const legend = at('class="om-safety-legend"');
+    expect(at('Read the legend below.')).toBeLessThan(at('First ordered text'));
+    expect(at('First ordered text')).toBeLessThan(at('Early warning'));
+    expect(at('Early warning')).toBeLessThan(at('Last ordered text'));
+    expect(at('Last ordered text')).toBeLessThan(legend);
+    expect(legend).toBeLessThan(at('After table'));
+  });
+
+  it('with unordered text boxes, prints after them and before the alerts', () => {
+    const html = blankManual({
+      c13: legendMedia({
+        alerts: [{ id: 'a1', type: 'NOTE', message: 'Note after' }],
+        textBoxes: [{ id: 'b1', content: 'Unordered box', align: 'left', border: true }],
+      }),
+    });
+    const legend = html.indexOf('class="om-safety-legend"');
+    expect(html.indexOf('Unordered box')).toBeLessThan(legend);
+    expect(legend).toBeLessThan(html.indexOf('Note after'));
+  });
+
   it('uses the manual legend wording and order', () => {
     const overrides = { ...emptySectionOverrides(), safetyLegend: { items: { NOTE: { label: 'Heads up' } }, order: ['NOTE', 'WARNING', 'CAUTION', 'DANGER'] } } as ReturnType<typeof emptySectionOverrides>;
     const html = blankManual({ c13: legendMedia() }, overrides);
@@ -234,6 +273,28 @@ describe('SectionMediaControls legend toggle', () => {
     await act(async () => (host.querySelector('button[title="Move down"]') as HTMLButtonElement).click());
     expect(seen[0].safetyLegend).toBe(true);
     expect(seen[0].blockOrder?.map((r) => r.id)).toEqual(['a2', 'a1']);
+  });
+
+  it('shows the legend card where it prints: after the last ordered text box', async () => {
+    const media = legendMedia({
+      alerts: [{ id: 'a1', type: 'NOTE', message: 'n' }],
+      tables: [{ id: 't1', title: 'T', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' }],
+      textBoxes: [{ id: 'b1', content: 'Box one', align: 'left', border: false }],
+      blockOrder: [
+        { kind: 'alert', id: 'a1' },
+        { kind: 'box', id: 'b1' },
+        { kind: 'table', id: 't1' },
+      ],
+    });
+    await mount(media, () => {});
+    const card = host.querySelector('[data-testid="section-safety-legend"]')!;
+    const box = host.querySelector('[data-testid="ordered-text-box"]')!;
+    expect(card.textContent).toContain('after this section');
+    expect(box.compareDocumentPosition(card) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    // Without an ordered text box the card stays above the blocks.
+    await mount(legendMedia({ alerts: [{ id: 'a1', type: 'NOTE', message: 'n' }] }), () => {});
+    const first = host.querySelector('.mt-2.space-y-2')!.firstElementChild;
+    expect(first?.getAttribute('data-testid')).toBe('section-safety-legend');
   });
 
   it('hides + Safety Legend where the template already prints it', async () => {
