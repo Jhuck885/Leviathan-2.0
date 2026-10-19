@@ -1,5 +1,6 @@
 'use client';
 
+import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
 import { type CustomSection, type AddSectionPayload } from './OmSectionInsert';
@@ -760,7 +761,7 @@ export function OmBuilder() {
     setPdfBusy(true);
     try {
       const html = buildPreviewHTML();
-      const safeName = (ctx.documentNumber || 'OM').replace(/[^a-zA-Z0-9._\-\u2013\u2014 ]/g, '_');
+      const safeName = (displayDocNumber(ctx.documentNumber) || (isPlaceholderDocNumber(ctx.documentNumber) ? 'OM-Unnumbered' : 'OM')).replace(/[^a-zA-Z0-9._\-\u2013\u2014 ]/g, '_');
       await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType, sectionOverrides);
     } catch (err) {
       console.error(err);

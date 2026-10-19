@@ -23,6 +23,7 @@ import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
 import { lockSession } from '@/lib/om-division-lock';
+import { isPlaceholderDocNumber, type ManualStatus } from '@/lib/om-unnumbered';
 import { isPsWtp } from '@/lib/om-ps-templates';
 import { WTP_HIDDEN, WTP_TITLES } from '@/lib/om-presets/ftx-wtp-verbiage';
 
@@ -40,6 +41,8 @@ export interface OmBuilderContext {
   psTemplateId?: string;
   wspTemplateId?: string;
   blankDocument?: boolean;
+  /** Label only (Master/Working) for an unnumbered manual; see om-unnumbered.ts. */
+  manualStatus?: ManualStatus;
 }
 
 export type FieldMap = Record<string, string>;
@@ -144,6 +147,7 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     psTemplateId: isWsp ? undefined : locked.psTemplateId,
     wspTemplateId: isWsp ? locked.wspTemplateId : undefined,
     blankDocument: locked.blank,
+    ...(raw.manualStatus === 'Master' || raw.manualStatus === 'Working' ? { manualStatus: raw.manualStatus } : {}),
   };
 }
 
@@ -297,6 +301,12 @@ export function applyDraftToState(
       blankDocument: vms ? false : parsed.blankDocument,
       psTemplateId: vms ? parsed.psTemplateId || DEFAULT_CP_TEMPLATE_ID : parsed.psTemplateId,
     };
+  }
+
+  // Unnumbered manual opened by key only: keep the saved Master/Working label (label only).
+  if (!ctx.manualStatus && isPlaceholderDocNumber(ctx.documentNumber)) {
+    const saved = (draft?.ctx as { manualStatus?: unknown } | undefined)?.manualStatus;
+    if (saved === 'Master' || saved === 'Working') ctx = { ...ctx, manualStatus: saved };
   }
 
   setters.setCtx(ctx);

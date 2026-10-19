@@ -18,6 +18,8 @@ export type DriveDraftSummary = {
   createdBy: string | null;
   updatedBy: string | null;
   sizeBytes?: number;
+  /** Label only, for an unnumbered manual. */
+  manualStatus?: string;
 };
 
 export function driveDraftsConfigured(): boolean {
@@ -199,6 +201,7 @@ export async function listDraftsFromDrive(): Promise<DriveDraftSummary[]> {
       description: String(ctx.description || raw?.description || ''),
       projectType: String(ctx.projectType || ''),
       revision: String(ctx.revision || ''),
+      ...(ctx.manualStatus ? { manualStatus: String(ctx.manualStatus) } : {}),
       status: String(raw?.status || 'draft'),
       updatedAt: String(raw?.savedAt || raw?.updatedAt || f.modifiedTime || ''),
       createdBy: raw?.savedBy ? String(raw.savedBy) : null,

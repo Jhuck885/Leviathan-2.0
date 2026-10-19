@@ -4,6 +4,8 @@ import { useState, useEffect } from 'react';
 import { OmPopupClose } from './OmPopupClose';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
+import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
+import { assignDocumentNumber } from '@/lib/om-assign-number';
 import {
   bareRevision,
   getRevisionLabel,
@@ -21,6 +23,7 @@ export type RenameCtx = {
   revisionLabel?: string;
   docType?: string;
   docTypeName?: string;
+  manualStatus?: string;
 };
 
 type Props = {
@@ -79,7 +82,9 @@ function rememberNumber(to: string, extra: Record<string, unknown>) {
   } catch {
     ctx = {};
   }
-  const next = { ...ctx, ...extra, documentNumber: to, num: to };
+  const next: Record<string, unknown> = { ...ctx, ...extra, documentNumber: to, num: to };
+  // Master/Working is a label for unnumbered manuals only; drop it once the book has a number.
+  if (!isPlaceholderDocNumber(to)) delete next.manualStatus;
   localStorage.setItem('mci_om_context', JSON.stringify(next));
   localStorage.setItem('mci_om_load_from_server', to);
   window.history.replaceState({}, '', omBuilderHref(to));
@@ -152,10 +157,12 @@ export function RenameDocumentDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
+  const unnumbered = isPlaceholderDocNumber(from);
+
   useEffect(() => {
     if (!open) return;
-    setMode('revise');
-    setTo(from);
+    setMode(isPlaceholderDocNumber(from) ? 'correct' : 'revise');
+    setTo(isPlaceholderDocNumber(from) ? '' : from);
     setProjectNumber(initialCtx?.projectNumber || '');
     setClient(initialCtx?.client || '');
     setDescription(initialCtx?.description || '');
@@ -176,6 +183,12 @@ export function RenameDocumentDialog({
     try {
       retargetLocal('mci_om_draft_', from, next, move, ctx);
       retargetLocal('mci_om_media_', from, next, move, ctx);
+      if (unnumbered) {
+        // Unnumbered manual: carry its browser-only sidecars to the new number as well.
+        retargetLocal('mci_om_fields_', from, next, move, ctx);
+        retargetLocal('mci_om_customs_', from, next, move, ctx);
+        retargetLocal('mci_om_coverimg_', from, next, move, ctx);
+      }
       rememberNumber(next, ctx);
     } catch {
       
@@ -192,7 +205,19 @@ export function RenameDocumentDialog({
       description: description.trim(),
     };
     if (!next) {
-      setError('Enter the corrected document number.');
+      setError(unnumbered ? 'Enter the document number for this manual.' : 'Enter the corrected document number.');
+      return;
+    }
+    if (unnumbered) {
+      setBusy(true);
+      setError('');
+      const result = await assignDocumentNumber({ from, to: next, patch, flush: saveOpenBook });
+      if (!result.ok) {
+        setError(result.error);
+        setBusy(false);
+        return;
+      }
+      finish(next, result.ctx, 'move');
       return;
     }
     const changed =
@@ -300,13 +325,16 @@ export function RenameDocumentDialog({
         <OmPopupClose onClick={onClose} label="Close change number" />
         <div className="border-b border-gray-100 px-4 py-3 pr-10">
           <h2 id="rename-doc-title" className="text-sm font-bold text-mci-charcoal uppercase tracking-wide">
-            Change document number
+            {unnumbered ? 'Assign document number' : 'Change document number'}
           </h2>
           <p className="mt-1 text-[11px] text-gray-500">
-            Correct a draft that was never issued, or issue the next revision and keep the old number.
+            {unnumbered
+              ? 'The book is saved first, then moved to this number. No register entry is created; add the number to the register yourself if it is not there yet.'
+              : 'Correct a draft that was never issued, or issue the next revision and keep the old number.'}
           </p>
         </div>
 
+        {unnumbered ? null : (
         <div className="flex gap-2 px-4 pt-3">
           <button
             type="button"
@@ -331,6 +359,7 @@ export function RenameDocumentDialog({
             Correct this draft
           </button>
         </div>
+        )}
 
         <div className="space-y-3 px-4 py-4">
           <div>
@@ -338,7 +367,7 @@ export function RenameDocumentDialog({
               Current number
             </label>
             <div className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 font-mono text-[12px] text-gray-700 break-all">
-              {from}
+              {unnumbered ? unnumberedLabel(initialCtx?.manualStatus ? { documentNumber: from, manualStatus: initialCtx.manualStatus } : { documentNumber: from }) : from}
             </div>
           </div>
 
@@ -397,7 +426,7 @@ export function RenameDocumentDialog({
             <>
               <div>
                 <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                  Corrected document number
+                  {unnumbered ? 'Document number' : 'Corrected document number'}
                 </label>
                 <input
                   type="text"

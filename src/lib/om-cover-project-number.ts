@@ -1,3 +1,4 @@
+import { isPlaceholderDocNumber } from './om-unnumbered';
 
 
 const SEP = /[\u2013\u2014-]/;
@@ -44,6 +45,8 @@ export function coverProjectNumberLine(ctx: {
   documentNumber: string;
   docType?: string;
 }): string {
+  // An unnumbered manual prints no number line.
+  if (isPlaceholderDocNumber(ctx.documentNumber)) return '';
   const doc = (ctx.documentNumber || '').trim();
   if (/^PCN[-–—]/i.test(doc)) return doc;
   const parts = tokens(doc);

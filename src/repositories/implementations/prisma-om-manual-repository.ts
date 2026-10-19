@@ -256,6 +256,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
       createdBy: string | null;
       updatedBy: string | null;
       sizeBytes: number;
+      manualStatus?: string;
     }[]
   > {
     if (!isDatabaseConfigured()) return [];
@@ -279,6 +280,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
         description: String(ctx.description || ''),
         projectType: String(ctx.projectType || ''),
         revision: String(ctx.revision || ''),
+        ...(ctx.manualStatus ? { manualStatus: String(ctx.manualStatus) } : {}),
         status: row.status,
         updatedAt: row.updatedAt.toISOString(),
         createdBy: row.createdBy,

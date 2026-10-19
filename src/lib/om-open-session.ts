@@ -15,6 +15,8 @@ export type OmOpenCtx = {
   psTemplateId?: string;
   wspTemplateId?: string;
   blankDocument?: boolean;
+  /** Label only, for an unnumbered manual. */
+  manualStatus?: 'Master' | 'Working';
 };
 
 export function openOmSession(ctx: OmOpenCtx, opts?: { blank?: boolean }) {
