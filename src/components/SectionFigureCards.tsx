@@ -120,7 +120,6 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
   const pendingId = useRef<string | null>(null);
   if (!images.length) return null;
 
-  const beforeCount = figuresOn(media.images, 'before').length;
   const afterCount = figuresOn(media.images, 'after').length;
 
   const move = (id: string, dir: -1 | 1) => {
@@ -184,9 +183,6 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
       {images.map((img, idx) => {
         const w = clampFigureWidth(img.widthPercent);
         const missing = !img.dataUrl || img.dataUrl.length < 32;
-        const atStart = side === 'before' && idx === 0;
-        const canUp = !(side === 'before' && idx === 0 && beforeCount >= 0 && atStart);
-        void canUp;
         return (
           <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50 space-y-2">
             <div className="flex items-start gap-2">

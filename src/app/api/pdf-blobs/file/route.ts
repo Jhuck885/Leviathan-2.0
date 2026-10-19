@@ -56,6 +56,16 @@ async function readHead(stream: ReadableStream<Uint8Array>, max = 1029): Promise
   return out;
 }
 
+async function blobExists(pathname: string): Promise<boolean> {
+  try {
+    await head(pathname);
+    return true;
+  } catch (err) {
+    if (err instanceof BlobNotFoundError) return false;
+    throw err;
+  }
+}
+
 /**
  * Returns a short-lived signed URL (GET only, this pathname only) for a private
  * section PDF. The browser downloads the bytes from Blob directly, so large PDFs
@@ -72,6 +82,11 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
     }
     if (!hasPdfMagic(await readHead(head.stream))) {
+      // A just-deleted blob can still answer with an empty or non-PDF body: only call
+      // it "not a PDF" when the blob store confirms it exists.
+      if (!(await blobExists(g.pathname))) {
+        return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
+      }
       return NextResponse.json({ error: PDF_NOT_A_PDF }, { status: 415 });
     }
 

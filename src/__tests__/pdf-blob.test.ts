@@ -82,12 +82,36 @@ describe('GET /api/pdf-blobs/file', () => {
     expect(presignMock).not.toHaveBeenCalled();
   });
 
-  it('rejects a stored file without the %PDF header (b)', async () => {
+  it('returns 404 (generic body) for a just-deleted blob that still answers with an empty body', async () => {
+    getMock.mockResolvedValueOnce({ statusCode: 200, stream: new Blob([]).stream(), blob: {} });
+    headMock.mockRejectedValueOnce(new NotFound());
+    const res = await GET(fileReq('om-pdfs/gone.pdf'));
+    expect(res.status).toBe(404);
+    const body = await res.json();
+    expect(body).toEqual({ error: 'PDF not found' });
+    expect(JSON.stringify(body)).not.toContain('om-pdfs');
+    expect(presignMock).not.toHaveBeenCalled();
+  });
+
+  it('returns 415 (generic body) for a stored file without the %PDF header (b)', async () => {
     getMock.mockResolvedValueOnce({ statusCode: 206, stream: new Blob(['<html>nope</html>']).stream(), blob: {} });
+    headMock.mockResolvedValueOnce({ uploadedAt: new Date(), size: 17 });
     const res = await GET(fileReq('om-pdfs/a.pdf'));
     expect(res.status).toBe(415);
-    expect((await res.json()).error).toMatch(/not a PDF/);
+    const body = await res.json();
+    expect(body.error).toMatch(/not a PDF/);
+    expect(JSON.stringify(body)).not.toContain('om-pdfs');
     expect(presignMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses library/ and other prefixes before touching the store', async () => {
+    for (const p of ['library/cutsheet.pdf', 'library/om-pdfs/a.pdf']) {
+      expect((await GET(fileReq(p))).status).toBe(400);
+      expect((await DELETE(fileReq(p))).status).toBe(400);
+    }
+    expect(getMock).not.toHaveBeenCalled();
+    expect(headMock).not.toHaveBeenCalled();
+    expect(delMock).not.toHaveBeenCalled();
   });
 
   it('returns a short-lived GET-only signed URL scoped to the pathname (G1)', async () => {
