@@ -7,6 +7,7 @@ import {
   type SectionMedia,
   type SafetyAlertType,
   type SectionSafetyAlert,
+  type SectionTextBox,
   FLOWTRONEX_TABLE_BLUE,
   SAFETY_ALERT_TYPES,
   SAFETY_ALERT_DEFS,
@@ -19,6 +20,7 @@ import {
   DEFAULT_FIGURE_WIDTH_PCT,
   compressImageToDataUrl,
   ensureBlockOrder,
+  sectionTextBoxes,
   moveMediaBlock,
   syncedRowKinds,
   headerRowCells,
@@ -88,10 +90,13 @@ interface Props {
   
   hideTableAdd?: boolean;
   extraButtons?: ReactNode;
+  /** Editor for a text box this section places in its block order (shown at that place, with move buttons). */
+  renderTextBox?: (box: SectionTextBox) => ReactNode;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
   return {
+    ...m,
     images: m.images || [],
     tables: m.tables || [],
     alerts: m.alerts || [],
@@ -126,6 +131,7 @@ export function SectionMediaControls({
   editorOnly = false,
   hideTableAdd = false,
   extraButtons,
+  renderTextBox,
 }: Props) {
   const media = normalizeMedia(rawMedia);
   // Last table cell field the user was in, so the table's Symbol dropdown inserts at its caret.
@@ -862,6 +868,24 @@ export function SectionMediaControls({
         if (ref.kind === 'image') {
           const img = media.images.find((i) => i.id === ref.id);
           return img ? renderImage(img, index) : null;
+        }
+        if (ref.kind === 'box') {
+          const box = sectionTextBoxes(media).find((b) => b.id === ref.id);
+          if (!box) return null;
+          return (
+            <div key={`box-${box.id}`} className="flex items-start gap-1.5" data-testid="ordered-text-box">
+              <MoveButtons index={index} />
+              <div className="flex-1 min-w-0">
+                {renderTextBox ? (
+                  renderTextBox(box)
+                ) : (
+                  <div className="text-[11px] text-gray-600 border border-dashed border-gray-300 rounded px-2 py-1 truncate">
+                    Text box: {box.content || '(empty)'}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
         }
         const tbl = media.tables.find((t) => t.id === ref.id);
         return tbl ? renderTable(tbl, index) : null;
