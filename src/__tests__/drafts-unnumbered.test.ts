@@ -91,6 +91,7 @@ import { POST as COPY } from '@/app/api/drafts/copy/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { POST as SAVE } from '@/app/api/drafts/route';
 import { parseDocumentNumber } from '@/domain/document-number';
+import { PCN_SOURCE_MESSAGE } from '@/lib/om-number-target';
 import { GET as LIST } from '@/app/api/drafts/route';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 
@@ -381,18 +382,25 @@ describe('unnumbered manual (placeholder key)', () => {
     expect(db.rows.get('PCN-77')?.fields).toEqual({ marker: 'p' });
   });
 
-  it('division: a PCN book moving to an MCI number is checked against its ctx division', async () => {
+  it('PCN: a PCN book cannot move to any MCI number, even one for its own division (400, nothing written)', async () => {
     seed('PCN-12', 'p');
     db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'TRT', docType: 'PCN' };
     const before = snap('PCN-12');
-    const bad = await rename('PCN-12', 'MCI-PS-9999997-OMM-REV0');
-    expect(bad.status).toBe(400);
-    expect((await bad.json()).error).toMatch(/division PS, but this manual is TRT/);
+    for (const to of ['MCI-PS-9999997-OMM-REV0', 'MCI-TRT-9999997-OMM-REV0', 'MCI\u2013TRT-9999997\u2013E2E\u2013TEST\u2013OMM\u2013REV0.1']) {
+      const res = await rename('PCN-12', to);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toBe(PCN_SOURCE_MESSAGE);
+      expect(db.rows.has(to)).toBe(false);
+    }
     expect(snap('PCN-12')).toBe(before);
-    expect(db.rows.has('MCI-PS-9999997-OMM-REV0')).toBe(false);
-    const ok = await rename('PCN-12', 'MCI-TRT-9999997-OMM-REV0');
-    expect(ok.status).toBe(200);
-    expect(db.rows.get('MCI-TRT-9999997-OMM-REV0')?.fields).toEqual({ marker: 'p' });
+    expect(drive.save).not.toHaveBeenCalled();
+    // An en-dash PCN key is a PCN book too.
+    seed('PCN\u201313', 'q');
+    const dash = await rename('PCN\u201313', 'MCI-PS-9999997-OMM-REV0');
+    expect(dash.status).toBe(400);
+    expect((await dash.json()).error).toBe(PCN_SOURCE_MESSAGE);
+    // PCN to PCN still moves.
+    expect((await rename('PCN-12', 'PCN-79')).status).toBe(200);
   });
 
   it('division: same-number saves and PCN-to-PCN moves are not checked', async () => {
