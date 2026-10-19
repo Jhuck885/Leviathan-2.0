@@ -61,9 +61,12 @@ function measure(text: string, font: PDFFont, size: number, fonts: Fonts): numbe
 
 type Word = { text: string; href: string | null };
 
+type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label';
+
 type Block =
-  | { kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc'; text: string; words: Word[] }
-  | { kind: 'img'; src: string };
+  | { kind: TextKind; text: string; words: Word[] }
+  | { kind: 'img'; src: string }
+  | { kind: 'gap' };
 
 function splitWords(chars: { c: string; href: string | null }[]): Word[] {
   const words: Word[] = [];
@@ -87,20 +90,34 @@ function plainWords(text: string): Word[] {
   return splitWords([...text].map((c) => ({ c, href: null })));
 }
 
+type Char = { c: string; href: string | null };
+
+function pushTextChars(chars: Char[], node: Node, strip: boolean) {
+  const a = node.parentElement?.closest('a');
+  const href = a ? safeLinkHref(a.getAttribute('href') || '') : null;
+  const text = winAnsi(node.nodeValue || '');
+  for (const c of strip ? withoutSymbolFontChars(text) : text) chars.push({ c, href });
+}
+
+function pushElementChars(chars: Char[], el: Element, strip: boolean) {
+  const walker = el.ownerDocument.createTreeWalker(el, 4);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) pushTextChars(chars, node, strip);
+}
+
 function wordsOf(el: Element, strip: boolean): Word[] {
-  const chars: { c: string; href: string | null }[] = [];
-  const doc = el.ownerDocument;
-  const walker = doc.createTreeWalker(el, 4);
-  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-    const a = node.parentElement?.closest('a');
-    const href = a ? safeLinkHref(a.getAttribute('href') || '') : null;
-    const text = winAnsi(node.nodeValue || '');
-    for (const c of strip ? withoutSymbolFontChars(text) : text) chars.push({ c, href });
-  }
+  const chars: Char[] = [];
+  pushElementChars(chars, el, strip);
   return splitWords(chars);
 }
 
-function textBlock(kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc', words: Word[]): Block | null {
+// Rich-text lines (section body, text boxes, typed alert messages) and the blank-line spacer between them.
+const isTextLine = (el: Element) => el.classList?.contains('om-indent') || el.classList?.contains('om-hang');
+const isBlankLine = (el: Element) => el.classList?.contains('om-blank');
+// Boxes whose content is printed: text boxes and the message cell of alerts and of the 1.3 legend.
+const isTextContainer = (el: Element) => el.classList?.contains('om-text-box') || el.classList?.contains('om-safety-msg');
+const INLINE_TAGS = new Set(['a', 'span', 'strong', 'b', 'em', 'i', 'u', 's', 'sub', 'sup', 'code', 'small', 'mark', 'font']);
+
+function textBlock(kind: TextKind, words: Word[]): Block | null {
   if (!words.length) return null;
   return { kind, text: words.map((w) => w.text).join(' '), words };
 }
@@ -144,6 +161,40 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     }
     if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line')) {
       push(textBlock('p', wordsOf(el, strip)));
+      return;
+    }
+    // A line holding images or block markup is walked as before instead.
+    if (isTextLine(el) && !el.querySelector('img,table,tr,p,li,h1,h2,h3,h4')) {
+      push(textBlock('line', wordsOf(el, strip)));
+      return;
+    }
+    if (isBlankLine(el)) {
+      if (out.length) out.push({ kind: 'gap' });
+      return;
+    }
+    if (el.classList?.contains('om-safety-label')) {
+      push(textBlock('label', wordsOf(el, strip)));
+      return;
+    }
+    if (isTextContainer(el)) {
+      // Loose text and inline markup print as lines (a <br> starts a new one); block children are walked.
+      let chars: Char[] = [];
+      const flush = () => {
+        push(textBlock('line', splitWords(chars)));
+        chars = [];
+      };
+      Array.from(el.childNodes).forEach((node) => {
+        if (node.nodeType === 3) return pushTextChars(chars, node, strip);
+        if (node.nodeType !== 1) return;
+        const child = node as Element;
+        const childTag = child.tagName.toLowerCase();
+        if (childTag === 'br') return flush();
+        if (INLINE_TAGS.has(childTag) && !child.querySelector('img,div,p,li,table,h1,h2,h3,h4')) return pushElementChars(chars, child, strip);
+        flush();
+        walk(child);
+      });
+      flush();
+      if (el.classList.contains('om-text-box')) out.push({ kind: 'gap' });
       return;
     }
     if (tag === 'tr') {
@@ -237,7 +288,7 @@ export async function writeOmPdfBytes(htmlBody: string, title: string, opts: Wri
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
   let blocks = blocksFromHtml(htmlBody);
   const fonts: Fonts = { symbol: null };
-  if (blocks.some((b) => b.kind !== 'img' && SYMBOL_FONT_RE.test(b.text))) {
+  if (blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) {
     try {
       const bytes = await (opts.loadSymbolFont || fetchSymbolFont)();
       if (bytes) {
@@ -324,6 +375,14 @@ export async function writeOmPdfBytes(htmlBody: string, title: string, opts: Wri
       if (y - h < MARGIN) newPage();
       page.drawImage(img, { x: MARGIN + (maxW - w) / 2, y: y - h, width: w, height: h });
       y -= h + 10;
+      continue;
+    }
+    if (b.kind === 'gap') {
+      y -= 4;
+      continue;
+    }
+    if (b.kind === 'label') {
+      drawLines(wrap(b.words, bold, FONT_SIZE, maxW, fonts), bold, FONT_SIZE, LINE);
       continue;
     }
     if (b.kind === 'h1') {
