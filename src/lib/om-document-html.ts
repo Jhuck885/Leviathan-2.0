@@ -18,7 +18,7 @@ import {
   type FixedSection,
   type TocEntry,
 } from './om-template';
-import { renderSafetyLegendHtml } from './om-safety';
+import { renderSafetyLegendHtml, templatePrintsLegendAt } from './om-safety';
 import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
@@ -143,6 +143,7 @@ function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
     m.alerts.length ||
     (m.pdfs && m.pdfs.length) ||
     (m.hmiPlates && m.hmiPlates.length) ||
+    m.safetyLegend === true ||
     (sectionTextBoxes(m).some((box) => (box.content || '').trim()))
   );
 }
@@ -396,7 +397,18 @@ export function buildOmDocumentHtml(opts: {
     html += textBoxHtml(id);
   };
 
-  const afterMedia = (key: string) => mediaMapAfterFiguresOnly(mediaMap, key);
+  // Set while rendering sections under a template 1.3 that has already printed the legend.
+  let templateLegendPrinted = false;
+  let skipSectionLegend = false;
+  const afterMedia = (key: string) => {
+    const out = mediaMapAfterFiguresOnly(mediaMap, key);
+    if (skipSectionLegend && out[key].safetyLegend) {
+      const rest = { ...out[key] };
+      delete rest.safetyLegend;
+      out[key] = rest;
+    }
+    return out;
+  };
 
   const emitParentBody = (parentNum: string) => {
     const pid = fieldIdFromSectionNum(parentNum);
@@ -649,6 +661,7 @@ export function buildOmDocumentHtml(opts: {
       if (item.kind === 'fixed') {
         const { id, lvl, num, title } = item;
         const templateNum = baseFixed.find(([fid]) => fid === id)?.[2] || num;
+        skipSectionLegend = templateLegendPrinted && templatePrintsLegendAt(templateNum, tpl.parentHeadings);
         const templateParts = templateNum.split('.');
         if (templateParts.length >= 3) {
           const templateParent = templateParts.slice(0, 2).join('.');
@@ -667,7 +680,11 @@ export function buildOmDocumentHtml(opts: {
                 resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides),
                 [parentSlotId(templateParent)]
               );
-              if (templateParent === '1.3') html += renderSafetyLegendHtml(safetyLegend);
+              if (templateParent === '1.3') {
+                html += renderSafetyLegendHtml(safetyLegend);
+                templateLegendPrinted = true;
+                skipSectionLegend = true;
+              }
               emitParentBody(templateParent);
             } else if (!allHidden) {
               emittedParents.add(templateParent);
@@ -679,6 +696,7 @@ export function buildOmDocumentHtml(opts: {
         emitPagesAt(num);
       } else {
         const s = item.section;
+        skipSectionLegend = templateLegendPrinted && templatePrintsLegendAt(s.sectionNum, tpl.parentHeadings);
         const parts = s.sectionNum.split('.');
         if (s.level !== 1 && parts.length >= 3) {
           const parentNum = parts.slice(0, 2).join('.');
@@ -687,7 +705,11 @@ export function buildOmDocumentHtml(opts: {
             emittedParents.add(parentNum);
             const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings);
             addHeading(2, parentNum, parentTitle, templateParent ? [parentSlotId(templateParent)] : []);
-            if (parentNum === '1.3') html += renderSafetyLegendHtml(safetyLegend);
+            if (parentNum === '1.3') {
+              html += renderSafetyLegendHtml(safetyLegend);
+              templateLegendPrinted = true;
+              skipSectionLegend = true;
+            }
             emitParentBody(parentNum);
           }
         }
@@ -698,6 +720,7 @@ export function buildOmDocumentHtml(opts: {
         if (twinId) renderMediaLeftOnFixed(twinId, s.id);
       }
     });
+    skipSectionLegend = false;
 
     if (isPs && n === 1 && !wsp) {
       const warrantyKids = ['s1_7_1', 's1_7_2'];

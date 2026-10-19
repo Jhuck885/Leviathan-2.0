@@ -77,6 +77,21 @@ export function legendDefinitionHtml(definition: string): string {
 }
 
 /**
+ * True when the template already prints the safety legend for this section: templates with a
+ * 1.3 parent heading print it under 1.3 (om-document-html.ts), so a section legend at 1.3 or
+ * below would print it twice. `sectionNum` is the template number for stock sections and the
+ * shown number for custom ones.
+ */
+export function templatePrintsLegendAt(
+  sectionNum: string | undefined,
+  parentHeadings: Record<string, string> | undefined
+): boolean {
+  if (!parentHeadings || !parentHeadings['1.3']) return false;
+  const num = String(sectionNum || '').trim();
+  return num === '1.3' || num.startsWith('1.3.');
+}
+
+/**
  * Section 1.3 legend. `legend` is the manual's stored overrides (sectionOverrides.safetyLegend);
  * without overrides the output is the stock legend. Icons always come from the alert type.
  */
