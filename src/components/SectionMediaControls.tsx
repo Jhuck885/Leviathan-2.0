@@ -31,6 +31,8 @@ import {
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
+import { effectiveAlertLabel } from '@/lib/om-safety';
+import { useSafetyLegend } from './om-safety-legend-context';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders } from './OmTableColSliders';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
@@ -129,6 +131,7 @@ export function SectionMediaControls({
   const [showAlertEditor, setShowAlertEditor] = useState(false);
   const [alertType, setAlertType] = useState<SafetyAlertType>('WARNING');
   const [alertMessage, setAlertMessage] = useState('');
+  const safetyLegend = useSafetyLegend();
 
   const blockOrder = ensureBlockOrder(media);
 
@@ -947,7 +950,7 @@ export function SectionMediaControls({
                   height={SAFETY_ICON_SIZE_PX}
                   style={{ width: SAFETY_ICON_SIZE_PX, height: SAFETY_ICON_SIZE_PX }}
                 />
-                {SAFETY_ALERT_DEFS[t].label}
+                {effectiveAlertLabel(t, safetyLegend)}
               </button>
             ))}
           </div>

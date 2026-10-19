@@ -54,6 +54,7 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
+import { SafetyLegendContext } from './om-safety-legend-context';
 import {
   type OmBuilderContext,
   type FieldMap,
@@ -827,6 +828,7 @@ export function OmBuilder() {
 
   return (
     <XrefContext.Provider value={xrefValue}>
+    <SafetyLegendContext.Provider value={sectionOverrides.safetyLegend}>
     <OmBuilderCanvas
       ctx={ctx}
       fields={fields}
@@ -867,6 +869,7 @@ export function OmBuilder() {
       pdfBusy={pdfBusy}
       draftStatus={draftStatus}
     />
+    </SafetyLegendContext.Provider>
     </XrefContext.Provider>
   );
 }
