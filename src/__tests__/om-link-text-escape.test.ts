@@ -25,7 +25,7 @@ import { defaultRevisionRows, emptyCover } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 
-const LABELS = ['Spec [rev B]', 'a]b(c)', '[x](y)', '{b}not bold{/b}', 'set {color:#ff0000} here', '&#91; typed', 'R&D [2] {x}'];
+const LABELS = ['Spec [rev B]', 'a]b(c)', '[x](y)', '{b}not bold{/b}', 'set {color:#ff0000} here', '&#91; typed', 'R&D [2] {x}', 'x&amp;#93;y', 'a &amp;#38; b'];
 const URL = 'https://example.com/spec';
 
 function lineWith(label: string): HTMLElement {
@@ -243,7 +243,114 @@ describe('escaped link text with style keys, Enter and Insert Symbol', () => {
     const raw = `See [ab](${URL}) now`;
     expect(insertRichText(raw, 5, 5, ']')).toBe(`See [a&#93;b](${URL}) now`);
     expect(insertRichText(raw, 5, 5, '{')).toBe(`See [a&#123;b](${URL}) now`);
-    expect(insertRichText(raw, 6, 6, '}')).toBe(`See [ab](${URL})} now`);
+    expect(insertRichText(raw, 5, 5, '}')).toBe(`See [a&#125;b](${URL}) now`);
+  });
+
+  it('a typed &amp;#93; in a label counts as the characters the page shows', () => {
+    const line = lineWith('x&amp;#93;y');
+    const saved = serializeLineEl(line);
+    expect(saved).toBe(`See [x&#38;amp;#93;y](${URL}) now`);
+    expect(visibleRichText(saved)).toBe('See x&amp;#93;y now');
+    expect(render(saved).textContent).toBe(visibleRichText(saved));
+    const bold = applyRichStyle(saved, 4, 6, 'b');
+    expect(bold).toBe(`See [{b}x&#38;{/b}amp;#93;y](${URL}) now`);
+    const shown = render(bold);
+    expect(shown.querySelector('a strong')?.textContent).toBe('x&');
+    expect(shown.querySelector('a')?.textContent).toBe('x&amp;#93;y');
+    expect(canonicalizeRichText(bold)).toBe(bold);
+    const resaved = serializeLineEl(shown);
+    expect(resaved).toBe(bold);
+    expect(visibleRichText(resaved)).toBe('See x&amp;#93;y now');
+    expect(canonicalizeRichText(resaved)).toBe(resaved);
+    expect(serializeLineEl(render(resaved))).toBe(resaved);
+    expect(render(resaved).querySelector('a strong')?.textContent).toBe('x&');
+    const plain = applyRichStyle(resaved, 4, 6, 'b');
+    expect(plain).toBe(`See [x&#38;amp;#93;y](${URL}) now`);
+  });
+
+  it('any style range over reference-like text in a label keeps the text and one link', () => {
+    const label = '&amp;#38; &#123; &amp;amp;#125;';
+    const raw = serializeLineEl(lineWith(label));
+    document.body.innerHTML = '';
+    expect(raw).toBe(`See [&#38;amp;#38; &#38;#123; &amp;amp;#125;](${URL}) now`);
+    const shown = `See ${label} now`;
+    expect(visibleRichText(raw)).toBe(shown);
+    for (let a = 0; a < shown.length; a += 1) {
+      for (let b = a + 1; b <= shown.length; b += 1) {
+        const styled = applyRichStyle(raw, a, b, 'b');
+        const saves = [save(styled)];
+        for (let n = 1; n < 3; n += 1) saves.push(save(saves[n - 1]));
+        expect(new Set(saves).size, `${a}-${b}`).toBe(1);
+        expect(saves[0], `${a}-${b}`).toBe(styled);
+        expect(visibleRichText(saves[0]), `${a}-${b}`).toBe(shown);
+        expect(shownLinks(saves[0]), `${a}-${b}`).toEqual([[label, URL]]);
+        expect(applyRichStyle(saves[0], a, b, 'b'), `${a}-${b}`).toBe(raw);
+      }
+    }
+  });
+
+  it('an & at the end of one text node in a label is escaped like one in the middle', () => {
+    for (const [left, right] of [['x&', 'amp;#93;y'], ['x&amp;', '#93;y'], ['x&am', 'p;#93;y'], ['x&', '#93;y']]) {
+      const line = lineWith('tmp');
+      const a = line.querySelector('a')!;
+      a.textContent = '';
+      a.append(left, right);
+      const saved = serializeLineEl(line);
+      expect(visibleRichText(saved), left + right).toBe(`See ${left + right} now`);
+      expect(render(saved).querySelector('a')?.textContent).toBe(left + right);
+      expect(saved).toBe(serializeLineEl(lineWith(left + right)));
+    }
+    document.body.innerHTML = '';
+  });
+
+  it('a stored & with a bold #93; after it shows and prints as stored, and one save keeps it', () => {
+    const raw = `See [a&{b}#93;{/b}](${URL}) now`;
+    const inner = 'a&amp;<strong class="om-b" style="font-weight:700">#93;</strong>';
+    const shown = render(raw);
+    expect(shown.querySelector('a')?.innerHTML).toBe(inner);
+    expect(shown.textContent).toBe('See a&#93; now');
+    const printed = document.createElement('div');
+    printed.innerHTML = formatRichText(raw);
+    expect(printed.querySelector('a')?.innerHTML).toBe(inner);
+    expect(printed.textContent).toBe('See a&#93; now');
+    expect(visibleRichText(raw)).toBe('See a&#93; now');
+    const saved = serializeLineEl(shown);
+    expect(saved).toBe(`See [a&#38;{b}#93;{/b}](${URL}) now`);
+    expect(render(saved).textContent).toBe('See a&#93; now');
+    expect(render(saved).querySelector('a strong')?.textContent).toBe('#93;');
+    expect(serializeLineEl(render(saved))).toBe(saved);
+  });
+
+  it('typing & before reference-like text in a label keeps it literal', () => {
+    const raw = `See [a#93;b](${URL}) now`;
+    const next = insertRichText(raw, 5, 5, '&');
+    expect(next).toBe(`See [a&#38;#93;b](${URL}) now`);
+    expect(visibleRichText(next)).toBe('See a&#93;b now');
+    expect(render(next).querySelector('a')?.textContent).toBe('a&#93;b');
+  });
+
+  it('real private-use and astral characters in a label survive a save', () => {
+    for (const label of ['\uE100', 'a\uE15Db', '\uE200\uE27D', '\uD83D\uDC00 & \uD83D\uDD5D']) {
+      const saved = serializeLineEl(lineWith(label));
+      expect(saved).toBe(`See [${label}](${URL}) now`);
+      expect(canonicalizeRichText(saved)).toBe(saved);
+      expect(visibleRichText(saved)).toBe(`See ${label} now`);
+      expect(render(saved).querySelector('a')?.textContent).toBe(label);
+      const styled = applyRichStyle(saved, 4, 5, 'i');
+      expect(visibleRichText(styled)).toBe(`See ${label} now`);
+      expect(render(styled).querySelector('a')?.textContent).toBe(label);
+      if (label.length === 3) {
+        const typed = insertRichText(saved, 5, 5, ']');
+        expect(typed).toBe(`See [${label[0]}&#93;${label.slice(1)}](${URL}) now`);
+        expect(render(typed).querySelector('a')?.textContent).toBe(label[0] + ']' + label.slice(1));
+      }
+    }
+  });
+
+  it('an unpaired surrogate in a stored label cannot join a held reference', () => {
+    const raw = `See [a\uD83D&#93;b](${URL}) now`;
+    expect(visibleRichText(raw)).toBe('See a\uFFFD]b now');
+    expect(canonicalizeRichText(raw)).toBe(`See [a\uFFFD&#93;b](${URL}) now`);
   });
 
   it('a style inside a label never splits a reference', () => {

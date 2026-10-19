@@ -450,7 +450,7 @@ export async function exportOmPdf(
     downloadPdfBytes(bytes, `${baseName}-TEXT.pdf`);
     throw new Error(
       'Pop-up blocked. Allow pop-ups, then click Generate PDF again.\n\n' +
-        'A plain Helvetica text PDF was downloaded as a fallback. That file is editable in Acrobat but does not keep the branded layout.'
+        'A plain text PDF was downloaded as a fallback. That file is editable in Acrobat but does not keep the branded layout.'
     );
   }
 
