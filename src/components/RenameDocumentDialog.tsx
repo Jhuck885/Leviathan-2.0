@@ -107,13 +107,21 @@ function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = 
  * builder context is this book, that tab may be frozen or busy, so ask first. An empty error means
  * the person chose not to continue.
  */
+const REPROBE_MS = 250;
+
 async function prepareMove(from: string): Promise<{ ok: true; saved: OpenBookSave } | { ok: false; error: string }> {
   const saved = await requestOpenBookSave();
   if (saved === 'failed') return { ok: false, error: OPEN_BOOK_SAVE_FAILED_MESSAGE };
   if (saved === 'none') {
     const probe = await probeOpenBook(from);
     if (probe === 'open') return { ok: false, error: OPEN_IN_OTHER_TAB_MESSAGE };
-    if (probe === 'maybe' && !window.confirm(MAYBE_OPEN_IN_OTHER_TAB_CONFIRM)) return { ok: false, error: '' };
+    if (probe === 'maybe') {
+      if (!window.confirm(MAYBE_OPEN_IN_OTHER_TAB_CONFIRM)) return { ok: false, error: '' };
+      // The other tab may have woken while the question was open; check once more.
+      if ((await probeOpenBook(from, { timeoutMs: REPROBE_MS })) === 'open') {
+        return { ok: false, error: OPEN_IN_OTHER_TAB_MESSAGE };
+      }
+    }
   }
   return { ok: true, saved };
 }

@@ -84,6 +84,8 @@ import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { RenameDocumentDialog, saveSameNumberParameters } from '@/components/RenameDocumentDialog';
 import {
   answerOpenBookProbes,
+  createSaveNowResponder,
+  markBookOpenedHere,
   MAYBE_OPEN_IN_OTHER_TAB_CONFIRM,
   OPEN_BOOK_SAVE_EVENT,
   OPEN_BOOK_SAVE_FAILED_MESSAGE,
@@ -182,6 +184,7 @@ beforeEach(() => {
   onClose.mockReset();
   vi.stubGlobal('fetch', fetchToRoute);
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState({}, '', '/dashboard');
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -543,5 +546,112 @@ describe('saveSameNumberParameters with no builder open', () => {
     expect(r.ok).toBe(true);
     expect(calls).toEqual(['/api/drafts/rename']);
     expect(window.location.pathname + window.location.search).toBe('/dashboard');
+  });
+});
+
+describe('#34 follow-ups', () => {
+  async function typeAndSubmit(value: string, label: string) {
+    const input = host.querySelector('input[type=text]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button(label).click());
+  }
+
+  it('does not ask when this tab opened the book (builder -> dashboard in the same tab)', async () => {
+    seed(A, 'a');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    markBookOpenedHere(A);
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    await openDialog(A, { projectType: 'PS' });
+    await correctTo(B);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(shownError()).toBe('');
+    expect(db.rows.has(B)).toBe(true);
+  });
+
+  it('asks when another tab opened the book', async () => {
+    seed(A, 'a');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    localStorage.setItem('mci_om_opened_by', JSON.stringify({ documentNumber: A, openedBy: 'other-tab' }));
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    await openDialog(A, { projectType: 'PS' });
+    await correctTo(B);
+    expect(confirm).toHaveBeenCalledWith(MAYBE_OPEN_IN_OTHER_TAB_CONFIRM);
+    expect(db.rows.has(B)).toBe(true);
+  });
+
+  it('after OK, re-probes and refuses if the other tab answers now', async () => {
+    seed(A, 'a');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    let stop = () => {};
+    // The other tab wakes while the question is open.
+    const confirm = vi.fn(() => {
+      stop = answerOpenBookProbes(() => A);
+      return true;
+    });
+    vi.stubGlobal('confirm', confirm);
+    const before = JSON.stringify([...db.rows]);
+    try {
+      await openDialog(A, { projectType: 'PS' });
+      await correctTo(B);
+    } finally {
+      stop();
+    }
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(shownError()).toBe(OPEN_IN_OTHER_TAB_MESSAGE);
+    expect(calls).toEqual([]);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+  });
+
+  it('Cancel on the question while assigning a number changes nothing and shows no error', async () => {
+    const U = 'UNNUMBERED-' + 'b'.repeat(20);
+    seed(U, 'u');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: U }));
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    const before = JSON.stringify([...db.rows]);
+    await openDialog(U, { projectType: 'PS' });
+    await typeAndSubmit(A, 'Assign number');
+    for (let i = 0; i < 300 && !confirm.mock.calls.length; i++) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    }
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(confirm).toHaveBeenCalledWith(MAYBE_OPEN_IN_OTHER_TAB_CONFIRM);
+    expect(shownError()).toBe('');
+    expect(calls).toEqual([]);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+    expect(onRenamed).not.toHaveBeenCalled();
+    expect(button('Assign number').disabled).toBe(false);
+  });
+
+  it('builder unmount reports a save-now request still waiting as not saved, at once, without saving', async () => {
+    const target = new EventTarget();
+    const save = vi.fn(async () => true);
+    const responder = createSaveNowResponder(() => true, save); // another save stays in flight
+    target.addEventListener(OPEN_BOOK_SAVE_EVENT, responder.onSaveNow);
+    const t = Date.now();
+    const pending = requestOpenBookSave({ target });
+    await new Promise((r) => setTimeout(r, 30));
+    responder.dispose();
+    expect(await pending).toBe('failed');
+    expect(Date.now() - t).toBeLessThan(500);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('the responder saves once the in-flight save ends', async () => {
+    const target = new EventTarget();
+    let busy = true;
+    const save = vi.fn(async () => true);
+    const responder = createSaveNowResponder(() => busy, save);
+    target.addEventListener(OPEN_BOOK_SAVE_EVENT, responder.onSaveNow);
+    const pending = requestOpenBookSave({ target });
+    setTimeout(() => (busy = false), 50);
+    expect(await pending).toBe('saved');
+    expect(save).toHaveBeenCalledTimes(1);
   });
 });
