@@ -20,11 +20,12 @@ const LINK_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
 export const MAX_LINK_LENGTH = 2048;
 const MAILTO_PARAMS = new Set(['subject', 'body', 'cc', 'bcc']);
 
-function keepMailtoParams(raw: string): string {
+function keepMailtoParams(href: string): string {
+  const hash = href.indexOf('#');
+  const raw = hash === -1 ? href : href.slice(0, hash);
   const q = raw.indexOf('?');
   if (q === -1) return raw;
-  const hash = raw.indexOf('#', q);
-  const query = raw.slice(q + 1, hash === -1 ? undefined : hash);
+  const query = raw.slice(q + 1);
   const kept = query.split('&').filter((pair) => {
     const key = pair.split('=')[0];
     let name = key;
@@ -68,7 +69,8 @@ export function safeLinkHref(url: string): string | null {
     if (parsed.username || parsed.password || rest.slice(2).split(/[/?#\\]/)[0].includes('@')) return null;
   } else if (protocol === 'mailto:') {
     if (!/^[^\s@?]+@[^\s@?]+/.test(rest)) return null;
-    return keepMailtoParams(raw);
+    const kept = keepMailtoParams(raw);
+    return /^mailto:[^\s@?]+@[^\s@?]+/i.test(kept) ? kept : null;
   } else {
     let number = rest;
     try {
@@ -534,7 +536,7 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
     .map((part) =>
       LINKED_SPAN.test(part)
         ? part
-        : part.replace(/(https?:\/\/[^\s<>"']+)/g, (url) => {
+        : part.replace(/(https?:\/\/[^\s<>"'{}[\]]+)/g, (url) => {
             const decoded = decodeEntities(url);
             if (!isSafeLinkUrl(decoded)) return url;
             let core = decoded;

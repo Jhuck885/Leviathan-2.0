@@ -360,6 +360,9 @@ describe('review follow-ups', () => {
       'mailto:a@example.com?subject=Hi&body=x'
     );
     expect(safeLinkHref('mailto:a@example.com?attach=x')).toBe('mailto:a@example.com');
+    expect(safeLinkHref('mailto:a@example.com#frag')).toBe('mailto:a@example.com');
+    expect(safeLinkHref('mailto:a@example.com?subject=Hi#frag')).toBe('mailto:a@example.com?subject=Hi');
+    expect(safeLinkHref('mailto:a#@example.com')).toBeNull();
     expect(safeLinkHref('mailto:a@example.com?%zz=1&subject=Hi')).toBe('mailto:a@example.com?subject=Hi');
     const [a] = anchors(formatRichText('[us](mailto:a@example.com?subject=Hi&attach=x)'));
     expect(a.getAttribute('href')).toBe('mailto:a@example.com?subject=Hi');
@@ -376,5 +379,48 @@ describe('review follow-ups', () => {
     expect(again.querySelector('em')).toBeNull();
     expect(serializeLineEl(again)).toBe(saved);
     expect(lineOf('_a_ https://example.com/x_y').querySelectorAll('em')).toHaveLength(1);
+  });
+
+  it('keeps bold and italic around a bare URL across render, save, render, save, render', () => {
+    const cases: [string, string][] = [
+      ['{b}see https://a.com/p{/b}', 'strong'],
+      ['{i}see https://a.com/p{/i}', 'em'],
+      ['{u}see https://a.com/p{/u}', 'u'],
+      ['x {b}{i}https://a.com/p_q{/i}{/b} end', 'strong'],
+    ];
+    for (const [raw, tag] of cases) {
+      let text = raw;
+      const saves: string[] = [];
+      for (let round = 0; round < 3; round += 1) {
+        const line = lineOf(text);
+        const a = line.querySelector('a')!;
+        expect(a, `${raw} round ${round}`).not.toBeNull();
+        expect(a.getAttribute('href')).toMatch(/^https:\/\/a\.com\/p(_q)?$/);
+        expect(a.closest(tag), `${raw} round ${round}`).not.toBeNull();
+        expect(line.textContent).not.toMatch(/[{}]/);
+        if (round < 2) {
+          text = serializeLineEl(line);
+          saves.push(text);
+        }
+      }
+      expect(saves[1], raw).toBe(saves[0]);
+      expect(saves[0]).toContain(tag === 'strong' ? '{b}' : tag === 'em' ? '{i}' : '{u}');
+    }
+  });
+
+  it('keeps stored text stable across saves when a bare URL meets [ or ]', () => {
+    for (const raw of ['see https://a.com/x]y now', 'go https://a.com/?q=[1] end', 'list [https://a.com/a] and https://b.com/[x]']) {
+      const visible = lineOf(raw).textContent;
+      expect(visible, raw).toBe(raw);
+      let text = raw;
+      const saves: string[] = [];
+      for (let round = 0; round < 4; round += 1) {
+        const line = lineOf(text);
+        expect(line.textContent, `${raw} round ${round}`).toBe(visible);
+        text = serializeLineEl(line);
+        saves.push(text);
+      }
+      expect(new Set(saves).size, JSON.stringify(saves)).toBe(1);
+    }
   });
 });
