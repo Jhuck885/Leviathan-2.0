@@ -75,7 +75,11 @@ export default function OmBuilderClient() {
   }, []);
 
   useEffect(() => {
-    const mark = () => setDirty(true);
+    // Defer the state update: re-rendering inside this capture listener runs before React's own
+    // change handler and resets a controlled input, which dropped the first keystroke after load or save.
+    const mark = () => {
+      window.setTimeout(() => setDirty(true), 0);
+    };
     document.addEventListener('input', mark, true);
     document.addEventListener('change', mark, true);
     return () => {

@@ -2,9 +2,10 @@
 
 import { useState, type ReactNode } from 'react';
 import type { SafetyAlertType, SectionSafetyAlert } from '@/lib/om-media';
-import { SAFETY_ALERT_DEFS, SAFETY_ALERT_TYPES } from '@/lib/om-media';
+import { SAFETY_ALERT_TYPES } from '@/lib/om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
-import { normalizeSafetyAlertMessage } from '@/lib/om-safety';
+import { effectiveAlertLabel, effectiveAlertText, normalizeSafetyAlertMessage } from '@/lib/om-safety';
+import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
 
 export function OmSafetyAlertRow({
   alert,
@@ -21,7 +22,11 @@ export function OmSafetyAlertRow({
   const src = SAFETY_ICON_DATA[type];
   const s = SAFETY_ICON_SIZE_PX;
   const [draft, setDraft] = useState<string | null>(null);
-  const message = draft ?? normalizeSafetyAlertMessage(alert.message || '');
+  const legend = useSafetyLegend();
+  // Show what prints: the legend's label, and its definition while the stored text is the stock one.
+  const eff = effectiveAlertText({ type, message: alert.message }, legend);
+  const message = draft ?? eff.message;
+  const followsLegend = draft === null && (eff.labelFromLegend || eff.definitionFromLegend);
 
   return (
     <div className="border border-[#111] bg-white text-[11px] overflow-hidden">
@@ -46,7 +51,7 @@ export function OmSafetyAlertRow({
           >
             {SAFETY_ALERT_TYPES.map((t) => (
               <option key={t} value={t}>
-                {SAFETY_ALERT_DEFS[t].label}
+                {effectiveAlertLabel(t, legend)}
               </option>
             ))}
           </select>
@@ -73,6 +78,7 @@ export function OmSafetyAlertRow({
           </button>
         </div>
       </div>
+      {followsLegend && <FollowsLegendHint />}
     </div>
   );
 }
