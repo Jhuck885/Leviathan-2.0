@@ -40,6 +40,7 @@ import { TableMenu, type TableMenuItem } from './TableMenu';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
 import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
+import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
 
 function GrowingCell({
   value,
@@ -127,6 +128,28 @@ export function SectionMediaControls({
   extraButtons,
 }: Props) {
   const media = normalizeMedia(rawMedia);
+  // Last table cell field the user was in, so the table's Symbol dropdown inserts at its caret.
+  const lastCellRef = useRef<{ tableId: string; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
+
+  function rememberCell(tableId: string, target: EventTarget) {
+    const el = target as HTMLInputElement | HTMLTextAreaElement;
+    if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text')) {
+      lastCellRef.current = { tableId, el };
+    }
+  }
+
+  function insertCellSymbol(tableId: string, symbol: string) {
+    const cell = lastCellRef.current;
+    if (!cell || cell.tableId !== tableId || !cell.el.isConnected) return;
+    const { el } = cell;
+    const next = insertSymbolText(el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, symbol);
+    // Set the value the way typing does, so the field's own onChange saves it.
+    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
+    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, next.text);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+    el.focus();
+    el.setSelectionRange(next.caret, next.caret);
+  }
   const fileRef = useRef<HTMLInputElement>(null);
   const [showTableEditor, setShowTableEditor] = useState(false);
   const [tableDraft, setTableDraft] = useState<Omit<SectionTable, 'id'>>(defaultTable);
@@ -531,6 +554,24 @@ export function SectionMediaControls({
               Remove count
             </button>
           ) : null}
+          <select
+            defaultValue=""
+            aria-label="Symbol"
+            title="Insert a symbol at the cursor in the last table cell you clicked"
+            onChange={(e) => {
+              const picked = e.currentTarget.value;
+              e.currentTarget.value = '';
+              if (picked) insertCellSymbol(tbl.id, picked);
+            }}
+            className="text-[10px] h-6 px-1 rounded border border-gray-300 bg-white text-gray-800"
+          >
+            <option value="">Symbol</option>
+            {OM_SYMBOLS.map((s) => (
+              <option key={s.name} value={s.value}>
+                {s.name} {s.value}
+              </option>
+            ))}
+          </select>
           <button
             type="button"
             onClick={() => removeTable(tbl.id)}
@@ -549,6 +590,7 @@ export function SectionMediaControls({
         />
         <div className="flex justify-center bg-white">
         <table
+          onFocus={(e) => rememberCell(tbl.id, e.target)}
           className="text-[11px] border-collapse"
           style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%` }}
         >
