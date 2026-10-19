@@ -11,6 +11,7 @@ import {
   renderTocPageStart,
   renderTocPageEnd,
   pageHeaderHtml,
+  emptyCover,
 } from './om-front-matter';
 import {
   getOmTemplate,
@@ -135,7 +136,7 @@ function dropRepeatedCustoms(
   return out;
 }
 
-function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
+function sectionHasMedia(mediaMap: MediaMap, key: string, ignoreLegend = false): boolean {
   const m = getMedia(mediaMap, key);
   return !!(
     m.images.length ||
@@ -143,7 +144,7 @@ function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
     m.alerts.length ||
     (m.pdfs && m.pdfs.length) ||
     (m.hmiPlates && m.hmiPlates.length) ||
-    m.safetyLegend === true ||
+    (!ignoreLegend && m.safetyLegend === true) ||
     (sectionTextBoxes(m).some((box) => (box.content || '').trim()))
   );
 }
@@ -233,6 +234,8 @@ export function buildOmDocumentHtml(opts: {
   customSections: Record<number, CustomSec[]>;
   mediaMap: MediaMap;
   sectionOverrides?: SectionOverrides;
+  /** Filled with the keys of sections the template's 1.3 legend already covers (no section legend there). */
+  legendCoverage?: Set<string>;
 }): string {
   const { ctx, cover, revisionRows, fields, mediaMap } = opts;
   const wsp = sessionIsWsp(ctx);
@@ -399,7 +402,16 @@ export function buildOmDocumentHtml(opts: {
 
   // Set while rendering sections under a template 1.3 that has already printed the legend.
   let templateLegendPrinted = false;
+  let legendDisplayParent = '';
   let skipSectionLegend = false;
+  const coveredByTemplateLegend = (templateNum: string, shownNum: string) =>
+    templateLegendPrinted &&
+    (templatePrintsLegendAt(templateNum, tpl.parentHeadings) ||
+      shownNum === legendDisplayParent ||
+      shownNum.startsWith(legendDisplayParent + '.'));
+  const noteCovered = (key: string) => {
+    if (skipSectionLegend) opts.legendCoverage?.add(key);
+  };
   const afterMedia = (key: string) => {
     const out = mediaMapAfterFiguresOnly(mediaMap, key);
     if (skipSectionLegend && out[key].safetyLegend) {
@@ -412,6 +424,7 @@ export function buildOmDocumentHtml(opts: {
 
   const emitParentBody = (parentNum: string) => {
     const pid = fieldIdFromSectionNum(parentNum);
+    noteCovered(pid);
     if (isHidden(pid, overrides)) return;
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'before');
     const pval = getVal(pid);
@@ -423,6 +436,7 @@ export function buildOmDocumentHtml(opts: {
     extra.forEach((s) => {
       if (!isParentBodyDuplicate(s, tpl.parentHeadings)) return;
       if (parentNumForTitle(s.title, tpl.parentHeadings) !== parentNum) return;
+      noteCovered(s.id);
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
       if ((s.content || '').trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
@@ -434,9 +448,10 @@ export function buildOmDocumentHtml(opts: {
   };
 
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
+    noteCovered(id);
     if (isHidden(id, overrides)) return;
     const val = getVal(id);
-    const hasMedia = sectionHasMedia(mediaMap, id);
+    const hasMedia = sectionHasMedia(mediaMap, id, skipSectionLegend);
     const isHmi = useHmi && id === HMI_SECTION_ID;
     const trtHmi = isTrt && id === 's4_1_2' && (getMedia(mediaMap, id).hmiPlates || []).length > 0;
     if (!val && !hasMedia && !isHmi && !trtHmi) return;
@@ -456,6 +471,7 @@ export function buildOmDocumentHtml(opts: {
 
   const renderCustom = (s: CustomSec, skipHeading = false) => {
     if (s.box || isSoloPage(s)) return;
+    noteCovered(s.id);
     if (!skipHeading) addHeading(s.level, s.sectionNum, s.title, [s.id]);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
@@ -661,7 +677,7 @@ export function buildOmDocumentHtml(opts: {
       if (item.kind === 'fixed') {
         const { id, lvl, num, title } = item;
         const templateNum = baseFixed.find(([fid]) => fid === id)?.[2] || num;
-        skipSectionLegend = templateLegendPrinted && templatePrintsLegendAt(templateNum, tpl.parentHeadings);
+        skipSectionLegend = coveredByTemplateLegend(templateNum, num);
         const templateParts = templateNum.split('.');
         if (templateParts.length >= 3) {
           const templateParent = templateParts.slice(0, 2).join('.');
@@ -683,6 +699,7 @@ export function buildOmDocumentHtml(opts: {
               if (templateParent === '1.3') {
                 html += renderSafetyLegendHtml(safetyLegend);
                 templateLegendPrinted = true;
+                legendDisplayParent = displayParent;
                 skipSectionLegend = true;
               }
               emitParentBody(templateParent);
@@ -696,7 +713,7 @@ export function buildOmDocumentHtml(opts: {
         emitPagesAt(num);
       } else {
         const s = item.section;
-        skipSectionLegend = templateLegendPrinted && templatePrintsLegendAt(s.sectionNum, tpl.parentHeadings);
+        skipSectionLegend = coveredByTemplateLegend(s.sectionNum, s.sectionNum);
         const parts = s.sectionNum.split('.');
         if (s.level !== 1 && parts.length >= 3) {
           const parentNum = parts.slice(0, 2).join('.');
@@ -708,6 +725,7 @@ export function buildOmDocumentHtml(opts: {
             if (parentNum === '1.3') {
               html += renderSafetyLegendHtml(safetyLegend);
               templateLegendPrinted = true;
+              legendDisplayParent = parentNum;
               skipSectionLegend = true;
             }
             emitParentBody(parentNum);
@@ -797,4 +815,58 @@ export function buildOmDocumentHtml(opts: {
 
   html += `</div>`;
   return resolveXrefPlaceholders(html, xrefHeadings, majorColor);
+}
+
+type LegendCoverageInput = Omit<Parameters<typeof buildOmDocumentHtml>[0], 'cover' | 'revisionRows' | 'legendCoverage'>;
+
+/** Stand-in that keeps what decides which headings print (empty or not, repeated text) and drops the rest. */
+function textToken(text: string): string {
+  const kept = keepFieldText(text || '');
+  if (!kept) return '';
+  if (kept.includes(LEGACY_PACK_NOTE_MARKER)) return LEGACY_PACK_NOTE_MARKER;
+  const norm = normBody(kept);
+  let h = 2166136261;
+  for (let i = 0; i < norm.length; i++) h = Math.imul(h ^ norm.charCodeAt(i), 16777619) >>> 0;
+  return (norm.length >= 40 ? 'x'.repeat(40) : 'x') + h.toString(16);
+}
+
+/**
+ * The manual reduced to its structure for templateLegendCoverage: section text becomes a short
+ * token and media keeps only its blocks, so the result changes only when the structure does.
+ */
+export function legendCoverageInput(opts: LegendCoverageInput): LegendCoverageInput {
+  const fields: Record<string, string> = {};
+  Object.entries(opts.fields || {}).forEach(([k, v]) => (fields[k] = textToken(v)));
+  const customSections: Record<number, CustomSec[]> = {};
+  Object.entries(opts.customSections || {}).forEach(([k, list]) => {
+    customSections[Number(k)] = (list || []).map((s) => ({ ...s, content: textToken(s.content) }));
+  });
+  const mediaMap: MediaMap = {};
+  Object.entries(opts.mediaMap || {}).forEach(([k, m]) => {
+    if (!m) return;
+    const rest = { ...m };
+    delete rest.safetyLegend;
+    mediaMap[k] = {
+      ...rest,
+      images: (m.images || []).map((img) => ({ ...img, dataUrl: '', caption: '' })),
+      tables: (m.tables || []).map((t) => ({ ...t, title: '', headers: [], rows: [], colWidths: [] })),
+      alerts: (m.alerts || []).map((a) => ({ ...a, message: '' })),
+      ...(m.textBoxes ? { textBoxes: m.textBoxes.map((b) => ({ ...b, content: textToken(b.content) })) } : {}),
+      ...(m.textBox ? { textBox: { ...m.textBox, content: textToken(m.textBox.content) } } : {}),
+      hmiPlates: (m.hmiPlates || []).map((p) => ({ id: p.id, title: '', description: '', dataUrl: '' })),
+    };
+  });
+  const sectionOverrides = { ...(opts.sectionOverrides || emptySectionOverrides()) };
+  delete sectionOverrides.safetyLegend;
+  return { ...opts, fields, customSections, mediaMap, sectionOverrides };
+}
+
+/**
+ * Keys of the sections whose section legend print skips because the template's 1.3 legend already
+ * prints there. Runs the same walk as buildOmDocumentHtml, so the builder and print agree.
+ */
+export function templateLegendCoverage(opts: LegendCoverageInput): Set<string> {
+  const covered = new Set<string>();
+  buildOmDocumentHtml({ ...opts, cover: emptyCover(), revisionRows: [], legendCoverage: covered });
+  return covered;
 }
