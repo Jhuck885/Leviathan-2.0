@@ -30,7 +30,8 @@ const PLAIN: Record<string, string> = {
 };
 // writeOmPdfBytes output on main f355daa (before this change), fake clock 2026-10-19T12:00Z, title 'T'.
 const MAIN: Record<string, string> = {
-  // ps, psWtp and trt contain a degree sign only where this writer does not print (it walks text tags only).
+  // Stock manuals are compared without the body text, text boxes and alerts the writer now also prints
+  // (see om-pdf-write-text-content.test.ts); everything printed on main is still byte-identical.
   ps: '48492bf1548148120d96efde2c3095c4b40002fe9cc3a1a5d8ee9378f608e687',
   psHousing: '0e83adf1ae877cff17bba25c176089eb9be7565a2d35812fd68ac852acb02dda',
   psWtp: '48492bf1548148120d96efde2c3095c4b40002fe9cc3a1a5d8ee9378f608e687',
@@ -41,6 +42,15 @@ const MAIN: Record<string, string> = {
 };
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
+
+/** Stock HTML without the elements main did not print (outside table cells, which main printed per row). */
+function mainPrintedOnly(html: string): string {
+  const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html');
+  doc.querySelectorAll('.om-indent, .om-hang, .om-blank, .om-safety-label, .om-safety-msg, .om-text-box').forEach((el) => {
+    if (!el.parentElement?.closest('td,th')) el.remove();
+  });
+  return doc.getElementById('root')!.innerHTML;
+}
 
 function stockHtml(ctx: Ctx): string {
   const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });
@@ -91,7 +101,9 @@ describe('backup PDF writer: output unchanged without Symbol-font characters', (
     const html = stockHtml(ctxs[k]);
     expect(DRAWN.some((c) => html.includes(c))).toBe(false);
     const loader = vi.fn(loadFont);
-    expect(sha(await write(html, loader))).toBe(MAIN[k]);
+    expect(sha(await write(mainPrintedOnly(html), loader))).toBe(MAIN[k]);
+    // The full manual (degree signs in body text are WinAnsi) still never loads the symbol font.
+    await write(html, loader);
     expect(loader).not.toHaveBeenCalled();
   });
 
