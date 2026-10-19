@@ -4,6 +4,7 @@ import type { Prisma } from '@prisma/client';
 import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { normalizeEmail, NEON_DRAFT_OWNER_EMAIL } from '@/lib/neon-draft-policy';
+import { BookExistsError, isUniqueViolation } from '@/lib/draft-number-guard';
 
 
 export type OmDraftPayload = {
@@ -194,6 +195,44 @@ export class PrismaOmManualRepository implements OmManualRepository {
       },
     });
     return toRecord(row);
+  }
+
+  /**
+   * Moves a book to a new number in one transaction: refuses with BookExistsError when the
+   * target already has a row (or the insert hits the unique key), otherwise creates the target
+   * and deletes the source. Nothing is written when it refuses.
+   */
+  async moveFull(from: string, payload: OmDraftPayload): Promise<OmDraftRecord> {
+    if (!isDatabaseConfigured()) {
+      throw new Error('DATABASE_URL is not configured.');
+    }
+    const to = payload.documentNumber;
+    try {
+      return await prisma.$transaction(async (tx) => {
+        const taken = await tx.omManualDraft.findUnique({ where: { documentNumber: to }, select: { id: true } });
+        if (taken) throw new BookExistsError(to);
+        const row = await tx.omManualDraft.create({
+          data: {
+            documentNumber: to,
+            templateId: payload.templateId || 'flowtronex-ps-standard',
+            ctx: asJson(payload.ctx || {}),
+            fields: asJson(payload.fields || {}),
+            customSections: asJson(payload.customSections || {}),
+            mediaMap: asJson(payload.mediaMap || {}),
+            cover: asJson(payload.cover || {}),
+            revisionRows: asJson(payload.revisionRows || []),
+            status: payload.status || 'draft',
+            createdBy: payload.createdBy ?? null,
+            updatedBy: payload.updatedBy ?? payload.createdBy ?? null,
+          },
+        });
+        await tx.omManualDraft.deleteMany({ where: { documentNumber: from } });
+        return toRecord(row);
+      });
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new BookExistsError(to);
+      throw err;
+    }
   }
 
   async getFull(documentNumber: string): Promise<OmDraftRecord | null> {

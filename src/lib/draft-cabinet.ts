@@ -9,8 +9,10 @@ import {
   type DriveDraftSummary,
 } from './drive-drafts';
 import { isDatabaseConfigured } from './prisma';
+import { BookExistsError } from './draft-number-guard';
 import {
   getPrismaOmManualRepository,
+  type OmDraftPayload,
   type OmDraftRecord,
 } from '@/repositories/implementations/prisma-om-manual-repository';
 
@@ -92,13 +94,12 @@ async function readServer(documentNumber: string): Promise<Record<string, unknow
   return row ? fromRecord(row) : null;
 }
 
-async function writeServer(
+function serverPayload(
   documentNumber: string,
   body: Record<string, unknown>,
   email: string,
   status: 'draft' | 'template'
-): Promise<void> {
-  if (!isDatabaseConfigured()) return;
+): OmDraftPayload {
   const ctxIn =
     body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
   const ctx: Record<string, unknown> = {
@@ -106,7 +107,7 @@ async function writeServer(
     documentNumber,
     sectionOverrides: body.sectionOverrides || ctxIn.sectionOverrides || { hidden: [], titles: {}, numbers: {} },
   };
-  await getPrismaOmManualRepository().saveFull({
+  return {
     documentNumber,
     templateId: String(ctx.psTemplateId || ctx.wetTemplateId || ctx.wspTemplateId || 'issued'),
     ctx,
@@ -118,7 +119,17 @@ async function writeServer(
     status,
     createdBy: email,
     updatedBy: email,
-  });
+  };
+}
+
+async function writeServer(
+  documentNumber: string,
+  body: Record<string, unknown>,
+  email: string,
+  status: 'draft' | 'template'
+): Promise<void> {
+  if (!isDatabaseConfigured()) return;
+  await getPrismaOmManualRepository().saveFull(serverPayload(documentNumber, body, email, status));
 }
 
 export async function saveBook(email: string, body: Record<string, unknown>) {
@@ -272,9 +283,81 @@ export async function renameBook(opts: {
     ctx: nextCtx,
     status: 'draft',
   };
-  const saved = await saveBook(opts.email, body);
-  if (from !== to) await deleteBook(from);
+  if (from === to) {
+    const saved = await saveBook(opts.email, body);
+    return { ...saved, ctx: nextCtx };
+  }
+  const saved = await moveBook(opts.email, from, body);
   return { ...saved, ctx: nextCtx };
+}
+
+/**
+ * Moves a saved book to a number that has no saved book yet. Throws BookExistsError when
+ * the target is taken; in that case neither the database nor the Drive mirror is written.
+ * The database check and write run in one transaction; Drive is written only after it commits.
+ */
+export async function moveBook(email: string, from: string, body: Record<string, unknown>) {
+  const to = String(body.documentNumber || '').trim();
+  if (!to) throw new Error('documentNumber required');
+  const payload: Record<string, unknown> = {
+    ...body,
+    documentNumber: to,
+    savedAt: new Date().toISOString(),
+    savedBy: email,
+    status: 'draft',
+  };
+
+  const drive = driveDraftsConfigured();
+  // Drive lookups match loosely (dashes/case), so a spelling fix of the same number would find
+  // the source file itself; the database check below still applies in that case.
+  if (drive && keyOf(to) !== keyOf(from)) {
+    let onDrive: Record<string, unknown> | null = null;
+    try {
+      onDrive = await loadDraftFromDrive(to);
+    } catch (err) {
+      console.error('check Drive draft before move', err);
+    }
+    if (onDrive) throw new BookExistsError(to);
+  }
+
+  let database = false;
+  if (isDatabaseConfigured()) {
+    await getPrismaOmManualRepository().moveFull(from, serverPayload(to, payload, email, 'draft'));
+    database = true;
+  }
+
+  let driveSaved: { fileId: string; name: string; folderId: string } | null = null;
+  let driveError = '';
+  if (drive) {
+    try {
+      driveSaved = await saveDraftToDrive({ documentNumber: to, body: payload });
+    } catch (err) {
+      driveError = err instanceof Error ? err.message : 'Drive save failed';
+    }
+    if (driveSaved || database) {
+      try {
+        await deleteDraftFromDrive(from);
+      } catch (err) {
+        console.error('delete Drive draft after move', err);
+      }
+    }
+  }
+
+  if (!driveSaved && !database) {
+    throw new Error(driveError || 'This book was not stored. Sign in and try Save Draft again.');
+  }
+
+  const source = driveSaved && database ? 'both' : driveSaved ? 'drive' : 'server';
+  return {
+    ok: true,
+    source,
+    drive: driveSaved,
+    database,
+    driveConfigured: drive,
+    driveError,
+    driveFolderUrl: DRIVE_DRAFTS_FOLDER_URL,
+    documentNumber: to,
+  };
 }
 
 function issuedOnDate(): string {
