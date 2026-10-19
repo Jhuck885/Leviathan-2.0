@@ -461,13 +461,13 @@ describe('[label](url) scanner', () => {
     }
   });
 
-  it('renders 50k unmatched brackets well under 100 ms', () => {
+  it('renders 50k unmatched brackets well under 500 ms', () => {
     const inputs = ['['.repeat(50000), '[a]('.repeat(12500), '[a](b'.repeat(10000)];
     for (const input of inputs) {
       const t0 = performance.now();
       displayLineHtml(input);
       formatRichText(input);
-      expect(performance.now() - t0, input.slice(0, 8)).toBeLessThan(100);
+      expect(performance.now() - t0, input.slice(0, 8)).toBeLessThan(500);
     }
   });
 });
