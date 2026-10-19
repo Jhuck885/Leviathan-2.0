@@ -27,6 +27,7 @@ import {
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
 import { createLink, linkAtRange, unlinkKeepText, updateLink } from '@/lib/om-rich-link-edit';
+import { OM_SYMBOLS } from '@/lib/om-symbols';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { XREF_MISSING_TEXT } from '@/lib/om-xref';
 import { useXrefContext, type XrefContextValue } from './om-xref-context';
@@ -798,11 +799,11 @@ export function RichTextArea({
           className="text-[11px] h-7 px-2 rounded border border-gray-300 bg-white text-gray-800"
         >
           <option value="">Symbol</option>
-          <option value={'\u00B0'}>Degree °</option>
-          <option value={'\u2713'}>Check ✓</option>
-          <option value={'\u00B5m'}>Micron µm</option>
-          <option value={'\u00A9'}>Copyright ©</option>
-          <option value={'\u2122'}>Trademark ™</option>
+          {OM_SYMBOLS.map((s) => (
+            <option key={s.name} value={s.value}>
+              {s.name} {s.value}
+            </option>
+          ))}
         </select>
         {xref ? (
           <span className="relative inline-flex">
