@@ -507,8 +507,8 @@ export function buildOmDocumentHtml(opts: {
 
   const renderedMajors = new Set<number>();
 
-  for (let n = 1; n <= tpl.majorSectionCount; n++) {
-    if (isHidden(majorBodyFieldId(n), overrides)) continue;
+  /** Emits template major n; false when it has nothing to show (same skip rules as before). */
+  const emitTemplateMajor = (n: number): boolean => {
     const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
     const majorFields = fixed.filter(
       ([id, lvl]) => (lvl === 1 ? id === 's' + n : id.startsWith('s' + n + '_') || id === 's' + n)
@@ -528,7 +528,7 @@ export function buildOmDocumentHtml(opts: {
     const underThisMajor = customs.filter((s) => s.level !== 1);
     const customMajorHasMedia = !!(majorCustom && sectionHasMedia(mediaMap, majorCustom.id));
     const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
-    if (!hasContent && !underThisMajor.length && !alwaysShow && !majorCustom && !customMajorHasMedia) continue;
+    if (!hasContent && !underThisMajor.length && !alwaysShow && !majorCustom && !customMajorHasMedia) return false;
 
     const majorId = majorBodyFieldId(n);
     const rawMajorTitle = majorCustom
@@ -692,14 +692,11 @@ export function buildOmDocumentHtml(opts: {
 
     html += `</div>`;
     emitPagesAt(String(n));
-  }
+    return true;
+  };
 
-  const extraMajors = Object.keys(customSections)
-    .map((k) => parseInt(k, 10))
-    .filter((n) => Number.isFinite(n) && n > 0 && !renderedMajors.has(n))
-    .sort((a, b) => a - b);
-
-  extraMajors.forEach((n) => {
+  /** Emits a custom-only major n. */
+  const emitExtraMajor = (n: number) => {
     const list = (customSections[n] || [])
       .filter((s) => !isSoloPage(s))
       .slice()
@@ -726,6 +723,26 @@ export function buildOmDocumentHtml(opts: {
     });
     html += `</div>`;
     emitPagesAt(String(n));
+  };
+
+  // One list of majors in number order (same comparator as the TOC), so the body
+  // follows the editor and the TOC. Visible template majors and custom-only majors
+  // can interleave; on a shared number the template major renders it (its custom
+  // sections included), as on the canvas, and the custom-only path is the fallback.
+  const visibleTemplateMajors: number[] = [];
+  for (let n = 1; n <= tpl.majorSectionCount; n++) {
+    if (!isHidden(majorBodyFieldId(n), overrides)) visibleTemplateMajors.push(n);
+  }
+  const customMajors = Object.keys(customSections)
+    .map((k) => parseInt(k, 10))
+    .filter((n) => Number.isFinite(n) && n > 0);
+  const orderedMajors = [...new Set([...visibleTemplateMajors, ...customMajors])].sort((a, b) =>
+    compareSectionNums(String(a), String(b))
+  );
+  const visibleSet = new Set(visibleTemplateMajors);
+  orderedMajors.forEach((n) => {
+    if (visibleSet.has(n) && emitTemplateMajor(n)) return;
+    if (!renderedMajors.has(n)) emitExtraMajor(n);
   });
 
   soloPages.forEach((s) => {
