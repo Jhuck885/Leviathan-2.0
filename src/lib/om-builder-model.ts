@@ -147,7 +147,10 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     psTemplateId: isWsp ? undefined : locked.psTemplateId,
     wspTemplateId: isWsp ? locked.wspTemplateId : undefined,
     blankDocument: locked.blank,
-    ...(raw.manualStatus === 'Master' || raw.manualStatus === 'Working' ? { manualStatus: raw.manualStatus } : {}),
+    // Label only, and only for an unnumbered manual: a numbered book never carries Master/Working.
+    ...(isPlaceholderDocNumber(documentNumber) && (raw.manualStatus === 'Master' || raw.manualStatus === 'Working')
+      ? { manualStatus: raw.manualStatus }
+      : {}),
   };
 }
 

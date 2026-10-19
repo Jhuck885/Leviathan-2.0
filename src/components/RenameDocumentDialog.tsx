@@ -511,7 +511,7 @@ export function RenameDocumentDialog({
               disabled={busy}
               className="rounded bg-mci-red px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-mci-red-dark disabled:opacity-50"
             >
-              {busy ? 'Updating…' : to.trim() === from ? 'Save parameters' : 'Save corrected number'}
+              {busy ? 'Updating…' : unnumbered ? 'Assign number' : to.trim() === from ? 'Save parameters' : 'Save corrected number'}
             </button>
           )}
         </div>

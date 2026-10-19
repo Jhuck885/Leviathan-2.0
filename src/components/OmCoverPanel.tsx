@@ -282,7 +282,9 @@ export function OmCoverPanel({
               placeholder={isPlaceholderDocNumber(documentNumber) ? 'Unnumbered. Use Assign number above when you have one.' : 'MCI–PS–000001–CLIENT–DESC–OMM–REV0.1'}
             />
             <p className="text-[10px] text-gray-400 mt-1">
-              Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.
+              {isPlaceholderDocNumber(documentNumber)
+                ? 'Prints on the cover and in the header of every page once assigned. Use Assign number to give this manual its number.'
+                : 'Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.'}
             </p>
           </div>
 
