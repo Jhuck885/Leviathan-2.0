@@ -40,6 +40,8 @@ interface Props {
   beforeSection?: (sectionNum: string) => ReactNode;
   /** Sections where the template's 1.3 legend already prints (templateLegendCoverage). */
   templateLegendIds?: Set<string>;
+  /** Sections that never print because a section with the same number replaces their heading (legendPlacement). */
+  legendDroppedIds?: Set<string>;
 }
 
 export function CustomSectionsBlock({
@@ -60,6 +62,7 @@ export function CustomSectionsBlock({
   afterSection,
   beforeSection,
   templateLegendIds,
+  legendDroppedIds,
 }: Props) {
   const headerBlue = tableHeaderBlue(projectType);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -343,6 +346,7 @@ export function CustomSectionsBlock({
                 headerBlue={headerBlue}
                 nextTableTitle={nextTableCaptionForMajor(major, mediaMap, sections || [], s.id)}
                 templateLegend={!!templateLegendIds?.has(s.id)}
+                legendDropped={!!legendDroppedIds?.has(s.id)}
                 renderTextBox={(box) => renderBoxEditor(s.id, media, box)}
                 onChange={(m) =>
                   onMediaChange(s.id, {

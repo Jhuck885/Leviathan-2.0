@@ -236,6 +236,8 @@ export function buildOmDocumentHtml(opts: {
   sectionOverrides?: SectionOverrides;
   /** Filled with the keys of sections the template's 1.3 legend already covers (no section legend there). */
   legendCoverage?: Set<string>;
+  /** Filled with the keys of parent intro boxes that never print because a section with the same shown number replaces the heading. */
+  legendDropped?: Set<string>;
 }): string {
   const { ctx, cover, revisionRows, fields, mediaMap } = opts;
   const wsp = sessionIsWsp(ctx);
@@ -420,6 +422,17 @@ export function buildOmDocumentHtml(opts: {
       out[key] = rest;
     }
     return out;
+  };
+
+  // A parent heading replaced by a section with the same shown number: its intro box never prints.
+  const noteParentDropped = (parentNum: string) => {
+    if (!opts.legendDropped) return;
+    opts.legendDropped.add(fieldIdFromSectionNum(parentNum));
+    ((opts.customSections ? Object.values(opts.customSections).flat() : []) as CustomSec[]).forEach((s) => {
+      if (isParentBodyDuplicate(s, tpl.parentHeadings) && parentNumForTitle(s.title, tpl.parentHeadings) === parentNum) {
+        opts.legendDropped?.add(s.id);
+      }
+    });
   };
 
   const emitParentBody = (parentNum: string) => {
@@ -705,6 +718,7 @@ export function buildOmDocumentHtml(opts: {
               emitParentBody(templateParent);
             } else if (!allHidden) {
               emittedParents.add(templateParent);
+              noteParentDropped(templateParent);
             }
           }
         }
@@ -817,7 +831,7 @@ export function buildOmDocumentHtml(opts: {
   return resolveXrefPlaceholders(html, xrefHeadings, majorColor);
 }
 
-type LegendCoverageInput = Omit<Parameters<typeof buildOmDocumentHtml>[0], 'cover' | 'revisionRows' | 'legendCoverage'>;
+type LegendCoverageInput = Omit<Parameters<typeof buildOmDocumentHtml>[0], 'cover' | 'revisionRows' | 'legendCoverage' | 'legendDropped'>;
 
 /** Stand-in that keeps what decides which headings print (empty or not, repeated text) and drops the rest. */
 function textToken(text: string): string {
@@ -844,10 +858,9 @@ export function legendCoverageInput(opts: LegendCoverageInput): LegendCoverageIn
   const mediaMap: MediaMap = {};
   Object.entries(opts.mediaMap || {}).forEach(([k, m]) => {
     if (!m) return;
-    const rest = { ...m };
-    delete rest.safetyLegend;
     mediaMap[k] = {
-      ...rest,
+      // safetyLegend stays: it counts as media, and dropRepeatedCustoms keeps a repeated-text custom only with media.
+      ...m,
       images: (m.images || []).map((img) => ({ ...img, dataUrl: '', caption: '' })),
       tables: (m.tables || []).map((t) => ({ ...t, title: '', headers: [], rows: [], colWidths: [] })),
       alerts: (m.alerts || []).map((a) => ({ ...a, message: '' })),
@@ -866,7 +879,17 @@ export function legendCoverageInput(opts: LegendCoverageInput): LegendCoverageIn
  * prints there. Runs the same walk as buildOmDocumentHtml, so the builder and print agree.
  */
 export function templateLegendCoverage(opts: LegendCoverageInput): Set<string> {
+  return legendPlacement(opts).covered;
+}
+
+/**
+ * Both sets from one print walk: `covered` as templateLegendCoverage, and `dropped`, the parent
+ * intro boxes that never print because a section with the same shown number replaces the heading
+ * (for example a custom section numbered 1.3 replaces the stock 1.3 intro), so a flag there never prints.
+ */
+export function legendPlacement(opts: LegendCoverageInput): { covered: Set<string>; dropped: Set<string> } {
   const covered = new Set<string>();
-  buildOmDocumentHtml({ ...opts, cover: emptyCover(), revisionRows: [], legendCoverage: covered });
-  return covered;
+  const dropped = new Set<string>();
+  buildOmDocumentHtml({ ...opts, cover: emptyCover(), revisionRows: [], legendCoverage: covered, legendDropped: dropped });
+  return { covered, dropped };
 }
