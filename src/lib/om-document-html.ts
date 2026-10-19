@@ -731,18 +731,26 @@ export function buildOmDocumentHtml(opts: {
         const parts = s.sectionNum.split('.');
         if (s.level !== 1 && parts.length >= 3) {
           const parentNum = parts.slice(0, 2).join('.');
-          const parentTitle = tpl.parentHeadings[parentNum];
-          if (parentTitle && !emittedParents.has(parentNum)) {
-            emittedParents.add(parentNum);
-            const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings);
-            addHeading(2, parentNum, parentTitle, templateParent ? [parentSlotId(templateParent)] : []);
-            if (parentNum === '1.3') {
-              html += renderSafetyLegendHtml(safetyLegend);
-              templateLegendPrinted = true;
-              legendDisplayParent = parentNum;
-              skipSectionLegend = true;
+          const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings);
+          // The display number names a parent only through its template number, which carries
+          // the title, the legend and the parent body. Unrenumbered, the two are the same.
+          if (templateParent && templateParent.split('.')[0] === String(n) && !emittedParents.has(templateParent)) {
+            emittedParents.add(templateParent);
+            if (!emittedNums.has(parentNum)) {
+              addHeading(
+                2,
+                parentNum,
+                resolveSectionTitle(fieldIdFromSectionNum(templateParent), tpl.parentHeadings[templateParent], overrides),
+                [parentSlotId(templateParent)]
+              );
+              if (templateParent === '1.3') {
+                html += renderSafetyLegendHtml(safetyLegend);
+                templateLegendPrinted = true;
+                legendDisplayParent = parentNum;
+                skipSectionLegend = true;
+              }
+              emitParentBody(templateParent);
             }
-            emitParentBody(parentNum);
           }
         }
         emitPagesBefore(s.sectionNum);

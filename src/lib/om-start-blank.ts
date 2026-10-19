@@ -1,4 +1,5 @@
 import { setBlankOmSession } from './om-blank-flag';
+import { launchContext } from './om-open-context';
 import { postIssuedDraft } from './om-user-templates';
 
 export function blankBookPayload(documentNumber: string, ctx: Record<string, unknown>) {
@@ -51,7 +52,7 @@ export async function startBlankOmSession(): Promise<boolean> {
   const blankDraft = blankBookPayload(documentNumber, ctx);
 
   try {
-    localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+    localStorage.setItem('mci_om_context', JSON.stringify(launchContext(documentNumber, ctx, localStorage)));
     localStorage.setItem('mci_om_draft_' + documentNumber, JSON.stringify(blankDraft));
   } catch (err) {
     console.error(err);
