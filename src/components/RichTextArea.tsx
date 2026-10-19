@@ -464,9 +464,17 @@ export function RichTextArea({
       editLink(existing);
       return;
     }
-    restoreSaved();
+    const root = rootRef.current;
+    const liveSel = window.getSelection();
+    const liveRange = liveSel && liveSel.rangeCount ? liveSel.getRangeAt(0) : null;
+    // A cursor placed on a line of this editor wins over a selection remembered earlier.
+    const caret =
+      liveRange && liveRange.collapsed && root && root.contains(liveRange.startContainer) && closestLine(liveRange.startContainer)
+        ? liveRange.cloneRange()
+        : null;
+    if (!caret) restoreSaved();
     const sel = window.getSelection();
-    const selected = sel && sel.rangeCount ? sel.toString().trim() : '';
+    const selected = !caret && sel && sel.rangeCount ? sel.toString().trim() : '';
     const looksLikeUrl = !!safeLinkHref(selected);
     const url = window.prompt(
       'Enter URL (https://\u2026, mailto:\u2026 or tel:\u2026)',
@@ -477,18 +485,23 @@ export function RichTextArea({
       alert(LINK_ONLY);
       return;
     }
-    const label =
-      selected && !looksLikeUrl
+    const typed = caret ? window.prompt('Link text (what the reader sees)', url.trim()) : null;
+    if (caret && typed === null) return;
+    const label = caret
+      ? typed || url.trim()
+      : selected && !looksLikeUrl
         ? selected
         : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
     const a = createLink(document, url, label);
     if (!a) return;
     const live = window.getSelection();
-    if (live && live.rangeCount && !live.getRangeAt(0).collapsed) {
+    if (caret) {
+      caret.insertNode(a);
+    } else if (live && live.rangeCount && !live.getRangeAt(0).collapsed) {
       live.getRangeAt(0).deleteContents();
       live.getRangeAt(0).insertNode(a);
     } else {
-      caretLine()?.appendChild(a);
+      (caretLine() || (root ? lineEls(root).slice(-1)[0] : null))?.appendChild(a);
     }
     const line = closestLine(a) || caretLine();
     if (line) refreshLine(line);

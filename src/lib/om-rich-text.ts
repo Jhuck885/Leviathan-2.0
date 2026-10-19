@@ -122,7 +122,7 @@ function linkOpenTag(href: string, color: string): string {
   );
 }
 
-function literalUrlText(s: string): string {
+function literalLinkText(s: string): string {
   return s.replace(/_/g, '\u0026#95;').replace(/\*/g, '\u0026#42;');
 }
 
@@ -519,17 +519,22 @@ export function replaceMarkdownLinks(s: string, fn: (whole: string, label: strin
   let i = s.indexOf('[');
   while (i !== -1) {
     const close = s.indexOf(']', i + 1);
+    // No ']' after this '[' means none after any later '[' either, so nothing else can match.
     if (close === -1) break;
+    // Empty label: only this '[' fails; the next '[' may still start a link.
     if (close === i + 1) {
       i = s.indexOf('[', i + 1);
       continue;
     }
+    // Every '[' before `close` has the same first ']' and fails the same way, so skip past it.
     if (s[close + 1] !== '(') {
       i = s.indexOf('[', close + 1);
       continue;
     }
     const end = s.indexOf(')', close + 2);
+    // No ')' after this '(' means no later candidate can find one either.
     if (end === -1) break;
+    // Empty URL: every '[' before `close` shares this ']' and '()', so skip past it.
     if (end === close + 2) {
       i = s.indexOf('[', close + 1);
       continue;
@@ -556,7 +561,7 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
   s = replaceMarkdownLinks(s, (whole, label, url) => {
     const href = safeLinkHref(decodeEntities(url));
     if (!href) return whole;
-    const shown = /^(?:\{[^}]*\})*https?:\/\//i.test(label) ? literalUrlText(label) : label;
+    const shown = literalLinkText(label);
     return hold(linkOpenTag(href, linkColor)) + shown + '</a>';
   });
 
