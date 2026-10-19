@@ -20,6 +20,9 @@ import {
   SOURCE_MISMATCH_MESSAGE,
 } from './om-number-target';
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
+
+const NO_DIVISION_MESSAGE =
+  'This manual has no division (PS, TRT, CP, FB or ENG), so it cannot be copied to a number. Open it and set its division first.';
 import { isPlaceholderDocNumber } from './om-unnumbered';
 import {
   getPrismaOmManualRepository,
@@ -493,7 +496,10 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
   if (!stored) throw new NumberTargetError(NO_STORED_NUMBER_MESSAGE);
   if (!sameStoredNumber(stored, from)) throw new NumberTargetError(SOURCE_MISMATCH_MESSAGE);
   // The copy keeps the stored manual's division: the new number must be for the same division.
-  const target = checkNumberTarget(stored, to, { division: manualDivision(prevCtx.projectType, stored) });
+  const division = manualDivision(prevCtx.projectType, stored);
+  // Without a known division (an unnumbered manual with no valid projectType) any division would pass.
+  if (!division) throw new NumberTargetError(NO_DIVISION_MESSAGE);
+  const target = checkNumberTarget(stored, to, { division });
   if (!target.ok) throw new NumberTargetError(target.error);
   // A new job: client, description, project number, cover job lines and revision history are reset.
   const nextCtx = copyContext(prevCtx, to);

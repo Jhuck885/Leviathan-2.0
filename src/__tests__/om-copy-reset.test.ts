@@ -9,6 +9,8 @@ const source = {
     documentNumber: 'MCI-TRT-1234567-OLDJOB-WET-OMM-REV0',
     projectType: 'TRT',
     projectNumber: '1234567',
+    revision: 'A',
+    revisionLabel: 'Rev A \u2013 IFA',
     client: 'Old Client',
     description: 'Old Job',
     wetTemplateId: 'plh-goby',
@@ -21,6 +23,7 @@ const source = {
     documentNumber: 'MCI-TRT-1234567-OLDJOB-WET-OMM-REV0',
     projectTitle: 'Old Site',
     systemSpecs: 'Old specs',
+    systemLine: 'TRT system',
     numberLineAbove: 'Old above',
     numberLineBelow: 'Old below',
     bannerTitle: 'OPERATION & MAINTENANCE MANUAL',
@@ -41,6 +44,18 @@ describe('Copy to new number resets the old job', () => {
   it('project number comes from the new number', () => expect(ctx.projectNumber).toBe('9999997'));
   it('project number is cleared when the new number does not parse', () =>
     expect(copyContext(source.ctx, 'UNNUMBERED-abc').projectNumber).toBe(''));
+  it('revision and revision label come from the new number', () => {
+    expect(ctx.revision).toBe('0');
+    const draft = copyContext(source.ctx, 'MCI\u2013TRT-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0.1');
+    expect(draft.revision).toBe('0.1');
+    expect(draft.revisionLabel).toBe('Draft 1 \u2013 IFR');
+  });
+  it('revision and label are cleared when the new number does not parse', () => {
+    const c = copyContext(source.ctx, 'UNNUMBERED-abc');
+    expect(c.revision).toBe('');
+    expect(c.revisionLabel).toBe('');
+  });
+  it('the cover system line (not a job line) is kept', () => expect(cover.systemLine).toBe('TRT system'));
   it('number is the new one', () => {
     expect(out.documentNumber).toBe(TO);
     expect(ctx.documentNumber).toBe(TO);

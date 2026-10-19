@@ -135,6 +135,22 @@ describe('POST /api/drafts/copy', () => {
     expect(db.rows.size).toBe(1);
   });
 
+  it('refuses an unnumbered master with no valid division, and writes nothing', async () => {
+    seed(MASTER, '');
+    const res = await copy(MASTER, 'MCI\u2013TRT-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0');
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/no division/);
+    expect(db.rows.size).toBe(1);
+  });
+
+  it('a PCN book cannot be copied, to an MCI number or another PCN number', async () => {
+    const PCN = 'PCN-1234567';
+    seed(PCN, 'TRT');
+    expect((await copy(PCN, 'MCI\u2013TRT-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0')).status).toBe(400);
+    expect((await copy(PCN, 'PCN-9999997')).status).toBe(400);
+    expect(db.rows.size).toBe(1);
+  });
+
   it('still refuses a PCN number', async () => {
     seed(SRC, 'TRT');
     const res = await copy(SRC, 'PCN-9999997');

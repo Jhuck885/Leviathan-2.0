@@ -1,19 +1,19 @@
-import { parseDocumentNumber } from '@/domain/document-number';
+import { getRevisionLabel, parseDocumentNumber } from '@/domain/document-number';
 
 /**
  * Copy to new number starts a new job from an existing book. The content (sections, text, hidden
  * sections, figures, tables, alerts, legend) is copied; the old job's details are not:
- * client, description and project number in the context, the job lines on the cover, and the
- * revision history.
+ * client, description, project number and revision in the context, the job lines on the cover, and
+ * the revision history.
  */
 
 type Book = Record<string, unknown>;
 
 /** Cover lines that describe the job, cleared in a copy. Layout, banner and the system image stay. */
-export const COVER_JOB_FIELDS = ['projectTitle', 'systemSpecs', 'systemLine', 'numberLineAbove', 'numberLineBelow'] as const;
+export const COVER_JOB_FIELDS = ['projectTitle', 'systemSpecs', 'numberLineAbove', 'numberLineBelow'] as const;
 
 /** Context fields that describe the job, reset in a copy. */
-export const CTX_JOB_FIELDS = ['client', 'description', 'projectNumber'] as const;
+export const CTX_JOB_FIELDS = ['client', 'description', 'projectNumber', 'revision', 'revisionLabel'] as const;
 
 function asObject(v: unknown): Record<string, unknown> {
   return v && typeof v === 'object' && !Array.isArray(v) ? { ...(v as Record<string, unknown>) } : {};
@@ -25,9 +25,13 @@ export function copyContext(prevCtx: unknown, to: string): Record<string, unknow
   CTX_JOB_FIELDS.forEach((k) => {
     ctx[k] = '';
   });
-  // The project number belongs to the new number, so take it from there when it parses.
+  // The project number and revision belong to the new number, so take them from there when it parses.
   const parsed = parseDocumentNumber(to);
   if (parsed?.projectNumber) ctx.projectNumber = parsed.projectNumber;
+  if (parsed?.revision) {
+    ctx.revision = parsed.revision;
+    ctx.revisionLabel = getRevisionLabel(parsed.revision);
+  }
   return ctx;
 }
 
