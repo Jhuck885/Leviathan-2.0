@@ -1,10 +1,36 @@
 import { parseDocumentNumber } from '@/domain/document-number';
+import { PROJECT_TYPES } from '@/domain/config/project-types';
 import { isPlaceholderDocNumber, PLACEHOLDER_PREFIX } from './om-unnumbered';
 
 export const ASSIGN_INVALID_MESSAGE = 'Enter a full MCI document number, ending in its REV segment.';
 export const RENAME_INVALID_MESSAGE = 'Enter a full MCI document number, ending in its REV segment, or a PCN number.';
 export const PLACEHOLDER_TARGET_MESSAGE = 'A book cannot be moved to an unnumbered key.';
 export const TEMPLATE_TARGET_MESSAGE = 'A book cannot be moved to a template key.';
+
+export function divisionMismatchMessage(numberDivision: string, manualDivision: string): string {
+  return `This number is for division ${numberDivision}, but this manual is ${manualDivision}. Use a ${manualDivision} number.`;
+}
+
+/** A book's division failed the number check (400 on the route). */
+export class NumberTargetError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'NumberTargetError';
+  }
+}
+
+const PROJECT_TYPE_CODES: readonly string[] = PROJECT_TYPES.map((p) => p.code);
+
+/**
+ * A manual's division code (PS, TRT, CP, FB, ENG; PROJECT_TYPES in project-types.ts): its
+ * ctx.projectType, else the division of its current number. TRT is the code; WET is only its
+ * branding. Null when neither is known.
+ */
+export function manualDivision(projectType: unknown, documentNumber?: string | null): string | null {
+  const code = String(projectType || '').trim().toUpperCase();
+  if (PROJECT_TYPE_CODES.includes(code)) return code;
+  return parseDocumentNumber(String(documentNumber || ''))?.projectType ?? null;
+}
 
 const PCN_NUMBER_RE = /^PCN-[0-9A-Za-z.]+$/i;
 
@@ -25,20 +51,34 @@ export type NumberTargetCheck = { ok: true } | { ok: false; error: string };
 
 /**
  * The one number check for moving a book from `from` to `to`, used by the rename route (Change #
- * and Assign number) and by Assign number on the client.
+ * and Assign number), renameBook, and both client dialogs.
  * - Same number: allowed (saves client, project number or description only).
  * - Template and unnumbered keys are never a target.
  * - An unnumbered manual can only be given an MCI document number.
  * - A numbered book can move to an MCI document number or a PCN number.
+ * - When the manual's division is known, an MCI number must be for that division. PCN is exempt.
  */
-export function checkNumberTarget(from: string, to: string): NumberTargetCheck {
+export function checkNumberTarget(
+  from: string,
+  to: string,
+  opts: { division?: string | null } = {}
+): NumberTargetCheck {
   const f = String(from || '').trim();
   const t = String(to || '').trim();
   if (f === t) return { ok: true };
   if (t.startsWith('TEMPLATE::')) return { ok: false, error: TEMPLATE_TARGET_MESSAGE };
   if (t.toUpperCase().startsWith(PLACEHOLDER_PREFIX)) return { ok: false, error: PLACEHOLDER_TARGET_MESSAGE };
   if (isPlaceholderDocNumber(f)) {
-    return isDocumentNumber(t) ? { ok: true } : { ok: false, error: ASSIGN_INVALID_MESSAGE };
+    if (!isDocumentNumber(t)) return { ok: false, error: ASSIGN_INVALID_MESSAGE };
+  } else if (isPcnNumber(t)) {
+    return { ok: true };
+  } else if (!isDocumentNumber(t)) {
+    return { ok: false, error: RENAME_INVALID_MESSAGE };
   }
-  return isDocumentNumber(t) || isPcnNumber(t) ? { ok: true } : { ok: false, error: RENAME_INVALID_MESSAGE };
+  const division = opts.division ? String(opts.division).trim().toUpperCase() : '';
+  const target = parseDocumentNumber(t)?.projectType;
+  if (division && target && target !== division) {
+    return { ok: false, error: divisionMismatchMessage(target, division) };
+  }
+  return { ok: true };
 }

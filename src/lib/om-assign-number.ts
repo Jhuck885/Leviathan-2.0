@@ -20,12 +20,14 @@ export async function assignDocumentNumber(opts: {
   patch: Record<string, unknown>;
   flush: () => Promise<boolean>;
   fetchImpl?: typeof fetch;
+  /** The manual's division code (manualDivision); the number must be for this division. */
+  division?: string | null;
 }): Promise<AssignResult> {
   const to = opts.to.trim();
   if (!isPlaceholderDocNumber(opts.from)) return { ok: false, error: 'This book already has a number.' };
   // Same key is not an assignment; otherwise the shared rename-route check decides.
   if (to === opts.from.trim()) return { ok: false, error: ASSIGN_INVALID_MESSAGE };
-  const check = checkNumberTarget(opts.from, to);
+  const check = checkNumberTarget(opts.from, to, { division: opts.division });
   if (!check.ok) return { ok: false, error: check.error };
   let flushed = false;
   try {

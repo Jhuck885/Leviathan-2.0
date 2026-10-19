@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { renameBook } from '@/lib/draft-cabinet';
-import { checkNumberTarget } from '@/lib/om-number-target';
+import { checkNumberTarget, NumberTargetError } from '@/lib/om-number-target';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE, DRIVE_CHECK_MESSAGE, DriveCheckError, isBookExists } from '@/lib/draft-number-guard';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 
@@ -63,6 +63,9 @@ export async function POST(req: NextRequest) {
     const saved = await renameBook({ from, to, ctxPatch, email: session.user.email });
     return NextResponse.json({ ...saved, from, to });
   } catch (err) {
+    if (err instanceof NumberTargetError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     if (isBookExists(err)) {
       return NextResponse.json({ error: BOOK_EXISTS_MESSAGE, code: BOOK_EXISTS_CODE }, { status: 409 });
     }

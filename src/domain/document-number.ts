@@ -1,7 +1,7 @@
 
 
 import type { ProjectTypeCode, DocumentCategory, RevisionType } from './types';
-import { ENGINEERING_TYPES, OM_DOC_TYPES, PROCEDURE_TYPES, REVISION_LABELS } from './config/taxonomies';
+import { DOC_TYPE_NAMES, REVISION_LABELS } from './config/taxonomies';
 
 const EM = '\u2013'; 
 const HY = '-';
@@ -73,12 +73,8 @@ export function getRevisionLabel(revision: string): string {
 
 const PROJECT_TYPE_RE = 'PS|CP|TRT|FB|ENG';
 
-/** Document type codes the generator offers (taxonomies.ts); the only codes a number can end in. */
-const KNOWN_DOC_TYPES: readonly string[] = [
-  ...new Set(
-    [...OM_DOC_TYPES, ...PROCEDURE_TYPES, ...Object.values(ENGINEERING_TYPES).flat()].map(([code]) => code.toUpperCase())
-  ),
-];
+/** Document type codes a number can end in: the codes docTypeNameFor knows (DOC_TYPE_NAMES). */
+const KNOWN_DOC_TYPES: readonly string[] = Object.keys(DOC_TYPE_NAMES).map((code) => code.toUpperCase());
 const DOC_TYPE_RE = KNOWN_DOC_TYPES.join('|');
 // Hyphen form; CLIENT / DESC segments are optional: MCI-PS-123-OMM-REV0, MCI-PS-123-ACME-PLANT-OMM-REV0.1
 const HYPHEN_NUMBER_RE = new RegExp(

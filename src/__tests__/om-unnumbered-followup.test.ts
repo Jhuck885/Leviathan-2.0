@@ -8,7 +8,10 @@ import {
   TEMPLATE_TARGET_MESSAGE,
   checkNumberTarget,
   isDocumentNumber,
+  manualDivision,
 } from '@/lib/om-number-target';
+import { docTypeNameFor } from '@/lib/om-wsp-detect';
+import { DOC_TYPE_NAMES } from '@/domain/config/taxonomies';
 import { parseDocumentNumber } from '@/domain/document-number';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
 import { draftDeletePrompt, savedTimeCentral } from '@/lib/om-unnumbered';
@@ -57,6 +60,44 @@ describe('shared number check (rename route and Assign number)', () => {
     expect(checkNumberTarget(SHORT, 'UNNUMBERED-x')).toEqual({ ok: false, error: PLACEHOLDER_TARGET_MESSAGE });
     expect(checkNumberTarget(SHORT, 'TEMPLATE::user:x')).toEqual({ ok: false, error: TEMPLATE_TARGET_MESSAGE });
     expect(checkNumberTarget(SHORT, 'anything else')).toEqual({ ok: false, error: RENAME_INVALID_MESSAGE });
+  });
+
+  it('every code docTypeNameFor names also parses, including the WS alias', () => {
+    for (const code of Object.keys(DOC_TYPE_NAMES)) {
+      expect(docTypeNameFor(code)).toBe(DOC_TYPE_NAMES[code]);
+      expect(parseDocumentNumber(`MCI-PS-123-ACME-${code}-REV0`)?.docType, code).toBe(code);
+    }
+    expect(docTypeNameFor('ws')).toBe('Written Specs');
+    expect(docTypeNameFor('XYZ')).toBe('XYZ');
+    expect(parseDocumentNumber('MCI\u2013PS-12345\u2013Acme\u2013Lift Station\u2013WS\u2013REV0')?.baseKey).toBe('PS|12345|WS');
+  });
+
+  it('manualDivision uses the PROJECT_TYPES codes (TRT, not WET), then the current number', () => {
+    expect(manualDivision('TRT', U)).toBe('TRT');
+    expect(manualDivision('trt', U)).toBe('TRT');
+    expect(manualDivision('WET', U)).toBeNull();
+    expect(manualDivision('', 'MCI-CP-1-OMM-REV0')).toBe('CP');
+    expect(manualDivision(undefined, U)).toBeNull();
+  });
+
+  it('checkNumberTarget: division must match; same number and PCN are exempt; unknown division is not checked', () => {
+    expect(checkNumberTarget(U, 'MCI-TRT-1-OMM-REV0', { division: 'TRT' })).toEqual({ ok: true });
+    const bad = checkNumberTarget(U, 'MCI-PS-1-OMM-REV0', { division: 'TRT' });
+    expect(bad.ok).toBe(false);
+    expect(!bad.ok && bad.error).toMatch(/division PS, but this manual is TRT/);
+    expect(checkNumberTarget(SHORT, 'MCI-TRT-1-OMM-REV0', { division: 'PS' }).ok).toBe(false);
+    expect(checkNumberTarget(SHORT, SHORT, { division: 'TRT' })).toEqual({ ok: true });
+    expect(checkNumberTarget(SHORT, 'PCN-77', { division: 'TRT' })).toEqual({ ok: true });
+    expect(checkNumberTarget(U, 'MCI-PS-1-OMM-REV0', { division: null })).toEqual({ ok: true });
+  });
+
+  it('Assign number on the client refuses another division before flushing', async () => {
+    const flush = vi.fn(async () => true);
+    const fetchImpl = vi.fn(async () => new Response('{}', { status: 200 }));
+    const r = await assignDocumentNumber({ from: U, to: SHORT, patch: {}, flush, fetchImpl, division: 'TRT' });
+    expect(r.ok).toBe(false);
+    expect(flush).not.toHaveBeenCalled();
+    expect(fetchImpl).not.toHaveBeenCalled();
   });
 
   it('Assign number on the client accepts the short number and calls the rename route', async () => {

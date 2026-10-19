@@ -296,6 +296,36 @@ describe('unnumbered manual (placeholder key)', () => {
     expect((db.rows.get('PCN-77')!.ctx as Record<string, unknown>).client).toBe('New client');
   });
 
+  it('division: assign and Change # give 400 when the number is for another division, and write nothing', async () => {
+    seedUnnumbered('u'); // ctx.projectType PS
+    seed(A, 'a'); // PS book
+    const before = [snap(U), snap(A)];
+    for (const [from, to] of [[U, 'MCI-TRT-9999997-OMM-REV0'], [U, 'MCI-CP-9999997-E2E-OMM-REV0'], [A, 'MCI-TRT-9999997-OMM-REV0']]) {
+      const res = await rename(from, to);
+      expect(res.status, `${from} -> ${to}`).toBe(400);
+      expect((await res.json()).error).toMatch(/division/);
+    }
+    expect([snap(U), snap(A)]).toEqual(before);
+    expect(db.rows.size).toBe(2);
+    expect(drive.save).not.toHaveBeenCalled();
+  });
+
+  it('division: a TRT unnumbered manual is assignable to a TRT number (200)', async () => {
+    seedUnnumbered('u');
+    const row = db.rows.get(U)!;
+    row.ctx = { documentNumber: U, projectType: 'TRT', docType: 'OMM', manualStatus: 'Working' };
+    const res = await rename(U, 'MCI-TRT-9999997-OMM-REV0');
+    expect(res.status).toBe(200);
+    expect(db.rows.get('MCI-TRT-9999997-OMM-REV0')?.fields).toEqual({ marker: 'u' });
+  });
+
+  it('division: same-number saves and PCN targets are not checked', async () => {
+    seed(A, 'a');
+    db.rows.get(A)!.ctx = { documentNumber: A, projectType: 'TRT' };
+    expect((await rename(A, A, { client: 'C' })).status).toBe(200);
+    expect((await rename(A, 'PCN-78')).status).toBe(200);
+  });
+
   it('a numbered book cannot be moved onto a placeholder key (400)', async () => {
     seed(A, 'a');
     const before = snap(A);
