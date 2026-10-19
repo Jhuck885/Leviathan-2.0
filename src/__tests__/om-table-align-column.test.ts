@@ -1,14 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { alignTableColumn, syncedRowKinds, tableCellAlign, type SectionTable } from '@/lib/om-media';
+import { alignTableColumn, setTableCellAlign, syncedRowKinds, tableCellAlign, type SectionTable } from '@/lib/om-media';
 
-/** The per-cell path the builder already had (setCellAlign), applied to each body cell in turn. */
-function setCell(t: SectionTable, ri: number, ci: number, align: 'left' | 'center' | 'right'): SectionTable {
-  const grid = t.rows.map((row, r) => row.map((_, c) => tableCellAlign(t, r, c)));
-  if (!grid[ri]) return t;
-  grid[ri][ci] = align;
-  const used = grid.some((row) => row.some((a) => a !== 'left'));
-  return { ...t, cellAlign: used ? grid : undefined };
-}
+/** The per-cell path the builder uses (setCellAlign calls setTableCellAlign), applied to each body cell in turn. */
+const setCell = setTableCellAlign;
 function oneByOne(t: SectionTable, ci: number, align: 'left' | 'center' | 'right'): SectionTable {
   const kinds = syncedRowKinds(t);
   return t.rows.reduce((acc, _, r) => (kinds[r] === 'header' || kinds[r] === 'title' ? acc : setCell(acc, r, ci, align)), t);
@@ -36,5 +30,23 @@ describe('alignTableColumn', () => {
   it('left on an all-left table stores nothing, like the per-cell path', () => {
     expect(alignTableColumn(base, 1, 'left').cellAlign).toBeUndefined();
     expect(JSON.stringify(alignTableColumn(base, 1, 'left'))).toBe(JSON.stringify(oneByOne(base, 1, 'left')));
+  });
+});
+
+describe('setTableCellAlign', () => {
+  it('sets one cell and keeps the rest', () => {
+    const t = setTableCellAlign(base, 1, 2, 'right');
+    expect(tableCellAlign(t, 1, 2)).toBe('right');
+    expect(tableCellAlign(t, 1, 1)).toBe('left');
+    expect(tableCellAlign(t, 2, 2)).toBe('left');
+  });
+
+  it('stores nothing when every cell ends up left', () => {
+    const t = setTableCellAlign(setTableCellAlign(base, 1, 0, 'center'), 1, 0, 'left');
+    expect(t.cellAlign).toBeUndefined();
+  });
+
+  it('leaves the table as is for a row that does not exist', () => {
+    expect(setTableCellAlign(base, 9, 0, 'center')).toBe(base);
   });
 });
