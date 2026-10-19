@@ -284,16 +284,49 @@ describe('unnumbered manual (placeholder key)', () => {
     expect(drive.save).not.toHaveBeenCalled();
   });
 
-  it('numbered Change # still allows an MCI number, a PCN number and a same-number save', async () => {
+  it('numbered Change # still allows an MCI number and a same-number save', async () => {
     seed(A, 'a');
     const S = 'MCI-PS-9999997-OMM-REV0';
     expect((await rename(A, S)).status).toBe(200);
     expect(db.rows.get(S)?.fields).toEqual({ marker: 'a' });
-    expect((await rename(S, 'PCN-77')).status).toBe(200);
-    expect(db.rows.get('PCN-77')?.fields).toEqual({ marker: 'a' });
+    const same = await rename(S, S, { client: 'New client' });
+    expect(same.status).toBe(200);
+    expect((db.rows.get(S)!.ctx as Record<string, unknown>).client).toBe('New client');
+  });
+
+  it('PCN: an OMM book renamed to PCN-77 gives 400 and writes nothing; a PCN book can move to another PCN (200)', async () => {
+    seed(A, 'a');
+    const before = snap(A);
+    const bad = await rename(A, 'PCN-77');
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toMatch(/Only a PCN book/);
+    expect(snap(A)).toBe(before);
+    expect(db.rows.has('PCN-77')).toBe(false);
+
+    seed('PCN-12', 'p');
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' };
+    const ok = await rename('PCN-12', 'PCN-77');
+    expect(ok.status).toBe(200);
+    expect(db.rows.has('PCN-12')).toBe(false);
+    expect(db.rows.get('PCN-77')?.fields).toEqual({ marker: 'p' });
     const same = await rename('PCN-77', 'PCN-77', { client: 'New client' });
     expect(same.status).toBe(200);
     expect((db.rows.get('PCN-77')!.ctx as Record<string, unknown>).client).toBe('New client');
+  });
+
+  it('division: a same-number save cannot rewrite the stored division; a TRT number then still gives 400', async () => {
+    seed(A, 'a'); // PS book
+    const same = await rename(A, A, { projectType: 'TRT', client: 'C' });
+    expect(same.status).toBe(200);
+    const ctx = db.rows.get(A)!.ctx as Record<string, unknown>;
+    expect(ctx.projectType).toBe('PS');
+    expect(ctx.client).toBe('C');
+    const before = snap(A);
+    const res = await rename(A, 'MCI-TRT-9999997-OMM-REV0');
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/division TRT, but this manual is PS/);
+    expect(snap(A)).toBe(before);
+    expect(db.rows.has('MCI-TRT-9999997-OMM-REV0')).toBe(false);
   });
 
   it('division: assign and Change # give 400 when the number is for another division, and write nothing', async () => {
@@ -319,11 +352,13 @@ describe('unnumbered manual (placeholder key)', () => {
     expect(db.rows.get('MCI-TRT-9999997-OMM-REV0')?.fields).toEqual({ marker: 'u' });
   });
 
-  it('division: same-number saves and PCN targets are not checked', async () => {
+  it('division: same-number saves and PCN-to-PCN moves are not checked', async () => {
     seed(A, 'a');
     db.rows.get(A)!.ctx = { documentNumber: A, projectType: 'TRT' };
     expect((await rename(A, A, { client: 'C' })).status).toBe(200);
-    expect((await rename(A, 'PCN-78')).status).toBe(200);
+    seed('PCN-12', 'p');
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'TRT', docType: 'PCN' };
+    expect((await rename('PCN-12', 'PCN-78')).status).toBe(200);
   });
 
   it('a numbered book cannot be moved onto a placeholder key (400)', async () => {

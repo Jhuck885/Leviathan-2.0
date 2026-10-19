@@ -1,4 +1,4 @@
-import { parseDocumentNumber } from '@/domain/document-number';
+import { KNOWN_DOC_TYPES, parseDocumentNumber } from '@/domain/document-number';
 import { PROJECT_TYPES } from '@/domain/config/project-types';
 import { isPlaceholderDocNumber, PLACEHOLDER_PREFIX } from './om-unnumbered';
 
@@ -6,6 +6,7 @@ export const ASSIGN_INVALID_MESSAGE = 'Enter a full MCI document number, ending 
 export const RENAME_INVALID_MESSAGE = 'Enter a full MCI document number, ending in its REV segment, or a PCN number.';
 export const PLACEHOLDER_TARGET_MESSAGE = 'A book cannot be moved to an unnumbered key.';
 export const TEMPLATE_TARGET_MESSAGE = 'A book cannot be moved to a template key.';
+export const PCN_TARGET_MESSAGE = 'Only a PCN book can take a PCN number. Use an MCI document number.';
 
 export function divisionMismatchMessage(numberDivision: string, manualDivision: string): string {
   return `This number is for division ${numberDivision}, but this manual is ${manualDivision}. Use a ${manualDivision} number.`;
@@ -34,12 +35,20 @@ export function manualDivision(projectType: unknown, documentNumber?: string | n
 
 const PCN_NUMBER_RE = /^PCN-[0-9A-Za-z.]+$/i;
 
-/** True for an MCI document number that parseDocumentNumber accepts (the one parser), never a placeholder key. */
+const TARGET_PROJECT_NUMBER_RE = /^[0-9A-Za-z.]+$/;
+
+/**
+ * True for an MCI document number a book may be moved to, never a placeholder key. Stricter than
+ * parseDocumentNumber, which stays lenient so stored numbers keep reading: the docType must be a
+ * known code (DOC_TYPE_NAMES) and the project number only letters, digits and dots.
+ */
 export function isDocumentNumber(raw: unknown): boolean {
   if (typeof raw !== 'string') return false;
   const s = raw.trim();
   if (!s || isPlaceholderDocNumber(s)) return false;
-  return !!parseDocumentNumber(s);
+  const parsed = parseDocumentNumber(s);
+  if (!parsed) return false;
+  return KNOWN_DOC_TYPES.includes(parsed.docType) && TARGET_PROJECT_NUMBER_RE.test(parsed.projectNumber);
 }
 
 /** PCN numbers are built as PCN-<n> (buildDocumentNumber) and have no REV segment. */
@@ -55,7 +64,7 @@ export type NumberTargetCheck = { ok: true } | { ok: false; error: string };
  * - Same number: allowed (saves client, project number or description only).
  * - Template and unnumbered keys are never a target.
  * - An unnumbered manual can only be given an MCI document number.
- * - A numbered book can move to an MCI document number or a PCN number.
+ * - A numbered book can move to an MCI document number; only a PCN book can move to another PCN number.
  * - When the manual's division is known, an MCI number must be for that division. PCN is exempt.
  */
 export function checkNumberTarget(
@@ -71,7 +80,7 @@ export function checkNumberTarget(
   if (isPlaceholderDocNumber(f)) {
     if (!isDocumentNumber(t)) return { ok: false, error: ASSIGN_INVALID_MESSAGE };
   } else if (isPcnNumber(t)) {
-    return { ok: true };
+    return isPcnNumber(f) ? { ok: true } : { ok: false, error: PCN_TARGET_MESSAGE };
   } else if (!isDocumentNumber(t)) {
     return { ok: false, error: RENAME_INVALID_MESSAGE };
   }

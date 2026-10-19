@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ASSIGN_INVALID_MESSAGE,
+  PCN_TARGET_MESSAGE,
   PLACEHOLDER_TARGET_MESSAGE,
   RENAME_INVALID_MESSAGE,
   TEMPLATE_TARGET_MESSAGE,
@@ -37,12 +38,28 @@ describe('shared number check (rename route and Assign number)', () => {
     for (const n of INVALID) expect(isDocumentNumber(n), n).toBe(false);
   });
 
-  it('the short form parses with the right baseKey; docType must be a known code', () => {
+  it('the short form parses with the right baseKey; a short form needs a known docType', () => {
     expect(parseDocumentNumber(SHORT)).toEqual({ projectType: 'PS', projectNumber: '9999997', docType: 'OMM', revision: '0', baseKey: 'PS|9999997|OMM' });
     expect(parseDocumentNumber('MCI-PS-123-ACME-PLANT-OMM-REV0.1')?.baseKey).toBe('PS|123|OMM');
     for (const dt of ['OMM', 'SOP', 'MNT', 'WSP']) expect(parseDocumentNumber(`MCI-PS-123-${dt}-REV0`)?.docType).toBe(dt);
     expect(parseDocumentNumber('MCI-PS-123-XYZ-REV0')).toBeNull();
-    expect(parseDocumentNumber('MCI\u2013PS-123\u2013Acme\u2013Desc\u2013XYZ\u2013REV0')).toBeNull();
+  });
+
+  it('stored numbers main could read still parse (lenient parser); targets stay strict', () => {
+    const stored: [string, string, string][] = [
+      ['MCI\u2013PS-123\u2013A\u2013B\u2013IOM\u2013REV0', '123', 'IOM'],
+      ['MCI\u2013PS-123\u2013Acme\u2013Desc\u2013XYZ\u2013REV0', '123', 'XYZ'],
+      ['MCI-PS-12_3-ACME-OMM-REV0', '12_3', 'OMM'],
+      ['MCI-PS-12 3-ACME-OMM-REV0', '12 3', 'OMM'],
+      ['MCI-PS-12/3-ACME-OMM-REV0', '12/3', 'OMM'],
+      ['MCI-PS-12#3-ACME-OMM-REV0', '12#3', 'OMM'],
+      ['MCI-PS-123-ACME-IOM-REV0', '123', 'IOM'],
+    ];
+    for (const [n, projectNumber, docType] of stored) {
+      expect(parseDocumentNumber(n), n).toMatchObject({ projectType: 'PS', projectNumber, docType });
+      expect(isDocumentNumber(n), n).toBe(false);
+      expect(checkNumberTarget(SHORT, n)).toEqual({ ok: false, error: RENAME_INVALID_MESSAGE });
+    }
   });
 
   it('checkNumberTarget: assign', () => {
@@ -55,7 +72,8 @@ describe('shared number check (rename route and Assign number)', () => {
   it('checkNumberTarget: numbered Change #', () => {
     expect(checkNumberTarget(SHORT, SHORT)).toEqual({ ok: true });
     expect(checkNumberTarget(SHORT, 'MCI-PS-9999997-E2E-OMM-REV0')).toEqual({ ok: true });
-    expect(checkNumberTarget(SHORT, 'PCN-77')).toEqual({ ok: true });
+    expect(checkNumberTarget(SHORT, 'PCN-77')).toEqual({ ok: false, error: PCN_TARGET_MESSAGE });
+    expect(checkNumberTarget('PCN-12', 'PCN-77')).toEqual({ ok: true });
     expect(checkNumberTarget(SHORT, U)).toEqual({ ok: false, error: PLACEHOLDER_TARGET_MESSAGE });
     expect(checkNumberTarget(SHORT, 'UNNUMBERED-x')).toEqual({ ok: false, error: PLACEHOLDER_TARGET_MESSAGE });
     expect(checkNumberTarget(SHORT, 'TEMPLATE::user:x')).toEqual({ ok: false, error: TEMPLATE_TARGET_MESSAGE });
@@ -87,7 +105,7 @@ describe('shared number check (rename route and Assign number)', () => {
     expect(!bad.ok && bad.error).toMatch(/division PS, but this manual is TRT/);
     expect(checkNumberTarget(SHORT, 'MCI-TRT-1-OMM-REV0', { division: 'PS' }).ok).toBe(false);
     expect(checkNumberTarget(SHORT, SHORT, { division: 'TRT' })).toEqual({ ok: true });
-    expect(checkNumberTarget(SHORT, 'PCN-77', { division: 'TRT' })).toEqual({ ok: true });
+    expect(checkNumberTarget('PCN-12', 'PCN-77', { division: 'TRT' })).toEqual({ ok: true });
     expect(checkNumberTarget(U, 'MCI-PS-1-OMM-REV0', { division: null })).toEqual({ ok: true });
   });
 

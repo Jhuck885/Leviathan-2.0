@@ -278,9 +278,12 @@ export async function renameBook(opts: {
   // The stored manual's division decides; the caller's patch cannot change it.
   const target = checkNumberTarget(from, to, { division: manualDivision(prevCtx.projectType, from) });
   if (!target.ok) throw new NumberTargetError(target.error);
+  // The division is never taken from the patch, so a same-number save cannot rewrite it.
+  const ctxPatch: Record<string, unknown> = { ...(opts.ctxPatch || {}) };
+  delete ctxPatch.projectType;
   const nextCtx: Record<string, unknown> = {
     ...prevCtx,
-    ...(opts.ctxPatch || {}),
+    ...ctxPatch,
     documentNumber: to,
     num: to,
   };
