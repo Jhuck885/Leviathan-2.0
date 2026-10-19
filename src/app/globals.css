@@ -49,3 +49,22 @@ body {
   -webkit-print-color-adjust: exact;
   print-color-adjust: exact;
 }
+
+/* Cross-reference chips in the rich-text editor. The token text is kept (hidden) so
+   caret offsets match the stored text; the label is drawn from data-label. */
+.om-xref-chip {
+  font-weight: 700;
+  color: #00468b;
+  text-decoration: underline dotted;
+  text-underline-offset: 2px;
+  user-select: all;
+  cursor: default;
+  white-space: nowrap;
+}
+.om-xref-chip > .om-xref-raw { display: none; }
+.om-xref-chip::after { content: attr(data-label); }
+.om-xref-chip[data-xref-state='hidden'],
+.om-xref-chip[data-xref-state='missing'] {
+  color: #c41230;
+  text-decoration: underline wavy #c41230;
+}
