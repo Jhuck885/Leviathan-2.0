@@ -678,6 +678,7 @@ export function RichTextArea({
     const chip = [...at.line.querySelectorAll<HTMLElement>('[data-xref]')].find(
       (el) => offsetFromLineStart(at.line, el, 0) === at.start
     );
+    rootRef.current?.focus({ preventScroll: true });
     const sel = window.getSelection();
     if (!chip || !sel) return;
     const r = document.createRange();
