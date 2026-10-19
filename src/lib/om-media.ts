@@ -226,6 +226,8 @@ export interface SectionMedia {
   bodyAlign?: TextAlign;
   
   pageFlow?: PageBlock[];
+  /** Print the manual's safety legend at the top of this section's blocks (after its body text). */
+  safetyLegend?: boolean;
 }
 
 export type PageBlock = { kind: 'body' | 'box' | 'table' | 'image'; id: string };
@@ -453,6 +455,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     ...(sectionTextBoxes(m).length ? { textBoxes: sectionTextBoxes(m) } : {}),
     ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
     ...(Array.isArray(m.pageFlow) ? { pageFlow: m.pageFlow } : {}),
+    ...(m.safetyLegend === true ? { safetyLegend: true } : {}),
   };
 }
 
@@ -573,6 +576,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
           }
         : {}),
       ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
+      ...(m.safetyLegend === true ? { safetyLegend: true } : {}),
     };
   });
   return out;

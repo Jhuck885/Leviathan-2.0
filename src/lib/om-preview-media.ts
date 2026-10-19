@@ -12,7 +12,7 @@ import {
   parseCellChoices,
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
-import { renderSafetyAlertHtml } from './om-safety';
+import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
 import { escHtml, formatRichText, formatInlineMarks } from './om-rich-text';
 import { buildTableCaptionMap } from './om-table-numbering';
 import { resolvedTableWidth } from './om-table-col-widths';
@@ -170,10 +170,11 @@ export function renderMediaHtml(
 ): string {
   const captions = tableCaptions || lastTableCaptions;
   const media = getMedia(mediaMap, sectionKey);
-  if (!media.images.length && !media.tables.length && !media.alerts.length) return '';
+  const legendHere = media.safetyLegend === true;
+  if (!media.images.length && !media.tables.length && !media.alerts.length && !legendHere) return '';
 
   const blue = tableHeaderBlue(projectType);
-  let html = '';
+  let html = legendHere ? renderSafetyLegendHtml(safetyLegend) : '';
 
   ensureBlockOrder(media).forEach((ref) => {
     if (ref.kind === 'alert') {

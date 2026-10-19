@@ -78,6 +78,7 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
         : Array.isArray(f.pageFlow) && f.pageFlow.length
           ? { pageFlow: f.pageFlow }
           : {}),
+      ...((out[key] ? b.safetyLegend : f.safetyLegend) === true ? { safetyLegend: true } : {}),
     };
   });
   return out;

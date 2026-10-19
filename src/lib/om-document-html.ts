@@ -143,6 +143,7 @@ function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
     m.alerts.length ||
     (m.pdfs && m.pdfs.length) ||
     (m.hmiPlates && m.hmiPlates.length) ||
+    m.safetyLegend === true ||
     (sectionTextBoxes(m).some((box) => (box.content || '').trim()))
   );
 }

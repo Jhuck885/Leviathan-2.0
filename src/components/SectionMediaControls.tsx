@@ -89,6 +89,7 @@ interface Props {
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
   return {
+    ...m,
     images: m.images || [],
     tables: m.tables || [],
     alerts: m.alerts || [],
@@ -873,8 +874,31 @@ export function SectionMediaControls({
     );
   }
 
+  function setLegendHere(on: boolean) {
+    const next = { ...media };
+    delete next.safetyLegend;
+    emit(on ? { ...next, safetyLegend: true } : next);
+  }
+
   return (
     <div className="mt-2 space-y-2">
+      {media.safetyLegend && !tablesOnly ? (
+        <div
+          className="border border-gray-300 rounded p-2 bg-white flex items-center justify-between gap-2"
+          data-testid="section-safety-legend"
+        >
+          <span className="text-[11px] text-gray-700">
+            <span className="font-semibold">Safety legend</span> prints here, after this section&apos;s text.
+          </span>
+          <button
+            type="button"
+            onClick={() => setLegendHere(false)}
+            className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-300 bg-white"
+          >
+            Remove
+          </button>
+        </div>
+      ) : null}
       {blockOrder.map((ref, index) => {
         if (ref.kind === 'alert') {
           const al = media.alerts.find((a) => a.id === ref.id);
@@ -998,6 +1022,15 @@ export function SectionMediaControls({
               >
                 + Add Safety Alert
               </button>
+              {media.safetyLegend ? null : (
+                <button
+                  type="button"
+                  onClick={() => setLegendHere(true)}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white"
+                >
+                  + Safety Legend
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}
