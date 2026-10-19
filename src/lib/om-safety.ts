@@ -4,6 +4,7 @@ import {
   type SafetyAlertType,
   type SectionSafetyAlert,
   SAFETY_ALERT_DEFS,
+  SAFETY_ALERT_TYPES,
   OM_FONT_STACK,
 } from './om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
@@ -27,11 +28,19 @@ export function normalizeSafetyAlertMessage(raw: string): string {
   return s;
 }
 
+/**
+ * A stored alert type as one of the known types. Anything else (a made-up value, or a key such as
+ * `__proto__` or `constructor` that an object lookup would resolve) is treated as NOTE.
+ */
+export function safeAlertType(raw: unknown): SafetyAlertType {
+  return (SAFETY_ALERT_TYPES as readonly unknown[]).includes(raw) ? (raw as SafetyAlertType) : 'NOTE';
+}
+
 function iconHtml(type: SafetyAlertType): string {
   const src = SAFETY_ICON_DATA[type];
   const s = SAFETY_ICON_SIZE_PX;
   return (
-    `<img src="${src}" alt="${type}" width="${s}" height="${s}" ` +
+    `<img src="${escHtml(src)}" alt="${escHtml(type)}" width="${s}" height="${s}" ` +
     `style="width:${s}px;height:${s}px;max-width:${s}px;max-height:${s}px;display:block;margin:0 auto;" />`
   );
 }
@@ -104,9 +113,9 @@ export function effectiveAlertText(
   alert: Pick<SectionSafetyAlert, 'type' | 'message'>,
   legend?: unknown
 ): EffectiveAlertText {
-  const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
+  const d = SAFETY_ALERT_DEFS[safeAlertType(alert.type)];
   const stored = normalizeSafetyAlertMessage(alert.message || '');
-  const over = legendOverrideFor(legend, alert.type);
+  const over = legendOverrideFor(legend, safeAlertType(alert.type));
   const definitionFromLegend =
     over?.definition !== undefined && stored === normalizeSafetyAlertMessage(d.definition);
   return {
@@ -115,6 +124,11 @@ export function effectiveAlertText(
     labelFromLegend: over?.label !== undefined,
     definitionFromLegend,
   };
+}
+
+/** Note under an alert editor whose text comes from the legend; `labelOnly` when only the label does. */
+export function followsLegendHintText(labelOnly: boolean): string {
+  return labelOnly ? 'Label follows the safety legend' : 'Follows the safety legend';
 }
 
 /** Label shown for an alert type in pickers and the print (legend label when the manual changed it). */
@@ -133,12 +147,11 @@ export function renderSafetyAlertHtml(
   linkColor = '#00468B',
   legend?: unknown
 ): string {
-  const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
   const eff = effectiveAlertText(alert, legend);
   const body = eff.definitionFromLegend
     ? legendDefinitionHtml(eff.message)
-    : formatRichText(normalizeSafetyAlertMessage(alert.message || '') || '\u2014', { linkColor });
-  return alertBoxHtml(iconHtml(alert.type), eff.labelFromLegend ? escHtml(eff.label) : d.label, body);
+    : formatRichText(eff.message || '\u2014', { linkColor });
+  return alertBoxHtml(iconHtml(safeAlertType(alert.type)), escHtml(eff.label), body);
 }
 
 export function renderSafetyAlertsHtml(
