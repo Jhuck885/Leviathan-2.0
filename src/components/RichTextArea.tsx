@@ -26,6 +26,7 @@ import {
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
 import { createLink, linkAtRange, unlinkKeepText, updateLink } from '@/lib/om-rich-link-edit';
+import { OM_SYMBOLS } from '@/lib/om-symbols';
 
 type Props = {
   value: string;
@@ -740,11 +741,11 @@ export function RichTextArea({
           className="text-[11px] h-7 px-2 rounded border border-gray-300 bg-white text-gray-800"
         >
           <option value="">Symbol</option>
-          <option value={'\u00B0'}>Degree °</option>
-          <option value={'\u2713'}>Check ✓</option>
-          <option value={'\u00B5m'}>Micron µm</option>
-          <option value={'\u00A9'}>Copyright ©</option>
-          <option value={'\u2122'}>Trademark ™</option>
+          {OM_SYMBOLS.map((s) => (
+            <option key={s.name} value={s.value}>
+              {s.name} {s.value}
+            </option>
+          ))}
         </select>
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
