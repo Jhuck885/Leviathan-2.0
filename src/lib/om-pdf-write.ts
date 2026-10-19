@@ -99,7 +99,7 @@ function blocksFromHtml(html: string): Block[] {
       push(textBlock('h3', wordsOf(el)));
       return;
     }
-    if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line') || el.classList?.contains('om-indent')) {
+    if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line')) {
       push(textBlock('p', wordsOf(el)));
       return;
     }

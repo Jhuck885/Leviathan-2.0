@@ -21,9 +21,9 @@ import { glueHeadingToFollowingContent } from './om-print-keep-head';
 const OM_PRINT_FONT = "'Century Gothic', sans-serif";
 
 const ACROBAT_PRINT_HINT =
-  'For a PDF the team can Edit in Acrobat (TOC page numbers after cutsheets):\n\n' +
-  'Printer = Microsoft Print to PDF\n\n' +
-  'Do NOT use Destination: Save as PDF (Chrome). That file locks and jumbles when anyone edits text.';
+  'To save the PDF:\n\n' +
+  'Print dialog \u2192 Destination = Save as PDF (Chrome or Edge)\n\n' +
+  'Note: Microsoft Print to PDF drops clickable links.';
 
 function resolveProjectType(
   projectType: string | undefined,
@@ -454,9 +454,9 @@ export async function exportOmPdf(
   }
 
   const hint =
-    '<div class="om-acrobat-hint"><strong>Acrobat-editable PDF</strong><br/>' +
-    'Print dialog → Printer = <strong>Microsoft Print to PDF</strong>. ' +
-    'Do not use Chrome “Save as PDF”.</div>';
+    '<div class="om-acrobat-hint"><strong>Save as PDF</strong><br/>' +
+    'Print dialog → Destination = <strong>Save as PDF</strong> (Chrome or Edge). ' +
+    'Microsoft Print to PDF drops clickable links.</div>';
   const body = absolutizeAssetUrls(htmlBody);
   w.document.open();
   w.document.write(

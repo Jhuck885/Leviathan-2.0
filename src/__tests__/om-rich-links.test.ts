@@ -239,12 +239,13 @@ describe('editing an existing link', () => {
   });
 });
 
-describe('in-app PDF writer keeps links clickable', () => {
-  it('adds /Link annotations with /URI for https, mailto and tel only', async () => {
-    const html = formatRichText(
-      'Web [site](https://example.com/om) mail [us](mailto:service@example.com) call [desk](tel:+1-555-123-4567) bad [x](javascript:alert(1))'
-    );
-    const bytes = await writeOmPdfBytes(`<p>${html}</p>`, 'links');
+describe('in-app PDF writer uses the same allowlist', () => {
+  it('adds /Link annotations with /URI only for allowed hrefs in a paragraph it writes', async () => {
+    const html =
+      '<p>Web <a href="https://example.com/om">site</a> mail <a href="mailto:service@example.com">us</a> ' +
+      'call <a href="tel:+1-555-123-4567">desk</a> bad <a href=" JaVaScRiPt:alert(1)">x</a> ' +
+      '<a href="data:text/html,x">y</a> <a href="/relative">z</a></p>';
+    const bytes = await writeOmPdfBytes(html, 'links');
     const pdf = await PDFDocument.load(bytes);
     const uris: string[] = [];
     pdf.getPages().forEach((page) => {
