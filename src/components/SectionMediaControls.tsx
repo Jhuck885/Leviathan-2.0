@@ -615,7 +615,7 @@ export function SectionMediaControls({
           tableWidth={tbl.widthPct}
           onChange={(colWidths) => updateTable(tbl.id, { ...tbl, colWidths })}
           onTableWidth={(widthPct) => updateTable(tbl.id, { ...tbl, widthPct })}
-          onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => updateTable(tbl.id, dropTableColumn(tbl, i))}
+          onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); }}
         />
         <div className="flex justify-center bg-white">
         <table
