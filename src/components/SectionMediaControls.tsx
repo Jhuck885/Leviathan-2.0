@@ -152,7 +152,8 @@ export function SectionMediaControls({
 
   function rememberField(tableId: string, target: EventTarget) {
     rememberCell(tableId, target);
-    setSymbolHint((hint) => (hint === tableId ? null : hint));
+    // Any table field focus clears the hint, including one left up on another table.
+    setSymbolHint(null);
   }
 
   function insertCellSymbol(tableId: string, symbol: string) {

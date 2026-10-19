@@ -129,35 +129,64 @@ function literalLinkText(s: string): string {
     .replace(/\*/g, '\u0026#42;');
 }
 
-// Link text is stored with `]`, `{`, `}` (and `&#`) as character references, so a label such
-// as "Spec [rev B]" or "{b}" typed as text stays one link with that exact text. A `[` inside
-// a label cannot end it, so it stays as typed and existing stored text keeps its form.
-export function escapeLinkText(s: string, braces = true): string {
-  const out = s.replace(/&#/g, '\u0026#38;#').replace(/\]/g, '\u0026#93;');
+// Link text is stored with `]`, `{`, `}` (and the `&` of `&#` or `&amp;#`) as character
+// references, so a label such as "Spec [rev B]", "{b}" or "&amp;#93;" typed as text stays one
+// link with that exact text. A `[` inside a label cannot end it, so it stays as typed and
+// existing stored text keeps its form. `after` is the label text that follows `s` (in the
+// next text node), so an `&` at the end of `s` is escaped the same way as one in the middle.
+export function escapeLinkText(s: string, braces = true, after = ''): string {
+  const out = s
+    .replace(/&/g, (amp, at: number) => (/^&(?:amp;)?#/.test(s.slice(at, at + 6) + after.slice(0, 5)) ? '\u0026#38;' : amp))
+    .replace(/\]/g, '\u0026#93;');
   return braces ? out.replace(/\{/g, '\u0026#123;').replace(/\}/g, '\u0026#125;') : out;
 }
 
 // Inside a parsed label, each character reference from escapeLinkText is held as one
-// private-use character, so it counts as one visible character and no marker can land
-// inside it. `&amp;#93;` (the form inside escaped HTML) is held apart from `&#93;` so
-// the label is written back in the form it was read.
+// character, so it counts as one visible character and no marker can land inside it.
+// `&amp;#93;` (the form inside escaped HTML) is held apart from `&#93;` so the label is
+// written back in the form it was read. The held characters are unpaired low surrogates,
+// which stored or typed text cannot contain (an unpaired surrogate read from a label is
+// replaced with U+FFFD), so every real character in a label is kept as it is.
+// A label stored before this with a typed `&amp;#93;` still reads as one held `]` here while
+// the page shows the typed text; the next editor save writes it as `&#38;amp;#93;`.
 const LABEL_REF = /^&(amp;)?#(38|93|123|125);/;
-const LABEL_RAW_BASE = 0xe100;
-const LABEL_AMP_BASE = 0xe200;
+const LABEL_RAW_BASE = 0xdc00;
+const LABEL_AMP_BASE = 0xdd00;
+const HELD_LABEL_CHAR = /[\udc00-\uddff]/gu;
+const STORED_LABEL_CHAR = /[\udc00-\uddff\]{}&]/gu;
+const LABEL_REF_AHEAD = /^&(?:amp;)?#(?:38|93|123|125);/;
 
 function heldLabelChar(code: number, amp: boolean): string {
   return String.fromCharCode((amp ? LABEL_AMP_BASE : LABEL_RAW_BASE) + code);
 }
 
+// One UTF-16 unit of label text at `p`, with an unpaired surrogate replaced so it cannot
+// pair with a held character.
+function labelUnitAt(s: string, p: number): string {
+  const c = s.charCodeAt(p);
+  if (c >= 0xd800 && c <= 0xdbff) {
+    const d = s.charCodeAt(p + 1);
+    return d >= 0xdc00 && d <= 0xdfff ? s[p] : '\ufffd';
+  }
+  if (c >= 0xdc00 && c <= 0xdfff) {
+    const b = s.charCodeAt(p - 1);
+    return p > 0 && b >= 0xd800 && b <= 0xdbff ? s[p] : '\ufffd';
+  }
+  return s[p];
+}
+
 function visibleLabelText(text: string): string {
-  return text.replace(/[\ue100-\ue2ff]/g, (c) => String.fromCharCode((c.charCodeAt(0) - LABEL_RAW_BASE) % 0x100));
+  return text.replace(HELD_LABEL_CHAR, (c) => String.fromCharCode((c.charCodeAt(0) - LABEL_RAW_BASE) % 0x100));
 }
 
 // Label text as stored: held references go back to their form; a `]`, `{` or `}` that is
 // plain text in the label is written as a reference so it cannot end the label or turn
-// into a marker.
-function storedLabelText(text: string): string {
-  return text.replace(/[\ue100-\ue2ff\]{}]/g, (c) => {
+// into a marker, and a plain `&` that would read back as a reference (with the label text
+// `after` it) is written as `&#38;`. In escaped HTML (`escaped`) a typed `&` is already
+// `&amp;`, so a plain `&` there is left as it is.
+function storedLabelText(text: string, after = '', escaped = false): string {
+  return text.replace(STORED_LABEL_CHAR, (c, at: number) => {
+    if (c === '&') return !escaped && LABEL_REF_AHEAD.test(text.slice(at, at + 15) + after.slice(0, 14)) ? '&#38;' : c;
     const code = c.charCodeAt(0);
     if (code < LABEL_RAW_BASE) return '&#' + code + ';';
     const amp = code >= LABEL_AMP_BASE;
@@ -519,7 +548,7 @@ function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
       p += colorOpen[0].length;
       continue;
     }
-    buf += s[p];
+    buf += link >= 0 ? labelUnitAt(s, p) : s[p];
     p += 1;
   }
   flush();
@@ -529,7 +558,13 @@ function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
 // A link whose label matches the style around its `[` is written inside that style, as
 // before: `{b}[a](u){/b}`. Otherwise every marker is closed before `[` and the label keeps
 // its own markers, `[{b}a{/b}](u)`, so no marker lands in the address or straddles the link.
-export function serializeRichRuns(runs: RichRun[]): string {
+export type SerializeRichOptions = {
+  /** The text is escaped HTML (display and print), not stored text. */
+  escaped?: boolean;
+};
+
+export function serializeRichRuns(runs: RichRun[], opts: SerializeRichOptions = {}): string {
+  const escaped = !!opts.escaped;
   const flat: (RichRun & { whole?: string })[] = [];
   for (let n = 0; n < runs.length; n += 1) {
     const run = runs[n];
@@ -544,10 +579,15 @@ export function serializeRichRuns(runs: RichRun[]): string {
       n += 1;
     }
     n -= 1;
-    const label = storedLabelText(group.map((g) => g.text).join(''));
+    const label = storedLabelText(group.map((g) => g.text).join(''), '', escaped);
     const tail = '](' + (run.href || '') + ')';
     const outer = run.outer || styleOf(run);
-    const bare = (g: RichRun) => ({ ...styleOf(g), text: storedLabelText(g.text) });
+    const next: string[] = [];
+    for (let k = group.length - 1, rest = ''; k >= 0; k -= 1) {
+      next[k] = rest;
+      rest = (group[k].text + rest).slice(0, 14);
+    }
+    const bare = (g: RichRun, k: number) => ({ ...styleOf(g), text: storedLabelText(g.text, next[k], escaped) });
     if (group.every((g) => sameStyle(g, outer))) {
       flat.push({ ...outer, text: '[' + label + tail });
     } else {
@@ -622,8 +662,8 @@ function serializeStyledRuns(runs: (RichRun & { whole?: string })[]): string {
   return out;
 }
 
-export function canonicalizeRichText(raw: string): string {
-  return serializeRichRuns(parseRichRuns(raw));
+export function canonicalizeRichText(raw: string, opts: SerializeRichOptions = {}): string {
+  return serializeRichRuns(parseRichRuns(raw), opts);
 }
 
 // Text without style markers; links keep their `[label](href)` syntax.
@@ -794,7 +834,7 @@ export function replaceMarkdownLinks(s: string, fn: (whole: string, label: strin
 }
 
 function applyMarkers(s: string, linkColor: string, forPrint = false, xref?: XrefRender): string {
-  s = canonicalizeRichText(s);
+  s = canonicalizeRichText(s, { escaped: true });
   s = applySizeMarkers(s);
   s = applyColorMarkers(s, forPrint);
 
@@ -883,10 +923,24 @@ function withColor(el: HTMLElement, inner: string): string {
   return hex ? `{color:${hex}}${inner}{/color}` : inner;
 }
 
+// The next few characters of link text after a text node, within its link.
+function labelTextAfter(node: Node): string {
+  const a = node.parentElement?.closest('a');
+  if (!a) return '';
+  const walk = a.ownerDocument.createTreeWalker(a, 4);
+  let after = '';
+  let seen = false;
+  for (let t = walk.nextNode(); t && after.length < 5; t = walk.nextNode()) {
+    if (seen) after += t.textContent || '';
+    else if (t === node) seen = true;
+  }
+  return after;
+}
+
 export function serializeRichNode(node: Node, inLink = false): string {
   if (node.nodeType === Node.TEXT_NODE) {
     const text = node.textContent || '';
-    return inLink ? escapeLinkText(text) : text;
+    return inLink ? escapeLinkText(text, true, /&(?:a|am|amp|amp;)?$/.test(text) ? labelTextAfter(node) : '') : text;
   }
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   const el = node as HTMLElement;
@@ -979,7 +1033,7 @@ export function insertRichText(raw: string, start: number, end: number, text: st
   const right = chars[to];
   const inLink = left && right && left.link !== undefined && left.link === right.link ? left : null;
   const typed: RichChar[] = Array.from(text).map((ch) => ({
-    ch: inLink && /[\]{}]/.test(ch) ? heldLabelChar(ch.charCodeAt(0), false) : ch,
+    ch: !inLink ? ch : /[\]{}]/.test(ch) ? heldLabelChar(ch.charCodeAt(0), false) : ch.length === 1 && /[\ud800-\udfff]/.test(ch) ? '\ufffd' : ch,
     b: false,
     i: false,
     u: false,
