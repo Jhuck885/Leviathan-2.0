@@ -54,3 +54,17 @@ export class NoSavedBookError extends Error {
     this.name = 'NoSavedBookError';
   }
 }
+
+export const REVISION_FROM_AMBIGUOUS_CODE = 'REGISTER_FROM_AMBIGUOUS';
+export const REVISION_FROM_MISSING_CODE = 'REGISTER_FROM_MISSING';
+
+/** The register row to supersede could not be pinned down, so nothing was written. */
+export class RegisterRevisionError extends Error {
+  constructor(
+    readonly code: typeof REVISION_FROM_AMBIGUOUS_CODE | typeof REVISION_FROM_MISSING_CODE,
+    message: string
+  ) {
+    super(message);
+    this.name = 'RegisterRevisionError';
+  }
+}

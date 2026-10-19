@@ -1,3 +1,4 @@
+import { isWrappedBold, visibleRichText } from '@/lib/om-rich-text';
 import {
   COL_WIDTH_MIN,
   TABLE_WIDTH_MAX,
@@ -6,6 +7,11 @@ import {
   resolvedTableWidth,
   setColWidthAt,
 } from '@/lib/om-table-col-widths';
+
+/** The header as the reader sees it (no style markers or link syntax), or "Column n" when blank. */
+export function columnLabel(header: string, index: number): string {
+  return visibleRichText(header || '').trim() || `Column ${index + 1}`;
+}
 
 export function OmTableColSliders({
   headers,
@@ -50,8 +56,11 @@ export function OmTableColSliders({
           <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Column width</div>
           {headers.map((h, i) => (
             <div key={i} className="flex items-center gap-2">
-              <span className="w-28 shrink-0 text-[10px] text-gray-600 truncate" title={h || `Column ${i + 1}`}>
-                {h.trim() || `Column ${i + 1}`}
+              <span
+                className={`w-28 shrink-0 text-[10px] text-gray-600 truncate ${isWrappedBold(h) ? 'font-bold' : ''}`}
+                title={columnLabel(h, i)}
+              >
+                {columnLabel(h, i)}
               </span>
               <input
                 type="range"
