@@ -1,0 +1,251 @@
+import { createHash } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const store = vi.hoisted(() => ({ rows: new Map<string, Record<string, unknown>>() }));
+
+vi.mock('@/lib/prisma', () => ({ isDatabaseConfigured: () => true, prisma: {} }));
+vi.mock('@/repositories/implementations/prisma-om-manual-repository', () => ({
+  getPrismaOmManualRepository: () => ({
+    saveFull: async (p: Record<string, unknown>) => {
+      const now = new Date().toISOString();
+      const row = { id: 'r1', createdAt: now, updatedAt: now, ...p };
+      store.rows.set(String(p.documentNumber), row);
+      return row;
+    },
+    getFull: async (n: string) => store.rows.get(n) ?? null,
+    listSummaries: async () =>
+      [...store.rows.values()].map((r) => ({ documentNumber: r.documentNumber, status: r.status })),
+  }),
+}));
+
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { renderSafetyLegendHtml } from '@/lib/om-safety';
+import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { emptySectionOverrides, normalizeSectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
+import { getOmTemplate } from '@/lib/om-template';
+import { SAFETY_ALERT_DEFS } from '@/lib/om-media';
+import { SAFETY_ICON_DATA } from '@/lib/om-safety-icons';
+import {
+  moveLegendItem,
+  normalizeSafetyLegend,
+  resetLegendItem,
+  resolveSafetyLegend,
+  setLegendText,
+} from '@/lib/om-safety-legend';
+import { extractOverrides } from '@/lib/om-builder-model';
+import { getUserTemplate, saveUserTemplate, seedDraftFromUserTemplate } from '@/lib/om-user-templates';
+import { listTemplateRecords, saveTemplateRecord } from '@/lib/draft-cabinet';
+import { exportOmPdf } from '@/lib/om-pdf-export';
+
+type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
+
+const ps = { documentNumber: 'MCI-PS-9999998-OMM-REV0', projectType: 'PS', docType: 'OMM', psTemplateId: 'ps-go-by' } as Ctx;
+const trt = { documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', docType: 'OMM', wetTemplateId: 'plh-goby' } as Ctx;
+
+// Captured from origin/main aadc9e4 (stock legend, and a full manual with 1.3 content), fake clock 2026-10-19T12:00Z.
+const MAIN_LEGEND_SHA = '2f9b6475bdebf383f650c459feb1dad9a60b7f6668017d095343617b175615f3';
+const MAIN_DOC_SHA: Record<string, string> = {
+  ps: '2456cdd588ab5585e1122fe8327ca604531b1ad53caa27a9f69e1793811fcc9e',
+  trt: '809979fd4c9671dd04d47db88a2729688df393296de52c891631b21f6cfad79f',
+};
+
+const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+
+function docHtml(ctx: Ctx, sectionOverrides: SectionOverrides = emptySectionOverrides()): string {
+  const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });
+  return buildOmDocumentHtml({
+    ctx,
+    cover: emptyCover(),
+    revisionRows: defaultRevisionRows(ctx),
+    fields: { s1_3_1: 'Follow the site safety plan.' },
+    fixed: tpl.fixed,
+    customSections: {},
+    mediaMap: {},
+    sectionOverrides,
+  });
+}
+
+/** The legend's four alert boxes (it is the first block after its opening div). */
+function legendBlock(html: string): string {
+  const start = html.indexOf('<div class="om-safety-legend"');
+  expect(start).toBeGreaterThan(-1);
+  expect(html.indexOf('<div class="om-safety-legend"', start + 1)).toBe(-1);
+  let end = start;
+  for (let i = 0; i < 4; i += 1) end = html.indexOf('class="om-safety-msg"', end + 1);
+  return html.slice(start, html.indexOf('</div></div>', end) + 12);
+}
+
+const labelsIn = (html: string) =>
+  [...legendBlock(html).matchAll(/class="om-safety-label"[^>]*>([^<]*)</g)].map((m) => m[1]);
+const iconsIn = (html: string) =>
+  [...legendBlock(html).matchAll(/<img src="([^"]+)" alt="([A-Z]+)"/g)].map((m) => [m[2], m[1]]);
+
+const edited = () =>
+  normalizeSafetyLegend({
+    items: { DANGER: { label: 'HAZARD', definition: 'Energized equipment. Lock out before work.' } },
+    order: ['DANGER', 'WARNING', 'CAUTION', 'NOTE'],
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-19T12:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  store.rows.clear();
+});
+
+describe('safety legend defaults', () => {
+  it('stock legend is byte-identical to main', () => {
+    expect(sha(renderSafetyLegendHtml())).toBe(MAIN_LEGEND_SHA);
+    expect(sha(renderSafetyLegendHtml(undefined))).toBe(MAIN_LEGEND_SHA);
+    expect(sha(renderSafetyLegendHtml({}))).toBe(MAIN_LEGEND_SHA);
+  });
+
+  it('a manual with no legend changes renders byte-identically to main (PS and TRT)', () => {
+    expect(sha(docHtml(ps))).toBe(MAIN_DOC_SHA.ps);
+    expect(sha(docHtml(trt))).toBe(MAIN_DOC_SHA.trt);
+  });
+
+  it('values equal to the defaults are not stored, and saved overrides gain no new key', () => {
+    const same = {
+      items: { WARNING: { label: SAFETY_ALERT_DEFS.WARNING.label, definition: SAFETY_ALERT_DEFS.WARNING.definition } },
+      order: ['WARNING', 'CAUTION', 'NOTE', 'DANGER'],
+    };
+    expect(normalizeSafetyLegend(same)).toBeUndefined();
+    const saved = normalizeSectionOverrides({ hidden: ['s2'], titles: {}, numbers: {}, safetyLegend: same });
+    expect('safetyLegend' in saved).toBe(false);
+    expect(JSON.stringify(normalizeSectionOverrides({ hidden: [], titles: {}, numbers: {} }))).toBe(
+      JSON.stringify({ titles: {}, hidden: [], numbers: {}, pages: {}, omitToc: false })
+    );
+  });
+});
+
+describe('safety legend overrides', () => {
+  it('render in the preview / export document HTML with icons unchanged', () => {
+    const html = docHtml(ps, { ...emptySectionOverrides(), safetyLegend: edited() });
+    expect(labelsIn(html)).toEqual(['HAZARD', 'WARNING', 'CAUTION', 'NOTE']);
+    expect(legendBlock(html)).toContain('Energized equipment. Lock out before work.');
+    expect(legendBlock(html)).not.toContain(SAFETY_ALERT_DEFS.DANGER.definition);
+    expect(iconsIn(html)).toEqual([
+      ['DANGER', SAFETY_ICON_DATA.DANGER],
+      ['WARNING', SAFETY_ICON_DATA.WARNING],
+      ['CAUTION', SAFETY_ICON_DATA.CAUTION],
+      ['NOTE', SAFETY_ICON_DATA.NOTE],
+    ]);
+  });
+
+  it('reach the print window written by exportOmPdf', async () => {
+    let written = '';
+    const fakeWin = {
+      document: {
+        open: () => {},
+        write: (s: string) => {
+          written += s;
+        },
+        close: () => {},
+        images: [],
+        getElementById: () => null,
+      },
+      close: () => {},
+    };
+    vi.stubGlobal('window', { open: () => fakeWin, location: { origin: 'https://example.test' } });
+    vi.useRealTimers();
+    const html = docHtml(ps, { ...emptySectionOverrides(), safetyLegend: edited() });
+    await expect(exportOmPdf(html, 'x.pdf', undefined, 'PS', undefined)).rejects.toThrow();
+    expect(written).toContain('<div id="om-root">');
+    expect(labelsIn(written)).toEqual(['HAZARD', 'WARNING', 'CAUTION', 'NOTE']);
+    expect(written).toContain('Energized equipment. Lock out before work.');
+  });
+
+  it('applies the order, including partial or duplicated stored orders', () => {
+    expect(resolveSafetyLegend({ order: ['NOTE'] }).map((r) => r.type)).toEqual(['NOTE', 'WARNING', 'CAUTION', 'DANGER']);
+    expect(resolveSafetyLegend({ order: ['NOTE', 'NOTE', 'BOGUS', 'CAUTION'] }).map((r) => r.type)).toEqual([
+      'NOTE',
+      'CAUTION',
+      'WARNING',
+      'DANGER',
+    ]);
+    let o = moveLegendItem(undefined, 'DANGER', -1);
+    expect(resolveSafetyLegend(o).map((r) => r.type)).toEqual(['WARNING', 'CAUTION', 'DANGER', 'NOTE']);
+    o = moveLegendItem(o, 'DANGER', 1);
+    expect(o).toBeUndefined();
+    expect(moveLegendItem(undefined, 'WARNING', -1)).toBeUndefined();
+    const html = docHtml(trt, { ...emptySectionOverrides(), safetyLegend: { order: ['NOTE', 'DANGER', 'CAUTION', 'WARNING'] } });
+    expect(labelsIn(html)).toEqual(['NOTE', 'DANGER', 'CAUTION', 'WARNING']);
+  });
+
+  it('reset to default restores one alert, keeps others and the order; back to stock bytes when all reset', () => {
+    let o = setLegendText(undefined, 'DANGER', 'definition', 'Reworded.');
+    o = setLegendText(o, 'NOTE', 'label', 'INFO');
+    o = moveLegendItem(o, 'NOTE', -1);
+    o = resetLegendItem(o, 'DANGER');
+    expect(o).toEqual({ items: { NOTE: { label: 'INFO' } }, order: ['WARNING', 'NOTE', 'CAUTION', 'DANGER'] });
+    o = resetLegendItem(o, 'NOTE');
+    o = moveLegendItem(o, 'NOTE', 1);
+    expect(o).toBeUndefined();
+    expect(sha(renderSafetyLegendHtml(o))).toBe(MAIN_LEGEND_SHA);
+    expect(sha(docHtml(ps, normalizeSectionOverrides({ safetyLegend: o })))).toBe(MAIN_DOC_SHA.ps);
+  });
+
+  it('blank text prints the default', () => {
+    const o = setLegendText(undefined, 'WARNING', 'label', '   ');
+    expect(o).toEqual({ items: { WARNING: { label: '   ' } } });
+    expect(resolveSafetyLegend(o)[0].label).toBe('WARNING');
+  });
+
+  it('HTML-escapes label and definition', () => {
+    const o = normalizeSafetyLegend({
+      items: { NOTE: { label: '<b>NOTE</b> & "x"', definition: 'Use <script>alert(1)</script> & keep\nline two' } },
+    });
+    const html = renderSafetyLegendHtml(o);
+    expect(html).not.toContain('<script>');
+    expect(html).not.toContain('<b>NOTE</b>');
+    expect(html).toContain('&lt;b&gt;NOTE&lt;/b&gt; &amp; &quot;x&quot;');
+    expect(html).toContain('Use &lt;script&gt;alert(1)&lt;/script&gt; &amp; keep<br>line two');
+    const doc = docHtml(ps, { ...emptySectionOverrides(), safetyLegend: o });
+    expect(doc).not.toContain('<script>alert(1)');
+  });
+});
+
+describe('templates keep legend overrides', () => {
+  it('local template snapshot → new manual', () => {
+    const mem = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (k: string) => mem.get(k) ?? null,
+      setItem: (k: string, v: string) => void mem.set(k, v),
+      removeItem: (k: string) => void mem.delete(k),
+    });
+    vi.stubGlobal('window', { dispatchEvent: () => true });
+    const overrides = { ...emptySectionOverrides(), safetyLegend: edited() };
+    const row = saveUserTemplate({
+      name: 'Legend template',
+      division: 'PS',
+      ownerEmail: 'writer@motorcontrols.com',
+      fields: {},
+      customSections: {},
+      sectionOverrides: overrides,
+    });
+    const reread = getUserTemplate(row.id);
+    expect(reread).not.toBeNull();
+    const draft = seedDraftFromUserTemplate('MCI-PS-9999998-OMM-REV1', { ...ps }, reread!);
+    const opened = extractOverrides(JSON.parse(JSON.stringify(draft)));
+    expect(opened.safetyLegend).toEqual(edited());
+    expect(labelsIn(docHtml(ps, opened))).toEqual(['HAZARD', 'WARNING', 'CAUTION', 'NOTE']);
+  });
+
+  it('server template record round-trip', async () => {
+    const overrides = { ...emptySectionOverrides(), safetyLegend: edited() };
+    await saveTemplateRecord('writer@motorcontrols.com', {
+      id: 'user:legend1',
+      name: 'Legend template',
+      division: 'PS',
+      kind: 'OMM',
+      snapshot: { fields: {}, customSections: {}, sectionOverrides: overrides, mediaMap: {} },
+    });
+    const list = await listTemplateRecords();
+    const snap = (list.find((t) => t.id === 'user:legend1')?.snapshot || {}) as { sectionOverrides?: unknown };
+    expect(normalizeSectionOverrides(snap.sectionOverrides).safetyLegend).toEqual(edited());
+  });
+});

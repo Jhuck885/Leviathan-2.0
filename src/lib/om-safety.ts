@@ -8,6 +8,7 @@ import {
 } from './om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 import { escHtml, formatRichText } from './om-rich-text';
+import { resolveSafetyLegend } from './om-safety-legend';
 
 const LINE = '#111';
 
@@ -61,17 +62,19 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
 }
 
 
-const SAFETY_LEGEND_TYPES: SafetyAlertType[] = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'];
-
-export function renderSafetyLegendHtml(): string {
+/**
+ * Section 1.3 legend. `legend` is the manual's stored overrides (sectionOverrides.safetyLegend);
+ * without overrides the output is the stock legend. Icons always come from the alert type.
+ */
+export function renderSafetyLegendHtml(legend?: unknown): string {
   let html =
     `<div class="om-safety-legend" style="` +
     `margin:14px 0 18px;font-family:${OM_FONT_STACK};` +
     `page-break-inside:avoid;break-inside:avoid;` +
     `">`;
-  SAFETY_LEGEND_TYPES.forEach((type) => {
-    const d = SAFETY_ALERT_DEFS[type];
-    html += alertBoxHtml(iconHtml(type), d.label, escHtml(d.definition));
+  resolveSafetyLegend(legend).forEach((row) => {
+    const definition = escHtml(row.definition).replace(/\r\n|\r|\n/g, '<br>');
+    html += alertBoxHtml(iconHtml(row.type), escHtml(row.label), definition);
   });
   html += `</div>`;
   return html;

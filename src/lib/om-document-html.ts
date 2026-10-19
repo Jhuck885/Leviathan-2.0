@@ -645,7 +645,7 @@ export function buildOmDocumentHtml(opts: {
             if (!allHidden && !emittedNums.has(displayParent)) {
               emittedParents.add(templateParent);
               addHeading(2, displayParent, resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides));
-              if (templateParent === '1.3') html += renderSafetyLegendHtml();
+              if (templateParent === '1.3') html += renderSafetyLegendHtml(overrides.safetyLegend);
               emitParentBody(templateParent);
             } else if (!allHidden) {
               emittedParents.add(templateParent);
@@ -664,7 +664,7 @@ export function buildOmDocumentHtml(opts: {
           if (parentTitle && !emittedParents.has(parentNum)) {
             emittedParents.add(parentNum);
             addHeading(2, parentNum, parentTitle);
-            if (parentNum === '1.3') html += renderSafetyLegendHtml();
+            if (parentNum === '1.3') html += renderSafetyLegendHtml(overrides.safetyLegend);
             emitParentBody(parentNum);
           }
         }
