@@ -7,6 +7,7 @@ import {
   formatRichText,
   isSafeLinkUrl,
   MAX_LINK_LENGTH,
+  replaceMarkdownLinks,
   safeLinkHref,
   serializeLineEl,
 } from '@/lib/om-rich-text';
@@ -438,3 +439,36 @@ describe('review follow-ups', () => {
     expect(serializeLineEl(again)).toBe(saved);
   });
 });
+
+describe('[label](url) scanner', () => {
+  it('finds the same matches as the old regex', () => {
+    const ref = (x: string) => x.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, l: string, u: string) => `<${l}|${u}>`);
+    const mine = (x: string) => replaceMarkdownLinks(x, (_w, l, u) => `<${l}|${u}>`);
+    const keepRef = (x: string) => x.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (m: string) => (m.length % 2 ? m : `{${m}}`));
+    const keepMine = (x: string) => replaceMarkdownLinks(x, (w) => (w.length % 2 ? w : `{${w}}`));
+    let seed = 12345;
+    const rand = () => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed / 0x7fffffff;
+    };
+    const alphabet = '[]()a \n';
+    for (let n = 0; n < 5000; n += 1) {
+      let x = '';
+      const len = Math.floor(rand() * 24);
+      for (let k = 0; k < len; k += 1) x += alphabet[Math.floor(rand() * alphabet.length)];
+      expect(mine(x), JSON.stringify(x)).toBe(ref(x));
+      expect(keepMine(x), JSON.stringify(x)).toBe(keepRef(x));
+    }
+  });
+
+  it('renders 50k unmatched brackets well under 100 ms', () => {
+    const inputs = ['['.repeat(50000), '[a]('.repeat(12500), '[a](b'.repeat(10000)];
+    for (const input of inputs) {
+      const t0 = performance.now();
+      displayLineHtml(input);
+      formatRichText(input);
+      expect(performance.now() - t0, input.slice(0, 8)).toBeLessThan(100);
+    }
+  });
+});
+
