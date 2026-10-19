@@ -12,6 +12,7 @@ import {
 import { isDatabaseConfigured } from './prisma';
 import { BookExistsError, DriveCheckError } from './draft-number-guard';
 import { checkNumberTarget, manualDivision, NumberTargetError } from './om-number-target';
+import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { isPlaceholderDocNumber } from './om-unnumbered';
 import {
   getPrismaOmManualRepository,
@@ -457,17 +458,15 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
 
   const prevCtx =
     current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
-  const nextCtx: Record<string, unknown> = {
-    ...prevCtx,
-    documentNumber: to,
-    num: to,
-  };
+  // The copy keeps the stored manual's division: the new number must be for the same division.
+  const target = checkNumberTarget(from, to, { division: manualDivision(prevCtx.projectType, from) });
+  if (!target.ok) throw new NumberTargetError(target.error);
+  // A new job: client, description, project number, cover job lines and revision history are reset.
+  const nextCtx = copyContext(prevCtx, to);
   // Copying an unnumbered manual to a real number: the Master/Working label stays with the source.
   if (isPlaceholderDocNumber(from) && !isPlaceholderDocNumber(to)) delete nextCtx.manualStatus;
   const body: Record<string, unknown> = {
-    ...current,
-    documentNumber: to,
-    ctx: nextCtx,
+    ...resetJobDetailsForCopy(current, to, nextCtx),
     status: 'draft',
   };
   const saved = await saveBook(opts.email, body);

@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { parseDocumentNumber } from '@/domain/document-number';
 import { copyBookToNewNumber } from '@/lib/draft-cabinet';
+import { NumberTargetError } from '@/lib/om-number-target';
 
 export const runtime = 'nodejs';
 
@@ -30,6 +31,9 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ...saved, from, to });
   } catch (err) {
+    if (err instanceof NumberTargetError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     console.error('POST /api/drafts/copy', err);
     const message = err instanceof Error ? err.message : 'Could not copy the book.';
     const status = /already/i.test(message) ? 409 : 500;
