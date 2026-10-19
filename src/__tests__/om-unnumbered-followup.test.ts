@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, it, vi } from 'vitest';
 import {
   ASSIGN_INVALID_MESSAGE,
+  DASH_TARGET_MESSAGE,
   PCN_TARGET_MESSAGE,
   PLACEHOLDER_TARGET_MESSAGE,
   RENAME_INVALID_MESSAGE,
@@ -60,6 +61,15 @@ describe('shared number check (rename route and Assign number)', () => {
       expect(isDocumentNumber(n), n).toBe(false);
       expect(checkNumberTarget(SHORT, n)).toEqual({ ok: false, error: RENAME_INVALID_MESSAGE });
     }
+  });
+
+  it('en-dash targets the parser does not read are refused with the hyphen hint; built en-dash numbers still pass', () => {
+    for (const t of ['MCI\u2013PS\u20139999997\u2013OMM\u2013REV0', 'mci\u2013ps\u20139999997\u2013omm\u2013rev0']) {
+      expect(checkNumberTarget(SHORT, t), t).toEqual({ ok: false, error: DASH_TARGET_MESSAGE });
+      expect(checkNumberTarget(U, t), t).toEqual({ ok: false, error: DASH_TARGET_MESSAGE });
+    }
+    expect(checkNumberTarget(SHORT, 'MCI\u2013PS\u2013123\u2013XYZ\u2013REV0')).toEqual({ ok: false, error: RENAME_INVALID_MESSAGE });
+    expect(checkNumberTarget(SHORT, 'MCI\u2013PS-12345\u2013CLIENT\u2013DESC\u2013OMM\u2013REV0.1')).toEqual({ ok: true });
   });
 
   it('checkNumberTarget: assign', () => {

@@ -6,6 +6,7 @@ export const ASSIGN_INVALID_MESSAGE = 'Enter a full MCI document number, ending 
 export const RENAME_INVALID_MESSAGE = 'Enter a full MCI document number, ending in its REV segment, or a PCN number.';
 export const PLACEHOLDER_TARGET_MESSAGE = 'A book cannot be moved to an unnumbered key.';
 export const TEMPLATE_TARGET_MESSAGE = 'A book cannot be moved to a template key.';
+export const DASH_TARGET_MESSAGE = 'Use hyphens (-), not en dashes, in the new number.';
 export const PCN_TARGET_MESSAGE = 'Only a PCN book can take a PCN number. Use an MCI document number.';
 
 export function divisionMismatchMessage(numberDivision: string, manualDivision: string): string {
@@ -77,12 +78,16 @@ export function checkNumberTarget(
   if (f === t) return { ok: true };
   if (t.startsWith('TEMPLATE::')) return { ok: false, error: TEMPLATE_TARGET_MESSAGE };
   if (t.toUpperCase().startsWith(PLACEHOLDER_PREFIX)) return { ok: false, error: PLACEHOLDER_TARGET_MESSAGE };
+  const invalid = (message: string): NumberTargetCheck =>
+    /[\u2013\u2014]/.test(t) && isDocumentNumber(t.replace(/[\u2013\u2014]/g, '-'))
+      ? { ok: false, error: DASH_TARGET_MESSAGE }
+      : { ok: false, error: message };
   if (isPlaceholderDocNumber(f)) {
-    if (!isDocumentNumber(t)) return { ok: false, error: ASSIGN_INVALID_MESSAGE };
+    if (!isDocumentNumber(t)) return invalid(ASSIGN_INVALID_MESSAGE);
   } else if (isPcnNumber(t)) {
     return isPcnNumber(f) ? { ok: true } : { ok: false, error: PCN_TARGET_MESSAGE };
   } else if (!isDocumentNumber(t)) {
-    return { ok: false, error: RENAME_INVALID_MESSAGE };
+    return invalid(RENAME_INVALID_MESSAGE);
   }
   const division = opts.division ? String(opts.division).trim().toUpperCase() : '';
   const target = parseDocumentNumber(t)?.projectType;
