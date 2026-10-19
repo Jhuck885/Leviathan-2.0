@@ -169,10 +169,13 @@ export function buildEffectiveToc(
     (list || []).forEach((s) => {
       if (s.box || s.page || isSoloPage(s)) return;
       const lvl: 1 | 2 | 3 = s.level === 1 ? 1 : s.level === 3 ? 3 : 2;
+      // Sort a custom under the number its major is shown as, like the fixed rows and the
+      // body; with an earlier major hidden, template major 2 is shown as 1.
+      const shownMajor = parseInt(resolveSectionNum('s' + major, String(major), safe), 10) || major;
       const maj =
         lvl === 1
           ? parseInt(String(s.sectionNum).split('.')[0], 10) || major
-          : major;
+          : shownMajor;
 
       rows.push({
         num: s.sectionNum,
