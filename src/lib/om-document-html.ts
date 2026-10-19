@@ -33,7 +33,7 @@ import {
   isHidden,
 } from './om-section-overrides';
 import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers } from './om-section-numbering';
-import { headingMark, resolveXrefPlaceholders, xrefPlaceholder } from './om-xref';
+import { headingMark, resolveXrefPlaceholders, templateParentForDisplay, xrefPlaceholder } from './om-xref';
 import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginate';
 import { resolvedTableWidth } from './om-table-col-widths';
 import {
@@ -676,7 +676,8 @@ export function buildOmDocumentHtml(opts: {
           const parentTitle = tpl.parentHeadings[parentNum];
           if (parentTitle && !emittedParents.has(parentNum)) {
             emittedParents.add(parentNum);
-            addHeading(2, parentNum, parentTitle, [parentSlotId(parentNum)]);
+            const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings);
+            addHeading(2, parentNum, parentTitle, templateParent ? [parentSlotId(templateParent)] : []);
             if (parentNum === '1.3') html += renderSafetyLegendHtml(safetyLegend);
             emitParentBody(parentNum);
           }

@@ -610,10 +610,10 @@ function applyMarkers(s: string, linkColor: string, forPrint = false, xref?: Xre
             if (!isSafeLinkUrl(core)) return url;
             return hold(linkOpenTag(core, linkColor) + escHtml(core) + '</a>') + escHtml(trail);
           })
+          // Cross-references outside link labels only; inside a label the token stays literal.
+          .replace(XREF_TOKEN, (m, id: string) => hold(xref ? xref(id) : forPrint ? m : xrefChipHtml(id)))
     )
     .join('');
-
-  s = s.replace(XREF_TOKEN, (m, id: string) => hold(xref ? xref(id) : forPrint ? m : xrefChipHtml(id)));
 
   s = applyEmphasis(s);
   s = stripDanglingMarkers(s);
@@ -668,7 +668,7 @@ export function serializeRichNode(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   const el = node as HTMLElement;
-  if (el.dataset?.xref !== undefined) return xrefToken(el.dataset.xref);
+  if (el.dataset?.xref !== undefined && xrefToken(el.dataset.xref)) return xrefToken(el.dataset.xref);
   const tag = el.tagName.toLowerCase();
   const inner = [...el.childNodes].map(serializeRichNode).join('');
   if (tag === 'a') {

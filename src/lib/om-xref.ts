@@ -59,7 +59,7 @@ function collectRows(model: XrefModel): Row[] {
 
   model.fixed.forEach(([id, level, templateNum, title]) => {
     const major = majorOf(templateNum);
-    const num = level === 1 ? (overrides.numbers?.[id] || '').trim() || String(major) : shown(id, templateNum);
+    const num = level === 1 ? shown(id, String(major)) : shown(id, templateNum);
     rows.push({
       id,
       num,
@@ -101,6 +101,27 @@ function collectRows(model: XrefModel): Row[] {
     });
   });
   return rows;
+}
+
+/**
+ * The template parent heading (key of parentHeadings) that prints as displayNum, given
+ * overrides with corrected numbers; null when no visible template parent prints there.
+ */
+export function templateParentForDisplay(
+  displayNum: string,
+  fixed: FixedSection[],
+  overrides: SectionOverrides,
+  parentHeadings: Record<string, string>
+): string | null {
+  const fixedNums = new Set(fixed.map(([, , n]) => n));
+  for (const templateNum of Object.keys(parentHeadings || {})) {
+    if (fixedNums.has(templateNum) || isHidden('s' + majorOf(templateNum), overrides)) continue;
+    const first = fixed.find(([kid, , n]) => n.startsWith(templateNum + '.') && !isHidden(kid, overrides));
+    if (!first) continue;
+    const shown = ((overrides.numbers?.[first[0]] || '').trim() || first[2]).split('.').slice(0, 2).join('.');
+    if (shown === displayNum) return templateNum;
+  }
+  return null;
 }
 
 /** Visible sections a reference can point at, in section order (one per number; a custom section wins). */
@@ -182,6 +203,6 @@ export function countMissingXrefs(html: string): number {
 export function missingXrefNotice(count: number): string {
   if (!count) return '';
   return count === 1
-    ? '1 cross-reference points to a hidden or deleted section. It prints as "[missing section reference]".'
-    : `${count} cross-references point to hidden or deleted sections. They print as "[missing section reference]".`;
+    ? '1 cross-reference points to a section that is hidden, deleted or not printed. It prints as "[missing section reference]".'
+    : `${count} cross-references point to sections that are hidden, deleted or not printed. They print as "[missing section reference]".`;
 }

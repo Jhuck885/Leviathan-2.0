@@ -6,7 +6,8 @@ import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
-import { deleteCustomAndResequence, insertCustomAfter } from '@/lib/om-section-numbering';
+import { deleteCustomAndResequence, insertCustomAfter, reflowSectionNumbers } from '@/lib/om-section-numbering';
+import { idsForMajor } from '@/lib/om-hide-sections';
 import {
   applyRichStyle,
   canonicalizeRichText,
@@ -21,6 +22,7 @@ import {
   listXrefTargets,
   missingXrefNotice,
   resolveXref,
+  templateParentForDisplay,
   xrefAnchorId,
   type XrefModel,
 } from '@/lib/om-xref';
@@ -128,6 +130,30 @@ describe('{xref:} token in rich text', () => {
     expect(applyRichStyle(raw, 8, 17, 'i')).toBe('ab {i}{xref:s3_1} cd{/i}');
   });
 
+  it('stays literal inside a link label (no link inside a link)', () => {
+    const raw = 'Read [see {xref:s3_1}](https://example.com/a) and {xref:s4_2}.';
+    const html = formatRichText(raw, { xref: (id) => `<a class="om-xref" href="#${id}">X</a>` });
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.querySelectorAll('a a')).toHaveLength(0);
+    const link = doc.querySelector('a.om-link');
+    expect(link?.textContent).toBe('see {xref:s3_1}');
+    expect([...doc.querySelectorAll('a.om-xref')].map((a) => a.getAttribute('href'))).toEqual(['#s4_2']);
+    const ex = exportHtml(ps, { s1_1: raw, s3_1: 'Body', s4_2: 'Body' });
+    const exDoc = new DOMParser().parseFromString(ex, 'text/html');
+    expect(exDoc.querySelectorAll('a a')).toHaveLength(0);
+    expect(xrefLinks(ex)).toEqual([{ href: '#' + xrefAnchorId('s4_2'), text: 'Section 4.2' }]);
+    const el = document.createElement('div');
+    el.innerHTML = displayLineHtml(raw);
+    expect(el.querySelectorAll('[data-xref]')).toHaveLength(1);
+    expect(serializeLineEl(el)).toBe(canonicalizeRichText(raw));
+  });
+
+  it('an element with an invalid data-xref keeps its text', () => {
+    const el = document.createElement('div');
+    el.innerHTML = 'a <span data-xref="bad id">kept</span> b';
+    expect(serializeLineEl(el)).toBe('a kept b');
+  });
+
   it('only valid ids make a token; a typed #om-x link is still refused', () => {
     const html = formatRichText('{xref:a"b} {xref:a b} [x](#om-x-s3) <!--om-xref:s3-->', { xref: () => 'TOKEN' });
     expect(html).not.toContain('TOKEN');
@@ -148,6 +174,43 @@ describe('resolver', () => {
     expect(xrefLinks(html)).toEqual([{ href: '#' + xrefAnchorId('s3_2'), text: 'Section 3.3' }]);
     expect(resolveXref('s11', m)).toMatchObject({ state: 'ok', label: 'Section 11.0' });
     expect(resolveXref('parent:1.3', m)).toMatchObject({ state: 'ok', label: 'Section 1.3', title: 'Safety Information' });
+  });
+
+  it('major number with an earlier major hidden matches the export', () => {
+    const tpl = getOmTemplate('PS', { psTemplateId: 'ps-go-by' });
+    const hidden = idsForMajor(tpl.fixed, 2);
+    const raw = { ...emptySectionOverrides(), hidden };
+    const healed = { ...raw, numbers: reflowSectionNumbers(tpl.fixed, [], {}, hidden, tpl.parentHeadings).numberOverrides };
+    for (const overrides of [raw, healed]) {
+      const m = modelOf(ps, {}, overrides);
+      expect(resolveXref('s3', m).label).toBe('Section 2.0');
+      expect(listXrefTargets(m).find((t) => t.id === 's3')?.num).toBe('2');
+      const html = exportHtml(ps, { s1_1: '{xref:s3}', s3: 'Body' }, {}, overrides);
+      expect(xrefLinks(html)).toEqual([{ href: '#' + xrefAnchorId('s3'), text: 'Section 2.0' }]);
+      expect(headingNum(html, xrefAnchorId('s3'))).toBe('2.0');
+    }
+  });
+
+  it('parent ids use the template number when majors are renumbered', () => {
+    const wet = getOmTemplate('TRT', { wetTemplateId: 'plh-goby' });
+    const hidden3 = idsForMajor(wet.fixed, 3);
+    const healed3 = { ...emptySectionOverrides(), hidden: hidden3, numbers: reflowSectionNumbers(wet.fixed, [], {}, hidden3, wet.parentHeadings).numberOverrides };
+    expect(templateParentForDisplay('3.1', wet.fixed, healed3, wet.parentHeadings)).toBe('4.1');
+    expect(templateParentForDisplay('1.3', wet.fixed, healed3, wet.parentHeadings)).toBe('1.3');
+    expect(resolveXref('parent:4.1', modelOf(trt, {}, healed3)).label).toBe('Section 3.1');
+
+    // PS with major 1 hidden: a custom 1.3.1 under the new major 1 prints a "1.3" parent
+    // heading; it is not template parent 1.3 (hidden), so a reference to that stays missing.
+    const tpl = getOmTemplate('PS', { psTemplateId: 'ps-go-by' });
+    const hidden = idsForMajor(tpl.fixed, 1);
+    const customs: CustomSection[] = [{ id: 'cX', sectionNum: '2.3.1', title: 'Custom', content: 'x', level: 3 }];
+    const flowed = reflowSectionNumbers(tpl.fixed, customs, {}, hidden, tpl.parentHeadings);
+    const overrides = { ...emptySectionOverrides(), hidden, numbers: flowed.numberOverrides };
+    const html = exportHtml(ps, { s2_1: '{xref:parent:1.3} {xref:cX}' }, { 2: flowed.customs as CustomSection[] }, overrides);
+    expect(resolveXref('parent:1.3', modelOf(ps, { 2: flowed.customs as CustomSection[] }, overrides)).state).toBe('hidden');
+    expect(xrefLinks(html)).toEqual([{ href: '#' + xrefAnchorId('cX'), text: 'Section 1.3.1' }]);
+    expect(countMissingXrefs(html)).toBe(1);
+    expect(html).not.toContain(xrefAnchorId('parent:1.3'));
   });
 
   it('hidden and deleted', () => {
@@ -212,7 +275,7 @@ describe('export HTML', () => {
     expect(countMissingXrefs(html)).toBe(4);
     expect(html).not.toContain(xrefAnchorId('s3_1'));
     expect(html).not.toContain(xrefAnchorId('s11'));
-    expect(missingXrefNotice(4)).toContain('4 cross-references');
+    expect(missingXrefNotice(4)).toBe('4 cross-references point to sections that are hidden, deleted or not printed. They print as "[missing section reference]".');
     expect(missingXrefNotice(0)).toBe('');
   });
 

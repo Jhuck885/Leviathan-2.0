@@ -259,7 +259,7 @@ function labelXrefChips(root: HTMLElement, xref: XrefContextValue) {
     const r = xref.resolve(chip.dataset.xref || '');
     const title =
       r.state === 'ok'
-        ? `Cross-reference to ${r.label} ${r.title}`.trim()
+        ? `Cross-reference to ${`${r.label} ${r.title}`.trim()}. If that section is hidden, deleted or not printed, this reference prints as ${XREF_MISSING_TEXT}.`
         : r.state === 'hidden'
           ? `${r.label} is hidden. This reference prints as ${XREF_MISSING_TEXT}.`
           : `The referenced section was deleted. This reference prints as ${XREF_MISSING_TEXT}.`;
