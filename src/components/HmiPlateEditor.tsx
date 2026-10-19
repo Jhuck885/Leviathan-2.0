@@ -11,8 +11,8 @@ import {
   newAlertId,
 } from '@/lib/om-media';
 import { FLOWTRONEX_HMI_BLUE } from '@/lib/om-presets/hmi-touchscreen';
-import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
-import { effectiveAlertLabel, effectiveAlertText } from '@/lib/om-safety';
+import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
+import { effectiveAlertLabel, effectiveAlertText, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
 
 interface Props {
@@ -153,10 +153,14 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
 
             <div className="flex gap-2 items-start">
               <div className="w-[42%] shrink-0">
-                {p.dataUrl ? (
+                {p.dataUrl && !safeImageSrc(p.dataUrl) ? (
+                  <div className="w-full border border-dashed border-gray-400 bg-gray-100 text-[10px] font-bold text-gray-600 text-center py-6">
+                    {IMAGE_UNAVAILABLE_TEXT}
+                  </div>
+                ) : p.dataUrl ? (
                   // eslint-disable-next-line @next/next/no-img-element
                   <img
-                    src={p.dataUrl}
+                    src={safeImageSrc(p.dataUrl)}
                     alt={p.title || 'HMI'}
                     className="w-full border border-gray-200 bg-black object-contain max-h-40"
                   />
@@ -209,7 +213,8 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
 
             
             {plateAlerts(p).map((al) => {
-              const def = SAFETY_ALERT_DEFS[al.type];
+              const alType = safeAlertType(al.type);
+              const def = SAFETY_ALERT_DEFS[alType];
               const eff = effectiveAlertText(al, legend);
               return (
                 <div key={al.id} className="border border-gray-800 rounded overflow-hidden bg-white">
@@ -218,7 +223,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                       className="w-10 flex items-center justify-center shrink-0 font-bold text-sm"
                       style={{ backgroundColor: def.iconBg, color: def.iconColor }}
                     >
-                      {al.type === 'NOTE' ? 'i' : al.type === 'DANGER' ? '⚙' : '!'}
+                      {alType === 'NOTE' ? 'i' : alType === 'DANGER' ? '⚙' : '!'}
                     </div>
                     <div className="w-40 flex items-center px-2 font-bold tracking-wide border-r border-gray-300 shrink-0">
                       <select
@@ -243,7 +248,9 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                         className="w-full text-[11px] px-2 py-1.5 border-0 focus:outline-none focus:bg-yellow-50 resize-y"
                         placeholder="Custom safety message…"
                       />
-                      {(eff.labelFromLegend || eff.definitionFromLegend) && <FollowsLegendHint />}
+                      {(eff.labelFromLegend || eff.definitionFromLegend) && (
+                        <FollowsLegendHint labelOnly={!eff.definitionFromLegend} />
+                      )}
                     </div>
                     <button
                       type="button"
