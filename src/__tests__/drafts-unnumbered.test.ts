@@ -89,6 +89,7 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 import { POST } from '@/app/api/drafts/rename/route';
 import { POST as COPY } from '@/app/api/drafts/copy/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
+import { POST as SAVE } from '@/app/api/drafts/route';
 import { parseDocumentNumber } from '@/domain/document-number';
 import { GET as LIST } from '@/app/api/drafts/route';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
@@ -350,6 +351,48 @@ describe('unnumbered manual (placeholder key)', () => {
     const res = await rename(U, 'MCI-TRT-9999997-OMM-REV0');
     expect(res.status).toBe(200);
     expect(db.rows.get('MCI-TRT-9999997-OMM-REV0')?.fields).toEqual({ marker: 'u' });
+  });
+
+  it('division: Save Draft storing ctx.projectType TRT on a PS book does not let Change # move it to a TRT number', async () => {
+    seed(A, 'a'); // PS book
+    const saved = await SAVE(
+      new Request('http://localhost/api/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ documentNumber: A, ctx: { documentNumber: A, projectType: 'TRT' }, fields: { marker: 'a' } }),
+      }) as unknown as NextRequest
+    );
+    expect(saved.status).toBe(200);
+    expect((db.rows.get(A)!.ctx as Record<string, unknown>).projectType).toBe('TRT');
+    const before = snap(A);
+    const res = await rename(A, 'MCI-TRT-9999997-OMM-REV0');
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toMatch(/division TRT, but this manual is PS/);
+    expect(snap(A)).toBe(before);
+    expect(db.rows.has('MCI-TRT-9999997-OMM-REV0')).toBe(false);
+    expect((await rename(A, 'MCI-PS-9999997-OMM-REV0')).status).toBe(200);
+  });
+
+  it('PCN: a stored PCN key with an en dash can move to another PCN (200)', async () => {
+    seed('PCN\u201312', 'p');
+    db.rows.get('PCN\u201312')!.ctx = { documentNumber: 'PCN\u201312', projectType: 'PS', docType: 'PCN' };
+    const res = await rename('PCN\u201312', 'PCN-77');
+    expect(res.status).toBe(200);
+    expect(db.rows.get('PCN-77')?.fields).toEqual({ marker: 'p' });
+  });
+
+  it('division: a PCN book moving to an MCI number is checked against its ctx division', async () => {
+    seed('PCN-12', 'p');
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'TRT', docType: 'PCN' };
+    const before = snap('PCN-12');
+    const bad = await rename('PCN-12', 'MCI-PS-9999997-OMM-REV0');
+    expect(bad.status).toBe(400);
+    expect((await bad.json()).error).toMatch(/division PS, but this manual is TRT/);
+    expect(snap('PCN-12')).toBe(before);
+    expect(db.rows.has('MCI-PS-9999997-OMM-REV0')).toBe(false);
+    const ok = await rename('PCN-12', 'MCI-TRT-9999997-OMM-REV0');
+    expect(ok.status).toBe(200);
+    expect(db.rows.get('MCI-TRT-9999997-OMM-REV0')?.fields).toEqual({ marker: 'p' });
   });
 
   it('division: same-number saves and PCN-to-PCN moves are not checked', async () => {
