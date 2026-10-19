@@ -43,6 +43,17 @@ import {
 import { rebucketCustomSections, standaloneCustomMajors, isSoloPage, zipCustomSections } from '@/lib/om-custom-buckets';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
+import {
+  contextAfterLoad,
+  isMissingManual,
+  isOpenedFromManual,
+  missingManualMessage,
+  isServerKnown,
+  needsServerHold,
+  readBootContext,
+  serverHoldMessage,
+  serverKnownKey,
+} from '@/lib/om-open-context';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import {
   persistOmDraftLocal,
@@ -65,12 +76,30 @@ import {
   defaultOpenSubs,
   applyDraftToState,
 } from '@/lib/om-builder-model';
+import {
+  createDraftSaveRequestHandler,
+  HELD_SAVE_MESSAGE,
+  holdPollOutcome,
+  pendingSignInSave,
+  serverSaveBlocked,
+} from '@/lib/om-held-save';
 
 export type { OmBuilderContext };
+
+function markServerKnown(documentNumber: string) {
+  try {
+    localStorage.setItem(serverKnownKey(documentNumber), '1');
+  } catch {
+    
+  }
+}
 
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
+  const [missingDoc, setMissingDoc] = useState('');
+  // Opened without a definite answer from the server: AutoSave waits until the server confirms the book.
+  const [serverHold, setServerHold] = useState<{ status: number | null; flagged: boolean } | null>(null);
   const [fields, setFields] = useState<FieldMap>(emptyFieldMap);
   const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
@@ -87,6 +116,13 @@ export function OmBuilder() {
   const mediaMapRef = useRef<MediaMap>({});
   const lastServerStampRef = useRef('');
   const serverBusyRef = useRef(false);
+  const serverHoldRef = useRef(false);
+  // Set with missingDoc and never cleared while mounted: postDraft reads it so no save recreates the book.
+  const missingDocRef = useRef('');
+  const markMissing = useCallback((documentNumber: string) => {
+    missingDocRef.current = documentNumber;
+    setMissingDoc(documentNumber);
+  }, []);
 
   useEffect(() => {
     mediaMapRef.current = mediaMap;
@@ -140,7 +176,7 @@ export function OmBuilder() {
 
   const postDraft = useCallback(
     async (silent: boolean) => {
-      if (!ctx || serverBusyRef.current) return false;
+      if (!ctx || serverBusyRef.current || serverSaveBlocked(missingDocRef.current)) return false;
       const liveMedia = mediaMapRef.current || mediaMap;
       let coverOut = await shrinkCoverImage(cover);
       if (String(coverOut.systemImageDataUrl || '').length > 400_000) {
@@ -262,6 +298,7 @@ export function OmBuilder() {
           }
           if (res.ok && data.ok) {
             lastServerStampRef.current = stamp;
+            markServerKnown(ctx.documentNumber);
             setDraftStatus(
               silent
                 ? 'AutoSaved text. Pictures stayed in this browser.'
@@ -273,6 +310,7 @@ export function OmBuilder() {
         }
         if (res.ok && data.ok) {
           lastServerStampRef.current = stamp;
+          markServerKnown(ctx.documentNumber);
           const onDrive = data.source === 'drive' || data.source === 'both';
           setDraftStatus(
             onDrive
@@ -317,14 +355,25 @@ export function OmBuilder() {
     } catch {
       pending = '';
     }
-    if (!pending || pending !== ctx.documentNumber) return;
+    const next = pendingSignInSave({ pending, documentNumber: ctx.documentNumber, held: !!serverHold });
+    if (next === 'none') return;
+    // Paused for the server: the pending save waits (it stays pending for the reload after a 200).
+    if (next === 'hold') {
+      setDraftStatus(HELD_SAVE_MESSAGE);
+      return;
+    }
     try {
       sessionStorage.removeItem('mci_om_pending_server_save');
     } catch {
       
     }
     void postDraft(false);
-  }, [ctx, checked, postDraft]);
+  }, [ctx, checked, postDraft, serverHold]);
+
+  // Read by window listeners; set during render so it is current before any effect of this commit runs.
+  serverHoldRef.current = !!serverHold;
+  const persistLocalRef = useRef(persistLocalNow);
+  persistLocalRef.current = persistLocalNow;
 
   const postDraftRef = useRef(postDraft);
   useEffect(() => {
@@ -340,22 +389,23 @@ export function OmBuilder() {
       }, ms);
       retryTimers.add(t);
     };
-    // If another save is in flight, retry so the request is not dropped silently.
-    const onSave = () => {
-      const run = (tries: number) => {
-        if (serverBusyRef.current) {
-          if (tries < 20) {
-            later(() => run(tries + 1), 500);
-            return;
-          }
-          setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
-          window.setTimeout(() => setDraftStatus(''), 8000);
-          return;
-        }
-        void postDraftRef.current(false);
-      };
-      run(0);
-    };
+    // If another save is in flight, retry so the request is not dropped silently. While AutoSave is
+    // paused for the server, the save stays in this browser.
+    const onSave = createDraftSaveRequestHandler({
+      isHeld: () => serverHoldRef.current,
+      isBusy: () => serverBusyRef.current,
+      save: () => void postDraftRef.current(false),
+      onHeld: () => {
+        persistLocalRef.current(true);
+        setDraftStatus(HELD_SAVE_MESSAGE);
+        window.setTimeout(() => setDraftStatus(''), 8000);
+      },
+      onGaveUp: () => {
+        setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
+        window.setTimeout(() => setDraftStatus(''), 8000);
+      },
+      later,
+    });
     const saveNow = createSaveNowResponder(
       () => serverBusyRef.current,
       () => postDraftRef.current(false)
@@ -382,13 +432,48 @@ export function OmBuilder() {
   }, [openDocNumber]);
 
   useEffect(() => {
-    if (!ctx || !checked) return;
+    if (!ctx || !checked || serverHold) return;
     if (!isOmAutosaveOn()) return;
     const t = window.setTimeout(() => {
       void postDraft(true);
     }, 10000);
     return () => window.clearTimeout(t);
-  }, [ctx, checked, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraft]);
+  }, [ctx, checked, serverHold, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraft]);
+
+  // Ask the server again while on hold: a 200 turns AutoSave on, a 404 for a known book shows it as missing.
+  useEffect(() => {
+    if (!serverHold || !openDocNumber) return;
+    let stop = false;
+    const t = window.setInterval(async () => {
+      try {
+        const res = await fetch('/api/drafts/' + encodeURIComponent(openDocNumber));
+        if (stop) return;
+        const known =
+          res.status === 404 &&
+          (serverHold.flagged || isServerKnown(openDocNumber, (k) => localStorage.getItem(k)));
+        const outcome = holdPollOutcome(res.status, known);
+        if (outcome === 'reload') {
+          markServerKnown(openDocNumber);
+          // Load the server copy properly instead of saving over it from what was painted here.
+          window.location.reload();
+        } else if (outcome === 'missing') {
+          // ctx stays set from the hold; markMissing blocks every server save from here on.
+          markMissing(openDocNumber);
+          setServerHold(null);
+        } else if (outcome === 'release') {
+          setServerHold(null);
+        } else {
+          setServerHold((h) => (h ? { ...h, status: res.status } : h));
+        }
+      } catch {
+        
+      }
+    }, 15000);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+    };
+  }, [serverHold, openDocNumber, markMissing]);
 
   useEffect(() => {
     const onHide = () => persistLocalNow();
@@ -399,7 +484,7 @@ export function OmBuilder() {
     };
     document.addEventListener('visibilitychange', onVis);
     const onToggle = () => {
-      if (isOmAutosaveOn()) void postDraft(true);
+      if (isOmAutosaveOn() && !serverHoldRef.current) void postDraft(true);
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
@@ -415,33 +500,22 @@ export function OmBuilder() {
     async function boot() {
       try {
         const bootDoc = bootDocumentNumberFromWindow();
-        let raw = '';
-        try {
-          raw = localStorage.getItem('mci_om_context') || '';
-        } catch {
-          raw = '';
-        }
-        if (!bootDoc && !raw) {
+        // A stored context written for another manual (another tab, a bookmark, a reload) is not used:
+        // the opened manual's own saved details are. A launcher's one-time mark is used up here.
+        const boot0 = readBootContext(bootDoc, localStorage);
+        if (!boot0) {
           if (!cancelled) setChecked(true);
           return;
         }
-        let parsed: OmBuilderContext | null = null;
-        if (raw) {
-          try {
-            parsed = normalizeContext(JSON.parse(raw));
-          } catch {
-            parsed = null;
-          }
-        }
-        if (bootDoc) {
-          parsed = parsed
-            ? { ...parsed, documentNumber: bootDoc }
-            : normalizeContext({ documentNumber: bootDoc });
-        }
-        if (!parsed) {
+        const rawCtx: Record<string, unknown> | null = boot0.ctx;
+        const launched = boot0.launched;
+        const firstCtx = rawCtx ? normalizeContext(rawCtx) : null;
+        if (!rawCtx || !firstCtx) {
           if (!cancelled) setChecked(true);
           return;
         }
+        const openedCtx: Record<string, unknown> = rawCtx;
+        let parsed: OmBuilderContext = firstCtx;
         let localDraft: DraftLike | null = null;
         try {
           const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
@@ -479,17 +553,23 @@ export function OmBuilder() {
           setOpenMajors(defaultOpenMajors(pt, wetId, psId, blank));
           setOpenSubs(defaultOpenSubs(pt, wetId, psId, blank));
         };
-        if (!cancelled) {
+        // Opened by link or reload: wait for the server before showing or saving anything, so a
+        // renamed or deleted number is not brought back from a stale local copy.
+        const fromManual = isOpenedFromManual(openedCtx);
+        const waitForServer = !launched;
+        if (!cancelled && !waitForServer) {
           paint(localDraft as LoadedDraft | null);
           setChecked(true);
         }
         let serverDraft: DraftLike | null = null;
+        let serverStatus: number | null = null;
         const ctrl = new AbortController();
         const timer = window.setTimeout(() => ctrl.abort(), 12000);
         try {
           const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber), {
             signal: ctrl.signal,
           });
+          serverStatus = res.status;
           if (res.ok) {
             const data = await res.json();
             if (data.draft) {
@@ -511,8 +591,51 @@ export function OmBuilder() {
         } finally {
           window.clearTimeout(timer);
         }
+        let serverKnown = false;
+        try {
+          if (serverStatus === 200) localStorage.setItem(serverKnownKey(parsed.documentNumber), '1');
+          serverKnown = isServerKnown(parsed.documentNumber, (k) => localStorage.getItem(k));
+        } catch {
+          serverKnown = false;
+        }
+        if (isMissingManual({ openedCtx, serverStatus, serverKnown, launched })) {
+          if (!cancelled) {
+            try {
+              localStorage.removeItem('mci_om_load_from_server');
+            } catch {
+              
+            }
+            missingDocRef.current = parsed.documentNumber;
+            setMissingDoc(parsed.documentNumber);
+            setChecked(true);
+          }
+          return;
+        }
+        if (!cancelled && needsServerHold({ serverStatus, launched })) {
+          setServerHold({ status: serverStatus, flagged: fromManual });
+        }
         const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
-        if (!cancelled && draft && draft !== localDraft) paint(draft);
+        let adopted = false;
+        if (draft && isOpenedFromManual(openedCtx) && draft.ctx) {
+          const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx));
+          if (next) {
+            parsed = next;
+            adopted = true;
+          }
+        }
+        if (waitForServer) {
+          if (!cancelled) {
+            if (fromManual) {
+              try {
+                localStorage.setItem('mci_om_context', JSON.stringify(parsed));
+              } catch {
+                
+              }
+            }
+            paint((draft || localDraft) as LoadedDraft | null);
+            setChecked(true);
+          }
+        } else if (!cancelled && draft && (draft !== localDraft || adopted)) paint(draft);
         try {
           localStorage.removeItem('mci_om_load_from_server');
         } catch {
@@ -538,18 +661,14 @@ export function OmBuilder() {
       const next = { ...prev, [key]: media };
       mediaMapRef.current = next;
       try {
-        const doc =
-          (typeof window !== 'undefined' &&
-            localStorage.getItem('mci_om_context') &&
-            JSON.parse(localStorage.getItem('mci_om_context') || '{}').documentNumber) ||
-          '';
-        if (doc) saveLocalMediaMirror(String(doc), next);
+        // The open manual's number, not the shared last-opened context (another tab may have changed it).
+        if (openDocNumber) saveLocalMediaMirror(openDocNumber, next);
       } catch {
         
       }
       return next;
     });
-  }, []);
+  }, [openDocNumber]);
 
   const handleDocumentNumberChange = useCallback((n: string) => {
     setCtx((prev) => {
@@ -828,6 +947,23 @@ export function OmBuilder() {
     );
   }
 
+  if (missingDoc) {
+    return (
+      <main className="max-w-[960px] mx-auto p-6">
+        <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center" data-testid="om-missing-manual">
+          <h1 className="text-lg font-bold text-mci-charcoal mb-2">Manual not found</h1>
+          <p className="text-sm text-gray-600 mb-6">{missingManualMessage(missingDoc)}</p>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
+          >
+            ← Dashboard
+          </Link>
+        </div>
+      </main>
+    );
+  }
+
   if (!ctx) {
     return (
       <main className="max-w-[960px] mx-auto p-6 space-y-6">
@@ -851,6 +987,15 @@ export function OmBuilder() {
   return (
     <XrefContext.Provider value={xrefValue}>
     <SafetyLegendContext.Provider value={sectionOverrides.safetyLegend}>
+    {serverHold ? (
+      <div
+        role="status"
+        data-testid="om-server-hold"
+        className="max-w-5xl mx-auto mt-3 px-4 py-2 rounded border border-amber-400 bg-amber-50 text-sm text-amber-900"
+      >
+        {serverHoldMessage(serverHold.status)}
+      </div>
+    ) : null}
     <OmBuilderCanvas
       ctx={ctx}
       fields={fields}
