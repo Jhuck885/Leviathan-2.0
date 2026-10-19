@@ -12,6 +12,7 @@ import {
   type SectionMedia,
   type SectionTextBox,
   getMedia,
+  orderedTextBoxIds,
   sectionTextBoxes,
   tableHeaderBlue,
 } from '@/lib/om-media';
@@ -130,6 +131,22 @@ export function OmFieldBlock({
 }: Props) {
   const media = getMedia(mediaMap, id);
   const boxes = sectionTextBoxes(media);
+  const orderedBoxes = orderedTextBoxIds(media);
+  const renderBoxEditor = (box: SectionTextBox) => (
+    <TextBoxEditor
+      key={box.id}
+      box={box}
+      onChange={(next) =>
+        onMediaChange(id, {
+          ...media,
+          textBox: undefined,
+          textBoxes: next
+            ? boxes.map((row) => (row.id === box.id ? next : row))
+            : boxes.filter((row) => row.id !== box.id),
+        })
+      }
+    />
+  );
 
   const addTextBox = (border = true) => {
     onMediaChange(id, {
@@ -266,21 +283,7 @@ export function OmFieldBlock({
             : placeholder
         }
       />
-      {(boxes).map((box) => (
-        <TextBoxEditor
-          key={box.id}
-          box={box}
-          onChange={(next) =>
-            onMediaChange(id, {
-              ...media,
-              textBox: undefined,
-              textBoxes: next
-                ? boxes.map((row) => (row.id === box.id ? next : row))
-                : boxes.filter((row) => row.id !== box.id),
-            })
-          }
-        />
-      ))}
+      {boxes.filter((box) => !orderedBoxes.has(box.id)).map(renderBoxEditor)}
       {isHmiSection && (
         <HmiPlateEditor
           plates={media.hmiPlates || []}
@@ -308,6 +311,7 @@ export function OmFieldBlock({
             images: [...media.images, ...(m.images || [])],
           })
         }
+        renderTextBox={renderBoxEditor}
         showHmiPlateAdd={isHmiSection}
         onAddHmiPlate={
           isHmiSection

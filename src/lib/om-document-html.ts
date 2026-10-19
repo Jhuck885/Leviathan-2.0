@@ -1,6 +1,6 @@
 
 
-import { type MediaMap, getMedia, sectionTextBoxes, pageFlowOf } from './om-media';
+import { type MediaMap, type SectionTextBox, getMedia, sectionTextBoxes, pageFlowOf, orderedTextBoxIds } from './om-media';
 import { renderMediaHtml, buildFigureMap, renderStandaloneTableHtml } from './om-preview-media';
 import { renderFiguresHtml, renderOneFigureHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
 import {
@@ -369,16 +369,25 @@ export function buildOmDocumentHtml(opts: {
       xref: xrefPlaceholder,
     });
 
+  const oneTextBoxHtml = (box: SectionTextBox) => {
+    if (!(box.content || '').trim()) return '';
+    const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
+    const width = resolvedTableWidth(box.widthPct);
+    return (
+      `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:8px 10px;box-sizing:border-box;${border}">` +
+      bodyPara(box.content) +
+      `</div>`
+    );
+  };
+
+  // Text boxes placed in the section's block order print there (renderMediaHtml), not here.
   const textBoxHtml = (id: string) => {
+    const media = getMedia(mediaMap, id);
+    const ordered = orderedTextBoxIds(media);
     let out = '';
-    sectionTextBoxes(getMedia(mediaMap, id)).forEach((box) => {
-      if (!(box.content || '').trim()) return;
-      const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
-      const width = resolvedTableWidth(box.widthPct);
-      out +=
-        `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:8px 10px;box-sizing:border-box;${border}">` +
-        bodyPara(box.content) +
-        `</div>`;
+    sectionTextBoxes(media).forEach((box) => {
+      if (ordered.has(box.id)) return;
+      out += oneTextBoxHtml(box);
     });
     return out;
   };
@@ -405,10 +414,10 @@ export function buildOmDocumentHtml(opts: {
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
       if ((s.content || '').trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
-      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend);
+      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
     });
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'after');
-    html += renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType, undefined, safetyLegend);
+    html += renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
     html += renderPdfPackNote(pid, mediaMap, majorColor);
   };
 
@@ -429,7 +438,7 @@ export function buildOmDocumentHtml(opts: {
       const plates = getMedia(mediaMap, id).hmiPlates || [];
       html += renderHmiPlatesHtml(plates, safetyLegend);
     }
-    html += renderMediaHtml(id, afterMedia(id), figureNums, ctx.projectType, undefined, safetyLegend);
+    html += renderMediaHtml(id, afterMedia(id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
     html += renderPdfPackNote(id, mediaMap, majorColor);
   };
 
@@ -440,7 +449,7 @@ export function buildOmDocumentHtml(opts: {
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
     emitTextBox(s.id);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
-    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend);
+    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
     html += renderPdfPackNote(s.id, mediaMap, majorColor);
   };
 
@@ -557,7 +566,7 @@ export function buildOmDocumentHtml(opts: {
       if (majorVal) html += bodyPara(majorVal, undefined, bodyAlignOf(majorId));
       emitTextBox(majorId);
       html += renderFiguresHtml(majorId, mediaMap, figureNums, 'after');
-      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType, undefined, safetyLegend);
+      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
       html += renderPdfPackNote(majorId, mediaMap, majorColor);
     }
 
@@ -570,7 +579,7 @@ export function buildOmDocumentHtml(opts: {
       } else if (sectionHasMedia(mediaMap, majorCustom.id)) {
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'before');
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'after');
-        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, ctx.projectType, undefined, safetyLegend);
+        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
       }
     }
 
@@ -631,7 +640,7 @@ export function buildOmDocumentHtml(opts: {
       };
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'before');
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'after');
-      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, ctx.projectType, undefined, safetyLegend);
+      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
     };
 
     const emittedParents = new Set<string>();

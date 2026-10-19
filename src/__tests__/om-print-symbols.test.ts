@@ -111,3 +111,19 @@ describe('stock manuals in the print window', () => {
     }
   });
 });
+
+describe('print symbol class', () => {
+  it('escapes characters that are special inside a character class', async () => {
+    const { escapeClassChar } = await import('@/lib/om-print-acrobat');
+    const chars = [']', '\\', '^', '-', 'a', '\u2192'];
+    const re = new RegExp(`^[${chars.map(escapeClassChar).join('')}]$`, 'u');
+    for (const c of chars) expect(re.test(c)).toBe(true);
+    for (const c of ['b', '[', '\u2191']) expect(re.test(c)).toBe(false);
+  });
+
+  it('the arrow and degree rules removed from the ASCII step were unreachable', () => {
+    // Left/right arrows and the degree sign are split out before the ASCII step runs.
+    expect(printText('\u2190 \u2192 0\u00B0C')).toBe('\u2190 \u2192 0\u00B0C');
+    expect(printText('a \u21d2 b \u2794 c \u279c d')).toBe('a -> b -> c -> d');
+  });
+});
