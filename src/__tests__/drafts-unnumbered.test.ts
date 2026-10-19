@@ -91,7 +91,7 @@ import { POST as COPY } from '@/app/api/drafts/copy/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { POST as SAVE } from '@/app/api/drafts/route';
 import { parseDocumentNumber } from '@/domain/document-number';
-import { PCN_SOURCE_MESSAGE } from '@/lib/om-number-target';
+import { PCN_SOURCE_MESSAGE, SOURCE_MISMATCH_MESSAGE } from '@/lib/om-number-target';
 import { GET as LIST } from '@/app/api/drafts/route';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 
@@ -453,5 +453,41 @@ describe('unnumbered manual (placeholder key)', () => {
   it('the sweep reference scan still sees blobs in an unnumbered row', () => {
     seedUnnumbered('u');
     expect([...collectReferencedPathnames([db.rows.get(U)])]).toContain('om-pdfs/u1.pdf');
+  });
+});
+
+describe('rename judges the stored number, not the one the caller sent', () => {
+  // Only on Drive: the database has no "PCN 12" row, and Drive's loose name match returns PCN-12.
+  function pcnOnDrive() {
+    const body = {
+      documentNumber: 'PCN-12',
+      ctx: { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' },
+      fields: { marker: 'p' },
+      savedAt: '2026-01-01T00:00:00.000Z',
+      status: 'draft',
+    };
+    files.list.push({ id: 'pcn12', name: 'PCN-12' });
+    drive.load.mockImplementation(async (n: string) => (looseKey(n) === looseKey('PCN-12') ? body : null));
+  }
+
+  it("'PCN 12' that loads PCN-12 cannot move it to an MCI number (400, nothing written)", async () => {
+    pcnOnDrive();
+    const before = JSON.stringify([...db.rows]);
+    const res = await rename('PCN 12', 'MCI-PS-9999997-OMM-REV0');
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(SOURCE_MISMATCH_MESSAGE);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(drive.del).not.toHaveBeenCalled();
+    expect(files.list).toEqual([{ id: 'pcn12', name: 'PCN-12' }]);
+  });
+
+  it('a case-only difference is the same book, and the PCN rule is checked on the stored number', async () => {
+    pcnOnDrive();
+    const res = await rename('pcn-12', 'MCI-PS-9999997-OMM-REV0');
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(PCN_SOURCE_MESSAGE);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(db.rows.has('MCI-PS-9999997-OMM-REV0')).toBe(false);
   });
 });

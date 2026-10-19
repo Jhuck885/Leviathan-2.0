@@ -11,7 +11,13 @@ import {
 } from './drive-drafts';
 import { isDatabaseConfigured } from './prisma';
 import { BookExistsError, DriveCheckError } from './draft-number-guard';
-import { checkNumberTarget, manualDivision, NumberTargetError } from './om-number-target';
+import {
+  checkNumberTarget,
+  manualDivision,
+  NumberTargetError,
+  sameStoredNumber,
+  SOURCE_MISMATCH_MESSAGE,
+} from './om-number-target';
 import { isPlaceholderDocNumber } from './om-unnumbered';
 import {
   getPrismaOmManualRepository,
@@ -275,8 +281,12 @@ export async function renameBook(opts: {
   }
   const prevCtx =
     current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
+  // Drive finds a book by a loose name match, so the book loaded for "PCN 12" can be PCN-12. Judge
+  // the move by the number the book is stored under, and refuse when the caller named another one.
+  const stored = String(current.documentNumber ?? '').trim() || from;
+  if (!sameStoredNumber(stored, from)) throw new NumberTargetError(SOURCE_MISMATCH_MESSAGE);
   // The stored manual's division decides; the caller's patch cannot change it.
-  const target = checkNumberTarget(from, to, { division: manualDivision(prevCtx.projectType, from) });
+  const target = checkNumberTarget(stored, to, { division: manualDivision(prevCtx.projectType, stored) });
   if (!target.ok) throw new NumberTargetError(target.error);
   // The division is never taken from the patch, so a same-number save cannot rewrite it.
   const ctxPatch: Record<string, unknown> = { ...(opts.ctxPatch || {}) };

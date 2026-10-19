@@ -9,6 +9,18 @@ export const TEMPLATE_TARGET_MESSAGE = 'A book cannot be moved to a template key
 export const DASH_TARGET_MESSAGE = 'Use hyphens (-), not en dashes, in the new number.';
 export const PCN_TARGET_MESSAGE = 'Only a PCN book can take a PCN number. Use an MCI document number.';
 export const PCN_SOURCE_MESSAGE = 'A PCN manual can only take another PCN number.';
+export const SOURCE_MISMATCH_MESSAGE =
+  'The saved book found for this number has a different number. Reload the drafts list and try again.';
+
+/** Same stored number, ignoring case and the kind of dash (spaces and other characters still count). */
+export function sameStoredNumber(a: unknown, b: unknown): boolean {
+  const norm = (s: unknown) =>
+    String(s ?? '')
+      .trim()
+      .toUpperCase()
+      .replace(/[\u2010-\u2015\u2212]/g, '-');
+  return norm(a) === norm(b);
+}
 
 export function divisionMismatchMessage(numberDivision: string, manualDivision: string): string {
   return `This number is for division ${numberDivision}, but this manual is ${manualDivision}. Use a ${manualDivision} number.`;

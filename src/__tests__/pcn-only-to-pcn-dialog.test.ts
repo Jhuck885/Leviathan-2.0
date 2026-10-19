@@ -12,6 +12,7 @@ let host: HTMLDivElement;
 const fetchSpy = vi.fn(async () => new Response('{}', { status: 200 }));
 const saveRequests: Event[] = [];
 const onSave = (e: Event) => {
+  e.preventDefault(); // claims the request, as the open builder does
   saveRequests.push(e);
   (e as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done?.(true);
 };
