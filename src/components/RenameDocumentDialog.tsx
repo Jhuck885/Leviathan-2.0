@@ -6,7 +6,7 @@ import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
 import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
-import { checkNumberTarget, manualDivision } from '@/lib/om-number-target';
+import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
 import {
   bareRevision,
   getRevisionLabel,
@@ -445,7 +445,7 @@ export function RenameDocumentDialog({
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
                   className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
-                  placeholder="MCI–PS-12345–CLIENT–DESC–OMM–REV0.1"
+                  placeholder={DOCUMENT_NUMBER_EXAMPLE}
                   autoFocus
                 />
                 <p className="mt-1 text-[10px] text-gray-400">

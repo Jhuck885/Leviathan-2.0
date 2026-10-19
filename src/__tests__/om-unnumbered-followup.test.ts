@@ -9,6 +9,8 @@ import {
   RENAME_INVALID_MESSAGE,
   TEMPLATE_TARGET_MESSAGE,
   checkNumberTarget,
+  COVER_NUMBER_EXAMPLE,
+  DOCUMENT_NUMBER_EXAMPLE,
   isDocumentNumber,
   manualDivision,
 } from '@/lib/om-number-target';
@@ -100,12 +102,24 @@ describe('shared number check (rename route and Assign number)', () => {
     expect(parseDocumentNumber('MCI\u2013PS-12345\u2013Acme\u2013Lift Station\u2013WS\u2013REV0')?.baseKey).toBe('PS|12345|WS');
   });
 
-  it('manualDivision uses the PROJECT_TYPES codes (TRT, not WET), then the current number', () => {
+  it('manualDivision: a parsed MCI number decides; otherwise ctx (PROJECT_TYPES codes) for PCN, unparsed and unnumbered books', () => {
     expect(manualDivision('TRT', U)).toBe('TRT');
     expect(manualDivision('trt', U)).toBe('TRT');
     expect(manualDivision('WET', U)).toBeNull();
-    expect(manualDivision('', 'MCI-CP-1-OMM-REV0')).toBe('CP');
     expect(manualDivision(undefined, U)).toBeNull();
+    expect(manualDivision('', 'MCI-CP-1-OMM-REV0')).toBe('CP');
+    expect(manualDivision('TRT', 'MCI-PS-1-OMM-REV0')).toBe('PS');
+    expect(manualDivision('TRT', 'MCI\u2013PS-12345\u2013A\u2013B\u2013OMM\u2013REV0')).toBe('PS');
+    expect(manualDivision('TRT', 'PCN-12')).toBe('TRT');
+    expect(manualDivision('TRT', 'something else')).toBe('TRT');
+    expect(manualDivision(undefined, 'PCN-12')).toBeNull();
+  });
+
+  it('PCN: a stored PCN key with an en dash can move to another PCN', () => {
+    expect(checkNumberTarget('PCN\u201312', 'PCN-77')).toEqual({ ok: true });
+    expect(checkNumberTarget('PCN\u201412', 'PCN-77')).toEqual({ ok: true });
+    expect(checkNumberTarget('PCN-12', 'PCN\u201377')).toEqual({ ok: false, error: DASH_TARGET_MESSAGE });
+    expect(checkNumberTarget(SHORT, 'PCN\u201377')).toEqual({ ok: false, error: RENAME_INVALID_MESSAGE });
   });
 
   it('checkNumberTarget: division must match; same number and PCN are exempt; unknown division is not checked', () => {
@@ -180,16 +194,14 @@ describe('Change # on unnumbered rows', () => {
 });
 
 describe('example numbers in the number fields', () => {
-  const placeholders = (file: string) => {
-    const src = readFileSync(fileURLToPath(new URL(`../components/${file}`, import.meta.url)), 'utf8');
-    return [...src.matchAll(/["'](MCI[^"']*REV[^"']*)["']/g)].map((m) => m[1]);
-  };
+  it('both examples pass checkNumberTarget from a numbered and an unnumbered book', () => {
+    for (const example of [DOCUMENT_NUMBER_EXAMPLE, COVER_NUMBER_EXAMPLE]) {
+      expect(checkNumberTarget(SHORT, example), example).toEqual({ ok: true });
+      expect(checkNumberTarget(U, example), example).toEqual({ ok: true });
+    }
+  });
 
-  it('the Change # / Assign number placeholder passes checkNumberTarget and is the buildDocumentNumber form', () => {
-    const [example] = placeholders('RenameDocumentDialog.tsx');
-    expect(example).toBe('MCI\u2013PS-12345\u2013CLIENT\u2013DESC\u2013OMM\u2013REV0.1');
-    expect(checkNumberTarget(SHORT, example)).toEqual({ ok: true });
-    expect(checkNumberTarget(U, example)).toEqual({ ok: true });
+  it('the Change # / Assign number example is the buildDocumentNumber form', () => {
     expect(
       buildDocumentNumber({
         projectType: 'PS',
@@ -201,12 +213,6 @@ describe('example numbers in the number fields', () => {
         revision: '0.1',
         revisionType: 'review',
       })
-    ).toBe(example);
-  });
-
-  it('the cover panel document number example passes checkNumberTarget too', () => {
-    const examples = placeholders('OmCoverPanel.tsx');
-    expect(examples).toHaveLength(1);
-    expect(checkNumberTarget(U, examples[0])).toEqual({ ok: true });
+    ).toBe(DOCUMENT_NUMBER_EXAMPLE);
   });
 });

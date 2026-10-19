@@ -1,4 +1,5 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
+import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
+import { safeLinkHref } from './om-rich-text';
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -17,17 +18,62 @@ function winAnsi(s: string): string {
     .replace(/[^\t\n\r\x20-\x7e]/g, ' ');
 }
 
+type Word = { text: string; href: string | null };
+
 type Block =
-  | { kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc'; text: string }
+  | { kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc'; text: string; words: Word[] }
   | { kind: 'img'; src: string };
+
+function splitWords(chars: { c: string; href: string | null }[]): Word[] {
+  const words: Word[] = [];
+  let cur: Word | null = null;
+  chars.forEach(({ c, href }) => {
+    if (/\s/.test(c)) {
+      cur = null;
+      return;
+    }
+    if (!cur) {
+      cur = { text: '', href: null };
+      words.push(cur);
+    }
+    cur.text += c;
+    if (href && !cur.href) cur.href = href;
+  });
+  return words;
+}
+
+function plainWords(text: string): Word[] {
+  return splitWords([...text].map((c) => ({ c, href: null })));
+}
+
+function wordsOf(el: Element): Word[] {
+  const chars: { c: string; href: string | null }[] = [];
+  const doc = el.ownerDocument;
+  const walker = doc.createTreeWalker(el, 4);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const a = node.parentElement?.closest('a');
+    const href = a ? safeLinkHref(a.getAttribute('href') || '') : null;
+    for (const c of winAnsi(node.nodeValue || '')) chars.push({ c, href });
+  }
+  return splitWords(chars);
+}
+
+function textBlock(kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc', words: Word[]): Block | null {
+  if (!words.length) return null;
+  return { kind, text: words.map((w) => w.text).join(' '), words };
+}
 
 function blocksFromHtml(html: string): Block[] {
   if (typeof DOMParser === 'undefined') {
-    return [{ kind: 'p', text: winAnsi(html.replace(/<[^>]+>/g, ' ')) }];
+    const text = winAnsi(html.replace(/<[^>]+>/g, ' '));
+    return [{ kind: 'p', text, words: plainWords(text) }];
   }
   const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html');
   const root = doc.getElementById('root') || doc.body;
   const out: Block[] = [];
+  const push = (b: Block | null) => {
+    if (b) out.push(b);
+  };
   const walk = (el: Element) => {
     const tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style') return;
@@ -38,36 +84,35 @@ function blocksFromHtml(html: string): Block[] {
       return;
     }
     if (el.classList?.contains('toc-line') || el.classList?.contains('om-attach-line')) {
-      const t = winAnsi((el.textContent || '').replace(/\s+/g, ' ').trim());
-      if (t) out.push({ kind: 'toc', text: t });
+      push(textBlock('toc', wordsOf(el)));
       return;
     }
     if (tag === 'h1' || el.classList?.contains('om-cover-banner')) {
-      const t = winAnsi((el.textContent || '').replace(/\s+/g, ' ').trim());
-      if (t) out.push({ kind: 'h1', text: t });
+      push(textBlock('h1', wordsOf(el)));
       return;
     }
     if (tag === 'h2' || el.classList?.contains('om-major-heading')) {
-      const t = winAnsi((el.textContent || '').replace(/\s+/g, ' ').trim());
-      if (t) out.push({ kind: 'h2', text: t });
+      push(textBlock('h2', wordsOf(el)));
       return;
     }
     if (tag === 'h3' || tag === 'h4' || el.classList?.contains('om-sub-heading')) {
-      const t = winAnsi((el.textContent || '').replace(/\s+/g, ' ').trim());
-      if (t) out.push({ kind: 'h3', text: t });
+      push(textBlock('h3', wordsOf(el)));
       return;
     }
     if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line')) {
-      const t = winAnsi((el.textContent || '').replace(/\s+/g, ' ').trim());
-      if (t) out.push({ kind: 'p', text: t });
+      push(textBlock('p', wordsOf(el)));
       return;
     }
     if (tag === 'tr') {
-      const cells = Array.from(el.querySelectorAll('th,td')).map((c) =>
-        winAnsi((c.textContent || '').replace(/\s+/g, ' ').trim())
-      );
-      const row = cells.filter(Boolean).join('  |  ');
-      if (row) out.push({ kind: 'p', text: row });
+      const words: Word[] = [];
+      Array.from(el.querySelectorAll('th,td'))
+        .map((c) => wordsOf(c))
+        .filter((w) => w.length)
+        .forEach((cell, i) => {
+          if (i) words.push({ text: '|', href: null });
+          words.push(...cell);
+        });
+      push(textBlock('p', words));
       return;
     }
     Array.from(el.children).forEach((child) => walk(child));
@@ -76,20 +121,33 @@ function blocksFromHtml(html: string): Block[] {
   return out;
 }
 
-function wrap(text: string, font: PDFFont, size: number, max: number): string[] {
-  const words = text.split(/\s+/).filter(Boolean);
-  const lines: string[] = [];
-  let cur = '';
+function wrap(words: Word[], font: PDFFont, size: number, max: number): Word[][] {
+  const lines: Word[][] = [];
+  let cur: Word[] = [];
+  let curText = '';
   words.forEach((w) => {
-    const next = cur ? `${cur} ${w}` : w;
-    if (font.widthOfTextAtSize(next, size) <= max) cur = next;
-    else {
-      if (cur) lines.push(cur);
-      cur = w;
+    const next = curText ? `${curText} ${w.text}` : w.text;
+    if (font.widthOfTextAtSize(next, size) <= max) {
+      cur.push(w);
+      curText = next;
+    } else {
+      if (cur.length) lines.push(cur);
+      cur = [w];
+      curText = w.text;
     }
   });
-  if (cur) lines.push(cur);
-  return lines.length ? lines : [''];
+  if (cur.length) lines.push(cur);
+  return lines.length ? lines : [[]];
+}
+
+function pdfUri(href: string): string {
+  let uri = href;
+  try {
+    uri = new URL(href).href;
+  } catch {
+    uri = href;
+  }
+  return uri.replace(/[\\()]/g, (c) => '\\' + c);
 }
 
 async function embedSrc(pdf: PDFDocument, src: string): Promise<PDFImage | null> {
@@ -134,16 +192,43 @@ export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<
     y = PAGE_H - MARGIN;
   };
 
-  const drawLines = (lines: string[], used: PDFFont, size: number, gap: number) => {
+  const linkWords = (line: Word[], used: PDFFont, size: number, baseline: number) => {
+    let i = 0;
+    while (i < line.length) {
+      const href = line[i].href;
+      if (!href) {
+        i += 1;
+        continue;
+      }
+      let j = i;
+      while (j + 1 < line.length && line[j + 1].href === href) j += 1;
+      const before = line.slice(0, i).map((w) => w.text).join(' ');
+      const x = MARGIN + (i ? used.widthOfTextAtSize(before + ' ', size) : 0);
+      const width = used.widthOfTextAtSize(line.slice(i, j + 1).map((w) => w.text).join(' '), size);
+      const annot = pdf.context.obj({
+        Type: 'Annot',
+        Subtype: 'Link',
+        Rect: [x, baseline - size * 0.25, x + width, baseline + size * 0.95],
+        Border: [0, 0, 0],
+        A: { Type: 'Action', S: 'URI', URI: PDFString.of(pdfUri(href)) },
+      });
+      page.node.addAnnot(pdf.context.register(annot));
+      i = j + 1;
+    }
+  };
+
+  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number) => {
     lines.forEach((line) => {
       if (y < MARGIN + size) newPage();
-      page.drawText(line || ' ', {
+      const text = line.map((w) => w.text).join(' ');
+      page.drawText(text || ' ', {
         x: MARGIN,
         y: y - size,
         size,
         font: used,
         color: rgb(0.07, 0.07, 0.07),
       });
+      linkWords(line, used, size, y - size);
       y -= gap;
     });
   };
@@ -163,22 +248,22 @@ export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<
     }
     if (b.kind === 'h1') {
       y -= 8;
-      drawLines(wrap(b.text, bold, TITLE_SIZE, maxW), bold, TITLE_SIZE, TITLE_SIZE + 6);
+      drawLines(wrap(b.words, bold, TITLE_SIZE, maxW), bold, TITLE_SIZE, TITLE_SIZE + 6);
       y -= 6;
       continue;
     }
     if (b.kind === 'h2') {
       y -= 10;
-      drawLines(wrap(b.text, bold, 12, maxW), bold, 12, 16);
+      drawLines(wrap(b.words, bold, 12, maxW), bold, 12, 16);
       y -= 2;
       continue;
     }
     if (b.kind === 'h3') {
       y -= 6;
-      drawLines(wrap(b.text, bold, 11, maxW), bold, 11, 15);
+      drawLines(wrap(b.words, bold, 11, maxW), bold, 11, 15);
       continue;
     }
-    drawLines(wrap(b.text, font, FONT_SIZE, maxW), font, FONT_SIZE, LINE);
+    drawLines(wrap(b.words, font, FONT_SIZE, maxW), font, FONT_SIZE, LINE);
     if (b.kind === 'p') y -= 4;
   }
 
