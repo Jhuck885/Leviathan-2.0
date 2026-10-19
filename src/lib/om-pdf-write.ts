@@ -18,18 +18,35 @@ export const SYMBOL_FONT_URL = '/fonts/dejavu/DejaVuSans.ttf';
 const SYMBOL_FONT_SET = new Set(SYMBOL_FONT_CHARS);
 const SYMBOL_FONT_RE = /[\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/;
 const SYMBOL_FONT_RE_G = /[\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/g;
-// Degree, micro, copyright and trademark are WinAnsi characters and stay in Helvetica.
+// Helvetica's WinAnsi (cp1252) characters print as themselves: U+00A1-U+00FF (accents, ×, ¼, ², degree,
+// micro, copyright) and the 0x80-0x9F extras (€ ‚ ƒ „ … † ‡ ˆ ‰ Š ‹ Œ Ž ‘ ’ “ ” • – — ˜ ™ š › œ ž Ÿ).
 // No u flag, as before: each UTF-16 unit of an astral character still becomes one space.
-const UNPRINTABLE_RE = /[^\t\n\r\x20-\x7e\u00b0\u00b5\u00a9\u2122\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/g;
+const UNPRINTABLE_RE =
+  /[^\t\n\r\x20-\x7e\u00a1-\u00ff\u20ac\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u017d\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u017e\u0178\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/g;
+
+// Vulgar fractions outside cp1252 print as n/d (¼ ½ ¾ are cp1252 and stay). After a digit a space
+// keeps the whole number apart: "1⅛" prints "1 1/8", not "11/8".
+const FRACTIONS: Record<string, string> = {
+  '\u2150': '1/7', '\u2151': '1/9', '\u2152': '1/10', '\u2153': '1/3', '\u2154': '2/3', '\u2155': '1/5',
+  '\u2156': '2/5', '\u2157': '3/5', '\u2158': '4/5', '\u2159': '1/6', '\u215a': '5/6', '\u215b': '1/8',
+  '\u215c': '3/8', '\u215d': '5/8', '\u215e': '7/8', '\u2189': '0/3',
+};
+const FRACTION_RE = /(\d?)([\u2150-\u215e\u2189])/g;
 
 function winAnsi(s: string): string {
-  return String(s || '')
-    .replace(/[\u2013\u2014\u2212]/g, '-')
-    .replace(/[\u00a0\u202f]/g, ' ')
-    .replace(/[\u2018\u2019]/g, "'")
-    .replace(/[\u201c\u201d]/g, '"')
-    .replace(/\u2026/g, '...')
-    .replace(UNPRINTABLE_RE, ' ');
+  return (
+    String(s || '')
+      // Composed form, so an accent typed as letter + combining mark prints as the WinAnsi letter.
+      .normalize('NFC')
+      .replace(FRACTION_RE, (_, d: string, f: string) => (d ? `${d} ` : '') + FRACTIONS[f])
+      .replace(/\u215f/g, '1/')
+      .replace(/\u2044/g, '/')
+      .replace(/\u2212/g, '-')
+      .replace(/[\u00a0\u202f]/g, ' ')
+      // A soft hyphen is invisible on screen; WinAnsi 0xAD would print a visible hyphen.
+      .replace(/\u00ad/g, '')
+      .replace(UNPRINTABLE_RE, ' ')
+  );
 }
 
 /** Text with no symbol-font characters, as printed when the symbol font cannot be loaded. */
@@ -110,6 +127,17 @@ function wordsOf(el: Element, strip: boolean): Word[] {
   return splitWords(chars);
 }
 
+/** A TOC line's number, title and page are separate spans with no text between them; keep them apart. */
+function tocWordsOf(el: Element, strip: boolean): Word[] {
+  const chars: Char[] = [];
+  Array.from(el.childNodes).forEach((node) => {
+    if (node.nodeType === 3) pushTextChars(chars, node, strip);
+    else if (node.nodeType === 1) pushElementChars(chars, node as Element, strip);
+    chars.push({ c: ' ', href: null });
+  });
+  return splitWords(chars);
+}
+
 // Rich-text lines (section body, text boxes, typed alert messages) and the blank-line spacer between them.
 const isTextLine = (el: Element) => el.classList?.contains('om-indent') || el.classList?.contains('om-hang');
 const isBlankLine = (el: Element) => el.classList?.contains('om-blank');
@@ -134,6 +162,28 @@ function blocksFromHtml(html: string, strip = false): Block[] {
   const push = (b: Block | null) => {
     if (b) out.push(b);
   };
+  // Loose text and inline markup of a text box or alert message print as lines (a <br> starts a new
+  // one). An unclassed <div> (pasted markup) is read the same way; other block children are walked.
+  const printLines = (container: Element) => {
+    let chars: Char[] = [];
+    const flush = () => {
+      push(textBlock('line', splitWords(chars)));
+      chars = [];
+    };
+    Array.from(container.childNodes).forEach((node) => {
+      if (node.nodeType === 3) return pushTextChars(chars, node, strip);
+      if (node.nodeType !== 1) return;
+      const child = node as Element;
+      const childTag = child.tagName.toLowerCase();
+      if (childTag === 'br') return flush();
+      if (INLINE_TAGS.has(childTag) && !child.querySelector('img,div,p,li,table,h1,h2,h3,h4')) return pushElementChars(chars, child, strip);
+      flush();
+      if (childTag === 'div' && !child.classList.length) printLines(child);
+      else walk(child);
+      flush();
+    });
+    flush();
+  };
   const walk = (el: Element) => {
     const tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style') return;
@@ -144,7 +194,7 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       return;
     }
     if (el.classList?.contains('toc-line') || el.classList?.contains('om-attach-line')) {
-      push(textBlock('toc', wordsOf(el, strip)));
+      push(textBlock('toc', tocWordsOf(el, strip)));
       return;
     }
     if (tag === 'h1' || el.classList?.contains('om-cover-banner')) {
@@ -177,23 +227,7 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       return;
     }
     if (isTextContainer(el)) {
-      // Loose text and inline markup print as lines (a <br> starts a new one); block children are walked.
-      let chars: Char[] = [];
-      const flush = () => {
-        push(textBlock('line', splitWords(chars)));
-        chars = [];
-      };
-      Array.from(el.childNodes).forEach((node) => {
-        if (node.nodeType === 3) return pushTextChars(chars, node, strip);
-        if (node.nodeType !== 1) return;
-        const child = node as Element;
-        const childTag = child.tagName.toLowerCase();
-        if (childTag === 'br') return flush();
-        if (INLINE_TAGS.has(childTag) && !child.querySelector('img,div,p,li,table,h1,h2,h3,h4')) return pushElementChars(chars, child, strip);
-        flush();
-        walk(child);
-      });
-      flush();
+      printLines(el);
       if (el.classList.contains('om-text-box')) out.push({ kind: 'gap' });
       return;
     }
@@ -279,6 +313,8 @@ async function fetchSymbolFont(): Promise<Uint8Array | null> {
 export type WriteOmPdfOptions = {
   /** Bytes of the symbol font; defaults to fetching SYMBOL_FONT_URL. Only called when the text has symbols. */
   loadSymbolFont?: () => Promise<Uint8Array | null>;
+  /** Called when the text has symbols but the PDF was written without the symbol font (they print as spaces). */
+  onSymbolsBlanked?: () => void;
 };
 
 export async function writeOmPdfBytes(htmlBody: string, title: string, opts: WriteOmPdfOptions = {}): Promise<Uint8Array> {
@@ -292,13 +328,14 @@ export async function writeOmPdfBytes(htmlBody: string, title: string, opts: Wri
   }
   if (bytes) {
     try {
-      // The subset is built inside save(), so a font that loads but cannot be subset fails here too.
+      // Any error here, including a subset that fails inside save(), rebuilds the PDF without the symbol font.
       return await renderPdf(blocks, title, bytes);
     } catch (err) {
-      console.warn('Symbol font could not be embedded; arrows and check marks print as spaces.', err);
+      console.warn('Backup PDF was rebuilt without the symbol font after an error; arrows and check marks print as spaces.', err);
     }
   }
   // Without the font, print them as spaces, exactly as before.
+  opts.onSymbolsBlanked?.();
   return renderPdf(blocksFromHtml(htmlBody, true), title, null);
 }
 
@@ -375,10 +412,20 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     });
   };
 
-  for (const b of blocks) {
+  // True right after an image was drawn (it already leaves 10pt below itself).
+  let afterImage: boolean = false;
+  for (let bi = 0; bi < blocks.length; bi += 1) {
+    const b = blocks[bi];
+    const prevImage: boolean = afterImage;
+    afterImage = false;
     if (b.kind === 'img') {
       const img = await embedSrc(pdf, b.src);
-      if (!img) continue;
+      if (!img) {
+        // An image that cannot be drawn (the SVG alert icons) leaves no space; the label below adds its own.
+        afterImage = prevImage;
+        continue;
+      }
+      afterImage = true;
       const maxH = 280;
       const scale = Math.min(maxW / img.width, maxH / img.height, 1);
       const w = img.width * scale;
@@ -393,7 +440,13 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       continue;
     }
     if (b.kind === 'label') {
-      drawLines(wrap(b.words, bold, FONT_SIZE, maxW, fonts), bold, FONT_SIZE, LINE);
+      // 4pt above the label, which stands where the alert's undrawn icon was, and the label stays on
+      // the page of the first line of its message.
+      if (!prevImage) y -= 4;
+      const lines = wrap(b.words, bold, FONT_SIZE, maxW, fonts);
+      const next = blocks.slice(bi + 1).find((n) => n.kind !== 'gap' && n.kind !== 'img');
+      if (next && next.kind !== 'label' && y - lines.length * LINE < MARGIN + FONT_SIZE) newPage();
+      drawLines(lines, bold, FONT_SIZE, LINE);
       continue;
     }
     if (b.kind === 'h1') {

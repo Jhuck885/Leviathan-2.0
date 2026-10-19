@@ -51,6 +51,6 @@ describe('backup PDF writer: symbol font that fails to subset', () => {
     const blank = await write(html.replace(/[\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/g, ' '));
     expect(sha(bytes)).toBe(sha(blank));
     expect(Buffer.from(bytes).toString('latin1')).not.toContain('OMSYMB');
-    expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not be embedded'), expect.any(Error));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('rebuilt without the symbol font'), expect.any(Error));
   });
 });
