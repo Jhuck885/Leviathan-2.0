@@ -4,6 +4,7 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ASSIGN_INVALID_MESSAGE,
   DASH_TARGET_MESSAGE,
+  PCN_SOURCE_MESSAGE,
   PCN_TARGET_MESSAGE,
   PLACEHOLDER_TARGET_MESSAGE,
   RENAME_INVALID_MESSAGE,
@@ -120,6 +121,21 @@ describe('shared number check (rename route and Assign number)', () => {
     expect(checkNumberTarget('PCN\u201412', 'PCN-77')).toEqual({ ok: true });
     expect(checkNumberTarget('PCN-12', 'PCN\u201377')).toEqual({ ok: false, error: DASH_TARGET_MESSAGE });
     expect(checkNumberTarget(SHORT, 'PCN\u201377')).toEqual({ ok: false, error: RENAME_INVALID_MESSAGE });
+  });
+
+  it('PCN: a PCN manual can only take another PCN number', () => {
+    for (const from of ['PCN-12', 'PCN\u201312', 'PCN\u201412']) {
+      for (const to of [SHORT, 'MCI-TRT-9999997-OMM-REV0', DOCUMENT_NUMBER_EXAMPLE]) {
+        expect(checkNumberTarget(from, to)).toEqual({ ok: false, error: PCN_SOURCE_MESSAGE });
+        expect(checkNumberTarget(from, to, { division: 'PS' })).toEqual({ ok: false, error: PCN_SOURCE_MESSAGE });
+      }
+      expect(checkNumberTarget(from, 'PCN-77')).toEqual({ ok: true });
+      expect(checkNumberTarget(from, from)).toEqual({ ok: true });
+    }
+    // Other rules are unchanged: MCI books cannot take PCN numbers, and division still has to match.
+    expect(checkNumberTarget(SHORT, 'PCN-77')).toEqual({ ok: false, error: PCN_TARGET_MESSAGE });
+    expect(checkNumberTarget(SHORT, 'MCI-PS-9999997-OMM-REV0.1', { division: 'PS' })).toEqual({ ok: true });
+    expect(checkNumberTarget(SHORT, 'MCI-TRT-9999997-OMM-REV0', { division: 'PS' }).ok).toBe(false);
   });
 
   it('checkNumberTarget: division must match; same number and PCN are exempt; unknown division is not checked', () => {
