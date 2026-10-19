@@ -16,6 +16,8 @@ import {
   withLineAlign,
   stripRichMarkers,
   splitRichTextAt,
+  insertRichText,
+  visibleRichText,
   xrefToken,
 } from '@/lib/om-rich-text';
 import {
@@ -27,6 +29,7 @@ import {
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
 import { createLink, linkAtRange, unlinkKeepText, updateLink } from '@/lib/om-rich-link-edit';
+import { OM_SYMBOLS } from '@/lib/om-symbols';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { XREF_MISSING_TEXT } from '@/lib/om-xref';
 import { useXrefContext, type XrefContextValue } from './om-xref-context';
@@ -128,6 +131,24 @@ function closestLine(node: Node | null): HTMLElement | null {
   if (!node) return null;
   const el = node.nodeType === Node.ELEMENT_NODE ? (node as HTMLElement) : node.parentElement;
   return (el?.closest?.('[data-om-line]') as HTMLElement | null) || null;
+}
+
+// The line holding a point, else the last line before it, else the first line after it.
+function nearestLine(root: HTMLElement, node: Node, offset: number): { line: HTMLElement; after: boolean } | null {
+  const own = closestLine(node);
+  if (own && root.contains(own)) return { line: own, after: false };
+  const lines = lineEls(root);
+  if (!lines.length) return null;
+  let point: Range;
+  try {
+    point = document.createRange();
+    point.setStart(node, offset);
+    point.collapse(true);
+  } catch {
+    return { line: lines[lines.length - 1], after: false };
+  }
+  const before = lines.filter((line) => point.comparePoint(line, 0) <= 0);
+  return before.length ? { line: before[before.length - 1], after: false } : { line: lines[0], after: true };
 }
 
 function caretLine(): HTMLElement | null {
@@ -243,9 +264,19 @@ function placeSelectionAcross(
   sel.addRange(r);
 }
 
+// Text of a line outside its links; link text may hold literal braces such as "{b}".
+function textOutsideLinks(el: HTMLElement): string {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let out = '';
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest('a')) out += node.textContent || '';
+  }
+  return out;
+}
+
 function repairLeakedMarkers(root: HTMLElement): void {
   lineEls(root).forEach((el) => {
-    if (!/\{(?:\/)?(?:b|i|u|size|color|align)\b/i.test(el.textContent || '')) return;
+    if (!/\{(?:\/)?(?:b|i|u|size|color|align)\b/i.test(textOutsideLinks(el))) return;
     const indent = parseInt(el.dataset.indent || '0', 10) || 0;
     const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
     const text = serializeLineEl(el);
@@ -498,14 +529,14 @@ export function RichTextArea({
     const root = rootRef.current;
     const liveSel = window.getSelection();
     const liveRange = liveSel && liveSel.rangeCount ? liveSel.getRangeAt(0) : null;
-    // A cursor placed on a line of this editor wins over a selection remembered earlier.
-    const caret =
-      liveRange && liveRange.collapsed && root && root.contains(liveRange.startContainer) && closestLine(liveRange.startContainer)
-        ? liveRange.cloneRange()
-        : null;
-    if (!caret) restoreSaved();
+    // A cursor placed in this editor wins over a selection remembered earlier. Off a line,
+    // the link goes on the nearest line.
+    const cursor =
+      liveRange && liveRange.collapsed && root && root.contains(liveRange.startContainer) ? liveRange.cloneRange() : null;
+    const caret = cursor && closestLine(cursor.startContainer) ? cursor : null;
+    if (!cursor) restoreSaved();
     const sel = window.getSelection();
-    const selected = !caret && sel && sel.rangeCount ? sel.toString().trim() : '';
+    const selected = !cursor && sel && sel.rangeCount ? sel.toString().trim() : '';
     const looksLikeUrl = !!safeLinkHref(selected);
     const url = window.prompt(
       'Enter URL (https://\u2026, mailto:\u2026 or tel:\u2026)',
@@ -516,9 +547,9 @@ export function RichTextArea({
       alert(LINK_ONLY);
       return;
     }
-    const typed = caret ? window.prompt('Link text (what the reader sees)', url.trim()) : null;
-    if (caret && typed === null) return;
-    const label = caret
+    const typed = cursor ? window.prompt('Link text (what the reader sees)', url.trim()) : null;
+    if (cursor && typed === null) return;
+    const label = cursor
       ? typed || url.trim()
       : selected && !looksLikeUrl
         ? selected
@@ -528,11 +559,18 @@ export function RichTextArea({
     const live = window.getSelection();
     if (caret) {
       caret.insertNode(a);
-    } else if (live && live.rangeCount && !live.getRangeAt(0).collapsed) {
+    } else if (!cursor && live && live.rangeCount && !live.getRangeAt(0).collapsed) {
       live.getRangeAt(0).deleteContents();
       live.getRangeAt(0).insertNode(a);
     } else {
-      (caretLine() || (root ? lineEls(root).slice(-1)[0] : null))?.appendChild(a);
+      const point = cursor || (live && live.rangeCount ? live.getRangeAt(0) : null);
+      const near =
+        root && point && root.contains(point.startContainer)
+          ? nearestLine(root, point.startContainer, point.startOffset)
+          : null;
+      const fallback = caretLine() || (root ? lineEls(root).slice(-1)[0] : null);
+      if (near && near.after) near.line.insertBefore(a, near.line.firstChild);
+      else (near ? near.line : fallback)?.appendChild(a);
     }
     const line = closestLine(a) || caretLine();
     if (line) refreshLine(line);
@@ -553,7 +591,7 @@ export function RichTextArea({
     const indent = parseInt(el.dataset.indent || '0', 10) || 0;
     const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
     const full = serializeLineEl(el);
-    const total = stripRichMarkers(full).length;
+    const total = visibleRichText(full).length;
     let tailText = '';
     try {
       const rest = document.createRange();
@@ -674,7 +712,7 @@ export function RichTextArea({
       }
     }
     const raw = serializeLineEl(line);
-    const next = splitRichTextAt(raw, start).before + symbol + splitRichTextAt(raw, end).after;
+    const next = insertRichText(raw, start, end, symbol);
     const indent = parseInt(line.dataset.indent || '0', 10) || 0;
     line.innerHTML = displayLineHtml(next);
     styleLine(line, indent);
@@ -798,11 +836,11 @@ export function RichTextArea({
           className="text-[11px] h-7 px-2 rounded border border-gray-300 bg-white text-gray-800"
         >
           <option value="">Symbol</option>
-          <option value={'\u00B0'}>Degree °</option>
-          <option value={'\u2713'}>Check ✓</option>
-          <option value={'\u00B5m'}>Micron µm</option>
-          <option value={'\u00A9'}>Copyright ©</option>
-          <option value={'\u2122'}>Trademark ™</option>
+          {OM_SYMBOLS.map((s) => (
+            <option key={s.name} value={s.value}>
+              {s.name} {s.value}
+            </option>
+          ))}
         </select>
         {xref ? (
           <span className="relative inline-flex">

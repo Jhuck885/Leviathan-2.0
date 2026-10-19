@@ -78,6 +78,10 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
         : Array.isArray(f.pageFlow) && f.pageFlow.length
           ? { pageFlow: f.pageFlow }
           : {}),
+      ...(() => {
+        const order = out[key] ? b.blockOrder : f.blockOrder;
+        return Array.isArray(order) ? { blockOrder: order } : {};
+      })(),
     };
   });
   return out;
