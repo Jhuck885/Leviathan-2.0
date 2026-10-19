@@ -2,13 +2,7 @@
 
 import { useState } from 'react';
 import { openOmSession } from '@/lib/om-open-session';
-import { MANUAL_STATUSES, newPlaceholderDocNumber, type ManualStatus } from '@/lib/om-unnumbered';
-
-const DIVISIONS = [
-  ['PS', 'PS – FlowTronex pump stations'],
-  ['TRT', 'TRT – WET water treatment'],
-  ['CP', 'CP – Control panels'],
-] as const;
+import { MANUAL_STATUSES, newPlaceholderDocNumber, UNNUMBERED_DIVISIONS as DIVISIONS, type ManualStatus } from '@/lib/om-unnumbered';
 
 /**
  * Start an O&M manual before it has a document number. It is saved under a placeholder key and

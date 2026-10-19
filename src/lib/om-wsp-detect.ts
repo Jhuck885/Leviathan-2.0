@@ -1,3 +1,4 @@
+import { DOC_TYPE_NAMES } from '@/domain/config/taxonomies';
 import { isWspDocType } from './om-template-wsp';
 import { coverDocTypeCode } from './om-cover-project-number';
 
@@ -40,19 +41,5 @@ export function sessionLooksLikeWrittenSpec(): boolean {
 }
 
 export function docTypeNameFor(code: string): string {
-  switch (String(code || '').toUpperCase()) {
-    case 'WSP':
-    case 'WS':
-      return 'Written Specs';
-    case 'PCN':
-      return 'Project Change Notification';
-    case 'OMM':
-      return 'O&M Manual';
-    case 'MNT':
-      return 'Plant Maintenance Procedure';
-    case 'SOP':
-      return 'Standard Operating Procedure';
-    default:
-      return String(code || '');
-  }
+  return DOC_TYPE_NAMES[String(code || '').toUpperCase()] ?? String(code || '');
 }

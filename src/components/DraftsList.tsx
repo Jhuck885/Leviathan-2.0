@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { omBuilderHref } from '@/lib/om-draft-boot';
-import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
+import { draftDeletePrompt, isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 
 type DraftSummary = {
   id: string;
@@ -213,11 +213,9 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     return true;
   };
 
-  const removeDraft = async (docNum: string) => {
-    const prompt = isPlaceholderDocNumber(docNum)
-      ? 'Delete this unnumbered manual?\n\nThe book is removed.'
-      : `Delete this draft?\n\n${docNum}\n\nThe document number stays on the register. The book is removed.`;
-    if (!confirm(prompt)) {
+  const removeDraft = async (d: DraftSummary) => {
+    const docNum = d.documentNumber;
+    if (!confirm(draftDeletePrompt(d))) {
       return;
     }
     setDeleting(true);
@@ -357,14 +355,14 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     disabled={deleting || isPlaceholderDocNumber(d.documentNumber)}
                     title={isPlaceholderDocNumber(d.documentNumber) ? 'Open the manual, then use Assign number' : undefined}
                     onClick={() => startRename(d)}
-                    className="text-[12px] font-semibold text-gray-700 border border-gray-300 px-3 py-2 rounded"
+                    className="text-[12px] font-semibold text-gray-700 border border-gray-300 px-3 py-2 rounded disabled:opacity-40 disabled:cursor-not-allowed"
                   >
                     Change #
                   </button>
                   <button
                     type="button"
                     disabled={deleting}
-                    onClick={() => removeDraft(d.documentNumber)}
+                    onClick={() => removeDraft(d)}
                     className="text-[12px] font-semibold text-red-600 px-3 py-2"
                   >
                     Delete
@@ -438,14 +436,14 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                         disabled={deleting || isPlaceholderDocNumber(d.documentNumber)}
                         title={isPlaceholderDocNumber(d.documentNumber) ? 'Open the manual, then use Assign number' : undefined}
                         onClick={() => startRename(d)}
-                        className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1"
+                        className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1 disabled:opacity-40 disabled:cursor-not-allowed"
                       >
                         Change #
                       </button>
                       <button
                         type="button"
                         disabled={deleting}
-                        onClick={() => removeDraft(d.documentNumber)}
+                        onClick={() => removeDraft(d)}
                         className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1 disabled:opacity-50"
                       >
                         Delete

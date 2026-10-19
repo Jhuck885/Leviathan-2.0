@@ -2,9 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { renameBook } from '@/lib/draft-cabinet';
-import { parseDocumentNumber } from '@/domain/document-number';
-import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
-import { ASSIGN_INVALID_MESSAGE } from '@/lib/om-assign-number';
+import { checkNumberTarget, NumberTargetError } from '@/lib/om-number-target';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE, DRIVE_CHECK_MESSAGE, DriveCheckError, isBookExists } from '@/lib/draft-number-guard';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 
@@ -30,14 +28,9 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (from !== to && isPlaceholderDocNumber(to)) {
-      return NextResponse.json(
-        { error: 'A book cannot be moved to an unnumbered key.' },
-        { status: 400 }
-      );
-    }
-    if (from !== to && isPlaceholderDocNumber(from) && !parseDocumentNumber(to)) {
-      return NextResponse.json({ error: ASSIGN_INVALID_MESSAGE }, { status: 400 });
+    const target = checkNumberTarget(from, to);
+    if (!target.ok) {
+      return NextResponse.json({ error: target.error }, { status: 400 });
     }
     if (from === to && Object.keys(ctxPatch).length === 0) {
       return NextResponse.json(
@@ -70,6 +63,9 @@ export async function POST(req: NextRequest) {
     const saved = await renameBook({ from, to, ctxPatch, email: session.user.email });
     return NextResponse.json({ ...saved, from, to });
   } catch (err) {
+    if (err instanceof NumberTargetError) {
+      return NextResponse.json({ error: err.message }, { status: 400 });
+    }
     if (isBookExists(err)) {
       return NextResponse.json({ error: BOOK_EXISTS_MESSAGE, code: BOOK_EXISTS_CODE }, { status: 409 });
     }
