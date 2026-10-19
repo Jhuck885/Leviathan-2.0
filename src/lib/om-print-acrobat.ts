@@ -1,4 +1,19 @@
+import { OM_SYMBOLS } from './om-symbols';
 
+/** Non-ASCII characters offered by the editor's Symbol menu; they print as shown. */
+export const PRINT_SYMBOL_CHARS: readonly string[] = Array.from(
+  new Set(OM_SYMBOLS.flatMap((s) => Array.from(s.value)).filter((c) => c.charCodeAt(0) > 0x7e))
+);
+
+const SYMBOL_SPLIT_RE = new RegExp(`([${PRINT_SYMBOL_CHARS.join('')}])`, 'u');
+
+/** Print text: Symbol-menu characters are kept, everything else goes through the ASCII rule. */
+export function printText(s: string): string {
+  return String(s || '')
+    .split(SYMBOL_SPLIT_RE)
+    .map((part, i) => (i % 2 ? part : asciiText(part)))
+    .join('');
+}
 
 function asciiText(s: string): string {
   return String(s || '')
@@ -14,7 +29,7 @@ function asciiText(s: string): string {
 }
 
 function flattenToText(el: Element): void {
-  const text = asciiText(el.textContent || '').replace(/[ \t]+/g, ' ');
+  const text = printText(el.textContent || '').replace(/[ \t]+/g, ' ');
   // Cross-reference targets (empty spans) stay, so internal links keep their destination.
   const anchors = [...el.querySelectorAll('span[id^="om-x-"]')];
   while (el.firstChild) el.removeChild(el.firstChild);
@@ -51,7 +66,7 @@ export function sanitizePrintForAcrobat(doc: Document): void {
     node = walker.nextNode();
   }
   nodes.forEach((t) => {
-    t.nodeValue = asciiText(t.nodeValue || '');
+    t.nodeValue = printText(t.nodeValue || '');
   });
 
   root.querySelectorAll<HTMLElement>('.om-color, span[data-color], a.om-link, font').forEach((el) => {

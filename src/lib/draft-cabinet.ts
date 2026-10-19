@@ -10,7 +10,7 @@ import {
   type DriveDraftSummary,
 } from './drive-drafts';
 import { isDatabaseConfigured } from './prisma';
-import { BookExistsError, CurrentNumberError, DriveCheckError, RegisterCheckError } from './draft-number-guard';
+import { BookExistsError, CurrentNumberError, DriveCheckError, NoSavedBookError, RegisterCheckError } from './draft-number-guard';
 import {
   checkNumberTarget,
   manualDivision,
@@ -281,10 +281,13 @@ export async function renameBook(opts: {
 }) {
   const from = opts.from.trim();
   const to = opts.to.trim();
-  const current = await loadBook(from);
-  if (!current) {
-    throw new Error(`No saved book for ${from}. Save Draft once, then rename.`);
+  let current = await loadBook(from);
+  if (!current && isDatabaseConfigured()) {
+    // The exact number has no book; a differently spelled one ('mci-ps-…', en dashes) may.
+    const spelled = await getPrismaOmManualRepository().findStoredNumber(from);
+    if (spelled && spelled !== from) current = await loadBook(spelled);
   }
+  if (!current) throw new NoSavedBookError(from);
   const prevCtx =
     current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
   // Drive finds a book by a loose name match, so the book loaded for "PCN 12" can be PCN-12. Judge
