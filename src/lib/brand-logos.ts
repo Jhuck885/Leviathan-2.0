@@ -2,6 +2,7 @@
 
 import { FTX_LOGO_DATA } from './ftx-logo-data';
 import { WET_LOGO_DATA } from './wet-logo-data';
+import { MCI_LOGO_PNG_DATA } from './mci-logo-png-data';
 import type { BrandingKey } from '@/domain/types';
 
 export { FTX_LOGO_DATA, WET_LOGO_DATA };
@@ -56,6 +57,7 @@ export function brandingFromProjectType(projectType: string): BrandingKey {
   }
 }
 
+/** Brand logo as an embedded data URL, so cover and header HTML render outside the app origin too. */
 export function brandLogoDataUrl(projectType: string): string {
   switch (brandingFromProjectType(projectType)) {
     case 'flowtronex':
@@ -63,11 +65,11 @@ export function brandLogoDataUrl(projectType: string): string {
     case 'floboy':
       return FLOBOY_LOGO_DATA;
     case 'mci':
-      return MCI_LOGO_PATH;
+      return MCI_LOGO_PNG_DATA;
     case 'wet':
-      return WET_LOGO_DATA || WET_LOGO_PATH;
+      return WET_LOGO_DATA;
     default:
-      return MCI_LOGO_PATH;
+      return MCI_LOGO_PNG_DATA;
   }
 }
 
