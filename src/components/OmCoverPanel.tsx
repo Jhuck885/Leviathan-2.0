@@ -34,7 +34,7 @@ import { SectionMediaControls } from './SectionMediaControls';
 import { emptyMedia, type SectionTable } from '@/lib/om-media';
 import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
 import { COVER_NUMBER_EXAMPLE } from '@/lib/om-number-target';
-import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
+import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 
 function BoldCell({
   value,
@@ -436,10 +436,17 @@ export function OmCoverPanel({
               System image (cover)
             </label>
             <div className="flex flex-wrap items-start gap-3">
-              {cover.systemImageDataUrl ? (
+              {cover.systemImageDataUrl && !safeImageSrc(cover.systemImageDataUrl) ? (
+                <div
+                  className="flex items-center justify-center border border-dashed border-gray-400 bg-gray-100 text-[10px] font-bold text-gray-600 rounded px-3"
+                  style={{ width: 180, height: 80 }}
+                >
+                  {IMAGE_UNAVAILABLE_TEXT}
+                </div>
+              ) : cover.systemImageDataUrl ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={cover.systemImageDataUrl}
+                  src={safeImageSrc(cover.systemImageDataUrl)}
                   alt="System"
                   className="object-contain border border-gray-200 bg-white rounded"
                   style={{ maxWidth: 180, maxHeight: 120 }}
