@@ -45,11 +45,13 @@ import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
   contextAfterLoad,
-  contextForOpenedManual,
   isMissingManual,
   isOpenedFromManual,
   missingManualMessage,
-  readOwnContext,
+  isServerKnown,
+  needsServerHold,
+  readBootContext,
+  serverHoldMessage,
   serverKnownKey,
 } from '@/lib/om-open-context';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
@@ -89,6 +91,8 @@ export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
   const [missingDoc, setMissingDoc] = useState('');
+  // Opened without a definite answer from the server: AutoSave waits until the server confirms the book.
+  const [serverHold, setServerHold] = useState<{ status: number | null; flagged: boolean } | null>(null);
   const [fields, setFields] = useState<FieldMap>(emptyFieldMap);
   const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
@@ -105,16 +109,11 @@ export function OmBuilder() {
   const mediaMapRef = useRef<MediaMap>({});
   const lastServerStampRef = useRef('');
   const serverBusyRef = useRef(false);
-
-  const openDocRef = useRef('');
+  const serverHoldRef = useRef(false);
 
   useEffect(() => {
     mediaMapRef.current = mediaMap;
   }, [mediaMap]);
-
-  useEffect(() => {
-    openDocRef.current = ctx?.documentNumber || '';
-  }, [ctx?.documentNumber]);
 
   useEffect(() => {
     setHiddenSectionIds(sectionOverrides.hidden || []);
@@ -408,13 +407,46 @@ export function OmBuilder() {
   }, [openDocNumber]);
 
   useEffect(() => {
-    if (!ctx || !checked) return;
+    if (!ctx || !checked || serverHold) return;
     if (!isOmAutosaveOn()) return;
     const t = window.setTimeout(() => {
       void postDraft(true);
     }, 10000);
     return () => window.clearTimeout(t);
-  }, [ctx, checked, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraft]);
+  }, [ctx, checked, serverHold, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraft]);
+
+  // Ask the server again while on hold: a 200 turns AutoSave on, a 404 for a known book shows it as missing.
+  useEffect(() => {
+    if (!serverHold || !openDocNumber) return;
+    let stop = false;
+    const t = window.setInterval(async () => {
+      try {
+        const res = await fetch('/api/drafts/' + encodeURIComponent(openDocNumber));
+        if (stop) return;
+        if (res.status === 200) {
+          markServerKnown(openDocNumber);
+          // Load the server copy properly instead of saving over it from what was painted here.
+          window.location.reload();
+        } else if (
+          res.status === 404 &&
+          (serverHold.flagged || isServerKnown(openDocNumber, (k) => localStorage.getItem(k)))
+        ) {
+          setMissingDoc(openDocNumber);
+          setServerHold(null);
+        } else if (res.status === 404) {
+          setServerHold(null);
+        } else {
+          setServerHold((h) => (h ? { ...h, status: res.status } : h));
+        }
+      } catch {
+        
+      }
+    }, 15000);
+    return () => {
+      stop = true;
+      window.clearInterval(t);
+    };
+  }, [serverHold, openDocNumber]);
 
   useEffect(() => {
     const onHide = () => persistLocalNow();
@@ -425,7 +457,7 @@ export function OmBuilder() {
     };
     document.addEventListener('visibilitychange', onVis);
     const onToggle = () => {
-      if (isOmAutosaveOn()) void postDraft(true);
+      if (isOmAutosaveOn() && !serverHoldRef.current) void postDraft(true);
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
@@ -440,37 +472,16 @@ export function OmBuilder() {
     let cancelled = false;
     async function boot() {
       try {
-        let urlDoc = '';
-        try {
-          urlDoc = (new URLSearchParams(window.location.search).get('doc') || '').trim();
-        } catch {
-          urlDoc = '';
-        }
         const bootDoc = bootDocumentNumberFromWindow();
-        let raw = '';
-        try {
-          raw = localStorage.getItem('mci_om_context') || '';
-        } catch {
-          raw = '';
-        }
-        if (!bootDoc && !raw) {
+        // A stored context written for another manual (another tab, a bookmark, a reload) is not used:
+        // the opened manual's own saved details are. A launcher's one-time mark is used up here.
+        const boot0 = readBootContext(bootDoc, localStorage);
+        if (!boot0) {
           if (!cancelled) setChecked(true);
           return;
         }
-        let rawCtx: Record<string, unknown> | null = null;
-        if (raw) {
-          try {
-            const obj = JSON.parse(raw);
-            rawCtx = obj && typeof obj === 'object' ? (obj as Record<string, unknown>) : null;
-          } catch {
-            rawCtx = null;
-          }
-        }
-        // A stored context written for another manual (another tab, a bookmark, a reload) is not used:
-        // the opened manual's own saved details are.
-        if (bootDoc) {
-          rawCtx = contextForOpenedManual(bootDoc, rawCtx, readOwnContext(bootDoc, (k) => localStorage.getItem(k)));
-        }
+        const rawCtx: Record<string, unknown> | null = boot0.ctx;
+        const launched = boot0.launched;
         const firstCtx = rawCtx ? normalizeContext(rawCtx) : null;
         if (!rawCtx || !firstCtx) {
           if (!cancelled) setChecked(true);
@@ -518,8 +529,7 @@ export function OmBuilder() {
         // Opened by link or reload: wait for the server before showing or saving anything, so a
         // renamed or deleted number is not brought back from a stale local copy.
         const fromManual = isOpenedFromManual(openedCtx);
-        const fromUrl = !!urlDoc;
-        const waitForServer = fromManual || fromUrl;
+        const waitForServer = !launched;
         if (!cancelled && !waitForServer) {
           paint(localDraft as LoadedDraft | null);
           setChecked(true);
@@ -557,13 +567,11 @@ export function OmBuilder() {
         let serverKnown = false;
         try {
           if (serverStatus === 200) localStorage.setItem(serverKnownKey(parsed.documentNumber), '1');
-          // A launcher starting this number afresh: forget that an earlier book had it.
-          else if (serverStatus === 404 && !fromUrl && !fromManual) localStorage.removeItem(serverKnownKey(parsed.documentNumber));
-          serverKnown = localStorage.getItem(serverKnownKey(parsed.documentNumber)) === '1';
+          serverKnown = isServerKnown(parsed.documentNumber, (k) => localStorage.getItem(k));
         } catch {
           serverKnown = false;
         }
-        if (isMissingManual({ fromUrl, openedCtx, serverStatus, serverKnown })) {
+        if (isMissingManual({ openedCtx, serverStatus, serverKnown, launched })) {
           if (!cancelled) {
             try {
               localStorage.removeItem('mci_om_load_from_server');
@@ -574,6 +582,9 @@ export function OmBuilder() {
             setChecked(true);
           }
           return;
+        }
+        if (!cancelled && needsServerHold({ serverStatus, launched })) {
+          setServerHold({ status: serverStatus, flagged: fromManual });
         }
         const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
         let adopted = false;
@@ -613,6 +624,10 @@ export function OmBuilder() {
     };
   }, []);
 
+  useEffect(() => {
+    serverHoldRef.current = !!serverHold;
+  }, [serverHold]);
+
   const setField = useCallback((id: string, value: string) => {
     setFields((prev) => ({ ...prev, [id]: value }));
   }, []);
@@ -623,14 +638,13 @@ export function OmBuilder() {
       mediaMapRef.current = next;
       try {
         // The open manual's number, not the shared last-opened context (another tab may have changed it).
-        const doc = openDocRef.current;
-        if (doc) saveLocalMediaMirror(doc, next);
+        if (openDocNumber) saveLocalMediaMirror(openDocNumber, next);
       } catch {
         
       }
       return next;
     });
-  }, []);
+  }, [openDocNumber]);
 
   const handleDocumentNumberChange = useCallback((n: string) => {
     setCtx((prev) => {
@@ -949,6 +963,15 @@ export function OmBuilder() {
   return (
     <XrefContext.Provider value={xrefValue}>
     <SafetyLegendContext.Provider value={sectionOverrides.safetyLegend}>
+    {serverHold ? (
+      <div
+        role="status"
+        data-testid="om-server-hold"
+        className="max-w-5xl mx-auto mt-3 px-4 py-2 rounded border border-amber-400 bg-amber-50 text-sm text-amber-900"
+      >
+        {serverHoldMessage(serverHold.status)}
+      </div>
+    ) : null}
     <OmBuilderCanvas
       ctx={ctx}
       fields={fields}

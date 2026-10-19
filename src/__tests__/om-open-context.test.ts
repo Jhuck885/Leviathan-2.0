@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
   contextAfterLoad,
   contextForOpenedManual,
@@ -8,7 +8,14 @@ import {
   OPENED_FROM_MANUAL,
   serverKnownKey,
   readOwnContext,
+  readBootContext,
+  isServerKnown,
+  forgetDeletedBook,
+  needsServerHold,
+  LAUNCHED_HERE,
 } from '@/lib/om-open-context';
+import { openOmSession } from '@/lib/om-open-session';
+import { startBlankOmSession } from '@/lib/om-start-blank';
 import { normalizeContext } from '@/lib/om-builder-model';
 
 const A = 'MCI-PS-9999997-ALPHA-PUMPS-OMM-REV0';
@@ -108,35 +115,141 @@ describe('builder context for the opened manual', () => {
   });
 });
 
-describe('opening a manual the server no longer has (renamed or deleted)', () => {
+describe('opening a manual the server no longer has (renamed or deleted), through the real launchers', () => {
   const OLD = 'MCI-PS-9999997-ALPHA-PUMPS-OMM-REV0';
   const NEW = 'MCI-PS-9999997-ALPHA2-PUMPS-OMM-REV0';
   const oldCtx = { ...ctxA, documentNumber: OLD, num: OLD };
   const newCtx = { ...ctxA, documentNumber: NEW, num: NEW };
+  let map: Map<string, string>;
+  let store: Storage;
+  const assign = vi.fn();
+  const reload = vi.fn();
 
-  it('old link after a rename in this browser (shared context names the new number) is not opened', () => {
-    const opened = contextForOpenedManual(OLD, newCtx, readOwnContext(OLD, storage({ ['mci_om_draft_' + OLD]: { ctx: oldCtx } })));
-    expect(isMissingManual({ fromUrl: true, openedCtx: opened, serverStatus: 404, serverKnown: false })).toBe(true);
+  beforeEach(() => {
+    map = new Map();
+    store = {
+      getItem: (k: string) => map.get(k) ?? null,
+      setItem: (k: string, v: string) => void map.set(k, String(v)),
+      removeItem: (k: string) => void map.delete(k),
+      clear: () => map.clear(),
+      key: (i: number) => [...map.keys()][i] ?? null,
+      get length() {
+        return map.size;
+      },
+    } as Storage;
+    assign.mockReset();
+    reload.mockReset();
+    vi.stubGlobal('localStorage', store);
+    vi.stubGlobal('window', { location: { assign, reload, href: '' }, confirm: () => true });
+    vi.stubGlobal('alert', vi.fn());
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({ ok: true }) })));
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
   });
 
-  it('old link while the shared context and a stale local copy still name the old number is not opened', () => {
-    // Another tab kept the old manual open and wrote it back locally after the rename.
-    const opened = contextForOpenedManual(OLD, oldCtx, readOwnContext(OLD, storage({ ['mci_om_draft_' + OLD]: { ctx: oldCtx } })));
-    expect(isOpenedFromManual(opened)).toBe(false);
-    expect(isMissingManual({ fromUrl: true, openedCtx: opened, serverStatus: 404, serverKnown: true })).toBe(true);
+  const set = (k: string, v: unknown) => map.set(k, typeof v === 'string' ? v : JSON.stringify(v));
+  /** What the builder does at boot for ?doc=doc when the server answers status. */
+  const open = (doc: string, status: number | null) => {
+    const boot = readBootContext(doc, store)!;
+    const known = (status === 200 && map.set(serverKnownKey(doc), '1'), isServerKnown(doc, (k) => store.getItem(k)));
+    const missing = isMissingManual({ openedCtx: boot.ctx, serverStatus: status, serverKnown: known, launched: boot.launched });
+    return { missing, hold: !missing && needsServerHold({ serverStatus: status, launched: boot.launched }), boot };
+  };
+  /** This browser had OLD open and saved on the server. */
+  const knewOld = () => {
+    set('mci_om_context', oldCtx);
+    set('mci_om_draft_' + OLD, { documentNumber: OLD, ctx: oldCtx });
+    set('mci_om_fields_' + OLD, { ctx: oldCtx });
+    set(serverKnownKey(OLD), '1');
+  };
+  /** The Dashboard delete (DraftsList.removeOne): local draft and media, then forgetDeletedBook. */
+  const dashboardDelete = (n: string) => {
+    map.delete('mci_om_draft_' + n);
+    map.delete('mci_om_media_' + n);
+    forgetDeletedBook(n, store);
+  };
+  /** The Dashboard rename: the book moves on the server and the shared context names the new number. */
+  const dashboardRename = () => set('mci_om_context', newCtx);
+
+  it('Generator Blank on a deleted number opens, and still opens on reload before its first save', () => {
+    knewOld();
+    dashboardDelete(OLD);
+    expect(map.has(serverKnownKey(OLD))).toBe(false);
+    expect(map.has('mci_om_context')).toBe(false);
+    openOmSession({ documentNumber: OLD, projectType: 'PS', projectNumber: '9999997' }, { blank: true });
+    expect(assign).toHaveBeenCalledWith(expect.stringContaining('doc='));
+    expect(JSON.parse(map.get('mci_om_context')!)[LAUNCHED_HERE]).toBe(true);
+    const first = open(OLD, 404);
+    expect(first.boot.launched).toBe(true);
+    expect(first.missing).toBe(false);
+    // The mark is used once; the stored context no longer carries it.
+    expect(JSON.parse(map.get('mci_om_context')!)[LAUNCHED_HERE]).toBeUndefined();
+    const reloadBeforeSave = open(OLD, 404);
+    expect(reloadBeforeSave.boot.launched).toBe(false);
+    expect(reloadBeforeSave.missing).toBe(false);
+    expect(reloadBeforeSave.hold).toBe(false);
   });
 
-  it('a new book a launcher just started (never on the server) still opens', () => {
-    const opened = contextForOpenedManual(OLD, oldCtx, null);
-    expect(isMissingManual({ fromUrl: true, openedCtx: opened, serverStatus: 404, serverKnown: false })).toBe(false);
-    expect(isMissingManual({ fromUrl: false, openedCtx: opened, serverStatus: 404, serverKnown: true })).toBe(false);
+  it('Generator O&M on a renamed-away number opens', () => {
+    knewOld();
+    dashboardRename();
+    // The old local copy is still in this browser (another tab wrote it back).
+    openOmSession({ documentNumber: OLD, projectType: 'PS', projectNumber: '9999997', psTemplateId: 'ps-goby' });
+    const r = open(OLD, 404);
+    expect(r.missing).toBe(false);
+    expect(map.get(serverKnownKey(OLD))).toBe('0');
+    expect(open(OLD, 404).missing).toBe(false);
   });
 
-  it('only a definite 404 blocks; a saved book, a network error or a server error opens as before', () => {
-    const opened = contextForOpenedManual(OLD, newCtx, null);
-    for (const status of [200, 500, 401, null]) {
-      expect(isMissingManual({ fromUrl: true, openedCtx: opened, serverStatus: status, serverKnown: true })).toBe(false);
+  it('Blank Doc in the builder on a deleted number opens after its reload', async () => {
+    knewOld();
+    dashboardDelete(OLD);
+    set('mci_om_context', oldCtx);
+    expect(await startBlankOmSession()).toBe(true);
+    expect(reload).toHaveBeenCalled();
+    expect(open(OLD, 404).missing).toBe(false);
+  });
+
+  it('the old link after a rename is not opened, whichever number the shared context names', () => {
+    knewOld();
+    dashboardRename();
+    expect(open(OLD, 404).missing).toBe(true);
+    // Another tab still on the old number wrote the shared context and its local copy back.
+    set('mci_om_context', oldCtx);
+    expect(open(OLD, 404).missing).toBe(true);
+  });
+
+  it('the old link after a Dashboard delete is not opened', () => {
+    knewOld();
+    dashboardDelete(OLD);
+    expect(open(OLD, 404).missing).toBe(true);
+  });
+
+  it('a book last opened before this change (no record) counts as known when a local copy exists', () => {
+    set('mci_om_context', oldCtx);
+    set('mci_om_draft_' + OLD, { documentNumber: OLD, ctx: oldCtx });
+    expect(open(OLD, 404).missing).toBe(true);
+    map.clear();
+    set('mci_om_context', oldCtx);
+    expect(open(OLD, 404).missing).toBe(false);
+  });
+
+  it('no definite answer (timeout, 5xx, 401) opens on hold; 200 and 404 do not hold; a launched book never holds', () => {
+    knewOld();
+    for (const status of [null, 500, 503, 401]) {
+      const r = open(OLD, status);
+      expect(r.missing).toBe(false);
+      expect(r.hold).toBe(true);
     }
+    expect(open(OLD, 200).hold).toBe(false);
+    expect(needsServerHold({ serverStatus: null, launched: true })).toBe(false);
+  });
+
+  it('a 200 records the book as known', () => {
+    set('mci_om_context', oldCtx);
+    open(OLD, 200);
+    expect(map.get(serverKnownKey(OLD))).toBe('1');
   });
 
   it('the message names the number and points to the Dashboard', () => {
