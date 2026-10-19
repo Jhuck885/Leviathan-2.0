@@ -1,5 +1,9 @@
 // @vitest-environment jsdom
+import * as React from 'react';
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
+import { RichTextArea } from '@/components/RichTextArea';
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import {
   canonicalizeRichText,
@@ -130,5 +134,39 @@ describe('link text with brackets, braces or marker-like text', () => {
     });
     expect(uris.length).toBeGreaterThanOrEqual(LABELS.length);
     expect(new Set(uris)).toEqual(new Set([URL]));
+  });
+});
+
+describe('typing next to a link whose text looks like markers', () => {
+  it('does not re-render the line, so the cursor stays put', async () => {
+    const g = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean; React: typeof React };
+    g.IS_REACT_ACT_ENVIRONMENT = true;
+    g.React = React;
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const raw = `See [${escapeLinkText('{b}not bold{/b}')}](${URL}) now`;
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(RichTextArea, { value: raw, onChange: () => {} })));
+    const editor = host.querySelector<HTMLElement>('[contenteditable=true]')!;
+    const line = editor.querySelector<HTMLElement>('[data-om-line]')!;
+    const tail = line.lastChild as Text;
+    tail.data += ' typed';
+    await act(async () => editor.dispatchEvent(new Event('input', { bubbles: true })));
+    expect(tail.isConnected).toBe(true);
+    expect(line.querySelector('a')?.textContent).toBe('{b}not bold{/b}');
+    act(() => root.unmount());
+  });
+
+  it('still repairs marker text typed outside a link', async () => {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(RichTextArea, { value: 'Plain', onChange: () => {} })));
+    const editor = host.querySelector<HTMLElement>('[contenteditable=true]')!;
+    const line = editor.querySelector<HTMLElement>('[data-om-line]')!;
+    (line.firstChild as Text).data = '{b}Plain{/b}';
+    await act(async () => editor.dispatchEvent(new Event('input', { bubbles: true })));
+    expect(line.querySelector('strong')?.textContent).toBe('Plain');
+    act(() => root.unmount());
   });
 });
