@@ -147,6 +147,8 @@ export function escapeLinkText(s: string, braces = true, after = ''): string {
 // written back in the form it was read. The held characters are unpaired low surrogates,
 // which stored or typed text cannot contain (an unpaired surrogate read from a label is
 // replaced with U+FFFD), so every real character in a label is kept as it is.
+// A label stored before this with a typed `&amp;#93;` still reads as one held `]` here while
+// the page shows the typed text; the next editor save writes it as `&#38;amp;#93;`.
 const LABEL_REF = /^&(amp;)?#(38|93|123|125);/;
 const LABEL_RAW_BASE = 0xdc00;
 const LABEL_AMP_BASE = 0xdd00;
@@ -180,10 +182,11 @@ function visibleLabelText(text: string): string {
 // Label text as stored: held references go back to their form; a `]`, `{` or `}` that is
 // plain text in the label is written as a reference so it cannot end the label or turn
 // into a marker, and a plain `&` that would read back as a reference (with the label text
-// `after` it) is written as `&#38;`.
-function storedLabelText(text: string, after = ''): string {
+// `after` it) is written as `&#38;`. In escaped HTML (`escaped`) a typed `&` is already
+// `&amp;`, so a plain `&` there is left as it is.
+function storedLabelText(text: string, after = '', escaped = false): string {
   return text.replace(STORED_LABEL_CHAR, (c, at: number) => {
-    if (c === '&') return LABEL_REF_AHEAD.test(text.slice(at, at + 15) + after.slice(0, 14)) ? '&#38;' : c;
+    if (c === '&') return !escaped && LABEL_REF_AHEAD.test(text.slice(at, at + 15) + after.slice(0, 14)) ? '&#38;' : c;
     const code = c.charCodeAt(0);
     if (code < LABEL_RAW_BASE) return '&#' + code + ';';
     const amp = code >= LABEL_AMP_BASE;
@@ -555,7 +558,13 @@ function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
 // A link whose label matches the style around its `[` is written inside that style, as
 // before: `{b}[a](u){/b}`. Otherwise every marker is closed before `[` and the label keeps
 // its own markers, `[{b}a{/b}](u)`, so no marker lands in the address or straddles the link.
-export function serializeRichRuns(runs: RichRun[]): string {
+export type SerializeRichOptions = {
+  /** The text is escaped HTML (display and print), not stored text. */
+  escaped?: boolean;
+};
+
+export function serializeRichRuns(runs: RichRun[], opts: SerializeRichOptions = {}): string {
+  const escaped = !!opts.escaped;
   const flat: (RichRun & { whole?: string })[] = [];
   for (let n = 0; n < runs.length; n += 1) {
     const run = runs[n];
@@ -570,7 +579,7 @@ export function serializeRichRuns(runs: RichRun[]): string {
       n += 1;
     }
     n -= 1;
-    const label = storedLabelText(group.map((g) => g.text).join(''));
+    const label = storedLabelText(group.map((g) => g.text).join(''), '', escaped);
     const tail = '](' + (run.href || '') + ')';
     const outer = run.outer || styleOf(run);
     const next: string[] = [];
@@ -578,7 +587,7 @@ export function serializeRichRuns(runs: RichRun[]): string {
       next[k] = rest;
       rest = (group[k].text + rest).slice(0, 14);
     }
-    const bare = (g: RichRun, k: number) => ({ ...styleOf(g), text: storedLabelText(g.text, next[k]) });
+    const bare = (g: RichRun, k: number) => ({ ...styleOf(g), text: storedLabelText(g.text, next[k], escaped) });
     if (group.every((g) => sameStyle(g, outer))) {
       flat.push({ ...outer, text: '[' + label + tail });
     } else {
@@ -653,8 +662,8 @@ function serializeStyledRuns(runs: (RichRun & { whole?: string })[]): string {
   return out;
 }
 
-export function canonicalizeRichText(raw: string): string {
-  return serializeRichRuns(parseRichRuns(raw));
+export function canonicalizeRichText(raw: string, opts: SerializeRichOptions = {}): string {
+  return serializeRichRuns(parseRichRuns(raw), opts);
 }
 
 // Text without style markers; links keep their `[label](href)` syntax.
@@ -825,7 +834,7 @@ export function replaceMarkdownLinks(s: string, fn: (whole: string, label: strin
 }
 
 function applyMarkers(s: string, linkColor: string, forPrint = false, xref?: XrefRender): string {
-  s = canonicalizeRichText(s);
+  s = canonicalizeRichText(s, { escaped: true });
   s = applySizeMarkers(s);
   s = applyColorMarkers(s, forPrint);
 

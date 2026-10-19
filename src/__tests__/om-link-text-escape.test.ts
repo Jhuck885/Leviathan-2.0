@@ -303,6 +303,24 @@ describe('escaped link text with style keys, Enter and Insert Symbol', () => {
     document.body.innerHTML = '';
   });
 
+  it('a stored & with a bold #93; after it shows and prints as stored, and one save keeps it', () => {
+    const raw = `See [a&{b}#93;{/b}](${URL}) now`;
+    const inner = 'a&amp;<strong class="om-b" style="font-weight:700">#93;</strong>';
+    const shown = render(raw);
+    expect(shown.querySelector('a')?.innerHTML).toBe(inner);
+    expect(shown.textContent).toBe('See a&#93; now');
+    const printed = document.createElement('div');
+    printed.innerHTML = formatRichText(raw);
+    expect(printed.querySelector('a')?.innerHTML).toBe(inner);
+    expect(printed.textContent).toBe('See a&#93; now');
+    expect(visibleRichText(raw)).toBe('See a&#93; now');
+    const saved = serializeLineEl(shown);
+    expect(saved).toBe(`See [a&#38;{b}#93;{/b}](${URL}) now`);
+    expect(render(saved).textContent).toBe('See a&#93; now');
+    expect(render(saved).querySelector('a strong')?.textContent).toBe('#93;');
+    expect(serializeLineEl(render(saved))).toBe(saved);
+  });
+
   it('typing & before reference-like text in a label keeps it literal', () => {
     const raw = `See [a#93;b](${URL}) now`;
     const next = insertRichText(raw, 5, 5, '&');
