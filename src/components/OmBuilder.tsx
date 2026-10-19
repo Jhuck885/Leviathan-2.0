@@ -46,8 +46,11 @@ import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
   contextAfterLoad,
   contextForOpenedManual,
+  isMissingManual,
   isOpenedFromManual,
+  missingManualMessage,
   readOwnContext,
+  serverKnownKey,
 } from '@/lib/om-open-context';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import {
@@ -74,9 +77,18 @@ import {
 
 export type { OmBuilderContext };
 
+function markServerKnown(documentNumber: string) {
+  try {
+    localStorage.setItem(serverKnownKey(documentNumber), '1');
+  } catch {
+    
+  }
+}
+
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
+  const [missingDoc, setMissingDoc] = useState('');
   const [fields, setFields] = useState<FieldMap>(emptyFieldMap);
   const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
@@ -274,6 +286,7 @@ export function OmBuilder() {
           }
           if (res.ok && data.ok) {
             lastServerStampRef.current = stamp;
+            markServerKnown(ctx.documentNumber);
             setDraftStatus(
               silent
                 ? 'AutoSaved text. Pictures stayed in this browser.'
@@ -285,6 +298,7 @@ export function OmBuilder() {
         }
         if (res.ok && data.ok) {
           lastServerStampRef.current = stamp;
+          markServerKnown(ctx.documentNumber);
           const onDrive = data.source === 'drive' || data.source === 'both';
           setDraftStatus(
             onDrive
@@ -438,6 +452,12 @@ export function OmBuilder() {
     let cancelled = false;
     async function boot() {
       try {
+        let urlDoc = '';
+        try {
+          urlDoc = (new URLSearchParams(window.location.search).get('doc') || '').trim();
+        } catch {
+          urlDoc = '';
+        }
         const bootDoc = bootDocumentNumberFromWindow();
         let raw = '';
         try {
@@ -507,17 +527,24 @@ export function OmBuilder() {
           setOpenMajors(defaultOpenMajors(pt, wetId, psId, blank));
           setOpenSubs(defaultOpenSubs(pt, wetId, psId, blank));
         };
-        if (!cancelled) {
+        // Opened by link or reload: wait for the server before showing or saving anything, so a
+        // renamed or deleted number is not brought back from a stale local copy.
+        const fromManual = isOpenedFromManual(openedCtx);
+        const fromUrl = !!urlDoc;
+        const waitForServer = fromManual || fromUrl;
+        if (!cancelled && !waitForServer) {
           paint(localDraft as LoadedDraft | null);
           setChecked(true);
         }
         let serverDraft: DraftLike | null = null;
+        let serverStatus: number | null = null;
         const ctrl = new AbortController();
         const timer = window.setTimeout(() => ctrl.abort(), 12000);
         try {
           const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber), {
             signal: ctrl.signal,
           });
+          serverStatus = res.status;
           if (res.ok) {
             const data = await res.json();
             if (data.draft) {
@@ -539,6 +566,27 @@ export function OmBuilder() {
         } finally {
           window.clearTimeout(timer);
         }
+        let serverKnown = false;
+        try {
+          if (serverStatus === 200) localStorage.setItem(serverKnownKey(parsed.documentNumber), '1');
+          // A launcher starting this number afresh: forget that an earlier book had it.
+          else if (serverStatus === 404 && !fromUrl && !fromManual) localStorage.removeItem(serverKnownKey(parsed.documentNumber));
+          serverKnown = localStorage.getItem(serverKnownKey(parsed.documentNumber)) === '1';
+        } catch {
+          serverKnown = false;
+        }
+        if (isMissingManual({ fromUrl, openedCtx, serverStatus, serverKnown })) {
+          if (!cancelled) {
+            try {
+              localStorage.removeItem('mci_om_load_from_server');
+            } catch {
+              
+            }
+            setMissingDoc(parsed.documentNumber);
+            setChecked(true);
+          }
+          return;
+        }
         const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
         let adopted = false;
         if (draft && isOpenedFromManual(openedCtx) && draft.ctx) {
@@ -548,7 +596,19 @@ export function OmBuilder() {
             adopted = true;
           }
         }
-        if (!cancelled && draft && (draft !== localDraft || adopted)) paint(draft);
+        if (waitForServer) {
+          if (!cancelled) {
+            if (fromManual) {
+              try {
+                localStorage.setItem('mci_om_context', JSON.stringify(parsed));
+              } catch {
+                
+              }
+            }
+            paint((draft || localDraft) as LoadedDraft | null);
+            setChecked(true);
+          }
+        } else if (!cancelled && draft && (draft !== localDraft || adopted)) paint(draft);
         try {
           localStorage.removeItem('mci_om_load_from_server');
         } catch {
@@ -858,6 +918,23 @@ export function OmBuilder() {
       <div className="flex items-center justify-center py-24">
         <p className="text-sm text-gray-400">Loading…</p>
       </div>
+    );
+  }
+
+  if (missingDoc) {
+    return (
+      <main className="max-w-[960px] mx-auto p-6">
+        <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center" data-testid="om-missing-manual">
+          <h1 className="text-lg font-bold text-mci-charcoal mb-2">Manual not found</h1>
+          <p className="text-sm text-gray-600 mb-6">{missingManualMessage(missingDoc)}</p>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
+          >
+            ← Dashboard
+          </Link>
+        </div>
+      </main>
     );
   }
 

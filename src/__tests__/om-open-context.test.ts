@@ -2,8 +2,11 @@ import { describe, it, expect } from 'vitest';
 import {
   contextAfterLoad,
   contextForOpenedManual,
+  isMissingManual,
   isOpenedFromManual,
+  missingManualMessage,
   OPENED_FROM_MANUAL,
+  serverKnownKey,
   readOwnContext,
 } from '@/lib/om-open-context';
 import { normalizeContext } from '@/lib/om-builder-model';
@@ -102,5 +105,43 @@ describe('builder context for the opened manual', () => {
     const ctx = normalizeContext(contextForOpenedManual(B, ctxA, null));
     expect(ctx?.projectType).toBe('TRT');
     expect(ctx?.psTemplateId).toBeUndefined();
+  });
+});
+
+describe('opening a manual the server no longer has (renamed or deleted)', () => {
+  const OLD = 'MCI-PS-9999997-ALPHA-PUMPS-OMM-REV0';
+  const NEW = 'MCI-PS-9999997-ALPHA2-PUMPS-OMM-REV0';
+  const oldCtx = { ...ctxA, documentNumber: OLD, num: OLD };
+  const newCtx = { ...ctxA, documentNumber: NEW, num: NEW };
+
+  it('old link after a rename in this browser (shared context names the new number) is not opened', () => {
+    const opened = contextForOpenedManual(OLD, newCtx, readOwnContext(OLD, storage({ ['mci_om_draft_' + OLD]: { ctx: oldCtx } })));
+    expect(isMissingManual({ fromUrl: true, openedCtx: opened, serverStatus: 404, serverKnown: false })).toBe(true);
+  });
+
+  it('old link while the shared context and a stale local copy still name the old number is not opened', () => {
+    // Another tab kept the old manual open and wrote it back locally after the rename.
+    const opened = contextForOpenedManual(OLD, oldCtx, readOwnContext(OLD, storage({ ['mci_om_draft_' + OLD]: { ctx: oldCtx } })));
+    expect(isOpenedFromManual(opened)).toBe(false);
+    expect(isMissingManual({ fromUrl: true, openedCtx: opened, serverStatus: 404, serverKnown: true })).toBe(true);
+  });
+
+  it('a new book a launcher just started (never on the server) still opens', () => {
+    const opened = contextForOpenedManual(OLD, oldCtx, null);
+    expect(isMissingManual({ fromUrl: true, openedCtx: opened, serverStatus: 404, serverKnown: false })).toBe(false);
+    expect(isMissingManual({ fromUrl: false, openedCtx: opened, serverStatus: 404, serverKnown: true })).toBe(false);
+  });
+
+  it('only a definite 404 blocks; a saved book, a network error or a server error opens as before', () => {
+    const opened = contextForOpenedManual(OLD, newCtx, null);
+    for (const status of [200, 500, 401, null]) {
+      expect(isMissingManual({ fromUrl: true, openedCtx: opened, serverStatus: status, serverKnown: true })).toBe(false);
+    }
+  });
+
+  it('the message names the number and points to the Dashboard', () => {
+    expect(missingManualMessage(OLD)).toContain(OLD);
+    expect(missingManualMessage(OLD)).toContain('Dashboard');
+    expect(serverKnownKey(' ' + OLD + ' ')).toBe('mci_om_server_known_' + OLD);
   });
 });

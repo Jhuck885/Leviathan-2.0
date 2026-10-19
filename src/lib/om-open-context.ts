@@ -76,3 +76,32 @@ export function contextAfterLoad(current: Ctx, loadedCtx: unknown): Ctx {
   delete saved[OPENED_FROM_MANUAL];
   return { ...saved, documentNumber: doc, num: doc, [OPENED_FROM_MANUAL]: true };
 }
+
+/** Set once the server has this number (loaded or saved), so a later 404 means it was moved or deleted. */
+export function serverKnownKey(documentNumber: string): string {
+  return 'mci_om_server_known_' + documentNumber.trim();
+}
+
+/**
+ * A manual opened with ?doc= in the URL that the server says does not exist (404, e.g. renamed or
+ * deleted) is not opened: no stale local copy and no autosave that would create it again. The one
+ * exception is a book a launcher has just started here and the server has never had (a new Generator
+ * or unnumbered manual before its first save). Any other answer, including a network error or
+ * timeout, opens it as before.
+ */
+export function isMissingManual(opts: {
+  fromUrl: boolean;
+  openedCtx: Ctx | null | undefined;
+  serverStatus: number | null;
+  serverKnown: boolean;
+}): boolean {
+  if (!opts.fromUrl || opts.serverStatus !== 404) return false;
+  return isOpenedFromManual(opts.openedCtx) || opts.serverKnown;
+}
+
+export function missingManualMessage(documentNumber: string): string {
+  return (
+    `There is no saved manual under ${documentNumber}. It may have been renamed or deleted. ` +
+    'Open it from the Dashboard.'
+  );
+}
