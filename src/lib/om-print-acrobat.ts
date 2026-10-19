@@ -15,7 +15,10 @@ function asciiText(s: string): string {
 
 function flattenToText(el: Element): void {
   const text = asciiText(el.textContent || '').replace(/[ \t]+/g, ' ');
+  // Cross-reference targets (empty spans) stay, so internal links keep their destination.
+  const anchors = [...el.querySelectorAll('span[id^="om-x-"]')];
   while (el.firstChild) el.removeChild(el.firstChild);
+  anchors.forEach((a) => el.appendChild(a));
   el.appendChild(el.ownerDocument.createTextNode(text));
 }
 

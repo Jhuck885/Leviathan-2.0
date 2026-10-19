@@ -7,9 +7,10 @@ import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard'
 import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
 import {
-  bookOpenInAnotherTab,
+  MAYBE_OPEN_IN_OTHER_TAB_CONFIRM,
   OPEN_BOOK_SAVE_FAILED_MESSAGE,
   OPEN_IN_OTHER_TAB_MESSAGE,
+  probeOpenBook,
   requestOpenBookSave,
   type OpenBookSave,
 } from '@/lib/om-open-book-save';
@@ -101,13 +102,19 @@ function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = 
 
 /**
  * Before moving a book to a new number: save it if this tab has it open. With no builder here,
- * refuse when another tab has the same book open, since that tab's next save would bring the
- * old number back with its stale copy.
+ * refuse when another tab answers that it has the same book open, since that tab's next save would
+ * bring the old number back with its stale copy. When no tab answers but this browser's stored
+ * builder context is this book, that tab may be frozen or busy, so ask first. An empty error means
+ * the person chose not to continue.
  */
 async function prepareMove(from: string): Promise<{ ok: true; saved: OpenBookSave } | { ok: false; error: string }> {
   const saved = await requestOpenBookSave();
   if (saved === 'failed') return { ok: false, error: OPEN_BOOK_SAVE_FAILED_MESSAGE };
-  if (saved === 'none' && (await bookOpenInAnotherTab(from))) return { ok: false, error: OPEN_IN_OTHER_TAB_MESSAGE };
+  if (saved === 'none') {
+    const probe = await probeOpenBook(from);
+    if (probe === 'open') return { ok: false, error: OPEN_IN_OTHER_TAB_MESSAGE };
+    if (probe === 'maybe' && !window.confirm(MAYBE_OPEN_IN_OTHER_TAB_CONFIRM)) return { ok: false, error: '' };
+  }
   return { ok: true, saved };
 }
 
@@ -211,7 +218,7 @@ export function RenameDocumentDialog({
     if (unnumbered) {
       setBusy(true);
       setError('');
-      let blocked = '';
+      let blocked: string | null = null;
       let flushed = 'saved' as OpenBookSave;
       const result = await assignDocumentNumber({
         from,
@@ -220,14 +227,14 @@ export function RenameDocumentDialog({
         flush: async () => {
           const prep = await prepareMove(from);
           // A failed save keeps the assign-specific message from assignDocumentNumber.
-          if (!prep.ok && prep.error === OPEN_IN_OTHER_TAB_MESSAGE) blocked = prep.error;
+          if (!prep.ok && prep.error !== OPEN_BOOK_SAVE_FAILED_MESSAGE) blocked = prep.error;
           if (prep.ok) flushed = prep.saved;
           return prep.ok;
         },
         division: manualDivision(initialCtx?.projectType, from),
       });
       if (!result.ok) {
-        setError(blocked || result.error);
+        setError(blocked ?? result.error);
         setBusy(false);
         return;
       }

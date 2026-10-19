@@ -18,6 +18,7 @@ import {
   splitRichTextAt,
   insertRichText,
   visibleRichText,
+  xrefToken,
 } from '@/lib/om-rich-text';
 import {
   applyMultiLineBold,
@@ -28,6 +29,9 @@ import {
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
 import { createLink, linkAtRange, unlinkKeepText, updateLink } from '@/lib/om-rich-link-edit';
+import { displaySectionNum } from '@/lib/om-section-numbering';
+import { XREF_MISSING_TEXT } from '@/lib/om-xref';
+import { useXrefContext, type XrefContextValue } from './om-xref-context';
 
 type Props = {
   value: string;
@@ -270,6 +274,21 @@ function repairLeakedMarkers(root: HTMLElement): void {
   });
 }
 
+function labelXrefChips(root: HTMLElement, xref: XrefContextValue) {
+  root.querySelectorAll<HTMLElement>('[data-xref]').forEach((chip) => {
+    const r = xref.resolve(chip.dataset.xref || '');
+    const title =
+      r.state === 'ok'
+        ? `Cross-reference to ${`${r.label} ${r.title}`.trim()}. If that section is hidden, deleted or not printed, this reference prints as ${XREF_MISSING_TEXT}.`
+        : r.state === 'hidden'
+          ? `${r.label} is hidden. This reference prints as ${XREF_MISSING_TEXT}.`
+          : `The referenced section was deleted. This reference prints as ${XREF_MISSING_TEXT}.`;
+    if (chip.dataset.label !== r.label) chip.dataset.label = r.label;
+    if (chip.dataset.xrefState !== r.state) chip.dataset.xrefState = r.state;
+    if (chip.title !== title) chip.title = title;
+  });
+}
+
 function refreshLine(el: HTMLElement) {
   const indent = parseInt(el.dataset.indent || '0', 10) || 0;
   const text = serializeLineEl(el);
@@ -306,6 +325,18 @@ export function RichTextArea({
   const savedSelRef = useRef<ColorSavedSel | null>(null);
   const linkRef = useRef<HTMLAnchorElement | null>(null);
   const [hex, setHex] = useState('#1C1C1C');
+  const xref = useXrefContext();
+  const [xrefOpen, setXrefOpen] = useState(false);
+  const [xrefQuery, setXrefQuery] = useState('');
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root || !xref) return;
+    labelXrefChips(root, xref);
+    const obs = new MutationObserver(() => labelXrefChips(root, xref));
+    obs.observe(root, { childList: true, subtree: true });
+    return () => obs.disconnect();
+  }, [xref]);
 
   const rememberRange = () => {
     const root = rootRef.current;
@@ -648,13 +679,13 @@ export function RichTextArea({
     emit();
   };
 
-  const insertSymbol = (symbol: string) => {
+  const insertSymbol = (symbol: string): { line: HTMLElement; start: number } | null => {
     const root = prepareLines();
-    if (!root) return;
+    if (!root) return null;
     restoreSaved();
     const lines = lineEls(root);
     const line = caretLine() || lines[lines.length - 1];
-    if (!line) return;
+    if (!line) return null;
     const sel = window.getSelection();
     let start = (line.textContent || '').length;
     let end = start;
@@ -676,7 +707,53 @@ export function RichTextArea({
     styleLine(line, indent);
     placeCaret(line, start + Array.from(symbol).length);
     emit();
+    return { line, start };
   };
+
+  const insertXref = (id: string) => {
+    const token = xrefToken(id);
+    if (!token) return;
+    const at = insertSymbol(token);
+    if (!at) return;
+    const chip = [...at.line.querySelectorAll<HTMLElement>('[data-xref]')].find(
+      (el) => offsetFromLineStart(at.line, el, 0) === at.start
+    );
+    rootRef.current?.focus({ preventScroll: true });
+    const sel = window.getSelection();
+    if (!chip || !sel) return;
+    const r = document.createRange();
+    r.setStartAfter(chip);
+    r.collapse(true);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  };
+
+  const rememberCaret = () => {
+    const root = rootRef.current;
+    const sel = window.getSelection();
+    if (!root || !sel || !sel.rangeCount) return;
+    const range = sel.getRangeAt(0);
+    const all = lineEls(root);
+    const line = closestLine(range.startContainer);
+    if (!line || all.indexOf(line) < 0) {
+      rememberRange();
+      return;
+    }
+    const idx = all.indexOf(line);
+    const hit = lineIntersection(line, range);
+    savedSelRef.current = {
+      startIndex: idx,
+      endIndex: range.collapsed ? idx : Math.max(idx, all.indexOf(closestLine(range.endContainer) || line)),
+      start: hit.start,
+      end: range.collapsed ? hit.start : hit.end,
+    };
+  };
+
+  const xrefMatches = xref
+    ? xref.targets.filter((t) =>
+        `${displaySectionNum(t.num)} ${t.title}`.toLowerCase().includes(xrefQuery.trim().toLowerCase())
+      )
+    : [];
 
   const btn =
     'inline-flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red font-semibold';
@@ -739,26 +816,7 @@ export function RichTextArea({
         <select
           defaultValue=""
           aria-label="Symbol"
-          onMouseDown={() => {
-            const root = rootRef.current;
-            const sel = window.getSelection();
-            if (!root || !sel || !sel.rangeCount) return;
-            const range = sel.getRangeAt(0);
-            const all = lineEls(root);
-            const line = closestLine(range.startContainer);
-            if (!line || all.indexOf(line) < 0) {
-              rememberRange();
-              return;
-            }
-            const idx = all.indexOf(line);
-            const hit = lineIntersection(line, range);
-            savedSelRef.current = {
-              startIndex: idx,
-              endIndex: range.collapsed ? idx : Math.max(idx, all.indexOf(closestLine(range.endContainer) || line)),
-              start: hit.start,
-              end: range.collapsed ? hit.start : hit.end,
-            };
-          }}
+          onMouseDown={rememberCaret}
           onChange={(e) => {
             const picked = e.currentTarget.value;
             e.currentTarget.value = '';
@@ -773,6 +831,75 @@ export function RichTextArea({
           <option value={'\u00A9'}>Copyright ©</option>
           <option value={'\u2122'}>Trademark ™</option>
         </select>
+        {xref ? (
+          <span className="relative inline-flex">
+            <button
+              type="button"
+              className={`${btn} ${compact ? 'h-6 px-1.5 text-[10px]' : 'h-7 px-2 text-[11px]'}`}
+              title="Insert a cross-reference to another section. It shows that section's current number."
+              aria-haspopup="listbox"
+              aria-expanded={xrefOpen}
+              onMouseDown={(e) => {
+                e.preventDefault();
+                rememberCaret();
+              }}
+              onClick={() => {
+                setXrefQuery('');
+                setXrefOpen((v) => !v);
+              }}
+            >
+              Cross-ref…
+            </button>
+            {xrefOpen ? (
+              <div
+                data-testid="xref-picker"
+                className="absolute left-0 top-full z-30 mt-1 w-80 rounded border border-gray-300 bg-white p-2 shadow-lg"
+                onKeyDown={(e) => {
+                  if (e.key === 'Escape') setXrefOpen(false);
+                }}
+              >
+                <input
+                  autoFocus
+                  type="text"
+                  value={xrefQuery}
+                  onChange={(e) => setXrefQuery(e.currentTarget.value)}
+                  placeholder="Find a section by number or title"
+                  aria-label="Find a section"
+                  className="mb-1 w-full rounded border border-gray-300 px-2 py-1 text-[12px]"
+                />
+                <div role="listbox" aria-label="Sections" className="max-h-56 overflow-y-auto">
+                  {xrefMatches.length ? (
+                    xrefMatches.map((t) => (
+                      <button
+                        key={t.id}
+                        type="button"
+                        role="option"
+                        aria-selected={false}
+                        data-xref-target={t.id}
+                        className="block w-full truncate rounded px-2 py-0.5 text-left text-[12px] hover:bg-gray-100"
+                        style={{ paddingLeft: 8 + Math.max(0, t.level - 1) * 12 }}
+                        onMouseDown={(e) => e.preventDefault()}
+                        onClick={() => {
+                          setXrefOpen(false);
+                          insertXref(t.id);
+                        }}
+                      >
+                        <span className="font-semibold">{displaySectionNum(t.num)}</span> {t.title}
+                      </button>
+                    ))
+                  ) : (
+                    <p className="px-2 py-1 text-[11px] text-gray-500">No matching section.</p>
+                  )}
+                </div>
+                <div className="mt-1 flex justify-end">
+                  <button type="button" className="text-[11px] text-gray-600 underline" onClick={() => setXrefOpen(false)}>
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : null}
+          </span>
+        ) : null}
         <label
           className={`${btn} ${compact ? 'h-6 px-1' : 'h-7 px-1.5'} cursor-pointer`}
           title="Font color — select the words, pick a color. Enter applies it to every font size in the selection."
