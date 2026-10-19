@@ -84,10 +84,11 @@ import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { RenameDocumentDialog, saveSameNumberParameters } from '@/components/RenameDocumentDialog';
 import {
   answerOpenBookProbes,
-  bookOpenInAnotherTab,
+  MAYBE_OPEN_IN_OTHER_TAB_CONFIRM,
   OPEN_BOOK_SAVE_EVENT,
   OPEN_BOOK_SAVE_FAILED_MESSAGE,
   OPEN_IN_OTHER_TAB_MESSAGE,
+  probeOpenBook,
   requestOpenBookSave,
   sameDocNumber,
   whenIdle,
@@ -153,13 +154,14 @@ async function correctTo(next: string) {
   });
   const started = Date.now();
   await act(async () => button('Save corrected number').click());
-  for (let i = 0; i < 50 && !onClose.mock.calls.length && !host.querySelector('p.text-red-700'); i++) {
+  // The other-tab probe waits up to 1 s for an answer.
+  for (let i = 0; i < 300 && !onClose.mock.calls.length && !host.querySelector('p.text-red-700'); i++) {
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
   }
   return Date.now() - started;
 }
 async function waitForOutcome() {
-  for (let i = 0; i < 100 && !onClose.mock.calls.length && !host.querySelector('p.text-red-700'); i++) {
+  for (let i = 0; i < 300 && !onClose.mock.calls.length && !host.querySelector('p.text-red-700'); i++) {
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
   }
 }
@@ -352,6 +354,18 @@ describe('whenIdle (builder answering a save request during another save)', () =
   });
 });
 
+describe('whenIdle cancel (builder unmounting)', () => {
+  it('stops a pending wait: neither the save nor give-up runs', async () => {
+    const ran = vi.fn();
+    const gaveUp = vi.fn();
+    const cancel = whenIdle(() => true, ran, gaveUp, { tries: 3, intervalMs: 5 });
+    cancel();
+    await new Promise((r) => setTimeout(r, 40));
+    expect(ran).not.toHaveBeenCalled();
+    expect(gaveUp).not.toHaveBeenCalled();
+  });
+});
+
 describe('Change # from the dashboard while another tab has the book open', () => {
   it('compares numbers ignoring case and the kind of dash', () => {
     expect(sameDocNumber('mci\u2013ps-9999997-e2e-omm-rev0', A)).toBe(true);
@@ -400,10 +414,11 @@ describe('Change # from the dashboard while another tab has the book open', () =
     expect(db.rows.has(A)).toBe(false);
   });
 
-  it('still renames when only a different book is open elsewhere, or the stored context is left over', async () => {
+  it('renames without asking when no tab answers and the stored context is another book', async () => {
     seed(A, 'a');
-    // Same-tab navigation builder -> dashboard leaves the context on this book; that alone is not an open tab.
-    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: TRT }));
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
     const stop = answerOpenBookProbes(() => TRT);
     try {
       await openDialog(A, { projectType: 'PS' });
@@ -411,16 +426,94 @@ describe('Change # from the dashboard while another tab has the book open', () =
     } finally {
       stop();
     }
+    expect(confirm).not.toHaveBeenCalled();
     expect(shownError()).toBe('');
     expect(db.rows.has(B)).toBe(true);
   });
 
-  it('without BroadcastChannel, falls back to the stored builder context', async () => {
+  it('asks before renaming when no tab answers but the stored context is this book; Cancel changes nothing', async () => {
+    seed(A, 'a');
+    // A frozen or discarded builder tab cannot answer; the stored context still names this book.
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A.toLowerCase() }));
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    const before = JSON.stringify([...db.rows]);
+    await openDialog(A, { projectType: 'PS' });
+    await act(async () => button('Correct this draft').click());
+    const input = host.querySelector('input[type=text]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, B);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button('Save corrected number').click());
+    for (let i = 0; i < 300 && !confirm.mock.calls.length; i++) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    }
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(confirm).toHaveBeenCalledWith(MAYBE_OPEN_IN_OTHER_TAB_CONFIRM);
+    expect(shownError()).toBe('');
+    expect(calls).toEqual([]);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+    expect(onRenamed).not.toHaveBeenCalled();
+    // The dialog is ready again.
+    expect(button('Save corrected number').disabled).toBe(false);
+  });
+
+  it('renames after OK on that question', async () => {
+    seed(A, 'a');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    await openDialog(A, { projectType: 'PS' });
+    await correctTo(B);
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(shownError()).toBe('');
+    expect(calls).toEqual(['/api/drafts/rename']);
+    expect(db.rows.has(B)).toBe(true);
+  });
+
+  it('refuses outright, without asking, when a tab answers', async () => {
+    seed(A, 'a');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    const stop = answerOpenBookProbes(() => A);
+    try {
+      await openDialog(A, { projectType: 'PS' });
+      await correctTo(B);
+    } finally {
+      stop();
+    }
+    expect(confirm).not.toHaveBeenCalled();
+    expect(shownError()).toBe(OPEN_IN_OTHER_TAB_MESSAGE);
+    expect(db.rows.has(A)).toBe(true);
+  });
+
+  it('probeOpenBook: open / maybe / no, waiting up to about 1 s for an answer', async () => {
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    // A builder that answers late (busy tab) still counts within the 1 s window.
+    const ch = new BroadcastChannel('mci-om-open-books');
+    ch.onmessage = (e: MessageEvent<{ type: string; id: string }>) => {
+      if (e.data.type === 'probe') setTimeout(() => ch.postMessage({ type: 'open', id: e.data.id }), 400);
+    };
+    try {
+      expect(await probeOpenBook(A)).toBe('open');
+    } finally {
+      ch.close();
+    }
+    const t = Date.now();
+    expect(await probeOpenBook(A)).toBe('maybe');
+    expect(Date.now() - t).toBeGreaterThanOrEqual(900);
+    expect(await probeOpenBook(B, { timeoutMs: 20 })).toBe('no');
+  });
+
+  it('without BroadcastChannel, the stored builder context decides between maybe and no', async () => {
     vi.stubGlobal('BroadcastChannel', undefined);
     localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A.toLowerCase() }));
-    expect(await bookOpenInAnotherTab(A)).toBe(true);
+    expect(await probeOpenBook(A)).toBe('maybe');
     localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: TRT }));
-    expect(await bookOpenInAnotherTab(A)).toBe(false);
+    expect(await probeOpenBook(A)).toBe('no');
   });
 });
 
