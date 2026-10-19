@@ -12,6 +12,8 @@ import {
 } from '@/lib/om-media';
 import { FLOWTRONEX_HMI_BLUE } from '@/lib/om-presets/hmi-touchscreen';
 import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
+import { effectiveAlertLabel, effectiveAlertText } from '@/lib/om-safety';
+import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
 
 interface Props {
   plates: HmiPlate[];
@@ -25,6 +27,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
   const [alertDraftFor, setAlertDraftFor] = useState<string | null>(null);
   const [alertType, setAlertType] = useState<SafetyAlertType>('NOTE');
   const [alertMessage, setAlertMessage] = useState('');
+  const legend = useSafetyLegend();
 
   function addPlate() {
     onChange([
@@ -207,6 +210,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
             
             {plateAlerts(p).map((al) => {
               const def = SAFETY_ALERT_DEFS[al.type];
+              const eff = effectiveAlertText(al, legend);
               return (
                 <div key={al.id} className="border border-gray-800 rounded overflow-hidden bg-white">
                   <div className="flex items-stretch text-[11px]">
@@ -226,19 +230,20 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                       >
                         {SAFETY_ALERT_TYPES.map((t) => (
                           <option key={t} value={t}>
-                            {SAFETY_ALERT_DEFS[t].label}
+                            {effectiveAlertLabel(t, legend)}
                           </option>
                         ))}
                       </select>
                     </div>
                     <div className="flex-1 p-0">
                       <textarea
-                        value={al.message}
+                        value={eff.definitionFromLegend ? eff.message : al.message}
                         onChange={(e) => updateAlert(p.id, al.id, { message: e.target.value })}
                         rows={2}
                         className="w-full text-[11px] px-2 py-1.5 border-0 focus:outline-none focus:bg-yellow-50 resize-y"
                         placeholder="Custom safety message…"
                       />
+                      {(eff.labelFromLegend || eff.definitionFromLegend) && <FollowsLegendHint />}
                     </div>
                     <button
                       type="button"
@@ -264,7 +269,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                 >
                   {SAFETY_ALERT_TYPES.map((t) => (
                     <option key={t} value={t}>
-                      {SAFETY_ALERT_DEFS[t].label}
+                      {effectiveAlertLabel(t, legend)}
                     </option>
                   ))}
                 </select>
@@ -272,7 +277,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                   value={alertMessage}
                   onChange={(e) => setAlertMessage(e.target.value)}
                   rows={2}
-                  placeholder={SAFETY_ALERT_DEFS[alertType].definition}
+                  placeholder={effectiveAlertText({ type: alertType, message: SAFETY_ALERT_DEFS[alertType].definition }, legend).message}
                   className="w-full text-xs px-2 py-1.5 border border-gray-300 rounded"
                 />
                 <div className="flex gap-2">

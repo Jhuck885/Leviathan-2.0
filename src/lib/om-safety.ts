@@ -8,6 +8,7 @@ import {
 } from './om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 import { escHtml, formatRichText } from './om-rich-text';
+import { legendOverrideFor, resolveSafetyLegend } from './om-safety-legend';
 
 const LINE = '#111';
 
@@ -61,39 +62,90 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
 }
 
 
-const SAFETY_LEGEND_TYPES: SafetyAlertType[] = ['WARNING', 'CAUTION', 'NOTE', 'DANGER'];
+/** A legend-supplied definition prints as plain text: escaped, line breaks kept. */
+export function legendDefinitionHtml(definition: string): string {
+  return escHtml(normalizeSafetyAlertMessage(definition)).replace(/\r\n|\r|\n/g, '<br>');
+}
 
-export function renderSafetyLegendHtml(): string {
+/**
+ * Section 1.3 legend. `legend` is the manual's stored overrides (sectionOverrides.safetyLegend);
+ * without overrides the output is the stock legend. Icons always come from the alert type.
+ */
+export function renderSafetyLegendHtml(legend?: unknown): string {
   let html =
     `<div class="om-safety-legend" style="` +
     `margin:14px 0 18px;font-family:${OM_FONT_STACK};` +
     `page-break-inside:avoid;break-inside:avoid;` +
     `">`;
-  SAFETY_LEGEND_TYPES.forEach((type) => {
-    const d = SAFETY_ALERT_DEFS[type];
-    html += alertBoxHtml(iconHtml(type), d.label, escHtml(d.definition));
+  resolveSafetyLegend(legend).forEach((row) => {
+    html += alertBoxHtml(iconHtml(row.type), escHtml(row.label), legendDefinitionHtml(row.definition));
   });
   html += `</div>`;
   return html;
 }
 
+export type EffectiveAlertText = {
+  /** Label the box prints (plain text). */
+  label: string;
+  /** Message the box prints. */
+  message: string;
+  /** True when the label comes from the manual's legend rather than the stock label. */
+  labelFromLegend: boolean;
+  /** True when the message is the legend's definition (the stored message is the stock definition). */
+  definitionFromLegend: boolean;
+};
+
+/**
+ * What an alert box shows for the manual's legend. The label follows the legend for its type; a stored
+ * message that is still the stock definition follows the legend's definition. A typed message is kept.
+ * Nothing stored is changed.
+ */
+export function effectiveAlertText(
+  alert: Pick<SectionSafetyAlert, 'type' | 'message'>,
+  legend?: unknown
+): EffectiveAlertText {
+  const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
+  const stored = normalizeSafetyAlertMessage(alert.message || '');
+  const over = legendOverrideFor(legend, alert.type);
+  const definitionFromLegend =
+    over?.definition !== undefined && stored === normalizeSafetyAlertMessage(d.definition);
+  return {
+    label: over?.label !== undefined ? over.label : d.label,
+    message: definitionFromLegend ? normalizeSafetyAlertMessage(over!.definition!) : stored,
+    labelFromLegend: over?.label !== undefined,
+    definitionFromLegend,
+  };
+}
+
+/** Label shown for an alert type in pickers and the print (legend label when the manual changed it). */
+export function effectiveAlertLabel(type: SafetyAlertType, legend?: unknown): string {
+  return effectiveAlertText({ type, message: '' }, legend).label;
+}
+
+/**
+ * One inline alert box. With the manual's legend overrides, the box uses the legend's label for its
+ * type, and a message that is still the stock definition prints the legend's definition as plain text
+ * (the same rendering as the 1.3 legend). Messages the writer typed keep the rich-text rendering.
+ * Without overrides the output is unchanged.
+ */
 export function renderSafetyAlertHtml(
   alert: SectionSafetyAlert,
-  linkColor = '#00468B'
+  linkColor = '#00468B',
+  legend?: unknown
 ): string {
   const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
-  const msg = normalizeSafetyAlertMessage(alert.message || '') || '\u2014';
-  return alertBoxHtml(
-    iconHtml(alert.type),
-    d.label,
-    formatRichText(msg, { linkColor })
-  );
+  const eff = effectiveAlertText(alert, legend);
+  const body = eff.definitionFromLegend
+    ? legendDefinitionHtml(eff.message)
+    : formatRichText(normalizeSafetyAlertMessage(alert.message || '') || '\u2014', { linkColor });
+  return alertBoxHtml(iconHtml(alert.type), eff.labelFromLegend ? escHtml(eff.label) : d.label, body);
 }
 
 export function renderSafetyAlertsHtml(
   alerts: SectionSafetyAlert[] | undefined,
-  linkColor = '#00468B'
+  linkColor = '#00468B',
+  legend?: unknown
 ): string {
   if (!alerts || !alerts.length) return '';
-  return alerts.map((a) => renderSafetyAlertHtml(a, linkColor)).join('');
+  return alerts.map((a) => renderSafetyAlertHtml(a, linkColor, legend)).join('');
 }
