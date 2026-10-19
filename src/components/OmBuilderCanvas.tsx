@@ -22,7 +22,6 @@ import {
   emptyMedia,
   pageFlowOf,
   OM_FONT_STACK,
-  type PageBlock,
 } from '@/lib/om-media';
 import {
   type OmCoverData,
@@ -342,8 +341,8 @@ export function OmBuilderCanvas(props: {
     docType: ctx.docType,
     documentNumber: ctx.documentNumber,
   });
-  const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, _l, num]) => [id, num]));
-  const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, _l, _n, title]) => [id, title]));
+  const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
+  const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
   const isCp = (ctx.projectType || '').toUpperCase() === 'CP';
   const wetLabel =
@@ -641,7 +640,7 @@ export function OmBuilderCanvas(props: {
             );
           };
 
-          const renderField = (id: string, num: string, title: string, label: string) => {
+          const renderField = (id: string, num: string, title: string) => {
             const globalIdx = orderedFields.findIndex((f) => f.id === id);
             const nextNum =
               globalIdx >= 0 && globalIdx < orderedFields.length - 1
@@ -768,8 +767,7 @@ export function OmBuilderCanvas(props: {
                           renderField(
                             parentId,
                             parentDisplay(sub.key),
-                            resolveSectionTitle(parentId, parentTitle, sectionOverrides),
-                            sub.label
+                            resolveSectionTitle(parentId, parentTitle, sectionOverrides)
                           )
                         );
                       }
@@ -785,8 +783,7 @@ export function OmBuilderCanvas(props: {
                               renderField(
                                 pid,
                                 parentDisplay(implied),
-                                resolveSectionTitle(pid, ptitle, sectionOverrides),
-                                `${parentDisplay(implied)} ${ptitle}`
+                                resolveSectionTitle(pid, ptitle, sectionOverrides)
                               )
                             );
                           }
@@ -794,7 +791,7 @@ export function OmBuilderCanvas(props: {
                         const num = resolveSectionNum(id, templateNum, sectionOverrides);
                         const defTitle = fixedTitleById[id] || label;
                         const title = resolveSectionTitle(id, defTitle, sectionOverrides);
-                        rows.push(renderField(id, num, title, label));
+                        rows.push(renderField(id, num, title));
                       });
                       return (
                         <div key={sub.key} className="border-b border-gray-100 last:border-0">

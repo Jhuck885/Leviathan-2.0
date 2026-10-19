@@ -84,8 +84,6 @@ type Mode = 'one' | 'two' | 'three' | 'custom' | 'box' | 'page';
 
 export function OmSectionInsert({
   major,
-  fixedNums: _fixedNums,
-  existing: _existing,
   onAdd,
   contextNum,
   variant = 'block',

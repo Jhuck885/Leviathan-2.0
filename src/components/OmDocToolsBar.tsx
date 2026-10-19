@@ -209,7 +209,8 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {
                   e.preventDefault();
-                  e.shiftKey ? goPrev() : goNext();
+                  if (e.shiftKey) goPrev();
+                  else goNext();
                 }
                 if (e.key === 'Escape') {
                   closePanels();

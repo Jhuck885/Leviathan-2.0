@@ -548,12 +548,7 @@ export function RichTextArea({
     }
   };
 
-  const holdSel = (e: React.MouseEvent) => {
-    e.preventDefault();
-    rememberRange();
-  };
-
-  const [lineAlign, setLineAlign] = useState<'left' | 'center' | 'right' | 'justify'>('left');
+  const [, setLineAlign] = useState<'left' | 'center' | 'right' | 'justify'>('left');
 
   const applyLineAlign = (next: 'left' | 'center' | 'right' | 'justify') => {
     const root = prepareLines();

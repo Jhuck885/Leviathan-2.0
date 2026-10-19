@@ -53,6 +53,20 @@ function filledFieldCount(fields?: Record<string, string> | null): number {
   return n;
 }
 
+/** Custom section as stored in a draft (JSON, so fields may be missing). */
+type StoredCustomSection = {
+  id?: string;
+  level?: number;
+  sectionNum?: string;
+  title?: string;
+  content?: string;
+  insertAfter?: string;
+  box?: boolean;
+  align?: unknown;
+  border?: boolean;
+  page?: boolean;
+};
+
 export type LoadedDraft = {
   fields?: Record<string, string>;
   customSections?: unknown;
@@ -139,7 +153,8 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   Object.entries(raw as Record<string, unknown[]>).forEach(([k, list]) => {
     const major = parseInt(k, 10);
     if (!Array.isArray(list)) return;
-    out[major] = list.map((item: any, i: number) => {
+    out[major] = list.map((raw, i: number) => {
+      const item = raw as StoredCustomSection;
       const lvl: 1 | 2 | 3 = item.level === 1 ? 1 : item.level === 3 ? 3 : 2;
       const sectionNum = String(item.sectionNum || `${major}.${10 + i}`);
       const storedTitle = String(item.title || '');
@@ -220,8 +235,8 @@ export function defaultOpenSubs(
 export function extractOverrides(draft: LoadedDraft | null): SectionOverrides {
   if (!draft) return emptySectionOverrides();
   if (draft.sectionOverrides) return normalizeSectionOverrides(draft.sectionOverrides);
-  if (draft.ctx && typeof draft.ctx === 'object' && (draft.ctx as any).sectionOverrides) {
-    return normalizeSectionOverrides((draft.ctx as any).sectionOverrides);
+  if (draft.ctx && typeof draft.ctx === 'object' && draft.ctx.sectionOverrides) {
+    return normalizeSectionOverrides(draft.ctx.sectionOverrides);
   }
   return emptySectionOverrides();
 }

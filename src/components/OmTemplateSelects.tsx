@@ -16,6 +16,7 @@ function CpOmTemplateSelect(props: {
   const email = data?.user?.email || '';
   const [tick, setTick] = useState(0);
   useEffect(() => subscribeUserTemplates(() => setTick((n) => n + 1)), []);
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- tick forces a re-read of stored user templates
   const mine = useMemo(() => listUserTemplates(email, 'CP'), [email, tick]);
   const mineHit = mine.find((t) => t.id === props.value);
 
