@@ -1,7 +1,7 @@
 
 
 import type { ProjectTypeCode, DocumentCategory, RevisionType } from './types';
-import { REVISION_LABELS } from './config/taxonomies';
+import { DOC_TYPE_NAMES, REVISION_LABELS } from './config/taxonomies';
 
 const EM = '\u2013'; 
 const HY = '-';
@@ -73,6 +73,17 @@ export function getRevisionLabel(revision: string): string {
 
 const PROJECT_TYPE_RE = 'PS|CP|TRT|FB|ENG';
 
+/** Document type codes a number can end in: the codes docTypeNameFor knows (DOC_TYPE_NAMES). */
+export const KNOWN_DOC_TYPES: readonly string[] = Object.keys(DOC_TYPE_NAMES).map((code) => code.toUpperCase());
+const DOC_TYPE_RE = KNOWN_DOC_TYPES.join('|');
+// Hyphen form. The first branch is main's pattern unchanged (CLIENT/DESC middle, any 2-4 letter
+// docType): MCI-PS-123-ACME-PLANT-OMM-REV0.1. The second is the short form with no middle,
+// MCI-PS-123-OMM-REV0; it takes only a known docType, so the middle cannot be misread as one.
+const HYPHEN_NUMBER_RE = new RegExp(
+  `^MCI-(${PROJECT_TYPE_RE})-([^-]+)-(?:(.+)-([A-Za-z]{2,4})|(${DOC_TYPE_RE}))-REV[0-9A-Za-z.]+$`,
+  'i'
+);
+
 export interface ParsedDocumentNumber {
   projectType: ProjectTypeCode;
   projectNumber: string;
@@ -115,13 +126,11 @@ export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
     const last = parts[parts.length - 1].trim();
     docType = (/^REV/i.test(last) ? parts[parts.length - 2] : last).trim().toUpperCase();
   } else {
-    const flat = s.match(
-      new RegExp(`^MCI-(${PROJECT_TYPE_RE})-([^-]+)-(.+)-([A-Za-z]{2,4})-REV[0-9A-Za-z.]+$`, 'i')
-    );
+    const flat = s.match(HYPHEN_NUMBER_RE);
     if (!flat) return null;
     projectType = flat[1].toUpperCase();
     projectNumber = flat[2].trim();
-    docType = flat[4].toUpperCase();
+    docType = (flat[4] || flat[5]).toUpperCase();
   }
 
   if (!projectType || !projectNumber || !docType) return null;

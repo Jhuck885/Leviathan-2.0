@@ -3,6 +3,8 @@
 import { FTX_BRAND_BLUE } from '@/lib/brand-logos';
 import type { HmiPlate } from '@/lib/om-media';
 import { renderSafetyAlertsHtml } from '@/lib/om-safety';
+import { escHtml } from '@/lib/om-rich-text';
+import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from '@/lib/om-image-src';
 
 export const HMI_PRESET_VERSION = '2.1.0-plate-alerts';
 export const HMI_SECTION_ID = 's3_5';
@@ -15,11 +17,7 @@ export function isFlowtronexFamily(projectType: string): boolean {
 }
 
 function esc(s: string): string {
-  return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+  return escHtml(s);
 }
 
 
@@ -33,8 +31,11 @@ export function renderHmiScreenBlock(title: string, description: string, imageSr
   html += `<colgroup><col style="width:72%;" /><col style="width:28%;" /></colgroup>`;
   html += `<tbody><tr>`;
   html += `<td style="vertical-align:top;padding:0;border-right:1px solid #ddd;background:#111;">`;
-  if (imageSrc) {
-    html += `<img src="${imageSrc}" alt="${esc(title)}" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;" onerror="this.style.display='none'" />`;
+  const src = checkImageSrc(imageSrc);
+  if (src.ok) {
+    html += `<img src="${imageSrcAttr(src.src)}" alt="${esc(title)}" crossorigin="anonymous" style="width:100%;max-width:100%;height:auto;display:block;" onerror="this.style.display='none'" />`;
+  } else if (imageSrc) {
+    html += imageUnavailableHtml('min-height:80px;');
   } else {
     html += `<div style="min-height:80px;color:#999;font-size:11px;text-align:center;padding:24px 8px;background:#f5f5f5;">No screenshot</div>`;
   }

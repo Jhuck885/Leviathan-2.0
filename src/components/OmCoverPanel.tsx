@@ -33,6 +33,7 @@ import { resolvedTableWidth, TABLE_WIDTH_MIN, TABLE_WIDTH_MAX } from '@/lib/om-t
 import { SectionMediaControls } from './SectionMediaControls';
 import { emptyMedia, type SectionTable } from '@/lib/om-media';
 import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
+import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 
 function BoldCell({
   value,
@@ -155,7 +156,13 @@ export function OmCoverPanel({
       return;
     }
     try {
-      const dataUrl = await compressImageToDataUrl(file, { maxEdge: 1600, quality: 0.8 });
+      const dataUrl = await uploadImageDataUrl(
+        await compressImageToDataUrl(file, { maxEdge: 1600, quality: 0.8 })
+      );
+      if (!dataUrl) {
+        alert(UPLOAD_IMAGE_UNREADABLE);
+        return;
+      }
       onCoverChange({
         ...cover,
         systemImageDataUrl: dataUrl,
@@ -279,7 +286,7 @@ export function OmCoverPanel({
               value={displayDocNumber(documentNumber)}
               readOnly
               className="w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded bg-gray-50 text-gray-800"
-              placeholder={isPlaceholderDocNumber(documentNumber) ? 'Unnumbered. Use Assign number above when you have one.' : 'MCI–PS–000001–CLIENT–DESC–OMM–REV0.1'}
+              placeholder={isPlaceholderDocNumber(documentNumber) ? 'Unnumbered. Use Assign number above when you have one.' : 'MCI–PS-000001–CLIENT–DESC–OMM–REV0.1'}
             />
             <p className="text-[10px] text-gray-400 mt-1">
               {isPlaceholderDocNumber(documentNumber)

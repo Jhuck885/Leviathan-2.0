@@ -17,6 +17,7 @@ import {
   moveFigureAcrossText,
   type FigurePlacement,
 } from '@/lib/om-figure-placement';
+import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 
 function FigureSizeControl({
   value,
@@ -161,7 +162,11 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
     if (!file || !id || !file.type.startsWith('image/')) return;
     setBusyId(id);
     try {
-      const dataUrl = await compressImageToDataUrl(file);
+      const dataUrl = await uploadImageDataUrl(await compressImageToDataUrl(file));
+      if (!dataUrl) {
+        alert(UPLOAD_IMAGE_UNREADABLE);
+        return;
+      }
       update(id, { dataUrl });
       if (savedId === id) setSavedId(null);
     } catch {

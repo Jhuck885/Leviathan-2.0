@@ -49,6 +49,19 @@ export const PROCEDURE_TYPES: [string, string][] = [
 
 export const OM_DOC_TYPES: [string, string][] = [['OMM', 'O&M Manual']];
 
+/**
+ * Display name for every document type code a number can end in (WS is the older code for WSP).
+ * docTypeNameFor and parseDocumentNumber both read this, so a code that has a name also parses.
+ */
+export const DOC_TYPE_NAMES: Readonly<Record<string, string>> = {
+  WSP: 'Written Specs',
+  WS: 'Written Specs',
+  PCN: 'Project Change Notification',
+  OMM: 'O&M Manual',
+  MNT: 'Plant Maintenance Procedure',
+  SOP: 'Standard Operating Procedure',
+};
+
 export const REVISION_LABELS: Record<string, string> = {
   '0.1': 'Draft 1 – IFR',
   '0.2': 'Draft 2 – IFR',
