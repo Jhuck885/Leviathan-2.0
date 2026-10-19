@@ -8,6 +8,20 @@ const LINE = 13;
 const FONT_SIZE = 10;
 const TITLE_SIZE = 14;
 
+/**
+ * Symbol-menu characters Helvetica (WinAnsi) cannot encode. They are drawn with an embedded,
+ * subset copy of DejaVu Sans (public/fonts/dejavu, license alongside); all other text keeps Helvetica.
+ */
+export const SYMBOL_FONT_CHARS: readonly string[] = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u2713'];
+export const SYMBOL_FONT_URL = '/fonts/dejavu/DejaVuSans.ttf';
+
+const SYMBOL_FONT_SET = new Set(SYMBOL_FONT_CHARS);
+const SYMBOL_FONT_RE = /[\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/;
+const SYMBOL_FONT_RE_G = /[\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/g;
+// Degree, micro, copyright and trademark are WinAnsi characters and stay in Helvetica.
+// No u flag, as before: each UTF-16 unit of an astral character still becomes one space.
+const UNPRINTABLE_RE = /[^\t\n\r\x20-\x7e\u00b0\u00b5\u00a9\u2122\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/g;
+
 function winAnsi(s: string): string {
   return String(s || '')
     .replace(/[\u2013\u2014\u2212]/g, '-')
@@ -15,7 +29,34 @@ function winAnsi(s: string): string {
     .replace(/[\u2018\u2019]/g, "'")
     .replace(/[\u201c\u201d]/g, '"')
     .replace(/\u2026/g, '...')
-    .replace(/[^\t\n\r\x20-\x7e]/g, ' ');
+    .replace(UNPRINTABLE_RE, ' ');
+}
+
+/** Text with no symbol-font characters, as printed when the symbol font cannot be loaded. */
+function withoutSymbolFontChars(s: string): string {
+  return s.replace(SYMBOL_FONT_RE_G, ' ');
+}
+
+type Run = { text: string; symbol: boolean };
+
+function runsOf(text: string): Run[] {
+  const runs: Run[] = [];
+  for (const c of text) {
+    const symbol = SYMBOL_FONT_SET.has(c);
+    const last = runs[runs.length - 1];
+    if (last && last.symbol === symbol) last.text += c;
+    else runs.push({ text: c, symbol });
+  }
+  return runs;
+}
+
+type Fonts = { symbol: PDFFont | null };
+
+/** Width of text, measuring symbol-font characters with that font when it is loaded. */
+function measure(text: string, font: PDFFont, size: number, fonts: Fonts): number {
+  if (!fonts.symbol || !SYMBOL_FONT_RE.test(text)) return font.widthOfTextAtSize(text, size);
+  const sym = fonts.symbol;
+  return runsOf(text).reduce((w, r) => w + (r.symbol ? sym : font).widthOfTextAtSize(r.text, size), 0);
 }
 
 type Word = { text: string; href: string | null };
@@ -46,14 +87,15 @@ function plainWords(text: string): Word[] {
   return splitWords([...text].map((c) => ({ c, href: null })));
 }
 
-function wordsOf(el: Element): Word[] {
+function wordsOf(el: Element, strip: boolean): Word[] {
   const chars: { c: string; href: string | null }[] = [];
   const doc = el.ownerDocument;
   const walker = doc.createTreeWalker(el, 4);
   for (let node = walker.nextNode(); node; node = walker.nextNode()) {
     const a = node.parentElement?.closest('a');
     const href = a ? safeLinkHref(a.getAttribute('href') || '') : null;
-    for (const c of winAnsi(node.nodeValue || '')) chars.push({ c, href });
+    const text = winAnsi(node.nodeValue || '');
+    for (const c of strip ? withoutSymbolFontChars(text) : text) chars.push({ c, href });
   }
   return splitWords(chars);
 }
@@ -63,9 +105,10 @@ function textBlock(kind: 'h1' | 'h2' | 'h3' | 'p' | 'toc', words: Word[]): Block
   return { kind, text: words.map((w) => w.text).join(' '), words };
 }
 
-function blocksFromHtml(html: string): Block[] {
+function blocksFromHtml(html: string, strip = false): Block[] {
   if (typeof DOMParser === 'undefined') {
-    const text = winAnsi(html.replace(/<[^>]+>/g, ' '));
+    const ascii = winAnsi(html.replace(/<[^>]+>/g, ' '));
+    const text = strip ? withoutSymbolFontChars(ascii) : ascii;
     return [{ kind: 'p', text, words: plainWords(text) }];
   }
   const doc = new DOMParser().parseFromString(`<div id="root">${html}</div>`, 'text/html');
@@ -84,29 +127,29 @@ function blocksFromHtml(html: string): Block[] {
       return;
     }
     if (el.classList?.contains('toc-line') || el.classList?.contains('om-attach-line')) {
-      push(textBlock('toc', wordsOf(el)));
+      push(textBlock('toc', wordsOf(el, strip)));
       return;
     }
     if (tag === 'h1' || el.classList?.contains('om-cover-banner')) {
-      push(textBlock('h1', wordsOf(el)));
+      push(textBlock('h1', wordsOf(el, strip)));
       return;
     }
     if (tag === 'h2' || el.classList?.contains('om-major-heading')) {
-      push(textBlock('h2', wordsOf(el)));
+      push(textBlock('h2', wordsOf(el, strip)));
       return;
     }
     if (tag === 'h3' || tag === 'h4' || el.classList?.contains('om-sub-heading')) {
-      push(textBlock('h3', wordsOf(el)));
+      push(textBlock('h3', wordsOf(el, strip)));
       return;
     }
     if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line')) {
-      push(textBlock('p', wordsOf(el)));
+      push(textBlock('p', wordsOf(el, strip)));
       return;
     }
     if (tag === 'tr') {
       const words: Word[] = [];
       Array.from(el.querySelectorAll('th,td'))
-        .map((c) => wordsOf(c))
+        .map((c) => wordsOf(c, strip))
         .filter((w) => w.length)
         .forEach((cell, i) => {
           if (i) words.push({ text: '|', href: null });
@@ -121,13 +164,13 @@ function blocksFromHtml(html: string): Block[] {
   return out;
 }
 
-function wrap(words: Word[], font: PDFFont, size: number, max: number): Word[][] {
+function wrap(words: Word[], font: PDFFont, size: number, max: number, fonts: Fonts): Word[][] {
   const lines: Word[][] = [];
   let cur: Word[] = [];
   let curText = '';
   words.forEach((w) => {
     const next = curText ? `${curText} ${w.text}` : w.text;
-    if (font.widthOfTextAtSize(next, size) <= max) {
+    if (measure(next, font, size, fonts) <= max) {
       cur.push(w);
       curText = next;
     } else {
@@ -176,12 +219,39 @@ async function embedSrc(pdf: PDFDocument, src: string): Promise<PDFImage | null>
   return null;
 }
 
-export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<Uint8Array> {
+async function fetchSymbolFont(): Promise<Uint8Array | null> {
+  const res = await fetch(SYMBOL_FONT_URL);
+  if (!res.ok) return null;
+  return new Uint8Array(await res.arrayBuffer());
+}
+
+export type WriteOmPdfOptions = {
+  /** Bytes of the symbol font; defaults to fetching SYMBOL_FONT_URL. Only called when the text has symbols. */
+  loadSymbolFont?: () => Promise<Uint8Array | null>;
+};
+
+export async function writeOmPdfBytes(htmlBody: string, title: string, opts: WriteOmPdfOptions = {}): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
-  pdf.setTitle(winAnsi(title || 'O&M'));
+  pdf.setTitle(withoutSymbolFontChars(winAnsi(title || 'O&M')));
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  const blocks = blocksFromHtml(htmlBody);
+  let blocks = blocksFromHtml(htmlBody);
+  const fonts: Fonts = { symbol: null };
+  if (blocks.some((b) => b.kind !== 'img' && SYMBOL_FONT_RE.test(b.text))) {
+    try {
+      const bytes = await (opts.loadSymbolFont || fetchSymbolFont)();
+      if (bytes) {
+        const fontkit = (await import('@pdf-lib/fontkit')).default;
+        pdf.registerFontkit(fontkit);
+        // Six-letter tag + '+' is the PDF convention for a subset font name.
+        fonts.symbol = await pdf.embedFont(bytes, { subset: true, customName: 'OMSYMB+DejaVuSans' });
+      }
+    } catch (err) {
+      console.warn('Symbol font unavailable; arrows and check marks print as spaces.', err);
+    }
+    // Without the font, print them as spaces, exactly as before.
+    if (!fonts.symbol) blocks = blocksFromHtml(htmlBody, true);
+  }
   const maxW = PAGE_W - MARGIN * 2;
 
   let page: PDFPage = pdf.addPage([PAGE_W, PAGE_H]);
@@ -203,8 +273,8 @@ export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<
       let j = i;
       while (j + 1 < line.length && line[j + 1].href === href) j += 1;
       const before = line.slice(0, i).map((w) => w.text).join(' ');
-      const x = MARGIN + (i ? used.widthOfTextAtSize(before + ' ', size) : 0);
-      const width = used.widthOfTextAtSize(line.slice(i, j + 1).map((w) => w.text).join(' '), size);
+      const x = MARGIN + (i ? measure(before + ' ', used, size, fonts) : 0);
+      const width = measure(line.slice(i, j + 1).map((w) => w.text).join(' '), used, size, fonts);
       const annot = pdf.context.obj({
         Type: 'Annot',
         Subtype: 'Link',
@@ -221,13 +291,23 @@ export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<
     lines.forEach((line) => {
       if (y < MARGIN + size) newPage();
       const text = line.map((w) => w.text).join(' ');
-      page.drawText(text || ' ', {
-        x: MARGIN,
-        y: y - size,
-        size,
-        font: used,
-        color: rgb(0.07, 0.07, 0.07),
-      });
+      const color = rgb(0.07, 0.07, 0.07);
+      if (fonts.symbol && SYMBOL_FONT_RE.test(text)) {
+        let x = MARGIN;
+        runsOf(text).forEach((r) => {
+          const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
+          page.drawText(r.text, { x, y: y - size, size, font: runFont, color });
+          x += runFont.widthOfTextAtSize(r.text, size);
+        });
+      } else {
+        page.drawText(text || ' ', {
+          x: MARGIN,
+          y: y - size,
+          size,
+          font: used,
+          color,
+        });
+      }
       linkWords(line, used, size, y - size);
       y -= gap;
     });
@@ -248,22 +328,22 @@ export async function writeOmPdfBytes(htmlBody: string, title: string): Promise<
     }
     if (b.kind === 'h1') {
       y -= 8;
-      drawLines(wrap(b.words, bold, TITLE_SIZE, maxW), bold, TITLE_SIZE, TITLE_SIZE + 6);
+      drawLines(wrap(b.words, bold, TITLE_SIZE, maxW, fonts), bold, TITLE_SIZE, TITLE_SIZE + 6);
       y -= 6;
       continue;
     }
     if (b.kind === 'h2') {
       y -= 10;
-      drawLines(wrap(b.words, bold, 12, maxW), bold, 12, 16);
+      drawLines(wrap(b.words, bold, 12, maxW, fonts), bold, 12, 16);
       y -= 2;
       continue;
     }
     if (b.kind === 'h3') {
       y -= 6;
-      drawLines(wrap(b.words, bold, 11, maxW), bold, 11, 15);
+      drawLines(wrap(b.words, bold, 11, maxW, fonts), bold, 11, 15);
       continue;
     }
-    drawLines(wrap(b.words, font, FONT_SIZE, maxW), font, FONT_SIZE, LINE);
+    drawLines(wrap(b.words, font, FONT_SIZE, maxW, fonts), font, FONT_SIZE, LINE);
     if (b.kind === 'p') y -= 4;
   }
 

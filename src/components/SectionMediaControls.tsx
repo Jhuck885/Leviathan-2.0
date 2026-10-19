@@ -7,6 +7,7 @@ import {
   type SectionMedia,
   type SafetyAlertType,
   type SectionSafetyAlert,
+  type SectionTextBox,
   FLOWTRONEX_TABLE_BLUE,
   SAFETY_ALERT_TYPES,
   SAFETY_ALERT_DEFS,
@@ -19,12 +20,14 @@ import {
   DEFAULT_FIGURE_WIDTH_PCT,
   compressImageToDataUrl,
   ensureBlockOrder,
+  sectionTextBoxes,
   moveMediaBlock,
   syncedRowKinds,
   headerRowCells,
   moveTableRow,
   tableCellAlign,
   alignTableColumn,
+  setTableCellAlign,
   addTableColumn,
   dropTableColumn,
   parseCellChoices,
@@ -88,10 +91,13 @@ interface Props {
   
   hideTableAdd?: boolean;
   extraButtons?: ReactNode;
+  /** Editor for a text box this section places in its block order (shown at that place, with move buttons). */
+  renderTextBox?: (box: SectionTextBox) => ReactNode;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
   return {
+    ...m,
     images: m.images || [],
     tables: m.tables || [],
     alerts: m.alerts || [],
@@ -126,10 +132,13 @@ export function SectionMediaControls({
   editorOnly = false,
   hideTableAdd = false,
   extraButtons,
+  renderTextBox,
 }: Props) {
   const media = normalizeMedia(rawMedia);
   // Last table cell field the user was in, so the table's Symbol dropdown inserts at its caret.
   const lastCellRef = useRef<{ tableId: string; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
+  // Table whose Symbol dropdown was used before any of its cells or its title was clicked.
+  const [symbolHint, setSymbolHint] = useState<string | null>(null);
 
   function rememberCell(tableId: string, target: EventTarget) {
     const el = target as HTMLInputElement | HTMLTextAreaElement;
@@ -138,9 +147,19 @@ export function SectionMediaControls({
     }
   }
 
+  function rememberField(tableId: string, target: EventTarget) {
+    rememberCell(tableId, target);
+    setSymbolHint((hint) => (hint === tableId ? null : hint));
+  }
+
   function insertCellSymbol(tableId: string, symbol: string) {
     const cell = lastCellRef.current;
-    if (!cell || cell.tableId !== tableId || !cell.el.isConnected) return;
+    if (!cell || cell.tableId !== tableId || !cell.el.isConnected) {
+      // Nothing in this table was clicked last (or it was in another table): say so instead of doing nothing.
+      setSymbolHint(tableId);
+      return;
+    }
+    setSymbolHint(null);
     const { el } = cell;
     const next = insertSymbolText(el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, symbol);
     // Set the value the way typing does, so the field's own onChange saves it.
@@ -352,18 +371,27 @@ export function SectionMediaControls({
   /** Keep keyboard focus on the row's menu button after a row moves or is deleted. */
   function focusRowMenu(tableId: string, ri: number) {
     window.setTimeout(() => {
-      const all = [...document.querySelectorAll<HTMLButtonElement>(`[data-row-menu^="${tableId}:"]`)];
+      const all = [...document.querySelectorAll<HTMLButtonElement>(`[data-row-menu^="${CSS.escape(tableId)}:"]`)];
       const exact = all.find((b) => b.dataset.rowMenu === `${tableId}:${ri}`);
       (exact || all[Math.min(Math.max(ri, 0), all.length - 1)])?.focus();
     }, 0);
   }
 
-  function rowMenuItems(tableId: string, ri: number, up: (() => void) | null, down: (() => void) | null, delLabel: string, extra: TableMenuItem[] = []): TableMenuItem[] {
+  /** After a column is removed, focus the menu of the column now at that index, or the last one. */
+  function focusColumnMenu(tableId: string, ci: number) {
+    window.setTimeout(() => {
+      const all = [...document.querySelectorAll<HTMLButtonElement>(`[data-col-menu^="${CSS.escape(tableId)}:"]`)];
+      all[Math.min(Math.max(ci, 0), all.length - 1)]?.focus();
+    }, 0);
+  }
+
+  /** `downFocus` is the row whose menu gets focus after Move down (defaults to the next row). */
+  function rowMenuItems(tableId: string, ri: number, up: (() => void) | null, down: (() => void) | null, delLabel: string, extra: TableMenuItem[] = [], downFocus = ri + 1): TableMenuItem[] {
     return [
       ...extra,
       ...(extra.length ? [{ kind: 'separator' as const }] : []),
       { label: 'Move up', disabled: !up, onSelect: () => { up?.(); focusRowMenu(tableId, ri - 1); } },
-      { label: 'Move down', disabled: !down, onSelect: () => { down?.(); focusRowMenu(tableId, ri + 1); } },
+      { label: 'Move down', disabled: !down, onSelect: () => { down?.(); focusRowMenu(tableId, downFocus); } },
       { kind: 'separator' },
       { label: delLabel, danger: true, onSelect: () => { removeTableRow(tableId, ri); focusRowMenu(tableId, ri); } },
     ];
@@ -372,16 +400,7 @@ export function SectionMediaControls({
   function setCellAlign(id: string, ri: number, ci: number, align: 'left' | 'center' | 'right') {
     emit({
       ...media,
-      tables: media.tables.map((t) => {
-        if (t.id !== id) return t;
-        const grid = t.rows.map((row, r) =>
-          row.map((_, c) => tableCellAlign(t, r, c))
-        );
-        if (!grid[ri]) return t;
-        grid[ri][ci] = align;
-        const used = grid.some((row) => row.some((a) => a !== 'left'));
-        return { ...t, cellAlign: used ? grid : undefined };
-      }),
+      tables: media.tables.map((t) => (t.id === id ? setTableCellAlign(t, ri, ci, align) : t)),
     });
   }
 
@@ -499,6 +518,7 @@ export function SectionMediaControls({
             type="text"
             value={tbl.title || ''}
             onChange={(e) => updateTable(tbl.id, { ...tbl, title: e.target.value })}
+            onFocus={(e) => rememberField(tbl.id, e.target)}
             placeholder={
               tbl.variant === 'info' || tablesOnly
                 ? 'Title (not numbered)'
@@ -557,7 +577,7 @@ export function SectionMediaControls({
           <select
             defaultValue=""
             aria-label="Symbol"
-            title="Insert a symbol at the cursor in the last table cell you clicked"
+            title="Insert a symbol at the cursor in the last cell or title of this table you clicked"
             onChange={(e) => {
               const picked = e.currentTarget.value;
               e.currentTarget.value = '';
@@ -572,6 +592,11 @@ export function SectionMediaControls({
               </option>
             ))}
           </select>
+          {symbolHint === tbl.id ? (
+            <span role="status" className="text-[10px] text-amber-800">
+              Click a cell or the title of this table first, then pick the symbol.
+            </span>
+          ) : null}
           <button
             type="button"
             onClick={() => removeTable(tbl.id)}
@@ -590,7 +615,7 @@ export function SectionMediaControls({
         />
         <div className="flex justify-center bg-white">
         <table
-          onFocus={(e) => rememberCell(tbl.id, e.target)}
+          onFocus={(e) => rememberField(tbl.id, e.target)}
           className="text-[11px] border-collapse"
           style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%` }}
         >
@@ -633,7 +658,7 @@ export function SectionMediaControls({
                     label="Row options"
                     rowMenuKey={`${tbl.id}:0`}
                     tone={kinds[0] === 'title' ? 'light' : 'dark'}
-                    items={rowMenuItems(tbl.id, 0, null, () => liftBanner(tbl.id, false), kinds[0] === 'title' ? 'Delete title row' : 'Delete header')}
+                    items={rowMenuItems(tbl.id, 0, null, () => liftBanner(tbl.id, false), kinds[0] === 'title' ? 'Delete title row' : 'Delete header', [], 0)}
                   />
                 </td>
               </tr>
@@ -658,6 +683,7 @@ export function SectionMediaControls({
                   <span className="mt-1 inline-flex">
                     <TableMenu
                       label={`Column ${i + 1} options`}
+                      colMenuKey={`${tbl.id}:${i}`}
                       tone="dark"
                       items={[
                         {
@@ -680,7 +706,7 @@ export function SectionMediaControls({
                         ...(!isToc && tbl.headers.length > 1
                           ? [
                               { kind: 'separator' as const },
-                              { label: 'Remove column', danger: true, onSelect: () => updateTable(tbl.id, dropTableColumn(tbl, i)) },
+                              { label: 'Remove column', danger: true, onSelect: () => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); } },
                             ]
                           : []),
                       ]}
@@ -862,6 +888,24 @@ export function SectionMediaControls({
         if (ref.kind === 'image') {
           const img = media.images.find((i) => i.id === ref.id);
           return img ? renderImage(img, index) : null;
+        }
+        if (ref.kind === 'box') {
+          const box = sectionTextBoxes(media).find((b) => b.id === ref.id);
+          if (!box) return null;
+          return (
+            <div key={`box-${box.id}`} className="flex items-start gap-1.5" data-testid="ordered-text-box">
+              <MoveButtons index={index} />
+              <div className="flex-1 min-w-0">
+                {renderTextBox ? (
+                  renderTextBox(box)
+                ) : (
+                  <div className="text-[11px] text-gray-600 border border-dashed border-gray-300 rounded px-2 py-1 truncate">
+                    Text box: {box.content || '(empty)'}
+                  </div>
+                )}
+              </div>
+            </div>
+          );
         }
         const tbl = media.tables.find((t) => t.id === ref.id);
         return tbl ? renderTable(tbl, index) : null;

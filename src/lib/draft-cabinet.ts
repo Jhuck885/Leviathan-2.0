@@ -473,7 +473,9 @@ export async function copyBookForward(opts: {
     status: 'draft',
   };
   const saved = await saveBook(opts.email, body);
-  return { ...saved, ctx: nextCtx };
+  // The number the source book is saved under (Drive can load it from another spelling).
+  const sourceNumber = String(current.documentNumber ?? '').trim() || from;
+  return { ...saved, ctx: nextCtx, sourceNumber };
 }
 
 

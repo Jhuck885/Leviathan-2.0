@@ -13,6 +13,9 @@ const db = vi.hoisted(() => ({
   blindFind: '',
 }));
 const drive = vi.hoisted(() => ({ save: vi.fn(), del: vi.fn(), load: vi.fn(), findId: vi.fn() }));
+const reg = vi.hoisted(() => ({
+  issue: vi.fn(async (x: { documentNumber: string }) => ({ documentNumber: x.documentNumber })),
+}));
 const files = vi.hoisted(() => ({ list: [] as { id: string; name: string }[], configured: false }));
 
 const { omManualDraft } = vi.hoisted(() => {
@@ -75,12 +78,13 @@ vi.mock('@/lib/drive-drafts', () => ({
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
   getPrismaDocumentRegisterRepository: () => ({
     getByDocumentNumber: async () => null,
-    issueNextRevision: async (x: { documentNumber: string }) => ({ documentNumber: x.documentNumber }),
+    issueNextRevision: (x: { documentNumber: string }) => reg.issue(x),
   }),
 }));
 
 import { POST } from '@/app/api/drafts/rename/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
+import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, REVISION_FROM_MISSING_CODE } from '@/lib/draft-number-guard';
 import { RenameDocumentDialog, saveSameNumberParameters } from '@/components/RenameDocumentDialog';
 import {
   answerOpenBookProbes,
@@ -180,6 +184,7 @@ beforeEach(() => {
   drive.del.mockReset().mockResolvedValue(false);
   drive.load.mockReset().mockResolvedValue(null);
   calls.length = 0;
+  reg.issue.mockReset().mockImplementation(async (x: { documentNumber: string }) => ({ documentNumber: x.documentNumber }));
   onRenamed.mockReset();
   onClose.mockReset();
   vi.stubGlobal('fetch', fetchToRoute);
@@ -653,5 +658,46 @@ describe('#34 follow-ups', () => {
     setTimeout(() => (busy = false), 50);
     expect(await pending).toBe('saved');
     expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('revise route and the register row it supersedes', () => {
+  const revise = (from: string) =>
+    REVISE(
+      new Request('http://localhost/api/drafts/revise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from, revision: '0.1', ctx: {} }),
+      }) as unknown as NextRequest
+    );
+
+  it("an exact spelling keeps the old behaviour for an unregistered number (onMissingFrom 'create')", async () => {
+    seed(A, 'a');
+    expect((await revise(A)).status).toBe(200);
+    expect(reg.issue).toHaveBeenCalledWith(expect.objectContaining({ fromNumber: A, onMissingFrom: 'create' }));
+  });
+
+  it("a spelling that differs from the saved book asks the register to refuse a missing row", async () => {
+    // Drive's loose match loads the book saved as A for a lower-case request.
+    files.configured = true;
+    drive.load.mockImplementation(async (n: string) => (n.toUpperCase() === A ? { ...db.rows.get(A), savedAt: '2026-01-02T00:00:00.000Z' } : null));
+    drive.save.mockResolvedValue({ fileId: 'f', name: 'x', folderId: 'd' });
+    seed(A, 'a');
+    await revise(A.toLowerCase());
+    expect(reg.issue).toHaveBeenCalledWith(expect.objectContaining({ onMissingFrom: 'refuse' }));
+  });
+
+  it('a register refusal maps to 409 (ambiguous) or 404 (missing) and rolls the copied book back', async () => {
+    seed(A, 'a');
+    reg.issue.mockRejectedValueOnce(new RegisterRevisionError(REVISION_FROM_AMBIGUOUS_CODE, 'More than one register entry matches.'));
+    const amb = await revise(A);
+    expect(amb.status).toBe(409);
+    expect((await amb.json()).code).toBe(REVISION_FROM_AMBIGUOUS_CODE);
+    expect(db.rows.has(B)).toBe(false);
+    reg.issue.mockRejectedValueOnce(new RegisterRevisionError(REVISION_FROM_MISSING_CODE, 'No register entry matches.'));
+    const miss = await revise(A);
+    expect(miss.status).toBe(404);
+    expect(db.rows.has(B)).toBe(false);
+    expect([...db.rows.keys()]).toEqual([A]);
   });
 });
