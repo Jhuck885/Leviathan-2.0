@@ -1,3 +1,4 @@
+import { embedBrandLogos } from './brand-logo-embed';
 import {
   type MediaMap,
   type SectionPdfAttachment,
@@ -457,7 +458,7 @@ export async function exportOmPdf(
     '<div class="om-acrobat-hint"><strong>Acrobat-editable PDF</strong><br/>' +
     'Print dialog → Printer = <strong>Microsoft Print to PDF</strong>. ' +
     'Do not use Chrome “Save as PDF”.</div>';
-  const body = absolutizeAssetUrls(htmlBody);
+  const body = absolutizeAssetUrls(await embedBrandLogos(htmlBody));
   w.document.open();
   w.document.write(
     `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${baseName.replace(/</g, '')}</title><style>${PRINT_CSS}</style></head><body>${hint}<div id="om-root">${body}</div></body></html>`

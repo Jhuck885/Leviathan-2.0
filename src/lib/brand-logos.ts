@@ -1,11 +1,6 @@
 
 
-import { FTX_LOGO_DATA } from './ftx-logo-data';
-import { WET_LOGO_DATA } from './wet-logo-data';
-import { MCI_LOGO_PNG_DATA } from './mci-logo-png-data';
 import type { BrandingKey } from '@/domain/types';
-
-export { FTX_LOGO_DATA, WET_LOGO_DATA };
 
 
 export const HEADER_LOGO_HEIGHT = 34;
@@ -40,6 +35,12 @@ export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
 
 export const WET_LOGO_PATH = '/branding/WET_Primary_Logo.png';
 
+
+export const FTX_LOGO_PATH = '/branding/MCI_FLOWTRONEX_Primary_Logo.png';
+
+/** PNG brand logos that export embeds once per document (see brand-logo-embed.ts). */
+export type BrandLogoKey = 'ftx' | 'wet' | 'mci';
+
 const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);
 
 export function brandingFromProjectType(projectType: string): BrandingKey {
@@ -57,20 +58,43 @@ export function brandingFromProjectType(projectType: string): BrandingKey {
   }
 }
 
-/** Brand logo as an embedded data URL, so cover and header HTML render outside the app origin too. */
+/**
+ * Logo src for the in-app preview: an app-relative /branding/ path (FB: an inline SVG wordmark).
+ * Export replaces the PNG paths with one embedded copy per document (embedBrandLogos).
+ */
 export function brandLogoDataUrl(projectType: string): string {
   switch (brandingFromProjectType(projectType)) {
     case 'flowtronex':
-      return FTX_LOGO_DATA;
+      return FTX_LOGO_PATH;
     case 'floboy':
       return FLOBOY_LOGO_DATA;
-    case 'mci':
-      return MCI_LOGO_PNG_DATA;
     case 'wet':
-      return WET_LOGO_DATA;
+      return WET_LOGO_PATH;
+    case 'mci':
     default:
-      return MCI_LOGO_PNG_DATA;
+      return MCI_LOGO_PATH;
   }
+}
+
+/** Which embedded PNG a division's logo uses; null for FB (its wordmark is already inline). */
+export function brandLogoKey(projectType: string): BrandLogoKey | null {
+  switch (brandingFromProjectType(projectType)) {
+    case 'flowtronex':
+      return 'ftx';
+    case 'floboy':
+      return null;
+    case 'wet':
+      return 'wet';
+    case 'mci':
+    default:
+      return 'mci';
+  }
+}
+
+/** class attribute value for a brand logo <img>; export keys off om-brand-logo-<key>. */
+export function brandLogoClass(projectType: string): string {
+  const key = brandLogoKey(projectType);
+  return key ? `om-brand-logo om-brand-logo-${key}` : 'om-brand-logo';
 }
 
 export function brandTableBlue(projectType: string): string {

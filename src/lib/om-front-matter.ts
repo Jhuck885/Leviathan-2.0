@@ -3,6 +3,7 @@
 import { displayDocNumber } from './om-unnumbered';
 import { OM_FONT_STACK, tableHeaderBlue, type SectionTable } from './om-media';
 import {
+  brandLogoClass,
   brandLogoDataUrl,
   HEADER_LOGO_HEIGHT,
 } from './brand-logos';
@@ -246,7 +247,9 @@ export function pageHeaderHtml(projectType: string, documentNumber: string): str
     '<div class="om-page-header" style="' +
     'margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #ccc;' +
     'overflow:hidden;">' +
-    '<img src="' +
+    '<img class="' +
+    brandLogoClass(projectType) +
+    '" src="' +
     logo +
     '" alt="Logo" crossorigin="anonymous" style="height:' +
     h +
@@ -297,7 +300,7 @@ export function renderCoverPageHtml(
     `">`;
 
   html += `<div class="om-cover-logo" style="margin:0;">`;
-  html += `<img src="${logo}" alt="Logo" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
+  html += `<img class="${brandLogoClass(ctx.projectType)}" src="${logo}" alt="Logo" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
   html += `</div>`;
 
   html += coverBlankLines(cover.gapBeforeBanner);
