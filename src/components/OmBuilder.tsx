@@ -41,6 +41,12 @@ import {
 import { rebucketCustomSections, standaloneCustomMajors, isSoloPage, zipCustomSections } from '@/lib/om-custom-buckets';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
+import {
+  contextAfterLoad,
+  contextForOpenedManual,
+  isOpenedFromManual,
+  readOwnContext,
+} from '@/lib/om-open-context';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
 import {
   persistOmDraftLocal,
@@ -85,9 +91,15 @@ export function OmBuilder() {
   const lastServerStampRef = useRef('');
   const serverBusyRef = useRef(false);
 
+  const openDocRef = useRef('');
+
   useEffect(() => {
     mediaMapRef.current = mediaMap;
   }, [mediaMap]);
+
+  useEffect(() => {
+    openDocRef.current = ctx?.documentNumber || '';
+  }, [ctx?.documentNumber]);
 
   useEffect(() => {
     setHiddenSectionIds(sectionOverrides.hidden || []);
@@ -401,23 +413,27 @@ export function OmBuilder() {
           if (!cancelled) setChecked(true);
           return;
         }
-        let parsed: OmBuilderContext | null = null;
+        let rawCtx: Record<string, unknown> | null = null;
         if (raw) {
           try {
-            parsed = normalizeContext(JSON.parse(raw));
+            const obj = JSON.parse(raw);
+            rawCtx = obj && typeof obj === 'object' ? (obj as Record<string, unknown>) : null;
           } catch {
-            parsed = null;
+            rawCtx = null;
           }
         }
+        // A stored context written for another manual (another tab, a bookmark, a reload) is not used:
+        // the opened manual's own saved details are.
         if (bootDoc) {
-          parsed = parsed
-            ? { ...parsed, documentNumber: bootDoc }
-            : normalizeContext({ documentNumber: bootDoc });
+          rawCtx = contextForOpenedManual(bootDoc, rawCtx, readOwnContext(bootDoc, (k) => localStorage.getItem(k)));
         }
-        if (!parsed) {
+        const firstCtx = rawCtx ? normalizeContext(rawCtx) : null;
+        if (!rawCtx || !firstCtx) {
           if (!cancelled) setChecked(true);
           return;
         }
+        const openedCtx: Record<string, unknown> = rawCtx;
+        let parsed: OmBuilderContext = firstCtx;
         let localDraft: DraftLike | null = null;
         try {
           const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
@@ -488,7 +504,15 @@ export function OmBuilder() {
           window.clearTimeout(timer);
         }
         const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
-        if (!cancelled && draft && draft !== localDraft) paint(draft);
+        let adopted = false;
+        if (draft && isOpenedFromManual(openedCtx) && draft.ctx) {
+          const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx));
+          if (next) {
+            parsed = next;
+            adopted = true;
+          }
+        }
+        if (!cancelled && draft && (draft !== localDraft || adopted)) paint(draft);
         try {
           localStorage.removeItem('mci_om_load_from_server');
         } catch {
@@ -514,12 +538,9 @@ export function OmBuilder() {
       const next = { ...prev, [key]: media };
       mediaMapRef.current = next;
       try {
-        const doc =
-          (typeof window !== 'undefined' &&
-            localStorage.getItem('mci_om_context') &&
-            JSON.parse(localStorage.getItem('mci_om_context') || '{}').documentNumber) ||
-          '';
-        if (doc) saveLocalMediaMirror(String(doc), next);
+        // The open manual's number, not the shared last-opened context (another tab may have changed it).
+        const doc = openDocRef.current;
+        if (doc) saveLocalMediaMirror(doc, next);
       } catch {
         
       }
