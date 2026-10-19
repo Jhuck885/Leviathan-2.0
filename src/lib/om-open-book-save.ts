@@ -51,10 +51,14 @@ export function whenIdle(
   fn: () => void,
   giveUp: () => void,
   opts: { tries?: number; intervalMs?: number } = {}
-): void {
+): () => void {
   const tries = opts.tries ?? 20;
   const intervalMs = opts.intervalMs ?? 500;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let cancelled = false;
   const run = (n: number) => {
+    timer = undefined;
+    if (cancelled) return;
     if (!isBusy()) {
       fn();
       return;
@@ -63,9 +67,14 @@ export function whenIdle(
       giveUp();
       return;
     }
-    setTimeout(() => run(n + 1), intervalMs);
+    timer = setTimeout(() => run(n + 1), intervalMs);
   };
   run(0);
+  // Cancel a wait that has not run yet; neither fn nor giveUp is called afterwards.
+  return () => {
+    cancelled = true;
+    if (timer !== undefined) clearTimeout(timer);
+  };
 }
 
 /**
@@ -76,9 +85,11 @@ export function whenIdle(
 export const OPEN_BOOK_CHANNEL = 'mci-om-open-books';
 export const OPEN_IN_OTHER_TAB_MESSAGE =
   'This manual may be open in another tab. Save and close it there first, then try again.';
-const PROBE_MS = 250;
+export const MAYBE_OPEN_IN_OTHER_TAB_CONFIRM = 'This manual may be open in another tab. Continue anyway?';
+/** Long enough for a busy or just-woken builder tab to answer. */
+const PROBE_MS = 1000;
 
-/** Same document number, ignoring case, spacing and the kind of dash. */
+/** Same document number, ignoring case, surrounding whitespace and the kind of dash. Inner spaces count. */
 export function sameDocNumber(a: unknown, b: unknown): boolean {
   const norm = (s: unknown) =>
     String(s ?? '')
@@ -114,20 +125,28 @@ export function answerOpenBookProbes(currentDoc: () => string | null | undefined
 }
 
 /**
- * True when a builder in another tab answers that it has this book open. Without
- * BroadcastChannel, fall back to the builder context this browser last stored.
+ * 'open': a builder in another tab answered that it has this book open.
+ * 'maybe': no tab answered, but the builder context this browser last stored is this book. A tab
+ *   that is frozen, discarded or busy cannot answer, so the caller should ask before going on.
+ * 'no': no answer and the stored context is another book (or none).
+ * Without BroadcastChannel there is no probe, so only the stored context decides ('maybe' or 'no').
  */
-export function bookOpenInAnotherTab(doc: string, opts: { timeoutMs?: number } = {}): Promise<boolean> {
-  const ch = channel();
-  if (!ch) {
-    try {
-      const raw = localStorage.getItem('mci_om_context');
-      const ctx = raw ? (JSON.parse(raw) as { documentNumber?: unknown }) : {};
-      return Promise.resolve(sameDocNumber(ctx.documentNumber, doc));
-    } catch {
-      return Promise.resolve(false);
-    }
+export type OpenBookProbe = 'open' | 'maybe' | 'no';
+
+function storedContextIs(doc: string): boolean {
+  try {
+    const raw = localStorage.getItem('mci_om_context');
+    const ctx = raw ? (JSON.parse(raw) as { documentNumber?: unknown }) : {};
+    return sameDocNumber(ctx.documentNumber, doc);
+  } catch {
+    return false;
   }
+}
+
+export function probeOpenBook(doc: string, opts: { timeoutMs?: number } = {}): Promise<OpenBookProbe> {
+  const unanswered = (): OpenBookProbe => (storedContextIs(doc) ? 'maybe' : 'no');
+  const ch = channel();
+  if (!ch) return Promise.resolve(unanswered());
   const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
   return new Promise((resolve) => {
     let settled = false;
@@ -136,7 +155,7 @@ export function bookOpenInAnotherTab(doc: string, opts: { timeoutMs?: number } =
       settled = true;
       clearTimeout(timer);
       ch.close();
-      resolve(open);
+      resolve(open ? 'open' : unanswered());
     };
     ch.onmessage = (e: MessageEvent<ProbeReply>) => {
       if (e.data && e.data.type === 'open' && e.data.id === id) finish(true);
