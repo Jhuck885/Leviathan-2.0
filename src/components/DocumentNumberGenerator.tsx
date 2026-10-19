@@ -57,6 +57,7 @@ import {
 import { blankBookPayload } from '@/lib/om-start-blank';
 import { isWspDocType } from '@/lib/om-template-wsp';
 import { setBlankOmSession } from '@/lib/om-blank-flag';
+import { launchContext } from '@/lib/om-open-context';
 
 const EM = '\u2013';
 
@@ -325,7 +326,7 @@ export function DocumentNumberGenerator() {
       }
     }
 
-    localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+    localStorage.setItem('mci_om_context', JSON.stringify(launchContext(fullNumber, ctx, localStorage)));
     setBlankOmSession(openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank');
     window.location.href = '/om-builder';
   }
@@ -351,7 +352,7 @@ export function DocumentNumberGenerator() {
     if (!wspRow && !engOmmRow && entry.projectType === 'CP') ctx.psTemplateId = DEFAULT_CP_TEMPLATE_ID;
     if (wspRow) ctx.wspTemplateId = defaultWspTemplateId(entry.projectType);
     if (engOmmRow) ctx.blankDocument = '1';
-    localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+    localStorage.setItem('mci_om_context', JSON.stringify(launchContext(entry.documentNumber, ctx, localStorage)));
     setBlankOmSession(engOmmRow);
     window.location.href = '/om-builder';
   }

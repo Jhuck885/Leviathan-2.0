@@ -113,4 +113,10 @@ None of that blocks finishing Flowtronex O&M on Vercel by Thursday.
 
 ---
 
+## Third-party
+
+- DejaVu Sans 2.37 (`public/fonts/dejavu/DejaVuSans.ttf`), unmodified, under the DejaVu fonts license in `public/fonts/dejavu/LICENSE`. The backup text PDF embeds a subset of it for Symbol-menu arrows and the check mark.
+
+---
+
 Built for MCI Document Control workflows.
