@@ -14,11 +14,24 @@ type Ctx = Opts['ctx'];
 const ps = { documentNumber: 'MCI-PS-9999997-OMM-REV0', projectType: 'PS', projectNumber: '9999997', docType: 'OMM', psTemplateId: 'ps-go-by' } as Ctx;
 const trt = { ...ps, documentNumber: 'MCI-TRT-9999997-OMM-REV0', projectType: 'TRT', wetTemplateId: 'plh-goby' } as Ctx;
 
-function build(ctx: Ctx, hideMajor: number, custom: { major: number; num: string } | null) {
+function build(
+  ctx: Ctx,
+  hideMajor: number,
+  custom: { major: number; num: string } | null,
+  extra: { hideParent?: string; hideIds?: string[]; titles?: Record<string, string>; reflow?: boolean } = {}
+) {
   const tpl = getOmTemplate(ctx.projectType, { psTemplateId: ctx.psTemplateId, wetTemplateId: ctx.wetTemplateId, documentNumber: ctx.documentNumber });
-  const hidden = idsForMajor(tpl.fixed, hideMajor);
+  const p = extra.hideParent;
+  const hidden = [
+    ...idsForMajor(tpl.fixed, hideMajor),
+    ...(p ? tpl.fixed.filter(([, , n]) => n === p || n.startsWith(p + '.')).map(([id]) => id) : []),
+    ...(extra.hideIds || []),
+  ];
   const customs: CustomSection[] = custom ? [{ id: 'cX', sectionNum: custom.num, title: 'Custom', content: 'x', level: 3 }] : [];
-  const flowed = reflowSectionNumbers(tpl.fixed, customs, {}, hidden, tpl.parentHeadings);
+  const flowed =
+    extra.reflow === false
+      ? { customs, numberOverrides: {} }
+      : reflowSectionNumbers(tpl.fixed, customs, {}, hidden, tpl.parentHeadings);
   const html = buildOmDocumentHtml({
     ctx,
     cover: emptyCover(),
@@ -27,7 +40,7 @@ function build(ctx: Ctx, hideMajor: number, custom: { major: number; num: string
     fixed: tpl.fixed,
     customSections: custom ? { [custom.major]: flowed.customs as CustomSection[] } : {},
     mediaMap: {},
-    sectionOverrides: { ...emptySectionOverrides(), hidden, numbers: flowed.numberOverrides },
+    sectionOverrides: { ...emptySectionOverrides(), hidden, numbers: flowed.numberOverrides, titles: extra.titles || {} },
   });
   const doc = new DOMParser().parseFromString(html, 'text/html');
   const headings = [...doc.querySelectorAll('h2, h3, h4')]
@@ -68,5 +81,42 @@ describe('custom section under a renumbered parent when an earlier major is hidd
     expect(out.headings.find((h) => h.endsWith(' Custom'))).toMatch(/^1\.3\.\d+ Custom$/);
     expect(out.headings).toEqual(out.toc);
     expect(out.legends).toBeGreaterThan(0);
+  });
+});
+
+describe('custom section under a renumbered parent when an earlier level-2 parent is hidden', () => {
+  it('TRT, 2.1 hidden, custom under 2.2: no Section 2.1 System Components heading, every heading is a TOC entry', () => {
+    const out = build(trt, 0, { major: 2, num: '2.2.9' }, { hideParent: '2.1' });
+    expect(out.headings.join('|')).not.toContain('System Components');
+    expect(out.headings).toContain('2.1 Auxiliary Components');
+    expect(out.headings.filter((h) => h.startsWith('2.1 '))).toEqual(['2.1 Auxiliary Components']);
+    expect(out.sameEntries).toBe(true);
+  });
+
+  it('TRT, 4.1 hidden, custom under 4.1 or 4.2: no Section 4.1 RO Control Panel Components heading', () => {
+    for (const num of ['4.1.9', '4.2.9']) {
+      const out = build(trt, 0, { major: 4, num }, { hideParent: '4.1' });
+      expect(out.headings.join('|'), num).not.toContain('RO Control Panel Components');
+      expect(out.sameEntries, num).toBe(true);
+    }
+  });
+});
+
+describe('a parent heading printed over a custom section uses the renamed parent title', () => {
+  it('PS, 1.3 renamed, first child hidden and a custom in its place: prints the renamed title once, legend kept', () => {
+    const out = build(ps, 0, { major: 1, num: '1.3.1' }, { hideIds: ['s1_3_1'], titles: { s1_3: 'Renamed Safety' }, reflow: false });
+    expect(out.headings.filter((h) => h.startsWith('1.3 '))).toEqual(['1.3 Renamed Safety']);
+    expect(out.headings.join('|')).not.toContain('Safety Information');
+    expect(out.headings).toContain('1.3.1 Custom');
+    expect(out.legends).toBeGreaterThan(0);
+    // Same title the parent prints over its own first child when nothing is hidden.
+    const plain = build(ps, 0, null, { titles: { s1_3: 'Renamed Safety' }, reflow: false });
+    expect(plain.headings.filter((h) => h.startsWith('1.3 '))).toEqual(['1.3 Renamed Safety']);
+  });
+
+  it('TRT, 2.2 renamed, first child hidden and a custom in its place: prints the renamed title', () => {
+    const out = build(trt, 0, { major: 2, num: '2.2.1' }, { hideIds: ['s2_2_1'], titles: { s2_2: 'Renamed Auxiliary' }, reflow: false });
+    expect(out.headings.filter((h) => h.startsWith('2.2 '))).toEqual(['2.2 Renamed Auxiliary']);
+    expect(out.headings.join('|')).not.toContain('Auxiliary Components');
   });
 });
