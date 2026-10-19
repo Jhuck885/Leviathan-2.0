@@ -32,7 +32,8 @@ import {
   resolveSectionTitle,
   isHidden,
 } from './om-section-overrides';
-import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from './om-section-numbering';
+import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers } from './om-section-numbering';
+import { headingMark, resolveXrefPlaceholders, templateParentForDisplay, xrefPlaceholder } from './om-xref';
 import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginate';
 import { resolvedTableWidth } from './om-table-col-widths';
 import {
@@ -324,11 +325,16 @@ export function buildOmDocumentHtml(opts: {
   html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
 
   const emittedNums = new Set<string>();
-  const addHeading = (level: number, num: string, title: string) => {
+  const xrefHeadings: { ids: string[]; num: string }[] = [];
+  const addHeading = (level: number, num: string, title: string, ids: string[] = []) => {
     emittedNums.add(num);
     const color = level === 1 ? majorColor : '#111111';
     const shown = displaySectionNum(num);
-    const label = boldSectionLabel(shown, stripLeadingNum(num, title), color);
+    let label = boldSectionLabel(shown, stripLeadingNum(num, title), color);
+    if (ids.length) {
+      label = headingMark(xrefHeadings.length) + label;
+      xrefHeadings.push({ ids, num });
+    }
     if (level === 1) {
       html +=
         `<h2 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-major-heading" style="` +
@@ -360,6 +366,7 @@ export function buildOmDocumentHtml(opts: {
       linkColor: majorColor,
       ...(align ? { align } : {}),
       fallbackAlign: fallback,
+      xref: xrefPlaceholder,
     });
 
   const textBoxHtml = (id: string) => {
@@ -413,7 +420,7 @@ export function buildOmDocumentHtml(opts: {
     const trtHmi = isTrt && id === 's4_1_2' && (getMedia(mediaMap, id).hmiPlates || []).length > 0;
     if (!val && !hasMedia && !isHmi && !trtHmi) return;
 
-    addHeading(lvl, num, title);
+    addHeading(lvl, num, title, [id]);
     html += renderFiguresHtml(id, mediaMap, figureNums, 'before');
     if (val) html += bodyPara(val, undefined, bodyAlignOf(id));
     emitTextBox(id);
@@ -428,7 +435,7 @@ export function buildOmDocumentHtml(opts: {
 
   const renderCustom = (s: CustomSec, skipHeading = false) => {
     if (s.box || isSoloPage(s)) return;
-    if (!skipHeading) addHeading(s.level, s.sectionNum, s.title);
+    if (!skipHeading) addHeading(s.level, s.sectionNum, s.title, [s.id]);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
     emitTextBox(s.id);
@@ -541,7 +548,7 @@ export function buildOmDocumentHtml(opts: {
     emitPagesBefore(String(n));
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
-    addHeading(1, shownMajor, majorTitle);
+    addHeading(1, shownMajor, majorTitle, majorCustom ? [majorId, majorCustom.id] : [majorId]);
     renderedMajors.add(n);
 
     const majorVal = getVal(majorId);
@@ -645,7 +652,12 @@ export function buildOmDocumentHtml(opts: {
               kids.length > 0 && kids.every(([kidId]) => isHidden(kidId, overrides));
             if (!allHidden && !emittedNums.has(displayParent)) {
               emittedParents.add(templateParent);
-              addHeading(2, displayParent, resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides));
+              addHeading(
+                2,
+                displayParent,
+                resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides),
+                [parentSlotId(templateParent)]
+              );
               if (templateParent === '1.3') html += renderSafetyLegendHtml(safetyLegend);
               emitParentBody(templateParent);
             } else if (!allHidden) {
@@ -664,7 +676,8 @@ export function buildOmDocumentHtml(opts: {
           const parentTitle = tpl.parentHeadings[parentNum];
           if (parentTitle && !emittedParents.has(parentNum)) {
             emittedParents.add(parentNum);
-            addHeading(2, parentNum, parentTitle);
+            const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings);
+            addHeading(2, parentNum, parentTitle, templateParent ? [parentSlotId(templateParent)] : []);
             if (parentNum === '1.3') html += renderSafetyLegendHtml(safetyLegend);
             emitParentBody(parentNum);
           }
@@ -685,7 +698,7 @@ export function buildOmDocumentHtml(opts: {
         )
       ) {
         if (!emittedParents.has('1.7')) {
-          addHeading(2, '1.7', tpl.parentHeadings['1.7'] || 'Warranty and Limitations');
+          addHeading(2, '1.7', tpl.parentHeadings['1.7'] || 'Warranty and Limitations', [parentSlotId('1.7')]);
           emitParentBody('1.7');
         }
       }
@@ -751,5 +764,5 @@ export function buildOmDocumentHtml(opts: {
   });
 
   html += `</div>`;
-  return html;
+  return resolveXrefPlaceholders(html, xrefHeadings, majorColor);
 }
