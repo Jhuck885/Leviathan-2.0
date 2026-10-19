@@ -52,7 +52,7 @@ export function SafetyLegendEditor({
       {open && (
         <div className="px-3 pb-3 space-y-2">
           <p className="text-[11px] text-gray-500">
-            Printed under 1.3 Safety Information. Icons stay as they are; a blank field prints the default text.
+            Printed under 1.3 Safety Information, and in any section where + Safety Legend is added. Icons stay as they are; a blank field prints the default text.
           </p>
           {rows.map((row, i) => {
             const type: SafetyLegendType = row.type;

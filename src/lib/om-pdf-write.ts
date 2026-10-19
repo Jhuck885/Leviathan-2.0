@@ -282,26 +282,37 @@ export type WriteOmPdfOptions = {
 };
 
 export async function writeOmPdfBytes(htmlBody: string, title: string, opts: WriteOmPdfOptions = {}): Promise<Uint8Array> {
+  const blocks = blocksFromHtml(htmlBody);
+  if (!blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) return renderPdf(blocks, title, null);
+  let bytes: Uint8Array | null = null;
+  try {
+    bytes = await (opts.loadSymbolFont || fetchSymbolFont)();
+  } catch (err) {
+    console.warn('Symbol font unavailable; arrows and check marks print as spaces.', err);
+  }
+  if (bytes) {
+    try {
+      // The subset is built inside save(), so a font that loads but cannot be subset fails here too.
+      return await renderPdf(blocks, title, bytes);
+    } catch (err) {
+      console.warn('Symbol font could not be embedded; arrows and check marks print as spaces.', err);
+    }
+  }
+  // Without the font, print them as spaces, exactly as before.
+  return renderPdf(blocksFromHtml(htmlBody, true), title, null);
+}
+
+async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8Array | null): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(withoutSymbolFontChars(winAnsi(title || 'O&M')));
   const font = await pdf.embedFont(StandardFonts.Helvetica);
   const bold = await pdf.embedFont(StandardFonts.HelveticaBold);
-  let blocks = blocksFromHtml(htmlBody);
   const fonts: Fonts = { symbol: null };
-  if (blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) {
-    try {
-      const bytes = await (opts.loadSymbolFont || fetchSymbolFont)();
-      if (bytes) {
-        const fontkit = (await import('@pdf-lib/fontkit')).default;
-        pdf.registerFontkit(fontkit);
-        // Six-letter tag + '+' is the PDF convention for a subset font name.
-        fonts.symbol = await pdf.embedFont(bytes, { subset: true, customName: 'OMSYMB+DejaVuSans' });
-      }
-    } catch (err) {
-      console.warn('Symbol font unavailable; arrows and check marks print as spaces.', err);
-    }
-    // Without the font, print them as spaces, exactly as before.
-    if (!fonts.symbol) blocks = blocksFromHtml(htmlBody, true);
+  if (symbolFontBytes) {
+    const fontkit = (await import('@pdf-lib/fontkit')).default;
+    pdf.registerFontkit(fontkit);
+    // Six-letter tag + '+' is the PDF convention for a subset font name.
+    fonts.symbol = await pdf.embedFont(symbolFontBytes, { subset: true, customName: 'OMSYMB+DejaVuSans' });
   }
   const maxW = PAGE_W - MARGIN * 2;
 
