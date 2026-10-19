@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   INDENT_UNIT,
   INDENT_PX,
-  isSafeHttpUrl,
+  safeLinkHref,
   normalizeHex,
   displayLineHtml,
   serializeLineEl,
@@ -25,6 +25,7 @@ import {
   applyMultiLineUnderline,
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
+import { createLink, linkAtRange, unlinkKeepText, updateLink } from '@/lib/om-rich-link-edit';
 
 type Props = {
   value: string;
@@ -283,6 +284,7 @@ export function RichTextArea({
   const focusedRef = useRef(false);
   const lastRef = useRef(value);
   const savedSelRef = useRef<ColorSavedSel | null>(null);
+  const linkRef = useRef<HTMLAnchorElement | null>(null);
   const [hex, setHex] = useState('#1C1C1C');
 
   const rememberRange = () => {
@@ -291,6 +293,7 @@ export function RichTextArea({
     const sel = window.getSelection();
     if (!sel || !sel.rangeCount) return;
     const range = sel.getRangeAt(0);
+    if (root.contains(range.startContainer)) linkRef.current = linkAtRange(root, range);
     if (range.collapsed || !String(range).length) return;
     const all = lineEls(root);
     if (!all.length) {
@@ -411,32 +414,75 @@ export function RichTextArea({
     emit();
   };
 
+  const LINK_ONLY = 'Only http://, https://, mailto: or tel: links are allowed.';
+
+  const currentLink = (): HTMLAnchorElement | null => {
+    const root = rootRef.current;
+    const a = linkRef.current;
+    return root && a && root.contains(a) ? a : null;
+  };
+
+  const finishLinkEdit = (line: HTMLElement | null) => {
+    if (line) refreshLine(line);
+    linkRef.current = null;
+    emit();
+  };
+
+  const editLink = (a: HTMLAnchorElement) => {
+    const url = window.prompt(
+      'Link URL (https://\u2026, mailto:\u2026 or tel:\u2026). Leave empty to remove the link and keep the text.',
+      a.getAttribute('href') || ''
+    );
+    if (url === null) return;
+    const line = closestLine(a);
+    if (!url.trim()) {
+      unlinkKeepText(a);
+      finishLinkEdit(line);
+      return;
+    }
+    if (!safeLinkHref(url)) {
+      alert(LINK_ONLY);
+      return;
+    }
+    const text = window.prompt('Link text (what the reader sees)', a.textContent || '');
+    if (text === null) return;
+    updateLink(a, url, text);
+    finishLinkEdit(line);
+  };
+
+  const removeLink = () => {
+    const a = currentLink();
+    if (!a) return;
+    const line = closestLine(a);
+    unlinkKeepText(a);
+    finishLinkEdit(line);
+  };
+
   const applyLink = () => {
+    const existing = currentLink();
+    if (existing) {
+      editLink(existing);
+      return;
+    }
     restoreSaved();
     const sel = window.getSelection();
     const selected = sel && sel.rangeCount ? sel.toString().trim() : '';
+    const looksLikeUrl = !!safeLinkHref(selected);
     const url = window.prompt(
-      'Enter URL (https://\u2026)',
-      selected.startsWith('http') ? selected : 'https://'
+      'Enter URL (https://\u2026, mailto:\u2026 or tel:\u2026)',
+      looksLikeUrl ? selected : 'https://'
     );
     if (!url || !url.trim()) return;
-    if (!isSafeHttpUrl(url.trim())) {
-      alert('Only http:// or https:// links are allowed.');
+    if (!safeLinkHref(url)) {
+      alert(LINK_ONLY);
       return;
     }
     const label =
-      selected && !selected.startsWith('http')
+      selected && !looksLikeUrl
         ? selected
         : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
-    const a = document.createElement('a');
-    a.className = 'om-link';
-    a.href = url.trim();
-    a.target = '_blank';
-    a.rel = 'noopener noreferrer';
-    a.style.color = '#1565A3';
-    a.style.fontWeight = '700';
-    a.style.textDecoration = 'underline';
-    a.textContent = label;
+    const a = createLink(document, url, label);
+    if (!a) return;
     const live = window.getSelection();
     if (live && live.rangeCount && !live.getRangeAt(0).collapsed) {
       live.getRangeAt(0).deleteContents();
@@ -544,6 +590,7 @@ export function RichTextArea({
       applyWrap('underline');
     } else if (key === 'k') {
       e.preventDefault();
+      rememberRange();
       applyLink();
     }
   };
@@ -618,6 +665,7 @@ export function RichTextArea({
             else if (picked === 'italic') applyWrap('italic');
             else if (picked === 'underline') applyWrap('underline');
             else if (picked === 'link') applyLink();
+            else if (picked === 'unlink') removeLink();
             else if (picked === 'indent') applyIndent(false);
             else if (picked === 'outdent') applyIndent(true);
             else if (picked === 'left' || picked === 'center' || picked === 'right' || picked === 'justify') applyLineAlign(picked);
@@ -639,7 +687,8 @@ export function RichTextArea({
               {opt.label}
             </option>
           ))}
-          <option value="link">Link</option>
+          <option value="link">Link (add or edit)</option>
+          <option value="unlink">Remove link</option>
           <option value="indent">Indent</option>
           <option value="outdent">Outdent</option>
           <option value="left">Left</option>
@@ -736,10 +785,12 @@ export function RichTextArea({
         onClick={(e) => {
           rememberRange();
           const a = (e.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
-          if (!a || !a.href) return;
+          if (!a) return;
           e.preventDefault();
+          if (!(e.ctrlKey || e.metaKey)) return;
           e.stopPropagation();
-          window.open(a.href, '_blank', 'noopener,noreferrer');
+          const href = safeLinkHref(a.getAttribute('href') || '');
+          if (href) window.open(href, '_blank', 'noopener,noreferrer');
         }}
         onPaste={(e) => {
           e.preventDefault();

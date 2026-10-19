@@ -16,13 +16,53 @@ function escAttr(s: string): string {
   return escHtml(s).replace(/'/g, '\u0026#39;');
 }
 
-export function isSafeHttpUrl(url: string): boolean {
-  try {
-    const u = new URL(url.trim());
-    return u.protocol === 'http:' || u.protocol === 'https:';
-  } catch {
-    return false;
+const LINK_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+
+function hasControlChar(s: string): boolean {
+  for (let i = 0; i < s.length; i += 1) {
+    const c = s.charCodeAt(i);
+    if (c < 0x20 || c === 0x7f) return true;
   }
+  return false;
+}
+
+export function safeLinkHref(url: string): string | null {
+  const raw = String(url ?? '').trim();
+  if (!raw || hasControlChar(raw)) return null;
+  const scheme = raw.match(/^([a-z][a-z0-9+.-]*):/i);
+  if (!scheme) return null;
+  const protocol = scheme[1].toLowerCase() + ':';
+  if (!LINK_SCHEMES.has(protocol)) return null;
+  let parsed: URL;
+  try {
+    parsed = new URL(raw);
+  } catch {
+    return null;
+  }
+  if (parsed.protocol !== protocol) return null;
+  const rest = raw.slice(scheme[0].length);
+  if (protocol === 'http:' || protocol === 'https:') {
+    if (!/^\/\//.test(rest) || !parsed.hostname) return null;
+  } else if (protocol === 'mailto:') {
+    if (!/^[^\s@?]+@[^\s@?]+/.test(rest)) return null;
+  } else {
+    let number = rest;
+    try {
+      number = decodeURIComponent(rest);
+    } catch {
+      return null;
+    }
+    if (!/^\+?[0-9().\- ]*[0-9][0-9().\- ]*$/.test(number)) return null;
+  }
+  return raw;
+}
+
+export function isSafeLinkUrl(url: string): boolean {
+  return safeLinkHref(url) !== null;
+}
+
+function markerHref(href: string): string {
+  return href.replace(/\(/g, '%28').replace(/\)/g, '%29');
 }
 
 export function normalizeHex(input: string): string | null {
@@ -41,19 +81,23 @@ export function normalizeHex(input: string): string | null {
 
 function decodeEntities(s: string): string {
   return s
-    .replace(/&/g, '&')
-    .replace(/</g, '<')
-    .replace(/>/g, '>')
-    .replace(/"/g, '"');
+    .replace(/\u0026lt;/g, '<')
+    .replace(/\u0026gt;/g, '>')
+    .replace(/\u0026quot;/g, '"')
+    .replace(/\u0026#39;/g, "'")
+    .replace(/\u0026amp;/g, '\u0026');
 }
 
-function linkHtml(href: string, label: string, color: string): string {
+function linkOpenTag(href: string, color: string): string {
   const c = color || '#00468B';
   return (
     `<a class="om-link" href="${escAttr(href)}" target="_blank" rel="noopener noreferrer" ` +
-    `style="color:${c} !important;-webkit-text-fill-color:${c} !important;font-weight:700;text-decoration:underline;">${label}</a>`
+    `style="color:${c} !important;-webkit-text-fill-color:${c} !important;font-weight:700;text-decoration:underline;">`
   );
 }
+
+const LINK_TOKEN = /\uE000(\d+)\uE001/g;
+const LINKED_SPAN = /(\uE000\d+\uE001[\s\S]*?<\/a>)/;
 
 export type FormatRichTextOptions = {
   linkColor?: string;
@@ -443,31 +487,42 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
   s = applySizeMarkers(s);
   s = applyColorMarkers(s, forPrint);
 
+  const openTags: string[] = [];
+  const hold = (tag: string) => {
+    openTags.push(tag);
+    return `\uE000${openTags.length - 1}\uE001`;
+  };
+  s = s.replace(/[\uE000\uE001]/g, '');
+
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
-    const href = url.trim();
-    const decoded = decodeEntities(href);
-    if (!isSafeHttpUrl(decoded)) return _m;
-    return linkHtml(decoded, label, linkColor);
+    const href = safeLinkHref(decodeEntities(url));
+    if (!href) return _m;
+    return hold(linkOpenTag(href, linkColor)) + label + '</a>';
   });
 
-  s = s.replace(
-    /(?<!href="|href=')(https?:\/\/[^\s<>"']+)/g,
-    (url) => {
-      const decoded = decodeEntities(url);
-      if (!isSafeHttpUrl(decoded)) return url;
-      let core = decoded;
-      let trail = '';
-      while (/[.,);:\]]$/.test(core)) {
-        trail = core.slice(-1) + trail;
-        core = core.slice(0, -1);
-      }
-      if (!isSafeHttpUrl(core)) return url;
-      return linkHtml(core, escHtml(core), linkColor) + trail;
-    }
-  );
+  s = s
+    .split(LINKED_SPAN)
+    .map((part) =>
+      LINKED_SPAN.test(part)
+        ? part
+        : part.replace(/(https?:\/\/[^\s<>"']+)/g, (url) => {
+            const decoded = decodeEntities(url);
+            if (!isSafeLinkUrl(decoded)) return url;
+            let core = decoded;
+            let trail = '';
+            while (/[.,);:\]]$/.test(core)) {
+              trail = core.slice(-1) + trail;
+              core = core.slice(0, -1);
+            }
+            if (!isSafeLinkUrl(core)) return url;
+            return hold(linkOpenTag(core, linkColor)) + escHtml(core) + '</a>' + escHtml(trail);
+          })
+    )
+    .join('');
 
   s = applyEmphasis(s);
   s = stripDanglingMarkers(s);
+  s = s.replace(LINK_TOKEN, (_m, i: string) => openTags[Number(i)] || '');
   return applyColorMarkers(s, forPrint);
 }
 
@@ -521,8 +576,8 @@ export function serializeRichNode(node: Node): string {
   const tag = el.tagName.toLowerCase();
   const inner = [...el.childNodes].map(serializeRichNode).join('');
   if (tag === 'a') {
-    const href = el.getAttribute('href') || '';
-    if (isSafeHttpUrl(href)) return `[${inner || href}](${href})`;
+    const href = safeLinkHref(el.getAttribute('href') || '');
+    if (href) return `[${inner || href}](${markerHref(href)})`;
     return inner;
   }
   if (tag === 'font' || tag === 'span') {
@@ -699,8 +754,9 @@ export function insertMarkdownLink(
 ): { next: string; selStart: number; selEnd: number } {
   const selected = value.slice(start, end);
   const label = selected.trim() || labelFallback;
-  const href = url.trim();
-  const insertion = `[${label}](${href})`;
+  const href = safeLinkHref(url);
+  if (!href) return { next: value, selStart: start, selEnd: end };
+  const insertion = `[${label}](${markerHref(href)})`;
   const next = value.slice(0, start) + insertion + value.slice(end);
   return {
     next,
