@@ -11,6 +11,7 @@ import {
 } from './drive-drafts';
 import { isDatabaseConfigured } from './prisma';
 import { BookExistsError, DriveCheckError } from './draft-number-guard';
+import { isPlaceholderDocNumber } from './om-unnumbered';
 import {
   getPrismaOmManualRepository,
   type OmDraftPayload,
@@ -85,6 +86,7 @@ function summaryFromRecord(row: {
   createdBy: string | null;
   updatedBy: string | null;
   sizeBytes: number;
+  manualStatus?: string;
 }): BookSummary {
   return row;
 }
@@ -272,12 +274,14 @@ export async function renameBook(opts: {
   }
   const prevCtx =
     current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
-  const nextCtx = {
+  const nextCtx: Record<string, unknown> = {
     ...prevCtx,
     ...(opts.ctxPatch || {}),
     documentNumber: to,
     num: to,
   };
+  // Master/Working is a label for unnumbered manuals only; it is dropped once a number is assigned.
+  if (isPlaceholderDocNumber(from) && !isPlaceholderDocNumber(to)) delete nextCtx.manualStatus;
   const body: Record<string, unknown> = {
     ...current,
     documentNumber: to,
@@ -451,6 +455,8 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
     documentNumber: to,
     num: to,
   };
+  // Copying an unnumbered manual to a real number: the Master/Working label stays with the source.
+  if (isPlaceholderDocNumber(from) && !isPlaceholderDocNumber(to)) delete nextCtx.manualStatus;
   const body: Record<string, unknown> = {
     ...current,
     documentNumber: to,

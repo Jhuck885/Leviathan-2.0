@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { renameBook } from '@/lib/draft-cabinet';
+import { parseDocumentNumber } from '@/domain/document-number';
+import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
+import { ASSIGN_INVALID_MESSAGE } from '@/lib/om-assign-number';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE, DRIVE_CHECK_MESSAGE, DriveCheckError, isBookExists } from '@/lib/draft-number-guard';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 
@@ -26,6 +29,15 @@ export async function POST(req: NextRequest) {
         { error: 'Both "from" and "to" document numbers are required.' },
         { status: 400 }
       );
+    }
+    if (from !== to && isPlaceholderDocNumber(to)) {
+      return NextResponse.json(
+        { error: 'A book cannot be moved to an unnumbered key.' },
+        { status: 400 }
+      );
+    }
+    if (from !== to && isPlaceholderDocNumber(from) && !parseDocumentNumber(to)) {
+      return NextResponse.json({ error: ASSIGN_INVALID_MESSAGE }, { status: 400 });
     }
     if (from === to && Object.keys(ctxPatch).length === 0) {
       return NextResponse.json(

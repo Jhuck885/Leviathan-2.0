@@ -4,6 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { omBuilderHref } from '@/lib/om-draft-boot';
+import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 
 type DraftSummary = {
   id: string;
@@ -17,6 +18,7 @@ type DraftSummary = {
   createdBy: string | null;
   updatedBy: string | null;
   sizeBytes?: number;
+  manualStatus?: string;
 };
 
 function formatWhen(iso: string): string {
@@ -212,7 +214,10 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   };
 
   const removeDraft = async (docNum: string) => {
-    if (!confirm(`Delete this draft?\n\n${docNum}\n\nThe document number stays on the register. The book is removed.`)) {
+    const prompt = isPlaceholderDocNumber(docNum)
+      ? 'Delete this unnumbered manual?\n\nThe book is removed.'
+      : `Delete this draft?\n\n${docNum}\n\nThe document number stays on the register. The book is removed.`;
+    if (!confirm(prompt)) {
       return;
     }
     setDeleting(true);
@@ -329,7 +334,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                   />
                   <div className="min-w-0 flex-1">
                     <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
-                      {d.documentNumber}
+                      {isPlaceholderDocNumber(d.documentNumber) ? unnumberedLabel(d) : d.documentNumber}
                     </div>
                     <div className="text-[12px] font-medium mt-1">{d.client || '\u2014'}</div>
                     <div className="text-[11px] text-gray-500">{d.description || '\u2014'}</div>
@@ -349,7 +354,8 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                   </button>
                   <button
                     type="button"
-                    disabled={deleting}
+                    disabled={deleting || isPlaceholderDocNumber(d.documentNumber)}
+                    title={isPlaceholderDocNumber(d.documentNumber) ? 'Open the manual, then use Assign number' : undefined}
                     onClick={() => startRename(d)}
                     className="text-[12px] font-semibold text-gray-700 border border-gray-300 px-3 py-2 rounded"
                   >
@@ -401,7 +407,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     </td>
                     <td className="py-2.5 pr-2 align-top">
                       <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
-                        {d.documentNumber}
+                        {isPlaceholderDocNumber(d.documentNumber) ? unnumberedLabel(d) : d.documentNumber}
                       </div>
                       <div className="text-[10px] text-gray-400 mt-0.5">
                         {d.projectType || '\u2014'} · Rev {d.revision || '\u2014'} · draft
@@ -429,7 +435,8 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       </button>
                       <button
                         type="button"
-                        disabled={deleting}
+                        disabled={deleting || isPlaceholderDocNumber(d.documentNumber)}
+                        title={isPlaceholderDocNumber(d.documentNumber) ? 'Open the manual, then use Assign number' : undefined}
                         onClick={() => startRename(d)}
                         className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1"
                       >

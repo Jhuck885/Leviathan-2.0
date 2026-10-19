@@ -1,5 +1,6 @@
 'use client';
 
+import { isPlaceholderDocNumber, manualStatusOf, MANUAL_STATUSES, type ManualStatus } from '@/lib/om-unnumbered';
 import { useEffect, useState } from 'react';
 import { coverProjectNumberLine } from '@/lib/om-front-matter';
 import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
@@ -20,6 +21,8 @@ export type DocCtx = {
   revision: string;
   revisionLabel: string;
   wetTemplateId?: string;
+  /** Label only, for an unnumbered manual. */
+  manualStatus?: ManualStatus;
 };
 
 type Props = {
@@ -68,6 +71,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
     onCtxChange(next);
   }, [ctx, onCtxChange]);
 
+  const unnumbered = isPlaceholderDocNumber(ctx.documentNumber);
   const shownType = coverDocTypeCode(ctx.documentNumber, ctx.docType) || ctx.docType;
   const shownName = docTypeNameFor(shownType) || ctx.docTypeName;
 
@@ -115,6 +119,32 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
             Document Number
           </label>
+          {unnumbered ? (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="text-[13px] font-medium">Unnumbered</div>
+              <select
+                value={manualStatusOf(ctx) || 'Working'}
+                onChange={(e) => onCtxChange({ ...ctx, manualStatus: e.target.value as ManualStatus })}
+                aria-label="Manual label"
+                className="text-[11px] px-1.5 py-0.5 rounded border border-gray-300"
+              >
+                {MANUAL_STATUSES.map((s) => (
+                  <option key={s} value={s}>{s}</option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => setRenameOpen(true)}
+                className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded border border-gray-300 text-gray-600 hover:border-mci-red hover:text-mci-red"
+                title="Give this manual its document number"
+              >
+                Assign number
+              </button>
+              <p className="w-full text-[10px] text-gray-400">
+                Master / Working is a label only. It does not issue, register or number the manual. Saved on the next Save Draft.
+              </p>
+            </div>
+          ) : (
           <div className="flex flex-wrap items-center gap-2">
             <div className="text-[13px] font-medium font-mono break-all">{ctx.documentNumber}</div>
             <button
@@ -126,6 +156,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
               Change number
             </button>
           </div>
+          )}
         </div>
         <div>
           <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
@@ -190,6 +221,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           revisionLabel: ctx.revisionLabel,
           docType: shownType,
           docTypeName: shownName,
+          manualStatus: ctx.manualStatus,
         }}
         onClose={() => setRenameOpen(false)}
         onRenamed={({ to, ctx: next }) => {
@@ -197,8 +229,10 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             projectTypeFromDocumentNumber(to) ||
             String(next.projectType ?? ctx.projectType);
           const kind = coverDocTypeCode(to, String(next.docType ?? ctx.docType));
+          const numbered = { ...ctx };
+          if (unnumbered && !isPlaceholderDocNumber(to)) delete numbered.manualStatus;
           onCtxChange({
-            ...ctx,
+            ...numbered,
             documentNumber: to,
             projectNumber: String(next.projectNumber ?? ctx.projectNumber),
             client: String(next.client ?? ctx.client),

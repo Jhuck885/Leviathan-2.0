@@ -1,4 +1,5 @@
 import { DraftsList } from '@/components/DraftsList';
+import { NewUnnumberedManual } from '@/components/NewUnnumberedManual';
 import { AppNav } from '@/components/AppNav';
 import Link from 'next/link';
 
@@ -44,6 +45,8 @@ export default function DashboardPage() {
               Resume the last document context in this browser, or open a draft below.
             </p>
           </Link>
+
+          <NewUnnumberedManual />
         </div>
 
         <DraftsList />

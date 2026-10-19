@@ -1,5 +1,6 @@
 'use client';
 
+import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { useRef } from 'react';
 import {
   type OmCoverData,
@@ -275,13 +276,15 @@ export function OmCoverPanel({
             </label>
             <input
               type="text"
-              value={documentNumber}
+              value={displayDocNumber(documentNumber)}
               readOnly
               className="w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded bg-gray-50 text-gray-800"
-              placeholder="MCI–PS–000001–CLIENT–DESC–OMM–REV0.1"
+              placeholder={isPlaceholderDocNumber(documentNumber) ? 'Unnumbered. Use Assign number above when you have one.' : 'MCI–PS–000001–CLIENT–DESC–OMM–REV0.1'}
             />
             <p className="text-[10px] text-gray-400 mt-1">
-              Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.
+              {isPlaceholderDocNumber(documentNumber)
+                ? 'Prints on the cover and in the header of every page once assigned. Use Assign number to give this manual its number.'
+                : 'Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.'}
             </p>
           </div>
 

@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { isDatabaseConfigured } from '@/lib/prisma';
 import { checkRegisterClear } from '@/lib/register-admin';
+import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 
 export const runtime = 'nodejs';
@@ -54,6 +55,12 @@ export async function POST(req: NextRequest) {
     const documentNumber = String(body.documentNumber || '').trim();
     if (!documentNumber) {
       return NextResponse.json({ error: 'documentNumber required' }, { status: 400 });
+    }
+    if (isPlaceholderDocNumber(documentNumber)) {
+      return NextResponse.json(
+        { error: 'An unnumbered manual cannot be added to the register. Assign a document number first.' },
+        { status: 400 }
+      );
     }
 
     const repo = getPrismaDocumentRegisterRepository();
