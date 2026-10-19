@@ -249,3 +249,111 @@ describe('templates keep legend overrides', () => {
     expect(normalizeSectionOverrides(snap.sectionOverrides).safetyLegend).toEqual(edited());
   });
 });
+
+describe('inline safety alerts follow the legend', () => {
+  // Captured on origin/main eab6f3b with the same fixture, fake clock 2026-10-19T12:00Z.
+  const MAIN_INLINE_SHA: Record<string, string> = {
+    ps: '6daa4ae577c86a15d89fbd590300dd42a32686eabf2eb547dab2da9bdd0cbac9',
+    trt: '670494862bc19308570aed20ac52a3ae6a08e2933a5eca61988438e465e39650',
+  };
+  type Media = Parameters<typeof buildOmDocumentHtml>[0]['mediaMap'];
+  const alerts = [
+    { id: 'a1', type: 'DANGER', message: SAFETY_ALERT_DEFS.DANGER.definition },
+    { id: 'a2', type: 'DANGER', message: 'Typed DANGER message stays.' },
+    { id: 'a3', type: 'WARNING', message: '' },
+    { id: 'a4', type: 'CHECK', message: 'Check the valve.' },
+  ];
+  const media = (hmi: boolean) =>
+    ({
+      s1_3_1: { images: [], tables: [], alerts },
+      ...(hmi
+        ? {
+            s4_1_2: {
+              images: [],
+              tables: [],
+              alerts: [],
+              hmiPlates: [
+                {
+                  id: 'h1',
+                  title: 'Main screen',
+                  description: 'Desc',
+                  dataUrl: 'data:image/png;base64,AAAA',
+                  alerts: [{ id: 'h1a', type: 'DANGER', message: SAFETY_ALERT_DEFS.DANGER.definition }],
+                },
+              ],
+            },
+          }
+        : {}),
+    }) as unknown as Media;
+
+  function inlineDoc(ctx: Ctx, sectionOverrides: SectionOverrides = emptySectionOverrides()): string {
+    const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });
+    return buildOmDocumentHtml({
+      ctx,
+      cover: emptyCover(),
+      revisionRows: defaultRevisionRows(ctx),
+      fields: { s1_3_1: 'Follow the site safety plan.', s4_1_2: 'HMI text.' },
+      fixed: tpl.fixed,
+      customSections: {},
+      mediaMap: media(ctx.projectType === 'TRT'),
+      sectionOverrides,
+    });
+  }
+
+  /** Inline boxes only (the legend's own boxes are cut out). */
+  function inlineBoxes(html: string): { type: string; label: string; msg: string }[] {
+    const leg = legendBlock(html);
+    const rest = html.replace(leg, '');
+    return [...rest.matchAll(/<div class="om-safety-alert"[\s\S]*?alt="([A-Z]+)"[\s\S]*?class="om-safety-label"[^>]*>([^<]*)<\/div><div class="om-safety-msg"[^>]*>([\s\S]*?)<\/div><\/div>/g)].map(
+      (m) => ({ type: m[1], label: m[2], msg: m[3] })
+    );
+  }
+
+  const renamed = () =>
+    normalizeSafetyLegend({ items: { DANGER: { label: 'HAZARD', definition: 'Energized equipment. Lock out first.' } } });
+
+  it('a manual with inline alerts and no legend changes matches main byte for byte', () => {
+    expect(sha(inlineDoc(ps))).toBe(MAIN_INLINE_SHA.ps);
+    expect(sha(inlineDoc(trt))).toBe(MAIN_INLINE_SHA.trt);
+  });
+
+  it('after a rename, DANGER boxes show the new label; stock-text boxes show the new definition; icons unchanged', () => {
+    const html = inlineDoc(trt, { ...emptySectionOverrides(), safetyLegend: renamed() });
+    const boxes = inlineBoxes(html);
+    const danger = boxes.filter((b) => b.type === 'DANGER');
+    expect(danger.length).toBe(3);
+    expect(danger.every((b) => b.label === 'HAZARD')).toBe(true);
+    expect(danger.filter((b) => b.msg.includes('Energized equipment. Lock out first.')).length).toBe(2);
+    expect(danger.filter((b) => b.msg.includes('Typed DANGER message stays.')).length).toBe(1);
+    expect(html).not.toContain(SAFETY_ALERT_DEFS.DANGER.definition);
+    expect(boxes.find((b) => b.type === 'WARNING')?.label).toBe('WARNING');
+    expect(boxes.find((b) => b.type === 'CHECK')?.label).toBe(SAFETY_ALERT_DEFS.CHECK.label);
+    const dangerIcons = [...html.matchAll(/<img src="([^"]+)" alt="DANGER"/g)].map((m) => m[1]);
+    expect(dangerIcons.length).toBe(4);
+    expect(dangerIcons.every((src) => src === SAFETY_ICON_DATA.DANGER)).toBe(true);
+  });
+
+  it('a label-only rename keeps the stock definition in the boxes', () => {
+    const html = inlineDoc(ps, { ...emptySectionOverrides(), safetyLegend: normalizeSafetyLegend({ items: { DANGER: { label: 'HAZARD' } } }) });
+    const danger = inlineBoxes(html).filter((b) => b.type === 'DANGER');
+    expect(danger.map((b) => b.label)).toEqual(['HAZARD', 'HAZARD']);
+    expect(danger[0].msg).toContain(SAFETY_ALERT_DEFS.DANGER.definition);
+  });
+
+  it('after reset, inline alerts are back to main bytes', () => {
+    let o = renamed();
+    o = resetLegendItem(o, 'DANGER');
+    expect(o).toBeUndefined();
+    expect(sha(inlineDoc(ps, normalizeSectionOverrides({ safetyLegend: o })))).toBe(MAIN_INLINE_SHA.ps);
+    expect(sha(inlineDoc(trt, normalizeSectionOverrides({ safetyLegend: o })))).toBe(MAIN_INLINE_SHA.trt);
+  });
+
+  it('escapes legend text used in inline boxes', () => {
+    const o = normalizeSafetyLegend({ items: { DANGER: { label: '<i>HAZ</i>', definition: '<img src=x onerror=alert(1)> & more' } } });
+    const html = inlineDoc(ps, { ...emptySectionOverrides(), safetyLegend: o });
+    const danger = inlineBoxes(html).filter((b) => b.type === 'DANGER');
+    expect(danger[0].label).toBe('&lt;i&gt;HAZ&lt;/i&gt;');
+    expect(html).not.toContain('<img src=x');
+    expect(danger[0].msg).toContain('&lt;img src=x onerror=alert(1)&gt; &amp; more');
+  });
+});

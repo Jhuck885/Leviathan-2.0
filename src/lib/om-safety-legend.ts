@@ -121,3 +121,20 @@ export function resetLegendItem(raw: unknown, type: SafetyLegendType): SafetyLeg
   delete items[type];
   return normalizeSafetyLegend({ ...o, items });
 }
+
+/**
+ * What an inline alert of `type` should print instead of the stock text, or null when the
+ * manual's legend leaves that alert as stock (blank values count as stock).
+ */
+export function legendOverrideFor(
+  raw: unknown,
+  type: string
+): { label?: string; definition?: string } | null {
+  if (!isLegendType(type)) return null;
+  const t = normalizeSafetyLegend(raw)?.items?.[type];
+  if (!t) return null;
+  const out: { label?: string; definition?: string } = {};
+  if (t.label !== undefined && t.label.trim()) out.label = t.label;
+  if (t.definition !== undefined && t.definition.trim()) out.definition = t.definition;
+  return out.label !== undefined || out.definition !== undefined ? out : null;
+}

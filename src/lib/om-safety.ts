@@ -8,7 +8,7 @@ import {
 } from './om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 import { escHtml, formatRichText } from './om-rich-text';
-import { resolveSafetyLegend } from './om-safety-legend';
+import { legendOverrideFor, resolveSafetyLegend } from './om-safety-legend';
 
 const LINE = '#111';
 
@@ -80,23 +80,34 @@ export function renderSafetyLegendHtml(legend?: unknown): string {
   return html;
 }
 
+/**
+ * One inline alert box. With the manual's legend overrides, the box uses the legend's label for its
+ * type, and a message that is still the stock definition prints the legend's definition instead.
+ * Messages the writer typed are kept. Without overrides the output is unchanged.
+ */
 export function renderSafetyAlertHtml(
   alert: SectionSafetyAlert,
-  linkColor = '#00468B'
+  linkColor = '#00468B',
+  legend?: unknown
 ): string {
   const d = SAFETY_ALERT_DEFS[alert.type] || SAFETY_ALERT_DEFS.NOTE;
-  const msg = normalizeSafetyAlertMessage(alert.message || '') || '\u2014';
+  let msg = normalizeSafetyAlertMessage(alert.message || '') || '\u2014';
+  const over = legendOverrideFor(legend, alert.type);
+  if (over?.definition !== undefined && msg === normalizeSafetyAlertMessage(d.definition)) {
+    msg = over.definition;
+  }
   return alertBoxHtml(
     iconHtml(alert.type),
-    d.label,
+    over?.label !== undefined ? escHtml(over.label) : d.label,
     formatRichText(msg, { linkColor })
   );
 }
 
 export function renderSafetyAlertsHtml(
   alerts: SectionSafetyAlert[] | undefined,
-  linkColor = '#00468B'
+  linkColor = '#00468B',
+  legend?: unknown
 ): string {
   if (!alerts || !alerts.length) return '';
-  return alerts.map((a) => renderSafetyAlertHtml(a, linkColor)).join('');
+  return alerts.map((a) => renderSafetyAlertHtml(a, linkColor, legend)).join('');
 }

@@ -46,13 +46,13 @@ export function renderHmiScreenBlock(title: string, description: string, imageSr
 }
 
 
-export function renderHmiPlatesHtml(plates: HmiPlate[] | undefined): string {
+export function renderHmiPlatesHtml(plates: HmiPlate[] | undefined, safetyLegend?: unknown): string {
   if (!plates || !plates.length) return '';
   let html = '';
   plates.forEach((p) => {
     html += renderHmiScreenBlock(p.title || '', p.description || '', p.dataUrl || '');
     if (p.alerts && p.alerts.length) {
-      html += renderSafetyAlertsHtml(p.alerts);
+      html += renderSafetyAlertsHtml(p.alerts, undefined, safetyLegend);
     }
   });
   return html;
