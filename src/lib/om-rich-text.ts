@@ -137,6 +137,34 @@ export function escapeLinkText(s: string, braces = true): string {
   return braces ? out.replace(/\{/g, '\u0026#123;').replace(/\}/g, '\u0026#125;') : out;
 }
 
+// Inside a parsed label, each character reference from escapeLinkText is held as one
+// private-use character, so it counts as one visible character and no marker can land
+// inside it. `&amp;#93;` (the form inside escaped HTML) is held apart from `&#93;` so
+// the label is written back in the form it was read.
+const LABEL_REF = /^&(amp;)?#(38|93|123|125);/;
+const LABEL_RAW_BASE = 0xe100;
+const LABEL_AMP_BASE = 0xe200;
+
+function heldLabelChar(code: number, amp: boolean): string {
+  return String.fromCharCode((amp ? LABEL_AMP_BASE : LABEL_RAW_BASE) + code);
+}
+
+function visibleLabelText(text: string): string {
+  return text.replace(/[\ue100-\ue2ff]/g, (c) => String.fromCharCode((c.charCodeAt(0) - LABEL_RAW_BASE) % 0x100));
+}
+
+// Label text as stored: held references go back to their form; a `]`, `{` or `}` that is
+// plain text in the label is written as a reference so it cannot end the label or turn
+// into a marker.
+function storedLabelText(text: string): string {
+  return text.replace(/[\ue100-\ue2ff\]{}]/g, (c) => {
+    const code = c.charCodeAt(0);
+    if (code < LABEL_RAW_BASE) return '&#' + code + ';';
+    const amp = code >= LABEL_AMP_BASE;
+    return (amp ? '&amp;' : '&') + '#' + ((code - LABEL_RAW_BASE) % 0x100) + ';';
+  });
+}
+
 export const XREF_TOKEN = /\{xref:([A-Za-z0-9_.:-]{1,64})\}/g;
 
 export function isXrefId(id: string): boolean {
@@ -420,6 +448,12 @@ function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
       continue;
     }
     const rest = s.slice(p);
+    const ref = link >= 0 ? rest.match(LABEL_REF) : null;
+    if (ref) {
+      buf += heldLabelChar(parseInt(ref[2], 10), !!ref[1]);
+      p += ref[0].length;
+      continue;
+    }
     const lower = rest.slice(0, 12).toLowerCase();
     if (lower.startsWith('{b}')) {
       flush();
@@ -510,10 +544,10 @@ export function serializeRichRuns(runs: RichRun[]): string {
       n += 1;
     }
     n -= 1;
-    const label = group.map((g) => g.text).join('');
+    const label = storedLabelText(group.map((g) => g.text).join(''));
     const tail = '](' + (run.href || '') + ')';
     const outer = run.outer || styleOf(run);
-    const bare = (g: RichRun) => ({ ...styleOf(g), text: g.text });
+    const bare = (g: RichRun) => ({ ...styleOf(g), text: storedLabelText(g.text) });
     if (group.every((g) => sameStyle(g, outer))) {
       flat.push({ ...outer, text: '[' + label + tail });
     } else {
@@ -602,7 +636,7 @@ export function stripRichMarkers(raw: string): string {
 // The text the reader sees: no style markers and no link syntax.
 export function visibleRichText(raw: string): string {
   return parseRichRuns(raw)
-    .map((run) => run.text)
+    .map((run) => (run.link !== undefined ? visibleLabelText(run.text) : run.text))
     .join('');
 }
 
@@ -945,7 +979,7 @@ export function insertRichText(raw: string, start: number, end: number, text: st
   const right = chars[to];
   const inLink = left && right && left.link !== undefined && left.link === right.link ? left : null;
   const typed: RichChar[] = Array.from(text).map((ch) => ({
-    ch,
+    ch: inLink && /[\]{}]/.test(ch) ? heldLabelChar(ch.charCodeAt(0), false) : ch,
     b: false,
     i: false,
     u: false,

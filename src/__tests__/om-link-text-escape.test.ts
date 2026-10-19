@@ -6,12 +6,16 @@ import { describe, expect, it } from 'vitest';
 import { RichTextArea } from '@/components/RichTextArea';
 import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
 import {
+  applyRichStyle,
   canonicalizeRichText,
   displayLineHtml,
   escapeLinkText,
   formatRichText,
   insertMarkdownLink,
+  insertRichText,
   serializeLineEl,
+  splitRichTextAt,
+  visibleRichText,
 } from '@/lib/om-rich-text';
 import { createLink, updateLink } from '@/lib/om-rich-link-edit';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
@@ -168,5 +172,89 @@ describe('typing next to a link whose text looks like markers', () => {
     await act(async () => editor.dispatchEvent(new Event('input', { bubbles: true })));
     expect(line.querySelector('strong')?.textContent).toBe('Plain');
     act(() => root.unmount());
+  });
+});
+
+describe('escaped link text with style keys, Enter and Insert Symbol', () => {
+  const save = (raw: string) => {
+    const el = document.createElement('div');
+    el.innerHTML = displayLineHtml(raw);
+    return serializeLineEl(el);
+  };
+  const shownLinks = (raw: string) => {
+    const el = document.createElement('div');
+    el.innerHTML = displayLineHtml(raw);
+    return [...el.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
+  };
+  const lineRaw = (label: string) => serializeLineEl(lineWith(label));
+  const stable = (raw: string) => {
+    const saves = [save(raw)];
+    for (let n = 1; n < 3; n += 1) saves.push(save(saves[n - 1]));
+    expect(new Set(saves).size, JSON.stringify(saves)).toBe(1);
+    expect(saves[0]).not.toMatch(/&(amp;)?#\d*\{|\{\/?[biu]\}\d*;|&(amp;)?#\d*\{\/?[biu]\}/);
+    return saves[0];
+  };
+
+  it('counts each reference as one visible character, raw or &amp; form', () => {
+    const raw = `See [a&#93;b&#123;c&#125;d&#38;#e](${URL}) now`;
+    expect(visibleRichText(raw)).toBe('See a]b{c}d&#e now');
+    expect(visibleRichText(raw.replace(/&#/g, '&amp;#'))).toBe('See a]b{c}d&#e now');
+    expect(canonicalizeRichText(raw)).toBe(raw);
+    expect(canonicalizeRichText(raw.replace(/&#/g, '&amp;#'))).toBe(raw.replace(/&#/g, '&amp;#'));
+  });
+
+  it.each(LABELS)('%s: B/I/U next to and inside the label, Enter and Symbol, stable over 3 saves', (label) => {
+    const raw = lineRaw(label);
+    document.body.innerHTML = '';
+    const shown = `See ${label} now`;
+    expect(visibleRichText(raw)).toBe(shown);
+    const at = 4;
+    const end = 4 + label.length;
+    const cases: string[] = [];
+    for (const k of ['b', 'i', 'u'] as const) {
+      cases.push(applyRichStyle(raw, 0, 3, k));
+      cases.push(applyRichStyle(raw, end + 1, end + 4, k));
+      cases.push(applyRichStyle(raw, at, end, k));
+      cases.push(applyRichStyle(raw, at + 1, end - 1, k));
+      cases.push(applyRichStyle(raw, 2, end + 2, k));
+    }
+    for (const c of cases) {
+      const kept = stable(c);
+      expect(shownLinks(kept), c).toEqual([[label, URL]]);
+      expect(visibleRichText(kept), c).toBe(shown);
+    }
+    for (const cut of [at, end, at + 2]) {
+      const { before, after } = splitRichTextAt(raw, cut);
+      const joined = visibleRichText(before) + visibleRichText(after);
+      expect(joined).toBe(shown);
+      const links = [...shownLinks(stable(before)), ...shownLinks(stable(after))];
+      expect(links).toEqual([[label, URL]]);
+    }
+    for (const [pos, sym] of [[at, '\u00A9'], [end, '\u2122'], [at + 1, '\u00B0'], [at + 1, ']'], [at + 1, '{']] as const) {
+      const next = insertRichText(raw, pos, pos, sym);
+      const kept = stable(next);
+      expect(visibleRichText(kept)).toBe(shown.slice(0, pos) + sym + shown.slice(pos));
+      expect(shownLinks(kept)).toHaveLength(1);
+      expect(shownLinks(kept)[0][1]).toBe(URL);
+    }
+  });
+
+  it('a ], { or } typed into a label is stored as a reference', () => {
+    const raw = `See [ab](${URL}) now`;
+    expect(insertRichText(raw, 5, 5, ']')).toBe(`See [a&#93;b](${URL}) now`);
+    expect(insertRichText(raw, 5, 5, '{')).toBe(`See [a&#123;b](${URL}) now`);
+    expect(insertRichText(raw, 6, 6, '}')).toBe(`See [ab](${URL})} now`);
+  });
+
+  it('a style inside a label never splits a reference', () => {
+    const raw = `See [a&#93;b](${URL}) now`;
+    for (let a = 4; a <= 7; a += 1) {
+      for (let b = a + 1; b <= 7; b += 1) {
+        const next = applyRichStyle(raw, a, b, 'i');
+        expect(next, `${a}-${b}`).toMatch(/&#93;/);
+        expect(next).not.toMatch(/&#9?\{|&\{|\{\/?i\}#|#9?\{/);
+        expect(shownLinks(next)).toEqual([['a]b', URL]]);
+      }
+    }
   });
 });
