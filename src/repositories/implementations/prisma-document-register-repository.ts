@@ -2,7 +2,47 @@
 
 import type { DocumentRegisterEntry, DocumentCategory, DocumentStatus, ProjectTypeCode, RevisionType } from '@/domain/types';
 import type { DocumentRegisterRepository } from '../document-register-repository';
+import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
+import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
+import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, REVISION_FROM_MISSING_CODE } from '@/lib/draft-number-guard';
+
+export { looseNumberKey };
+export { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, REVISION_FROM_MISSING_CODE };
+
+
+type Db = Prisma.TransactionClient | typeof prisma;
+
+/** Rows whose number matches ignoring case and the kind of dash. */
+async function looseRows(db: Db, documentNumber: string): Promise<{ id: string; documentNumber: string; status: string }[]> {
+  const key = looseNumberKey(documentNumber);
+  if (!key) return [];
+  return db.$queryRaw<{ id: string; documentNumber: string; status: string }[]>`
+    SELECT "id", "documentNumber", "status" FROM "DocumentRegisterEntry"
+    WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
+    ORDER BY ("status" = 'Current') DESC, "updatedAt" DESC`;
+}
+
+/**
+ * The row a revision supersedes: exact number first, then a loose match. Several loose matches
+ * resolve to the single Current one; two or more Current, or several with none Current, is ambiguous.
+ */
+type FromRow = Awaited<ReturnType<typeof prisma.documentRegisterEntry.findUnique>>;
+
+async function resolveFromRow(
+  db: Db,
+  fromNumber: string
+): Promise<{ kind: 'row'; row: FromRow } | { kind: 'ambiguous'; numbers: string[] }> {
+  const exact = await db.documentRegisterEntry.findUnique({ where: { documentNumber: fromNumber } });
+  if (exact) return { kind: 'row', row: exact };
+  const hits = await looseRows(db, fromNumber);
+  if (!hits.length) return { kind: 'row', row: null };
+  const current = hits.filter((h) => h.status === 'Current');
+  const pick = current.length === 1 ? current[0] : current.length === 0 && hits.length === 1 ? hits[0] : null;
+  if (!pick) return { kind: 'ambiguous', numbers: hits.map((h) => h.documentNumber) };
+  const row = await db.documentRegisterEntry.findUnique({ where: { id: pick.id } });
+  return { kind: 'row', row };
+}
 
 function mapRow(row: {
   id: string;
@@ -61,11 +101,25 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     return row ? mapRow(row) : null;
   }
 
+  /**
+   * Exact match first. Otherwise match ignoring case and the kind of dash, so a book and a register
+   * row spelled differently ('mci-ps-…', en dashes) still meet; a Current row wins if several match.
+   */
   async getByDocumentNumber(documentNumber: string): Promise<DocumentRegisterEntry | null> {
     const row = await prisma.documentRegisterEntry.findUnique({
       where: { documentNumber },
     });
-    return row ? mapRow(row) : null;
+    if (row) return mapRow(row);
+    const key = looseNumberKey(documentNumber);
+    if (!key) return null;
+    const hits = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "DocumentRegisterEntry"
+      WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
+      ORDER BY ("status" = 'Current') DESC, "updatedAt" DESC
+      LIMIT 1`;
+    if (!hits.length) return null;
+    const loose = await prisma.documentRegisterEntry.findUnique({ where: { id: hits[0].id } });
+    return loose ? mapRow(loose) : null;
   }
 
   async add(
@@ -76,6 +130,11 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     });
     if (existingCurrent) {
       throw new Error(`${entry.documentNumber} is already in the register as Current.`);
+    }
+    // The same number spelled with other case or dashes counts too.
+    const looseCurrent = (await looseRows(prisma, entry.documentNumber)).find((r) => r.status === 'Current');
+    if (looseCurrent) {
+      throw new Error(`${looseCurrent.documentNumber} is already in the register as Current.`);
     }
 
     
@@ -131,6 +190,12 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     fromRevisionType: string;
     fromRevisionLabel: string;
     createdBy: string | null;
+    /**
+     * With no register row for fromNumber under any spelling: 'create' records it as Superseded
+     * (unregistered drafts, as before); 'refuse' throws. The revise route refuses when the caller's
+     * spelling is not the saved book's own number.
+     */
+    onMissingFrom?: 'create' | 'refuse';
   }): Promise<DocumentRegisterEntry> {
     const fromNumber = input.fromNumber.trim();
     const toNumber = input.documentNumber.trim();
@@ -144,10 +209,27 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
       if (toRow) {
         throw new Error(`${toNumber} is already in the register.`);
       }
+      const toLoose = await looseRows(tx, toNumber);
+      if (toLoose.length) {
+        throw new Error(`${toLoose[0].documentNumber} is already in the register.`);
+      }
 
-      const fromRow = await tx.documentRegisterEntry.findUnique({
-        where: { documentNumber: fromNumber },
-      });
+      // Exact first, then ignoring case and dashes, so a differently spelled request still
+      // supersedes the real row instead of adding a second one and leaving it Current.
+      const resolved = await resolveFromRow(tx, fromNumber);
+      if (resolved.kind === 'ambiguous') {
+        throw new RegisterRevisionError(
+          REVISION_FROM_AMBIGUOUS_CODE,
+          `More than one register entry matches ${fromNumber} (${resolved.numbers.join(', ')}). Nothing was changed; correct the register first.`
+        );
+      }
+      const fromRow = resolved.row;
+      if (!fromRow && input.onMissingFrom === 'refuse') {
+        throw new RegisterRevisionError(
+          REVISION_FROM_MISSING_CODE,
+          `No register entry matches ${fromNumber}. Nothing was changed; issue the revision from the saved book's own number.`
+        );
+      }
 
       const shared = {
         baseKey: input.baseKey,
@@ -181,9 +263,11 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
         data: { status: 'Superseded', supersededBy: toNumber },
       });
 
-      if (fromRow && fromRow.status === 'Current' && fromRow.baseKey !== input.baseKey) {
-        await tx.documentRegisterEntry.update({
-          where: { documentNumber: fromNumber },
+      if (fromRow && fromRow.status === 'Current') {
+        // By id: the row may be spelled differently from fromNumber. Already done above when the
+        // base keys match; this covers a row whose base key differs.
+        await tx.documentRegisterEntry.updateMany({
+          where: { id: fromRow.id, status: 'Current' },
           data: { status: 'Superseded', supersededBy: toNumber },
         });
       }

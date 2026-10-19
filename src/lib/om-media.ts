@@ -177,7 +177,11 @@ export const SAFETY_ALERT_TYPES: SafetyAlertType[] = [
   'ATTENTION',
 ];
 
-export type MediaBlockKind = 'alert' | 'table' | 'image';
+/**
+ * A section's block order. 'box' refs place the section's text boxes among its alerts and tables.
+ * A section whose order has no 'box' ref prints its text boxes after the body text, as before.
+ */
+export type MediaBlockKind = 'alert' | 'table' | 'image' | 'box';
 
 export type MediaBlockRef = { kind: MediaBlockKind; id: string };
 
@@ -291,16 +295,18 @@ export function defaultBlockOrder(m: SectionMedia): MediaBlockRef[] {
 
 
 export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
+  const boxes = sectionTextBoxes(m);
   const valid: Record<MediaBlockKind, Set<string>> = {
     alert: new Set((m.alerts || []).map((a) => a.id)),
     image: new Set((m.images || []).map((img) => img.id)),
     table: new Set((m.tables || []).map((t) => t.id)),
+    box: new Set(boxes.map((box) => box.id)),
   };
   const seen = new Set<string>();
   const out: MediaBlockRef[] = [];
 
   for (const ref of m.blockOrder || []) {
-    if (!ref || (ref.kind !== 'alert' && ref.kind !== 'image' && ref.kind !== 'table')) continue;
+    if (!ref || (ref.kind !== 'alert' && ref.kind !== 'image' && ref.kind !== 'table' && ref.kind !== 'box')) continue;
     if (!ref.id || !valid[ref.kind].has(ref.id)) continue;
     const key = `${ref.kind}:${ref.id}`;
     if (seen.has(key)) continue;
@@ -308,7 +314,13 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
     out.push({ kind: ref.kind, id: ref.id });
   }
 
-  for (const ref of defaultBlockOrder(m)) {
+  // Once a section orders any text box, every text box takes a place in the order (new ones at the end).
+  const ordersBoxes = out.some((ref) => ref.kind === 'box');
+  const missing = [
+    ...defaultBlockOrder(m),
+    ...(ordersBoxes ? boxes.map((box): MediaBlockRef => ({ kind: 'box', id: box.id })) : []),
+  ];
+  for (const ref of missing) {
     const key = `${ref.kind}:${ref.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -316,6 +328,12 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
   }
 
   return out;
+}
+
+/** Text boxes this section prints in its block order rather than after its body text. */
+export function orderedTextBoxIds(m: SectionMedia | undefined): Set<string> {
+  if (!m || !(m.blockOrder || []).some((ref) => ref && ref.kind === 'box')) return new Set();
+  return new Set(ensureBlockOrder(m).filter((ref) => ref.kind === 'box').map((ref) => ref.id));
 }
 
 
@@ -389,6 +407,28 @@ export function tableCellAlign(
 ): 'left' | 'center' | 'right' {
   const a = tbl.cellAlign?.[row]?.[col];
   return a === 'center' || a === 'right' ? a : 'left';
+}
+
+/** Set one cell's alignment. Stores nothing when every cell ends up left-aligned. */
+export function setTableCellAlign(tbl: SectionTable, row: number, col: number, align: 'left' | 'center' | 'right'): SectionTable {
+  const grid = tbl.rows.map((r, ri) => r.map((_, ci) => tableCellAlign(tbl, ri, ci)));
+  if (!grid[row]) return tbl;
+  grid[row][col] = align;
+  const used = grid.some((r) => r.some((a) => a !== 'left'));
+  return { ...tbl, cellAlign: used ? grid : undefined };
+}
+
+/**
+ * Align every body cell of a column (header and title rows are left as they are). The stored data is
+ * the same as choosing that alignment in each of those cells one at a time.
+ */
+export function alignTableColumn(tbl: SectionTable, col: number, align: 'left' | 'center' | 'right'): SectionTable {
+  const kinds = syncedRowKinds(tbl);
+  const grid = tbl.rows.map((row, r) =>
+    row.map((_, c) => (c === col && kinds[r] !== 'header' && kinds[r] !== 'title' ? align : tableCellAlign(tbl, r, c)))
+  );
+  const used = grid.some((row) => row.some((a) => a !== 'left'));
+  return { ...tbl, cellAlign: used ? grid : undefined };
 }
 
 export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): SectionTable {

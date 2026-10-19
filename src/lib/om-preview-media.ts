@@ -1,12 +1,15 @@
 import {
   type MediaMap,
   type SectionTable,
+  type SectionTextBox,
   assignFigureNumbers,
   tableHeaderBlue,
   getMedia,
   equalColWidths,
   OM_FONT_STACK,
   ensureBlockOrder,
+  orderedTextBoxIds,
+  sectionTextBoxes,
   syncedRowKinds,
   tableCellAlign,
   parseCellChoices,
@@ -166,12 +169,14 @@ export function renderMediaHtml(
   figureNums: Map<string, number>,
   projectType: string,
   tableCaptions?: Map<string, string>,
-  safetyLegend?: unknown
+  safetyLegend?: unknown,
+  renderTextBox?: (box: SectionTextBox) => string
 ): string {
   const captions = tableCaptions || lastTableCaptions;
   const media = getMedia(mediaMap, sectionKey);
   const legendHere = media.safetyLegend === true;
-  if (!media.images.length && !media.tables.length && !media.alerts.length && !legendHere) return '';
+  const ordered = renderTextBox ? orderedTextBoxIds(media) : new Set<string>();
+  if (!media.images.length && !media.tables.length && !media.alerts.length && !legendHere && !ordered.size) return '';
 
   const blue = tableHeaderBlue(projectType);
   let html = legendHere ? renderSafetyLegendHtml(safetyLegend) : '';
@@ -183,6 +188,11 @@ export function renderMediaHtml(
       return;
     }
     if (ref.kind === 'image') return;
+    if (ref.kind === 'box') {
+      const box = ordered.has(ref.id) ? sectionTextBoxes(media).find((row) => row.id === ref.id) : undefined;
+      if (box && renderTextBox) html += renderTextBox(box);
+      return;
+    }
     const tbl = media.tables.find((t) => t.id === ref.id);
     if (!tbl) return;
     if (tbl.variant === 'toc') {

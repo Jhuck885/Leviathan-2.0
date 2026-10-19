@@ -79,6 +79,10 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
           ? { pageFlow: f.pageFlow }
           : {}),
       ...((out[key] ? b.safetyLegend : f.safetyLegend) === true ? { safetyLegend: true } : {}),
+      ...(() => {
+        const order = out[key] ? b.blockOrder : f.blockOrder;
+        return Array.isArray(order) ? { blockOrder: order } : {};
+      })(),
     };
   });
   return out;

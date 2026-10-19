@@ -13,6 +13,9 @@ const db = vi.hoisted(() => ({
   blindFind: '',
 }));
 const drive = vi.hoisted(() => ({ save: vi.fn(), del: vi.fn(), load: vi.fn(), findId: vi.fn() }));
+const reg = vi.hoisted(() => ({
+  issue: vi.fn(async (x: { documentNumber: string }) => ({ documentNumber: x.documentNumber })),
+}));
 const files = vi.hoisted(() => ({ list: [] as { id: string; name: string }[], configured: false }));
 
 const { omManualDraft } = vi.hoisted(() => {
@@ -75,15 +78,18 @@ vi.mock('@/lib/drive-drafts', () => ({
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
   getPrismaDocumentRegisterRepository: () => ({
     getByDocumentNumber: async () => null,
-    issueNextRevision: async (x: { documentNumber: string }) => ({ documentNumber: x.documentNumber }),
+    issueNextRevision: (x: { documentNumber: string }) => reg.issue(x),
   }),
 }));
 
 import { POST } from '@/app/api/drafts/rename/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
+import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, REVISION_FROM_MISSING_CODE } from '@/lib/draft-number-guard';
 import { RenameDocumentDialog, saveSameNumberParameters } from '@/components/RenameDocumentDialog';
 import {
   answerOpenBookProbes,
+  createSaveNowResponder,
+  markBookOpenedHere,
   MAYBE_OPEN_IN_OTHER_TAB_CONFIRM,
   OPEN_BOOK_SAVE_EVENT,
   OPEN_BOOK_SAVE_FAILED_MESSAGE,
@@ -178,10 +184,12 @@ beforeEach(() => {
   drive.del.mockReset().mockResolvedValue(false);
   drive.load.mockReset().mockResolvedValue(null);
   calls.length = 0;
+  reg.issue.mockReset().mockImplementation(async (x: { documentNumber: string }) => ({ documentNumber: x.documentNumber }));
   onRenamed.mockReset();
   onClose.mockReset();
   vi.stubGlobal('fetch', fetchToRoute);
   localStorage.clear();
+  sessionStorage.clear();
   window.history.replaceState({}, '', '/dashboard');
   host = document.createElement('div');
   document.body.appendChild(host);
@@ -543,5 +551,153 @@ describe('saveSameNumberParameters with no builder open', () => {
     expect(r.ok).toBe(true);
     expect(calls).toEqual(['/api/drafts/rename']);
     expect(window.location.pathname + window.location.search).toBe('/dashboard');
+  });
+});
+
+describe('#34 follow-ups', () => {
+  async function typeAndSubmit(value: string, label: string) {
+    const input = host.querySelector('input[type=text]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, value);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button(label).click());
+  }
+
+  it('does not ask when this tab opened the book (builder -> dashboard in the same tab)', async () => {
+    seed(A, 'a');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    markBookOpenedHere(A);
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    await openDialog(A, { projectType: 'PS' });
+    await correctTo(B);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(shownError()).toBe('');
+    expect(db.rows.has(B)).toBe(true);
+  });
+
+  it('asks when another tab opened the book', async () => {
+    seed(A, 'a');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    localStorage.setItem('mci_om_opened_by', JSON.stringify({ documentNumber: A, openedBy: 'other-tab' }));
+    const confirm = vi.fn(() => true);
+    vi.stubGlobal('confirm', confirm);
+    await openDialog(A, { projectType: 'PS' });
+    await correctTo(B);
+    expect(confirm).toHaveBeenCalledWith(MAYBE_OPEN_IN_OTHER_TAB_CONFIRM);
+    expect(db.rows.has(B)).toBe(true);
+  });
+
+  it('after OK, re-probes and refuses if the other tab answers now', async () => {
+    seed(A, 'a');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    let stop = () => {};
+    // The other tab wakes while the question is open.
+    const confirm = vi.fn(() => {
+      stop = answerOpenBookProbes(() => A);
+      return true;
+    });
+    vi.stubGlobal('confirm', confirm);
+    const before = JSON.stringify([...db.rows]);
+    try {
+      await openDialog(A, { projectType: 'PS' });
+      await correctTo(B);
+    } finally {
+      stop();
+    }
+    expect(confirm).toHaveBeenCalledTimes(1);
+    expect(shownError()).toBe(OPEN_IN_OTHER_TAB_MESSAGE);
+    expect(calls).toEqual([]);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+  });
+
+  it('Cancel on the question while assigning a number changes nothing and shows no error', async () => {
+    const U = 'UNNUMBERED-' + 'b'.repeat(20);
+    seed(U, 'u');
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: U }));
+    const confirm = vi.fn(() => false);
+    vi.stubGlobal('confirm', confirm);
+    const before = JSON.stringify([...db.rows]);
+    await openDialog(U, { projectType: 'PS' });
+    await typeAndSubmit(A, 'Assign number');
+    for (let i = 0; i < 300 && !confirm.mock.calls.length; i++) {
+      await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    }
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)); });
+    expect(confirm).toHaveBeenCalledWith(MAYBE_OPEN_IN_OTHER_TAB_CONFIRM);
+    expect(shownError()).toBe('');
+    expect(calls).toEqual([]);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+    expect(onRenamed).not.toHaveBeenCalled();
+    expect(button('Assign number').disabled).toBe(false);
+  });
+
+  it('builder unmount reports a save-now request still waiting as not saved, at once, without saving', async () => {
+    const target = new EventTarget();
+    const save = vi.fn(async () => true);
+    const responder = createSaveNowResponder(() => true, save); // another save stays in flight
+    target.addEventListener(OPEN_BOOK_SAVE_EVENT, responder.onSaveNow);
+    const t = Date.now();
+    const pending = requestOpenBookSave({ target });
+    await new Promise((r) => setTimeout(r, 30));
+    responder.dispose();
+    expect(await pending).toBe('failed');
+    expect(Date.now() - t).toBeLessThan(500);
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('the responder saves once the in-flight save ends', async () => {
+    const target = new EventTarget();
+    let busy = true;
+    const save = vi.fn(async () => true);
+    const responder = createSaveNowResponder(() => busy, save);
+    target.addEventListener(OPEN_BOOK_SAVE_EVENT, responder.onSaveNow);
+    const pending = requestOpenBookSave({ target });
+    setTimeout(() => (busy = false), 50);
+    expect(await pending).toBe('saved');
+    expect(save).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('revise route and the register row it supersedes', () => {
+  const revise = (from: string) =>
+    REVISE(
+      new Request('http://localhost/api/drafts/revise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from, revision: '0.1', ctx: {} }),
+      }) as unknown as NextRequest
+    );
+
+  it("an exact spelling keeps the old behaviour for an unregistered number (onMissingFrom 'create')", async () => {
+    seed(A, 'a');
+    expect((await revise(A)).status).toBe(200);
+    expect(reg.issue).toHaveBeenCalledWith(expect.objectContaining({ fromNumber: A, onMissingFrom: 'create' }));
+  });
+
+  it("a spelling that differs from the saved book asks the register to refuse a missing row", async () => {
+    // Drive's loose match loads the book saved as A for a lower-case request.
+    files.configured = true;
+    drive.load.mockImplementation(async (n: string) => (n.toUpperCase() === A ? { ...db.rows.get(A), savedAt: '2026-01-02T00:00:00.000Z' } : null));
+    drive.save.mockResolvedValue({ fileId: 'f', name: 'x', folderId: 'd' });
+    seed(A, 'a');
+    await revise(A.toLowerCase());
+    expect(reg.issue).toHaveBeenCalledWith(expect.objectContaining({ onMissingFrom: 'refuse' }));
+  });
+
+  it('a register refusal maps to 409 (ambiguous) or 404 (missing) and rolls the copied book back', async () => {
+    seed(A, 'a');
+    reg.issue.mockRejectedValueOnce(new RegisterRevisionError(REVISION_FROM_AMBIGUOUS_CODE, 'More than one register entry matches.'));
+    const amb = await revise(A);
+    expect(amb.status).toBe(409);
+    expect((await amb.json()).code).toBe(REVISION_FROM_AMBIGUOUS_CODE);
+    expect(db.rows.has(B)).toBe(false);
+    reg.issue.mockRejectedValueOnce(new RegisterRevisionError(REVISION_FROM_MISSING_CODE, 'No register entry matches.'));
+    const miss = await revise(A);
+    expect(miss.status).toBe(404);
+    expect(db.rows.has(B)).toBe(false);
+    expect([...db.rows.keys()]).toEqual([A]);
   });
 });

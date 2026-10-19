@@ -13,7 +13,9 @@ import type { FixedSection } from '@/lib/om-template';
 import {
   type MediaMap,
   type SectionMedia,
+  type SectionTextBox,
   getMedia,
+  orderedTextBoxIds,
   sectionTextBoxes,
   tableHeaderBlue,
 } from '@/lib/om-media';
@@ -63,6 +65,23 @@ export function CustomSectionsBlock({
   const headerBlue = tableHeaderBlue(projectType);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
+
+  const renderBoxEditor = (id: string, media: SectionMedia, box: SectionTextBox) => (
+    <TextBoxEditor
+      key={box.id}
+      box={box}
+      onChange={(next) => {
+        const boxes = sectionTextBoxes(media);
+        onMediaChange(id, {
+          ...media,
+          textBox: undefined,
+          textBoxes: next
+            ? boxes.map((row) => (row.id === box.id ? next : row))
+            : boxes.filter((row) => row.id !== box.id),
+        });
+      }}
+    />
+  );
 
   function handleDelete(id: string) {
     const target = sections.find((s) => s.id === id);
@@ -288,22 +307,9 @@ export function CustomSectionsBlock({
                 placeholder={s.box ? 'Type in the box. Use the font tools above.' : 'Optional — leave blank for an empty structural section'}
               />
               </div>
-              {sectionTextBoxes(media).map((box) => (
-                <TextBoxEditor
-                  key={box.id}
-                  box={box}
-                  onChange={(next) => {
-                    const boxes = sectionTextBoxes(media);
-                    onMediaChange(s.id, {
-                      ...media,
-                      textBox: undefined,
-                      textBoxes: next
-                        ? boxes.map((row) => (row.id === box.id ? next : row))
-                        : boxes.filter((row) => row.id !== box.id),
-                    });
-                  }}
-                />
-              ))}
+              {sectionTextBoxes(media)
+                .filter((box) => !orderedTextBoxIds(media).has(box.id))
+                .map((box) => renderBoxEditor(s.id, media, box))}
               <div className="mt-2">
                 <button
                   type="button"
@@ -338,6 +344,7 @@ export function CustomSectionsBlock({
                 headerBlue={headerBlue}
                 nextTableTitle={nextTableCaptionForMajor(major, mediaMap, sections || [], s.id)}
                 templateLegend={templatePrintsLegendAt(s.sectionNum, parentHeadings)}
+                renderTextBox={(box) => renderBoxEditor(s.id, media, box)}
                 onChange={(m) =>
                   onMediaChange(s.id, {
                     ...m,

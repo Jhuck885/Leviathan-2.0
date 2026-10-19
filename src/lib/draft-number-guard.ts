@@ -46,3 +46,25 @@ export class RegisterCheckError extends Error {
     this.name = 'RegisterCheckError';
   }
 }
+
+/** No saved book under the number (exact or loosely spelled). */
+export class NoSavedBookError extends Error {
+  constructor(readonly documentNumber: string, action = 'rename') {
+    super(`No saved book for ${documentNumber}. Save Draft once, then ${action}.`);
+    this.name = 'NoSavedBookError';
+  }
+}
+
+export const REVISION_FROM_AMBIGUOUS_CODE = 'REGISTER_FROM_AMBIGUOUS';
+export const REVISION_FROM_MISSING_CODE = 'REGISTER_FROM_MISSING';
+
+/** The register row to supersede could not be pinned down, so nothing was written. */
+export class RegisterRevisionError extends Error {
+  constructor(
+    readonly code: typeof REVISION_FROM_AMBIGUOUS_CODE | typeof REVISION_FROM_MISSING_CODE,
+    message: string
+  ) {
+    super(message);
+    this.name = 'RegisterRevisionError';
+  }
+}
