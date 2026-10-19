@@ -63,7 +63,7 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
-import { answerOpenBookProbes, whenIdle } from '@/lib/om-open-book-save';
+import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere } from '@/lib/om-open-book-save';
 import { SafetyLegendContext } from './om-safety-legend-context';
 import {
   type OmBuilderContext,
@@ -358,13 +358,20 @@ export function OmBuilder() {
   }, [postDraft]);
 
   useEffect(() => {
-    const pendingSaveNow = new Set<() => void>();
+    const retryTimers = new Set<number>();
+    const later = (fn: () => void, ms: number) => {
+      const t = window.setTimeout(() => {
+        retryTimers.delete(t);
+        fn();
+      }, ms);
+      retryTimers.add(t);
+    };
     // If another save is in flight, retry so the request is not dropped silently.
     const onSave = () => {
       const run = (tries: number) => {
         if (serverBusyRef.current) {
           if (tries < 20) {
-            window.setTimeout(() => run(tries + 1), 500);
+            later(() => run(tries + 1), 500);
             return;
           }
           setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
@@ -375,39 +382,19 @@ export function OmBuilder() {
       };
       run(0);
     };
-    const onSaveNow = (event: Event) => {
-      event.preventDefault(); // tells the caller an open book is answering this save request
-      const done = (event as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done;
-      // Wait for a save already in flight (up to 10 s, inside the caller's 15 s backstop), then save again.
-      let cancel = () => {};
-      const finish = (ok: boolean) => {
-        pendingSaveNow.delete(abort);
-        done?.(ok);
-      };
-      const abort = () => {
-        cancel();
-        finish(false); // the builder is going away; tell the caller now instead of at the backstop
-      };
-      pendingSaveNow.add(abort);
-      cancel = whenIdle(
-        () => serverBusyRef.current,
-        () => {
-          pendingSaveNow.delete(abort);
-          void postDraftRef.current(false).then(
-            (ok) => done?.(ok),
-            () => done?.(false)
-          );
-        },
-        () => finish(false)
-      );
-    };
+    const saveNow = createSaveNowResponder(
+      () => serverBusyRef.current,
+      () => postDraftRef.current(false)
+    );
     window.addEventListener('mci-om-save-draft', onSave);
-    window.addEventListener('mci-om-save-draft-now', onSaveNow);
+    window.addEventListener('mci-om-save-draft-now', saveNow.onSaveNow);
     return () => {
       window.removeEventListener('mci-om-save-draft', onSave);
-      window.removeEventListener('mci-om-save-draft-now', onSaveNow);
-      // Unmount: stop any save-now request still waiting for an in-flight save.
-      for (const abort of [...pendingSaveNow]) abort();
+      window.removeEventListener('mci-om-save-draft-now', saveNow.onSaveNow);
+      // Unmount: stop Save Draft retries and any save-now request still waiting for an in-flight save.
+      for (const t of retryTimers) window.clearTimeout(t);
+      retryTimers.clear();
+      saveNow.dispose();
     };
     // Both handlers read postDraftRef, so this runs once per mount and the cleanup means unmount.
   }, []);
@@ -416,6 +403,7 @@ export function OmBuilder() {
   const openDocNumber = ctx?.documentNumber || '';
   useEffect(() => {
     if (!openDocNumber) return;
+    markBookOpenedHere(openDocNumber);
     return answerOpenBookProbes(() => openDocNumber);
   }, [openDocNumber]);
 

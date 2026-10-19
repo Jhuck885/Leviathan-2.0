@@ -5,6 +5,7 @@ import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { normalizeEmail, NEON_DRAFT_OWNER_EMAIL } from '@/lib/neon-draft-policy';
 import { BookExistsError, isUniqueViolation } from '@/lib/draft-number-guard';
+import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
 
 
 export type OmDraftPayload = {
@@ -233,6 +234,22 @@ export class PrismaOmManualRepository implements OmManualRepository {
       if (isUniqueViolation(err)) throw new BookExistsError(to);
       throw err;
     }
+  }
+
+  /**
+   * The stored spelling of a book number, matching case and dash kind loosely, or null. Used when
+   * the exact number has no book, so 'mci-ps-…' or an en-dash spelling still finds MCI-PS-….
+   */
+  async findStoredNumber(documentNumber: string): Promise<string | null> {
+    if (!isDatabaseConfigured()) return null;
+    const key = looseNumberKey(documentNumber);
+    if (!key) return null;
+    const hits = await prisma.$queryRaw<{ documentNumber: string }[]>`
+      SELECT "documentNumber" FROM "OmManualDraft"
+      WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
+      ORDER BY "updatedAt" DESC
+      LIMIT 1`;
+    return hits[0]?.documentNumber ?? null;
   }
 
   async getFull(documentNumber: string): Promise<OmDraftRecord | null> {
