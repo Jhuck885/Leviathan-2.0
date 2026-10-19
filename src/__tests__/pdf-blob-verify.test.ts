@@ -97,8 +97,50 @@ describe('client upload + verify', () => {
     expect(requestSave).not.toHaveBeenCalled();
   });
 
-  it('other verify failures are ordinary errors', async () => {
-    const f = vi.fn(async () => new Response('{}', { status: 502 })) as unknown as typeof fetch;
-    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f)).rejects.not.toBeInstanceOf(PdfInvalidError);
+  const seq = (...outcomes: (number | 'net')[]) => {
+    const calls = { n: 0 };
+    const f = vi.fn(async () => {
+      const o = outcomes[Math.min(calls.n++, outcomes.length - 1)];
+      if (o === 'net') throw new TypeError('Failed to fetch');
+      return new Response('{}', { status: o });
+    }) as unknown as typeof fetch;
+    return f;
+  };
+  const noWait = vi.fn(async () => {});
+
+  it('404 then 200 passes after a retry', async () => {
+    const f = seq(404, 200);
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f, noWait)).resolves.toBeUndefined();
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it('a persistent 404 still passes after two retries (500 ms, 1 s)', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const wait = vi.fn(async (ms: number) => void ms);
+    const f = seq(404);
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f, wait)).resolves.toBeUndefined();
+    expect(f).toHaveBeenCalledTimes(3);
+    expect(wait.mock.calls.map((c) => c[0])).toEqual([500, 1000]);
+    expect(warn.mock.calls[0][0]).not.toContain('om-pdfs');
+    warn.mockRestore();
+  });
+
+  it('a 502 or a network error still passes', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', seq(502), noWait)).resolves.toBeUndefined();
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', seq('net'), noWait)).resolves.toBeUndefined();
+    warn.mockRestore();
+  });
+
+  it('a 415 rejects with PdfInvalidError', async () => {
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', seq(415), noWait)).rejects.toBeInstanceOf(PdfInvalidError);
+  });
+
+  it('uploadPdfToBlob keeps the reference when verify is unavailable', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    uploadMock.mockResolvedValueOnce({ pathname: 'om-pdfs/a-y.pdf' });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 502 })));
+    expect(await uploadPdfToBlob(file)).toEqual({ pathname: 'om-pdfs/a-y.pdf', size: 10 });
+    warn.mockRestore();
   });
 });
