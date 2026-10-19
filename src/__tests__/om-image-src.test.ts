@@ -37,6 +37,8 @@ describe('checkImageSrc allowlist', () => {
     '/branding/WET_Primary_Logo.png',
     '/branding/MCI%20Favicon.png?v=2',
     '/om-presets/hmi/hmi-page-01.jpg',
+    'data:image/png;charset=utf-8;base64,' + B64,
+    'data:image/svg+xml;charset=utf-8;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciLz4=',
   ])('accepts %s', (src) => {
     const check = checkImageSrc(src);
     expect(check.ok).toBe(true);
@@ -66,6 +68,20 @@ describe('checkImageSrc allowlist', () => {
     ['encoded traversal', '/branding/%2e%2e/api/x.png'],
     ['quote in path', '/branding/a".png'],
     ['non image path', '/branding/README.md'],
+    ['upper-case encoded traversal', '/branding/%2E%2E/api/x.png'],
+    ['mixed-case encoded traversal', '/om-presets/%2e%2E/x.png'],
+    ['encoded dot segment', '/branding/%2E/x.png'],
+    ['protocol relative host', '//host/branding/a.png'],
+    ['backslash host', '/\\host/branding/a.png'],
+    ['backslash in path', '/branding\\..\\api\\x.png'],
+    ['newline inside payload', `data:image/png;base64,${B64.slice(0, 8)}\n${B64.slice(8)}`],
+    ['carriage return inside payload', `data:image/png;base64,${B64.slice(0, 8)}\r${B64.slice(8)}`],
+    ['trailing newline', `${PNG}\n`],
+    ['newline in path', '/branding/a.png\n'],
+    ['charset param, not base64', 'data:image/svg+xml;charset=utf-8,%3Csvg%2F%3E'],
+    ['quoted charset param', 'data:image/png;charset="utf-8";base64,' + B64],
+    ['charset param breaking out', 'data:image/png;charset=utf-8";base64,' + B64],
+    ['charset param, payload not base64', 'data:image/png;charset=utf-8;base64,<svg>'],
   ])('rejects %s', (_name, src) => {
     expect(checkImageSrc(src).ok).toBe(false);
     expect(safeImageSrc(src)).toBe('');
