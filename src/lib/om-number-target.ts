@@ -9,6 +9,8 @@ export const TEMPLATE_TARGET_MESSAGE = 'A book cannot be moved to a template key
 export const DASH_TARGET_MESSAGE = 'Use hyphens (-), not en dashes, in the new number.';
 export const PCN_TARGET_MESSAGE = 'Only a PCN book can take a PCN number. Use an MCI document number.';
 export const PCN_SOURCE_MESSAGE = 'A PCN manual can only take another PCN number.';
+export const NO_STORED_NUMBER_MESSAGE =
+  'The saved book has no document number, so it cannot be renamed. Open it, Save Draft, then try again.';
 export const SOURCE_MISMATCH_MESSAGE =
   'The saved book found for this number has a different number. Reload the drafts list and try again.';
 

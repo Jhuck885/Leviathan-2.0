@@ -10,10 +10,11 @@ import {
   type DriveDraftSummary,
 } from './drive-drafts';
 import { isDatabaseConfigured } from './prisma';
-import { BookExistsError, DriveCheckError } from './draft-number-guard';
+import { BookExistsError, CurrentNumberError, DriveCheckError, RegisterCheckError } from './draft-number-guard';
 import {
   checkNumberTarget,
   manualDivision,
+  NO_STORED_NUMBER_MESSAGE,
   NumberTargetError,
   sameStoredNumber,
   SOURCE_MISMATCH_MESSAGE,
@@ -24,6 +25,7 @@ import {
   type OmDraftPayload,
   type OmDraftRecord,
 } from '@/repositories/implementations/prisma-om-manual-repository';
+import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 
 export type BookSummary = DriveDraftSummary;
 
@@ -283,8 +285,8 @@ export async function renameBook(opts: {
     current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
   // Drive finds a book by a loose name match, so the book loaded for "PCN 12" can be PCN-12. Judge
   // the move by the number the book is stored under, and refuse when the caller named another one.
-  const stored =
-    String(current.documentNumber ?? '').trim() || String(prevCtx.documentNumber ?? '').trim() || from;
+  const stored = String(current.documentNumber ?? '').trim() || String(prevCtx.documentNumber ?? '').trim();
+  if (!stored) throw new NumberTargetError(NO_STORED_NUMBER_MESSAGE);
   if (!sameStoredNumber(stored, from)) throw new NumberTargetError(SOURCE_MISMATCH_MESSAGE);
   // From here on only the stored number is used: database deletes match it exactly, so the
   // caller's spelling ('pcn-12' for PCN-12) would leave the old row behind.
@@ -294,6 +296,18 @@ export async function renameBook(opts: {
   // The stored manual's division decides; the caller's patch cannot change it.
   const target = checkNumberTarget(src, dest, { division: manualDivision(prevCtx.projectType, src) });
   if (!target.ok) throw new NumberTargetError(target.error);
+  // The route checks the register for the caller's spelling (an exact lookup). When the stored
+  // number is spelled differently ('mci-ps-…' or en dashes), check it too before moving.
+  if (src !== dest && src !== from) {
+    let row: { status?: string } | null;
+    try {
+      row = await getPrismaDocumentRegisterRepository().getByDocumentNumber(src);
+    } catch (err) {
+      console.error('rename register check (stored number)', err);
+      throw new RegisterCheckError(err);
+    }
+    if (row?.status === 'Current') throw new CurrentNumberError(src);
+  }
   // The division is never taken from the patch, so a same-number save cannot rewrite it.
   const ctxPatch: Record<string, unknown> = { ...(opts.ctxPatch || {}) };
   delete ctxPatch.projectType;

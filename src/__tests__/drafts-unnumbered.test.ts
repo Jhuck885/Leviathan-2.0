@@ -73,7 +73,7 @@ vi.mock('@/lib/drive-drafts', () => ({
   loadDraftFromDrive: (...a: unknown[]) => drive.load(...a),
   listDraftsFromDrive: async () => [],
 }));
-const register = vi.hoisted(() => ({ calls: [] as string[], args: [] as [string, unknown[]][] }));
+const register = vi.hoisted(() => ({ calls: [] as string[], args: [] as [string, unknown[]][], current: new Set<string>() }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
   // Records every register call; only the read used by the Current check is expected.
   getPrismaDocumentRegisterRepository: () =>
@@ -81,6 +81,8 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
       get: (_t, name) => async (...args: unknown[]) => {
         register.calls.push(String(name));
         register.args.push([String(name), args]);
+        // Exact lookup, like findUnique on documentNumber.
+        if (name === 'getByDocumentNumber' && register.current.has(String(args[0]))) return { status: 'Current' };
         return null;
       },
     }),
@@ -91,7 +93,8 @@ import { POST as COPY } from '@/app/api/drafts/copy/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { POST as SAVE } from '@/app/api/drafts/route';
 import { parseDocumentNumber } from '@/domain/document-number';
-import { PCN_SOURCE_MESSAGE, SOURCE_MISMATCH_MESSAGE } from '@/lib/om-number-target';
+import { NO_STORED_NUMBER_MESSAGE, PCN_SOURCE_MESSAGE, SOURCE_MISMATCH_MESSAGE } from '@/lib/om-number-target';
+import { CURRENT_NUMBER_MESSAGE } from '@/lib/draft-number-guard';
 import { GET as LIST } from '@/app/api/drafts/route';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 
@@ -132,6 +135,7 @@ const snap = (n: string) => JSON.stringify(db.rows.get(n) ?? null);
 beforeEach(() => {
   register.calls = [];
   register.args = [];
+  register.current = new Set();
   db.rows = new Map();
   db.seq = 0;
   db.blindFind = '';
@@ -523,5 +527,50 @@ describe('rename judges the stored number, not the one the caller sent', () => {
     expect((await res.json()).error).toBe(PCN_SOURCE_MESSAGE);
     expect(drive.save).not.toHaveBeenCalled();
     expect(db.rows.has('MCI-PS-9999997-OMM-REV0')).toBe(false);
+  });
+});
+
+describe('register Current check runs on the stored number', () => {
+  const N = 'MCI-PS-9999997-E2E-OMM-REV0';
+  function currentOnDriveAndDb(stored: string) {
+    seed(stored, 'c');
+    files.list.push({ id: 'cur', name: stored });
+    const body = { ...db.rows.get(stored)!, savedAt: '2026-01-01T00:00:00.000Z' };
+    drive.load.mockImplementation(async (n: string) => (looseKey(n) === looseKey(stored) ? body : null));
+    register.current.add(stored);
+  }
+
+  it('a lowercase from on a Current number gives 409 and writes nothing', async () => {
+    currentOnDriveAndDb(N);
+    const before = JSON.stringify([...db.rows]);
+    const res = await rename(N.toLowerCase(), 'MCI-PS-9999997-E2E-OMM-REV0.1');
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(CURRENT_NUMBER_MESSAGE);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(drive.del).not.toHaveBeenCalled();
+    expect(files.list.map((f) => f.name)).toEqual([N]);
+  });
+
+  it('an en-dash spelling of a Current number gives 409 and writes nothing', async () => {
+    currentOnDriveAndDb(N);
+    const before = JSON.stringify([...db.rows]);
+    const res = await rename(N.replace(/-/g, '\u2013'), 'MCI-PS-9999997-E2E-OMM-REV0.1');
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toBe(CURRENT_NUMBER_MESSAGE);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+    expect(drive.save).not.toHaveBeenCalled();
+  });
+
+  it('a stored book with no number at all is refused (400), not renamed under the caller\'s from', async () => {
+    files.list.push({ id: 'nonum', name: 'PCN-12' });
+    drive.load.mockImplementation(async (n: string) =>
+      looseKey(n) === looseKey('PCN-12') ? { ctx: { projectType: 'PS' }, fields: { marker: 'p' }, savedAt: '2026-01-01T00:00:00.000Z' } : null
+    );
+    const res = await rename('PCN-12', 'PCN-13');
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(NO_STORED_NUMBER_MESSAGE);
+    expect(db.rows.size).toBe(0);
+    expect(drive.save).not.toHaveBeenCalled();
   });
 });

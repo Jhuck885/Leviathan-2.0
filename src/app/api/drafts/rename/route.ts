@@ -3,7 +3,17 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { renameBook } from '@/lib/draft-cabinet';
 import { checkNumberTarget, NumberTargetError } from '@/lib/om-number-target';
-import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE, DRIVE_CHECK_MESSAGE, DriveCheckError, isBookExists } from '@/lib/draft-number-guard';
+import {
+  BOOK_EXISTS_CODE,
+  BOOK_EXISTS_MESSAGE,
+  CURRENT_NUMBER_MESSAGE,
+  CurrentNumberError,
+  DRIVE_CHECK_MESSAGE,
+  DriveCheckError,
+  isBookExists,
+  REGISTER_CHECK_MESSAGE,
+  RegisterCheckError,
+} from '@/lib/draft-number-guard';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 
 export const runtime = 'nodejs';
@@ -43,20 +53,11 @@ export async function POST(req: NextRequest) {
       try {
         const row = await getPrismaDocumentRegisterRepository().getByDocumentNumber(from);
         if (row?.status === 'Current') {
-          return NextResponse.json(
-            {
-              error:
-                'This number is Current. Issue the next revision. Correcting the number is only for a draft that was never issued.',
-            },
-            { status: 409 }
-          );
+          return NextResponse.json({ error: CURRENT_NUMBER_MESSAGE }, { status: 409 });
         }
       } catch (err) {
         console.error('POST /api/drafts/rename register check', err);
-        return NextResponse.json(
-          { error: 'Could not check the register. The number was not changed.' },
-          { status: 503 }
-        );
+        return NextResponse.json({ error: REGISTER_CHECK_MESSAGE }, { status: 503 });
       }
     }
 
@@ -65,6 +66,12 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof NumberTargetError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    if (err instanceof CurrentNumberError) {
+      return NextResponse.json({ error: CURRENT_NUMBER_MESSAGE }, { status: 409 });
+    }
+    if (err instanceof RegisterCheckError) {
+      return NextResponse.json({ error: REGISTER_CHECK_MESSAGE }, { status: 503 });
     }
     if (isBookExists(err)) {
       return NextResponse.json({ error: BOOK_EXISTS_MESSAGE, code: BOOK_EXISTS_CODE }, { status: 409 });
