@@ -467,8 +467,11 @@ export function RichTextArea({
     const root = rootRef.current;
     const liveSel = window.getSelection();
     const liveRange = liveSel && liveSel.rangeCount ? liveSel.getRangeAt(0) : null;
-    // A cursor placed in this editor wins over a selection remembered earlier.
-    const caret = liveRange && liveRange.collapsed && root && root.contains(liveRange.startContainer) ? liveRange.cloneRange() : null;
+    // A cursor placed on a line of this editor wins over a selection remembered earlier.
+    const caret =
+      liveRange && liveRange.collapsed && root && root.contains(liveRange.startContainer) && closestLine(liveRange.startContainer)
+        ? liveRange.cloneRange()
+        : null;
     if (!caret) restoreSaved();
     const sel = window.getSelection();
     const selected = !caret && sel && sel.rangeCount ? sel.toString().trim() : '';
@@ -482,8 +485,10 @@ export function RichTextArea({
       alert(LINK_ONLY);
       return;
     }
+    const typed = caret ? window.prompt('Link text (what the reader sees)', url.trim()) : null;
+    if (caret && typed === null) return;
     const label = caret
-      ? window.prompt('Link text (what the reader sees)', url.trim()) || url.trim()
+      ? typed || url.trim()
       : selected && !looksLikeUrl
         ? selected
         : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
@@ -496,7 +501,7 @@ export function RichTextArea({
       live.getRangeAt(0).deleteContents();
       live.getRangeAt(0).insertNode(a);
     } else {
-      caretLine()?.appendChild(a);
+      (caretLine() || (root ? lineEls(root).slice(-1)[0] : null))?.appendChild(a);
     }
     const line = closestLine(a) || caretLine();
     if (line) refreshLine(line);

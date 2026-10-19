@@ -79,6 +79,34 @@ describe('Ctrl+K in the rich text editor', () => {
     expect(state.value).toBe('Call us[tel:+1-555-123-4567](tel:+1-555-123-4567)');
   });
 
+  it('with the cursor on the editor itself rather than a line, still saves the link inside a line', async () => {
+    const { editor, state } = await mount('');
+    const range = document.createRange();
+    range.setStart(editor, 0);
+    range.collapse(true);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(range);
+    await fire(editor, 'keyup', { key: 'End' });
+    const answers = ['https://example.com/e', 'site'];
+    vi.spyOn(window, 'prompt').mockImplementation(() => answers.shift() ?? null);
+    await ctrlK(editor);
+    expect(state.value).toBe('[site](https://example.com/e)');
+    expect(editor.querySelectorAll('[data-om-line] a')).toHaveLength(1);
+    expect(editor.querySelectorAll(':scope > a')).toHaveLength(0);
+  });
+
+  it('with only a cursor, cancelling the link-text prompt inserts nothing', async () => {
+    const { editor, lines, state } = await mount('Call now');
+    select(textNode(lines()[0]), 5, 5);
+    await fire(editor, 'keyup', { key: 'ArrowLeft' });
+    const answers: (string | null)[] = ['tel:+1-555-123-4567', null];
+    const prompt = vi.spyOn(window, 'prompt').mockImplementation(() => answers.shift() ?? null);
+    await ctrlK(editor);
+    expect(prompt).toHaveBeenCalledTimes(2);
+    expect(state.value).toBe('Call now');
+    expect(editor.querySelector('a')).toBeNull();
+  });
+
   it('with a selection, links the selected words as before', async () => {
     const { editor, lines, state } = await mount('First line\nSecond');
     select(textNode(lines()[1]), 0, 6);

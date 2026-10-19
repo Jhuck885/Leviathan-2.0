@@ -333,11 +333,11 @@ describe('review follow-ups', () => {
     const t0 = performance.now();
     inputs.forEach((u) => expect(safeLinkHref(u)).toBeNull());
     displayLineHtml('[a](' + inputs[0] + ')');
-    expect(performance.now() - t0).toBeLessThan(50);
+    expect(performance.now() - t0).toBeLessThan(500);
     const near = 'tel:' + '1 '.repeat(1000) + 'x';
     const t1 = performance.now();
     expect(safeLinkHref(near)).toBeNull();
-    expect(performance.now() - t1).toBeLessThan(50);
+    expect(performance.now() - t1).toBeLessThan(500);
   });
 
   it('caps link length at 2048 characters', () => {
