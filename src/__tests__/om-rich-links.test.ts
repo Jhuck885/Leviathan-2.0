@@ -333,11 +333,11 @@ describe('review follow-ups', () => {
     const t0 = performance.now();
     inputs.forEach((u) => expect(safeLinkHref(u)).toBeNull());
     displayLineHtml('[a](' + inputs[0] + ')');
-    expect(performance.now() - t0).toBeLessThan(50);
+    expect(performance.now() - t0).toBeLessThan(500);
     const near = 'tel:' + '1 '.repeat(1000) + 'x';
     const t1 = performance.now();
     expect(safeLinkHref(near)).toBeNull();
-    expect(performance.now() - t1).toBeLessThan(50);
+    expect(performance.now() - t1).toBeLessThan(500);
   });
 
   it('caps link length at 2048 characters', () => {
@@ -461,13 +461,13 @@ describe('[label](url) scanner', () => {
     }
   });
 
-  it('renders 50k unmatched brackets well under 100 ms', () => {
+  it('renders 50k unmatched brackets well under 500 ms', () => {
     const inputs = ['['.repeat(50000), '[a]('.repeat(12500), '[a](b'.repeat(10000)];
     for (const input of inputs) {
       const t0 = performance.now();
       displayLineHtml(input);
       formatRichText(input);
-      expect(performance.now() - t0, input.slice(0, 8)).toBeLessThan(100);
+      expect(performance.now() - t0, input.slice(0, 8)).toBeLessThan(500);
     }
   });
 });

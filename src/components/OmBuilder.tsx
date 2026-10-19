@@ -58,6 +58,7 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
+import { answerOpenBookProbes, whenIdle } from '@/lib/om-open-book-save';
 import { SafetyLegendContext } from './om-safety-legend-context';
 import {
   type OmBuilderContext,
@@ -358,8 +359,19 @@ export function OmBuilder() {
       run(0);
     };
     const onSaveNow = (event: Event) => {
+      event.preventDefault(); // tells the caller an open book is answering this save request
       const done = (event as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done;
-      void postDraft(false).then((ok) => done?.(ok));
+      // Wait for a save already in flight (up to 10 s, inside the caller's 15 s backstop), then save again.
+      whenIdle(
+        () => serverBusyRef.current,
+        () => {
+          void postDraftRef.current(false).then(
+            (ok) => done?.(ok),
+            () => done?.(false)
+          );
+        },
+        () => done?.(false)
+      );
     };
     window.addEventListener('mci-om-save-draft', onSave);
     window.addEventListener('mci-om-save-draft-now', onSaveNow);
@@ -368,6 +380,13 @@ export function OmBuilder() {
       window.removeEventListener('mci-om-save-draft-now', onSaveNow);
     };
   }, [postDraft]);
+
+  // Tell a dashboard in another tab that this book is open here, so it does not rename it underneath us.
+  const openDocNumber = ctx?.documentNumber || '';
+  useEffect(() => {
+    if (!openDocNumber) return;
+    return answerOpenBookProbes(() => openDocNumber);
+  }, [openDocNumber]);
 
   useEffect(() => {
     if (!ctx || !checked) return;
