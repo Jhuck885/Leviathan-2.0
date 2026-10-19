@@ -227,7 +227,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                     </div>
                     <div className="w-40 flex items-center px-2 font-bold tracking-wide border-r border-gray-300 shrink-0">
                       <select
-                        value={al.type}
+                        value={alType}
                         onChange={(e) =>
                           updateAlert(p.id, al.id, { type: e.target.value as SafetyAlertType })
                         }
