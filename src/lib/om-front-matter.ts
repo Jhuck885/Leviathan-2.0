@@ -14,6 +14,7 @@ import { resolvedTableWidth } from './om-table-col-widths';
 export { coverProjectNumberLine } from './om-cover-project-number';
 import { coverProjectNumberLine } from './om-cover-project-number';
 import { formatInlineMarks } from './om-rich-text';
+import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
 
 export interface OmCoverData {
   projectTitle: string;
@@ -305,8 +306,11 @@ export function renderCoverPageHtml(
 
   html += coverBlankLines(cover.gapBeforeImage);
   html += `<div class="om-cover-art" style="margin:0;">`;
-  if (cover.systemImageDataUrl) {
-    html += `<img src="${cover.systemImageDataUrl}" alt="System" style="width:${imgW}%;max-width:90%;max-height:5.1in !important;height:auto;display:inline-block;" />`;
+  const systemImage = checkImageSrc(cover.systemImageDataUrl);
+  if (systemImage.ok) {
+    html += `<img src="${imageSrcAttr(systemImage.src)}" alt="System" style="width:${imgW}%;max-width:90%;max-height:5.1in !important;height:auto;display:inline-block;" />`;
+  } else if (cover.systemImageDataUrl) {
+    html += imageUnavailableHtml(`width:65%;max-width:380px;margin:0 auto;font-family:${OM_FONT_STACK};`);
   } else {
     html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:0 auto;line-height:140px;color:#999;font-size:12px;font-weight:700;">System image</div>`;
   }

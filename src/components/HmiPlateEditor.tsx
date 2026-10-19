@@ -11,6 +11,7 @@ import {
   newAlertId,
 } from '@/lib/om-media';
 import { FLOWTRONEX_HMI_BLUE } from '@/lib/om-presets/hmi-touchscreen';
+import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 
 interface Props {
   plates: HmiPlate[];
@@ -64,7 +65,12 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
       return;
     }
     const reader = new FileReader();
-    reader.onload = () => update(id, { dataUrl: String(reader.result || '') });
+    reader.onload = () => {
+      void uploadImageDataUrl(String(reader.result || '')).then((dataUrl) => {
+        if (dataUrl) update(id, { dataUrl });
+        else alert(UPLOAD_IMAGE_UNREADABLE);
+      });
+    };
     reader.readAsDataURL(file);
     e.target.value = '';
   }

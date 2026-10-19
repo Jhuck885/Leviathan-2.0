@@ -35,6 +35,7 @@ import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders } from './OmTableColSliders';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
+import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 
 function GrowingCell({
   value,
@@ -363,7 +364,11 @@ export function SectionMediaControls({
     e.target.value = '';
     if (!file || !file.type.startsWith('image/')) return;
     try {
-      const dataUrl = await compressImageToDataUrl(file);
+      const dataUrl = await uploadImageDataUrl(await compressImageToDataUrl(file));
+      if (!dataUrl) {
+        alert(UPLOAD_IMAGE_UNREADABLE);
+        return;
+      }
       const img: SectionImage = {
         id: newImageId(),
         dataUrl,
