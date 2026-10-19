@@ -76,6 +76,7 @@ import {
   defaultOpenSubs,
   applyDraftToState,
 } from '@/lib/om-builder-model';
+import { createDraftSaveRequestHandler, HELD_SAVE_MESSAGE } from '@/lib/om-held-save';
 
 export type { OmBuilderContext };
 
@@ -343,13 +344,23 @@ export function OmBuilder() {
       pending = '';
     }
     if (!pending || pending !== ctx.documentNumber) return;
+    // Paused for the server: the pending save waits (it stays pending for the reload after a 200).
+    if (serverHold) {
+      setDraftStatus(HELD_SAVE_MESSAGE);
+      return;
+    }
     try {
       sessionStorage.removeItem('mci_om_pending_server_save');
     } catch {
       
     }
     void postDraft(false);
-  }, [ctx, checked, postDraft]);
+  }, [ctx, checked, postDraft, serverHold]);
+
+  // Read by window listeners; set during render so it is current before any effect of this commit runs.
+  serverHoldRef.current = !!serverHold;
+  const persistLocalRef = useRef(persistLocalNow);
+  persistLocalRef.current = persistLocalNow;
 
   const postDraftRef = useRef(postDraft);
   useEffect(() => {
@@ -365,22 +376,23 @@ export function OmBuilder() {
       }, ms);
       retryTimers.add(t);
     };
-    // If another save is in flight, retry so the request is not dropped silently.
-    const onSave = () => {
-      const run = (tries: number) => {
-        if (serverBusyRef.current) {
-          if (tries < 20) {
-            later(() => run(tries + 1), 500);
-            return;
-          }
-          setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
-          window.setTimeout(() => setDraftStatus(''), 8000);
-          return;
-        }
-        void postDraftRef.current(false);
-      };
-      run(0);
-    };
+    // If another save is in flight, retry so the request is not dropped silently. While AutoSave is
+    // paused for the server, the save stays in this browser.
+    const onSave = createDraftSaveRequestHandler({
+      isHeld: () => serverHoldRef.current,
+      isBusy: () => serverBusyRef.current,
+      save: () => void postDraftRef.current(false),
+      onHeld: () => {
+        persistLocalRef.current(true);
+        setDraftStatus(HELD_SAVE_MESSAGE);
+        window.setTimeout(() => setDraftStatus(''), 8000);
+      },
+      onGaveUp: () => {
+        setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
+        window.setTimeout(() => setDraftStatus(''), 8000);
+      },
+      later,
+    });
     const saveNow = createSaveNowResponder(
       () => serverBusyRef.current,
       () => postDraftRef.current(false)
@@ -623,10 +635,6 @@ export function OmBuilder() {
       cancelled = true;
     };
   }, []);
-
-  useEffect(() => {
-    serverHoldRef.current = !!serverHold;
-  }, [serverHold]);
 
   const setField = useCallback((id: string, value: string) => {
     setFields((prev) => ({ ...prev, [id]: value }));
