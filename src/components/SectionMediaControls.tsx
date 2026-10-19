@@ -85,6 +85,8 @@ interface Props {
   
   hideTableAdd?: boolean;
   extraButtons?: ReactNode;
+  /** The template already prints the safety legend here (under 1.3), so no section legend. */
+  templateLegend?: boolean;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
@@ -124,6 +126,7 @@ export function SectionMediaControls({
   editorOnly = false,
   hideTableAdd = false,
   extraButtons,
+  templateLegend = false,
 }: Props) {
   const media = normalizeMedia(rawMedia);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -888,7 +891,15 @@ export function SectionMediaControls({
           data-testid="section-safety-legend"
         >
           <span className="text-[11px] text-gray-700">
-            <span className="font-semibold">Safety legend</span> prints here, after this section&apos;s text.
+            {templateLegend ? (
+              <>
+                <span className="font-semibold">Safety legend</span> already prints under 1.3, so it is not printed again here.
+              </>
+            ) : (
+              <>
+                <span className="font-semibold">Safety legend</span> prints here, after this section&apos;s text.
+              </>
+            )}
           </span>
           <button
             type="button"
@@ -1022,7 +1033,7 @@ export function SectionMediaControls({
               >
                 + Add Safety Alert
               </button>
-              {media.safetyLegend ? null : (
+              {media.safetyLegend || templateLegend ? null : (
                 <button
                   type="button"
                   onClick={() => setLegendHere(true)}

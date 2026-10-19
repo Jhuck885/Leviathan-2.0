@@ -45,6 +45,8 @@ interface Props {
   onRename?: (title: string) => void;
   onDelete?: () => void;
   isFixed?: boolean;
+  /** The template already prints the safety legend in this section. */
+  templateLegend?: boolean;
 }
 
 export function TextBoxEditor({
@@ -127,6 +129,7 @@ export function OmFieldBlock({
   onRename,
   onDelete,
   isFixed = false,
+  templateLegend = false,
 }: Props) {
   const media = getMedia(mediaMap, id);
   const boxes = sectionTextBoxes(media);
@@ -309,6 +312,7 @@ export function OmFieldBlock({
           })
         }
         showHmiPlateAdd={isHmiSection}
+        templateLegend={templateLegend}
         onAddHmiPlate={
           isHmiSection
             ? () => onMediaChange(id, { ...media, hmiPlates: appendEmptyHmiPlate(media.hmiPlates || []) })
