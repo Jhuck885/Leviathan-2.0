@@ -9,7 +9,8 @@ import {
 } from '@/domain/document-number';
 import { getProjectType } from '@/domain/config/project-types';
 import type { DocumentCategory, RevisionType } from '@/domain/types';
-import { copyBookForward, deleteBook } from '@/lib/draft-cabinet';
+import { copyBookForward, deleteBook, loadBook } from '@/lib/draft-cabinet';
+import { looseNumberKey } from '@/lib/loose-number';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE } from '@/lib/draft-number-guard';
 import { ENGINEERING_TYPES, OM_DOC_TYPES, PROCEDURE_TYPES } from '@/domain/config/taxonomies';
@@ -61,7 +62,17 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const identity = parseDocumentNumber(from);
+    // Build the new number from the stored spelling (the register row the request matches, else
+    // the saved book), so a lower-case or en-dash request cannot create a new number spelled that way.
+    const repo = getPrismaDocumentRegisterRepository();
+    const prior = await repo.getByDocumentNumber(from);
+    const storedSpelling = prior?.documentNumber || String((await loadBook(from))?.documentNumber ?? '').trim();
+    const base =
+      storedSpelling && storedSpelling !== from && looseNumberKey(storedSpelling) === looseNumberKey(from)
+        ? storedSpelling
+        : from;
+
+    const identity = parseDocumentNumber(base);
     if (!identity) {
       return NextResponse.json(
         { error: 'This document number is not in the MCI format, so it cannot be revised from here.' },
@@ -75,7 +86,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    const nextNumber = replaceRevisionSegment(from, revision);
+    const nextNumber = replaceRevisionSegment(base, revision);
     const nextIdentity = nextNumber ? parseDocumentNumber(nextNumber) : null;
     if (!nextNumber || !nextIdentity || nextIdentity.baseKey !== identity.baseKey) {
       return NextResponse.json(
@@ -100,8 +111,6 @@ export async function POST(req: NextRequest) {
     copied = true;
 
     const project = getProjectType(identity.projectType);
-    const repo = getPrismaDocumentRegisterRepository();
-    const prior = await repo.getByDocumentNumber(from);
     const entry = await repo.issueNextRevision({
       fromNumber: from,
       documentNumber: to,
