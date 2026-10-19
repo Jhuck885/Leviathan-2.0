@@ -17,7 +17,7 @@ import {
   moveFigureAcrossText,
   type FigurePlacement,
 } from '@/lib/om-figure-placement';
-import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
+import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 
 function FigureSizeControl({
   value,
@@ -198,10 +198,17 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
                 >
                   Image missing — use Update Image
                 </div>
+              ) : !safeImageSrc(img.dataUrl) ? (
+                <div
+                  className="flex items-center justify-center border border-dashed border-gray-400 bg-gray-100 text-[10px] font-bold text-gray-600 px-2 py-4 text-center"
+                  style={{ width: 100, minHeight: 64 }}
+                >
+                  {IMAGE_UNAVAILABLE_TEXT}
+                </div>
               ) : (
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
-                  src={img.dataUrl}
+                  src={safeImageSrc(img.dataUrl)}
                   alt={img.caption}
                   className="object-contain border border-gray-200 bg-white"
                   style={{ width: `${Math.min(w, 40)}%`, maxWidth: 140, height: 'auto' }}

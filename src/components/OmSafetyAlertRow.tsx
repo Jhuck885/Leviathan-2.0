@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import type { SafetyAlertType, SectionSafetyAlert } from '@/lib/om-media';
 import { SAFETY_ALERT_TYPES } from '@/lib/om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
-import { effectiveAlertLabel, effectiveAlertText, normalizeSafetyAlertMessage } from '@/lib/om-safety';
+import { effectiveAlertLabel, effectiveAlertText, normalizeSafetyAlertMessage, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
 
 export function OmSafetyAlertRow({
@@ -18,7 +18,7 @@ export function OmSafetyAlertRow({
   onChange?: (patch: Partial<Pick<SectionSafetyAlert, 'type' | 'message'>>) => void;
   leading?: ReactNode;
 }) {
-  const type = alert.type in SAFETY_ICON_DATA ? alert.type : 'NOTE';
+  const type = safeAlertType(alert.type);
   const src = SAFETY_ICON_DATA[type];
   const s = SAFETY_ICON_SIZE_PX;
   const [draft, setDraft] = useState<string | null>(null);
@@ -78,7 +78,7 @@ export function OmSafetyAlertRow({
           </button>
         </div>
       </div>
-      {followsLegend && <FollowsLegendHint />}
+      {followsLegend && <FollowsLegendHint labelOnly={!eff.definitionFromLegend} />}
     </div>
   );
 }
