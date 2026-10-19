@@ -20,6 +20,7 @@ import {
   tableHeaderBlue,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
+import { templatePrintsLegendAt } from '@/lib/om-safety';
 
 interface Props {
   major: number;
@@ -38,6 +39,8 @@ interface Props {
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
   afterSection?: (sectionNum: string) => ReactNode;
   beforeSection?: (sectionNum: string) => ReactNode;
+  /** Template parent headings; a template 1.3 already prints the safety legend. */
+  parentHeadings?: Record<string, string>;
 }
 
 export function CustomSectionsBlock({
@@ -57,6 +60,7 @@ export function CustomSectionsBlock({
   onAddSection,
   afterSection,
   beforeSection,
+  parentHeadings,
 }: Props) {
   const headerBlue = tableHeaderBlue(projectType);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -339,6 +343,7 @@ export function CustomSectionsBlock({
                 media={{ ...media, images: [] }}
                 headerBlue={headerBlue}
                 nextTableTitle={nextTableCaptionForMajor(major, mediaMap, sections || [], s.id)}
+                templateLegend={templatePrintsLegendAt(s.sectionNum, parentHeadings)}
                 renderTextBox={(box) => renderBoxEditor(s.id, media, box)}
                 onChange={(m) =>
                   onMediaChange(s.id, {
