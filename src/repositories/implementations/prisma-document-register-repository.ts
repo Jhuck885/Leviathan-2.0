@@ -3,6 +3,9 @@
 import type { DocumentRegisterEntry, DocumentCategory, DocumentStatus, ProjectTypeCode, RevisionType } from '@/domain/types';
 import type { DocumentRegisterRepository } from '../document-register-repository';
 import { prisma } from '@/lib/prisma';
+import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
+
+export { looseNumberKey };
 
 function mapRow(row: {
   id: string;
@@ -48,14 +51,6 @@ function mapRow(row: {
   };
 }
 
-const DASHES = '\u2010\u2011\u2012\u2013\u2014\u2015\u2212';
-const HYPHENS = '-------';
-
-/** Upper case with every dash kind as '-'; matches the SQL translate/upper above. */
-export function looseNumberKey(documentNumber: string): string {
-  return documentNumber.trim().replace(/[\u2010-\u2015\u2212]/g, '-').toUpperCase();
-}
-
 export class PrismaDocumentRegisterRepository implements DocumentRegisterRepository {
   async list(): Promise<DocumentRegisterEntry[]> {
     const rows = await prisma.documentRegisterEntry.findMany({
@@ -82,7 +77,7 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     if (!key) return null;
     const hits = await prisma.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "DocumentRegisterEntry"
-      WHERE upper(translate("documentNumber", ${DASHES}, ${HYPHENS})) = ${key}
+      WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
       ORDER BY ("status" = 'Current') DESC, "updatedAt" DESC
       LIMIT 1`;
     if (!hits.length) return null;
