@@ -14,7 +14,59 @@ export async function uploadPdfToBlob(file: File): Promise<SectionPdfBlobRef> {
     contentType: 'application/pdf',
   });
   uploadedThisSession.add(res.pathname);
+  try {
+    await verifyUploadedPdf(res.pathname);
+  } catch (err) {
+    if (err instanceof PdfInvalidError) uploadedThisSession.delete(res.pathname);
+    throw err;
+  }
   return { pathname: res.pathname, size: file.size };
+}
+
+export const PDF_INVALID_MESSAGE = "That file isn't a valid PDF. It was not attached.";
+
+/** The uploaded file failed the %PDF check; the server already deleted it. */
+export class PdfInvalidError extends Error {
+  constructor() {
+    super(PDF_INVALID_MESSAGE);
+    this.name = 'PdfInvalidError';
+  }
+}
+
+/**
+ * Ask the server to check the %PDF header of a just-uploaded blob (deleted there if invalid).
+ * Only a 415 rejects the attach. A 404 is retried (the blob may not be readable yet); a
+ * persistent 404, any other status or a network error lets the attach proceed, since the
+ * file route still checks %PDF when the PDF is read.
+ */
+export async function verifyUploadedPdf(
+  pathname: string,
+  doFetch: typeof fetch = fetch,
+  wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
+): Promise<void> {
+  const delays = [500, 1000];
+  for (let attempt = 0; ; attempt++) {
+    let status: number;
+    try {
+      const res = await doFetch('/api/pdf-blobs/verify', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pathname }),
+      });
+      status = res.status;
+    } catch {
+      console.warn('PDF verify unavailable (network error); attaching anyway.');
+      return;
+    }
+    if (status >= 200 && status < 300) return;
+    if (status === 415) throw new PdfInvalidError();
+    if (status === 404 && attempt < delays.length) {
+      await wait(delays[attempt]);
+      continue;
+    }
+    console.warn('PDF verify returned ' + status + '; attaching anyway.');
+    return;
+  }
 }
 
 /** Event OmBuilder listens for to run Save Draft (postDraft(false)). */

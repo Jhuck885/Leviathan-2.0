@@ -1,16 +1,16 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
-import { BlobNotFoundError, del, get, head, issueSignedToken, presignUrl } from '@vercel/blob';
+import { BlobNotFoundError, del, head, issueSignedToken, presignUrl } from '@vercel/blob';
 import { authOptions } from '@/lib/auth';
 import {
   PDF_BLOB_DELETE_MAX_AGE_MS,
   PDF_BLOB_NOT_CONFIGURED,
   PDF_BLOB_URL_TTL_MS,
   PDF_NOT_A_PDF,
-  hasPdfMagic,
   isValidPdfBlobPathname,
   pdfBlobConfigured,
 } from '@/lib/pdf-blob-config';
+import { checkStoredPdf } from '@/lib/pdf-blob-server';
 
 export const runtime = 'nodejs';
 
@@ -31,41 +31,6 @@ async function gate(req: NextRequest): Promise<Gate> {
   return { ok: true, pathname };
 }
 
-async function readHead(stream: ReadableStream<Uint8Array>, max = 1029): Promise<Uint8Array> {
-  const reader = stream.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  try {
-    while (total < max) {
-      const { done, value } = await reader.read();
-      if (done || !value) break;
-      chunks.push(value);
-      total += value.length;
-    }
-  } finally {
-    await reader.cancel().catch(() => {});
-  }
-  const out = new Uint8Array(Math.min(total, max));
-  let off = 0;
-  for (const c of chunks) {
-    const take = Math.min(c.length, out.length - off);
-    out.set(c.subarray(0, take), off);
-    off += take;
-    if (off >= out.length) break;
-  }
-  return out;
-}
-
-async function blobExists(pathname: string): Promise<boolean> {
-  try {
-    await head(pathname);
-    return true;
-  } catch (err) {
-    if (err instanceof BlobNotFoundError) return false;
-    throw err;
-  }
-}
-
 /**
  * Returns a short-lived signed URL (GET only, this pathname only) for a private
  * section PDF. The browser downloads the bytes from Blob directly, so large PDFs
@@ -77,16 +42,11 @@ export async function GET(req: NextRequest) {
 
   try {
     // Only the first bytes are read here, to confirm the file is a PDF.
-    const head = await get(g.pathname, { access: 'private', headers: { Range: 'bytes=0-1028' } });
-    if (!head || !head.stream) {
+    const status = await checkStoredPdf(g.pathname);
+    if (status === 'missing') {
       return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
     }
-    if (!hasPdfMagic(await readHead(head.stream))) {
-      // A just-deleted blob can still answer with an empty or non-PDF body: only call
-      // it "not a PDF" when the blob store confirms it exists.
-      if (!(await blobExists(g.pathname))) {
-        return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
-      }
+    if (status === 'not-pdf') {
       return NextResponse.json({ error: PDF_NOT_A_PDF }, { status: 415 });
     }
 
