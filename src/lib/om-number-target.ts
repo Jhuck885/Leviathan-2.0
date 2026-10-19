@@ -23,18 +23,25 @@ export class NumberTargetError extends Error {
 
 const PROJECT_TYPE_CODES: readonly string[] = PROJECT_TYPES.map((p) => p.code);
 
+/** Example numbers shown in the Change # / Assign number field and on the cover panel (buildDocumentNumber form). */
+export const DOCUMENT_NUMBER_EXAMPLE = 'MCI\u2013PS-12345\u2013CLIENT\u2013DESC\u2013OMM\u2013REV0.1';
+export const COVER_NUMBER_EXAMPLE = 'MCI\u2013PS-000001\u2013CLIENT\u2013DESC\u2013OMM\u2013REV0.1';
+
 /**
- * A manual's division code (PS, TRT, CP, FB, ENG; PROJECT_TYPES in project-types.ts): its
- * ctx.projectType, else the division of its current number. TRT is the code; WET is only its
- * branding. Null when neither is known.
+ * A manual's division code (PS, TRT, CP, FB, ENG; PROJECT_TYPES in project-types.ts). When the
+ * stored number parses as an MCI number, its division decides, since ctx can be rewritten by any
+ * Save Draft. Otherwise (PCN numbers, numbers that do not parse, placeholders) ctx.projectType is
+ * used. TRT is the code; WET is only its branding. Null when neither applies.
  */
 export function manualDivision(projectType: unknown, documentNumber?: string | null): string | null {
+  const fromNumber = parseDocumentNumber(String(documentNumber || '').trim())?.projectType;
+  if (fromNumber) return fromNumber;
   const code = String(projectType || '').trim().toUpperCase();
-  if (PROJECT_TYPE_CODES.includes(code)) return code;
-  return parseDocumentNumber(String(documentNumber || ''))?.projectType ?? null;
+  return PROJECT_TYPE_CODES.includes(code) ? code : null;
 }
 
 const PCN_NUMBER_RE = /^PCN-[0-9A-Za-z.]+$/i;
+const STORED_PCN_RE = /^PCN[-\u2013\u2014][0-9A-Za-z.]+$/i;
 
 const TARGET_PROJECT_NUMBER_RE = /^[0-9A-Za-z.]+$/;
 
@@ -55,6 +62,11 @@ export function isDocumentNumber(raw: unknown): boolean {
 /** PCN numbers are built as PCN-<n> (buildDocumentNumber) and have no REV segment. */
 export function isPcnNumber(raw: unknown): boolean {
   return typeof raw === 'string' && PCN_NUMBER_RE.test(raw.trim());
+}
+
+/** A stored PCN key; older keys may use an en or em dash (PCN–12). */
+export function isStoredPcnNumber(raw: unknown): boolean {
+  return typeof raw === 'string' && STORED_PCN_RE.test(raw.trim());
 }
 
 export type NumberTargetCheck = { ok: true } | { ok: false; error: string };
@@ -78,14 +90,15 @@ export function checkNumberTarget(
   if (f === t) return { ok: true };
   if (t.startsWith('TEMPLATE::')) return { ok: false, error: TEMPLATE_TARGET_MESSAGE };
   if (t.toUpperCase().startsWith(PLACEHOLDER_PREFIX)) return { ok: false, error: PLACEHOLDER_TARGET_MESSAGE };
+  const hyphenated = t.replace(/[\u2013\u2014]/g, '-');
   const invalid = (message: string): NumberTargetCheck =>
-    /[\u2013\u2014]/.test(t) && isDocumentNumber(t.replace(/[\u2013\u2014]/g, '-'))
+    hyphenated !== t && (isDocumentNumber(hyphenated) || (isStoredPcnNumber(f) && isPcnNumber(hyphenated)))
       ? { ok: false, error: DASH_TARGET_MESSAGE }
       : { ok: false, error: message };
   if (isPlaceholderDocNumber(f)) {
     if (!isDocumentNumber(t)) return invalid(ASSIGN_INVALID_MESSAGE);
   } else if (isPcnNumber(t)) {
-    return isPcnNumber(f) ? { ok: true } : { ok: false, error: PCN_TARGET_MESSAGE };
+    return isStoredPcnNumber(f) ? { ok: true } : { ok: false, error: PCN_TARGET_MESSAGE };
   } else if (!isDocumentNumber(t)) {
     return invalid(RENAME_INVALID_MESSAGE);
   }
