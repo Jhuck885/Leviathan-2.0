@@ -24,6 +24,8 @@ import {
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { listXrefTargets, resolveXref, type XrefModel } from '@/lib/om-xref';
+import { XrefContext, type XrefContextValue } from './om-xref-context';
 import { exportOmPdf } from '@/lib/om-pdf-export';
 import { markPdfBlobsSaved } from '@/lib/pdf-blob-client';
 import { getOmTemplate, emptyFieldMap, majorBodyFieldId } from '@/lib/om-template';
@@ -52,7 +54,7 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
-import { answerOpenBookProbes, whenIdle } from '@/lib/om-open-book-save';
+import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere } from '@/lib/om-open-book-save';
 import { SafetyLegendContext } from './om-safety-legend-context';
 import {
   type OmBuilderContext,
@@ -330,12 +332,20 @@ export function OmBuilder() {
   }, [postDraft]);
 
   useEffect(() => {
+    const retryTimers = new Set<number>();
+    const later = (fn: () => void, ms: number) => {
+      const t = window.setTimeout(() => {
+        retryTimers.delete(t);
+        fn();
+      }, ms);
+      retryTimers.add(t);
+    };
     // If another save is in flight, retry so the request is not dropped silently.
     const onSave = () => {
       const run = (tries: number) => {
         if (serverBusyRef.current) {
           if (tries < 20) {
-            window.setTimeout(() => run(tries + 1), 500);
+            later(() => run(tries + 1), 500);
             return;
           }
           setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
@@ -346,33 +356,28 @@ export function OmBuilder() {
       };
       run(0);
     };
-    const onSaveNow = (event: Event) => {
-      event.preventDefault(); // tells the caller an open book is answering this save request
-      const done = (event as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done;
-      // Wait for a save already in flight (up to 10 s, inside the caller's 15 s backstop), then save again.
-      whenIdle(
-        () => serverBusyRef.current,
-        () => {
-          void postDraftRef.current(false).then(
-            (ok) => done?.(ok),
-            () => done?.(false)
-          );
-        },
-        () => done?.(false)
-      );
-    };
+    const saveNow = createSaveNowResponder(
+      () => serverBusyRef.current,
+      () => postDraftRef.current(false)
+    );
     window.addEventListener('mci-om-save-draft', onSave);
-    window.addEventListener('mci-om-save-draft-now', onSaveNow);
+    window.addEventListener('mci-om-save-draft-now', saveNow.onSaveNow);
     return () => {
       window.removeEventListener('mci-om-save-draft', onSave);
-      window.removeEventListener('mci-om-save-draft-now', onSaveNow);
+      window.removeEventListener('mci-om-save-draft-now', saveNow.onSaveNow);
+      // Unmount: stop Save Draft retries and any save-now request still waiting for an in-flight save.
+      for (const t of retryTimers) window.clearTimeout(t);
+      retryTimers.clear();
+      saveNow.dispose();
     };
-  }, [postDraft]);
+    // Both handlers read postDraftRef, so this runs once per mount and the cleanup means unmount.
+  }, []);
 
   // Tell a dashboard in another tab that this book is open here, so it does not rename it underneath us.
   const openDocNumber = ctx?.documentNumber || '';
   useEffect(() => {
     if (!openDocNumber) return;
+    markBookOpenedHere(openDocNumber);
     return answerOpenBookProbes(() => openDocNumber);
   }, [openDocNumber]);
 
@@ -754,6 +759,16 @@ export function OmBuilder() {
     [customSections, tpl.majorSectionCount, sectionOverrides.hidden]
   );
 
+  const xrefValue = useMemo<XrefContextValue>(() => {
+    const model: XrefModel = {
+      fixed: tpl.fixed,
+      customSections,
+      overrides: sectionOverrides,
+      parentHeadings: tpl.parentHeadings,
+    };
+    return { targets: listXrefTargets(model), resolve: (id: string) => resolveXref(id, model) };
+  }, [tpl.fixed, tpl.parentHeadings, customSections, sectionOverrides]);
+
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
     return buildOmDocumentHtml({
@@ -834,6 +849,7 @@ export function OmBuilder() {
   }
 
   return (
+    <XrefContext.Provider value={xrefValue}>
     <SafetyLegendContext.Provider value={sectionOverrides.safetyLegend}>
     <OmBuilderCanvas
       ctx={ctx}
@@ -876,5 +892,6 @@ export function OmBuilder() {
       draftStatus={draftStatus}
     />
     </SafetyLegendContext.Provider>
+    </XrefContext.Provider>
   );
 }

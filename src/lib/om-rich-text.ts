@@ -137,11 +137,33 @@ export function escapeLinkText(s: string, braces = true): string {
   return braces ? out.replace(/\{/g, '\u0026#123;').replace(/\}/g, '\u0026#125;') : out;
 }
 
+export const XREF_TOKEN = /\{xref:([A-Za-z0-9_.:-]{1,64})\}/g;
+
+export function isXrefId(id: string): boolean {
+  return /^[A-Za-z0-9_.:-]{1,64}$/.test(String(id || ''));
+}
+
+export function xrefToken(id: string): string {
+  return isXrefId(id) ? `{xref:${id}}` : '';
+}
+
+/** Returns the HTML for one {xref:id} token. */
+export type XrefRender = (id: string) => string;
+
+function xrefChipHtml(id: string): string {
+  return (
+    `<span class="om-xref-chip" data-xref="${id}" data-label="Cross-reference" contenteditable="false">` +
+    `<span class="om-xref-raw">{xref:${id}}</span></span>`
+  );
+}
+
 const LINK_TOKEN = /\uE000(\d+)\uE001/g;
 const LINKED_SPAN = /(\uE000\d+\uE001[\s\S]*?<\/a>)/;
 
 export type FormatRichTextOptions = {
   linkColor?: string;
+
+  xref?: XrefRender;
   
   align?: 'left' | 'center' | 'right' | 'justify';
   
@@ -291,10 +313,34 @@ function stripDanglingMarkers(s: string): string {
   );
 }
 
-export type RichRun = { text: string; b: boolean; i: boolean; u: boolean; color: string | null; size: number | null };
+// `link` and `href` are set on the label text of a markdown link `[label](href)`. The link
+// syntax itself takes no width, so offsets into runs count only what the reader sees.
+export type RichRun = {
+  text: string;
+  b: boolean;
+  i: boolean;
+  u: boolean;
+  color: string | null;
+  size: number | null;
+  link?: number;
+  href?: string;
+  // Style in force where the link's `[` sits, so a link written as `{b}[a](u){/b}` or as
+  // `[{b}a{/b}](u)` keeps that form when it is written back.
+  outer?: RichStyle;
+};
+
+type RichStyle = Pick<RichRun, 'b' | 'i' | 'u' | 'color' | 'size'>;
+
+function styleOf(r: RichStyle): RichStyle {
+  return { b: r.b, i: r.i, u: r.u, color: r.color, size: r.size };
+}
+
+function sameStyle(a: RichStyle, b: RichStyle): boolean {
+  return a.b === b.b && a.i === b.i && a.u === b.u && a.color === b.color && a.size === b.size;
+}
 
 function sameRun(a: RichRun, b: RichRun): boolean {
-  return a.b === b.b && a.i === b.i && a.u === b.u && a.color === b.color && a.size === b.size;
+  return sameStyle(a, b) && a.link === b.link;
 }
 
 function mergeRuns(runs: RichRun[]): RichRun[] {
@@ -309,9 +355,33 @@ function mergeRuns(runs: RichRun[]): RichRun[] {
 }
 
 
+// Markdown links that render as links: a safe address and a label with visible text.
+function richLinkSpans(s: string): MarkdownLinkSpan[] {
+  const spans = findMarkdownLinks(s).filter((span) => safeLinkHref(s.slice(span.close + 2, span.end)));
+  if (!spans.length) return spans;
+  const runs = parseRunsWith(s, spans);
+  const shown = new Set(runs.filter((run) => run.link !== undefined).map((run) => run.link));
+  return spans.filter((_span, n) => shown.has(n));
+}
+
 export function parseRichRuns(raw: string): RichRun[] {
   const s = String(raw || '');
+  return parseRunsWith(s, richLinkSpans(s));
+}
+
+function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
   const runs: RichRun[] = [];
+  let next = 0;
+  let link = -1;
+  let href = '';
+  let outer: RichStyle | null = null;
+  const state = (): RichStyle => ({
+    b: b > 0,
+    i: i > 0,
+    u: u > 0,
+    color: colors.length ? colors[colors.length - 1] : null,
+    size: sizes.length ? sizes[sizes.length - 1] : null,
+  });
   let buf = '';
   let b = 0;
   let i = 0;
@@ -327,11 +397,28 @@ export function parseRichRuns(raw: string): RichRun[] {
       u: u > 0,
       color: colors.length ? colors[colors.length - 1] : null,
       size: sizes.length ? sizes[sizes.length - 1] : null,
+      ...(link >= 0 && outer ? { link, href, outer } : {}),
     });
     buf = '';
   };
   let p = 0;
   while (p < s.length) {
+    const span = spans[next];
+    if (span && link < 0 && p === span.start) {
+      flush();
+      link = next;
+      href = s.slice(span.close + 2, span.end);
+      outer = state();
+      p += 1;
+      continue;
+    }
+    if (span && link >= 0 && p === span.close) {
+      flush();
+      link = -1;
+      next += 1;
+      p = span.end + 1;
+      continue;
+    }
     const rest = s.slice(p);
     const lower = rest.slice(0, 12).toLowerCase();
     if (lower.startsWith('{b}')) {
@@ -405,7 +492,38 @@ export function parseRichRuns(raw: string): RichRun[] {
   return mergeRuns(runs);
 }
 
+// A link whose label matches the style around its `[` is written inside that style, as
+// before: `{b}[a](u){/b}`. Otherwise every marker is closed before `[` and the label keeps
+// its own markers, `[{b}a{/b}](u)`, so no marker lands in the address or straddles the link.
 export function serializeRichRuns(runs: RichRun[]): string {
+  const flat: (RichRun & { whole?: string })[] = [];
+  for (let n = 0; n < runs.length; n += 1) {
+    const run = runs[n];
+    if (!run.text) continue;
+    if (run.link === undefined) {
+      flat.push(run);
+      continue;
+    }
+    const group: RichRun[] = [];
+    while (n < runs.length && runs[n].link === run.link) {
+      if (runs[n].text) group.push(runs[n]);
+      n += 1;
+    }
+    n -= 1;
+    const label = group.map((g) => g.text).join('');
+    const tail = '](' + (run.href || '') + ')';
+    const outer = run.outer || styleOf(run);
+    const bare = (g: RichRun) => ({ ...styleOf(g), text: g.text });
+    if (group.every((g) => sameStyle(g, outer))) {
+      flat.push({ ...outer, text: '[' + label + tail });
+    } else {
+      flat.push({ ...outer, text: tail, whole: '[' + serializeStyledRuns(group.map(bare)) + tail });
+    }
+  }
+  return serializeStyledRuns(flat);
+}
+
+function serializeStyledRuns(runs: (RichRun & { whole?: string })[]): string {
   let out = '';
   let b = false;
   let i = false;
@@ -436,6 +554,11 @@ export function serializeRichRuns(runs: RichRun[]): string {
   };
   for (const run of runs) {
     if (!run.text) continue;
+    if (run.whole !== undefined) {
+      close();
+      out += run.whole;
+      continue;
+    }
     if (b !== run.b || i !== run.i || u !== run.u || color !== run.color || size !== run.size) {
       close();
       if (run.size) {
@@ -469,8 +592,56 @@ export function canonicalizeRichText(raw: string): string {
   return serializeRichRuns(parseRichRuns(raw));
 }
 
+// Text without style markers; links keep their `[label](href)` syntax.
 export function stripRichMarkers(raw: string): string {
-  return parseRichRuns(raw).map((run) => run.text).join('');
+  return serializeRichRuns(
+    parseRichRuns(raw).map((run) => ({ ...run, b: false, i: false, u: false, color: null, size: null }))
+  );
+}
+
+// The text the reader sees: no style markers and no link syntax.
+export function visibleRichText(raw: string): string {
+  return parseRichRuns(raw)
+    .map((run) => run.text)
+    .join('');
+}
+
+type RichChar = Omit<RichRun, 'text'> & { ch: string };
+
+function richChars(runs: RichRun[]): RichChar[] {
+  const chars: RichChar[] = [];
+  runs.forEach((run) => {
+    const { text, ...style } = run;
+    for (const ch of text) chars.push({ ...style, ch });
+  });
+  return chars;
+}
+
+function runsFromChars(chars: RichChar[]): RichRun[] {
+  const out: RichRun[] = [];
+  chars.forEach(({ ch, ...style }) => {
+    const prev = out[out.length - 1];
+    if (prev && sameRun(prev, { ...style, text: '' })) prev.text += ch;
+    else out.push({ ...style, text: ch });
+  });
+  return out;
+}
+
+// Bare addresses outside markdown links render as links too. A style change that covers
+// only part of one leaves it alone, so markers never cut an address.
+function bareUrlCuts(chars: RichChar[], from: number, to: number): Set<number> {
+  const keep = new Set<number>();
+  const shown = chars.map((c) => (c.link === undefined ? c.ch : ' ')).join('');
+  const re = /https?:\/\/[^\s<>"'{}[\]]+/g;
+  for (let m = re.exec(shown); m; m = re.exec(shown)) {
+    let core = m[0];
+    while (/[.,);:\]]$/.test(core)) core = core.slice(0, -1);
+    const a = m.index;
+    const b = a + core.length;
+    if (!isSafeLinkUrl(core) || b <= from || a >= to || (a >= from && b <= to)) continue;
+    for (let n = a; n < b; n += 1) keep.add(n);
+  }
+  return keep;
 }
 
 export function applyRichStyle(
@@ -480,53 +651,74 @@ export function applyRichStyle(
   kind: 'b' | 'i' | 'u' | 'color' | 'size',
   hex?: string | null
 ): string {
-  const chars: { ch: string; b: boolean; i: boolean; u: boolean; color: string | null; size: number | null }[] = [];
-  parseRichRuns(raw).forEach((run) => {
-    for (const ch of run.text) chars.push({ ch, b: run.b, i: run.i, u: run.u, color: run.color, size: run.size });
+  const chars = richChars(parseRichRuns(raw));
+  let from = Math.max(0, start);
+  let to = Math.min(chars.length, end);
+  const at: number[] = [];
+  chars.forEach((c, n) => {
+    for (let k = 0; k < c.ch.length; k += 1) at.push(n);
   });
-  const from = Math.max(0, start);
-  const to = Math.min(chars.length, end);
+  at.push(chars.length);
+  for (const m of chars.map((c) => c.ch).join('').matchAll(XREF_TOKEN)) {
+    const a = at[m.index ?? 0];
+    const b = at[(m.index ?? 0) + m[0].length];
+    if (from > a && from < b) from = a;
+    if (to > a && to < b) to = b;
+  }
   if (to <= from) return canonicalizeRichText(raw);
-  const slice = chars.slice(from, to);
+  const keep = bareUrlCuts(chars, from, to);
+  const slice = chars.slice(from, to).filter((_c, n) => !keep.has(from + n));
+  if (!slice.length) return canonicalizeRichText(raw);
+  // A label covered end to end changes its link's outer style too, so the markers can go
+  // around the whole link.
+  const outers = new Map<number, RichStyle>();
+  chars.forEach((c) => {
+    if (c.link === undefined) return;
+    if (!outers.has(c.link)) outers.set(c.link, { ...(c.outer || styleOf(c)) });
+    c.outer = outers.get(c.link);
+  });
+  const covered = [...outers.keys()].filter((link) => {
+    const first = chars.findIndex((c) => c.link === link);
+    let last = first;
+    while (last + 1 < chars.length && chars[last + 1].link === link) last += 1;
+    return first >= from && last < to;
+  });
+  const targets: RichStyle[] = [...slice, ...covered.map((link) => outers.get(link) as RichStyle)];
   if (kind === 'b') {
     const on = !slice.every((c) => c.b);
-    slice.forEach((c) => {
+    targets.forEach((c) => {
       c.b = on;
     });
   } else if (kind === 'i') {
     const on = !slice.every((c) => c.i);
-    slice.forEach((c) => {
+    targets.forEach((c) => {
       c.i = on;
     });
   } else if (kind === 'u') {
     const on = !slice.every((c) => c.u);
-    slice.forEach((c) => {
+    targets.forEach((c) => {
       c.u = on;
     });
   } else if (kind === 'size') {
     const dir: 1 | -1 = hex === '-' ? -1 : 1;
-    slice.forEach((c) => {
+    targets.forEach((c) => {
       c.size = nextFontSize(c.size, dir);
     });
   } else {
     const next = hex ? normalizeHex(hex) : null;
-    slice.forEach((c) => {
+    targets.forEach((c) => {
       c.color = next;
     });
   }
-  const next: RichRun[] = [];
-  chars.forEach((c) => {
-    const prev = next[next.length - 1];
-    if (prev && prev.b === c.b && prev.i === c.i && prev.u === c.u && prev.color === c.color && prev.size === c.size) prev.text += c.ch;
-    else next.push({ text: c.ch, b: c.b, i: c.i, u: c.u, color: c.color, size: c.size });
-  });
-  return serializeRichRuns(next);
+  return serializeRichRuns(runsFromChars(chars));
 }
 
-// Same matches as s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, fn), found in one left-to-right pass.
-export function replaceMarkdownLinks(s: string, fn: (whole: string, label: string, url: string) => string): string {
-  let out = '';
-  let from = 0;
+// Positions of `[`, `]` and `)` for each markdown link `[label](url)`.
+export type MarkdownLinkSpan = { start: number; close: number; end: number };
+
+// Same matches as /\[([^\]]+)\]\(([^)]+)\)/g, found in one left-to-right pass.
+export function findMarkdownLinks(s: string): MarkdownLinkSpan[] {
+  const out: MarkdownLinkSpan[] = [];
   let i = s.indexOf('[');
   while (i !== -1) {
     const close = s.indexOf(']', i + 1);
@@ -550,14 +742,24 @@ export function replaceMarkdownLinks(s: string, fn: (whole: string, label: strin
       i = s.indexOf('[', close + 1);
       continue;
     }
-    out += s.slice(from, i) + fn(s.slice(i, end + 1), s.slice(i + 1, close), s.slice(close + 2, end));
+    out.push({ start: i, close, end });
+    i = s.indexOf('[', end + 1);
+  }
+  return out;
+}
+
+// Same matches as s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, fn).
+export function replaceMarkdownLinks(s: string, fn: (whole: string, label: string, url: string) => string): string {
+  let out = '';
+  let from = 0;
+  for (const { start, close, end } of findMarkdownLinks(s)) {
+    out += s.slice(from, start) + fn(s.slice(start, end + 1), s.slice(start + 1, close), s.slice(close + 2, end));
     from = end + 1;
-    i = s.indexOf('[', from);
   }
   return out + s.slice(from);
 }
 
-function applyMarkers(s: string, linkColor: string, forPrint = false): string {
+function applyMarkers(s: string, linkColor: string, forPrint = false, xref?: XrefRender): string {
   s = canonicalizeRichText(s);
   s = applySizeMarkers(s);
   s = applyColorMarkers(s, forPrint);
@@ -593,6 +795,8 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
             if (!isSafeLinkUrl(core)) return url;
             return hold(linkOpenTag(core, linkColor) + escHtml(core) + '</a>') + escHtml(trail);
           })
+          // Cross-references outside link labels only; inside a label the token stays literal.
+          .replace(XREF_TOKEN, (m, id: string) => hold(xref ? xref(id) : forPrint ? m : xrefChipHtml(id)))
     )
     .join('');
 
@@ -652,6 +856,7 @@ export function serializeRichNode(node: Node, inLink = false): string {
   }
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   const el = node as HTMLElement;
+  if (el.dataset?.xref !== undefined && xrefToken(el.dataset.xref)) return xrefToken(el.dataset.xref);
   const tag = el.tagName.toLowerCase();
   const href = tag === 'a' ? safeLinkHref(el.getAttribute('href') || '') : null;
   const inner = [...el.childNodes].map((child) => serializeRichNode(child, inLink || !!href)).join('');
@@ -687,13 +892,30 @@ export function serializeLineEl(el: HTMLElement): string {
 }
 
 
+// Splits at a visible offset. An offset inside a link label moves to the nearer end of the
+// link, so a link is never cut in two.
 export function splitRichTextAt(raw: string, at: number): { before: string; after: string } {
   const runs = parseRichRuns(raw);
   const total = runs.reduce((n, run) => n + run.text.length, 0);
-  const cut = Math.max(0, Math.min(total, at));
+  let cut = Math.max(0, Math.min(total, at));
+  let seen = 0;
+  for (let n = 0; n < runs.length; ) {
+    const link = runs[n].link;
+    let width = 0;
+    let k = n;
+    do {
+      width += runs[k].text.length;
+      k += 1;
+    } while (link !== undefined && k < runs.length && runs[k].link === link);
+    if (link !== undefined && cut > seen && cut < seen + width) {
+      cut = cut - seen <= seen + width - cut ? seen : seen + width;
+    }
+    seen += width;
+    n = k;
+  }
   const head: RichRun[] = [];
   const tail: RichRun[] = [];
-  let seen = 0;
+  seen = 0;
   runs.forEach((run) => {
     if (!run.text) return;
     const end = seen + run.text.length;
@@ -709,6 +931,31 @@ export function splitRichTextAt(raw: string, at: number): { before: string; afte
   return { before: serializeRichRuns(head), after: serializeRichRuns(tail) };
 }
 
+// Replaces the visible range [start, end) with plain text. Text typed inside a link label
+// joins that label; text at either end of a link stays outside it.
+export function insertRichText(raw: string, start: number, end: number, text: string): string {
+  const runs = parseRichRuns(raw);
+  if (!runs.some((run) => run.link !== undefined)) {
+    return splitRichTextAt(raw, start).before + text + splitRichTextAt(raw, end).after;
+  }
+  const chars = richChars(runs);
+  const from = Math.max(0, Math.min(chars.length, start));
+  const to = Math.max(from, Math.min(chars.length, end));
+  const left = chars[from - 1];
+  const right = chars[to];
+  const inLink = left && right && left.link !== undefined && left.link === right.link ? left : null;
+  const typed: RichChar[] = Array.from(text).map((ch) => ({
+    ch,
+    b: false,
+    i: false,
+    u: false,
+    color: null,
+    size: null,
+    ...(inLink ? { link: inLink.link, href: inLink.href, outer: inLink.outer } : {}),
+  }));
+  return serializeRichRuns(runsFromChars([...chars.slice(0, from), ...typed, ...chars.slice(to)]));
+}
+
 const HANG_MARK =
   /^((?:[A-Z]\.|[0-9]+(?:\.[0-9]+)*\.|[0-9]+\)|[\u2022\u00B7\u25E6\u25CB\u25CF\u25AA\u25A0]|[-\u2013\u2014])(?:[ \t\u00a0]+))([\s\S]+)$/;
 
@@ -717,12 +964,17 @@ function splitLead(line: string): { lead: string; rest: string } {
   return { lead: m ? m[1] : '', rest: m ? m[2] : line };
 }
 
-function renderSpecLine(line: string, linkColor: string, align: 'left' | 'center' | 'right' | 'justify'): string {
+function renderSpecLine(
+  line: string,
+  linkColor: string,
+  align: 'left' | 'center' | 'right' | 'justify',
+  xref?: XrefRender
+): string {
   const { lead, rest } = splitLead(line);
   const level = indentLevelOf(lead);
   const leadPx = level * INDENT_PX;
   const hang = rest.match(HANG_MARK);
-  const marked = (chunk: string) => applyMarkers(escHtml(chunk), linkColor, true) || '&nbsp;';
+  const marked = (chunk: string) => applyMarkers(escHtml(chunk), linkColor, true, xref) || '&nbsp;';
   if (hang) {
     const label = hang[1].replace(/\t/g, ' ');
     const body = hang[2].replace(/^\t+/, '');
@@ -766,7 +1018,7 @@ export function formatRichText(
     const { lead, rest } = splitLead(line);
     const marked = splitLineAlign(rest);
     const align = forced || (marked.align !== 'left' ? marked.align : fallback);
-    out.push(renderSpecLine(lead + marked.text, linkColor, align));
+    out.push(renderSpecLine(lead + marked.text, linkColor, align, opts.xref));
   });
   return out.join('');
 }

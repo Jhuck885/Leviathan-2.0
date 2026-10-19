@@ -26,3 +26,31 @@ export class DriveCheckError extends Error {
     this.name = 'DriveCheckError';
   }
 }
+
+export const CURRENT_NUMBER_MESSAGE =
+  'This number is Current. Issue the next revision. Correcting the number is only for a draft that was never issued.';
+export const REGISTER_CHECK_MESSAGE = 'Could not check the register. The number was not changed.';
+
+/** The book's number is Current on the register, so it must be revised, not renamed. */
+export class CurrentNumberError extends Error {
+  constructor(readonly documentNumber: string) {
+    super(CURRENT_NUMBER_MESSAGE);
+    this.name = 'CurrentNumberError';
+  }
+}
+
+/** The register could not be read, so a Current number can't be ruled out. */
+export class RegisterCheckError extends Error {
+  constructor(readonly cause?: unknown) {
+    super(REGISTER_CHECK_MESSAGE);
+    this.name = 'RegisterCheckError';
+  }
+}
+
+/** No saved book under the number (exact or loosely spelled). */
+export class NoSavedBookError extends Error {
+  constructor(readonly documentNumber: string, action = 'rename') {
+    super(`No saved book for ${documentNumber}. Save Draft once, then ${action}.`);
+    this.name = 'NoSavedBookError';
+  }
+}

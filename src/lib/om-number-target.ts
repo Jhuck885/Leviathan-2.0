@@ -8,6 +8,21 @@ export const PLACEHOLDER_TARGET_MESSAGE = 'A book cannot be moved to an unnumber
 export const TEMPLATE_TARGET_MESSAGE = 'A book cannot be moved to a template key.';
 export const DASH_TARGET_MESSAGE = 'Use hyphens (-), not en dashes, in the new number.';
 export const PCN_TARGET_MESSAGE = 'Only a PCN book can take a PCN number. Use an MCI document number.';
+export const PCN_SOURCE_MESSAGE = 'A PCN manual can only take another PCN number.';
+export const NO_STORED_NUMBER_MESSAGE =
+  'The saved book has no document number, so it cannot be renamed. Open it, Save Draft, then try again.';
+export const SOURCE_MISMATCH_MESSAGE =
+  'The saved book found for this number has a different number. Reload the drafts list and try again.';
+
+/** Same stored number, ignoring case and the kind of dash (spaces and other characters still count). */
+export function sameStoredNumber(a: unknown, b: unknown): boolean {
+  const norm = (s: unknown) =>
+    String(s ?? '')
+      .trim()
+      .toUpperCase()
+      .replace(/[\u2010-\u2015\u2212]/g, '-');
+  return norm(a) === norm(b);
+}
 
 export function divisionMismatchMessage(numberDivision: string, manualDivision: string): string {
   return `This number is for division ${numberDivision}, but this manual is ${manualDivision}. Use a ${manualDivision} number.`;
@@ -77,7 +92,8 @@ export type NumberTargetCheck = { ok: true } | { ok: false; error: string };
  * - Same number: allowed (saves client, project number or description only).
  * - Template and unnumbered keys are never a target.
  * - An unnumbered manual can only be given an MCI document number.
- * - A numbered book can move to an MCI document number; only a PCN book can move to another PCN number.
+ * - A PCN manual can only move to another PCN number, never to an MCI number.
+ * - Any other numbered book can move to an MCI document number; it can never take a PCN number.
  * - When the manual's division is known, an MCI number must be for that division. PCN is exempt.
  */
 export function checkNumberTarget(
@@ -97,8 +113,11 @@ export function checkNumberTarget(
       : { ok: false, error: message };
   if (isPlaceholderDocNumber(f)) {
     if (!isDocumentNumber(t)) return invalid(ASSIGN_INVALID_MESSAGE);
+  } else if (isStoredPcnNumber(f)) {
+    if (isPcnNumber(t)) return { ok: true };
+    return isPcnNumber(hyphenated) ? { ok: false, error: DASH_TARGET_MESSAGE } : { ok: false, error: PCN_SOURCE_MESSAGE };
   } else if (isPcnNumber(t)) {
-    return isStoredPcnNumber(f) ? { ok: true } : { ok: false, error: PCN_TARGET_MESSAGE };
+    return { ok: false, error: PCN_TARGET_MESSAGE };
   } else if (!isDocumentNumber(t)) {
     return invalid(RENAME_INVALID_MESSAGE);
   }
