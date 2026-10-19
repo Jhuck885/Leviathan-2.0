@@ -14,7 +14,7 @@ import {
 } from '@/lib/om-number-target';
 import { docTypeNameFor } from '@/lib/om-wsp-detect';
 import { DOC_TYPE_NAMES } from '@/domain/config/taxonomies';
-import { parseDocumentNumber } from '@/domain/document-number';
+import { buildDocumentNumber, parseDocumentNumber } from '@/domain/document-number';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
 import { draftDeletePrompt, savedTimeCentral } from '@/lib/om-unnumbered';
 
@@ -176,5 +176,37 @@ describe('Change # on unnumbered rows', () => {
       expect(b).toContain('disabled:opacity-40');
       expect(b).toContain('disabled:cursor-not-allowed');
     }
+  });
+});
+
+describe('example numbers in the number fields', () => {
+  const placeholders = (file: string) => {
+    const src = readFileSync(fileURLToPath(new URL(`../components/${file}`, import.meta.url)), 'utf8');
+    return [...src.matchAll(/["'](MCI[^"']*REV[^"']*)["']/g)].map((m) => m[1]);
+  };
+
+  it('the Change # / Assign number placeholder passes checkNumberTarget and is the buildDocumentNumber form', () => {
+    const [example] = placeholders('RenameDocumentDialog.tsx');
+    expect(example).toBe('MCI\u2013PS-12345\u2013CLIENT\u2013DESC\u2013OMM\u2013REV0.1');
+    expect(checkNumberTarget(SHORT, example)).toEqual({ ok: true });
+    expect(checkNumberTarget(U, example)).toEqual({ ok: true });
+    expect(
+      buildDocumentNumber({
+        projectType: 'PS',
+        projectNumber: '12345',
+        client: 'CLIENT',
+        description: 'DESC',
+        category: 'om',
+        docType: 'OMM',
+        revision: '0.1',
+        revisionType: 'review',
+      })
+    ).toBe(example);
+  });
+
+  it('the cover panel document number example passes checkNumberTarget too', () => {
+    const examples = placeholders('OmCoverPanel.tsx');
+    expect(examples).toHaveLength(1);
+    expect(checkNumberTarget(U, examples[0])).toEqual({ ok: true });
   });
 });

@@ -445,7 +445,7 @@ export function RenameDocumentDialog({
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
                   className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
-                  placeholder="MCI–PS–12345–CLIENT–DESC–OMM–REV0.1"
+                  placeholder="MCI–PS-12345–CLIENT–DESC–OMM–REV0.1"
                   autoFocus
                 />
                 <p className="mt-1 text-[10px] text-gray-400">

@@ -279,7 +279,7 @@ export function OmCoverPanel({
               value={displayDocNumber(documentNumber)}
               readOnly
               className="w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded bg-gray-50 text-gray-800"
-              placeholder={isPlaceholderDocNumber(documentNumber) ? 'Unnumbered. Use Assign number above when you have one.' : 'MCI–PS–000001–CLIENT–DESC–OMM–REV0.1'}
+              placeholder={isPlaceholderDocNumber(documentNumber) ? 'Unnumbered. Use Assign number above when you have one.' : 'MCI–PS-000001–CLIENT–DESC–OMM–REV0.1'}
             />
             <p className="text-[10px] text-gray-400 mt-1">
               {isPlaceholderDocNumber(documentNumber)
