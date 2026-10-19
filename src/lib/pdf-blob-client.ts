@@ -14,7 +14,35 @@ export async function uploadPdfToBlob(file: File): Promise<SectionPdfBlobRef> {
     contentType: 'application/pdf',
   });
   uploadedThisSession.add(res.pathname);
+  try {
+    await verifyUploadedPdf(res.pathname);
+  } catch (err) {
+    if (err instanceof PdfInvalidError) uploadedThisSession.delete(res.pathname);
+    throw err;
+  }
   return { pathname: res.pathname, size: file.size };
+}
+
+export const PDF_INVALID_MESSAGE = "That file isn't a valid PDF. It was not attached.";
+
+/** The uploaded file failed the %PDF check; the server already deleted it. */
+export class PdfInvalidError extends Error {
+  constructor() {
+    super(PDF_INVALID_MESSAGE);
+    this.name = 'PdfInvalidError';
+  }
+}
+
+/** Ask the server to check the %PDF header of a just-uploaded blob (deleted there if invalid). */
+export async function verifyUploadedPdf(pathname: string, doFetch: typeof fetch = fetch): Promise<void> {
+  const res = await doFetch('/api/pdf-blobs/verify', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ pathname }),
+  });
+  if (res.ok) return;
+  if (res.status === 415) throw new PdfInvalidError();
+  throw new Error('Could not check the uploaded PDF (' + res.status + ').');
 }
 
 /** Event OmBuilder listens for to run Save Draft (postDraft(false)). */

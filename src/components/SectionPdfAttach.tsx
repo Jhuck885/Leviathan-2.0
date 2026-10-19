@@ -12,7 +12,7 @@ import {
   isPdfPackSection,
   pdfIsAvailable,
 } from '@/lib/om-media';
-import { deleteUnsavedPdfBlob, uploadPdfAndScheduleSave } from '@/lib/pdf-blob-client';
+import { PdfInvalidError, deleteUnsavedPdfBlob, uploadPdfAndScheduleSave } from '@/lib/pdf-blob-client';
 
 
 const ATTACH_PDF_ENABLED = true;
@@ -80,6 +80,10 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       try {
         blob = await uploadPdfAndScheduleSave(file);
       } catch (err) {
+        if (err instanceof PdfInvalidError) {
+          alert(err.message);
+          return;
+        }
         alert(
           `${err instanceof Error ? err.message : 'PDF upload failed.'}\n\nThe PDF is attached for this session only; re-attach it after reload.`
         );
