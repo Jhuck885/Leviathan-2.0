@@ -76,7 +76,13 @@ import {
   defaultOpenSubs,
   applyDraftToState,
 } from '@/lib/om-builder-model';
-import { createDraftSaveRequestHandler, HELD_SAVE_MESSAGE } from '@/lib/om-held-save';
+import {
+  createDraftSaveRequestHandler,
+  HELD_SAVE_MESSAGE,
+  holdPollOutcome,
+  pendingSignInSave,
+  serverSaveBlocked,
+} from '@/lib/om-held-save';
 
 export type { OmBuilderContext };
 
@@ -111,6 +117,12 @@ export function OmBuilder() {
   const lastServerStampRef = useRef('');
   const serverBusyRef = useRef(false);
   const serverHoldRef = useRef(false);
+  // Set with missingDoc and never cleared while mounted: postDraft reads it so no save recreates the book.
+  const missingDocRef = useRef('');
+  const markMissing = useCallback((documentNumber: string) => {
+    missingDocRef.current = documentNumber;
+    setMissingDoc(documentNumber);
+  }, []);
 
   useEffect(() => {
     mediaMapRef.current = mediaMap;
@@ -164,7 +176,7 @@ export function OmBuilder() {
 
   const postDraft = useCallback(
     async (silent: boolean) => {
-      if (!ctx || serverBusyRef.current) return false;
+      if (!ctx || serverBusyRef.current || serverSaveBlocked(missingDocRef.current)) return false;
       const liveMedia = mediaMapRef.current || mediaMap;
       let coverOut = await shrinkCoverImage(cover);
       if (String(coverOut.systemImageDataUrl || '').length > 400_000) {
@@ -343,9 +355,10 @@ export function OmBuilder() {
     } catch {
       pending = '';
     }
-    if (!pending || pending !== ctx.documentNumber) return;
+    const next = pendingSignInSave({ pending, documentNumber: ctx.documentNumber, held: !!serverHold });
+    if (next === 'none') return;
     // Paused for the server: the pending save waits (it stays pending for the reload after a 200).
-    if (serverHold) {
+    if (next === 'hold') {
       setDraftStatus(HELD_SAVE_MESSAGE);
       return;
     }
@@ -435,17 +448,19 @@ export function OmBuilder() {
       try {
         const res = await fetch('/api/drafts/' + encodeURIComponent(openDocNumber));
         if (stop) return;
-        if (res.status === 200) {
+        const known =
+          res.status === 404 &&
+          (serverHold.flagged || isServerKnown(openDocNumber, (k) => localStorage.getItem(k)));
+        const outcome = holdPollOutcome(res.status, known);
+        if (outcome === 'reload') {
           markServerKnown(openDocNumber);
           // Load the server copy properly instead of saving over it from what was painted here.
           window.location.reload();
-        } else if (
-          res.status === 404 &&
-          (serverHold.flagged || isServerKnown(openDocNumber, (k) => localStorage.getItem(k)))
-        ) {
-          setMissingDoc(openDocNumber);
+        } else if (outcome === 'missing') {
+          // ctx stays set from the hold; markMissing blocks every server save from here on.
+          markMissing(openDocNumber);
           setServerHold(null);
-        } else if (res.status === 404) {
+        } else if (outcome === 'release') {
           setServerHold(null);
         } else {
           setServerHold((h) => (h ? { ...h, status: res.status } : h));
@@ -458,7 +473,7 @@ export function OmBuilder() {
       stop = true;
       window.clearInterval(t);
     };
-  }, [serverHold, openDocNumber]);
+  }, [serverHold, openDocNumber, markMissing]);
 
   useEffect(() => {
     const onHide = () => persistLocalNow();
@@ -590,6 +605,7 @@ export function OmBuilder() {
             } catch {
               
             }
+            missingDocRef.current = parsed.documentNumber;
             setMissingDoc(parsed.documentNumber);
             setChecked(true);
           }

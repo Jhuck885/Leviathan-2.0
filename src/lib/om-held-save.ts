@@ -1,8 +1,9 @@
 /**
  * While AutoSave is paused because the server has not confirmed the open manual (timeout, 5xx,
  * 401), saves the builder asks for by itself (after a PDF upload, or the save left pending at
- * sign-in) stay in this browser. A slow 404 must not have them bring a deleted book back. A Save
- * Draft click is the user's choice and is not held.
+ * sign-in) stay in this browser. A slow 404 must not have them bring a deleted book back. The
+ * 'Save figure' click sends the same event as a PDF upload and is held too. A Save Draft click is
+ * the user's choice and is not held.
  */
 export const HELD_SAVE_MESSAGE = 'Saved in this browser; AutoSave paused.';
 
@@ -36,4 +37,37 @@ export function createDraftSaveRequestHandler(deps: DraftSaveRequestDeps): () =>
     };
     run(0);
   };
+}
+
+/** What the builder does with the server's answer while AutoSave is paused (asked every 15 s). */
+export type HoldPollOutcome = 'reload' | 'missing' | 'release' | 'keep';
+
+/**
+ * 200: load the server copy. 404 for a book this browser knows was on the server (or one opened by
+ * link): it was renamed or deleted, so it is shown as missing. Any other 404: a new book not saved
+ * yet, so AutoSave resumes. Anything else: stay paused.
+ */
+export function holdPollOutcome(status: number, knownOnServer: boolean): HoldPollOutcome {
+  if (status === 200) return 'reload';
+  if (status === 404) return knownOnServer ? 'missing' : 'release';
+  return 'keep';
+}
+
+/**
+ * Once the open book is known to be missing, no server save runs for it: AutoSave, the pending
+ * sign-in save, the save after a PDF upload, the AutoSave toggle, Save Draft and the save before
+ * Rename, Revise or Copy all go through postDraft, which checks this first.
+ */
+export function serverSaveBlocked(missingDoc: string): boolean {
+  return !!missingDoc;
+}
+
+/** The save left pending at sign-in: nothing to do, wait while paused, or save now. */
+export function pendingSignInSave(opts: {
+  pending: string;
+  documentNumber: string;
+  held: boolean;
+}): 'none' | 'hold' | 'save' {
+  if (!opts.pending || opts.pending !== opts.documentNumber) return 'none';
+  return opts.held ? 'hold' : 'save';
 }
