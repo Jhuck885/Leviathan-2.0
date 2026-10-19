@@ -1,8 +1,8 @@
-import { parseDocumentNumber } from '@/domain/document-number';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from './draft-number-guard';
 import { isPlaceholderDocNumber } from './om-unnumbered';
+import { ASSIGN_INVALID_MESSAGE, checkNumberTarget } from './om-number-target';
 
-export const ASSIGN_INVALID_MESSAGE = 'Enter a full MCI document number, ending in its REV segment.';
+export { ASSIGN_INVALID_MESSAGE };
 export const ASSIGN_FLUSH_MESSAGE =
   'Save Draft did not reach the server, so no number was assigned. Save Draft, then Assign number again.';
 
@@ -23,7 +23,10 @@ export async function assignDocumentNumber(opts: {
 }): Promise<AssignResult> {
   const to = opts.to.trim();
   if (!isPlaceholderDocNumber(opts.from)) return { ok: false, error: 'This book already has a number.' };
-  if (!parseDocumentNumber(to) || isPlaceholderDocNumber(to)) return { ok: false, error: ASSIGN_INVALID_MESSAGE };
+  // Same key is not an assignment; otherwise the shared rename-route check decides.
+  if (to === opts.from.trim()) return { ok: false, error: ASSIGN_INVALID_MESSAGE };
+  const check = checkNumberTarget(opts.from, to);
+  if (!check.ok) return { ok: false, error: check.error };
   let flushed = false;
   try {
     flushed = await opts.flush();

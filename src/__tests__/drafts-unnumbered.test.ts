@@ -212,6 +212,26 @@ describe('unnumbered manual (placeholder key)', () => {
     expect(drive.save).not.toHaveBeenCalled();
   });
 
+  it('assigning the short form MCI-PS-9999997-OMM-REV0 is accepted (200) and keeps content', async () => {
+    seedUnnumbered('u');
+    const res = await rename(U, 'MCI-PS-9999997-OMM-REV0');
+    expect(res.status).toBe(200);
+    expect(db.rows.has(U)).toBe(false);
+    const row = db.rows.get('MCI-PS-9999997-OMM-REV0')!;
+    expect(row.fields).toEqual({ marker: 'u' });
+    expect((row.ctx as Record<string, unknown>).manualStatus).toBeUndefined();
+    expect(register.calls.every((c) => c === 'getByDocumentNumber')).toBe(true);
+  });
+
+  it('assigning the short form onto a taken number still gives 409', async () => {
+    seedUnnumbered('u');
+    seed('MCI-PS-9999997-OMM-REV0', 'a');
+    const before = [snap(U), snap('MCI-PS-9999997-OMM-REV0')];
+    const res = await rename(U, 'MCI-PS-9999997-OMM-REV0');
+    expect(res.status).toBe(409);
+    expect([snap(U), snap('MCI-PS-9999997-OMM-REV0')]).toEqual(before);
+  });
+
   it('a numbered book cannot be moved onto a placeholder key (400)', async () => {
     seed(A, 'a');
     const before = snap(A);
