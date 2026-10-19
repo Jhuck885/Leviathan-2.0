@@ -78,6 +78,44 @@ export function whenIdle(
 }
 
 /**
+ * The builder's answer to OPEN_BOOK_SAVE_EVENT: claim the request, wait for a save already in
+ * flight (up to 10 s, inside the caller's 15 s backstop), then save. dispose() on unmount stops
+ * waits that have not saved yet and reports them as not saved right away.
+ */
+export function createSaveNowResponder(isBusy: () => boolean, save: () => Promise<boolean>) {
+  const pending = new Set<() => void>();
+  const onSaveNow = (event: Event) => {
+    event.preventDefault(); // tells the caller an open book is answering this save request
+    const done = (event as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done;
+    let cancel = () => {};
+    const finish = (ok: boolean) => {
+      pending.delete(abort);
+      done?.(ok);
+    };
+    const abort = () => {
+      cancel();
+      finish(false);
+    };
+    pending.add(abort);
+    cancel = whenIdle(
+      isBusy,
+      () => {
+        pending.delete(abort);
+        void save().then(
+          (ok) => done?.(ok),
+          () => done?.(false)
+        );
+      },
+      () => finish(false)
+    );
+  };
+  const dispose = () => {
+    for (const abort of [...pending]) abort();
+  };
+  return { onSaveNow, dispose };
+}
+
+/**
  * Another tab may have the same book open in the builder. That tab does not hear this tab's save
  * request, so a rename from here would be followed by that tab saving its stale copy back under
  * the old number. Builders answer a probe on this channel when they hold the asked-for number.
@@ -126,12 +164,51 @@ export function answerOpenBookProbes(currentDoc: () => string | null | undefined
 
 /**
  * 'open': a builder in another tab answered that it has this book open.
- * 'maybe': no tab answered, but the builder context this browser last stored is this book. A tab
+ * 'maybe': no tab answered, but the builder context this browser last stored is this book and
+ *   another tab (or an unknown one) opened it. A tab
  *   that is frozen, discarded or busy cannot answer, so the caller should ask before going on.
  * 'no': no answer and the stored context is another book (or none).
  * Without BroadcastChannel there is no probe, so only the stored context decides ('maybe' or 'no').
  */
 export type OpenBookProbe = 'open' | 'maybe' | 'no';
+
+// Per-tab id (sessionStorage is per tab) and the tab whose builder last opened a book. Kept in its
+// own key because the builder rewrites mci_om_context from its state. Not cleared on unmount, so a
+// tab that was discarded with the book open still counts as another tab.
+const TAB_ID_KEY = 'mci_om_tab_id';
+const OPENED_BY_KEY = 'mci_om_opened_by';
+
+export function thisTabId(): string {
+  try {
+    let id = sessionStorage.getItem(TAB_ID_KEY);
+    if (!id) {
+      id = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      sessionStorage.setItem(TAB_ID_KEY, id);
+    }
+    return id;
+  } catch {
+    return '';
+  }
+}
+
+/** For the builder: record that this tab opened the book. */
+export function markBookOpenedHere(doc: string): void {
+  try {
+    localStorage.setItem(OPENED_BY_KEY, JSON.stringify({ documentNumber: doc, openedBy: thisTabId() }));
+  } catch {
+    // storage unavailable: the dashboard falls back to asking
+  }
+}
+
+function openedByThisTab(doc: string): boolean {
+  try {
+    const rec = JSON.parse(localStorage.getItem(OPENED_BY_KEY) || '{}') as { documentNumber?: unknown; openedBy?: unknown };
+    const tab = thisTabId();
+    return !!tab && rec.openedBy === tab && sameDocNumber(rec.documentNumber, doc);
+  } catch {
+    return false;
+  }
+}
 
 function storedContextIs(doc: string): boolean {
   try {
@@ -144,7 +221,8 @@ function storedContextIs(doc: string): boolean {
 }
 
 export function probeOpenBook(doc: string, opts: { timeoutMs?: number } = {}): Promise<OpenBookProbe> {
-  const unanswered = (): OpenBookProbe => (storedContextIs(doc) ? 'maybe' : 'no');
+  // The stored context only suggests another tab when this tab was not the one that opened the book.
+  const unanswered = (): OpenBookProbe => (storedContextIs(doc) && !openedByThisTab(doc) ? 'maybe' : 'no');
   const ch = channel();
   if (!ch) return Promise.resolve(unanswered());
   const id = Math.random().toString(36).slice(2) + Date.now().toString(36);
