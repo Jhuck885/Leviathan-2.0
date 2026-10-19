@@ -11,6 +11,7 @@ import { getProjectType } from '@/domain/config/project-types';
 import type { DocumentCategory, RevisionType } from '@/domain/types';
 import { copyBookForward, deleteBook } from '@/lib/draft-cabinet';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
+import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE } from '@/lib/draft-number-guard';
 import { ENGINEERING_TYPES, OM_DOC_TYPES, PROCEDURE_TYPES } from '@/domain/config/taxonomies';
 
 export const runtime = 'nodejs';
@@ -120,6 +121,8 @@ export async function POST(req: NextRequest) {
       fromRevisionType: prior?.revisionType || revisionKind(fromBare),
       fromRevisionLabel: prior?.revisionLabel || getRevisionLabel(fromBare),
       createdBy: session.user.email,
+      // A request spelled differently from the saved book must match a register row.
+      onMissingFrom: saved.sourceNumber === from ? 'create' : 'refuse',
     });
 
     return NextResponse.json({ ...saved, from, to, revision, register: entry });
@@ -130,6 +133,12 @@ export async function POST(req: NextRequest) {
       } catch (rollbackErr) {
         console.error('POST /api/drafts/revise rollback', rollbackErr);
       }
+    }
+    if (err instanceof RegisterRevisionError) {
+      return NextResponse.json(
+        { error: err.message, code: err.code },
+        { status: err.code === REVISION_FROM_AMBIGUOUS_CODE ? 409 : 404 }
+      );
     }
     console.error('POST /api/drafts/revise', err);
     const message = err instanceof Error ? err.message : 'Could not issue the revision.';
