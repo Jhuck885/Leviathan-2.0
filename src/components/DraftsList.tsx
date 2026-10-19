@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { draftDeletePrompt, isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
+import { forgetDeletedBook } from '@/lib/om-open-context';
 
 type DraftSummary = {
   id: string;
@@ -198,6 +199,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     try {
       localStorage.removeItem('mci_om_draft_' + docNum);
       localStorage.removeItem('mci_om_media_' + docNum);
+      forgetDeletedBook(docNum, localStorage);
     } catch {
       
     }

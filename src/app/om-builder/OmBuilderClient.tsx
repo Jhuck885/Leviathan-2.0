@@ -6,6 +6,7 @@ import { OmBuilder } from '@/components/OmBuilder';
 import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
 import { AppNav } from '@/components/AppNav';
 import { omBuilderHref } from '@/lib/om-draft-boot';
+import { contextForOpenedManual, isOpenedFromManual } from '@/lib/om-open-context';
 
 function clickSaveDraft(): boolean {
   const buttons = Array.from(document.querySelectorAll('button'));
@@ -49,17 +50,18 @@ export default function OmBuilderClient() {
       if (doc) {
         const n = doc.trim();
         localStorage.setItem('mci_om_load_from_server', n);
-        let ctx: Record<string, unknown> = { documentNumber: n, num: n };
+        let stored: Record<string, unknown> | null = null;
         try {
           const raw = localStorage.getItem('mci_om_context');
-          if (raw) {
-            const parsed = JSON.parse(raw) as Record<string, unknown>;
-            ctx = { ...parsed, documentNumber: n, num: n };
-          }
+          if (raw) stored = JSON.parse(raw) as Record<string, unknown>;
         } catch {
-          
+          stored = null;
         }
-        localStorage.setItem('mci_om_context', JSON.stringify(ctx));
+        // Another manual's stored details are not carried onto this one. When the stored context is
+        // for another manual it is left alone here; the builder writes this manual's context once it
+        // has loaded (and never for a number the server no longer has).
+        const ctx = contextForOpenedManual(n, stored, null);
+        if (!isOpenedFromManual(ctx)) localStorage.setItem('mci_om_context', JSON.stringify(ctx));
         if (!urlDoc || !urlDoc.trim()) {
           window.history.replaceState({}, '', omBuilderHref(n));
         }
