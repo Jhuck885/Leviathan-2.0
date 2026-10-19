@@ -155,7 +155,8 @@ export function SectionMediaControls({
 
   function rememberField(tableId: string, target: EventTarget) {
     rememberCell(tableId, target);
-    setSymbolHint((hint) => (hint === tableId ? null : hint));
+    // Any table field focus clears the hint, including one left up on another table.
+    setSymbolHint(null);
   }
 
   function insertCellSymbol(tableId: string, symbol: string) {
@@ -617,7 +618,7 @@ export function SectionMediaControls({
           tableWidth={tbl.widthPct}
           onChange={(colWidths) => updateTable(tbl.id, { ...tbl, colWidths })}
           onTableWidth={(widthPct) => updateTable(tbl.id, { ...tbl, widthPct })}
-          onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => updateTable(tbl.id, dropTableColumn(tbl, i))}
+          onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); }}
         />
         <div className="flex justify-center bg-white">
         <table

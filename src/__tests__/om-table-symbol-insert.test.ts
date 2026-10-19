@@ -106,4 +106,20 @@ describe('table Symbol dropdown', () => {
     await pick(symbolSelect(blocks()[0]), '\u00B0');
     expect(hint(blocks()[0])).toContain('Click a cell or the title of this table first');
   });
+
+  it("clears table A's message when focus moves to a field in table B", async () => {
+    const { blocks } = await mount();
+    await pick(symbolSelect(blocks()[0]), '\u2192');
+    expect(hint(blocks()[0])).toContain('Click a cell or the title of this table first');
+    await focus(cellField(blocks()[1], 'b1'));
+    expect(hint(blocks()[0])).toBe('');
+    expect(hint(blocks()[1])).toBe('');
+  });
+
+  it("clears table A's message when the title of table B is focused", async () => {
+    const { blocks } = await mount();
+    await pick(symbolSelect(blocks()[0]), '\u2192');
+    await focus(titleInput(blocks()[1]));
+    expect(hint(blocks()[0])).toBe('');
+  });
 });
