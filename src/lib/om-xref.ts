@@ -1,0 +1,187 @@
+// Cross-references between sections: a {xref:<id>} token in rich text points at a
+// section by its stable id. No number is stored; the visible text is computed.
+
+import type { FixedSection } from './om-template';
+import { isXrefId } from './om-rich-text';
+import { type SectionOverrides, isHidden, resolveSectionTitle } from './om-section-overrides';
+import {
+  compareSectionNums,
+  displaySectionNum,
+  isParentBodyDuplicate,
+  parentSlotId,
+  reflowSectionNumbers,
+} from './om-section-numbering';
+import { isSoloPage } from './om-custom-buckets';
+import { fieldIdFromSectionNum } from './om-parent-body';
+import type { CustomSection } from '@/components/OmSectionInsert';
+
+export const XREF_MISSING_TEXT = '[missing section reference]';
+
+export type XrefTarget = { id: string; num: string; title: string; level: number };
+export type XrefState = 'ok' | 'hidden' | 'missing';
+export type XrefResolved = { state: XrefState; num: string; title: string; label: string };
+
+export type XrefModel = {
+  fixed: FixedSection[];
+  customSections: Record<number, CustomSection[]>;
+  overrides: SectionOverrides;
+  parentHeadings: Record<string, string>;
+};
+
+/** Link text for a target number, as the heading prints it ("Section 3.1", "Section 11.0"). */
+export function xrefLabel(num: string): string {
+  return 'Section ' + displaySectionNum(num);
+}
+
+/** Element id for a target; '_' is doubled and other characters outside [A-Za-z0-9-] become _hex. */
+export function xrefAnchorId(id: string): string {
+  return (
+    'om-x-' +
+    String(id).replace(/[^A-Za-z0-9-]/g, (c) => (c === '_' ? '__' : '_' + c.charCodeAt(0).toString(16)))
+  );
+}
+
+function majorOf(num: string): number {
+  return parseInt(String(num || '').split('.')[0], 10) || 0;
+}
+
+type Row = XrefTarget & { hidden: boolean; source: 'fixed' | 'parent' | 'custom' };
+
+function collectRows(model: XrefModel): Row[] {
+  const overrides = model.overrides;
+  const hiddenIds = overrides.hidden || [];
+  const customs = Object.values(model.customSections || {}).flat() as CustomSection[];
+  const healed = reflowSectionNumbers(model.fixed, customs, overrides.numbers || {}, hiddenIds, model.parentHeadings);
+  const numbers = healed.numberOverrides;
+  const shown = (id: string, fallback: string) => (numbers[id] || '').trim() || fallback;
+  const rows: Row[] = [];
+  const fixedNums = new Set(model.fixed.map(([, , n]) => n));
+
+  model.fixed.forEach(([id, level, templateNum, title]) => {
+    const major = majorOf(templateNum);
+    const num = level === 1 ? (overrides.numbers?.[id] || '').trim() || String(major) : shown(id, templateNum);
+    rows.push({
+      id,
+      num,
+      level,
+      title: resolveSectionTitle(id, title, overrides),
+      hidden: isHidden(id, overrides) || isHidden('s' + major, overrides),
+      source: 'fixed',
+    });
+  });
+
+  Object.entries(model.parentHeadings || {}).forEach(([templateNum, title]) => {
+    if (fixedNums.has(templateNum)) return;
+    const kids = model.fixed.filter(([, , n]) => n.startsWith(templateNum + '.'));
+    if (!kids.length) return;
+    const visible = kids.filter(([kid]) => !isHidden(kid, overrides));
+    const first = visible[0];
+    const num = first
+      ? shown(first[0], first[2]).split('.').slice(0, 2).join('.')
+      : shown(parentSlotId(templateNum), templateNum);
+    rows.push({
+      id: parentSlotId(templateNum),
+      num,
+      level: 2,
+      title: resolveSectionTitle(fieldIdFromSectionNum(templateNum), title, overrides),
+      hidden: !visible.length || isHidden('s' + majorOf(templateNum), overrides),
+      source: 'parent',
+    });
+  });
+
+  healed.customs.forEach((s) => {
+    if (s.box || isSoloPage(s) || isParentBodyDuplicate(s, model.parentHeadings)) return;
+    rows.push({
+      id: s.id,
+      num: String(s.sectionNum),
+      level: s.level,
+      title: String(s.title || '').replace(/^\d+(?:\.\d+)*\s+/, '') || 'Untitled',
+      hidden: false,
+      source: 'custom',
+    });
+  });
+  return rows;
+}
+
+/** Visible sections a reference can point at, in section order (one per number; a custom section wins). */
+export function listXrefTargets(model: XrefModel): XrefTarget[] {
+  const rows = collectRows(model).filter((r) => !r.hidden);
+  const byNum = new Map<string, Row>();
+  rows.forEach((r) => {
+    const prev = byNum.get(r.num);
+    if (!prev || (r.source === 'custom' && prev.source !== 'custom')) byNum.set(r.num, r);
+  });
+  return [...byNum.values()]
+    .sort((a, b) => compareSectionNums(a.num, b.num) || a.level - b.level)
+    .map(({ id, num, title, level }) => ({ id, num, title, level }));
+}
+
+export function resolveXref(id: string, model: XrefModel): XrefResolved {
+  const row = isXrefId(id) ? collectRows(model).find((r) => r.id === id) : undefined;
+  if (!row) return { state: 'missing', num: '', title: '', label: 'Section ?' };
+  return { state: row.hidden ? 'hidden' : 'ok', num: row.num, title: row.title, label: xrefLabel(row.num) };
+}
+
+// ---- Export (print path) ----
+// Body text emits <!--om-xref:ID--> and each heading emits <!--om-xh:N--> for the ids
+// it stands for. User text is HTML-escaped, so it cannot produce either comment.
+
+const XREF_PLACEHOLDER = /<!--om-xref:([A-Za-z0-9_.:-]{1,64})-->/g;
+const HEADING_MARK = /<!--om-xh:(\d+)-->/g;
+
+export function xrefPlaceholder(id: string): string {
+  return `<!--om-xref:${id}-->`;
+}
+
+export function headingMark(index: number): string {
+  return `<!--om-xh:${index}-->`;
+}
+
+/**
+ * Resolves the export placeholders. A reference to a heading that was printed becomes an
+ * internal link with that heading's number; any other reference (hidden, deleted, or not
+ * in the PDF) prints as plain text with no anchor, so Chrome never writes a dead link.
+ * With no references the markers are removed and the HTML is unchanged.
+ */
+export function resolveXrefPlaceholders(
+  html: string,
+  headings: { ids: string[]; num: string }[],
+  linkColor: string
+): string {
+  const wanted = new Set<string>();
+  for (const m of html.matchAll(XREF_PLACEHOLDER)) wanted.add(m[1]);
+  const printed = new Map<string, string>();
+  let out = html.replace(HEADING_MARK, (_m, n: string) => {
+    const h = headings[Number(n)];
+    if (!h) return '';
+    let spans = '';
+    h.ids.forEach((id) => {
+      if (!wanted.has(id) || printed.has(id)) return;
+      printed.set(id, h.num);
+      spans += `<span id="${xrefAnchorId(id)}"></span>`;
+    });
+    return spans;
+  });
+  if (!wanted.size) return out;
+  out = out.replace(XREF_PLACEHOLDER, (_m, id: string) => {
+    const num = printed.get(id);
+    if (num === undefined) return `<span class="om-xref-missing">${XREF_MISSING_TEXT}</span>`;
+    return (
+      `<a class="om-xref" href="#${xrefAnchorId(id)}" style="color:${linkColor};text-decoration:underline;">` +
+      `${xrefLabel(num)}</a>`
+    );
+  });
+  return out;
+}
+
+/** References in the export HTML that print as "[missing section reference]". */
+export function countMissingXrefs(html: string): number {
+  return (String(html || '').match(/class="om-xref-missing"/g) || []).length;
+}
+
+export function missingXrefNotice(count: number): string {
+  if (!count) return '';
+  return count === 1
+    ? '1 cross-reference points to a hidden or deleted section. It prints as "[missing section reference]".'
+    : `${count} cross-references point to hidden or deleted sections. They print as "[missing section reference]".`;
+}

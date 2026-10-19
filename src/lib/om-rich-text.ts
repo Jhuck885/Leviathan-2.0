@@ -126,11 +126,33 @@ function literalUrlText(s: string): string {
   return s.replace(/_/g, '\u0026#95;').replace(/\*/g, '\u0026#42;');
 }
 
+export const XREF_TOKEN = /\{xref:([A-Za-z0-9_.:-]{1,64})\}/g;
+
+export function isXrefId(id: string): boolean {
+  return /^[A-Za-z0-9_.:-]{1,64}$/.test(String(id || ''));
+}
+
+export function xrefToken(id: string): string {
+  return isXrefId(id) ? `{xref:${id}}` : '';
+}
+
+/** Returns the HTML for one {xref:id} token. */
+export type XrefRender = (id: string) => string;
+
+function xrefChipHtml(id: string): string {
+  return (
+    `<span class="om-xref-chip" data-xref="${id}" data-label="Cross-reference" contenteditable="false">` +
+    `<span class="om-xref-raw">{xref:${id}}</span></span>`
+  );
+}
+
 const LINK_TOKEN = /\uE000(\d+)\uE001/g;
 const LINKED_SPAN = /(\uE000\d+\uE001[\s\S]*?<\/a>)/;
 
 export type FormatRichTextOptions = {
   linkColor?: string;
+
+  xref?: XrefRender;
   
   align?: 'left' | 'center' | 'right' | 'justify';
   
@@ -473,8 +495,19 @@ export function applyRichStyle(
   parseRichRuns(raw).forEach((run) => {
     for (const ch of run.text) chars.push({ ch, b: run.b, i: run.i, u: run.u, color: run.color, size: run.size });
   });
-  const from = Math.max(0, start);
-  const to = Math.min(chars.length, end);
+  let from = Math.max(0, start);
+  let to = Math.min(chars.length, end);
+  const at: number[] = [];
+  chars.forEach((c, n) => {
+    for (let k = 0; k < c.ch.length; k += 1) at.push(n);
+  });
+  at.push(chars.length);
+  for (const m of chars.map((c) => c.ch).join('').matchAll(XREF_TOKEN)) {
+    const a = at[m.index ?? 0];
+    const b = at[(m.index ?? 0) + m[0].length];
+    if (from > a && from < b) from = a;
+    if (to > a && to < b) to = b;
+  }
   if (to <= from) return canonicalizeRichText(raw);
   const slice = chars.slice(from, to);
   if (kind === 'b') {
@@ -512,7 +545,7 @@ export function applyRichStyle(
   return serializeRichRuns(next);
 }
 
-function applyMarkers(s: string, linkColor: string, forPrint = false): string {
+function applyMarkers(s: string, linkColor: string, forPrint = false, xref?: XrefRender): string {
   s = canonicalizeRichText(s);
   s = applySizeMarkers(s);
   s = applyColorMarkers(s, forPrint);
@@ -550,6 +583,8 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
           })
     )
     .join('');
+
+  s = s.replace(XREF_TOKEN, (m, id: string) => hold(xref ? xref(id) : forPrint ? m : xrefChipHtml(id)));
 
   s = applyEmphasis(s);
   s = stripDanglingMarkers(s);
@@ -604,6 +639,7 @@ export function serializeRichNode(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   const el = node as HTMLElement;
+  if (el.dataset?.xref !== undefined) return xrefToken(el.dataset.xref);
   const tag = el.tagName.toLowerCase();
   const inner = [...el.childNodes].map(serializeRichNode).join('');
   if (tag === 'a') {
@@ -669,12 +705,17 @@ function splitLead(line: string): { lead: string; rest: string } {
   return { lead: m ? m[1] : '', rest: m ? m[2] : line };
 }
 
-function renderSpecLine(line: string, linkColor: string, align: 'left' | 'center' | 'right' | 'justify'): string {
+function renderSpecLine(
+  line: string,
+  linkColor: string,
+  align: 'left' | 'center' | 'right' | 'justify',
+  xref?: XrefRender
+): string {
   const { lead, rest } = splitLead(line);
   const level = indentLevelOf(lead);
   const leadPx = level * INDENT_PX;
   const hang = rest.match(HANG_MARK);
-  const marked = (chunk: string) => applyMarkers(escHtml(chunk), linkColor, true) || '&nbsp;';
+  const marked = (chunk: string) => applyMarkers(escHtml(chunk), linkColor, true, xref) || '&nbsp;';
   if (hang) {
     const label = hang[1].replace(/\t/g, ' ');
     const body = hang[2].replace(/^\t+/, '');
@@ -718,7 +759,7 @@ export function formatRichText(
     const { lead, rest } = splitLead(line);
     const marked = splitLineAlign(rest);
     const align = forced || (marked.align !== 'left' ? marked.align : fallback);
-    out.push(renderSpecLine(lead + marked.text, linkColor, align));
+    out.push(renderSpecLine(lead + marked.text, linkColor, align, opts.xref));
   });
   return out.join('');
 }

@@ -24,6 +24,8 @@ import {
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { listXrefTargets, resolveXref, type XrefModel } from '@/lib/om-xref';
+import { XrefContext, type XrefContextValue } from './om-xref-context';
 import { exportOmPdf } from '@/lib/om-pdf-export';
 import { markPdfBlobsSaved } from '@/lib/pdf-blob-client';
 import { getOmTemplate, emptyFieldMap, majorBodyFieldId } from '@/lib/om-template';
@@ -734,6 +736,16 @@ export function OmBuilder() {
     [customSections, tpl.majorSectionCount, sectionOverrides.hidden]
   );
 
+  const xrefValue = useMemo<XrefContextValue>(() => {
+    const model: XrefModel = {
+      fixed: tpl.fixed,
+      customSections,
+      overrides: sectionOverrides,
+      parentHeadings: tpl.parentHeadings,
+    };
+    return { targets: listXrefTargets(model), resolve: (id: string) => resolveXref(id, model) };
+  }, [tpl.fixed, tpl.parentHeadings, customSections, sectionOverrides]);
+
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
     return buildOmDocumentHtml({
@@ -814,6 +826,7 @@ export function OmBuilder() {
   }
 
   return (
+    <XrefContext.Provider value={xrefValue}>
     <OmBuilderCanvas
       ctx={ctx}
       fields={fields}
@@ -854,5 +867,6 @@ export function OmBuilder() {
       pdfBusy={pdfBusy}
       draftStatus={draftStatus}
     />
+    </XrefContext.Provider>
   );
 }
