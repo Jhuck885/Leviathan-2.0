@@ -17,6 +17,26 @@ function escAttr(s: string): string {
 }
 
 const LINK_SCHEMES = new Set(['http:', 'https:', 'mailto:', 'tel:']);
+export const MAX_LINK_LENGTH = 2048;
+const MAILTO_PARAMS = new Set(['subject', 'body', 'cc', 'bcc']);
+
+function keepMailtoParams(raw: string): string {
+  const q = raw.indexOf('?');
+  if (q === -1) return raw;
+  const hash = raw.indexOf('#', q);
+  const query = raw.slice(q + 1, hash === -1 ? undefined : hash);
+  const kept = query.split('&').filter((pair) => {
+    const key = pair.split('=')[0];
+    let name = key;
+    try {
+      name = decodeURIComponent(key);
+    } catch {
+      return false;
+    }
+    return MAILTO_PARAMS.has(name.toLowerCase());
+  });
+  return raw.slice(0, q) + (kept.length ? '?' + kept.join('&') : '');
+}
 
 function hasControlChar(s: string): boolean {
   for (let i = 0; i < s.length; i += 1) {
@@ -27,7 +47,9 @@ function hasControlChar(s: string): boolean {
 }
 
 export function safeLinkHref(url: string): string | null {
-  const raw = String(url ?? '').trim();
+  const input = String(url ?? '');
+  if (input.length > MAX_LINK_LENGTH) return null;
+  const raw = input.trim();
   if (!raw || hasControlChar(raw)) return null;
   const scheme = raw.match(/^([a-z][a-z0-9+.-]*):/i);
   if (!scheme) return null;
@@ -43,8 +65,10 @@ export function safeLinkHref(url: string): string | null {
   const rest = raw.slice(scheme[0].length);
   if (protocol === 'http:' || protocol === 'https:') {
     if (!/^\/\//.test(rest) || !parsed.hostname) return null;
+    if (parsed.username || parsed.password || rest.slice(2).split(/[/?#\\]/)[0].includes('@')) return null;
   } else if (protocol === 'mailto:') {
     if (!/^[^\s@?]+@[^\s@?]+/.test(rest)) return null;
+    return keepMailtoParams(raw);
   } else {
     let number = rest;
     try {
@@ -52,7 +76,7 @@ export function safeLinkHref(url: string): string | null {
     } catch {
       return null;
     }
-    if (!/^\+?[0-9().\- ]*[0-9][0-9().\- ]*$/.test(number)) return null;
+    if (!/^\+?[0-9().\- ]+$/.test(number) || !/[0-9]/.test(number)) return null;
   }
   return raw;
 }
@@ -94,6 +118,10 @@ function linkOpenTag(href: string, color: string): string {
     `<a class="om-link" href="${escAttr(href)}" target="_blank" rel="noopener noreferrer" ` +
     `style="color:${c} !important;-webkit-text-fill-color:${c} !important;font-weight:700;text-decoration:underline;">`
   );
+}
+
+function literalUrlText(s: string): string {
+  return s.replace(/_/g, '\u0026#95;').replace(/\*/g, '\u0026#42;');
 }
 
 const LINK_TOKEN = /\uE000(\d+)\uE001/g;
@@ -497,7 +525,8 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
   s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
     const href = safeLinkHref(decodeEntities(url));
     if (!href) return _m;
-    return hold(linkOpenTag(href, linkColor)) + label + '</a>';
+    const shown = /^(?:\{[^}]*\})*https?:\/\//i.test(label) ? literalUrlText(label) : label;
+    return hold(linkOpenTag(href, linkColor)) + shown + '</a>';
   });
 
   s = s
@@ -515,7 +544,7 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
               core = core.slice(0, -1);
             }
             if (!isSafeLinkUrl(core)) return url;
-            return hold(linkOpenTag(core, linkColor)) + escHtml(core) + '</a>' + escHtml(trail);
+            return hold(linkOpenTag(core, linkColor) + escHtml(core) + '</a>') + escHtml(trail);
           })
     )
     .join('');

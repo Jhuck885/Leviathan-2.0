@@ -6,6 +6,7 @@ import {
   displayLineHtml,
   formatRichText,
   isSafeLinkUrl,
+  MAX_LINK_LENGTH,
   safeLinkHref,
   serializeLineEl,
 } from '@/lib/om-rich-text';
@@ -59,6 +60,11 @@ const BLOCKED = [
   'mailto:not-an-address',
   'tel:',
   'tel:call-me',
+  'tel:()-. ',
+  'https://user:pass@example.com/',
+  'https://user@example.com/',
+  'http://:pass@example.com/',
+  'https://@example.com/',
   '',
   '   ',
 ];
@@ -265,5 +271,110 @@ describe('in-app PDF writer uses the same allowlist', () => {
     const pdf = await PDFDocument.load(bytes);
     const annots = pdf.getPages()[0].node.lookupMaybe(PDFName.of('Annots'), PDFArray);
     expect(annots?.size() ?? 0).toBe(0);
+  });
+});
+
+async function pdfUris(bytes: Uint8Array, raw = false): Promise<string[]> {
+  const pdf = await PDFDocument.load(bytes);
+  const uris: string[] = [];
+  pdf.getPages().forEach((page) => {
+    const annots = page.node.lookupMaybe(PDFName.of('Annots'), PDFArray);
+    annots?.asArray().forEach((ref) => {
+      const action = pdf.context.lookup(ref, PDFDict).lookup(PDFName.of('A'), PDFDict);
+      const uri = action.lookup(PDFName.of('URI'), PDFString);
+      uris.push(raw ? uri.asString() : uri.decodeText());
+    });
+  });
+  return uris;
+}
+
+const pdfRawUris = (bytes: Uint8Array) => pdfUris(bytes, true);
+
+describe('review follow-ups', () => {
+  it('escapes ) ( and \\ in the PDF URI string so the file still parses with the URI intact', async () => {
+    const hrefs = [
+      'https://en.wikipedia.org/wiki/Pump_(disambiguation)',
+      'https://example.com/a)b(c',
+      'mailto:service@example.com?subject=Pump%20(A)',
+      'tel:+1 (555) 123-4567',
+      'mailto:a\\b)@example.com',
+    ];
+    const html = '<p>' + hrefs.map((h, i) => `<a href="${h}">l${i}</a>`).join(' ') + ' after</p>';
+    const bytes = await writeOmPdfBytes(html, 'parens');
+    expect((await pdfRawUris(bytes))[0]).toBe('https://en.wikipedia.org/wiki/Pump_\\(disambiguation\\)');
+    expect(await pdfUris(bytes)).toEqual([
+      'https://en.wikipedia.org/wiki/Pump_(disambiguation)',
+      'https://example.com/a)b(c',
+      'mailto:service@example.com?subject=Pump%20(A)',
+      'tel:+1 (555) 123-4567',
+      'mailto:a\\b)@example.com',
+    ]);
+    expect((await pdfRawUris(bytes))[4]).toBe('mailto:a\\\\b\\)@example.com');
+    const reloaded = await PDFDocument.load(bytes);
+    expect(reloaded.getPageCount()).toBeGreaterThan(0);
+  });
+
+  it('keeps a quote in the href inside the attribute', () => {
+    for (const line of ['[a](https://example.com/x"onmouseover="alert(1))', 'see https://example.com/x"onmouseover="alert(1) now']) {
+      const found = anchors(displayLineHtml(line));
+      found.forEach((a) => {
+        expect(a.getAttributeNames().sort()).toEqual(['class', 'href', 'rel', 'style', 'target']);
+        expect(a.getAttribute('onmouseover')).toBeNull();
+      });
+    }
+    const [a] = anchors(displayLineHtml("[a](https://example.com/it's)"));
+    expect(a.getAttribute('href')).toBe("https://example.com/it's");
+    expect(a.getAttributeNames()).not.toContain('s');
+  });
+
+  it('rejects very long tel input quickly', () => {
+    const inputs = ['tel:' + '1 '.repeat(25000) + 'x', 'tel:' + '1'.repeat(50000) + 'x', 'tel:' + '('.repeat(50000)];
+    const t0 = performance.now();
+    inputs.forEach((u) => expect(safeLinkHref(u)).toBeNull());
+    displayLineHtml('[a](' + inputs[0] + ')');
+    expect(performance.now() - t0).toBeLessThan(50);
+    const near = 'tel:' + '1 '.repeat(1000) + 'x';
+    const t1 = performance.now();
+    expect(safeLinkHref(near)).toBeNull();
+    expect(performance.now() - t1).toBeLessThan(50);
+  });
+
+  it('caps link length at 2048 characters', () => {
+    expect(MAX_LINK_LENGTH).toBe(2048);
+    const base = 'https://example.com/';
+    const ok = base + 'a'.repeat(MAX_LINK_LENGTH - base.length);
+    expect(safeLinkHref(ok)).toBe(ok);
+    expect(safeLinkHref(ok + 'a')).toBeNull();
+    expect(anchors(formatRichText(`[long](${ok}a)`))).toHaveLength(0);
+  });
+
+  it('does not auto-link a bare URL with userinfo', () => {
+    expect(anchors(displayLineHtml('see https://user:pass@example.com/ now'))).toHaveLength(0);
+  });
+
+  it('keeps only subject, body, cc and bcc in mailto links', () => {
+    const all = 'mailto:a@example.com?subject=Hi&body=Call%20us&cc=b@example.com&bcc=c@example.com';
+    expect(safeLinkHref(all)).toBe(all);
+    expect(safeLinkHref('mailto:a@example.com?Subject=Hi&BODY=x')).toBe('mailto:a@example.com?Subject=Hi&BODY=x');
+    expect(safeLinkHref('mailto:a@example.com?subject=Hi&attach=/etc/passwd&x-foo=1&body=x')).toBe(
+      'mailto:a@example.com?subject=Hi&body=x'
+    );
+    expect(safeLinkHref('mailto:a@example.com?attach=x')).toBe('mailto:a@example.com');
+    expect(safeLinkHref('mailto:a@example.com?%zz=1&subject=Hi')).toBe('mailto:a@example.com?subject=Hi');
+    const [a] = anchors(formatRichText('[us](mailto:a@example.com?subject=Hi&attach=x)'));
+    expect(a.getAttribute('href')).toBe('mailto:a@example.com?subject=Hi');
+  });
+
+  it('keeps underscores and asterisks in a bare URL out of emphasis, before and after saving', () => {
+    const line = lineOf('see https://example.com/a_b_c*d* here');
+    expect(line.querySelector('em')).toBeNull();
+    expect(line.querySelector('a')!.textContent).toBe('https://example.com/a_b_c*d*');
+    const saved = serializeLineEl(line);
+    expect(saved).toBe('see [https://example.com/a_b_c*d*](https://example.com/a_b_c*d*) here');
+    expect(saved).not.toContain('{i}');
+    const again = lineOf(saved);
+    expect(again.querySelector('em')).toBeNull();
+    expect(serializeLineEl(again)).toBe(saved);
+    expect(lineOf('_a_ https://example.com/x_y').querySelectorAll('em')).toHaveLength(1);
   });
 });

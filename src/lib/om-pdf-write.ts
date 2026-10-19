@@ -141,11 +141,13 @@ function wrap(words: Word[], font: PDFFont, size: number, max: number): Word[][]
 }
 
 function pdfUri(href: string): string {
+  let uri = href;
   try {
-    return new URL(href).href;
+    uri = new URL(href).href;
   } catch {
-    return href;
+    uri = href;
   }
+  return uri.replace(/[\\()]/g, (c) => '\\' + c);
 }
 
 async function embedSrc(pdf: PDFDocument, src: string): Promise<PDFImage | null> {
