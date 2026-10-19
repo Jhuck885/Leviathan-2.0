@@ -11,6 +11,7 @@ import {
   DRIVE_CHECK_MESSAGE,
   DriveCheckError,
   isBookExists,
+  NoSavedBookError,
   REGISTER_CHECK_MESSAGE,
   RegisterCheckError,
 } from '@/lib/draft-number-guard';
@@ -66,6 +67,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof NumberTargetError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    if (err instanceof NoSavedBookError) {
+      return NextResponse.json({ error: err.message }, { status: 404 });
     }
     if (err instanceof CurrentNumberError) {
       return NextResponse.json({ error: CURRENT_NUMBER_MESSAGE }, { status: 409 });

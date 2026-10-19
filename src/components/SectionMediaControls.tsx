@@ -24,6 +24,7 @@ import {
   headerRowCells,
   moveTableRow,
   tableCellAlign,
+  alignTableColumn,
   addTableColumn,
   dropTableColumn,
   parseCellChoices,
@@ -35,6 +36,7 @@ import { effectiveAlertLabel } from '@/lib/om-safety';
 import { useSafetyLegend } from './om-safety-legend-context';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders } from './OmTableColSliders';
+import { TableMenu, type TableMenuItem } from './TableMenu';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
 import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
@@ -350,16 +352,33 @@ export function SectionMediaControls({
     });
   }
 
-  function setRowAlign(id: string, ri: number, align: 'left' | 'center') {
+  function setColumnAlign(id: string, ci: number, align: 'left' | 'center' | 'right') {
     emit({
       ...media,
       tables: media.tables.map((t) => {
-        if (t.id !== id) return t;
-        const grid = t.rows.map((row, r) => row.map((_, c) => (r === ri ? align : tableCellAlign(t, r, c))));
-        const used = grid.some((row) => row.some((a) => a !== 'left'));
-        return { ...t, cellAlign: used ? grid : undefined };
+        return t.id === id ? alignTableColumn(t, ci, align) : t;
       }),
     });
+  }
+
+  /** Keep keyboard focus on the row's menu button after a row moves or is deleted. */
+  function focusRowMenu(tableId: string, ri: number) {
+    window.setTimeout(() => {
+      const all = [...document.querySelectorAll<HTMLButtonElement>(`[data-row-menu^="${tableId}:"]`)];
+      const exact = all.find((b) => b.dataset.rowMenu === `${tableId}:${ri}`);
+      (exact || all[Math.min(Math.max(ri, 0), all.length - 1)])?.focus();
+    }, 0);
+  }
+
+  function rowMenuItems(tableId: string, ri: number, up: (() => void) | null, down: (() => void) | null, delLabel: string, extra: TableMenuItem[] = []): TableMenuItem[] {
+    return [
+      ...extra,
+      ...(extra.length ? [{ kind: 'separator' as const }] : []),
+      { label: 'Move up', disabled: !up, onSelect: () => { up?.(); focusRowMenu(tableId, ri - 1); } },
+      { label: 'Move down', disabled: !down, onSelect: () => { down?.(); focusRowMenu(tableId, ri + 1); } },
+      { kind: 'separator' },
+      { label: delLabel, danger: true, onSelect: () => { removeTableRow(tableId, ri); focusRowMenu(tableId, ri); } },
+    ];
   }
 
   function setCellAlign(id: string, ri: number, ci: number, align: 'left' | 'center' | 'right') {
@@ -597,7 +616,7 @@ export function SectionMediaControls({
             {widths.map((w, i) => (
               <col key={i} style={{ width: `${w}%` }} />
             ))}
-            <col style={{ width: 96 }} />
+            <col style={{ width: 44 }} />
           </colgroup>
           {(tbl.variant === 'info' && !lift) ? null : (
           <thead>
@@ -625,28 +644,15 @@ export function SectionMediaControls({
                   />
                 </td>
                 <td
-                  className="text-center align-middle w-[96px] px-1"
+                  className="text-center align-middle w-[44px] px-1"
                   style={{ backgroundColor: kinds[0] === 'title' ? '#fff' : headerBlue }}
                 >
-                  <span className="inline-flex items-center justify-center gap-0.5">
-                    <button type="button" disabled className="text-white text-[10px] font-semibold px-1 opacity-40">↑</button>
-                    <button
-                      type="button"
-                      title="Move header down"
-                      onClick={() => liftBanner(tbl.id, false)}
-                      className="text-white text-[10px] font-semibold px-1"
-                    >
-                      ↓
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeTableRow(tbl.id, 0)}
-                      className="text-[10px] font-semibold text-white px-1"
-                      title="Delete this header"
-                    >
-                      Del
-                    </button>
-                  </span>
+                  <TableMenu
+                    label="Row options"
+                    rowMenuKey={`${tbl.id}:0`}
+                    tone={kinds[0] === 'title' ? 'light' : 'dark'}
+                    items={rowMenuItems(tbl.id, 0, null, () => liftBanner(tbl.id, false), kinds[0] === 'title' ? 'Delete title row' : 'Delete header')}
+                  />
                 </td>
               </tr>
             ) : null}
@@ -667,33 +673,41 @@ export function SectionMediaControls({
                     }}
                     className={`w-full bg-transparent text-white text-center focus:outline-none ${isWrappedBold(h) ? 'font-bold' : 'font-semibold'}`}
                   />
-                  <span className="mt-1 inline-flex gap-1">
-                    <button
-                      type="button"
-                      title="Bold"
-                      onClick={() => {
-                        const headers = tbl.headers.map((x, xi) => (xi === i ? toggleWrappedBold(h) : x));
-                        updateTable(tbl.id, { ...tbl, headers });
-                      }}
-                      className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${isWrappedBold(h) ? 'bg-[#1565A3] text-white' : 'bg-white text-gray-800'}`}
-                    >
-                      B
-                    </button>
-                    {!isToc && tbl.headers.length > 1 ? (
-                      <button
-                        type="button"
-                        title="Remove column"
-                        onClick={() => updateTable(tbl.id, dropTableColumn(tbl, i))}
-                        className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
-                      >
-                        Remove
-                      </button>
-                    ) : null}
+                  <span className="mt-1 inline-flex">
+                    <TableMenu
+                      label={`Column ${i + 1} options`}
+                      tone="dark"
+                      items={[
+                        {
+                          kind: 'check',
+                          label: 'Bold',
+                          checked: isWrappedBold(h),
+                          onSelect: () => {
+                            const headers = tbl.headers.map((x, xi) => (xi === i ? toggleWrappedBold(h) : x));
+                            updateTable(tbl.id, { ...tbl, headers });
+                          },
+                        },
+                        { kind: 'separator' },
+                        ...(['left', 'center', 'right'] as const).map((a) => ({
+                          kind: 'check' as const,
+                          label: `Align column ${a}`,
+                          checked: tbl.rows.some((_, r) => kinds[r] !== 'header' && kinds[r] !== 'title') &&
+                            tbl.rows.every((_, r) => kinds[r] === 'header' || kinds[r] === 'title' || tableCellAlign(tbl, r, i) === a),
+                          onSelect: () => setColumnAlign(tbl.id, i, a),
+                        })),
+                        ...(!isToc && tbl.headers.length > 1
+                          ? [
+                              { kind: 'separator' as const },
+                              { label: 'Remove column', danger: true, onSelect: () => updateTable(tbl.id, dropTableColumn(tbl, i)) },
+                            ]
+                          : []),
+                      ]}
+                    />
                   </span>
                 </th>
               ))}
               <th
-                className="text-white text-[10px] font-semibold px-1 py-1.5 w-[96px]"
+                className="text-white text-[10px] font-semibold px-1 py-1.5 w-[44px]"
                 style={{ backgroundColor: headerBlue }}
               >
                 {' '}
@@ -723,61 +737,36 @@ export function SectionMediaControls({
                           isWrappedBold(row[0] || '') ? 'font-bold' : 'font-semibold'
                         } ${titleRow ? 'text-gray-900 bg-white' : 'bg-transparent text-white'}`}
                       />
-                      <button
-                        type="button"
-                        title="Bold"
-                        onClick={() => updateHeaderLabel(tbl.id, ri, toggleWrappedBold(row[0] || ''))}
-                        className={`text-[10px] font-bold px-1.5 py-0.5 rounded ${
-                          isWrappedBold(row[0] || '') ? 'bg-[#1565A3] text-white' : 'bg-white text-gray-800'
-                        }`}
-                      >
-                        B
-                      </button>
                     </td>
                     <td
-                      className="text-center align-middle w-[96px] px-1"
+                      className="text-center align-middle w-[44px] px-1"
                       style={{ backgroundColor: titleRow ? '#fff' : headerBlue }}
                     >
-                      <span className="inline-flex items-center justify-center gap-0.5">
-                        <button
-                          type="button"
-                          title="Move header up"
-                          disabled={ri > 0 ? false : !(kinds[ri] === 'header' || kinds[ri] === 'title') || !!tbl.bannerAbove}
-                          onClick={() => {
-                            if (ri === 0 && (kinds[ri] === 'header' || kinds[ri] === 'title') && !tbl.bannerAbove) {
-                              liftBanner(tbl.id, true);
-                              return;
-                            }
-                            shiftTableRow(tbl.id, ri, -1);
-                          }}
-                          className={`${titleRow ? 'text-gray-700' : 'text-white'} text-[10px] font-semibold px-1 disabled:opacity-40`}
-                        >
-                          ↑
-                        </button>
-                        <button
-                          type="button"
-                          title="Move header down"
-                          disabled={ri >= tbl.rows.length - 1 && !(ri === 0 && tbl.bannerAbove)}
-                          onClick={() => {
-                            if (ri === 0 && tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title')) {
-                              liftBanner(tbl.id, false);
-                              return;
-                            }
-                            shiftTableRow(tbl.id, ri, 1);
-                          }}
-                          className={`${titleRow ? 'text-gray-700' : 'text-white'} text-[10px] font-semibold px-1 disabled:opacity-40`}
-                        >
-                          ↓
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => removeTableRow(tbl.id, ri)}
-                          className="text-[10px] font-semibold text-red-100 px-1"
-                          title="Delete this header"
-                        >
-                          Del
-                        </button>
-                      </span>
+                      <TableMenu
+                        label="Row options"
+                        rowMenuKey={`${tbl.id}:${ri}`}
+                        tone={titleRow ? 'light' : 'dark'}
+                        items={rowMenuItems(
+                          tbl.id,
+                          ri,
+                          ri > 0 || !tbl.bannerAbove
+                            ? () => {
+                                if (ri === 0) liftBanner(tbl.id, true);
+                                else shiftTableRow(tbl.id, ri, -1);
+                              }
+                            : null,
+                          ri < tbl.rows.length - 1 ? () => shiftTableRow(tbl.id, ri, 1) : null,
+                          titleRow ? 'Delete title row' : 'Delete header',
+                          [
+                            {
+                              kind: 'check',
+                              label: 'Bold',
+                              checked: isWrappedBold(row[0] || ''),
+                              onSelect: () => updateHeaderLabel(tbl.id, ri, toggleWrappedBold(row[0] || '')),
+                            },
+                          ]
+                        )}
+                      />
                     </td>
                   </tr>
                 );
@@ -838,90 +827,38 @@ export function SectionMediaControls({
                           </button>
                         </span>
                       ))}
-                      <span className="flex justify-end gap-0.5 px-1 pb-0.5">
-                        <button
-                          type="button"
-                          title="Add a checkbox"
-                          onClick={() => writeCell(parsed.rest, [...parsed.choices, { on: false, label: '' }])}
-                          className="text-[9px] font-semibold px-1 rounded border bg-white text-gray-600 border-gray-200"
-                        >
-                          + Choice
-                        </button>
-                        <button
-                          type="button"
-                          title="Bold"
-                          onClick={() => writeCell(toggleWrappedBold(parsed.rest), parsed.choices)}
-                          className={`text-[9px] font-bold px-1 rounded border ${
-                            isWrappedBold(parsed.rest)
-                              ? 'bg-[#1565A3] text-white border-[#1565A3]'
-                              : 'bg-white text-gray-700 border-gray-200'
-                          }`}
-                        >
-                          B
-                        </button>
-                        {(['left', 'center', 'right'] as const).map((a) => (
-                          <button
-                            key={a}
-                            type="button"
-                            title={a === 'left' ? 'Left' : a === 'center' ? 'Center' : 'Right'}
-                            onClick={() => setCellAlign(tbl.id, ri, ci, a)}
-                            className={`text-[9px] font-semibold px-1 rounded border ${
-                              align === a
-                                ? 'bg-[#1565A3] text-white border-[#1565A3]'
-                                : 'bg-white text-gray-500 border-gray-200'
-                            }`}
-                          >
-                            {a === 'left' ? 'L' : a === 'center' ? 'C' : 'R'}
-                          </button>
-                        ))}
+                      <span className="flex justify-end px-1 pb-0.5">
+                        <TableMenu
+                          label="Cell options"
+                          items={[
+                            { label: 'Add choice', onSelect: () => writeCell(parsed.rest, [...parsed.choices, { on: false, label: '' }]) },
+                            { kind: 'separator' },
+                            { kind: 'check', label: 'Bold', checked: isWrappedBold(parsed.rest), onSelect: () => writeCell(toggleWrappedBold(parsed.rest), parsed.choices) },
+                            { kind: 'separator' },
+                            ...(['left', 'center', 'right'] as const).map((a) => ({
+                              kind: 'check' as const,
+                              label: `Align ${a}`,
+                              checked: align === a,
+                              onSelect: () => setCellAlign(tbl.id, ri, ci, a),
+                            })),
+                          ]}
+                        />
                       </span>
                     </td>
                     );
                   })}
-                  <td className="border border-gray-200 text-center align-middle w-[96px]">
-                    <span className="inline-flex items-center justify-center gap-0.5">
-                      <button
-                        type="button"
-                        title="Move row up"
-                        disabled={ri <= 0}
-                        onClick={() => shiftTableRow(tbl.id, ri, -1)}
-                        className="text-[10px] font-semibold text-gray-600 px-1 disabled:opacity-30"
-                      >
-                        ↑
-                      </button>
-                      <button
-                        type="button"
-                        title="Move row down"
-                        disabled={ri >= tbl.rows.length - 1}
-                        onClick={() => shiftTableRow(tbl.id, ri, 1)}
-                        className="text-[10px] font-semibold text-gray-600 px-1 disabled:opacity-30"
-                      >
-                        ↓
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          const centered = row.every((_, ci) => tableCellAlign(tbl, ri, ci) === 'center');
-                          setRowAlign(tbl.id, ri, centered ? 'left' : 'center');
-                        }}
-                        className={`text-[10px] font-semibold px-1 ${
-                          row.every((_, ci) => tableCellAlign(tbl, ri, ci) === 'center')
-                            ? 'text-[#1565A3]'
-                            : 'text-gray-500'
-                        }`}
-                        title="Center this row"
-                      >
-                        Center
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => removeTableRow(tbl.id, ri)}
-                        className="text-[10px] font-semibold text-red-600 px-1"
-                        title="Delete this row"
-                      >
-                        Del
-                      </button>
-                    </span>
+                  <td className="border border-gray-200 text-center align-middle w-[44px]">
+                    <TableMenu
+                      label="Row options"
+                      rowMenuKey={`${tbl.id}:${ri}`}
+                      items={rowMenuItems(
+                        tbl.id,
+                        ri,
+                        ri > 0 ? () => shiftTableRow(tbl.id, ri, -1) : null,
+                        ri < tbl.rows.length - 1 ? () => shiftTableRow(tbl.id, ri, 1) : null,
+                        'Delete row'
+                      )}
+                    />
                   </td>
                 </tr>
               );

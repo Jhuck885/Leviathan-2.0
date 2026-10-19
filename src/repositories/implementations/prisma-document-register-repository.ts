@@ -3,6 +3,9 @@
 import type { DocumentRegisterEntry, DocumentCategory, DocumentStatus, ProjectTypeCode, RevisionType } from '@/domain/types';
 import type { DocumentRegisterRepository } from '../document-register-repository';
 import { prisma } from '@/lib/prisma';
+import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
+
+export { looseNumberKey };
 
 function mapRow(row: {
   id: string;
@@ -61,11 +64,25 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     return row ? mapRow(row) : null;
   }
 
+  /**
+   * Exact match first. Otherwise match ignoring case and the kind of dash, so a book and a register
+   * row spelled differently ('mci-ps-…', en dashes) still meet; a Current row wins if several match.
+   */
   async getByDocumentNumber(documentNumber: string): Promise<DocumentRegisterEntry | null> {
     const row = await prisma.documentRegisterEntry.findUnique({
       where: { documentNumber },
     });
-    return row ? mapRow(row) : null;
+    if (row) return mapRow(row);
+    const key = looseNumberKey(documentNumber);
+    if (!key) return null;
+    const hits = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "DocumentRegisterEntry"
+      WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
+      ORDER BY ("status" = 'Current') DESC, "updatedAt" DESC
+      LIMIT 1`;
+    if (!hits.length) return null;
+    const loose = await prisma.documentRegisterEntry.findUnique({ where: { id: hits[0].id } });
+    return loose ? mapRow(loose) : null;
   }
 
   async add(

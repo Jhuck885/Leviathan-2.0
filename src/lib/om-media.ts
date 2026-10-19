@@ -389,6 +389,19 @@ export function tableCellAlign(
   return a === 'center' || a === 'right' ? a : 'left';
 }
 
+/**
+ * Align every body cell of a column (header and title rows are left as they are). The stored data is
+ * the same as choosing that alignment in each of those cells one at a time.
+ */
+export function alignTableColumn(tbl: SectionTable, col: number, align: 'left' | 'center' | 'right'): SectionTable {
+  const kinds = syncedRowKinds(tbl);
+  const grid = tbl.rows.map((row, r) =>
+    row.map((_, c) => (c === col && kinds[r] !== 'header' && kinds[r] !== 'title' ? align : tableCellAlign(tbl, r, c)))
+  );
+  const used = grid.some((row) => row.some((a) => a !== 'left'));
+  return { ...tbl, cellAlign: used ? grid : undefined };
+}
+
 export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): SectionTable {
   const j = index + dir;
   if (index < 0 || j < 0 || index >= tbl.rows.length || j >= tbl.rows.length) return tbl;
