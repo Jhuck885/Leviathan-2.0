@@ -4,6 +4,7 @@ import { psBannerLabel } from '@/lib/om-ps-banner';
 import { useCallback, useLayoutEffect, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
+import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
 import { SectionMediaControls } from './SectionMediaControls';
@@ -802,7 +803,23 @@ export function OmBuilderCanvas(props: {
                             {sub.label}
                             <span className="text-gray-400">{openSubs[sub.key] ? '\u25be' : '\u25b8'}</span>
                           </div>
-                          {openSubs[sub.key] && <div className="px-3.5 py-3 space-y-3">{rows}</div>}
+                          {openSubs[sub.key] && (
+                            <div className="px-3.5 py-3 space-y-3">
+                              {sub.key === '1.3' && (
+                                <SafetyLegendEditor
+                                  value={sectionOverrides.safetyLegend}
+                                  onChange={(next) =>
+                                    setSectionOverrides((prev) => {
+                                      const rest = { ...prev };
+                                      delete rest.safetyLegend;
+                                      return next ? { ...rest, safetyLegend: next } : rest;
+                                    })
+                                  }
+                                />
+                              )}
+                              {rows}
+                            </div>
+                          )}
                         </div>
                       );
                     })}

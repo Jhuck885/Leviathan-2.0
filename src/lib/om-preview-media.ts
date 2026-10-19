@@ -165,7 +165,8 @@ export function renderMediaHtml(
   mediaMap: MediaMap,
   figureNums: Map<string, number>,
   projectType: string,
-  tableCaptions?: Map<string, string>
+  tableCaptions?: Map<string, string>,
+  safetyLegend?: unknown
 ): string {
   const captions = tableCaptions || lastTableCaptions;
   const media = getMedia(mediaMap, sectionKey);
@@ -177,7 +178,7 @@ export function renderMediaHtml(
   ensureBlockOrder(media).forEach((ref) => {
     if (ref.kind === 'alert') {
       const al = media.alerts.find((a) => a.id === ref.id);
-      if (al) html += renderSafetyAlertHtml(al, blue);
+      if (al) html += renderSafetyAlertHtml(al, blue, safetyLegend);
       return;
     }
     if (ref.kind === 'image') return;

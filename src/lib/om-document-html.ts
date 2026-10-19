@@ -253,6 +253,7 @@ export function buildOmDocumentHtml(opts: {
     tpl.parentHeadings
   );
   const overrides = { ...overridesIn, numbers: healedNumbers.numberOverrides };
+  const safetyLegend = overrides.safetyLegend;
   const home = new Map<string, number>();
   Object.entries(opts.customSections || {}).forEach(([k, list]) => {
     const bucket = parseInt(k, 10) || 0;
@@ -397,10 +398,10 @@ export function buildOmDocumentHtml(opts: {
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
       if ((s.content || '').trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
-      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
+      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend);
     });
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'after');
-    html += renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType);
+    html += renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType, undefined, safetyLegend);
     html += renderPdfPackNote(pid, mediaMap, majorColor);
   };
 
@@ -419,9 +420,9 @@ export function buildOmDocumentHtml(opts: {
     html += renderFiguresHtml(id, mediaMap, figureNums, 'after');
     if (isHmi || trtHmi) {
       const plates = getMedia(mediaMap, id).hmiPlates || [];
-      html += renderHmiPlatesHtml(plates);
+      html += renderHmiPlatesHtml(plates, safetyLegend);
     }
-    html += renderMediaHtml(id, afterMedia(id), figureNums, ctx.projectType);
+    html += renderMediaHtml(id, afterMedia(id), figureNums, ctx.projectType, undefined, safetyLegend);
     html += renderPdfPackNote(id, mediaMap, majorColor);
   };
 
@@ -432,7 +433,7 @@ export function buildOmDocumentHtml(opts: {
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
     emitTextBox(s.id);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
-    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType);
+    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend);
     html += renderPdfPackNote(s.id, mediaMap, majorColor);
   };
 
@@ -480,7 +481,7 @@ export function buildOmDocumentHtml(opts: {
       ...mediaMap,
       [s.id]: { ...getMedia(mediaMap, s.id), tables: [] },
     };
-    inner += renderMediaHtml(s.id, alertsOnly, figureNums, ctx.projectType);
+    inner += renderMediaHtml(s.id, alertsOnly, figureNums, ctx.projectType, undefined, safetyLegend);
     return (
       `<div class="om-solo-page${mid ? ' om-solo-page-mid' : ''}" style="page-break-before:always;break-before:page;` +
       `${mid ? 'page-break-after:always;break-after:page;' : ''}">${inner || '<p>&nbsp;</p>'}</div>`
@@ -549,7 +550,7 @@ export function buildOmDocumentHtml(opts: {
       if (majorVal) html += bodyPara(majorVal, undefined, bodyAlignOf(majorId));
       emitTextBox(majorId);
       html += renderFiguresHtml(majorId, mediaMap, figureNums, 'after');
-      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType);
+      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType, undefined, safetyLegend);
       html += renderPdfPackNote(majorId, mediaMap, majorColor);
     }
 
@@ -562,7 +563,7 @@ export function buildOmDocumentHtml(opts: {
       } else if (sectionHasMedia(mediaMap, majorCustom.id)) {
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'before');
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'after');
-        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, ctx.projectType);
+        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, ctx.projectType, undefined, safetyLegend);
       }
     }
 
@@ -623,7 +624,7 @@ export function buildOmDocumentHtml(opts: {
       };
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'before');
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'after');
-      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, ctx.projectType);
+      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, ctx.projectType, undefined, safetyLegend);
     };
 
     const emittedParents = new Set<string>();
@@ -645,7 +646,7 @@ export function buildOmDocumentHtml(opts: {
             if (!allHidden && !emittedNums.has(displayParent)) {
               emittedParents.add(templateParent);
               addHeading(2, displayParent, resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides));
-              if (templateParent === '1.3') html += renderSafetyLegendHtml();
+              if (templateParent === '1.3') html += renderSafetyLegendHtml(safetyLegend);
               emitParentBody(templateParent);
             } else if (!allHidden) {
               emittedParents.add(templateParent);
@@ -664,7 +665,7 @@ export function buildOmDocumentHtml(opts: {
           if (parentTitle && !emittedParents.has(parentNum)) {
             emittedParents.add(parentNum);
             addHeading(2, parentNum, parentTitle);
-            if (parentNum === '1.3') html += renderSafetyLegendHtml();
+            if (parentNum === '1.3') html += renderSafetyLegendHtml(safetyLegend);
             emitParentBody(parentNum);
           }
         }
