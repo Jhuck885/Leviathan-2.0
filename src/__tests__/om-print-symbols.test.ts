@@ -73,7 +73,7 @@ describe('print text keeps Symbol-menu characters', () => {
 });
 
 describe('stock manuals in the print window', () => {
-  // Printed (sanitized) HTML of stock manuals, captured on main f060d90, fake clock 2026-10-19T12:00Z.
+  // Printed (sanitized) HTML of stock manuals, captured on main f060d90 (re-checked on 99c0c39), fake clock 2026-10-19T12:00Z.
   const MAIN: Record<string, { sha: string; symbols: string }> = {
     ps: { sha: '30dcbe606463200a424286eabb296051b64eab78c189841e178b47bf6b937fc0', symbols: '\u00B0' },
     psHousing: { sha: '23609dc5c69a605dcc7573a1ffae7a38d30c44baa0a3330baad6407d77c1ae23', symbols: '' },
