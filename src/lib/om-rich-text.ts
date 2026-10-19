@@ -512,6 +512,35 @@ export function applyRichStyle(
   return serializeRichRuns(next);
 }
 
+// Same matches as s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, fn), found in one left-to-right pass.
+export function replaceMarkdownLinks(s: string, fn: (whole: string, label: string, url: string) => string): string {
+  let out = '';
+  let from = 0;
+  let i = s.indexOf('[');
+  while (i !== -1) {
+    const close = s.indexOf(']', i + 1);
+    if (close === -1) break;
+    if (close === i + 1) {
+      i = s.indexOf('[', i + 1);
+      continue;
+    }
+    if (s[close + 1] !== '(') {
+      i = s.indexOf('[', close + 1);
+      continue;
+    }
+    const end = s.indexOf(')', close + 2);
+    if (end === -1) break;
+    if (end === close + 2) {
+      i = s.indexOf('[', close + 1);
+      continue;
+    }
+    out += s.slice(from, i) + fn(s.slice(i, end + 1), s.slice(i + 1, close), s.slice(close + 2, end));
+    from = end + 1;
+    i = s.indexOf('[', from);
+  }
+  return out + s.slice(from);
+}
+
 function applyMarkers(s: string, linkColor: string, forPrint = false): string {
   s = canonicalizeRichText(s);
   s = applySizeMarkers(s);
@@ -524,9 +553,9 @@ function applyMarkers(s: string, linkColor: string, forPrint = false): string {
   };
   s = s.replace(/[\uE000\uE001]/g, '');
 
-  s = s.replace(/\[([^\]]+)\]\(([^)]+)\)/g, (_m, label: string, url: string) => {
+  s = replaceMarkdownLinks(s, (whole, label, url) => {
     const href = safeLinkHref(decodeEntities(url));
-    if (!href) return _m;
+    if (!href) return whole;
     const shown = /^(?:\{[^}]*\})*https?:\/\//i.test(label) ? literalUrlText(label) : label;
     return hold(linkOpenTag(href, linkColor)) + shown + '</a>';
   });
