@@ -123,7 +123,46 @@ function linkOpenTag(href: string, color: string): string {
 }
 
 function literalLinkText(s: string): string {
-  return s.replace(/_/g, '\u0026#95;').replace(/\*/g, '\u0026#42;');
+  return s
+    .replace(/\u0026amp;#(38|93|123|125);/g, '\u0026#$1;')
+    .replace(/_/g, '\u0026#95;')
+    .replace(/\*/g, '\u0026#42;');
+}
+
+// Link text is stored with `]`, `{`, `}` (and `&#`) as character references, so a label such
+// as "Spec [rev B]" or "{b}" typed as text stays one link with that exact text. A `[` inside
+// a label cannot end it, so it stays as typed and existing stored text keeps its form.
+export function escapeLinkText(s: string, braces = true): string {
+  const out = s.replace(/&#/g, '\u0026#38;#').replace(/\]/g, '\u0026#93;');
+  return braces ? out.replace(/\{/g, '\u0026#123;').replace(/\}/g, '\u0026#125;') : out;
+}
+
+// Inside a parsed label, each character reference from escapeLinkText is held as one
+// private-use character, so it counts as one visible character and no marker can land
+// inside it. `&amp;#93;` (the form inside escaped HTML) is held apart from `&#93;` so
+// the label is written back in the form it was read.
+const LABEL_REF = /^&(amp;)?#(38|93|123|125);/;
+const LABEL_RAW_BASE = 0xe100;
+const LABEL_AMP_BASE = 0xe200;
+
+function heldLabelChar(code: number, amp: boolean): string {
+  return String.fromCharCode((amp ? LABEL_AMP_BASE : LABEL_RAW_BASE) + code);
+}
+
+function visibleLabelText(text: string): string {
+  return text.replace(/[\ue100-\ue2ff]/g, (c) => String.fromCharCode((c.charCodeAt(0) - LABEL_RAW_BASE) % 0x100));
+}
+
+// Label text as stored: held references go back to their form; a `]`, `{` or `}` that is
+// plain text in the label is written as a reference so it cannot end the label or turn
+// into a marker.
+function storedLabelText(text: string): string {
+  return text.replace(/[\ue100-\ue2ff\]{}]/g, (c) => {
+    const code = c.charCodeAt(0);
+    if (code < LABEL_RAW_BASE) return '&#' + code + ';';
+    const amp = code >= LABEL_AMP_BASE;
+    return (amp ? '&amp;' : '&') + '#' + ((code - LABEL_RAW_BASE) % 0x100) + ';';
+  });
 }
 
 export const XREF_TOKEN = /\{xref:([A-Za-z0-9_.:-]{1,64})\}/g;
@@ -409,6 +448,12 @@ function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
       continue;
     }
     const rest = s.slice(p);
+    const ref = link >= 0 ? rest.match(LABEL_REF) : null;
+    if (ref) {
+      buf += heldLabelChar(parseInt(ref[2], 10), !!ref[1]);
+      p += ref[0].length;
+      continue;
+    }
     const lower = rest.slice(0, 12).toLowerCase();
     if (lower.startsWith('{b}')) {
       flush();
@@ -499,10 +544,10 @@ export function serializeRichRuns(runs: RichRun[]): string {
       n += 1;
     }
     n -= 1;
-    const label = group.map((g) => g.text).join('');
+    const label = storedLabelText(group.map((g) => g.text).join(''));
     const tail = '](' + (run.href || '') + ')';
     const outer = run.outer || styleOf(run);
-    const bare = (g: RichRun) => ({ ...styleOf(g), text: g.text });
+    const bare = (g: RichRun) => ({ ...styleOf(g), text: storedLabelText(g.text) });
     if (group.every((g) => sameStyle(g, outer))) {
       flat.push({ ...outer, text: '[' + label + tail });
     } else {
@@ -591,7 +636,7 @@ export function stripRichMarkers(raw: string): string {
 // The text the reader sees: no style markers and no link syntax.
 export function visibleRichText(raw: string): string {
   return parseRichRuns(raw)
-    .map((run) => run.text)
+    .map((run) => (run.link !== undefined ? visibleLabelText(run.text) : run.text))
     .join('');
 }
 
@@ -838,16 +883,19 @@ function withColor(el: HTMLElement, inner: string): string {
   return hex ? `{color:${hex}}${inner}{/color}` : inner;
 }
 
-export function serializeRichNode(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
+export function serializeRichNode(node: Node, inLink = false): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const text = node.textContent || '';
+    return inLink ? escapeLinkText(text) : text;
+  }
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   const el = node as HTMLElement;
   if (el.dataset?.xref !== undefined && xrefToken(el.dataset.xref)) return xrefToken(el.dataset.xref);
   const tag = el.tagName.toLowerCase();
-  const inner = [...el.childNodes].map(serializeRichNode).join('');
+  const href = tag === 'a' ? safeLinkHref(el.getAttribute('href') || '') : null;
+  const inner = [...el.childNodes].map((child) => serializeRichNode(child, inLink || !!href)).join('');
   if (tag === 'a') {
-    const href = safeLinkHref(el.getAttribute('href') || '');
-    if (href) return `[${inner || href}](${markerHref(href)})`;
+    if (href) return `[${inner || escapeLinkText(href)}](${markerHref(href)})`;
     return inner;
   }
   if (tag === 'font' || tag === 'span') {
@@ -874,7 +922,7 @@ export function serializeRichNode(node: Node): string {
 }
 
 export function serializeLineEl(el: HTMLElement): string {
-  return [...el.childNodes].map(serializeRichNode).join('');
+  return [...el.childNodes].map((child) => serializeRichNode(child)).join('');
 }
 
 
@@ -931,7 +979,7 @@ export function insertRichText(raw: string, start: number, end: number, text: st
   const right = chars[to];
   const inLink = left && right && left.link !== undefined && left.link === right.link ? left : null;
   const typed: RichChar[] = Array.from(text).map((ch) => ({
-    ch,
+    ch: inLink && /[\]{}]/.test(ch) ? heldLabelChar(ch.charCodeAt(0), false) : ch,
     b: false,
     i: false,
     u: false,
@@ -1070,7 +1118,8 @@ export function insertMarkdownLink(
   labelFallback = 'link'
 ): { next: string; selStart: number; selEnd: number } {
   const selected = value.slice(start, end);
-  const label = selected.trim() || labelFallback;
+  // Typed markup keeps its {b} markers; only `]` would end the label early.
+  const label = escapeLinkText(selected.trim() || labelFallback, false);
   const href = safeLinkHref(url);
   if (!href) return { next: value, selStart: start, selEnd: end };
   const insertion = `[${label}](${markerHref(href)})`;

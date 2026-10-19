@@ -264,9 +264,19 @@ function placeSelectionAcross(
   sel.addRange(r);
 }
 
+// Text of a line outside its links; link text may hold literal braces such as "{b}".
+function textOutsideLinks(el: HTMLElement): string {
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  let out = '';
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    if (!node.parentElement?.closest('a')) out += node.textContent || '';
+  }
+  return out;
+}
+
 function repairLeakedMarkers(root: HTMLElement): void {
   lineEls(root).forEach((el) => {
-    if (!/\{(?:\/)?(?:b|i|u|size|color|align)\b/i.test(el.textContent || '')) return;
+    if (!/\{(?:\/)?(?:b|i|u|size|color|align)\b/i.test(textOutsideLinks(el))) return;
     const indent = parseInt(el.dataset.indent || '0', 10) || 0;
     const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
     const text = serializeLineEl(el);
