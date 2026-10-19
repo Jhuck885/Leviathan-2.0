@@ -1,0 +1,134 @@
+// @vitest-environment jsdom
+import { describe, expect, it } from 'vitest';
+import { PDFArray, PDFDict, PDFDocument, PDFName, PDFString } from 'pdf-lib';
+import {
+  canonicalizeRichText,
+  displayLineHtml,
+  escapeLinkText,
+  formatRichText,
+  insertMarkdownLink,
+  serializeLineEl,
+} from '@/lib/om-rich-text';
+import { createLink, updateLink } from '@/lib/om-rich-link-edit';
+import { writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { normalizeContext } from '@/lib/om-builder-model';
+import { defaultRevisionRows, emptyCover } from '@/lib/om-front-matter';
+import { emptySectionOverrides } from '@/lib/om-section-overrides';
+import { getOmTemplate } from '@/lib/om-template';
+
+const LABELS = ['Spec [rev B]', 'a]b(c)', '[x](y)', '{b}not bold{/b}', 'set {color:#ff0000} here', '&#91; typed', 'R&D [2] {x}'];
+const URL = 'https://example.com/spec';
+
+function lineWith(label: string): HTMLElement {
+  const el = document.createElement('div');
+  el.append('See ');
+  el.append(createLink(document, URL, label)!);
+  el.append(' now');
+  document.body.appendChild(el);
+  return el;
+}
+
+function render(raw: string): HTMLElement {
+  const el = document.createElement('div');
+  el.innerHTML = displayLineHtml(raw);
+  return el;
+}
+
+const anchors = (html: string) => {
+  const el = document.createElement('div');
+  el.innerHTML = html;
+  return [...el.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')]);
+};
+
+function exportHtml(field: string): string {
+  const ctx = normalizeContext({ documentNumber: 'MCI-PS-9999997-LX-OMM-REV0', projectType: 'PS', docType: 'OMM', psTemplateId: 'ps-go-by' })!;
+  const tpl = getOmTemplate('PS', { psTemplateId: 'ps-go-by', documentNumber: ctx.documentNumber });
+  return buildOmDocumentHtml({
+    ctx,
+    cover: emptyCover(),
+    revisionRows: defaultRevisionRows(ctx),
+    fields: { [tpl.fixed[1][0]]: field },
+    fixed: tpl.fixed,
+    customSections: {},
+    mediaMap: {},
+    sectionOverrides: emptySectionOverrides(),
+  });
+}
+
+describe('link text with brackets, braces or marker-like text', () => {
+  it.each(LABELS)('%s survives save, preview and a second save', (label) => {
+    const saved = serializeLineEl(lineWith(label));
+    expect(saved).toBe(`See [${escapeLinkText(label)}](${URL}) now`);
+    expect(canonicalizeRichText(saved)).toBe(saved);
+    const shown = render(saved);
+    expect([...shown.querySelectorAll('a')].map((a) => [a.textContent, a.getAttribute('href')])).toEqual([[label, URL]]);
+    expect(shown.textContent).toBe(`See ${label} now`);
+    expect(shown.querySelector('strong, em, u, .om-color')).toBeNull();
+    expect(serializeLineEl(shown)).toBe(saved);
+    expect(serializeLineEl(render(serializeLineEl(shown)))).toBe(saved);
+  });
+
+  it('keeps real formatting inside the label next to escaped text', () => {
+    const line = lineWith('Spec [rev B]');
+    const a = line.querySelector('a')!;
+    a.innerHTML = '<strong class="om-b">Spec</strong> [rev B]';
+    const saved = serializeLineEl(line);
+    expect(saved).toBe(`See [{b}Spec{/b} [rev B&#93;](${URL}) now`);
+    const shown = render(saved);
+    expect(shown.querySelector('a strong')?.textContent).toBe('Spec');
+    expect(shown.querySelector('a')?.textContent).toBe('Spec [rev B]');
+    expect(serializeLineEl(shown)).toBe(saved);
+  });
+
+  it('editing the text of an existing link keeps brackets literal', () => {
+    const line = lineWith('old');
+    updateLink(line.querySelector('a')!, URL, 'New [rev C]');
+    const saved = serializeLineEl(line);
+    expect(saved).toBe(`See [New [rev C&#93;](${URL}) now`);
+    expect(render(saved).querySelector('a')?.textContent).toBe('New [rev C]');
+  });
+
+  it('a link with no text uses its address, escaped', () => {
+    const el = document.createElement('div');
+    el.innerHTML = '<a href="http://[::1]/x"></a>';
+    const saved = serializeLineEl(el);
+    expect(saved).toBe('[http://[::1&#93;/x](http://[::1]/x)');
+  });
+
+  it('the plain-text link tool escapes brackets and keeps typed markers', () => {
+    const value = 'Read {b}Spec{/b} [rev B] here';
+    const start = value.indexOf('{b}');
+    const end = value.indexOf(' here');
+    const { next } = insertMarkdownLink(value, start, end, URL);
+    expect(next).toBe(`Read [{b}Spec{/b} [rev B&#93;](${URL}) here`);
+    const [a] = anchors(formatRichText(next));
+    expect(a).toEqual(['Spec [rev B]', URL]);
+  });
+
+  it('labels without brackets, braces or &# are stored as before', () => {
+    for (const label of ['MCI site', 'R&D lab', 'a_b *c*', 'Pump (A)']) {
+      expect(serializeLineEl(lineWith(label))).toBe(`See [${label}](${URL}) now`);
+      document.body.innerHTML = '';
+    }
+  });
+
+  it('export HTML and the in-app PDF writer show the exact label with one link each', async () => {
+    const field = LABELS.map((label) => serializeLineEl(lineWith(label))).join('\n');
+    const html = exportHtml(field);
+    const found = anchors(html).filter(([, href]) => href === URL);
+    expect(found.map(([text]) => text)).toEqual(LABELS);
+    const paragraphs = field.split('\n').map((line) => `<p>${displayLineHtml(line)}</p>`).join('');
+    const bytes = await writeOmPdfBytes(paragraphs, 'labels');
+    const pdf = await PDFDocument.load(bytes);
+    const uris: string[] = [];
+    pdf.getPages().forEach((page) => {
+      page.node.lookupMaybe(PDFName.of('Annots'), PDFArray)?.asArray().forEach((ref) => {
+        const action = pdf.context.lookup(ref, PDFDict).lookup(PDFName.of('A'), PDFDict);
+        uris.push(action.lookup(PDFName.of('URI'), PDFString).decodeText());
+      });
+    });
+    expect(uris.length).toBeGreaterThanOrEqual(LABELS.length);
+    expect(new Set(uris)).toEqual(new Set([URL]));
+  });
+});

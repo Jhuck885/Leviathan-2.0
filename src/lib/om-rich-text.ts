@@ -123,7 +123,18 @@ function linkOpenTag(href: string, color: string): string {
 }
 
 function literalLinkText(s: string): string {
-  return s.replace(/_/g, '\u0026#95;').replace(/\*/g, '\u0026#42;');
+  return s
+    .replace(/\u0026amp;#(38|93|123|125);/g, '\u0026#$1;')
+    .replace(/_/g, '\u0026#95;')
+    .replace(/\*/g, '\u0026#42;');
+}
+
+// Link text is stored with `]`, `{`, `}` (and `&#`) as character references, so a label such
+// as "Spec [rev B]" or "{b}" typed as text stays one link with that exact text. A `[` inside
+// a label cannot end it, so it stays as typed and existing stored text keeps its form.
+export function escapeLinkText(s: string, braces = true): string {
+  const out = s.replace(/&#/g, '\u0026#38;#').replace(/\]/g, '\u0026#93;');
+  return braces ? out.replace(/\{/g, '\u0026#123;').replace(/\}/g, '\u0026#125;') : out;
 }
 
 const LINK_TOKEN = /\uE000(\d+)\uE001/g;
@@ -634,15 +645,18 @@ function withColor(el: HTMLElement, inner: string): string {
   return hex ? `{color:${hex}}${inner}{/color}` : inner;
 }
 
-export function serializeRichNode(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) return node.textContent || '';
+export function serializeRichNode(node: Node, inLink = false): string {
+  if (node.nodeType === Node.TEXT_NODE) {
+    const text = node.textContent || '';
+    return inLink ? escapeLinkText(text) : text;
+  }
   if (node.nodeType !== Node.ELEMENT_NODE) return '';
   const el = node as HTMLElement;
   const tag = el.tagName.toLowerCase();
-  const inner = [...el.childNodes].map(serializeRichNode).join('');
+  const href = tag === 'a' ? safeLinkHref(el.getAttribute('href') || '') : null;
+  const inner = [...el.childNodes].map((child) => serializeRichNode(child, inLink || !!href)).join('');
   if (tag === 'a') {
-    const href = safeLinkHref(el.getAttribute('href') || '');
-    if (href) return `[${inner || href}](${markerHref(href)})`;
+    if (href) return `[${inner || escapeLinkText(href)}](${markerHref(href)})`;
     return inner;
   }
   if (tag === 'font' || tag === 'span') {
@@ -669,7 +683,7 @@ export function serializeRichNode(node: Node): string {
 }
 
 export function serializeLineEl(el: HTMLElement): string {
-  return [...el.childNodes].map(serializeRichNode).join('');
+  return [...el.childNodes].map((child) => serializeRichNode(child)).join('');
 }
 
 
@@ -818,7 +832,8 @@ export function insertMarkdownLink(
   labelFallback = 'link'
 ): { next: string; selStart: number; selEnd: number } {
   const selected = value.slice(start, end);
-  const label = selected.trim() || labelFallback;
+  // Typed markup keeps its {b} markers; only `]` would end the label early.
+  const label = escapeLinkText(selected.trim() || labelFallback, false);
   const href = safeLinkHref(url);
   if (!href) return { next: value, selStart: start, selEnd: end };
   const insertion = `[${label}](${markerHref(href)})`;
