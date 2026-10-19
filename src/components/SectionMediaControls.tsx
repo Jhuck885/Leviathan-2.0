@@ -25,6 +25,7 @@ import {
   moveTableRow,
   tableCellAlign,
   alignTableColumn,
+  setTableCellAlign,
   addTableColumn,
   dropTableColumn,
   parseCellChoices,
@@ -352,18 +353,27 @@ export function SectionMediaControls({
   /** Keep keyboard focus on the row's menu button after a row moves or is deleted. */
   function focusRowMenu(tableId: string, ri: number) {
     window.setTimeout(() => {
-      const all = [...document.querySelectorAll<HTMLButtonElement>(`[data-row-menu^="${tableId}:"]`)];
+      const all = [...document.querySelectorAll<HTMLButtonElement>(`[data-row-menu^="${CSS.escape(tableId)}:"]`)];
       const exact = all.find((b) => b.dataset.rowMenu === `${tableId}:${ri}`);
       (exact || all[Math.min(Math.max(ri, 0), all.length - 1)])?.focus();
     }, 0);
   }
 
-  function rowMenuItems(tableId: string, ri: number, up: (() => void) | null, down: (() => void) | null, delLabel: string, extra: TableMenuItem[] = []): TableMenuItem[] {
+  /** After a column is removed, focus the menu of the column now at that index, or the last one. */
+  function focusColumnMenu(tableId: string, ci: number) {
+    window.setTimeout(() => {
+      const all = [...document.querySelectorAll<HTMLButtonElement>(`[data-col-menu^="${CSS.escape(tableId)}:"]`)];
+      all[Math.min(Math.max(ci, 0), all.length - 1)]?.focus();
+    }, 0);
+  }
+
+  /** `downFocus` is the row whose menu gets focus after Move down (defaults to the next row). */
+  function rowMenuItems(tableId: string, ri: number, up: (() => void) | null, down: (() => void) | null, delLabel: string, extra: TableMenuItem[] = [], downFocus = ri + 1): TableMenuItem[] {
     return [
       ...extra,
       ...(extra.length ? [{ kind: 'separator' as const }] : []),
       { label: 'Move up', disabled: !up, onSelect: () => { up?.(); focusRowMenu(tableId, ri - 1); } },
-      { label: 'Move down', disabled: !down, onSelect: () => { down?.(); focusRowMenu(tableId, ri + 1); } },
+      { label: 'Move down', disabled: !down, onSelect: () => { down?.(); focusRowMenu(tableId, downFocus); } },
       { kind: 'separator' },
       { label: delLabel, danger: true, onSelect: () => { removeTableRow(tableId, ri); focusRowMenu(tableId, ri); } },
     ];
@@ -372,16 +382,7 @@ export function SectionMediaControls({
   function setCellAlign(id: string, ri: number, ci: number, align: 'left' | 'center' | 'right') {
     emit({
       ...media,
-      tables: media.tables.map((t) => {
-        if (t.id !== id) return t;
-        const grid = t.rows.map((row, r) =>
-          row.map((_, c) => tableCellAlign(t, r, c))
-        );
-        if (!grid[ri]) return t;
-        grid[ri][ci] = align;
-        const used = grid.some((row) => row.some((a) => a !== 'left'));
-        return { ...t, cellAlign: used ? grid : undefined };
-      }),
+      tables: media.tables.map((t) => (t.id === id ? setTableCellAlign(t, ri, ci, align) : t)),
     });
   }
 
@@ -633,7 +634,7 @@ export function SectionMediaControls({
                     label="Row options"
                     rowMenuKey={`${tbl.id}:0`}
                     tone={kinds[0] === 'title' ? 'light' : 'dark'}
-                    items={rowMenuItems(tbl.id, 0, null, () => liftBanner(tbl.id, false), kinds[0] === 'title' ? 'Delete title row' : 'Delete header')}
+                    items={rowMenuItems(tbl.id, 0, null, () => liftBanner(tbl.id, false), kinds[0] === 'title' ? 'Delete title row' : 'Delete header', [], 0)}
                   />
                 </td>
               </tr>
@@ -658,6 +659,7 @@ export function SectionMediaControls({
                   <span className="mt-1 inline-flex">
                     <TableMenu
                       label={`Column ${i + 1} options`}
+                      colMenuKey={`${tbl.id}:${i}`}
                       tone="dark"
                       items={[
                         {
@@ -680,7 +682,7 @@ export function SectionMediaControls({
                         ...(!isToc && tbl.headers.length > 1
                           ? [
                               { kind: 'separator' as const },
-                              { label: 'Remove column', danger: true, onSelect: () => updateTable(tbl.id, dropTableColumn(tbl, i)) },
+                              { label: 'Remove column', danger: true, onSelect: () => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); } },
                             ]
                           : []),
                       ]}

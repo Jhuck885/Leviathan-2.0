@@ -389,6 +389,15 @@ export function tableCellAlign(
   return a === 'center' || a === 'right' ? a : 'left';
 }
 
+/** Set one cell's alignment. Stores nothing when every cell ends up left-aligned. */
+export function setTableCellAlign(tbl: SectionTable, row: number, col: number, align: 'left' | 'center' | 'right'): SectionTable {
+  const grid = tbl.rows.map((r, ri) => r.map((_, ci) => tableCellAlign(tbl, ri, ci)));
+  if (!grid[row]) return tbl;
+  grid[row][col] = align;
+  const used = grid.some((r) => r.some((a) => a !== 'left'));
+  return { ...tbl, cellAlign: used ? grid : undefined };
+}
+
 /**
  * Align every body cell of a column (header and title rows are left as they are). The stored data is
  * the same as choosing that alignment in each of those cells one at a time.

@@ -18,6 +18,7 @@ export function TableMenu({
   tone = 'light',
   className = '',
   rowMenuKey,
+  colMenuKey,
 }: {
   label: string;
   items: TableMenuItem[];
@@ -25,6 +26,8 @@ export function TableMenu({
   className?: string;
   /** Marks a row's menu button so focus can follow the row after it moves. */
   rowMenuKey?: string;
+  /** Marks a column's menu button so focus can move to a neighbour after the column is removed. */
+  colMenuKey?: string;
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
@@ -44,7 +47,7 @@ export function TableMenu({
     const below = b.bottom + 2;
     const top = below + m.height > window.innerHeight - 4 ? Math.max(4, b.top - m.height - 2) : below;
     setPos({ top, left });
-    menuRef.current.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus();
+    menuRef.current.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
   }, [open]);
 
   useEffect(() => {
@@ -69,6 +72,7 @@ export function TableMenu({
     const i = list.indexOf(document.activeElement as HTMLButtonElement);
     if (e.key === 'Escape') {
       e.preventDefault();
+      e.stopPropagation();
       close(true);
     } else if (e.key === 'Tab') {
       close(false);
@@ -95,6 +99,7 @@ export function TableMenu({
         aria-label={label}
         title={label}
         data-row-menu={rowMenuKey}
+        data-col-menu={colMenuKey}
         aria-haspopup="menu"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
