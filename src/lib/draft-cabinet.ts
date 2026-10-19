@@ -283,10 +283,16 @@ export async function renameBook(opts: {
     current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
   // Drive finds a book by a loose name match, so the book loaded for "PCN 12" can be PCN-12. Judge
   // the move by the number the book is stored under, and refuse when the caller named another one.
-  const stored = String(current.documentNumber ?? '').trim() || from;
+  const stored =
+    String(current.documentNumber ?? '').trim() || String(prevCtx.documentNumber ?? '').trim() || from;
   if (!sameStoredNumber(stored, from)) throw new NumberTargetError(SOURCE_MISMATCH_MESSAGE);
+  // From here on only the stored number is used: database deletes match it exactly, so the
+  // caller's spelling ('pcn-12' for PCN-12) would leave the old row behind.
+  const src = stored;
+  // A same-number save (caller sent from === to) keeps the stored number as it is.
+  const dest = from === to ? src : to;
   // The stored manual's division decides; the caller's patch cannot change it.
-  const target = checkNumberTarget(stored, to, { division: manualDivision(prevCtx.projectType, stored) });
+  const target = checkNumberTarget(src, dest, { division: manualDivision(prevCtx.projectType, src) });
   if (!target.ok) throw new NumberTargetError(target.error);
   // The division is never taken from the patch, so a same-number save cannot rewrite it.
   const ctxPatch: Record<string, unknown> = { ...(opts.ctxPatch || {}) };
@@ -294,22 +300,22 @@ export async function renameBook(opts: {
   const nextCtx: Record<string, unknown> = {
     ...prevCtx,
     ...ctxPatch,
-    documentNumber: to,
-    num: to,
+    documentNumber: dest,
+    num: dest,
   };
   // Master/Working is a label for unnumbered manuals only; it is dropped once a number is assigned.
-  if (isPlaceholderDocNumber(from) && !isPlaceholderDocNumber(to)) delete nextCtx.manualStatus;
+  if (isPlaceholderDocNumber(src) && !isPlaceholderDocNumber(dest)) delete nextCtx.manualStatus;
   const body: Record<string, unknown> = {
     ...current,
-    documentNumber: to,
+    documentNumber: dest,
     ctx: nextCtx,
     status: 'draft',
   };
-  if (from === to) {
+  if (src === dest) {
     const saved = await saveBook(opts.email, body);
     return { ...saved, ctx: nextCtx };
   }
-  const saved = await moveBook(opts.email, from, body);
+  const saved = await moveBook(opts.email, src, body);
   return { ...saved, ctx: nextCtx };
 }
 

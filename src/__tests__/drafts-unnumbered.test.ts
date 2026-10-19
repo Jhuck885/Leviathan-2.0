@@ -482,6 +482,40 @@ describe('rename judges the stored number, not the one the caller sent', () => {
     expect(files.list).toEqual([{ id: 'pcn12', name: 'PCN-12' }]);
   });
 
+  it("a case-only mismatch that succeeds ('pcn-12' to PCN-13) moves the stored row and leaves exactly one", async () => {
+    pcnOnDrive();
+    seed('PCN-12', 'p');
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' };
+    const res = await rename('pcn-12', 'PCN-13');
+    expect(res.status).toBe(200);
+    expect([...db.rows.keys()]).toEqual(['PCN-13']);
+    expect(db.rows.get('PCN-13')?.fields).toEqual({ marker: 'p' });
+    expect(files.list.map((f) => f.name)).toEqual(['PCN-13']);
+  });
+
+  it("a same-number save sent as 'pcn-12' keeps the stored PCN-12 and adds no row", async () => {
+    pcnOnDrive();
+    seed('PCN-12', 'p');
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' };
+    const res = await rename('pcn-12', 'pcn-12', { client: 'New client' });
+    expect(res.status).toBe(200);
+    expect([...db.rows.keys()]).toEqual(['PCN-12']);
+    expect((db.rows.get('PCN-12')!.ctx as Record<string, unknown>).client).toBe('New client');
+  });
+
+  it('falls back to ctx.documentNumber when the stored body has no documentNumber', async () => {
+    files.list.push({ id: 'pcn12', name: 'PCN-12' });
+    drive.load.mockImplementation(async (n: string) =>
+      looseKey(n) === looseKey('PCN-12')
+        ? { ctx: { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' }, fields: { marker: 'p' }, savedAt: '2026-01-01T00:00:00.000Z' }
+        : null
+    );
+    const res = await rename('PCN 12', 'MCI-PS-9999997-OMM-REV0');
+    expect(res.status).toBe(400);
+    expect((await res.json()).error).toBe(SOURCE_MISMATCH_MESSAGE);
+    expect(drive.save).not.toHaveBeenCalled();
+  });
+
   it('a case-only difference is the same book, and the PCN rule is checked on the stored number', async () => {
     pcnOnDrive();
     const res = await rename('pcn-12', 'MCI-PS-9999997-OMM-REV0');
