@@ -73,12 +73,25 @@ vi.mock('@/lib/drive-drafts', () => ({
   listDraftsFromDrive: async () => [],
 }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
-  getPrismaDocumentRegisterRepository: () => ({ getByDocumentNumber: async () => null }),
+  getPrismaDocumentRegisterRepository: () => ({
+    getByDocumentNumber: async () => null,
+    issueNextRevision: async (x: { documentNumber: string }) => ({ documentNumber: x.documentNumber }),
+  }),
 }));
 
 import { POST } from '@/app/api/drafts/rename/route';
-import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
-import { OPEN_BOOK_SAVE_EVENT, OPEN_BOOK_SAVE_FAILED_MESSAGE, requestOpenBookSave } from '@/lib/om-open-book-save';
+import { POST as REVISE } from '@/app/api/drafts/revise/route';
+import { RenameDocumentDialog, saveSameNumberParameters } from '@/components/RenameDocumentDialog';
+import {
+  answerOpenBookProbes,
+  bookOpenInAnotherTab,
+  OPEN_BOOK_SAVE_EVENT,
+  OPEN_BOOK_SAVE_FAILED_MESSAGE,
+  OPEN_IN_OTHER_TAB_MESSAGE,
+  requestOpenBookSave,
+  sameDocNumber,
+  whenIdle,
+} from '@/lib/om-open-book-save';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -111,6 +124,9 @@ function seed(n: string, marker: string, projectType = 'PS') {
 const calls: string[] = [];
 const fetchToRoute = vi.fn(async (url: string, init?: RequestInit) => {
   calls.push(String(url));
+  if (String(url) === '/api/drafts/revise') {
+    return REVISE(new Request('http://localhost/api/drafts/revise', init) as unknown as NextRequest);
+  }
   if (String(url) !== '/api/drafts/rename') return new Response('{}', { status: 404 });
   return POST(new Request('http://localhost/api/drafts/rename', init) as unknown as NextRequest);
 });
@@ -141,6 +157,11 @@ async function correctTo(next: string) {
     await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
   }
   return Date.now() - started;
+}
+async function waitForOutcome() {
+  for (let i = 0; i < 100 && !onClose.mock.calls.length && !host.querySelector('p.text-red-700'); i++) {
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+  }
 }
 const shownError = () => host.querySelector('p.text-red-700')?.textContent?.trim() || '';
 
@@ -303,5 +324,131 @@ describe('Change # with the builder open (unchanged)', () => {
     expect(calls).toEqual([]);
     expect(db.rows.has(A)).toBe(true);
     expect(db.rows.has(B)).toBe(false);
+  });
+});
+
+describe('whenIdle (builder answering a save request during another save)', () => {
+  it('waits for the in-flight save, then runs once', async () => {
+    let busy = true;
+    const ran = vi.fn();
+    const gaveUp = vi.fn();
+    whenIdle(() => busy, ran, gaveUp, { intervalMs: 5 });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ran).not.toHaveBeenCalled();
+    busy = false;
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ran).toHaveBeenCalledTimes(1);
+    expect(gaveUp).not.toHaveBeenCalled();
+  });
+  it('runs at once when idle, and gives up after its tries when the other save never ends', async () => {
+    const ran = vi.fn();
+    whenIdle(() => false, ran, () => {});
+    expect(ran).toHaveBeenCalledTimes(1);
+    const gaveUp = vi.fn();
+    whenIdle(() => true, ran, gaveUp, { tries: 3, intervalMs: 2 });
+    await new Promise((r) => setTimeout(r, 40));
+    expect(gaveUp).toHaveBeenCalledTimes(1);
+    expect(ran).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Change # from the dashboard while another tab has the book open', () => {
+  it('compares numbers ignoring case and the kind of dash', () => {
+    expect(sameDocNumber('mci\u2013ps-9999997-e2e-omm-rev0', A)).toBe(true);
+    expect(sameDocNumber(B, A)).toBe(false);
+    expect(sameDocNumber('', '')).toBe(false);
+  });
+
+  it('refuses the rename and writes nothing when a builder in another tab answers', async () => {
+    seed(A, 'a');
+    const before = JSON.stringify([...db.rows]);
+    // The other tab's builder holds the number with an en dash and lower case.
+    const stop = answerOpenBookProbes(() => 'mci\u2013ps-9999997-e2e-omm-rev0');
+    try {
+      await openDialog(A, { projectType: 'PS' });
+      await correctTo(B);
+    } finally {
+      stop();
+    }
+    expect(shownError()).toBe(OPEN_IN_OTHER_TAB_MESSAGE);
+    expect(calls).toEqual([]);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+    expect(onRenamed).not.toHaveBeenCalled();
+    expect(window.location.pathname).toBe('/dashboard');
+  });
+
+  it('refuses assigning a number to an unnumbered manual open in another tab', async () => {
+    const U = 'UNNUMBERED-' + 'a'.repeat(20);
+    seed(U, 'u');
+    const stop = answerOpenBookProbes(() => U);
+    try {
+      await openDialog(U, { projectType: 'PS' });
+      const input = host.querySelector('input[type=text]') as HTMLInputElement;
+      const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      await act(async () => {
+        setter.call(input, A);
+        input.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      await act(async () => button('Assign number').click());
+      await waitForOutcome();
+    } finally {
+      stop();
+    }
+    expect(shownError()).toBe(OPEN_IN_OTHER_TAB_MESSAGE);
+    expect(calls).toEqual([]);
+    expect(db.rows.has(U)).toBe(true);
+    expect(db.rows.has(A)).toBe(false);
+  });
+
+  it('still renames when only a different book is open elsewhere, or the stored context is left over', async () => {
+    seed(A, 'a');
+    // Same-tab navigation builder -> dashboard leaves the context on this book; that alone is not an open tab.
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A }));
+    const stop = answerOpenBookProbes(() => TRT);
+    try {
+      await openDialog(A, { projectType: 'PS' });
+      await correctTo(B);
+    } finally {
+      stop();
+    }
+    expect(shownError()).toBe('');
+    expect(db.rows.has(B)).toBe(true);
+  });
+
+  it('without BroadcastChannel, falls back to the stored builder context', async () => {
+    vi.stubGlobal('BroadcastChannel', undefined);
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: A.toLowerCase() }));
+    expect(await bookOpenInAnotherTab(A)).toBe(true);
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: TRT }));
+    expect(await bookOpenInAnotherTab(A)).toBe(false);
+  });
+});
+
+describe('Issue next revision from the dashboard (no builder open)', () => {
+  it('copies the book forward with a 200 and leaves the URL alone', async () => {
+    seed(A, 'a');
+    await openDialog(A, { projectType: 'PS' });
+    const started = Date.now();
+    await act(async () => button('Issue revision').click());
+    await waitForOutcome();
+    expect(Date.now() - started).toBeLessThan(2000);
+    expect(shownError()).toBe('');
+    expect(calls).toEqual(['/api/drafts/revise']);
+    const res = fetchToRoute.mock.results.at(-1)!.value as Promise<Response>;
+    expect((await res).status).toBe(200);
+    expect(db.rows.has(A)).toBe(true);
+    expect((db.rows.get(B)?.fields as { marker?: string })?.marker).toBe('a');
+    expect(onRenamed).toHaveBeenCalledWith(expect.objectContaining({ to: B }));
+    expect(window.location.pathname + window.location.search).toBe('/dashboard');
+  });
+});
+
+describe('saveSameNumberParameters with no builder open', () => {
+  it('saves the fields and does not rewrite the URL', async () => {
+    seed(A, 'a');
+    const r = await saveSameNumberParameters(A, { projectNumber: '9999997', client: 'E2E', description: 'Test' });
+    expect(r.ok).toBe(true);
+    expect(calls).toEqual(['/api/drafts/rename']);
+    expect(window.location.pathname + window.location.search).toBe('/dashboard');
   });
 });

@@ -6,7 +6,13 @@ import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
 import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
-import { OPEN_BOOK_SAVE_FAILED_MESSAGE, requestOpenBookSave, type OpenBookSave } from '@/lib/om-open-book-save';
+import {
+  bookOpenInAnotherTab,
+  OPEN_BOOK_SAVE_FAILED_MESSAGE,
+  OPEN_IN_OTHER_TAB_MESSAGE,
+  requestOpenBookSave,
+  type OpenBookSave,
+} from '@/lib/om-open-book-save';
 import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
 import {
   bareRevision,
@@ -93,16 +99,24 @@ function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = 
   if (updateUrl) window.history.replaceState({}, '', omBuilderHref(to));
 }
 
-async function saveOpenBook(): Promise<boolean> {
-  return (await requestOpenBookSave()) !== 'failed';
+/**
+ * Before moving a book to a new number: save it if this tab has it open. With no builder here,
+ * refuse when another tab has the same book open, since that tab's next save would bring the
+ * old number back with its stale copy.
+ */
+async function prepareMove(from: string): Promise<{ ok: true; saved: OpenBookSave } | { ok: false; error: string }> {
+  const saved = await requestOpenBookSave();
+  if (saved === 'failed') return { ok: false, error: OPEN_BOOK_SAVE_FAILED_MESSAGE };
+  if (saved === 'none' && (await bookOpenInAnotherTab(from))) return { ok: false, error: OPEN_IN_OTHER_TAB_MESSAGE };
+  return { ok: true, saved };
 }
 
 export async function saveSameNumberParameters(
   from: string,
   patch: { projectNumber: string; client: string; description: string }
 ): Promise<{ ok: true; ctx: Record<string, unknown> } | { ok: false; error: string }> {
-  const saved = await saveOpenBook();
-  if (!saved) return { ok: false, error: 'Save the draft first, then change these fields.' };
+  const saved = await requestOpenBookSave();
+  if (saved === 'failed') return { ok: false, error: 'Save the draft first, then change these fields.' };
   try {
     const res = await fetch('/api/drafts/rename', {
       method: 'POST',
@@ -119,7 +133,7 @@ export async function saveSameNumberParameters(
       documentNumber: from,
     };
     retargetLocal('mci_om_draft_', from, from, 'move', ctx);
-    rememberNumber(from, ctx);
+    rememberNumber(from, ctx, saved !== 'none');
     return { ok: true, ctx };
   } catch {
     return { ok: false, error: 'Could not reach the server.' };
@@ -197,19 +211,27 @@ export function RenameDocumentDialog({
     if (unnumbered) {
       setBusy(true);
       setError('');
+      let blocked = '';
+      let flushed = 'saved' as OpenBookSave;
       const result = await assignDocumentNumber({
         from,
         to: next,
         patch,
-        flush: saveOpenBook,
+        flush: async () => {
+          const prep = await prepareMove(from);
+          // A failed save keeps the assign-specific message from assignDocumentNumber.
+          if (!prep.ok && prep.error === OPEN_IN_OTHER_TAB_MESSAGE) blocked = prep.error;
+          if (prep.ok) flushed = prep.saved;
+          return prep.ok;
+        },
         division: manualDivision(initialCtx?.projectType, from),
       });
       if (!result.ok) {
-        setError(result.error);
+        setError(blocked || result.error);
         setBusy(false);
         return;
       }
-      finish(next, result.ctx, 'move');
+      finish(next, result.ctx, 'move', flushed !== 'none');
       return;
     }
     const changed =
@@ -229,12 +251,13 @@ export function RenameDocumentDialog({
     setBusy(true);
     setError('');
     try {
-      const saved: OpenBookSave = await requestOpenBookSave();
-      if (saved === 'failed') {
-        setError(OPEN_BOOK_SAVE_FAILED_MESSAGE);
+      const prep = await prepareMove(from);
+      if (!prep.ok) {
+        setError(prep.error);
         setBusy(false);
         return;
       }
+      const { saved } = prep;
       const res = await fetch('/api/drafts/rename', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
