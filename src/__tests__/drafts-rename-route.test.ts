@@ -8,7 +8,12 @@ const db = vi.hoisted(() => ({
   seq: 0,
   blindFind: '',
 }));
-const drive = vi.hoisted(() => ({ save: vi.fn(), del: vi.fn(), load: vi.fn() }));
+const drive = vi.hoisted(() => ({ save: vi.fn(), del: vi.fn(), load: vi.fn(), findId: vi.fn() }));
+// Fake Drive folder mirroring drive-drafts' lookup: exact name first, then a loose key (dashes/case).
+const files = vi.hoisted(() => ({ list: [] as { id: string; name: string }[], seq: 0, configured: true }));
+const looseKey = (s: string) => s.replace(/[\u2013\u2014]/g, '-').replace(/[^A-Za-z0-9]+/g, '').toUpperCase();
+const fakeFind = (n: string) =>
+  (files.list.find((f) => f.name === n) || files.list.find((f) => looseKey(f.name) === looseKey(n)))?.id ?? null;
 
 const { omManualDraft } = vi.hoisted(() => {
 function p2002() {
@@ -60,9 +65,10 @@ vi.mock('@/lib/prisma', () => ({
   },
 }));
 vi.mock('@/lib/drive-drafts', () => ({
-  driveDraftsConfigured: () => true,
+  driveDraftsConfigured: () => files.configured,
   saveDraftToDrive: (...a: unknown[]) => drive.save(...a),
   deleteDraftFromDrive: (...a: unknown[]) => drive.del(...a),
+  findDraftFileId: (...a: unknown[]) => drive.findId(...a),
   loadDraftFromDrive: (...a: unknown[]) => drive.load(...a),
   listDraftsFromDrive: async () => [],
 }));
@@ -110,8 +116,22 @@ beforeEach(() => {
   db.rows = new Map();
   db.seq = 0;
   db.blindFind = '';
-  drive.save.mockReset().mockResolvedValue({ fileId: 'f', name: 'n', folderId: 'd' });
-  drive.del.mockReset().mockResolvedValue(true);
+  files.list = [];
+  files.seq = 0;
+  files.configured = true;
+  drive.findId.mockReset().mockImplementation(async (n: string) => fakeFind(n));
+  drive.save.mockReset().mockImplementation(async ({ documentNumber }: { documentNumber: string }) => {
+    let id = fakeFind(documentNumber);
+    if (id) files.list = files.list.map((f) => (f.id === id ? { id: f.id, name: documentNumber } : f));
+    else files.list.push({ id: (id = 'file' + ++files.seq), name: documentNumber });
+    return { fileId: id, name: documentNumber, folderId: 'd' };
+  });
+  drive.del.mockReset().mockImplementation(async (n: string, opts: { keepFileId?: string } = {}) => {
+    const id = fakeFind(n);
+    if (!id || id === opts.keepFileId) return false;
+    files.list = files.list.filter((f) => f.id !== id);
+    return true;
+  });
   drive.load.mockReset().mockResolvedValue(null);
 });
 
@@ -123,7 +143,8 @@ describe('POST /api/drafts/rename', () => {
     expect(db.rows.has(A)).toBe(false);
     expect((db.rows.get(B)?.fields as Record<string, string>).marker).toBe('a');
     expect(drive.save).toHaveBeenCalledWith(expect.objectContaining({ documentNumber: B }));
-    expect(drive.del).toHaveBeenCalledWith(A);
+    expect(drive.del).toHaveBeenCalledWith(A, { keepFileId: 'file1' });
+    expect(files.list.map((f) => f.name)).toEqual([B]);
   });
 
   it('refuses a number that already has a saved book: 409, both rows unchanged, Drive untouched', async () => {
@@ -153,12 +174,52 @@ describe('POST /api/drafts/rename', () => {
 
   it('refuses when only the Drive mirror has a book at the target, before any write', async () => {
     seed(A, 'a');
-    drive.load.mockImplementation(async (n: string) => (n === B ? { documentNumber: B } : null));
+    files.list = [{ id: 'fB', name: B }];
     const before = snap(A);
     const res = await rename(A, B);
     expect(res.status).toBe(409);
     expect(snap(A)).toBe(before);
     expect(db.rows.has(B)).toBe(false);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(files.list).toEqual([{ id: 'fB', name: B }]);
+  });
+
+  it('a case/dash-only rename keeps the Drive file (saved over, not trashed)', async () => {
+    const from = 'MCI\u2013PS-9999997\u2013E2E\u2013OMM\u2013REV0';
+    seed(from, 'a');
+    files.list = [{ id: 'fA', name: from }];
+    const res = await rename(from, A);
+    expect(res.status).toBe(200);
+    expect(db.rows.has(from)).toBe(false);
+    expect((db.rows.get(A)?.fields as Record<string, string>).marker).toBe('a');
+    expect(files.list).toEqual([{ id: 'fA', name: A }]);
+    expect(drive.del).toHaveBeenCalledWith(from, { keepFileId: 'fA' });
+  });
+
+  it('fails closed with 503 when the Drive mirror cannot be read; nothing is written', async () => {
+    seed(A, 'a');
+    files.list = [{ id: 'fA', name: A }];
+    drive.findId.mockRejectedValue(new Error('Drive list failed'));
+    const before = snap(A);
+    const res = await rename(A, B);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toEqual({ error: 'Could not check for an existing book; try again' });
+    expect(snap(A)).toBe(before);
+    expect(db.rows.has(B)).toBe(false);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(drive.del).not.toHaveBeenCalled();
+    expect(files.list).toEqual([{ id: 'fA', name: A }]);
+  });
+
+  it('without a Drive mirror configured, renames normally (no Drive check, no 503)', async () => {
+    files.configured = false;
+    drive.findId.mockRejectedValue(new Error('must not be called'));
+    seed(A, 'a');
+    const res = await rename(A, B);
+    expect(res.status).toBe(200);
+    expect(db.rows.has(A)).toBe(false);
+    expect(db.rows.has(B)).toBe(true);
+    expect(drive.findId).not.toHaveBeenCalled();
     expect(drive.save).not.toHaveBeenCalled();
   });
 

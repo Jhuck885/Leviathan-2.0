@@ -209,10 +209,21 @@ export async function listDraftsFromDrive(): Promise<DriveDraftSummary[]> {
   return out;
 }
 
-export async function deleteDraftFromDrive(documentNumber: string): Promise<boolean> {
+/** Id of the Drive draft file that matches this number (same lookup as save/load/delete). Throws if Drive can't be read. */
+export async function findDraftFileId(documentNumber: string): Promise<string | null> {
+  const token = await accessToken();
+  const file = await findDraftFile(token, documentNumber);
+  return file?.id || null;
+}
+
+export async function deleteDraftFromDrive(
+  documentNumber: string,
+  opts: { keepFileId?: string } = {}
+): Promise<boolean> {
   const token = await accessToken();
   const file = await findDraftFile(token, documentNumber);
   if (!file) return false;
+  if (opts.keepFileId && file.id === opts.keepFileId) return false;
   const res = await fetch(`https://www.googleapis.com/drive/v3/files/${file.id}`, {
     method: 'PATCH',
     headers: {

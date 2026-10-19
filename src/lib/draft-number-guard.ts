@@ -16,3 +16,13 @@ export function isUniqueViolation(err: unknown): boolean {
 export function isBookExists(err: unknown): boolean {
   return err instanceof BookExistsError || isUniqueViolation(err);
 }
+
+export const DRIVE_CHECK_MESSAGE = 'Could not check for an existing book; try again';
+
+/** The Drive mirror is configured but could not be read, so a free target can't be confirmed. */
+export class DriveCheckError extends Error {
+  constructor(readonly cause?: unknown) {
+    super(DRIVE_CHECK_MESSAGE);
+    this.name = 'DriveCheckError';
+  }
+}

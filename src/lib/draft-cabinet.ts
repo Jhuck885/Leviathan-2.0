@@ -3,13 +3,14 @@ import { DRIVE_DRAFTS_FOLDER_URL } from './drive-cabinet';
 import {
   driveDraftsConfigured,
   deleteDraftFromDrive,
+  findDraftFileId,
   listDraftsFromDrive,
   loadDraftFromDrive,
   saveDraftToDrive,
   type DriveDraftSummary,
 } from './drive-drafts';
 import { isDatabaseConfigured } from './prisma';
-import { BookExistsError } from './draft-number-guard';
+import { BookExistsError, DriveCheckError } from './draft-number-guard';
 import {
   getPrismaOmManualRepository,
   type OmDraftPayload,
@@ -307,17 +308,20 @@ export async function moveBook(email: string, from: string, body: Record<string,
     status: 'draft',
   };
 
+  // Not configured (no service account) means there is no mirror to check. Configured but
+  // unreadable fails closed: nothing is written. Drive matches names loosely (dashes/case), so
+  // the target only counts as taken when it resolves to a different file than the source.
   const drive = driveDraftsConfigured();
-  // Drive lookups match loosely (dashes/case), so a spelling fix of the same number would find
-  // the source file itself; the database check below still applies in that case.
-  if (drive && keyOf(to) !== keyOf(from)) {
-    let onDrive: Record<string, unknown> | null = null;
+  if (drive) {
+    let toId: string | null;
+    let fromId: string | null;
     try {
-      onDrive = await loadDraftFromDrive(to);
+      [toId, fromId] = await Promise.all([findDraftFileId(to), findDraftFileId(from)]);
     } catch (err) {
       console.error('check Drive draft before move', err);
+      throw new DriveCheckError(err);
     }
-    if (onDrive) throw new BookExistsError(to);
+    if (toId && toId !== fromId) throw new BookExistsError(to);
   }
 
   let database = false;
@@ -336,7 +340,8 @@ export async function moveBook(email: string, from: string, body: Record<string,
     }
     if (driveSaved || database) {
       try {
-        await deleteDraftFromDrive(from);
+        // A case/dash-only change saves over the same file; never trash the file just written.
+        await deleteDraftFromDrive(from, { keepFileId: driveSaved?.fileId });
       } catch (err) {
         console.error('delete Drive draft after move', err);
       }
