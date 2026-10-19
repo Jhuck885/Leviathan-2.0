@@ -1,7 +1,7 @@
 
 
 import type { ProjectTypeCode, DocumentCategory, RevisionType } from './types';
-import { REVISION_LABELS } from './config/taxonomies';
+import { ENGINEERING_TYPES, OM_DOC_TYPES, PROCEDURE_TYPES, REVISION_LABELS } from './config/taxonomies';
 
 const EM = '\u2013'; 
 const HY = '-';
@@ -71,7 +71,20 @@ export function getRevisionLabel(revision: string): string {
   return REVISION_LABELS[bare] ?? REVISION_LABELS[revision] ?? revision;
 }
 
-export const PROJECT_TYPE_RE = 'PS|CP|TRT|FB|ENG';
+const PROJECT_TYPE_RE = 'PS|CP|TRT|FB|ENG';
+
+/** Document type codes the generator offers (taxonomies.ts); the only codes a number can end in. */
+const KNOWN_DOC_TYPES: readonly string[] = [
+  ...new Set(
+    [...OM_DOC_TYPES, ...PROCEDURE_TYPES, ...Object.values(ENGINEERING_TYPES).flat()].map(([code]) => code.toUpperCase())
+  ),
+];
+const DOC_TYPE_RE = KNOWN_DOC_TYPES.join('|');
+// Hyphen form; CLIENT / DESC segments are optional: MCI-PS-123-OMM-REV0, MCI-PS-123-ACME-PLANT-OMM-REV0.1
+const HYPHEN_NUMBER_RE = new RegExp(
+  `^MCI-(${PROJECT_TYPE_RE})-([0-9A-Za-z.]+)(?:-.+)?-(${DOC_TYPE_RE})-REV[0-9A-Za-z.]+$`,
+  'i'
+);
 
 export interface ParsedDocumentNumber {
   projectType: ProjectTypeCode;
@@ -115,16 +128,15 @@ export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
     const last = parts[parts.length - 1].trim();
     docType = (/^REV/i.test(last) ? parts[parts.length - 2] : last).trim().toUpperCase();
   } else {
-    const flat = s.match(
-      new RegExp(`^MCI-(${PROJECT_TYPE_RE})-([^-]+)-(.+)-([A-Za-z]{2,4})-REV[0-9A-Za-z.]+$`, 'i')
-    );
+    const flat = s.match(HYPHEN_NUMBER_RE);
     if (!flat) return null;
     projectType = flat[1].toUpperCase();
     projectNumber = flat[2].trim();
-    docType = flat[4].toUpperCase();
+    docType = flat[3].toUpperCase();
   }
 
   if (!projectType || !projectNumber || !docType) return null;
+  if (!KNOWN_DOC_TYPES.includes(docType)) return null;
   const baseKey = buildBaseKey(projectType as ProjectTypeCode, projectNumber, docType);
   if (!baseKey) return null;
   return {

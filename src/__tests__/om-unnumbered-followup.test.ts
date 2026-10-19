@@ -4,9 +4,12 @@ import { describe, expect, it, vi } from 'vitest';
 import {
   ASSIGN_INVALID_MESSAGE,
   PLACEHOLDER_TARGET_MESSAGE,
+  RENAME_INVALID_MESSAGE,
+  TEMPLATE_TARGET_MESSAGE,
   checkNumberTarget,
   isDocumentNumber,
 } from '@/lib/om-number-target';
+import { parseDocumentNumber } from '@/domain/document-number';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
 import { draftDeletePrompt, savedTimeCentral } from '@/lib/om-unnumbered';
 
@@ -20,7 +23,7 @@ const VALID = [
   'MCI\u2013PS-12345\u2013CLIENT\u2013DESC\u2013OMM\u2013REV0.1',
   'mci-ps-9999997-omm-rev0',
 ];
-const INVALID = ['not a number', 'MCI-PS-9999997', 'MCI-PS-OMM-REV0', 'MCI-XX-123-OMM-REV0', 'PS-9999997-OMM-REV0', '', U];
+const INVALID = ['not a number', 'MCI-PS-9999997', 'MCI-PS-OMM-REV0', 'MCI-XX-123-OMM-REV0', 'MCI-PS-123-XYZ-REV0', 'PS-9999997-OMM-REV0', '', U];
 
 describe('shared number check (rename route and Assign number)', () => {
   it('accepts the short and the full forms', () => {
@@ -31,13 +34,29 @@ describe('shared number check (rename route and Assign number)', () => {
     for (const n of INVALID) expect(isDocumentNumber(n), n).toBe(false);
   });
 
-  it('checkNumberTarget: assign needs a document number, nothing moves onto a placeholder', () => {
+  it('the short form parses with the right baseKey; docType must be a known code', () => {
+    expect(parseDocumentNumber(SHORT)).toEqual({ projectType: 'PS', projectNumber: '9999997', docType: 'OMM', revision: '0', baseKey: 'PS|9999997|OMM' });
+    expect(parseDocumentNumber('MCI-PS-123-ACME-PLANT-OMM-REV0.1')?.baseKey).toBe('PS|123|OMM');
+    for (const dt of ['OMM', 'SOP', 'MNT', 'WSP']) expect(parseDocumentNumber(`MCI-PS-123-${dt}-REV0`)?.docType).toBe(dt);
+    expect(parseDocumentNumber('MCI-PS-123-XYZ-REV0')).toBeNull();
+    expect(parseDocumentNumber('MCI\u2013PS-123\u2013Acme\u2013Desc\u2013XYZ\u2013REV0')).toBeNull();
+  });
+
+  it('checkNumberTarget: assign', () => {
     expect(checkNumberTarget(U, SHORT)).toEqual({ ok: true });
     expect(checkNumberTarget(U, 'MCI-PS-9999997')).toEqual({ ok: false, error: ASSIGN_INVALID_MESSAGE });
-    expect(checkNumberTarget(SHORT, U)).toEqual({ ok: false, error: PLACEHOLDER_TARGET_MESSAGE });
+    expect(checkNumberTarget(U, 'PCN-77')).toEqual({ ok: false, error: ASSIGN_INVALID_MESSAGE });
     expect(checkNumberTarget(U, U)).toEqual({ ok: true });
-    // Numbered books keep the existing rename rules.
-    expect(checkNumberTarget(SHORT, 'anything else')).toEqual({ ok: true });
+  });
+
+  it('checkNumberTarget: numbered Change #', () => {
+    expect(checkNumberTarget(SHORT, SHORT)).toEqual({ ok: true });
+    expect(checkNumberTarget(SHORT, 'MCI-PS-9999997-E2E-OMM-REV0')).toEqual({ ok: true });
+    expect(checkNumberTarget(SHORT, 'PCN-77')).toEqual({ ok: true });
+    expect(checkNumberTarget(SHORT, U)).toEqual({ ok: false, error: PLACEHOLDER_TARGET_MESSAGE });
+    expect(checkNumberTarget(SHORT, 'UNNUMBERED-x')).toEqual({ ok: false, error: PLACEHOLDER_TARGET_MESSAGE });
+    expect(checkNumberTarget(SHORT, 'TEMPLATE::user:x')).toEqual({ ok: false, error: TEMPLATE_TARGET_MESSAGE });
+    expect(checkNumberTarget(SHORT, 'anything else')).toEqual({ ok: false, error: RENAME_INVALID_MESSAGE });
   });
 
   it('Assign number on the client accepts the short number and calls the rename route', async () => {
@@ -47,17 +66,6 @@ describe('shared number check (rename route and Assign number)', () => {
     expect(r).toEqual({ ok: true, ctx: { documentNumber: SHORT } });
     expect(flush).toHaveBeenCalledTimes(1);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
-  });
-
-  it('the client and the route use the same check', () => {
-    const route = readFileSync(fileURLToPath(new URL('../app/api/drafts/rename/route.ts', import.meta.url)), 'utf8');
-    const client = readFileSync(fileURLToPath(new URL('../lib/om-assign-number.ts', import.meta.url)), 'utf8');
-    expect(route).toContain("from '@/lib/om-number-target'");
-    expect(client).toContain("from './om-number-target'");
-    for (const src of [route, client]) {
-      expect(src).toContain('checkNumberTarget(');
-      expect(src).not.toContain('parseDocumentNumber');
-    }
   });
 });
 

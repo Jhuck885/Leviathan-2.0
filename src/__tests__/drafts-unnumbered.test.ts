@@ -73,13 +73,14 @@ vi.mock('@/lib/drive-drafts', () => ({
   loadDraftFromDrive: (...a: unknown[]) => drive.load(...a),
   listDraftsFromDrive: async () => [],
 }));
-const register = vi.hoisted(() => ({ calls: [] as string[] }));
+const register = vi.hoisted(() => ({ calls: [] as string[], args: [] as [string, unknown[]][] }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
   // Records every register call; only the read used by the Current check is expected.
   getPrismaDocumentRegisterRepository: () =>
     new Proxy({}, {
-      get: (_t, name) => async () => {
+      get: (_t, name) => async (...args: unknown[]) => {
         register.calls.push(String(name));
+        register.args.push([String(name), args]);
         return null;
       },
     }),
@@ -87,6 +88,8 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 
 import { POST } from '@/app/api/drafts/rename/route';
 import { POST as COPY } from '@/app/api/drafts/copy/route';
+import { POST as REVISE } from '@/app/api/drafts/revise/route';
+import { parseDocumentNumber } from '@/domain/document-number';
 import { GET as LIST } from '@/app/api/drafts/route';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 
@@ -126,6 +129,7 @@ const snap = (n: string) => JSON.stringify(db.rows.get(n) ?? null);
 
 beforeEach(() => {
   register.calls = [];
+  register.args = [];
   db.rows = new Map();
   db.seq = 0;
   db.blindFind = '';
@@ -230,6 +234,66 @@ describe('unnumbered manual (placeholder key)', () => {
     const res = await rename(U, 'MCI-PS-9999997-OMM-REV0');
     expect(res.status).toBe(409);
     expect([snap(U), snap('MCI-PS-9999997-OMM-REV0')]).toEqual(before);
+  });
+
+  it('the short form works end to end: assign, then Revise 200 and Copy 200 with the right baseKey', async () => {
+    const S = 'MCI-PS-9999997-OMM-REV0';
+    seedUnnumbered('u');
+    expect((await rename(U, S)).status).toBe(200);
+
+    const rev = await REVISE(
+      new Request('http://localhost/api/drafts/revise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: S, revision: '0.1', ctx: {} }),
+      }) as unknown as NextRequest
+    );
+    expect(rev.status).toBe(200);
+    expect((await rev.json()).to).toBe('MCI-PS-9999997-OMM-REV0.1');
+    expect(db.rows.get('MCI-PS-9999997-OMM-REV0.1')?.fields).toEqual({ marker: 'u' });
+    const issued = register.args.find(([n]) => n === 'issueNextRevision')?.[1][0] as Record<string, unknown>;
+    expect(issued).toMatchObject({ baseKey: 'PS|9999997|OMM', projectType: 'PS', projectNumber: '9999997', docType: 'OMM', documentNumber: 'MCI-PS-9999997-OMM-REV0.1' });
+
+    const C = 'MCI-PS-9999997-OMM-REVA';
+    const cp = await copy(S, C);
+    expect(cp.status).toBe(200);
+    expect(db.rows.get(C)?.fields).toEqual({ marker: 'u' });
+    expect(parseDocumentNumber(C)?.baseKey).toBe('PS|9999997|OMM');
+  });
+
+  it('assign gives 400 for no REV, an unknown division and a placeholder target, and writes nothing', async () => {
+    seedUnnumbered('u');
+    const before = snap(U);
+    for (const to of ['MCI-PS-9999997', 'MCI-XX-9999997-OMM-REV0', 'UNNUMBERED-zzzzzzzzzzzzzzzzzzzz', 'MCI-PS-9999997-XYZ-REV0']) {
+      const res = await rename(U, to);
+      expect(res.status, to).toBe(400);
+    }
+    expect(snap(U)).toBe(before);
+    expect(db.rows.size).toBe(1);
+  });
+
+  it('numbered Change # refuses template, unnumbered and non-MCI targets (400) and writes nothing', async () => {
+    seed(A, 'a');
+    const before = snap(A);
+    for (const to of ['TEMPLATE::user:x', 'UNNUMBERED-zzzzzzzzzzzzzzzzzzzz', 'UNNUMBERED-anything', 'not a number', 'MCI-PS-9999997']) {
+      const res = await rename(A, to);
+      expect(res.status, to).toBe(400);
+    }
+    expect(snap(A)).toBe(before);
+    expect(db.rows.size).toBe(1);
+    expect(drive.save).not.toHaveBeenCalled();
+  });
+
+  it('numbered Change # still allows an MCI number, a PCN number and a same-number save', async () => {
+    seed(A, 'a');
+    const S = 'MCI-PS-9999997-OMM-REV0';
+    expect((await rename(A, S)).status).toBe(200);
+    expect(db.rows.get(S)?.fields).toEqual({ marker: 'a' });
+    expect((await rename(S, 'PCN-77')).status).toBe(200);
+    expect(db.rows.get('PCN-77')?.fields).toEqual({ marker: 'a' });
+    const same = await rename('PCN-77', 'PCN-77', { client: 'New client' });
+    expect(same.status).toBe(200);
+    expect((db.rows.get('PCN-77')!.ctx as Record<string, unknown>).client).toBe('New client');
   });
 
   it('a numbered book cannot be moved onto a placeholder key (400)', async () => {
