@@ -126,6 +126,15 @@ describe('POST /api/drafts/copy', () => {
     expect((db.rows.get(to)!.ctx as Record<string, unknown>).client).toBe('');
   });
 
+  it('refuses when the loaded book is stored under another number, and writes nothing', async () => {
+    seed(SRC, 'TRT');
+    // A loose lookup handed back a different book than the one the caller named.
+    db.rows.set(SRC, { ...db.rows.get(SRC)!, documentNumber: 'MCI\u2013TRT-7654321\u2013OTHER\u2013WET\u2013OMM\u2013REV0' });
+    const res = await copy(SRC, 'MCI\u2013TRT-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0');
+    expect(res.status).toBe(400);
+    expect(db.rows.size).toBe(1);
+  });
+
   it('still refuses a PCN number', async () => {
     seed(SRC, 'TRT');
     const res = await copy(SRC, 'PCN-9999997');
