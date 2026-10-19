@@ -423,4 +423,18 @@ describe('review follow-ups', () => {
       expect(new Set(saves).size, JSON.stringify(saves)).toBe(1);
     }
   });
+
+  it('keeps braces in an edited href literal across save and re-render', () => {
+    const line = lineOf('Before [site](https://example.com) after');
+    expect(updateLink(line.querySelector('a')!, 'https://a.com/p{b}q{/b}?x={i}', 'site')).toBe(true);
+    const saved = serializeLineEl(line);
+    expect(saved).toBe('Before [site](https://a.com/p%7Bb%7Dq%7B/b%7D?x=%7Bi%7D) after');
+    const again = lineOf(saved);
+    const a = again.querySelector('a')!;
+    expect(a.getAttribute('href')).toBe('https://a.com/p%7Bb%7Dq%7B/b%7D?x=%7Bi%7D');
+    expect(a.textContent).toBe('site');
+    expect(again.querySelector('strong, em, u')).toBeNull();
+    expect(again.textContent).toBe('Before site after');
+    expect(serializeLineEl(again)).toBe(saved);
+  });
 });
