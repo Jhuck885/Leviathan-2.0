@@ -16,6 +16,7 @@ import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
+import { countMissingXrefs, missingXrefNotice } from './om-xref';
 
 
 const OM_PRINT_FONT = "'Century Gothic', sans-serif";
@@ -453,10 +454,15 @@ export async function exportOmPdf(
     );
   }
 
+  // Non-blocking: references to hidden or deleted sections are counted, export goes on.
+  const xrefNote = missingXrefNotice(countMissingXrefs(htmlBody));
+  const xrefLead = xrefNote ? xrefNote + '\n\n' : '';
   const hint =
     '<div class="om-acrobat-hint"><strong>Save as PDF</strong><br/>' +
     'Print dialog → Destination = <strong>Save as PDF</strong> (Chrome or Edge). ' +
-    'Microsoft Print to PDF drops clickable links.</div>';
+    'Microsoft Print to PDF drops clickable links.' +
+    (xrefNote ? `<br/><strong class="om-xref-notice">Cross-references:</strong> ${xrefNote}` : '') +
+    '</div>';
   const body = absolutizeAssetUrls(htmlBody);
   w.document.open();
   w.document.write(
@@ -515,14 +521,15 @@ export async function exportOmPdf(
   }
 
   if (packsMerged) {
-    w.alert(`Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\n` + ACROBAT_PRINT_HINT);
+    w.alert(xrefLead + `Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\n` + ACROBAT_PRINT_HINT);
   } else if (packErrors.length) {
     w.alert(
-      'Section packs were NOT downloaded. Fix or re-attach these PDFs and export again:\n\n' +
+      xrefLead +
+        'Section packs were NOT downloaded. Fix or re-attach these PDFs and export again:\n\n' +
         packErrors.join('\n')
     );
   } else {
-    w.alert(ACROBAT_PRINT_HINT);
+    w.alert(xrefLead + ACROBAT_PRINT_HINT);
   }
 
   w.focus();
