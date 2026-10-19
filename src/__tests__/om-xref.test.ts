@@ -32,7 +32,7 @@ type Ctx = Opts['ctx'];
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
-// Taken by running fixtures/xref-baseline-cases.ts on main 3afe9ad.
+// Taken by running fixtures/xref-baseline-cases.ts on main (3afe9ad and 2ea4dda give the same values).
 const MAIN_HASHES: Record<string, string> = {
   psStock: '6193ad7b02623a7445eaa6abf3bbe49d308d259064f8993954a3bad813cb7097',
   psRich: '6221e7b1c12bd565c474c85ddb31ddf5c3b36f7a011f1bcdccf566f4414fe6c4',

@@ -1,5 +1,5 @@
 // Manuals with no {xref:} tokens. Their export HTML must stay byte-identical to main
-// (see om-xref.test.ts); the hashes there were taken from main 3afe9ad.
+// (see om-xref.test.ts); the hashes there were taken from main.
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
