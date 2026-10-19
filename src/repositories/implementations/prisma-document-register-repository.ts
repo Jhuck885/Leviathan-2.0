@@ -48,6 +48,14 @@ function mapRow(row: {
   };
 }
 
+const DASHES = '\u2010\u2011\u2012\u2013\u2014\u2015\u2212';
+const HYPHENS = '-------';
+
+/** Upper case with every dash kind as '-'; matches the SQL translate/upper above. */
+export function looseNumberKey(documentNumber: string): string {
+  return documentNumber.trim().replace(/[\u2010-\u2015\u2212]/g, '-').toUpperCase();
+}
+
 export class PrismaDocumentRegisterRepository implements DocumentRegisterRepository {
   async list(): Promise<DocumentRegisterEntry[]> {
     const rows = await prisma.documentRegisterEntry.findMany({
@@ -61,11 +69,25 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     return row ? mapRow(row) : null;
   }
 
+  /**
+   * Exact match first. Otherwise match ignoring case and the kind of dash, so a book and a register
+   * row spelled differently ('mci-ps-…', en dashes) still meet; a Current row wins if several match.
+   */
   async getByDocumentNumber(documentNumber: string): Promise<DocumentRegisterEntry | null> {
     const row = await prisma.documentRegisterEntry.findUnique({
       where: { documentNumber },
     });
-    return row ? mapRow(row) : null;
+    if (row) return mapRow(row);
+    const key = looseNumberKey(documentNumber);
+    if (!key) return null;
+    const hits = await prisma.$queryRaw<{ id: string }[]>`
+      SELECT "id" FROM "DocumentRegisterEntry"
+      WHERE upper(translate("documentNumber", ${DASHES}, ${HYPHENS})) = ${key}
+      ORDER BY ("status" = 'Current') DESC, "updatedAt" DESC
+      LIMIT 1`;
+    if (!hits.length) return null;
+    const loose = await prisma.documentRegisterEntry.findUnique({ where: { id: hits[0].id } });
+    return loose ? mapRow(loose) : null;
   }
 
   async add(

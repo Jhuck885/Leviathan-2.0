@@ -73,7 +73,7 @@ vi.mock('@/lib/drive-drafts', () => ({
   loadDraftFromDrive: (...a: unknown[]) => drive.load(...a),
   listDraftsFromDrive: async () => [],
 }));
-const register = vi.hoisted(() => ({ calls: [] as string[], args: [] as [string, unknown[]][], current: new Set<string>() }));
+const register = vi.hoisted(() => ({ calls: [] as string[], args: [] as [string, unknown[]][], current: new Set<string>(), failOn: '' }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
   // Records every register call; only the read used by the Current check is expected.
   getPrismaDocumentRegisterRepository: () =>
@@ -82,6 +82,7 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
         register.calls.push(String(name));
         register.args.push([String(name), args]);
         // Exact lookup, like findUnique on documentNumber.
+        if (name === 'getByDocumentNumber' && register.failOn && args[0] === register.failOn) throw new Error('register down');
         if (name === 'getByDocumentNumber' && register.current.has(String(args[0]))) return { status: 'Current' };
         return null;
       },
@@ -94,7 +95,7 @@ import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { POST as SAVE } from '@/app/api/drafts/route';
 import { parseDocumentNumber } from '@/domain/document-number';
 import { NO_STORED_NUMBER_MESSAGE, PCN_SOURCE_MESSAGE, SOURCE_MISMATCH_MESSAGE } from '@/lib/om-number-target';
-import { CURRENT_NUMBER_MESSAGE } from '@/lib/draft-number-guard';
+import { CURRENT_NUMBER_MESSAGE, REGISTER_CHECK_MESSAGE } from '@/lib/draft-number-guard';
 import { GET as LIST } from '@/app/api/drafts/route';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 
@@ -136,6 +137,7 @@ beforeEach(() => {
   register.calls = [];
   register.args = [];
   register.current = new Set();
+  register.failOn = '';
   db.rows = new Map();
   db.seq = 0;
   db.blindFind = '';
@@ -560,6 +562,19 @@ describe('register Current check runs on the stored number', () => {
     expect((await res.json()).error).toBe(CURRENT_NUMBER_MESSAGE);
     expect(JSON.stringify([...db.rows])).toBe(before);
     expect(drive.save).not.toHaveBeenCalled();
+  });
+
+  it('a register that cannot be read for the stored spelling gives 503 and writes nothing', async () => {
+    currentOnDriveAndDb(N);
+    register.current.clear();
+    register.failOn = N; // the route's exact check on the lowercase from succeeds; the stored-spelling check fails
+    const before = JSON.stringify([...db.rows]);
+    const res = await rename(N.toLowerCase(), 'MCI-PS-9999997-E2E-OMM-REV0.1');
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toBe(REGISTER_CHECK_MESSAGE);
+    expect(JSON.stringify([...db.rows])).toBe(before);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(drive.del).not.toHaveBeenCalled();
   });
 
   it('a stored book with no number at all is refused (400), not renamed under the caller\'s from', async () => {
