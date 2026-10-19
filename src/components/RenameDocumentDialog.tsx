@@ -3,6 +3,7 @@
 import { useState, useEffect } from 'react';
 import { OmPopupClose } from './OmPopupClose';
 import { omBuilderHref } from '@/lib/om-draft-boot';
+import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
 import {
   bareRevision,
   getRevisionLabel,
@@ -222,6 +223,11 @@ export function RenameDocumentDialog({
         }),
       });
       const data = await res.json().catch(() => ({}));
+      if (res.status === 409 && data.code === BOOK_EXISTS_CODE) {
+        setError(BOOK_EXISTS_MESSAGE);
+        setBusy(false);
+        return;
+      }
       if (!res.ok) {
         setError(data.error || `Could not correct the number (${res.status})`);
         setBusy(false);
