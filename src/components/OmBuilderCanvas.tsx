@@ -346,7 +346,7 @@ export function OmBuilderCanvas(props: {
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
   // Sections where print skips a section legend because the template's 1.3 legend prints there,
-  // and parent intro boxes that never print because a section with the same number replaces the heading.
+  // and sections that never print (so a legend flag there never prints), from the same print walk.
   const legendInputKey = JSON.stringify(legendCoverageInput({ ctx, fields, fixed: tpl.fixed, customSections, mediaMap, sectionOverrides }));
   const { covered: templateLegendIds, dropped: legendDroppedIds } = useMemo(
     () => legendPlacement(JSON.parse(legendInputKey)),

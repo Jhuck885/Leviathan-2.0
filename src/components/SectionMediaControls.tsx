@@ -93,7 +93,7 @@ interface Props {
   extraButtons?: ReactNode;
   /** The template already prints the safety legend here (under 1.3), so no section legend. */
   templateLegend?: boolean;
-  /** This box never prints (a section with the same number replaces its heading), so a legend here never prints. */
+  /** This section never prints (another section has its number, or every section under it is hidden), so a legend here never prints. */
   legendDropped?: boolean;
   /** Editor for a text box this section places in its block order (shown at that place, with move buttons). */
   renderTextBox?: (box: SectionTextBox) => ReactNode;
@@ -903,7 +903,7 @@ export function SectionMediaControls({
         <span className="text-[11px] text-gray-700">
           {legendDropped ? (
             <>
-              <span className="font-semibold">Safety legend</span> does not print: a section with this number replaces this heading.
+              <span className="font-semibold">Safety legend</span> does not print: this section is left out of the printed manual (another section has its number, or every section under it is hidden).
             </>
           ) : templateLegend ? (
             <>

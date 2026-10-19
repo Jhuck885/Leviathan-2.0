@@ -29,15 +29,16 @@ const FIELDS = { s1_3: 'Safety body', s1_3_1: 'Sub body', s2_1_1: 'Two one one b
 const L: SectionMedia = { images: [], tables: [], alerts: [], safetyLegend: true };
 const stock13 = tpl.fixed.filter(([id]) => id.startsWith('s1_3_')).map(([id]) => id);
 
-type Manual = { fields?: Record<string, string>; customSections?: Opts['customSections']; mediaMap?: MediaMap; sectionOverrides?: Opts['sectionOverrides'] };
+type Manual = { ctx?: Opts['ctx']; fields?: Record<string, string>; customSections?: Opts['customSections']; mediaMap?: MediaMap; sectionOverrides?: Opts['sectionOverrides'] };
 const overrides = (o: Partial<NonNullable<Opts['sectionOverrides']>>) => ({ ...emptySectionOverrides(), ...o }) as Opts['sectionOverrides'];
 function print(m: Manual): string {
+  const c = m.ctx || ctx;
   return buildOmDocumentHtml({
-    ctx,
+    ctx: c,
     cover: emptyCover(),
-    revisionRows: defaultRevisionRows(ctx),
+    revisionRows: defaultRevisionRows(c),
     fields: m.fields || FIELDS,
-    fixed: tpl.fixed,
+    fixed: c === ctx ? tpl.fixed : psTpl.fixed,
     customSections: m.customSections || {},
     mediaMap: m.mediaMap || {},
     sectionOverrides: m.sectionOverrides || emptySectionOverrides(),
@@ -45,6 +46,19 @@ function print(m: Manual): string {
 }
 const legends = (h: string) => (h.match(/class="om-safety-legend"/g) || []).length;
 const body = (h: string) => h.slice(h.indexOf('om-major-section'));
+
+const psCtx = { ...ctx, documentNumber: 'MCI-PS-9999997-OMM-REV0', projectType: 'PS', wetTemplateId: undefined, psTemplateId: 'ps-go-by' } as Opts['ctx'];
+const psTpl = getOmTemplate('PS', { psTemplateId: 'ps-go-by', documentNumber: psCtx.documentNumber, docType: 'OMM' });
+const placement = (m: Manual) => {
+  const c = m.ctx || ctx;
+  const full = { ctx: c, fields: m.fields || FIELDS, fixed: c === ctx ? tpl.fixed : psTpl.fixed, customSections: m.customSections || {}, mediaMap: m.mediaMap || {}, sectionOverrides: m.sectionOverrides };
+  const out = legendPlacement(full);
+  // The builder runs the walk on the reduced manual; it must give the same sets.
+  const reduced = legendPlacement(legendCoverageInput(full));
+  expect([...reduced.dropped].sort()).toEqual([...out.dropped].sort());
+  expect([...reduced.covered].sort()).toEqual([...out.covered].sort());
+  return out;
+};
 
 const custom13 = { 1: [{ id: 'c13', sectionNum: '1.3', title: 'Own safety', content: 'Own safety body', level: 2 }] } as Opts['customSections'];
 const renumbered = overrides({ numbers: { s2_1_1: '1.3.9' } });
@@ -128,6 +142,88 @@ describe('templateLegendCoverage', () => {
   });
 });
 
+// Round 3: the walk records the sections that print; every other section is "does not print".
+const s21Text = { ...FIELDS, s2_1: 'Two one intro body' };
+const stock13Hidden = overrides({ hidden: stock13 });
+const warrantyDup = { 1: [{ id: 'cw', sectionNum: '1.8', title: 'Warranty and Limitations', content: 'Warranty dup body', level: 2 }] } as Opts['customSections'];
+const warrantyHidden = overrides({ hidden: ['s1_7_1', 's1_7_2'] });
+const psFields = {};
+
+describe('legend placement follows what prints', () => {
+  it('must: a stock 2.1 that prints its own heading prints its legend (TRT go-by)', () => {
+    const html = print({ fields: s21Text, mediaMap: { s2_1: L } });
+    // The template 1.3 legend plus the 2.1 legend, after the 2.1 text.
+    expect(legends(html)).toBe(2);
+    expect(html.lastIndexOf('class="om-safety-legend"')).toBeGreaterThan(html.indexOf('Two one intro body'));
+    const p = placement({ fields: s21Text, mediaMap: { s2_1: L } });
+    expect(p.dropped.has('s2_1')).toBe(false);
+    expect(p.covered.has('s2_1')).toBe(false);
+    // Unflagged, the builder offers the button there.
+    expect(placement({ fields: s21Text }).dropped.has('s2_1')).toBe(false);
+    // An empty 2.1 with only the flag prints too (its heading comes from the parent or from the flag).
+    const empty = { ...FIELDS, s2_1: '' };
+    expect(legends(print({ fields: empty, mediaMap: { s2_1: L } }))).toBe(2);
+    expect(placement({ fields: empty, mediaMap: { s2_1: L } }).dropped.has('s2_1')).toBe(false);
+    expect(placement({ fields: empty }).dropped.has('s2_1')).toBe(false);
+  });
+
+  it('marks the sections that print: stock, custom, major intro, and a major that prints once flagged', () => {
+    const p = placement({ customSections: custom13, mediaMap: { c13: L } });
+    expect(p.dropped.has('c13')).toBe(false);
+    expect(p.dropped.has('s1')).toBe(false);
+    expect(p.dropped.has('s1_3_1')).toBe(false);
+    // PS: a major with only empty sections does not print, but a flag there counts as content.
+    const m2 = psTpl.fixed.filter(([id]) => id === 's2' || id.startsWith('s2_')).map(([id]) => id);
+    const target = m2.find((id) => id !== 's2') as string;
+    const emptyM2 = Object.fromEntries(m2.map((id) => [id, '']));
+    expect(print({ ctx: psCtx, fields: emptyM2 })).not.toContain('data-sec="' + psTpl.fixed.find(([id]) => id === target)?.[2] + '"');
+    expect(legends(print({ ctx: psCtx, fields: emptyM2, mediaMap: { [target]: L } }))).toBe(legends(print({ ctx: psCtx, fields: emptyM2 })) + 1);
+    expect(placement({ ctx: psCtx, fields: emptyM2 }).dropped.has(target)).toBe(false);
+  });
+
+  it('marks a solo page as printing', () => {
+    const page = { 2: [{ id: 'pg1', sectionNum: '2', title: 'Own page', content: 'Page body', level: 2, page: true, insertAfter: '2.1' }] } as unknown as Opts['customSections'];
+    const withPage = print({ customSections: page, mediaMap: { pg1: L } });
+    expect(legends(withPage)).toBe(legends(print({ customSections: page })) + 1);
+    expect(placement({ customSections: page, mediaMap: { pg1: L } }).dropped.has('pg1')).toBe(false);
+  });
+
+  it('#42 parent heading from a custom section: a stock section renumbered under it is still covered', () => {
+    // The custom sorts first under 1.3, so the custom branch prints the 1.3 heading and legend.
+    const extra = { 1: [{ id: 'c130', sectionNum: '1.3.0', title: 'Extra safety', content: 'Extra safety body', level: 3 }] } as Opts['customSections'];
+    const m = { customSections: extra, sectionOverrides: renumbered, mediaMap: { s2_1_1: L } };
+    const html = body(print(m));
+    expect(html.indexOf('Extra safety body')).toBeGreaterThan(html.indexOf('class="om-safety-legend"'));
+    expect(html.indexOf('Extra safety body')).toBeLessThan(html.indexOf('data-sec="1.3.2"'));
+    expect(legends(html)).toBe(1);
+    expect(placement(m).covered.has('s2_1_1')).toBe(true);
+  });
+
+  it('should: a custom 1.3 with every stock 1.3.x hidden drops the 1.3 intro flag', () => {
+    const m = { customSections: custom13, sectionOverrides: stock13Hidden, mediaMap: { s1_3: L } };
+    expect(legends(print(m))).toBe(0);
+    expect(placement(m).dropped.has('s1_3')).toBe(true);
+    expect(placement({ ...m, mediaMap: {} }).dropped.has('s1_3')).toBe(true);
+    // No custom 1.3 either: with every 1.3.x hidden the 1.3 heading and intro do not print.
+    expect(legends(print({ sectionOverrides: stock13Hidden, mediaMap: { s1_3: L } }))).toBe(0);
+    expect(placement({ sectionOverrides: stock13Hidden, mediaMap: { s1_3: L } }).dropped.has('s1_3')).toBe(true);
+  });
+
+  it('should: a title-duplicate custom prints with its parent intro, and is dropped when the parent is (PS go-by 1.7)', () => {
+    const shown = { ctx: psCtx, fields: psFields, customSections: warrantyDup, mediaMap: { cw: L } };
+    const shownHtml = print(shown);
+    expect(shownHtml).toContain('Warranty dup body');
+    expect(legends(shownHtml)).toBe(legends(print({ ...shown, mediaMap: {} })) + 1);
+    expect(placement(shown).dropped.has('cw')).toBe(false);
+    const hidden = { ...shown, sectionOverrides: warrantyHidden };
+    const hiddenHtml = print(hidden);
+    expect(hiddenHtml).not.toContain('Warranty dup body');
+    expect(legends(hiddenHtml)).toBe(legends(print({ ...hidden, mediaMap: {} })));
+    expect(placement(hidden).dropped.has('cw')).toBe(true);
+    expect(placement(hidden).dropped.has('s1_7')).toBe(true);
+  });
+});
+
 describe('builder notice follows print', () => {
   let root: Root;
   let host: HTMLDivElement;
@@ -144,11 +240,11 @@ describe('builder notice follows print', () => {
   async function mount(m: Manual) {
     const noop = () => {};
     const props = {
-      ctx, fields: m.fields || FIELDS, setField: noop, customSections: m.customSections || {}, setCustomSections: noop,
+      ctx: m.ctx || ctx, fields: m.fields || FIELDS, setField: noop, customSections: m.customSections || {}, setCustomSections: noop,
       mediaMap: m.mediaMap || {}, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
       sectionOverrides: m.sectionOverrides || emptySectionOverrides(), setSectionOverrides: noop, setCtx: noop,
       handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
-      extraMajors: [], openMajors: { 1: true, 2: true }, openSubs: { '1.3': true, '2.1': true, '2.2': true }, setOpenMajors: noop, setOpenSubs: noop,
+      extraMajors: [], openMajors: { 1: true, 2: true }, openSubs: { '1.3': true, '1.7': true, '2.1': true, '2.2': true }, setOpenMajors: noop, setOpenSubs: noop,
       toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
       showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
       saveBusy: false, pdfBusy: false, draftStatus: '',
@@ -196,5 +292,35 @@ describe('builder notice follows print', () => {
     await mount({ sectionOverrides: renumbered, mediaMap: { s2_1_1: L } });
     expect(cards().length).toBe(1);
     expect(notice.test(cards()[0])).toBe(true);
+  });
+
+  const cardText = (id: string) => sectionEl(id)?.querySelector('[data-testid="section-safety-legend"]')?.textContent || '';
+
+  it('must: a stock 2.1 with its own text offers the legend and says it prints here (TRT go-by)', async () => {
+    await mount({ fields: s21Text });
+    expect(legendButtons(sectionEl('s2_1'))).toBe(1);
+    await mount({ fields: s21Text, mediaMap: { s2_1: L } });
+    expect(cardText('s2_1')).toContain('prints here');
+    expect(cardText('s2_1')).not.toContain('does not print');
+  });
+
+  it('should: a custom 1.3 with every stock 1.3.x hidden: the 1.3 intro says its legend does not print', async () => {
+    await mount({ customSections: custom13, sectionOverrides: stock13Hidden });
+    expect(sectionEl('s1_3')).toBeTruthy();
+    expect(legendButtons(sectionEl('s1_3'))).toBe(0);
+    await mount({ customSections: custom13, sectionOverrides: stock13Hidden, mediaMap: { s1_3: L } });
+    expect(cardText('s1_3')).toContain('does not print');
+  });
+
+  it('should: a title-duplicate custom section card follows its parent intro (PS go-by 1.7)', async () => {
+    await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup });
+    expect(legendButtons(sectionEl('cw'))).toBe(1);
+    await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, mediaMap: { cw: L } });
+    expect(cardText('cw')).toContain('prints here');
+    await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, sectionOverrides: warrantyHidden });
+    expect(sectionEl('cw')).toBeTruthy();
+    expect(legendButtons(sectionEl('cw'))).toBe(0);
+    await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, sectionOverrides: warrantyHidden, mediaMap: { cw: L } });
+    expect(cardText('cw')).toContain('does not print');
   });
 });

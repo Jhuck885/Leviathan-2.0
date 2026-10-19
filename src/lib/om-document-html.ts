@@ -236,7 +236,7 @@ export function buildOmDocumentHtml(opts: {
   sectionOverrides?: SectionOverrides;
   /** Filled with the keys of sections the template's 1.3 legend already covers (no section legend there). */
   legendCoverage?: Set<string>;
-  /** Filled with the keys of parent intro boxes that never print because a section with the same shown number replaces the heading. */
+  /** Filled with the keys of sections that never print, so a legend flag there never prints (for example a parent intro whose number another section takes, or whose sections are all hidden). */
   legendDropped?: Set<string>;
 }): string {
   const { ctx, cover, revisionRows, fields, mediaMap } = opts;
@@ -424,21 +424,15 @@ export function buildOmDocumentHtml(opts: {
     return out;
   };
 
-  // A parent heading replaced by a section with the same shown number: its intro box never prints.
-  const noteParentDropped = (parentNum: string) => {
-    if (!opts.legendDropped) return;
-    opts.legendDropped.add(fieldIdFromSectionNum(parentNum));
-    ((opts.customSections ? Object.values(opts.customSections).flat() : []) as CustomSec[]).forEach((s) => {
-      if (isParentBodyDuplicate(s, tpl.parentHeadings) && parentNumForTitle(s.title, tpl.parentHeadings) === parentNum) {
-        opts.legendDropped?.add(s.id);
-      }
-    });
-  };
+  // Keys whose section reaches the point where its media prints, so a legend flag there prints
+  // (or is covered by the template legend). legendDropped is every other section key.
+  const printsHere = new Set<string>();
 
   const emitParentBody = (parentNum: string) => {
     const pid = fieldIdFromSectionNum(parentNum);
     noteCovered(pid);
     if (isHidden(pid, overrides)) return;
+    printsHere.add(pid);
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'before');
     const pval = getVal(pid);
     if (pval) html += bodyPara(pval, undefined, bodyAlignOf(pid));
@@ -450,6 +444,7 @@ export function buildOmDocumentHtml(opts: {
       if (!isParentBodyDuplicate(s, tpl.parentHeadings)) return;
       if (parentNumForTitle(s.title, tpl.parentHeadings) !== parentNum) return;
       noteCovered(s.id);
+      printsHere.add(s.id);
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
       if ((s.content || '').trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
@@ -463,6 +458,8 @@ export function buildOmDocumentHtml(opts: {
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     noteCovered(id);
     if (isHidden(id, overrides)) return;
+    // A flag alone passes the empty-section check below, so the section prints once flagged.
+    printsHere.add(id);
     const val = getVal(id);
     const hasMedia = sectionHasMedia(mediaMap, id, skipSectionLegend);
     const isHmi = useHmi && id === HMI_SECTION_ID;
@@ -485,6 +482,7 @@ export function buildOmDocumentHtml(opts: {
   const renderCustom = (s: CustomSec, skipHeading = false) => {
     if (s.box || isSoloPage(s)) return;
     noteCovered(s.id);
+    printsHere.add(s.id);
     if (!skipHeading) addHeading(s.level, s.sectionNum, s.title, [s.id]);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
@@ -502,6 +500,7 @@ export function buildOmDocumentHtml(opts: {
   });
   const usedPages = new Set<string>();
   const soloPageHtml = (s: CustomSec) => {
+    printsHere.add(s.id);
     const mid = String(s.insertAfter || '').includes('.');
     const title = (s.title || '').trim();
     let inner = '';
@@ -586,7 +585,13 @@ export function buildOmDocumentHtml(opts: {
     const underThisMajor = customs.filter((s) => s.level !== 1);
     const customMajorHasMedia = !!(majorCustom && sectionHasMedia(mediaMap, majorCustom.id));
     const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
-    if (!hasContent && !underThisMajor.length && !alwaysShow && !majorCustom && !customMajorHasMedia) return false;
+    if (!hasContent && !underThisMajor.length && !alwaysShow && !majorCustom && !customMajorHasMedia) {
+      // A flag on any shown section here counts as content, so the major prints once flagged.
+      majorFields.forEach(([id]) => {
+        if (!isHidden(id, overrides)) printsHere.add(id);
+      });
+      return false;
+    }
 
     const majorId = majorBodyFieldId(n);
     const rawMajorTitle = majorCustom
@@ -600,6 +605,7 @@ export function buildOmDocumentHtml(opts: {
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
     addHeading(1, shownMajor, majorTitle, majorCustom ? [majorId, majorCustom.id] : [majorId]);
     renderedMajors.add(n);
+    printsHere.add(majorId);
 
     const majorVal = getVal(majorId);
     if (majorVal || sectionHasMedia(mediaMap, majorId)) {
@@ -612,6 +618,7 @@ export function buildOmDocumentHtml(opts: {
     }
 
     if (majorCustom) {
+      printsHere.add(majorCustom.id);
       const sameText =
         normBody(majorCustom.content || '') === normBody(majorVal || '') &&
         normBody(majorVal || '').length > 0;
@@ -717,8 +724,8 @@ export function buildOmDocumentHtml(opts: {
               }
               emitParentBody(templateParent);
             } else if (!allHidden) {
+              // Another section already took this number: the parent body is skipped (not marked as printing).
               emittedParents.add(templateParent);
-              noteParentDropped(templateParent);
             }
           }
         }
@@ -736,6 +743,8 @@ export function buildOmDocumentHtml(opts: {
           // the title, the legend and the parent body. Unrenumbered, the two are the same.
           if (templateParent && templateParent.split('.')[0] === String(n) && !emittedParents.has(templateParent)) {
             emittedParents.add(templateParent);
+            // When another section already took this number, the parent body is skipped and is
+            // not marked as printing, so legendPlacement reports its legend flag as dropped.
             if (!emittedNums.has(parentNum)) {
               addHeading(
                 2,
@@ -835,6 +844,17 @@ export function buildOmDocumentHtml(opts: {
     if (!usedPages.has(s.id)) html += soloPageHtml(s);
   });
 
+  if (opts.legendDropped) {
+    const keys = [
+      ...baseFixed.map(([id]) => id),
+      ...Object.keys(tpl.parentHeadings).map((num) => fieldIdFromSectionNum(num)),
+      ...(Object.values(opts.customSections || {}).flat() as CustomSec[]).map((s) => s.id),
+    ];
+    keys.forEach((key) => {
+      if (!printsHere.has(key)) opts.legendDropped?.add(key);
+    });
+  }
+
   html += `</div>`;
   return resolveXrefPlaceholders(html, xrefHeadings, majorColor);
 }
@@ -891,9 +911,10 @@ export function templateLegendCoverage(opts: LegendCoverageInput): Set<string> {
 }
 
 /**
- * Both sets from one print walk: `covered` as templateLegendCoverage, and `dropped`, the parent
- * intro boxes that never print because a section with the same shown number replaces the heading
- * (for example a custom section numbered 1.3 replaces the stock 1.3 intro), so a flag there never prints.
+ * Both sets from one print walk: `covered` as templateLegendCoverage, and `dropped`, the sections
+ * whose media never prints, so a flag there never prints. The walk records the sections that do
+ * print and `dropped` is every other one: for example a stock 1.3 intro when a custom section
+ * numbered 1.3 takes its number, or a parent intro whose stock sections are all hidden.
  */
 export function legendPlacement(opts: LegendCoverageInput): { covered: Set<string>; dropped: Set<string> } {
   const covered = new Set<string>();

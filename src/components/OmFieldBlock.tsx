@@ -48,7 +48,7 @@ interface Props {
   isFixed?: boolean;
   /** The template already prints the safety legend in this section. */
   templateLegend?: boolean;
-  /** This box never prints because a section with the same number replaces its heading. */
+  /** This section never prints, so a legend flag here never prints (legendPlacement). */
   legendDropped?: boolean;
 }
 

@@ -40,7 +40,7 @@ interface Props {
   beforeSection?: (sectionNum: string) => ReactNode;
   /** Sections where the template's 1.3 legend already prints (templateLegendCoverage). */
   templateLegendIds?: Set<string>;
-  /** Sections that never print because a section with the same number replaces their heading (legendPlacement). */
+  /** Sections that never print, so a legend flag there never prints (legendPlacement). */
   legendDroppedIds?: Set<string>;
 }
 
