@@ -356,3 +356,34 @@ describe('text without links', () => {
     }
   });
 });
+
+describe('style keys, Enter and Symbol on escaped link text in the editor', () => {
+  const RAW = 'See [Spec [rev B&#93; &#123;x&#125;](https://example.com/spec) now';
+
+  it('Ctrl+I on part of the label keeps every reference whole', async () => {
+    const { editor, lines, state } = await mount(RAW);
+    selectWords(lines()[0], 'rev B] {x');
+    await press(editor, 'i');
+    expect(state.value).toBe('See [Spec [{i}rev B&#93; &#123;x{/i}&#125;](https://example.com/spec) now');
+    expect(links(state.value)).toEqual(['Spec [rev B] {x} -> https://example.com/spec']);
+    expectStable(state.value);
+  });
+
+  it('Enter after the link and a symbol inside it', async () => {
+    const { host, editor, lines, state } = await mount(RAW);
+    const symbol = host.querySelector<HTMLSelectElement>('select[aria-label=Symbol]')!;
+    const at = (lines()[0].textContent || '').indexOf(' {x}');
+    selectText(lines()[0], at, at);
+    await fire(symbol, 'mousedown');
+    await act(async () => {
+      symbol.value = '\u00A9';
+      symbol.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    expect(state.value).toBe('See [Spec [rev B&#93;\u00A9 &#123;x&#125;](https://example.com/spec) now');
+    const end = (lines()[0].textContent || '').indexOf(' now');
+    selectText(lines()[0], end, end);
+    await press(editor, 'Enter', false);
+    expect(state.value).toBe('See [Spec [rev B&#93;\u00A9 &#123;x&#125;](https://example.com/spec)\n now');
+    expectStable(state.value);
+  });
+});
