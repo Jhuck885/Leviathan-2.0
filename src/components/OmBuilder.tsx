@@ -345,6 +345,7 @@ export function OmBuilder() {
       run(0);
     };
     const onSaveNow = (event: Event) => {
+      event.preventDefault(); // tells the caller an open book is answering this save request
       const done = (event as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done;
       void postDraft(false).then((ok) => done?.(ok));
     };

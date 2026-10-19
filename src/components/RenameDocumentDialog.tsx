@@ -6,6 +6,7 @@ import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
 import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
+import { OPEN_BOOK_SAVE_FAILED_MESSAGE, requestOpenBookSave, type OpenBookSave } from '@/lib/om-open-book-save';
 import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
 import {
   bareRevision,
@@ -75,7 +76,7 @@ function retargetLocal(
   if (mode === 'move' && from !== to) localStorage.removeItem(prefix + from);
 }
 
-function rememberNumber(to: string, extra: Record<string, unknown>) {
+function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = true) {
   let ctx: Record<string, unknown> = {};
   try {
     const raw = localStorage.getItem('mci_om_context');
@@ -88,28 +89,12 @@ function rememberNumber(to: string, extra: Record<string, unknown>) {
   if (!isPlaceholderDocNumber(to)) delete next.manualStatus;
   localStorage.setItem('mci_om_context', JSON.stringify(next));
   localStorage.setItem('mci_om_load_from_server', to);
-  window.history.replaceState({}, '', omBuilderHref(to));
+  // Only an open builder follows the book to its new number; the dashboard stays where it is.
+  if (updateUrl) window.history.replaceState({}, '', omBuilderHref(to));
 }
 
-function saveOpenBook(): Promise<boolean> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const timer = window.setTimeout(() => {
-      if (!settled) resolve(false);
-    }, 15000);
-    window.dispatchEvent(
-      new CustomEvent('mci-om-save-draft-now', {
-        detail: {
-          done: (ok: boolean) => {
-            if (settled) return;
-            settled = true;
-            window.clearTimeout(timer);
-            resolve(!!ok);
-          },
-        },
-      })
-    );
-  });
+async function saveOpenBook(): Promise<boolean> {
+  return (await requestOpenBookSave()) !== 'failed';
 }
 
 export async function saveSameNumberParameters(
@@ -180,7 +165,7 @@ export function RenameDocumentDialog({
     initialCtx?.revision || from.match(/REV([0-9A-Za-z.]+)$/i)?.[1] || ''
   ).toUpperCase();
 
-  const finish = (next: string, ctx: Record<string, unknown>, move: 'move' | 'copy') => {
+  const finish = (next: string, ctx: Record<string, unknown>, move: 'move' | 'copy', builderOpen = true) => {
     try {
       retargetLocal('mci_om_draft_', from, next, move, ctx);
       retargetLocal('mci_om_media_', from, next, move, ctx);
@@ -190,7 +175,7 @@ export function RenameDocumentDialog({
         retargetLocal('mci_om_customs_', from, next, move, ctx);
         retargetLocal('mci_om_coverimg_', from, next, move, ctx);
       }
-      rememberNumber(next, ctx);
+      rememberNumber(next, ctx, builderOpen);
     } catch {
       
     }
@@ -244,9 +229,9 @@ export function RenameDocumentDialog({
     setBusy(true);
     setError('');
     try {
-      const saved = await saveOpenBook();
-      if (!saved) {
-        setError('Save the draft to the server before correcting these fields.');
+      const saved: OpenBookSave = await requestOpenBookSave();
+      if (saved === 'failed') {
+        setError(OPEN_BOOK_SAVE_FAILED_MESSAGE);
         setBusy(false);
         return;
       }
@@ -270,7 +255,7 @@ export function RenameDocumentDialog({
         setBusy(false);
         return;
       }
-      finish(next, (data.ctx as Record<string, unknown>) || {}, 'move');
+      finish(next, (data.ctx as Record<string, unknown>) || {}, 'move', saved !== 'none');
     } catch {
       setError('Could not reach the server.');
       setBusy(false);
@@ -285,9 +270,9 @@ export function RenameDocumentDialog({
     setBusy(true);
     setError('');
     try {
-      const saved = await saveOpenBook();
-      if (!saved) {
-        setError('Save the draft to the server before issuing the next revision.');
+      const saved: OpenBookSave = await requestOpenBookSave();
+      if (saved === 'failed') {
+        setError(OPEN_BOOK_SAVE_FAILED_MESSAGE);
         setBusy(false);
         return;
       }
@@ -319,7 +304,7 @@ export function RenameDocumentDialog({
         revisionLabel: getRevisionLabel(revision),
         documentNumber: String(data.to || nextNumber),
       };
-      finish(String(data.to || nextNumber), ctx, 'copy');
+      finish(String(data.to || nextNumber), ctx, 'copy', saved !== 'none');
     } catch {
       setError('Could not reach the server.');
       setBusy(false);
