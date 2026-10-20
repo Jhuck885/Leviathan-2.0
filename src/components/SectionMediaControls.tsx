@@ -93,6 +93,8 @@ interface Props {
   extraButtons?: ReactNode;
   /** The template already prints the safety legend here (under 1.3), so no section legend. */
   templateLegend?: boolean;
+  /** This section never prints (another section has its number, or every section under it is hidden), so a legend here never prints. */
+  legendDropped?: boolean;
   /** Editor for a text box this section places in its block order (shown at that place, with move buttons). */
   renderTextBox?: (box: SectionTextBox) => ReactNode;
 }
@@ -135,6 +137,7 @@ export function SectionMediaControls({
   hideTableAdd = false,
   extraButtons,
   templateLegend = false,
+  legendDropped = false,
   renderTextBox,
 }: Props) {
   const media = normalizeMedia(rawMedia);
@@ -898,7 +901,11 @@ export function SectionMediaControls({
         data-testid="section-safety-legend"
       >
         <span className="text-[11px] text-gray-700">
-          {templateLegend ? (
+          {legendDropped ? (
+            <>
+              <span className="font-semibold">Safety legend</span> does not print: this section is left out of the printed manual (another section has its number, or every section under it is hidden).
+            </>
+          ) : templateLegend ? (
             <>
               <span className="font-semibold">Safety legend</span> already prints under 1.3, so it is not printed again here.
             </>
@@ -1065,7 +1072,7 @@ export function SectionMediaControls({
               >
                 + Add Safety Alert
               </button>
-              {media.safetyLegend || templateLegend ? null : (
+              {media.safetyLegend || templateLegend || legendDropped ? null : (
                 <button
                   type="button"
                   onClick={() => setLegendHere(true)}

@@ -48,6 +48,8 @@ interface Props {
   isFixed?: boolean;
   /** The template already prints the safety legend in this section. */
   templateLegend?: boolean;
+  /** This section never prints, so a legend flag here never prints (legendPlacement). */
+  legendDropped?: boolean;
 }
 
 export function TextBoxEditor({
@@ -131,6 +133,7 @@ export function OmFieldBlock({
   onDelete,
   isFixed = false,
   templateLegend = false,
+  legendDropped = false,
 }: Props) {
   const media = getMedia(mediaMap, id);
   const boxes = sectionTextBoxes(media);
@@ -317,6 +320,7 @@ export function OmFieldBlock({
         renderTextBox={renderBoxEditor}
         showHmiPlateAdd={isHmiSection}
         templateLegend={templateLegend}
+        legendDropped={legendDropped}
         onAddHmiPlate={
           isHmiSection
             ? () => onMediaChange(id, { ...media, hmiPlates: appendEmptyHmiPlate(media.hmiPlates || []) })

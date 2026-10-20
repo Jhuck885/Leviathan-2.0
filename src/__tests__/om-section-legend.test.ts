@@ -214,7 +214,7 @@ describe('section legend under a template that already prints it at 1.3', () => 
     expect(html.lastIndexOf('class="om-safety-legend"')).toBeGreaterThan(html.indexOf('Two one body'));
   });
 
-  it('matches the shared rule the builder uses to hide the button', () => {
+  it('matches the template 1.3 rule print uses', () => {
     const wet = getOmTemplate('TRT', { wetTemplateId: 'plh-goby', documentNumber: goByCtx.documentNumber, docType: 'OMM' }).parentHeadings;
     const blank = getOmTemplate('TRT', { wetTemplateId: 'blank', blankDocument: true, documentNumber: blankCtx.documentNumber, docType: 'OMM' }).parentHeadings;
     expect(['1.3', '1.3.1', '1.3.8'].map((n) => templatePrintsLegendAt(n, wet))).toEqual([true, true, true]);

@@ -30,7 +30,7 @@ import {
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
 import { majorBodyFieldId } from '@/lib/om-template';
-import { templatePrintsLegendAt } from '@/lib/om-safety';
+import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import {
@@ -346,6 +346,13 @@ export function OmBuilderCanvas(props: {
   });
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
+  // Sections where print skips a section legend because the template's 1.3 legend prints there,
+  // and sections that never print (so a legend flag there never prints), from the same print walk.
+  const legendInputKey = JSON.stringify(legendCoverageInput({ ctx, fields, fixed: tpl.fixed, customSections, mediaMap, sectionOverrides }));
+  const { covered: templateLegendIds, dropped: legendDroppedIds } = useMemo(
+    () => legendPlacement(JSON.parse(legendInputKey)),
+    [legendInputKey]
+  );
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
   const isCp = (ctx.projectType || '').toUpperCase() === 'CP';
   const wetLabel =
@@ -543,7 +550,8 @@ export function OmBuilderCanvas(props: {
               return (
                 <div key={'extra-' + major}>
                   <CustomSectionsBlock
-                    parentHeadings={tpl.parentHeadings}
+                    templateLegendIds={templateLegendIds}
+                    legendDroppedIds={legendDroppedIds}
                     major={major}
                     fixedNums={[]}
                     fixed={tpl.fixed}
@@ -625,7 +633,8 @@ export function OmBuilderCanvas(props: {
             if (!slice.length) return null;
             return (
               <CustomSectionsBlock
-                parentHeadings={tpl.parentHeadings}
+                templateLegendIds={templateLegendIds}
+                legendDroppedIds={legendDroppedIds}
                 major={major}
                 fixedNums={tpl.fixedNumsForMajor(major)}
                 fixed={tpl.fixed}
@@ -671,7 +680,8 @@ export function OmBuilderCanvas(props: {
                   projectDescription={ctx.description}
                   client={ctx.client}
                   isFixed
-                  templateLegend={templatePrintsLegendAt(fixedNumById[id] || id.replace(/^s/, '').replace(/_/g, '.'), tpl.parentHeadings)}
+                  templateLegend={templateLegendIds.has(id)}
+                  legendDropped={legendDroppedIds.has(id)}
                   sectionTitle={title}
                   onRename={(t) => renameSection(id, t)}
                   onDelete={() => deleteSection(id)}
@@ -735,7 +745,8 @@ export function OmBuilderCanvas(props: {
                         if (!levelOne.length) return null;
                         return (
                           <CustomSectionsBlock
-                            parentHeadings={tpl.parentHeadings}
+                            templateLegendIds={templateLegendIds}
+                            legendDroppedIds={legendDroppedIds}
                             major={major}
                             fixedNums={tpl.fixedNumsForMajor(major)}
                             fixed={tpl.fixed}
