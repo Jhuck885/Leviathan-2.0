@@ -446,11 +446,13 @@ export async function exportOmPdf(
 
   const w = window.open('', '_blank');
   if (!w) {
-    const bytes = await writeOmPdfBytes(htmlBody, baseName);
+    let blanked = false;
+    const bytes = await writeOmPdfBytes(htmlBody, baseName, { onSymbolsBlanked: () => (blanked = true) });
     downloadPdfBytes(bytes, `${baseName}-TEXT.pdf`);
     throw new Error(
       'Pop-up blocked. Allow pop-ups, then click Generate PDF again.\n\n' +
-        'A plain Helvetica text PDF was downloaded as a fallback. That file is editable in Acrobat but does not keep the branded layout.'
+        'A plain text PDF was downloaded as a fallback. That file is editable in Acrobat but does not keep the branded layout.' +
+        (blanked ? '\n\nArrows and check marks could not be drawn in that file and print as spaces.' : '')
     );
   }
 

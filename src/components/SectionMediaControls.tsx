@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import {
   type SectionImage,
   type SectionTable,
@@ -91,6 +91,8 @@ interface Props {
   
   hideTableAdd?: boolean;
   extraButtons?: ReactNode;
+  /** The template already prints the safety legend here (under 1.3), so no section legend. */
+  templateLegend?: boolean;
   /** Editor for a text box this section places in its block order (shown at that place, with move buttons). */
   renderTextBox?: (box: SectionTextBox) => ReactNode;
 }
@@ -132,6 +134,7 @@ export function SectionMediaControls({
   editorOnly = false,
   hideTableAdd = false,
   extraButtons,
+  templateLegend = false,
   renderTextBox,
 }: Props) {
   const media = normalizeMedia(rawMedia);
@@ -149,7 +152,8 @@ export function SectionMediaControls({
 
   function rememberField(tableId: string, target: EventTarget) {
     rememberCell(tableId, target);
-    setSymbolHint((hint) => (hint === tableId ? null : hint));
+    // Any table field focus clears the hint, including one left up on another table.
+    setSymbolHint(null);
   }
 
   function insertCellSymbol(tableId: string, symbol: string) {
@@ -611,7 +615,7 @@ export function SectionMediaControls({
           tableWidth={tbl.widthPct}
           onChange={(colWidths) => updateTable(tbl.id, { ...tbl, colWidths })}
           onTableWidth={(widthPct) => updateTable(tbl.id, { ...tbl, widthPct })}
-          onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => updateTable(tbl.id, dropTableColumn(tbl, i))}
+          onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); }}
         />
         <div className="flex justify-center bg-white">
         <table
@@ -878,8 +882,45 @@ export function SectionMediaControls({
     );
   }
 
+  function setLegendHere(on: boolean) {
+    const next = { ...media };
+    delete next.safetyLegend;
+    emit(on ? { ...next, safetyLegend: true } : next);
+  }
+
+  // The legend card sits where the legend prints: after the last text box placed in the block
+  // order, or above the blocks when no text box is placed there.
+  const legendAfterBox = blockOrder.map((ref) => ref.kind).lastIndexOf('box');
+  const legendCard =
+    media.safetyLegend && !tablesOnly ? (
+      <div
+        className="border border-gray-300 rounded p-2 bg-white flex items-center justify-between gap-2"
+        data-testid="section-safety-legend"
+      >
+        <span className="text-[11px] text-gray-700">
+          {templateLegend ? (
+            <>
+              <span className="font-semibold">Safety legend</span> already prints under 1.3, so it is not printed again here.
+            </>
+          ) : (
+            <>
+              <span className="font-semibold">Safety legend</span> prints here, after this section&apos;s text.
+            </>
+          )}
+        </span>
+        <button
+          type="button"
+          onClick={() => setLegendHere(false)}
+          className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-300 bg-white"
+        >
+          Remove
+        </button>
+      </div>
+    ) : null;
+
   return (
     <div className="mt-2 space-y-2">
+      {legendAfterBox < 0 ? legendCard : null}
       {blockOrder.map((ref, index) => {
         if (ref.kind === 'alert') {
           const al = media.alerts.find((a) => a.id === ref.id);
@@ -893,18 +934,21 @@ export function SectionMediaControls({
           const box = sectionTextBoxes(media).find((b) => b.id === ref.id);
           if (!box) return null;
           return (
-            <div key={`box-${box.id}`} className="flex items-start gap-1.5" data-testid="ordered-text-box">
-              <MoveButtons index={index} />
-              <div className="flex-1 min-w-0">
-                {renderTextBox ? (
-                  renderTextBox(box)
-                ) : (
-                  <div className="text-[11px] text-gray-600 border border-dashed border-gray-300 rounded px-2 py-1 truncate">
-                    Text box: {box.content || '(empty)'}
-                  </div>
-                )}
+            <Fragment key={`box-${box.id}`}>
+              <div className="flex items-start gap-1.5" data-testid="ordered-text-box">
+                <MoveButtons index={index} />
+                <div className="flex-1 min-w-0">
+                  {renderTextBox ? (
+                    renderTextBox(box)
+                  ) : (
+                    <div className="text-[11px] text-gray-600 border border-dashed border-gray-300 rounded px-2 py-1 truncate">
+                      Text box: {box.content || '(empty)'}
+                    </div>
+                  )}
+                </div>
               </div>
-            </div>
+              {index === legendAfterBox ? legendCard : null}
+            </Fragment>
           );
         }
         const tbl = media.tables.find((t) => t.id === ref.id);
@@ -1021,6 +1065,15 @@ export function SectionMediaControls({
               >
                 + Add Safety Alert
               </button>
+              {media.safetyLegend || templateLegend ? null : (
+                <button
+                  type="button"
+                  onClick={() => setLegendHere(true)}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white"
+                >
+                  + Safety Legend
+                </button>
+              )}
               <button
                 type="button"
                 onClick={() => fileRef.current?.click()}

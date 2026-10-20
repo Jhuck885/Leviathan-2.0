@@ -18,7 +18,7 @@ import {
   type FixedSection,
   type TocEntry,
 } from './om-template';
-import { renderSafetyLegendHtml } from './om-safety';
+import { renderSafetyLegendHtml, templatePrintsLegendAt } from './om-safety';
 import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
@@ -41,6 +41,7 @@ import {
   isSoloPage,
   majorOfSectionNum,
   rebucketCustomSections,
+  refileCustomBuckets,
 } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
 import { isWspDocType } from './om-template-wsp';
@@ -143,6 +144,7 @@ function sectionHasMedia(mediaMap: MediaMap, key: string): boolean {
     m.alerts.length ||
     (m.pdfs && m.pdfs.length) ||
     (m.hmiPlates && m.hmiPlates.length) ||
+    m.safetyLegend === true ||
     (sectionTextBoxes(m).some((box) => (box.content || '').trim()))
   );
 }
@@ -276,8 +278,14 @@ export function buildOmDocumentHtml(opts: {
   const isTrt = type === 'TRT';
   const majorColor = brandTableBlue(ctx.projectType);
 
+  // Saved buckets can hold a custom under its shown major or a since-hidden major.
+  const filedCustoms = refileCustomBuckets(healedCustoms, {
+    fixed: baseFixed,
+    numberOverrides: overrides.numbers,
+    hiddenIds: overrides.hidden,
+  }) as Record<number, CustomSec[]>;
   const customSections = dropRepeatedCustoms(
-    rebucketCustomSections(healedCustoms) as Record<number, CustomSec[]>,
+    rebucketCustomSections(filedCustoms) as Record<number, CustomSec[]>,
     fields,
     fixed,
     mediaMap
@@ -396,7 +404,18 @@ export function buildOmDocumentHtml(opts: {
     html += textBoxHtml(id);
   };
 
-  const afterMedia = (key: string) => mediaMapAfterFiguresOnly(mediaMap, key);
+  // Set while rendering sections under a template 1.3 that has already printed the legend.
+  let templateLegendPrinted = false;
+  let skipSectionLegend = false;
+  const afterMedia = (key: string) => {
+    const out = mediaMapAfterFiguresOnly(mediaMap, key);
+    if (skipSectionLegend && out[key].safetyLegend) {
+      const rest = { ...out[key] };
+      delete rest.safetyLegend;
+      out[key] = rest;
+    }
+    return out;
+  };
 
   const emitParentBody = (parentNum: string) => {
     const pid = fieldIdFromSectionNum(parentNum);
@@ -649,6 +668,7 @@ export function buildOmDocumentHtml(opts: {
       if (item.kind === 'fixed') {
         const { id, lvl, num, title } = item;
         const templateNum = baseFixed.find(([fid]) => fid === id)?.[2] || num;
+        skipSectionLegend = templateLegendPrinted && templatePrintsLegendAt(templateNum, tpl.parentHeadings);
         const templateParts = templateNum.split('.');
         if (templateParts.length >= 3) {
           const templateParent = templateParts.slice(0, 2).join('.');
@@ -667,7 +687,11 @@ export function buildOmDocumentHtml(opts: {
                 resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides),
                 [parentSlotId(templateParent)]
               );
-              if (templateParent === '1.3') html += renderSafetyLegendHtml(safetyLegend);
+              if (templateParent === '1.3') {
+                html += renderSafetyLegendHtml(safetyLegend);
+                templateLegendPrinted = true;
+                skipSectionLegend = true;
+              }
               emitParentBody(templateParent);
             } else if (!allHidden) {
               emittedParents.add(templateParent);
@@ -679,16 +703,29 @@ export function buildOmDocumentHtml(opts: {
         emitPagesAt(num);
       } else {
         const s = item.section;
+        skipSectionLegend = templateLegendPrinted && templatePrintsLegendAt(s.sectionNum, tpl.parentHeadings);
         const parts = s.sectionNum.split('.');
         if (s.level !== 1 && parts.length >= 3) {
           const parentNum = parts.slice(0, 2).join('.');
-          const parentTitle = tpl.parentHeadings[parentNum];
-          if (parentTitle && !emittedParents.has(parentNum)) {
-            emittedParents.add(parentNum);
-            const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings);
-            addHeading(2, parentNum, parentTitle, templateParent ? [parentSlotId(templateParent)] : []);
-            if (parentNum === '1.3') html += renderSafetyLegendHtml(safetyLegend);
-            emitParentBody(parentNum);
+          const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings);
+          // The display number names a parent only through its template number, which carries
+          // the title, the legend and the parent body. Unrenumbered, the two are the same.
+          if (templateParent && templateParent.split('.')[0] === String(n) && !emittedParents.has(templateParent)) {
+            emittedParents.add(templateParent);
+            if (!emittedNums.has(parentNum)) {
+              addHeading(
+                2,
+                parentNum,
+                resolveSectionTitle(fieldIdFromSectionNum(templateParent), tpl.parentHeadings[templateParent], overrides),
+                [parentSlotId(templateParent)]
+              );
+              if (templateParent === '1.3') {
+                html += renderSafetyLegendHtml(safetyLegend);
+                templateLegendPrinted = true;
+                skipSectionLegend = true;
+              }
+              emitParentBody(templateParent);
+            }
           }
         }
         emitPagesBefore(s.sectionNum);
@@ -698,6 +735,7 @@ export function buildOmDocumentHtml(opts: {
         if (twinId) renderMediaLeftOnFixed(twinId, s.id);
       }
     });
+    skipSectionLegend = false;
 
     if (isPs && n === 1 && !wsp) {
       const warrantyKids = ['s1_7_1', 's1_7_2'];

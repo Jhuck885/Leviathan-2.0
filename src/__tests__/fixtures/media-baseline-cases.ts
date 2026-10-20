@@ -3,6 +3,7 @@
 // tests that import this file were taken from main 99c0c39.
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { atRevisionDate } from './revision-date';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import type { MediaMap } from '@/lib/om-media';
@@ -35,17 +36,19 @@ function build(ctx: Ctx, patch: Partial<Opts>): string {
     docType: ctx.docType,
     blankDocument: ctx.blankDocument,
   });
-  return buildOmDocumentHtml({
-    ctx,
-    cover: emptyCover(),
-    revisionRows: defaultRevisionRows(ctx),
-    fields: {},
-    fixed: tpl.fixed,
-    customSections: {},
-    mediaMap: {},
-    sectionOverrides: emptySectionOverrides(),
-    ...patch,
-  });
+  return atRevisionDate(() =>
+    buildOmDocumentHtml({
+      ctx,
+      cover: emptyCover(),
+      revisionRows: defaultRevisionRows(ctx),
+      fields: {},
+      fixed: tpl.fixed,
+      customSections: {},
+      mediaMap: {},
+      sectionOverrides: emptySectionOverrides(),
+      ...patch,
+    })
+  );
 }
 
 /** A section with every block kind, in a stored order that differs from the added order. */

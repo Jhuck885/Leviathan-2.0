@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import { omBuilderHref } from '@/lib/om-draft-boot';
+import { resetJobDetailsForCopy } from '@/lib/om-copy-reset';
 
 type Props = {
   documentNumber: string;
@@ -15,21 +16,26 @@ function suggestCopyNumber(from: string): string {
   return parts.join('\u2013');
 }
 
-function retargetLocal(prefix: string, from: string, to: string) {
+function retargetLocal(prefix: string, from: string, to: string, ctx?: Record<string, unknown>) {
   const raw = localStorage.getItem(prefix + from);
   if (!raw) return;
   let next = raw;
   try {
     const parsed = JSON.parse(raw) as Record<string, unknown>;
     if (parsed && typeof parsed === 'object') {
-      parsed.documentNumber = to;
-      if (parsed.ctx && typeof parsed.ctx === 'object') {
-        const ctx = parsed.ctx as Record<string, unknown>;
-        ctx.documentNumber = to;
-        ctx.num = to;
-        parsed.ctx = ctx;
+      if (prefix === 'mci_om_draft_') {
+        // Same reset as the server copy, so this browser copy cannot bring the old job's details back.
+        next = JSON.stringify(resetJobDetailsForCopy(parsed, to, ctx));
+      } else {
+        parsed.documentNumber = to;
+        if (parsed.ctx && typeof parsed.ctx === 'object') {
+          const c = parsed.ctx as Record<string, unknown>;
+          c.documentNumber = to;
+          c.num = to;
+          parsed.ctx = c;
+        }
+        next = JSON.stringify(parsed);
       }
-      next = JSON.stringify(parsed);
     }
   } catch {
     
@@ -91,12 +97,12 @@ export function OmCopyBookButton({ documentNumber }: Props) {
       }
       const next = String(data.to || to.trim());
       try {
-        retargetLocal('mci_om_draft_', documentNumber, next);
-        retargetLocal('mci_om_media_', documentNumber, next);
         const ctx =
           data.ctx && typeof data.ctx === 'object'
             ? (data.ctx as Record<string, unknown>)
             : {};
+        retargetLocal('mci_om_draft_', documentNumber, next, { ...ctx, documentNumber: next, num: next });
+        retargetLocal('mci_om_media_', documentNumber, next);
         localStorage.setItem(
           'mci_om_context',
           JSON.stringify({ ...ctx, documentNumber: next, num: next })

@@ -16,6 +16,13 @@ describe('column width slider labels', () => {
     expect(columnLabel('{b}{/b}', 5)).toBe('Column 6');
   });
 
+  it('decodes the escaped characters link labels keep literal', () => {
+    expect(columnLabel('[a&#93;b](https://example.com)', 0)).toBe('a]b');
+    expect(columnLabel('[&#123;b&#125;Tag&#123;/b&#125;](https://example.com)', 1)).toBe('{b}Tag{/b}');
+    expect(columnLabel('[Size &#123;mm&#125;](https://example.com/s)', 2)).toBe('Size {mm}');
+    expect(columnLabel('Size {mm}', 3)).toBe('Size {mm}');
+  });
+
   it('renders bold headers in bold and never shows the raw markers', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
