@@ -149,7 +149,7 @@ function collectSiblings(
     const display = resolveFixedNum(id, templateNum, numberOverrides);
     if (depthOf(display) !== depth) return;
     if (parent) {
-      if (!isDirectChildOf(display, parent) && !isDirectChildOf(templateNum, parent)) return;
+      if (!isDirectChildOf(display, parent)) return;
     }
     seen.add('f:' + id);
     items.push({ kind: 'fixed', id, num: display, templateNum });
@@ -166,7 +166,7 @@ function collectSiblings(
     const display = resolveFixedNum(slot, templateNum, numberOverrides);
     if (depthOf(display) !== depth) return;
     if (parent) {
-      if (!isDirectChildOf(display, parent) && !isDirectChildOf(templateNum, parent)) return;
+      if (!isDirectChildOf(display, parent)) return;
     }
     seen.add('p:' + templateNum);
     items.push({ kind: 'fixed', id: slot, num: display, templateNum });
@@ -224,7 +224,6 @@ function resequenceSiblings(
     oldToNew[it.num] = num;
     if (it.kind === 'fixed') {
       numberOverrides[it.id] = num;
-      if (it.templateNum) oldToNew[it.templateNum] = num;
     } else {
       customNumMap[it.id] = num;
     }
@@ -492,7 +491,8 @@ export function insertCustomAfter(opts: {
       parent = `${major}.1`;
     }
   } else {
-    parent = String(major);
+    // The major the context is shown under; the template major differs when an earlier major is hidden.
+    parent = String(ctxParts[0] || major);
   }
 
   const siblings = collectSiblings(
