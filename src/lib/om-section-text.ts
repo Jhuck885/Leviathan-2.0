@@ -1,13 +1,14 @@
 
 
 import { stripRichMarkers } from './om-rich-text';
+import type { SectionLevel } from './om-template';
 
 export type SectionTextEntry = {
   key: string;
   major: number;
   sectionNum: string;
   title: string;
-  level: 1 | 2 | 3;
+  level: SectionLevel;
   body: string;
 };
 
@@ -16,7 +17,7 @@ export type SectionSearchHit = {
   major: number;
   sectionNum: string;
   title: string;
-  level: 1 | 2 | 3;
+  level: SectionLevel;
   where: 'title' | 'body';
   snippet: string;
   

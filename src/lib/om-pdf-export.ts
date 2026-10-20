@@ -195,6 +195,7 @@ function buildPrintCss(brandBlue: string): string {
     margin: 8px 0 2px 0 !important; padding: 0 !important; page-break-after: avoid !important;
   }
   h4.om-sub-heading { font-size: 12px !important; margin: 6px 0 2px 0 !important; }
+  h4.om-sub-heading-4 { font-size: 11px !important; }
   .om-indent, .om-hang { margin-top: 0 !important; margin-bottom: 2px !important; line-height: 1.2 !important; }
   p.om-body-p { margin: 0 !important; padding: 0 !important; line-height: 1.2 !important; }
   p.om-cover-banner {

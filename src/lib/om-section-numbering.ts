@@ -1,5 +1,5 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
-import type { FixedSection } from './om-template';
+import type { FixedSection, SectionLevel } from './om-template';
 import { nextVisibleMajor, readHiddenSectionIds } from './om-visible-majors';
 import { isSoloPage } from './om-custom-buckets';
 
@@ -254,10 +254,12 @@ function resequenceSiblings(
     if (customNumMap[s.id]) {
       return { ...s, sectionNum: customNumMap[s.id] };
     }
-    if (depth === 2) {
-      const p = parentOf(s.sectionNum);
-      if (oldToNew[p] && oldToNew[p] !== p) {
-        const tail = parseSectionNum(s.sectionNum).slice(2);
+    if (depth === 2 || depth === 3) {
+      // Sections under a moved sibling move with it (2.2.1 under 2.2, 2.2.1.1 under 2.2.1 or 2.2).
+      const parts = parseSectionNum(s.sectionNum);
+      const p = formatSectionNum(parts.slice(0, depth));
+      if (parts.length > depth && oldToNew[p] && oldToNew[p] !== p) {
+        const tail = parts.slice(depth);
         return {
           ...s,
           sectionNum: formatSectionNum([...parseSectionNum(oldToNew[p]), ...tail]),
@@ -320,7 +322,9 @@ export function reflowSectionNumbers(
   let major = 0;
   let second = 0;
   let third = 0;
+  let fourth = 0;
   let currentSecond = '';
+  let currentThird = '';
 
   rows.forEach((row) => {
     let assigned = '';
@@ -328,13 +332,17 @@ export function reflowSectionNumbers(
       major += 1;
       second = 0;
       third = 0;
+      fourth = 0;
       currentSecond = '';
+      currentThird = '';
       assigned = String(major);
     } else if (row.depth === 2) {
       if (!major) major = 1;
       second += 1;
       third = 0;
+      fourth = 0;
       currentSecond = `${major}.${second}`;
+      currentThird = '';
       assigned = currentSecond;
     } else {
       if (!major) major = 1;
@@ -342,8 +350,19 @@ export function reflowSectionNumbers(
         second += 1;
         currentSecond = `${major}.${second}`;
       }
-      third += 1;
-      assigned = `${currentSecond}.${third}`;
+      if (row.depth === 3) {
+        third += 1;
+        fourth = 0;
+        currentThird = `${currentSecond}.${third}`;
+        assigned = currentThird;
+      } else {
+        if (!currentThird) {
+          third += 1;
+          currentThird = `${currentSecond}.${third}`;
+        }
+        fourth += 1;
+        assigned = `${currentThird}.${fourth}`;
+      }
     }
     if (row.kind === 'custom') customNum.set(row.id, assigned);
     else numbers[row.id] = assigned;
@@ -437,7 +456,7 @@ export function canMoveCustomSibling(opts: {
 export function insertCustomAfter(opts: {
   major: number;
   contextNum: string;
-  level: 1 | 2 | 3;
+  level: SectionLevel;
   title: string;
   content?: string;
   fixed: FixedSection[];
@@ -482,7 +501,15 @@ export function insertCustomAfter(opts: {
   let parent: string;
   const depth = level;
 
-  if (level === 3) {
+  if (level === 4) {
+    if (ctxParts.length >= 3) {
+      parent = formatSectionNum(ctxParts.slice(0, 3));
+    } else if (ctxParts.length === 2) {
+      parent = `${formatSectionNum(ctxParts)}.1`;
+    } else {
+      parent = `${ctxParts[0] || major}.1.1`;
+    }
+  } else if (level === 3) {
     if (ctxParts.length >= 2) {
       parent = formatSectionNum(ctxParts.slice(0, 2));
     } else if (ctxParts.length === 1) {
@@ -611,7 +638,7 @@ export function deleteCustomAndResequence(opts: {
   }
 
   let remaining = opts.customs.filter((s) => s.id !== idToDelete);
-  if (target.level === 2 || depthOf(target.sectionNum) === 2) {
+  if (target.level === 2 || target.level === 3 || depthOf(target.sectionNum) === 2 || depthOf(target.sectionNum) === 3) {
     const prefix = target.sectionNum + '.';
     remaining = remaining.filter((s) => !s.sectionNum.startsWith(prefix));
   }

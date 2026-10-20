@@ -35,6 +35,7 @@ const MEASURE_CSS = `
 .om-toc-measuring h4.om-sub-heading {
   font-size: 12px !important; line-height: 1.2 !important; margin: 6px 0 2px 0 !important; padding: 0 !important;
 }
+.om-toc-measuring h4.om-sub-heading-4 { font-size: 11px !important; }
 .om-toc-measuring img { max-width: 100% !important; height: auto !important; }
 .om-toc-measuring .hmi-plate img { max-height: 3.8in !important; width: auto !important; }
 .om-toc-measuring .om-cover-art img { max-height: 5.15in !important; max-width: 92% !important; }

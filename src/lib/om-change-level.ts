@@ -1,5 +1,5 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
-import type { FixedSection } from './om-template';
+import type { FixedSection, SectionLevel } from './om-template';
 import {
   deleteCustomAndResequence,
   insertCustomAfter,
@@ -8,7 +8,7 @@ import {
 
 export function changeCustomLevel(opts: {
   id: string;
-  nextLevel: 1 | 2 | 3;
+  nextLevel: SectionLevel;
   major: number;
   fixed: FixedSection[];
   customs: CustomSection[];

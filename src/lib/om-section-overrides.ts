@@ -1,6 +1,6 @@
 
 
-import type { FixedSection, TocEntry } from './om-template';
+import type { FixedSection, SectionLevel, TocEntry } from './om-template';
 import {
   compareSectionNums,
   parentOf,
@@ -123,7 +123,7 @@ export function buildEffectiveToc(
   overrides: SectionOverrides,
   customSections: Record<
     number,
-    { sectionNum: string; title: string; level: 1 | 2 | 3; box?: boolean; page?: boolean }[]
+    { sectionNum: string; title: string; level: SectionLevel; box?: boolean; page?: boolean }[]
   >
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
@@ -170,7 +170,7 @@ export function buildEffectiveToc(
     const shownMajor = parseInt(resolveSectionNum('s' + major, String(major), safe), 10) || major;
     (list || []).forEach((s) => {
       if (s.box || s.page || isSoloPage(s)) return;
-      const lvl: 1 | 2 | 3 = s.level === 1 ? 1 : s.level === 3 ? 3 : 2;
+      const lvl: SectionLevel = s.level === 1 ? 1 : s.level === 3 ? 3 : s.level === 4 ? 4 : 2;
       // Sort a custom under the major of the number it is shown as, like the fixed rows.
       const maj = parseInt(String(s.sectionNum).split('.')[0], 10) || shownMajor;
 

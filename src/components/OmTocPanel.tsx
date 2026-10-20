@@ -1,11 +1,12 @@
 'use client';
 
 import { displaySectionNum } from '@/lib/om-section-numbering';
+import type { SectionLevel } from '@/lib/om-template';
 
 export type TocPanelEntry = {
   num: string;
   title: string;
-  level: 1 | 2 | 3;
+  level: SectionLevel;
 };
 
 function countedPage(map: Record<string, number> | null, num: string): number | null {
@@ -114,7 +115,7 @@ export function OmTocPanel({
                 : raw
                   ? String(raw + before)
                   : '—';
-              const pad = entry.level === 1 ? 0 : entry.level === 2 ? 12 : 24;
+              const pad = entry.level === 1 ? 0 : entry.level === 2 ? 12 : entry.level === 3 ? 24 : 36;
               return (
                 <tr key={entry.num} className="border-t border-gray-100">
                   <td className="px-3 py-1" style={{ paddingLeft: 12 + pad }}>

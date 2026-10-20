@@ -1,5 +1,5 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
-import type { FixedSection } from '@/lib/om-template';
+import type { FixedSection, SectionLevel } from '@/lib/om-template';
 import {
   type SectionOverrides,
   isHidden,
@@ -11,10 +11,11 @@ import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import type { MediaMap, SectionMedia } from '@/lib/om-media';
 import type { OmCoverData, RevisionRow } from '@/lib/om-front-matter';
 
-function levelOf(level: number): 1 | 2 | 3 {
+function levelOf(level: number): SectionLevel {
   if (level <= 1) return 1;
   if (level === 2) return 2;
-  return 3;
+  if (level === 3) return 3;
+  return 4;
 }
 
 function majorOf(num: string): number {

@@ -9,7 +9,7 @@ import { TextBoxEditor } from './OmFieldBlock';
 import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
 import { changeCustomLevel } from '@/lib/om-change-level';
 import { customHeadingBar } from '@/lib/om-heading-color';
-import type { FixedSection } from '@/lib/om-template';
+import type { FixedSection, SectionLevel } from '@/lib/om-template';
 import {
   type MediaMap,
   type SectionMedia,
@@ -28,7 +28,7 @@ interface Props {
   sections: CustomSection[];
   onChange: (next: CustomSection[]) => void;
   onDeleteCustom?: (id: string) => void;
-  onChangeLevel?: (id: string, level: 1 | 2 | 3) => void;
+  onChangeLevel?: (id: string, level: SectionLevel) => void;
   onMoveCustom?: (id: string, dir: -1 | 1) => void;
   canMoveCustom?: (id: string, dir: -1 | 1) => boolean;
   hiddenIds?: string[];
@@ -89,7 +89,7 @@ export function CustomSectionsBlock({
     const target = sections.find((s) => s.id === id);
     if (!target) return;
     const childCount =
-      target.level === 2
+      target.level === 2 || target.level === 3
         ? sections.filter((s) => s.sectionNum.startsWith(target.sectionNum + '.')).length
         : 0;
     const msg =
@@ -101,7 +101,7 @@ export function CustomSectionsBlock({
     else onChange(sections.filter((s) => s.id !== id));
   }
 
-  function handleLevel(id: string, level: 1 | 2 | 3) {
+  function handleLevel(id: string, level: SectionLevel) {
     const target = sections.find((s) => s.id === id);
     if (!target || target.level === level) return;
     if (
@@ -239,7 +239,7 @@ export function CustomSectionsBlock({
                     Border
                   </button>
                 ) : null}
-                {!s.box ? ([1, 2, 3] as const).map((lvl) => (
+                {!s.box ? ([1, 2, 3, 4] as const).filter((lvl) => lvl < 4 || s.level >= 3).map((lvl) => (
                   <button
                     key={lvl}
                     type="button"
@@ -248,7 +248,9 @@ export function CustomSectionsBlock({
                         ? 'Major section'
                         : lvl === 2
                           ? 'Next section: 2.2 then 2.3'
-                          : 'Part of the section above: 2.2.1 then 2.2.2'
+                          : lvl === 3
+                            ? 'Part of the section above: 2.2.1 then 2.2.2'
+                            : 'Part of the level-3 section above: 2.2.1.1 then 2.2.1.2'
                     }
                     onClick={() => handleLevel(s.id, lvl)}
                     className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
