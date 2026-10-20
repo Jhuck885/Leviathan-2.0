@@ -77,10 +77,10 @@ describe('stock manuals in the print window', () => {
   // Printed (sanitized) HTML of stock manuals, captured on main f060d90 (re-checked on 99c0c39), fake clock 2026-10-19T12:00Z.
   const MAIN: Record<string, { sha: string; symbols: string }> = {
     // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
-    ps: { sha: 'd2b2b52ac7894cdfe823c9d695710992a3a68f1d14d0103f9775b68a9ba3f09a', symbols: '\u00B0' },
-    psHousing: { sha: '0a8f9712c01f31648787ce13ab78cb887d8aee7458ff12d5dc0a90dc3849ff47', symbols: '' },
-    psWtp: { sha: 'f65ca0e4ab102d633c43c526b70910f3d10ab37e12b833dedfe3cb1e2b342004', symbols: '\u00B0' },
-    trt: { sha: '266099cc77bff6636348b2261527ee2f6ded038f0c5868be187427f663cc70fb', symbols: '\u00B0' },
+    ps: { sha: '5f71682205b11bfa8655d79b63c446a1f5ead6e4dc686a7bc8e4b9216389b54b', symbols: '\u00B0' },
+    psHousing: { sha: '31a628ff016fbbaa3e57d8e2236aa3a61d96a0f52c072733e71f28d79d7dd0bb', symbols: '' },
+    psWtp: { sha: '9ffaa7987fe179e7250e1c31a398b52d0fcd50f0efdd9b7cc46cea0af423d256', symbols: '\u00B0' },
+    trt: { sha: 'f4244a72076e28977f80244d272fb17df21e051c69471c8f3b8f56f88547426c', symbols: '\u00B0' },
     trtMmf: { sha: 'd21e7102ee9f947581a828aa39ac11b1d49e958b3e709f8b940117e6a2f23ee3', symbols: '' },
   };
   type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];

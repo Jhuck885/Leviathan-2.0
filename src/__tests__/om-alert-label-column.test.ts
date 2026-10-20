@@ -40,6 +40,28 @@ describe('alert label column in print and preview', () => {
   });
 });
 
+describe('long custom legend labels', () => {
+  const LONG = { WARNING: 'AVERTISSEMENT', CAUTION: 'PRECAUCIÓN', NOTE: 'ADVERTENCIA', DANGER: 'X'.repeat(60) } as const;
+  const legend = { items: Object.fromEntries(Object.entries(LONG).map(([t, label]) => [t, { label }])) };
+
+  it('a long custom label prints whole in the label cell, which wraps inside the label column', () => {
+    const rows = [...parse(renderSafetyLegendHtml(legend)).querySelectorAll('.om-safety-alert')];
+    expect(rows.map((r) => r.querySelector('.om-safety-label')!.textContent)).toEqual(Object.values(LONG));
+    rows.forEach((r) => {
+      expect(r.getAttribute('style')).toContain(`grid-template-columns:${LABEL_COL};`);
+      expect((r.querySelector('.om-safety-label') as HTMLElement).style.overflowWrap).toBe('anywhere');
+    });
+  });
+
+  it('an inline alert that follows a long legend label wraps the same way', () => {
+    const cell = parse(renderSafetyAlertHtml({ id: 'a', type: 'WARNING', message: 'Typed text' }, undefined, legend)).querySelector(
+      '.om-safety-label'
+    ) as HTMLElement;
+    expect(cell.textContent).toBe('AVERTISSEMENT');
+    expect(cell.style.overflowWrap).toBe('anywhere');
+  });
+});
+
 describe('alert label column on the canvas', () => {
   let host: HTMLDivElement;
   let root: Root;

@@ -19,7 +19,7 @@ describe('alert types', () => {
     }
     expect(createHash('sha256').update(parts.join('\n')).digest('hex')).toBe(
       // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
-      'c937da48382bedb025d431e9a6713e7f51b030be1e4cd8fd155d666beb35c21b'
+      'b59ed43ded5de9f21e85e3cd463465f673ac9a51a99ecd6afd20f06965ed66a6'
     );
   });
 

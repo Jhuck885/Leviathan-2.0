@@ -37,10 +37,10 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 // Taken by running fixtures/xref-baseline-cases.ts on main (3afe9ad and 2ea4dda give the same values).
 const MAIN_HASHES: Record<string, string> = {
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
-  psStock: '929b307cddd6a3a2607c9e8c83af1d1d5142f2f3c1cb7a30eaf513f4be5b231e',
-  psRich: '3139697d6790ba369bee3a4939073ee05ab1ded70d56dbd483d51b005a304f40',
-  trtStock: '6392b6df11ad3919dab3a36e7642cf6d888575bed8ee16eefd9959662792e120',
-  trtCustom11OverHidden11: '6a4d2d5591818425fc1d616f1194e124f3f16e20b4423ac6f0680a18194cc036',
+  psStock: '300d54a593dcdc4cbbe9682e05aafc4c8896f0cbbfebd36b334f953a41599dbc',
+  psRich: 'f026d380836bdef28ebd0e6dbbf8bd394cd4aa7d9477cbe3e372b6f792898a16',
+  trtStock: '3658ffb03f68c2cbe1c1abc911a51094bd0441dc3bcfa86fd43d0d6122baaa63',
+  trtCustom11OverHidden11: 'aa277389a9b98cb2f1d3d19975ab447d47b7d00668a0c363e005e4a31b065e41',
   wsp: 'e2834b46a0ff0da2780bd4f1809521a4bc27571a03e1dbd53e4844786e3e18a0',
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
