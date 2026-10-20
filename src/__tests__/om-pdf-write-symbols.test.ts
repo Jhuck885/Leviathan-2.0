@@ -29,17 +29,20 @@ const PLAIN: Record<string, string> = {
   ascii: '<h2 class="om-major-heading">1 Intro</h2><p>Pump 1 -> 2, &lt;tag&gt; &amp; "q" <a href="https://example.com/x">link</a></p><table><tr><td>A</td><td>B</td></tr></table>',
   punct: '<p>1\u20132\u20143\u22124 \u2018one\u2019 \u201ctwo\u201d wait\u2026 a\u00a0b caf\u00e9 \u2264 \u00bd \u03a9 \u21d2 \u2794 \u{1F600}</p>',
 };
-// writeOmPdfBytes output on main f355daa (before this change), fake clock 2026-10-19T12:00Z, title 'T'.
+// writeOmPdfBytes output, fake clock 2026-10-19T12:00Z, title 'T'. Re-baselined from main f781dc6 for two
+// intended changes only: TOC lines print a space between number and title ("1.0 Introduction"), and cp1252
+// characters (– — ‘ ’ “ ” … é ½ ...) print as their WinAnsi codes instead of '-', quotes, '...' or a space.
+// After undoing those two, the drawn words are identical to f781dc6 (see the PR's evidence). ascii is unchanged.
 const MAIN: Record<string, string> = {
   // Stock manuals are compared without the body text, text boxes and alerts the writer now also prints
-  // (see om-pdf-write-text-content.test.ts); everything printed on main is still byte-identical.
-  ps: '48492bf1548148120d96efde2c3095c4b40002fe9cc3a1a5d8ee9378f608e687',
-  psHousing: '0e83adf1ae877cff17bba25c176089eb9be7565a2d35812fd68ac852acb02dda',
-  psWtp: '48492bf1548148120d96efde2c3095c4b40002fe9cc3a1a5d8ee9378f608e687',
-  trt: '1b63aec07745d9e6af1c7c068d2ebedbf7928520708c27a1a92f76a30afb3472',
-  trtMmf: '26fbbac8668f1424eb616d352d1671688c1ea1de233d9809e72bfed38b61c0a0',
-  ascii: 'f035b0ffe2d8ec26f7e0f7baa527abfa781fe68605528b9db417c75e0d463e24',
-  punct: 'e822da695c366ab811acad8aec572211f0f7347c5e505774d55696f6e728f60e',
+  // (see om-pdf-write-text-content.test.ts).
+  ps: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086', // TOC + 6 –, 6 —, 2 ’
+  psHousing: 'ffbcc153b06e5e015bfff5f6933ddb14ba5305fec192ef56a155b2ba1a9fc03c', // TOC + 6 –, 6 —
+  psWtp: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086', // same as ps
+  trt: '12de79032a2e13fc76b09551959fb4a9ffa3b4c7e822a0eb9b6d9c92e98ed388', // TOC + 1 –
+  trtMmf: 'db5ef477206b7b6367299934faf87cccc63347e467ca690658392c988a42f81f', // TOC only
+  ascii: 'f035b0ffe2d8ec26f7e0f7baa527abfa781fe68605528b9db417c75e0d463e24', // unchanged
+  punct: '5e447aec829675629bb6446b885a43e715f2e78efa1eb8a1610f4654cd7449eb', // – — ‘ ’ “ ” … é ½ now printed
 };
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
