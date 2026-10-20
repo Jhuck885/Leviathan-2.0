@@ -7,7 +7,7 @@ import { SectionFigureCards } from './SectionFigureCards';
 import { RichTextArea } from './RichTextArea';
 import { TextBoxEditor } from './OmFieldBlock';
 import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
-import { changeCustomLevel } from '@/lib/om-change-level';
+import { changeCustomLevel, customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
 import { customHeadingBar } from '@/lib/om-heading-color';
 import type { FixedSection, SectionLevel } from '@/lib/om-template';
 import {
@@ -104,13 +104,8 @@ export function CustomSectionsBlock({
   function handleLevel(id: string, level: SectionLevel) {
     const target = sections.find((s) => s.id === id);
     if (!target || target.level === level) return;
-    if (
-      !window.confirm(
-        `Change ${target.sectionNum} "${target.title}" to Level ${level}? TOC and numbering will update.`
-      )
-    )
-      return;
     if (onChangeLevel) {
+      // The builder checks the whole manual, asks to confirm and keeps the subsections.
       onChangeLevel(id, level);
       return;
     }
@@ -123,6 +118,11 @@ export function CustomSectionsBlock({
       numberOverrides: {},
       hiddenIds,
     });
+    if (result?.refused) {
+      window.alert(result.refused);
+      return;
+    }
+    if (!window.confirm(levelChangeConfirmText(target, level, customSubsections(target, sections).length))) return;
     if (result) onChange(result.customs);
     else onChange(sections.map((s) => (s.id === id ? { ...s, level } : s)));
   }

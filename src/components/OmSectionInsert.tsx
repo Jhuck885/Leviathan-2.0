@@ -208,11 +208,21 @@ export function OmSectionInsert({
         return;
       }
       
+      if (parts.length > 4) {
+        alert('Section numbers have at most 4 parts (Level 4, e.g. 2.2.1.1).');
+        return;
+      }
+      if (parts.length === 4 && !offersLevel4) {
+        alert(
+          `Level 4 (e.g. ${major}.1.1.1) goes under a level-3 section. Use + Add Section on a level-3 or level-4 section instead.`
+        );
+        return;
+      }
       const level: SectionLevel =
-        parts.length === 1 ? 1 : parts.length >= 4 ? 4 : parts.length === 3 ? 3 : 2;
+        parts.length === 1 ? 1 : parts.length === 4 ? 4 : parts.length === 3 ? 3 : 2;
       if (level !== 1 && parts[0] !== major) {
         alert(
-          `Section number must stay under Section ${major} (e.g. ${major}.x or ${major}.x.y), or use a whole number for Level 1.`
+          `Section number must stay under Section ${major} (e.g. ${major}.x, ${major}.x.y or ${major}.x.y.z), or use a whole number for Level 1.`
         );
         return;
       }
@@ -394,7 +404,8 @@ export function OmSectionInsert({
         )}
         {mode === 'custom' && (
           <>
-            Enter a whole number for Level 1, or a number under Section {major} for Level 2/3.
+            Enter a whole number for Level 1, or a number under Section {major} for Level 2 or 3
+            {offersLevel4 ? ' or 4' : ''}.{offersLevel4 ? '' : ' Level 4 goes under a level-3 section.'}
             It will insert after {contextNum || major} and shift following numbers if needed.
           </>
         )}

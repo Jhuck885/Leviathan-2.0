@@ -86,7 +86,18 @@ export type InsertResult = {
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
   newSectionNum: string;
+  /** Set when the insert is refused; customs and numberOverrides are then unchanged. */
+  refused?: string;
 };
+
+/** Why a section of this level can't go after contextNum, or null when it can. */
+export function insertLevelRefusal(level: number, contextNum: string): string | null {
+  if (![1, 2, 3, 4].includes(level)) return `Level ${level} is not a section level (1 to 4).`;
+  if (level === 4 && depthOf(contextNum) < 3) {
+    return `Level 4 (e.g. 2.2.1.1) goes under a level-3 section. Add it after a level-3 or level-4 section, not after ${displaySectionNum(contextNum)}.`;
+  }
+  return null;
+}
 
 export function parentSlotId(templateNum: string): string {
   return 'parent:' + templateNum;
@@ -469,6 +480,8 @@ export function insertCustomAfter(opts: {
   const contextNum = (opts.contextNum || String(major)).trim();
   const prevOverrides = opts.numberOverrides || {};
   const reserved = resolveReserved(fixed, opts.reservedParents);
+  const refused = insertLevelRefusal(level, contextNum);
+  if (refused) return { customs, numberOverrides: prevOverrides, newSectionNum: '', refused };
 
   if (level === 1) {
     const extra: number[] = [];
@@ -502,13 +515,8 @@ export function insertCustomAfter(opts: {
   const depth = level;
 
   if (level === 4) {
-    if (ctxParts.length >= 3) {
-      parent = formatSectionNum(ctxParts.slice(0, 3));
-    } else if (ctxParts.length === 2) {
-      parent = `${formatSectionNum(ctxParts)}.1`;
-    } else {
-      parent = `${ctxParts[0] || major}.1.1`;
-    }
+    // insertLevelRefusal: the context is a level-3 or level-4 section.
+    parent = formatSectionNum(ctxParts.slice(0, 3));
   } else if (level === 3) {
     if (ctxParts.length >= 2) {
       parent = formatSectionNum(ctxParts.slice(0, 2));

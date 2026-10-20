@@ -9,7 +9,7 @@ const PAGE_H = Math.round((11 - 0.55 - 0.55) * 96);
 const RUNNING_HEADER = 34 + 18;
 const BODY_H = PAGE_H - RUNNING_HEADER;
 
-const MEASURE_CSS = `
+export const MEASURE_CSS = `
 .om-toc-measuring {
   width: 7.5in !important;
   max-width: 7.5in !important;

@@ -57,7 +57,7 @@ function acrobatTypeCss(): string {
 `;
 }
 
-function buildPrintCss(brandBlue: string): string {
+export function buildPrintCss(brandBlue: string): string {
   const blue = brandBlue || '#00468B';
   const logoH = HEADER_LOGO_HEIGHT;
   const dataTable = 'table:not(.om-print-shell):not(.om-cover-frame)';
