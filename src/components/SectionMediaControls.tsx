@@ -899,10 +899,7 @@ export function SectionMediaControls({
   const legendAfterBox = blockOrder.map((ref) => ref.kind).lastIndexOf('box');
   const legendPrintsHere = !legendDropped && !templateLegend;
   const legendNotice = (
-      <div
-        className="border border-gray-300 rounded p-2 bg-white flex items-center justify-between gap-2"
-        data-testid="section-safety-legend"
-      >
+      <div className="border border-gray-300 rounded p-2 bg-white flex items-center justify-between gap-2">
         <span className="text-[11px] text-gray-700">
           {legendDropped ? (
             <>
@@ -930,15 +927,11 @@ export function SectionMediaControls({
   // Where it prints, the card also shows the legend as it prints and its editor.
   const legendCard =
     media.safetyLegend && !tablesOnly ? (
-      legendPrintsHere ? (
-        <div className="space-y-1">
-          {legendNotice}
-          {setSafetyLegend ? <SafetyLegendEditor value={safetyLegend} onChange={setSafetyLegend} /> : null}
-          <SafetyLegendPreview legend={safetyLegend} />
-        </div>
-      ) : (
-        legendNotice
-      )
+      <div className="space-y-1" data-testid="section-safety-legend">
+        {legendNotice}
+        {legendPrintsHere && setSafetyLegend ? <SafetyLegendEditor value={safetyLegend} onChange={setSafetyLegend} /> : null}
+        {legendPrintsHere ? <SafetyLegendPreview legend={safetyLegend} /> : null}
+      </div>
     ) : null;
 
   return (
