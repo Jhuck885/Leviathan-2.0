@@ -573,6 +573,14 @@ export function buildOmDocumentHtml(opts: {
 
   /** Emits template major n; false when it has nothing to show (same skip rules as before). */
   const emitTemplateMajor = (n: number): boolean => {
+    // A custom major filed under a number the template has no major for (WSP Endurance has no 7)
+    // prints through emitExtraMajor, with its own heading and text.
+    if (
+      !fixed.some(([id, lvl]) => lvl === 1 && id === majorBodyFieldId(n)) &&
+      (customSections[n] || []).some((s) => s.level === 1 && !isSoloPage(s) && !s.box)
+    ) {
+      return false;
+    }
     const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
     const majorFields = fixed.filter(
       ([id, lvl]) => (lvl === 1 ? id === 's' + n : id.startsWith('s' + n + '_') || id === 's' + n)
