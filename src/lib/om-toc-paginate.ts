@@ -79,6 +79,7 @@ function isFlowEl(el: Element): boolean {
   if (el.classList.contains('om-shell-flow')) return true;
   if (el.classList.contains('om-shell-keep') || el.classList.contains('om-keep-head')) return false;
   if (el.classList.contains('om-figure')) return false;
+  if (el.matches('.om-table-keep') || el.querySelector('.om-table-keep')) return false;
   if (el.classList.contains('om-table-block')) return true;
   if (el.tagName === 'TABLE') return true;
   if (el.querySelector('table.om-grid, table.om-table, table')) {

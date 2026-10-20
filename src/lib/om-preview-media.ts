@@ -17,7 +17,7 @@ import {
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
 import { escHtml, formatRichText, formatInlineMarks } from './om-rich-text';
-import { buildTableCaptionMap } from './om-table-numbering';
+import { buildTableCaptionMap, stripTableNumberPrefix } from './om-table-numbering';
 import { resolvedTableWidth } from './om-table-col-widths';
 
 const TABLE_LINE = '#111';
@@ -96,17 +96,22 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   const colCount = Math.max(tbl.headers.length, 1);
   const lead =
     tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title') ? 1 : 0;
+  // Checklist style: compact rows, outer border and the header rows only, a rule above each title row.
+  const checklist = tbl.tableStyle === 'checklist';
+  const bannerPad = checklist ? '2px 8px' : '5px 8px';
+  const cellCss = checklist ? 'padding:1px 8px;border:0;line-height:1.2;' : `padding:5px 8px;border:1px solid ${TABLE_LINE};`;
 
   const bannerCell = (ri: number) => {
     const row = tbl.rows[ri] || [];
     const titleRow = kinds[ri] === 'title';
     const text = (row[0] || '').trim();
     if (titleRow) {
-      return `<tr><td colspan="${colCount}" style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;color:#111;background:#fff;font-family:${OM_FONT_STACK};">${formatInlineMarks(text)}</td></tr>`;
+      const titleBorder = checklist ? `border:0;border-top:1px solid ${TABLE_LINE};` : `border:1px solid ${TABLE_LINE};`;
+      return `<tr${checklist ? ' class="om-tbl-group"' : ''}><td colspan="${colCount}" style="padding:${bannerPad};${titleBorder}text-align:${tbl.titleAlign === 'left' ? 'left' : 'center'};font-weight:700;color:#111;background:#fff;font-family:${OM_FONT_STACK};">${formatInlineMarks(text)}</td></tr>`;
     }
     return (
       `<tr><th class="om-proc-banner" colspan="${colCount}" scope="colgroup" style="` +
-      `padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;` +
+      `padding:${bannerPad};border:1px solid ${TABLE_LINE};text-align:center;font-weight:700;` +
       `color:#fff;background:${blue};background-color:${blue};font-family:${OM_FONT_STACK};` +
       `-webkit-print-color-adjust:exact;print-color-adjust:exact;">${formatInlineMarks(text)}</th></tr>`
     );
@@ -114,13 +119,15 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
 
   const tableWidth = resolvedTableWidth(tbl.widthPct);
   const widthCss = tableWidth >= 100 ? 'calc(100% - 2px)' : `${tableWidth}%`;
-  let html = `<div class="om-table-block" style="margin:12px 0 18px;overflow:visible;">`;
+  let html = `<div class="om-table-block${tbl.keepTogether ? ' om-table-keep' : ''}" style="margin:12px 0 18px;overflow:visible;">`;
 
-  const title = (assignedTitle || tbl.title || '').trim();
+  // An unnumbered table prints its own title (any old number taken off) and no "Table M-N".
+  const ownTitle = tbl.numbered === false ? stripTableNumberPrefix(tbl.title || '') : tbl.title;
+  const title = (assignedTitle || ownTitle || '').trim();
   if (title) {
     html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(title)}</p>`;
   }
-  html += `<table class="om-table om-grid" style="width:${widthCss};margin:6px auto 12px;border-collapse:collapse;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};border:0;outline:0;">`;
+  html += `<table class="om-table om-grid${checklist ? ' om-tbl-checklist' : ''}" style="width:${widthCss};margin:6px auto 12px;border-collapse:collapse;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};${checklist ? `border:1px solid ${TABLE_LINE}` : 'border:0'};outline:0;">`;
   html += `<colgroup>`;
   widths.forEach((w) => {
     html += `<col style="width:${w}%;" />`;
@@ -131,7 +138,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   if (tbl.variant !== 'info') {
     html += `<tr>`;
     tbl.headers.forEach((h) => {
-      html += `<th style="background:${blue};color:#fff;font-weight:600;padding:6px 8px;text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${formatInlineMarks(h)}</th>`;
+      html += `<th style="background:${blue};color:#fff;font-weight:600;padding:${checklist ? '2px 8px' : '6px 8px'};text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${formatInlineMarks(h)}</th>`;
     });
     html += `</tr>`;
   }
@@ -147,7 +154,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
     html += `<tr style="background:#fff;">`;
     cells.slice(0, colCount).forEach((cell, ci) => {
       const align = tableCellAlign(tbl, ri, ci);
-      html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${cellHtml(cell, blue, align)}</td>`;
+      html += `<td style="${cellCss}text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${cellHtml(cell, blue, align)}</td>`;
     });
     html += `</tr>`;
   });

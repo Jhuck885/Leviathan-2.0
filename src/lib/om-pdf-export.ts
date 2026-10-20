@@ -260,6 +260,13 @@ export function buildPrintCss(brandBlue: string): string {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
+  #om-root table.om-tbl-checklist td { border: none !important; padding: 1px 8px !important; line-height: 1.2 !important; }
+  #om-root table.om-tbl-checklist th { padding: 2px 8px !important; }
+  #om-root table.om-tbl-checklist tr.om-tbl-group td { border-top: 1px solid #111 !important; padding: 2px 8px !important; }
+  #om-root .om-table-keep, #om-root .om-table-keep table, #om-root .om-table-keep tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
   ${OM_RICH_PRINT_CSS}
 `;
 }
@@ -335,7 +342,7 @@ function collectBodyPrintBlocks(root: Element): Node[] {
   return blocks;
 }
 
-function installTheadRunningHeader(doc: Document): void {
+export function installTheadRunningHeader(doc: Document): void {
   const root = doc.getElementById('om-root');
   if (!root) return;
   const src = root.querySelector('.om-page-header');
@@ -380,7 +387,9 @@ function installTheadRunningHeader(doc: Document): void {
         el.classList?.contains('om-table-block') ||
         el.querySelector?.('.om-table-block, table.om-grid, table.om-table')
       );
-      if (holdsTable || el.classList?.contains('om-figure')) {
+      if (el.matches?.('.om-table-keep') || el.querySelector?.('.om-table-keep')) {
+        row.className = 'om-shell-keep';
+      } else if (holdsTable || el.classList?.contains('om-figure')) {
         row.className = 'om-shell-flow';
       } else if (el.classList?.contains('om-keep-head') || el.tagName === 'P') {
         row.className = 'om-shell-keep';
