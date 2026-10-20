@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
 import { PRINT_SYMBOL_CHARS, printText, sanitizePrintForAcrobat } from '@/lib/om-print-acrobat';
 import { OM_SYMBOLS } from '@/lib/om-symbols';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { atRevisionDate } from './fixtures/revision-date';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
@@ -90,13 +91,12 @@ describe('stock manuals in the print window', () => {
     trtMmf: { documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', docType: 'OMM', wetTemplateId: 'mmf-filter-maint' } as Ctx,
   };
   const printed = (ctx: Ctx) => {
-    vi.useFakeTimers({ toFake: ['Date'] });
-    vi.setSystemTime(new Date('2026-10-19T12:00:00Z'));
     const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });
     const fields = initialOmFields(ctx as never);
     const mediaMap = initialOmMedia(ctx.projectType, null, false, ctx.psTemplateId, ctx.wetTemplateId, ctx.docType, ctx.documentNumber);
-    const html = buildOmDocumentHtml({ ctx, cover: emptyCover(), revisionRows: defaultRevisionRows(ctx), fields, fixed: tpl.fixed, customSections: {}, mediaMap, sectionOverrides: emptySectionOverrides() });
-    vi.useRealTimers();
+    const html = atRevisionDate(() =>
+      buildOmDocumentHtml({ ctx, cover: emptyCover(), revisionRows: defaultRevisionRows(ctx), fields, fixed: tpl.fixed, customSections: {}, mediaMap, sectionOverrides: emptySectionOverrides() })
+    );
     return { html, out: sanitize(html) };
   };
   const sha = (s: string) => createHash('sha256').update(s).digest('hex');
