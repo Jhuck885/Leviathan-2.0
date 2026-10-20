@@ -143,10 +143,16 @@ function hiddenMajorSet(hiddenIds: string[] | undefined): Set<number> {
 }
 
 
+/**
+ * Custom-only majors the canvas paints after the visible template groups. Pass templateMajors (the
+ * template's group majors) to also paint any bucket that has sections but no template group, e.g.
+ * WSP Endurance key 7 (the template has no 7) holding a custom major 7 and its sections.
+ */
 export function standaloneCustomMajors(
   customSections: Record<number, CustomSection[]>,
   templateMajorCount: number,
-  hiddenIds?: string[]
+  hiddenIds?: string[],
+  templateMajors?: number[]
 ): number[] {
   const hiddenMajors = hiddenMajorSet(hiddenIds);
   const stripped = (hiddenIds || []).length >= 20 || hiddenMajors.size >= 8;
@@ -177,5 +183,37 @@ export function standaloneCustomMajors(
     if (n > cap || hiddenMajors.has(n) || stripped) out.add(n);
   });
 
+  if (templateMajors) {
+    const groups = new Set(templateMajors);
+    Object.entries(customSections || {}).forEach(([k, list]) => {
+      const n = parseInt(k, 10);
+      if (!n || n < 1 || groups.has(n)) return;
+      if ((list || []).some((s) => !isSoloPage(s))) out.add(n);
+    });
+  }
+
   return [...out].sort((a, b) => a - b);
+}
+
+/** The custom-only majors OmBuilder hands the canvas (extraMajors). */
+export function builderExtraMajors(
+  customSections: Record<number, CustomSection[]>,
+  tpl: { majorSectionCount: number; sectionGroups: { major: number }[] },
+  hiddenIds?: string[]
+): number[] {
+  return standaloneCustomMajors(customSections, tpl.majorSectionCount, hiddenIds, tpl.sectionGroups.map((g) => g.major));
+}
+
+/** The majors the builder canvas paints, in order: visible template groups and custom-only majors. */
+export function canvasMajors(
+  groupMajors: number[],
+  isHiddenMajor: (major: number) => boolean,
+  extraMajors: number[]
+): { major: number; customOnly: boolean }[] {
+  const visible = groupMajors.filter((m) => !isHiddenMajor(m));
+  const visibleSet = new Set(visible);
+  return [
+    ...visible.map((major) => ({ major, customOnly: false })),
+    ...extraMajors.filter((m) => !visibleSet.has(m)).map((major) => ({ major, customOnly: true })),
+  ].sort((a, b) => a.major - b.major);
 }

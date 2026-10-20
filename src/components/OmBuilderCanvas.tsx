@@ -42,7 +42,7 @@ import {
 } from '@/lib/om-section-overrides';
 import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
-import { rebucketCustomSections } from '@/lib/om-custom-buckets';
+import { canvasMajors, rebucketCustomSections } from '@/lib/om-custom-buckets';
 import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
@@ -535,15 +535,16 @@ export function OmBuilderCanvas(props: {
         </div>
 
         {(() => {
-          const visibleGroups = tpl.sectionGroups.filter(
-            ({ major }) => !isHidden(majorBodyFieldId(major), sectionOverrides)
-          );
-          const visibleSet = new Set(visibleGroups.map((g) => g.major));
-          const customOnly = extraMajors.filter((major) => !visibleSet.has(major));
-          const ordered = [
-            ...visibleGroups.map((g) => ({ major: g.major, subs: g.subs, customOnly: false })),
-            ...customOnly.map((major) => ({ major, subs: [] as typeof visibleGroups[number]['subs'], customOnly: true })),
-          ].sort((a, b) => a.major - b.major);
+          const groupSubs = new Map(tpl.sectionGroups.map((g) => [g.major, g.subs]));
+          const ordered = canvasMajors(
+            tpl.sectionGroups.map((g) => g.major),
+            (major) => isHidden(majorBodyFieldId(major), sectionOverrides),
+            extraMajors
+          ).map(({ major, customOnly }) => ({
+            major,
+            subs: customOnly ? [] : groupSubs.get(major) || [],
+            customOnly,
+          }));
 
           return ordered.map(({ major, subs, customOnly: onlyCustom }) => {
             if (onlyCustom) {
