@@ -227,6 +227,7 @@ export function OmBuilderCanvas(props: {
   cover: OmCoverData;
   setCover: (v: OmCoverData) => void;
   revisionRows: RevisionRow[];
+  createdAt?: string;
   setRevisionRows: (rows: RevisionRow[]) => void;
   sectionOverrides: SectionOverrides;
   setSectionOverrides: Dispatch<SetStateAction<SectionOverrides>>;
@@ -258,7 +259,7 @@ export function OmBuilderCanvas(props: {
 }) {
   const {
     ctx, fields, setField, customSections, setCustomSections, mediaMap, onMediaChange,
-    cover, setCover, revisionRows, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
+    cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
     handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection,
@@ -436,7 +437,7 @@ export function OmBuilderCanvas(props: {
           <OmCoverPanel
             cover={cover}
             onCoverChange={setCover}
-            revisionRows={revisionRows.length ? revisionRows : defaultRevisionRows(ctx)}
+            revisionRows={revisionRows.length ? revisionRows : defaultRevisionRows(ctx, createdAt)}
             onRevisionChange={setRevisionRows}
             documentNumber={ctx.documentNumber}
             projectType={ctx.projectType}

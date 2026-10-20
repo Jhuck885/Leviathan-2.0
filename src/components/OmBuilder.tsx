@@ -105,6 +105,7 @@ export function OmBuilder() {
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
   const [cover, setCover] = useState<OmCoverData>(() => emptyCover());
   const [revisionRows, setRevisionRows] = useState<RevisionRow[]>([]);
+  const [createdAt, setCreatedAt] = useState<string | undefined>(undefined);
   const [sectionOverrides, setSectionOverrides] = useState<SectionOverrides>(() => emptySectionOverrides());
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(() => defaultOpenMajors());
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(() => defaultOpenSubs());
@@ -540,6 +541,7 @@ export function OmBuilder() {
             setCtx,
             setSectionOverrides,
           });
+          setCreatedAt(draft?.createdAt);
           const dctx = (draft?.ctx || {}) as {
             projectType?: string;
             wetTemplateId?: string;
@@ -583,6 +585,7 @@ export function OmBuilder() {
                 sectionOverrides: data.draft.sectionOverrides,
                 savedAt: data.draft.updatedAt || data.draft.savedAt,
                 updatedAt: data.draft.updatedAt,
+                createdAt: data.draft.createdAt,
               };
             }
           }
@@ -915,7 +918,7 @@ export function OmBuilder() {
     return buildOmDocumentHtml({
       ctx,
       cover,
-      revisionRows: revisionRows.length ? revisionRows : defaultRevisionRows(ctx),
+      revisionRows: revisionRows.length ? revisionRows : defaultRevisionRows(ctx, createdAt),
       fields,
       fixed: tpl.fixed,
       customSections,
@@ -1029,6 +1032,7 @@ export function OmBuilder() {
       cover={cover}
       setCover={setCover}
       revisionRows={revisionRows}
+      createdAt={createdAt}
       setRevisionRows={setRevisionRows}
       sectionOverrides={sectionOverrides}
       setSectionOverrides={setSectionOverrides}

@@ -145,10 +145,28 @@ export function emptyCover(): OmCoverData {
   };
 }
 
-export function defaultRevisionRows(ctx: {
-  revision: string;
-  revisionLabel: string;
-}): RevisionRow[] {
+/** MM.DD.YYYY of a stored creation time in America/Chicago (as issuedOnDate in draft-cabinet), or '' when it is not a time. */
+function createdOnDate(createdAt: string | undefined): string {
+  const t = Date.parse(String(createdAt || ''));
+  if (!Number.isFinite(t)) return '';
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago',
+    month: '2-digit',
+    day: '2-digit',
+    year: 'numeric',
+  })
+    .format(new Date(t))
+    .replace(/\//g, '.');
+}
+
+/** The first revision row; dated the day the saved manual was created, or today for one not saved yet. */
+export function defaultRevisionRows(
+  ctx: {
+    revision: string;
+    revisionLabel: string;
+  },
+  createdAt?: string
+): RevisionRow[] {
   const today = new Date();
   const mm = String(today.getMonth() + 1).padStart(2, '0');
   const dd = String(today.getDate()).padStart(2, '0');
@@ -157,7 +175,7 @@ export function defaultRevisionRows(ctx: {
     {
       issue: 'IFR',
       revision: ctx.revision || '0.1',
-      date: `${mm}.${dd}.${yyyy}`,
+      date: createdOnDate(createdAt) || `${mm}.${dd}.${yyyy}`,
       revisedSections: 'ALL',
       description: ctx.revisionLabel || 'Initial draft for review',
     },

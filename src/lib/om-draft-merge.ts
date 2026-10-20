@@ -13,6 +13,7 @@ export type DraftLike = {
   sectionOverrides?: unknown;
   savedAt?: string;
   updatedAt?: string;
+  createdAt?: string;
 };
 
 function ts(d: DraftLike | null | undefined): number {
@@ -142,6 +143,7 @@ export function resolveDraftForLoad(
     cover: mergeCoverRecords(newer.cover, older.cover),
     savedAt: newer.savedAt || older.savedAt,
     updatedAt: newer.updatedAt || older.updatedAt,
+    createdAt: server.createdAt || local.createdAt,
   };
 }
 function coverImage(cover: Record<string, unknown> | undefined): string {
