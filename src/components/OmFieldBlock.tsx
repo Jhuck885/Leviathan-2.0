@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
 import { SectionPdfAttach } from './SectionPdfAttach';
@@ -50,6 +50,8 @@ interface Props {
   templateLegend?: boolean;
   /** This section never prints, so a legend flag here never prints (legendPlacement). */
   legendDropped?: boolean;
+  /** Shown under the section heading, before its text (the 1.3 safety legend, where print puts it). */
+  legendSlot?: ReactNode;
 }
 
 export function TextBoxEditor({
@@ -134,6 +136,7 @@ export function OmFieldBlock({
   isFixed = false,
   templateLegend = false,
   legendDropped = false,
+  legendSlot,
 }: Props) {
   const media = getMedia(mediaMap, id);
   const boxes = sectionTextBoxes(media);
@@ -277,6 +280,7 @@ export function OmFieldBlock({
           <strong>Dynamic:</strong> fill the <em>Specifications</em> column in Table 1-1 below for this project.
         </p>
       )}
+      {legendSlot}
       <SectionFigureCards media={media} side="before" onChange={(m) => onMediaChange(id, m)} />
       <RichTextArea
         value={value ?? ''}

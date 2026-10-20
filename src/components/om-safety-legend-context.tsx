@@ -11,6 +11,13 @@ export function useSafetyLegend(): SafetyLegendOverrides | undefined {
   return useContext(SafetyLegendContext);
 }
 
+/** Saves the manual's legend overrides (undefined clears them); unset outside the builder. */
+export const SetSafetyLegendContext = createContext<((next: SafetyLegendOverrides | undefined) => void) | undefined>(undefined);
+
+export function useSetSafetyLegend(): ((next: SafetyLegendOverrides | undefined) => void) | undefined {
+  return useContext(SetSafetyLegendContext);
+}
+
 /** Shown under an alert whose text comes from the legend; `labelOnly` when only the label does. */
 export function FollowsLegendHint({ labelOnly = false }: { labelOnly?: boolean }) {
   return (
