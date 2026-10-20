@@ -138,9 +138,19 @@ export function xrefCanvasSpot(id: string, model: XrefModel): { keys: string[]; 
     return { keys: [fieldIdFromSectionNum(templateNum), ...kids], major: majorOf(templateNum) };
   }
   for (const [bucket, list] of Object.entries(model.customSections || {})) {
-    if ((list || []).some((s) => s.id === id)) return { keys: [id], major: parseInt(bucket, 10) || 0 };
+    const s = (list || []).find((c) => c.id === id);
+    // A full page shows next to the section it is placed at, not in its bucket.
+    if (s && isSoloPage(s)) return { keys: [id], major: majorOf(String(s.insertAfter || s.insertBefore || '')) };
+    if (s) return { keys: [id], major: parseInt(bucket, 10) || 0 };
   }
   return null;
+}
+
+/** The full page a reference points at: its section was turned into a full page, so it prints no heading. */
+export function xrefFullPage(id: string, model: XrefModel): { title: string } | null {
+  if (!isXrefId(id)) return null;
+  const s = (Object.values(model.customSections || {}).flat() as CustomSection[]).find((c) => c.id === id);
+  return s && isSoloPage(s) ? { title: String(s.title || '').trim() } : null;
 }
 
 /** Visible sections a reference can point at, in section order (one per number; a custom section wins). */
