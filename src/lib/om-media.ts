@@ -1,6 +1,7 @@
 
 
 import { brandTableBlue } from './brand-logos';
+import { mergesForColumnDelete, mergesForRowSwap, type TableMerge } from './om-table-merge';
 
 
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
@@ -51,6 +52,7 @@ export interface SectionImage {
 
 
 export type TableRowKind = 'data' | 'header' | 'title';
+export type { TableMerge };
 
 export interface SectionTable {
   id: string;
@@ -65,6 +67,8 @@ export interface SectionTable {
   variant?: 'grid' | 'toc' | 'info';
   
   rowKinds?: TableRowKind[];
+  /** Vertically merged cells (see om-table-merge); absent when none. */
+  merges?: TableMerge[];
   
   bannerAbove?: boolean;
 }
@@ -448,7 +452,7 @@ export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): Sec
     align[index] = align[j];
     align[j] = ta;
   }
-  return { ...tbl, rows, rowKinds: kinds, ...(align.length ? { cellAlign: align } : {}) };
+  return mergesForRowSwap({ ...tbl, rows, rowKinds: kinds, ...(align.length ? { cellAlign: align } : {}) }, Math.min(index, j));
 }
 
 export function addTableColumn(tbl: SectionTable, label = 'Column'): SectionTable {
@@ -467,6 +471,7 @@ export function addTableColumn(tbl: SectionTable, label = 'Column'): SectionTabl
 export function dropTableColumn(tbl: SectionTable, index: number): SectionTable {
   if (tbl.headers.length <= 1) return tbl;
   if (index < 0 || index >= tbl.headers.length) return tbl;
+  tbl = mergesForColumnDelete(tbl, index);
   const headers = tbl.headers.filter((_, i) => i !== index);
   const rows = tbl.rows.map((row) => row.filter((_, i) => i !== index));
   const cellAlign = tbl.cellAlign?.map((row) => (row || []).filter((_, i) => i !== index));

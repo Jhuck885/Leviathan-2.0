@@ -19,6 +19,7 @@ import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
 import { escHtml, formatRichText, formatInlineMarks } from './om-rich-text';
 import { buildTableCaptionMap } from './om-table-numbering';
 import { resolvedTableWidth } from './om-table-col-widths';
+import { tableMergeLayout } from './om-table-merge';
 
 const TABLE_LINE = '#111';
 
@@ -94,6 +95,8 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
       : equalColWidths(tbl.headers.length);
   const kinds = syncedRowKinds(tbl);
   const colCount = Math.max(tbl.headers.length, 1);
+  // Vertically merged cells: the top cell spans the rows below it, the cells under it are left out.
+  const merged = tableMergeLayout(tbl);
   const lead =
     tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title') ? 1 : 0;
 
@@ -146,8 +149,10 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
     const cells = row.length >= colCount ? row : [...row, ...Array(colCount - row.length).fill('')];
     html += `<tr style="background:#fff;">`;
     cells.slice(0, colCount).forEach((cell, ci) => {
+      if (merged?.covered.has(`${ri}:${ci}`)) return;
+      const span = merged?.span.get(`${ri}:${ci}`);
       const align = tableCellAlign(tbl, ri, ci);
-      html += `<td style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${cellHtml(cell, blue, align)}</td>`;
+      html += `<td${span ? ` class="om-merged" rowspan="${span}"` : ''} style="padding:5px 8px;border:1px solid ${TABLE_LINE};text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${cellHtml(cell, blue, align)}</td>`;
     });
     html += `</tr>`;
   });
