@@ -132,6 +132,27 @@ describe('repeated table headers', () => {
   });
 });
 
+describe('table header alone at the foot of a page', () => {
+  it('the table and its kept title start on the next page instead', () => {
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr><td><p class="om-table-title" data-col="4" style="break-after: avoid; color: rgb(1, 2, 3)">Table 9</p>
+        <table class="om-table"><thead data-col="4"><tr><th>Description</th></tr></thead><tbody>
+        <tr data-col="5"><td>a</td></tr></tbody></table></td></tr>`
+    );
+    fakeLayout();
+    const moved: string[] = [];
+    const real = CSSStyleDeclaration.prototype.setProperty;
+    vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
+      real.apply(this, a);
+      if (a[0] === 'break-before' && a[1] === 'column') moved.push(this.cssText);
+    });
+    measurePrintPages(root, '[data-sec]', PAGE);
+    expect(moved.filter((t) => t.includes('rgb(1, 2, 3)'))).toHaveLength(1);
+  });
+});
+
 describe('print TOC page numbers', () => {
   it('the print window TOC prints the measured page of each heading', () => {
     const root = printDom();

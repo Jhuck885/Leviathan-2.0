@@ -204,6 +204,19 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
     const head = table.tHead;
     if (!head || view.getComputedStyle(head).display !== 'table-header-group') return;
     if (head.getBoundingClientRect().height <= 0) return;
+    // Chrome does not print a table header alone at the foot of a page: the table, and anything
+    // kept with it (a title with break-after: avoid), starts on the next page instead.
+    const headCol = pages.last(head);
+    const firstRow = table.tBodies[0]?.rows[0];
+    const rowCol = firstRow ? pages.first(firstRow) : null;
+    if (headCol != null && rowCol != null && rowCol > headCol) {
+      let start: Element = table;
+      for (let p = table.previousElementSibling; p; p = p.previousElementSibling) {
+        if (!/^avoid/.test(view.getComputedStyle(p).breakAfter) || pages.last(p) !== headCol) break;
+        start = p;
+      }
+      (start as HTMLElement).style.setProperty('break-before', 'column', 'important');
+    }
     let prev = pages.last(head) ?? 0;
     Array.from(table.tBodies).forEach((tbody) => {
       Array.from(tbody.rows).forEach((row) => {
