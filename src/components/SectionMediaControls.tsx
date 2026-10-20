@@ -36,7 +36,9 @@ import {
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
 import { effectiveAlertLabel } from '@/lib/om-safety';
-import { useSafetyLegend } from './om-safety-legend-context';
+import { useSafetyLegend, useSetSafetyLegend } from './om-safety-legend-context';
+import { SafetyLegendEditor } from './SafetyLegendEditor';
+import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders } from './OmTableColSliders';
 import { TableMenu, type TableMenuItem } from './TableMenu';
@@ -183,6 +185,7 @@ export function SectionMediaControls({
   const [alertType, setAlertType] = useState<SafetyAlertType>('WARNING');
   const [alertMessage, setAlertMessage] = useState('');
   const safetyLegend = useSafetyLegend();
+  const setSafetyLegend = useSetSafetyLegend();
 
   const blockOrder = ensureBlockOrder(media);
 
@@ -894,12 +897,9 @@ export function SectionMediaControls({
   // The legend card sits where the legend prints: after the last text box placed in the block
   // order, or above the blocks when no text box is placed there.
   const legendAfterBox = blockOrder.map((ref) => ref.kind).lastIndexOf('box');
-  const legendCard =
-    media.safetyLegend && !tablesOnly ? (
-      <div
-        className="border border-gray-300 rounded p-2 bg-white flex items-center justify-between gap-2"
-        data-testid="section-safety-legend"
-      >
+  const legendPrintsHere = !legendDropped && !templateLegend;
+  const legendNotice = (
+      <div className="border border-gray-300 rounded p-2 bg-white flex items-center justify-between gap-2">
         <span className="text-[11px] text-gray-700">
           {legendDropped ? (
             <>
@@ -922,6 +922,15 @@ export function SectionMediaControls({
         >
           Remove
         </button>
+      </div>
+  );
+  // Where it prints, the card also shows the legend as it prints and its editor.
+  const legendCard =
+    media.safetyLegend && !tablesOnly ? (
+      <div className="space-y-1" data-testid="section-safety-legend">
+        {legendNotice}
+        {legendPrintsHere && setSafetyLegend ? <SafetyLegendEditor value={safetyLegend} onChange={setSafetyLegend} /> : null}
+        {legendPrintsHere ? <SafetyLegendPreview legend={safetyLegend} /> : null}
       </div>
     ) : null;
 
