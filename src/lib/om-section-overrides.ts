@@ -166,16 +166,13 @@ export function buildEffectiveToc(
 
   Object.entries(customSections || {}).forEach(([majStr, list]) => {
     const major = parseInt(majStr, 10);
+    // The number this bucket's major is shown as; with an earlier major hidden, template major 2 is shown as 1.
+    const shownMajor = parseInt(resolveSectionNum('s' + major, String(major), safe), 10) || major;
     (list || []).forEach((s) => {
       if (s.box || s.page || isSoloPage(s)) return;
       const lvl: 1 | 2 | 3 = s.level === 1 ? 1 : s.level === 3 ? 3 : 2;
-      // Sort a custom under the number its major is shown as, like the fixed rows and the
-      // body; with an earlier major hidden, template major 2 is shown as 1.
-      const shownMajor = parseInt(resolveSectionNum('s' + major, String(major), safe), 10) || major;
-      const maj =
-        lvl === 1
-          ? parseInt(String(s.sectionNum).split('.')[0], 10) || major
-          : shownMajor;
+      // Sort a custom under the major of the number it is shown as, like the fixed rows.
+      const maj = parseInt(String(s.sectionNum).split('.')[0], 10) || shownMajor;
 
       rows.push({
         num: s.sectionNum,
