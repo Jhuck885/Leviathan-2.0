@@ -8,6 +8,7 @@ import {
   type OmCoverData,
   type RevisionRow,
   emptyCover,
+  newCover,
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
 import {
@@ -469,10 +470,11 @@ export function applyDraftToState(
   } else {
     setters.setCustomSections({});
   }
-  if (!firstOpenBlank && draft?.cover && typeof draft.cover === 'object') {
+  if (!firstOpenBlank && draft?.cover && typeof draft.cover === 'object' && Object.keys(draft.cover).length) {
     setters.setCover({ ...emptyCover(), ...draft.cover });
-  } else if (firstOpenBlank) {
-    setters.setCover(emptyCover());
+  } else {
+    // A new book (no cover saved from the builder yet: none, or {}) or Blank Doc.
+    setters.setCover(newCover());
   }
   if (!firstOpenBlank && Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
     setters.setRevisionRows(draft.revisionRows);
