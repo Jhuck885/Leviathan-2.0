@@ -7,6 +7,7 @@ import { SYMBOL_FONT_CHARS, SYMBOL_FONT_URL, writeOmPdfBytes } from '@/lib/om-pd
 import { OM_SYMBOLS } from '@/lib/om-symbols';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { atRevisionDate } from './fixtures/revision-date';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
@@ -54,16 +55,18 @@ function mainPrintedOnly(html: string): string {
 
 function stockHtml(ctx: Ctx): string {
   const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });
-  return buildOmDocumentHtml({
-    ctx,
-    cover: emptyCover(),
-    revisionRows: defaultRevisionRows(ctx),
-    fields: initialOmFields(ctx as never),
-    fixed: tpl.fixed,
-    customSections: {},
-    mediaMap: initialOmMedia(ctx.projectType, null, false, ctx.psTemplateId, ctx.wetTemplateId, ctx.docType, ctx.documentNumber),
-    sectionOverrides: emptySectionOverrides(),
-  });
+  return atRevisionDate(() =>
+    buildOmDocumentHtml({
+      ctx,
+      cover: emptyCover(),
+      revisionRows: defaultRevisionRows(ctx),
+      fields: initialOmFields(ctx as never),
+      fixed: tpl.fixed,
+      customSections: {},
+      mediaMap: initialOmMedia(ctx.projectType, null, false, ctx.psTemplateId, ctx.wetTemplateId, ctx.docType, ctx.documentNumber),
+      sectionOverrides: emptySectionOverrides(),
+    })
+  );
 }
 
 async function write(html: string, loadSymbolFont: () => Promise<Uint8Array | null> = loadFont) {
