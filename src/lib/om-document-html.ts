@@ -395,7 +395,7 @@ export function buildOmDocumentHtml(opts: {
     const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
     const width = resolvedTableWidth(box.widthPct);
     return (
-      `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:8px 10px;box-sizing:border-box;${border}">` +
+      `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:${box.border === false ? '8px 0' : '8px 10px'};box-sizing:border-box;${border}">` +
       bodyPara(box.content) +
       `</div>`
     );
@@ -535,7 +535,7 @@ export function buildOmDocumentHtml(opts: {
         const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
         const width = resolvedTableWidth(box.widthPct);
         inner +=
-          `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:8px 10px;box-sizing:border-box;${border}">` +
+          `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:${box.border === false ? '8px 0' : '8px 10px'};box-sizing:border-box;${border}">` +
           bodyPara(box.content) +
           `</div>`;
         return;
