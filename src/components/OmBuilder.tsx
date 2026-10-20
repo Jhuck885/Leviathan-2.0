@@ -41,7 +41,7 @@ import {
   canMoveCustomSibling,
   reflowSectionNumbers,
 } from '@/lib/om-section-numbering';
-import { rebucketCustomSections, standaloneCustomMajors, isSoloPage, zipCustomSections } from '@/lib/om-custom-buckets';
+import { rebucketCustomSections, builderExtraMajors, isSoloPage, zipCustomSections } from '@/lib/om-custom-buckets';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
@@ -936,7 +936,7 @@ export function OmBuilder() {
   );
 
   const extraMajors = useMemo(
-    () => standaloneCustomMajors(customSections, tpl.majorSectionCount, sectionOverrides.hidden),
+    () => builderExtraMajors(customSections, tpl, sectionOverrides.hidden),
     [customSections, tpl.majorSectionCount, sectionOverrides.hidden]
   );
 

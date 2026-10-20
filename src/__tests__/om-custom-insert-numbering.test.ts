@@ -9,7 +9,7 @@ import { emptyCover } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { reflowSectionNumbers, insertCustomAfter, compareSectionNums } from '@/lib/om-section-numbering';
-import { zipCustomSections } from '@/lib/om-custom-buckets';
+import { builderExtraMajors, canvasMajors, zipCustomSections } from '@/lib/om-custom-buckets';
 import { idsForMajor, mergeHidden } from '@/lib/om-hide-sections';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
@@ -199,5 +199,29 @@ describe('custom major in a template number gap', () => {
       { customs: { 7: [major('6')], 9: [child('7.1')] }, hidden: [...idsForMajor(tpl.fixed, 1), 's8'], numbers: {} },
     ];
     saved.forEach((st) => expectMajorPrints(reopen(WSP, st)));
+  });
+
+  // The builder canvas paints the visible template groups plus OmBuilder's extraMajors; every custom
+  // must sit in a painted bucket, the major ahead of its child.
+  const painted = (st: St) =>
+    canvasMajors(tpl.sectionGroups.map((g) => g.major), (m) => st.hidden.includes('s' + m), builderExtraMajors(st.customs, tpl, st.hidden));
+  function expectCanvasShows(st: St) {
+    for (const s of [st, reopen(WSP, st)]) {
+      const order = painted(s).flatMap(({ major }) =>
+        [...(s.customs[major] || [])].sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum)).map((x) => x.title)
+      );
+      expect(order.filter((t) => t === 'Custom Major' || t === 'Child A')).toEqual(['Custom Major', 'Child A']);
+    }
+  }
+  it('canvas shows the custom major and its child, major first: nothing hidden, 6+8 hidden, 1+8 hidden', () => {
+    expectCanvasShows(majorAndChild(start(WSP)));
+    expectCanvasShows(hideAll(majorAndChild(start(WSP)), [6, 8]));
+    expectCanvasShows(hideAll(majorAndChild(start(WSP)), [1, 8]));
+  });
+  it('canvas shows both for manuals saved before this change, after reopen', () => {
+    const major = (n: string) => ({ id: 'c1', sectionNum: n, title: 'Custom Major', content: 'Text of Custom Major', level: 1 as const, insertAfter: '6' });
+    const child = (n: string) => ({ id: 'c2', sectionNum: n, title: 'Child A', content: 'Text of Child A', level: 2 as const, insertAfter: '7' });
+    expectCanvasShows(reopen(WSP, { customs: { 7: [major('7')], 8: [child('7.1')] }, hidden: [], numbers: {} }));
+    expectCanvasShows(reopen(WSP, { customs: { 7: [major('8')], 9: [child('9.1')] }, hidden: [], numbers: {} }));
   });
 });
