@@ -154,22 +154,28 @@ describe('keepTogether', () => {
     expect(rowOf(doc, '.om-table-block:not(.om-table-keep)').className).toBe('om-shell-flow');
   });
 
-  // jsdom has no layout: the 1.1 heading starts at 100px and the kept table block ends at 100 + h,
-  // the running header row is 54px; every other box is empty.
+  // jsdom has no layout. The 1.1 heading's border box starts at 100px and the kept table block
+  // ends at 100 + h; in the print shell's keep row the heading has an 8px top margin above it and
+  // the block an 18px bottom margin below it. The running header row is 54px.
   function withLayout(h: number) {
     vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
       const box = (top: number, height: number) => ({ top, bottom: top + height, left: 0, right: 720, width: 720, height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
       if (this.tagName === 'THEAD') return box(0, 54);
       if (/^H[234]$/.test(this.tagName) && this.textContent?.includes('Inspection Checklist')) return box(100, 20);
       if (this.matches('.om-table-block') && this.textContent?.includes('Pump 1')) return box(130, h - 30);
+      if (this.matches('table.om-print-shell tr.om-shell-keep') && this.textContent?.includes('Pump 1')) return box(92, 8 + h + 18);
       return box(0, 0);
     });
   }
   afterEach(() => vi.restoreAllMocks());
   const pageHeight = () => printPageBox(parse('')).height;
 
+  // What the kept row fills on a page: from the top of the row (the heading's top margin counts)
+  // to the bottom of the table block; the block's bottom margin may run past the page foot.
+  const fullPage = () => pageHeight() - 54 - 8;
+
   it('a kept table taller than a page prints as it does without the option, heading with the first rows', () => {
-    withLayout(pageHeight());
+    withLayout(fullPage() + 1);
     const kept = printShell(withTableOptions(checklistTable(), ALL));
     const plain = printShell(withTableOptions(checklistTable(), { ...ALL, keepTogether: undefined }));
     expect(kept.querySelector('.om-table-keep')).toBeNull();
@@ -178,7 +184,7 @@ describe('keepTogether', () => {
   });
 
   it('a kept table that fits on a page under the running header stays kept with its heading', () => {
-    withLayout(pageHeight() - 54);
+    withLayout(fullPage());
     const doc = printShell(withTableOptions(checklistTable(), ALL));
     const row = rowOf(doc, '.om-table-keep');
     expect(row.className).toBe('om-shell-keep');

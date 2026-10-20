@@ -91,8 +91,14 @@ describe('print page box', () => {
     const m = 0.55 * 96, s = 0.5 * 96;
     const box = pageBoxFrom('letter', [m, s, m, s], [s, s, s, s]);
     expect(box.width).toBe(720);
-    expect(box.height).toBeCloseTo(950.4, 6);
+    // 9.9in is 950.4px; Chrome prints it as 951px.
+    expect(box.height).toBe(951);
     expect(box.firstHeight).toBe(960);
+  });
+  it('rounds the content height up to a whole pixel, as Chrome prints it', () => {
+    // Measured in Chrome print: these content heights hold 947px, 953px and 955px of avoid-break blocks.
+    const at = (top: number, bottom: number) => pageBoxFrom('letter', [top * 96, 48, bottom * 96, 48]).height;
+    expect([at(0.57, 0.57), at(0.55, 0.53), at(0.55, 0.51), at(0.5, 0.5)]).toEqual([947, 953, 955, 960]);
   });
   it('reads landscape, A4 and explicit sizes; lengths in in, mm, pt, px', () => {
     expect(pageBoxFrom('letter landscape', [0, 0, 0, 0])).toMatchObject({ width: 1056, height: 816 });
@@ -202,17 +208,17 @@ describe('@page :first', () => {
     pageSheets(PRINT_PAGE);
     const box = printPageBox(document);
     expect(box.width).toBe(720);
-    expect(box.height).toBeCloseTo(950.4, 6);
+    expect(box.height).toBe(951);
     expect(box.firstHeight).toBe(960);
   });
-  it('measurePrintPages without a page box reads it from the document: 960px first page, then 950.4px', () => {
+  it('measurePrintPages without a page box reads it from the document: 960px first page, then 951px', () => {
     const root = printDom();
     const boxes = fakeLayout();
     pageSheets(PRINT_PAGE);
     measurePrintPages(root, '[data-sec]');
     const h = boxes.map((b) => parseFloat(b));
     expect(h).toHaveLength(3);
-    [960, 950.4, 950.4 - 54].forEach((v, i) => expect(h[i]).toBeCloseTo(v, 6));
+    [960, 951, 951 - 54].forEach((v, i) => expect(h[i]).toBeCloseTo(v, 6));
   });
 });
 

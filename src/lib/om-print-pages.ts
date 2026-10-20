@@ -46,7 +46,10 @@ export function pageBoxFrom(size: string, margins: Margins, firstMargins?: Margi
   if (parts.includes('landscape') && w < h) [w, h] = [h, w];
   if (parts.includes('portrait') && w > h) [w, h] = [h, w];
   const f = firstMargins || margins;
-  return { width: w - margins[1] - margins[3], height: h - margins[0] - margins[2], firstHeight: h - f[0] - f[2] };
+  // Chrome rounds the height of a printed page's content area up to a whole pixel
+  // (Letter with 0.55in margins: 950.4px lays out as 951px).
+  const up = (n: number) => Math.ceil(n - 1e-6);
+  return { width: w - margins[1] - margins[3], height: up(h - margins[0] - margins[2]), firstHeight: up(h - f[0] - f[2]) };
 }
 
 function pageRules(doc: Document): CSSPageRule[] {
@@ -353,14 +356,29 @@ export function releaseOverPageKeeps(root: HTMLElement, blocks: Node[], runningH
     blocks.forEach((node, i) => {
       if (!isKeep(node)) return;
       const el = node as Element;
-      let top: Element = el;
+      let heading: Element | null = null;
       for (let j = i - 1; j >= 0; j -= 1) {
         if (isBlankBlock(blocks[j])) continue;
         const prev = blocks[j] as Element;
-        if (/^H[234]$/.test(prev.tagName || '')) top = prev;
+        if (/^H[234]$/.test(prev.tagName || '')) heading = prev;
         break;
       }
-      if (el.getBoundingClientRect().bottom - top.getBoundingClientRect().top > size.height - headH) tooTall.push(el);
+      // Measured as the print shell holds it: heading and table glued in one keep row, from the
+      // top of the row (the heading's top margin included) to the bottom of the table block. The
+      // block's bottom margin is left out: it may run past the page foot, where it is truncated.
+      const shell = doc.createElement('table');
+      shell.className = 'om-print-shell';
+      const row = shell.createTBody().insertRow();
+      row.className = 'om-shell-keep';
+      const glued = doc.createElement('div');
+      glued.className = 'om-keep-head';
+      if (heading) glued.appendChild(heading.cloneNode(true));
+      glued.appendChild(el.cloneNode(true));
+      row.insertCell().appendChild(glued);
+      root.appendChild(shell);
+      const h = glued.lastElementChild!.getBoundingClientRect().bottom - row.getBoundingClientRect().top;
+      shell.remove();
+      if (h > size.height - headH) tooTall.push(el);
     });
     tooTall.forEach((el) => {
       el.classList.remove('om-table-keep');
