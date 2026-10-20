@@ -79,6 +79,14 @@ export function refileCustomBuckets(
     const shown = majorOfSectionNum((numbers[id] || '').trim() || num, 0);
     if (shown && !byShown.has(shown)) byShown.set(shown, parseInt(tm[1], 10));
   });
+  // A custom major's own sections go with it, to the bucket it is filed in.
+  Object.entries(map || {}).forEach(([k, list]) => {
+    (list || []).forEach((s) => {
+      if (s.level !== 1 || isSoloPage(s) || s.box) return;
+      const shown = majorOfSectionNum(s.sectionNum, 0);
+      if (shown && !byShown.has(shown)) byShown.set(shown, parseInt(k, 10) || 0);
+    });
+  });
   let moved = false;
   const next: Record<number, CustomSection[]> = {};
   Object.entries(map || {}).forEach(([k, list]) => {

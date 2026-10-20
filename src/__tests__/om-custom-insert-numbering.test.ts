@@ -1,0 +1,138 @@
+// @vitest-environment node
+// insertCustomAfter numbers a new custom in shown numbers (sectionOverrides.numbers), not in
+// template numbers, and a custom major's own sections are filed with it. Each case checks that
+// the TOC and the body print the same numbers in number order, live and after reopen.
+import { describe, expect, it } from 'vitest';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
+import { emptyCover } from '@/lib/om-front-matter';
+import { emptySectionOverrides } from '@/lib/om-section-overrides';
+import { getOmTemplate } from '@/lib/om-template';
+import { reflowSectionNumbers, insertCustomAfter, compareSectionNums } from '@/lib/om-section-numbering';
+import { zipCustomSections } from '@/lib/om-custom-buckets';
+import { idsForMajor, mergeHidden } from '@/lib/om-hide-sections';
+import type { CustomSection } from '@/components/OmSectionInsert';
+
+type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
+type Tpl = ReturnType<typeof getOmTemplate>;
+type St = { customs: Record<number, CustomSection[]>; hidden: string[]; numbers: Record<string, string> };
+
+const PS = { projectType: 'PS', docType: 'OMM', psTemplateId: 'ps-go-by', documentNumber: 'MCI-PS-9999997-OMM-REV0' } as Ctx;
+const WSP = { projectType: 'PS', docType: 'WSP', wspTemplateId: 'wsp-endurance', documentNumber: 'MCI-PS-9999997-WSP-REV0' } as Ctx;
+const TRT = { projectType: 'TRT', docType: 'OMM', wetTemplateId: 'plh-goby', documentNumber: 'MCI-TRT-9999997-OMM-REV0' } as Ctx;
+const CP = { projectType: 'CP', docType: 'OMM', psTemplateId: 'cp-vms-omm', documentNumber: 'MCI-CP-9999997-OMM-REV0' } as Ctx;
+
+const tplOf = (c: Ctx): Tpl =>
+  getOmTemplate(c.projectType, { psTemplateId: c.psTemplateId, wetTemplateId: c.wetTemplateId, documentNumber: c.documentNumber, docType: c.docType, wspTemplateId: c.wspTemplateId } as Parameters<typeof getOmTemplate>[1]);
+const flat = (m: St['customs']) => Object.values(m).flat();
+const ov = (st: St) => ({ ...emptySectionOverrides(), hidden: st.hidden, numbers: st.numbers });
+
+// As OmBuilder does: reflow, then zip into buckets with the layout.
+function hide(tpl: Tpl, st: St, major: number): St {
+  const hidden = mergeHidden(st.hidden, idsForMajor(tpl.fixed, major));
+  const flowed = reflowSectionNumbers(tpl.fixed, flat(st.customs), st.numbers, hidden, tpl.parentHeadings);
+  const customs = zipCustomSections(st.customs, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden });
+  return { hidden, numbers: flowed.numberOverrides, customs };
+}
+// The template major a shown number sits under (the bucket the builder passes as major).
+function templateMajorOf(tpl: Tpl, st: St, contextNum: string): number {
+  const want = contextNum.split('.')[0];
+  for (const [id, lvl, num] of tpl.fixed) {
+    if (lvl !== 1 || st.hidden.includes(id) || !/^s\d+$/.test(id)) continue;
+    if (((st.numbers[id] || '').trim() || num) === want) return parseInt(id.slice(1), 10);
+  }
+  return parseInt(want, 10);
+}
+function add(tpl: Tpl, st: St, contextNum: string, level: 1 | 2 | 3, title: string): St {
+  const before = flat(st.customs);
+  const r = insertCustomAfter({ major: templateMajorOf(tpl, st, contextNum), contextNum, level, title, content: 'Body', fixed: tpl.fixed, customs: before, numberOverrides: st.numbers, hiddenIds: st.hidden });
+  const customs = zipCustomSections(st.customs, r.customs, { fixed: tpl.fixed, numberOverrides: r.numberOverrides, hiddenIds: st.hidden });
+  return { ...st, numbers: r.numberOverrides, customs };
+}
+function reopen(c: Ctx, st: St): St {
+  const out: { customs?: St['customs']; ov?: ReturnType<typeof ov> } = {};
+  applyDraftToState(
+    { ...c, client: 'E2E', description: 'insert numbering', projectNumber: '9999997', revision: '0', revisionLabel: '', docTypeName: '' } as OmBuilderContext,
+    { fields: { s1_1: 'x' }, customSections: JSON.parse(JSON.stringify(st.customs)), sectionOverrides: ov(st), ctx: { ...c } } as unknown as LoadedDraft,
+    {
+      setFields: () => {}, setMediaMap: () => {}, setCover: () => {}, setRevisionRows: () => {}, setCtx: () => {},
+      setCustomSections: (v: St['customs']) => (out.customs = v),
+      setSectionOverrides: (v: ReturnType<typeof ov>) => (out.ov = v),
+    } as unknown as Parameters<typeof applyDraftToState>[2]
+  );
+  return { customs: out.customs || {}, hidden: out.ov?.hidden || [], numbers: out.ov?.numbers || {} };
+}
+const start = (c: Ctx, hideMajor?: number): St => {
+  const st = reopen(c, { customs: {}, hidden: [], numbers: {} });
+  return hideMajor ? hide(tplOf(c), st, hideMajor) : st;
+};
+
+const strip = (x: string) => x.replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/\s+/g, ' ').trim();
+// TOC and body numbers, limited to the numbers both print (the body omits empty sections).
+function orders(c: Ctx, st: St) {
+  const tpl = tplOf(c);
+  const fields = Object.fromEntries(tpl.fixed.map(([id]) => [id, 'Body ' + id]));
+  const h = buildOmDocumentHtml({ ctx: c, cover: emptyCover(), revisionRows: [], fields, fixed: tpl.fixed, customSections: st.customs, mediaMap: {}, sectionOverrides: ov(st) } as Parameters<typeof buildOmDocumentHtml>[0]);
+  const k = h.indexOf('<div class="om-body"');
+  const toc = [...h.slice(0, k).matchAll(/class="toc-num"[^>]*>([^<]*)</g)].map((m) => m[1].trim());
+  const body = [...h.slice(k).matchAll(/<h([234])\b[^>]*>([\s\S]*?)<\/h\1>/g)].map((m) => strip(m[2]).replace(/^Section /, '').split(' ')[0]);
+  const shared = new Set(toc.filter((n) => body.includes(n)));
+  const uniq = (xs: string[]) => xs.filter((x, i) => shared.has(x) && xs.indexOf(x) === i);
+  return { toc: uniq(toc), body: uniq(body) };
+}
+function expectInOrder(c: Ctx, st: St) {
+  for (const s of [st, reopen(c, st)]) {
+    const o = orders(c, s);
+    expect(o.body).toEqual(o.toc);
+    const nums = o.body.map((n) => n.replace(/\.0$/, ''));
+    expect(nums.every((x, i) => i === 0 || compareSectionNums(nums[i - 1], x) < 0)).toBe(true);
+  }
+}
+const byTitle = (st: St, title: string) => flat(st.customs).find((s) => s.title === title);
+const bucketOf = (st: St, title: string) =>
+  Object.entries(st.customs).find(([, l]) => l.some((s) => s.title === title))?.[0];
+
+describe('insertCustomAfter numbers in shown numbers', () => {
+  it('(a) PS go-by, 1.0 hidden: a level-2 custom after shown 2.2 is saved as 2.3 under major 3', () => {
+    const tpl = tplOf(PS);
+    const st = add(tpl, start(PS, 1), '2.2', 2, 'Custom A');
+    expect(byTitle(st, 'Custom A')?.sectionNum).toBe('2.3');
+    expect(bucketOf(st, 'Custom A')).toBe('3');
+    // Shown major 2's own subsections stay 2.x.
+    tpl.fixed.filter(([id]) => id.startsWith('s3_')).forEach(([id]) => expect(String(st.numbers[id])).toMatch(/^2\./));
+    expectInOrder(PS, st);
+  });
+
+  it('(b) WSP Endurance: a level-1 custom major plus a child, then a major hidden, prints the major before its child', () => {
+    const tpl = tplOf(WSP);
+    const s1 = add(tpl, start(WSP), '12', 1, 'Custom major');
+    const s2 = add(tpl, s1, String(byTitle(s1, 'Custom major')?.sectionNum), 2, 'Child');
+    expect(bucketOf(s2, 'Child')).toBe(bucketOf(s2, 'Custom major'));
+    expectInOrder(WSP, s2);
+    const s3 = hide(tpl, s2, 3);
+    expect(bucketOf(s3, 'Child')).toBe(bucketOf(s3, 'Custom major'));
+    expectInOrder(WSP, s3);
+  });
+
+  it('(c) WSP Endurance: a level-2 custom, then a major hidden, keeps the 8.0 heading ahead of 8.x', () => {
+    const tpl = tplOf(WSP);
+    const s1 = add(tpl, start(WSP), '8.2', 2, 'Custom C');
+    expect(byTitle(s1, 'Custom C')?.sectionNum).toBe('8.3');
+    expectInOrder(WSP, s1);
+    expectInOrder(WSP, hide(tpl, s1, 3));
+  });
+
+  it("a level-2 custom under a renumbered major leaves other majors' level-3 sections alone", () => {
+    for (const [c, ctx] of [[TRT, '2.1'], [CP, '1.1']] as const) {
+      const tpl = tplOf(c);
+      const h = start(c, 1);
+      const st = add(tpl, h, ctx, 2, 'Custom D');
+      const others = (s: St) =>
+        tpl.fixed
+          .filter(([id, l]) => l === 3 && !s.hidden.includes(id) && !String(s.numbers[id] || '').startsWith(ctx.split('.')[0] + '.'))
+          .map(([id]) => id + '=' + s.numbers[id]);
+      expect(others(st)).toEqual(others(h));
+      expectInOrder(c, st);
+    }
+  });
+});
