@@ -32,6 +32,9 @@ vi.mock('@/lib/om-print-pages', () => ({
 import { joinMergedCells, repeatMergedCellsAtPageBreaks } from '@/lib/om-print-merge';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+// jsdom has no CSS.escape (the row menu focus after a delete uses it); the ids here need no escaping.
+const g = globalThis as unknown as { CSS?: { escape?: (s: string) => string } };
+if (!g.CSS?.escape) g.CSS = { ...(g.CSS || {}), escape: (s: string) => s };
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
