@@ -124,6 +124,25 @@ export function templateParentForDisplay(
   return null;
 }
 
+/**
+ * Where a target sits on the builder canvas: the om-sec-<key> elements to try, in order, and the
+ * canvas major that holds them (template major for built-in sections, bucket for custom ones).
+ */
+export function xrefCanvasSpot(id: string, model: XrefModel): { keys: string[]; major: number } | null {
+  if (!isXrefId(id)) return null;
+  const fixed = model.fixed.find(([fid]) => fid === id);
+  if (fixed) return { keys: [id], major: majorOf(fixed[2]) };
+  if (id.startsWith('parent:')) {
+    const templateNum = id.slice('parent:'.length);
+    const kids = model.fixed.filter(([, , n]) => n.startsWith(templateNum + '.')).map(([kid]) => kid);
+    return { keys: [fieldIdFromSectionNum(templateNum), ...kids], major: majorOf(templateNum) };
+  }
+  for (const [bucket, list] of Object.entries(model.customSections || {})) {
+    if ((list || []).some((s) => s.id === id)) return { keys: [id], major: parseInt(bucket, 10) || 0 };
+  }
+  return null;
+}
+
 /** Visible sections a reference can point at, in section order (one per number; a custom section wins). */
 export function listXrefTargets(model: XrefModel): XrefTarget[] {
   const rows = collectRows(model).filter((r) => !r.hidden);
