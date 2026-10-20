@@ -4,7 +4,7 @@ import { useState, type ReactNode } from 'react';
 import type { SafetyAlertType, SectionSafetyAlert } from '@/lib/om-media';
 import { SAFETY_ALERT_TYPES } from '@/lib/om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
-import { effectiveAlertLabel, effectiveAlertText, normalizeSafetyAlertMessage, safeAlertType } from '@/lib/om-safety';
+import { SAFETY_LABEL_COL_PX, effectiveAlertLabel, effectiveAlertText, normalizeSafetyAlertMessage, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
 
 export function OmSafetyAlertRow({
@@ -30,7 +30,7 @@ export function OmSafetyAlertRow({
 
   return (
     <div className="border border-[#111] bg-white text-[11px] overflow-hidden">
-      <div className="grid items-stretch" style={{ gridTemplateColumns: 'auto 48px 158px 1fr auto' }}>
+      <div className="grid items-stretch" style={{ gridTemplateColumns: `auto 48px ${SAFETY_LABEL_COL_PX}px 1fr auto` }}>
         <div className="flex items-center px-1 border-r border-[#111]">{leading}</div>
         <div className="flex items-center justify-center border-r border-[#111] py-1.5">
           {/* eslint-disable-next-line @next/next/no-img-element */}

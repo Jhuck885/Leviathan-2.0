@@ -45,10 +45,18 @@ function iconHtml(type: SafetyAlertType): string {
   );
 }
 
+/**
+ * Width of the alert label column (WARNING, CAUTION, NOTE, DANGER), the same for every type: the longest
+ * stock label (WARNING, about 55-63 px in bold 11 px Century Gothic or its fallbacks) plus its 10 px side padding,
+ * with room for the type picker's arrow on the canvas. The icon column stays 48 px; the definition takes the rest.
+ * A longer custom legend label (up to 60 characters) wraps inside this column (overflow-wrap:anywhere on the label cell).
+ */
+export const SAFETY_LABEL_COL_PX = 96;
+
 function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
   return (
     `<div class="om-safety-alert" style="` +
-    `display:grid;grid-template-columns:48px 158px 1fr;` +
+    `display:grid;grid-template-columns:48px ${SAFETY_LABEL_COL_PX}px 1fr;` +
     `width:calc(100% - 2px);max-width:calc(100% - 2px);box-sizing:border-box;` +
     `border:1px solid ${LINE};margin:12px 0 14px;` +
     `font-family:${OM_FONT_STACK};font-size:11px;background:#fff;` +
@@ -60,7 +68,7 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
     `">${icon}</div>` +
     `<div class="om-safety-label" style="` +
     `border-right:1px solid ${LINE};padding:8px 10px;` +
-    `font-weight:700;letter-spacing:0.03em;` +
+    `font-weight:700;letter-spacing:0.03em;overflow-wrap:anywhere;` +
     `display:flex;align-items:center;` +
     `">${label}</div>` +
     `<div class="om-safety-msg" style="` +
