@@ -167,6 +167,17 @@ describe('legend placement follows what prints', () => {
     expect(placement({ fields: empty }).dropped.has('s2_1')).toBe(false);
   });
 
+  it.each(['s2_1', 's2_2'])('%s flagged in a TRT go-by, with or without its own text, prints its legend and is not dropped', (id) => {
+    for (const fields of [{ ...FIELDS, [id]: 'Own intro body' }, { ...FIELDS, [id]: '' }]) {
+      const m = { fields, mediaMap: { [id]: L } };
+      // The template 1.3 legend plus this section's own.
+      expect(legends(print(m))).toBe(2);
+      expect(placement(m).dropped.has(id)).toBe(false);
+      expect(placement(m).covered.has(id)).toBe(false);
+      expect(placement({ fields }).dropped.has(id)).toBe(false);
+    }
+  });
+
   it('marks the sections that print: stock, custom, major intro, and a major that prints once flagged', () => {
     const p = placement({ customSections: custom13, mediaMap: { c13: L } });
     expect(p.dropped.has('c13')).toBe(false);
@@ -302,6 +313,16 @@ describe('builder notice follows print', () => {
     await mount({ fields: s21Text, mediaMap: { s2_1: L } });
     expect(cardText('s2_1')).toContain('prints here');
     expect(cardText('s2_1')).not.toContain('does not print');
+  });
+
+  it.each(['s2_1', 's2_2'])('%s in a TRT go-by offers + Safety Legend and its flag says prints here, with or without text', async (id) => {
+    for (const fields of [{ ...FIELDS, [id]: 'Own intro body' }, { ...FIELDS, [id]: '' }]) {
+      await mount({ fields });
+      expect(legendButtons(sectionEl(id))).toBe(1);
+      await mount({ fields, mediaMap: { [id]: L } });
+      expect(cardText(id)).toContain('prints here');
+      expect(cardText(id)).not.toContain('does not print');
+    }
   });
 
   it('should: a custom 1.3 with every stock 1.3.x hidden: the 1.3 intro says its legend does not print', async () => {
