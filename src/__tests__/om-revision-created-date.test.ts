@@ -98,6 +98,18 @@ describe('default revision row date', () => {
     expect(rows.map((r) => r.date)).toEqual(['03.05.2026']);
   });
 
+  it('builder: an existing number restarted as a Blank Doc (first open blank) shows today, not the old creation date', () => {
+    let rows: RevisionRow[] = [];
+    const noop = () => {};
+    applyDraftToState({ ...ctx, psTemplateId: 'blank', blankDocument: true }, { fields: {}, customSections: {}, mediaMap: {}, revisionRows: [], createdAt: CREATED_AT }, {
+      setFields: noop, setMediaMap: noop, setCustomSections: noop, setCover: noop,
+      setRevisionRows: (r) => (rows = r), setCtx: noop, setSectionOverrides: noop,
+    });
+    expect(rows.map((r) => r.date)).toEqual(['10.19.2026']);
+    // The same number reopened normally (it has saved work) still shows its creation date.
+    expect(open({ fields: { s1_1_1: 'Saved text.' }, revisionRows: [], createdAt: CREATED_AT }).map((r) => r.date)).toEqual(['03.05.2026']);
+  });
+
   it('builder: saved revision rows are kept as saved', () => {
     const saved: RevisionRow[] = [
       { issue: 'IFA', revision: '1', date: '07.04.2026', revisedSections: 'ALL', description: 'Approval' },

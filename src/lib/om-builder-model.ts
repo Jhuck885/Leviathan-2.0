@@ -464,6 +464,6 @@ export function applyDraftToState(
   if (!firstOpenBlank && Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
     setters.setRevisionRows(draft.revisionRows);
   } else {
-    setters.setRevisionRows(defaultRevisionRows(ctx, draft?.createdAt));
+    setters.setRevisionRows(defaultRevisionRows(ctx, firstOpenBlank ? undefined : draft?.createdAt));
   }
 }
