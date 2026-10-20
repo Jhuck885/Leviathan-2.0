@@ -114,6 +114,8 @@ export const LOGO_WIDTH_MAX = 90;
 export const DEFAULT_LOGO_WIDTH_PCT = 48;
 export const COVER_GAP_MIN = 0;
 export const COVER_GAP_MAX = 12;
+/** Blank lines above the banner, the system image and the project block on a new or blank cover. */
+export const COVER_GAP_DEFAULT = 5;
 
 const COVER_BODY_PX = 14;
 const COVER_BANNER_PX = COVER_BODY_PX * 2;
@@ -142,6 +144,16 @@ export function emptyCover(): OmCoverData {
     gapBeforeImage: 1,
     gapBeforeTitle: 1,
     bannerTitle: DEFAULT_COVER_BANNER,
+  };
+}
+
+/** The cover a new book or Blank Doc starts with. emptyCover stays what a saved cover lacking a gap prints. */
+export function newCover(): OmCoverData {
+  return {
+    ...emptyCover(),
+    gapBeforeBanner: COVER_GAP_DEFAULT,
+    gapBeforeImage: COVER_GAP_DEFAULT,
+    gapBeforeTitle: COVER_GAP_DEFAULT,
   };
 }
 
