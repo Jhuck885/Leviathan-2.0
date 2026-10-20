@@ -1,0 +1,315 @@
+/**
+ * Real print pagination for the O&M print window.
+ *
+ * Chrome does not tell a page which printed page an element lands on, so this lays a copy of the
+ * print DOM out in Chrome's own block fragmentation engine: a multi-column box whose columns are
+ * exactly one printed page's content area (from the document's @page rules). The same CSS and break
+ * rules print uses apply there (keep blocks, alerts, figures, text boxes, table rows and split rows),
+ * so the column an element falls in is the page it prints on. What multicol does not do by itself:
+ * - forced page breaks only break pages, so they are turned into column breaks in the copy;
+ * - @media print rules are switched on while measuring;
+ * - repeated table headers (the running page header and data table headers) are added back.
+ * The copy is removed and the stylesheets restored before this returns; the print DOM is not changed.
+ */
+
+export type PrintPageBox = { width: number; height: number; firstHeight: number };
+
+const PX: Record<string, number> = { in: 96, cm: 96 / 2.54, mm: 96 / 25.4, pt: 96 / 72, pc: 16, px: 1 };
+const SIZES: Record<string, [number, number]> = {
+  letter: [8.5 * 96, 11 * 96],
+  legal: [8.5 * 96, 14 * 96],
+  ledger: [11 * 96, 17 * 96],
+  a3: [297 * PX.mm, 420 * PX.mm],
+  a4: [210 * PX.mm, 297 * PX.mm],
+  a5: [148 * PX.mm, 210 * PX.mm],
+};
+const FORCED = /^(page|left|right|recto|verso|always)$/;
+const GAP = 400;
+
+export function cssLengthPx(value: string | null | undefined): number | null {
+  const m = String(value || '').trim().match(/^(-?\d*\.?\d+)(in|cm|mm|pt|pc|px)?$/i);
+  if (!m) return null;
+  return parseFloat(m[1]) * PX[(m[2] || 'px').toLowerCase()];
+}
+
+type Margins = [number, number, number, number];
+
+/** Content box of a printed page from an @page size value and margins (top, right, bottom, left). */
+export function pageBoxFrom(size: string, margins: Margins, firstMargins?: Margins): PrintPageBox {
+  let [w, h] = SIZES.letter;
+  const parts = String(size || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const lengths = parts.map(cssLengthPx).filter((n): n is number => n != null);
+  const named = parts.find((p) => SIZES[p]);
+  if (named) [w, h] = SIZES[named];
+  if (lengths.length === 2) [w, h] = lengths as [number, number];
+  else if (lengths.length === 1) [w, h] = [lengths[0], lengths[0]];
+  if (parts.includes('landscape') && w < h) [w, h] = [h, w];
+  if (parts.includes('portrait') && w > h) [w, h] = [h, w];
+  const f = firstMargins || margins;
+  return { width: w - margins[1] - margins[3], height: h - margins[0] - margins[2], firstHeight: h - f[0] - f[2] };
+}
+
+function pageRules(doc: Document): CSSPageRule[] {
+  const out: CSSPageRule[] = [];
+  Array.from(doc.styleSheets).forEach((sheet) => {
+    let rules: CSSRuleList;
+    try {
+      rules = sheet.cssRules;
+    } catch {
+      return;
+    }
+    Array.from(rules).forEach((r) => {
+      if ((r as CSSPageRule).selectorText !== undefined && r.type === 6) out.push(r as CSSPageRule);
+    });
+  });
+  return out;
+}
+
+/** Printed page content box from the document's @page rules (Letter, no margins when none are set). */
+export function printPageBox(doc: Document): PrintPageBox {
+  let size = '';
+  let margins: Margins = [0, 0, 0, 0];
+  let first: Margins | undefined;
+  const read = (r: CSSPageRule, base: Margins): Margins =>
+    (['top', 'right', 'bottom', 'left'] as const).map((side, i) => {
+      const v = cssLengthPx(r.style.getPropertyValue('margin-' + side));
+      return v == null ? base[i] : v;
+    }) as Margins;
+  pageRules(doc).forEach((r) => {
+    const sel = (r.selectorText || '').trim();
+    if (!sel) {
+      size = r.style.getPropertyValue('size') || size;
+      margins = read(r, margins);
+    }
+  });
+  pageRules(doc).forEach((r) => {
+    if ((r.selectorText || '').trim() === ':first') first = read(r, first || margins);
+  });
+  return pageBoxFrom(size, margins, first);
+}
+
+/** Switch @media print rules on (and screen-only rules off); returns the undo. */
+function printMediaOn(doc: Document): () => void {
+  const saved: [CSSMediaRule, string][] = [];
+  const walk = (rules: CSSRuleList) => {
+    Array.from(rules).forEach((r) => {
+      const m = r as CSSMediaRule;
+      if (r.type !== 4 || !m.media) return;
+      const text = m.media.mediaText;
+      const print = /\bprint\b/.test(text) && !/^\s*not\b/.test(text);
+      const next = print ? 'all' : /\bscreen\b/.test(text) ? 'not all' : text;
+      if (next !== text) {
+        saved.push([m, text]);
+        m.media.mediaText = next;
+      }
+      walk(m.cssRules);
+    });
+  };
+  Array.from(doc.styleSheets).forEach((sheet) => {
+    try {
+      walk(sheet.cssRules);
+    } catch {
+      /* cross-origin sheet */
+    }
+  });
+  return () => saved.forEach(([m, text]) => (m.media.mediaText = text));
+}
+
+function forcedBreak(el: Element, side: 'before' | 'after'): boolean {
+  const cs = el.ownerDocument.defaultView!.getComputedStyle(el);
+  return FORCED.test(side === 'before' ? cs.breakBefore : cs.breakAfter);
+}
+
+/** A multicol box that stands in for printed pages; columns are pages. */
+class Pages {
+  readonly box: HTMLDivElement;
+  constructor(doc: Document, readonly width: number, height: number) {
+    this.box = doc.createElement('div');
+    this.box.setAttribute('aria-hidden', 'true');
+    this.box.style.cssText =
+      `position:absolute;left:0;top:0;width:${width}px;height:${height}px;column-width:${width}px;` +
+      `column-gap:${GAP}px;column-fill:auto;margin:0;padding:0;border:0;visibility:hidden;pointer-events:none;`;
+    doc.body.appendChild(this.box);
+  }
+  colAt(x: number): number {
+    return Math.max(0, Math.floor((x - this.box.getBoundingClientRect().left + 1) / (this.width + GAP)));
+  }
+  /** Column of an element's first box, or null when it has no box. */
+  first(el: Element): number | null {
+    const r = Array.from(el.getClientRects()).find((x) => x.width > 0 || x.height > 0);
+    return r ? this.colAt(r.left) : null;
+  }
+  last(el: Element): number | null {
+    const rs = Array.from(el.getClientRects()).filter((x) => x.width > 0 || x.height > 0);
+    return rs.length ? Math.max(...rs.map((r) => this.colAt(r.left))) : null;
+  }
+  /** Columns the content fills. */
+  count(): number {
+    let n = -1;
+    this.box.querySelectorAll('*').forEach((el) => {
+      const c = this.last(el);
+      if (c != null && c > n) n = c;
+    });
+    return n + 1;
+  }
+}
+
+function spacer(doc: Document, h: number): HTMLElement {
+  const s = doc.createElement('div');
+  s.setAttribute('data-om-pp-gap', '1');
+  s.style.cssText = `display:block;height:${h}px;margin:0;padding:0;border:0;`;
+  return s;
+}
+
+/** Push the part of a split table cell that continues after column k down by h. */
+function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number): boolean {
+  const doc = cell.ownerDocument;
+  const walker = doc.createTreeWalker(cell, 5 /* SHOW_ELEMENT | SHOW_TEXT */);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (n.nodeType === 3) {
+      const text = n as Text;
+      const range = doc.createRange();
+      range.selectNodeContents(text);
+      if (!Array.from(range.getClientRects()).some((r) => pages.colAt(r.left) > k)) continue;
+      let lo = 0;
+      let hi = text.data.length - 1;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        range.setStart(text, mid);
+        range.setEnd(text, mid + 1);
+        const r = range.getClientRects()[0];
+        if (r && pages.colAt(r.left) > k) hi = mid;
+        else lo = mid + 1;
+      }
+      const tail = lo > 0 ? text.splitText(lo) : text;
+      tail.parentNode!.insertBefore(spacer(doc, h), tail);
+      return true;
+    }
+    const el = n as Element;
+    if (el.firstChild) continue;
+    const col = pages.first(el);
+    if (col != null && col > k) {
+      el.parentNode!.insertBefore(spacer(doc, h), el);
+      return true;
+    }
+  }
+  return false;
+}
+
+/** Add the table headers Chrome repeats at the top of each printed page a table continues on. */
+function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
+  const view = scope.ownerDocument.defaultView!;
+  scope.querySelectorAll('table').forEach((table) => {
+    if (table === skip) return;
+    const head = table.tHead;
+    if (!head || view.getComputedStyle(head).display !== 'table-header-group') return;
+    if (head.getBoundingClientRect().height <= 0) return;
+    // Chrome does not print a table header alone at the foot of a page: the table, and anything
+    // kept with it (a title with break-after: avoid), starts on the next page instead.
+    const headCol = pages.last(head);
+    const firstRow = table.tBodies[0]?.rows[0];
+    const rowCol = firstRow ? pages.first(firstRow) : null;
+    if (headCol != null && rowCol != null && rowCol > headCol) {
+      let start: Element = table;
+      for (let p = table.previousElementSibling; p; p = p.previousElementSibling) {
+        if (!/^avoid/.test(view.getComputedStyle(p).breakAfter) || pages.last(p) !== headCol) break;
+        start = p;
+      }
+      (start as HTMLElement).style.setProperty('break-before', 'column', 'important');
+    }
+    let prev = pages.last(head) ?? 0;
+    Array.from(table.tBodies).forEach((tbody) => {
+      Array.from(tbody.rows).forEach((row) => {
+        if (row.hasAttribute('data-om-pp-head')) return;
+        const start = pages.first(row);
+        if (start == null) return;
+        if (start > prev) {
+          Array.from(head.rows).forEach((hr, i) => {
+            const copy = hr.cloneNode(true) as HTMLElement;
+            copy.setAttribute('data-om-pp-head', '1');
+            if (i === 0) copy.style.setProperty('break-before', 'column', 'important');
+            tbody.insertBefore(copy, row);
+          });
+        }
+        // A row split across pages continues under the repeated header.
+        for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k) && guard < 100; k += 1, guard += 1) {
+          const h = head.getBoundingClientRect().height;
+          Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h));
+        }
+        prev = pages.last(row) ?? prev;
+      });
+    });
+  });
+}
+
+export type PrintPagination = {
+  /** Printed pages the document fills. */
+  pageCount: number;
+  /** 1-based printed page of each element of root matching the selector (elements without a box are left out). */
+  pages: Map<Element, number>;
+};
+
+/**
+ * Lay out `root` (the print window's #om-root, already in its print form) as Chrome prints it and
+ * return the printed page of each element matching `selector`. Front matter blocks separated by
+ * forced page breaks are measured one after the other; a root-level table whose header group
+ * repeats on every page (the running header) takes that header's height off every page.
+ */
+export function measurePrintPages(root: HTMLElement, selector: string, page?: PrintPageBox): PrintPagination {
+  const doc = root.ownerDocument;
+  const size = page || printPageBox(doc);
+  const restore = printMediaOn(doc);
+  const boxes: Pages[] = [];
+  const pages = new Map<Element, number>();
+  let used = 0;
+  try {
+    const segments: Element[][] = [];
+    Array.from(root.children).forEach((child, i, all) => {
+      const prev = all[i - 1];
+      if (!segments.length || forcedBreak(child, 'before') || (prev && forcedBreak(prev, 'after'))) segments.push([]);
+      segments[segments.length - 1].push(child);
+    });
+    segments.forEach((seg) => {
+      const shell = seg.length === 1 && seg[0].tagName === 'TABLE' ? (seg[0] as HTMLTableElement) : null;
+      const head = shell?.tHead;
+      const headH =
+        head && doc.defaultView!.getComputedStyle(head).display === 'table-header-group'
+          ? head.getBoundingClientRect().height
+          : 0;
+      const pagesBox = new Pages(doc, size.width, (used === 0 ? size.firstHeight : size.height) - headH);
+      boxes.push(pagesBox);
+      const wrap = root.cloneNode(false) as HTMLElement;
+      pagesBox.box.appendChild(wrap);
+      const targets: [Element, Element][] = [];
+      seg.forEach((el) => {
+        const copy = el.cloneNode(true) as HTMLElement;
+        wrap.appendChild(copy);
+        const list = (x: Element) => [...(x.matches(selector) ? [x] : []), ...Array.from(x.querySelectorAll(selector))];
+        const b = list(copy);
+        list(el).forEach((x, j) => targets.push([x, b[j]]));
+      });
+      const shellCopy = headH ? (wrap.firstElementChild as HTMLTableElement) : null;
+      shellCopy?.tHead?.style.setProperty('display', 'none', 'important');
+      // Forced page breaks become column breaks; the ones at the segment edges are the page starts.
+      Array.from(wrap.querySelectorAll('*')).forEach((el) => {
+        const s = (el as HTMLElement).style;
+        if (forcedBreak(el, 'before')) s.setProperty('break-before', 'column', 'important');
+        if (forcedBreak(el, 'after')) s.setProperty('break-after', 'column', 'important');
+      });
+      Array.from(wrap.children).forEach((el, i, all) => {
+        if (i === 0) (el as HTMLElement).style.setProperty('break-before', 'auto', 'important');
+        if (i === all.length - 1) (el as HTMLElement).style.setProperty('break-after', 'auto', 'important');
+      });
+      repeatTableHeads(pagesBox, wrap, shellCopy);
+      targets.forEach(([orig, copy]) => {
+        const col = pagesBox.first(copy);
+        if (col != null) pages.set(orig, used + col + 1);
+      });
+      used += pagesBox.count();
+    });
+    return { pageCount: used, pages };
+  } finally {
+    boxes.forEach((b) => b.box.remove());
+    restore();
+  }
+}

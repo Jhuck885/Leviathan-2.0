@@ -4,6 +4,7 @@ import { compareSectionNums } from './om-section-numbering';
 import type { MediaMap, SectionPdfAttachment } from './om-media';
 import type { FixedSection } from './om-template';
 import { isHidden, resolveSectionNum, type SectionOverrides } from './om-section-overrides';
+import { measurePrintPages } from './om-print-pages';
 
 const PAGE_H = Math.round((11 - 0.55 - 0.55) * 96);
 const RUNNING_HEADER = 34 + 18;
@@ -177,32 +178,6 @@ function previewUnits(root: HTMLElement): Unit[] {
   return units;
 }
 
-function shellKeep(row: HTMLElement): boolean {
-  const avoid = row.querySelector(
-    '.om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend, .om-keep-head, h2, h3, h4'
-  );
-  const table = row.querySelector('table.om-grid, table.om-table, .om-table-block');
-  if (avoid && !table) return true;
-  if (row.classList.contains('om-shell-flow')) return false;
-  return true;
-}
-
-function shellUnits(root: HTMLElement): Unit[] {
-  const rows = Array.from(root.querySelectorAll('table.om-print-shell > tbody > tr')) as HTMLElement[];
-  const units: Unit[] = [];
-  rows.forEach((row, i) => {
-    const unit = unitFrom([row], shellKeep(row));
-    if (!unit) return;
-    const next = rows[i + 1];
-    if (next) {
-      const gap = next.getBoundingClientRect().top - row.getBoundingClientRect().bottom;
-      if (gap > 0) unit.gap = gap;
-    }
-    units.push(unit);
-  });
-  return units;
-}
-
 function frontPages(el: HTMLElement | null): number {
   if (!el) return 0;
   const h = Math.max(el.offsetHeight, el.getBoundingClientRect().height);
@@ -343,22 +318,39 @@ export function pdfPagesInsertedBefore(entryNum: string, bySec: Record<string, n
   return sum;
 }
 
+/**
+ * Print window: the page each heading really prints on (see om-print-pages). Stamping can change
+ * the TOC's own height (and so every later page), so it is measured again when it does.
+ */
+function applyPrintTocPages(root: HTMLElement): Record<string, number> {
+  const toc = root.querySelector('.om-toc');
+  let byNum: Record<string, number> = {};
+  for (let pass = 0; pass < 2; pass += 1) {
+    const before = toc ? toc.getBoundingClientRect().height : 0;
+    byNum = {};
+    measurePrintPages(root, '[data-sec]').pages.forEach((page, el) => {
+      if (!el.closest('.om-toc')) remember(byNum, el.getAttribute('data-sec') || '', page);
+    });
+    const pages = Object.values(byNum);
+    stampToc(root, byNum, pages.length ? Math.min(...pages) : 1);
+    if (!toc || toc.getBoundingClientRect().height === before) break;
+  }
+  return byNum;
+}
+
 export function applyMeasuredTocPages(root: HTMLElement): Record<string, number> {
-  const printShell = !!root.querySelector('table.om-print-shell');
+  if (root.querySelector('table.om-print-shell')) return applyPrintTocPages(root);
   const doc = root.ownerDocument;
   const prevWidth = root.style.width;
   const prevMax = root.style.maxWidth;
-  let style: HTMLStyleElement | null = null;
 
   root.style.width = '7.5in';
   root.style.maxWidth = '7.5in';
-  if (!printShell) {
-    root.classList.add('om-toc-measuring');
-    style = doc.createElement('style');
-    style.setAttribute('data-om-toc-measure', '1');
-    style.textContent = MEASURE_CSS;
-    (doc.head || doc.documentElement).appendChild(style);
-  }
+  root.classList.add('om-toc-measuring');
+  const style = doc.createElement('style');
+  style.setAttribute('data-om-toc-measure', '1');
+  style.textContent = MEASURE_CSS;
+  (doc.head || doc.documentElement).appendChild(style);
 
   try {
     void root.offsetHeight;
@@ -370,7 +362,7 @@ export function applyMeasuredTocPages(root: HTMLElement): Record<string, number>
     if (revision) next += frontPages(revision);
     if (toc) next += frontPages(toc);
     const firstBodyPage = next;
-    const units = printShell ? shellUnits(root) : previewUnits(root);
+    const units = previewUnits(root);
     const byNum = pack(units, firstBodyPage);
     stampToc(root, byNum, firstBodyPage);
     return byNum;
@@ -378,6 +370,6 @@ export function applyMeasuredTocPages(root: HTMLElement): Record<string, number>
     root.style.width = prevWidth;
     root.style.maxWidth = prevMax;
     root.classList.remove('om-toc-measuring');
-    if (style && style.parentNode) style.parentNode.removeChild(style);
+    if (style.parentNode) style.parentNode.removeChild(style);
   }
 }
