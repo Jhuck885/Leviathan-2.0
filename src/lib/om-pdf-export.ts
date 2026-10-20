@@ -499,13 +499,6 @@ export async function exportOmPdf(
   installTheadRunningHeader(w.document);
 
   try {
-    const root = w.document.getElementById('om-root');
-    if (root) applyMeasuredTocPages(root);
-  } catch (err) {
-    console.warn('TOC page measure failed', err);
-  }
-
-  try {
     paintLevel1BrandBlue(w.document, brandBlue);
   } catch (err) {
     console.warn('Level 1 color paint failed', err);
@@ -533,6 +526,15 @@ export async function exportOmPdf(
     );
   } else {
     w.alert(xrefLead + ACROBAT_PRINT_HINT);
+  }
+
+  // Measured last, on the print DOM exactly as it prints: the Acrobat sanitize above rewrites
+  // text (dashes, quotes, spaces) and can change where lines wrap.
+  try {
+    const root = w.document.getElementById('om-root');
+    if (root) applyMeasuredTocPages(root);
+  } catch (err) {
+    console.warn('TOC page measure failed', err);
   }
 
   w.focus();
