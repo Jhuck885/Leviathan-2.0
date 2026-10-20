@@ -1,10 +1,12 @@
 'use client';
 
 import { psBannerLabel } from '@/lib/om-ps-banner';
-import { useCallback, useLayoutEffect, useMemo, useState, type Dispatch, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
 import { SafetyLegendEditor } from './SafetyLegendEditor';
+import { SafetyLegendPreview } from './SafetyLegendPreview';
+import { SetSafetyLegendContext } from './om-safety-legend-context';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
 import { SectionMediaControls } from './SectionMediaControls';
@@ -436,8 +438,15 @@ export function OmBuilderCanvas(props: {
       .filter((page) => String(page.insertBefore || '') === anchor)
       .map((page) => renderSoloPage(page));
 
+  const setSafetyLegend = (next: SectionOverrides['safetyLegend']) =>
+    setSectionOverrides((prev) => {
+      const rest = { ...prev };
+      delete rest.safetyLegend;
+      return next ? { ...rest, safetyLegend: next } : rest;
+    });
+
   return (
-    <>
+    <SetSafetyLegendContext.Provider value={setSafetyLegend}>
       <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-28">
         <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
 
@@ -658,7 +667,7 @@ export function OmBuilderCanvas(props: {
             );
           };
 
-          const renderField = (id: string, num: string, title: string) => {
+          const renderField = (id: string, num: string, title: string, legendSlot?: ReactNode) => {
             const globalIdx = orderedFields.findIndex((f) => f.id === id);
             const nextNum =
               globalIdx >= 0 && globalIdx < orderedFields.length - 1
@@ -686,6 +695,7 @@ export function OmBuilderCanvas(props: {
                   isFixed
                   templateLegend={templateLegendIds.has(id)}
                   legendDropped={legendDroppedIds.has(id)}
+                  legendSlot={legendSlot}
                   sectionTitle={title}
                   onRename={(t) => renameSection(id, t)}
                   onDelete={() => deleteSection(id)}
@@ -784,13 +794,25 @@ export function OmBuilderCanvas(props: {
                         sub.label.replace(new RegExp('^' + sub.key + '\\s*'), '') ||
                         sub.label;
                       const rows: ReturnType<typeof renderField>[] = [];
+                      // The 1.3 legend editor, and the legend itself where print puts it: under the 1.3 heading,
+                      // before the 1.3 text (the print walk marks 1.3 as covered only when it prints the legend).
+                      const legendBlock =
+                        sub.key === '1.3' ? (
+                          <div className="space-y-1">
+                            <SafetyLegendEditor value={sectionOverrides.safetyLegend} onChange={setSafetyLegend} />
+                            {templateLegendIds.has(parentId) ? <SafetyLegendPreview legend={sectionOverrides.safetyLegend} /> : null}
+                          </div>
+                        ) : null;
+                      let legendPlaced = false;
                       if (needsParent && !renderedParent.has(parentId)) {
                         renderedParent.add(parentId);
+                        legendPlaced = !!legendBlock;
                         rows.push(
                           renderField(
                             parentId,
                             parentDisplay(sub.key),
-                            resolveSectionTitle(parentId, parentTitle, sectionOverrides)
+                            resolveSectionTitle(parentId, parentTitle, sectionOverrides),
+                            legendBlock
                           )
                         );
                       }
@@ -827,18 +849,7 @@ export function OmBuilderCanvas(props: {
                           </div>
                           {openSubs[sub.key] && (
                             <div className="px-3.5 py-3 space-y-3">
-                              {sub.key === '1.3' && (
-                                <SafetyLegendEditor
-                                  value={sectionOverrides.safetyLegend}
-                                  onChange={(next) =>
-                                    setSectionOverrides((prev) => {
-                                      const rest = { ...prev };
-                                      delete rest.safetyLegend;
-                                      return next ? { ...rest, safetyLegend: next } : rest;
-                                    })
-                                  }
-                                />
-                              )}
+                              {legendPlaced ? null : legendBlock}
                               {rows}
                             </div>
                           )}
@@ -896,6 +907,6 @@ export function OmBuilderCanvas(props: {
         </button>
         {draftStatus ? <span className="text-[10px] font-medium text-green-700 ml-1">{draftStatus}</span> : null}
       </OmBuilderToolsSlot>
-    </>
+    </SetSafetyLegendContext.Provider>
   );
 }

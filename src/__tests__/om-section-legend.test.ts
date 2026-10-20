@@ -20,16 +20,17 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 // Taken from main 99c0c39, before the section legend option existed.
 const MAIN_HASHES: Record<string, string> = {
-  psStock: '6193ad7b02623a7445eaa6abf3bbe49d308d259064f8993954a3bad813cb7097',
-  psRich: '6221e7b1c12bd565c474c85ddb31ddf5c3b36f7a011f1bcdccf566f4414fe6c4',
-  trtStock: '42dbfe6e7e479ce6892ae416bbacba6cf98404ff6255e98da931b5b6c32272ff',
-  trtCustom11OverHidden11: 'f8a24a2bd7a1f2f24476f2836de666f3cbb3303a4ca2540ceab2d5c9d4721a17',
+  // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
+  psStock: '300d54a593dcdc4cbbe9682e05aafc4c8896f0cbbfebd36b334f953a41599dbc',
+  psRich: 'f026d380836bdef28ebd0e6dbbf8bd394cd4aa7d9477cbe3e372b6f792898a16',
+  trtStock: '3658ffb03f68c2cbe1c1abc911a51094bd0441dc3bcfa86fd43d0d6122baaa63',
+  trtCustom11OverHidden11: 'aa277389a9b98cb2f1d3d19975ab447d47b7d00668a0c363e005e4a31b065e41',
   wsp: 'e2834b46a0ff0da2780bd4f1809521a4bc27571a03e1dbd53e4844786e3e18a0',
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
-  trtGoByMedia: 'd862285fbd37a0300d578163a527dcbd66e113dabee4b62c09cd265e54c7d208',
-  trtBlankMedia: '680d2c9ad9508196e4025f20a2fce79f07dd2fc5aecfd3edaf12124043e83e35', // same Border-off box padding change
+  trtGoByMedia: 'e500b109b023b26693b80ffb696ba06494cc4fac3127404996d6385c9e4d8d3f',
+  trtBlankMedia: 'a089aa4c979388ae9a218a19b9cbcb6889171534f269d334397912ff21a36e57', // same Border-off box padding change
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];

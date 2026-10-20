@@ -45,10 +45,10 @@ const ps = { documentNumber: 'MCI-PS-9999998-OMM-REV0', projectType: 'PS', docTy
 const trt = { documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', docType: 'OMM', wetTemplateId: 'plh-goby' } as Ctx;
 
 // Captured from origin/main aadc9e4 (stock legend, and a full manual with 1.3 content), fake clock 2026-10-19T12:00Z.
-const MAIN_LEGEND_SHA = '2f9b6475bdebf383f650c459feb1dad9a60b7f6668017d095343617b175615f3';
+const MAIN_LEGEND_SHA = 'fe285be80db3946d2a698e734bc990ecaf803ebb5c6026a36078e83cae5489aa';
 const MAIN_DOC_SHA: Record<string, string> = {
-  ps: '2456cdd588ab5585e1122fe8327ca604531b1ad53caa27a9f69e1793811fcc9e',
-  trt: '809979fd4c9671dd04d47db88a2729688df393296de52c891631b21f6cfad79f',
+  ps: 'caf5189a126d6d932da043ee41b8f9b605a1214b3f46c0fda8c80ff46110537f',
+  trt: 'b572b84eb41e2bb9a25ebae3b8533667744157238538172029866c1c6bed0c08',
 };
 
 const sha = (s: string) => createHash('sha256').update(s).digest('hex');
@@ -255,8 +255,9 @@ describe('templates keep legend overrides', () => {
 describe('inline safety alerts follow the legend', () => {
   // Captured on origin/main eab6f3b with the same fixture, fake clock 2026-10-19T12:00Z.
   const MAIN_INLINE_SHA: Record<string, string> = {
-    ps: '6daa4ae577c86a15d89fbd590300dd42a32686eabf2eb547dab2da9bdd0cbac9',
-    trt: '670494862bc19308570aed20ac52a3ae6a08e2933a5eca61988438e465e39650',
+    // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
+    ps: '78622a6b254dfe6397b530d7e8fbcd5d8fc87a58c62695be7b1243f532f38eab',
+    trt: '4388d9a9d5d82e6ba7f1710c859ebf9080600ed54bfd9a73fe8ddf8c160e865a',
   };
   type Media = Parameters<typeof buildOmDocumentHtml>[0]['mediaMap'];
   const alerts = [

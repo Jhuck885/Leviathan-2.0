@@ -12,7 +12,7 @@ import {
 } from '@/lib/om-media';
 import { FLOWTRONEX_HMI_BLUE } from '@/lib/om-presets/hmi-touchscreen';
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
-import { effectiveAlertLabel, effectiveAlertText, safeAlertType } from '@/lib/om-safety';
+import { SAFETY_LABEL_COL_PX, effectiveAlertLabel, effectiveAlertText, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
 
 interface Props {
@@ -225,7 +225,10 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                     >
                       {alType === 'NOTE' ? 'i' : alType === 'DANGER' ? '⚙' : '!'}
                     </div>
-                    <div className="w-40 flex items-center px-2 font-bold tracking-wide border-r border-gray-300 shrink-0">
+                    <div
+                      className="flex items-center px-2 font-bold tracking-wide border-r border-gray-300 shrink-0"
+                      style={{ width: SAFETY_LABEL_COL_PX }}
+                    >
                       <select
                         value={alType}
                         onChange={(e) =>
