@@ -45,7 +45,7 @@ function templateMajorOf(tpl: Tpl, st: St, contextNum: string): number {
 }
 function add(tpl: Tpl, st: St, contextNum: string, level: 1 | 2 | 3, title: string): St {
   const before = flat(st.customs);
-  const r = insertCustomAfter({ major: templateMajorOf(tpl, st, contextNum), contextNum, level, title, content: 'Body', fixed: tpl.fixed, customs: before, numberOverrides: st.numbers, hiddenIds: st.hidden });
+  const r = insertCustomAfter({ major: templateMajorOf(tpl, st, contextNum), contextNum, level, title, content: 'Text of ' + title, fixed: tpl.fixed, customs: before, numberOverrides: st.numbers, hiddenIds: st.hidden });
   const customs = zipCustomSections(st.customs, r.customs, { fixed: tpl.fixed, numberOverrides: r.numberOverrides, hiddenIds: st.hidden });
   return { ...st, numbers: r.numberOverrides, customs };
 }
@@ -134,5 +134,70 @@ describe('insertCustomAfter numbers in shown numbers', () => {
       expect(others(st)).toEqual(others(h));
       expectInOrder(c, st);
     }
+  });
+
+  it('TRT plh-goby, 1.0 hidden: a level-2 custom under shown 3 leaves the shown-2 parent headings alone', () => {
+    // plh-goby has parent headings with no field of their own (3.6, 4.1, 4.2). With 1.0 hidden,
+    // template 3.6 shows as 2.6, so its template number must not make it a sibling under shown 3.
+    const tpl = tplOf(TRT);
+    const h = start(TRT, 1);
+    for (const ctx of ['3.1', '3.2']) {
+      const st = add(tpl, h, ctx, 2, 'Custom E');
+      const slots = (s: St) => Object.entries(s.numbers).filter(([id]) => /^(s3_|parent:3\.)/.test(id)).map(([id, n]) => id + '=' + n);
+      expect(slots(st)).toEqual(slots(h));
+      expect(String(byTitle(st, 'Custom E')?.sectionNum)).toBe(ctx.split('.')[0] + '.' + (Number(ctx.split('.')[1]) + 1));
+      expectInOrder(TRT, st);
+    }
+  });
+});
+
+// A custom major filed under a number the template has no major for (WSP Endurance has no 7) prints as
+// itself, with its title and text, ahead of its own sections; no "7.0 Section 7" placeholder takes its place.
+describe('custom major in a template number gap', () => {
+  const tpl = tplOf(WSP);
+  const html = (st: St) => {
+    const fields = Object.fromEntries(tpl.fixed.map(([id]) => [id, 'Body ' + id]));
+    return buildOmDocumentHtml({ ctx: WSP, cover: emptyCover(), revisionRows: [], fields, fixed: tpl.fixed, customSections: st.customs, mediaMap: {}, sectionOverrides: ov(st) } as Parameters<typeof buildOmDocumentHtml>[0]);
+  };
+  const heads = (h: string) => {
+    const k = h.indexOf('<div class="om-body"');
+    return [...h.slice(k).matchAll(/<h([23])\b[^>]*>([\s\S]*?)<\/h\1>/g)].map((m) => strip(m[2]).replace(/^Section /, ''));
+  };
+  function expectMajorPrints(st: St) {
+    for (const s of [st, reopen(WSP, st)]) {
+      const major = byTitle(s, 'Custom Major');
+      const h = html(s);
+      const hs = heads(h);
+      expect(hs.filter((x) => x === `${major?.sectionNum}.0 Custom Major`)).toHaveLength(1);
+      expect(h).toContain('Text of Custom Major');
+      expect(hs.filter((x) => /^\d+\.0 Section \d+$/.test(x))).toEqual([]);
+      const child = byTitle(s, 'Child A');
+      if (child && bucketOf(s, 'Child A') === bucketOf(s, 'Custom Major')) {
+        expect(hs[hs.indexOf(`${major?.sectionNum}.0 Custom Major`) + 1]).toBe(`${child.sectionNum} Child A`);
+      }
+    }
+  }
+  const majorAndChild = (st: St) => {
+    const s1 = add(tpl, st, '6', 1, 'Custom Major');
+    return add(tpl, s1, String(byTitle(s1, 'Custom Major')?.sectionNum), 2, 'Child A');
+  };
+  const hideAll = (st: St, majors: number[]) => majors.reduce((s, m) => hide(tpl, s, m), st);
+
+  it('nothing hidden: a custom major after 6 plus a child', () => {
+    const st = majorAndChild(start(WSP));
+    expect(bucketOf(st, 'Child A')).toBe(bucketOf(st, 'Custom Major'));
+    expectMajorPrints(st);
+  });
+  it('then 6 and 8 hidden', () => expectMajorPrints(hideAll(majorAndChild(start(WSP)), [6, 8])));
+  it('then 1 and 8 hidden', () => expectMajorPrints(hideAll(majorAndChild(start(WSP)), [1, 8])));
+  it('manuals saved before this change reopen with the custom major printed', () => {
+    const major = (n: string) => ({ id: 'c1', sectionNum: n, title: 'Custom Major', content: 'Text of Custom Major', level: 1 as const, insertAfter: '6' });
+    const child = (n: string) => ({ id: 'c2', sectionNum: n, title: 'Child A', content: 'Text of Child A', level: 2 as const, insertAfter: '7' });
+    const saved: St[] = [
+      { customs: { 7: [major('8')], 9: [child('9.1')] }, hidden: [], numbers: {} },
+      { customs: { 7: [major('6')], 9: [child('7.1')] }, hidden: [...idsForMajor(tpl.fixed, 6), 's8'], numbers: {} },
+      { customs: { 7: [major('6')], 9: [child('7.1')] }, hidden: [...idsForMajor(tpl.fixed, 1), 's8'], numbers: {} },
+    ];
+    saved.forEach((st) => expectMajorPrints(reopen(WSP, st)));
   });
 });
