@@ -80,6 +80,8 @@ export type LoadedDraft = {
   sectionOverrides?: unknown;
   savedAt?: string;
   updatedAt?: string;
+  /** When the saved book was first created (server row), dating its default revision row. */
+  createdAt?: string;
 };
 
 function draftHasPayload(draft: LoadedDraft | null): boolean {
@@ -462,6 +464,6 @@ export function applyDraftToState(
   if (!firstOpenBlank && Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
     setters.setRevisionRows(draft.revisionRows);
   } else {
-    setters.setRevisionRows(defaultRevisionRows(ctx));
+    setters.setRevisionRows(defaultRevisionRows(ctx, draft?.createdAt));
   }
 }

@@ -64,6 +64,7 @@ function asBook(raw: Record<string, unknown> | null) {
     sectionOverrides: raw.sectionOverrides || ctx.sectionOverrides,
     savedAt: raw.savedAt || raw.updatedAt,
     updatedAt: raw.updatedAt || raw.savedAt,
+    createdAt: raw.createdAt,
     documentNumber: raw.documentNumber,
     status: raw.status || 'draft',
   };
@@ -82,6 +83,7 @@ function fromRecord(row: OmDraftRecord): Record<string, unknown> {
     sectionOverrides: ctx.sectionOverrides,
     savedAt: row.updatedAt,
     updatedAt: row.updatedAt,
+    createdAt: row.createdAt,
     status: row.status,
     savedBy: row.updatedBy || row.createdBy,
   };
@@ -250,7 +252,8 @@ export async function loadBook(documentNumber: string) {
   const serverRaw = await readServer(documentNumber);
   const pick =
     stampOf(driveRaw) >= stampOf(serverRaw) && driveRaw ? driveRaw : serverRaw || driveRaw;
-  return asBook(pick);
+  // A Drive copy has no creation time; the server row's is kept when the Drive copy wins.
+  return asBook(pick && serverRaw ? { ...pick, createdAt: serverRaw.createdAt } : pick);
 }
 
 export async function deleteBook(documentNumber: string): Promise<boolean> {
