@@ -28,16 +28,17 @@ const sha = (s: string) => createHash('sha256').update(s).digest('hex');
 
 // Taken from main 6fcab47, before text boxes could be placed in the block order.
 const MAIN_HASHES: Record<string, string> = {
-  psStock: '6193ad7b02623a7445eaa6abf3bbe49d308d259064f8993954a3bad813cb7097',
-  psRich: '6221e7b1c12bd565c474c85ddb31ddf5c3b36f7a011f1bcdccf566f4414fe6c4',
-  trtStock: '42dbfe6e7e479ce6892ae416bbacba6cf98404ff6255e98da931b5b6c32272ff',
-  trtCustom11OverHidden11: 'f8a24a2bd7a1f2f24476f2836de666f3cbb3303a4ca2540ceab2d5c9d4721a17',
+  // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
+  psStock: '929b307cddd6a3a2607c9e8c83af1d1d5142f2f3c1cb7a30eaf513f4be5b231e',
+  psRich: '3139697d6790ba369bee3a4939073ee05ab1ded70d56dbd483d51b005a304f40',
+  trtStock: '6392b6df11ad3919dab3a36e7642cf6d888575bed8ee16eefd9959662792e120',
+  trtCustom11OverHidden11: '6a4d2d5591818425fc1d616f1194e124f3f16e20b4423ac6f0680a18194cc036',
   wsp: 'e2834b46a0ff0da2780bd4f1809521a4bc27571a03e1dbd53e4844786e3e18a0',
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
-  trtGoByMedia: 'd862285fbd37a0300d578163a527dcbd66e113dabee4b62c09cd265e54c7d208',
-  trtBlankMedia: '680d2c9ad9508196e4025f20a2fce79f07dd2fc5aecfd3edaf12124043e83e35', // same Border-off box padding change
+  trtGoByMedia: 'fc3f24c715f7f333e5c32df4c5fc8055ce36f3989fffaa00c4f6f9107a55b8b0',
+  trtBlankMedia: '0aa7467364680b0e1ec207cdf77027a6dcc36386bcb8c8e6b93f4ac6e809aec9', // same Border-off box padding change
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];
