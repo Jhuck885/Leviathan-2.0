@@ -5,6 +5,7 @@ import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { atRevisionDate } from './fixtures/revision-date';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
@@ -39,16 +40,18 @@ const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
 function stockHtml(ctx: Ctx): string {
   const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });
-  return buildOmDocumentHtml({
-    ctx,
-    cover: emptyCover(),
-    revisionRows: defaultRevisionRows(ctx),
-    fields: initialOmFields(ctx as never),
-    fixed: tpl.fixed,
-    customSections: {},
-    mediaMap: initialOmMedia(ctx.projectType, null, false, ctx.psTemplateId, ctx.wetTemplateId, ctx.docType, ctx.documentNumber),
-    sectionOverrides: emptySectionOverrides(),
-  });
+  return atRevisionDate(() =>
+    buildOmDocumentHtml({
+      ctx,
+      cover: emptyCover(),
+      revisionRows: defaultRevisionRows(ctx),
+      fields: initialOmFields(ctx as never),
+      fixed: tpl.fixed,
+      customSections: {},
+      mediaMap: initialOmMedia(ctx.projectType, null, false, ctx.psTemplateId, ctx.wetTemplateId, ctx.docType, ctx.documentNumber),
+      sectionOverrides: emptySectionOverrides(),
+    })
+  );
 }
 
 function without(html: string, selector: string): string {
