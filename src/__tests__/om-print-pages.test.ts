@@ -3,14 +3,16 @@
 // read from the column it lands in. jsdom has no layout, so element boxes are faked from a
 // data-col attribute (the column, i.e. page, Chrome would put the element in); copies keep it.
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cssLengthPx, measurePrintPages, pageBoxFrom } from '@/lib/om-print-pages';
+import { cssLengthPx, measurePrintPages, pageBoxFrom, printPageBox } from '@/lib/om-print-pages';
 import { applyMeasuredTocPages } from '@/lib/om-toc-paginate';
 
 const PAGE = { width: 720, height: 950.4, firstHeight: 960 };
 const rect = (left: number, height = 10) => ({ left, top: 0, right: left + 10, bottom: height, width: 10, height, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
 
-// Columns are `width` wide with the 400px gap measurePrintPages puts between them.
-function fakeLayout(width = 720) {
+// Columns are `width` wide with the 400px gap measurePrintPages puts between them. data-col may
+// list several columns ("4,5": an element split across two pages). `override` can replace the
+// columns of any element (layout that depends on the current DOM).
+function fakeLayout(width = 720, override?: (el: Element) => number[] | null) {
   const STEP = width + 400;
   const boxes: string[] = [];
   const add = document.body.appendChild.bind(document.body);
@@ -18,19 +20,40 @@ function fakeLayout(width = 720) {
     if (n instanceof HTMLElement && n.style.columnWidth) boxes.push(n.style.height);
     return add(n);
   });
-  const colOf = (el: Element): number | null => {
+  const colsOf = (el: Element | null): number[] => {
+    if (!el) return [];
+    const o = override?.(el);
+    if (o) return o;
     const c = el.closest('[data-col]');
-    return c ? Number(c.getAttribute('data-col')) : null;
+    return c ? c.getAttribute('data-col')!.split(',').map(Number) : [];
+  };
+  const list = (cols: number[]) => {
+    const l = cols.map((c) => rect(c * STEP));
+    return Object.assign(l, { item: (i: number) => l[i] }) as unknown as DOMRectList;
   };
   vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
-    const c = colOf(this);
-    const list = c == null ? [] : [rect(c * STEP)];
-    return Object.assign(list, { item: (i: number) => list[i] }) as unknown as DOMRectList;
+    return list(colsOf(this));
   });
   vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
     if (this.tagName === 'THEAD') return rect(0, 54);
-    const c = colOf(this);
-    return rect(c == null ? 0 : c * STEP);
+    const c = colsOf(this);
+    return rect(c.length ? c[0] * STEP : 0);
+  });
+  // Text ranges: inside a [data-split-at=N] element split over two columns, characters from
+  // offset N on are in the second column.
+  Object.defineProperty(Range.prototype, 'getClientRects', {
+    configurable: true,
+    value: function (this: Range) {
+      const node = this.startContainer;
+      const el = node.nodeType === 3 ? node.parentElement : (node as Element);
+      const cols = colsOf(el);
+      const split = el?.closest('[data-split-at]');
+      const oneChar = node === this.endContainer && this.endOffset - this.startOffset === 1;
+      if (split && cols.length > 1 && oneChar) {
+        return list([this.startOffset < Number(split.getAttribute('data-split-at')) ? cols[0] : cols[1]]);
+      }
+      return list(cols);
+    },
   });
   return boxes;
 }
@@ -58,6 +81,7 @@ function printDom() {
 
 afterEach(() => {
   vi.restoreAllMocks();
+  delete (Range.prototype as { getClientRects?: unknown }).getClientRects;
   document.head.innerHTML = '';
   document.body.innerHTML = '';
 });
@@ -160,5 +184,92 @@ describe('print TOC page numbers', () => {
     fakeLayout(816);
     applyMeasuredTocPages(root);
     expect([...root.querySelectorAll('.toc-page')].map((e) => e.textContent)).toEqual(['3', '4', '6', '6']);
+  });
+});
+
+// jsdom does not parse @page rules, so the document's style sheets are faked with page rules.
+function pageSheets(rules: [string, Record<string, string>][]) {
+  const cssRules = rules.map(([selectorText, props]) => ({ type: 6, selectorText, style: { getPropertyValue: (k: string) => props[k] || '' } }));
+  vi.spyOn(document, 'styleSheets', 'get').mockReturnValue([{ cssRules }] as unknown as StyleSheetList);
+}
+const PRINT_PAGE: [string, Record<string, string>][] = [
+  ['', { size: 'letter', 'margin-top': '0.55in', 'margin-right': '0.5in', 'margin-bottom': '0.55in', 'margin-left': '0.5in' }],
+  [':first', { 'margin-top': '0.5in', 'margin-right': '0.5in', 'margin-bottom': '0.5in', 'margin-left': '0.5in' }],
+];
+
+describe('@page :first', () => {
+  it('the first printed page takes its height from @page :first, later pages from @page', () => {
+    pageSheets(PRINT_PAGE);
+    const box = printPageBox(document);
+    expect(box.width).toBe(720);
+    expect(box.height).toBeCloseTo(950.4, 6);
+    expect(box.firstHeight).toBe(960);
+  });
+  it('measurePrintPages without a page box reads it from the document: 960px first page, then 950.4px', () => {
+    const root = printDom();
+    const boxes = fakeLayout();
+    pageSheets(PRINT_PAGE);
+    measurePrintPages(root, '[data-sec]');
+    const h = boxes.map((b) => parseFloat(b));
+    expect(h).toHaveLength(3);
+    [960, 950.4, 950.4 - 54].forEach((v, i) => expect(h[i]).toBeCloseTo(v, 6));
+  });
+});
+
+describe('split table row', () => {
+  it('the part of a row that continues on the next page starts below the repeated header', () => {
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr data-col="4"><td><table class="om-table"><thead><tr><th>Description</th></tr></thead><tbody>
+        <tr data-col="4,5"><td data-split-at="6">alpha beta gamma</td><td><b data-col="4">x</b><i data-col="5"></i></td></tr>
+        </tbody></table></td></tr>`
+    );
+    fakeLayout();
+    const gaps: [string, string][] = [];
+    const real = Node.prototype.insertBefore;
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
+      if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-gap')) gaps.push([n.style.height, ref?.nodeType === 3 ? ref.textContent || '' : (ref as Element).tagName]);
+      return real.call(this, n, ref) as T;
+    });
+    measurePrintPages(root, '[data-sec]', PAGE);
+    // Header height (54px) inserted where each cell crosses onto the next page: before "beta gamma"
+    // in the text cell, before the element that starts on the next page in the other cell.
+    expect(gaps).toEqual([
+      ['54px', 'beta gamma'],
+      ['54px', 'I'],
+    ]);
+  });
+});
+
+describe('second measuring pass', () => {
+  it('when filling in the numbers makes the TOC longer, the pages are measured again', () => {
+    const root = printDom();
+    // The TOC fills two pages once its numbers are filled in, which moves every body page by one.
+    const filled = (toc: Element) => [...toc.querySelectorAll('.toc-page')].some((e) => e.textContent !== '0');
+    fakeLayout(816, (el) => (el.classList.contains('om-toc') ? (filled(el) ? [0, 1] : [0]) : null));
+    const toc = root.querySelector('.om-toc')!;
+    const realRect = toc.getBoundingClientRect.bind(toc);
+    vi.spyOn(toc, 'getBoundingClientRect').mockImplementation(() => ({ ...realRect(), height: filled(toc) ? 1100 : 400 }) as DOMRect);
+    applyMeasuredTocPages(root);
+    expect([...root.querySelectorAll('.toc-page')].map((e) => e.textContent)).toEqual(['4', '5', '7', '7']);
+  });
+});
+
+describe('forced breaks inside a measured block', () => {
+  it('break-before / break-after: page inside a segment become column breaks in the copy', () => {
+    const root = printDom();
+    document.head.insertAdjacentHTML('beforeend', '<style>tr.om-end{break-after:page}</style>');
+    root.querySelector('tr.om-major-break')!.setAttribute('style', 'color: rgb(9, 9, 9)');
+    root.querySelector('tr.om-major-break')!.insertAdjacentHTML('beforebegin', '<tr class="om-end" data-col="1" style="color: rgb(8, 8, 8)"><td>end</td></tr>');
+    fakeLayout();
+    const set: string[] = [];
+    const real = CSSStyleDeclaration.prototype.setProperty;
+    vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
+      real.apply(this, a);
+      if (a[1] === 'column' && /rgb\((9, 9, 9|8, 8, 8)\)/.test(this.cssText)) set.push(`${this.color} ${a[0]}`);
+    });
+    measurePrintPages(root, '[data-sec]', PAGE);
+    expect([...new Set(set)].sort()).toEqual(['rgb(8, 8, 8) break-after', 'rgb(9, 9, 9) break-before']);
   });
 });
