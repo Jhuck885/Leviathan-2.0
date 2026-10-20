@@ -942,9 +942,11 @@ export function SectionMediaControls({
           if (!box) return null;
           return (
             <Fragment key={`box-${box.id}`}>
-              <div className="flex items-start gap-1.5" data-testid="ordered-text-box">
-                <MoveButtons index={index} />
-                <div className="flex-1 min-w-0">
+              <div data-testid="ordered-text-box">
+                <div className="flex items-center gap-2 mb-1">
+                  <MoveButtons index={index} />
+                </div>
+                <div className="min-w-0">
                   {renderTextBox ? (
                     renderTextBox(box)
                   ) : (
