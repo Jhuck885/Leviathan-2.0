@@ -81,7 +81,7 @@ type Word = { text: string; href: string | null };
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label';
 
 type Block =
-  | { kind: TextKind; text: string; words: Word[] }
+  | { kind: TextKind; text: string; words: Word[]; anchors?: string[] }
   | { kind: 'img'; src: string }
   | { kind: 'gap' };
 
@@ -109,9 +109,25 @@ function plainWords(text: string): Word[] {
 
 type Char = { c: string; href: string | null };
 
+// A cross-reference from the export HTML: <a class="om-xref" href="#om-x-…"> to a heading's <span id="om-x-…">.
+const XREF_HREF = /^#om-x-[A-Za-z0-9_-]+$/;
+
+function linkHref(a: Element): string | null {
+  const raw = a.getAttribute('href') || '';
+  return a.classList.contains('om-xref') && XREF_HREF.test(raw) ? raw : safeLinkHref(raw);
+}
+
+/** A heading block, with the cross-reference anchors it holds (none: the block is unchanged). */
+function headingBlock(kind: TextKind, el: Element, strip: boolean): Block | null {
+  const words = wordsOf(el, strip);
+  const anchors = Array.from(el.querySelectorAll('span[id^="om-x-"]')).map((s) => s.id);
+  if (!words.length || !anchors.length) return textBlock(kind, words);
+  return { kind, text: words.map((w) => w.text).join(' '), words, anchors };
+}
+
 function pushTextChars(chars: Char[], node: Node, strip: boolean) {
   const a = node.parentElement?.closest('a');
-  const href = a ? safeLinkHref(a.getAttribute('href') || '') : null;
+  const href = a ? linkHref(a) : null;
   const text = winAnsi(node.nodeValue || '');
   for (const c of strip ? withoutSymbolFontChars(text) : text) chars.push({ c, href });
 }
@@ -202,11 +218,11 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       return;
     }
     if (tag === 'h2' || el.classList?.contains('om-major-heading')) {
-      push(textBlock('h2', wordsOf(el, strip)));
+      push(headingBlock('h2', el, strip));
       return;
     }
     if (tag === 'h3' || tag === 'h4' || el.classList?.contains('om-sub-heading')) {
-      push(textBlock('h3', wordsOf(el, strip)));
+      push(headingBlock('h3', el, strip));
       return;
     }
     if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line')) {
@@ -361,6 +377,10 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     y = PAGE_H - MARGIN;
   };
 
+  // Cross-references: heading positions by anchor id, and links waiting for them (a link can point forward).
+  const anchorAt = new Map<string, { page: PDFPage; top: number }>();
+  const xrefLinks: { page: PDFPage; rect: number[]; id: string }[] = [];
+
   const linkWords = (line: Word[], used: PDFFont, size: number, baseline: number) => {
     let i = 0;
     while (i < line.length) {
@@ -374,6 +394,11 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       const before = line.slice(0, i).map((w) => w.text).join(' ');
       const x = MARGIN + (i ? measure(before + ' ', used, size, fonts) : 0);
       const width = measure(line.slice(i, j + 1).map((w) => w.text).join(' '), used, size, fonts);
+      if (href.startsWith('#')) {
+        xrefLinks.push({ page, rect: [x, baseline - size * 0.25, x + width, baseline + size * 0.95], id: href.slice(1) });
+        i = j + 1;
+        continue;
+      }
       const annot = pdf.context.obj({
         Type: 'Annot',
         Subtype: 'Link',
@@ -386,9 +411,10 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     }
   };
 
-  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number) => {
-    lines.forEach((line) => {
+  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[]) => {
+    lines.forEach((line, n) => {
       if (y < MARGIN + size) newPage();
+      if (!n) anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
       const text = line.map((w) => w.text).join(' ');
       const color = rgb(0.07, 0.07, 0.07);
       if (fonts.symbol && SYMBOL_FONT_RE.test(text)) {
@@ -457,18 +483,32 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     }
     if (b.kind === 'h2') {
       y -= 10;
-      drawLines(wrap(b.words, bold, 12, maxW, fonts), bold, 12, 16);
+      drawLines(wrap(b.words, bold, 12, maxW, fonts), bold, 12, 16, b.anchors);
       y -= 2;
       continue;
     }
     if (b.kind === 'h3') {
       y -= 6;
-      drawLines(wrap(b.words, bold, 11, maxW, fonts), bold, 11, 15);
+      drawLines(wrap(b.words, bold, 11, maxW, fonts), bold, 11, 15, b.anchors);
       continue;
     }
     drawLines(wrap(b.words, font, FONT_SIZE, maxW, fonts), font, FONT_SIZE, LINE);
     if (b.kind === 'p') y -= 4;
   }
+
+  // Internal links go to the top of the heading's first line; one whose heading was not drawn stays text.
+  xrefLinks.forEach(({ page: at, rect, id }) => {
+    const dest = anchorAt.get(id);
+    if (!dest) return;
+    const annot = pdf.context.obj({
+      Type: 'Annot',
+      Subtype: 'Link',
+      Rect: rect,
+      Border: [0, 0, 0],
+      Dest: [dest.page.ref, 'XYZ', null, dest.top, null],
+    });
+    at.node.addAnnot(pdf.context.register(annot));
+  });
 
   return pdf.save();
 }
