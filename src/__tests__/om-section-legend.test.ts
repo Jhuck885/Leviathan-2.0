@@ -27,8 +27,9 @@ const MAIN_HASHES: Record<string, string> = {
   wsp: 'e2834b46a0ff0da2780bd4f1809521a4bc27571a03e1dbd53e4844786e3e18a0',
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
-  trtGoByMedia: '6aa4b38fb9e865a087d79660faedc87a9601a6a50f94ccf498a554dfd2abf54f',
-  trtBlankMedia: 'a4679f500fde911516ddac34cd6c0a4aafff5c7e70cb68ef8d1720a671264895',
+  // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
+  trtGoByMedia: 'd862285fbd37a0300d578163a527dcbd66e113dabee4b62c09cd265e54c7d208',
+  trtBlankMedia: '680d2c9ad9508196e4025f20a2fce79f07dd2fc5aecfd3edaf12124043e83e35', // same Border-off box padding change
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];
