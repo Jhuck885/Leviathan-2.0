@@ -290,7 +290,7 @@ function labelXrefChips(root: HTMLElement, xref: XrefContextValue) {
     const r = xref.resolve(chip.dataset.xref || '');
     const title =
       r.state === 'ok'
-        ? `Cross-reference to ${`${r.label} ${r.title}`.trim()}. If that section is hidden, deleted or not printed, this reference prints as ${XREF_MISSING_TEXT}.`
+        ? `Cross-reference to ${`${r.label} ${r.title}`.trim()}. If that section is hidden, deleted or not printed, this reference prints as ${XREF_MISSING_TEXT}. Ctrl+click to go to the section.`
         : r.state === 'hidden'
           ? `${r.label} is hidden. This reference prints as ${XREF_MISSING_TEXT}.`
           : `The referenced section was deleted. This reference prints as ${XREF_MISSING_TEXT}.`;
@@ -962,6 +962,13 @@ export function RichTextArea({
         onKeyUp={rememberRange}
         onClick={(e) => {
           rememberRange();
+          const chip = (e.target as HTMLElement | null)?.closest?.('[data-xref]') as HTMLElement | null;
+          if (chip && (e.ctrlKey || e.metaKey) && xref?.jump) {
+            e.preventDefault();
+            e.stopPropagation();
+            xref.jump(chip.dataset.xref || '');
+            return;
+          }
           const a = (e.target as HTMLElement | null)?.closest?.('a') as HTMLAnchorElement | null;
           if (!a) return;
           e.preventDefault();
