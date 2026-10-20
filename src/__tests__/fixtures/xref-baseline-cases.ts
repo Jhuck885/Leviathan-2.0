@@ -2,6 +2,7 @@
 // (see om-xref.test.ts); the hashes there were taken from main.
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { atRevisionDate } from './revision-date';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { displayLineHtml, formatRichText } from '@/lib/om-rich-text';
@@ -41,17 +42,19 @@ function build(ctx: Ctx, patch: Partial<Opts>): string {
     documentNumber: ctx.documentNumber,
     docType: ctx.docType,
   });
-  return buildOmDocumentHtml({
-    ctx,
-    cover: emptyCover(),
-    revisionRows: defaultRevisionRows(ctx),
-    fields: {},
-    fixed: tpl.fixed,
-    customSections: {},
-    mediaMap: {},
-    sectionOverrides: emptySectionOverrides(),
-    ...patch,
-  });
+  return atRevisionDate(() =>
+    buildOmDocumentHtml({
+      ctx,
+      cover: emptyCover(),
+      revisionRows: defaultRevisionRows(ctx),
+      fields: {},
+      fixed: tpl.fixed,
+      customSections: {},
+      mediaMap: {},
+      sectionOverrides: emptySectionOverrides(),
+      ...patch,
+    })
+  );
 }
 
 export function baselineCases(): Record<string, string> {

@@ -15,7 +15,7 @@ import {
   emptySectionOverrides,
   normalizeSectionOverrides,
 } from '@/lib/om-section-overrides';
-import { rebucketCustomSections, isSoloPage } from '@/lib/om-custom-buckets';
+import { rebucketCustomSections, refileCustomBuckets, isSoloPage } from '@/lib/om-custom-buckets';
 import { isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { majorBodyFieldId } from '@/lib/om-template';
@@ -450,7 +450,13 @@ export function applyDraftToState(
     )
   );
   if (!firstOpenBlank && draft?.customSections) {
-    setters.setCustomSections(rebucketCustomSections(flowedCustoms));
+    setters.setCustomSections(
+      refileCustomBuckets(rebucketCustomSections(flowedCustoms), {
+        fixed: tplForNumbers.fixed,
+        numberOverrides: flowed.numberOverrides,
+        hiddenIds: rawOverrides.hidden,
+      })
+    );
   } else {
     setters.setCustomSections({});
   }

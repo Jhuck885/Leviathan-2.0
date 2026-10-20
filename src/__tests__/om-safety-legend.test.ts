@@ -21,6 +21,7 @@ vi.mock('@/repositories/implementations/prisma-om-manual-repository', () => ({
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { effectiveAlertLabel, effectiveAlertText, renderSafetyAlertHtml, renderSafetyLegendHtml } from '@/lib/om-safety';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { REVISION_DATE } from './fixtures/revision-date';
 import { emptySectionOverrides, normalizeSectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { SAFETY_ALERT_DEFS } from '@/lib/om-media';
@@ -89,7 +90,7 @@ const edited = () =>
 
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(new Date('2026-10-19T12:00:00Z'));
+  vi.setSystemTime(REVISION_DATE);
 });
 afterEach(() => {
   vi.useRealTimers();

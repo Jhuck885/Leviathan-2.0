@@ -5,6 +5,7 @@ import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { atRevisionDate } from './fixtures/revision-date';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
@@ -23,14 +24,15 @@ const ctxs: Record<string, Ctx> = {
   trt: { documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', docType: 'OMM', wetTemplateId: 'plh-goby' } as Ctx,
   trtMmf: { documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', docType: 'OMM', wetTemplateId: 'mmf-filter-maint' } as Ctx,
 };
-// writeOmPdfBytes output on main f355daa for the stock manuals (same as om-pdf-write-symbols.test.ts and
-// /workspace/lev2-sym-evidence/baseline-f355daa.json), fake clock 2026-10-19T12:00Z, title 'T'.
+// writeOmPdfBytes output for the stock manuals (same as om-pdf-write-symbols.test.ts), fake clock
+// 2026-10-19T12:00Z, title 'T'. Re-baselined from main f781dc6 for the TOC number/title space and for cp1252
+// characters printed as WinAnsi codes; see om-pdf-write-symbols.test.ts.
 const MAIN: Record<string, string> = {
-  ps: '48492bf1548148120d96efde2c3095c4b40002fe9cc3a1a5d8ee9378f608e687',
-  psHousing: '0e83adf1ae877cff17bba25c176089eb9be7565a2d35812fd68ac852acb02dda',
-  psWtp: '48492bf1548148120d96efde2c3095c4b40002fe9cc3a1a5d8ee9378f608e687',
-  trt: '1b63aec07745d9e6af1c7c068d2ebedbf7928520708c27a1a92f76a30afb3472',
-  trtMmf: '26fbbac8668f1424eb616d352d1671688c1ea1de233d9809e72bfed38b61c0a0',
+  ps: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086',
+  psHousing: 'ffbcc153b06e5e015bfff5f6933ddb14ba5305fec192ef56a155b2ba1a9fc03c',
+  psWtp: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086',
+  trt: '12de79032a2e13fc76b09551959fb4a9ffa3b4c7e822a0eb9b6d9c92e98ed388',
+  trtMmf: 'db5ef477206b7b6367299934faf87cccc63347e467ca690658392c988a42f81f',
 };
 // Elements the backup writer now prints. Main printed nothing from them.
 const NEW_TEXT = '.om-indent, .om-hang, .om-blank, .om-safety-label, .om-safety-msg, .om-text-box';
@@ -39,16 +41,18 @@ const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
 function stockHtml(ctx: Ctx): string {
   const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });
-  return buildOmDocumentHtml({
-    ctx,
-    cover: emptyCover(),
-    revisionRows: defaultRevisionRows(ctx),
-    fields: initialOmFields(ctx as never),
-    fixed: tpl.fixed,
-    customSections: {},
-    mediaMap: initialOmMedia(ctx.projectType, null, false, ctx.psTemplateId, ctx.wetTemplateId, ctx.docType, ctx.documentNumber),
-    sectionOverrides: emptySectionOverrides(),
-  });
+  return atRevisionDate(() =>
+    buildOmDocumentHtml({
+      ctx,
+      cover: emptyCover(),
+      revisionRows: defaultRevisionRows(ctx),
+      fields: initialOmFields(ctx as never),
+      fixed: tpl.fixed,
+      customSections: {},
+      mediaMap: initialOmMedia(ctx.projectType, null, false, ctx.psTemplateId, ctx.wetTemplateId, ctx.docType, ctx.documentNumber),
+      sectionOverrides: emptySectionOverrides(),
+    })
+  );
 }
 
 function without(html: string, selector: string): string {
@@ -134,8 +138,11 @@ describe('backup PDF writer prints body text, text boxes, alerts and the safety 
     expect(lines.length).toBeGreaterThan(0);
     const text = await printed(await write(html));
     // Every body line is printed (wrapping only changes spacing, which flat() normalizes).
-    // Compared as ASCII: the writer maps dashes and quotes and prints other non-WinAnsi characters as spaces.
-    const ascii = (s: string) => flat(s.replace(/[\u2013\u2014\u2212]/g, '-').replace(/[\u2018\u2019]/g, "'").replace(/[\u201c\u201d]/g, '"').replace(/\u2026/g, '...').replace(/[^\x20-\x7e]/g, ' '));
+    // Compared as ASCII: the writer prints cp1252 characters as single WinAnsi bytes (read back here as
+    // latin1) and other characters as spaces, so every non-ASCII character counts as a space on both sides.
+    // Vulgar fractions such as ⅛ print as n/d.
+    const fractions = (s: string) => s.replace(/(\d?)([\u2150-\u215e])/g, (_, d: string, c: string) => (d ? `${d} ` : '') + c.normalize('NFKD').replace('\u2044', '/'));
+    const ascii = (s: string) => flat(fractions(s).replace(/\u2212/g, '-').replace(/[^\x20-\x7e]/g, ' '));
     const all = ascii(text);
     const missing = lines.filter((l) => !all.includes(ascii(l)));
     expect(missing).toEqual([]);

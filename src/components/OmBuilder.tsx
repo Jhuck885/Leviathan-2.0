@@ -717,7 +717,9 @@ export function OmBuilder() {
       hidden,
       tpl.parentHeadings
     );
-    setCustomSections((cur) => zipCustomSections(cur, flowed.customs));
+    setCustomSections((cur) =>
+      zipCustomSections(cur, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden })
+    );
     setSectionOverrides((prev) => ({ ...prev, hidden, numbers: flowed.numberOverrides }));
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers]);
   const hideIds = useCallback((ids: string[]) => {
@@ -730,7 +732,9 @@ export function OmBuilder() {
       tpl.parentHeadings
     );
     setHiddenSectionIds(hidden);
-    setCustomSections((cur) => zipCustomSections(cur, flowed.customs));
+    setCustomSections((cur) =>
+      zipCustomSections(cur, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden })
+    );
     setSectionOverrides((prev) => ({ ...prev, hidden, numbers: flowed.numberOverrides }));
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers]);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
@@ -808,7 +812,13 @@ export function OmBuilder() {
         numberOverrides: sectionOverrides.numbers || {},
         hiddenIds: sectionOverrides.hidden || [],
       });
-      setCustomSections((prev) => zipCustomSections(prev, result.customs));
+      setCustomSections((prev) =>
+        zipCustomSections(prev, result.customs, {
+          fixed: tpl.fixed,
+          numberOverrides: result.numberOverrides,
+          hiddenIds: sectionOverrides.hidden || [],
+        })
+      );
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
@@ -837,7 +847,13 @@ export function OmBuilder() {
         numberOverrides: sectionOverrides.numbers || {},
         hiddenIds: sectionOverrides.hidden || [],
       });
-      setCustomSections((prev) => zipCustomSections(prev, result.customs));
+      setCustomSections((prev) =>
+        zipCustomSections(prev, result.customs, {
+          fixed: tpl.fixed,
+          numberOverrides: result.numberOverrides,
+          hiddenIds: sectionOverrides.hidden || [],
+        })
+      );
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
@@ -854,7 +870,13 @@ export function OmBuilder() {
         hiddenIds: sectionOverrides.hidden || [],
       });
       if (!result) return;
-      setCustomSections((prev) => zipCustomSections(prev, result.customs));
+      setCustomSections((prev) =>
+        zipCustomSections(prev, result.customs, {
+          fixed: tpl.fixed,
+          numberOverrides: result.numberOverrides,
+          hiddenIds: sectionOverrides.hidden || [],
+        })
+      );
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
