@@ -82,7 +82,7 @@ function SoloPageCard({
     onMediaChange({ ...media, pageFlow: next });
   };
   return (
-    <div className="mt-2 rounded border border-[#1565A3]/40 bg-white p-2">
+    <div id={`om-sec-${page.id}`} className="mt-2 rounded border border-[#1565A3]/40 bg-white p-2">
       <div className="flex items-center justify-between gap-2 mb-1">
         <span className="text-[10px] font-semibold text-gray-500">
           {page.insertAfter && page.insertAfter !== 'front' ? `Page after ${page.insertAfter}` : 'Page before the sections'}

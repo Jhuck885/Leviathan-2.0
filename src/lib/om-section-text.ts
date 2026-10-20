@@ -220,20 +220,30 @@ export function clearSearchHighlight(): void {
 }
 
 
+// One jump outline at a time; its own class, so a search highlight is never cleared by it.
+let flashing: { el: HTMLElement; margin: string; timer: number } | null = null;
+
+function endFlash(): void {
+  if (!flashing) return;
+  window.clearTimeout(flashing.timer);
+  flashing.el.classList.remove('om-xref-hit');
+  flashing.el.style.scrollMarginTop = flashing.margin;
+  flashing = null;
+}
+
 /** Scrolls the first canvas section om-sec-<key> found into view and outlines it briefly. */
 export function flashCanvasSection(keys: string[], ms = 3000): boolean {
   if (typeof document === 'undefined') return false;
   const el = keys.map((k) => document.getElementById('om-sec-' + k)).find(Boolean);
   if (!el) return false;
+  // A repeat jump restores the previous outline first, so its timer and margin cannot leak.
+  endFlash();
   // Lands the section heading below the sticky app header.
   const margin = el.style.scrollMarginTop;
   el.style.scrollMarginTop = '64px';
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  el.classList.add('om-search-hit');
-  window.setTimeout(() => {
-    el.classList.remove('om-search-hit');
-    el.style.scrollMarginTop = margin;
-  }, ms);
+  el.classList.add('om-xref-hit');
+  flashing = { el, margin, timer: window.setTimeout(endFlash, ms) };
   return true;
 }
 

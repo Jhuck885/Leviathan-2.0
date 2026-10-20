@@ -24,7 +24,7 @@ import {
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
-import { listXrefTargets, resolveXref, type XrefModel } from '@/lib/om-xref';
+import { listXrefTargets, resolveXref, xrefFullPage, type XrefModel } from '@/lib/om-xref';
 import { jumpToXref, openCanvasMajor } from '@/lib/om-xref-jump';
 import { XrefContext, type XrefContextValue } from './om-xref-context';
 import { exportOmPdf } from '@/lib/om-pdf-export';
@@ -950,7 +950,8 @@ export function OmBuilder() {
     };
     const openMajor = (major: number) => openCanvasMajor(major, tpl.sectionGroups, setOpenMajors, setOpenSubs);
     const jump = (id: string) => jumpToXref(id, model, { openMajor, notice: (m) => window.alert(m) });
-    return { targets: listXrefTargets(model), resolve: (id: string) => resolveXref(id, model), jump };
+    const fullPage = (id: string) => xrefFullPage(id, model);
+    return { targets: listXrefTargets(model), resolve: (id: string) => resolveXref(id, model), jump, fullPage };
   }, [tpl.fixed, tpl.parentHeadings, tpl.sectionGroups, customSections, sectionOverrides]);
 
   const buildPreviewHTML = (): string => {
