@@ -10,6 +10,7 @@ import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { withTableOptions, type MediaMap, type SectionMedia, type SectionTable } from '@/lib/om-media';
 import { buildPrintCss, installTheadRunningHeader } from '@/lib/om-pdf-export';
+import { printPageBox } from '@/lib/om-print-pages';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { SectionMediaControls } from '@/components/SectionMediaControls';
 import { atRevisionDate } from './fixtures/revision-date';
@@ -153,6 +154,44 @@ describe('keepTogether', () => {
     expect(rowOf(doc, '.om-table-block:not(.om-table-keep)').className).toBe('om-shell-flow');
   });
 
+  // jsdom has no layout: the 1.1 heading starts at 100px and the kept table block ends at 100 + h,
+  // the running header row is 54px; every other box is empty.
+  function withLayout(h: number) {
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      const box = (top: number, height: number) => ({ top, bottom: top + height, left: 0, right: 720, width: 720, height, x: 0, y: top, toJSON: () => ({}) }) as DOMRect;
+      if (this.tagName === 'THEAD') return box(0, 54);
+      if (/^H[234]$/.test(this.tagName) && this.textContent?.includes('Inspection Checklist')) return box(100, 20);
+      if (this.matches('.om-table-block') && this.textContent?.includes('Pump 1')) return box(130, h - 30);
+      return box(0, 0);
+    });
+  }
+  afterEach(() => vi.restoreAllMocks());
+  const pageHeight = () => printPageBox(parse('')).height;
+
+  it('a kept table taller than a page prints as it does without the option, heading with the first rows', () => {
+    withLayout(pageHeight());
+    const kept = printShell(withTableOptions(checklistTable(), ALL));
+    const plain = printShell(withTableOptions(checklistTable(), { ...ALL, keepTogether: undefined }));
+    expect(kept.querySelector('.om-table-keep')).toBeNull();
+    expect(rowOf(kept, '.om-table-block').className).toBe('om-shell-flow');
+    expect(kept.getElementById('om-root')!.outerHTML).toBe(plain.getElementById('om-root')!.outerHTML);
+  });
+
+  it('a kept table that fits on a page under the running header stays kept with its heading', () => {
+    withLayout(pageHeight() - 54);
+    const doc = printShell(withTableOptions(checklistTable(), ALL));
+    const row = rowOf(doc, '.om-table-keep');
+    expect(row.className).toBe('om-shell-keep');
+    expect(row.textContent).toContain('Inspection Checklist');
+    expect(doc.getElementById('om-root')!.hasAttribute('style')).toBe(false);
+    expect([...doc.querySelectorAll('style')].some((st) => st.textContent?.includes('max-width: none'))).toBe(false);
+  });
+
+  it('only keepTogether true keeps a table; a stored "false" string does not', () => {
+    const odd = { ...checklistTable(), keepTogether: 'false' } as unknown as SectionTable;
+    expect(sha(manual(odd))).toBe(MAIN_HASH);
+  });
+
   it('without the option the table flows apart from its heading as before', () => {
     const doc = printShell(checklistTable());
     const row = rowOf(doc, '.om-table-block');
@@ -260,6 +299,13 @@ describe('editor table options', () => {
     expect(titleInputs).toHaveLength(2);
     titleInputs.forEach((i) => expect(i.className).toContain('text-left'));
     expect(host.querySelector('input[placeholder="Title (not numbered)"]')).not.toBeNull();
+  });
+
+  it('a stored "false" string shows Keep on one page unchecked', async () => {
+    await mount({ ...checklistTable(), keepTogether: 'false' } as unknown as SectionTable, () => {});
+    await act(async () => (host.querySelector('button[aria-label="Table options"]') as HTMLButtonElement).click());
+    const item = [...document.querySelectorAll('[role="menuitemcheckbox"]')].find((b) => b.textContent?.includes('Keep on one page'));
+    expect(item?.getAttribute('aria-checked')).toBe('false');
   });
 
   it('a table of contents has no table options', async () => {

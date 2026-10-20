@@ -313,3 +313,61 @@ export function measurePrintPages(root: HTMLElement, selector: string, page?: Pr
     restore();
   }
 }
+
+function isBlankBlock(node: Node): boolean {
+  if (node.nodeType === 3) return !(node.textContent || '').trim();
+  if (node.nodeType !== 1) return true;
+  const el = node as Element;
+  return !el.querySelector('img, table, svg, canvas') && !(el.textContent || '').trim();
+}
+
+/**
+ * "Keep on one page" only holds a table that fits on one printed page together with the heading
+ * printed with it, under the running header (`runningHeader`, measured in print form). A taller
+ * table loses the keep here, before the print shell is built, so it prints as it does without
+ * the option: heading and first rows together, the rest on the next pages.
+ */
+export function releaseOverPageKeeps(root: HTMLElement, blocks: Node[], runningHeader?: HTMLElement, page?: PrintPageBox): void {
+  const isKeep = (n: Node) => n.nodeType === 1 && ((n as Element).matches('.om-table-keep') || !!(n as Element).querySelector('.om-table-keep'));
+  if (!blocks.some(isKeep)) return;
+  const doc = root.ownerDocument;
+  const size = page || printPageBox(doc);
+  const restore = printMediaOn(doc);
+  // Printed width, set from a sheet so the root's own style attribute is never written.
+  const width = doc.createElement('style');
+  width.textContent = `#${root.id || 'om-root'} { width: ${size.width}px !important; max-width: none !important; }`;
+  (doc.head || doc.documentElement).appendChild(width);
+  try {
+    let headH = 0;
+    if (runningHeader) {
+      // Measured as the print shell holds it: a repeating table header row.
+      const shell = doc.createElement('table');
+      shell.className = 'om-print-shell';
+      const head = shell.createTHead();
+      head.insertRow().insertCell().appendChild(runningHeader.cloneNode(true));
+      root.insertBefore(shell, root.firstChild);
+      headH = head.getBoundingClientRect().height;
+      shell.remove();
+    }
+    const tooTall: Element[] = [];
+    blocks.forEach((node, i) => {
+      if (!isKeep(node)) return;
+      const el = node as Element;
+      let top: Element = el;
+      for (let j = i - 1; j >= 0; j -= 1) {
+        if (isBlankBlock(blocks[j])) continue;
+        const prev = blocks[j] as Element;
+        if (/^H[234]$/.test(prev.tagName || '')) top = prev;
+        break;
+      }
+      if (el.getBoundingClientRect().bottom - top.getBoundingClientRect().top > size.height - headH) tooTall.push(el);
+    });
+    tooTall.forEach((el) => {
+      el.classList.remove('om-table-keep');
+      el.querySelectorAll('.om-table-keep').forEach((k) => k.classList.remove('om-table-keep'));
+    });
+  } finally {
+    width.remove();
+    restore();
+  }
+}

@@ -604,8 +604,8 @@ export function SectionMediaControls({
                 {
                   kind: 'check',
                   label: 'Keep on one page',
-                  checked: Boolean(tbl.keepTogether),
-                  onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { keepTogether: tbl.keepTogether ? undefined : true })),
+                  checked: tbl.keepTogether === true,
+                  onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { keepTogether: tbl.keepTogether === true ? undefined : true })),
                 },
                 ...(tbl.variant !== 'info' && !tablesOnly
                   ? [

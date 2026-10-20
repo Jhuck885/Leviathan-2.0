@@ -16,6 +16,7 @@ import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
+import { releaseOverPageKeeps } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 
 
@@ -359,7 +360,9 @@ export function installTheadRunningHeader(doc: Document): void {
     }
   });
 
-  const bodyBlocks = glueHeadingToFollowingContent(doc, collectBodyPrintBlocks(root));
+  const blocks = collectBodyPrintBlocks(root);
+  releaseOverPageKeeps(root, blocks, headerCell);
+  const bodyBlocks = glueHeadingToFollowingContent(doc, blocks);
   while (root.firstChild) root.removeChild(root.firstChild);
   frontMatter.forEach((el) => root.appendChild(el));
   if (!bodyBlocks.length) return;
