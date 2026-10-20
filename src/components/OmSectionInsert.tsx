@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { isSoloPage } from '@/lib/om-custom-buckets';
+import type { SectionLevel } from '@/lib/om-template';
 
 export interface CustomSection {
   id: string;
@@ -11,7 +12,7 @@ export interface CustomSection {
   title: string;
   content: string;
   
-  level: 1 | 2 | 3;
+  level: SectionLevel;
   
   insertAfter?: string;
   
@@ -52,6 +53,15 @@ function parseNum(s: string): number[] {
 }
 
 
+function previewLevel4(contextNum: string | undefined, major: number): string {
+  if (contextNum) {
+    const p = parseNum(contextNum);
+    if (p.length >= 4) return `${p[0]}.${p[1]}.${p[2]}.${p[3] + 1}`;
+    if (p.length === 3) return `${p[0]}.${p[1]}.${p[2]}.1`;
+  }
+  return `${major}.1.1.1`;
+}
+
 function previewLevel3(contextNum: string | undefined, major: number): string {
   if (contextNum) {
     const p = parseNum(contextNum);
@@ -80,7 +90,7 @@ function previewLevel1(contextNum: string | undefined, major: number): string {
   return String(major + 1);
 }
 
-type Mode = 'one' | 'two' | 'three' | 'custom' | 'box' | 'page';
+type Mode = 'one' | 'two' | 'three' | 'four' | 'custom' | 'box' | 'page';
 
 export function OmSectionInsert({
   major,
@@ -90,7 +100,9 @@ export function OmSectionInsert({
 }: Props) {
   const [open, setOpen] = useState(false);
   const defaultMode: Mode =
-    contextNum && parseNum(contextNum).length >= 3 ? 'three' : 'two';
+    contextNum && parseNum(contextNum).length >= 4 ? 'four' : contextNum && parseNum(contextNum).length >= 3 ? 'three' : 'two';
+  // Level 4 goes under a level-3 section (2.2.1 -> 2.2.1.1) or after another level-4 section.
+  const offersLevel4 = !!contextNum && parseNum(contextNum).length >= 3;
   const [mode, setMode] = useState<Mode>(defaultMode);
   const [title, setTitle] = useState('');
   const [customNum, setCustomNum] = useState('');
@@ -106,6 +118,10 @@ export function OmSectionInsert({
   );
   const level3Preview = useMemo(
     () => previewLevel3(contextNum, major),
+    [contextNum, major]
+  );
+  const level4Preview = useMemo(
+    () => previewLevel4(contextNum, major),
     [contextNum, major]
   );
 
@@ -172,6 +188,14 @@ export function OmSectionInsert({
         content: '',
         insertAfter: after,
       });
+    } else if (mode === 'four') {
+      onAdd({
+        sectionNum: level4Preview,
+        title: name,
+        level: 4,
+        content: '',
+        insertAfter: after,
+      });
     } else if (mode === 'custom') {
       const num = customNum.trim();
       if (!num) {
@@ -184,11 +208,21 @@ export function OmSectionInsert({
         return;
       }
       
-      const level: 1 | 2 | 3 =
-        parts.length === 1 ? 1 : parts.length >= 3 ? 3 : 2;
+      if (parts.length > 4) {
+        alert('Section numbers have at most 4 parts (Level 4, e.g. 2.2.1.1).');
+        return;
+      }
+      if (parts.length === 4 && !offersLevel4) {
+        alert(
+          `Level 4 (e.g. ${major}.1.1.1) goes under a level-3 section. Use + Add Section on a level-3 or level-4 section instead.`
+        );
+        return;
+      }
+      const level: SectionLevel =
+        parts.length === 1 ? 1 : parts.length === 4 ? 4 : parts.length === 3 ? 3 : 2;
       if (level !== 1 && parts[0] !== major) {
         alert(
-          `Section number must stay under Section ${major} (e.g. ${major}.x or ${major}.x.y), or use a whole number for Level 1.`
+          `Section number must stay under Section ${major} (e.g. ${major}.x, ${major}.x.y or ${major}.x.y.z), or use a whole number for Level 1.`
         );
         return;
       }
@@ -244,7 +278,9 @@ export function OmSectionInsert({
         ? level2Preview
         : mode === 'three'
           ? level3Preview
-          : customNum.trim() || '…';
+          : mode === 'four'
+            ? level4Preview
+            : customNum.trim() || '…';
 
   const panel = (
     <div className="bg-white border border-[#1565A3] rounded-md p-3.5 space-y-3">
@@ -287,6 +323,19 @@ export function OmSectionInsert({
         >
           Level 3
         </button>
+        {offersLevel4 && (
+          <button
+            type="button"
+            onClick={() => setMode('four')}
+            className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
+              mode === 'four'
+                ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                : 'bg-white text-gray-600 border-gray-300'
+            }`}
+          >
+            Level 4
+          </button>
+        )}
         <button
           type="button"
           onClick={() => setMode('custom')}
@@ -346,9 +395,17 @@ export function OmSectionInsert({
             <strong className="font-mono text-[#1565A3]">{level3Preview}</strong>
           </>
         )}
+        {mode === 'four' && (
+          <>
+            Inserts a <strong>part under</strong>{' '}
+            <strong className="font-mono">{contextNum || major}</strong>. Preview:{' '}
+            <strong className="font-mono text-[#1565A3]">{level4Preview}</strong>
+          </>
+        )}
         {mode === 'custom' && (
           <>
-            Enter a whole number for Level 1, or a number under Section {major} for Level 2/3.
+            Enter a whole number for Level 1, or a number under Section {major} for Level 2 or 3
+            {offersLevel4 ? ' or 4' : ''}.{offersLevel4 ? '' : ' Level 4 goes under a level-3 section.'}
             It will insert after {contextNum || major} and shift following numbers if needed.
           </>
         )}

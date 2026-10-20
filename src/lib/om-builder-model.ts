@@ -18,7 +18,7 @@ import {
 import { rebucketCustomSections, refileCustomBuckets, isSoloPage } from '@/lib/om-custom-buckets';
 import { isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
-import { majorBodyFieldId } from '@/lib/om-template';
+import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
@@ -156,6 +156,13 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
   };
 }
 
+/** A stored entry's level: 1 to 4 as saved; anything else from the number's depth (2.2.1 -> 3), 2 to 4. */
+export function storedLevel(level: unknown, sectionNum: string): SectionLevel {
+  if (level === 1 || level === 2 || level === 3 || level === 4) return level;
+  const depth = String(sectionNum || '').split('.').filter((p) => p.trim() !== '').length;
+  return Math.min(4, Math.max(2, depth)) as SectionLevel;
+}
+
 export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<number, CustomSection[]> = {};
@@ -164,8 +171,8 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
     if (!Array.isArray(list)) return;
     out[major] = list.map((raw, i: number) => {
       const item = raw as StoredCustomSection;
-      const lvl: 1 | 2 | 3 = item.level === 1 ? 1 : item.level === 3 ? 3 : 2;
       const sectionNum = String(item.sectionNum || `${major}.${10 + i}`);
+      const lvl = storedLevel(item.level, sectionNum);
       const storedTitle = String(item.title || '');
       const anchor = item.insertAfter ? String(item.insertAfter) : '';
       const isBox =

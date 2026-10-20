@@ -1,5 +1,5 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
-import type { FixedSection } from './om-template';
+import type { FixedSection, SectionLevel } from './om-template';
 
 export function majorOfSectionNum(num: string, fallback: number): number {
   const n = parseInt(String(num || '').split('.')[0], 10);
@@ -21,7 +21,7 @@ export function isSoloPage(s: {
 }
 
 export function isStandaloneMajorCustom(
-  s: { level: 1 | 2 | 3; sectionNum: string },
+  s: { level: SectionLevel; sectionNum: string },
   templateMajorCount: number
 ): boolean {
   const maj = majorOfSectionNum(s.sectionNum, 0);

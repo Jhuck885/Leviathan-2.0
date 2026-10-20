@@ -70,7 +70,7 @@ export interface ProjectTypeConfig {
 export interface OmSectionDefinition {
   id: string;
   major: number;
-  level: 1 | 2 | 3;
+  level: 1 | 2 | 3 | 4;
   number: string;
   title: string;
   placeholder?: string;

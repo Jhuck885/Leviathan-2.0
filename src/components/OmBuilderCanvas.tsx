@@ -29,7 +29,7 @@ import {
   type RevisionRow,
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
-import { majorBodyFieldId } from '@/lib/om-template';
+import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { displaySectionNum } from '@/lib/om-section-numbering';
@@ -236,6 +236,7 @@ export function OmBuilderCanvas(props: {
   handleAddSection: (major: number, data: AddSectionPayload) => void;
   handleDeleteCustom: (major: number, id: string) => void;
   handleMoveCustom: (major: number, id: string, dir: -1 | 1) => void;
+  handleChangeLevel: (major: number, id: string, level: SectionLevel) => void;
   canMove: (major: number, id: string, dir: -1 | 1) => boolean;
   extraMajors: number[];
   openMajors: Record<number, boolean>;
@@ -260,7 +261,7 @@ export function OmBuilderCanvas(props: {
   const {
     ctx, fields, setField, customSections, setCustomSections, mediaMap, onMediaChange,
     cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
-    handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom,
+    handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
@@ -563,6 +564,7 @@ export function OmBuilderCanvas(props: {
                     }
                     onDeleteCustom={(id) => handleDeleteCustom(major, id)}
                     onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+                    onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
                     canMoveCustom={(id, dir) => canMove(major, id, dir)}
                     mediaMap={mediaMap}
                     onMediaChange={onMediaChange}
@@ -644,6 +646,7 @@ export function OmBuilderCanvas(props: {
                 onChange={(next) => patchSlice(major, slice, next)}
                 onDeleteCustom={(id) => handleDeleteCustom(major, id)}
                 onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+                    onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
                 canMoveCustom={(id, dir) => canMove(major, id, dir)}
                 mediaMap={mediaMap}
                 onMediaChange={onMediaChange}
@@ -756,6 +759,7 @@ export function OmBuilderCanvas(props: {
                             onChange={(next) => patchSlice(major, levelOne, next)}
                             onDeleteCustom={(id) => handleDeleteCustom(major, id)}
                             onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
+                    onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
                             canMoveCustom={(id, dir) => canMove(major, id, dir)}
                             mediaMap={mediaMap}
                             onMediaChange={onMediaChange}

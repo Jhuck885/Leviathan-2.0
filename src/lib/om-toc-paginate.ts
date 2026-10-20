@@ -9,7 +9,7 @@ const PAGE_H = Math.round((11 - 0.55 - 0.55) * 96);
 const RUNNING_HEADER = 34 + 18;
 const BODY_H = PAGE_H - RUNNING_HEADER;
 
-const MEASURE_CSS = `
+export const MEASURE_CSS = `
 .om-toc-measuring {
   width: 7.5in !important;
   max-width: 7.5in !important;
@@ -35,6 +35,7 @@ const MEASURE_CSS = `
 .om-toc-measuring h4.om-sub-heading {
   font-size: 12px !important; line-height: 1.2 !important; margin: 6px 0 2px 0 !important; padding: 0 !important;
 }
+.om-toc-measuring h4.om-sub-heading-4 { font-size: 11px !important; }
 .om-toc-measuring img { max-width: 100% !important; height: auto !important; }
 .om-toc-measuring .hmi-plate img { max-height: 3.8in !important; width: auto !important; }
 .om-toc-measuring .om-cover-art img { max-height: 5.15in !important; max-width: 92% !important; }

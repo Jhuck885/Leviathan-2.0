@@ -17,6 +17,7 @@ import {
   getOmTemplate,
   majorBodyFieldId,
   type FixedSection,
+  type SectionLevel,
   type TocEntry,
 } from './om-template';
 import { renderSafetyLegendHtml, templatePrintsLegendAt } from './om-safety';
@@ -68,7 +69,7 @@ export interface CustomSec {
   sectionNum: string;
   title: string;
   content: string;
-  level: 1 | 2 | 3;
+  level: SectionLevel;
   insertAfter?: string;
   insertBefore?: string;
   box?: boolean;
@@ -184,14 +185,14 @@ function boldSectionLabel(num: string, title: string, color: string): string {
 }
 
 function tocLine(
-  level: 1 | 2 | 3,
+  level: SectionLevel,
   num: string,
   title: string,
   level1Color: string,
   override: string,
   pdfBefore: number
 ): string {
-  const padLeft = level === 1 ? '0' : level === 2 ? '18px' : '36px';
+  const padLeft = level === 1 ? '0' : level === 2 ? '18px' : level === 3 ? '36px' : '54px';
   const weight = level === 1 ? '700' : '400';
   const color = level === 1 ? level1Color : '#111';
   const shown = displaySectionNum(num);
@@ -360,6 +361,13 @@ export function buildOmDocumentHtml(opts: {
         `color:#111111;font-weight:700;font-size:13px;line-height:1.25;` +
         `margin:8px 0 2px 0;padding:0;` +
         `">${label}</h3>`;
+    } else if (level === 4) {
+      // One step below level 3; an h4 like level 3, so heading and keep-with-next rules apply.
+      html +=
+        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading om-sub-heading-4" style="` +
+        `color:#111111;font-weight:700;font-size:11px;line-height:1.25;` +
+        `margin:6px 0 2px 0;padding:0;` +
+        `">${label}</h4>`;
     } else {
       html +=
         `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading" style="` +

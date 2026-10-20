@@ -28,7 +28,8 @@ import { listXrefTargets, resolveXref, type XrefModel } from '@/lib/om-xref';
 import { XrefContext, type XrefContextValue } from './om-xref-context';
 import { exportOmPdf } from '@/lib/om-pdf-export';
 import { markPdfBlobsSaved } from '@/lib/pdf-blob-client';
-import { getOmTemplate, emptyFieldMap, majorBodyFieldId } from '@/lib/om-template';
+import { getOmTemplate, emptyFieldMap, majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
+import { changeCustomLevel, customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
 import {
   type SectionOverrides,
   emptySectionOverrides,
@@ -815,6 +816,42 @@ export function OmBuilder() {
         numberOverrides: sectionOverrides.numbers || {},
         hiddenIds: sectionOverrides.hidden || [],
       });
+      if (result.refused) {
+        window.alert(result.refused);
+        return;
+      }
+      setCustomSections((prev) =>
+        zipCustomSections(prev, result.customs, {
+          fixed: tpl.fixed,
+          numberOverrides: result.numberOverrides,
+          hiddenIds: sectionOverrides.hidden || [],
+        })
+      );
+      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
+    },
+    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
+  );
+
+  const handleChangeLevel = useCallback(
+    (major: number, id: string, level: SectionLevel) => {
+      const all = Object.values(customSections).flat();
+      const target = all.find((s) => s.id === id);
+      if (!target || target.level === level) return;
+      const result = changeCustomLevel({
+        id,
+        nextLevel: level,
+        major,
+        fixed: tpl.fixed,
+        customs: all,
+        numberOverrides: sectionOverrides.numbers || {},
+        hiddenIds: sectionOverrides.hidden || [],
+      });
+      if (!result) return;
+      if (result.refused) {
+        window.alert(result.refused);
+        return;
+      }
+      if (!window.confirm(levelChangeConfirmText(target, level, customSubsections(target, all).length))) return;
       setCustomSections((prev) =>
         zipCustomSections(prev, result.customs, {
           fixed: tpl.fixed,
@@ -1041,6 +1078,7 @@ export function OmBuilder() {
       handleAddSection={handleAddSection}
       handleDeleteCustom={handleDeleteCustom}
       handleMoveCustom={handleMoveCustom}
+      handleChangeLevel={handleChangeLevel}
       canMove={canMove}
       extraMajors={extraMajors}
       openMajors={openMajors}

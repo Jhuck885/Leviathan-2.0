@@ -44,7 +44,10 @@ export const PARENT_HEADINGS: Record<string, string> = {
   '1.7': 'Warranty and Limitations',
 };
 
-export type TocEntry = { num: string; title: string; level: 1 | 2 | 3; page: number };
+/** Heading levels: 1 is a major (2.0); 4 is the deepest numbered heading (2.2.1.1). */
+export type SectionLevel = 1 | 2 | 3 | 4;
+
+export type TocEntry = { num: string; title: string; level: SectionLevel; page: number };
 
 export const OFFICIAL_TOC: readonly TocEntry[] = [
   { num: '1', title: 'Introduction', level: 1, page: 3 },
