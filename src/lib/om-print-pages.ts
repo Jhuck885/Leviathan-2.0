@@ -143,6 +143,11 @@ class Pages {
     const rs = Array.from(el.getClientRects()).filter((x) => x.width > 0 || x.height > 0);
     return rs.length ? Math.max(...rs.map((r) => this.colAt(r.left))) : null;
   }
+  /** Like last, leaving out empty (zero-height) boxes. */
+  lastFilled(el: Element): number | null {
+    const rs = Array.from(el.getClientRects()).filter((x) => x.height > 0);
+    return rs.length ? Math.max(...rs.map((r) => this.colAt(r.left))) : null;
+  }
   /** Columns the content fills. */
   count(): number {
     let n = -1;
@@ -154,15 +159,18 @@ class Pages {
   }
 }
 
-function spacer(doc: Document, h: number): HTMLElement {
+function spacer(doc: Document, h: number, whole = false): HTMLElement {
   const s = doc.createElement('div');
   s.setAttribute('data-om-pp-gap', '1');
-  s.style.cssText = `display:block;height:${h}px;margin:0;padding:0;border:0;`;
+  s.style.cssText = `display:block;height:${h}px;margin:0;padding:0;border:0;${whole ? 'break-inside:avoid;' : ''}`;
   return s;
 }
 
-/** Push the part of a split table cell that continues after column k down by h. */
-function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number): boolean {
+/**
+ * Push the part of a split table cell that continues after column k down by h. `whole` keeps the
+ * gap in one piece on the next column (rows under a merged cell).
+ */
+function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number, whole = false): boolean {
   const doc = cell.ownerDocument;
   const walker = doc.createTreeWalker(cell, 5 /* SHOW_ELEMENT | SHOW_TEXT */);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
@@ -182,14 +190,14 @@ function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number): boole
         else lo = mid + 1;
       }
       const tail = lo > 0 ? text.splitText(lo) : text;
-      tail.parentNode!.insertBefore(spacer(doc, h), tail);
+      tail.parentNode!.insertBefore(spacer(doc, h, whole), tail);
       return true;
     }
     const el = n as Element;
     if (el.firstChild) continue;
     const col = pages.first(el);
     if (col != null && col > k) {
-      el.parentNode!.insertBefore(spacer(doc, h), el);
+      el.parentNode!.insertBefore(spacer(doc, h, whole), el);
       return true;
     }
   }
@@ -219,11 +227,20 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
     }
     let prev = pages.last(head) ?? 0;
     Array.from(table.tBodies).forEach((tbody) => {
-      Array.from(tbody.rows).forEach((row) => {
+      let reach = 0; // rows still covered by a cell merged down (rowspan) from an earlier row
+      Array.from(tbody.rows).forEach((row, r) => {
         if (row.hasAttribute('data-om-pp-head')) return;
+        const crossed = r < reach;
+        Array.from(row.cells).forEach((cell) => (reach = Math.max(reach, r + Math.max(1, cell.rowSpan))));
+        const merged = r < reach - 1 || crossed;
         const start = pages.first(row);
         if (start == null) return;
-        if (start > prev) {
+        if (start > prev && crossed) {
+          // A header row inserted here would join the merged cell above and shift the rows under it;
+          // push this row's own cells down by the header's height instead.
+          const h = head.getBoundingClientRect().height;
+          Array.from(row.cells).forEach((cell) => cell.insertBefore(spacer(cell.ownerDocument, h, true), cell.firstChild));
+        } else if (start > prev) {
           Array.from(head.rows).forEach((hr, i) => {
             const copy = hr.cloneNode(true) as HTMLElement;
             copy.setAttribute('data-om-pp-head', '1');
@@ -234,9 +251,11 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
         // A row split across pages continues under the repeated header.
         for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k) && guard < 100; k += 1, guard += 1) {
           const h = head.getBoundingClientRect().height;
-          Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h));
+          Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h, merged));
         }
-        prev = pages.last(row) ?? prev;
+        // A row under a merged cell that goes on to the next page gets an empty box there; that
+        // page has not started with this row.
+        prev = (merged ? pages.lastFilled(row) : pages.last(row)) ?? prev;
       });
     });
   });

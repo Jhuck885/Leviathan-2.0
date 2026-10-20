@@ -8,7 +8,7 @@ import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
-import { dropTableColumn, moveTableRow, type MediaMap, type SectionMedia, type SectionTable } from '@/lib/om-media';
+import { dropTableColumn, moveTableRow, tableCellAlign, type MediaMap, type SectionMedia, type SectionTable } from '@/lib/om-media';
 import {
   canMergeDown,
   mergeDown,
@@ -20,12 +20,44 @@ import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { SectionMediaControls } from '@/components/SectionMediaControls';
 import { atRevisionDate } from './fixtures/revision-date';
 
-const measured = vi.hoisted(() => ({ pageOf: null as null | ((row: Element) => number), calls: 0 }));
+const measured = vi.hoisted(() => ({
+  pageOf: null as null | ((row: Element) => number),
+  calls: 0,
+  /**
+   * Page layout stand-in: rows are `data-h` tall, a row with a repeated label `contExtra` taller.
+   * Rows do not split, except (with `splitLabelled`) a row holding a merged cell's text: it starts
+   * at the foot of the page and continues on the next.
+   */
+  sim: null as null | Sim,
+}));
+type Sim = { pageH: number; contExtra: number; splitLabelled?: boolean };
+const simulate = vi.hoisted(() => (root: HTMLElement, sim: { pageH: number; contExtra: number; splitLabelled?: boolean }) => {
+  const pages = new Map<Element, number>();
+  let page = 1;
+  let used = 0;
+  root.querySelectorAll('.om-table-block table tbody tr').forEach((tr) => {
+    const h = Number(tr.getAttribute('data-h') || 10) + (tr.querySelector('td[data-om-merge-cont]') ? sim.contExtra : 0);
+    if (used > 0 && used + h > sim.pageH) {
+      if (sim.splitLabelled && tr.querySelector('td.om-merged')) {
+        pages.set(tr, page);
+        page += 1;
+        used = used + h - sim.pageH;
+        return;
+      }
+      page += 1;
+      used = 0;
+    }
+    used += h;
+    pages.set(tr, page);
+  });
+  return pages;
+});
 vi.mock('@/lib/om-print-pages', () => ({
   measurePrintPages: (root: HTMLElement, selector: string) => {
     measured.calls += 1;
+    const sim = measured.sim ? simulate(root, measured.sim) : null;
     const pages = new Map<Element, number>();
-    root.querySelectorAll(selector).forEach((el) => pages.set(el, measured.pageOf ? measured.pageOf(el) : 1));
+    root.querySelectorAll(selector).forEach((el) => pages.set(el, sim ? sim.get(el) || 1 : measured.pageOf ? measured.pageOf(el) : 1));
     return { pageCount: 1, pages };
   },
 }));
@@ -144,6 +176,9 @@ describe('merged cells print as one cell over the group', () => {
       ],
     };
     expect(normalizedMerges(t)).toEqual([{ row: 0, col: 0, rows: 2 }]);
+    // Only whole row and column numbers.
+    const odd = [{ row: 0.5, col: 0, rows: 2 }, { row: 0, col: 0, rows: 2.5 }, { row: '0', col: 0, rows: 2 }, { row: 0, col: 0.5, rows: 2 }];
+    expect(normalizedMerges({ ...trouble(), merges: odd as unknown as SectionTable['merges'] })).toEqual([]);
     // Overlapping merges in one column: the first one wins.
     expect(normalizedMerges({ ...trouble(), merges: [{ row: 2, col: 0, rows: 3 }, { row: 0, col: 0, rows: 3 }] })).toEqual([{ row: 0, col: 0, rows: 3 }]);
   });
@@ -162,6 +197,13 @@ describe('editing merges', () => {
     expect(canMergeDown(t, 1, 0)).toBe(false);
   });
 
+  it('Merge with cell below is off when the row below is a title or header row, even with an empty cell', () => {
+    const t: SectionTable = { ...trouble(), rowKinds: ['data', 'title', 'data', 'header', 'data', 'data', 'data'] };
+    t.rows[1] = ['', '', ''];
+    t.rows[3] = ['', '', ''];
+    expect([canMergeDown(t, 0, 1), canMergeDown(t, 2, 1), canMergeDown(t, 5, 0)]).toEqual([false, false, true]);
+  });
+
   it('merging onto the empty top of another merge joins them; unmerge splits it again', () => {
     const t = mergeDown({ ...trouble(), merges: [{ row: 1, col: 0, rows: 2 }] }, 0, 0);
     expect(t.merges).toEqual([{ row: 0, col: 0, rows: 3 }]);
@@ -174,6 +216,22 @@ describe('editing merges', () => {
     const top = mergesForRowDelete(merged(), 3);
     expect(top.rows[4][0]).toBe('{b}Making too much water{/b}');
     expect(top.merges).toEqual([{ row: 0, col: 0, rows: 3 }, { row: 4, col: 0, rows: 2 }]);
+  });
+
+  it('deleting the top row moves its alignment down with the label', () => {
+    const t: SectionTable = { ...merged(), cellAlign: [['center', 'right', 'left'], ['left', 'left', 'center']] };
+    const top = mergesForRowDelete(t, 0);
+    expect([tableCellAlign(top, 1, 0), tableCellAlign(top, 1, 1), tableCellAlign(top, 1, 2)]).toEqual(['center', 'left', 'center']);
+    expect(top.rows[1][0]).toBe('{b}Not making enough water{/b}');
+    // Nothing stored for alignment: still nothing.
+    expect(mergesForRowDelete(merged(), 0)).not.toHaveProperty('cellAlign');
+  });
+
+  it('moving a row inside a span keeps the label and its alignment on top; the other cells move with the row', () => {
+    const t: SectionTable = { ...merged(), cellAlign: [['center', 'right', 'left'], ['left', 'left', 'center']] };
+    const within = moveTableRow(t, 0, 1);
+    expect([0, 1, 2].map((c) => tableCellAlign(within, 0, c))).toEqual(['center', 'left', 'center']);
+    expect([0, 1, 2].map((c) => tableCellAlign(within, 1, c))).toEqual(['left', 'right', 'left']);
   });
 
   it('moving a row inside a span keeps the label on top; across a span edge it unmerges', () => {
@@ -197,6 +255,7 @@ describe('print: a merged cell crossing a page break', () => {
   beforeEach(() => {
     measured.calls = 0;
     measured.pageOf = null;
+    measured.sim = null;
   });
   const doc = () => parse(manual(merged()));
 
@@ -232,6 +291,103 @@ describe('print: a merged cell crossing a page break', () => {
     expect(d.querySelectorAll('[data-om-merge-cont]')).toHaveLength(1);
   });
 
+  /** 20 rows, one merged Problem cell per group: A over rows 0-8, B over 9-14, C over 15-19. */
+  const long = (): SectionTable => ({
+    id: 'tbl_l',
+    variant: 'grid',
+    title: 'Long groups',
+    headers: ['Problem', 'Common Cause', 'Remedy'],
+    colWidths: [20, 40, 40],
+    rows: Array.from({ length: 20 }, (_, i) => [i === 0 ? 'A' : i === 9 ? 'B' : i === 15 ? 'C' : '', `cause ${i}`, `remedy ${i}`]),
+    rowKinds: Array.from({ length: 20 }, () => 'data' as const),
+    merges: [
+      { row: 0, col: 0, rows: 9 },
+      { row: 9, col: 0, rows: 6 },
+      { row: 15, col: 0, rows: 5 },
+    ],
+  });
+  const groups = [
+    { label: 'A', top: 0, span: 9 },
+    { label: 'B', top: 9, span: 6 },
+    { label: 'C', top: 15, span: 5 },
+  ];
+  /** Rows each label prints on, and the rows each group starts a page on in the final layout. */
+  function check(root: HTMLElement, sim: Sim) {
+    const rows = [...root.querySelectorAll('.om-table-block table tbody tr')];
+    const pages = simulate(root, sim);
+    return groups.map(({ label, top, span }) => {
+      const at = rows.map((r, i) => ([...r.querySelectorAll('td.om-merged')].some((td) => td.textContent === label) ? i : -1)).filter((i) => i >= 0);
+      const want = [top];
+      for (let r = top + 1; r < top + span; r += 1) if (pages.get(rows[r])! > pages.get(rows[r - 1])!) want.push(r);
+      return { label, at, want };
+    });
+  }
+
+  it('a group over many pages gets its label on every page, cut where the final layout breaks', () => {
+    const d = parse(manual(long()));
+    const root = d.getElementById('om-root')!;
+    bodyRows(d).forEach((r, i) => r.setAttribute('data-h', String(10 + ((i * 7) % 13))));
+    measured.sim = { pageH: 40, contExtra: 12 };
+    repeatMergedCellsAtPageBreaks(root);
+    const got = check(root, measured.sim);
+    got.forEach((g) => expect(g.at).toEqual(g.want));
+    // Group A crosses at least three pages.
+    expect(got[0].want.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it('a cut the next layout no longer puts at a page start is taken back', () => {
+    // First layout (rows 10 tall, pages 45): A breaks above rows 4 and 8, B above row 12. The repeated
+    // labels push the rows down, so A then breaks above row 7 and B above rows 10 and 13: the cuts at
+    // rows 8 and 12 must go, or A and B would print twice on one page.
+    const d = parse(manual(long()));
+    const root = d.getElementById('om-root')!;
+    bodyRows(d).forEach((r) => r.setAttribute('data-h', '10'));
+    measured.sim = { pageH: 45, contExtra: 6 };
+    repeatMergedCellsAtPageBreaks(root);
+    const got = check(root, measured.sim);
+    expect(got.map((g) => g.at)).toEqual([[0, 4, 7], [9, 10, 13], [15, 16, 19]]);
+    got.forEach((g) => expect(g.at).toEqual(g.want));
+  });
+
+  it('cuts that never settle keep the set with no page printing the text twice', () => {
+    // Row 2 is 30 tall with 15 left on page 1. Without the text it moves whole to page 2 (break above
+    // row 2); cut there it holds the text, starts at the foot of page 1 and splits (break above row 3);
+    // cut above row 3 instead, row 2 moves again. The cut above row 2 would print A twice on page 1.
+    const d = parse(manual(long()));
+    const root = d.getElementById('om-root')!;
+    const h = [20, 15, 30, 5, 5, 5, 5, 5, 5, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10];
+    bodyRows(d).forEach((r, i) => r.setAttribute('data-h', String(h[i])));
+    measured.sim = { pageH: 50, contExtra: 0, splitLabelled: true };
+    repeatMergedCellsAtPageBreaks(root);
+    const pages = simulate(root, measured.sim);
+    const rows = bodyRows(d);
+    const a = check(root, measured.sim)[0].at;
+    expect(a).toEqual([0, 3]);
+    expect(a.map((r) => pages.get(rows[r]))).toEqual([1, 2]);
+    // Settled before the cap of 10 layouts.
+    expect(measured.calls).toBeLessThan(10);
+  });
+
+  it('every layout of the sweep ends with the cuts its own layout confirms', () => {
+    const bad: string[] = [];
+    const block = parse(manual(long())).querySelector('.om-table-block')!.outerHTML;
+    for (let pageH = 22; pageH <= 78; pageH += 4) {
+      for (const contExtra of [0, 6, 15]) {
+        for (const seed of [1, 7]) {
+          const d = parse(block);
+          const root = d.getElementById('om-root')!;
+          bodyRows(d).forEach((r, i) => r.setAttribute('data-h', String(8 + ((i * seed + seed) % 11))));
+          measured.sim = { pageH, contExtra };
+          repeatMergedCellsAtPageBreaks(root);
+          check(root, measured.sim).forEach((g) => {
+            if (g.at.join() !== g.want.join()) bad.push(`pageH ${pageH} extra ${contExtra} seed ${seed} ${g.label}: ${g.at} vs ${g.want}`);
+          });
+        }
+      }
+    }
+    expect(bad).toEqual([]);
+  }, 30000);
+
   it('does nothing, and measures nothing, when no table has merged cells', () => {
     const d = parse(manual(trouble()));
     const before = d.body.innerHTML;
@@ -263,6 +419,16 @@ describe('text PDF', () => {
     });
     return parts.join(' ').replace(/\s+/g, ' ');
   }
+
+  it('text a merge covers prints in neither the print window nor the text PDF', async () => {
+    const t = merged();
+    t.rows[1][0] = 'Covered leftover';
+    const html = manual(t);
+    expect(html).not.toContain('Covered leftover');
+    const text = await printed(html);
+    expect(text).not.toContain('Covered leftover');
+    expect(text).toContain('Water temperature is lower than normal. | Control the water temperature.');
+  });
 
   it('prints the label once per group and every cause and remedy', async () => {
     const text = await printed(manual(merged()));

@@ -97,22 +97,30 @@ export function unmergeCell(tbl: SectionTable, r: number, c: number): SectionTab
 
 /**
  * Before row `i` is deleted: a span over it gets one row shorter, and a merged cell on that row
- * hands its text to the row below, which becomes the top of the span. Merges are returned in the
- * row numbers after the delete; the caller removes the row.
+ * hands its text and alignment to the row below, which becomes the top of the span. Merges are
+ * returned in the row numbers after the delete; the caller removes the row.
  */
 export function mergesForRowDelete(tbl: SectionTable, i: number): SectionTable {
   if (!tbl.merges) return tbl;
   const rows = tbl.rows.map((row) => row.slice());
+  const align = tbl.cellAlign ? tbl.cellAlign.map((row) => (row || []).slice()) : undefined;
   const merges = normalizedMerges(tbl).map((m) => {
     if (i < m.row) return { ...m, row: m.row - 1 };
     if (i === m.row) {
-      if (rows[i + 1]) rows[i + 1][m.col] = (rows[i] || [])[m.col] || '';
+      if (rows[i + 1]) {
+        rows[i + 1][m.col] = (rows[i] || [])[m.col] || '';
+        const a = align?.[i]?.[m.col];
+        if (align && (a || align[i + 1]?.[m.col])) {
+          align[i + 1] = align[i + 1] || [];
+          align[i + 1][m.col] = a === 'center' || a === 'right' ? a : 'left';
+        }
+      }
       return { ...m, rows: m.rows - 1 };
     }
     if (i < m.row + m.rows) return { ...m, rows: m.rows - 1 };
     return m;
   });
-  return withMerges({ ...tbl, rows }, merges);
+  return withMerges({ ...tbl, rows, ...(align ? { cellAlign: align } : {}) }, merges);
 }
 
 /**

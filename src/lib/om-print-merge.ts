@@ -1,8 +1,8 @@
 import { measurePrintPages } from './om-print-pages';
 
-const ROW = 'data-om-merge-row';
 const CONT = 'data-om-merge-cont';
 const SPAN = 'data-om-merge-span';
+const ROW = 'data-om-merge-row';
 
 /** Column of each cell in a table body, counting the cells merged down from rows above. */
 function cellColumns(tbody: HTMLTableSectionElement): Map<HTMLTableCellElement, number> {
@@ -30,53 +30,98 @@ export function joinMergedCells(root: HTMLElement): void {
   });
 }
 
+type Group = { td: HTMLTableCellElement; body: HTMLTableSectionElement; top: number; span: number; col: number };
+
+/** Cut each merged cell at the given row offsets (from its top row) and repeat its text there. */
+function cutGroups(root: HTMLElement, groups: Group[], cuts: number[][]): number {
+  joinMergedCells(root);
+  const cols = new Map<HTMLTableSectionElement, Map<HTMLTableCellElement, number>>();
+  let n = 0;
+  groups.forEach((g, i) => {
+    const at = cuts[i];
+    if (!at.length) return;
+    if (!cols.has(g.body)) cols.set(g.body, cellColumns(g.body));
+    const col = cols.get(g.body)!;
+    const rows = Array.from(g.body.rows);
+    g.td.setAttribute(SPAN, String(g.span));
+    g.td.rowSpan = at[0];
+    at.forEach((k, j) => {
+      const copy = g.td.cloneNode(true) as HTMLTableCellElement;
+      copy.removeAttribute(SPAN);
+      copy.setAttribute(CONT, '1');
+      copy.rowSpan = (j + 1 < at.length ? at[j + 1] : g.span) - k;
+      const next = rows[g.top + k];
+      const after = Array.from(next.cells).find((cell) => (col.get(cell) ?? 0) > g.col) || null;
+      next.insertBefore(copy, after);
+      col.set(copy, g.col);
+      n += 1;
+    });
+  });
+  return n;
+}
+
 /**
  * Print window: a merged cell whose rows print on more than one page is cut at each page start
  * and its text repeated at the top of the next page, so no page shows an empty merged cell.
- * Rows still split across pages as before. Splitting can move rows, so it runs until nothing
- * changes. Returns the number of cuts.
+ * Rows still split across pages as before. A cut can move rows, so the cells are put back and
+ * cut again where the latest layout puts the page starts, until the cuts stop changing. A merged
+ * cell whose cuts never settle (a cut moves a row back across the break it was made for) keeps the
+ * cuts that printed best for it: no page with its text twice, then the fewest pages without it.
+ * At most `passes` layouts. Returns the number of cuts.
  */
-export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 3): number {
+export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): number {
   joinMergedCells(root);
-  if (!root.querySelector('td.om-merged')) return 0;
-  const bodies = new Set<HTMLTableSectionElement>();
-  root.querySelectorAll('td.om-merged').forEach((td) => {
-    const body = td.closest('tbody');
-    if (body) bodies.add(body as HTMLTableSectionElement);
+  const groups: Group[] = [];
+  root.querySelectorAll<HTMLTableCellElement>('td.om-merged').forEach((td) => {
+    const body = td.closest('tbody') as HTMLTableSectionElement | null;
+    if (!body || td.rowSpan < 2) return;
+    const top = Array.from(body.rows).indexOf(td.parentElement as HTMLTableRowElement);
+    groups.push({ td, body, top, span: td.rowSpan, col: cellColumns(body).get(td) ?? 0 });
   });
-  bodies.forEach((b) => Array.from(b.rows).forEach((r) => r.setAttribute(ROW, '1')));
-  let cuts = 0;
-  try {
-    for (let pass = 0; pass < passes; pass += 1) {
-      const pages = measurePrintPages(root, `tr[${ROW}]`).pages;
-      let changed = false;
-      bodies.forEach((body) => {
-        const cols = cellColumns(body);
-        const rows = Array.from(body.rows);
-        Array.from(body.querySelectorAll<HTMLTableCellElement>('td.om-merged')).forEach((td) => {
-          const top = rows.indexOf(td.parentElement as HTMLTableRowElement);
-          const group = rows.slice(top, top + td.rowSpan);
-          const k = group.findIndex((r, i) => i > 0 && (pages.get(r) || 0) > (pages.get(group[i - 1]) || 0));
-          if (k <= 0) return;
-          const col = cols.get(td) ?? 0;
-          const copy = td.cloneNode(true) as HTMLTableCellElement;
-          copy.removeAttribute(SPAN);
-          copy.setAttribute(CONT, '1');
-          copy.rowSpan = td.rowSpan - k;
-          if (!td.hasAttribute(SPAN)) td.setAttribute(SPAN, String(td.rowSpan));
-          td.rowSpan = k;
-          const next = group[k];
-          const after = Array.from(next.cells).find((cell) => (cols.get(cell) ?? 0) > col) || null;
-          next.insertBefore(copy, after);
-          cols.set(copy, col);
-          cuts += 1;
-          changed = true;
-        });
-      });
-      if (!changed) break;
+  if (!groups.length) return 0;
+  const bodyRows = Array.from(new Set(groups.map((g) => g.body))).flatMap((b) => Array.from(b.rows));
+  const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  let cuts: number[][] = groups.map(() => []);
+  let applied: number[][] | null = null;
+  const tried = new Set<string>();
+  // Per merged cell: how each set of cuts printed (pages with its text twice, pages without it).
+  const printed = groups.map(() => new Map<string, [number, number]>());
+  const pinned = new Map<number, number[]>();
+  let n = 0;
+  for (let pass = 0; pass < passes; pass += 1) {
+    n = cutGroups(root, groups, cuts);
+    applied = cuts;
+    tried.add(JSON.stringify(cuts));
+    bodyRows.forEach((r) => r.setAttribute(ROW, '1'));
+    let pages: Map<Element, number>;
+    try {
+      pages = measurePrintPages(root, `tr[${ROW}]`).pages;
+    } finally {
+      bodyRows.forEach((r) => r.removeAttribute(ROW));
     }
-  } finally {
-    bodies.forEach((b) => Array.from(b.rows).forEach((r) => r.removeAttribute(ROW)));
+    const breaks = groups.map((g, i) => {
+      const rows = Array.from(g.body.rows).slice(g.top, g.top + g.span);
+      const page = (k: number) => pages.get(rows[k]) || 0;
+      const starts = [0, ...cuts[i]].map(page);
+      const twice = starts.filter((p, j) => j > 0 && p === starts[j - 1]).length;
+      const without = new Set(rows.map((_, k) => page(k)).filter((p) => !starts.includes(p))).size;
+      printed[i].set(JSON.stringify(cuts[i]), [twice, without]);
+      return rows.map((_, k) => k).filter((k) => k > 0 && page(k) > page(k - 1));
+    });
+    let next = groups.map((_, i) => pinned.get(i) ?? breaks[i]);
+    if (same(next, cuts)) break;
+    if (tried.has(JSON.stringify(next))) {
+      // Going round in a circle: settle the first merged cell that keeps moving (the ones below
+      // it move with it) on the cuts that printed best for it, and go on with the rest.
+      const i = groups.findIndex((_, j) => !pinned.has(j) && !same(next[j], cuts[j]));
+      if (i < 0) break;
+      const best = [...printed[i]].sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1])[0][0];
+      pinned.set(i, JSON.parse(best) as number[]);
+      next = groups.map((_, j) => pinned.get(j) ?? breaks[j]);
+      if (same(next, cuts)) break;
+    }
+    cuts = next;
   }
-  return cuts;
+  if (!same(applied, cuts)) n = cutGroups(root, groups, cuts);
+  return n;
 }
