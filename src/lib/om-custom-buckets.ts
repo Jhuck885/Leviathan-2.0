@@ -1,4 +1,5 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
+import type { FixedSection } from './om-template';
 
 export function majorOfSectionNum(num: string, fallback: number): number {
   const n = parseInt(String(num || '').split('.')[0], 10);
@@ -51,9 +52,56 @@ export function rebucketCustomSections(
 }
 
 
+export type CustomBucketLayout = {
+  fixed: FixedSection[];
+  numberOverrides?: Record<string, string>;
+  hiddenIds?: string[];
+};
+
+/**
+ * A custom's bucket is its template major: the builder canvas paints bucket n under
+ * template major n, and print renders it in emitTemplateMajor(n). Its sectionNum
+ * carries the shown major. The two differ when a major is hidden (template 3 shown
+ * as 2) or the template skips a number (WSP Endurance has no 7, so 8 is shown as 7).
+ * This moves each level-2/3 custom to the visible template major shown as its own
+ * major; when no visible template major is shown as that number, it stays put.
+ */
+export function refileCustomBuckets(
+  map: Record<number, CustomSection[]>,
+  layout: CustomBucketLayout
+): Record<number, CustomSection[]> {
+  const hidden = new Set(layout.hiddenIds || []);
+  const numbers = layout.numberOverrides || {};
+  const byShown = new Map<number, number>();
+  (layout.fixed || []).forEach(([id, level, num]) => {
+    const tm = /^s(\d+)$/.exec(String(id));
+    if (level !== 1 || !tm || hidden.has(id)) return;
+    const shown = majorOfSectionNum((numbers[id] || '').trim() || num, 0);
+    if (shown && !byShown.has(shown)) byShown.set(shown, parseInt(tm[1], 10));
+  });
+  let moved = false;
+  const next: Record<number, CustomSection[]> = {};
+  Object.entries(map || {}).forEach(([k, list]) => {
+    const bucket = parseInt(k, 10) || 0;
+    if (!next[bucket]) next[bucket] = [];
+    (list || []).forEach((s) => {
+      let dest = bucket;
+      if (!isSoloPage(s) && !s.box && s.level !== 1 && String(s.sectionNum || '').includes('.')) {
+        const home = byShown.get(majorOfSectionNum(s.sectionNum, 0));
+        if (home !== undefined) dest = home;
+      }
+      if (dest !== bucket) moved = true;
+      if (!next[dest]) next[dest] = [];
+      next[dest].push(s);
+    });
+  });
+  return moved ? next : map;
+}
+
 export function zipCustomSections(
   prev: Record<number, CustomSection[]>,
-  packed: CustomSection[]
+  packed: CustomSection[],
+  layout?: CustomBucketLayout
 ): Record<number, CustomSection[]> {
   const byId = new Map(packed.map((s) => [s.id, s]));
   const next: Record<number, CustomSection[]> = {};
@@ -72,7 +120,7 @@ export function zipCustomSections(
     if (!next[dest]) next[dest] = [];
     next[dest].push(s);
   });
-  return next;
+  return layout ? refileCustomBuckets(next, layout) : next;
 }
 
 function hiddenMajorSet(hiddenIds: string[] | undefined): Set<number> {

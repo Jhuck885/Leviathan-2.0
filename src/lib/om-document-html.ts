@@ -41,6 +41,7 @@ import {
   isSoloPage,
   majorOfSectionNum,
   rebucketCustomSections,
+  refileCustomBuckets,
 } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
 import { isWspDocType } from './om-template-wsp';
@@ -277,8 +278,14 @@ export function buildOmDocumentHtml(opts: {
   const isTrt = type === 'TRT';
   const majorColor = brandTableBlue(ctx.projectType);
 
+  // Saved buckets can hold a custom under its shown major or a since-hidden major.
+  const filedCustoms = refileCustomBuckets(healedCustoms, {
+    fixed: baseFixed,
+    numberOverrides: overrides.numbers,
+    hiddenIds: overrides.hidden,
+  }) as Record<number, CustomSec[]>;
   const customSections = dropRepeatedCustoms(
-    rebucketCustomSections(healedCustoms) as Record<number, CustomSec[]>,
+    rebucketCustomSections(filedCustoms) as Record<number, CustomSec[]>,
     fields,
     fixed,
     mediaMap
