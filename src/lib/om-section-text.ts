@@ -220,6 +220,23 @@ export function clearSearchHighlight(): void {
 }
 
 
+/** Scrolls the first canvas section om-sec-<key> found into view and outlines it briefly. */
+export function flashCanvasSection(keys: string[], ms = 3000): boolean {
+  if (typeof document === 'undefined') return false;
+  const el = keys.map((k) => document.getElementById('om-sec-' + k)).find(Boolean);
+  if (!el) return false;
+  // Lands the section heading below the sticky app header.
+  const margin = el.style.scrollMarginTop;
+  el.style.scrollMarginTop = '64px';
+  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  el.classList.add('om-search-hit');
+  window.setTimeout(() => {
+    el.classList.remove('om-search-hit');
+    el.style.scrollMarginTop = margin;
+  }, ms);
+  return true;
+}
+
 export function applySearchHighlight(hit: SectionSearchHit): void {
   if (typeof document === 'undefined') return;
 
