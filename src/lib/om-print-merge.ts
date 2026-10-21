@@ -37,6 +37,9 @@ export function joinMergedCells(root: HTMLElement): void {
   });
 }
 
+/** Thrown when a layout's measure did not settle. */
+const UNSETTLED = new Error('print measure did not settle');
+
 type Group = { td: HTMLTableCellElement; body: HTMLTableSectionElement; top: number; span: number; col: number };
 
 /**
@@ -89,6 +92,8 @@ function cutGroups(root: HTMLElement, groups: Group[], cuts: number[][], starts:
  * dispute starts a page already, it keeps the cuts that printed best for it: no page with its text
  * twice, then the fewest pages without it. At most `passes` layouts; cuts that no layout has confirmed get one
  * more layout, and when that one moves them again the measured cuts that printed best are put back.
+ * A layout the measure could not follow to the end (`settled` false) gives no page starts to cut at:
+ * the merged cells are then left whole, as without this step.
  * Returns the number of cuts.
  */
 export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): number {
@@ -117,7 +122,9 @@ export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): n
     bodyRows.forEach((r) => r.setAttribute(ROW, '1'));
     let pages: Map<Element, number>;
     try {
-      pages = measurePrintPages(root, `tr[${ROW}]`).pages;
+      const measured = measurePrintPages(root, `tr[${ROW}]`);
+      if (!measured.settled) throw UNSETTLED;
+      pages = measured.pages;
     } finally {
       bodyRows.forEach((r) => r.removeAttribute(ROW));
     }
@@ -140,41 +147,50 @@ export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): n
   /** The measured layout that printed best: fewest pages with the text twice, then fewest without it. */
   const best = <T>(m: Map<string, [number, number]>): T =>
     JSON.parse([...m].sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1])[0][0]) as T;
-  let cuts: number[][] = groups.map(() => []);
-  let n = 0;
-  let settled = false;
-  for (let pass = 0; pass < passes && !settled; pass += 1) {
-    const out = layout(cuts);
-    n = out.n;
-    let next = target(out.breaks);
-    if (same(next, cuts)) settled = true;
-    else if (whole.has(key(next))) {
-      // Going round in a circle: take the first merged cell that keeps moving (the ones below it
-      // move with it).
-      const i = groups.findIndex((_, j) => !pinned.has(j) && !same(next[j], cuts[j]));
-      const disputed = i < 0 ? -1 : Math.min(...[...next[i], ...cuts[i]].filter((k) => !(next[i].includes(k) && cuts[i].includes(k))));
-      if (i < 0) settled = true;
-      else if (!starts[i].includes(disputed)) {
-        // The first row in dispute starts a page, and the layouts go on from there.
-        starts[i] = [...starts[i], disputed].sort((a, b) => a - b);
-      } else {
-        // That row starts a page already: settle it on the cuts and page starts that printed best.
-        const [c, st] = best<[number[], number[]]>(printed[i]);
-        const moved = !same(st, starts[i]);
-        pinned.set(i, c);
-        starts[i] = st;
-        next = target(out.breaks);
-        // Settled only on the layout just measured (same cuts, same page starts).
-        if (!moved && same(next, cuts)) settled = true;
+  /** Cut until the cuts settle (see above); throws UNSETTLED for a layout the measure could not follow. */
+  const run = (): number => {
+    let cuts: number[][] = groups.map(() => []);
+    let n = 0;
+    let settled = false;
+    for (let pass = 0; pass < passes && !settled; pass += 1) {
+      const out = layout(cuts);
+      n = out.n;
+      let next = target(out.breaks);
+      if (same(next, cuts)) settled = true;
+      else if (whole.has(key(next))) {
+        // Going round in a circle: take the first merged cell that keeps moving (the ones below it
+        // move with it).
+        const i = groups.findIndex((_, j) => !pinned.has(j) && !same(next[j], cuts[j]));
+        const disputed = i < 0 ? -1 : Math.min(...[...next[i], ...cuts[i]].filter((k) => !(next[i].includes(k) && cuts[i].includes(k))));
+        if (i < 0) settled = true;
+        else if (!starts[i].includes(disputed)) {
+          // The first row in dispute starts a page, and the layouts go on from there.
+          starts[i] = [...starts[i], disputed].sort((a, b) => a - b);
+        } else {
+          // That row starts a page already: settle it on the cuts and page starts that printed best.
+          const [c, st] = best<[number[], number[]]>(printed[i]);
+          const moved = !same(st, starts[i]);
+          pinned.set(i, c);
+          starts[i] = st;
+          next = target(out.breaks);
+          // Settled only on the layout just measured (same cuts, same page starts).
+          if (!moved && same(next, cuts)) settled = true;
+        }
       }
+      if (!settled) cuts = next;
     }
-    if (!settled) cuts = next;
+    if (settled) return n;
+    // Out of layouts with cuts no layout has seen: one more layout confirms them, or the measured
+    // layout that printed best is put back.
+    const out = layout(cuts);
+    if (same(target(out.breaks), cuts)) return out.n;
+    const [c, st] = best<[number[][], number[][]]>(whole);
+    return cutGroups(root, groups, c, st);
+  };
+  try {
+    return run();
+  } catch (e) {
+    if (e !== UNSETTLED) throw e;
+    return cutGroups(root, groups, groups.map(() => []));
   }
-  if (settled) return n;
-  // Out of layouts with cuts no layout has seen: one more layout confirms them, or the measured
-  // layout that printed best is put back.
-  const out = layout(cuts);
-  if (same(target(out.breaks), cuts)) return out.n;
-  const [c, st] = best<[number[][], number[][]]>(whole);
-  return cutGroups(root, groups, c, st);
 }

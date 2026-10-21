@@ -307,6 +307,54 @@ describe('split table row', () => {
   });
 });
 
+describe('split row that does not settle', () => {
+  // A split row whose end moves one page further every time the measure inserts the header gap.
+  const growing = (root: HTMLElement) => {
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr data-col="4"><td><table class="om-table"><thead><tr><th>Description</th></tr></thead><tbody>
+        <tr data-grow><td data-split-at="0">alpha beta gamma</td></tr></tbody></table></td></tr>`
+    );
+    return (el: Element) => {
+      const row = el.closest('tr[data-grow]');
+      return row ? [4, 5 + row.querySelectorAll('[data-om-pp-gap]').length] : null;
+    };
+  };
+  it('the measure stops at the cap and reports that its pages are not reliable', () => {
+    const root = printDom();
+    fakeLayout(720, growing(root));
+    const r = measurePrintPages(root, '[data-sec]', PAGE);
+    expect(r.settled).toBe(false);
+  });
+  it('the print TOC is left blank instead of printing page numbers pushed out by the cap', () => {
+    const root = printDom();
+    root.querySelector('.toc-line[data-toc-sec="2.1"]')!.setAttribute('data-toc-override', '9');
+    fakeLayout(816, growing(root));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    applyMeasuredTocPages(root);
+    expect([...root.querySelectorAll('.toc-page')].map((e) => e.textContent)).toEqual(['', '', '', '9']);
+    expect(warn).toHaveBeenCalled();
+  });
+  it('outside the print shell (a plain block segment), the cap is reported too', () => {
+    document.head.innerHTML = '<style>.om-cover{break-after:page}</style>';
+    document.body.innerHTML = `<div id="om-root"><div class="om-cover" data-col="0"><h1>Cover</h1></div>
+      <div data-col="1"><h2 data-sec="1.0">Section 1.0</h2><table class="om-table"><thead><tr><th>Description</th></tr></thead><tbody>
+        <tr data-grow><td data-split-at="0">alpha beta gamma</td></tr></tbody></table></div></div>`;
+    const root = document.getElementById('om-root') as HTMLElement;
+    expect(root.querySelector('.om-print-shell')).toBeNull();
+    fakeLayout(720, (el) => {
+      const row = el.closest('tr[data-grow]');
+      return row ? [1, 2 + row.querySelectorAll('[data-om-pp-gap]').length] : null;
+    });
+    expect(measurePrintPages(root, '[data-sec]', PAGE).settled).toBe(false);
+  });
+  it('a split row that settles is reliable', () => {
+    const root = printDom();
+    fakeLayout();
+    expect(measurePrintPages(root, '[data-sec]', PAGE).settled).toBe(true);
+  });
+});
+
 describe('second measuring pass', () => {
   it('when filling in the numbers makes the TOC longer, the pages are measured again', () => {
     const root = printDom();
@@ -566,5 +614,43 @@ describe('repeated header of a collapsed 1px grid', () => {
     expect(clonePadding({ body: 'none' })).toEqual(['4px']);
     expect(clonePadding({ body: '2px solid black' })).toEqual(['4px']);
     expect(clonePadding({ thead: 'border: 2px solid black' })).toEqual(['4px']);
+  });
+});
+
+describe('header copy over a borderless row (checklist table)', () => {
+  // Measured in Chrome: the header copy, a body row in the copy, shares a collapsed border with the
+  // row above it. Over a borderless checklist row its 1px top border makes that row 0.5px taller
+  // (15.19px -> 15.69px) and the copy loses that half without it (20.94px -> 20.44px); over a ruled
+  // grid row neither height changes. In print the header is on the next page and the row keeps its
+  // height, so the copy's top border goes and its own height is kept with padding.
+  const copyCells = (lost: number) => {
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr data-col="4"><td><table class="om-table om-tbl-checklist" style="border-collapse: collapse"><thead><tr><th style="border-top: 1px solid black; padding-top: 2px">Task</th><th style="border-top: 1px solid black; padding-top: 2px">Frequency</th></tr></thead><tbody>
+        <tr class="om-tbl-group"><td colspan="2" style="border-top: 1px solid black"></td></tr><tr><td style="border: 0">a</td><td style="border: 0">Daily</td></tr>
+        <tr data-col="5"><td style="border: 0">c</td><td style="border: 0">Weekly</td></tr><tr class="om-tbl-group" data-col="5"><td colspan="2" style="border-top: 1px solid black"></td></tr></tbody></table></td></tr>`
+    );
+    fakeLayout();
+    const base = vi.mocked(Element.prototype.getBoundingClientRect).getMockImplementation()!;
+    vi.spyOn(Element.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      if (!this.hasAttribute('data-om-pp-head')) return base.call(this);
+      const ruled = Array.from((this as HTMLTableRowElement).cells).some((c) => c.style.getPropertyValue('border-top-width') !== '0px');
+      return { ...rect(0, ruled ? 20.94 : 20.94 - lost), toJSON: () => ({}) } as DOMRect;
+    });
+    const inserted: HTMLElement[] = [];
+    const real = Node.prototype.insertBefore;
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
+      if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head')) inserted.push(n);
+      return real.call(this, n, ref) as T;
+    });
+    measurePrintPages(root, '[data-sec]', PAGE);
+    return inserted.flatMap((r) => Array.from((r as HTMLTableRowElement).cells).map((c) => [c.style.getPropertyValue('border-top-width'), c.style.getPropertyValue('padding-top')].join(' ')));
+  };
+  it('takes the copy\'s top border off and keeps its height with padding', () => {
+    expect(copyCells(0.5)).toEqual(['0px 2.5px', '0px 2.5px']);
+  });
+  it('adds no padding where taking the border off does not change the copy (a ruled row above)', () => {
+    expect(copyCells(0)).toEqual(['0px 2px', '0px 2px']);
   });
 });

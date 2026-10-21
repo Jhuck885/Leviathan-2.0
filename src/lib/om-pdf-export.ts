@@ -17,7 +17,7 @@ import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
-import { printPageBox, type PrintPageBox } from './om-print-pages';
+import { printPageBox, releaseOverPageKeeps, type PrintPageBox } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 
 
@@ -262,6 +262,13 @@ export function buildPrintCss(brandBlue: string): string {
     page-break-inside: avoid !important;
     break-inside: avoid !important;
   }
+  #om-root table.om-tbl-checklist td { border: none !important; padding: 1px 8px !important; line-height: 1.2 !important; }
+  #om-root table.om-tbl-checklist th { padding: 2px 8px !important; }
+  #om-root table.om-tbl-checklist tr.om-tbl-group td { border-top: 1px solid #111 !important; padding: 2px 8px !important; }
+  #om-root .om-table-keep, #om-root .om-table-keep table, #om-root .om-table-keep tr {
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+  }
   ${OM_RICH_PRINT_CSS}
 `;
 }
@@ -360,7 +367,7 @@ export const LANDSCAPE_PRINT_CSS = `
   table.om-print-shell.om-print-landscape + table.om-print-shell { page-break-before: always !important; break-before: page !important; }
 `;
 
-function installTheadRunningHeader(doc: Document): void {
+export function installTheadRunningHeader(doc: Document): void {
   const root = doc.getElementById('om-root');
   if (!root) return;
   const src = root.querySelector('.om-page-header');
@@ -377,25 +384,32 @@ function installTheadRunningHeader(doc: Document): void {
     }
   });
 
+  const bodyRuns = collectBodyPrintRuns(root);
+  let landscapeCss: HTMLStyleElement | null = null;
+  if (bodyRuns.some((run) => run.blocks.length && run.landscape)) {
+    // In place before the keep checks: a landscape run's page box is read from @page landscape.
+    landscapeCss = doc.createElement('style');
+    landscapeCss.id = 'om-landscape-print-css';
+    landscapeCss.textContent = LANDSCAPE_PRINT_CSS;
+    doc.head.appendChild(landscapeCss);
+  }
+  // Each run's keep-together tables are checked against the page that run prints on.
+  bodyRuns.forEach((run) => releaseOverPageKeeps(root, run.blocks, headerCell, printRunPageBox(doc, run.landscape)));
   // Heading-with-content glue stays inside a run, so a heading never moves to a page of the other orientation.
-  const runs = collectBodyPrintRuns(root).map((run) => ({ ...run, blocks: glueHeadingToFollowingContent(doc, run.blocks) }));
+  const runs = bodyRuns.map((run) => ({ ...run, blocks: glueHeadingToFollowingContent(doc, run.blocks) }));
   while (root.firstChild) root.removeChild(root.firstChild);
   frontMatter.forEach((el) => root.appendChild(el));
   if (!runs.some((run) => run.blocks.length)) return;
-  if (runs.some((run) => run.landscape)) {
-    const style = doc.createElement('style');
-    style.id = 'om-landscape-print-css';
-    style.textContent = LANDSCAPE_PRINT_CSS;
-    doc.head.appendChild(style);
-  }
+  // Kept last in the head, where the print window has always had it.
+  if (landscapeCss) doc.head.appendChild(landscapeCss);
 
   let majorBreaks = 0;
   runs.forEach((run, i) => {
     const table = shellTable(doc, i ? (headerCell.cloneNode(true) as HTMLElement) : headerCell);
     if (run.landscape) table.classList.add('om-print-landscape');
-    // Page size is per run: a check of this run's blocks against the page (keep-together release,
-    // fits-on-one-page) must use printRunPageBox(doc, run.landscape), or printPageBoxOf(block) once
-    // the block is in the shell, never the default portrait printPageBox(doc).
+    // Page size is per run: any check of this run's blocks against the page uses
+    // printRunPageBox(doc, run.landscape) (as the keep check above does), or printPageBoxOf(block)
+    // once the block is in the shell, never the default portrait printPageBox(doc).
     majorBreaks = fillShell(doc, table, run.blocks, majorBreaks);
     root.appendChild(table);
   });
@@ -437,7 +451,9 @@ function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], m
         el.classList?.contains('om-table-block') ||
         el.querySelector?.('.om-table-block, table.om-grid, table.om-table')
       );
-      if (holdsTable || el.classList?.contains('om-figure')) {
+      if (el.matches?.('.om-table-keep') || el.querySelector?.('.om-table-keep')) {
+        row.className = 'om-shell-keep';
+      } else if (holdsTable || el.classList?.contains('om-figure')) {
         row.className = 'om-shell-flow';
       } else if (el.classList?.contains('om-keep-head') || el.tagName === 'P') {
         row.className = 'om-shell-keep';

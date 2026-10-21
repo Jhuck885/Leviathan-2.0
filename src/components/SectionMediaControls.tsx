@@ -23,6 +23,7 @@ import {
   sectionTextBoxes,
   moveMediaBlock,
   syncedRowKinds,
+  withTableOptions,
   headerRowCells,
   moveTableRow,
   tableCellAlign,
@@ -595,7 +596,7 @@ export function SectionMediaControls({
             onChange={(e) => updateTable(tbl.id, { ...tbl, title: e.target.value })}
             onFocus={(e) => rememberField(tbl.id, e.target)}
             placeholder={
-              tbl.variant === 'info' || tablesOnly
+              tbl.variant === 'info' || tablesOnly || tbl.numbered === false
                 ? 'Title (not numbered)'
                 : isToc
                   ? 'Optional label'
@@ -648,6 +649,41 @@ export function SectionMediaControls({
             >
               Remove count
             </button>
+          ) : null}
+          {!isToc ? (
+            <TableMenu
+              label="Table options"
+              items={[
+                {
+                  kind: 'check',
+                  label: 'Title rows left-aligned',
+                  checked: tbl.titleAlign === 'left',
+                  onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { titleAlign: tbl.titleAlign === 'left' ? undefined : 'left' })),
+                },
+                {
+                  kind: 'check',
+                  label: 'Checklist style (compact, no inner lines)',
+                  checked: tbl.tableStyle === 'checklist',
+                  onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { tableStyle: tbl.tableStyle === 'checklist' ? undefined : 'checklist' })),
+                },
+                {
+                  kind: 'check',
+                  label: 'Keep on one page',
+                  checked: tbl.keepTogether === true,
+                  onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { keepTogether: tbl.keepTogether === true ? undefined : true })),
+                },
+                ...(tbl.variant !== 'info' && !tablesOnly
+                  ? [
+                      {
+                        kind: 'check' as const,
+                        label: 'Show table number',
+                        checked: tbl.numbered !== false,
+                        onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { numbered: tbl.numbered === false ? undefined : false })),
+                      },
+                    ]
+                  : []),
+              ]}
+            />
           ) : null}
           <select
             defaultValue=""
@@ -729,8 +765,8 @@ export function SectionMediaControls({
                         wrapBoldIf(e.target.value, isWrappedBold((tbl.rows[0] || [])[0] || ''))
                       )
                     }
-                    placeholder={kinds[0] === 'title' ? 'Centered title…' : 'Procedure name…'}
-                    className={`w-full text-center px-2 py-1.5 focus:outline-none ${
+                    placeholder={kinds[0] === 'title' ? (tbl.titleAlign === 'left' ? 'Title…' : 'Centered title…') : 'Procedure name…'}
+                    className={`w-full ${kinds[0] === 'title' && tbl.titleAlign === 'left' ? 'text-left' : 'text-center'} px-2 py-1.5 focus:outline-none ${
                       kinds[0] === 'title' ? 'text-gray-900 bg-white' : 'bg-transparent text-white'
                     }`}
                   />
@@ -825,8 +861,8 @@ export function SectionMediaControls({
                         type="text"
                         value={unwrapBold(row[0] || '')}
                         onChange={(e) => updateHeaderLabel(tbl.id, ri, wrapBoldIf(e.target.value, isWrappedBold(row[0] || '')))}
-                        placeholder={titleRow ? 'Centered title…' : 'Procedure name…'}
-                        className={`w-full text-center px-2 py-1.5 focus:outline-none ${
+                        placeholder={titleRow ? (tbl.titleAlign === 'left' ? 'Title…' : 'Centered title…') : 'Procedure name…'}
+                        className={`w-full ${titleRow && tbl.titleAlign === 'left' ? 'text-left' : 'text-center'} px-2 py-1.5 focus:outline-none ${
                           isWrappedBold(row[0] || '') ? 'font-bold' : 'font-semibold'
                         } ${titleRow ? 'text-gray-900 bg-white' : 'bg-transparent text-white'}`}
                       />

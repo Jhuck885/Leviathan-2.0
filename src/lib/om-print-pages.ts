@@ -364,9 +364,36 @@ function gridFit(table: HTMLTableElement, head: HTMLTableSectionElement, row: HT
   return hr && top1(row.cells) && top1(hr.cells) && headBare && view.getComputedStyle(table).borderCollapse === 'collapse' ? 0.5 : 0;
 }
 
-/** Add the table headers Chrome repeats at the top of each printed page a table continues on. */
-function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
+/**
+ * In a border-collapse table, the header copy inserted as a body row shares a border with the row
+ * above it: the last row of the previous page. Where that row has no bottom border of its own (the
+ * borderless rows of a checklist table), the copy's top border collapses into it and the row grows
+ * by half that border (15.19px to 15.69px for a 1px border, measured in Chrome). In print the
+ * repeated header is on the next page and the row keeps its height, so the copy made it run past
+ * the page foot early. The copy's top border is taken off and its own height kept with padding.
+ * Where the row above has its own border (a full grid) neither height changes and nothing is added.
+ */
+function keepRowAboveCopy(view: Window, copy: HTMLTableRowElement) {
+  if (view.getComputedStyle(copy.closest('table')!).borderCollapse !== 'collapse') return;
+  const cells = Array.from(copy.cells);
+  if (!cells.some((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) > 0)) return;
+  const before = copy.getBoundingClientRect().height;
+  const pads = cells.map((c) => parseFloat(view.getComputedStyle(c).paddingTop) || 0);
+  cells.forEach((c) => c.style.setProperty('border-top-width', '0', 'important'));
+  const lost = before - copy.getBoundingClientRect().height;
+  if (lost > 0) cells.forEach((c, j) => c.style.setProperty('padding-top', `${pads[j] + lost}px`, 'important'));
+}
+
+/** Most pages one split table row may be followed across before the measure gives up. */
+const SPLIT_ROW_CAP = 100;
+
+/**
+ * Add the table headers Chrome repeats at the top of each printed page a table continues on.
+ * Returns false when a split row did not settle within SPLIT_ROW_CAP pages.
+ */
+function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): boolean {
   const view = scope.ownerDocument.defaultView!;
+  let settled = true;
   scope.querySelectorAll('table').forEach((table) => {
     if (table === skip) return;
     const head = table.tHead;
@@ -419,6 +446,7 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
               }
             }
             tbody.insertBefore(copy, row);
+            if (i === 0) keepRowAboveCopy(view, copy as HTMLTableRowElement);
           });
           // The page break is now before the header; a forced one on the row would add a second.
           if (forcedBreak(row, 'before') || /^column$/.test(view.getComputedStyle(row).breakBefore))
@@ -430,14 +458,22 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
           // break starts that much lower), and its own one-row cells are pushed as in any split row.
           // A merged cell's text is not pushed: what print moves on to the next page there runs
           // past the rows it spans and does not make them taller.
-          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.lastFilled(row) ?? k) && guard < 100; k += 1, guard += 1) {
+          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.lastFilled(row) ?? k); k += 1, guard += 1) {
+            if (guard >= SPLIT_ROW_CAP) {
+              settled = false;
+              break;
+            }
             const h = headHeight(head) + gridFit(table, head, row);
             growRow(row, h);
             Array.from(row.cells).forEach((cell) => cell.rowSpan === 1 && gapAfterBreak(pages, cell, k, h));
           }
         } else {
           // The repeated header sits the same half pixel lower over a continued row as over a new one.
-          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k) && guard < 100; k += 1, guard += 1) {
+          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k); k += 1, guard += 1) {
+            if (guard >= SPLIT_ROW_CAP) {
+              settled = false;
+              break;
+            }
             const h = headHeight(head) + gridFit(table, head, row);
             Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h));
           }
@@ -448,6 +484,7 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
       });
     });
   });
+  return settled;
 }
 
 export type PrintPagination = {
@@ -455,6 +492,8 @@ export type PrintPagination = {
   pageCount: number;
   /** 1-based printed page of each element of root matching the selector (elements without a box are left out). */
   pages: Map<Element, number>;
+  /** False when a split table row did not settle within the cap: the pages are then not reliable. */
+  settled: boolean;
 };
 
 /**
@@ -478,6 +517,7 @@ export function measurePrintPages(
   const boxes: Pages[] = [];
   const pages = new Map<Element, number>();
   let used = 0;
+  let settled = true;
   try {
     const segments: Element[][] = [];
     const names: string[] = [];
@@ -527,20 +567,93 @@ export function measurePrintPages(
         // Shell rows in order: each row's table headers first, then its margin at a page foot.
         Array.from(shellCopy.tBodies).forEach((tbody) =>
           Array.from(tbody.rows).forEach((row) => {
-            repeatTableHeads(pagesBox, row, shellCopy);
+            if (!repeatTableHeads(pagesBox, row, shellCopy)) settled = false;
             truncateFootMargin(pagesBox, row);
           }),
         );
-      } else repeatTableHeads(pagesBox, wrap, shellCopy);
+      } else if (!repeatTableHeads(pagesBox, wrap, shellCopy)) settled = false;
       targets.forEach(([orig, copy]) => {
         const col = pagesBox.first(copy);
         if (col != null) pages.set(orig, used + col + 1);
       });
       used += pagesBox.count();
     });
-    return { pageCount: used, pages };
+    return { pageCount: used, pages, settled };
   } finally {
     boxes.forEach((b) => b.box.remove());
+    restore();
+  }
+}
+
+function isBlankBlock(node: Node): boolean {
+  if (node.nodeType === 3) return !(node.textContent || '').trim();
+  if (node.nodeType !== 1) return true;
+  const el = node as Element;
+  return !el.querySelector('img, table, svg, canvas') && !(el.textContent || '').trim();
+}
+
+/**
+ * "Keep on one page" only holds a table that fits on one printed page together with the heading
+ * printed with it, under the running header (`runningHeader`, measured in print form). A taller
+ * table loses the keep here, before the print shell is built, so it prints as it does without
+ * the option: heading and first rows together, the rest on the next pages.
+ */
+export function releaseOverPageKeeps(root: HTMLElement, blocks: Node[], runningHeader?: HTMLElement, page?: PrintPageBox): void {
+  const isKeep = (n: Node) => n.nodeType === 1 && ((n as Element).matches('.om-table-keep') || !!(n as Element).querySelector('.om-table-keep'));
+  if (!blocks.some(isKeep)) return;
+  const doc = root.ownerDocument;
+  const size = page || printPageBox(doc);
+  const restore = printMediaOn(doc);
+  // Printed width, set from a sheet so the root's own style attribute is never written.
+  const width = doc.createElement('style');
+  width.textContent = `#${root.id || 'om-root'} { width: ${size.width}px !important; max-width: none !important; }`;
+  (doc.head || doc.documentElement).appendChild(width);
+  try {
+    let headH = 0;
+    if (runningHeader) {
+      // Measured as the print shell holds it: a repeating table header row.
+      const shell = doc.createElement('table');
+      shell.className = 'om-print-shell';
+      const head = shell.createTHead();
+      head.insertRow().insertCell().appendChild(runningHeader.cloneNode(true));
+      root.insertBefore(shell, root.firstChild);
+      headH = head.getBoundingClientRect().height;
+      shell.remove();
+    }
+    const tooTall: Element[] = [];
+    blocks.forEach((node, i) => {
+      if (!isKeep(node)) return;
+      const el = node as Element;
+      let heading: Element | null = null;
+      for (let j = i - 1; j >= 0; j -= 1) {
+        if (isBlankBlock(blocks[j])) continue;
+        const prev = blocks[j] as Element;
+        if (/^H[234]$/.test(prev.tagName || '')) heading = prev;
+        break;
+      }
+      // Measured as the print shell holds it: heading and table glued in one keep row, from the
+      // top of the row (the heading's top margin included) to the bottom of the table block. The
+      // block's bottom margin is left out: it may run past the page foot, where it is truncated.
+      const shell = doc.createElement('table');
+      shell.className = 'om-print-shell';
+      const row = shell.createTBody().insertRow();
+      row.className = 'om-shell-keep';
+      const glued = doc.createElement('div');
+      glued.className = 'om-keep-head';
+      if (heading) glued.appendChild(heading.cloneNode(true));
+      glued.appendChild(el.cloneNode(true));
+      row.insertCell().appendChild(glued);
+      root.appendChild(shell);
+      const h = glued.lastElementChild!.getBoundingClientRect().bottom - row.getBoundingClientRect().top;
+      shell.remove();
+      if (h > size.height - headH) tooTall.push(el);
+    });
+    tooTall.forEach((el) => {
+      el.classList.remove('om-table-keep');
+      el.querySelectorAll('.om-table-keep').forEach((k) => k.classList.remove('om-table-keep'));
+    });
+  } finally {
+    width.remove();
     restore();
   }
 }

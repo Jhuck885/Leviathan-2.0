@@ -6,6 +6,11 @@ export function isGridTable(t: SectionTable): boolean {
   return (t.variant || 'grid') === 'grid';
 }
 
+/** Grid tables take a "Table M-N" number unless they are set not to. */
+export function isNumberedTable(t: SectionTable): boolean {
+  return isGridTable(t) && t.numbered !== false;
+}
+
 export function formatTableNumber(major: number, index: number): string {
   return `Table ${major}-${index}`;
 }
@@ -50,7 +55,7 @@ export function countGridTables(map: MediaMap, keys: string[]): number {
   let n = 0;
   keys.forEach((k) => {
     (getMedia(map, k).tables || []).forEach((t) => {
-      if (isGridTable(t)) n += 1;
+      if (isNumberedTable(t)) n += 1;
     });
   });
   return n;
@@ -98,7 +103,7 @@ export function buildTableCaptionMap(
     const major = majorFromMediaKey(sectionKey, customByMajor);
     if (!major) return;
     (getMedia(mediaMap, sectionKey).tables || []).forEach((tbl) => {
-      if (!isGridTable(tbl)) return;
+      if (!isNumberedTable(tbl)) return;
       const next = (counters.get(major) || 0) + 1;
       counters.set(major, next);
       out.set(`${sectionKey}::${tbl.id}`, applyTableNumber(tbl.title || '', major, next));

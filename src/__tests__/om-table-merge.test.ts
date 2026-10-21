@@ -23,6 +23,8 @@ import { atRevisionDate } from './fixtures/revision-date';
 const measured = vi.hoisted(() => ({
   pageOf: null as null | ((row: Element) => number),
   calls: 0,
+  /** Measure call (1-based) from which the stand-in reports a layout it could not follow (settled: false). */
+  unsettledFrom: 0,
   /**
    * Page layout stand-in: rows are `data-h` tall, a row with a repeated label `contExtra` taller.
    * Rows do not split, except (with `splitLabelled`) a row holding a merged cell's text: it starts
@@ -62,7 +64,7 @@ vi.mock('@/lib/om-print-pages', () => ({
     const sim = measured.sim ? simulate(root, measured.sim) : null;
     const pages = new Map<Element, number>();
     root.querySelectorAll(selector).forEach((el) => pages.set(el, sim ? sim.get(el) || 1 : measured.pageOf ? measured.pageOf(el) : 1));
-    return { pageCount: 1, pages };
+    return { pageCount: 1, pages, settled: !(measured.unsettledFrom && measured.calls >= measured.unsettledFrom) };
   },
 }));
 import { joinMergedCells, repeatMergedCellsAtPageBreaks } from '@/lib/om-print-merge';
@@ -167,6 +169,22 @@ describe('merged cells print as one cell over the group', () => {
     expect(rows.flatMap((r) => [...r.cells]).filter((c) => !c.textContent?.trim())).toHaveLength(0);
   });
 
+  it('in a checklist table the merged cells keep the checklist cell style', () => {
+    const rows = bodyRows(parse(manual({ ...merged(), tableStyle: 'checklist' })));
+    expect(rows.map((r) => r.cells.length)).toEqual([3, 2, 2, 3, 2, 3, 2]);
+    const tops = [0, 3, 5].map((i) => rows[i].cells[0]);
+    expect(tops.map((c) => [c.rowSpan, c.className])).toEqual([[3, 'om-merged'], [2, 'om-merged'], [2, 'om-merged']]);
+    // Every data cell, merged or not, has the checklist's compact padding and no grid border.
+    rows.flatMap((r) => [...r.cells]).forEach((c) => {
+      expect(c.style.padding).toBe('1px 8px');
+      expect(c.style.borderTopStyle).not.toBe('solid');
+      expect(c.style.borderLeftStyle).not.toBe('solid');
+    });
+    // The same table without the style keeps the grid on its merged cells.
+    const grid = bodyRows(parse(manual(merged())))[0].cells[0];
+    expect([grid.style.padding, grid.style.borderTopStyle]).toEqual(['5px 8px', 'solid']);
+  });
+
   it('a merge stops before a title row and bad entries are dropped', () => {
     const t: SectionTable = {
       ...trouble(),
@@ -260,6 +278,7 @@ describe('print: a merged cell crossing a page break', () => {
     measured.calls = 0;
     measured.pageOf = null;
     measured.sim = null;
+    measured.unsettledFrom = 0;
   });
   const doc = () => parse(manual(merged()));
 
@@ -281,6 +300,24 @@ describe('print: a merged cell crossing a page break', () => {
     expect(rows[0].cells[0].rowSpan).toBe(3);
     expect(rows[2].cells).toHaveLength(2);
     expect(d.querySelector('[data-om-merge-span],[data-om-merge-cont],[data-om-merge-row]')).toBeNull();
+  });
+
+  it('leaves the merged cells whole when a layout measure does not settle', () => {
+    const d = doc();
+    const root = d.getElementById('om-root')!;
+    const rows = bodyRows(d);
+    const before = root.innerHTML;
+    // The first layout breaks inside the first group; the second (with the cut) is not followed to the end.
+    measured.pageOf = (r) => (rows.indexOf(r as HTMLTableRowElement) >= 2 ? 2 : 1);
+    measured.unsettledFrom = 2;
+    expect(repeatMergedCellsAtPageBreaks(root)).toBe(0);
+    expect(measured.calls).toBe(2);
+    expect(root.innerHTML).toBe(before);
+    // Not even the first layout settled: nothing is cut either.
+    measured.calls = 0;
+    measured.unsettledFrom = 1;
+    expect(repeatMergedCellsAtPageBreaks(root)).toBe(0);
+    expect(root.innerHTML).toBe(before);
   });
 
   it('runs again from the rendered table each time (no stacked copies)', () => {

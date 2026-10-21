@@ -7,6 +7,8 @@ function isHeadingEl(el: Element): boolean {
 function isBlockedFollower(node: Node): boolean {
   if (node.nodeType !== 1) return false;
   const el = node as Element;
+  // A table kept on one page takes its heading along with it.
+  if (el.matches('.om-table-keep') || el.querySelector('.om-table-keep')) return false;
   return (
     el.tagName === 'TABLE' ||
     el.classList.contains('om-table-block') ||
