@@ -46,7 +46,10 @@ export function pageBoxFrom(size: string, margins: Margins, firstMargins?: Margi
   if (parts.includes('landscape') && w < h) [w, h] = [h, w];
   if (parts.includes('portrait') && w > h) [w, h] = [h, w];
   const f = firstMargins || margins;
-  return { width: w - margins[1] - margins[3], height: h - margins[0] - margins[2], firstHeight: h - f[0] - f[2] };
+  // Chrome rounds the height of a printed page's content area up to a whole pixel
+  // (Letter with 0.55in margins: 950.4px lays out as 951px).
+  const up = (n: number) => Math.ceil(n - 1e-6);
+  return { width: w - margins[1] - margins[3], height: up(h - margins[0] - margins[2]), firstHeight: up(h - f[0] - f[2]) };
 }
 
 function pageRules(doc: Document): CSSPageRule[] {
@@ -123,7 +126,7 @@ function forcedBreak(el: Element, side: 'before' | 'after'): boolean {
 /** A multicol box that stands in for printed pages; columns are pages. */
 class Pages {
   readonly box: HTMLDivElement;
-  constructor(doc: Document, readonly width: number, height: number) {
+  constructor(doc: Document, readonly width: number, readonly height: number) {
     this.box = doc.createElement('div');
     this.box.setAttribute('aria-hidden', 'true');
     this.box.style.cssText =
@@ -161,6 +164,21 @@ function spacer(doc: Document, h: number): HTMLElement {
   return s;
 }
 
+/**
+ * Insert a gap of h before `before`, where the continuation of a split row starts in column k + 1.
+ * In print that continuation starts at the top of the next page, under the repeated header, and the
+ * space left at the foot of page k stays blank. A gap that starts in column k would first fill that
+ * space, so it is grown by it: the continuation then starts exactly h down column k + 1.
+ */
+function insertGap(pages: Pages, before: Node, k: number, h: number) {
+  const s = spacer(before.ownerDocument!, h);
+  before.parentNode!.insertBefore(s, before);
+  const r = Array.from(s.getClientRects()).find((x) => x.width > 0 || x.height > 0);
+  if (!r || pages.colAt(r.left) > k) return;
+  const rest = pages.box.getBoundingClientRect().top + pages.height - r.top;
+  if (rest > 0) s.style.height = `${h + rest}px`;
+}
+
 /** Push the part of a split table cell that continues after column k down by h. */
 function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number): boolean {
   const doc = cell.ownerDocument;
@@ -181,19 +199,55 @@ function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number): boole
         if (r && pages.colAt(r.left) > k) hi = mid;
         else lo = mid + 1;
       }
-      const tail = lo > 0 ? text.splitText(lo) : text;
-      tail.parentNode!.insertBefore(spacer(doc, h), tail);
+      insertGap(pages, lo > 0 ? text.splitText(lo) : text, k, h);
       return true;
     }
     const el = n as Element;
     if (el.firstChild) continue;
     const col = pages.first(el);
     if (col != null && col > k) {
-      el.parentNode!.insertBefore(spacer(doc, h), el);
+      insertGap(pages, el, k, h);
       return true;
     }
   }
   return false;
+}
+
+/**
+ * Height of a table header as printed once. A header that is itself split across columns has one
+ * box per column, and its bounding rect would span both (e.g. 1185px for two fragments), so the
+ * fragments' heights are added instead.
+ */
+function headHeight(head: HTMLTableSectionElement): number {
+  const rs = Array.from(head.getClientRects()).filter((r) => r.width > 0 || r.height > 0);
+  return rs.length > 1 ? rs.reduce((n, r) => n + r.height, 0) : head.getBoundingClientRect().height;
+}
+
+/**
+ * Chrome drops the bottom margin of a print-shell row's content where it meets the foot of a
+ * printed page (an unforced break truncates the margin). In the multicol copy that margin runs on
+ * into the next column instead and pushes that page's content down, so it is dropped there as well.
+ * Only a row whose last fragment, at the top of a column, is nothing but that margin is changed.
+ */
+function truncateFootMargin(pages: Pages, row: HTMLTableRowElement) {
+  const view = row.ownerDocument.defaultView!;
+  const rs = Array.from(row.getClientRects()).filter((r) => r.width > 0 || r.height > 0);
+  if (rs.length < 2) return;
+  const tail = rs[rs.length - 1];
+  if (tail.top - pages.box.getBoundingClientRect().top > 0.5) return;
+  // The margin that ends the row: its cells' last children, down through margins that collapse.
+  const chain: HTMLElement[] = [];
+  let margin = 0;
+  Array.from(row.cells).forEach((cell) => {
+    for (let el = cell.lastElementChild as HTMLElement | null; el; el = el.lastElementChild as HTMLElement | null) {
+      const cs = view.getComputedStyle(el);
+      margin = Math.max(margin, parseFloat(cs.marginBottom) || 0);
+      chain.push(el);
+      if (cs.display !== 'block' || parseFloat(cs.paddingBottom) > 0 || parseFloat(cs.borderBottomWidth) > 0) break;
+    }
+  });
+  if (!chain.length || margin <= 0 || tail.height > margin + 0.5) return;
+  chain.forEach((el) => el.style.setProperty('margin-bottom', '0', 'important'));
 }
 
 /** Add the table headers Chrome repeats at the top of each printed page a table continues on. */
@@ -233,7 +287,7 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
         }
         // A row split across pages continues under the repeated header.
         for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k) && guard < 100; k += 1, guard += 1) {
-          const h = head.getBoundingClientRect().height;
+          const h = headHeight(head);
           Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h));
         }
         prev = pages.last(row) ?? prev;
@@ -300,7 +354,15 @@ export function measurePrintPages(root: HTMLElement, selector: string, page?: Pr
         if (i === 0) (el as HTMLElement).style.setProperty('break-before', 'auto', 'important');
         if (i === all.length - 1) (el as HTMLElement).style.setProperty('break-after', 'auto', 'important');
       });
-      repeatTableHeads(pagesBox, wrap, shellCopy);
+      if (shellCopy) {
+        // Shell rows in order: each row's table headers first, then its margin at a page foot.
+        Array.from(shellCopy.tBodies).forEach((tbody) =>
+          Array.from(tbody.rows).forEach((row) => {
+            repeatTableHeads(pagesBox, row, shellCopy);
+            truncateFootMargin(pagesBox, row);
+          }),
+        );
+      } else repeatTableHeads(pagesBox, wrap, shellCopy);
       targets.forEach(([orig, copy]) => {
         const col = pagesBox.first(copy);
         if (col != null) pages.set(orig, used + col + 1);

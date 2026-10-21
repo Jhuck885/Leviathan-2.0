@@ -91,8 +91,14 @@ describe('print page box', () => {
     const m = 0.55 * 96, s = 0.5 * 96;
     const box = pageBoxFrom('letter', [m, s, m, s], [s, s, s, s]);
     expect(box.width).toBe(720);
-    expect(box.height).toBeCloseTo(950.4, 6);
+    // 9.9in is 950.4px; Chrome prints it as 951px.
+    expect(box.height).toBe(951);
     expect(box.firstHeight).toBe(960);
+  });
+  it('rounds the content height up to a whole pixel, as Chrome prints it', () => {
+    // Measured in Chrome print: these content heights hold 947px, 953px and 955px of avoid-break blocks.
+    const at = (top: number, bottom: number) => pageBoxFrom('letter', [top * 96, 48, bottom * 96, 48]).height;
+    expect([at(0.57, 0.57), at(0.55, 0.53), at(0.55, 0.51), at(0.5, 0.5)]).toEqual([947, 953, 955, 960]);
   });
   it('reads landscape, A4 and explicit sizes; lengths in in, mm, pt, px', () => {
     expect(pageBoxFrom('letter landscape', [0, 0, 0, 0])).toMatchObject({ width: 1056, height: 816 });
@@ -202,17 +208,17 @@ describe('@page :first', () => {
     pageSheets(PRINT_PAGE);
     const box = printPageBox(document);
     expect(box.width).toBe(720);
-    expect(box.height).toBeCloseTo(950.4, 6);
+    expect(box.height).toBe(951);
     expect(box.firstHeight).toBe(960);
   });
-  it('measurePrintPages without a page box reads it from the document: 960px first page, then 950.4px', () => {
+  it('measurePrintPages without a page box reads it from the document: 960px first page, then 951px', () => {
     const root = printDom();
     const boxes = fakeLayout();
     pageSheets(PRINT_PAGE);
     measurePrintPages(root, '[data-sec]');
     const h = boxes.map((b) => parseFloat(b));
     expect(h).toHaveLength(3);
-    [960, 950.4, 950.4 - 54].forEach((v, i) => expect(h[i]).toBeCloseTo(v, 6));
+    [960, 951, 951 - 54].forEach((v, i) => expect(h[i]).toBeCloseTo(v, 6));
   });
 });
 
@@ -271,5 +277,113 @@ describe('forced breaks inside a measured block', () => {
     });
     measurePrintPages(root, '[data-sec]', PAGE);
     expect([...new Set(set)].sort()).toEqual(['rgb(8, 8, 8) break-after', 'rgb(9, 9, 9) break-before']);
+  });
+});
+
+// Rects at a given top inside a column (fakeLayout puts every box at top 0).
+const rectAt = (col: number, top: number, height: number) =>
+  ({ left: col * 1120, top, right: col * 1120 + 10, bottom: top + height, width: 10, height, x: col * 1120, y: top, toJSON: () => ({}) }) as DOMRect;
+const rectList = (l: DOMRect[]) => Object.assign(l, { item: (i: number) => l[i] }) as unknown as DOMRectList;
+
+// Wrap fakeLayout's getClientRects with per-element rects.
+function overrideRects(pick: (el: Element) => DOMRect[] | null) {
+  const spy = vi.spyOn(Element.prototype, 'getClientRects');
+  const base = spy.getMockImplementation()!;
+  spy.mockImplementation(function (this: Element) {
+    const l = pick(this);
+    return l ? rectList(l) : base.call(this);
+  });
+}
+
+function insertedGaps(): HTMLElement[] {
+  const out: HTMLElement[] = [];
+  const real = Node.prototype.insertBefore;
+  vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
+    if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-gap')) out.push(n);
+    return real.call(this, n, ref) as T;
+  });
+  return out;
+}
+
+describe('split table row under a header that is itself split', () => {
+  it('the gap is the header height (its fragments added), not the box spanning both columns', () => {
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr data-col="4"><td><table class="om-table"><thead data-col="4,5"><tr><th>Description</th></tr></thead><tbody>
+        <tr data-col="5,6"><td data-split-at="6">alpha beta gamma</td></tr>
+        </tbody></table></td></tr>`
+    );
+    fakeLayout();
+    // Two header fragments of 20px and 34px; their union reads as one 1185px box.
+    overrideRects((el) => (el.tagName === 'THEAD' ? [rectAt(4, 920, 20), rectAt(5, 0, 34)] : null));
+    vi.spyOn(HTMLTableSectionElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: Element) {
+      return this.tagName === 'THEAD' ? rectAt(4, 0, 1185) : rectAt(0, 0, 10);
+    });
+    const gaps = insertedGaps();
+    measurePrintPages(root, '[data-sec]', PAGE);
+    expect(gaps.map((g) => g.style.height)).toEqual(['54px']);
+  });
+});
+
+describe('gap that starts at the foot of the page before', () => {
+  const splitRow = () => {
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr data-col="4"><td><table class="om-table"><thead><tr><th>Description</th></tr></thead><tbody>
+        <tr data-col="4,5"><td data-split-at="6">alpha beta gamma</td></tr>
+        </tbody></table></td></tr>`
+    );
+    return root;
+  };
+  it('grows by the space left at that foot, so the continuation starts one header height down the next page', () => {
+    const root = splitRow();
+    fakeLayout();
+    // The gap lands 880px down page 4 (column 4) of a 896.4px body page: 16.4px are left there.
+    overrideRects((el) => (el.hasAttribute('data-om-pp-gap') ? [rectAt(4, 880, 16.4), rectAt(5, 0, 37.6)] : null));
+    const gaps = insertedGaps();
+    measurePrintPages(root, '[data-sec]', PAGE);
+    expect(gaps).toHaveLength(1);
+    expect(parseFloat(gaps[0].style.height)).toBeCloseTo(54 + 16.4, 6);
+  });
+  it('a gap that already starts at the top of the next page keeps the header height', () => {
+    const root = splitRow();
+    fakeLayout();
+    overrideRects((el) => (el.hasAttribute('data-om-pp-gap') ? [rectAt(5, 0, 54)] : null));
+    const gaps = insertedGaps();
+    measurePrintPages(root, '[data-sec]', PAGE);
+    expect(gaps.map((g) => g.style.height)).toEqual(['54px']);
+  });
+});
+
+describe('bottom margin at the foot of a page', () => {
+  // A shell row ending in a block with a bottom margin, split so that only `tail` px of it reach
+  // the top of the next column.
+  const measure = (margin: number, tail: number, top = 0) => {
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr id="foot" data-col="4,5"><td><div class="om-table-block" style="margin-bottom: ${margin}px"><p style="margin-bottom: 0px">Table</p></div></td></tr>
+       <tr data-col="5"><td><h3 data-sec="2.2">Section 2.2</h3></td></tr>`
+    );
+    fakeLayout();
+    overrideRects((el) => (el.id === 'foot' ? [rectAt(4, 600, 296.4 - tail), rectAt(5, top, tail)] : null));
+    const set: string[] = [];
+    const real = CSSStyleDeclaration.prototype.setProperty;
+    vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
+      real.apply(this, a);
+      if (a[0] === 'margin-bottom' && a[2] === 'important') set.push(`${a[1]} ${a[2]}`);
+    });
+    measurePrintPages(root, '[data-sec]', PAGE);
+    return set;
+  };
+  it('is dropped in the copy when it is all that runs onto the next page (Chrome truncates it)', () => {
+    // The block's margin and its last child's margin (which collapses into it) both go.
+    expect(measure(18, 7.42)).toEqual(['0 important', '0 important']);
+  });
+  it('is kept when content runs onto the next page too, or when the row does not reach a column top', () => {
+    expect(measure(6, 10)).toEqual([]);
+    expect(measure(18, 7.42, 30)).toEqual([]);
   });
 });
