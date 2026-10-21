@@ -292,9 +292,12 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
             copy.setAttribute('data-om-pp-head', '1');
             if (i === 0) {
               copy.style.setProperty('break-before', 'column', 'important');
-              // A header Chrome repeats on a new page also takes the outer half of its collapsed top
-              // border, which sits outside the table's rows where the table starts (0.5px for 1px).
-              if (view.getComputedStyle(table).borderCollapse === 'collapse') {
+              // Measured in Chrome print: a header repeated on a new page, over a body row with a top
+              // border (collapsed borders), takes half its own top border more than the clone does
+              // (0.5px for 1px: Table 6-2's grid). Over borderless body rows (checklist tables) it
+              // takes the same height as the clone.
+              const ruled = Array.from(row.cells).some((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) > 0);
+              if (ruled && view.getComputedStyle(table).borderCollapse === 'collapse') {
                 Array.from((hr as HTMLTableRowElement).cells).forEach((c, j) => {
                   const cs = view.getComputedStyle(c);
                   const half = (parseFloat(cs.borderTopWidth) || 0) / 2;

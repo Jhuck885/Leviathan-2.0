@@ -435,14 +435,15 @@ describe('bottom margin at the foot of a page', () => {
 });
 
 describe('repeated header of a collapsed-border table', () => {
-  it('takes the outer half of its top border, as Chrome prints a header repeated on a new page', () => {
-    // Chrome print, Table 6-2 "Compaction": the row under a repeated header moves to the next page
-    // 0.5px earlier than the copy's clone predicted, with 1px collapsed borders.
+  // Chrome print, Table 6-2 "Compaction": the row under a repeated header moves to the next page
+  // 0.5px earlier than the copy's clone predicted (1px collapsed borders). Over a checklist table's
+  // borderless rows (#66) the clone already matches print.
+  const clonePadding = (bodyBorder: string) => {
     const root = printDom();
     root.querySelector('tbody')!.insertAdjacentHTML(
       'beforeend',
       `<tr data-col="4"><td><table class="om-table" style="border-collapse: collapse"><thead><tr><th style="border-top: 1px solid black; padding-top: 4px">Description</th></tr></thead><tbody>
-        <tr><td>a</td></tr><tr data-col="5"><td>c</td></tr></tbody></table></td></tr>`
+        <tr><td style="border-top: ${bodyBorder}">a</td></tr><tr data-col="5"><td style="border-top: ${bodyBorder}">c</td></tr></tbody></table></td></tr>`
     );
     fakeLayout();
     const inserted: HTMLElement[] = [];
@@ -452,6 +453,12 @@ describe('repeated header of a collapsed-border table', () => {
       return real.call(this, n, ref) as T;
     });
     measurePrintPages(root, '[data-sec]', PAGE);
-    expect(inserted.map((r) => (r as HTMLTableRowElement).cells[0].style.getPropertyValue('padding-top'))).toEqual(['4.5px']);
+    return inserted.map((r) => (r as HTMLTableRowElement).cells[0].style.getPropertyValue('padding-top'));
+  };
+  it('takes half its top border more over a ruled body row', () => {
+    expect(clonePadding('1px solid black')).toEqual(['4.5px']);
+  });
+  it('keeps the header height over borderless body rows', () => {
+    expect(clonePadding('none')).toEqual(['4px']);
   });
 });
