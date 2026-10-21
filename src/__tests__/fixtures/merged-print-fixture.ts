@@ -65,3 +65,43 @@ export function mergedPrintFixture(pad: number, script = ''): string {
     script ? `<script>${script}</script>` : ''
   }</body></html>`;
 }
+
+/**
+ * Merged labels taller than the rows they cover (om-print-pages-chrome.test.ts): 32 one-line rows,
+ * column 0 merged in fours and column 1 in twos, every label `labelLines` lines tall, so Chrome shares
+ * each label's extra height out over its rows. Rows carry R<i>Z and labels L<g>Z (column 0 groups
+ * first). The page CSS is TALL_LABEL_CSS.
+ */
+export function tallLabelPrintRoot(pad: number, labelLines: number): string {
+  const cell = 'padding:5px 8px;border:1px solid #111;vertical-align:top;';
+  const merges = [
+    ...Array.from({ length: 8 }, (_, i) => ({ row: i * 4, col: 0, span: 4 })),
+    ...Array.from({ length: 16 }, (_, i) => ({ row: i * 2, col: 1, span: 2 })),
+  ];
+  const rows = Array.from({ length: 32 }, (_, r) => {
+    const tds: string[] = [];
+    for (let col = 0; col < 3; col += 1) {
+      const g = merges.findIndex((m) => m.col === col && m.row === r);
+      const covered = merges.some((m) => m.col === col && r > m.row && r < m.row + m.span);
+      if (g >= 0)
+        tds.push(`<td class="om-merged" rowspan="${merges[g].span}" style="${cell}">L${g}Z label${Array.from({ length: labelLines - 1 }, (_, k) => `<br>g${g}x${k + 2}`).join('')}</td>`);
+      else if (!covered) tds.push(`<td style="${cell}">c${r}.${col}</td>`);
+    }
+    tds.push(`<td style="${cell}">R${r}Z remedy</td>`);
+    return `<tr>${tds.join('')}</tr>`;
+  }).join('');
+  const th = `<tr>${['A0', 'B', 'C', 'D'].map((t) => `<th style="${cell}height:20px;">${t}</th>`).join('')}</tr>`;
+  const table =
+    `<table class="om-table" style="width:100%;border-collapse:collapse;table-layout:fixed;">` +
+    `<colgroup><col style="width:15%"><col style="width:15%"><col style="width:15%"><col style="width:55%"></colgroup>` +
+    `<thead>${th}</thead><tbody>${rows}</tbody></table>`;
+  return (
+    `<table class="om-print-shell"><thead><tr><td><div style="height:48px">Header</div></td></tr></thead>` +
+    `<tbody><tr class="om-shell-flow"><td><div style="height:${pad}px">Before the table</div>${table}<div>After the table</div></td></tr></tbody></table>`
+  );
+}
+
+/** MERGED_PRINT_CSS with the product's breakable data table rows. */
+export const TALL_LABEL_CSS = `${MERGED_PRINT_CSS}
+table:not(.om-print-shell) tr, table:not(.om-print-shell) th, table:not(.om-print-shell) td { break-inside: auto !important; }
+`;

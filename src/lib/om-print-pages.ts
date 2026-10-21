@@ -206,10 +206,10 @@ class Pages {
   }
 }
 
-function spacer(doc: Document, h: number, whole = false): HTMLElement {
+function spacer(doc: Document, h: number): HTMLElement {
   const s = doc.createElement('div');
   s.setAttribute('data-om-pp-gap', '1');
-  s.style.cssText = `display:block;height:${h}px;margin:0;padding:0;border:0;${whole ? 'break-inside:avoid;' : ''}`;
+  s.style.cssText = `display:block;height:${h}px;margin:0;padding:0;border:0;`;
   return s;
 }
 
@@ -404,7 +404,7 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
           const h = headHeight(head) + gridFit(table, head, row);
           (row as HTMLElement).style.setProperty('break-inside', 'avoid', 'important');
           growRow(row, h);
-          Array.from(row.cells).forEach((cell) => cell.insertBefore(spacer(cell.ownerDocument, h, true), cell.firstChild));
+          Array.from(row.cells).forEach((cell) => cell.insertBefore(spacer(cell.ownerDocument, h), cell.firstChild));
         } else if (start > prev) {
           Array.from(head.rows).forEach((hr, i) => {
             const copy = hr.cloneNode(true) as HTMLElement;

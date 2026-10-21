@@ -426,6 +426,43 @@ describe('print: a merged cell crossing a page break', () => {
     expect(d.querySelectorAll('[data-om-merge-cont]')).toHaveLength(1);
   });
 
+  it('settles only on the page starts its last layout was measured with', () => {
+    // A layout stand-in that does not always honour a page start (so the rows of a merged cell can go
+    // round with the start in place). Pages of rows 0-3 for each state of rows 0-3, one digit per row:
+    // 1 = holds the repeated text, 2 = starts a page (both = 3). After a second circle at the row that
+    // already starts a page, the cuts that printed best were measured without that page start: the
+    // cuts stay, the start goes, and that layout is measured before settling.
+    const four = (): SectionTable => ({
+      id: 'tbl_4',
+      variant: 'grid',
+      title: 'Four rows',
+      headers: ['Problem', 'Remedy'],
+      colWidths: [30, 70],
+      rows: [['A', 'r0'], ['', 'r1'], ['', 'r2'], ['', 'r3']],
+      rowKinds: ['data', 'data', 'data', 'data'],
+      merges: [{ row: 0, col: 0, rows: 4 }],
+    });
+    const LAYOUT: Record<string, string> = {
+      '0000': '1234', '0111': '1123', '0011': '1112', '0001': '1123', '0031': '1222',
+      '0120': '1111', '0020': '1122', '0030': '1112', '0021': '1123',
+    };
+    const d = parse(manual(four()));
+    const root = d.getElementById('om-root')!;
+    const rows = bodyRows(d);
+    const state = () => rows.map((r) => (r.querySelector('td[data-om-merge-cont]') ? 1 : 0) + (r.style.breakBefore === 'page' ? 2 : 0)).join('');
+    const seen: string[] = [];
+    measured.pageOf = (r) => {
+      const st = state();
+      if (rows.indexOf(r as HTMLTableRowElement) === 0) seen.push(st);
+      return Number(LAYOUT[st][rows.indexOf(r as HTMLTableRowElement)]);
+    };
+    expect(repeatMergedCellsAtPageBreaks(root)).toBe(1);
+    // Cut above row 3, where its layout breaks, and no page start left from the earlier layouts.
+    expect(state()).toBe('0001');
+    expect(seen.at(-1)).toBe('0001');
+    expect(rows.map((r) => r.style.breakBefore)).toEqual(['', '', '', '']);
+  });
+
   it('does nothing, and measures nothing, when no table has merged cells', () => {
     const d = parse(manual(trouble()));
     const before = d.body.innerHTML;
