@@ -130,7 +130,8 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
   return (
     <div className="fixed bottom-0 left-0 right-0 z-[60]">
       <style>{`
-        .om-search-hit {
+        .om-search-hit,
+        .om-xref-hit {
           outline: 2px solid #f59e0b !important;
           outline-offset: 3px;
           border-radius: 6px;

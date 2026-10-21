@@ -6,8 +6,10 @@ import type { XrefResolved, XrefTarget } from '@/lib/om-xref';
 export type XrefContextValue = {
   targets: XrefTarget[];
   resolve: (id: string) => XrefResolved;
-  /** Ctrl/Cmd+click on a reference: go to its section on the canvas. */
+  /** Ctrl/Cmd+click or Alt/Option+Enter on a reference: go to its section on the canvas. */
   jump?: (id: string) => void;
+  /** The full page a reference points at, when its section was turned into one. */
+  fullPage?: (id: string) => { title: string } | null;
 };
 
 /** Provided once by the O&M Builder; editors without it show no cross-reference picker. */
