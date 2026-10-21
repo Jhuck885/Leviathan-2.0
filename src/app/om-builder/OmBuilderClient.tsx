@@ -8,7 +8,14 @@ import { AppNav } from '@/components/AppNav';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { contextForOpenedManual, isOpenedFromManual } from '@/lib/om-open-context';
 import { requestSave } from '@/lib/om-open-book-save';
-import { clearsDirty, leaveActionFor, OM_SAVE_RESULT_EVENT, type SaveResult } from '@/lib/om-save-command';
+import {
+  createEditRevision,
+  hasPendingServerSave,
+  leaveActionFor,
+  OM_SAVE_RESULT_EVENT,
+  OM_SAVE_START_EVENT,
+  type SaveResult,
+} from '@/lib/om-save-command';
 import { downloadOfficialSnapshot, readOpenBuilderDraft } from '@/lib/om-official-snapshot';
 
 function contextDocumentNumber(): string {
@@ -32,15 +39,19 @@ export default function OmBuilderClient() {
   const [leaveNotice, setLeaveNotice] = useState<{ message: string; offerExport: boolean } | null>(null);
   const [booted, setBooted] = useState(false);
   const dirtyRef = useRef(false);
+  const editRevRef = useRef(createEditRevision());
 
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
 
   useEffect(() => {
+    let owed = false;
     try {
       const urlDoc = new URLSearchParams(window.location.search).get('doc');
       const doc = (urlDoc && urlDoc.trim()) || contextDocumentNumber();
+      // A save still owed to the server (held, or left at sign-in) keeps the unsaved flag after a reload.
+      owed = hasPendingServerSave(doc.trim(), (k) => sessionStorage.getItem(k));
       if (doc) {
         const n = doc.trim();
         localStorage.setItem('mci_om_load_from_server', n);
@@ -67,13 +78,14 @@ export default function OmBuilderClient() {
     setLeaveOpen(false);
     setPendingHref(null);
     setBusy(false);
-    setDirty(false);
+    setDirty(owed);
   }, []);
 
   useEffect(() => {
     // Defer the state update: re-rendering inside this capture listener runs before React's own
     // change handler and resets a controlled input, which dropped the first keystroke after load or save.
     const mark = () => {
+      editRevRef.current.edit();
       window.setTimeout(() => setDirty(true), 0);
     };
     document.addEventListener('input', mark, true);
@@ -115,14 +127,20 @@ export default function OmBuilderClient() {
     return () => document.removeEventListener('click', onClick, true);
   }, []);
 
-  // Unsaved changes clear from the save command's result, whoever ran it.
+  // Unsaved changes clear from the save command's result, whoever ran it, unless an edit came after
+  // that save took its copy of the book.
   useEffect(() => {
+    const onStart = () => editRevRef.current.saveStarted();
     const onResult = (e: Event) => {
       const result = (e as CustomEvent<SaveResult>).detail;
-      if (result && clearsDirty(result)) setDirty(false);
+      if (result && editRevRef.current.clears(result)) setDirty(false);
     };
+    window.addEventListener(OM_SAVE_START_EVENT, onStart);
     window.addEventListener(OM_SAVE_RESULT_EVENT, onResult);
-    return () => window.removeEventListener(OM_SAVE_RESULT_EVENT, onResult);
+    return () => {
+      window.removeEventListener(OM_SAVE_START_EVENT, onStart);
+      window.removeEventListener(OM_SAVE_RESULT_EVENT, onResult);
+    };
   }, []);
 
   const onSave = async () => {

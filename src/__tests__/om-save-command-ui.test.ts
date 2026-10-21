@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { SaveResult } from '@/lib/om-save-command';
-import { MISSING_ON_SERVER_MESSAGE, OM_SAVE_RESULT_EVENT } from '@/lib/om-save-command';
+import { MISSING_ON_SERVER_MESSAGE, OM_SAVE_RESULT_EVENT, OM_SAVE_START_EVENT, PENDING_SERVER_SAVE_KEY } from '@/lib/om-save-command';
 import { downloadOfficialSnapshot } from '@/lib/om-official-snapshot';
 import { captureDownloads, GOLDEN_DRAFT, GOLDEN_NAME, GOLDEN_SHA256, sha256 } from './fixtures/export-working-copy';
 
@@ -93,6 +93,8 @@ describe('label: Export working copy (.json)', () => {
     const one = { ...GOLDEN_DRAFT, fields: { s1_1: 'Only text', s1_2: '' } };
     expect(await downloadOfficialSnapshot(one)).toBe('Working copy exported. It matches the open book (1 section).');
     expect(await downloadOfficialSnapshot(GOLDEN_DRAFT)).toBe('Working copy exported. It matches the open book (2 sections).');
+    const empty = { ...GOLDEN_DRAFT, fields: { s1_1: '  ' } };
+    expect(await downloadOfficialSnapshot(empty)).toBe('Export refused. The open book has no section text.');
     const answer = (e: Event) => {
       (e as CustomEvent<{ draft?: unknown }>).detail.draft = one;
     };
@@ -218,9 +220,23 @@ describe('builder page: Ctrl+S, unsaved banner, Leave dialog', () => {
     expect(host.textContent).toContain(BANNER);
     return host;
   };
-  const result = (r: SaveResult) =>
+  const start = () =>
+    act(async () => {
+      window.dispatchEvent(new CustomEvent(OM_SAVE_START_EVENT));
+    });
+  const finish = (r: SaveResult) =>
     act(async () => {
       window.dispatchEvent(new CustomEvent(OM_SAVE_RESULT_EVENT, { detail: r }));
+    });
+  /** A whole save with no edit while it runs. */
+  const result = async (r: SaveResult) => {
+    await start();
+    await finish(r);
+  };
+  const edit = (host: HTMLElement) =>
+    act(async () => {
+      host.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 5));
     });
   const leave = async (host: HTMLElement) => {
     await click(host.querySelector('header a')!);
@@ -246,6 +262,41 @@ describe('builder page: Ctrl+S, unsaved banner, Leave dialog', () => {
     }
     await result({ kind: 'saved-text-only' });
     expect(host.textContent).not.toContain(BANNER);
+  });
+
+  it('M2: an edit made while a save is running keeps the banner; the next save clears it', async () => {
+    const host = await page();
+    await start();
+    await edit(host);
+    await finish({ kind: 'saved', drive: false });
+    expect(host.textContent).toContain(BANNER);
+    await result({ kind: 'saved', drive: false });
+    expect(host.textContent).not.toContain(BANNER);
+  });
+
+  it('M2: a result with no save start (no copy taken) does not clear the banner', async () => {
+    const host = await page();
+    await finish({ kind: 'saved', drive: false });
+    expect(host.textContent).toContain(BANNER);
+  });
+
+  it('M1: a save still owed to the server for this book shows the banner after a reload, before any edit', async () => {
+    const doc = 'MCI-PS-9999997-R0A-UNIT-OMM-REV0';
+    window.history.replaceState({}, '', '/om-builder?doc=' + doc);
+    sessionStorage.setItem(PENDING_SERVER_SAVE_KEY, doc);
+    try {
+      const host = await mount(createElement(OmBuilderClient));
+      expect(host.textContent).toContain(BANNER);
+      await result({ kind: 'saved', drive: false });
+      expect(host.textContent).not.toContain(BANNER);
+      act(() => root?.unmount());
+      sessionStorage.setItem(PENDING_SERVER_SAVE_KEY, 'MCI-PS-9999997-OTHER-OMM-REV0');
+      const other = await mount(createElement(OmBuilderClient));
+      expect(other.textContent).not.toContain(BANNER);
+    } finally {
+      sessionStorage.removeItem(PENDING_SERVER_SAVE_KEY);
+      window.history.replaceState({}, '', '/');
+    }
   });
 
   it('clicking a button labelled Save Draft no longer clears the banner by itself', async () => {

@@ -1,9 +1,10 @@
 /**
  * While AutoSave is paused because the server has not confirmed the open manual (timeout, 5xx,
- * 401), saves the builder asks for by itself (after a PDF upload, or the save left pending at
- * sign-in) stay in this browser. A slow 404 must not have them bring a deleted book back. The
- * 'Save figure' click sends the same event as a PDF upload and is held too. A Save Draft click is
- * the user's choice and is not held.
+ * 401), every save stays in this browser: the ones the builder asks for by itself (after a PDF
+ * upload, or the save left pending at sign-in), the 'Save figure' click (same event as a PDF
+ * upload) and the save command (Save Draft, Ctrl+S, Leave, Save & Close, Copy). A slow 404 must
+ * not have them bring a deleted book back. A held save-command save stays owed to the server and
+ * runs once the hold clears (a 200 reload or a release), like the save left pending at sign-in.
  */
 export const HELD_SAVE_MESSAGE = 'Saved in this browser; AutoSave paused.';
 
@@ -54,9 +55,10 @@ export function holdPollOutcome(status: number, knownOnServer: boolean): HoldPol
 }
 
 /**
- * Once the open book is known to be missing, no server save runs for it: AutoSave, the pending
- * sign-in save, the save after a PDF upload, the AutoSave toggle, Save Draft and the save before
- * Rename, Revise or Copy all go through postDraft, which checks this first.
+ * Once the open book is known to be missing, no server save runs for it. The save command (Save
+ * Draft, Ctrl+S, Leave, Save & Close, Copy, the save before Rename or Revise, the owed save after
+ * sign-in or a hold) checks it in runSaveCommand before the hold; AutoSave, the save after a PDF
+ * upload and the AutoSave toggle post directly, and postDraft checks it first.
  */
 export function serverSaveBlocked(missingDoc: string): boolean {
   return !!missingDoc;

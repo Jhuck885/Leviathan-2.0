@@ -9,9 +9,12 @@ import { assignDocumentNumber } from '@/lib/om-assign-number';
 import {
   MAYBE_OPEN_IN_OTHER_TAB_CONFIRM,
   OPEN_BOOK_SAVE_FAILED_MESSAGE,
+  OPEN_BOOK_SAVE_HELD_MESSAGE,
   OPEN_IN_OTHER_TAB_MESSAGE,
+  openBookSaveError,
   probeOpenBook,
-  requestOpenBookSave,
+  requestSave,
+  toOpenBookSave,
   type OpenBookSave,
 } from '@/lib/om-open-book-save';
 import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
@@ -110,8 +113,9 @@ function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = 
 const REPROBE_MS = 250;
 
 async function prepareMove(from: string): Promise<{ ok: true; saved: OpenBookSave } | { ok: false; error: string }> {
-  const saved = await requestOpenBookSave();
-  if (saved === 'failed') return { ok: false, error: OPEN_BOOK_SAVE_FAILED_MESSAGE };
+  const result = await requestSave();
+  const saved = toOpenBookSave(result);
+  if (saved === 'failed') return { ok: false, error: openBookSaveError(result) };
   if (saved === 'none') {
     const probe = await probeOpenBook(from);
     if (probe === 'open') return { ok: false, error: OPEN_IN_OTHER_TAB_MESSAGE };
@@ -130,8 +134,14 @@ export async function saveSameNumberParameters(
   from: string,
   patch: { projectNumber: string; client: string; description: string }
 ): Promise<{ ok: true; ctx: Record<string, unknown> } | { ok: false; error: string }> {
-  const saved = await requestOpenBookSave();
-  if (saved === 'failed') return { ok: false, error: 'Save the draft first, then change these fields.' };
+  const result = await requestSave();
+  const saved = toOpenBookSave(result);
+  if (saved === 'failed') {
+    return {
+      ok: false,
+      error: result.kind === 'held' ? OPEN_BOOK_SAVE_HELD_MESSAGE : 'Save the draft first, then change these fields.',
+    };
+  }
   try {
     const res = await fetch('/api/drafts/rename', {
       method: 'POST',
@@ -308,9 +318,10 @@ export function RenameDocumentDialog({
     setBusy(true);
     setError('');
     try {
-      const saved: OpenBookSave = await requestOpenBookSave();
+      const result = await requestSave();
+      const saved: OpenBookSave = toOpenBookSave(result);
       if (saved === 'failed') {
-        setError(OPEN_BOOK_SAVE_FAILED_MESSAGE);
+        setError(openBookSaveError(result));
         setBusy(false);
         return;
       }

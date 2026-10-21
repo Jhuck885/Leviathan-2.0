@@ -14,6 +14,15 @@ export type OpenBookSave = 'saved' | 'failed' | 'none';
 
 export const OPEN_BOOK_SAVE_FAILED_MESSAGE =
   'The open book could not be saved to the server, so nothing was changed. Click Save Draft, then try again.';
+/** Held (AutoSave paused for the server): Save Draft is held too, so it cannot be the next step. */
+export const OPEN_BOOK_SAVE_HELD_MESSAGE =
+  'The server has not answered for the open book, so nothing was changed. Your work is saved in this browser. Try again once AutoSave resumes.';
+
+/** Why Rename, Revise or a number change stopped after the open book's save ('' when it did not stop). */
+export function openBookSaveError(r: SaveResult): string {
+  if (toOpenBookSave(r) !== 'failed') return '';
+  return r.kind === 'held' ? OPEN_BOOK_SAVE_HELD_MESSAGE : OPEN_BOOK_SAVE_FAILED_MESSAGE;
+}
 
 const BACKSTOP_MS = 15000;
 
@@ -95,7 +104,12 @@ export function whenIdle(
  * flight (up to 10 s, inside the caller's 15 s backstop), then save. dispose() on unmount stops
  * waits that have not saved yet and reports them as not saved right away.
  */
-export function createSaveNowResponder(isBusy: () => boolean, save: () => Promise<SaveResult | boolean>) {
+export function createSaveNowResponder(
+  isBusy: () => boolean,
+  save: () => Promise<SaveResult | boolean>,
+  /** The wait for the other save ran out: keep the work in this browser. */
+  onGaveUp?: () => void
+) {
   const pending = new Set<() => void>();
   const onSaveNow = (event: Event) => {
     event.preventDefault(); // tells the caller an open book is answering this save request
@@ -116,10 +130,13 @@ export function createSaveNowResponder(isBusy: () => boolean, save: () => Promis
         pending.delete(abort);
         void save().then(
           (r) => done?.(r),
-          () => done?.({ kind: 'failed', reason: 'no-context' })
+          () => done?.({ kind: 'failed', reason: 'error' })
         );
       },
-      () => finish({ kind: 'failed', reason: 'busy' })
+      () => {
+        onGaveUp?.();
+        finish({ kind: 'failed', reason: 'busy' });
+      }
     );
   };
   const dispose = () => {

@@ -70,6 +70,8 @@ import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, requestSave } from '@/lib/om-open-book-save';
 import {
   OM_SAVE_RESULT_EVENT,
+  OM_SAVE_START_EVENT,
+  PENDING_SERVER_SAVE_KEY,
   resultFromServerReply,
   runSaveCommand,
   type SaveResult,
@@ -384,7 +386,8 @@ export function OmBuilder() {
     } catch {
       
     }
-    void postDraft(false);
+    // Through the save command, so the page hears the result (unsaved flag) and a new hold holds it again.
+    void runSaveCommandRef.current();
   }, [ctx, checked, postDraft, serverHold]);
 
   // Read by window listeners; set during render so it is current before any effect of this commit runs.
@@ -392,10 +395,10 @@ export function OmBuilder() {
   const persistLocalRef = useRef(persistLocalNow);
   persistLocalRef.current = persistLocalNow;
 
+  // Set during render too: the owed-save effect above runs the save command in the same commit that
+  // first sets ctx, and must not get the previous render's postDraft (no ctx yet).
   const postDraftRef = useRef(postDraft);
-  useEffect(() => {
-    postDraftRef.current = postDraft;
-  }, [postDraft]);
+  postDraftRef.current = postDraft;
 
   // The one save command (Save Draft, Ctrl+S, Leave dialog, Save & Close, Copy): every caller goes
   // through 'mci-om-save-draft-now', so they share one busy guard and the hold / missing checks.
@@ -407,6 +410,8 @@ export function OmBuilder() {
     saveRunningRef.current = true;
     setSaveBusy(true);
     setDraftStatus('');
+    window.dispatchEvent(new CustomEvent(OM_SAVE_START_EVENT));
+    const doc = ctx?.documentNumber || '';
     let result: SaveResult = { kind: 'failed', reason: 'no-context' };
     try {
       result = await runSaveCommand({
@@ -415,11 +420,24 @@ export function OmBuilder() {
         isHeld: () => serverHoldRef.current,
         persistLocal: (force) => persistLocalRef.current(force),
         post: () => postDraftRef.current(false),
+        markPending: () => {
+          try {
+            if (doc) sessionStorage.setItem(PENDING_SERVER_SAVE_KEY, doc);
+          } catch {
+            // No sessionStorage: the unsaved flag still stays on.
+          }
+        },
       });
       if (result.kind === 'held') {
         setDraftStatus(HELD_SAVE_MESSAGE);
         window.setTimeout(() => setDraftStatus(''), 8000);
       }
+      // Another save was running: keep this one's work in this browser (even with AutoSave off).
+      if (result.kind === 'failed' && result.reason === 'busy') persistLocalRef.current(true);
+      return result;
+    } catch {
+      persistLocalRef.current(true);
+      result = { kind: 'failed', reason: 'error' };
       return result;
     } finally {
       saveRunningRef.current = false;
@@ -456,7 +474,8 @@ export function OmBuilder() {
     });
     const saveNow = createSaveNowResponder(
       () => serverBusyRef.current || saveRunningRef.current,
-      () => runSaveCommandRef.current()
+      () => runSaveCommandRef.current(),
+      () => persistLocalRef.current(true)
     );
     window.addEventListener('mci-om-save-draft', onSave);
     window.addEventListener('mci-om-save-draft-now', saveNow.onSaveNow);

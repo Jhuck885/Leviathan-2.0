@@ -1,12 +1,15 @@
 // Ribbon R0a: the one save command and its named results (spec rev5 §7). Save Draft, Ctrl+S, the
 // Leave dialog, Save & Close and Copy to new number all go through it; Rename / Revise keep the
-// three-way answer they had.
+// three-way type (saved / failed / none), and a held or browser-only save now counts as failed.
 import { describe, expect, it, vi } from 'vitest';
 import {
   closeActionFor,
   copyActionFor,
   clearsDirty,
+  createEditRevision,
   FAILED_MESSAGES,
+  hasPendingServerSave,
+  PENDING_SERVER_SAVE_KEY,
   leaveActionFor,
   MISSING_ON_SERVER_MESSAGE,
   resultFromServerReply,
@@ -14,7 +17,15 @@ import {
   saveResultReason,
   type SaveResult,
 } from '@/lib/om-save-command';
-import { createSaveNowResponder, requestOpenBookSave, requestSave, toOpenBookSave } from '@/lib/om-open-book-save';
+import {
+  createSaveNowResponder,
+  OPEN_BOOK_SAVE_FAILED_MESSAGE,
+  OPEN_BOOK_SAVE_HELD_MESSAGE,
+  openBookSaveError,
+  requestOpenBookSave,
+  requestSave,
+  toOpenBookSave,
+} from '@/lib/om-open-book-save';
 import { HELD_SAVE_MESSAGE, markMissingOnServer } from '@/lib/om-held-save';
 
 const ALL: SaveResult[] = [
@@ -28,6 +39,7 @@ const ALL: SaveResult[] = [
   { kind: 'failed', reason: 'busy' },
   { kind: 'failed', reason: 'missing-on-server' },
   { kind: 'failed', reason: 'timeout' },
+  { kind: 'failed', reason: 'error' },
   { kind: 'none' },
 ];
 
@@ -57,11 +69,13 @@ describe('the server reply as a named result', () => {
 describe('runSaveCommand: the checks on every save path', () => {
   const deps = (o: { ctx?: boolean; missing?: boolean; held?: boolean } = {}) => {
     const persistLocal = vi.fn();
+    const markPending = vi.fn();
     const post = vi.fn(async (): Promise<SaveResult> => ({ kind: 'saved', drive: false }));
     return {
       persistLocal,
+      markPending,
       post,
-      d: { hasContext: () => o.ctx ?? true, isMissing: () => !!o.missing, isHeld: () => !!o.held, persistLocal, post },
+      d: { hasContext: () => o.ctx ?? true, isMissing: () => !!o.missing, isHeld: () => !!o.held, persistLocal, post, markPending },
     };
   };
 
@@ -79,11 +93,27 @@ describe('runSaveCommand: the checks on every save path', () => {
     expect(t.post).not.toHaveBeenCalled();
   });
 
-  it('server hold on: kept in this browser, held, no server save', async () => {
+  it('server hold on: kept in this browser, held, no server save; the save stays owed (M1)', async () => {
     const t = deps({ held: true });
     expect(await runSaveCommand(t.d)).toEqual({ kind: 'held' });
     expect(t.persistLocal).toHaveBeenCalledWith(true);
+    expect(t.markPending).toHaveBeenCalledTimes(1);
     expect(t.post).not.toHaveBeenCalled();
+  });
+
+  it('missing and held together: missing wins (no owed save, so nothing brings the book back)', async () => {
+    const t = deps({ missing: true, held: true });
+    expect(await runSaveCommand(t.d)).toEqual({ kind: 'failed', reason: 'missing-on-server' });
+    expect(t.persistLocal).toHaveBeenCalledTimes(1);
+    expect(t.persistLocal).toHaveBeenCalledWith(true);
+    expect(t.markPending).not.toHaveBeenCalled();
+    expect(t.post).not.toHaveBeenCalled();
+  });
+
+  it('a save that runs (not held) leaves no owed save', async () => {
+    const t = deps();
+    await runSaveCommand(t.d);
+    expect(t.markPending).not.toHaveBeenCalled();
   });
 
   it('otherwise the server save runs and its result is returned', async () => {
@@ -126,6 +156,7 @@ describe('requestSave: one command for every caller', () => {
       'failed:busy': 'failed',
       'failed:missing-on-server': 'failed',
       'failed:timeout': 'failed',
+      'failed:error': 'failed',
       none: 'none',
     });
     const target = new EventTarget();
@@ -169,6 +200,83 @@ describe('requestSave: one command for every caller', () => {
       vi.useRealTimers();
     }
   });
+
+  it('M2: giving up on a busy save keeps the work in this browser (onGaveUp), once', async () => {
+    vi.useFakeTimers();
+    try {
+      const target = new EventTarget();
+      const gaveUp = vi.fn();
+      const r = createSaveNowResponder(() => true, async () => ({ kind: 'saved', drive: false }), gaveUp);
+      target.addEventListener('mci-om-save-draft-now', r.onSaveNow);
+      const pending = requestSave({ target, timeoutMs: 60000 });
+      await vi.advanceTimersByTimeAsync(9000);
+      expect(gaveUp).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(2000);
+      expect(await pending).toEqual({ kind: 'failed', reason: 'busy' });
+      expect(gaveUp).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a save that throws is reported as failed error, not "isn\'t loaded yet"', async () => {
+    const target = new EventTarget();
+    const r = createSaveNowResponder(
+      () => false,
+      async () => {
+        throw new Error('boom');
+      }
+    );
+    target.addEventListener('mci-om-save-draft-now', r.onSaveNow);
+    expect(await requestSave({ target })).toEqual({ kind: 'failed', reason: 'error' });
+  });
+});
+
+describe('M1: a held save stays owed to the server for that book', () => {
+  it('owed only for the same, non-empty book number', () => {
+    const store = new Map<string, string>([[PENDING_SERVER_SAVE_KEY, 'MCI-PS-9999997-A-OMM-REV0']]);
+    const read = (k: string) => store.get(k) ?? null;
+    expect(hasPendingServerSave('MCI-PS-9999997-A-OMM-REV0', read)).toBe(true);
+    expect(hasPendingServerSave('MCI-PS-9999997-B-OMM-REV0', read)).toBe(false);
+    expect(hasPendingServerSave('', read)).toBe(false);
+    expect(hasPendingServerSave('MCI-PS-9999997-A-OMM-REV0', () => null)).toBe(false);
+  });
+});
+
+describe('M2: unsaved flag by edit revision', () => {
+  const SAVED: SaveResult = { kind: 'saved', drive: false };
+  it('a save clears the flag only when no edit came after it took its copy', () => {
+    const d = createEditRevision();
+    d.edit();
+    d.saveStarted();
+    expect(d.clears(SAVED)).toBe(true);
+    d.edit();
+    d.saveStarted();
+    d.edit(); // typed while the save is running
+    expect(d.clears(SAVED)).toBe(false);
+    expect(d.clears({ kind: 'saved-text-only' })).toBe(false);
+    d.saveStarted();
+    expect(d.clears({ kind: 'saved-text-only' })).toBe(true);
+  });
+  it('only server saves clear, and never before any save started', () => {
+    const d = createEditRevision();
+    d.edit();
+    expect(d.clears(SAVED)).toBe(false);
+    d.saveStarted();
+    for (const r of ALL) expect(d.clears(r)).toBe(clearsDirty(r));
+  });
+});
+
+describe('S1: Rename / Revise reasons after the open book\'s save', () => {
+  it('held says why (Save Draft is held too); other failures keep the Save Draft advice; saved / none stop nothing', () => {
+    expect(openBookSaveError({ kind: 'held' })).toBe(OPEN_BOOK_SAVE_HELD_MESSAGE);
+    expect(OPEN_BOOK_SAVE_HELD_MESSAGE).not.toContain('Save Draft');
+    expect(openBookSaveError({ kind: 'browser-only', reason: 'x' })).toBe(OPEN_BOOK_SAVE_FAILED_MESSAGE);
+    expect(openBookSaveError({ kind: 'failed', reason: 'timeout' })).toBe(OPEN_BOOK_SAVE_FAILED_MESSAGE);
+    expect(openBookSaveError({ kind: 'saved', drive: false })).toBe('');
+    expect(openBookSaveError({ kind: 'saved-text-only' })).toBe('');
+    expect(openBookSaveError({ kind: 'none' })).toBe('');
+  });
 });
 
 describe('what each caller does with the result (spec §7 table)', () => {
@@ -181,6 +289,7 @@ describe('what each caller does with the result (spec §7 table)', () => {
       busy: 'A save is already running. Wait for it to finish.',
       'missing-on-server': MISSING_ON_SERVER_MESSAGE,
       timeout: 'Saving took too long. Your work is kept in this browser. Try again.',
+      error: 'The save stopped with an error. Your work is kept in this browser. Try again.',
     });
     expect(saveResultReason({ kind: 'held' })).toBe(HELD_SAVE_MESSAGE);
     expect(saveResultReason({ kind: 'browser-only', reason: 'Server said 500.' })).toBe('Saved in this browser only. Server said 500.');

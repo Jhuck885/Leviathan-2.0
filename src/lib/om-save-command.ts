@@ -6,7 +6,7 @@
  */
 import { HELD_SAVE_MESSAGE } from './om-held-save';
 
-export type SaveFailReason = 'no-context' | 'busy' | 'missing-on-server' | 'timeout';
+export type SaveFailReason = 'no-context' | 'busy' | 'missing-on-server' | 'timeout' | 'error';
 
 export type SaveResult =
   /** Server (and Drive) save: HTTP OK and data.ok. */
@@ -32,6 +32,7 @@ export const FAILED_MESSAGES: Record<SaveFailReason, string> = {
   busy: 'A save is already running. Wait for it to finish.',
   'missing-on-server': MISSING_ON_SERVER_MESSAGE,
   timeout: 'Saving took too long. Your work is kept in this browser. Try again.',
+  error: 'The save stopped with an error. Your work is kept in this browser. Try again.',
 };
 
 export const NOT_READY_MESSAGE = "The manual isn't ready yet. Try again.";
@@ -99,6 +100,8 @@ export type SaveCommandDeps = {
   persistLocal: (force: boolean) => void;
   /** POST the manual to the server. */
   post: () => Promise<SaveResult>;
+  /** Held: remember that this book owes the server a save, run once the hold clears. */
+  markPending?: () => void;
 };
 
 /**
@@ -113,10 +116,42 @@ export async function runSaveCommand(deps: SaveCommandDeps): Promise<SaveResult>
   }
   if (deps.isHeld()) {
     deps.persistLocal(true);
+    deps.markPending?.();
     return { kind: 'held' };
   }
   return deps.post();
 }
+
+/**
+ * sessionStorage key for the server save still owed for a book (the save left at sign-in, or a held
+ * save). The builder runs it once the book loads without a hold, and the page keeps its unsaved flag.
+ */
+export const PENDING_SERVER_SAVE_KEY = 'mci_om_pending_server_save';
+
+export function hasPendingServerSave(documentNumber: string, read: (key: string) => string | null): boolean {
+  return !!documentNumber && read(PENDING_SERVER_SAVE_KEY) === documentNumber;
+}
+
+/**
+ * Unsaved-changes flag by edit revision: a save clears it only when no edit came after that save
+ * took its copy of the book. An edit typed while a save is running keeps the flag.
+ */
+export function createEditRevision() {
+  let rev = 0;
+  let savedFrom = -1;
+  return {
+    edit: () => {
+      rev += 1;
+    },
+    saveStarted: () => {
+      savedFrom = rev;
+    },
+    clears: (r: SaveResult) => clearsDirty(r) && savedFrom === rev,
+  };
+}
+
+/** Sent on window when the save command takes its copy of the book (before the server is asked). */
+export const OM_SAVE_START_EVENT = 'mci-om-save-start';
 
 /** Save & Close: close only on 'saved', or on 'saved-text-only' after "Close anyway". */
 export type CloseAction =

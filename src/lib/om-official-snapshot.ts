@@ -61,7 +61,7 @@ export async function downloadOfficialSnapshot(live?: LiveCartaDraft | null): Pr
   const fields = { ...(source.fields || {}) };
   const textCount = countText(fields);
   if (!textCount) {
-    return 'Snapshot refused. The open book has no section text.';
+    return 'Export refused. The open book has no section text.';
   }
   const payload = {
     kind,
