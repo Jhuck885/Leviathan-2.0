@@ -45,6 +45,7 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders } from './OmTableColSliders';
 import { TableMenu, type TableMenuItem } from './TableMenu';
+import { canMergeDown, mergeDown, mergesForRowDelete, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
 import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
@@ -356,6 +357,7 @@ export function SectionMediaControls({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id) return t;
+        t = mergesForRowDelete(t, rowIdx);
         const nextRows = t.rows.filter((_, i) => i !== rowIdx);
         const nextKinds = syncedRowKinds(t).filter((_, i) => i !== rowIdx);
         const nextAlign = (t.cellAlign || []).filter((_, i) => i !== rowIdx);
@@ -591,6 +593,7 @@ export function SectionMediaControls({
     const kinds = syncedRowKinds(tbl);
     const colCount = Math.max(tbl.headers.length, 1);
     const lift = Boolean(tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title'));
+    const merged = tableMergeLayout(tbl);
     return (
       <div key={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
@@ -908,13 +911,15 @@ export function SectionMediaControls({
               return (
                 <tr key={ri}>
                   {row.map((cell, ci) => {
+                    if (merged?.covered.has(`${ri}:${ci}`)) return null;
+                    const span = merged?.span.get(`${ri}:${ci}`);
                     const align = tableCellAlign(tbl, ri, ci);
                     const parsed = parseCellChoices(cell);
                     function writeCell(rest: string, choices: typeof parsed.choices) {
                       updateTableCell(tbl.id, ri, ci, serializeCell(rest, choices));
                     }
                     return (
-                    <td key={ci} className="border border-gray-200 p-0 align-top">
+                    <td key={ci} rowSpan={span} className="border border-gray-200 p-0 align-top">
                       {(parsed.rest.trim() || !parsed.choices.length) && (
                         <GrowingCell
                           value={parsed.rest}
@@ -966,6 +971,9 @@ export function SectionMediaControls({
                           label="Cell options"
                           items={[
                             { label: 'Add choice', onSelect: () => writeCell(parsed.rest, [...parsed.choices, { on: false, label: '' }]) },
+                            { kind: 'separator' },
+                            { label: 'Merge with cell below', disabled: !canMergeDown(tbl, ri, ci), onSelect: () => updateTable(tbl.id, mergeDown(tbl, ri, ci)) },
+                            ...(span ? [{ label: 'Unmerge', onSelect: () => updateTable(tbl.id, unmergeCell(tbl, ri, ci)) }] : []),
                             { kind: 'separator' },
                             { kind: 'check', label: 'Bold', checked: isWrappedBold(parsed.rest), onSelect: () => writeCell(toggleWrappedBold(parsed.rest), parsed.choices) },
                             { kind: 'separator' },
