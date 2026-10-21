@@ -20,7 +20,7 @@ vi.mock('@/lib/om-print-pages', () => ({
     const first = seen.stamped ? 1 : 2;
     const pages = new Map<Element, number>();
     root.querySelectorAll(selector).forEach((el) => pages.set(el, rows.indexOf(el) >= first ? 2 : 1));
-    return { pageCount: 2, pages };
+    return { pageCount: 2, pages, settled: true };
   },
 }));
 vi.mock('@/lib/om-toc-paginate', async (orig) => ({
