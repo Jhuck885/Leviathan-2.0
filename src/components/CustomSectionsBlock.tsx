@@ -6,6 +6,7 @@ import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
 import { RichTextArea } from './RichTextArea';
 import { TextBoxEditor } from './OmFieldBlock';
+import { OmLandscapeBadge, landscapeToggleTitle } from './OmLandscapeBadge';
 import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
 import { changeCustomLevel, customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
 import { customHeadingBar } from '@/lib/om-heading-color';
@@ -32,6 +33,11 @@ interface Props {
   onMoveCustom?: (id: string, dir: -1 | 1) => void;
   canMoveCustom?: (id: string, dir: -1 | 1) => boolean;
   hiddenIds?: string[];
+  /** Sections printed on landscape pages (sectionOverrides.landscape). */
+  landscapeIds?: string[];
+  onToggleLandscape?: (id: string) => void;
+  /** The landscape section a section number prints landscape with (a parent's setting), or null. */
+  landscapeFrom?: (sectionNum: string) => string | null;
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
@@ -55,6 +61,9 @@ export function CustomSectionsBlock({
   onMoveCustom,
   canMoveCustom,
   hiddenIds,
+  landscapeIds,
+  onToggleLandscape,
+  landscapeFrom,
   mediaMap,
   onMediaChange,
   projectType,
@@ -147,6 +156,8 @@ export function CustomSectionsBlock({
       {ordered.map((s) => {
         const isMajor = s.level === 1;
         const shownNum = displaySectionNum(s.sectionNum);
+        const ownLandscape = !s.box && !!landscapeIds?.includes(s.id);
+        const parentLandscape = s.box || ownLandscape ? null : landscapeFrom?.(s.sectionNum) ?? null;
         const barBg = s.box ? '#5c6b7a' : customHeadingBar(s.level);
         const isEditing = editingId === s.id;
         const media = getMedia(mediaMap, s.id);
@@ -198,6 +209,7 @@ export function CustomSectionsBlock({
                     <span className="truncate">{s.title}</span>
                   </>
                 )}
+                {!isEditing && (ownLandscape || parentLandscape) ? <OmLandscapeBadge dark from={parentLandscape} /> : null}
               </h2>
               <div className="flex items-center gap-1 shrink-0">
                 {onMoveCustom && !s.box ? (
@@ -237,6 +249,21 @@ export function CustomSectionsBlock({
                     }`}
                   >
                     Border
+                  </button>
+                ) : null}
+                {!s.box && onToggleLandscape ? (
+                  <button
+                    type="button"
+                    aria-pressed={ownLandscape || !!parentLandscape}
+                    data-om-inherited={parentLandscape || undefined}
+                    disabled={!!parentLandscape}
+                    title={landscapeToggleTitle(ownLandscape, parentLandscape)}
+                    onClick={() => onToggleLandscape(s.id)}
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                      ownLandscape ? 'bg-white text-gray-900 border-white' : parentLandscape ? 'bg-white/25 border-white/40 cursor-default' : 'border-white/30 hover:bg-white/10'
+                    }`}
+                  >
+                    Landscape
                   </button>
                 ) : null}
                 {!s.box ? ([1, 2, 3, 4] as const).filter((lvl) => lvl < 4 || s.level >= 3).map((lvl) => (

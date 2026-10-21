@@ -35,7 +35,7 @@ const ctx = {
 } as Opts['ctx'];
 
 /** Section 1.1 holds the checklist table and 1.2 and 1.3 one numbered table each. */
-function manual(checklist: SectionTable): string {
+function manual(checklist: SectionTable, landscape?: string[]): string {
   const tpl = getOmTemplate('TRT', { wetTemplateId: 'blank', blankDocument: true, documentNumber: ctx.documentNumber, docType: 'OMM' });
   const media = (t: SectionTable): SectionMedia => ({ images: [], tables: [t], alerts: [] });
   const mediaMap: MediaMap = {
@@ -57,7 +57,7 @@ function manual(checklist: SectionTable): string {
       ],
     } as Opts['customSections'],
     mediaMap,
-    sectionOverrides: emptySectionOverrides(),
+    sectionOverrides: landscape ? { ...emptySectionOverrides(), landscape } : emptySectionOverrides(),
   }));
 }
 
@@ -138,8 +138,8 @@ describe('tableStyle checklist', () => {
 });
 
 describe('keepTogether', () => {
-  function printShell(table: SectionTable): Document {
-    const doc = parse(manual(table));
+  function printShell(table: SectionTable, landscape?: string[]): Document {
+    const doc = parse(manual(table, landscape));
     installTheadRunningHeader(doc);
     return doc;
   }
@@ -191,6 +191,62 @@ describe('keepTogether', () => {
     expect(row.textContent).toContain('Inspection Checklist');
     expect(doc.getElementById('om-root')!.hasAttribute('style')).toBe(false);
     expect([...doc.querySelectorAll('style')].some((st) => st.textContent?.includes('max-width: none'))).toBe(false);
+  });
+
+  describe('in a landscape section', () => {
+    // jsdom drops @page rules, so the sheets are stubbed: Letter at 0.55in/0.5in margins (950.4px
+    // tall) and the named landscape page at 11in x 8.5in (710.4px tall).
+    function withPages() {
+      const rules = [
+        ['', { size: 'letter', 'margin-top': '0.55in', 'margin-right': '0.5in', 'margin-bottom': '0.55in', 'margin-left': '0.5in' }],
+        ['landscape', { size: '11in 8.5in' }],
+      ].map(([selectorText, props]) => ({ type: 6, selectorText, style: { getPropertyValue: (k: string) => (props as Record<string, string>)[k] || '' } }));
+      const real = Object.getOwnPropertyDescriptor(Document.prototype, 'styleSheets')!.get!;
+      vi.spyOn(Document.prototype, 'styleSheets', 'get').mockImplementation(function (this: Document) {
+        return [...Array.from(real.call(this) as StyleSheetList), { cssRules: rules }] as unknown as StyleSheetList;
+      });
+    }
+    const keptRow = (doc: Document) => doc.querySelector('.om-table-keep')?.closest('table.om-print-shell > tbody > tr');
+    const fullOn = (box: { height: number }) => box.height - 54 - 8;
+    const LAND = { height: 710.4 };
+    const PORT = { height: 950.4 };
+
+    it('a kept table between the landscape and the portrait page height is released in landscape, kept in portrait', () => {
+      withPages();
+      withLayout(fullOn(LAND) + 1);
+      const land = printShell(withTableOptions(checklistTable(), ALL), ['c11']);
+      const landPlain = printShell(withTableOptions(checklistTable(), { ...ALL, keepTogether: undefined }), ['c11']);
+      expect(land.querySelector('table.om-print-shell.om-print-landscape')?.textContent).toContain('Pump 1');
+      expect(land.querySelector('.om-table-keep')).toBeNull();
+      expect(land.getElementById('om-root')!.outerHTML).toBe(landPlain.getElementById('om-root')!.outerHTML);
+      // The same table in a portrait book fits its taller page and stays kept with its heading.
+      const port = printShell(withTableOptions(checklistTable(), ALL));
+      expect(keptRow(port)?.className).toBe('om-shell-keep');
+      expect(keptRow(port)?.textContent).toContain('Inspection Checklist');
+    });
+
+    it('a kept table that fills the landscape page under the running header stays kept, with its heading', () => {
+      withPages();
+      withLayout(fullOn(LAND));
+      const doc = printShell(withTableOptions(checklistTable(), ALL), ['c11']);
+      const row = keptRow(doc)!;
+      expect(row.className).toBe('om-shell-keep');
+      expect(row.closest('table.om-print-shell')!.classList.contains('om-print-landscape')).toBe(true);
+      expect(row.textContent).toContain('Inspection Checklist');
+    });
+
+    it('a portrait kept table after a landscape section is still checked against the portrait page', () => {
+      withPages();
+      withLayout(fullOn(PORT));
+      // 1.2 is landscape, so 1.1's kept table prints in the portrait run before it.
+      const doc = printShell(withTableOptions(checklistTable(), ALL), ['c12']);
+      const row = keptRow(doc)!;
+      expect(row.className).toBe('om-shell-keep');
+      expect(row.closest('table.om-print-shell')!.classList.contains('om-print-landscape')).toBe(false);
+      expect(doc.querySelector('table.om-print-shell.om-print-landscape')?.textContent).toContain('Pump text');
+      withLayout(fullOn(PORT) + 1);
+      expect(printShell(withTableOptions(checklistTable(), ALL), ['c12']).querySelector('.om-table-keep')).toBeNull();
+    });
   });
 
   it('only keepTogether true keeps a table; a stored "false" string does not', () => {

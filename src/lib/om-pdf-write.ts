@@ -83,7 +83,9 @@ type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label';
 type Block =
   | { kind: TextKind; text: string; words: Word[]; anchors?: string[] }
   | { kind: 'img'; src: string }
-  | { kind: 'gap' };
+  | { kind: 'gap' }
+  /** Start of a landscape section (true) or the end of one (false). */
+  | { kind: 'orient'; landscape: boolean };
 
 function splitWords(chars: { c: string; href: string | null }[]): Word[] {
   const words: Word[] = [];
@@ -204,6 +206,12 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     const tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style') return;
     if (el.classList?.contains('om-page-header')) return;
+    if (el.classList?.contains('om-landscape')) {
+      out.push({ kind: 'orient', landscape: true });
+      Array.from(el.children).forEach((child) => walk(child));
+      out.push({ kind: 'orient', landscape: false });
+      return;
+    }
     if (tag === 'img') {
       const src = el.getAttribute('src') || '';
       if (src) out.push({ kind: 'img', src });
@@ -367,14 +375,27 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     // Six-letter tag + '+' is the PDF convention for a subset font name.
     fonts.symbol = await pdf.embedFont(symbolFontBytes, { subset: true, customName: 'OMSYMB+DejaVuSans' });
   }
-  const maxW = PAGE_W - MARGIN * 2;
+  // Portrait Letter; a landscape section turns the page size (and the text width) until it ends.
+  let pageW = PAGE_W;
+  let pageH = PAGE_H;
+  let maxW = pageW - MARGIN * 2;
 
-  let page: PDFPage = pdf.addPage([PAGE_W, PAGE_H]);
-  let y = PAGE_H - MARGIN;
+  let page: PDFPage = pdf.addPage([pageW, pageH]);
+  let y = pageH - MARGIN;
 
   const newPage = () => {
-    page = pdf.addPage([PAGE_W, PAGE_H]);
-    y = PAGE_H - MARGIN;
+    page = pdf.addPage([pageW, pageH]);
+    y = pageH - MARGIN;
+  };
+
+  // A landscape section starts on a new landscape page; the section after it on a new portrait page.
+  const turnPage = (landscape: boolean) => {
+    const blank = y === pageH - MARGIN;
+    [pageW, pageH] = landscape ? [PAGE_H, PAGE_W] : [PAGE_W, PAGE_H];
+    maxW = pageW - MARGIN * 2;
+    if (!blank) return newPage();
+    page.setSize(pageW, pageH);
+    y = pageH - MARGIN;
   };
 
   // Cross-references: heading positions by anchor id, and links waiting for them (a link can point forward).
@@ -463,6 +484,12 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     }
     if (b.kind === 'gap') {
       y -= 4;
+      continue;
+    }
+    if (b.kind === 'orient') {
+      // Nothing follows a change at the very end. Back-to-back sections (landscape, back to portrait,
+      // landscape) leave no empty page: the still-empty portrait page is turned instead.
+      if (bi < blocks.length - 1) turnPage(b.landscape);
       continue;
     }
     if (b.kind === 'label') {
