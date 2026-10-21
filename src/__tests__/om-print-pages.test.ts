@@ -160,6 +160,26 @@ describe('repeated table headers', () => {
       ['Description', 'column', 'c'],
     ]);
   });
+  it('a row with its own page break gets the header there and no second break', () => {
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr data-col="4"><td><table class="om-table"><thead><tr><th>Description</th></tr></thead><tbody>
+        <tr><td>a</td></tr><tr style="break-before: page" data-col="5"><td>c</td></tr></tbody></table></td></tr>`
+    );
+    fakeLayout();
+    const inserted: HTMLElement[] = [];
+    const real = Node.prototype.insertBefore;
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
+      if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head')) inserted.push(n);
+      return real.call(this, n, ref) as T;
+    });
+    measurePrintPages(root, '[data-sec]', PAGE);
+    const row = inserted[0].nextElementSibling as HTMLElement;
+    expect([inserted[0].style.getPropertyValue('break-before'), row.textContent, row.style.getPropertyValue('break-before')]).toEqual(['column', 'c', 'auto']);
+    // The print DOM keeps its break.
+    expect((root.querySelectorAll('.om-table tbody tr')[1] as HTMLElement).style.breakBefore).toBe('page');
+  });
 });
 
 describe('table header alone at the foot of a page', () => {

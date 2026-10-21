@@ -3,6 +3,7 @@ import { measurePrintPages } from './om-print-pages';
 const CONT = 'data-om-merge-cont';
 const SPAN = 'data-om-merge-span';
 const ROW = 'data-om-merge-row';
+const BREAK = 'data-om-merge-break';
 
 /** Column of each cell in a table body, counting the cells merged down from rows above. */
 function cellColumns(tbody: HTMLTableSectionElement): Map<HTMLTableCellElement, number> {
@@ -24,6 +25,12 @@ function cellColumns(tbody: HTMLTableSectionElement): Map<HTMLTableCellElement, 
 /** Put merged cells back as they were rendered (one cell over the whole group). */
 export function joinMergedCells(root: HTMLElement): void {
   root.querySelectorAll(`td[${CONT}]`).forEach((td) => td.remove());
+  root.querySelectorAll<HTMLElement>(`tr[${BREAK}]`).forEach((tr) => {
+    const [value, priority] = JSON.parse(tr.getAttribute(BREAK) || '["",""]') as [string, string];
+    if (value) tr.style.setProperty('break-before', value, priority);
+    else tr.style.removeProperty('break-before');
+    tr.removeAttribute(BREAK);
+  });
   root.querySelectorAll<HTMLTableCellElement>(`td[${SPAN}]`).forEach((td) => {
     td.rowSpan = Number(td.getAttribute(SPAN));
     td.removeAttribute(SPAN);
@@ -32,9 +39,20 @@ export function joinMergedCells(root: HTMLElement): void {
 
 type Group = { td: HTMLTableCellElement; body: HTMLTableSectionElement; top: number; span: number; col: number };
 
-/** Cut each merged cell at the given row offsets (from its top row) and repeat its text there. */
-function cutGroups(root: HTMLElement, groups: Group[], cuts: number[][]): number {
+/**
+ * Cut each merged cell at the given row offsets (from its top row) and repeat its text there.
+ * Rows at the `starts` offsets start a printed page.
+ */
+function cutGroups(root: HTMLElement, groups: Group[], cuts: number[][], starts: number[][] = []): number {
   joinMergedCells(root);
+  groups.forEach((g, i) =>
+    (starts[i] || []).forEach((k) => {
+      const tr = g.body.rows[g.top + k];
+      if (!tr || tr.hasAttribute(BREAK)) return;
+      tr.setAttribute(BREAK, JSON.stringify([tr.style.getPropertyValue('break-before'), tr.style.getPropertyPriority('break-before')]));
+      tr.style.setProperty('break-before', 'page', 'important');
+    }),
+  );
   const cols = new Map<HTMLTableSectionElement, Map<HTMLTableCellElement, number>>();
   let n = 0;
   groups.forEach((g, i) => {
@@ -64,11 +82,14 @@ function cutGroups(root: HTMLElement, groups: Group[], cuts: number[][]): number
  * Print window: a merged cell whose rows print on more than one page is cut at each page start
  * and its text repeated at the top of the next page, so no page shows an empty merged cell.
  * Rows still split across pages as before. A cut can move rows, so the cells are put back and
- * cut again where the latest layout puts the page starts, until the cuts stop changing. A merged
- * cell whose cuts never settle (a cut moves a row back across the break it was made for) keeps the
- * cuts that printed best for it: no page with its text twice, then the fewest pages without it.
- * At most `passes` layouts; cuts that no layout has confirmed get one more layout, and when that
- * one moves them again the measured cuts that printed best are kept. Returns the number of cuts.
+ * cut again where the latest layout puts the page starts, until the cuts stop changing.
+ * A merged cell whose cuts go round in a circle (cut there, a row moves back across the break the
+ * cut was made for; cut lower, it moves on again) gets a page start at the first row in dispute,
+ * so the row holding the repeated text starts that page (each circle adds one). If the row in
+ * dispute starts a page already, it keeps the cuts that printed best for it: no page with its text
+ * twice, then the fewest pages without it. At most `passes` layouts; cuts that no layout has confirmed get one
+ * more layout, and when that one moves them again the measured cuts that printed best are put back.
+ * Returns the number of cuts.
  */
 export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): number {
   joinMergedCells(root);
@@ -82,14 +103,17 @@ export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): n
   if (!groups.length) return 0;
   const bodyRows = Array.from(new Set(groups.map((g) => g.body))).flatMap((b) => Array.from(b.rows));
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  // Rows given a page start, per merged cell (offsets from its top row).
+  const starts: number[][] = groups.map(() => []);
+  const key = (cuts: number[][]) => JSON.stringify([cuts, starts]);
   // Per merged cell: how each set of cuts printed (pages with its text twice, pages without it).
   const printed = groups.map(() => new Map<string, [number, number]>());
-  // Each measured set of cuts: how all merged cells printed together.
+  // Each measured layout (cuts and page starts): how all merged cells printed together.
   const whole = new Map<string, [number, number]>();
   const pinned = new Map<number, number[]>();
   /** Cut, lay out, and return the page starts inside each merged cell. */
   const layout = (cuts: number[][]): { n: number; breaks: number[][] } => {
-    const n = cutGroups(root, groups, cuts);
+    const n = cutGroups(root, groups, cuts, starts);
     bodyRows.forEach((r) => r.setAttribute(ROW, '1'));
     let pages: Map<Element, number>;
     try {
@@ -101,19 +125,19 @@ export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): n
     const breaks = groups.map((g, i) => {
       const rows = Array.from(g.body.rows).slice(g.top, g.top + g.span);
       const page = (k: number) => pages.get(rows[k]) || 0;
-      const starts = [0, ...cuts[i]].map(page);
-      const twice = starts.filter((p, j) => j > 0 && p === starts[j - 1]).length;
-      const without = new Set(rows.map((_, k) => page(k)).filter((p) => !starts.includes(p))).size;
-      printed[i].set(JSON.stringify(cuts[i]), [twice, without]);
+      const at = [0, ...cuts[i]].map(page);
+      const twice = at.filter((p, j) => j > 0 && p === at[j - 1]).length;
+      const without = new Set(rows.map((_, k) => page(k)).filter((p) => !at.includes(p))).size;
+      printed[i].set(JSON.stringify([cuts[i], starts[i]]), [twice, without]);
       total[0] += twice;
       total[1] += without;
       return rows.map((_, k) => k).filter((k) => k > 0 && page(k) > page(k - 1));
     });
-    whole.set(JSON.stringify(cuts), total);
+    whole.set(key(cuts), total);
     return { n, breaks };
   };
   const target = (breaks: number[][]) => groups.map((_, i) => pinned.get(i) ?? breaks[i]);
-  /** The measured cuts that printed best: fewest pages with the text twice, then fewest without it. */
+  /** The measured layout that printed best: fewest pages with the text twice, then fewest without it. */
   const best = <T>(m: Map<string, [number, number]>): T =>
     JSON.parse([...m].sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1])[0][0]) as T;
   let cuts: number[][] = groups.map(() => []);
@@ -124,23 +148,33 @@ export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): n
     n = out.n;
     let next = target(out.breaks);
     if (same(next, cuts)) settled = true;
-    else if (whole.has(JSON.stringify(next))) {
-      // Going round in a circle: settle the first merged cell that keeps moving (the ones below
-      // it move with it) on the cuts that printed best for it, and go on with the rest.
+    else if (whole.has(key(next))) {
+      // Going round in a circle: take the first merged cell that keeps moving (the ones below it
+      // move with it).
       const i = groups.findIndex((_, j) => !pinned.has(j) && !same(next[j], cuts[j]));
+      const disputed = i < 0 ? -1 : Math.min(...[...next[i], ...cuts[i]].filter((k) => !(next[i].includes(k) && cuts[i].includes(k))));
       if (i < 0) settled = true;
-      else {
-        pinned.set(i, best<number[]>(printed[i]));
+      else if (!starts[i].includes(disputed)) {
+        // The first row in dispute starts a page, and the layouts go on from there.
+        starts[i] = [...starts[i], disputed].sort((a, b) => a - b);
+      } else {
+        // That row starts a page already: settle it on the cuts and page starts that printed best.
+        const [c, st] = best<[number[], number[]]>(printed[i]);
+        const moved = !same(st, starts[i]);
+        pinned.set(i, c);
+        starts[i] = st;
         next = target(out.breaks);
-        if (same(next, cuts)) settled = true;
+        // Settled only on the layout just measured (same cuts, same page starts).
+        if (!moved && same(next, cuts)) settled = true;
       }
     }
     if (!settled) cuts = next;
   }
   if (settled) return n;
   // Out of layouts with cuts no layout has seen: one more layout confirms them, or the measured
-  // cuts that printed best are put back.
+  // layout that printed best is put back.
   const out = layout(cuts);
   if (same(target(out.breaks), cuts)) return out.n;
-  return cutGroups(root, groups, best<number[][]>(whole));
+  const [c, st] = best<[number[][], number[][]]>(whole);
+  return cutGroups(root, groups, c, st);
 }

@@ -305,6 +305,9 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
             if (i === 0) copy.style.setProperty('break-before', 'column', 'important');
             tbody.insertBefore(copy, row);
           });
+          // The page break is now before the header; a forced one on the row would add a second.
+          if (forcedBreak(row, 'before') || /^column$/.test(view.getComputedStyle(row).breakBefore))
+            (row as HTMLElement).style.setProperty('break-before', 'auto', 'important');
         }
         // A row split across pages continues under the repeated header.
         for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k) && guard < 100; k += 1, guard += 1) {

@@ -26,7 +26,7 @@ const measured = vi.hoisted(() => ({
   /**
    * Page layout stand-in: rows are `data-h` tall, a row with a repeated label `contExtra` taller.
    * Rows do not split, except (with `splitLabelled`) a row holding a merged cell's text: it starts
-   * at the foot of the page and continues on the next.
+   * at the foot of the page and continues on the next. A row with break-before: page starts a page.
    */
   sim: null as null | Sim,
 }));
@@ -36,6 +36,10 @@ const simulate = vi.hoisted(() => (root: HTMLElement, sim: { pageH: number; cont
   let page = 1;
   let used = 0;
   root.querySelectorAll('.om-table-block table tbody tr').forEach((tr) => {
+    if ((tr as HTMLElement).style.breakBefore === 'page' && used > 0) {
+      page += 1;
+      used = 0;
+    }
     const h = Number(tr.getAttribute('data-h') || 10) + (tr.querySelector('td[data-om-merge-cont]') ? sim.contExtra : 0);
     if (used > 0 && used + h > sim.pageH) {
       if (sim.splitLabelled && tr.querySelector('td.om-merged')) {
@@ -349,10 +353,11 @@ describe('print: a merged cell crossing a page break', () => {
     got.forEach((g) => expect(g.at).toEqual(g.want));
   });
 
-  it('cuts that never settle keep the set with no page printing the text twice', () => {
+  it('cuts that go round in a circle: the first row in dispute starts a page, with the text', () => {
     // Row 2 is 30 tall with 15 left on page 1. Without the text it moves whole to page 2 (break above
     // row 2); cut there it holds the text, starts at the foot of page 1 and splits (break above row 3);
-    // cut above row 3 instead, row 2 moves again. The cut above row 2 would print A twice on page 1.
+    // cut above row 3 instead, row 2 moves again. Row 2 then starts page 2 and holds the text there;
+    // row 7 goes round the same way on page 2 and starts page 3.
     const d = parse(manual(long()));
     const root = d.getElementById('om-root')!;
     const h = [20, 15, 30, 5, 5, 5, 5, 5, 5, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10, 10];
@@ -362,10 +367,17 @@ describe('print: a merged cell crossing a page break', () => {
     const pages = simulate(root, measured.sim);
     const rows = bodyRows(d);
     const a = check(root, measured.sim)[0].at;
-    expect(a).toEqual([0, 3]);
-    expect(a.map((r) => pages.get(rows[r]))).toEqual([1, 2]);
-    // Settled before the cap of 10 layouts.
-    expect(measured.calls).toBeLessThan(10);
+    expect(a).toEqual([0, 2, 7]);
+    expect(a.map((r) => pages.get(rows[r]))).toEqual([1, 2, 3]);
+    // Every merged cell settled on cuts its own layout confirms.
+    check(root, measured.sim).forEach((g) => expect(g.at).toEqual(g.want));
+    expect([rows[2].style.breakBefore, rows[7].style.breakBefore]).toEqual(['page', 'page']);
+    // Undone with the cuts.
+    joinMergedCells(root);
+    expect([rows[2].style.breakBefore, rows[7].style.breakBefore]).toEqual(['', '']);
+    expect(d.querySelector('[data-om-merge-break]')).toBeNull();
+    // Within the 10 layouts.
+    expect(measured.calls).toBeLessThanOrEqual(10);
   });
 
   it('every layout of the sweep ends with the cuts its own layout confirms', () => {
