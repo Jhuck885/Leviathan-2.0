@@ -302,6 +302,25 @@ describe('sub/superscript marks: backup text PDF', () => {
     expect((await inks(plain)).some((x) => x.rgb === DEEP)).toBe(false);
   });
 
+  it('a marked line shows link text without the scheme (#81), in the WET link colour', async () => {
+    const raw = 'H{sub}2{/sub}O see [https://example.com/guide](https://example.com/guide) or [mailto:a@b.co](mailto:a@b.co) per ft{sup}2{/sup}';
+    const bytes = await writeOmPdfBytes(formatRichText(raw), 'T', { loadSymbolFont: () => Promise.resolve(null), linkColor: '#1F58A5' });
+    const ops = await textOps(bytes);
+    expect(ops.map((o) => o.text).join('')).toBe('H2O see example.com/guide or a@b.co per ft2');
+    const pdf = await PDFDocument.load(bytes);
+    const contents = pdf.getPages()[0].node.get(PDFName.of('Contents'));
+    const refs = contents instanceof PDFRef ? [contents] : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
+    const blue: string[] = [];
+    refs.forEach((r) => {
+      const src = Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1');
+      for (const m of src.matchAll(/0\.12\d* 0\.34\d* 0\.64\d* rg[\s\S]*?<([0-9A-Fa-f]*)> Tj/g)) blue.push(Buffer.from(m[1], 'hex').toString('latin1'));
+    });
+    expect(blue.join('')).toBe('example.com/guide a@b.co ');
+    const uris = (pdf.getPages()[0].node.Annots()?.asArray() || []).map((a) => String((pdf.context.lookup(a) as unknown as { get(n: PDFName): unknown }).get(PDFName.of('A'))));
+    expect(uris.some((u) => u.includes('https://example.com/guide'))).toBe(true);
+    expect(uris.some((u) => u.includes('mailto:a@b.co'))).toBe(true);
+  });
+
   it('wraps a long marked line inside the margins', async () => {
     const long = Array.from({ length: 40 }, () => H2O2).join(' ');
     const ops = await textOps(await writePdf(formatRichText(long)));
