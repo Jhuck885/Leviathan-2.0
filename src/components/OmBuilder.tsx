@@ -69,7 +69,8 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
-import { recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, withRemovedAfter, withRemovedUnder } from '@/lib/om-restore-removed';
+import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
+import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere } from '@/lib/om-open-book-save';
 import { SafetyLegendContext } from './om-safety-legend-context';
 import { TablePrintContext, captionLookup, type TablePrintContextValue } from './om-table-print-context';
@@ -113,6 +114,16 @@ export function OmBuilder() {
   const [revisionRows, setRevisionRows] = useState<RevisionRow[]>([]);
   const [createdAt, setCreatedAt] = useState<string | undefined>(undefined);
   const [sectionOverrides, setSectionOverrides] = useState<SectionOverrides>(() => emptySectionOverrides());
+  /**
+   * After Restore all: the book as it was just before, for Undo, and the state it left (`after`, set
+   * on the next render). Any later change to sections, overrides, text or images, or a Save Draft, drops it.
+   */
+  const [restoreAllUndo, setRestoreAllUndo] = useState<{
+    count: number;
+    customs: Record<number, CustomSection[]>;
+    overrides: SectionOverrides;
+    after?: RestoreUndoMark;
+  } | null>(null);
   const [openMajors, setOpenMajors] = useState<Record<number, boolean>>(() => defaultOpenMajors());
   const [openSubs, setOpenSubs] = useState<Record<string, boolean>>(() => defaultOpenSubs());
   const [showPreview, setShowPreview] = useState(false);
@@ -184,6 +195,8 @@ export function OmBuilder() {
   const postDraft = useCallback(
     async (silent: boolean) => {
       if (!ctx || serverBusyRef.current || serverSaveBlocked(missingDocRef.current)) return false;
+      // A Save Draft ends Restore all's Undo: the saved book is the restored one.
+      if (!silent) setRestoreAllUndo(null);
       const liveMedia = mediaMapRef.current || mediaMap;
       let coverOut = await shrinkCoverImage(cover);
       if (String(coverOut.systemImageDataUrl || '').length > 400_000) {
@@ -756,27 +769,20 @@ export function OmBuilder() {
       withRemovedUnder(withRemovedAfter({ ...prev, hidden, numbers: flowed.numberOverrides }, removedAfter), removedUnder)
     );
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
-  /**
-   * After Restore all: the book as it was just before, for Undo, and the state it left (`after`, set
-   * on the next render). Any later change to sections or overrides drops the Undo.
-   */
-  const [restoreAllUndo, setRestoreAllUndo] = useState<{
-    count: number;
-    customs: Record<number, CustomSection[]>;
-    overrides: SectionOverrides;
-    after?: { customs: Record<number, CustomSection[]>; overrides: SectionOverrides };
-  } | null>(null);
   useEffect(() => {
     if (!restoreAllUndo) return;
-    if (!restoreAllUndo.after) setRestoreAllUndo({ ...restoreAllUndo, after: { customs: customSections, overrides: sectionOverrides } });
-    else if (restoreAllUndo.after.customs !== customSections || restoreAllUndo.after.overrides !== sectionOverrides) setRestoreAllUndo(null);
-  }, [restoreAllUndo, customSections, sectionOverrides]);
+    const now: RestoreUndoMark = { customs: customSections, overrides: sectionOverrides, fields, mediaMap };
+    if (!restoreAllUndo.after) setRestoreAllUndo({ ...restoreAllUndo, after: now });
+    else if (!restoreUndoStillValid(restoreAllUndo.after, now)) setRestoreAllUndo(null);
+  }, [restoreAllUndo, customSections, sectionOverrides, fields, mediaMap]);
   const undoRestoreAll = useCallback(() => {
     if (!restoreAllUndo) return;
     setHiddenSectionIds(restoreAllUndo.overrides.hidden);
     setCustomSections(restoreAllUndo.customs);
     setSectionOverrides(restoreAllUndo.overrides);
     setRestoreAllUndo(null);
+    // The book on the page now differs from the saved one: the unsaved-changes flag goes on.
+    markBuilderEdited();
   }, [restoreAllUndo]);
   /** Brings removed sections back to their own places with their text and images (Restore removed). */
   const restoreSections = useCallback((ids: string[], all?: boolean) => {
@@ -796,6 +802,7 @@ export function OmBuilder() {
     setSectionOverrides((prev) =>
       withRemovedUnder(withRemovedAfter({ ...prev, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder)
     );
+    markBuilderEdited();
   }, [tpl, customSections, sectionOverrides]);
   // Only what the list shows: hidden ids and titles (a rename keystroke elsewhere reruns this cheap list only).
   const removedSectionItems = useMemo(() => {
@@ -920,7 +927,8 @@ export function OmBuilder() {
         window.alert(result.refused);
         return;
       }
-      if (!window.confirm(levelChangeConfirmText(target, level, customSubsections(target, all).length))) return;
+      const kids = customSubsections(target, all);
+      if (!window.confirm(levelChangeConfirmText(target, level, kids.length))) return;
       setCustomSections((prev) =>
         zipCustomSections(prev, result.customs, {
           fixed: tpl.fixed,
@@ -928,7 +936,8 @@ export function OmBuilder() {
           hiddenIds: sectionOverrides.hidden || [],
         })
       );
-      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
+      // The user's level wins: a restore no longer takes this section (or its subsections) back.
+      setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: result.numberOverrides }, [id, ...kids.map((s) => s.id)]));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );
@@ -979,6 +988,9 @@ export function OmBuilder() {
         hiddenIds: sectionOverrides.hidden || [],
       });
       if (!result) return;
+      const all = Object.values(customSections).flat();
+      const target = all.find((s) => s.id === id);
+      const moved = target ? [id, ...customSubsections(target, all).map((s) => s.id)] : [id];
       setCustomSections((prev) =>
         zipCustomSections(prev, result.customs, {
           fixed: tpl.fixed,
@@ -986,7 +998,8 @@ export function OmBuilder() {
           hiddenIds: sectionOverrides.hidden || [],
         })
       );
-      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
+      // Where the user moved it wins: a restore no longer takes this section (or its subsections) back.
+      setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: result.numberOverrides }, moved));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );

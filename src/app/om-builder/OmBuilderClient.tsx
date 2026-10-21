@@ -7,6 +7,7 @@ import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
 import { AppNav } from '@/components/AppNav';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { contextForOpenedManual, isOpenedFromManual } from '@/lib/om-open-context';
+import { OM_BUILDER_EDITED } from '@/lib/om-builder-edited';
 
 function clickSaveDraft(): boolean {
   const buttons = Array.from(document.querySelectorAll('button'));
@@ -84,9 +85,12 @@ export default function OmBuilderClient() {
     };
     document.addEventListener('input', mark, true);
     document.addEventListener('change', mark, true);
+    // Builder buttons that change the book (Restore removed, Undo) fire no input event.
+    document.addEventListener(OM_BUILDER_EDITED, mark);
     return () => {
       document.removeEventListener('input', mark, true);
       document.removeEventListener('change', mark, true);
+      document.removeEventListener(OM_BUILDER_EDITED, mark);
     };
   }, []);
 
