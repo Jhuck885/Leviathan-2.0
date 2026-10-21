@@ -67,6 +67,21 @@ export interface SectionTable {
   rowKinds?: TableRowKind[];
   
   bannerAbove?: boolean;
+  /** Locked in the builder: shown as a plain fixed table, no editing controls. Print is not affected. */
+  locked?: boolean;
+}
+
+/** Only a stored `true` locks a table (a stored string such as 'false' does not). */
+export function isTableLocked(tbl: Pick<SectionTable, 'locked'> | null | undefined): boolean {
+  return tbl?.locked === true;
+}
+
+/** The table with the lock on, or with the flag removed (so an unlocked table is stored as before). */
+export function withTableLocked<T extends SectionTable>(tbl: T, on: boolean): T {
+  const next = { ...tbl };
+  if (on) next.locked = true;
+  else delete next.locked;
+  return next;
 }
 
 export type SafetyAlertType =
