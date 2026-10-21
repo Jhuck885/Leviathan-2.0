@@ -32,6 +32,9 @@ interface Props {
   onMoveCustom?: (id: string, dir: -1 | 1) => void;
   canMoveCustom?: (id: string, dir: -1 | 1) => boolean;
   hiddenIds?: string[];
+  /** Sections printed on landscape pages (sectionOverrides.landscape). */
+  landscapeIds?: string[];
+  onToggleLandscape?: (id: string) => void;
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
@@ -55,6 +58,8 @@ export function CustomSectionsBlock({
   onMoveCustom,
   canMoveCustom,
   hiddenIds,
+  landscapeIds,
+  onToggleLandscape,
   mediaMap,
   onMediaChange,
   projectType,
@@ -237,6 +242,23 @@ export function CustomSectionsBlock({
                     }`}
                   >
                     Border
+                  </button>
+                ) : null}
+                {!s.box && onToggleLandscape ? (
+                  <button
+                    type="button"
+                    aria-pressed={!!landscapeIds?.includes(s.id)}
+                    title={
+                      landscapeIds?.includes(s.id)
+                        ? 'Prints on landscape pages (11 x 8.5). Click for portrait.'
+                        : 'Print this section and its subsections on landscape pages (11 x 8.5).'
+                    }
+                    onClick={() => onToggleLandscape(s.id)}
+                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
+                      landscapeIds?.includes(s.id) ? 'bg-white text-gray-900 border-white' : 'border-white/30 hover:bg-white/10'
+                    }`}
+                  >
+                    Landscape
                   </button>
                 ) : null}
                 {!s.box ? ([1, 2, 3, 4] as const).filter((lvl) => lvl < 4 || s.level >= 3).map((lvl) => (

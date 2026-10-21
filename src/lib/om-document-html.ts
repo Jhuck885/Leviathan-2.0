@@ -33,6 +33,7 @@ import {
   buildEffectiveToc,
   resolveSectionTitle,
   isHidden,
+  isLandscape,
 } from './om-section-overrides';
 import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers } from './om-section-numbering';
 import { headingMark, resolveXrefPlaceholders, templateParentForDisplay, xrefPlaceholder } from './om-xref';
@@ -340,7 +341,20 @@ export function buildOmDocumentHtml(opts: {
 
   const emittedNums = new Set<string>();
   const xrefHeadings: { ids: string[]; num: string }[] = [];
+  // A landscape section is wrapped with its subsections (headings numbered under it), so print and
+  // the text PDF can put it on landscape pages. Nothing is added when no section is landscape.
+  let landscapeAt: string | null = null;
+  const closeLandscape = () => {
+    if (landscapeAt === null) return;
+    html += `</div>`;
+    landscapeAt = null;
+  };
   const addHeading = (level: number, num: string, title: string, ids: string[] = []) => {
+    if (landscapeAt !== null && !num.startsWith(landscapeAt + '.')) closeLandscape();
+    if (landscapeAt === null && ids.some((id) => isLandscape(id, overrides))) {
+      html += `<div class="om-landscape" data-om-orient="landscape">`;
+      landscapeAt = num;
+    }
     emittedNums.add(num);
     const color = level === 1 ? majorColor : '#111111';
     const shown = displaySectionNum(num);
@@ -562,6 +576,7 @@ export function buildOmDocumentHtml(opts: {
     soloPages.forEach((s) => {
       if (usedPages.has(s.id)) return;
       if (String(s.insertBefore || '') !== anchor) return;
+      closeLandscape();
       html += soloPageHtml(s);
       usedPages.add(s.id);
     });
@@ -570,6 +585,7 @@ export function buildOmDocumentHtml(opts: {
     soloPages.forEach((s) => {
       if (usedPages.has(s.id)) return;
       if (String(s.insertAfter || 'front') !== anchor) return;
+      closeLandscape();
       html += soloPageHtml(s);
       usedPages.add(s.id);
     });
@@ -808,6 +824,7 @@ export function buildOmDocumentHtml(opts: {
       }
     }
 
+    closeLandscape();
     html += `</div>`;
     emitPagesAt(String(n));
     return true;
@@ -839,6 +856,7 @@ export function buildOmDocumentHtml(opts: {
       renderCustom(s);
       emitPagesAt(s.sectionNum);
     });
+    closeLandscape();
     html += `</div>`;
     emitPagesAt(String(n));
   };
@@ -863,6 +881,7 @@ export function buildOmDocumentHtml(opts: {
     if (!renderedMajors.has(n)) emitExtraMajor(n);
   });
 
+  closeLandscape();
   soloPages.forEach((s) => {
     if (!usedPages.has(s.id)) html += soloPageHtml(s);
   });

@@ -19,6 +19,8 @@ export type SectionOverrides = {
   omitToc?: boolean;
   /** Section 1.3 legend text/order changes; absent when the legend is stock. */
   safetyLegend?: SafetyLegendOverrides;
+  /** Sections (and their subsections) printed on landscape pages; absent when every section is portrait. */
+  landscape?: string[];
 };
 
 export function emptySectionOverrides(): SectionOverrides {
@@ -53,6 +55,26 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
   const out: SectionOverrides = { titles, hidden, numbers, pages, omitToc: o.omitToc === true };
   const safetyLegend = normalizeSafetyLegend(o.safetyLegend);
   if (safetyLegend) out.safetyLegend = safetyLegend;
+  const landscape = Array.isArray(o.landscape) ? [...new Set(o.landscape.filter((x): x is string => typeof x === 'string' && !!x))] : [];
+  if (landscape.length) out.landscape = landscape;
+  return out;
+}
+
+/** True when the section is set to print on landscape pages (a parent heading by its slot or canvas key). */
+export function isLandscape(id: string, overrides?: SectionOverrides | null): boolean {
+  const list = overrides?.landscape;
+  if (!Array.isArray(list) || !list.length) return false;
+  if (list.includes(id)) return true;
+  return id.startsWith('parent:') && list.includes('s' + id.slice(7).replace(/\./g, '_'));
+}
+
+/** Turns landscape on or off for one section; the field is dropped when no section is landscape. */
+export function withLandscape(overrides: SectionOverrides, id: string, on: boolean): SectionOverrides {
+  const rest = (overrides.landscape || []).filter((x) => x !== id);
+  const next = on ? [...rest, id] : rest;
+  const out = { ...overrides };
+  if (next.length) out.landscape = next;
+  else delete out.landscape;
   return out;
 }
 

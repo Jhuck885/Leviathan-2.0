@@ -306,8 +306,16 @@ function isFlowBlock(el: Element): boolean {
   return el.tagName === 'TABLE';
 }
 
-function collectBodyPrintBlocks(root: Element): Node[] {
-  const blocks: Node[] = [];
+/** Body blocks in print order, split into runs: each landscape section is a run of its own. */
+function collectBodyPrintRuns(root: Element): { landscape: boolean; blocks: Node[] }[] {
+  const runs: { landscape: boolean; blocks: Node[] }[] = [{ landscape: false, blocks: [] }];
+  let blocks = runs[0].blocks;
+  const startRun = (landscape: boolean) => {
+    const last = runs[runs.length - 1];
+    if (!last.blocks.length) last.landscape = landscape;
+    else runs.push({ landscape, blocks: [] });
+    blocks = runs[runs.length - 1].blocks;
+  };
   const pushChildren = (parent: Element) => {
     Array.from(parent.childNodes).forEach((node) => {
       if (node.nodeType === 3) {
@@ -320,6 +328,12 @@ function collectBodyPrintBlocks(root: Element): Node[] {
       if (el.classList?.contains('om-cover')) return;
       if (el.classList?.contains('om-revision')) return;
       if (el.classList?.contains('om-toc')) return;
+      if (el.classList?.contains('om-landscape')) {
+        startRun(true);
+        pushChildren(el);
+        startRun(false);
+        return;
+      }
       if (
         el.classList &&
         (el.classList.contains('om-major-section') ||
@@ -332,8 +346,17 @@ function collectBodyPrintBlocks(root: Element): Node[] {
     });
   };
   pushChildren(root);
-  return blocks;
+  const filled = runs.filter((run) => run.blocks.length);
+  return filled.length ? filled : runs.slice(0, 1);
 }
+
+/** Print CSS added only for a book with landscape sections: the named landscape page and a full-width root. */
+export const LANDSCAPE_PRINT_CSS = `
+  @page landscape { size: 11in 8.5in; margin: 0.55in 0.5in 0.55in 0.5in; }
+  @media print { #om-root { max-width: none !important; } }
+  table.om-print-shell.om-print-landscape { page: landscape; page-break-before: always !important; break-before: page !important; }
+  table.om-print-shell.om-print-landscape + table.om-print-shell { page-break-before: always !important; break-before: page !important; }
+`;
 
 function installTheadRunningHeader(doc: Document): void {
   const root = doc.getElementById('om-root');
@@ -352,11 +375,29 @@ function installTheadRunningHeader(doc: Document): void {
     }
   });
 
-  const bodyBlocks = glueHeadingToFollowingContent(doc, collectBodyPrintBlocks(root));
+  // Heading-with-content glue stays inside a run, so a heading never moves to a page of the other orientation.
+  const runs = collectBodyPrintRuns(root).map((run) => ({ ...run, blocks: glueHeadingToFollowingContent(doc, run.blocks) }));
   while (root.firstChild) root.removeChild(root.firstChild);
   frontMatter.forEach((el) => root.appendChild(el));
-  if (!bodyBlocks.length) return;
+  if (!runs.some((run) => run.blocks.length)) return;
+  if (runs.some((run) => run.landscape)) {
+    const style = doc.createElement('style');
+    style.id = 'om-landscape-print-css';
+    style.textContent = LANDSCAPE_PRINT_CSS;
+    doc.head.appendChild(style);
+  }
 
+  let majorBreaks = 0;
+  runs.forEach((run, i) => {
+    const table = shellTable(doc, i ? (headerCell.cloneNode(true) as HTMLElement) : headerCell);
+    if (run.landscape) table.classList.add('om-print-landscape');
+    majorBreaks = fillShell(doc, table, run.blocks, majorBreaks);
+    root.appendChild(table);
+  });
+}
+
+/** One print shell: a table whose header row repeats the running page header on every printed page. */
+function shellTable(doc: Document, headerCell: HTMLElement): HTMLTableElement {
   const table = doc.createElement('table');
   table.className = 'om-print-shell';
   table.setAttribute('border', '0');
@@ -368,8 +409,14 @@ function installTheadRunningHeader(doc: Document): void {
   headTd.appendChild(headerCell);
   headRow.appendChild(headTd);
   thead.appendChild(headRow);
+  table.appendChild(thead);
+  return table;
+}
+
+/** Adds the body blocks to the shell as rows; returns the count of major headings so far. */
+function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], majorsBefore: number): number {
   const tbody = doc.createElement('tbody');
-  let majorBreaks = 0;
+  let majorBreaks = majorsBefore;
   bodyBlocks.forEach((node) => {
     const row = doc.createElement('tr');
     const td = doc.createElement('td');
@@ -397,9 +444,8 @@ function installTheadRunningHeader(doc: Document): void {
     row.appendChild(td);
     tbody.appendChild(row);
   });
-  table.appendChild(thead);
   table.appendChild(tbody);
-  root.appendChild(table);
+  return majorBreaks;
 }
 
 export async function exportOmPdf(

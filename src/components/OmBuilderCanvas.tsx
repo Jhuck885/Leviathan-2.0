@@ -39,6 +39,8 @@ import {
   type SectionOverrides,
   buildEffectiveToc,
   isHidden,
+  isLandscape,
+  withLandscape,
   resolveSectionTitle,
   resolveSectionNum,
 } from '@/lib/om-section-overrides';
@@ -269,6 +271,9 @@ export function OmBuilderCanvas(props: {
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus,
   } = props;
+
+  // Portrait / Landscape of one section (and its subsections) in print and the text PDF.
+  const toggleLandscape = (id: string) => setSectionOverrides((prev) => withLandscape(prev, id, !isLandscape(id, prev)));
 
   const [counted, setCounted] = useState<Record<string, number> | null>(null);
   const [counting, setCounting] = useState(false);
@@ -567,6 +572,8 @@ export function OmBuilderCanvas(props: {
                     fixedNums={[]}
                     fixed={tpl.fixed}
                     hiddenIds={sectionOverrides.hidden}
+                    landscapeIds={sectionOverrides.landscape}
+                    onToggleLandscape={toggleLandscape}
                     sections={customSections[major] || []}
                     onChange={(next) =>
                       setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
@@ -651,6 +658,8 @@ export function OmBuilderCanvas(props: {
                 fixedNums={tpl.fixedNumsForMajor(major)}
                 fixed={tpl.fixed}
                 hiddenIds={sectionOverrides.hidden}
+                landscapeIds={sectionOverrides.landscape}
+                onToggleLandscape={toggleLandscape}
                 sections={slice}
                 onChange={(next) => patchSlice(major, slice, next)}
                 onDeleteCustom={(id) => handleDeleteCustom(major, id)}
@@ -699,6 +708,8 @@ export function OmBuilderCanvas(props: {
                   sectionTitle={title}
                   onRename={(t) => renameSection(id, t)}
                   onDelete={() => deleteSection(id)}
+                  landscape={isLandscape(id, sectionOverrides)}
+                  onToggleLandscape={() => toggleLandscape(id)}
                 />
                 {pagesAt(num)}
                 {renderSlice(num, nextNum)}
@@ -752,6 +763,8 @@ export function OmBuilderCanvas(props: {
                         sectionTitle={majorTitle}
                         onRename={(t) => renameSection(majorId, t)}
                         onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
+                        landscape={isLandscape(majorId, sectionOverrides)}
+                        onToggleLandscape={() => toggleLandscape(majorId)}
                       />
                       {pagesAt(String(major))}
                       {(() => {
@@ -765,6 +778,8 @@ export function OmBuilderCanvas(props: {
                             fixedNums={tpl.fixedNumsForMajor(major)}
                             fixed={tpl.fixed}
                             hiddenIds={sectionOverrides.hidden}
+                            landscapeIds={sectionOverrides.landscape}
+                            onToggleLandscape={toggleLandscape}
                             sections={levelOne}
                             onChange={(next) => patchSlice(major, levelOne, next)}
                             onDeleteCustom={(id) => handleDeleteCustom(major, id)}
