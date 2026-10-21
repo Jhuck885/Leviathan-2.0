@@ -66,17 +66,18 @@ describe('Ctrl+K in the rich text editor', () => {
     const prompt = vi.spyOn(window, 'prompt').mockImplementation(() => answers.shift() ?? null);
     await ctrlK(editor);
     expect(prompt).toHaveBeenCalledTimes(2);
-    expect(prompt.mock.calls[1][1]).toBe('https://example.com/x');
+    // The text offered is the address without its scheme.
+    expect(prompt.mock.calls[1][1]).toBe('example.com/x');
     expect(state.value).toBe('First line\nSec[site](https://example.com/x)ond');
   });
 
-  it('with only a cursor, uses the URL as the text when the text prompt is left as offered', async () => {
+  it('with only a cursor, uses the URL without its scheme as the text when the text prompt is left as offered', async () => {
     const { editor, lines, state } = await mount('Call us');
     select(textNode(lines()[0]), 7, 7);
     await fire(editor, 'keyup', { key: 'End' });
     vi.spyOn(window, 'prompt').mockImplementation((_m, d) => (String(_m).startsWith('Enter URL') ? 'tel:+1-555-123-4567' : d ?? null));
     await ctrlK(editor);
-    expect(state.value).toBe('Call us[tel:+1-555-123-4567](tel:+1-555-123-4567)');
+    expect(state.value).toBe('Call us[+1-555-123-4567](tel:+1-555-123-4567)');
   });
 
   it('with the cursor on the editor itself rather than a line, still saves the link inside a line', async () => {

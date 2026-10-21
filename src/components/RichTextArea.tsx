@@ -5,6 +5,7 @@ import {
   INDENT_UNIT,
   INDENT_PX,
   safeLinkHref,
+  linkDisplayText,
   normalizeHex,
   displayLineHtml,
   serializeLineEl,
@@ -530,7 +531,7 @@ export function RichTextArea({
       alert(LINK_ONLY);
       return;
     }
-    const text = window.prompt('Link text (what the reader sees)', a.textContent || '');
+    const text = window.prompt('Link text (what the reader sees)', linkDisplayText(a.textContent || ''));
     if (text === null) return;
     updateLink(a, url, text);
     finishLinkEdit(line);
@@ -571,13 +572,14 @@ export function RichTextArea({
       alert(LINK_ONLY);
       return;
     }
-    const typed = cursor ? window.prompt('Link text (what the reader sees)', url.trim()) : null;
+    const shownUrl = linkDisplayText(url.trim());
+    const typed = cursor ? window.prompt('Link text (what the reader sees)', shownUrl) : null;
     if (cursor && typed === null) return;
     const label = cursor
-      ? typed || url.trim()
+      ? typed || shownUrl
       : selected && !looksLikeUrl
         ? selected
-        : window.prompt('Link text (what the reader sees)', selected || 'link') || 'link';
+        : window.prompt('Link text (what the reader sees)', linkDisplayText(selected) || 'link') || 'link';
     const a = createLink(document, url, label);
     if (!a) return;
     const live = window.getSelection();

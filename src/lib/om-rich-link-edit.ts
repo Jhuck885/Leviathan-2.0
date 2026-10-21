@@ -1,4 +1,4 @@
-import { safeLinkHref } from './om-rich-text';
+import { linkDisplayText, safeLinkHref } from './om-rich-text';
 
 function linkOwning(root: HTMLElement, node: Node | null): HTMLAnchorElement | null {
   if (!node) return null;
@@ -25,7 +25,8 @@ export function createLink(doc: Document, url: string, label: string): HTMLAncho
   a.style.color = '#1565A3';
   a.style.fontWeight = '700';
   a.style.textDecoration = 'underline';
-  a.textContent = label;
+  // Stored as the reader sees it: a label typed or defaulted as `mailto:…` is kept as the address.
+  a.textContent = linkDisplayText(label);
   return a;
 }
 
@@ -33,7 +34,8 @@ export function updateLink(a: HTMLAnchorElement, url: string, text?: string | nu
   const href = safeLinkHref(url);
   if (!href) return false;
   a.setAttribute('href', href);
-  if (text != null && text.trim() && text !== (a.textContent || '')) a.textContent = text;
+  const shown = text == null ? null : linkDisplayText(text);
+  if (shown != null && shown.trim() && shown !== (a.textContent || '')) a.textContent = shown;
   return true;
 }
 

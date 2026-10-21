@@ -97,11 +97,11 @@ describe('link text with brackets, braces or marker-like text', () => {
     expect(render(saved).querySelector('a')?.textContent).toBe('New [rev C]');
   });
 
-  it('a link with no text uses its address, escaped', () => {
+  it('a link with no text uses its address without the scheme, escaped', () => {
     const el = document.createElement('div');
     el.innerHTML = '<a href="http://[::1]/x"></a>';
     const saved = serializeLineEl(el);
-    expect(saved).toBe('[http://[::1&#93;/x](http://[::1]/x)');
+    expect(saved).toBe('[[::1&#93;/x](http://[::1]/x)');
   });
 
   it('the plain-text link tool escapes brackets and keeps typed markers', () => {

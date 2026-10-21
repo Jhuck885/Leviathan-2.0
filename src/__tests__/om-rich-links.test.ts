@@ -372,9 +372,9 @@ describe('review follow-ups', () => {
   it('keeps underscores and asterisks in a bare URL out of emphasis, before and after saving', () => {
     const line = lineOf('see https://example.com/a_b_c*d* here');
     expect(line.querySelector('em')).toBeNull();
-    expect(line.querySelector('a')!.textContent).toBe('https://example.com/a_b_c*d*');
+    expect(line.querySelector('a')!.textContent).toBe('example.com/a_b_c*d*');
     const saved = serializeLineEl(line);
-    expect(saved).toBe('see [https://example.com/a_b_c*d*](https://example.com/a_b_c*d*) here');
+    expect(saved).toBe('see [example.com/a_b_c*d*](https://example.com/a_b_c*d*) here');
     expect(saved).not.toContain('{i}');
     const again = lineOf(saved);
     expect(again.querySelector('em')).toBeNull();
@@ -412,7 +412,8 @@ describe('review follow-ups', () => {
   it('keeps stored text stable across saves when a bare URL meets [ or ]', () => {
     for (const raw of ['see https://a.com/x]y now', 'go https://a.com/?q=[1] end', 'list [https://a.com/a] and https://b.com/[x]']) {
       const visible = lineOf(raw).textContent;
-      expect(visible, raw).toBe(raw);
+      // Each bare address is a link, shown without its scheme.
+      expect(visible, raw).toBe(raw.replace(/https:\/\//g, ''));
       let text = raw;
       const saves: string[] = [];
       for (let round = 0; round < 4; round += 1) {
