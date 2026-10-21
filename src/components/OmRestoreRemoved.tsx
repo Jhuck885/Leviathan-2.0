@@ -13,6 +13,8 @@ export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids:
   const listId = useId();
   const { items, onRestore } = props;
   if (!items.length) return null;
+  // Body-less parent heading rows are listed for context and restore their subsections; the count is sections.
+  const sectionIds = items.filter((item) => !item.heading).map((item) => item.id);
   return (
     <div className="mt-2" data-testid="om-restore-removed">
       <button
@@ -24,7 +26,7 @@ export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids:
           open ? 'bg-[#EEF4FA]' : 'bg-white hover:bg-[#EEF4FA]'
         } focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3]/40`}
       >
-        Restore removed ({items.length})
+        Restore removed ({sectionIds.length})
         <span aria-hidden="true" className="text-[9px]">{open ? '▲' : '▼'}</span>
       </button>
       {open ? (
@@ -36,13 +38,13 @@ export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids:
             </p>
             <button
               type="button"
-              onClick={() => onRestore(items.map((item) => item.id), true)}
+              onClick={() => onRestore(sectionIds, true)}
               className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white hover:bg-[#0F4F82] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3]/40"
             >
               Restore all
             </button>
           </div>
-          <ul className="max-h-56 overflow-y-auto py-1" aria-label={`${items.length} removed`}>
+          <ul className="max-h-56 overflow-y-auto py-1" aria-label={`${sectionIds.length} removed`}>
             {items.map((item, i) => (
               <li
                 key={item.id}

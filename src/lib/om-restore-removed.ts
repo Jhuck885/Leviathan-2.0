@@ -3,7 +3,9 @@ import type { FixedSection } from './om-template';
 import {
   compareSectionNums,
   depthOf,
+  inferReservedParents,
   numberRowsInOrder,
+  parentSlotId,
   sectionRowsInOrder,
   type NumberingRow,
 } from './om-section-numbering';
@@ -33,7 +35,14 @@ export type RestoreLayout = {
 };
 
 /** A removed section as the restore list shows it. */
-export type RemovedItem = { id: string; num: string; title: string; depth: number };
+export type RemovedItem = {
+  id: string;
+  num: string;
+  title: string;
+  depth: number;
+  /** A parent heading with no body ('parent:1.3'), off the page because all its subsections are removed. Its Restore brings them all back. */
+  heading?: boolean;
+};
 
 /** The template number of a template section or of a reserved parent heading ('parent:5.12'). */
 function templateNumOf(id: string, fixed: FixedSection[]): string {
@@ -115,13 +124,14 @@ export function recordRemovedUnder(
 /**
  * The hidden ids a restore of `ids` brings back: each id, the hidden sections above it (a subsection
  * cannot print without its section) and the hidden sections under it (a section comes back whole).
+ * A parent heading with no body ('parent:1.3') brings back its removed subsections and the sections above it.
  */
 export function restoreClosure(ids: string[], hiddenIds: string[], fixed: FixedSection[]): string[] {
   const hidden = new Set(hiddenIds);
   const out = new Set<string>();
   ids.forEach((id) => {
-    if (!hidden.has(id)) return;
-    out.add(id);
+    if (hidden.has(id)) out.add(id);
+    else if (!id.startsWith('parent:')) return;
     const num = templateNumOf(id, fixed);
     if (!num) return;
     hiddenIds.forEach((other) => {
@@ -251,7 +261,7 @@ export function restoreRemoved(
  */
 export function removedItems(fixed: FixedSection[], hiddenIds: string[], titleOf: (id: string) => string): RemovedItem[] {
   const seen = new Set<string>();
-  return hiddenIds
+  const items: RemovedItem[] = hiddenIds
     .filter((id) => {
       if (seen.has(id)) return false;
       seen.add(id);
@@ -260,8 +270,18 @@ export function removedItems(fixed: FixedSection[], hiddenIds: string[], titleOf
     .map((id) => {
       const num = templateNumOf(id, fixed);
       return { id, num, title: titleOf(id), depth: depthOf(num) || 1 };
-    })
-    .sort((a, b) => compareSectionNums(a.num, b.num));
+    });
+  // Parent headings with no body leave with their last subsection: each gets its own row, so no
+  // subsection row shows without the row of its parent above it.
+  inferReservedParents(fixed).forEach((num) => {
+    const kids = fixed.filter(([, , n]) => n.startsWith(num + '.'));
+    if (!kids.length || !kids.every(([id]) => seen.has(id))) return;
+    const id = parentSlotId(num);
+    if (seen.has(id)) return;
+    seen.add(id);
+    items.push({ id, num, title: titleOf(id), depth: depthOf(num) || 2, heading: true });
+  });
+  return items.sort((a, b) => compareSectionNums(a.num, b.num) || (a.heading ? -1 : b.heading ? 1 : 0));
 }
 
 /** The overrides with removedUnder set, or without the field when there is no record. */

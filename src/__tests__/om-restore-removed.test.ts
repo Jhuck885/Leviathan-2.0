@@ -9,7 +9,7 @@ import { applyDraftToState } from '@/lib/om-builder-model';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { buildEffectiveToc, emptySectionOverrides, normalizeSectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
-import { insertCustomAfter, reflowSectionNumbers, sectionRowsInOrder } from '@/lib/om-section-numbering';
+import { inferReservedParents, insertCustomAfter, reflowSectionNumbers, sectionRowsInOrder } from '@/lib/om-section-numbering';
 import { changeCustomLevel } from '@/lib/om-change-level';
 import { zipCustomSections } from '@/lib/om-custom-buckets';
 import { idsExceptIntroduction, idsForAllSections, idsForMajor, mergeHidden } from '@/lib/om-hide-sections';
@@ -268,7 +268,8 @@ describe('Restore removed: list, persistence, print unchanged when nothing is re
     const title = (id: string) => tpl.fixed.find(([f]) => f === id)?.[3] || id;
     const tnum = (id: string) => tpl.fixed.find(([f]) => f === id)?.[2];
     const items = removedItems(tpl.fixed, kept.overrides.hidden, title);
-    expect(items.length).toBe(kept.overrides.hidden.length);
+    expect(items.filter((i) => !i.heading).length).toBe(kept.overrides.hidden.length);
+    expect(items.filter((i) => i.heading).map((i) => i.id)).toEqual(['parent:1.3', 'parent:1.7']);
     expect(items[0]).toMatchObject({ id: 's1_1', num: '1.1', depth: 2 });
     expect(items.find((i) => i.id === 's2')).toMatchObject({ num: '2', depth: 1, title: title('s2') });
     // Restoring Section 7 alone would bring it back as 2; the list shows 7.
@@ -490,4 +491,101 @@ describe('Restore removed: customs added or changed while a section was removed 
     expect(v).toEqual(['4.7=s4_7', '5=s5', '5.1=s5_1', '6=s6', `7=${cid(back, 'Anchor')}`, '8=s7']);
     tpl.fixed.filter(([id]) => /^s[5-6](_|$)/.test(id)).forEach(([id, , n]) => expect(view(tpl, back)).toContain(`${n}=${id}`));
   });
+});
+
+describe('Restore removed list: body-less parent headings get their own row (Designer r3)', () => {
+  for (const c of [PS, TRT] as const) {
+    const tpl = tplOf(c);
+    const empty = (): State => ({ customs: {}, overrides: emptySectionOverrides() });
+    const title = (id: string) => tpl.fixed.find(([f]) => f === id)?.[3] || tpl.parentHeadings[id.replace(/^parent:/, '')] || id;
+    const list = (st: State) => removedItems(tpl.fixed, st.overrides.hidden, title);
+    /** Template numbers of the rows on the page (template sections and parent headings). */
+    const onPage = (st: State) =>
+      new Set(
+        sectionRowsInOrder(tpl.fixed, flat(st.customs), st.overrides.numbers || {}, st.overrides.hidden, tpl.parentHeadings)
+          .filter((r) => r.kind !== 'custom')
+          .map((r) => (r.kind === 'parent' ? r.id.slice(7) : tpl.fixed.find(([f]) => f === r.id)![2]))
+      );
+    const rowNums = new Set([...tpl.fixed.map(([, , n]) => n), ...inferReservedParents(tpl.fixed)]);
+    const reserved = inferReservedParents(tpl.fixed);
+    const kidsOf = (num: string) => tpl.fixed.filter(([, , n]) => n.startsWith(num + '.')).map(([id]) => id);
+    const cases: [string, (st: State) => State][] = [
+      ['Keep Introduction only', (st) => remove(tpl, st, idsExceptIntroduction(tpl.fixed))],
+      ['Remove all sections', (st) => remove(tpl, st, idsForAllSections(tpl.fixed, tpl.majorSectionCount))],
+      ['every subsection of each parent heading', (st) => remove(tpl, st, reserved.flatMap(kidsOf))],
+      ['Section 4 then 1.3.x one by one', (st) => kidsOf('1.3').reduce((a, id) => remove(tpl, a, [id]), remove(tpl, st, idsForMajor(tpl.fixed, 4)))],
+    ];
+
+    for (const [name, run] of cases) {
+      it(`${c.projectType}: ${name}: no row without the row of its parent above it (every parent off the page is listed)`, () => {
+        const st = run(c === PS ? psBook().st : empty());
+        const items = list(st);
+        const page = onPage(st);
+        items.forEach((item, i) => {
+          const parts = item.num.split('.');
+          for (let k = 1; k < parts.length; k += 1) {
+            const anc = parts.slice(0, k).join('.');
+            if (!rowNums.has(anc) || page.has(anc)) continue;
+            const at = items.findIndex((x) => x.num === anc);
+            expect(at, `${item.num} needs ${anc} above it`).toBeGreaterThanOrEqual(0);
+            expect(at).toBeLessThan(i);
+          }
+        });
+        // Numbers unique; heading rows are only for parents with no body and nothing of theirs on the page.
+        expect(new Set(items.map((x) => x.num)).size).toBe(items.length);
+        items.filter((x) => x.heading).forEach((x) => {
+          expect(reserved).toContain(x.num);
+          expect(x.id).toBe('parent:' + x.num);
+          expect(x.title).toBe(tpl.parentHeadings[x.num]);
+          expect(kidsOf(x.num).every((id) => st.overrides.hidden.includes(id))).toBe(true);
+        });
+        expect(items.filter((x) => !x.heading).length).toBe(new Set(st.overrides.hidden).size);
+      });
+    }
+
+    it(`${c.projectType}: Keep Introduction only lists 1.3 ${c === TRT ? 'and 3.6, 4.1, 4.2, 5.10 ' : 'and 1.7 '}as heading rows at their level`, () => {
+      const items = list(remove(tpl, empty(), idsExceptIntroduction(tpl.fixed)));
+      const heads = items.filter((x) => x.heading).map((x) => `${x.num}|${x.depth}|${x.title}`);
+      expect(heads).toEqual(reserved.map((n) => `${n}|2|${tpl.parentHeadings[n]}`));
+      const nums = items.map((x) => x.num);
+      expect(nums.indexOf('1.3')).toBe(nums.indexOf('1.2') + 1);
+      expect(nums.indexOf('1.3.1')).toBe(nums.indexOf('1.3') + 1);
+    });
+
+    it(`${c.projectType}: a parent heading row's Restore brings back the parent and all its removed subsections`, () => {
+      const start = c === PS ? psBook().st : empty();
+      for (const num of reserved) {
+        // Only its subsections removed: Restore on the heading row gives the start book back.
+        const d = remove(tpl, start, kidsOf(num));
+        expect(list(d).find((x) => x.heading)?.id).toBe('parent:' + num);
+        const back = restore(tpl, d, ['parent:' + num]);
+        sameBook(tpl, start, back);
+        expect(html(c, back)).toBe(html(c, start));
+        expect(back.overrides.removedAfter).toBeUndefined();
+        // After Keep Introduction only: the heading row brings back all its subsections (and the
+        // section above it), the same as restoring them all, and nothing else.
+        const kept = remove(tpl, start, idsExceptIntroduction(tpl.fixed));
+        const viaHead = restore(tpl, kept, ['parent:' + num]);
+        expect(viaHead).toEqual(restore(tpl, kept, kidsOf(num)));
+        expect(kidsOf(num).some((id) => viaHead.overrides.hidden.includes(id))).toBe(false);
+        expect(onPage(viaHead).has(num)).toBe(true);
+        const major = num.split('.')[0];
+        const majorId = tpl.fixed.find(([, , n]) => n === major)?.[0];
+        if (majorId && kept.overrides.hidden.includes(majorId)) expect(viaHead.overrides.hidden).not.toContain(majorId);
+        expect(viaHead.overrides.hidden.length).toBe(kept.overrides.hidden.length - restoreClosure(kidsOf(num), kept.overrides.hidden, tpl.fixed).length);
+        expect(list(viaHead).some((x) => x.id === 'parent:' + num)).toBe(false);
+      }
+    });
+
+    it(`${c.projectType}: one subsection under a removed heading brings the heading back with it (as before); Restore all unchanged`, () => {
+      const kept = remove(tpl, empty(), idsExceptIntroduction(tpl.fixed));
+      const one = restore(tpl, kept, [kidsOf('1.3')[1]]);
+      expect(onPage(one).has('1.3')).toBe(true);
+      expect(list(one).some((x) => x.id === 'parent:1.3')).toBe(false);
+      // Restore all passes section ids only; heading ids in the list change nothing.
+      const ids = list(kept).filter((x) => !x.heading).map((x) => x.id);
+      expect(restore(tpl, kept, ids)).toEqual(restore(tpl, kept, list(kept).map((x) => x.id)));
+      sameBook(tpl, empty(), restore(tpl, kept, ids));
+    });
+  }
 });

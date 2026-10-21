@@ -103,6 +103,36 @@ describe('OmRestoreRemoved', () => {
   });
 });
 
+describe('OmRestoreRemoved: parent heading rows (Designer r3)', () => {
+  const WITH_HEAD = [
+    { id: 's1_2', num: '1.2', title: 'Disclaimer and Limitations', depth: 2 },
+    { id: 'parent:1.3', num: '1.3', title: 'Safety Information', depth: 2, heading: true },
+    { id: 's1_3_1', num: '1.3.1', title: 'Safety Instructions', depth: 3 },
+    { id: 's4', num: '4', title: 'Operation', depth: 1 },
+    { id: 'parent:4.1', num: '4.1', title: 'RO Control Panel Components', depth: 2, heading: true },
+    { id: 's4_1_1', num: '4.1.1', title: 'Conductivity Sensor', depth: 3 },
+  ];
+  it('a heading row shows like any row, with Restore; the count and Restore all are sections only', async () => {
+    const onRestore = vi.fn();
+    const host = await mount(createElement(OmRestoreRemoved, { items: WITH_HEAD, onRestore }));
+    const toggle = button(host, /^Restore removed \(4\)/);
+    expect(toggle).toBeTruthy();
+    await click(toggle);
+    const rows = [...host.querySelectorAll('[data-om-removed]')] as HTMLElement[];
+    expect(rows.map((r) => r.querySelector('span')!.textContent)).toEqual([
+      '1.2Disclaimer and Limitations', '1.3Safety Information', '1.3.1Safety Instructions', '4Operation', '4.1RO Control Panel Components', '4.1.1Conductivity Sensor',
+    ]);
+    // At its level: 1.3 indented like 1.2, 1.3.1 one step further; number gray, title ink.
+    expect(rows.map((r) => r.style.paddingLeft)).toEqual(['22px', '22px', '34px', '10px', '22px', '34px']);
+    expect(rows[1].querySelector('span')!.className).toContain('text-[#2B2B2B]');
+    expect(rows[1].querySelector('span span')!.className).toContain('text-[#4A4A4A]');
+    await click(host.querySelector('[aria-label="Restore 1.3 Safety Information"]'));
+    expect(onRestore).toHaveBeenLastCalledWith(['parent:1.3']);
+    await click(button(host, 'Restore all'));
+    expect(onRestore).toHaveBeenLastCalledWith(['s1_2', 's1_3_1', 's4', 's4_1_1'], true);
+  });
+});
+
 describe('Keep Introduction panel', () => {
   it('shows Restore removed (n) in place of "not listed here" when the builder passes it', async () => {
     const host = await mount(
