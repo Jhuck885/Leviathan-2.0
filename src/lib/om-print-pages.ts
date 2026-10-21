@@ -436,8 +436,9 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
             Array.from(row.cells).forEach((cell) => cell.rowSpan === 1 && gapAfterBreak(pages, cell, k, h));
           }
         } else {
+          // The repeated header sits the same half pixel lower over a continued row as over a new one.
           for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k) && guard < 100; k += 1, guard += 1) {
-            const h = headHeight(head);
+            const h = headHeight(head) + gridFit(table, head, row);
             Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h));
           }
         }
