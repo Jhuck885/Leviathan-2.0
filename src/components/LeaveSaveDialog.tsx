@@ -17,8 +17,13 @@ type Props = {
 const BTN_QUIET =
   'text-xs font-semibold uppercase tracking-wide px-3.5 py-2 rounded border border-gray-300 text-gray-700 bg-white hover:bg-gray-100 disabled:opacity-50';
 
+const BTN_PRIMARY =
+  'text-xs font-semibold uppercase tracking-wide px-3.5 py-2 rounded border border-[#1565A3] bg-[#1565A3] text-white hover:bg-[#0F4F82] disabled:opacity-60';
+
 export function LeaveSaveDialog({ open, busy, onSave, onDiscard, onCancel, notice, onExport }: Props) {
   if (!open) return null;
+  // The manual is gone from the server: its own title, plain text, and Export as the primary button.
+  const missing = !!(notice?.offerExport && onExport);
 
   return (
     <div
@@ -32,10 +37,10 @@ export function LeaveSaveDialog({ open, busy, onSave, onDiscard, onCancel, notic
         <OmPopupClose onClick={onCancel} label="Close" />
         <div className="px-5 pt-5 pb-3 pr-10">
           <h2 id="leave-save-title" className="text-base font-bold text-mci-charcoal">
-            Save your progress?
+            {missing ? 'Manual missing on server' : 'Save your progress?'}
           </h2>
           {notice ? (
-            <p role="alert" className="text-sm text-amber-900 mt-2 leading-relaxed">
+            <p role="alert" className={`text-sm mt-2 leading-relaxed ${missing ? 'text-gray-700' : 'text-amber-900'}`}>
               {notice.message}
             </p>
           ) : (
@@ -46,13 +51,13 @@ export function LeaveSaveDialog({ open, busy, onSave, onDiscard, onCancel, notic
         </div>
         {notice ? (
           <div className="px-5 py-4 bg-gray-50 border-t border-gray-100 flex flex-wrap justify-end gap-2">
-            {notice.offerExport && onExport ? null : (
+            {missing ? null : (
               <button type="button" onClick={onCancel} className={BTN_QUIET}>
                 Stay
               </button>
             )}
-            {notice.offerExport && onExport ? (
-              <button type="button" onClick={onExport} title={EXPORT_WORKING_COPY_TITLE} className={BTN_QUIET}>
+            {missing ? (
+              <button type="button" onClick={onExport} title={EXPORT_WORKING_COPY_TITLE} className={BTN_PRIMARY}>
                 {EXPORT_WORKING_COPY_LABEL}
               </button>
             ) : null}

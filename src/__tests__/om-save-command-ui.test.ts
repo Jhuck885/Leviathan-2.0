@@ -9,6 +9,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { SaveResult } from '@/lib/om-save-command';
 import { MISSING_ON_SERVER_MESSAGE, OM_SAVE_RESULT_EVENT } from '@/lib/om-save-command';
+import { downloadOfficialSnapshot } from '@/lib/om-official-snapshot';
 import { captureDownloads, GOLDEN_DRAFT, GOLDEN_NAME, GOLDEN_SHA256, sha256 } from './fixtures/export-working-copy';
 
 const nav = vi.hoisted(() => ({ push: vi.fn(), close: vi.fn() }));
@@ -85,6 +86,24 @@ describe('label: Export working copy (.json)', () => {
     const b = host.querySelector('button')!;
     expect(b.textContent).toBe('Export working copy (.json)');
     expect(b.title).toBe('Saves the manual as it is now, including unsaved changes, to your computer. Not an official copy.');
+  });
+
+  it('export status: "Working copy exported…" with 1 section / 2 sections', async () => {
+    captureDownloads();
+    const one = { ...GOLDEN_DRAFT, fields: { s1_1: 'Only text', s1_2: '' } };
+    expect(await downloadOfficialSnapshot(one)).toBe('Working copy exported. It matches the open book (1 section).');
+    expect(await downloadOfficialSnapshot(GOLDEN_DRAFT)).toBe('Working copy exported. It matches the open book (2 sections).');
+    const answer = (e: Event) => {
+      (e as CustomEvent<{ draft?: unknown }>).detail.draft = one;
+    };
+    window.addEventListener('mci-om-snapshot', answer);
+    try {
+      const host = await mount(createElement(OmDownloadSnapshotButton));
+      await click(host.querySelector('button')!);
+      expect(host.textContent).toContain('Working copy exported. It matches the open book (1 section).');
+    } finally {
+      window.removeEventListener('mci-om-snapshot', answer);
+    }
   });
 
   it('no app text still says "Download official snapshot"', () => {
@@ -254,6 +273,8 @@ describe('builder page: Ctrl+S, unsaved banner, Leave dialog', () => {
     expect(document.querySelector('[role=alert]')!.textContent).toBe('Saved in this browser only. Server said 500. Leave anyway?');
     expect(button(document, 'Stay')).toBeTruthy();
     expect(button(document, 'Export working copy (.json)')).toBeUndefined();
+    expect(document.querySelector('#leave-save-title')!.textContent).toBe('Save your progress?');
+    expect(document.querySelector('[role=alert]')!.className).toContain('text-amber-900');
     await click(button(document, 'Leave anyway')!);
     expect(nav.push).toHaveBeenCalledWith('/dashboard');
   });
@@ -269,6 +290,14 @@ describe('builder page: Ctrl+S, unsaved banner, Leave dialog', () => {
       await leave(host);
       expect(document.querySelector('[role=alert]')!.textContent).toBe(MISSING_ON_SERVER_MESSAGE + ' Leave anyway?');
       expect(button(document, 'Stay')).toBeUndefined();
+      // Designer r2: own title, plain (not warning) text, Export primary and Leave anyway secondary.
+      expect(document.querySelector('#leave-save-title')!.textContent).toBe('Manual missing on server');
+      const alertCls = document.querySelector('[role=alert]')!.className;
+      expect(alertCls).toContain('text-gray-700');
+      expect(alertCls).not.toMatch(/amber|red/);
+      expect(button(document, 'Export working copy (.json)')!.className).toContain('bg-[#1565A3]');
+      expect(button(document, 'Leave anyway')!.className).toContain('bg-white');
+      expect(button(document, 'Leave anyway')!.className).not.toContain('#1565A3');
       const files = captureDownloads();
       await click(button(document, 'Export working copy (.json)')!);
       expect(files.map((f) => f.name)).toEqual([GOLDEN_NAME]);
@@ -281,6 +310,7 @@ describe('builder page: Ctrl+S, unsaved banner, Leave dialog', () => {
   it('the plain Leave dialog is unchanged', async () => {
     const host = await mount(createElement(LeaveSaveDialog, { open: true, onSave: () => {}, onDiscard: () => {}, onCancel: () => {} }));
     expect(host.textContent).toContain('You have unsaved changes on this O&M draft.');
+    expect(host.querySelector('#leave-save-title')!.textContent).toBe('Save your progress?');
     expect(button(host, 'Save draft')).toBeTruthy();
     expect(button(host, "Don't save")).toBeTruthy();
     expect(button(host, 'Cancel')).toBeTruthy();

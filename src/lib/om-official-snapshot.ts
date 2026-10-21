@@ -81,7 +81,7 @@ export async function downloadOfficialSnapshot(live?: LiveCartaDraft | null): Pr
   a.download = `${source.documentNumber.replace(/[^A-Za-z0-9._-]+/g, '_')}-TEMPLATE-SNAPSHOT.json`;
   a.click();
   URL.revokeObjectURL(url);
-  return `Snapshot downloaded. It matches the open book (${textCount} sections).`;
+  return `Working copy exported. It matches the open book (${textCount} ${textCount === 1 ? 'section' : 'sections'}).`;
 }
 
 /** The live draft from the open builder (it answers OM_SNAPSHOT_EVENT), or null when none answers. */
