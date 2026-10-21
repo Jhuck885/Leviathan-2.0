@@ -39,6 +39,7 @@ import { XREF_MISSING_TEXT } from '@/lib/om-xref';
 import { xrefJumpHint } from '@/lib/om-xref-jump';
 import { useXrefContext, type XrefContextValue } from './om-xref-context';
 import { ScriptGlyph } from './OmScriptButtons';
+import { OM_TOGGLE_PRESSED } from './om-toggle-style';
 
 type Props = {
   value: string;
@@ -920,9 +921,9 @@ export function RichTextArea({
             aria-pressed={script === kind}
             aria-label={kind === 'sub' ? 'Subscript' : 'Superscript'}
             title={SCRIPT_TITLE[kind]}
-            className={`${btn} ${compact ? 'h-6 w-6 text-[10px]' : 'h-7 w-7 text-[11px]'}${
-              script === kind ? ' border-mci-red text-mci-red bg-red-50' : ''
-            }`}
+            className={`${
+              script === kind ? `inline-flex items-center justify-center rounded border font-semibold ${OM_TOGGLE_PRESSED}` : btn
+            } ${compact ? 'h-6 w-6 text-[10px]' : 'h-7 w-7 text-[11px]'}`}
             onMouseDown={(e) => {
               e.preventDefault();
             }}

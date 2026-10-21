@@ -315,6 +315,16 @@ async function fire(el: Element, type: string, init: KeyboardEventInit | MouseEv
   });
 }
 
+// Pressed toggle: 1px #1565A3 border, #EEF4FA fill, #1565A3 glyph (style guide). Never the red danger look.
+function expectPressedLook(b: HTMLElement) {
+  const c = b.className.split(/\s+/);
+  expect(c).toEqual(expect.arrayContaining(['border', 'border-[#1565A3]', 'bg-[#EEF4FA]', 'text-[#1565A3]']));
+  expect(b.className).not.toMatch(/red|bg-white|border-gray-300/);
+}
+function expectIdleLook(b: HTMLElement) {
+  expect(b.className).not.toMatch(/red|#1565A3|#EEF4FA/);
+}
+
 describe('sub/superscript: text toolbar', () => {
   it('has x\u2082 and x\u00B2 buttons with tooltips naming the shortcut', async () => {
     const { button } = await mountEditor('H2O');
@@ -333,10 +343,13 @@ describe('sub/superscript: text toolbar', () => {
     expect(line().querySelector('sub.om-sub')?.textContent).toBe('2');
     expect(button('sub').getAttribute('aria-pressed')).toBe('true');
     expect(button('sup').getAttribute('aria-pressed')).toBe('false');
+    expectPressedLook(button('sub'));
+    expect(button('sup').className).not.toContain('#1565A3');
     await fire(button('sup'), 'mousedown');
     await fire(button('sup'), 'click');
     expect(state.value).toBe('H{sup}2{/sup}O2');
     expect(button('sup').getAttribute('aria-pressed')).toBe('true');
+    expectPressedLook(button('sup'));
     await fire(button('sup'), 'mousedown');
     await fire(button('sup'), 'click');
     expect(state.value).toBe('H2O2');
@@ -431,11 +444,11 @@ async function selectField(el: HTMLInputElement | HTMLTextAreaElement, start: nu
 describe('sub/superscript: table cell controls', () => {
   it('x\u2082 / x\u00B2 act on the last cell, header, title row or table title clicked', async () => {
     const { host, state, cellButton } = await mountTable();
-    expect(cellButton('sub').title).toContain('Ctrl+,');
-    expect(cellButton('sup').title).toContain('Ctrl+.');
     const tbl = () => state.media.tables[0];
     const data = [...host.querySelectorAll<HTMLTextAreaElement>('table textarea')].find((t) => t.value === 'KMnO4')!;
     await selectField(data, 4, 5);
+    expect(cellButton('sub').title).toContain('Ctrl+,');
+    expect(cellButton('sup').title).toContain('Ctrl+.');
     await fire(cellButton('sub'), 'click');
     expect(tbl().rows[1][1]).toBe('KMnO{sub}4{/sub}');
     expect(cellButton('sub').getAttribute('aria-pressed')).toBe('true');
@@ -468,11 +481,43 @@ describe('sub/superscript: table cell controls', () => {
     expect(state.media.tables[0].rows[1][0]).toBe('12 in{sup}2{/sup}');
   });
 
-  it('says what to do when no cell of this table was clicked', async () => {
+  it('x\u2082 / x\u00B2 are disabled, with the reason as the tooltip, until a cell or title of this table is clicked', async () => {
     const { host, cellButton, state } = await mountTable();
+    const hint = 'Select text in a cell or the title of this table first.';
+    for (const kind of ['sub', 'sup'] as const) {
+      expect(cellButton(kind).disabled).toBe(true);
+      expect(cellButton(kind).title).toBe(hint);
+      expect(cellButton(kind).getAttribute('aria-pressed')).toBe('false');
+    }
     await fire(cellButton('sub'), 'click');
-    expect(host.textContent).toContain('Select text in a cell or the title of this table first.');
     expect(state.media.tables[0]).toEqual(table());
+    // no inline hint text any more
+    expect(host.textContent).not.toContain(hint);
+    const data = [...host.querySelectorAll<HTMLTextAreaElement>('table textarea')].find((t) => t.value === 'KMnO4')!;
+    await selectField(data, 0, 0);
+    for (const kind of ['sub', 'sup'] as const) {
+      expect(cellButton(kind).disabled).toBe(false);
+      expect(cellButton(kind).title).toBe(`${SCRIPT_TITLE[kind]}, in the last cell or title of this table you clicked`);
+    }
+    expect(host.textContent).not.toContain(hint);
+  });
+
+  it('the table title alone enables x\u2082 / x\u00B2 too', async () => {
+    const { host, cellButton } = await mountTable();
+    const title = [...host.querySelectorAll<HTMLInputElement>('input[type=text]')].find((i) => i.value === 'Dosing H2O2')!;
+    await selectField(title, 0, 0);
+    expect(cellButton('sub').disabled).toBe(false);
+    expect(cellButton('sup').disabled).toBe(false);
+  });
+
+  it('a lit cell x\u2082 uses the action-blue pressed look, not red', async () => {
+    const { host, cellButton } = await mountTable();
+    const data = [...host.querySelectorAll<HTMLTextAreaElement>('table textarea')].find((t) => t.value === 'KMnO4')!;
+    await selectField(data, 4, 5);
+    await fire(cellButton('sub'), 'click');
+    expect(cellButton('sub').getAttribute('aria-pressed')).toBe('true');
+    expectPressedLook(cellButton('sub'));
+    expectIdleLook(cellButton('sup'));
   });
 
   it('figure captions have their own x\u2082 / x\u00B2', async () => {
@@ -484,6 +529,7 @@ describe('sub/superscript: table cell controls', () => {
     await fire(sub, 'click');
     expect(state.media.images[0].caption).toBe('Tank H{sub}2{/sub}O');
     expect(sub.getAttribute('aria-pressed')).toBe('true');
+    expectPressedLook(sub);
     await fire(caption, 'keydown', { key: ',', ctrlKey: true });
     expect(state.media.images[0].caption).toBe('Tank H2O');
   });

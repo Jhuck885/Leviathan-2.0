@@ -58,7 +58,8 @@ import {
   wrapBoldIf,
   type RichScript,
 } from '@/lib/om-rich-text';
-import { ScriptGlyph, ScriptTextInput, typeIntoField } from './OmScriptButtons';
+import { SCRIPT_CELL_HINT, ScriptGlyph, ScriptTextInput, typeIntoField } from './OmScriptButtons';
+import { OM_TOGGLE_IDLE, OM_TOGGLE_PRESSED } from './om-toggle-style';
 import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
 import { renderPageTableHtml, renderSectionTableHtml } from '@/lib/om-preview-media';
@@ -205,11 +206,14 @@ export function SectionMediaControls({
   const lastCellRef = useRef<{ tableId: string; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
   // Table whose Symbol dropdown was used before any of its cells or its title was clicked.
   const [symbolHint, setSymbolHint] = useState<string | null>(null);
+  // Table whose x₂ / x² are enabled: the one holding the last cell or title clicked.
+  const [scriptTable, setScriptTable] = useState<string | null>(null);
 
   function rememberCell(tableId: string, target: EventTarget) {
     const el = target as HTMLInputElement | HTMLTextAreaElement;
     if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text')) {
       lastCellRef.current = { tableId, el };
+      setScriptTable(tableId);
     }
   }
 
@@ -233,7 +237,8 @@ export function SectionMediaControls({
   function toggleCellScript(tableId: string, kind: RichScript) {
     const cell = lastCellRef.current;
     if (!cell || cell.tableId !== tableId || !cell.el.isConnected) {
-      setSymbolHint(`script:${tableId}`);
+      // The remembered field is gone (row or column removed): disable again, with the reason as the tooltip.
+      setScriptTable(null);
       return;
     }
     setSymbolHint(null);
@@ -782,7 +787,8 @@ export function SectionMediaControls({
             ))}
           </select>
           {(['sub', 'sup'] as const).map((kind) => {
-            const on = cellScript?.tableId === tbl.id && cellScript.kind === kind;
+            const ready = scriptTable === tbl.id;
+            const on = ready && cellScript?.tableId === tbl.id && cellScript.kind === kind;
             return (
               <button
                 key={kind}
@@ -790,11 +796,12 @@ export function SectionMediaControls({
                 data-cell-script={kind}
                 aria-pressed={on}
                 aria-label={kind === 'sub' ? 'Subscript' : 'Superscript'}
-                title={`${SCRIPT_TITLE[kind]}, in the last cell or title of this table you clicked`}
+                disabled={!ready}
+                title={ready ? `${SCRIPT_TITLE[kind]}, in the last cell or title of this table you clicked` : SCRIPT_CELL_HINT}
                 onMouseDown={(e) => e.preventDefault()}
                 onClick={() => toggleCellScript(tbl.id, kind)}
-                className={`inline-flex items-center justify-center h-6 w-6 text-[10px] rounded border bg-white ${
-                  on ? 'border-mci-red text-mci-red bg-red-50' : 'border-gray-300 text-gray-800'
+                className={`inline-flex items-center justify-center h-6 w-6 text-[10px] rounded border disabled:opacity-40 disabled:cursor-not-allowed ${
+                  on ? OM_TOGGLE_PRESSED : OM_TOGGLE_IDLE
                 }`}
               >
                 <ScriptGlyph kind={kind} />
@@ -804,11 +811,6 @@ export function SectionMediaControls({
           {symbolHint === tbl.id ? (
             <span role="status" className="text-[10px] text-amber-800">
               Click a cell or the title of this table first, then pick the symbol.
-            </span>
-          ) : null}
-          {symbolHint === `script:${tbl.id}` ? (
-            <span role="status" className="text-[10px] text-amber-800">
-              Select text in a cell or the title of this table first.
             </span>
           ) : null}
           <button

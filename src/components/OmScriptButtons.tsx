@@ -2,6 +2,10 @@
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
 import { fieldScriptAt, SCRIPT_TITLE, scriptForKey, toggleFieldScript, type RichScript } from '@/lib/om-rich-text';
+import { OM_TOGGLE_IDLE, OM_TOGGLE_PRESSED } from './om-toggle-style';
+
+/** Tooltip of a table's x₂ / x² while they are disabled (no cell or title of that table clicked yet). */
+export const SCRIPT_CELL_HINT = 'Select text in a cell or the title of this table first.';
 
 /** The x₂ / x² button face: an x with a small lowered or raised 2. */
 export function ScriptGlyph({ kind }: { kind: RichScript }) {
@@ -77,8 +81,8 @@ export function FieldScriptButtons({ fieldRef }: { fieldRef: RefObject<Field | n
             toggleScriptInField(el, kind);
             setOn(fieldScriptAt(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0));
           }}
-          className={`inline-flex items-center justify-center h-6 w-6 text-[10px] rounded border bg-white ${
-            on === kind ? 'border-mci-red text-mci-red bg-red-50' : 'border-gray-300 text-gray-800'
+          className={`inline-flex items-center justify-center h-6 w-6 text-[10px] rounded border ${
+            on === kind ? OM_TOGGLE_PRESSED : OM_TOGGLE_IDLE
           }`}
         >
           <ScriptGlyph kind={kind} />
