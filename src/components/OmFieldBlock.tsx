@@ -345,7 +345,7 @@ export function OmFieldBlock({
         renderTextBox={renderBoxEditor}
         sectionItems={[
           {
-            label: '+ Page before',
+            label: 'Page before',
             onSelect: () =>
               onAddSection({
                 sectionNum: '0',
@@ -356,9 +356,9 @@ export function OmFieldBlock({
                 insertBefore: sectionNum,
               }),
           },
-          { label: '+ Text box', onSelect: () => addTextBox(true) },
+          { label: 'Text box', onSelect: () => addTextBox(true) },
           {
-            label: '+ Page after',
+            label: 'Page after',
             onSelect: () =>
               onAddSection({
                 sectionNum: '0',
@@ -369,7 +369,7 @@ export function OmFieldBlock({
                 insertAfter: sectionNum,
               }),
           },
-          { label: '+ Add Section', onSelect: () => setAddSectionOpen(true) },
+          { label: 'Add section', onSelect: () => setAddSectionOpen(true) },
         ]}
         showHmiPlateAdd={isHmiSection}
         templateLegend={templateLegend}

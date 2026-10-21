@@ -8,7 +8,7 @@ import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import type { MediaMap, SectionMedia } from '@/lib/om-media';
 import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
-import { sectionMenuLabels } from './fixtures/section-menu';
+import { sectionMenuEnabled } from './fixtures/section-menu';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -278,7 +278,7 @@ describe('builder notice follows print', () => {
   });
 
   const sectionEl = (id: string) => host.querySelector(`[data-om-section="${id}"]`) as HTMLElement;
-  const legendButtons = async (el: HTMLElement) => (await sectionMenuLabels(el)).filter((t) => t === '+ Safety Legend').length;
+  const legendButtons = async (el: HTMLElement) => (await sectionMenuEnabled(el)).filter((t) => t === 'Safety legend').length;
 
   it('must: no legend button or "prints here" card on the stock 1.3 intro a custom 1.3 replaces', async () => {
     await mount({ customSections: custom13 });

@@ -356,7 +356,7 @@ export function CustomSectionsBlock({
                 renderTextBox={(box) => renderBoxEditor(s.id, media, box)}
                 sectionItems={[
                   {
-                    label: '+ Page before',
+                    label: 'Page before',
                     onSelect: () =>
                       onAddSection({
                         sectionNum: '0',
@@ -367,7 +367,7 @@ export function CustomSectionsBlock({
                       }),
                   },
                   {
-                    label: '+ Text box',
+                    label: 'Text box',
                     onSelect: () => {
                       const boxes = sectionTextBoxes(media);
                       onMediaChange(s.id, {
@@ -386,7 +386,7 @@ export function CustomSectionsBlock({
                     },
                   },
                   {
-                    label: '+ Page after',
+                    label: 'Page after',
                     onSelect: () =>
                       onAddSection({
                         sectionNum: '0',
@@ -396,7 +396,7 @@ export function CustomSectionsBlock({
                         insertAfter: s.sectionNum,
                       }),
                   },
-                  { label: '+ Add Section', onSelect: () => setAddSectionFor(s.id) },
+                  { label: 'Add section', onSelect: () => setAddSectionFor(s.id) },
                 ]}
                 onChange={(m) =>
                   onMediaChange(s.id, {

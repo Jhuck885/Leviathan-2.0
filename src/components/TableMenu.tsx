@@ -3,7 +3,11 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 
 export type TableMenuItem =
-  | { kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string }
+  /**
+   * With `reason`, a disabled item stays focusable (aria-disabled), says why under its label and in its
+   * title, and does nothing when chosen; without one it is a plain disabled button.
+   */
+  | { kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string; reason?: string }
   | { kind: 'check'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean }
   | { kind: 'separator' }
   /** A group label: not an item, never focused; the items after it (to the next header) are its group. */
@@ -15,7 +19,7 @@ type ChoiceItem = Exclude<TableMenuItem, { kind: 'separator' } | { kind: 'header
  * Small ▾ button that opens a menu of table actions. Keyboard: Enter/Space/ArrowDown opens with focus
  * on the first item, ArrowUp/ArrowDown/Home/End move, Enter/Space choose, Escape closes and returns
  * focus to the button, Tab closes. The menu is fixed-positioned so the table's scroll box never clips it.
- * With `text`, the button shows that text and a ▼ in the blue outline style (left-aligned menu).
+ * With `text`, the button shows that text and a chevron in the blue outline style (left-aligned menu).
  */
 export function TableMenu({
   label,
@@ -95,28 +99,40 @@ export function TableMenu({
     }
   };
 
-  const renderItem = (it: ChoiceItem, k: number) => (
-    <button
-      key={k}
-      type="button"
-      role={it.kind === 'check' ? 'menuitemcheckbox' : 'menuitem'}
-      aria-checked={it.kind === 'check' ? it.checked : undefined}
-      disabled={it.disabled}
-      title={it.kind !== 'check' ? it.title : undefined}
-      onClick={() => {
-        close(true);
-        it.onSelect();
-      }}
-      className={`flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
-        it.kind !== 'check' && it.danger ? 'text-red-600' : ''
-      }`}
-    >
-      <span aria-hidden className="w-3 text-[#1565A3]">
-        {it.kind === 'check' && it.checked ? '✓' : ''}
-      </span>
-      {it.label}
-    </button>
-  );
+  const renderItem = (it: ChoiceItem, k: number) => {
+    const reason = it.kind !== 'check' && it.disabled ? it.reason : undefined;
+    return (
+      <button
+        key={k}
+        type="button"
+        role={it.kind === 'check' ? 'menuitemcheckbox' : 'menuitem'}
+        aria-checked={it.kind === 'check' ? it.checked : undefined}
+        disabled={it.disabled && !reason}
+        aria-disabled={reason ? true : undefined}
+        title={reason || (it.kind !== 'check' ? it.title : undefined)}
+        onClick={() => {
+          if (reason) return;
+          close(true);
+          it.onSelect();
+        }}
+        className={`flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
+          reason ? 'cursor-not-allowed text-gray-400' : ''
+        } ${it.kind !== 'check' && it.danger ? 'text-red-600' : ''}`}
+      >
+        <span aria-hidden className="w-3 text-[#1565A3]">
+          {it.kind === 'check' && it.checked ? '✓' : ''}
+        </span>
+        {reason ? (
+          <span className="flex flex-col">
+            {it.label}
+            <span className="text-[10px] leading-tight text-gray-500">{reason}</span>
+          </span>
+        ) : (
+          it.label
+        )}
+      </button>
+    );
+  };
 
   // Items after a header are a labelled group (role=group); headers are text, not items.
   const groups: { header?: string; items: { it: TableMenuItem; k: number }[] }[] = [{ items: [] }];
@@ -131,8 +147,9 @@ export function TableMenu({
       renderItem(it, k)
     );
 
+  // With text: the section toolbar's secondary button (the classes the section buttons used).
   const trigger = text
-    ? 'h-auto px-2.5 py-1 text-[11px] font-semibold border-[#1565A3] text-[#1565A3] bg-white hover:bg-blue-50'
+    ? 'px-2.5 py-1 text-[11px] font-semibold border-[#1565A3] text-[#1565A3] bg-white hover:bg-blue-50'
     : tone === 'dark'
       ? 'text-white hover:bg-white/20 border-white/40'
       : 'text-gray-600 hover:bg-gray-100 border-gray-300 bg-white';
@@ -155,12 +172,14 @@ export function TableMenu({
             setOpen(true);
           }
         }}
-        className={`inline-flex items-center justify-center ${text ? 'gap-1.5' : 'h-5 min-w-5 px-1 text-[10px]'} rounded border leading-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
+        className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-5 min-w-5 px-1 text-[10px] leading-none'} rounded border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
       >
         {text ? (
           <>
             {text}
-            <span aria-hidden className="text-[9px]">▼</span>
+            <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="none" className={open ? 'rotate-180' : undefined}>
+              <path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+            </svg>
           </>
         ) : (
           '▾'
@@ -179,8 +198,14 @@ export function TableMenu({
             g.header === undefined ? (
               g.items.map(renderPlain)
             ) : (
-              <div key={`g${gi}`} role="group" aria-labelledby={`${groupId}-${gi}`}>
-                <div id={`${groupId}-${gi}`} role="presentation" className="px-3 pt-1.5 pb-0.5 text-[11px] font-bold text-gray-700">
+              <div
+                key={`g${gi}`}
+                role="group"
+                aria-labelledby={`${groupId}-${gi}`}
+                // A thin divider above every group but the first.
+                className={gi > 1 || groups[0].items.length ? 'mt-1 border-t border-gray-200 pt-1' : undefined}
+              >
+                <div id={`${groupId}-${gi}`} role="presentation" className="px-3 pt-1 pb-0.5 text-[10px] font-semibold uppercase tracking-wider text-gray-500 select-none">
                   {g.header}
                 </div>
                 {g.items.map(renderPlain)}

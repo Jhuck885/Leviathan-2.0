@@ -179,9 +179,9 @@ export function SoloPageCard({
         media={{ ...emptyMedia(), alerts: media.alerts || [] }}
         headerBlue={tableHeaderBlue(projectType)}
         sectionItems={[
-          { label: '+ Page before', onSelect: () => onAddBeside('before') },
+          { label: 'Page before', onSelect: () => onAddBeside('before') },
           {
-            label: '+ Text box',
+            label: 'Text box',
             onSelect: () => {
               const id = 'tb' + Date.now();
               onMediaChange({
@@ -192,7 +192,8 @@ export function SoloPageCard({
               });
             },
           },
-          { label: '+ Page after', onSelect: () => onAddBeside('after') },
+          { label: 'Page after', onSelect: () => onAddBeside('after') },
+          { label: 'Add section', onSelect: () => {}, disabled: true, reason: 'A full page has no sections under it. Use Page before or Page after.' },
         ]}
         onChange={(next) => {
           const known = new Set((media.tables || []).map((table) => table.id));

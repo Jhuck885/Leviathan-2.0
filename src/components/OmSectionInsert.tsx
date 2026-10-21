@@ -44,7 +44,7 @@ interface Props {
   contextNum?: string;
   variant?: 'block' | 'inline';
   /**
-   * Opened from outside (the Section / Data Modifiers menu): the form shows while true and its own
+   * Opened from outside (the Section / Data modifiers menu): the form shows while true and its own
    * "+ Add Section" button is not rendered; closing the form calls onOpenChange(false).
    */
   open?: boolean;
@@ -358,30 +358,35 @@ export function OmSectionInsert({
         >
           Customize…
         </button>
-        <button
-          type="button"
-          onClick={() => setMode('box')}
-          className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
-            mode === 'box'
-              ? 'bg-[#1565A3] text-white border-[#1565A3]'
-              : 'bg-white text-gray-600 border-gray-300'
-          }`}
-          title="A text box. Not a numbered section."
-        >
-          Text box
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('page')}
-          className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
-            mode === 'page'
-              ? 'bg-[#1565A3] text-white border-[#1565A3]'
-              : 'bg-white text-gray-600 border-gray-300'
-          }`}
-          title="A full page by itself. Not a numbered section."
-        >
-          Page
-        </button>
+        {/* Opened from the Section / Data modifiers menu, which has its own Text box and Page items. */}
+        {openProp === undefined ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setMode('box')}
+              className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
+                mode === 'box'
+                  ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                  : 'bg-white text-gray-600 border-gray-300'
+              }`}
+              title="A text box. Not a numbered section."
+            >
+              Text box
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('page')}
+              className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
+                mode === 'page'
+                  ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                  : 'bg-white text-gray-600 border-gray-300'
+              }`}
+              title="A full page by itself. Not a numbered section."
+            >
+              Page
+            </button>
+          </>
+        ) : null}
       </div>
 
       <p className="text-[11px] text-gray-600">

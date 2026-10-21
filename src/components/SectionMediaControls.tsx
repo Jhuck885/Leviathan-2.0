@@ -98,8 +98,8 @@ interface Props {
   
   hideTableAdd?: boolean;
   /**
-   * The section's own items for the Section / Data Modifiers menu (page before, text box, page
-   * after, add section), listed first under Section Modifiers; the Attachment Index follows them.
+   * The section's own items for the Section / Data modifiers menu (page before, text box, page
+   * after, add section), listed first under Section modifiers; the Attachment Index follows them.
    */
   sectionItems?: TableMenuItem[];
   /** The template already prints the safety legend here (under 1.3), so no section legend. */
@@ -492,6 +492,10 @@ export function SectionMediaControls({
   }
 
   const busy = showTableEditor || showAlertEditor;
+  // Menu items that cannot be used here stay listed, off, with the reason.
+  const unavailable = (reason?: string) => (reason ? { disabled: true, reason } : {});
+  const busyReason = busy ? 'Finish or cancel the open editor first.' : undefined;
+  const noTables = busyReason || (hideTableAdd ? 'Tables are not added in this section.' : undefined);
 
   function renderAlert(al: SectionSafetyAlert, index: number) {
     return (
@@ -1176,7 +1180,7 @@ export function SectionMediaControls({
         </div>
       )}
 
-      {!editorOnly && (!busy || (!tablesOnly && sectionItems.length > 0)) && (
+      {!editorOnly && (!busy || !tablesOnly) && (
         <div className="flex flex-wrap gap-2">
           {tablesOnly ? (
             <button
@@ -1189,37 +1193,37 @@ export function SectionMediaControls({
           ) : (
             <>
               <TableMenu
-                label="Section / Data Modifiers"
-                text="Section / Data Modifiers"
+                label="Section / Data modifiers"
+                text="Section / Data modifiers"
                 items={[
-                  { kind: 'header', label: 'Section Modifiers…' },
+                  { kind: 'header', label: 'Section modifiers' },
                   ...sectionItems,
-                  // While an image is being read only the section's own items are offered, as before.
-                  ...(hideTableAdd || busy
-                    ? []
-                    : [
-                        {
-                          label: '+ Attachment Index (TOC)',
-                          onSelect: addAttachmentIndex,
-                          disabled: attachmentIndexLocked,
-                          title: attachmentIndexLocked ? 'The Attachment Index here is locked. Unlock it to add a row.' : undefined,
-                        },
-                      ]),
-                  ...(busy
-                    ? []
-                    : ([
-                        { kind: 'header', label: 'Data Insert…' },
-                        { label: '+ Safety Alert', onSelect: () => setShowAlertEditor(true) },
-                        ...(media.safetyLegend || templateLegend || legendDropped ? [] : [{ label: '+ Safety Legend', onSelect: () => setLegendHere(true) }]),
-                        { label: '+ Figure', onSelect: () => fileRef.current?.click() },
-                        ...(hideTableAdd
-                          ? []
-                          : [
-                              { label: '+ Data Table', onSelect: () => openNewTable('grid') },
-                              { label: '+ Info Table', onSelect: () => openNewTable('info') },
-                            ]),
-                        ...(showHmiPlateAdd && onAddHmiPlate ? [{ label: '+ Add HMI Plate', onSelect: onAddHmiPlate }] : []),
-                      ] as TableMenuItem[])),
+                  {
+                    label: 'Attachment index (TOC)',
+                    onSelect: addAttachmentIndex,
+                    ...unavailable(attachmentIndexLocked ? 'The Attachment Index here is locked. Unlock it to add a row.' : noTables),
+                  },
+                  { kind: 'header', label: 'Data insert' },
+                  { label: 'Safety alert', onSelect: () => setShowAlertEditor(true), ...unavailable(busyReason) },
+                  {
+                    label: 'Safety legend',
+                    onSelect: () => setLegendHere(true),
+                    ...unavailable(
+                      busyReason ||
+                        (media.safetyLegend
+                          ? 'This section already has the safety legend.'
+                          : templateLegend
+                            ? 'The template already prints the safety legend here.'
+                            : legendDropped
+                              ? 'This section does not print, so a legend here would not print.'
+                              : undefined)
+                    ),
+                  },
+                  { label: 'Figure', onSelect: () => fileRef.current?.click(), ...unavailable(busyReason) },
+                  { label: 'Data table', onSelect: () => openNewTable('grid'), ...unavailable(noTables) },
+                  { label: 'Info table', onSelect: () => openNewTable('info'), ...unavailable(noTables) },
+                  // Only the HMI section has plates (not one of the menu's listed items).
+                  ...(showHmiPlateAdd && onAddHmiPlate ? [{ label: 'Add HMI plate', onSelect: onAddHmiPlate, ...unavailable(busyReason) }] : []),
                 ]}
               />
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />

@@ -13,7 +13,7 @@ import { renderSafetyLegendHtml, templatePrintsLegendAt } from '@/lib/om-safety'
 import { SectionMediaControls } from '@/components/SectionMediaControls';
 import { baselineCases } from './fixtures/xref-baseline-cases';
 import { mediaBaselineCases } from './fixtures/media-baseline-cases';
-import { chooseSectionItem, sectionMenuLabels } from './fixtures/section-menu';
+import { chooseSectionItem, sectionMenuEnabled, sectionMenuLabels } from './fixtures/section-menu';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -256,7 +256,7 @@ describe('SectionMediaControls legend toggle', () => {
     };
     await mount(start, (m) => seen.push(m));
     expect(host.querySelector('[data-testid="section-safety-legend"]')).toBeNull();
-    await chooseSectionItem(host, '+ Safety Legend');
+    await chooseSectionItem(host, 'Safety legend');
     expect(seen[0].safetyLegend).toBe(true);
     expect(seen[0].textBoxes).toEqual(start.textBoxes);
     expect(seen[0].bodyAlign).toBe('center');
@@ -264,7 +264,8 @@ describe('SectionMediaControls legend toggle', () => {
 
     await mount(seen[0], (m) => seen.push(m));
     expect(host.querySelector('[data-testid="section-safety-legend"]')).not.toBeNull();
-    expect(await sectionMenuLabels(host)).not.toContain('+ Safety Legend');
+    expect(await sectionMenuLabels(host)).toContain('Safety legend');
+    expect(await sectionMenuEnabled(host)).not.toContain('Safety legend');
     await act(async () => button('Remove')!.click());
     expect('safetyLegend' in seen[1]).toBe(false);
     expect(seen[1].textBoxes).toEqual(start.textBoxes);
@@ -305,9 +306,10 @@ describe('SectionMediaControls legend toggle', () => {
     await act(async () =>
       root.render(createElement(SectionMediaControls, { media: { images: [], tables: [], alerts: [] }, onChange: (m: SectionMedia) => seen.push(m), templateLegend: true }))
     );
-    const labels = await sectionMenuLabels(host);
-    expect(labels).not.toContain('+ Safety Legend');
-    expect(labels).toContain('+ Safety Alert');
+    const enabled = await sectionMenuEnabled(host);
+    expect(enabled).not.toContain('Safety legend');
+    expect(enabled).toContain('Safety alert');
+    expect(await sectionMenuLabels(host)).toContain('Safety legend');
     // An older flag there can still be removed, and says it does not print again.
     await act(async () =>
       root.render(createElement(SectionMediaControls, { media: legendMedia(), onChange: (m: SectionMedia) => seen.push(m), templateLegend: true }))
@@ -325,14 +327,14 @@ describe('SectionMediaControls legend toggle', () => {
     ];
     const start: SectionMedia = { images: [], tables: [], alerts: [], textBoxes: boxes, safetyLegend: true };
     await mount(start, (m) => seen.push(m));
-    await chooseSectionItem(host, '+ Safety Alert');
+    await chooseSectionItem(host, 'Safety alert');
     await act(async () => button('Add Safety Alert')!.click());
     expect(seen[0].alerts.length).toBe(1);
     expect(seen[0].textBoxes).toEqual(boxes);
     expect(seen[0].safetyLegend).toBe(true);
 
     await mount(seen[0], (m) => seen.push(m));
-    await chooseSectionItem(host, '+ Data Table');
+    await chooseSectionItem(host, 'Data table');
     await act(async () => button('Add Table')!.click());
     const last = seen[seen.length - 1];
     expect(last.tables.length).toBeGreaterThan(0);
