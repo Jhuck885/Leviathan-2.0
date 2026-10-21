@@ -6,7 +6,7 @@ import {
 } from './om-media';
 import { downloadMergedPdfPacks } from './om-pdf-merge';
 import { hydratePdfBlobs } from './pdf-blob-client';
-import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
+import { brandTableBlue, HEADER_LOGO_HEIGHT, isWetProject, WET_DEEP_BLUE } from './brand-logos';
 import { applyMeasuredTocPages, withoutHiddenSections } from './om-toc-paginate';
 import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
 import type { SectionOverrides } from './om-section-overrides';
@@ -520,7 +520,10 @@ export async function exportOmPdf(
   const w = window.open('', '_blank');
   if (!w) {
     let blanked = false;
-    const bytes = await writeOmPdfBytes(htmlBody, baseName, { onSymbolsBlanked: () => (blanked = true) });
+    const bytes = await writeOmPdfBytes(htmlBody, baseName, {
+      linkColor: isWetProject(type) ? WET_DEEP_BLUE : undefined,
+      onSymbolsBlanked: () => (blanked = true),
+    });
     downloadPdfBytes(bytes, `${baseName}-TEXT.pdf`);
     throw new Error(
       'Pop-up blocked. Allow pop-ups, then click Generate PDF again.\n\n' +

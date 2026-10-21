@@ -1071,7 +1071,10 @@ export function withLineAlign(text: string, align: 'left' | 'center' | 'right' |
   return `{align:${align}}` + body;
 }
 
-export function displayLineHtml(raw: string, linkColor = '#00468B'): string {
+/** Editor link colour: the builder canvas sets --om-link-color in WET books (WET deep blue); other books keep #00468B. */
+export const EDITOR_LINK_COLOR = 'var(--om-link-color, #00468B)';
+
+export function displayLineHtml(raw: string, linkColor = EDITOR_LINK_COLOR): string {
   return applyMarkers(escHtml(splitLineAlign(raw).text), linkColor, false);
 }
 

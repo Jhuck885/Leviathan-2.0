@@ -54,7 +54,7 @@ body {
    caret offsets match the stored text; the label is drawn from data-label. */
 .om-xref-chip {
   font-weight: 700;
-  color: #00468b;
+  color: var(--om-link-color, #00468b);
   text-decoration: underline dotted;
   text-underline-offset: 2px;
   user-select: all;

@@ -1,7 +1,7 @@
 'use client';
 
 import { psBannerLabel } from '@/lib/om-ps-banner';
-import { useCallback, useLayoutEffect, useMemo, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
 import { SafetyLegendEditor } from './SafetyLegendEditor';
@@ -37,6 +37,7 @@ import {
 import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
+import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import {
   type SectionOverrides,
@@ -459,7 +460,10 @@ export function OmBuilderCanvas(props: {
 
   return (
     <SetSafetyLegendContext.Provider value={setSafetyLegend}>
-      <div className="mx-auto px-3.5 py-4 pb-28" style={{ maxWidth: OM_CANVAS_MAX_PX }}>
+      <div
+        className="mx-auto px-3.5 py-4 pb-28"
+        style={isTrt ? ({ maxWidth: OM_CANVAS_MAX_PX, '--om-link-color': WET_DEEP_BLUE } as CSSProperties) : { maxWidth: OM_CANVAS_MAX_PX }}
+      >
         <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
 
         <div className="mb-4">

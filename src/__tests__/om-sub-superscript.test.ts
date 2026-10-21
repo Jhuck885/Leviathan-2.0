@@ -259,6 +259,35 @@ describe('sub/superscript marks: backup text PDF', () => {
     expect(ops[0]).toMatchObject({ size: 10, text: 'Dose H2O2 per ft\u00B2' });
   });
 
+  it('WET link colour on a marked line: linked pieces in the link colour, same glyphs, sizes and positions', async () => {
+    const body = `<p>Dose H<sub class="om-sub">2</sub>O per <a href="https://example.com/m">ft<sup class="om-sup">2</sup> guide</a> end</p>`;
+    const plain = await writeOmPdfBytes(body, 'T', { loadSymbolFont: () => Promise.resolve(null) });
+    const blue = await writeOmPdfBytes(body, 'T', { loadSymbolFont: () => Promise.resolve(null), linkColor: '#1F58A5' });
+    const glyphs = async (bytes: Uint8Array) =>
+      // per glyph, so the split into pieces does not matter
+      (await textOps(bytes)).flatMap((o) => Array.from(o.text).map((c) => ({ c, y: o.y.toFixed(3), size: o.size })));
+    const flat = (g: { c: string; y: string; size: number }[]) => g.map((x) => `${x.c}@${x.y}/${x.size}`).join('');
+    expect(flat(await glyphs(blue))).toBe(flat(await glyphs(plain)));
+    const inks = async (bytes: Uint8Array) => {
+      const pdf = await PDFDocument.load(bytes);
+      const contents = pdf.getPages()[0].node.get(PDFName.of('Contents'));
+      const refs = contents instanceof PDFRef ? [contents] : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
+      const out: { rgb: string; text: string }[] = [];
+      refs.forEach((r) => {
+        const ops = Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1');
+        for (const m of ops.matchAll(/([\d.]+) ([\d.]+) ([\d.]+) rg[\s\S]*?<([0-9A-Fa-f]*)> Tj/g)) {
+          out.push({ rgb: [m[1], m[2], m[3]].map((n) => Math.round(Number(n) * 255)).join(','), text: Buffer.from(m[4], 'hex').toString('latin1') });
+        }
+      });
+      return out;
+    };
+    const b = await inks(blue);
+    const DEEP = '31,88,165';
+    expect(b.filter((x) => x.rgb === DEEP).map((x) => x.text).join('')).toBe('ft2 guide ');
+    expect(b.filter((x) => x.rgb !== DEEP).map((x) => x.text).join('')).toBe('Dose H2O per end');
+    expect((await inks(plain)).some((x) => x.rgb === DEEP)).toBe(false);
+  });
+
   it('wraps a long marked line inside the margins', async () => {
     const long = Array.from({ length: 40 }, () => H2O2).join(' ');
     const ops = await textOps(await writePdf(formatRichText(long)));
