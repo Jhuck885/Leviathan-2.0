@@ -358,20 +358,23 @@ describe('gap that starts at the foot of the page before', () => {
 });
 
 describe('bottom margin at the foot of a page', () => {
-  // A shell row ending in a table block with an 18px bottom margin, laid out so that only `tail` px
-  // of that margin reach the top of the next column. `split`: the table block itself runs over two
-  // columns (a table continuing from the page before) or sits whole in the column above the foot.
-  const measure = (margin: number, tail: number, { top = 0, split = true } = {}) => {
+  // A shell row ending in a block with a bottom margin, laid out so that only `tail` px of that
+  // margin reach the top of the next column. `split`: the block (and the table in it) runs over two
+  // columns, or sits whole in the column above the foot.
+  const TABLE = '<table class="om-table"><thead><tr><th>Head</th></tr></thead><tbody><tr><td>a</td></tr></tbody></table>';
+  const measure = (margin: number, tail: number, { top = 0, split = true, inner = TABLE } = {}) => {
     const root = printDom();
     root.querySelector('tbody')!.insertAdjacentHTML(
       'beforeend',
-      `<tr id="foot" data-col="4,5"><td><div class="om-table-block" style="margin-bottom: ${margin}px"><p style="margin-bottom: 0px">Table</p></div></td></tr>
+      `<tr id="foot" data-col="4,5"><td><div class="om-table-block" style="margin-bottom: ${margin}px">${inner}</div></td></tr>
        <tr data-col="5"><td><h3 data-sec="2.2">Section 2.2</h3></td></tr>`
     );
     fakeLayout();
     overrideRects((el) => {
       if (el.id === 'foot') return [rectAt(4, 600, 296.4 - tail), rectAt(5, top, tail)];
-      if (el.classList.contains('om-table-block')) return split ? [rectAt(3, 500, 396.4), rectAt(4, 0, 896.4 - tail)] : [rectAt(4, 600, 296.4 - tail)];
+      if (el.classList.contains('om-table-block') || el.parentElement?.classList.contains('om-table-block')) {
+        return split ? [rectAt(3, 500, 396.4), rectAt(4, 0, 896.4 - tail)] : [rectAt(4, 600, 296.4 - tail)];
+      }
       return null;
     });
     const set: string[] = [];
@@ -383,9 +386,9 @@ describe('bottom margin at the foot of a page', () => {
     measurePrintPages(root, '[data-sec]', PAGE);
     return set;
   };
-  it('of a table split across pages is dropped when it is all that runs onto the next page', () => {
+  it('of a table split across pages under its repeated header is dropped when it is all that runs onto the next page', () => {
     // Chrome print, Table 5-3 / 5.11's table: truncated with 0.7-17.2px of it past the foot (7.42px
-    // and 2.50px in the WET books). The block's margin and its last child's (collapsed into it) go.
+    // and 2.50px in the WET books). The block's margin and the table's (collapsed into it) go.
     expect(measure(18, 7.42)).toEqual(['0 important', '0 important']);
     expect(measure(18, 2.5)).toEqual(['0 important', '0 important']);
   });
@@ -394,6 +397,11 @@ describe('bottom margin at the foot of a page', () => {
     // (kept for 0.4-17.4px past the foot), also in a shell row that began on an earlier page.
     expect(measure(18, 16.8, { split: false })).toEqual([]);
     expect(measure(18, 0.4, { split: false })).toEqual([]);
+  });
+  it('of a split plain block, or a split table without a header, is kept: Chrome carries the rest of it', () => {
+    expect(measure(18, 7.42, { inner: '<p style="margin-bottom: 0px">Text</p>' })).toEqual([]);
+    expect(measure(18, 7.42, { inner: '<div><p>Nested</p></div>' })).toEqual([]);
+    expect(measure(18, 7.42, { inner: '<table class="om-table"><tbody><tr><td>a</td></tr></tbody></table>' })).toEqual([]);
   });
   it('is kept when content runs onto the next page too, or when the row does not reach a column top', () => {
     expect(measure(6, 10)).toEqual([]);
@@ -406,7 +414,7 @@ describe('bottom margin at the foot of a page', () => {
     const root = printDom();
     root.querySelector('tbody')!.insertAdjacentHTML(
       'beforeend',
-      `<tr id="foot" data-col="4,5"><td><div class="om-table-block" style="margin-bottom: 18px"><p style="margin-bottom: 0px">Table</p></div></td></tr>
+      `<tr id="foot" data-col="4,5"><td><div class="om-table-block" style="margin-bottom: 18px">${TABLE}</div></td></tr>
        <tr data-col="5"><td><table class="om-table"><thead><tr><th>Description</th></tr></thead><tbody>
         <tr><td>a</td></tr><tr id="last"><td>b</td></tr></tbody></table></td></tr>`
     );
@@ -414,7 +422,7 @@ describe('bottom margin at the foot of a page', () => {
     fakeLayout(720, (el) => (el.id === 'last' && !dropped ? [6] : null));
     overrideRects((el) => {
       if (el.id === 'foot') return [rectAt(4, 600, 289), rectAt(5, 0, 7.42)];
-      if (el.classList.contains('om-table-block')) return [rectAt(3, 500, 396.4), rectAt(4, 0, 889)];
+      if (el.classList.contains('om-table-block') || el.parentElement?.classList.contains('om-table-block')) return [rectAt(3, 500, 396.4), rectAt(4, 0, 889)];
       return null;
     });
     const real = CSSStyleDeclaration.prototype.setProperty;
@@ -425,7 +433,7 @@ describe('bottom margin at the foot of a page', () => {
     const heads: HTMLElement[] = [];
     const ins = Node.prototype.insertBefore;
     vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
-      if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head')) heads.push(n);
+      if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head') && (this as Element).querySelector('#last')) heads.push(n);
       return ins.call(this, n, ref) as T;
     });
     measurePrintPages(root, '[data-sec]', PAGE);
@@ -434,16 +442,16 @@ describe('bottom margin at the foot of a page', () => {
   });
 });
 
-describe('repeated header of a collapsed-border table', () => {
-  // Chrome print, Table 6-2 "Compaction": the row under a repeated header moves to the next page
-  // 0.5px earlier than the copy's clone predicted (1px collapsed borders). Over a checklist table's
-  // borderless rows (#66) the clone already matches print.
-  const clonePadding = (bodyBorder: string) => {
+describe('repeated header of a collapsed 1px grid', () => {
+  // Empirical fit, Chrome print, Table 6-2 "Compaction": a header repeated on a new page over a
+  // body row with a 1px top border, in a collapsed table with no border on the thead itself,
+  // prints 0.5px taller than its clone. Anything else adds nothing.
+  const clonePadding = ({ body = '1px solid black', head = '1px solid black', collapse = 'collapse', thead = '' } = {}) => {
     const root = printDom();
     root.querySelector('tbody')!.insertAdjacentHTML(
       'beforeend',
-      `<tr data-col="4"><td><table class="om-table" style="border-collapse: collapse"><thead><tr><th style="border-top: 1px solid black; padding-top: 4px">Description</th></tr></thead><tbody>
-        <tr><td style="border-top: ${bodyBorder}">a</td></tr><tr data-col="5"><td style="border-top: ${bodyBorder}">c</td></tr></tbody></table></td></tr>`
+      `<tr data-col="4"><td><table class="om-table" style="border-collapse: ${collapse}"><thead style="${thead}"><tr><th style="border-top: ${head}; padding-top: 4px">Description</th></tr></thead><tbody>
+        <tr><td style="border-top: ${body}">a</td></tr><tr data-col="5"><td style="border-top: ${body}">c</td></tr></tbody></table></td></tr>`
     );
     fakeLayout();
     const inserted: HTMLElement[] = [];
@@ -455,10 +463,15 @@ describe('repeated header of a collapsed-border table', () => {
     measurePrintPages(root, '[data-sec]', PAGE);
     return inserted.map((r) => (r as HTMLTableRowElement).cells[0].style.getPropertyValue('padding-top'));
   };
-  it('takes half its top border more over a ruled body row', () => {
-    expect(clonePadding('1px solid black')).toEqual(['4.5px']);
+  it('adds a fixed 0.5px over a 1px body-row top border', () => {
+    expect(clonePadding()).toEqual(['4.5px']);
+    // Fixed, not half the header border: a 2px header border still adds 0.5px.
+    expect(clonePadding({ head: '2px solid black' })).toEqual(['4.5px']);
   });
-  it('keeps the header height over borderless body rows', () => {
-    expect(clonePadding('none')).toEqual(['4px']);
+  it('adds nothing with separate borders, other body borders, or a border on the thead', () => {
+    expect(clonePadding({ collapse: 'separate' })).toEqual(['4px']);
+    expect(clonePadding({ body: 'none' })).toEqual(['4px']);
+    expect(clonePadding({ body: '2px solid black' })).toEqual(['4px']);
+    expect(clonePadding({ thead: 'border: 2px solid black' })).toEqual(['4px']);
   });
 });
