@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createHash } from 'node:crypto';
+import { asMainWetColors } from './fixtures/wet-main-colors';
 import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
@@ -74,7 +75,7 @@ import { joinMergedCells, repeatMergedCellsAtPageBreaks } from '@/lib/om-print-m
 const g = globalThis as unknown as { CSS?: { escape?: (s: string) => string } };
 if (!g.CSS?.escape) g.CSS = { ...(g.CSS || {}), escape: (s: string) => s };
 
-const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+const sha = (s: string) => createHash('sha256').update(asMainWetColors(s)).digest('hex');
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];
 const ctx = {

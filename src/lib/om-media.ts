@@ -1,13 +1,13 @@
 
 
-import { brandTableBlue } from './brand-logos';
+import { brandTableBlue, WET_DEEP_BLUE } from './brand-logos';
 import { mergesForColumnDelete, mergesForRowSwap, type TableMerge } from './om-table-merge';
 
 
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
 
 
-export const WET_TABLE_BLUE = '#17B0E6';
+export const WET_TABLE_BLUE = WET_DEEP_BLUE;
 
 
 export const OM_FONT_STACK = "'Century Gothic', sans-serif";
