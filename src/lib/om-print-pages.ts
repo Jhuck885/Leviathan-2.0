@@ -5,7 +5,9 @@
  * print DOM out in Chrome's own block fragmentation engine: a multi-column box whose columns are
  * exactly one printed page's content area (from the document's @page rules). The same CSS and break
  * rules print uses apply there (keep blocks, alerts, figures, text boxes, table rows and split rows),
- * so the column an element falls in is the page it prints on. What multicol does not do by itself:
+ * so the column an element falls in is the page it prints on. A root child on a named page (CSS
+ * `page`, e.g. landscape sections) starts a new page, as in print, and is measured in that page's box.
+ * What multicol does not do by itself:
  * - forced page breaks only break pages, so they are turned into column breaks in the copy;
  * - @media print rules are switched on while measuring;
  * - repeated table headers (the running page header and data table headers) are added back.
@@ -68,8 +70,11 @@ function pageRules(doc: Document): CSSPageRule[] {
   return out;
 }
 
-/** Printed page content box from the document's @page rules (Letter, no margins when none are set). */
-export function printPageBox(doc: Document): PrintPageBox {
+/**
+ * Printed page content box from the document's @page rules (Letter, no margins when none are set).
+ * With a page name, an `@page <name>` rule overrides the size and margins it sets.
+ */
+export function printPageBox(doc: Document, name = ''): PrintPageBox {
   let size = '';
   let margins: Margins = [0, 0, 0, 0];
   let first: Margins | undefined;
@@ -78,17 +83,47 @@ export function printPageBox(doc: Document): PrintPageBox {
       const v = cssLengthPx(r.style.getPropertyValue('margin-' + side));
       return v == null ? base[i] : v;
     }) as Margins;
-  pageRules(doc).forEach((r) => {
-    const sel = (r.selectorText || '').trim();
-    if (!sel) {
+  const rules = pageRules(doc);
+  [''].concat(name ? [name] : []).forEach((sel) => {
+    rules.forEach((r) => {
+      if ((r.selectorText || '').trim() !== sel) return;
       size = r.style.getPropertyValue('size') || size;
       margins = read(r, margins);
-    }
+    });
   });
-  pageRules(doc).forEach((r) => {
+  rules.forEach((r) => {
     if ((r.selectorText || '').trim() === ':first') first = read(r, first || margins);
   });
   return pageBoxFrom(size, margins, first);
+}
+
+/** The named page a root child prints on (CSS `page`), or '' for the default page. */
+function pageName(el: Element): string {
+  const v = (el.ownerDocument.defaultView!.getComputedStyle(el).getPropertyValue('page') || '').trim();
+  return v === 'auto' ? '' : v;
+}
+
+/**
+ * The named page an element prints on: the CSS `page` of the element or its nearest ancestor that
+ * sets one ('' for the default page). A block inside a landscape print shell prints on 'landscape'.
+ */
+export function printPageNameOf(el: Element): string {
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    const name = pageName(e);
+    if (name) return name;
+  }
+  return '';
+}
+
+/**
+ * Content box of the printed page an element lands on, per section: the landscape page box inside a
+ * landscape section, the default page elsewhere. Any check of a block against the page size (fits on
+ * one page, keep-together release) must take its box from here, not from printPageBox(doc) alone.
+ * Pass a cache to reuse boxes across many elements.
+ */
+export function printPageBoxOf(el: Element, cache: Record<string, PrintPageBox> = {}): PrintPageBox {
+  const name = printPageNameOf(el);
+  return (cache[name] ||= printPageBox(el.ownerDocument, name));
 }
 
 /** Switch @media print rules on (and screen-only rules off); returns the undo. */
@@ -146,12 +181,21 @@ class Pages {
     const rs = Array.from(el.getClientRects()).filter((x) => x.width > 0 || x.height > 0);
     return rs.length ? Math.max(...rs.map((r) => this.colAt(r.left))) : null;
   }
-  /** Columns the content fills. */
+  /**
+   * Columns the content fills. A box that ends at the foot of a column can leave an empty or
+   * sub-pixel fragment in the next one (the measured page is a fraction of a pixel shorter than
+   * the printed one); that prints no page, so it is not counted. A box that is under a pixel tall
+   * as a whole (a hairline rule, one rect) is content, and its page counts.
+   */
   count(): number {
     let n = -1;
     this.box.querySelectorAll('*').forEach((el) => {
-      const c = this.last(el);
-      if (c != null && c > n) n = c;
+      const rects = Array.from(el.getClientRects());
+      rects.forEach((r) => {
+        if (r.height < 1 && !(rects.length === 1 && r.height > 0)) return;
+        const c = this.colAt(r.left);
+        if (c > n) n = c;
+      });
     });
     return n + 1;
   }
@@ -340,28 +384,43 @@ export type PrintPagination = {
  * forced page breaks are measured one after the other; a root-level table whose header group
  * repeats on every page (the running header) takes that header's height off every page.
  */
-export function measurePrintPages(root: HTMLElement, selector: string, page?: PrintPageBox): PrintPagination {
+export function measurePrintPages(
+  root: HTMLElement,
+  selector: string,
+  page?: PrintPageBox,
+  /** Page boxes of named pages (CSS `page`); by default read from the document's `@page <name>` rules. */
+  named: Record<string, PrintPageBox> = {}
+): PrintPagination {
   const doc = root.ownerDocument;
   const size = page || printPageBox(doc);
   const restore = printMediaOn(doc);
+  const namedBoxes: Record<string, PrintPageBox> = { ...named };
+  const boxOf = (name: string): PrintPageBox => (!name ? size : (namedBoxes[name] ||= printPageBox(doc, name)));
   const boxes: Pages[] = [];
   const pages = new Map<Element, number>();
   let used = 0;
   try {
     const segments: Element[][] = [];
+    const names: string[] = [];
     Array.from(root.children).forEach((child, i, all) => {
       const prev = all[i - 1];
-      if (!segments.length || forcedBreak(child, 'before') || (prev && forcedBreak(prev, 'after'))) segments.push([]);
+      const name = pageName(child);
+      // Chrome starts a new page where the page name changes, as at a forced break.
+      if (!segments.length || forcedBreak(child, 'before') || (prev && forcedBreak(prev, 'after')) || name !== names[names.length - 1]) {
+        segments.push([]);
+        names.push(name);
+      }
       segments[segments.length - 1].push(child);
     });
-    segments.forEach((seg) => {
+    segments.forEach((seg, si) => {
+      const box = boxOf(names[si]);
       const shell = seg.length === 1 && seg[0].tagName === 'TABLE' ? (seg[0] as HTMLTableElement) : null;
       const head = shell?.tHead;
       const headH =
         head && doc.defaultView!.getComputedStyle(head).display === 'table-header-group'
           ? head.getBoundingClientRect().height
           : 0;
-      const pagesBox = new Pages(doc, size.width, (used === 0 ? size.firstHeight : size.height) - headH);
+      const pagesBox = new Pages(doc, box.width, (used === 0 ? box.firstHeight : box.height) - headH);
       boxes.push(pagesBox);
       const wrap = root.cloneNode(false) as HTMLElement;
       pagesBox.box.appendChild(wrap);
