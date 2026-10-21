@@ -180,8 +180,22 @@ describe('sub/superscript marks: plain fields (table cells, headers, titles, cap
     expect(k('+', { shiftKey: true })).toBeNull();
     expect(k('=', { shiftKey: true })).toBeNull();
     expect(scriptForKey({ key: ',', ctrlKey: false, metaKey: false, altKey: false, shiftKey: false })).toBeNull();
+    // AltGr arrives as Ctrl+Alt on Windows keyboards: never a shortcut, with Ctrl or Cmd.
+    expect(k(',', { altKey: true })).toBeNull();
+    expect(k('.', { altKey: true })).toBeNull();
+    expect(scriptForKey({ key: '.', ctrlKey: false, metaKey: true, altKey: true, shiftKey: false })).toBeNull();
+    expect(scriptForKey({ key: '.', ctrlKey: false, metaKey: true, altKey: false, shiftKey: false })).toBe('sup');
     expect(SCRIPT_TITLE.sub).toContain('Ctrl+,');
     expect(SCRIPT_TITLE.sup).toContain('Ctrl+.');
+  });
+});
+
+describe('sub/superscript marks: stray markers', () => {
+  it('a {sub} or {sup} marker with no partner never shows as text', () => {
+    for (const raw of ['a{/sub}b', '{/SUB}a{/sup}b']) {
+      expect(displayLineHtml(raw)).toBe('ab');
+      expect(formatRichText(raw)).not.toMatch(/\{\/?su[bp]\}/i);
+    }
   });
 });
 
@@ -295,6 +309,26 @@ describe('sub/superscript marks: backup text PDF', () => {
     expect(ys.length).toBeGreaterThan(1);
     const right = Math.max(...ops.map((o) => o.x + (o.size === 7 ? 3.892 : 0)));
     expect(right).toBeLessThanOrEqual(612 - 54);
+  });
+
+  it('wraps a marked line by its drawn width, with marks at their smaller size', async () => {
+    // 19 x x2222 words: 567.6pt wide at full size, 440.9pt as drawn (2 at 7pt), inside the 504pt column.
+    const ops = await textOps(await writePdf(formatRichText(Array.from({ length: 19 }, () => 'x{sub}2222{/sub}').join(' '))));
+    expect(new Set(ops.filter((o) => o.size === 10).map((o) => o.y)).size).toBe(1);
+  });
+
+  it('a link on a marked line covers its text as drawn, without kerning', async () => {
+    const bytes = await writePdf('<p>H<sub class="om-sub">2</sub>O <a href="https://example.com/to">To To</a> end</p>');
+    const pdf = await PDFDocument.load(bytes);
+    const annots = pdf.getPages()[0].node.Annots()!;
+    const rect = (pdf.context.lookup(annots.get(0)) as unknown as { get(n: PDFName): { asArray(): { asNumber(): number }[] } })
+      .get(PDFName.of('Rect'))
+      .asArray()
+      .map((n) => n.asNumber());
+    // H 7.22 + 2 at 7pt 3.892 + O 7.78 + space 2.78 after the 54pt margin
+    expect(rect[0]).toBeCloseTo(54 + 7.22 + 3.892 + 7.78 + 2.78, 3);
+    // T 6.11 + o 5.56 + space 2.78 + T 6.11 + o 5.56, unkerned (kerned "To To" is 2.4pt shorter)
+    expect(rect[2] - rect[0]).toBeCloseTo(26.12, 3);
   });
 });
 
@@ -440,10 +474,10 @@ const table = (): SectionTable => ({
   variant: 'grid',
 });
 
-async function mountTable() {
+async function mountTable(tbl: SectionTable = table()) {
   const host = document.createElement('div');
   document.body.appendChild(host);
-  const state: { media: SectionMedia } = { media: { images: [{ id: 'im', dataUrl: '', caption: 'Tank H2O' }], alerts: [], tables: [table()] } as SectionMedia };
+  const state: { media: SectionMedia } = { media: { images: [{ id: 'im', dataUrl: '', caption: 'Tank H2O' }], alerts: [], tables: [tbl] } as SectionMedia };
   function Harness() {
     const [media, setMedia] = useState(state.media);
     return createElement(SectionMediaControls, {
@@ -515,9 +549,15 @@ describe('sub/superscript: table cell controls', () => {
     const hint = 'Select text in a cell or the title of this table first.';
     for (const kind of ['sub', 'sup'] as const) {
       expect(cellButton(kind).disabled).toBe(true);
-      expect(cellButton(kind).title).toBe(hint);
+      expect(cellButton(kind).title).toBe('');
       expect(cellButton(kind).getAttribute('aria-pressed')).toBe('false');
     }
+    // the reason is the group's styled tooltip (muted 11 px #4A4A4A help text)
+    const group = cellButton('sub').closest<HTMLElement>('[data-cell-script-group]')!;
+    expect(group.dataset.tip).toBe(hint);
+    expect(group.className).toContain('after:content-[attr(data-tip)]');
+    expect(group.className).toContain('after:text-[11px]');
+    expect(group.className).toContain('after:text-[#4A4A4A]');
     await fire(cellButton('sub'), 'click');
     expect(state.media.tables[0]).toEqual(table());
     // no inline hint text any more
@@ -528,6 +568,8 @@ describe('sub/superscript: table cell controls', () => {
       expect(cellButton(kind).disabled).toBe(false);
       expect(cellButton(kind).title).toBe(`${SCRIPT_TITLE[kind]}, in the last cell or title of this table you clicked`);
     }
+    expect(group.dataset.tip).toBeUndefined();
+    expect(group.className).not.toContain('after:content');
     expect(host.textContent).not.toContain(hint);
   });
 
@@ -561,5 +603,35 @@ describe('sub/superscript: table cell controls', () => {
     expectPressedLook(sub);
     await fire(caption, 'keydown', { key: ',', ctrlKey: true });
     expect(state.media.images[0].caption).toBe('Tank H2O');
+  });
+
+  it('Attachment Index tables have no x\u2082 / x\u00B2 and ignore the shortcuts (their text prints plain)', async () => {
+    const toc: SectionTable = { ...table(), variant: 'toc', rowKinds: undefined, rows: [['12 in2', 'KMnO4']] };
+    const { host, state, cellButton } = await mountTable(toc);
+    expect(cellButton('sub')).toBeNull();
+    expect(cellButton('sup')).toBeNull();
+    expect(host.querySelector('[data-cell-script-group]')).toBeNull();
+    const cell = [...host.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('table textarea, table input[type=text]')].find((t) => t.value === 'KMnO4')!;
+    await selectField(cell, 4, 5);
+    const ev = new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true, cancelable: true });
+    await act(async () => {
+      cell.dispatchEvent(ev);
+    });
+    expect(ev.defaultPrevented).toBe(false);
+    const title = [...host.querySelectorAll<HTMLInputElement>('input[type=text]')].find((i) => i.value === 'Dosing H2O2')!;
+    await selectField(title, 6, 7);
+    await fire(title, 'keydown', { key: '.', ctrlKey: true });
+    expect(state.media.tables[0]).toEqual(toc);
+  });
+});
+
+describe('sub/superscript: marker text typed in the body', () => {
+  it('turns typed {sub}/{sup} marker text into the marks, as with {b}', async () => {
+    const { editor, line } = await mountEditor('Plain');
+    (line().firstChild as Text).data = 'H{sub}2{/sub}O ft{sup}2{/sup}';
+    await act(async () => editor.dispatchEvent(new Event('input', { bubbles: true })));
+    expect(line().querySelector('sub')?.textContent).toBe('2');
+    expect(line().querySelector('sup')?.textContent).toBe('2');
+    expect(line().textContent).toBe('H2O ft2');
   });
 });

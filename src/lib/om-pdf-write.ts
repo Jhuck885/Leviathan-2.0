@@ -331,10 +331,15 @@ function pieceWidth(p: Piece, font: PDFFont, size: number, fonts: Fonts): number
   return Array.from(p.text).reduce((w, c) => w + used.widthOfTextAtSize(c, at), 0);
 }
 
+/** Width of words joined by spaces as a marked line draws them: piece by piece, without kerning. */
+function drawnWidth(words: Word[], font: PDFFont, size: number, fonts: Fonts): number {
+  return piecesOf(words).reduce((w, p) => w + pieceWidth(p, font, size, fonts), 0);
+}
+
 /** Width of words joined by spaces; sub/superscript characters at their smaller size. */
 function wordsWidth(words: Word[], font: PDFFont, size: number, fonts: Fonts): number {
   if (!hasMarks(words)) return measure(words.map((w) => w.text).join(' '), font, size, fonts);
-  return piecesOf(words).reduce((w, p) => w + pieceWidth(p, font, size, fonts), 0);
+  return drawnWidth(words, font, size, fonts);
 }
 
 function wrap(words: Word[], font: PDFFont, size: number, max: number, fonts: Fonts): Word[][] {
@@ -493,9 +498,10 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       const marked = hasMarks(line);
       const x =
         MARGIN +
-        (i ? (marked ? wordsWidth(line.slice(0, i), used, size, fonts) + used.widthOfTextAtSize(' ', size) : measure(before + ' ', used, size, fonts)) : 0);
+        (i ? (marked ? drawnWidth(line.slice(0, i), used, size, fonts) + used.widthOfTextAtSize(' ', size) : measure(before + ' ', used, size, fonts)) : 0);
+      // A marked line is drawn piece by piece without kerning, so its link area is measured the same way.
       const width = marked
-        ? wordsWidth(line.slice(i, j + 1), used, size, fonts)
+        ? drawnWidth(line.slice(i, j + 1), used, size, fonts)
         : measure(line.slice(i, j + 1).map((w) => w.text).join(' '), used, size, fonts);
       if (href.startsWith('#')) {
         xrefLinks.push({ page, rect: [x, baseline - size * 0.25, x + width, baseline + size * 0.95], id: href.slice(1) });
