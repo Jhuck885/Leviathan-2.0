@@ -442,7 +442,7 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
      * cell padding does not has no break point there: Chrome moves the whole row on.
      */
     const breakRow = (row: HTMLTableRowElement, k: number, h: number, cells: HTMLTableCellElement[]): number => {
-      let moved = cells.map((cell) => gapAfterBreak(pages, cell, k, h, cellReserve(cell)));
+      const moved = cells.map((cell) => gapAfterBreak(pages, cell, k, h, cellReserve(cell)));
       if (foot && moved.every((b) => b < 0) && pages.first(row) === k && inFoot(row, k)) {
         row.style.setProperty('break-before', 'column', 'important');
         cells.forEach((cell) => cell.insertBefore(spacer(cell.ownerDocument, h), cell.firstChild));
