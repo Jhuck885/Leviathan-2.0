@@ -10,7 +10,7 @@ import { applyDraftToState, migrateCustoms, type LoadedDraft, type OmBuilderCont
 import { emptyCover } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
-import { reflowSectionNumbers, insertCustomAfter, moveCustomSibling, deleteCustomAndResequence } from '@/lib/om-section-numbering';
+import { reflowSectionNumbers, insertCustomAfter, deleteCustomAndResequence } from '@/lib/om-section-numbering';
 import { zipCustomSections } from '@/lib/om-custom-buckets';
 import { idsForMajor, mergeHidden, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
 import { changeCustomLevel } from '@/lib/om-change-level';
@@ -21,7 +21,6 @@ type Tpl = ReturnType<typeof getOmTemplate>;
 type St = { customs: Record<number, CustomSection[]>; hidden: string[]; numbers: Record<string, string> };
 
 const TRT = { projectType: 'TRT', docType: 'OMM', wetTemplateId: 'plh-goby', documentNumber: 'MCI-TRT-9999997-OMM-REV0' } as Ctx;
-const PS = { projectType: 'PS', docType: 'OMM', psTemplateId: 'ps-go-by', documentNumber: 'MCI-PS-9999997-OMM-REV0' } as Ctx;
 
 const tplOf = (c: Ctx): Tpl =>
   getOmTemplate(c.projectType, { psTemplateId: c.psTemplateId, wetTemplateId: c.wetTemplateId, documentNumber: c.documentNumber, docType: c.docType } as Parameters<typeof getOmTemplate>[1]);
@@ -42,10 +41,6 @@ function hide(tpl: Tpl, st: St, ids: string[]): St {
 }
 function add(tpl: Tpl, st: St, major: number, contextNum: string, title: string): St {
   const r = insertCustomAfter({ major, contextNum, level: 2, title, content: 'Text of ' + title, fixed: tpl.fixed, customs: flat(st.customs), numberOverrides: st.numbers, hiddenIds: st.hidden });
-  return { ...st, numbers: r.numberOverrides, customs: zipCustomSections(st.customs, r.customs, layout(tpl, st, r.numberOverrides, st.hidden)) };
-}
-function move(tpl: Tpl, st: St, id: string, dir: -1 | 1): St {
-  const r = moveCustomSibling({ id, dir, fixed: tpl.fixed, customs: flat(st.customs), numberOverrides: st.numbers, hiddenIds: st.hidden })!;
   return { ...st, numbers: r.numberOverrides, customs: zipCustomSections(st.customs, r.customs, layout(tpl, st, r.numberOverrides, st.hidden)) };
 }
 function del(tpl: Tpl, st: St, major: number, id: string): St {
