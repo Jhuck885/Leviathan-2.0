@@ -10,6 +10,7 @@ import { SetSafetyLegendContext } from './om-safety-legend-context';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
 import { SectionMediaControls } from './SectionMediaControls';
+import { TablePrintContext } from './om-table-print-context';
 import { SectionFigureCards } from './SectionFigureCards';
 import { OmCoverPanel } from './OmCoverPanel';
 import { DocumentContextBar } from './DocumentContextBar';
@@ -53,6 +54,9 @@ import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore }
 import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-command-btn';
 
 type FieldMap = Record<string, string>;
+
+/** Tables on a full page print without a caption. */
+const PAGE_TABLE_PRINT = { page: true } as const;
 
 export function SoloPageCard({
   page,
@@ -146,8 +150,8 @@ export function SoloPageCard({
             : null}
           {item.kind === 'table'
             ? (media.tables || []).filter((table) => table.id === item.id).map((table) => (
+                <TablePrintContext.Provider key={table.id} value={PAGE_TABLE_PRINT}>
                 <SectionMediaControls
-                  key={table.id}
                   editorOnly
                   tablesOnly
                   headerBlue={tableHeaderBlue(projectType)}
@@ -161,6 +165,7 @@ export function SoloPageCard({
                     });
                   }}
                 />
+                </TablePrintContext.Provider>
               ))
             : null}
         </div>

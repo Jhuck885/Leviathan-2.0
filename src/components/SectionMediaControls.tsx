@@ -48,6 +48,8 @@ import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths
 import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
 import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
+import { renderPageTableHtml, renderSectionTableHtml } from '@/lib/om-preview-media';
+import { useTablePrintContext } from './om-table-print-context';
 
 function GrowingCell({
   value,
@@ -145,6 +147,21 @@ export function SectionMediaControls({
   renderTextBox,
 }: Props) {
   const media = normalizeMedia(rawMedia);
+  const tablePrint = useTablePrintContext();
+  const attachmentIndexLocked =
+    media.tables.some((t) => t.variant === 'toc') && media.tables.every((t) => t.variant !== 'toc' || isTableLocked(t));
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  // After Lock/Unlock the clicked button unmounts; focus moves to its counterpart on the next render.
+  const pendingLockFocus = useRef<{ id: string; role: 'lock' | 'unlock' } | null>(null);
+  useEffect(() => {
+    const want = pendingLockFocus.current;
+    if (!want || !rootRef.current) return;
+    pendingLockFocus.current = null;
+    const target = [...rootRef.current.querySelectorAll<HTMLButtonElement>('button[data-lock-table]')].find(
+      (b) => b.dataset.lockTable === want.id && b.dataset.lockRole === want.role
+    );
+    target?.focus();
+  });
   // Last table cell field the user was in, so the table's Symbol dropdown inserts at its caret.
   const lastCellRef = useRef<{ tableId: string; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
   // Table whose Symbol dropdown was used before any of its cells or its title was clicked.
@@ -257,7 +274,8 @@ export function SectionMediaControls({
   }
 
   function addAttachmentIndex() {
-    const existing = media.tables.find((t) => t.variant === 'toc');
+    // A locked index is never edited from here: rows go to an unlocked one (the button is off when all are locked).
+    const existing = media.tables.find((t) => t.variant === 'toc' && !isTableLocked(t));
     if (existing) {
       emit({
         ...media,
@@ -516,31 +534,20 @@ export function SectionMediaControls({
     );
   }
 
-  /** A locked table: plain and fixed, text read-only, only the Locked chip with its Unlock. */
+  /** Lock or unlock a table, then put focus on the button that replaces the one just clicked. */
+  function setTableLock(tbl: SectionTable, on: boolean) {
+    pendingLockFocus.current = { id: tbl.id, role: on ? 'unlock' : 'lock' };
+    updateTable(tbl.id, withTableLocked(tbl, on));
+  }
+
+  /** A locked table: drawn by the same renderer print uses, with only the Locked chip and its Unlock. */
   function renderLockedTable(tbl: SectionTable) {
-    const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
-    const kinds = syncedRowKinds(tbl);
-    const colCount = Math.max(tbl.headers.length, 1);
-    const lift = Boolean(tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title'));
-    const bannerRow = (ri: number) => {
-      const titleRow = kinds[ri] === 'title';
-      const label = (tbl.rows[ri] || [])[0] || '';
-      return (
-        <tr key={`b${ri}`}>
-          <td
-            colSpan={colCount}
-            className={`text-center px-2 py-1.5 ${isWrappedBold(label) ? 'font-bold' : 'font-semibold'} ${titleRow ? 'text-gray-900' : 'text-white'}`}
-            style={{ backgroundColor: titleRow ? '#fff' : headerBlue, whiteSpace: 'pre-wrap' }}
-          >
-            {unwrapBold(label)}
-          </td>
-        </tr>
-      );
-    };
+    const html = tablePrint?.page
+      ? renderPageTableHtml(tbl, headerBlue)
+      : renderSectionTableHtml(tbl, headerBlue, tablePrint?.captionFor?.(tbl.id));
     return (
       <div key={tbl.id} data-table-locked={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
-        <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
-          <span className="flex-1 min-w-0 truncate text-[11px] font-semibold text-gray-700">{tbl.title || ''}</span>
+        <div className="flex items-center justify-end gap-2 px-2 py-1.5 bg-gray-100 border-b">
           <span
             data-testid="table-locked-chip"
             className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-400 bg-white text-gray-700"
@@ -548,7 +555,9 @@ export function SectionMediaControls({
             Locked
             <button
               type="button"
-              onClick={() => updateTable(tbl.id, withTableLocked(tbl, false))}
+              data-lock-table={tbl.id}
+              data-lock-role="unlock"
+              onClick={() => setTableLock(tbl, false)}
               title="Unlock table"
               aria-label="Unlock table"
               className="text-[10px] font-semibold px-1 rounded text-[#1565A3] hover:underline"
@@ -557,64 +566,11 @@ export function SectionMediaControls({
             </button>
           </span>
         </div>
-        <div className="flex justify-center bg-white">
-          <table
-            className="text-[11px] border-collapse"
-            style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%` }}
-          >
-            <colgroup>
-              {widths.map((w, i) => (
-                <col key={i} style={{ width: `${w}%` }} />
-              ))}
-            </colgroup>
-            {tbl.variant === 'info' && !lift ? null : (
-              <thead>
-                {lift ? bannerRow(0) : null}
-                {tbl.variant === 'info' ? null : (
-                  <tr>
-                    {tbl.headers.map((h, i) => (
-                      <th
-                        key={i}
-                        className={`text-white text-center px-2 py-1.5 ${isWrappedBold(h) ? 'font-bold' : 'font-semibold'}`}
-                        style={{ backgroundColor: headerBlue, whiteSpace: 'pre-wrap' }}
-                      >
-                        {unwrapBold(h)}
-                      </th>
-                    ))}
-                  </tr>
-                )}
-              </thead>
-            )}
-            <tbody>
-              {tbl.rows.map((row, ri) => {
-                if (lift && ri === 0) return null;
-                if (kinds[ri] === 'header' || kinds[ri] === 'title') return bannerRow(ri);
-                return (
-                  <tr key={ri}>
-                    {row.map((cell, ci) => {
-                      const parsed = parseCellChoices(cell);
-                      return (
-                        <td
-                          key={ci}
-                          className={`border border-gray-200 px-2 py-1 align-top ${isWrappedBold(parsed.rest) ? 'font-bold' : ''}`}
-                          style={{ textAlign: tableCellAlign(tbl, ri, ci), whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
-                        >
-                          {unwrapBold(parsed.rest)}
-                          {parsed.choices.map((choice, n) => (
-                            <span key={n} className="flex items-center gap-1">
-                              <input type="checkbox" checked={choice.on} disabled readOnly aria-label={choice.label || 'Choice'} />
-                              {choice.label}
-                            </span>
-                          ))}
-                        </td>
-                      );
-                    })}
-                  </tr>
-                );
-              })}
-            </tbody>
-          </table>
-        </div>
+        {html ? (
+          <div data-testid="table-locked-print" className="bg-white px-2" dangerouslySetInnerHTML={{ __html: html }} />
+        ) : (
+          <p className="px-2 py-1.5 text-[11px] text-gray-500 italic">Nothing prints for this table yet.</p>
+        )}
       </div>
     );
   }
@@ -715,7 +671,9 @@ export function SectionMediaControls({
           ) : null}
           <button
             type="button"
-            onClick={() => updateTable(tbl.id, withTableLocked(tbl, true))}
+            data-lock-table={tbl.id}
+            data-lock-role="lock"
+            onClick={() => setTableLock(tbl, true)}
             className="text-[10px] font-semibold px-2 py-0.5 rounded border border-gray-300 text-gray-700"
             title="Show this table as a plain fixed table and hide its editing controls. Printing is not affected."
           >
@@ -1049,7 +1007,7 @@ export function SectionMediaControls({
     ) : null;
 
   return (
-    <div className="mt-2 space-y-2">
+    <div ref={rootRef} className="mt-2 space-y-2">
       {legendAfterBox < 0 ? legendCard : null}
       {blockOrder.map((ref, index) => {
         if (ref.kind === 'alert') {
@@ -1232,7 +1190,9 @@ export function SectionMediaControls({
               <button
                 type="button"
                 onClick={addAttachmentIndex}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] text-[#1565A3] bg-white"
+                disabled={attachmentIndexLocked}
+                title={attachmentIndexLocked ? 'The Attachment Index here is locked. Unlock it to add a row.' : undefined}
+                className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] text-[#1565A3] bg-white disabled:opacity-40"
               >
                 + Attachment Index (TOC)
               </button>
