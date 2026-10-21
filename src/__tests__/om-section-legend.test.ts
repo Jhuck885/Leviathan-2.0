@@ -4,6 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createHash } from 'crypto';
 import { asMainWetColors } from './fixtures/wet-main-colors';
+import { asMainLinkText } from './fixtures/main-link-text';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
@@ -18,7 +19,7 @@ import { chooseSectionItem, sectionMenuEnabled, sectionMenuLabels } from './fixt
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const sha = (s: string) => createHash('sha256').update(asMainWetColors(s)).digest('hex');
+const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetColors(s))).digest('hex');
 
 // Taken from main 99c0c39, before the section legend option existed.
 const MAIN_HASHES: Record<string, string> = {
