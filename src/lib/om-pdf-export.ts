@@ -8,6 +8,7 @@ import { downloadMergedPdfPacks } from './om-pdf-merge';
 import { hydratePdfBlobs } from './pdf-blob-client';
 import { brandTableBlue, HEADER_LOGO_HEIGHT } from './brand-logos';
 import { applyMeasuredTocPages, withoutHiddenSections } from './om-toc-paginate';
+import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
 import type { SectionOverrides } from './om-section-overrides';
 import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './om-mnt-prune';
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
@@ -603,9 +604,22 @@ export async function exportOmPdf(
   // text (dashes, quotes, spaces) and can change where lines wrap.
   try {
     const root = w.document.getElementById('om-root');
+    if (root) repeatMergedCellsAtPageBreaks(root);
+  } catch (err) {
+    console.warn('Merged cell page split failed', err);
+  }
+  try {
+    const root = w.document.getElementById('om-root');
     if (root) applyMeasuredTocPages(root);
   } catch (err) {
     console.warn('TOC page measure failed', err);
+  }
+  // Stamping the TOC can move the pages after it: cut the merged cells again where they now break.
+  try {
+    const root = w.document.getElementById('om-root');
+    if (root) repeatMergedCellsAtPageBreaks(root);
+  } catch (err) {
+    console.warn('Merged cell page split failed', err);
   }
 
   w.focus();
