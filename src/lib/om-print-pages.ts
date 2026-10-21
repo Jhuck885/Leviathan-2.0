@@ -36,6 +36,18 @@ export function cssLengthPx(value: string | null | undefined): number | null {
 
 type Margins = [number, number, number, number];
 
+/** @page size and margins of the printed body pages: the default (portrait) page and the named landscape page. */
+export const PRINT_PAGE = {
+  portrait: { size: 'letter', margin: '0.55in 0.5in 0.55in 0.5in' },
+  landscape: { size: '11in 8.5in', margin: '0.55in 0.5in 0.55in 0.5in' },
+} as const;
+
+/** Content width (px) of a printed page from its @page size and margin shorthand. */
+export function printPageContentWidth(page: { size: string; margin: string }): number {
+  const [t, r = t, b = t, l = r] = page.margin.trim().split(/\s+/).map((v) => cssLengthPx(v) ?? 0);
+  return pageBoxFrom(page.size, [t, r, b, l]).width;
+}
+
 /** Content box of a printed page from an @page size value and margins (top, right, bottom, left). */
 export function pageBoxFrom(size: string, margins: Margins, firstMargins?: Margins): PrintPageBox {
   let [w, h] = SIZES.letter;
