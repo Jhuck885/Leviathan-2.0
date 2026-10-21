@@ -9,10 +9,11 @@ import { applyDraftToState } from '@/lib/om-builder-model';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { buildEffectiveToc, emptySectionOverrides, normalizeSectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
-import { insertCustomAfter, reflowSectionNumbers } from '@/lib/om-section-numbering';
+import { insertCustomAfter, reflowSectionNumbers, sectionRowsInOrder } from '@/lib/om-section-numbering';
+import { changeCustomLevel } from '@/lib/om-change-level';
 import { zipCustomSections } from '@/lib/om-custom-buckets';
 import { idsExceptIntroduction, idsForAllSections, idsForMajor, mergeHidden } from '@/lib/om-hide-sections';
-import { recordRemoved, removedItems, restoreClosure, restoreRemoved, withRemovedAfter } from '@/lib/om-restore-removed';
+import { recordRemoved, recordRemovedUnder, removedItems, restoreClosure, restoreRemoved, withRemovedAfter, withRemovedUnder } from '@/lib/om-restore-removed';
 import type { MediaMap } from '@/lib/om-media';
 
 type Buckets = Record<number, CustomSection[]>;
@@ -35,15 +36,16 @@ function remove(tpl: ReturnType<typeof tplOf>, st: State, ids: string[]): State 
   const hidden = mergeHidden(st.overrides.hidden, ids);
   const flowed = reflowSectionNumbers(tpl.fixed, flat(st.customs), st.overrides.numbers || {}, hidden, tpl.parentHeadings);
   const removedAfter = recordRemoved(layoutOf(tpl, st), st.overrides.hidden, hidden, st.overrides.removedAfter);
+  const removedUnder = recordRemovedUnder(layoutOf(tpl, st), st.overrides.hidden, hidden, st.overrides.removedUnder);
   const customs = zipCustomSections(st.customs, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden });
-  return { customs, overrides: withRemovedAfter({ ...st.overrides, hidden, numbers: flowed.numberOverrides }, removedAfter) };
+  return { customs, overrides: withRemovedUnder(withRemovedAfter({ ...st.overrides, hidden, numbers: flowed.numberOverrides }, removedAfter), removedUnder) };
 }
 
 /** OmBuilder restoreSections. */
 function restore(tpl: ReturnType<typeof tplOf>, st: State, ids: string[], useRecord = true): State {
-  const res = restoreRemoved(layoutOf(tpl, st), st.overrides.hidden, ids, useRecord ? st.overrides.removedAfter : undefined);
+  const res = restoreRemoved(layoutOf(tpl, st), st.overrides.hidden, ids, useRecord ? st.overrides.removedAfter : undefined, useRecord ? st.overrides.removedUnder : undefined);
   const customs = zipCustomSections(st.customs, res.customs, { fixed: tpl.fixed, numberOverrides: res.numberOverrides, hiddenIds: res.hidden });
-  return { customs, overrides: withRemovedAfter({ ...st.overrides, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter) };
+  return { customs, overrides: withRemovedUnder(withRemovedAfter({ ...st.overrides, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder) };
 }
 
 function addCustom(tpl: ReturnType<typeof tplOf>, st: State, group: number, contextNum: string, level: 2 | 3, title: string): State {
@@ -260,19 +262,66 @@ describe('Restore removed: back in place with text, images, numbers and the TOC'
 });
 
 describe('Restore removed: list, persistence, print unchanged when nothing is restored', () => {
-  it('lists every removed section with the number it comes back as and its title, in template order', () => {
+  it('lists every removed section with its original (master) number and its title, in template order; never a projected number', () => {
     const { tpl, st } = psBook();
     const kept = remove(tpl, st, idsExceptIntroduction(tpl.fixed));
     const title = (id: string) => tpl.fixed.find(([f]) => f === id)?.[3] || id;
-    const items = removedItems(layoutOf(tpl, kept), kept.overrides.hidden, title, kept.overrides.removedAfter);
+    const tnum = (id: string) => tpl.fixed.find(([f]) => f === id)?.[2];
+    const items = removedItems(tpl.fixed, kept.overrides.hidden, title);
     expect(items.length).toBe(kept.overrides.hidden.length);
     expect(items[0]).toMatchObject({ id: 's1_1', num: '1.1', depth: 2 });
     expect(items.find((i) => i.id === 's2')).toMatchObject({ num: '2', depth: 1, title: title('s2') });
-    expect(items.find((i) => i.id === 's7')?.num).toBe('2');
+    // Restoring Section 7 alone would bring it back as 2; the list shows 7.
+    expect(restore(tpl, kept, ['s7']).overrides.numbers.s7).toBe('2');
+    expect(items.find((i) => i.id === 's7')?.num).toBe('7');
+    items.forEach((i) => {
+      if (!i.id.startsWith('parent:')) expect(i.num).toBe(tnum(i.id));
+    });
+    // Unique numbers, in master order (no '1.1, 1.1, 1.1.1 ...' run of projected numbers).
+    expect(new Set(items.map((i) => i.num)).size).toBe(items.length);
+    // A custom section before it shifted 4.3 to 4.4 on the page; the list shows its master number 4.3.
     const del = remove(tpl, st, ['s4_3']);
-    expect(removedItems(layoutOf(tpl, del), del.overrides.hidden, title, del.overrides.removedAfter)).toEqual([
-      { id: 's4_3', num: '4.4', title: title('s4_3'), depth: 2 },
+    expect(removedItems(tpl.fixed, del.overrides.hidden, title)).toEqual([
+      { id: 's4_3', num: '4.3', title: title('s4_3'), depth: 2 },
     ]);
+  });
+
+  it('WET (TRT) Keep Introduction only: master numbers, level-1 sections at depth 1', () => {
+    const tpl = tplOf(TRT);
+    const st: State = { customs: {}, overrides: emptySectionOverrides() };
+    const kept = remove(tpl, st, idsExceptIntroduction(tpl.fixed));
+    const items = removedItems(tpl.fixed, kept.overrides.hidden, (id) => id);
+    expect(new Set(items.map((i) => i.num)).size).toBe(items.length);
+    expect(items.filter((i) => i.depth === 1).map((i) => i.num)).toEqual(
+      tpl.fixed.filter(([id, lvl, n]) => kept.overrides.hidden.includes(id) && !n.includes('.') && lvl === 1).map(([, , n]) => n)
+    );
+  });
+
+  it('Restore all then Undo: the book is deep-equal to before Restore all (sections, removedAfter, numbering) and prints the same', () => {
+    for (const [c, book] of [
+      [PS, psBook().st],
+      [TRT, { customs: {}, overrides: emptySectionOverrides() } as State],
+    ] as const) {
+      const tpl = tplOf(c);
+      let st: State = remove(tpl, book, [firstSub(tpl, 3)]);
+      st = remove(tpl, st, idsExceptIntroduction(tpl.fixed));
+      expect(st.overrides.removedAfter).toBeTruthy();
+      // OmBuilder restoreSections(ids, true) keeps the state it was given as the Undo snapshot.
+      const snapshot = st;
+      const frozen = structuredClone(st);
+      const before = html(c, st);
+      const all = restore(tpl, st, st.overrides.hidden);
+      expect(all.overrides.hidden).toEqual([]);
+      expect(all.overrides.removedAfter).toBeUndefined();
+      // Restore all did not change the snapshot; Undo sets it back as is.
+      expect(snapshot).toEqual(frozen);
+      const undone = snapshot;
+      expect(undone.customs).toEqual(frozen.customs);
+      expect(undone.overrides).toEqual(frozen.overrides);
+      expect(html(c, undone)).toBe(before);
+      // After Undo, restoring again works the same.
+      expect(restore(tpl, undone, undone.overrides.hidden)).toEqual(all);
+    }
   });
 
   it('the record survives save and reopen (normalize, JSON, applyDraftToState) and restore still puts sections in place', () => {
@@ -287,6 +336,8 @@ describe('Restore removed: list, persistence, print unchanged when nothing is re
       setCustomSections: (v) => { customs = v; },
     });
     expect(overrides.removedAfter).toEqual(kept.overrides.removedAfter);
+    expect(overrides.removedUnder).toEqual(kept.overrides.removedUnder);
+    expect(Object.values(overrides.removedUnder || {}).flat().length).toBe(3);
     expect(overrides.hidden).toEqual(kept.overrides.hidden);
     const reopened: State = { customs, overrides };
     sameBook(tpl, st, restore(tpl, reopened, reopened.overrides.hidden));
@@ -295,6 +346,7 @@ describe('Restore removed: list, persistence, print unchanged when nothing is re
     const n = normalizeSectionOverrides(JSON.parse(JSON.stringify(back.overrides)));
     expect(n.hidden).toEqual([]);
     expect('removedAfter' in n).toBe(false);
+    expect('removedUnder' in n).toBe(false);
   });
 
   it('old books load unchanged: no removedAfter field appears; bad values are dropped', () => {
@@ -304,6 +356,9 @@ describe('Restore removed: list, persistence, print unchanged when nothing is re
     expect(n).toEqual({ ...old, omitToc: false });
     expect(normalizeSectionOverrides({ ...old, removedAfter: { s3: 's2_9', bad: 3, '': 'x' } }).removedAfter).toEqual({ s3: 's2_9' });
     expect('removedAfter' in normalizeSectionOverrides({ ...old, removedAfter: [] })).toBe(false);
+    expect('removedUnder' in n).toBe(false);
+    expect(normalizeSectionOverrides({ ...old, removedUnder: { s3: ['c1', 4, '', 'c1', 'c2'], s4: 'c3', s5: [], '': ['c9'] } }).removedUnder).toEqual({ s3: ['c1', 'c2'] });
+    expect('removedUnder' in normalizeSectionOverrides({ ...old, removedUnder: ['c1'] })).toBe(false);
   });
 
   it('print is byte-identical with and without the record (it is editor-only)', () => {
@@ -325,8 +380,11 @@ describe('Restore removed: list, persistence, print unchanged when nothing is re
       const mainCustoms = zipCustomSections(st.customs, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden });
       const ours = remove(tpl, st, ids);
       expect(ours.customs).toEqual(mainCustoms);
-      const { removedAfter, ...rest } = ours.overrides;
+      const { removedAfter, removedUnder, ...rest } = ours.overrides;
       expect(removedAfter).toBeTruthy();
+      // psBook has customs under 2.1, 4.2 and 4.3: only removes that take one of those record them.
+      if (ids.length > 30) expect(Object.values(removedUnder || {}).flat().length).toBe(3);
+      else expect(removedUnder).toBeUndefined();
       expect(rest).toEqual({ ...st.overrides, hidden, numbers: flowed.numberOverrides });
     }
   });
@@ -337,5 +395,99 @@ describe('Restore removed: list, persistence, print unchanged when nothing is re
     const res = restoreRemoved(layoutOf(tpl, del), del.overrides.hidden, ['s9', 'nope'], del.overrides.removedAfter);
     expect(res.restored).toEqual([]);
     expect(res.hidden).toEqual(del.overrides.hidden);
+  });
+});
+
+/** Rows of the book in print order as 'number=id' (the canvas / TOC numbering). */
+const view = (tpl: ReturnType<typeof tplOf>, st: State) =>
+  sectionRowsInOrder(tpl.fixed, flat(st.customs), st.overrides.numbers || {}, st.overrides.hidden, tpl.parentHeadings).map((r) => `${r.num}=${r.id}`);
+const cid = (st: State, title: string) => flat(st.customs).find((s) => s.title === title)!.id;
+const withLevel = (tpl: ReturnType<typeof tplOf>, st: State, title: string, nextLevel: 1 | 2 | 3) => {
+  const r = changeCustomLevel({ id: cid(st, title), nextLevel: nextLevel as never, major: 4, fixed: tpl.fixed, customs: flat(st.customs), numberOverrides: st.overrides.numbers, hiddenIds: st.overrides.hidden });
+  if (!r || r.refused) throw new Error('level change refused');
+  return { customs: zipCustomSections(st.customs, r.customs, { fixed: tpl.fixed, numberOverrides: r.numberOverrides, hiddenIds: st.overrides.hidden }), overrides: { ...st.overrides, numbers: r.numberOverrides } };
+};
+
+describe('Restore removed: customs added or changed while a section was removed (SuperGrok r1 M1-M3)', () => {
+  const tpl = tplOf(PS);
+  const empty = (): State => ({ customs: {}, overrides: emptySectionOverrides() });
+  /** The book with the restored section put back, the custom at `num` and every template row at its template number. */
+  const expected = (st: State, title: string, num: string) => {
+    const v = view(tpl, st);
+    expect(v).toContain(`${num}=${cid(st, title)}`);
+    tpl.fixed.forEach(([id, , n]) => expect(v).toContain(`${n}=${id}`));
+  };
+
+  for (const useRecord of [true, false]) {
+    const how = useRecord ? '' : ' (no record: old draft / preset)';
+    it(`M1 remove Section 5, add a level-2 custom after 4.7 (4.8), restore 5: the custom stays 4.8${how}`, () => {
+      let d = remove(tpl, empty(), idsForMajor(tpl.fixed, 5));
+      d = addCustom(tpl, d, 4, '4.7', 2, 'New 4.8');
+      expect(view(tpl, d)).toContain(`4.8=${cid(d, 'New 4.8')}`);
+      const back = restore(tpl, d, ['s5'], useRecord);
+      expected(back, 'New 4.8', '4.8');
+      expect(back.overrides.hidden).toEqual([]);
+      expect(back.overrides.removedAfter).toBeUndefined();
+      expect(back.overrides.removedUnder).toBeUndefined();
+    });
+
+    it(`M1 same with a level-3 custom under 4.7 (4.7.1): it stays 4.7.1${how}`, () => {
+      let d = remove(tpl, empty(), idsForMajor(tpl.fixed, 5));
+      d = addCustom(tpl, d, 4, '4.7', 3, 'New 4.7.1');
+      expected(restore(tpl, d, ['s5'], useRecord), 'New 4.7.1', '4.7.1');
+    });
+
+    it(`M1 delete 4.7, add a level-3 custom under 4.6 (4.6.1), restore 4.7: it stays 4.6.1${how}`, () => {
+      let d = remove(tpl, empty(), ['s4_7']);
+      d = addCustom(tpl, d, 4, '4.6', 3, 'New 4.6.1');
+      const back = restore(tpl, d, ['s4_7'], useRecord);
+      expected(back, 'New 4.6.1', '4.6.1');
+      expect(view(tpl, back).filter((r) => r.startsWith('4.')).slice(-3)).toEqual([`4.6=s4_6`, `4.6.1=${cid(back, 'New 4.6.1')}`, '4.7=s4_7']);
+    });
+  }
+
+  it('M1 a custom that sat under the removed section comes back under it; the one added meanwhile stays (start state back)', () => {
+    let st = addCustom(tpl, empty(), 5, '5.1', 2, 'Own 5.2');
+    st = addCustom(tpl, st, 5, '5.1', 3, 'Own 5.1.1');
+    const start = view(tpl, st);
+    let d = remove(tpl, st, idsForMajor(tpl.fixed, 5));
+    expect(Object.values(d.overrides.removedUnder || {}).flat().sort()).toEqual([cid(st, 'Own 5.2'), cid(st, 'Own 5.1.1')].sort());
+    expect(view(tpl, restore(tpl, d, ['s5']))).toEqual(start);
+    d = addCustom(tpl, d, 4, '4.7', 2, 'New 4.8');
+    const back = restore(tpl, d, ['s5']);
+    expected(back, 'New 4.8', '4.8');
+    expect(view(tpl, back).filter((r) => !r.endsWith(cid(back, 'New 4.8')))).toEqual(start);
+    expect(back.overrides.removedUnder).toBeUndefined();
+  });
+
+  it('M1 the record names only customs that still exist; a deleted one is dropped on restore', () => {
+    const st = addCustom(tpl, empty(), 5, '5.1', 2, 'Own 5.2');
+    const d = remove(tpl, st, idsForMajor(tpl.fixed, 5));
+    const gone: State = { customs: Object.fromEntries(Object.entries(d.customs).map(([k, l]) => [k, l.filter((c) => c.title !== 'Own 5.2')])), overrides: d.overrides };
+    const back = restore(tpl, gone, ['s5']);
+    expect(view(tpl, back)).toEqual(view(tpl, empty()));
+    expect(back.overrides.removedUnder).toBeUndefined();
+  });
+
+  it('M2 no record (old drafts, WTP presets): only customs deeper than the restored row are skipped', () => {
+    // 4.7 removed in an old draft (no record), level-2 custom 4.8 after 4.6 and a level-3 one under it.
+    let d = remove(tpl, empty(), ['s4_7']);
+    d = addCustom(tpl, d, 4, '4.6', 3, 'Deep 4.6.1');
+    d = addCustom(tpl, d, 4, '4.6.1', 2, 'Side 4.7');
+    const back = restore(tpl, d, ['s4_7'], false);
+    const v = view(tpl, back).filter((r) => /^4\.(6|7|8)/.test(r));
+    // 4.6.1 (deeper) stays under 4.6; the level-2 custom is not skipped, so 4.7 comes back before it.
+    expect(v).toEqual(['4.6=s4_6', `4.6.1=${cid(back, 'Deep 4.6.1')}`, '4.7=s4_7', `4.8=${cid(back, 'Side 4.7')}`]);
+  });
+
+  it('M3 stale anchor: the anchor custom changed to level 1 while Section 5 was removed -> template order', () => {
+    const st = addCustom(tpl, empty(), 4, '4.7', 2, 'Anchor');
+    let d = remove(tpl, st, idsForMajor(tpl.fixed, 5));
+    expect(d.overrides.removedAfter?.s5).toBe(cid(d, 'Anchor'));
+    d = withLevel(tpl, d, 'Anchor', 1);
+    const back = restore(tpl, d, ['s5']);
+    const v = view(tpl, back).filter((r) => /^([5-8]|4\.7)(=|\.)/.test(r));
+    expect(v).toEqual(['4.7=s4_7', '5=s5', '5.1=s5_1', '6=s6', `7=${cid(back, 'Anchor')}`, '8=s7']);
+    tpl.fixed.filter(([id]) => /^s[5-6](_|$)/.test(id)).forEach(([id, , n]) => expect(view(tpl, back)).toContain(`${n}=${id}`));
   });
 });

@@ -249,7 +249,8 @@ export function OmBuilderCanvas(props: {
   renameSection: (id: string, title: string) => void;
   deleteSection: (id: string) => void;
   removedItems?: RemovedItem[];
-  restoreSections?: (ids: string[]) => void;
+  restoreSections?: (ids: string[], all?: boolean) => void;
+  restoredAll?: { count: number; onUndo: () => void };
   showPreview: boolean;
   previewRef: RefObject<HTMLDivElement | null>;
   buildPreviewHTML: () => string;
@@ -265,7 +266,7 @@ export function OmBuilderCanvas(props: {
     cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
     handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
-    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections,
+    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus,
   } = props;
@@ -521,6 +522,7 @@ export function OmBuilderCanvas(props: {
           onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
           onRemoveAll={() => hideIds(idsForAllSections(tpl.fixed, tpl.majorSectionCount))}
           hiddenIds={sectionOverrides.hidden}
+          restoredAll={restoredAll}
           restoreSlot={
             removedItems?.length && restoreSections ? <OmRestoreRemoved items={removedItems} onRestore={restoreSections} /> : undefined
           }

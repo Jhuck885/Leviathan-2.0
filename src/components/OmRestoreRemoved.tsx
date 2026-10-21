@@ -5,10 +5,10 @@ import type { RemovedItem } from '@/lib/om-restore-removed';
 
 /**
  * Restore removed (n): the sections taken off the page (section Delete, Keep Introduction only,
- * Remove all sections) with their numbers, each with Restore, plus Restore all. Editor-only: print
- * never shows it. Self-contained so it can move to the ribbon's Section tab as is.
+ * Remove all sections) with their master numbers, each with Restore, plus Restore all. Editor-only:
+ * print never shows it. Self-contained so it can move to the ribbon's Section tab as is.
  */
-export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids: string[]) => void }) {
+export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids: string[], all?: boolean) => void }) {
   const [open, setOpen] = useState(false);
   const listId = useId();
   const { items, onRestore } = props;
@@ -36,22 +36,22 @@ export function OmRestoreRemoved(props: { items: RemovedItem[]; onRestore: (ids:
             </p>
             <button
               type="button"
-              onClick={() => onRestore(items.map((item) => item.id))}
+              onClick={() => onRestore(items.map((item) => item.id), true)}
               className="shrink-0 text-[11px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white hover:bg-[#0F4F82] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3]/40"
             >
               Restore all
             </button>
           </div>
           <ul className="max-h-56 overflow-y-auto py-1" aria-label={`${items.length} removed`}>
-            {items.map((item) => (
+            {items.map((item, i) => (
               <li
                 key={item.id}
                 data-om-removed={item.id}
                 className="flex items-center justify-between gap-2 pr-2.5 py-0.5 hover:bg-[#EEF4FA]"
-                style={{ paddingLeft: 10 + Math.max(0, Math.min(item.depth, 4) - 1) * 12 }}
+                style={{ paddingLeft: 10 + Math.max(0, Math.min(item.depth, 4) - 1) * 12, marginTop: item.depth === 1 && i > 0 ? 8 : undefined }}
               >
-                <span className="min-w-0 truncate text-[11px] text-[#2B2B2B]">
-                  <span className="font-semibold tabular-nums mr-1.5">{item.num}</span>
+                <span className={`min-w-0 truncate text-[11px] text-[#2B2B2B]${item.depth === 1 ? ' font-semibold' : ''}`}>
+                  <span className="tabular-nums mr-1.5 text-[#4A4A4A]">{item.num}</span>
                   {item.title}
                 </span>
                 <button

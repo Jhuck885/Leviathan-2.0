@@ -35,7 +35,8 @@ const button = (host: HTMLElement, text: string | RegExp) =>
 const ITEMS = [
   { id: 's2', num: '2', title: 'Operation and Alarms', depth: 1 },
   { id: 's2_1', num: '2.1', title: 'Door Switch', depth: 2 },
-  { id: 's4_3', num: '4.4', title: 'Filters', depth: 2 },
+  { id: 's4_3', num: '4.3', title: 'Filters', depth: 2 },
+  { id: 's5', num: '5', title: 'Maintenance', depth: 1 },
 ];
 
 describe('OmRestoreRemoved', () => {
@@ -46,15 +47,15 @@ describe('OmRestoreRemoved', () => {
 
   it('Restore removed (n) opens the list: every removed section with its number and name', async () => {
     const host = await mount(createElement(OmRestoreRemoved, { items: ITEMS, onRestore: () => {} }));
-    const toggle = button(host, /^Restore removed \(3\)/)!;
+    const toggle = button(host, /^Restore removed \(4\)/)!;
     expect(toggle).toBeTruthy();
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
     expect(host.querySelectorAll('[data-om-removed]').length).toBe(0);
     await click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     const rows = [...host.querySelectorAll('[data-om-removed]')];
-    expect(rows.map((r) => r.getAttribute('data-om-removed'))).toEqual(['s2', 's2_1', 's4_3']);
-    expect(rows.map((r) => r.querySelector('span')!.textContent)).toEqual(['2Operation and Alarms', '2.1Door Switch', '4.4Filters']);
+    expect(rows.map((r) => r.getAttribute('data-om-removed'))).toEqual(['s2', 's2_1', 's4_3', 's5']);
+    expect(rows.map((r) => r.querySelector('span')!.textContent)).toEqual(['2Operation and Alarms', '2.1Door Switch', '4.3Filters', '5Maintenance']);
     // Subsections are indented under their section.
     expect((rows[1] as HTMLElement).style.paddingLeft).toBe('22px');
     expect((rows[0] as HTMLElement).style.paddingLeft).toBe('10px');
@@ -69,7 +70,7 @@ describe('OmRestoreRemoved', () => {
     await click(host.querySelector('[aria-label="Restore 2.1 Door Switch"]'));
     expect(onRestore).toHaveBeenLastCalledWith(['s2_1']);
     await click(button(host, 'Restore all'));
-    expect(onRestore).toHaveBeenLastCalledWith(['s2', 's2_1', 's4_3']);
+    expect(onRestore).toHaveBeenLastCalledWith(['s2', 's2_1', 's4_3', 's5'], true);
     expect(onRestore).toHaveBeenCalledTimes(2);
   });
 
@@ -85,6 +86,21 @@ describe('OmRestoreRemoved', () => {
     expect(help.className).toContain('text-[#4A4A4A]');
     expect(html).not.toMatch(/red|mci-red/i);
   });
+
+  it('Designer r2: number muted gray #4A4A4A, title in ink; level-1 rows semibold with 8px above (not the first)', async () => {
+    const host = await mount(createElement(OmRestoreRemoved, { items: ITEMS, onRestore: () => {} }));
+    await click(button(host, /^Restore removed/));
+    const rows = [...host.querySelectorAll('[data-om-removed]')] as HTMLElement[];
+    rows.forEach((r) => {
+      const label = r.querySelector('span')!;
+      expect(label.className).toContain('text-[#2B2B2B]');
+      expect(label.querySelector('span')!.className).toContain('text-[#4A4A4A]');
+      expect(label.querySelector('span')!.className).not.toContain('font-semibold');
+    });
+    const semibold = rows.map((r) => r.querySelector('span')!.className.includes('font-semibold'));
+    expect(semibold).toEqual([true, false, false, true]);
+    expect(rows.map((r) => r.style.marginTop)).toEqual(['', '', '', '8px']);
+  });
 });
 
 describe('Keep Introduction panel', () => {
@@ -98,9 +114,35 @@ describe('Keep Introduction panel', () => {
         restoreSlot: createElement(OmRestoreRemoved, { items: ITEMS, onRestore: () => {} }),
       })
     );
-    expect(button(host, /^Restore removed \(3\)/)).toBeTruthy();
+    expect(button(host, /^Restore removed \(4\)/)).toBeTruthy();
     expect(host.textContent).toContain('3 removed.');
     expect(host.textContent).not.toContain('They are not listed here');
+  });
+
+  it("after Restore all the status line reads 'Restored N sections · Undo' and Undo calls back", async () => {
+    const onUndo = vi.fn();
+    const host = await mount(
+      createElement(OmStripToIntro, {
+        hiddenCount: 0,
+        onKeepIntro: () => {},
+        onRemoveAll: () => {},
+        hiddenIds: [],
+        restoredAll: { count: 74, onUndo },
+      })
+    );
+    const status = host.querySelector('[role="status"]')!;
+    expect(status.textContent).toBe('Restored 74 sections · Undo');
+    expect(host.textContent).not.toContain('Confirm before delete');
+    const confirm = vi.spyOn(window, 'confirm');
+    await click(button(host, 'Undo'));
+    expect(onUndo).toHaveBeenCalledTimes(1);
+    expect(confirm).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+    root = null;
+    const one = await mount(
+      createElement(OmStripToIntro, { hiddenCount: 0, onKeepIntro: () => {}, onRemoveAll: () => {}, restoredAll: { count: 1, onUndo } })
+    );
+    expect(one.querySelector('[role="status"]')!.textContent).toBe('Restored 1 section · Undo');
   });
 
   it('without it, the panel reads as on main', async () => {

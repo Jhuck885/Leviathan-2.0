@@ -69,7 +69,7 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
-import { recordRemoved, removedItems, restoreRemoved, withRemovedAfter } from '@/lib/om-restore-removed';
+import { recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, withRemovedAfter, withRemovedUnder } from '@/lib/om-restore-removed';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere } from '@/lib/om-open-book-save';
 import { SafetyLegendContext } from './om-safety-legend-context';
 import { TablePrintContext, captionLookup, type TablePrintContextValue } from './om-table-print-context';
@@ -726,17 +726,16 @@ export function OmBuilder() {
       hidden,
       tpl.parentHeadings
     );
-    const removedAfter = recordRemoved(
-      { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings },
-      sectionOverrides.hidden,
-      hidden,
-      sectionOverrides.removedAfter
-    );
+    const layout = { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings };
+    const removedAfter = recordRemoved(layout, sectionOverrides.hidden, hidden, sectionOverrides.removedAfter);
+    const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, hidden, sectionOverrides.removedUnder);
     setCustomSections((cur) =>
       zipCustomSections(cur, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden })
     );
-    setSectionOverrides((prev) => withRemovedAfter({ ...prev, hidden, numbers: flowed.numberOverrides }, removedAfter));
-  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter]);
+    setSectionOverrides((prev) =>
+      withRemovedUnder(withRemovedAfter({ ...prev, hidden, numbers: flowed.numberOverrides }, removedAfter), removedUnder)
+    );
+  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
   const hideIds = useCallback((ids: string[]) => {
     const hidden = mergeHidden(sectionOverrides.hidden, ids);
     const flowed = reflowSectionNumbers(
@@ -746,49 +745,71 @@ export function OmBuilder() {
       hidden,
       tpl.parentHeadings
     );
-    const removedAfter = recordRemoved(
-      { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings },
-      sectionOverrides.hidden,
-      hidden,
-      sectionOverrides.removedAfter
-    );
+    const layout = { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings };
+    const removedAfter = recordRemoved(layout, sectionOverrides.hidden, hidden, sectionOverrides.removedAfter);
+    const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, hidden, sectionOverrides.removedUnder);
     setHiddenSectionIds(hidden);
     setCustomSections((cur) =>
       zipCustomSections(cur, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden })
     );
-    setSectionOverrides((prev) => withRemovedAfter({ ...prev, hidden, numbers: flowed.numberOverrides }, removedAfter));
-  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter]);
+    setSectionOverrides((prev) =>
+      withRemovedUnder(withRemovedAfter({ ...prev, hidden, numbers: flowed.numberOverrides }, removedAfter), removedUnder)
+    );
+  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
+  /**
+   * After Restore all: the book as it was just before, for Undo, and the state it left (`after`, set
+   * on the next render). Any later change to sections or overrides drops the Undo.
+   */
+  const [restoreAllUndo, setRestoreAllUndo] = useState<{
+    count: number;
+    customs: Record<number, CustomSection[]>;
+    overrides: SectionOverrides;
+    after?: { customs: Record<number, CustomSection[]>; overrides: SectionOverrides };
+  } | null>(null);
+  useEffect(() => {
+    if (!restoreAllUndo) return;
+    if (!restoreAllUndo.after) setRestoreAllUndo({ ...restoreAllUndo, after: { customs: customSections, overrides: sectionOverrides } });
+    else if (restoreAllUndo.after.customs !== customSections || restoreAllUndo.after.overrides !== sectionOverrides) setRestoreAllUndo(null);
+  }, [restoreAllUndo, customSections, sectionOverrides]);
+  const undoRestoreAll = useCallback(() => {
+    if (!restoreAllUndo) return;
+    setHiddenSectionIds(restoreAllUndo.overrides.hidden);
+    setCustomSections(restoreAllUndo.customs);
+    setSectionOverrides(restoreAllUndo.overrides);
+    setRestoreAllUndo(null);
+  }, [restoreAllUndo]);
   /** Brings removed sections back to their own places with their text and images (Restore removed). */
-  const restoreSections = useCallback((ids: string[]) => {
+  const restoreSections = useCallback((ids: string[], all?: boolean) => {
     const res = restoreRemoved(
       { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings },
       sectionOverrides.hidden,
       ids,
-      sectionOverrides.removedAfter
+      sectionOverrides.removedAfter,
+      sectionOverrides.removedUnder
     );
     if (!res.restored.length) return;
+    setRestoreAllUndo(all ? { count: res.restored.length, customs: customSections, overrides: sectionOverrides } : null);
     setHiddenSectionIds(res.hidden);
     setCustomSections((cur) =>
       zipCustomSections(cur, res.customs, { fixed: tpl.fixed, numberOverrides: res.numberOverrides, hiddenIds: res.hidden })
     );
-    setSectionOverrides((prev) => withRemovedAfter({ ...prev, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter));
-  }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter]);
+    setSectionOverrides((prev) =>
+      withRemovedUnder(withRemovedAfter({ ...prev, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder)
+    );
+  }, [tpl, customSections, sectionOverrides]);
+  // Only what the list shows: hidden ids and titles (a rename keystroke elsewhere reruns this cheap list only).
   const removedSectionItems = useMemo(() => {
     if (!sectionOverrides.hidden.length) return [];
+    const named = { titles: sectionOverrides.titles } as SectionOverrides;
     const titles = Object.fromEntries(tpl.fixed.map(([id, , num, title]) => [id, { num, title }]));
     const titleOf = (id: string) => {
       const hit = titles[id];
-      if (hit) return resolveSectionTitle(id, hit.title, sectionOverrides);
+      if (hit) return resolveSectionTitle(id, hit.title, named);
       const num = id.startsWith('parent:') ? id.slice(7) : id.replace(/^s/, '').replace(/_/g, '.');
-      return resolveSectionTitle(id, tpl.parentHeadings[num] || `Section ${num}`, sectionOverrides);
+      return resolveSectionTitle(id, tpl.parentHeadings[num] || `Section ${num}`, named);
     };
-    return removedItems(
-      { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings },
-      sectionOverrides.hidden,
-      titleOf,
-      sectionOverrides.removedAfter
-    );
-  }, [tpl, customSections, sectionOverrides]);
+    return removedItems(tpl.fixed, sectionOverrides.hidden, titleOf);
+  }, [tpl, sectionOverrides.hidden, sectionOverrides.titles]);
   const toggleMajor = (n: number) => setOpenMajors((prev) => ({ ...prev, [n]: !prev[n] }));
   const toggleSub = (key: string) => setOpenSubs((prev) => ({ ...prev, [key]: !prev[key] }));
 
@@ -1155,6 +1176,7 @@ export function OmBuilder() {
       deleteSection={deleteSection}
       removedItems={removedSectionItems}
       restoreSections={restoreSections}
+      restoredAll={restoreAllUndo ? { count: restoreAllUndo.count, onUndo: undoRestoreAll } : undefined}
       showPreview={showPreview}
       previewRef={previewRef}
       buildPreviewHTML={buildPreviewHTML}
