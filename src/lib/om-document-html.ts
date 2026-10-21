@@ -1,7 +1,7 @@
 
 
 import { type MediaMap, type SectionTextBox, getMedia, sectionTextBoxes, pageFlowOf, orderedTextBoxIds } from './om-media';
-import { renderMediaHtml, buildFigureMap, renderStandaloneTableHtml } from './om-preview-media';
+import { renderMediaHtml, buildFigureMap, renderStandaloneTableHtml, buildPrintTableCaptionMap } from './om-preview-media';
 import { renderFiguresHtml, renderOneFigureHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
 import {
   type OmCoverData,
@@ -227,7 +227,7 @@ function renderEffectiveToc(
   return html;
 }
 
-export function buildOmDocumentHtml(opts: {
+type OmDocumentOpts = {
   ctx: OmDocContext;
   cover: OmCoverData;
   revisionRows: RevisionRow[];
@@ -240,8 +240,11 @@ export function buildOmDocumentHtml(opts: {
   legendCoverage?: Set<string>;
   /** Filled with the keys of sections that never print, so a legend flag there never prints (for example a parent intro whose number another section takes, or whose sections are all hidden). */
   legendDropped?: Set<string>;
-}): string {
-  const { ctx, cover, revisionRows, fields, mediaMap } = opts;
+};
+
+/** The template, healed numbering, overrides and custom sections exactly as print uses them. */
+function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'customSections' | 'mediaMap' | 'sectionOverrides'>) {
+  const { ctx, fields, mediaMap } = opts;
   const wsp = sessionIsWsp(ctx);
   const isCp = sessionIsCp(ctx);
   const tpl = getOmTemplate(ctx.projectType, {
@@ -296,6 +299,20 @@ export function buildOmDocumentHtml(opts: {
     fixed,
     mediaMap
   );
+  return { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, isTrt, majorColor, customSections };
+}
+
+/** The "Table M-N" caption of each grid table, keyed `sectionKey::tableId`, as the printed manual numbers them. */
+export function buildDocumentTableCaptions(
+  opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'customSections' | 'mediaMap' | 'sectionOverrides'>
+): Map<string, string> {
+  const m = printModel(opts);
+  return buildPrintTableCaptionMap(opts.mediaMap, m.fixedIds, m.customSections);
+}
+
+export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
+  const { ctx, cover, revisionRows, fields, mediaMap } = opts;
+  const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, isTrt, majorColor, customSections } = printModel(opts);
 
   const getVal = (id: string) => {
     if (isHidden(id, overrides)) return '';
