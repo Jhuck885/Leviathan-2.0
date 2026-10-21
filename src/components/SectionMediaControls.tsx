@@ -32,6 +32,8 @@ import {
   dropTableColumn,
   parseCellChoices,
   serializeCell,
+  isTableLocked,
+  withTableLocked,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
@@ -514,7 +516,111 @@ export function SectionMediaControls({
     );
   }
 
+  /** A locked table: plain and fixed, text read-only, only the Locked chip with its Unlock. */
+  function renderLockedTable(tbl: SectionTable) {
+    const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
+    const kinds = syncedRowKinds(tbl);
+    const colCount = Math.max(tbl.headers.length, 1);
+    const lift = Boolean(tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title'));
+    const bannerRow = (ri: number) => {
+      const titleRow = kinds[ri] === 'title';
+      const label = (tbl.rows[ri] || [])[0] || '';
+      return (
+        <tr key={`b${ri}`}>
+          <td
+            colSpan={colCount}
+            className={`text-center px-2 py-1.5 ${isWrappedBold(label) ? 'font-bold' : 'font-semibold'} ${titleRow ? 'text-gray-900' : 'text-white'}`}
+            style={{ backgroundColor: titleRow ? '#fff' : headerBlue, whiteSpace: 'pre-wrap' }}
+          >
+            {unwrapBold(label)}
+          </td>
+        </tr>
+      );
+    };
+    return (
+      <div key={tbl.id} data-table-locked={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
+        <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
+          <span className="flex-1 min-w-0 truncate text-[11px] font-semibold text-gray-700">{tbl.title || ''}</span>
+          <span
+            data-testid="table-locked-chip"
+            className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-400 bg-white text-gray-700"
+          >
+            Locked
+            <button
+              type="button"
+              onClick={() => updateTable(tbl.id, withTableLocked(tbl, false))}
+              title="Unlock table"
+              aria-label="Unlock table"
+              className="text-[10px] font-semibold px-1 rounded text-[#1565A3] hover:underline"
+            >
+              Unlock
+            </button>
+          </span>
+        </div>
+        <div className="flex justify-center bg-white">
+          <table
+            className="text-[11px] border-collapse"
+            style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%` }}
+          >
+            <colgroup>
+              {widths.map((w, i) => (
+                <col key={i} style={{ width: `${w}%` }} />
+              ))}
+            </colgroup>
+            {tbl.variant === 'info' && !lift ? null : (
+              <thead>
+                {lift ? bannerRow(0) : null}
+                {tbl.variant === 'info' ? null : (
+                  <tr>
+                    {tbl.headers.map((h, i) => (
+                      <th
+                        key={i}
+                        className={`text-white text-center px-2 py-1.5 ${isWrappedBold(h) ? 'font-bold' : 'font-semibold'}`}
+                        style={{ backgroundColor: headerBlue, whiteSpace: 'pre-wrap' }}
+                      >
+                        {unwrapBold(h)}
+                      </th>
+                    ))}
+                  </tr>
+                )}
+              </thead>
+            )}
+            <tbody>
+              {tbl.rows.map((row, ri) => {
+                if (lift && ri === 0) return null;
+                if (kinds[ri] === 'header' || kinds[ri] === 'title') return bannerRow(ri);
+                return (
+                  <tr key={ri}>
+                    {row.map((cell, ci) => {
+                      const parsed = parseCellChoices(cell);
+                      return (
+                        <td
+                          key={ci}
+                          className={`border border-gray-200 px-2 py-1 align-top ${isWrappedBold(parsed.rest) ? 'font-bold' : ''}`}
+                          style={{ textAlign: tableCellAlign(tbl, ri, ci), whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}
+                        >
+                          {unwrapBold(parsed.rest)}
+                          {parsed.choices.map((choice, n) => (
+                            <span key={n} className="flex items-center gap-1">
+                              <input type="checkbox" checked={choice.on} disabled readOnly aria-label={choice.label || 'Choice'} />
+                              {choice.label}
+                            </span>
+                          ))}
+                        </td>
+                      );
+                    })}
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    );
+  }
+
   function renderTable(tbl: SectionTable, index: number) {
+    if (isTableLocked(tbl)) return renderLockedTable(tbl);
     const isToc = tbl.variant === 'toc';
     const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
     const kinds = syncedRowKinds(tbl);
@@ -607,6 +713,14 @@ export function SectionMediaControls({
               Click a cell or the title of this table first, then pick the symbol.
             </span>
           ) : null}
+          <button
+            type="button"
+            onClick={() => updateTable(tbl.id, withTableLocked(tbl, true))}
+            className="text-[10px] font-semibold px-2 py-0.5 rounded border border-gray-300 text-gray-700"
+            title="Show this table as a plain fixed table and hide its editing controls. Printing is not affected."
+          >
+            Lock table
+          </button>
           <button
             type="button"
             onClick={() => removeTable(tbl.id)}

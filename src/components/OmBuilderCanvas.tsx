@@ -25,6 +25,7 @@ import {
   emptyMedia,
   pageFlowOf,
   OM_FONT_STACK,
+  isTableLocked,
 } from '@/lib/om-media';
 import {
   type OmCoverData,
@@ -53,7 +54,7 @@ import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-com
 
 type FieldMap = Record<string, string>;
 
-function SoloPageCard({
+export function SoloPageCard({
   page,
   media,
   projectType,
@@ -99,10 +100,12 @@ function SoloPageCard({
       />
       {flow.map((item, index) => (
         <div key={`${item.kind}:${item.id}`} className="mt-2">
+          {item.kind === 'table' && isTableLocked((media.tables || []).find((table) => table.id === item.id)) ? null : (
           <div className="flex justify-end gap-1 mb-0.5">
             <button type="button" title="Move up" disabled={index === 0} onClick={() => movePageBlock(index, -1)} className="text-[11px] font-semibold px-1.5 border border-gray-300 rounded disabled:opacity-30">↑</button>
             <button type="button" title="Move down" disabled={index === flow.length - 1} onClick={() => movePageBlock(index, 1)} className="text-[11px] font-semibold px-1.5 border border-gray-300 rounded disabled:opacity-30">↓</button>
           </div>
+          )}
           {item.kind === 'body' ? (
             <RichTextArea alignButtons rows={4} value={page.content || ''} onChange={(content) => onPatch({ content })} placeholder="Page text" />
           ) : null}
