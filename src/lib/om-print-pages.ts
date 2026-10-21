@@ -199,9 +199,16 @@ function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number): boole
   return false;
 }
 
-/** Add the table headers Chrome repeats at the top of each printed page a table continues on. */
-function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
+/** Most pages one split table row may be followed across before the measure gives up. */
+const SPLIT_ROW_CAP = 100;
+
+/**
+ * Add the table headers Chrome repeats at the top of each printed page a table continues on.
+ * Returns false when a split row did not settle within SPLIT_ROW_CAP pages.
+ */
+function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): boolean {
   const view = scope.ownerDocument.defaultView!;
+  let settled = true;
   scope.querySelectorAll('table').forEach((table) => {
     if (table === skip) return;
     const head = table.tHead;
@@ -235,7 +242,11 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
           });
         }
         // A row split across pages continues under the repeated header.
-        for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k) && guard < 100; k += 1, guard += 1) {
+        for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k); k += 1, guard += 1) {
+          if (guard >= SPLIT_ROW_CAP) {
+            settled = false;
+            break;
+          }
           const h = head.getBoundingClientRect().height;
           Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h));
         }
@@ -243,6 +254,7 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
       });
     });
   });
+  return settled;
 }
 
 export type PrintPagination = {
@@ -250,6 +262,8 @@ export type PrintPagination = {
   pageCount: number;
   /** 1-based printed page of each element of root matching the selector (elements without a box are left out). */
   pages: Map<Element, number>;
+  /** False when a split table row did not settle within the cap: the pages are then not reliable. */
+  settled: boolean;
 };
 
 /**
@@ -265,6 +279,7 @@ export function measurePrintPages(root: HTMLElement, selector: string, page?: Pr
   const boxes: Pages[] = [];
   const pages = new Map<Element, number>();
   let used = 0;
+  let settled = true;
   try {
     const segments: Element[][] = [];
     Array.from(root.children).forEach((child, i, all) => {
@@ -303,14 +318,14 @@ export function measurePrintPages(root: HTMLElement, selector: string, page?: Pr
         if (i === 0) (el as HTMLElement).style.setProperty('break-before', 'auto', 'important');
         if (i === all.length - 1) (el as HTMLElement).style.setProperty('break-after', 'auto', 'important');
       });
-      repeatTableHeads(pagesBox, wrap, shellCopy);
+      if (!repeatTableHeads(pagesBox, wrap, shellCopy)) settled = false;
       targets.forEach(([orig, copy]) => {
         const col = pagesBox.first(copy);
         if (col != null) pages.set(orig, used + col + 1);
       });
       used += pagesBox.count();
     });
-    return { pageCount: used, pages };
+    return { pageCount: used, pages, settled };
   } finally {
     boxes.forEach((b) => b.box.remove());
     restore();

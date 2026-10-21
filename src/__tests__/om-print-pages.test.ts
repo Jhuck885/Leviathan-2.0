@@ -248,6 +248,41 @@ describe('split table row', () => {
   });
 });
 
+describe('split row that does not settle', () => {
+  // A split row whose end moves one page further every time the measure inserts the header gap.
+  const growing = (root: HTMLElement) => {
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr data-col="4"><td><table class="om-table"><thead><tr><th>Description</th></tr></thead><tbody>
+        <tr data-grow><td data-split-at="0">alpha beta gamma</td></tr></tbody></table></td></tr>`
+    );
+    return (el: Element) => {
+      const row = el.closest('tr[data-grow]');
+      return row ? [4, 5 + row.querySelectorAll('[data-om-pp-gap]').length] : null;
+    };
+  };
+  it('the measure stops at the cap and reports that its pages are not reliable', () => {
+    const root = printDom();
+    fakeLayout(720, growing(root));
+    const r = measurePrintPages(root, '[data-sec]', PAGE);
+    expect(r.settled).toBe(false);
+  });
+  it('the print TOC is left blank instead of printing page numbers pushed out by the cap', () => {
+    const root = printDom();
+    root.querySelector('.toc-line[data-toc-sec="2.1"]')!.setAttribute('data-toc-override', '9');
+    fakeLayout(816, growing(root));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    applyMeasuredTocPages(root);
+    expect([...root.querySelectorAll('.toc-page')].map((e) => e.textContent)).toEqual(['', '', '', '9']);
+    expect(warn).toHaveBeenCalled();
+  });
+  it('a split row that settles is reliable', () => {
+    const root = printDom();
+    fakeLayout();
+    expect(measurePrintPages(root, '[data-sec]', PAGE).settled).toBe(true);
+  });
+});
+
 describe('second measuring pass', () => {
   it('when filling in the numbers makes the TOC longer, the pages are measured again', () => {
     const root = printDom();
