@@ -2,7 +2,12 @@
 
 import { useState } from 'react';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
-import { downloadOfficialSnapshot, OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapshot';
+import {
+  downloadOfficialSnapshot,
+  EXPORT_WORKING_COPY_LABEL,
+  EXPORT_WORKING_COPY_TITLE,
+  readOpenBuilderDraft,
+} from '@/lib/om-official-snapshot';
 
 export function OmDownloadSnapshotButton() {
   const [msg, setMsg] = useState('');
@@ -11,9 +16,7 @@ export function OmDownloadSnapshotButton() {
   const onClick = () => {
     setBusy(true);
     setMsg('Reading the open book…');
-    const detail: { draft?: LiveCartaDraft | null } = {};
-    window.dispatchEvent(new CustomEvent(OM_SNAPSHOT_EVENT, { detail }));
-    void downloadOfficialSnapshot(detail.draft).then((msg) => {
+    void downloadOfficialSnapshot(readOpenBuilderDraft()).then((msg) => {
       setMsg(msg);
       setBusy(false);
     });
@@ -21,8 +24,8 @@ export function OmDownloadSnapshotButton() {
 
   return (
     <span className="inline-flex items-center gap-2">
-      <button type="button" className={OM_CMD_BTN} onClick={onClick} disabled={busy}>
-        {busy ? 'Snapshot…' : 'Download official snapshot'}
+      <button type="button" className={OM_CMD_BTN} onClick={onClick} disabled={busy} title={EXPORT_WORKING_COPY_TITLE}>
+        {busy ? 'Exporting…' : EXPORT_WORKING_COPY_LABEL}
       </button>
       {msg ? <span className="text-[10px] text-green-800 max-w-[280px]">{msg}</span> : null}
     </span>

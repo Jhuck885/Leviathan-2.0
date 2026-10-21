@@ -1,10 +1,12 @@
 /**
- * Ask the open O&M Builder (if any) to save its book to the server before a number change.
+ * Ask the open O&M Builder (if any) to save its book to the server: the one save command.
  *
  * The builder answers 'mci-om-save-draft-now' by calling event.preventDefault() to claim the
- * request, then detail.done(ok) when its Save Draft finishes. When nothing claims the event,
+ * request, then detail.done(result) when its save finishes. When nothing claims the event,
  * as on the dashboard, there is no open book to save and the caller goes straight to the server.
  */
+import { toSaveResult, type SaveResult } from './om-save-command';
+
 export const OPEN_BOOK_SAVE_EVENT = 'mci-om-save-draft-now';
 
 /** 'saved': the builder saved; 'failed': it could not; 'none': no builder is open. */
@@ -15,13 +17,14 @@ export const OPEN_BOOK_SAVE_FAILED_MESSAGE =
 
 const BACKSTOP_MS = 15000;
 
-export function requestOpenBookSave(opts: { target?: EventTarget; timeoutMs?: number } = {}): Promise<OpenBookSave> {
+/** The named result of the open builder's save (see SaveResult); 15 s backstop for every caller. */
+export function requestSave(opts: { target?: EventTarget; timeoutMs?: number } = {}): Promise<SaveResult> {
   const target = opts.target ?? (typeof window === 'undefined' ? null : window);
-  if (!target) return Promise.resolve('none');
+  if (!target) return Promise.resolve({ kind: 'none' });
   return new Promise((resolve) => {
     let settled = false;
     let timer: ReturnType<typeof setTimeout> | undefined;
-    const settle = (r: OpenBookSave) => {
+    const settle = (r: SaveResult) => {
       if (settled) return;
       settled = true;
       if (timer !== undefined) clearTimeout(timer);
@@ -29,16 +32,26 @@ export function requestOpenBookSave(opts: { target?: EventTarget; timeoutMs?: nu
     };
     const event = new CustomEvent(OPEN_BOOK_SAVE_EVENT, {
       cancelable: true,
-      detail: { done: (ok: boolean) => settle(ok ? 'saved' : 'failed') },
+      detail: { done: (r: SaveResult | boolean) => settle(toSaveResult(r)) },
     });
     const claimed = !target.dispatchEvent(event);
     if (!claimed) {
-      settle('none');
+      settle({ kind: 'none' });
       return;
     }
     // Backstop only for a builder that claimed the request and never reported back.
-    if (!settled) timer = setTimeout(() => settle('failed'), opts.timeoutMs ?? BACKSTOP_MS);
+    if (!settled) timer = setTimeout(() => settle({ kind: 'failed', reason: 'timeout' }), opts.timeoutMs ?? BACKSTOP_MS);
   });
+}
+
+/** Rename, Revise and the number dialogs only need saved / not saved / nothing open. */
+export function toOpenBookSave(r: SaveResult): OpenBookSave {
+  if (r.kind === 'none') return 'none';
+  return r.kind === 'saved' || r.kind === 'saved-text-only' ? 'saved' : 'failed';
+}
+
+export function requestOpenBookSave(opts: { target?: EventTarget; timeoutMs?: number } = {}): Promise<OpenBookSave> {
+  return requestSave(opts).then(toOpenBookSave);
 }
 
 /**
@@ -82,19 +95,19 @@ export function whenIdle(
  * flight (up to 10 s, inside the caller's 15 s backstop), then save. dispose() on unmount stops
  * waits that have not saved yet and reports them as not saved right away.
  */
-export function createSaveNowResponder(isBusy: () => boolean, save: () => Promise<boolean>) {
+export function createSaveNowResponder(isBusy: () => boolean, save: () => Promise<SaveResult | boolean>) {
   const pending = new Set<() => void>();
   const onSaveNow = (event: Event) => {
     event.preventDefault(); // tells the caller an open book is answering this save request
-    const done = (event as CustomEvent<{ done?: (ok: boolean) => void }>).detail?.done;
+    const done = (event as CustomEvent<{ done?: (r: SaveResult | boolean) => void }>).detail?.done;
     let cancel = () => {};
-    const finish = (ok: boolean) => {
+    const finish = (r: SaveResult) => {
       pending.delete(abort);
-      done?.(ok);
+      done?.(r);
     };
     const abort = () => {
       cancel();
-      finish(false);
+      finish({ kind: 'failed', reason: 'no-context' });
     };
     pending.add(abort);
     cancel = whenIdle(
@@ -102,11 +115,11 @@ export function createSaveNowResponder(isBusy: () => boolean, save: () => Promis
       () => {
         pending.delete(abort);
         void save().then(
-          (ok) => done?.(ok),
-          () => done?.(false)
+          (r) => done?.(r),
+          () => done?.({ kind: 'failed', reason: 'no-context' })
         );
       },
-      () => finish(false)
+      () => finish({ kind: 'failed', reason: 'busy' })
     );
   };
   const dispose = () => {

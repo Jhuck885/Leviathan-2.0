@@ -1,0 +1,256 @@
+// Ribbon R0a: the one save command and its named results (spec rev5 §7). Save Draft, Ctrl+S, the
+// Leave dialog, Save & Close and Copy to new number all go through it; Rename / Revise keep the
+// three-way answer they had.
+import { describe, expect, it, vi } from 'vitest';
+import {
+  closeActionFor,
+  copyActionFor,
+  clearsDirty,
+  FAILED_MESSAGES,
+  leaveActionFor,
+  MISSING_ON_SERVER_MESSAGE,
+  resultFromServerReply,
+  runSaveCommand,
+  saveResultReason,
+  type SaveResult,
+} from '@/lib/om-save-command';
+import { createSaveNowResponder, requestOpenBookSave, requestSave, toOpenBookSave } from '@/lib/om-open-book-save';
+import { HELD_SAVE_MESSAGE, markMissingOnServer } from '@/lib/om-held-save';
+
+const ALL: SaveResult[] = [
+  { kind: 'saved', drive: false },
+  { kind: 'saved', drive: true },
+  { kind: 'saved-text-only' },
+  { kind: 'browser-only', reason: 'Server said 500.' },
+  { kind: 'held' },
+  { kind: 'needs-sign-in' },
+  { kind: 'failed', reason: 'no-context' },
+  { kind: 'failed', reason: 'busy' },
+  { kind: 'failed', reason: 'missing-on-server' },
+  { kind: 'failed', reason: 'timeout' },
+  { kind: 'none' },
+];
+
+describe('the server reply as a named result', () => {
+  it('saved needs HTTP OK and data.ok; Drive is reported', () => {
+    expect(resultFromServerReply({ ok: true, status: 200, data: { ok: true } })).toEqual({ kind: 'saved', drive: false });
+    expect(resultFromServerReply({ ok: true, status: 200, data: { ok: true, source: 'drive' } })).toEqual({ kind: 'saved', drive: true });
+    expect(resultFromServerReply({ ok: true, status: 200, data: { ok: true, source: 'both' } })).toEqual({ kind: 'saved', drive: true });
+  });
+
+  it('an HTTP-OK reply with data.ok false is browser-only (it used to count as saved)', () => {
+    expect(resultFromServerReply({ ok: true, status: 200, data: { ok: false } })).toEqual({ kind: 'browser-only', reason: 'Server said 200.' });
+    expect(resultFromServerReply({ ok: true, status: 200, data: {} }).kind).toBe('browser-only');
+  });
+
+  it('HTTP errors are browser-only with the server reason, or the status', () => {
+    expect(resultFromServerReply({ ok: false, status: 500, data: { error: 'Database down' } })).toEqual({ kind: 'browser-only', reason: 'Database down' });
+    expect(resultFromServerReply({ ok: false, status: 503, data: {} })).toEqual({ kind: 'browser-only', reason: 'Server said 503.' });
+    expect(resultFromServerReply({ ok: false, status: 0, data: {} })).toEqual({ kind: 'browser-only', reason: 'The server did not keep this book.' });
+  });
+
+  it('the text-only retry that succeeded is saved-text-only', () => {
+    expect(resultFromServerReply({ ok: true, status: 200, data: { ok: true }, textOnly: true })).toEqual({ kind: 'saved-text-only' });
+  });
+});
+
+describe('runSaveCommand: the checks on every save path', () => {
+  const deps = (o: { ctx?: boolean; missing?: boolean; held?: boolean } = {}) => {
+    const persistLocal = vi.fn();
+    const post = vi.fn(async (): Promise<SaveResult> => ({ kind: 'saved', drive: false }));
+    return {
+      persistLocal,
+      post,
+      d: { hasContext: () => o.ctx ?? true, isMissing: () => !!o.missing, isHeld: () => !!o.held, persistLocal, post },
+    };
+  };
+
+  it('no manual loaded: failed no-context, nothing saved', async () => {
+    const t = deps({ ctx: false });
+    expect(await runSaveCommand(t.d)).toEqual({ kind: 'failed', reason: 'no-context' });
+    expect(t.post).not.toHaveBeenCalled();
+    expect(t.persistLocal).not.toHaveBeenCalled();
+  });
+
+  it('missing on the server: keeps the work in this browser (forced, AutoSave off too), then failed missing-on-server', async () => {
+    const t = deps({ missing: true });
+    expect(await runSaveCommand(t.d)).toEqual({ kind: 'failed', reason: 'missing-on-server' });
+    expect(t.persistLocal).toHaveBeenCalledWith(true);
+    expect(t.post).not.toHaveBeenCalled();
+  });
+
+  it('server hold on: kept in this browser, held, no server save', async () => {
+    const t = deps({ held: true });
+    expect(await runSaveCommand(t.d)).toEqual({ kind: 'held' });
+    expect(t.persistLocal).toHaveBeenCalledWith(true);
+    expect(t.post).not.toHaveBeenCalled();
+  });
+
+  it('otherwise the server save runs and its result is returned', async () => {
+    const t = deps();
+    t.post.mockResolvedValueOnce({ kind: 'browser-only', reason: 'x' });
+    expect(await runSaveCommand(t.d)).toEqual({ kind: 'browser-only', reason: 'x' });
+    expect(t.persistLocal).not.toHaveBeenCalled();
+  });
+});
+
+describe('requestSave: one command for every caller', () => {
+  it("'none' when no builder is open", async () => {
+    expect(await requestSave({ target: new EventTarget() })).toEqual({ kind: 'none' });
+  });
+
+  it('passes the builder’s named result through, and keeps the 15 s backstop as failed timeout', async () => {
+    for (const r of ALL.filter((x) => x.kind !== 'none')) {
+      const target = new EventTarget();
+      target.addEventListener('mci-om-save-draft-now', (e) => {
+        e.preventDefault();
+        (e as CustomEvent<{ done: (r: SaveResult) => void }>).detail.done(r);
+      });
+      expect(await requestSave({ target })).toEqual(r);
+    }
+    const silent = new EventTarget();
+    silent.addEventListener('mci-om-save-draft-now', (e) => e.preventDefault());
+    expect(await requestSave({ target: silent, timeoutMs: 20 })).toEqual({ kind: 'failed', reason: 'timeout' });
+  });
+
+  it('Rename / Revise still get saved / failed / none; only a server save counts as saved', async () => {
+    const coarse = Object.fromEntries(ALL.map((r) => [r.kind + ('reason' in r ? ':' + r.reason : '') + ('drive' in r ? ':' + r.drive : ''), toOpenBookSave(r)]));
+    expect(coarse).toEqual({
+      'saved:false': 'saved',
+      'saved:true': 'saved',
+      'saved-text-only': 'saved',
+      'browser-only:Server said 500.': 'failed',
+      held: 'failed',
+      'needs-sign-in': 'failed',
+      'failed:no-context': 'failed',
+      'failed:busy': 'failed',
+      'failed:missing-on-server': 'failed',
+      'failed:timeout': 'failed',
+      none: 'none',
+    });
+    const target = new EventTarget();
+    target.addEventListener('mci-om-save-draft-now', (e) => {
+      e.preventDefault();
+      (e as CustomEvent<{ done: (r: SaveResult) => void }>).detail.done({ kind: 'held' });
+    });
+    expect(await requestOpenBookSave({ target })).toBe('failed');
+  });
+
+  it('a save already running is waited for, then the command saves again and reports its result', async () => {
+    vi.useFakeTimers();
+    try {
+      let busy = true;
+      const save = vi.fn(async (): Promise<SaveResult> => ({ kind: 'saved-text-only' }));
+      const target = new EventTarget();
+      const r = createSaveNowResponder(() => busy, save);
+      target.addEventListener('mci-om-save-draft-now', r.onSaveNow);
+      const pending = requestSave({ target });
+      await vi.advanceTimersByTimeAsync(1000);
+      expect(save).not.toHaveBeenCalled();
+      busy = false;
+      await vi.advanceTimersByTimeAsync(500);
+      expect(save).toHaveBeenCalledTimes(1);
+      expect(await pending).toEqual({ kind: 'saved-text-only' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('a save that never stops running gives up as failed busy', async () => {
+    vi.useFakeTimers();
+    try {
+      const target = new EventTarget();
+      const r = createSaveNowResponder(() => true, async () => ({ kind: 'saved', drive: false }));
+      target.addEventListener('mci-om-save-draft-now', r.onSaveNow);
+      const pending = requestSave({ target, timeoutMs: 60000 });
+      await vi.advanceTimersByTimeAsync(11000);
+      expect(await pending).toEqual({ kind: 'failed', reason: 'busy' });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe('what each caller does with the result (spec §7 table)', () => {
+  it('reasons in plain words', () => {
+    expect(saveResultReason({ kind: 'failed', reason: 'missing-on-server' })).toBe(
+      'This manual no longer exists on the server. Your latest work is saved in this browser. Export a working copy to keep it on your computer.'
+    );
+    expect(FAILED_MESSAGES).toEqual({
+      'no-context': "The manual isn't loaded yet. Reload and try again.",
+      busy: 'A save is already running. Wait for it to finish.',
+      'missing-on-server': MISSING_ON_SERVER_MESSAGE,
+      timeout: 'Saving took too long. Your work is kept in this browser. Try again.',
+    });
+    expect(saveResultReason({ kind: 'held' })).toBe(HELD_SAVE_MESSAGE);
+    expect(saveResultReason({ kind: 'browser-only', reason: 'Server said 500.' })).toBe('Saved in this browser only. Server said 500.');
+    expect(saveResultReason({ kind: 'none' })).toBe("The manual isn't ready yet. Try again.");
+  });
+
+  it('unsaved changes clear only when the server has the manual', () => {
+    expect(ALL.filter(clearsDirty).map((r) => r.kind)).toEqual(['saved', 'saved', 'saved-text-only']);
+  });
+
+  it('Save & Close closes on saved, asks on saved-text-only, does nothing on sign-in, stays with the reason otherwise', () => {
+    expect(closeActionFor({ kind: 'saved', drive: false })).toEqual({ kind: 'close' });
+    expect(closeActionFor({ kind: 'saved-text-only' })).toEqual({
+      kind: 'ask',
+      question:
+        'All pictures, HMI plates and the cover image are only in this browser. The manual shows them here, but not on the server or other computers until it saves in full. Close anyway?',
+    });
+    expect(closeActionFor({ kind: 'needs-sign-in' })).toEqual({ kind: 'nothing' });
+    expect(closeActionFor({ kind: 'failed', reason: 'timeout' })).toEqual({
+      kind: 'stay',
+      failed: true,
+      message: 'Save failed · Retry. Saving took too long. Your work is kept in this browser. Try again.',
+    });
+    expect(closeActionFor({ kind: 'browser-only', reason: 'Server said 500.' })).toEqual({ kind: 'stay', failed: false, message: 'Saved in this browser only. Server said 500.' });
+    expect(closeActionFor({ kind: 'held' })).toEqual({ kind: 'stay', failed: false, message: HELD_SAVE_MESSAGE });
+    expect(closeActionFor({ kind: 'none' })).toEqual({ kind: 'stay', failed: false, message: "The manual isn't ready yet. Try again." });
+  });
+
+  it('Leave dialog: leaves on saved or nothing open; otherwise stays with the reason ending "Leave anyway?"; Export only when missing', () => {
+    expect(leaveActionFor({ kind: 'saved', drive: true })).toEqual({ kind: 'leave' });
+    expect(leaveActionFor({ kind: 'none' })).toEqual({ kind: 'leave' });
+    expect(leaveActionFor({ kind: 'needs-sign-in' })).toEqual({ kind: 'nothing' });
+    expect(leaveActionFor({ kind: 'saved-text-only' })).toMatchObject({ kind: 'stay', offerExport: false });
+    expect((leaveActionFor({ kind: 'saved-text-only' }) as { message: string }).message).toMatch(/until it saves in full\. Leave anyway\?$/);
+    expect(leaveActionFor({ kind: 'failed', reason: 'busy' })).toEqual({
+      kind: 'stay',
+      offerExport: false,
+      message: 'A save is already running. Wait for it to finish. Leave anyway?',
+    });
+    expect(leaveActionFor({ kind: 'failed', reason: 'missing-on-server' })).toEqual({
+      kind: 'stay',
+      offerExport: true,
+      message: MISSING_ON_SERVER_MESSAGE + ' Leave anyway?',
+    });
+    for (const r of ALL) if (!(r.kind === 'failed' && r.reason === 'missing-on-server')) expect(leaveActionFor(r)).not.toMatchObject({ offerExport: true });
+  });
+
+  it('Copy goes ahead only on saved; asks on saved-text-only; every other result stops with its reason', () => {
+    expect(copyActionFor({ kind: 'saved', drive: false })).toEqual({ kind: 'copy' });
+    expect(copyActionFor({ kind: 'saved-text-only' })).toEqual({
+      kind: 'ask',
+      question:
+        'All pictures, HMI plates and the cover image are only in this browser. The copy shows them here, but not on the server or other computers until it saves in full. Copy anyway?',
+    });
+    for (const r of ALL.filter((x) => x.kind !== 'saved' && x.kind !== 'saved-text-only')) {
+      const a = copyActionFor(r);
+      expect(a.kind).toBe('stop');
+      expect((a as { message: string }).message.startsWith('This book did not save. No copy was made. ')).toBe(true);
+    }
+    expect(copyActionFor({ kind: 'held' })).toEqual({ kind: 'stop', message: 'This book did not save. No copy was made. ' + HELD_SAVE_MESSAGE });
+  });
+});
+
+describe('missing on the server mid-session (hold poll)', () => {
+  it('keeps the work in this browser (forced) before the manual is marked missing', () => {
+    const calls: string[] = [];
+    markMissingOnServer('MCI-TRT-9999997-X-OMM-REV0', {
+      persistLocal: (force) => calls.push('persist ' + force),
+      markMissing: (doc) => calls.push('missing ' + doc),
+    });
+    expect(calls).toEqual(['persist true', 'missing MCI-TRT-9999997-X-OMM-REV0']);
+  });
+});

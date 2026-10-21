@@ -1,0 +1,340 @@
+// @vitest-environment jsdom
+// Ribbon R0a in the UI: Save & Close, Copy to new number, Ctrl+S, the Leave dialog and the unsaved
+// banner all use the one save command (no lookup of the Save Draft button by its text), and
+// "Manual not found" offers Export working copy (.json). The label is renamed on both surfaces.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { join } from 'node:path';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import type { SaveResult } from '@/lib/om-save-command';
+import { MISSING_ON_SERVER_MESSAGE, OM_SAVE_RESULT_EVENT } from '@/lib/om-save-command';
+import { captureDownloads, GOLDEN_DRAFT, GOLDEN_NAME, GOLDEN_SHA256, sha256 } from './fixtures/export-working-copy';
+
+const nav = vi.hoisted(() => ({ push: vi.fn(), close: vi.fn() }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: nav.push }) }));
+vi.mock('@/lib/om-open-session', () => ({ closeOmSession: nav.close }));
+vi.mock('@/components/AppNav', async () => {
+  const { createElement: h } = await import('react');
+  return { AppNav: () => h('header', null, h('a', { href: '/dashboard' }, 'Dashboard')) };
+});
+// Stand-in builder: a button labelled like the real one, so a text lookup would find it.
+const builder = vi.hoisted(() => ({ clicks: 0 }));
+vi.mock('@/components/OmBuilder', async () => {
+  const { createElement: h } = await import('react');
+  return { OmBuilder: () => h('button', { type: 'button', onClick: () => (builder.clicks += 1) }, 'Save Draft') };
+});
+
+import { OmSaveCloseButton } from '@/components/OmSaveCloseButton';
+import { OmCopyBookButton } from '@/components/OmCopyBookButton';
+import { OmDownloadSnapshotButton } from '@/components/OmDownloadSnapshotButton';
+import { OmMissingManual, NO_LOCAL_COPY_REASON } from '@/components/OmMissingManual';
+import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
+import OmBuilderClient from '@/app/om-builder/OmBuilderClient';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+const mount = async (el: React.ReactElement) => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  await act(async () => {
+    root = createRoot(host);
+    root.render(el);
+  });
+  return host;
+};
+const click = (el: Element) =>
+  act(async () => {
+    (el as HTMLElement).click();
+  });
+const button = (host: ParentNode, text: string) =>
+  [...host.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === text) as HTMLButtonElement | undefined;
+
+/** A builder answering the save command with `result`; counts the requests. */
+let answer: ((e: Event) => void) | null = null;
+const builderAnswers = (result: SaveResult) => {
+  const calls = { n: 0 };
+  answer = (e: Event) => {
+    e.preventDefault();
+    calls.n += 1;
+    (e as CustomEvent<{ done: (r: SaveResult) => void }>).detail.done(result);
+  };
+  window.addEventListener('mci-om-save-draft-now', answer);
+  return calls;
+};
+
+beforeEach(() => {
+  builder.clicks = 0;
+  localStorage.clear();
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  if (answer) window.removeEventListener('mci-om-save-draft-now', answer);
+  answer = null;
+  document.body.innerHTML = '';
+  vi.restoreAllMocks();
+  nav.push.mockReset();
+  nav.close.mockReset();
+});
+
+describe('label: Export working copy (.json)', () => {
+  it('the bottom bar shows the new label and the tooltip', async () => {
+    const host = await mount(createElement(OmDownloadSnapshotButton));
+    const b = host.querySelector('button')!;
+    expect(b.textContent).toBe('Export working copy (.json)');
+    expect(b.title).toBe('Saves the manual as it is now, including unsaved changes, to your computer. Not an official copy.');
+  });
+
+  it('no app text still says "Download official snapshot"', () => {
+    const hits: string[] = [];
+    const walk = (dir: string) => {
+      for (const f of readdirSync(dir)) {
+        const p = join(dir, f);
+        if (statSync(p).isDirectory()) {
+          if (f !== '__tests__') walk(p);
+        } else if (/\.(tsx?|css)$/.test(f) && readFileSync(p, 'utf8').includes('Download official snapshot')) hits.push(p);
+      }
+    };
+    walk(join(process.cwd(), 'src'));
+    expect(hits).toEqual([]);
+  });
+});
+
+describe('Save & Close', () => {
+  it('closes only after the save reports saved, and never clicks a Save Draft button', async () => {
+    const calls = builderAnswers({ kind: 'saved', drive: false });
+    const host = await mount(createElement('div', null, createElement('button', { onClick: () => (builder.clicks += 1) }, 'Save Draft'), createElement(OmSaveCloseButton)));
+    await click(button(host, 'Save & Close')!);
+    expect(calls.n).toBe(1);
+    expect(nav.close).toHaveBeenCalledTimes(1);
+    expect(builder.clicks).toBe(0);
+  });
+
+  it('browser-only: stays and shows the reason; failed: "Save failed · Retry" with the reason', async () => {
+    builderAnswers({ kind: 'browser-only', reason: 'Server said 500.' });
+    let host = await mount(createElement(OmSaveCloseButton));
+    await click(button(host, 'Save & Close')!);
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=status]')!.textContent).toBe('Saved in this browser only. Server said 500.');
+    act(() => root?.unmount());
+    window.removeEventListener('mci-om-save-draft-now', answer!);
+    builderAnswers({ kind: 'failed', reason: 'timeout' });
+    host = await mount(createElement(OmSaveCloseButton));
+    await click(button(host, 'Save & Close')!);
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=status]')!.textContent).toBe('Save failed · Retry. Saving took too long. Your work is kept in this browser. Try again.');
+    expect(host.querySelector('[role=status]')!.className).toContain('text-red-700');
+  });
+
+  it('saved-text-only asks first and closes only on "Close anyway"', async () => {
+    builderAnswers({ kind: 'saved-text-only' });
+    const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+    const host = await mount(createElement(OmSaveCloseButton));
+    await click(button(host, 'Save & Close')!);
+    expect(confirm.mock.calls[0][0]).toMatch(/only in this browser.*Close anyway\?$/);
+    expect(nav.close).not.toHaveBeenCalled();
+    await click(button(host, 'Save & Close')!);
+    expect(nav.close).toHaveBeenCalledTimes(1);
+  });
+
+  it('needs-sign-in: no second navigation and no message', async () => {
+    builderAnswers({ kind: 'needs-sign-in' });
+    const host = await mount(createElement(OmSaveCloseButton));
+    await click(button(host, 'Save & Close')!);
+    expect(nav.close).not.toHaveBeenCalled();
+    expect(host.querySelector('[role=status]')).toBeNull();
+  });
+});
+
+describe('Copy to new number', () => {
+  const run = async (result: SaveResult, confirmAnswer?: boolean) => {
+    builderAnswers(result);
+    vi.spyOn(window, 'prompt').mockReturnValue('MCI-TRT-9999997-NEW-OMM-REV0');
+    if (confirmAnswer !== undefined) vi.spyOn(window, 'confirm').mockReturnValue(confirmAnswer);
+    const fetchMock = vi.fn(async () => ({ ok: false, json: async () => ({ error: 'stop here' }) }));
+    vi.stubGlobal('fetch', fetchMock);
+    const host = await mount(createElement(OmCopyBookButton, { documentNumber: 'MCI-TRT-9999997-OLD-OMM-REV0' }));
+    await click(button(host, 'Copy to new number')!);
+    vi.unstubAllGlobals();
+    return { fetchMock, text: host.textContent || '' };
+  };
+
+  it('copies after a full save', async () => {
+    const r = await run({ kind: 'saved', drive: false });
+    expect(r.fetchMock).toHaveBeenCalledWith('/api/drafts/copy', expect.objectContaining({ method: 'POST' }));
+  });
+
+  it('stops with the reason on any other result (held, browser-only, missing)', async () => {
+    for (const res of [{ kind: 'held' }, { kind: 'browser-only', reason: 'Server said 500.' }, { kind: 'failed', reason: 'missing-on-server' }] as SaveResult[]) {
+      const r = await run(res);
+      expect(r.fetchMock).not.toHaveBeenCalled();
+      expect(r.text).toContain('This book did not save. No copy was made.');
+      act(() => root?.unmount());
+      window.removeEventListener('mci-om-save-draft-now', answer!);
+      vi.restoreAllMocks();
+    }
+  });
+
+  it('saved-text-only asks "Copy anyway?" and copies only on yes', async () => {
+    let r = await run({ kind: 'saved-text-only' }, false);
+    expect(r.fetchMock).not.toHaveBeenCalled();
+    act(() => root?.unmount());
+    window.removeEventListener('mci-om-save-draft-now', answer!);
+    vi.restoreAllMocks();
+    r = await run({ kind: 'saved-text-only' }, true);
+    expect(r.fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('builder page: Ctrl+S, unsaved banner, Leave dialog', () => {
+  const BANNER = 'Unsaved changes';
+  const page = async () => {
+    const host = await mount(createElement(OmBuilderClient));
+    await act(async () => {
+      host.dispatchEvent(new Event('input', { bubbles: true }));
+      await new Promise((r) => setTimeout(r, 5));
+    });
+    expect(host.textContent).toContain(BANNER);
+    return host;
+  };
+  const result = (r: SaveResult) =>
+    act(async () => {
+      window.dispatchEvent(new CustomEvent(OM_SAVE_RESULT_EVENT, { detail: r }));
+    });
+  const leave = async (host: HTMLElement) => {
+    await click(host.querySelector('header a')!);
+    expect(document.querySelector('[role=dialog]')).not.toBeNull();
+    await click(button(document, 'Save draft')!);
+  };
+
+  it('Ctrl+S runs the save command, not a click on the Save Draft button', async () => {
+    const calls = builderAnswers({ kind: 'saved', drive: false });
+    await page();
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 's', ctrlKey: true }));
+    });
+    expect(calls.n).toBe(1);
+    expect(builder.clicks).toBe(0);
+  });
+
+  it('the unsaved banner clears from the save result: saved and saved-text-only, not browser-only / held / failed', async () => {
+    const host = await page();
+    for (const r of [{ kind: 'browser-only', reason: 'x' }, { kind: 'held' }, { kind: 'failed', reason: 'busy' }, { kind: 'none' }] as SaveResult[]) {
+      await result(r);
+      expect(host.textContent).toContain(BANNER);
+    }
+    await result({ kind: 'saved-text-only' });
+    expect(host.textContent).not.toContain(BANNER);
+  });
+
+  it('clicking a button labelled Save Draft no longer clears the banner by itself', async () => {
+    const host = await page();
+    await click(button(host, 'Save Draft')!);
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 900));
+    });
+    expect(host.textContent).toContain(BANNER);
+  });
+
+  it('Leave dialog: saved navigates', async () => {
+    builderAnswers({ kind: 'saved', drive: false });
+    const host = await page();
+    await leave(host);
+    expect(nav.push).toHaveBeenCalledWith('/dashboard');
+    expect(builder.clicks).toBe(0);
+  });
+
+  it('Leave dialog: browser-only stays with the reason and [Stay] [Leave anyway]', async () => {
+    builderAnswers({ kind: 'browser-only', reason: 'Server said 500.' });
+    const host = await page();
+    await leave(host);
+    expect(nav.push).not.toHaveBeenCalled();
+    expect(document.querySelector('[role=alert]')!.textContent).toBe('Saved in this browser only. Server said 500. Leave anyway?');
+    expect(button(document, 'Stay')).toBeTruthy();
+    expect(button(document, 'Export working copy (.json)')).toBeUndefined();
+    await click(button(document, 'Leave anyway')!);
+    expect(nav.push).toHaveBeenCalledWith('/dashboard');
+  });
+
+  it('Leave dialog: missing on the server offers [Export working copy (.json)] [Leave anyway]', async () => {
+    builderAnswers({ kind: 'failed', reason: 'missing-on-server' });
+    const snap = (e: Event) => {
+      (e as CustomEvent<{ draft?: unknown }>).detail.draft = GOLDEN_DRAFT;
+    };
+    window.addEventListener('mci-om-snapshot', snap);
+    try {
+      const host = await page();
+      await leave(host);
+      expect(document.querySelector('[role=alert]')!.textContent).toBe(MISSING_ON_SERVER_MESSAGE + ' Leave anyway?');
+      expect(button(document, 'Stay')).toBeUndefined();
+      const files = captureDownloads();
+      await click(button(document, 'Export working copy (.json)')!);
+      expect(files.map((f) => f.name)).toEqual([GOLDEN_NAME]);
+      expect(nav.push).not.toHaveBeenCalled();
+    } finally {
+      window.removeEventListener('mci-om-snapshot', snap);
+    }
+  });
+
+  it('the plain Leave dialog is unchanged', async () => {
+    const host = await mount(createElement(LeaveSaveDialog, { open: true, onSave: () => {}, onDiscard: () => {}, onCancel: () => {} }));
+    expect(host.textContent).toContain('You have unsaved changes on this O&M draft.');
+    expect(button(host, 'Save draft')).toBeTruthy();
+    expect(button(host, "Don't save")).toBeTruthy();
+    expect(button(host, 'Cancel')).toBeTruthy();
+  });
+});
+
+describe('"Manual not found": Export working copy (.json) primary, Dashboard secondary', () => {
+  it('mid-session: says the work is in this browser and exports the manual still loaded (golden bytes)', async () => {
+    const files = captureDownloads();
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-21T17:00:00.000Z'));
+    try {
+      const host = await mount(createElement(OmMissingManual, { documentNumber: GOLDEN_DRAFT.documentNumber, live: GOLDEN_DRAFT }));
+      expect(host.querySelector('h1')!.textContent).toBe('Manual not found');
+      expect(host.textContent).toContain('There is no saved manual under ' + GOLDEN_DRAFT.documentNumber);
+      expect(host.textContent).toContain(MISSING_ON_SERVER_MESSAGE);
+      const exp = button(host, 'Export working copy (.json)')!;
+      expect(exp.disabled).toBe(false);
+      expect(exp.className).toContain('bg-[#1565A3]');
+      const dash = host.querySelector('a[href="/dashboard"]')!;
+      expect(dash.className).toContain('bg-white');
+      expect(exp.compareDocumentPosition(dash) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+      await click(exp);
+      expect(files.map((f) => f.name)).toEqual([GOLDEN_NAME]);
+      expect(await sha256(files[0].blob)).toBe(GOLDEN_SHA256);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("at boot: exports this browser's copy of that manual", async () => {
+    const doc = 'MCI-TRT-9999997-BOOT-OMM-REV0';
+    localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: 'MCI-PS-9999997-OTHER-OMM-REV0', projectType: 'PS' }));
+    localStorage.setItem('mci_om_draft_' + doc, JSON.stringify({ fields: { s1_1: 'Kept here' }, ctx: { projectType: 'TRT', docType: 'OMM' } }));
+    const files = captureDownloads();
+    const host = await mount(createElement(OmMissingManual, { documentNumber: doc, live: null }));
+    expect(host.textContent).toContain(MISSING_ON_SERVER_MESSAGE);
+    await click(button(host, 'Export working copy (.json)')!);
+    expect(files.map((f) => f.name)).toEqual([doc + '-TEMPLATE-SNAPSHOT.json']);
+    const body = JSON.parse(await new Promise<string>((res) => {
+      const r = new FileReader();
+      r.onload = () => res(String(r.result));
+      r.readAsText(files[0].blob);
+    }));
+    expect(body).toMatchObject({ sourceDocumentNumber: doc, fields: { s1_1: 'Kept here' } });
+  });
+
+  it('at boot with no copy here: Export is disabled with the reason, and the "saved in this browser" line is not shown', async () => {
+    const host = await mount(createElement(OmMissingManual, { documentNumber: 'MCI-TRT-9999997-GONE-OMM-REV0', live: null }));
+    const exp = button(host, 'Export working copy (.json)')!;
+    expect(exp.disabled).toBe(true);
+    expect(exp.title).toBe(NO_LOCAL_COPY_REASON);
+    expect(host.textContent).toContain("There's no copy of this manual in this browser.");
+    expect(host.textContent).not.toContain('Your latest work is saved in this browser');
+    expect(host.querySelector('a[href="/dashboard"]')).not.toBeNull();
+  });
+});

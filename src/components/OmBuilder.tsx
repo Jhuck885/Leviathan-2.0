@@ -50,7 +50,6 @@ import {
   contextAfterLoad,
   isMissingManual,
   isOpenedFromManual,
-  missingManualMessage,
   isServerKnown,
   needsServerHold,
   readBootContext,
@@ -68,7 +67,14 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
-import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere } from '@/lib/om-open-book-save';
+import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, requestSave } from '@/lib/om-open-book-save';
+import {
+  OM_SAVE_RESULT_EVENT,
+  resultFromServerReply,
+  runSaveCommand,
+  type SaveResult,
+} from '@/lib/om-save-command';
+import { OmMissingManual } from './OmMissingManual';
 import { SafetyLegendContext } from './om-safety-legend-context';
 import { TablePrintContext, captionLookup, type TablePrintContextValue } from './om-table-print-context';
 import {
@@ -85,6 +91,7 @@ import {
   HELD_SAVE_MESSAGE,
   holdPollOutcome,
   pendingSignInSave,
+  markMissingOnServer,
   serverSaveBlocked,
 } from '@/lib/om-held-save';
 
@@ -180,8 +187,14 @@ export function OmBuilder() {
   }, [persistLocalNow]);
 
   const postDraft = useCallback(
-    async (silent: boolean) => {
-      if (!ctx || serverBusyRef.current || serverSaveBlocked(missingDocRef.current)) return false;
+    async (silent: boolean): Promise<SaveResult> => {
+      if (!ctx) return { kind: 'failed', reason: 'no-context' };
+      if (serverBusyRef.current) return { kind: 'failed', reason: 'busy' };
+      if (serverSaveBlocked(missingDocRef.current)) {
+        // Refused: keep the work in this browser first, so "saved in this browser" is true.
+        persistLocalNow(true);
+        return { kind: 'failed', reason: 'missing-on-server' };
+      }
       const liveMedia = mediaMapRef.current || mediaMap;
       let coverOut = await shrinkCoverImage(cover);
       if (String(coverOut.systemImageDataUrl || '').length > 400_000) {
@@ -275,7 +288,7 @@ export function OmBuilder() {
         revisionRows,
         sectionOverrides,
       });
-      if (silent && stamp === lastServerStampRef.current) return true;
+      if (silent && stamp === lastServerStampRef.current) return { kind: 'saved', drive: false };
       serverBusyRef.current = true;
       try {
         const first = await send(serverPayload);
@@ -283,7 +296,7 @@ export function OmBuilder() {
         const { needsAuth } = first;
         if (needsAuth) {
           goSignIn();
-          return false;
+          return { kind: 'needs-sign-in' };
         }
         const tooBig =
           res.status === 413 ||
@@ -299,7 +312,7 @@ export function OmBuilder() {
           data = retry.data;
           if (retry.needsAuth) {
             goSignIn();
-            return false;
+            return { kind: 'needs-sign-in' };
           }
           if (res.ok && data.ok) {
             lastServerStampRef.current = stamp;
@@ -310,7 +323,7 @@ export function OmBuilder() {
                 : 'Book text saved. Pictures were too large for one upload and stayed in this browser.'
             );
             setTimeout(() => setDraftStatus(''), 8000);
-            return true;
+            return resultFromServerReply({ ok: res.ok, status: res.status, data, textOnly: true });
           }
         }
         if (res.ok && data.ok) {
@@ -327,23 +340,22 @@ export function OmBuilder() {
                 : 'Draft saved. Open this number again any time.'
           );
           setTimeout(() => setDraftStatus(''), silent ? 4000 : 8000);
-          return true;
+          return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
-        const reason =
-          (typeof data.error === 'string' && data.error) ||
-          (res.status ? 'Server said ' + res.status + '.' : 'The server did not keep this book.');
-        setDraftStatus('Saved in this browser only. ' + reason);
+        // An HTTP-OK reply with data.ok false is not a server save either: browser-only.
+        const result = resultFromServerReply({ ok: res.ok, status: res.status, data });
+        setDraftStatus(result.kind === 'browser-only' ? 'Saved in this browser only. ' + result.reason : '');
         setTimeout(() => setDraftStatus(''), 8000);
-        return res.ok;
+        return result;
       } catch {
         setDraftStatus('Saved in this browser only (server unreachable).');
         setTimeout(() => setDraftStatus(''), 8000);
-        return false;
+        return { kind: 'browser-only', reason: 'The server could not be reached.' };
       } finally {
         serverBusyRef.current = false;
       }
     },
-    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow]
   );
 
   useEffect(() => {
@@ -385,6 +397,37 @@ export function OmBuilder() {
     postDraftRef.current = postDraft;
   }, [postDraft]);
 
+  // The one save command (Save Draft, Ctrl+S, Leave dialog, Save & Close, Copy): every caller goes
+  // through 'mci-om-save-draft-now', so they share one busy guard and the hold / missing checks.
+  const hasCtxRef = useRef(false);
+  hasCtxRef.current = !!ctx;
+  const saveRunningRef = useRef(false);
+  const runSaveCommandRef = useRef<() => Promise<SaveResult>>(async () => ({ kind: 'failed', reason: 'no-context' }));
+  runSaveCommandRef.current = async () => {
+    saveRunningRef.current = true;
+    setSaveBusy(true);
+    setDraftStatus('');
+    let result: SaveResult = { kind: 'failed', reason: 'no-context' };
+    try {
+      result = await runSaveCommand({
+        hasContext: () => hasCtxRef.current,
+        isMissing: () => serverSaveBlocked(missingDocRef.current),
+        isHeld: () => serverHoldRef.current,
+        persistLocal: (force) => persistLocalRef.current(force),
+        post: () => postDraftRef.current(false),
+      });
+      if (result.kind === 'held') {
+        setDraftStatus(HELD_SAVE_MESSAGE);
+        window.setTimeout(() => setDraftStatus(''), 8000);
+      }
+      return result;
+    } finally {
+      saveRunningRef.current = false;
+      setSaveBusy(false);
+      window.dispatchEvent(new CustomEvent(OM_SAVE_RESULT_EVENT, { detail: result }));
+    }
+  };
+
   useEffect(() => {
     const retryTimers = new Set<number>();
     const later = (fn: () => void, ms: number) => {
@@ -412,8 +455,8 @@ export function OmBuilder() {
       later,
     });
     const saveNow = createSaveNowResponder(
-      () => serverBusyRef.current,
-      () => postDraftRef.current(false)
+      () => serverBusyRef.current || saveRunningRef.current,
+      () => runSaveCommandRef.current()
     );
     window.addEventListener('mci-om-save-draft', onSave);
     window.addEventListener('mci-om-save-draft-now', saveNow.onSaveNow);
@@ -462,8 +505,9 @@ export function OmBuilder() {
           // Load the server copy properly instead of saving over it from what was painted here.
           window.location.reload();
         } else if (outcome === 'missing') {
-          // ctx stays set from the hold; markMissing blocks every server save from here on.
-          markMissing(openDocNumber);
+          // ctx stays set from the hold; markMissing blocks every server save from here on. The work
+          // is kept in this browser first (even with AutoSave off), so the screen's message is true.
+          markMissingOnServer(openDocNumber, { persistLocal: (force) => persistLocalRef.current(force), markMissing });
           setServerHold(null);
         } else if (outcome === 'release') {
           setServerHold(null);
@@ -1004,18 +1048,8 @@ export function OmBuilder() {
     }
   };
 
-  const saveDraft = async () => {
-    if (!ctx) {
-      alert('No document context \u2014 open O&M from the generator first.');
-      return;
-    }
-    setSaveBusy(true);
-    setDraftStatus('');
-    try {
-      await postDraft(false);
-    } finally {
-      setSaveBusy(false);
-    }
+  const saveDraft = () => {
+    void requestSave();
   };
 
   if (!checked) {
@@ -1027,20 +1061,7 @@ export function OmBuilder() {
   }
 
   if (missingDoc) {
-    return (
-      <main className="max-w-[960px] mx-auto p-6">
-        <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center" data-testid="om-missing-manual">
-          <h1 className="text-lg font-bold text-mci-charcoal mb-2">Manual not found</h1>
-          <p className="text-sm text-gray-600 mb-6">{missingManualMessage(missingDoc)}</p>
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
-          >
-            ← Dashboard
-          </Link>
-        </div>
-      </main>
-    );
+    return <OmMissingManual documentNumber={missingDoc} live={snapshotRef.current} />;
   }
 
   if (!ctx) {

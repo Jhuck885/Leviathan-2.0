@@ -1,0 +1,75 @@
+'use client';
+
+import { useState } from 'react';
+import Link from 'next/link';
+import { missingManualMessage } from '@/lib/om-open-context';
+import { MISSING_ON_SERVER_MESSAGE } from '@/lib/om-save-command';
+import {
+  countText,
+  downloadOfficialSnapshot,
+  EXPORT_WORKING_COPY_LABEL,
+  EXPORT_WORKING_COPY_TITLE,
+  readLiveCartaDraft,
+  type LiveCartaDraft,
+} from '@/lib/om-official-snapshot';
+
+export const NO_LOCAL_COPY_REASON = "There's no copy of this manual in this browser.";
+
+type Props = {
+  documentNumber: string;
+  /** The manual still loaded in the builder (missing mid-session); null when it went missing at boot. */
+  live: LiveCartaDraft | null;
+};
+
+/**
+ * "Manual not found": the builder (and its bar) is gone, so Export working copy is offered here.
+ * Mid-session it exports the manual still in memory; at boot, this browser's copy of it. With no
+ * copy that has section text, Export is disabled with the reason and the "saved here" line is left out.
+ */
+export function OmMissingManual({ documentNumber, live }: Props) {
+  const [msg, setMsg] = useState('');
+  const [source] = useState<LiveCartaDraft | null>(() => (live?.documentNumber ? live : readLiveCartaDraft(documentNumber)));
+  const canExport = !!source?.documentNumber && countText(source.fields) > 0;
+
+  const onExport = () => {
+    void downloadOfficialSnapshot(source).then(setMsg);
+  };
+
+  return (
+    <main className="max-w-[960px] mx-auto p-6">
+      <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center" data-testid="om-missing-manual">
+        <h1 className="text-lg font-bold text-mci-charcoal mb-2">Manual not found</h1>
+        <p className="text-sm text-gray-600 mb-2">{missingManualMessage(documentNumber)}</p>
+        {canExport ? <p className="text-sm text-gray-600 mb-6">{MISSING_ON_SERVER_MESSAGE}</p> : <div className="mb-4" />}
+        <div className="flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={onExport}
+            disabled={!canExport}
+            title={canExport ? EXPORT_WORKING_COPY_TITLE : NO_LOCAL_COPY_REASON}
+            aria-describedby={canExport ? undefined : 'om-missing-export-reason'}
+            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-[#1565A3] text-white border border-[#1565A3] hover:bg-[#0F4F82] disabled:opacity-50 disabled:cursor-default"
+          >
+            {EXPORT_WORKING_COPY_LABEL}
+          </button>
+          <Link
+            href="/dashboard"
+            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded border border-gray-300 bg-white text-mci-charcoal hover:bg-gray-50"
+          >
+            ← Dashboard
+          </Link>
+        </div>
+        {canExport ? null : (
+          <p id="om-missing-export-reason" className="text-xs text-gray-500 mt-3">
+            {NO_LOCAL_COPY_REASON}
+          </p>
+        )}
+        {msg ? (
+          <p role="status" className="text-xs text-gray-600 mt-3">
+            {msg}
+          </p>
+        ) : null}
+      </div>
+    </main>
+  );
+}

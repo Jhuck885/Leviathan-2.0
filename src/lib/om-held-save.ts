@@ -62,6 +62,18 @@ export function serverSaveBlocked(missingDoc: string): boolean {
   return !!missingDoc;
 }
 
+/**
+ * The open book was found missing on the server mid-session (hold poll): keep the work in this
+ * browser first, even with AutoSave off, then show "Manual not found", which says it is kept here.
+ */
+export function markMissingOnServer(
+  documentNumber: string,
+  deps: { persistLocal: (force: boolean) => void; markMissing: (documentNumber: string) => void }
+): void {
+  deps.persistLocal(true);
+  deps.markMissing(documentNumber);
+}
+
 /** The save left pending at sign-in: nothing to do, wait while paused, or save now. */
 export function pendingSignInSave(opts: {
   pending: string;

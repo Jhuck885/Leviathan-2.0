@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { resetJobDetailsForCopy } from '@/lib/om-copy-reset';
+import { requestSave } from '@/lib/om-open-book-save';
+import { copyActionFor } from '@/lib/om-save-command';
 
 type Props = {
   documentNumber: string;
@@ -43,27 +45,6 @@ function retargetLocal(prefix: string, from: string, to: string, ctx?: Record<st
   localStorage.setItem(prefix + to, next);
 }
 
-function saveOpenBook(): Promise<boolean> {
-  return new Promise((resolve) => {
-    let settled = false;
-    const timer = window.setTimeout(() => {
-      if (!settled) resolve(false);
-    }, 15000);
-    window.dispatchEvent(
-      new CustomEvent('mci-om-save-draft-now', {
-        detail: {
-          done: (ok: boolean) => {
-            if (settled) return;
-            settled = true;
-            window.clearTimeout(timer);
-            resolve(!!ok);
-          },
-        },
-      })
-    );
-  });
-}
-
 export function OmCopyBookButton({ documentNumber }: Props) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -77,10 +58,11 @@ export function OmCopyBookButton({ documentNumber }: Props) {
     if (!to || !to.trim() || to.trim() === documentNumber) return;
     setBusy(true);
     setMsg('Saving this book, then copying…');
-    const saved = await saveOpenBook();
-    if (!saved) {
+    // The one save command; it copies the stored server book, so only a full save goes ahead.
+    const action = copyActionFor(await requestSave());
+    if (action.kind === 'stop' || (action.kind === 'ask' && !window.confirm(action.question))) {
       setBusy(false);
-      setMsg('This book did not save. No copy was made.');
+      setMsg(action.kind === 'stop' ? action.message : 'No copy was made.');
       return;
     }
     try {

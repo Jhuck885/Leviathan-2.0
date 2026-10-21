@@ -7,17 +7,9 @@ import { LeaveSaveDialog } from '@/components/LeaveSaveDialog';
 import { AppNav } from '@/components/AppNav';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { contextForOpenedManual, isOpenedFromManual } from '@/lib/om-open-context';
-
-function clickSaveDraft(): boolean {
-  const buttons = Array.from(document.querySelectorAll('button'));
-  const saveBtn = buttons.find((b) => {
-    const t = (b.textContent || '').trim();
-    return t === 'Save Draft' || t === 'Saving\u2026';
-  });
-  if (!saveBtn) return false;
-  saveBtn.click();
-  return true;
-}
+import { requestSave } from '@/lib/om-open-book-save';
+import { clearsDirty, leaveActionFor, OM_SAVE_RESULT_EVENT, type SaveResult } from '@/lib/om-save-command';
+import { downloadOfficialSnapshot, readOpenBuilderDraft } from '@/lib/om-official-snapshot';
 
 function contextDocumentNumber(): string {
   try {
@@ -36,6 +28,8 @@ export default function OmBuilderClient() {
   const [leaveOpen, setLeaveOpen] = useState(false);
   const [pendingHref, setPendingHref] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Why the Leave dialog's save did not let the page go (null: the plain question).
+  const [leaveNotice, setLeaveNotice] = useState<{ message: string; offerExport: boolean } | null>(null);
   const [booted, setBooted] = useState(false);
   const dirtyRef = useRef(false);
 
@@ -94,8 +88,7 @@ export default function OmBuilderClient() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
-        clickSaveDraft();
-        setDirty(false);
+        void requestSave();
       }
     };
     window.addEventListener('keydown', onKey);
@@ -122,27 +115,28 @@ export default function OmBuilderClient() {
     return () => document.removeEventListener('click', onClick, true);
   }, []);
 
+  // Unsaved changes clear from the save command's result, whoever ran it.
   useEffect(() => {
-    const onClick = (e: MouseEvent) => {
-      const el = e.target as HTMLElement | null;
-      const btn = el?.closest('button');
-      if (!btn) return;
-      const t = (btn.textContent || '').trim();
-      if (t === 'Save Draft' || t === 'Saving\u2026' || t === 'Save & Close') {
-        setTimeout(() => setDirty(false), 800);
-      }
+    const onResult = (e: Event) => {
+      const result = (e as CustomEvent<SaveResult>).detail;
+      if (result && clearsDirty(result)) setDirty(false);
     };
-    document.addEventListener('click', onClick, true);
-    return () => document.removeEventListener('click', onClick, true);
+    window.addEventListener(OM_SAVE_RESULT_EVENT, onResult);
+    return () => window.removeEventListener(OM_SAVE_RESULT_EVENT, onResult);
   }, []);
 
   const onSave = async () => {
     setBusy(true);
     try {
-      clickSaveDraft();
-      await new Promise((r) => setTimeout(r, 900));
+      const action = leaveActionFor(await requestSave());
+      if (action.kind === 'stay') {
+        setLeaveNotice({ message: action.message, offerExport: action.offerExport });
+        return;
+      }
+      if (action.kind === 'nothing') return;
       setDirty(false);
       setLeaveOpen(false);
+      setLeaveNotice(null);
       const href = pendingHref;
       setPendingHref(null);
       if (href) router.push(href);
@@ -151,9 +145,14 @@ export default function OmBuilderClient() {
     }
   };
 
+  const onExport = () => {
+    void downloadOfficialSnapshot(readOpenBuilderDraft());
+  };
+
   const onDiscard = () => {
     setDirty(false);
     setLeaveOpen(false);
+    setLeaveNotice(null);
     const href = pendingHref;
     setPendingHref(null);
     if (href) router.push(href);
@@ -161,6 +160,7 @@ export default function OmBuilderClient() {
 
   const onCancel = () => {
     setLeaveOpen(false);
+    setLeaveNotice(null);
     setPendingHref(null);
   };
 
@@ -185,6 +185,8 @@ export default function OmBuilderClient() {
         onSave={onSave}
         onDiscard={onDiscard}
         onCancel={onCancel}
+        notice={leaveNotice}
+        onExport={onExport}
       />
     </div>
   );

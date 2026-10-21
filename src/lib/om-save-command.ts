@@ -1,0 +1,157 @@
+/**
+ * One save command for the open manual. Save Draft, Ctrl+S, the Leave dialog, Save & Close and
+ * Copy to new number all run it, so nothing finds the Save Draft button by its text any more.
+ * The builder answers OPEN_BOOK_SAVE_EVENT (see om-open-book-save) with a named result, and each
+ * caller acts on that result.
+ */
+import { HELD_SAVE_MESSAGE } from './om-held-save';
+
+export type SaveFailReason = 'no-context' | 'busy' | 'missing-on-server' | 'timeout';
+
+export type SaveResult =
+  /** Server (and Drive) save: HTTP OK and data.ok. */
+  | { kind: 'saved'; drive: boolean }
+  /** Only the text-only retry reached the server; pictures, HMI plates and the cover image stayed here. */
+  | { kind: 'saved-text-only' }
+  /** Saved in this browser, but the server did not keep it (HTTP error, data.ok false, network error). */
+  | { kind: 'browser-only'; reason: string }
+  /** The server hold is on: saved in this browser only. */
+  | { kind: 'held' }
+  /** The session ended; the builder is already on its way to the sign-in page. */
+  | { kind: 'needs-sign-in' }
+  /** Refused before anything was saved, or the 15 s backstop ran out. */
+  | { kind: 'failed'; reason: SaveFailReason }
+  /** No open builder answered. */
+  | { kind: 'none' };
+
+export const MISSING_ON_SERVER_MESSAGE =
+  'This manual no longer exists on the server. Your latest work is saved in this browser. Export a working copy to keep it on your computer.';
+
+export const FAILED_MESSAGES: Record<SaveFailReason, string> = {
+  'no-context': "The manual isn't loaded yet. Reload and try again.",
+  busy: 'A save is already running. Wait for it to finish.',
+  'missing-on-server': MISSING_ON_SERVER_MESSAGE,
+  timeout: 'Saving took too long. Your work is kept in this browser. Try again.',
+};
+
+export const NOT_READY_MESSAGE = "The manual isn't ready yet. Try again.";
+
+export const IMAGES_ONLY_HERE =
+  'All pictures, HMI plates and the cover image are only in this browser. The manual shows them here, but not on the server or other computers until it saves in full.';
+export const COPY_IMAGES_ONLY_HERE =
+  'All pictures, HMI plates and the cover image are only in this browser. The copy shows them here, but not on the server or other computers until it saves in full. Copy anyway?';
+
+/** Plain-words reason for any result that did not save in full to the server ('' when it did). */
+export function saveResultReason(r: SaveResult): string {
+  switch (r.kind) {
+    case 'saved':
+    case 'needs-sign-in':
+      return '';
+    case 'saved-text-only':
+      return IMAGES_ONLY_HERE;
+    case 'browser-only':
+      return 'Saved in this browser only. ' + r.reason;
+    case 'held':
+      return HELD_SAVE_MESSAGE;
+    case 'failed':
+      return FAILED_MESSAGES[r.reason];
+    case 'none':
+      return NOT_READY_MESSAGE;
+  }
+}
+
+/** The server saved the manual (text, and images unless text-only): the unsaved-changes flag can clear. */
+export function clearsDirty(r: SaveResult): boolean {
+  return r.kind === 'saved' || r.kind === 'saved-text-only';
+}
+
+/** What a reply to POST /api/drafts means. `textOnly`: this was the retry without images. */
+export function resultFromServerReply(reply: {
+  ok: boolean;
+  status: number;
+  data: { ok?: boolean; error?: string; source?: string };
+  textOnly?: boolean;
+}): SaveResult {
+  if (reply.ok && reply.data.ok) {
+    if (reply.textOnly) return { kind: 'saved-text-only' };
+    return { kind: 'saved', drive: reply.data.source === 'drive' || reply.data.source === 'both' };
+  }
+  const reason =
+    (typeof reply.data.error === 'string' && reply.data.error) ||
+    (reply.status ? 'Server said ' + reply.status + '.' : 'The server did not keep this book.');
+  return { kind: 'browser-only', reason };
+}
+
+/** A builder may still report a plain boolean (older wiring); anything else is taken as a result. */
+export function toSaveResult(v: SaveResult | boolean | undefined | null): SaveResult {
+  if (v === true) return { kind: 'saved', drive: false };
+  if (!v) return { kind: 'failed', reason: 'busy' };
+  return v;
+}
+
+export type SaveCommandDeps = {
+  hasContext: () => boolean;
+  /** The manual is gone from the server (missingDoc). */
+  isMissing: () => boolean;
+  /** AutoSave is paused for the server (serverHold). */
+  isHeld: () => boolean;
+  /** Keep the work in this browser now, even with AutoSave off. */
+  persistLocal: (force: boolean) => void;
+  /** POST the manual to the server. */
+  post: () => Promise<SaveResult>;
+};
+
+/**
+ * The checks every save path goes through before the server is asked: no manual, missing on the
+ * server (keep the work here first, so the message is true) and the server hold.
+ */
+export async function runSaveCommand(deps: SaveCommandDeps): Promise<SaveResult> {
+  if (!deps.hasContext()) return { kind: 'failed', reason: 'no-context' };
+  if (deps.isMissing()) {
+    deps.persistLocal(true);
+    return { kind: 'failed', reason: 'missing-on-server' };
+  }
+  if (deps.isHeld()) {
+    deps.persistLocal(true);
+    return { kind: 'held' };
+  }
+  return deps.post();
+}
+
+/** Save & Close: close only on 'saved', or on 'saved-text-only' after "Close anyway". */
+export type CloseAction =
+  | { kind: 'close' }
+  | { kind: 'ask'; question: string }
+  | { kind: 'stay'; message: string; failed: boolean }
+  | { kind: 'nothing' };
+export function closeActionFor(r: SaveResult): CloseAction {
+  if (r.kind === 'saved') return { kind: 'close' };
+  if (r.kind === 'saved-text-only') return { kind: 'ask', question: IMAGES_ONLY_HERE + ' Close anyway?' };
+  if (r.kind === 'needs-sign-in') return { kind: 'nothing' };
+  if (r.kind === 'failed') return { kind: 'stay', message: 'Save failed \u00b7 Retry. ' + saveResultReason(r), failed: true };
+  return { kind: 'stay', message: saveResultReason(r), failed: false };
+}
+
+/** The Leave dialog's Save: go on 'saved' (or when nothing is open), otherwise stay and say why. */
+export type LeaveAction =
+  | { kind: 'leave' }
+  | { kind: 'nothing' }
+  | { kind: 'stay'; message: string; offerExport: boolean };
+export function leaveActionFor(r: SaveResult): LeaveAction {
+  if (r.kind === 'saved' || r.kind === 'none') return { kind: 'leave' };
+  if (r.kind === 'needs-sign-in') return { kind: 'nothing' };
+  const missing = r.kind === 'failed' && r.reason === 'missing-on-server';
+  return { kind: 'stay', message: saveResultReason(r) + ' Leave anyway?', offerExport: missing };
+}
+
+/** Copy to new number: copy on 'saved'; ask on 'saved-text-only'; anything else stops with its reason. */
+export type CopyAction = { kind: 'copy' } | { kind: 'ask'; question: string } | { kind: 'stop'; message: string };
+export function copyActionFor(r: SaveResult): CopyAction {
+  if (r.kind === 'saved') return { kind: 'copy' };
+  if (r.kind === 'saved-text-only') return { kind: 'ask', question: COPY_IMAGES_ONLY_HERE };
+  const why = r.kind === 'needs-sign-in' ? 'Sign in again, then try again.' : saveResultReason(r);
+  return { kind: 'stop', message: 'This book did not save. No copy was made. ' + why };
+}
+
+/** Sent on window after every save the command runs, so the page can clear its unsaved-changes flag. */
+export const OM_SAVE_RESULT_EVENT = 'mci-om-save-result';

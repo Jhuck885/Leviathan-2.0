@@ -94,7 +94,7 @@ function writeAll(list: UserTemplate[]): void {
     }
   }
   throw new Error(
-    'Browser storage is full. Use Download official snapshot instead of Save.'
+    'Browser storage is full. Use Export working copy (.json) instead of Save.'
   );
 }
 
