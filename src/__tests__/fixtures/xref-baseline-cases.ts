@@ -5,7 +5,7 @@ import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { atRevisionDate } from './revision-date';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
-import { displayLineHtml, formatRichText } from '@/lib/om-rich-text';
+import { displayLineHtml, EDITOR_LINK_COLOR, formatRichText } from '@/lib/om-rich-text';
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];
 type Ctx = Opts['ctx'];
@@ -95,6 +95,7 @@ export function baselineCases(): Record<string, string> {
     }),
     wsp: build(wspCtx, { fields: { s1_1: RICH_SAMPLES[2] } }),
     richFormat: RICH_SAMPLES.map((t) => formatRichText(t, { linkColor: '#00468B' })).join('\n'),
-    richDisplay: RICH_SAMPLES.map((t) => displayLineHtml(t)).join('\n'),
+    // The editor's link colour is a CSS variable whose fallback is main's #00468B; compare in main's colour.
+    richDisplay: RICH_SAMPLES.map((t) => displayLineHtml(t)).join('\n').split(EDITOR_LINK_COLOR).join('#00468B'),
   };
 }
