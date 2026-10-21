@@ -16,6 +16,7 @@ import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
+import { printPageBox, type PrintPageBox } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 
 
@@ -391,9 +392,17 @@ function installTheadRunningHeader(doc: Document): void {
   runs.forEach((run, i) => {
     const table = shellTable(doc, i ? (headerCell.cloneNode(true) as HTMLElement) : headerCell);
     if (run.landscape) table.classList.add('om-print-landscape');
+    // Page size is per run: a check of this run's blocks against the page (keep-together release,
+    // fits-on-one-page) must use printRunPageBox(doc, run.landscape), or printPageBoxOf(block) once
+    // the block is in the shell, never the default portrait printPageBox(doc).
     majorBreaks = fillShell(doc, table, run.blocks, majorBreaks);
     root.appendChild(table);
   });
+}
+
+/** Content box of the printed page a body run lands on: the landscape page for a landscape run. */
+export function printRunPageBox(doc: Document, landscape: boolean): PrintPageBox {
+  return printPageBox(doc, landscape ? 'landscape' : '');
 }
 
 /** One print shell: a table whose header row repeats the running page header on every printed page. */

@@ -8,13 +8,14 @@ import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import {
   emptySectionOverrides,
   isLandscape,
+  isSubsectionNum,
   normalizeSectionOverrides,
   withLandscape,
   type SectionOverrides,
 } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
-import { exportOmPdf, LANDSCAPE_PRINT_CSS } from '@/lib/om-pdf-export';
-import { measurePrintPages, printPageBox } from '@/lib/om-print-pages';
+import { exportOmPdf, LANDSCAPE_PRINT_CSS, printRunPageBox } from '@/lib/om-pdf-export';
+import { measurePrintPages, printPageBox, printPageBoxOf, printPageNameOf } from '@/lib/om-print-pages';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
@@ -96,6 +97,61 @@ describe('export HTML', () => {
   });
 });
 
+describe('full page inside a landscape section', () => {
+  const solo = (insertAfter: string) => ({ id: 'pg9999997', page: true, insertAfter, title: 'Full page', content: 'Solo body.' }) as unknown as CustomSection;
+  const soloIn = (h: string) => body(h).querySelector('.om-solo-page')!;
+
+  it('prints portrait between two landscape parts; the section resumes landscape after it', () => {
+    const h = html({ landscape: ['s5'] }, { 5: [kid, solo('5.10.2')] });
+    const w = wrappers(h);
+    expect(w).toHaveLength(2);
+    expect(w[0][0]).toBe('5');
+    expect(w[0][w[0].length - 1]).toBe('5.10.2');
+    expect(w[1]).toEqual(['5.10.3', '5.11', '5.12', '5.12.1', '5.13']);
+    const page = soloIn(h);
+    expect(page.closest('.om-landscape')).toBeNull();
+    const [first, second] = body(h).querySelectorAll('.om-landscape');
+    expect(first.compareDocumentPosition(page) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(page.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+  it('a full page at the end of the landscape section leaves no empty landscape wrapper', () => {
+    const h = html({ landscape: ['s5_12'] }, { 5: [kid, solo('5.12.1')] });
+    expect(wrappers(h)).toEqual([['5.12', '5.12.1']]);
+    expect([...body(h).querySelectorAll('.om-landscape')].every((x) => x.childNodes.length > 0)).toBe(true);
+    expect(soloIn(h).closest('.om-landscape')).toBeNull();
+  });
+  it('a full page right before a landscape subsection does not change it', () => {
+    expect(wrappers(html({ landscape: ['s5_12'] }, { 5: [kid, solo('5.11')] }))).toEqual([['5.12', '5.12.1']]);
+  });
+  it('the text PDF turns back to landscape after the full page', async () => {
+    const h = html({ landscape: ['s5'] }, { 5: [kid, solo('5.10.2')] });
+    const pdf = await PDFDocument.load(await writeOmPdfBytes(h, 'x', { loadSymbolFont: async () => null }));
+    const runs = pdf
+      .getPages()
+      .map((p) => (p.getWidth() > p.getHeight() ? 'L' : 'P'))
+      .filter((x, i, a) => x !== a[i - 1])
+      .join('');
+    // Portrait front matter and 1-4, landscape 5 to 5.10.2, the portrait full page, landscape 5.10.3-5.13, portrait 6 on.
+    expect(runs).toBe('PLPLP');
+  });
+});
+
+describe('landscape scope', () => {
+  it('ends at the next section that is not a subsection: 5.1 does not take in 5.10', () => {
+    const w = wrappers(html({ landscape: ['s5_1'] }));
+    expect(w).toHaveLength(1);
+    expect(w[0][0]).toBe('5.1');
+    expect(w[0].every((n) => n === '5.1' || n!.startsWith('5.1.'))).toBe(true);
+    expect(body(html({ landscape: ['s5_1'] })).querySelector('[data-sec="5.10"]')!.closest('.om-landscape')).toBeNull();
+  });
+  it('the scope test itself: subsections at any depth, never a longer sibling number (5.10 is not under 5.1)', () => {
+    // Printed numbers are healed to run on (hiding 5.2-5.9 renumbers 5.10 to 5.2), so 5.10 never
+    // directly follows the 5.1 group in a built book; the scope test is checked on its own here.
+    expect([isSubsectionNum('5.1.2', '5.1'), isSubsectionNum('5.12.1', '5'), isSubsectionNum('5.12.1', '5.12')]).toEqual([true, true, true]);
+    expect([isSubsectionNum('5.10', '5.1'), isSubsectionNum('5.10.1', '5.1'), isSubsectionNum('5.1', '5.1'), isSubsectionNum('51.1', '5')]).toEqual([false, false, false, false]);
+  });
+});
+
 describe('print window', () => {
   const printDoc = async (h: string) => {
     const frame = document.createElement('iframe');
@@ -134,6 +190,18 @@ describe('print window', () => {
     // The major breaks still count across the shells: 6.0 starts a new page.
     expect(doc.querySelector('[data-sec="6"]')!.closest('tr')!.classList.contains('om-major-break')).toBe(true);
     expect(doc.getElementById('om-landscape-print-css')!.textContent).toBe(LANDSCAPE_PRINT_CSS);
+  });
+  it('a full page inside a landscape section: landscape shell, the full page portrait, landscape again', async () => {
+    const solo = { id: 'pg9999997', page: true, insertAfter: '5.10.2', title: 'Full page', content: 'Solo body.' } as unknown as CustomSection;
+    const doc = await printDoc(html({ landscape: ['s5'] }, { 5: [kid, solo] }));
+    const s = shells(doc);
+    expect(s.map((x) => x[0]).join('')).toBe('PLPLP');
+    expect(s[1][1]).toBe('5');
+    expect(s[3][1]).toBe('5.10.3');
+    expect(s[4][1]).toBe('6');
+    const L = doc.querySelectorAll('table.om-print-landscape');
+    expect(L[1].textContent).toContain('Body of s5_13.');
+    expect([...L].some((t) => t.textContent!.includes('Solo body.'))).toBe(false);
   });
   it('the landscape CSS: a named 11 x 8.5 page, a full-width root in print, a page break on each side', () => {
     expect(LANDSCAPE_PRINT_CSS).toMatch(/@page landscape \{ size: 11in 8\.5in; margin: 0\.55in 0\.5in 0\.55in 0\.5in; \}/);
@@ -253,6 +321,24 @@ describe('orientation-aware print page measure', () => {
     expect(l.height).toBeCloseTo(710.4, 6);
     expect(printPageBox(document).width).toBe(720);
     expect(printPageBox(document, 'none-such').width).toBe(720);
+  });
+  it('page box per section: a block in a landscape shell gets the landscape box, others the default', () => {
+    const root = shellDom();
+    const rules = [
+      ['', { size: 'letter', 'margin-top': '0.55in', 'margin-right': '0.5in', 'margin-bottom': '0.55in', 'margin-left': '0.5in' }],
+      ['landscape', { size: '11in 8.5in' }],
+    ].map(([selectorText, props]) => ({ type: 6, selectorText, style: { getPropertyValue: (k: string) => (props as Record<string, string>)[k] || '' } }));
+    vi.spyOn(document, 'styleSheets', 'get').mockReturnValue([{ cssRules: rules }] as unknown as StyleSheetList);
+    const at = (sec: string) => root.querySelector(`[data-sec="${sec}"]`)!;
+    expect(printPageNameOf(at('5.12.1'))).toBe('landscape');
+    expect(printPageNameOf(at('5.11'))).toBe('');
+    const cache = {};
+    expect(printPageBoxOf(at('5.12.1'), cache)).toMatchObject({ width: 960 });
+    expect(printPageBoxOf(at('5.13'), cache).height).toBeCloseTo(710.4, 6);
+    expect(printPageBoxOf(at('6'), cache)).toMatchObject({ width: 720 });
+    expect(Object.keys(cache).sort()).toEqual(['', 'landscape']);
+    expect(printRunPageBox(document, true).width).toBe(960);
+    expect(printRunPageBox(document, false).width).toBe(720);
   });
   it('without named pages the segments and boxes are as before', () => {
     const root = shellDom();

@@ -9,6 +9,7 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
+import { OmLandscapeBadge } from './OmLandscapeBadge';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
 import { OmCoverPanel } from './OmCoverPanel';
@@ -40,6 +41,8 @@ import {
   buildEffectiveToc,
   isHidden,
   isLandscape,
+  landscapeParentNum,
+  landscapeSectionNums,
   withLandscape,
   resolveSectionTitle,
   resolveSectionNum,
@@ -372,6 +375,19 @@ export function OmBuilderCanvas(props: {
     () => Object.values(customSections).flat().map((s) => ({ id: s.id, sectionNum: s.sectionNum })),
     [customSections]
   );
+  // Subsections of a landscape section print landscape with it; their toggle shows that (inherited).
+  const landscapeNums = useMemo(
+    () =>
+      landscapeSectionNums(sectionOverrides, (id) => {
+        const f = tpl.fixed.find(([fid]) => fid === id);
+        if (f) return resolveSectionNum(id, f[2], sectionOverrides);
+        const m = /^s(\d+)$/.exec(id);
+        if (m) return resolveSectionNum(id, m[1], sectionOverrides);
+        return customsFlat.find((c) => c.id === id)?.sectionNum ?? null;
+      }),
+    [sectionOverrides, tpl, customsFlat]
+  );
+  const landscapeFrom = useCallback((num: string) => landscapeParentNum(num, landscapeNums), [landscapeNums]);
   const tocEntries = useMemo(
     () => buildEffectiveToc(tpl.officialToc, tpl.fixed, sectionOverrides, customSections),
     [tpl, sectionOverrides, customSections]
@@ -574,6 +590,7 @@ export function OmBuilderCanvas(props: {
                     hiddenIds={sectionOverrides.hidden}
                     landscapeIds={sectionOverrides.landscape}
                     onToggleLandscape={toggleLandscape}
+                    landscapeFrom={landscapeFrom}
                     sections={customSections[major] || []}
                     onChange={(next) =>
                       setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
@@ -660,6 +677,7 @@ export function OmBuilderCanvas(props: {
                 hiddenIds={sectionOverrides.hidden}
                 landscapeIds={sectionOverrides.landscape}
                 onToggleLandscape={toggleLandscape}
+                landscapeFrom={landscapeFrom}
                 sections={slice}
                 onChange={(next) => patchSlice(major, slice, next)}
                 onDeleteCustom={(id) => handleDeleteCustom(major, id)}
@@ -710,6 +728,7 @@ export function OmBuilderCanvas(props: {
                   onDelete={() => deleteSection(id)}
                   landscape={isLandscape(id, sectionOverrides)}
                   onToggleLandscape={() => toggleLandscape(id)}
+                  landscapeFrom={landscapeFrom(num)}
                 />
                 {pagesAt(num)}
                 {renderSlice(num, nextNum)}
@@ -727,6 +746,11 @@ export function OmBuilderCanvas(props: {
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
                     Section {displaySectionNum((sectionOverrides.numbers?.[majorId] || '').trim() || String(major))} — {majorTitle}
                   </h2>
+                  {isLandscape(majorId, sectionOverrides) && !isHidden(majorId, sectionOverrides) ? (
+                    <span className="ml-2 mr-auto">
+                      <OmLandscapeBadge dark />
+                    </span>
+                  ) : null}
                   <span className="flex items-center gap-2" onClick={(e) => e.stopPropagation()}>
                     <button
                       type="button"
@@ -765,6 +789,7 @@ export function OmBuilderCanvas(props: {
                         onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
                         landscape={isLandscape(majorId, sectionOverrides)}
                         onToggleLandscape={() => toggleLandscape(majorId)}
+                        landscapeFrom={landscapeFrom((sectionOverrides.numbers?.[majorId] || '').trim() || String(major))}
                       />
                       {pagesAt(String(major))}
                       {(() => {
@@ -780,6 +805,7 @@ export function OmBuilderCanvas(props: {
                             hiddenIds={sectionOverrides.hidden}
                             landscapeIds={sectionOverrides.landscape}
                             onToggleLandscape={toggleLandscape}
+                            landscapeFrom={landscapeFrom}
                             sections={levelOne}
                             onChange={(next) => patchSlice(major, levelOne, next)}
                             onDeleteCustom={(id) => handleDeleteCustom(major, id)}

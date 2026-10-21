@@ -34,6 +34,7 @@ import {
   resolveSectionTitle,
   isHidden,
   isLandscape,
+  isSubsectionNum,
 } from './om-section-overrides';
 import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers } from './om-section-numbering';
 import { headingMark, resolveXrefPlaceholders, templateParentForDisplay, xrefPlaceholder } from './om-xref';
@@ -344,17 +345,29 @@ export function buildOmDocumentHtml(opts: {
   // A landscape section is wrapped with its subsections (headings numbered under it), so print and
   // the text PDF can put it on landscape pages. Nothing is added when no section is landscape.
   let landscapeAt: string | null = null;
+  const LANDSCAPE_OPEN = `<div class="om-landscape" data-om-orient="landscape">`;
+  const openLandscape = (num: string) => {
+    html += LANDSCAPE_OPEN;
+    landscapeAt = num;
+  };
   const closeLandscape = () => {
     if (landscapeAt === null) return;
-    html += `</div>`;
+    // A wrapper reopened after a full page with nothing in it yet is dropped, not left empty.
+    if (html.endsWith(LANDSCAPE_OPEN)) html = html.slice(0, -LANDSCAPE_OPEN.length);
+    else html += `</div>`;
     landscapeAt = null;
   };
+  // A full page inside a landscape section prints on its own portrait page; the section's
+  // landscape pages resume after it.
+  const soloPage = (s: CustomSec) => {
+    const resume = landscapeAt;
+    closeLandscape();
+    html += soloPageHtml(s);
+    if (resume !== null) openLandscape(resume);
+  };
   const addHeading = (level: number, num: string, title: string, ids: string[] = []) => {
-    if (landscapeAt !== null && !num.startsWith(landscapeAt + '.')) closeLandscape();
-    if (landscapeAt === null && ids.some((id) => isLandscape(id, overrides))) {
-      html += `<div class="om-landscape" data-om-orient="landscape">`;
-      landscapeAt = num;
-    }
+    if (landscapeAt !== null && !isSubsectionNum(num, landscapeAt)) closeLandscape();
+    if (landscapeAt === null && ids.some((id) => isLandscape(id, overrides))) openLandscape(num);
     emittedNums.add(num);
     const color = level === 1 ? majorColor : '#111111';
     const shown = displaySectionNum(num);
@@ -576,8 +589,7 @@ export function buildOmDocumentHtml(opts: {
     soloPages.forEach((s) => {
       if (usedPages.has(s.id)) return;
       if (String(s.insertBefore || '') !== anchor) return;
-      closeLandscape();
-      html += soloPageHtml(s);
+      soloPage(s);
       usedPages.add(s.id);
     });
   };
@@ -585,8 +597,7 @@ export function buildOmDocumentHtml(opts: {
     soloPages.forEach((s) => {
       if (usedPages.has(s.id)) return;
       if (String(s.insertAfter || 'front') !== anchor) return;
-      closeLandscape();
-      html += soloPageHtml(s);
+      soloPage(s);
       usedPages.add(s.id);
     });
   };

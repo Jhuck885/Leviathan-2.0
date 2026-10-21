@@ -100,6 +100,29 @@ function pageName(el: Element): string {
   return v === 'auto' ? '' : v;
 }
 
+/**
+ * The named page an element prints on: the CSS `page` of the element or its nearest ancestor that
+ * sets one ('' for the default page). A block inside a landscape print shell prints on 'landscape'.
+ */
+export function printPageNameOf(el: Element): string {
+  for (let e: Element | null = el; e; e = e.parentElement) {
+    const name = pageName(e);
+    if (name) return name;
+  }
+  return '';
+}
+
+/**
+ * Content box of the printed page an element lands on, per section: the landscape page box inside a
+ * landscape section, the default page elsewhere. Any check of a block against the page size (fits on
+ * one page, keep-together release) must take its box from here, not from printPageBox(doc) alone.
+ * Pass a cache to reuse boxes across many elements.
+ */
+export function printPageBoxOf(el: Element, cache: Record<string, PrintPageBox> = {}): PrintPageBox {
+  const name = printPageNameOf(el);
+  return (cache[name] ||= printPageBox(el.ownerDocument, name));
+}
+
 /** Switch @media print rules on (and screen-only rules off); returns the undo. */
 function printMediaOn(doc: Document): () => void {
   const saved: [CSSMediaRule, string][] = [];
@@ -158,13 +181,15 @@ class Pages {
   /**
    * Columns the content fills. A box that ends at the foot of a column can leave an empty or
    * sub-pixel fragment in the next one (the measured page is a fraction of a pixel shorter than
-   * the printed one); that prints no page, so it is not counted.
+   * the printed one); that prints no page, so it is not counted. A box that is under a pixel tall
+   * as a whole (a hairline rule, one rect) is content, and its page counts.
    */
   count(): number {
     let n = -1;
     this.box.querySelectorAll('*').forEach((el) => {
-      Array.from(el.getClientRects()).forEach((r) => {
-        if (r.height < 1) return;
+      const rects = Array.from(el.getClientRects());
+      rects.forEach((r) => {
+        if (r.height < 1 && !(rects.length === 1 && r.height > 0)) return;
         const c = this.colAt(r.left);
         if (c > n) n = c;
       });
