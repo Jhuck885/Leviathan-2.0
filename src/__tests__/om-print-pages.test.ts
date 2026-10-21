@@ -182,6 +182,45 @@ describe('repeated table headers', () => {
   });
 });
 
+describe('sub-pixel fragments in the page count', () => {
+  // Body columns 0, 1 and 3 are pages 3, 4 and 6. data-tail="h" gives an element one more rect,
+  // h px tall, in the column after its last one (the fragment a box leaves at the next page top);
+  // data-solo="c:h" makes an element one rect h px tall in column c.
+  function withTails() {
+    const STEP = 720 + 400;
+    const real = Element.prototype.getClientRects;
+    vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
+      const solo = this.getAttribute('data-solo');
+      const base = Array.from(solo ? [] : (real.call(this) as unknown as DOMRect[]));
+      const tail = this.getAttribute('data-tail');
+      if (tail && base.length) base.push(rect(Math.max(...base.map((r) => r.left)) + STEP, Number(tail)));
+      if (solo) base.push(rect(Number(solo.split(':')[0]) * STEP, Number(solo.split(':')[1])));
+      return Object.assign(base, { item: (i: number) => base[i] }) as unknown as DOMRectList;
+    });
+  }
+  const lastRow = (root: HTMLElement) => root.querySelector('tbody')!.lastElementChild!.firstElementChild!;
+  it('a fragment under 1px left at the top of the next page is not a page; 1px is', () => {
+    let root = printDom();
+    fakeLayout();
+    withTails();
+    lastRow(root).setAttribute('data-tail', '0.97');
+    expect(measurePrintPages(root, '[data-sec]', PAGE).pageCount).toBe(6);
+    vi.restoreAllMocks();
+    root = printDom();
+    fakeLayout();
+    withTails();
+    lastRow(root).setAttribute('data-tail', '1');
+    expect(measurePrintPages(root, '[data-sec]', PAGE).pageCount).toBe(7);
+  });
+  it('a whole box under 1px tall (a hairline rule) alone on a page still counts that page', () => {
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML('beforeend', '<tr data-col="3"><td><hr data-solo="4:0.5"></td></tr>');
+    fakeLayout();
+    withTails();
+    expect(measurePrintPages(root, '[data-sec]', PAGE).pageCount).toBe(7);
+  });
+});
+
 describe('table header alone at the foot of a page', () => {
   it('the table and its kept title start on the next page instead', () => {
     const root = printDom();

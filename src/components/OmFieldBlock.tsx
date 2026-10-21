@@ -7,6 +7,7 @@ import { SectionPdfAttach } from './SectionPdfAttach';
 import { HmiPlateEditor, appendEmptyHmiPlate } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
+import { OmLandscapeBadge, landscapeToggleTitle } from './OmLandscapeBadge';
 import {
   type MediaMap,
   type SectionMedia,
@@ -45,6 +46,11 @@ interface Props {
   sectionTitle?: string;
   onRename?: (title: string) => void;
   onDelete?: () => void;
+  /** Prints on landscape pages (with its subsections); shown as a toggle with Rename and Delete. */
+  landscape?: boolean;
+  onToggleLandscape?: () => void;
+  /** Number of the landscape section this one prints landscape with (a parent's setting), or null. */
+  landscapeFrom?: string | null;
   isFixed?: boolean;
   /** The template already prints the safety legend in this section. */
   templateLegend?: boolean;
@@ -134,6 +140,9 @@ export function OmFieldBlock({
   onRename,
   onDelete,
   isFixed = false,
+  landscape = false,
+  onToggleLandscape,
+  landscapeFrom = null,
   templateLegend = false,
   legendDropped = false,
   legendSlot,
@@ -249,8 +258,28 @@ export function OmFieldBlock({
         ) : (
           <label className="text-[11px] font-semibold text-gray-600 block flex-1 min-w-0">{displayLabel}</label>
         )}
+        {(landscape || landscapeFrom) && !editingTitle && <OmLandscapeBadge from={landscape ? null : landscapeFrom} />}
         {isFixed && (
           <div className="flex items-center gap-1 shrink-0">
+            {onToggleLandscape && !editingTitle && (
+              <button
+                type="button"
+                aria-pressed={landscape || !!landscapeFrom}
+                data-om-inherited={!landscape && landscapeFrom ? landscapeFrom : undefined}
+                disabled={!landscape && !!landscapeFrom}
+                title={landscapeToggleTitle(landscape, landscapeFrom)}
+                onClick={onToggleLandscape}
+                className={`text-[10px] font-semibold px-2 py-0.5 rounded border ${
+                  landscape
+                    ? 'bg-[#1565A3] border-[#1565A3] text-white'
+                    : landscapeFrom
+                      ? 'bg-[#1565A3]/15 border-[#1565A3]/40 text-[#1565A3] cursor-default'
+                      : 'border-gray-300 text-gray-600 hover:border-[#1565A3] hover:text-[#1565A3]'
+                }`}
+              >
+                Landscape
+              </button>
+            )}
             {onRename && !editingTitle && (
               <button
                 type="button"

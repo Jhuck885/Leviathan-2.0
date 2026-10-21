@@ -19,6 +19,8 @@ export type SectionOverrides = {
   omitToc?: boolean;
   /** Section 1.3 legend text/order changes; absent when the legend is stock. */
   safetyLegend?: SafetyLegendOverrides;
+  /** Sections (and their subsections) printed on landscape pages; absent when every section is portrait. */
+  landscape?: string[];
 };
 
 export function emptySectionOverrides(): SectionOverrides {
@@ -53,6 +55,60 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
   const out: SectionOverrides = { titles, hidden, numbers, pages, omitToc: o.omitToc === true };
   const safetyLegend = normalizeSafetyLegend(o.safetyLegend);
   if (safetyLegend) out.safetyLegend = safetyLegend;
+  const landscape = Array.isArray(o.landscape) ? [...new Set(o.landscape.filter((x): x is string => typeof x === 'string' && !!x))] : [];
+  if (landscape.length) out.landscape = landscape;
+  return out;
+}
+
+/** True when the section is set to print on landscape pages (a parent heading by its slot or canvas key). */
+export function isLandscape(id: string, overrides?: SectionOverrides | null): boolean {
+  const list = overrides?.landscape;
+  if (!Array.isArray(list) || !list.length) return false;
+  if (list.includes(id)) return true;
+  return id.startsWith('parent:') && list.includes('s' + id.slice(7).replace(/\./g, '_'));
+}
+
+/**
+ * True when section `num` is a subsection (at any depth) of section `parentNum`: 5.12.1 of 5.12 and
+ * of 5; never 5.10 of 5.1. A landscape section's scope is its subsections.
+ */
+export function isSubsectionNum(num: string, parentNum: string): boolean {
+  return num.startsWith(parentNum + '.');
+}
+
+/**
+ * Print numbers of the sections set to landscape. `numOf` gives a section's number (null when it is
+ * not a section of this book); hidden sections never print, so they are left out.
+ */
+export function landscapeSectionNums(overrides: SectionOverrides | null | undefined, numOf: (id: string) => string | null): string[] {
+  const out: string[] = [];
+  (overrides?.landscape || []).forEach((id) => {
+    if (isHidden(id, overrides || undefined)) return;
+    const num = numOf(id);
+    if (num) out.push(num);
+  });
+  return out;
+}
+
+/**
+ * The landscape section a section prints landscape with, by number: the outermost section above
+ * `num` in `landscapeNums` (5 for 5.12.1 when 5 is landscape; 5.1 is not above 5.10). null when none.
+ */
+export function landscapeParentNum(num: string, landscapeNums: string[]): string | null {
+  let from: string | null = null;
+  landscapeNums.forEach((p) => {
+    if (isSubsectionNum(num, p) && (from === null || p.length < from.length)) from = p;
+  });
+  return from;
+}
+
+/** Turns landscape on or off for one section; the field is dropped when no section is landscape. */
+export function withLandscape(overrides: SectionOverrides, id: string, on: boolean): SectionOverrides {
+  const rest = (overrides.landscape || []).filter((x) => x !== id);
+  const next = on ? [...rest, id] : rest;
+  const out = { ...overrides };
+  if (next.length) out.landscape = next;
+  else delete out.landscape;
   return out;
 }
 
