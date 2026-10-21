@@ -36,10 +36,12 @@ const PLAIN: Record<string, string> = {
 const MAIN: Record<string, string> = {
   // Stock manuals are compared without the body text, text boxes and alerts the writer now also prints
   // (see om-pdf-write-text-content.test.ts).
-  ps: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086', // TOC + 6 –, 6 —, 2 ’
+  // Table 5-1's header row is no longer left alone at the foot of page 5: it starts page 6 with the first row (same words).
+  ps: '00323374edf4869f96f2467b993f15856da8f0ab29f5122c37b0e593e6c5c2ad', // TOC + 6 –, 6 —, 2 ’
   // Table 5-1's 'PM PUMP FEEDBACK FAILURE' row no longer splits over pages 5 and 6: it starts page 6 (same words).
   psHousing: '4f8a5b921354703af3f50650da4e48a33c647e38a96bdedae1cff6a4c55937c9', // TOC + 6 –, 6 —
-  psWtp: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086', // same as ps
+  // Table 5-1's header row is no longer left alone at the foot of page 5: it starts page 6 with the first row (same words).
+  psWtp: '00323374edf4869f96f2467b993f15856da8f0ab29f5122c37b0e593e6c5c2ad', // same as ps
   trt: '12de79032a2e13fc76b09551959fb4a9ffa3b4c7e822a0eb9b6d9c92e98ed388', // TOC + 1 –
   trtMmf: 'db5ef477206b7b6367299934faf87cccc63347e467ca690658392c988a42f81f', // TOC only
   ascii: 'f035b0ffe2d8ec26f7e0f7baa527abfa781fe68605528b9db417c75e0d463e24', // unchanged

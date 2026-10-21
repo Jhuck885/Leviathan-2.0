@@ -28,10 +28,12 @@ const ctxs: Record<string, Ctx> = {
 // 2026-10-19T12:00Z, title 'T'. Re-baselined from main f781dc6 for the TOC number/title space and for cp1252
 // characters printed as WinAnsi codes; see om-pdf-write-symbols.test.ts.
 const MAIN: Record<string, string> = {
-  ps: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086',
+  // Table 5-1's header row is no longer left alone at the foot of page 5: it starts page 6 with the first row (same words).
+  ps: '00323374edf4869f96f2467b993f15856da8f0ab29f5122c37b0e593e6c5c2ad',
   // Table 5-1's 'PM PUMP FEEDBACK FAILURE' row no longer splits over pages 5 and 6: it starts page 6 (same words).
   psHousing: '4f8a5b921354703af3f50650da4e48a33c647e38a96bdedae1cff6a4c55937c9',
-  psWtp: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086',
+  // Table 5-1's header row is no longer left alone at the foot of page 5: it starts page 6 with the first row (same words).
+  psWtp: '00323374edf4869f96f2467b993f15856da8f0ab29f5122c37b0e593e6c5c2ad',
   trt: '12de79032a2e13fc76b09551959fb4a9ffa3b4c7e822a0eb9b6d9c92e98ed388',
   trtMmf: 'db5ef477206b7b6367299934faf87cccc63347e467ca690658392c988a42f81f',
 };
