@@ -264,6 +264,26 @@ function truncateFootMargin(pages: Pages, row: HTMLTableRowElement) {
   chain.forEach((el) => el.style.setProperty('margin-bottom', '0', 'important'));
 }
 
+/**
+ * In a border-collapse table, the header copy inserted as a body row shares a border with the row
+ * above it: the last row of the previous page. Where that row has no bottom border of its own (the
+ * borderless rows of a checklist table), the copy's top border collapses into it and the row grows
+ * by half that border (15.19px to 15.69px for a 1px border, measured in Chrome). In print the
+ * repeated header is on the next page and the row keeps its height, so the copy made it run past
+ * the page foot early. The copy's top border is taken off and its own height kept with padding.
+ * Where the row above has its own border (a full grid) neither height changes and nothing is added.
+ */
+function keepRowAboveCopy(view: Window, copy: HTMLTableRowElement) {
+  if (view.getComputedStyle(copy.closest('table')!).borderCollapse !== 'collapse') return;
+  const cells = Array.from(copy.cells);
+  if (!cells.some((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) > 0)) return;
+  const before = copy.getBoundingClientRect().height;
+  const pads = cells.map((c) => parseFloat(view.getComputedStyle(c).paddingTop) || 0);
+  cells.forEach((c) => c.style.setProperty('border-top-width', '0', 'important'));
+  const lost = before - copy.getBoundingClientRect().height;
+  if (lost > 0) cells.forEach((c, j) => c.style.setProperty('padding-top', `${pads[j] + lost}px`, 'important'));
+}
+
 /** Most pages one split table row may be followed across before the measure gives up. */
 const SPLIT_ROW_CAP = 100;
 
@@ -321,6 +341,7 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
               }
             }
             tbody.insertBefore(copy, row);
+            if (i === 0) keepRowAboveCopy(view, copy as HTMLTableRowElement);
           });
         }
         // A row split across pages continues under the repeated header.
