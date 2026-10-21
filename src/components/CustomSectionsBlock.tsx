@@ -75,6 +75,7 @@ export function CustomSectionsBlock({
 }: Props) {
   const headerBlue = tableHeaderBlue(projectType);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [addSectionFor, setAddSectionFor] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
 
   const renderBoxEditor = (id: string, media: SectionMedia, box: SectionTextBox) => (
@@ -341,30 +342,6 @@ export function CustomSectionsBlock({
               {sectionTextBoxes(media)
                 .filter((box) => !orderedTextBoxIds(media).has(box.id))
                 .map((box) => renderBoxEditor(s.id, media, box))}
-              <div className="mt-2">
-                <button
-                  type="button"
-                  onClick={() => {
-                    const boxes = sectionTextBoxes(media);
-                    onMediaChange(s.id, {
-                      ...media,
-                      textBox: undefined,
-                      textBoxes: [
-                        ...boxes,
-                        {
-                          id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
-                          content: '',
-                          align: 'left',
-                          border: true,
-                        },
-                      ],
-                    });
-                  }}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-                >
-                  + Text box
-                </button>
-              </div>
               <SectionFigureCards
                 media={media}
                 side="after"
@@ -377,6 +354,50 @@ export function CustomSectionsBlock({
                 templateLegend={!!templateLegendIds?.has(s.id)}
                 legendDropped={!!legendDroppedIds?.has(s.id)}
                 renderTextBox={(box) => renderBoxEditor(s.id, media, box)}
+                sectionItems={[
+                  {
+                    label: 'Page before',
+                    onSelect: () =>
+                      onAddSection({
+                        sectionNum: '0',
+                        title: '',
+                        level: 1,
+                        page: true,
+                        insertBefore: s.sectionNum,
+                      }),
+                  },
+                  {
+                    label: 'Text box',
+                    onSelect: () => {
+                      const boxes = sectionTextBoxes(media);
+                      onMediaChange(s.id, {
+                        ...media,
+                        textBox: undefined,
+                        textBoxes: [
+                          ...boxes,
+                          {
+                            id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
+                            content: '',
+                            align: 'left',
+                            border: true,
+                          },
+                        ],
+                      });
+                    },
+                  },
+                  {
+                    label: 'Page after',
+                    onSelect: () =>
+                      onAddSection({
+                        sectionNum: '0',
+                        title: '',
+                        level: 1,
+                        page: true,
+                        insertAfter: s.sectionNum,
+                      }),
+                  },
+                  { label: 'Add section', onSelect: () => setAddSectionFor(s.id) },
+                ]}
                 onChange={(m) =>
                   onMediaChange(s.id, {
                     ...m,
@@ -384,39 +405,12 @@ export function CustomSectionsBlock({
                   })
                 }
               />
+              {addSectionFor === s.id ? (
               <div className="mt-1.5 flex flex-wrap gap-2">
-                <button
-                  type="button"
-                  onClick={() =>
-                    onAddSection({
-                      sectionNum: '0',
-                      title: '',
-                      level: 1,
-                      page: true,
-                      insertBefore: s.sectionNum,
-                    })
-                  }
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-                >
-                  + Page before
-                </button>
-                <button
-                  type="button"
-                  onClick={() =>
-                    onAddSection({
-                      sectionNum: '0',
-                      title: '',
-                      level: 1,
-                      page: true,
-                      insertAfter: s.sectionNum,
-                    })
-                  }
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-                >
-                  + Page after
-                </button>
                 <OmSectionInsert
                   variant="inline"
+                  open
+                  onOpenChange={(open) => setAddSectionFor(open ? s.id : null)}
                   major={major}
                   contextNum={s.sectionNum}
                   fixedNums={fixedNums}
@@ -424,6 +418,7 @@ export function CustomSectionsBlock({
                   onAdd={onAddSection}
                 />
               </div>
+              ) : null}
             </div>
             {afterSection?.(s.sectionNum)}
           </div>
