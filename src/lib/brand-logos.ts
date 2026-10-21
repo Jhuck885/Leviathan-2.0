@@ -21,6 +21,9 @@ export const MCI_RED = '#C41230';
 
 export const WET_BRAND_BLUE = '#17B0E6';
 
+/** WET deep blue: WET table header fills and teal-text replacements (headings, level-1 TOC, links). */
+export const WET_DEEP_BLUE = '#1F58A5';
+
 
 export const FLOBOY_BRAND_BLUE = '#2E7D32';
 
@@ -78,11 +81,16 @@ export function brandTableBlue(projectType: string): string {
     case 'floboy':
       return FLOBOY_BRAND_BLUE;
     case 'wet':
-      return WET_BRAND_BLUE;
+      return WET_DEEP_BLUE;
     case 'mci':
     default:
       return MCI_RED;
   }
+}
+
+/** Non-text accent (rules, frames). WET keeps its teal here; every other brand uses its table blue. */
+export function brandAccentColor(projectType: string): string {
+  return brandingFromProjectType(projectType) === 'wet' ? WET_BRAND_BLUE : brandTableBlue(projectType);
 }
 
 export function isFlowtronexProject(projectType: string): boolean {

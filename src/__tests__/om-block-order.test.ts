@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { createHash } from 'crypto';
+import { asMainWetColors } from './fixtures/wet-main-colors';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
@@ -25,7 +26,7 @@ import { chooseSectionItem } from './fixtures/section-menu';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
-const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+const sha = (s: string) => createHash('sha256').update(asMainWetColors(s)).digest('hex');
 
 // Taken from main 6fcab47, before text boxes could be placed in the block order.
 const MAIN_HASHES: Record<string, string> = {
