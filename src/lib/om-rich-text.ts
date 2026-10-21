@@ -122,6 +122,35 @@ function linkOpenTag(href: string, color: string): string {
   );
 }
 
+// Leading markup a label can start with in the HTML being built: tags (colour and size spans)
+// and {b}/{i}/{u}-style markers.
+const LABEL_LEAD = /^((?:<[^>]*>|\{\/?[a-z]+(?::[^{}]*)?\})*)/i;
+
+/**
+ * The visible text of a link without a leading URL scheme: `mailto:a@b.co` shows as `a@b.co`
+ * (and without a `?subject=` part), `tel:+1 555 0100` as `+1 555 0100`, and `https://site.com/a`
+ * as `site.com/a`. Only the four link schemes are removed, and only at the start of the text:
+ * `mailto:`/`tel:` must be followed by the address (so typed "Tel: 555" stays), and http(s) by a
+ * host. Any other text is returned as it is.
+ * The href is not changed. Used for every link label the renderers draw (builder, preview, print,
+ * text PDF) and for labels the link dialog writes.
+ */
+export function linkDisplayText(text: string): string {
+  const lead = (text.match(LABEL_LEAD) || ['', ''])[1];
+  const rest = text.slice(lead.length);
+  const web = rest.match(/^https?:\/\/(?=[^\s/?#])/i);
+  if (web) return lead + rest.slice(web[0].length);
+  const mail = rest.match(/^mailto:(?=[^\s])/i);
+  if (mail) {
+    const shown = rest.slice(mail[0].length);
+    const q = shown.match(/^([^\s@?]+@[^\s?]+)\?\S*$/);
+    return lead + (q ? q[1] : shown);
+  }
+  const tel = rest.match(/^tel:(?=[^\s])/i);
+  if (tel) return lead + rest.slice(tel[0].length);
+  return text;
+}
+
 function literalLinkText(s: string): string {
   return s
     .replace(/\u0026amp;#(38|93|123|125);/g, '\u0026#$1;')
@@ -848,7 +877,7 @@ function applyMarkers(s: string, linkColor: string, forPrint = false, xref?: Xre
   s = replaceMarkdownLinks(s, (whole, label, url) => {
     const href = safeLinkHref(decodeEntities(url));
     if (!href) return whole;
-    const shown = literalLinkText(label);
+    const shown = literalLinkText(linkDisplayText(label));
     return hold(linkOpenTag(href, linkColor)) + shown + '</a>';
   });
 
@@ -867,7 +896,7 @@ function applyMarkers(s: string, linkColor: string, forPrint = false, xref?: Xre
               core = core.slice(0, -1);
             }
             if (!isSafeLinkUrl(core)) return url;
-            return hold(linkOpenTag(core, linkColor) + escHtml(core) + '</a>') + escHtml(trail);
+            return hold(linkOpenTag(core, linkColor) + escHtml(linkDisplayText(core)) + '</a>') + escHtml(trail);
           })
           // Cross-references outside link labels only; inside a label the token stays literal.
           .replace(XREF_TOKEN, (m, id: string) => hold(xref ? xref(id) : forPrint ? m : xrefChipHtml(id)))
@@ -952,7 +981,7 @@ export function serializeRichNode(node: Node, inLink = false): string {
   const href = tag === 'a' ? safeLinkHref(el.getAttribute('href') || '') : null;
   const inner = [...el.childNodes].map((child) => serializeRichNode(child, inLink || !!href)).join('');
   if (tag === 'a') {
-    if (href) return `[${inner || escapeLinkText(href)}](${markerHref(href)})`;
+    if (href) return `[${inner || escapeLinkText(linkDisplayText(href))}](${markerHref(href)})`;
     return inner;
   }
   if (tag === 'font' || tag === 'span') {
