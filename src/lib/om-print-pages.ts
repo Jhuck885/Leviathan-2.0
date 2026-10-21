@@ -181,6 +181,11 @@ class Pages {
     const rs = Array.from(el.getClientRects()).filter((x) => x.width > 0 || x.height > 0);
     return rs.length ? Math.max(...rs.map((r) => this.colAt(r.left))) : null;
   }
+  /** Like last, leaving out empty (zero-height) boxes. */
+  lastFilled(el: Element): number | null {
+    const rs = Array.from(el.getClientRects()).filter((x) => x.height > 0);
+    return rs.length ? Math.max(...rs.map((r) => this.colAt(r.left))) : null;
+  }
   /**
    * Columns the content fills. A box that ends at the foot of a column can leave an empty or
    * sub-pixel fragment in the next one (the measured page is a fraction of a pixel shorter than
@@ -309,6 +314,57 @@ function truncateFootMargin(pages: Pages, row: HTMLTableRowElement) {
 }
 
 /**
+ * Rows under a merged cell (rowspan) keep the heights they have on one long page. Chrome sizes a
+ * table's rows before it breaks the table into pages: a merged cell taller than its rows shares its
+ * extra height out over them then, and a page break inside the group (with the repeated header after
+ * it) does not size them again; the merged cell's text pushed past the break runs on over the rows
+ * below. In the copy anything added to a merged cell's text would be shared out again, over rows on
+ * both sides of the break, so these rows get their heights fixed here and grow only where a break
+ * adds to them (growRow).
+ */
+function freezeMergedRows(pages: Pages, table: HTMLTableElement) {
+  const rows: HTMLTableRowElement[] = [];
+  Array.from(table.tBodies).forEach((tbody) => {
+    let reach = 0;
+    Array.from(tbody.rows).forEach((row, r) => {
+      const crossed = r < reach;
+      Array.from(row.cells).forEach((cell) => (reach = Math.max(reach, r + Math.max(1, cell.rowSpan))));
+      if (crossed || r < reach - 1) rows.push(row);
+    });
+  });
+  if (!rows.length) return;
+  const box = pages.box.style;
+  const height = box.height;
+  box.height = '4000000px'; // one column: no breaks
+  const sizes = rows.map((row) => row.getBoundingClientRect().height);
+  box.height = height;
+  rows.forEach((row, i) => row.style.setProperty('height', `${sizes[i]}px`, 'important'));
+}
+
+/** Grow a row frozen by freezeMergedRows by h. */
+function growRow(row: HTMLTableRowElement, h: number) {
+  const now = parseFloat(row.style.getPropertyValue('height')) || row.getBoundingClientRect().height;
+  row.style.setProperty('height', `${now + h}px`, 'important');
+}
+
+/**
+ * Empirical fit for the app's 1px collapsed grid (Table 6-2, "Compaction"), measured in Chrome
+ * print: a header repeated on a new page prints 0.5px taller than its clone in the copy when the
+ * table is border-collapse: collapse, every cell of the header's first row has a 1px top border,
+ * every cell of the body row under it has a 1px top border, and the thead itself has no border.
+ * Only that combination is adjusted; other combinations measured from -1.5 to +1.5px and are left
+ * as they are. Returns the extra height (0.5 or 0).
+ */
+function gridFit(table: HTMLTableElement, head: HTMLTableSectionElement, row: HTMLTableRowElement): number {
+  const view = table.ownerDocument.defaultView!;
+  const hr = head.rows[0];
+  const top1 = (cells: HTMLCollectionOf<HTMLTableCellElement>) => cells.length > 0 && Array.from(cells).every((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) === 1);
+  const hs = view.getComputedStyle(head);
+  const headBare = [hs.borderTopWidth, hs.borderBottomWidth, hs.borderLeftWidth, hs.borderRightWidth].every((w) => !parseFloat(w));
+  return hr && top1(row.cells) && top1(hr.cells) && headBare && view.getComputedStyle(table).borderCollapse === 'collapse' ? 0.5 : 0;
+}
+
+/**
  * In a border-collapse table, the header copy inserted as a body row shares a border with the row
  * above it: the last row of the previous page. Where that row has no bottom border of its own (the
  * borderless rows of a checklist table), the copy's top border collapses into it and the row grows
@@ -356,28 +412,33 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
       }
       (start as HTMLElement).style.setProperty('break-before', 'column', 'important');
     }
+    freezeMergedRows(pages, table);
     let prev = pages.last(head) ?? 0;
     Array.from(table.tBodies).forEach((tbody) => {
-      Array.from(tbody.rows).forEach((row) => {
+      let reach = 0; // rows still covered by a cell merged down (rowspan) from an earlier row
+      Array.from(tbody.rows).forEach((row, r) => {
         if (row.hasAttribute('data-om-pp-head')) return;
+        const crossed = r < reach;
+        Array.from(row.cells).forEach((cell) => (reach = Math.max(reach, r + Math.max(1, cell.rowSpan))));
+        const merged = r < reach - 1 || crossed;
         const start = pages.first(row);
         if (start == null) return;
-        if (start > prev) {
+        if (start > prev && crossed) {
+          // A header row inserted here would join the merged cell above and shift the rows under it;
+          // push this row's own cells down by the header's height instead.
+          // The row is kept whole: taller now, it could otherwise split back to the foot of the page
+          // before (its padding there, the rest here), where print does not put it.
+          const h = headHeight(head) + gridFit(table, head, row);
+          (row as HTMLElement).style.setProperty('break-inside', 'avoid', 'important');
+          growRow(row, h);
+          Array.from(row.cells).forEach((cell) => cell.insertBefore(spacer(cell.ownerDocument, h), cell.firstChild));
+        } else if (start > prev) {
           Array.from(head.rows).forEach((hr, i) => {
             const copy = hr.cloneNode(true) as HTMLElement;
             copy.setAttribute('data-om-pp-head', '1');
             if (i === 0) {
               copy.style.setProperty('break-before', 'column', 'important');
-              // Empirical fit for the app's 1px collapsed grid (Table 6-2, "Compaction"), measured in
-              // Chrome print: a header repeated on a new page prints 0.5px taller than its clone in the
-              // copy when the table is border-collapse: collapse, every header cell has a 1px top
-              // border, the body row under it has a 1px top border, and the thead itself has no
-              // border. Only that combination is adjusted; other combinations measured from -1.5 to
-              // +1.5px and are left as they are.
-              const top1 = (cells: HTMLCollectionOf<HTMLTableCellElement>) => cells.length > 0 && Array.from(cells).every((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) === 1);
-              const hs = view.getComputedStyle(head);
-              const headBare = [hs.borderTopWidth, hs.borderBottomWidth, hs.borderLeftWidth, hs.borderRightWidth].every((w) => !parseFloat(w));
-              if (top1(row.cells) && top1((hr as HTMLTableRowElement).cells) && headBare && view.getComputedStyle(table).borderCollapse === 'collapse') {
+              if (gridFit(table, head, row)) {
                 Array.from((hr as HTMLTableRowElement).cells).forEach((c, j) => {
                   const pt = parseFloat(view.getComputedStyle(c).paddingTop) || 0;
                   (copy as HTMLTableRowElement).cells[j]?.style.setProperty('padding-top', `${pt + 0.5}px`, 'important');
@@ -387,17 +448,39 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
             tbody.insertBefore(copy, row);
             if (i === 0) keepRowAboveCopy(view, copy as HTMLTableRowElement);
           });
+          // The page break is now before the header; a forced one on the row would add a second.
+          if (forcedBreak(row, 'before') || /^column$/.test(view.getComputedStyle(row).breakBefore))
+            (row as HTMLElement).style.setProperty('break-before', 'auto', 'important');
         }
         // A row split across pages continues under the repeated header.
-        for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k); k += 1, guard += 1) {
-          if (guard >= SPLIT_ROW_CAP) {
-            settled = false;
-            break;
+        if (merged) {
+          // Under a merged cell the row's frozen height grows by the header (the part after the
+          // break starts that much lower), and its own one-row cells are pushed as in any split row.
+          // A merged cell's text is not pushed: what print moves on to the next page there runs
+          // past the rows it spans and does not make them taller.
+          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.lastFilled(row) ?? k); k += 1, guard += 1) {
+            if (guard >= SPLIT_ROW_CAP) {
+              settled = false;
+              break;
+            }
+            const h = headHeight(head) + gridFit(table, head, row);
+            growRow(row, h);
+            Array.from(row.cells).forEach((cell) => cell.rowSpan === 1 && gapAfterBreak(pages, cell, k, h));
           }
-          const h = headHeight(head);
-          Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h));
+        } else {
+          // The repeated header sits the same half pixel lower over a continued row as over a new one.
+          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k); k += 1, guard += 1) {
+            if (guard >= SPLIT_ROW_CAP) {
+              settled = false;
+              break;
+            }
+            const h = headHeight(head) + gridFit(table, head, row);
+            Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h));
+          }
         }
-        prev = pages.last(row) ?? prev;
+        // A row under a merged cell that goes on to the next page gets an empty box there; that
+        // page has not started with this row.
+        prev = (merged ? pages.lastFilled(row) : pages.last(row)) ?? prev;
       });
     });
   });
