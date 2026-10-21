@@ -1,7 +1,7 @@
 'use client';
 
 import { psBannerLabel } from '@/lib/om-ps-banner';
-import { useCallback, useLayoutEffect, useMemo, useState, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
 import { SafetyLegendEditor } from './SafetyLegendEditor';
@@ -9,7 +9,7 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
-import { OmLandscapeBadge } from './OmLandscapeBadge';
+import { LandscapeCanvasContext, OM_CANVAS_MAX_PX, OmLandscapeBadge, OmPortraitInWide, landscapeCanvasStyle } from './OmLandscapeBadge';
 import { SectionMediaControls } from './SectionMediaControls';
 import { TablePrintContext } from './om-table-print-context';
 import { SectionFigureCards } from './SectionFigureCards';
@@ -37,6 +37,7 @@ import {
 import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
+import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import {
   type SectionOverrides,
@@ -404,8 +405,8 @@ export function OmBuilderCanvas(props: {
   };
 
   const renderSoloPage = (page: CustomSection) => (
+    <OmPortraitInWide key={page.id}>
     <SoloPageCard
-      key={page.id}
       page={page}
       media={getMedia(mediaMap, page.id)}
       projectType={ctx.projectType}
@@ -437,6 +438,7 @@ export function OmBuilderCanvas(props: {
         })
       }
     />
+    </OmPortraitInWide>
   );
 
   const pagesAt = (anchor: string) =>
@@ -458,7 +460,10 @@ export function OmBuilderCanvas(props: {
 
   return (
     <SetSafetyLegendContext.Provider value={setSafetyLegend}>
-      <div className="max-w-[960px] mx-auto px-3.5 py-4 pb-28">
+      <div
+        className="mx-auto px-3.5 py-4 pb-28"
+        style={isTrt ? ({ maxWidth: OM_CANVAS_MAX_PX, '--om-link-color': WET_DEEP_BLUE } as CSSProperties) : { maxWidth: OM_CANVAS_MAX_PX }}
+      >
         <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
 
         <div className="mb-4">
@@ -726,11 +731,25 @@ export function OmBuilderCanvas(props: {
             );
           };
 
+          // A landscape major is widened as a whole; a card holding a widened landscape subsection
+          // does not clip it (its bar keeps the rounded top instead).
+          const majorWide = isLandscape(majorId, sectionOverrides) && !isHidden(majorId, sectionOverrides);
+          const unclip =
+            !majorWide &&
+            (orderedFields.some((f) => isLandscape(f.id, sectionOverrides) || !!landscapeFrom(f.num)) ||
+              (customSections[major] || []).some((s) => !s.box && (isLandscape(s.id, sectionOverrides) || !!landscapeFrom(s.sectionNum))));
           return (
             <div key={major}>
-              <div className="bg-white border border-mci-border rounded-md mb-2.5 overflow-hidden">
+              <LandscapeCanvasContext.Provider value={majorWide}>
+              <div
+                data-om-landscape-canvas={majorWide ? '' : undefined}
+                className={`bg-white border border-mci-border rounded-md mb-2.5${unclip ? '' : ' overflow-hidden'}`}
+                style={majorWide ? landscapeCanvasStyle() : undefined}
+              >
                 <div
-                  className="bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none"
+                  className={`bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none${
+                    unclip ? (openMajors[major] ? ' rounded-t-[5px]' : ' rounded-[5px]') : ''
+                  }`}
                   onClick={() => toggleMajor(major)}
                 >
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
@@ -890,6 +909,7 @@ export function OmBuilderCanvas(props: {
                   </div>
                 )}
               </div>
+              </LandscapeCanvasContext.Provider>
               {orderedFields.length ? renderSlice(lastFieldNum, null) : null}
               <OmSectionInsert
                 major={major}
