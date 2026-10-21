@@ -16,6 +16,7 @@ import {
   dropOversizedDraftImages,
   shrinkCoverImage,
   compressDataUrl,
+  isTableLocked,
 } from '@/lib/om-media';
 import {
   type OmCoverData,
@@ -23,7 +24,7 @@ import {
   emptyCover,
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
-import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { buildDocumentTableCaptions, buildOmDocumentHtml } from '@/lib/om-document-html';
 import { listXrefTargets, resolveXref, xrefFullPage, type XrefModel } from '@/lib/om-xref';
 import { jumpToXref, openCanvasMajor } from '@/lib/om-xref-jump';
 import { XrefContext, type XrefContextValue } from './om-xref-context';
@@ -69,6 +70,7 @@ import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere } from '@/lib/om-open-book-save';
 import { SafetyLegendContext } from './om-safety-legend-context';
+import { TablePrintContext, captionLookup, type TablePrintContextValue } from './om-table-print-context';
 import {
   type OmBuilderContext,
   type FieldMap,
@@ -954,6 +956,17 @@ export function OmBuilder() {
     return { targets: listXrefTargets(model), resolve: (id: string) => resolveXref(id, model), jump, fullPage };
   }, [tpl.fixed, tpl.parentHeadings, tpl.sectionGroups, customSections, sectionOverrides]);
 
+  // Locked tables show their print view, so they need the caption print gives them. Only built when a table is locked.
+  const anyTableLocked = useMemo(
+    () => Object.values(mediaMap || {}).some((m) => (m?.tables || []).some((t) => isTableLocked(t))),
+    [mediaMap]
+  );
+  const tablePrintValue = useMemo<TablePrintContextValue>(() => {
+    if (!ctx || !anyTableLocked) return {};
+    const captions = buildDocumentTableCaptions({ ctx, fields, fixed: tpl.fixed, customSections, mediaMap, sectionOverrides });
+    return { captionFor: captionLookup(captions) };
+  }, [ctx, anyTableLocked, fields, tpl.fixed, customSections, mediaMap, sectionOverrides]);
+
   const buildPreviewHTML = (): string => {
     if (!ctx) return '';
     return buildOmDocumentHtml({
@@ -1053,6 +1066,7 @@ export function OmBuilder() {
   return (
     <XrefContext.Provider value={xrefValue}>
     <SafetyLegendContext.Provider value={sectionOverrides.safetyLegend}>
+    <TablePrintContext.Provider value={tablePrintValue}>
     {serverHold ? (
       <div
         role="status"
@@ -1104,6 +1118,7 @@ export function OmBuilder() {
       pdfBusy={pdfBusy}
       draftStatus={draftStatus}
     />
+    </TablePrintContext.Provider>
     </SafetyLegendContext.Provider>
     </XrefContext.Provider>
   );

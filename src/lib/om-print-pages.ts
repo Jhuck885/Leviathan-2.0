@@ -170,11 +170,11 @@ function spacer(doc: Document, h: number, whole = false): HTMLElement {
 }
 
 /**
-  * Insert a gap of h before `before`, where the continuation of a split row starts in column k + 1.
-  * In print that continuation starts at the top of the next page, under the repeated header, and the
-  * space left at the foot of page k stays blank. A gap that starts in column k would first fill that
-  * space, so it is grown by it: the continuation then starts exactly h down column k + 1.
-  */
+ * Insert a gap of h before `before`, where the continuation of a split row starts in column k + 1.
+ * In print that continuation starts at the top of the next page, under the repeated header, and the
+ * space left at the foot of page k stays blank. A gap that starts in column k would first fill that
+ * space, so it is grown by it: the continuation then starts exactly h down column k + 1.
+ */
 function insertGap(pages: Pages, before: Node, k: number, h: number, whole: boolean) {
   const s = spacer(before.ownerDocument!, h, whole);
   before.parentNode!.insertBefore(s, before);
@@ -234,11 +234,12 @@ function headHeight(head: HTMLTableSectionElement): number {
 
 /**
  * The bottom margin that ends a print-shell row, where only that margin runs past the foot of a
- * page. Measured in Chrome print (a probe moving the row's end across the foot in 0.1-1px steps):
- * - the block that carries the margin is itself split across pages (a table continuing from an
- *   earlier page): Chrome truncates the margin at the break, the next page starts at its top;
- * - the block sits whole on the page and only its margin crosses the foot (a table that fits,
- *   even in a row that started on an earlier page): Chrome keeps the margin on the next page;
+ * page. Measured in Chrome print (moving the row's end across the foot in 0.1-1px steps):
+ * - a table split across pages under its repeated header (div.om-table-block > table with a thead,
+ *   e.g. Table 5-3): Chrome truncates the margin at the break, the next page starts at its top;
+ * - a block that sits whole on the page (Table 2-12): Chrome keeps the margin on the next page;
+ * - a split plain block, a nested split block, a split table without a thead: Chrome keeps the
+ *   rest of the margin (margin minus what fitted) on the next page, as the copy does;
  * - a margin between the block and a following sibling: truncated, as the multicol copy does too.
  * The copy carries the margin in every case, so it is dropped only in the first.
  */
@@ -249,13 +250,17 @@ function truncateFootMargin(pages: Pages, row: HTMLTableRowElement) {
   const tail = rs[rs.length - 1];
   if (tail.top - pages.box.getBoundingClientRect().top > 0.5) return;
   // The margin that ends the row: its cells' last children, down through margins that collapse,
-  // when the block that carries it is split across columns.
+  // when that block is (or ends in) a table split across columns under its repeated header.
   const chain: HTMLElement[] = [];
   let margin = 0;
   Array.from(row.cells).forEach((cell) => {
     const block = cell.lastElementChild;
     if (!block) return;
-    const cols = new Set(Array.from(block.getClientRects()).filter((r) => r.width > 0 || r.height > 0).map((r) => pages.colAt(r.left)));
+    const table = block.tagName === 'TABLE' ? block : block.lastElementChild;
+    if (!table || table.tagName !== 'TABLE') return;
+    const thead = (table as HTMLTableElement).tHead;
+    if (!thead || view.getComputedStyle(thead).display !== 'table-header-group') return;
+    const cols = new Set(Array.from(table.getClientRects()).filter((r) => r.width > 0 || r.height > 0).map((r) => pages.colAt(r.left)));
     if (cols.size < 2) return;
     for (let el = block as HTMLElement | null; el; el = el.lastElementChild as HTMLElement | null) {
       const cs = view.getComputedStyle(el);
@@ -313,16 +318,19 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
             copy.setAttribute('data-om-pp-head', '1');
             if (i === 0) {
               copy.style.setProperty('break-before', 'column', 'important');
-              // Measured in Chrome print: a header repeated on a new page, over a body row with a top
-              // border (collapsed borders), takes half its own top border more than the clone does
-              // (0.5px for 1px: Table 6-2's grid). Over borderless body rows (checklist tables) it
-              // takes the same height as the clone.
-              const ruled = Array.from(row.cells).some((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) > 0);
-              if (ruled && view.getComputedStyle(table).borderCollapse === 'collapse') {
+              // Empirical fit for the app's 1px collapsed grid (Table 6-2, "Compaction"), measured in
+              // Chrome print: a header repeated on a new page prints 0.5px taller than its clone in the
+              // copy when the table is border-collapse: collapse, every header cell has a 1px top
+              // border, the body row under it has a 1px top border, and the thead itself has no
+              // border. Only that combination is adjusted; other combinations measured from -1.5 to
+              // +1.5px and are left as they are.
+              const top1 = (cells: HTMLCollectionOf<HTMLTableCellElement>) => cells.length > 0 && Array.from(cells).every((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) === 1);
+              const hs = view.getComputedStyle(head);
+              const headBare = [hs.borderTopWidth, hs.borderBottomWidth, hs.borderLeftWidth, hs.borderRightWidth].every((w) => !parseFloat(w));
+              if (top1(row.cells) && top1((hr as HTMLTableRowElement).cells) && headBare && view.getComputedStyle(table).borderCollapse === 'collapse') {
                 Array.from((hr as HTMLTableRowElement).cells).forEach((c, j) => {
-                  const cs = view.getComputedStyle(c);
-                  const half = (parseFloat(cs.borderTopWidth) || 0) / 2;
-                  if (half > 0) (copy as HTMLTableRowElement).cells[j]?.style.setProperty('padding-top', `${(parseFloat(cs.paddingTop) || 0) + half}px`, 'important');
+                  const pt = parseFloat(view.getComputedStyle(c).paddingTop) || 0;
+                  (copy as HTMLTableRowElement).cells[j]?.style.setProperty('padding-top', `${pt + 0.5}px`, 'important');
                 });
               }
             }
