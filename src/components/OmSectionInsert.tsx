@@ -25,6 +25,8 @@ export interface CustomSection {
   border?: boolean;
   /** Page before the sections: the title with its rich-text markers; `title` keeps the visible text. */
   titleRich?: string;
+  /** Part of that title is set regular: only its bold marks are bold. */
+  titleBoldMarks?: boolean;
 }
 
 export type AddSectionPayload = Omit<CustomSection, 'id' | 'content'> & {

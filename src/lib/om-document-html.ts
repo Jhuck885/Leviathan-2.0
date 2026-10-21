@@ -79,6 +79,7 @@ export interface CustomSec {
   align?: 'left' | 'center' | 'right' | 'justify';
   border?: boolean;
   titleRich?: string;
+  titleBoldMarks?: boolean;
 }
 
 function esc(s: string): string {
@@ -569,7 +570,13 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       // Page before the sections: bold like the other titles (the print reset sets <p> to 400), rich text once edited.
       const shown =
         typeof s.titleRich === 'string' ? formatRichTitle(s.titleRich, { linkColor: majorColor, xref: xrefPlaceholder }) : title ? esc(title) : '';
-      if (shown) inner += `<p class="om-solo-title" style="text-align:center;font-weight:700 !important;font-size:14px;margin:0 0 12px;color:#111;">${shown}</p>`;
+      // With part of it set regular, only the bold marks are bold.
+      const marks = typeof s.titleRich === 'string' && s.titleBoldMarks === true;
+      if (shown) {
+        inner += marks
+          ? `<p class="om-solo-title om-solo-marks" style="text-align:center;font-weight:400 !important;font-size:14px;margin:0 0 12px;color:#111;">${shown}</p>`
+          : `<p class="om-solo-title" style="text-align:center;font-weight:700 !important;font-size:14px;margin:0 0 12px;color:#111;">${shown}</p>`;
+      }
     } else if (title) {
       inner += `<p style="text-align:center;font-weight:700;font-size:14px;margin:0 0 12px;color:#111;">${esc(title)}</p>`;
     }

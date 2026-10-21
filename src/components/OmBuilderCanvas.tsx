@@ -4,7 +4,7 @@ import { psBannerLabel } from '@/lib/om-ps-banner';
 import { useCallback, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
-import { plainTitleReadsAsRich, visibleRichText } from '@/lib/om-rich-text';
+import { XREF_TOKEN, plainTitleReadsAsRich, visibleRichText } from '@/lib/om-rich-text';
 import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
@@ -85,8 +85,10 @@ export function SoloPageCard({
   const boxes = sectionTextBoxes(media);
   const flow = pageFlowOf(media);
   const pageBefore = !(page.insertAfter && page.insertAfter !== 'front');
-  // A title saved before titles took rich text stays a plain field when markers or link syntax in it would change it.
-  const [plainTitle] = useState(() => typeof page.titleRich !== 'string' && !plainTitleReadsAsRich(page.title || ''));
+  // A title saved before titles took rich text stays a plain field when markers or link syntax in it would change it
+  // (decided when the card opens, so typing in it never swaps the field); a page with a rich title always shows it.
+  const [plainAtOpen] = useState(() => typeof page.titleRich !== 'string' && !plainTitleReadsAsRich(page.title || ''));
+  const plainTitle = plainAtOpen && typeof page.titleRich !== 'string';
   const movePageBlock = (index: number, dir: -1 | 1) => {
     const j = index + dir;
     if (j < 0 || j >= flow.length) return;
@@ -109,18 +111,28 @@ export function SoloPageCard({
       {pageBefore && !plainTitle ? (
         <div className="mb-1">
           <RichTextArea
-            compact
             rows={1}
+            baseSize={14}
+            boldDefault={!page.titleBoldMarks}
+            toolbarOnFocus
             value={typeof page.titleRich === 'string' ? page.titleRich : (page.title || '').trim()}
-            onChange={(titleRich) => onPatch({ titleRich, title: visibleRichText(titleRich) })}
+            xrefButton={false}
+            onChange={(titleRich, meta) => {
+              // The plain title (cross-reference notices, builder search) has no reference tokens.
+              const title = visibleRichText(titleRich).replace(XREF_TOKEN, '');
+              // Bold marks only while part of the title is regular; an emptied title is bold by default again.
+              const marks = meta ? !meta.boldDefault : !!page.titleBoldMarks && !!title.trim();
+              onPatch({ titleRich, title, titleBoldMarks: marks || undefined });
+            }}
             placeholder="Optional title"
-            className="w-full !min-h-[34px] text-[13px] font-bold py-1.5 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white"
+            className={`w-full !min-h-[34px] text-[14px] ${page.titleBoldMarks ? 'font-normal' : 'font-bold'} py-1.5 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white`}
           />
         </div>
       ) : (
         <input
           value={page.title || ''}
-          onChange={(e) => onPatch({ title: e.target.value })}
+          // The typed title is what prints: a rich title kept from before is dropped.
+          onChange={(e) => onPatch({ title: e.target.value, titleRich: undefined, titleBoldMarks: undefined })}
           placeholder="Optional title"
           className={`w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1${pageBefore ? ' font-bold' : ''}`}
         />
@@ -134,7 +146,7 @@ export function SoloPageCard({
           </div>
           )}
           {item.kind === 'body' ? (
-            <RichTextArea alignButtons rows={4} value={page.content || ''} onChange={(content) => onPatch({ content })} placeholder="Page text" />
+            <RichTextArea alignButtons toolbarOnFocus={pageBefore && !plainTitle} rows={4} value={page.content || ''} onChange={(content) => onPatch({ content })} placeholder="Page text" />
           ) : null}
           {item.kind === 'box'
             ? boxes.filter((box) => box.id === item.id).map((box) => (

@@ -83,7 +83,8 @@ function unkernedWidth(text: string, font: PDFFont, size: number): number {
   return w;
 }
 
-type Word = { text: string; href: string | null };
+/** `regular`: per character, set regular in a title that is otherwise bold (only where some are). */
+type Word = { text: string; href: string | null; regular?: boolean[] };
 
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 
@@ -94,10 +95,10 @@ type Block =
   /** Start of a landscape section (true) or the end of one (false). */
   | { kind: 'orient'; landscape: boolean };
 
-function splitWords(chars: { c: string; href: string | null }[]): Word[] {
+function splitWords(chars: Char[]): Word[] {
   const words: Word[] = [];
   let cur: Word | null = null;
-  chars.forEach(({ c, href }) => {
+  chars.forEach(({ c, href, regular }) => {
     if (/\s/.test(c)) {
       cur = null;
       return;
@@ -108,6 +109,7 @@ function splitWords(chars: { c: string; href: string | null }[]): Word[] {
     }
     cur.text += c;
     if (href && !cur.href) cur.href = href;
+    if (regular !== undefined) (cur.regular = cur.regular || []).push(regular);
   });
   return words;
 }
@@ -116,7 +118,7 @@ function plainWords(text: string): Word[] {
   return splitWords([...text].map((c) => ({ c, href: null })));
 }
 
-type Char = { c: string; href: string | null };
+type Char = { c: string; href: string | null; regular?: boolean };
 
 // A cross-reference from the export HTML: <a class="om-xref" href="#om-x-…"> to a heading's <span id="om-x-…">.
 const XREF_HREF = /^#om-x-[A-Za-z0-9_-]+$/;
@@ -149,6 +151,19 @@ function pushElementChars(chars: Char[], el: Element, strip: boolean) {
 function wordsOf(el: Element, strip: boolean): Word[] {
   const chars: Char[] = [];
   pushElementChars(chars, el, strip);
+  return splitWords(chars);
+}
+
+/** A title with part of it set regular: each character marked regular unless it is inside a bold mark. */
+function weightedWordsOf(el: Element, strip: boolean): Word[] {
+  const chars: Char[] = [];
+  const walker = el.ownerDocument.createTreeWalker(el, 4);
+  for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+    const from = chars.length;
+    pushTextChars(chars, node, strip);
+    const regular = !node.parentElement?.closest('strong, b');
+    for (let i = from; i < chars.length; i += 1) chars[i].regular = regular;
+  }
   return splitWords(chars);
 }
 
@@ -240,9 +255,15 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       push(headingBlock('h3', el, strip));
       return;
     }
-    // The title of a page before the sections: bold, in the space a paragraph takes.
+    // The title of a page before the sections: bold, in the space a paragraph takes; one block per line (<br>).
     if (el.classList?.contains('om-solo-title')) {
-      push(textBlock('title', wordsOf(el, strip)));
+      let part = doc.createElement('span');
+      const flushTitle = () => {
+        push(textBlock('title', el.classList.contains('om-solo-marks') ? weightedWordsOf(part, strip) : wordsOf(part, strip)));
+        part = doc.createElement('span');
+      };
+      Array.from(el.childNodes).forEach((n) => (n.nodeName.toLowerCase() === 'br' ? flushTitle() : part.appendChild(n.cloneNode(true))));
+      flushTitle();
       return;
     }
     if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line')) {
@@ -519,6 +540,56 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     });
   };
 
+  // A title with words or letters set regular: Helvetica for those, Helvetica-Bold for the rest, each piece
+  // drawn after the one before it; a linked word in the link colour with its own link area. Lines are wrapped
+  // at bold widths, which are never narrower.
+  const drawWeightedLines = (lines: Word[][]) => {
+    const size = FONT_SIZE;
+    const color = rgb(0.07, 0.07, 0.07);
+    lines.forEach((line) => {
+      if (y < MARGIN + size) newPage();
+      let x = MARGIN;
+      line.forEach((w, k) => {
+        const ink = w.href && linkInk ? linkInk : color;
+        const start = x;
+        const chars = Array.from(w.text);
+        const pieces: { text: string; regular: boolean }[] = [];
+        chars.forEach((c, n) => {
+          const regular = !!w.regular?.[n];
+          const last = pieces[pieces.length - 1];
+          if (last && last.regular === regular) last.text += c;
+          else pieces.push({ text: c, regular });
+        });
+        if (k < line.length - 1 && pieces.length) pieces[pieces.length - 1].text += ' ';
+        pieces.forEach((pc) => {
+          const used = pc.regular ? font : bold;
+          const runs = fonts.symbol && SYMBOL_FONT_RE.test(pc.text) ? runsOf(pc.text) : [{ text: pc.text, symbol: false }];
+          runs.forEach((r) => {
+            const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
+            page.drawText(r.text, { x, y: y - size, size, font: runFont, color: ink });
+            x += runFont.widthOfTextAtSize(r.text, size);
+          });
+        });
+        if (!w.href) return;
+        const end = start + pieces.reduce((n, pc) => n + measure(pc.text.trimEnd(), pc.regular ? font : bold, size, fonts), 0);
+        const rect = [start, y - size - size * 0.25, end, y - size + size * 0.95];
+        if (w.href.startsWith('#')) {
+          xrefLinks.push({ page, rect, id: w.href.slice(1) });
+          return;
+        }
+        const annot = pdf.context.obj({
+          Type: 'Annot',
+          Subtype: 'Link',
+          Rect: rect,
+          Border: [0, 0, 0],
+          A: { Type: 'Action', S: 'URI', URI: PDFString.of(pdfUri(w.href)) },
+        });
+        page.node.addAnnot(pdf.context.register(annot));
+      });
+      y -= LINE;
+    });
+  };
+
   // True right after an image was drawn (it already leaves 10pt below itself).
   let afterImage: boolean = false;
   for (let bi = 0; bi < blocks.length; bi += 1) {
@@ -580,8 +651,11 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       continue;
     }
     if (b.kind === 'title') {
-      drawLines(wrap(b.words, bold, FONT_SIZE, maxW, fonts), bold, FONT_SIZE, LINE);
-      y -= 4;
+      const lines = wrap(b.words, bold, FONT_SIZE, maxW, fonts);
+      if (b.words.some((w) => w.regular?.some(Boolean))) drawWeightedLines(lines);
+      else drawLines(lines, bold, FONT_SIZE, LINE);
+      // The lines of a title follow one another; the space a paragraph leaves comes after the last.
+      if (blocks[bi + 1]?.kind !== 'title') y -= 4;
       continue;
     }
     drawLines(wrap(b.words, font, FONT_SIZE, maxW, fonts), font, FONT_SIZE, LINE);

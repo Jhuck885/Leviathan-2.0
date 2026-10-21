@@ -2,7 +2,7 @@
 // Title of a page before the sections: bold by default (builder, print HTML, Chrome PDF, text PDF) and rich
 // text once edited, with the body's toolbar. Titles saved as plain text keep printing exactly what was typed.
 import { afterEach, describe, expect, it } from 'vitest';
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
@@ -11,7 +11,7 @@ import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
-import { formatRichTitle, plainTitleReadsAsRich, visibleRichText } from '@/lib/om-rich-text';
+import { applyRichStyle, formatRichTitle, nextFontSize, plainTitleReadsAsRich, visibleRichText } from '@/lib/om-rich-text';
 import { migrateCustoms } from '@/lib/om-builder-model';
 import { SoloPageCard } from '@/components/OmBuilderCanvas';
 import type { CustomSection } from '@/components/OmSectionInsert';
@@ -198,9 +198,8 @@ describe('builder: SoloPageCard title', () => {
     expect(ed.className).toContain('font-bold');
     expect(ed.textContent).toBe('Read first');
     expect(ed.querySelector('em')?.textContent).toBe('Read');
-    // Two editors (title, page text), each with the same Format and Symbol menus.
-    expect([...host.querySelectorAll('select[aria-label="Format"]')].length).toBe(2);
-    expect([...host.querySelectorAll('select[aria-label="Symbol"]')].length).toBe(2);
+    // Two editors (title, page text); their toolbars show on focus.
+    expect(host.querySelectorAll('[contenteditable="true"]').length).toBe(2);
   });
 
   it('an edit stores the marked title and its visible text', async () => {
@@ -227,5 +226,281 @@ describe('builder: SoloPageCard title', () => {
     const plain = after.querySelector<HTMLInputElement>('input[placeholder="Optional title"]')!;
     expect(plain.value).toBe('After');
     expect(plain.className).toBe('w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1');
+  });
+});
+
+describe('title size steps start from the title size (14px)', () => {
+  it('Larger goes up one step and Smaller down one; back at 14 it is stored as no size; body steps are unchanged', () => {
+    expect([nextFontSize(null, 1, 14), nextFontSize(null, -1, 14)]).toEqual([16, 12]);
+    expect([nextFontSize(16, -1, 14), nextFontSize(12, 1, 14), nextFontSize(12, -1, 14), nextFontSize(28, 1, 14), nextFontSize(16, 1, 14)]).toEqual([null, null, 12, 28, 18]);
+    expect([nextFontSize(null, 1), nextFontSize(null, -1), nextFontSize(12, 1), nextFontSize(12, -1)]).toEqual([12, null, 14, null]);
+    expect(applyRichStyle('IMPORTANT NOTICE', 0, 9, 'size', '+', 14)).toBe('{size:16}IMPORTANT{/size} NOTICE');
+    expect(applyRichStyle('IMPORTANT NOTICE', 0, 9, 'size', '-', 14)).toBe('{size:12}IMPORTANT{/size} NOTICE');
+    expect(applyRichStyle('{size:16}IMPORTANT{/size} NOTICE', 0, 9, 'size', '-', 14)).toBe('IMPORTANT NOTICE');
+    expect(applyRichStyle('IMPORTANT NOTICE', 0, 9, 'size', '+')).toBe('{size:12}IMPORTANT{/size} NOTICE');
+  });
+});
+
+describe('a title with part of it set regular', () => {
+  const MARKED = '{b}IMPORTANT {/b}NOTICE';
+  it('print HTML: only the bold marks are bold, for both brands; without the flag the whole title stays bold', () => {
+    for (const ctx of Object.values(CTX)) {
+      const p = titleP(html(ctx, [page({ titleRich: MARKED, title: 'IMPORTANT NOTICE', titleBoldMarks: true })]))!;
+      expect(p.className).toBe('om-solo-title om-solo-marks');
+      expect(p.getAttribute('style')).toBe('text-align:center;font-weight:400 !important;font-size:14px;margin:0 0 12px;color:#111;');
+      expect(p.innerHTML).toBe('<strong class="om-b" style="font-weight:700">IMPORTANT </strong>NOTICE');
+      const unflagged = titleP(html(ctx, [page({ titleRich: MARKED })]))!;
+      expect([unflagged.className, unflagged.getAttribute('style')]).toEqual(['om-solo-title', NEW_STYLE]);
+    }
+  });
+
+  it('a stored draft keeps the flag only on a page with a rich title', () => {
+    const out = migrateCustoms({
+      0: [
+        { id: 'p1', sectionNum: '0', title: 'A B', content: '', level: 1, page: true, titleRich: '{b}A {/b}B', titleBoldMarks: true },
+        { id: 'p2', sectionNum: '0', title: 'A', content: '', level: 1, page: true, titleBoldMarks: true },
+        { id: 'p3', sectionNum: '0', title: 'A', content: '', level: 1, page: true, titleRich: 'A', titleBoldMarks: 'yes' },
+      ],
+    });
+    expect(out[0].map((s) => s.titleBoldMarks)).toEqual([true, undefined, undefined]);
+  });
+
+  it('text PDF: Helvetica for the regular part, Helvetica-Bold for the rest, on one line; a regular link keeps its colour and link', async () => {
+    const doc = html(CTX.trt, [page({ titleRich: '{b}IMPOR{/b}TANT {b}NOTICE{/b} [Support](mailto:s@example.com)', title: 'IMPORTANT NOTICE Support', titleBoldMarks: true })]);
+    const body = doc.slice(doc.indexOf('<div class="om-body"'));
+    const bytes = await writeOmPdfBytes(body, 'T', { linkColor: '#1F58A5' });
+    const d = await drawn(bytes);
+    const at = d.findIndex((x) => x.text.startsWith('IMPOR'));
+    const run = d.slice(at, at + 4);
+    expect(run.map((x) => [x.text, x.font.replace(/-\d+$/, '')])).toEqual([
+      ['IMPOR', 'Helvetica-Bold'],
+      ['TANT ', 'Helvetica'],
+      ['NOTICE ', 'Helvetica-Bold'],
+      ['Support', 'Helvetica'],
+    ]);
+    expect(new Set(run.map((x) => x.y)).size).toBe(1);
+    expect(run[3].ink).toBe('0.12157 0.34510 0.64706');
+    const pdf = await PDFDocument.load(bytes);
+    const uris = pdf.getPages().flatMap((p) => {
+      const annots = p.node.Annots();
+      return annots ? annots.asArray().map((r) => String((pdf.context.lookup(r, PDFDict).get(PDFName.of('A')) as PDFDict).get(PDFName.of('URI')))) : [];
+    });
+    expect(uris).toContain('(mailto:s@example.com)');
+    // Without the flag the same title is drawn all bold, as one line.
+    const plain = await drawn(await writeOmPdfBytes(html(CTX.trt, [page({ titleRich: '{b}IMPOR{/b}TANT NOTICE' })]).slice(doc.indexOf('<div class="om-body"')), 'T'));
+    const p0 = plain.find((x) => x.text.startsWith('IMPOR'))!;
+    expect([p0.text, p0.font.replace(/-\d+$/, '')]).toEqual(['IMPORTANT NOTICE', 'Helvetica-Bold']);
+  });
+});
+
+/** SoloPageCard that keeps its own page, as the builder does. */
+function Live({ start, seen }: { start: CustomSection; seen: Partial<CustomSection>[] }) {
+  const [p, setP] = useState(start);
+  return createElement(SoloPageCard, {
+    page: p, media: { images: [], tables: [], alerts: [] }, projectType: 'TRT', onMediaChange: () => {}, onRemove: () => {}, onAddBeside: () => {},
+    onPatch: (patch: Partial<CustomSection>) => {
+      seen.push(patch);
+      setP((cur) => ({ ...cur, ...patch }));
+    },
+  } as never);
+}
+const mountLive = async (p: CustomSection, seen: Partial<CustomSection>[]) => {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  await act(async () => {
+    root = createRoot(host);
+    root.render(createElement(Live, { start: p, seen }));
+  });
+  return host;
+};
+/** Select characters [a, b) of an editor's first line and let it remember the selection. */
+const select = async (ed: HTMLElement, a: number, b: number) => {
+  await act(async () => {
+    ed.focus();
+    ed.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+  });
+  const line = ed.querySelector<HTMLElement>('[data-om-line]')!;
+  const walker = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
+  const pos = (n: number): [Node, number] => {
+    let left = n;
+    for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+      const len = (t.nodeValue || '').length;
+      if (left <= len) return [t, left];
+      left -= len;
+    }
+    throw new Error('offset');
+  };
+  const r = document.createRange();
+  r.setStart(...pos(a));
+  walker.currentNode = line;
+  r.setEnd(...pos(b));
+  const sel = window.getSelection()!;
+  sel.removeAllRanges();
+  sel.addRange(r);
+  await act(async () => {
+    ed.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
+  });
+};
+const toolbarOf = (ed: HTMLElement) => ed.parentElement!;
+const pick = async (ed: HTMLElement, value: string) => {
+  const s = toolbarOf(ed).querySelector<HTMLSelectElement>('select[aria-label="Format"]')!;
+  await act(async () => {
+    s.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+    s.value = value;
+    s.dispatchEvent(new Event('change', { bubbles: true }));
+  });
+};
+
+describe('builder: title toolbar', () => {
+  it('Format > Larger on the title goes to 16px and Smaller to 12px; the page text still starts at 12px', async () => {
+    const seen: Partial<CustomSection>[] = [];
+    const host = await mountLive(page(), seen);
+    const [title, body] = [...host.querySelectorAll<HTMLElement>('[contenteditable="true"]')];
+    expect(title.className).toContain('text-[14px]');
+    await select(title, 0, 9);
+    await pick(title, 'larger');
+    expect(seen.at(-1)!.titleRich).toBe('{size:16}IMPORTANT{/size} NOTICE');
+    await select(title, 10, 16);
+    await pick(title, 'smaller');
+    expect(seen.at(-1)!.titleRich).toBe('{size:16}IMPORTANT{/size} {size:12}NOTICE{/size}');
+    await select(body, 0, 4);
+    await pick(body, 'larger');
+    expect(seen.at(-1)!.content).toBe('{size:12}Read{/size} this first.');
+  });
+
+  it('Bold is pressed on the default title; pressing it on a word sets that word regular, pressing again restores the default', async () => {
+    const seen: Partial<CustomSection>[] = [];
+    const host = await mountLive(page(), seen);
+    const title = host.querySelectorAll<HTMLElement>('[contenteditable="true"]')[0];
+    await select(title, 0, 0);
+    const bold = () => toolbarOf(title).querySelector<HTMLButtonElement>('button[aria-label="Bold"]')!;
+    expect(bold().getAttribute('aria-pressed')).toBe('true');
+    expect(bold().className).toContain('border-[#1565A3] bg-[#EEF4FA] text-[#1565A3]');
+    expect(toolbarOf(title).querySelector('option[value="bold"]')!.textContent).toBe('Bold \u2713');
+    await select(title, 10, 16);
+    await act(async () => {
+      bold().dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      bold().click();
+    });
+    expect(seen.at(-1)).toEqual({ titleRich: '{b}IMPORTANT {/b}NOTICE', title: 'IMPORTANT NOTICE', titleBoldMarks: true });
+    expect(title.className).toContain('font-normal');
+    expect(title.querySelector('strong.om-b')!.textContent).toBe('IMPORTANT ');
+    expect(bold().getAttribute('aria-pressed')).toBe('false');
+    expect(bold().className).not.toContain('bg-[#EEF4FA]');
+    // The regular word, bold again: the whole title is bold, so it goes back to bold by default.
+    await select(title, 10, 16);
+    await pick(title, 'bold');
+    expect(seen.at(-1)).toEqual({ titleRich: 'IMPORTANT NOTICE', title: 'IMPORTANT NOTICE', titleBoldMarks: undefined });
+    expect(title.className).toContain('font-bold');
+    expect(bold().getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('Bold with nothing selected changes nothing; the page text has no Bold button', async () => {
+    const seen: Partial<CustomSection>[] = [];
+    const host = await mountLive(page(), seen);
+    const [title, body] = [...host.querySelectorAll<HTMLElement>('[contenteditable="true"]')];
+    await select(title, 3, 3);
+    await act(async () => {
+      toolbarOf(title).querySelector<HTMLButtonElement>('button[aria-label="Bold"]')!.click();
+    });
+    expect(seen.filter((x) => 'titleBoldMarks' in x && x.titleBoldMarks)).toEqual([]);
+    expect(title.textContent).toBe('IMPORTANT NOTICE');
+    await select(body, 0, 0);
+    expect(toolbarOf(body).querySelector('select[aria-label="Format"]')).not.toBeNull();
+    expect(toolbarOf(body).querySelector('button[aria-label="Bold"]')).toBeNull();
+  });
+
+  it('one toolbar per block, shown on focus, at the page-text size; pages after a section keep their toolbar', async () => {
+    const host = await mountLive(page(), []);
+    const [title, body] = [...host.querySelectorAll<HTMLElement>('[contenteditable="true"]')];
+    const formats = () => host.querySelectorAll('select[aria-label="Format"]');
+    expect(formats().length).toBe(0);
+    await act(async () => {
+      title.focus();
+    });
+    expect(formats().length).toBe(1);
+    expect(toolbarOf(title).querySelector('select[aria-label="Format"]')).not.toBeNull();
+    const bar = toolbarOf(title).firstElementChild as HTMLElement;
+    expect(bar.className).toBe('flex items-center gap-1.5 mb-1 flex-wrap');
+    expect(bar.querySelector('label')!.className).toContain('h-7 px-1.5');
+    await act(async () => {
+      body.focus();
+    });
+    expect(formats().length).toBe(1);
+    expect(toolbarOf(body).querySelector('select[aria-label="Format"]')).not.toBeNull();
+    await act(async () => {
+      body.blur();
+    });
+    expect(formats().length).toBe(0);
+    act(() => root?.unmount());
+    root = null;
+    const after = await mountLive(page({ insertAfter: '2', title: 'After' }), []);
+    expect(after.querySelectorAll('select[aria-label="Format"]').length).toBe(1);
+  });
+});
+
+describe('SuperGrok r1 review', () => {
+  it('M2: a title on two lines is drawn on two lines in the text PDF, the body after it moves down one line', async () => {
+    const one = html(CTX.trt, [page({ titleRich: 'IMPORTANT NOTICE', title: 'IMPORTANT NOTICE' })]);
+    const two = html(CTX.trt, [page({ titleRich: 'IMPORTANT NOTICE\nREAD BEFORE INSTALLING', title: 'IMPORTANT NOTICEREAD BEFORE INSTALLING' })]);
+    expect(titleP(two)!.innerHTML).toBe('IMPORTANT NOTICE <br>READ BEFORE INSTALLING');
+    const d1 = await drawn(await writeOmPdfBytes(one.slice(one.indexOf('<div class="om-body"')), 'T'));
+    const d2 = await drawn(await writeOmPdfBytes(two.slice(two.indexOf('<div class="om-body"')), 'T'));
+    const a = d2.findIndex((x) => x.text.startsWith('IMPORTANT'));
+    expect(d2.slice(a, a + 2).map((x) => [x.text.trim(), x.font.replace(/-\d+$/, '')])).toEqual([
+      ['IMPORTANT NOTICE', 'Helvetica-Bold'],
+      ['READ BEFORE INSTALLING', 'Helvetica-Bold'],
+    ]);
+    const lineGap = d2[a].y - d2[a + 1].y;
+    expect(lineGap).toBeGreaterThan(10);
+    const b1 = d1.find((x) => x.text.startsWith('This') || x.text.startsWith('Read'))!;
+    const b2 = d2.find((x) => x.text === b1.text)!;
+    expect(b1.y - b2.y).toBeCloseTo(lineGap, 5);
+  });
+
+  it('S1: the title toolbar has no Cross-ref, and a pasted reference stays out of the plain title', async () => {
+    const seen: Partial<CustomSection>[] = [];
+    const host = await mountLive(page(), seen);
+    const title = host.querySelectorAll<HTMLElement>('[contenteditable="true"]')[0];
+    await act(async () => {
+      title.focus();
+    });
+    expect([...toolbarOf(title).querySelectorAll('button')].some((b) => /Cross-ref/.test(b.textContent || ''))).toBe(false);
+    await act(async () => {
+      title.innerHTML = '<div>See {xref:s1} now</div>';
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(seen.at(-1)!.title).toBe('See  now');
+    expect(seen.at(-1)!.titleRich).toContain('{xref:s1}');
+  });
+
+  it('S2: the plain title field drops a rich title, so print shows what was typed; a page given a rich title shows the rich field', async () => {
+    const seen: Partial<CustomSection>[] = [];
+    const host = await mountLive(page({ title: '{b}literal{/b}' }), seen);
+    const input = host.querySelector<HTMLInputElement>('input[placeholder="Optional title"]')!;
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+      set.call(input, '{b}typed{/b}');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(seen.at(-1)).toEqual({ title: '{b}typed{/b}', titleRich: undefined, titleBoldMarks: undefined });
+    const stale = { ...page({ titleRich: 'OLD', title: 'OLD' }), ...seen.at(-1) } as CustomSection;
+    expect(titleP(html(CTX.trt, [stale]))!.textContent).toBe('{b}typed{/b}');
+    act(() => root?.unmount());
+    root = null;
+    // Same card, page now with a rich title (a draft loaded under it): the rich field, not the plain one.
+    const host2 = document.createElement('div');
+    document.body.appendChild(host2);
+    const props = (p: CustomSection) => ({ page: p, media: { images: [], tables: [], alerts: [] }, projectType: 'TRT', onMediaChange: () => {}, onPatch: () => {}, onRemove: () => {}, onAddBeside: () => {} }) as never;
+    await act(async () => {
+      root = createRoot(host2);
+      root.render(createElement(SoloPageCard, props(page({ title: '{b}literal{/b}' }))));
+    });
+    expect(host2.querySelector('input[placeholder="Optional title"]')).not.toBeNull();
+    await act(async () => {
+      root!.render(createElement(SoloPageCard, props(page({ title: 'Now', titleRich: '{i}Now{/i}' }))));
+    });
+    expect(host2.querySelector('input[placeholder="Optional title"]')).toBeNull();
+    expect(host2.querySelector('[contenteditable="true"] em')!.textContent).toBe('Now');
   });
 });

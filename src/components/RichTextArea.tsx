@@ -20,6 +20,8 @@ import {
   insertRichText,
   visibleRichText,
   xrefToken,
+  richAllBold,
+  setRichBold,
 } from '@/lib/om-rich-text';
 import {
   applyMultiLineBold,
@@ -38,13 +40,25 @@ import { useXrefContext, type XrefContextValue } from './om-xref-context';
 
 type Props = {
   value: string;
-  onChange: (value: string) => void;
+  /** `boldDefault` comes with a change that turned a `boldDefault` editor's default bold on or off. */
+  onChange: (value: string, meta?: { boldDefault: boolean }) => void;
   rows?: number;
   placeholder?: string;
   className?: string;
   compact?: boolean;
   
   alignButtons?: boolean;
+  /** The text's own size in px: Larger and Smaller step up and down from it. */
+  baseSize?: number;
+  /**
+   * Bold by default (a page's title): a pressed Bold button, and Bold on a selection sets it regular.
+   * False once part of it is regular: then only the bold marks are bold.
+   */
+  boldDefault?: boolean;
+  /** Show the toolbar only while the field or the toolbar has focus. */
+  toolbarOnFocus?: boolean;
+  /** False: no Cross-ref button (a page's title). */
+  xrefButton?: boolean;
 };
 
 type Line = { indent: number; text: string };
@@ -354,6 +368,10 @@ export function RichTextArea({
   placeholder,
   className,
   compact = false,
+  baseSize,
+  boldDefault,
+  toolbarOnFocus = false,
+  xrefButton = true,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
@@ -364,6 +382,8 @@ export function RichTextArea({
   const xref = useXrefContext();
   const [xrefOpen, setXrefOpen] = useState(false);
   const [xrefQuery, setXrefQuery] = useState('');
+  const [focusWithin, setFocusWithin] = useState(false);
+  const [boldPressed, setBoldPressed] = useState(true);
 
   useEffect(() => {
     const root = rootRef.current;
@@ -417,13 +437,56 @@ export function RichTextArea({
     placeSelectionAcross(startEl, saved.start, endEl, saved.end);
   };
 
-  const emit = useCallback(() => {
+  const emit = useCallback((nextBoldDefault?: boolean) => {
     const root = rootRef.current;
     if (!root) return;
     const next = joinLines(readLines(root));
     lastRef.current = next;
-    onChange(next);
+    if (nextBoldDefault === undefined) onChange(next);
+    else onChange(next, { boldDefault: nextBoldDefault });
   }, [onChange]);
+
+  // Bold shows pressed on a default-bold field, else when the caret or every selected character is bold.
+  const syncBold = (isDefault = boldDefault) => {
+    const root = rootRef.current;
+    if (isDefault === undefined || !root) return;
+    if (isDefault) return setBoldPressed(true);
+    const sel = window.getSelection();
+    const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+    if (!range || !root.contains(range.startContainer)) return;
+    const boldAt = (node: Node) => !!(node.nodeType === 1 ? (node as Element) : node.parentElement)?.closest('strong.om-b');
+    if (range.collapsed) return setBoldPressed(boldAt(range.startContainer));
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let all = true;
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if ((n.nodeValue || '').trim() && range.intersectsNode(n) && !boldAt(n)) all = false;
+    }
+    setBoldPressed(all);
+  };
+
+  // Bold on a default-bold field: the whole field becomes bold marks, then the selection toggles as usual.
+  // Everything bold again goes back to the default (no marks); nothing selected changes nothing.
+  const toggleDefaultBold = (root: HTMLElement) => {
+    const before = joinLines(readLines(root));
+    const repaint = (on: boolean) =>
+      lineEls(root).forEach((el) => {
+        el.innerHTML = displayLineHtml(setRichBold(serializeLineEl(el), on));
+        styleLine(el, parseInt(el.dataset.indent || '0', 10) || 0);
+      });
+    if (boldDefault) repaint(true);
+    restoreSaved();
+    applyMultiLineBold(root, savedSelRef.current);
+    const allBold = richAllBold(lineEls(root).map(serializeLineEl));
+    if (allBold && boldDefault) {
+      paint(root, before);
+      restoreSaved();
+      return;
+    }
+    if (allBold) repaint(false);
+    emit(allBold);
+    restoreSaved();
+    syncBold(allBold);
+  };
 
   useEffect(() => {
     const root = rootRef.current;
@@ -475,7 +538,7 @@ export function RichTextArea({
     const root = prepareLines();
     if (!root) return;
     restoreSaved();
-    applyMultiLineFontSize(root, dir, savedSelRef.current);
+    applyMultiLineFontSize(root, dir, savedSelRef.current, baseSize);
     emit();
   };
 
@@ -483,6 +546,7 @@ export function RichTextArea({
     const root = prepareLines();
     if (!root) return;
     restoreSaved();
+    if (kind === 'bold' && boldDefault !== undefined) return toggleDefaultBold(root);
     if (kind === 'bold') applyMultiLineBold(root, savedSelRef.current);
     else if (kind === 'underline') applyMultiLineUnderline(root, savedSelRef.current);
     else applyMultiLineItalic(root, savedSelRef.current);
@@ -802,7 +866,18 @@ export function RichTextArea({
     'inline-flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red font-semibold';
 
   return (
-    <div className="w-full">
+    <div
+      className="w-full"
+      onFocus={toolbarOnFocus ? () => setFocusWithin(true) : undefined}
+      onBlur={
+        toolbarOnFocus
+          ? (e) => {
+              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusWithin(false);
+            }
+          : undefined
+      }
+    >
+      {toolbarOnFocus && !focusWithin ? null : (
       <div
         className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}
         onMouseDownCapture={() => {
@@ -839,7 +914,7 @@ export function RichTextArea({
           <option value="">Format</option>
           <option value="smaller">Smaller</option>
           <option value="larger">Larger</option>
-          <option value="bold">Bold</option>
+          <option value="bold">{boldDefault !== undefined && boldPressed ? 'Bold \u2713' : 'Bold'}</option>
           <option value="italic">Italic</option>
           <option value="underline">Underline</option>
           {BULLET_OPTIONS.map((opt, index) => (
@@ -856,6 +931,24 @@ export function RichTextArea({
           <option value="right">Right</option>
           <option value="justify">Justify</option>
         </select>
+        {boldDefault !== undefined ? (
+          <button
+            type="button"
+            aria-label="Bold"
+            aria-pressed={boldPressed}
+            title="Bold (Ctrl+B): the title is bold by default; select words and press to set them regular"
+            className={`inline-flex items-center justify-center rounded border font-bold h-7 w-7 text-[12px] ${
+              boldPressed ? 'border-[#1565A3] bg-[#EEF4FA] text-[#1565A3]' : 'border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red'
+            }`}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              rememberRange();
+            }}
+            onClick={() => applyWrap('bold')}
+          >
+            B
+          </button>
+        ) : null}
         <select
           defaultValue=""
           aria-label="Symbol"
@@ -874,7 +967,7 @@ export function RichTextArea({
             </option>
           ))}
         </select>
-        {xref ? (
+        {xref && xrefButton ? (
           <span className="relative inline-flex">
             <button
               type="button"
@@ -968,6 +1061,7 @@ export function RichTextArea({
           Enter
         </button>
       </div>
+      )}
       <div
         ref={rootRef}
         contentEditable
@@ -979,6 +1073,7 @@ export function RichTextArea({
         data-placeholder={placeholder || ''}
         onFocus={() => {
           focusedRef.current = true;
+          syncBold();
         }}
         onBlur={() => {
           focusedRef.current = false;
@@ -990,8 +1085,14 @@ export function RichTextArea({
           emit();
         }}
         onKeyDown={onKeyDown}
-        onMouseUp={rememberRange}
-        onKeyUp={rememberRange}
+        onMouseUp={() => {
+          rememberRange();
+          syncBold();
+        }}
+        onKeyUp={() => {
+          rememberRange();
+          syncBold();
+        }}
         onClick={(e) => {
           rememberRange();
           const chip = (e.target as HTMLElement | null)?.closest?.('[data-xref]') as HTMLElement | null;
