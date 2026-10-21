@@ -725,7 +725,12 @@ export function OmBuilder() {
       tpl.parentHeadings
     );
     setCustomSections((cur) =>
-      zipCustomSections(cur, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden })
+      zipCustomSections(cur, flowed.customs, {
+        fixed: tpl.fixed,
+        numberOverrides: flowed.numberOverrides,
+        hiddenIds: hidden,
+        before: { numberOverrides: sectionOverrides.numbers || {}, hiddenIds: sectionOverrides.hidden },
+      })
     );
     setSectionOverrides((prev) => ({ ...prev, hidden, numbers: flowed.numberOverrides }));
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers]);
@@ -740,7 +745,12 @@ export function OmBuilder() {
     );
     setHiddenSectionIds(hidden);
     setCustomSections((cur) =>
-      zipCustomSections(cur, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden })
+      zipCustomSections(cur, flowed.customs, {
+        fixed: tpl.fixed,
+        numberOverrides: flowed.numberOverrides,
+        hiddenIds: hidden,
+        before: { numberOverrides: sectionOverrides.numbers || {}, hiddenIds: sectionOverrides.hidden },
+      })
     );
     setSectionOverrides((prev) => ({ ...prev, hidden, numbers: flowed.numberOverrides }));
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers]);
@@ -828,6 +838,7 @@ export function OmBuilder() {
           fixed: tpl.fixed,
           numberOverrides: result.numberOverrides,
           hiddenIds: sectionOverrides.hidden || [],
+          before: { numberOverrides: sectionOverrides.numbers || {}, hiddenIds: sectionOverrides.hidden || [] },
         })
       );
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
@@ -860,6 +871,7 @@ export function OmBuilder() {
           fixed: tpl.fixed,
           numberOverrides: result.numberOverrides,
           hiddenIds: sectionOverrides.hidden || [],
+          before: { numberOverrides: sectionOverrides.numbers || {}, hiddenIds: sectionOverrides.hidden || [] },
         })
       );
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
@@ -895,6 +907,7 @@ export function OmBuilder() {
           fixed: tpl.fixed,
           numberOverrides: result.numberOverrides,
           hiddenIds: sectionOverrides.hidden || [],
+          before: { numberOverrides: sectionOverrides.numbers || {}, hiddenIds: sectionOverrides.hidden || [] },
         })
       );
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
@@ -918,6 +931,7 @@ export function OmBuilder() {
           fixed: tpl.fixed,
           numberOverrides: result.numberOverrides,
           hiddenIds: sectionOverrides.hidden || [],
+          before: { numberOverrides: sectionOverrides.numbers || {}, hiddenIds: sectionOverrides.hidden || [] },
         })
       );
       setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));

@@ -65,6 +65,7 @@ type StoredCustomSection = {
   title?: string;
   content?: string;
   insertAfter?: string;
+  insertBefore?: string;
   box?: boolean;
   align?: unknown;
   border?: boolean;
@@ -180,6 +181,7 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
         item.box === true ||
         (lvl !== 1 && !!anchor && anchor === sectionNum && (storedTitle === '' || storedTitle === 'Custom'));
       const solo = isSoloPage(item);
+      const before = solo && item.insertBefore ? String(item.insertBefore) : '';
       const align = textAlignOf(item.align);
       return {
         id: String(item.id || 'c' + Date.now() + i),
@@ -187,7 +189,8 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
         title: isBox || solo ? (storedTitle === 'Custom' ? '' : storedTitle) : storedTitle || 'Custom',
         content: String(item.content || ''),
         level: lvl,
-        insertAfter: anchor || (solo ? 'front' : undefined),
+        insertAfter: before ? undefined : anchor || (solo ? 'front' : undefined),
+        ...(before ? { insertBefore: before } : {}),
         ...(isBox ? { box: true as const, align, border: item.border !== false } : {}),
         ...(solo ? { page: true as const } : {}),
       };

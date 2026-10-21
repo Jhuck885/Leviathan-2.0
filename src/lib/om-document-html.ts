@@ -561,7 +561,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const usedPages = new Set<string>();
   const soloPageHtml = (s: CustomSec) => {
     printsHere.add(s.id);
-    const mid = String(s.insertAfter || '').includes('.');
+    const mid = String(s.insertAfter || s.insertBefore || '').includes('.');
     const title = (s.title || '').trim();
     let inner = '';
     if (title) {
@@ -614,6 +614,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const emitPagesAt = (anchor: string) => {
     soloPages.forEach((s) => {
       if (usedPages.has(s.id)) return;
+      if (s.insertBefore) return;
       if (String(s.insertAfter || 'front') !== anchor) return;
       soloPage(s);
       usedPages.add(s.id);

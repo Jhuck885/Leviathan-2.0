@@ -56,7 +56,55 @@ export type CustomBucketLayout = {
   fixed: FixedSection[];
   numberOverrides?: Record<string, string>;
   hiddenIds?: string[];
+  /** Numbers and hidden ids before the change; when given, pages keep the section they were placed at. */
+  before?: { numberOverrides?: Record<string, string>; hiddenIds?: string[] };
 };
+
+/** Shown number of each section a page can be placed at (template majors excluded: pages there use the template number). */
+function anchorNumbers(fixed: FixedSection[], customs: CustomSection[], numbers: Record<string, string>, hiddenIds: string[]) {
+  const hidden = new Set(hiddenIds);
+  const out = new Map<string, string>();
+  fixed.forEach(([id, level, num]) => {
+    if (level === 1 || hidden.has(id)) return;
+    out.set(id, (numbers[id] || '').trim() || num);
+  });
+  customs.forEach((s) => {
+    if (s.box || isSoloPage(s)) return;
+    out.set(s.id, String(s.sectionNum || ''));
+  });
+  return out;
+}
+
+/**
+ * A page's insertBefore / insertAfter names a shown section number. When sections renumber,
+ * move it to the new number of the section that had the old one. A section that is gone keeps
+ * the old number.
+ */
+export function followPageAnchors(
+  prev: CustomSection[],
+  next: CustomSection[],
+  layout: CustomBucketLayout
+): CustomSection[] {
+  if (!layout.before) return next;
+  const was = anchorNumbers(layout.fixed, prev, layout.before.numberOverrides || {}, layout.before.hiddenIds || []);
+  const now = anchorNumbers(layout.fixed, next, layout.numberOverrides || {}, layout.hiddenIds || []);
+  const idAt = new Map<string, string>();
+  was.forEach((num, id) => {
+    if (!idAt.has(num)) idAt.set(num, id);
+  });
+  const moved = (anchor: string | undefined) => {
+    if (!anchor || anchor === 'front') return anchor;
+    const id = idAt.get(anchor);
+    return (id && now.get(id)) || anchor;
+  };
+  return next.map((s) => {
+    if (!isSoloPage(s) || (!s.insertBefore && !s.insertAfter)) return s;
+    const insertBefore = moved(s.insertBefore);
+    const insertAfter = moved(s.insertAfter);
+    if (insertBefore === s.insertBefore && insertAfter === s.insertAfter) return s;
+    return { ...s, ...(s.insertBefore ? { insertBefore } : {}), ...(s.insertAfter ? { insertAfter } : {}) };
+  });
+}
 
 /**
  * A custom's bucket is its template major: the builder canvas paints bucket n under
@@ -111,7 +159,8 @@ export function zipCustomSections(
   packed: CustomSection[],
   layout?: CustomBucketLayout
 ): Record<number, CustomSection[]> {
-  const byId = new Map(packed.map((s) => [s.id, s]));
+  const rows = layout ? followPageAnchors(Object.values(prev || {}).flat(), packed, layout) : packed;
+  const byId = new Map(rows.map((s) => [s.id, s]));
   const next: Record<number, CustomSection[]> = {};
   Object.entries(prev || {}).forEach(([k, list]) => {
     const bucket = parseInt(k, 10) || 0;
