@@ -358,9 +358,10 @@ describe('gap that starts at the foot of the page before', () => {
 });
 
 describe('bottom margin at the foot of a page', () => {
-  // A shell row ending in a block with a bottom margin, split so that only `tail` px of it reach
-  // the top of the next column.
-  const measure = (margin: number, tail: number, top = 0) => {
+  // A shell row ending in a table block with an 18px bottom margin, laid out so that only `tail` px
+  // of that margin reach the top of the next column. `split`: the table block itself runs over two
+  // columns (a table continuing from the page before) or sits whole in the column above the foot.
+  const measure = (margin: number, tail: number, { top = 0, split = true } = {}) => {
     const root = printDom();
     root.querySelector('tbody')!.insertAdjacentHTML(
       'beforeend',
@@ -368,7 +369,11 @@ describe('bottom margin at the foot of a page', () => {
        <tr data-col="5"><td><h3 data-sec="2.2">Section 2.2</h3></td></tr>`
     );
     fakeLayout();
-    overrideRects((el) => (el.id === 'foot' ? [rectAt(4, 600, 296.4 - tail), rectAt(5, top, tail)] : null));
+    overrideRects((el) => {
+      if (el.id === 'foot') return [rectAt(4, 600, 296.4 - tail), rectAt(5, top, tail)];
+      if (el.classList.contains('om-table-block')) return split ? [rectAt(3, 500, 396.4), rectAt(4, 0, 896.4 - tail)] : [rectAt(4, 600, 296.4 - tail)];
+      return null;
+    });
     const set: string[] = [];
     const real = CSSStyleDeclaration.prototype.setProperty;
     vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
@@ -378,12 +383,75 @@ describe('bottom margin at the foot of a page', () => {
     measurePrintPages(root, '[data-sec]', PAGE);
     return set;
   };
-  it('is dropped in the copy when it is all that runs onto the next page (Chrome truncates it)', () => {
-    // The block's margin and its last child's margin (which collapses into it) both go.
+  it('of a table split across pages is dropped when it is all that runs onto the next page', () => {
+    // Chrome print, Table 5-3 / 5.11's table: truncated with 0.7-17.2px of it past the foot (7.42px
+    // and 2.50px in the WET books). The block's margin and its last child's (collapsed into it) go.
     expect(measure(18, 7.42)).toEqual(['0 important', '0 important']);
+    expect(measure(18, 2.5)).toEqual(['0 important', '0 important']);
+  });
+  it('of a table that sits whole on the page is kept, as Chrome keeps it', () => {
+    // Chrome print, Table 2-12: 16.8px of its 18px margin past the foot, carried onto the next page
+    // (kept for 0.4-17.4px past the foot), also in a shell row that began on an earlier page.
+    expect(measure(18, 16.8, { split: false })).toEqual([]);
+    expect(measure(18, 0.4, { split: false })).toEqual([]);
   });
   it('is kept when content runs onto the next page too, or when the row does not reach a column top', () => {
     expect(measure(6, 10)).toEqual([]);
-    expect(measure(18, 7.42, 30)).toEqual([]);
+    expect(measure(18, 7.42, { top: 30 })).toEqual([]);
+  });
+  it('is dropped before the next shell row is checked for repeated headers', () => {
+    // With the margin carried, the next row's table runs onto column 6 and repeats its header
+    // there; with the margin dropped (as Chrome prints) it fits in column 5. Headers must follow
+    // the truncation of every row before them.
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr id="foot" data-col="4,5"><td><div class="om-table-block" style="margin-bottom: 18px"><p style="margin-bottom: 0px">Table</p></div></td></tr>
+       <tr data-col="5"><td><table class="om-table"><thead><tr><th>Description</th></tr></thead><tbody>
+        <tr><td>a</td></tr><tr id="last"><td>b</td></tr></tbody></table></td></tr>`
+    );
+    let dropped = false;
+    fakeLayout(720, (el) => (el.id === 'last' && !dropped ? [6] : null));
+    overrideRects((el) => {
+      if (el.id === 'foot') return [rectAt(4, 600, 289), rectAt(5, 0, 7.42)];
+      if (el.classList.contains('om-table-block')) return [rectAt(3, 500, 396.4), rectAt(4, 0, 889)];
+      return null;
+    });
+    const real = CSSStyleDeclaration.prototype.setProperty;
+    vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
+      real.apply(this, a);
+      if (a[0] === 'margin-bottom' && a[1] === '0') dropped = true;
+    });
+    const heads: HTMLElement[] = [];
+    const ins = Node.prototype.insertBefore;
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
+      if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head')) heads.push(n);
+      return ins.call(this, n, ref) as T;
+    });
+    measurePrintPages(root, '[data-sec]', PAGE);
+    expect(dropped).toBe(true);
+    expect(heads).toEqual([]);
+  });
+});
+
+describe('repeated header of a collapsed-border table', () => {
+  it('takes the outer half of its top border, as Chrome prints a header repeated on a new page', () => {
+    // Chrome print, Table 6-2 "Compaction": the row under a repeated header moves to the next page
+    // 0.5px earlier than the copy's clone predicted, with 1px collapsed borders.
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr data-col="4"><td><table class="om-table" style="border-collapse: collapse"><thead><tr><th style="border-top: 1px solid black; padding-top: 4px">Description</th></tr></thead><tbody>
+        <tr><td>a</td></tr><tr data-col="5"><td>c</td></tr></tbody></table></td></tr>`
+    );
+    fakeLayout();
+    const inserted: HTMLElement[] = [];
+    const real = Node.prototype.insertBefore;
+    vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
+      if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head')) inserted.push(n);
+      return real.call(this, n, ref) as T;
+    });
+    measurePrintPages(root, '[data-sec]', PAGE);
+    expect(inserted.map((r) => (r as HTMLTableRowElement).cells[0].style.getPropertyValue('padding-top'))).toEqual(['4.5px']);
   });
 });
