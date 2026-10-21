@@ -282,15 +282,72 @@ function textOutsideLinks(el: HTMLElement): string {
   return out;
 }
 
-function repairLeakedMarkers(root: HTMLElement): void {
+const LEAKED_MARKER = /\{(?:\/)?(?:b|i|u|sub|sup|size|color|align)\b/i;
+// Marker text being typed is only turned into marks once a closing marker is complete, so a
+// half-typed "{sub" or a word such as "{supply}" stays as typed.
+const TYPED_CLOSE_MARKER = /\{\/(?:b|i|u|sub|sup|size|color)\}/i;
+const TRAILING_CLOSE_MARKER = /\{\/(?:b|i|u|sub|sup|size|color)\}$/i;
+
+type LineCaret = { head: number; total: number; closes: number };
+
+// Where a collapsed caret sits in a line, and how many closing markers end the text before it.
+function lineCaretOf(el: HTMLElement, range: Range): LineCaret | null {
+  const head = offsetFromLineStart(el, range.startContainer, range.startOffset);
+  if (head < 0) return null;
+  let closes = 0;
+  try {
+    const pre = document.createRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(range.startContainer, range.startOffset);
+    const holder = document.createElement('div');
+    holder.appendChild(pre.cloneContents());
+    let before = serializeLineEl(holder);
+    while (TRAILING_CLOSE_MARKER.test(before)) {
+      before = before.replace(TRAILING_CLOSE_MARKER, '');
+      closes += 1;
+    }
+  } catch {
+    closes = 0;
+  }
+  return { head, total: (el.textContent || '').length, closes };
+}
+
+// Puts the caret back after a line is redrawn: at the same place when the visible text is
+// unchanged, else the same number of characters from the end (markers before the caret
+// became marks). Returns the mark a just-closed marker ended at the caret, which the next
+// typed character goes after.
+function restoreLineCaret(el: HTMLElement, caret: LineCaret): HTMLElement | null {
+  const total = (el.textContent || '').length;
+  const at = total === caret.total ? caret.head : Math.max(0, total - (caret.total - caret.head));
+  placeCaret(el, at);
+  if (!caret.closes) return null;
+  const sel = window.getSelection();
+  const node = sel && sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
+  let exit: HTMLElement | null = null;
+  let left = caret.closes;
+  for (let n = node?.parentElement || null; n && n !== el && el.contains(n) && left > 0; n = n.parentElement) {
+    if (offsetFromLineStart(el, n, n.childNodes.length) !== at) break;
+    exit = n;
+    left -= 1;
+  }
+  return exit;
+}
+
+function repairLeakedMarkers(root: HTMLElement, typed = false): HTMLElement | null {
+  const sel = window.getSelection();
+  const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+  let exit: HTMLElement | null = null;
   lineEls(root).forEach((el) => {
-    if (!/\{(?:\/)?(?:b|i|u|sub|sup|size|color|align)\b/i.test(textOutsideLinks(el))) return;
+    if (!(typed ? TYPED_CLOSE_MARKER : LEAKED_MARKER).test(textOutsideLinks(el))) return;
+    const caret = range && range.collapsed && el.contains(range.startContainer) ? lineCaretOf(el, range) : null;
     const indent = parseInt(el.dataset.indent || '0', 10) || 0;
     const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
     const text = serializeLineEl(el);
     el.innerHTML = displayLineHtml(text);
     styleLine(el, indent, align);
+    if (caret) exit = restoreLineCaret(el, caret);
   });
+  return exit;
 }
 
 /** The cross-reference chip that is selected, holds the caret, or sits right next to a collapsed caret. */
@@ -393,6 +450,8 @@ export function RichTextArea({
   const lastRef = useRef(value);
   const savedSelRef = useRef<ColorSavedSel | null>(null);
   const linkRef = useRef<HTMLAnchorElement | null>(null);
+  // The mark a just-typed closing marker ended at the caret; the next typed character goes after it.
+  const exitMarkRef = useRef<HTMLElement | null>(null);
   const [hex, setHex] = useState('#1C1C1C');
   const xref = useXrefContext();
   const [xrefOpen, setXrefOpen] = useState(false);
@@ -412,6 +471,42 @@ export function RichTextArea({
     obs.observe(root, { childList: true, subtree: true });
     return () => obs.disconnect();
   }, [xref]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    // Browsers keep typing inside a mark that ends at the caret, so text typed right after
+    // "{/sub}" would land in the subscript. Put that one character after the mark instead.
+    const onBeforeInput = (e: InputEvent) => {
+      const mark = exitMarkRef.current;
+      exitMarkRef.current = null;
+      if (!mark || e.inputType !== 'insertText' || !e.data || !root.contains(mark)) return;
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount) return;
+      const r = sel.getRangeAt(0);
+      const line = closestLine(mark);
+      if (!line || !r.collapsed || !mark.contains(r.startContainer)) return;
+      if (offsetFromLineStart(line, r.startContainer, r.startOffset) !== offsetFromLineStart(line, mark, mark.childNodes.length)) return;
+      e.preventDefault();
+      const next = mark.nextSibling;
+      let t: Text;
+      if (next && next.nodeType === Node.TEXT_NODE) {
+        t = next as Text;
+        t.insertData(0, e.data);
+      } else {
+        t = document.createTextNode(e.data);
+        mark.after(t);
+      }
+      const c = document.createRange();
+      c.setStart(t, e.data.length);
+      c.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(c);
+      root.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    root.addEventListener('beforeinput', onBeforeInput);
+    return () => root.removeEventListener('beforeinput', onBeforeInput);
+  }, []);
 
   const rememberRange = () => {
     const root = rootRef.current;
@@ -1065,7 +1160,7 @@ export function RichTextArea({
         }}
         onInput={() => {
           const root = rootRef.current;
-          if (root) repairLeakedMarkers(root);
+          exitMarkRef.current = root ? repairLeakedMarkers(root, true) : null;
           emit();
         }}
         onKeyDown={onKeyDown}

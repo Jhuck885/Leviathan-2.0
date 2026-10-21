@@ -657,3 +657,110 @@ describe('sub/superscript: marker text typed in the body', () => {
     expect(line().textContent).toBe('H2O ft2');
   });
 });
+
+// Types like a browser: beforeinput, then (unless cancelled) the text goes in at the caret and
+// input fires. Like Chrome, a caret at the end of a mark or at the start of the text after it
+// types into the mark.
+async function typeKeys(editor: HTMLElement, text: string) {
+  for (const ch of text) {
+    await fire(editor, 'keydown', { key: ch });
+    const before = new InputEvent('beforeinput', { inputType: 'insertText', data: ch, bubbles: true, cancelable: true });
+    await act(async () => {
+      editor.dispatchEvent(before);
+    });
+    if (!before.defaultPrevented) {
+      const sel = window.getSelection()!;
+      const r = sel.getRangeAt(0);
+      let node: Node = r.startContainer;
+      let at = r.startOffset;
+      if (node.nodeType !== Node.TEXT_NODE) {
+        let prev: Node | null = node.childNodes[at - 1] || null;
+        while (prev && prev.nodeType !== Node.TEXT_NODE && prev.lastChild) prev = prev.lastChild;
+        if (prev && prev.nodeType === Node.TEXT_NODE) {
+          node = prev;
+          at = (prev as Text).data.length;
+        } else {
+          const t = document.createTextNode('');
+          node.insertBefore(t, node.childNodes[at] || null);
+          node = t;
+          at = 0;
+        }
+      } else if (at === 0) {
+        const w = document.createTreeWalker(editor.querySelector('[data-om-line]')!, NodeFilter.SHOW_TEXT);
+        let prev: Text | null = null;
+        for (let n = w.nextNode(); n && n !== node; n = w.nextNode()) prev = n as Text;
+        if (prev && prev.parentElement !== node.parentElement) {
+          node = prev;
+          at = prev.data.length;
+        }
+      }
+      (node as Text).insertData(at, ch);
+      const c = document.createRange();
+      c.setStart(node, at + ch.length);
+      c.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(c);
+      await act(async () => {
+        editor.dispatchEvent(new InputEvent('input', { inputType: 'insertText', data: ch, bubbles: true }));
+      });
+    }
+    await fire(editor, 'keyup', { key: ch });
+  }
+}
+
+describe('sub/superscript: marker text typed key by key', () => {
+  it.each([
+    ['{supply}', 'T {supply}', 'T {supply}'],
+    ['{subject}', 'T {subject}', 'T {subject}'],
+    ['{sub', 'T {sub', 'T {sub'],
+    ['{bold} {item}', 'T {bold} {item}', 'T {bold} {item}'],
+  ])('leaves %s as typed, in order', async (typed, shown, stored) => {
+    const { editor, line, state } = await mountEditor('T ');
+    selectIn(line(), 2, 2);
+    await typeKeys(editor, typed);
+    expect(line().textContent).toBe(shown);
+    expect(state.value).toBe(stored);
+  });
+
+  it('turns x{sup}2{/sup} y into x, superscript 2, then " y" outside the superscript', async () => {
+    const { editor, line, state } = await mountEditor('T ');
+    selectIn(line(), 2, 2);
+    await typeKeys(editor, 'x{sup}2{/sup} y');
+    expect(line().textContent).toBe('T x2 y');
+    expect(line().querySelector('sup')?.textContent).toBe('2');
+    expect(state.value).toBe('T x{sup}2{/sup} y');
+  });
+
+  it('does the same for H{sub}2{/sub}O and {b}x{/b} z, and in the middle of a line', async () => {
+    const a = await mountEditor('T  end');
+    selectIn(a.line(), 2, 2);
+    await typeKeys(a.editor, 'H{sub}2{/sub}O');
+    expect(a.line().textContent).toBe('T H2O end');
+    expect(a.state.value).toBe('T H{sub}2{/sub}O end');
+    act(() => root?.unmount());
+    root = null;
+    const b = await mountEditor('T ');
+    selectIn(b.line(), 2, 2);
+    await typeKeys(b.editor, '{b}x{/b} z');
+    expect(b.line().querySelector('strong')?.textContent).toBe('x');
+    expect(b.state.value).toBe('T {b}x{/b} z');
+  });
+});
+
+describe('sub/superscript: markers that form when an inner marker is dropped', () => {
+  it('x{sub{/size}}y prints as xy (the {sub} left after {/size} is dropped is stripped too)', () => {
+    const d = document.createElement('div');
+    d.innerHTML = formatRichText('x{sub{/size}}y');
+    expect(d.textContent).toBe('xy');
+  });
+});
+
+describe('sub/superscript: Attachment Index text pasted with markers', () => {
+  it('prints the title and names plain; unmarked index tables are unchanged', () => {
+    const base: SectionTable = { id: 'tI', title: 'Index', headers: ['Name', 'Page'], colWidths: [70, 30], rows: [['Dosing H2O', '3']], variant: 'toc' };
+    const plain = renderSectionTableHtml(base, '#1F58A5');
+    const marked = renderSectionTableHtml({ ...base, title: 'Ind{sup}e{/sup}x', rows: [['Dosing H{sub}2{/sub}O', '3']] }, '#1F58A5');
+    expect(marked).toBe(plain);
+    expect(marked).not.toMatch(/\{\/?su[bp]\}/);
+  });
+});
