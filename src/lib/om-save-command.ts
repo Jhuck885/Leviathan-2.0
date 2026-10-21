@@ -119,17 +119,57 @@ export async function runSaveCommand(deps: SaveCommandDeps): Promise<SaveResult>
     deps.markPending?.();
     return { kind: 'held' };
   }
-  return deps.post();
+  const result = await deps.post();
+  // Another save was running: keep this one's work in this browser (even with AutoSave off).
+  if (result.kind === 'failed' && result.reason === 'busy') deps.persistLocal(true);
+  return result;
 }
 
 /**
- * sessionStorage key for the server save still owed for a book (the save left at sign-in, or a held
- * save). The builder runs it once the book loads without a hold, and the page keeps its unsaved flag.
+ * A server save still owed for a book (a held save, or the save left at sign-in), one localStorage
+ * key per book: another book held in the same tab, or a closed tab, does not lose it. The builder
+ * runs it once the book loads without a hold; the page keeps its unsaved flag while it is there.
+ * The value is when it was marked (ms). Only a server save of that book that took its copy at or
+ * after the mark clears it.
  */
-export const PENDING_SERVER_SAVE_KEY = 'mci_om_pending_server_save';
+export const OWED_SERVER_SAVE_PREFIX = 'mci_om_owed_server_save_';
+/** The one per-tab value used before (sessionStorage). Still read, so a save owed across an update is kept. */
+export const LEGACY_PENDING_SERVER_SAVE_KEY = 'mci_om_pending_server_save';
 
-export function hasPendingServerSave(documentNumber: string, read: (key: string) => string | null): boolean {
-  return !!documentNumber && read(PENDING_SERVER_SAVE_KEY) === documentNumber;
+type OwedStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export function owedServerSaveKey(documentNumber: string): string {
+  return OWED_SERVER_SAVE_PREFIX + documentNumber.trim();
+}
+
+export function markOwedServerSave(documentNumber: string, store: OwedStore, now: number = Date.now()): void {
+  if (!documentNumber.trim()) return;
+  store.setItem(owedServerSaveKey(documentNumber), String(now));
+}
+
+/** This book owes the server a save (its own key, or the old per-tab value naming it). */
+export function hasOwedServerSave(
+  documentNumber: string,
+  read: (key: string) => string | null,
+  readLegacy?: (key: string) => string | null
+): boolean {
+  const doc = documentNumber.trim();
+  if (!doc) return false;
+  if (read(owedServerSaveKey(doc)) !== null) return true;
+  return !!readLegacy && readLegacy(LEGACY_PENDING_SERVER_SAVE_KEY) === doc;
+}
+
+/**
+ * A server save of this book landed; `copiedAt` is when it took its copy of the book. A save owed
+ * from a mark made after that (a hold that came on mid-save) stays owed.
+ */
+export function clearOwedServerSave(documentNumber: string, store: OwedStore, copiedAt: number): void {
+  const key = owedServerSaveKey(documentNumber);
+  const raw = store.getItem(key);
+  if (raw === null) return;
+  const markedAt = Number(raw);
+  if (Number.isFinite(markedAt) && markedAt > copiedAt) return;
+  store.removeItem(key);
 }
 
 /**

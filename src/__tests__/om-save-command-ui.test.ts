@@ -8,7 +8,13 @@ import { join } from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { SaveResult } from '@/lib/om-save-command';
-import { MISSING_ON_SERVER_MESSAGE, OM_SAVE_RESULT_EVENT, OM_SAVE_START_EVENT, PENDING_SERVER_SAVE_KEY } from '@/lib/om-save-command';
+import {
+  LEGACY_PENDING_SERVER_SAVE_KEY,
+  markOwedServerSave,
+  MISSING_ON_SERVER_MESSAGE,
+  OM_SAVE_RESULT_EVENT,
+  OM_SAVE_START_EVENT,
+} from '@/lib/om-save-command';
 import { downloadOfficialSnapshot } from '@/lib/om-official-snapshot';
 import { captureDownloads, GOLDEN_DRAFT, GOLDEN_NAME, GOLDEN_SHA256, sha256 } from './fixtures/export-working-copy';
 
@@ -280,21 +286,54 @@ describe('builder page: Ctrl+S, unsaved banner, Leave dialog', () => {
     expect(host.textContent).toContain(BANNER);
   });
 
-  it('M1: a save still owed to the server for this book shows the banner after a reload, before any edit', async () => {
+  it("M1': a save still owed to the server for this book shows the banner after a reload, before any edit", async () => {
     const doc = 'MCI-PS-9999997-R0A-UNIT-OMM-REV0';
     window.history.replaceState({}, '', '/om-builder?doc=' + doc);
-    sessionStorage.setItem(PENDING_SERVER_SAVE_KEY, doc);
+    markOwedServerSave(doc, localStorage);
     try {
       const host = await mount(createElement(OmBuilderClient));
       expect(host.textContent).toContain(BANNER);
       await result({ kind: 'saved', drive: false });
       expect(host.textContent).not.toContain(BANNER);
       act(() => root?.unmount());
-      sessionStorage.setItem(PENDING_SERVER_SAVE_KEY, 'MCI-PS-9999997-OTHER-OMM-REV0');
+      localStorage.clear();
+      markOwedServerSave('MCI-PS-9999997-OTHER-OMM-REV0', localStorage);
       const other = await mount(createElement(OmBuilderClient));
       expect(other.textContent).not.toContain(BANNER);
     } finally {
-      sessionStorage.removeItem(PENDING_SERVER_SAVE_KEY);
+      window.history.replaceState({}, '', '/');
+    }
+  });
+
+  it("M1' T15b: another book held later in the same tab does not drop this book's banner", async () => {
+    const x = 'MCI-PS-9999997-R0A-UNIT-X-OMM-REV0';
+    const y = 'MCI-PS-9999997-R0A-UNIT-Y-OMM-REV0';
+    markOwedServerSave(x, localStorage);
+    markOwedServerSave(y, localStorage);
+    try {
+      window.history.replaceState({}, '', '/om-builder?doc=' + x);
+      const host = await mount(createElement(OmBuilderClient));
+      expect(host.textContent).toContain(BANNER);
+    } finally {
+      window.history.replaceState({}, '', '/');
+    }
+  });
+
+  it("M1' T15c: a new tab (empty sessionStorage) still shows the banner; the old per-tab value still counts", async () => {
+    const doc = 'MCI-PS-9999997-R0A-UNIT-T15C-OMM-REV0';
+    sessionStorage.clear();
+    markOwedServerSave(doc, localStorage);
+    try {
+      window.history.replaceState({}, '', '/om-builder?doc=' + doc);
+      const host = await mount(createElement(OmBuilderClient));
+      expect(host.textContent).toContain(BANNER);
+      act(() => root?.unmount());
+      localStorage.clear();
+      sessionStorage.setItem(LEGACY_PENDING_SERVER_SAVE_KEY, doc);
+      const legacy = await mount(createElement(OmBuilderClient));
+      expect(legacy.textContent).toContain(BANNER);
+    } finally {
+      sessionStorage.clear();
       window.history.replaceState({}, '', '/');
     }
   });

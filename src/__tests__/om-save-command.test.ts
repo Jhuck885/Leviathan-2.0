@@ -8,8 +8,11 @@ import {
   clearsDirty,
   createEditRevision,
   FAILED_MESSAGES,
-  hasPendingServerSave,
-  PENDING_SERVER_SAVE_KEY,
+  clearOwedServerSave,
+  hasOwedServerSave,
+  LEGACY_PENDING_SERVER_SAVE_KEY,
+  markOwedServerSave,
+  owedServerSaveKey,
   leaveActionFor,
   MISSING_ON_SERVER_MESSAGE,
   resultFromServerReply,
@@ -122,6 +125,14 @@ describe('runSaveCommand: the checks on every save path', () => {
     expect(await runSaveCommand(t.d)).toEqual({ kind: 'browser-only', reason: 'x' });
     expect(t.persistLocal).not.toHaveBeenCalled();
   });
+
+  it('another save was running (busy): this one is kept in this browser, forced (AutoSave off too)', async () => {
+    const t = deps();
+    t.post.mockResolvedValueOnce({ kind: 'failed', reason: 'busy' });
+    expect(await runSaveCommand(t.d)).toEqual({ kind: 'failed', reason: 'busy' });
+    expect(t.persistLocal).toHaveBeenCalledTimes(1);
+    expect(t.persistLocal).toHaveBeenCalledWith(true);
+  });
 });
 
 describe('requestSave: one command for every caller', () => {
@@ -232,14 +243,69 @@ describe('requestSave: one command for every caller', () => {
   });
 });
 
-describe('M1: a held save stays owed to the server for that book', () => {
+describe("M1': a held save stays owed to the server for that book, one key per book", () => {
+  const A = 'MCI-PS-9999997-A-OMM-REV0';
+  const B = 'MCI-PS-9999997-B-OMM-REV0';
+  const memStore = () => {
+    const m = new Map<string, string>();
+    return {
+      m,
+      getItem: (k: string) => m.get(k) ?? null,
+      setItem: (k: string, v: string) => void m.set(k, v),
+      removeItem: (k: string) => void m.delete(k),
+    };
+  };
+
   it('owed only for the same, non-empty book number', () => {
-    const store = new Map<string, string>([[PENDING_SERVER_SAVE_KEY, 'MCI-PS-9999997-A-OMM-REV0']]);
-    const read = (k: string) => store.get(k) ?? null;
-    expect(hasPendingServerSave('MCI-PS-9999997-A-OMM-REV0', read)).toBe(true);
-    expect(hasPendingServerSave('MCI-PS-9999997-B-OMM-REV0', read)).toBe(false);
-    expect(hasPendingServerSave('', read)).toBe(false);
-    expect(hasPendingServerSave('MCI-PS-9999997-A-OMM-REV0', () => null)).toBe(false);
+    const store = memStore();
+    markOwedServerSave(A, store, 100);
+    expect(hasOwedServerSave(A, store.getItem)).toBe(true);
+    expect(hasOwedServerSave(' ' + A + ' ', store.getItem)).toBe(true);
+    expect(hasOwedServerSave(B, store.getItem)).toBe(false);
+    expect(hasOwedServerSave('', store.getItem)).toBe(false);
+    markOwedServerSave('  ', store, 100);
+    expect(store.m.size).toBe(1);
+  });
+
+  it('T15b: a held save on book B does not drop the save owed for book A', () => {
+    const store = memStore();
+    markOwedServerSave(A, store, 100);
+    markOwedServerSave(B, store, 200);
+    expect(hasOwedServerSave(A, store.getItem)).toBe(true);
+    expect(hasOwedServerSave(B, store.getItem)).toBe(true);
+    // B's save lands: only B is paid.
+    clearOwedServerSave(B, store, 300);
+    expect(hasOwedServerSave(A, store.getItem)).toBe(true);
+    expect(hasOwedServerSave(B, store.getItem)).toBe(false);
+  });
+
+  it('T15c: kept in localStorage (shared by tabs), not in the per-tab sessionStorage', () => {
+    expect(owedServerSaveKey(A)).toBe('mci_om_owed_server_save_' + A);
+    expect(owedServerSaveKey(A)).not.toBe(LEGACY_PENDING_SERVER_SAVE_KEY);
+  });
+
+  it('cleared only by a save that took its copy at or after the mark', () => {
+    const store = memStore();
+    markOwedServerSave(A, store, 500);
+    clearOwedServerSave(A, store, 400);
+    expect(hasOwedServerSave(A, store.getItem)).toBe(true);
+    clearOwedServerSave(A, store, 500);
+    expect(hasOwedServerSave(A, store.getItem)).toBe(false);
+    // Nothing owed: nothing to clear, nothing written.
+    clearOwedServerSave(A, store, 600);
+    expect(store.m.size).toBe(0);
+    // An unreadable mark is cleared by any landed save.
+    store.setItem(owedServerSaveKey(A), 'x');
+    clearOwedServerSave(A, store, 0);
+    expect(store.m.size).toBe(0);
+  });
+
+  it('the old per-tab value still counts for the book it names', () => {
+    const legacy = new Map<string, string>([[LEGACY_PENDING_SERVER_SAVE_KEY, A]]);
+    const readLegacy = (k: string) => legacy.get(k) ?? null;
+    expect(hasOwedServerSave(A, () => null, readLegacy)).toBe(true);
+    expect(hasOwedServerSave(B, () => null, readLegacy)).toBe(false);
+    expect(hasOwedServerSave(A, () => null)).toBe(false);
   });
 });
 

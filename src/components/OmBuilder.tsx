@@ -71,7 +71,10 @@ import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, reque
 import {
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
-  PENDING_SERVER_SAVE_KEY,
+  clearOwedServerSave,
+  hasOwedServerSave,
+  LEGACY_PENDING_SERVER_SAVE_KEY,
+  markOwedServerSave,
   resultFromServerReply,
   runSaveCommand,
   type SaveResult,
@@ -197,6 +200,8 @@ export function OmBuilder() {
         persistLocalNow(true);
         return { kind: 'failed', reason: 'missing-on-server' };
       }
+      // When this save took its copy of the book: an owed save marked before it is paid once it lands.
+      const copiedAt = Date.now();
       const liveMedia = mediaMapRef.current || mediaMap;
       let coverOut = await shrinkCoverImage(cover);
       if (String(coverOut.systemImageDataUrl || '').length > 400_000) {
@@ -273,9 +278,16 @@ export function OmBuilder() {
         }
         return { res, data, needsAuth };
       };
+      const paid = () => {
+        try {
+          clearOwedServerSave(ctx.documentNumber, localStorage, copiedAt);
+        } catch {
+          // No localStorage: nothing was recorded as owed either.
+        }
+      };
       const goSignIn = () => {
         try {
-          sessionStorage.setItem('mci_om_pending_server_save', ctx.documentNumber);
+          markOwedServerSave(ctx.documentNumber, localStorage);
         } catch {
           
         }
@@ -319,6 +331,7 @@ export function OmBuilder() {
           if (res.ok && data.ok) {
             lastServerStampRef.current = stamp;
             markServerKnown(ctx.documentNumber);
+            paid();
             setDraftStatus(
               silent
                 ? 'AutoSaved text. Pictures stayed in this browser.'
@@ -331,6 +344,7 @@ export function OmBuilder() {
         if (res.ok && data.ok) {
           lastServerStampRef.current = stamp;
           markServerKnown(ctx.documentNumber);
+          paid();
           const onDrive = data.source === 'drive' || data.source === 'both';
           setDraftStatus(
             onDrive
@@ -366,29 +380,35 @@ export function OmBuilder() {
     return () => window.clearTimeout(t);
   }, [ctx, checked, persistLocalNow]);
 
+  // The server save this book still owes (held, or left at sign-in): run it once per open book when
+  // there is no hold. Its key stays until a server save of this book lands (see postDraft).
+  const owedRunForRef = useRef('');
   useEffect(() => {
     if (!ctx || !checked) return;
-    let pending = '';
+    const doc = ctx.documentNumber;
+    let owed = false;
     try {
-      pending = sessionStorage.getItem('mci_om_pending_server_save') || '';
+      // A save owed in the old per-tab value moves to this book's own key.
+      if (sessionStorage.getItem(LEGACY_PENDING_SERVER_SAVE_KEY) === doc.trim()) {
+        markOwedServerSave(doc, localStorage);
+        sessionStorage.removeItem(LEGACY_PENDING_SERVER_SAVE_KEY);
+      }
+      owed = hasOwedServerSave(doc, (k) => localStorage.getItem(k));
     } catch {
-      pending = '';
+      owed = false;
     }
-    const next = pendingSignInSave({ pending, documentNumber: ctx.documentNumber, held: !!serverHold });
+    const next = pendingSignInSave({ pending: owed ? doc : '', documentNumber: doc, held: !!serverHold });
     if (next === 'none') return;
-    // Paused for the server: the pending save waits (it stays pending for the reload after a 200).
+    // Paused for the server: the owed save waits (it stays owed for the reload after a 200).
     if (next === 'hold') {
       setDraftStatus(HELD_SAVE_MESSAGE);
       return;
     }
-    try {
-      sessionStorage.removeItem('mci_om_pending_server_save');
-    } catch {
-      
-    }
+    if (owedRunForRef.current === doc) return;
+    owedRunForRef.current = doc;
     // Through the save command, so the page hears the result (unsaved flag) and a new hold holds it again.
     void runSaveCommandRef.current();
-  }, [ctx, checked, postDraft, serverHold]);
+  }, [ctx, checked, serverHold]);
 
   // Read by window listeners; set during render so it is current before any effect of this commit runs.
   serverHoldRef.current = !!serverHold;
@@ -422,9 +442,9 @@ export function OmBuilder() {
         post: () => postDraftRef.current(false),
         markPending: () => {
           try {
-            if (doc) sessionStorage.setItem(PENDING_SERVER_SAVE_KEY, doc);
+            if (doc) markOwedServerSave(doc, localStorage);
           } catch {
-            // No sessionStorage: the unsaved flag still stays on.
+            // No localStorage: the unsaved flag still stays on.
           }
         },
       });
@@ -432,8 +452,6 @@ export function OmBuilder() {
         setDraftStatus(HELD_SAVE_MESSAGE);
         window.setTimeout(() => setDraftStatus(''), 8000);
       }
-      // Another save was running: keep this one's work in this browser (even with AutoSave off).
-      if (result.kind === 'failed' && result.reason === 'busy') persistLocalRef.current(true);
       return result;
     } catch {
       persistLocalRef.current(true);

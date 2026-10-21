@@ -10,7 +10,7 @@ import { contextForOpenedManual, isOpenedFromManual } from '@/lib/om-open-contex
 import { requestSave } from '@/lib/om-open-book-save';
 import {
   createEditRevision,
-  hasPendingServerSave,
+  hasOwedServerSave,
   leaveActionFor,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
@@ -51,7 +51,11 @@ export default function OmBuilderClient() {
       const urlDoc = new URLSearchParams(window.location.search).get('doc');
       const doc = (urlDoc && urlDoc.trim()) || contextDocumentNumber();
       // A save still owed to the server (held, or left at sign-in) keeps the unsaved flag after a reload.
-      owed = hasPendingServerSave(doc.trim(), (k) => sessionStorage.getItem(k));
+      owed = hasOwedServerSave(
+        doc.trim(),
+        (k) => localStorage.getItem(k),
+        (k) => sessionStorage.getItem(k)
+      );
       if (doc) {
         const n = doc.trim();
         localStorage.setItem('mci_om_load_from_server', n);

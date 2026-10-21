@@ -8,6 +8,7 @@
  * an older session, a bookmark or reload), it is not used at all: the opened manual's own saved
  * details are, first from its local draft and then from the server copy once that loads.
  */
+import { owedServerSaveKey } from './om-save-command';
 
 /** Set on a context built from the opened manual, so the builder knows to take the loaded book's details. */
 export const OPENED_FROM_MANUAL = 'openedFromManual';
@@ -124,11 +125,12 @@ export function isServerKnown(documentNumber: string, getItem: GetItem): boolean
   return !!(getItem('mci_om_draft_' + doc) || getItem('mci_om_fields_' + doc));
 }
 
-/** After a Dashboard delete: forget the server record and a stored context naming the deleted number. */
+/** After a Dashboard delete: forget the server record, a save owed for it and a stored context naming the deleted number. */
 export function forgetDeletedBook(documentNumber: string, store: Store): void {
   const doc = documentNumber.trim();
   try {
     store.removeItem(serverKnownKey(doc));
+    store.removeItem(owedServerSaveKey(doc));
     const raw = store.getItem('mci_om_context');
     if (raw) {
       const ctx = JSON.parse(raw) as Ctx;
