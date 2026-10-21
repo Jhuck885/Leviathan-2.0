@@ -182,6 +182,7 @@ export function OmFieldBlock({
     });
   };
   const isHmiSection = id === 's3_5' && isFlowtronexFamily(projectType);
+  const [addSectionOpen, setAddSectionOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(sectionTitle || '');
   const nextTableTitle = nextTableCaptionForMajor(major, mediaMap, existingCustoms || [], id);
@@ -331,15 +332,6 @@ export function OmFieldBlock({
         />
       )}
       <SectionFigureCards media={media} side="after" onChange={(m) => onMediaChange(id, m)} />
-      <div className="mt-2">
-        <button
-          type="button"
-          onClick={() => addTextBox(true)}
-          className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-        >
-          + Text box
-        </button>
-      </div>
       <SectionMediaControls
         media={{ ...media, images: [] }}
         headerBlue={tableHeaderBlue(projectType)}
@@ -351,6 +343,34 @@ export function OmFieldBlock({
           })
         }
         renderTextBox={renderBoxEditor}
+        sectionItems={[
+          {
+            label: 'Page before',
+            onSelect: () =>
+              onAddSection({
+                sectionNum: '0',
+                title: '',
+                level: 1,
+                content: '',
+                page: true,
+                insertBefore: sectionNum,
+              }),
+          },
+          { label: 'Text box', onSelect: () => addTextBox(true) },
+          {
+            label: 'Page after',
+            onSelect: () =>
+              onAddSection({
+                sectionNum: '0',
+                title: '',
+                level: 1,
+                content: '',
+                page: true,
+                insertAfter: sectionNum,
+              }),
+          },
+          { label: 'Add section', onSelect: () => setAddSectionOpen(true) },
+        ]}
         showHmiPlateAdd={isHmiSection}
         templateLegend={templateLegend}
         legendDropped={legendDropped}
@@ -363,41 +383,12 @@ export function OmFieldBlock({
       {isPackMajor(major, projectType) && (
         <SectionPdfAttach sectionId={id} media={media} onChange={commitMedia} />
       )}
+      {addSectionOpen ? (
       <div className="mt-1.5 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() =>
-            onAddSection({
-              sectionNum: '0',
-              title: '',
-              level: 1,
-              content: '',
-              page: true,
-              insertBefore: sectionNum,
-            })
-          }
-          className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-        >
-          + Page before
-        </button>
-        <button
-          type="button"
-          onClick={() =>
-            onAddSection({
-              sectionNum: '0',
-              title: '',
-              level: 1,
-              content: '',
-              page: true,
-              insertAfter: sectionNum,
-            })
-          }
-          className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-        >
-          + Page after
-        </button>
         <OmSectionInsert
           variant="inline"
+          open
+          onOpenChange={setAddSectionOpen}
           major={major}
           contextNum={sectionNum}
           fixedNums={fixedNums}
@@ -411,6 +402,7 @@ export function OmFieldBlock({
           }}
         />
       </div>
+      ) : null}
     </div>
   );
 }

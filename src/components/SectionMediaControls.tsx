@@ -98,7 +98,11 @@ interface Props {
   editorOnly?: boolean;
   
   hideTableAdd?: boolean;
-  extraButtons?: ReactNode;
+  /**
+   * The section's own items for the Section / Data modifiers menu (page before, text box, page
+   * after, add section), listed first under Section modifiers; the Attachment Index follows them.
+   */
+  sectionItems?: TableMenuItem[];
   /** The template already prints the safety legend here (under 1.3), so no section legend. */
   templateLegend?: boolean;
   /** This section never prints (another section has its number, or every section under it is hidden), so a legend here never prints. */
@@ -143,7 +147,7 @@ export function SectionMediaControls({
   tablesOnly = false,
   editorOnly = false,
   hideTableAdd = false,
-  extraButtons,
+  sectionItems = [],
   templateLegend = false,
   legendDropped = false,
   renderTextBox,
@@ -490,6 +494,10 @@ export function SectionMediaControls({
   }
 
   const busy = showTableEditor || showAlertEditor;
+  // Menu items that cannot be used here stay listed, off, with the reason: the state, then what to do.
+  const unavailable = (reason?: string) => (reason ? { disabled: true, reason } : {});
+  const busyReason = busy ? 'Another editor is open. Finish or cancel it first.' : undefined;
+  const noTables = busyReason || (hideTableAdd ? 'Tables are off in this section. Add the table in another section.' : undefined);
 
   function renderAlert(al: SectionSafetyAlert, index: number) {
     return (
@@ -1180,7 +1188,7 @@ export function SectionMediaControls({
         </div>
       )}
 
-      {!busy && !editorOnly && (
+      {!editorOnly && (!busy || !tablesOnly) && (
         <div className="flex flex-wrap gap-2">
           {tablesOnly ? (
             <button
@@ -1192,69 +1200,43 @@ export function SectionMediaControls({
             </button>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => setShowAlertEditor(true)}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white"
-              >
-                + Add Safety Alert
-              </button>
-              {media.safetyLegend || templateLegend || legendDropped ? null : (
-                <button
-                  type="button"
-                  onClick={() => setLegendHere(true)}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white"
-                >
-                  + Safety Legend
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
-              >
-                + Add Image / Figure
-              </button>
-              {hideTableAdd ? null : (
-                <>
-              <button
-                type="button"
-                onClick={() => openNewTable('grid')}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
-              >
-                + Data Table
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewTable('info')}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
-              >
-                + Info Table
-              </button>
-              <button
-                type="button"
-                onClick={addAttachmentIndex}
-                disabled={attachmentIndexLocked}
-                title={attachmentIndexLocked ? 'The Attachment Index here is locked. Unlock it to add a row.' : undefined}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] text-[#1565A3] bg-white disabled:opacity-40"
-              >
-                + Attachment Index (TOC)
-              </button>
-                </>
-              )}
-              {showHmiPlateAdd && onAddHmiPlate ? (
-                <button
-                  type="button"
-                  onClick={onAddHmiPlate}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] text-[#00468B] bg-white"
-                >
-                  + Add HMI Plate
-                </button>
-              ) : null}
+              <TableMenu
+                label="Section / Data modifiers"
+                text="Section / Data modifiers"
+                items={[
+                  { kind: 'header', label: 'Section modifiers' },
+                  ...sectionItems,
+                  {
+                    label: 'Attachment index (TOC)',
+                    onSelect: addAttachmentIndex,
+                    ...unavailable(attachmentIndexLocked ? 'Attachment index is locked. Unlock it to add a row.' : noTables),
+                  },
+                  { kind: 'header', label: 'Data insert' },
+                  { label: 'Safety alert', onSelect: () => setShowAlertEditor(true), ...unavailable(busyReason) },
+                  {
+                    label: 'Safety legend',
+                    onSelect: () => setLegendHere(true),
+                    ...unavailable(
+                      busyReason ||
+                        (media.safetyLegend
+                          ? 'Safety legend is already in this section. Edit or remove the one here.'
+                          : templateLegend
+                            ? 'Safety legend is printed here by the template. No need to add it.'
+                            : legendDropped
+                              ? 'This section does not print. Add the safety legend to a section that prints.'
+                              : undefined)
+                    ),
+                  },
+                  { label: 'Figure', onSelect: () => fileRef.current?.click(), ...unavailable(busyReason) },
+                  { label: 'Data table', onSelect: () => openNewTable('grid'), ...unavailable(noTables) },
+                  { label: 'Info table', onSelect: () => openNewTable('info'), ...unavailable(noTables) },
+                  // Only the HMI section has plates (not one of the menu's listed items).
+                  ...(showHmiPlateAdd && onAddHmiPlate ? [{ label: 'Add HMI plate', onSelect: onAddHmiPlate, ...unavailable(busyReason) }] : []),
+                ]}
+              />
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
             </>
           )}
-          {extraButtons}
         </div>
       )}
     </div>

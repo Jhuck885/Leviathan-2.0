@@ -20,6 +20,7 @@ import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import type { CustomSection } from '@/components/OmSectionInsert';
+import { itemLabel, sectionMenuItems } from './fixtures/section-menu';
 
 const g = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean; React: typeof React; CSS?: { escape?: (s: string) => string } };
 g.IS_REACT_ACT_ENVIRONMENT = true;
@@ -322,14 +323,14 @@ describe('section toolbar: + Attachment Index (TOC)', () => {
     rowKinds: ['data'],
     ...extra,
   });
-  const addBtn = (host: Element) => byText(host, '+ Attachment Index (TOC)') as HTMLButtonElement;
+  const addBtn = async (host: Element) => (await sectionMenuItems(host)).find((b) => itemLabel(b) === 'Attachment index (TOC)') as HTMLButtonElement;
 
   it('never adds a row to a locked index; the button is off while the only index is locked', async () => {
     const locked = toc('toc_l', { locked: true });
     const { host, state } = await mount(locked, { editorOnly: false });
-    const btn = addBtn(host);
+    const btn = await addBtn(host);
     expect(btn).toBeTruthy();
-    expect(btn.disabled).toBe(true);
+    expect(btn.getAttribute('aria-disabled')).toBe('true');
     expect(btn.title).toMatch(/locked/i);
     await act(async () => {
       btn.click();
@@ -342,16 +343,18 @@ describe('section toolbar: + Attachment Index (TOC)', () => {
     const locked = toc('toc_l', { locked: true });
     const open = toc('toc_u');
     const { host, state } = await mount(locked, { editorOnly: false, tables: [locked, open] });
-    expect(addBtn(host).disabled).toBe(false);
-    await click(addBtn(host));
+    const btn = await addBtn(host);
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    await click(btn);
     expect(state.media.tables[0]).toEqual(locked);
     expect(state.media.tables[1].rows.length).toBe(2);
   });
 
   it('unlocked index: still appends a row (as before)', async () => {
     const { host, state } = await mount(toc('toc_u'), { editorOnly: false });
-    expect(addBtn(host).disabled).toBe(false);
-    await click(addBtn(host));
+    const btn = await addBtn(host);
+    expect(btn.getAttribute('aria-disabled')).toBeNull();
+    await click(btn);
     expect(state.media.tables[0].rows.length).toBe(2);
   });
 });
