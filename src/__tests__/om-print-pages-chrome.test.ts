@@ -14,8 +14,9 @@
  * their one-page heights: frozen, grown by the repeated header (with the 1px grid fit) where they
  * go on past a page break, their own cells pushed and the merged text not. Its pads are the ones
  * where leaving out one of those rules, or one of the rules above, puts rows on the wrong page.
- * (The grid fit on a row pushed down under a merged cell at a page start matches the header copy's;
- * no layout here or in the tall-label sweeps tells it apart from leaving it out.)
+ * The grid fit on a row pushed down under a merged cell at a page start (matching the header
+ * copy's) is pinned by the tall-label pads 639 and 808: with the header height alone there, rows
+ * land on the wrong page (uncut) and the measure no longer matches the printed PDF.
  * Skipped where no Chrome is installed, except in CI (CI set), where a missing Chrome fails.
  */
 import { execFileSync } from 'node:child_process';
