@@ -117,11 +117,16 @@ export function TableMenu({
         }}
         className={`flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
           reason ? 'cursor-not-allowed text-gray-400' : ''
-        } ${it.kind !== 'check' && it.danger ? 'text-red-600' : ''}`}
+        } ${it.kind !== 'check' && it.danger ? 'text-red-600' : ''} ${
+          // the section menu has no check items: no check column, and a clear keyboard focus mark
+          text ? 'focus-visible:bg-blue-50 focus-visible:shadow-[inset_3px_0_0_#1565A3]' : ''
+        }`}
       >
-        <span aria-hidden className="w-3 text-[#1565A3]">
-          {it.kind === 'check' && it.checked ? '✓' : ''}
-        </span>
+        {text ? null : (
+          <span aria-hidden className="w-3 text-[#1565A3]">
+            {it.kind === 'check' && it.checked ? '✓' : ''}
+          </span>
+        )}
         {reason ? (
           <span className="flex flex-col">
             {it.label}

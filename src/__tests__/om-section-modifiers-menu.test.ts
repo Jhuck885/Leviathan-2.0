@@ -87,6 +87,20 @@ describe('Section / Data modifiers button and menu', () => {
     // a thin divider between the two groups, none above the first
     expect(groups[0].className).not.toContain('border-t');
     expect(groups[1].className).toContain('border-t');
+    // items line up with the group labels (no check column) and keyboard focus shows a blue bar
+    for (const b of items) {
+      expect(b.querySelector('span[aria-hidden]')).toBeNull();
+      expect(b.className).toContain('focus-visible:shadow-[inset_3px_0_0_#1565A3]');
+    }
+  });
+
+  it('the table menus keep their check column and focus style', async () => {
+    const { TableMenu } = await import('@/components/TableMenu');
+    const host = await mount(createElement(TableMenu, { label: 'Table options', items: [{ label: 'Rename', onSelect: () => {} }] }));
+    await act(async () => (host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).click());
+    const b = host.querySelector('[role="menuitem"]') as HTMLButtonElement;
+    expect(b.querySelector('span[aria-hidden]')).not.toBeNull();
+    expect(b.className).not.toContain('focus-visible');
   });
 
   it('section items call the section handlers; data items do what their buttons did', async () => {
