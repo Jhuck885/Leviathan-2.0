@@ -43,6 +43,12 @@ interface Props {
   
   contextNum?: string;
   variant?: 'block' | 'inline';
+  /**
+   * Opened from outside (the Section / Data modifiers menu): the form shows while true and its own
+   * "+ Add Section" button is not rendered; closing the form calls onOpenChange(false).
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 function parseNum(s: string): number[] {
@@ -97,8 +103,12 @@ export function OmSectionInsert({
   onAdd,
   contextNum,
   variant = 'block',
+  open: openProp,
+  onOpenChange,
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = (v: boolean) => (openProp === undefined ? setOwnOpen(v) : onOpenChange?.(v));
   const defaultMode: Mode =
     contextNum && parseNum(contextNum).length >= 4 ? 'four' : contextNum && parseNum(contextNum).length >= 3 ? 'three' : 'two';
   // Level 4 goes under a level-3 section (2.2.1 -> 2.2.1.1) or after another level-4 section.
@@ -268,6 +278,7 @@ export function OmSectionInsert({
     );
 
   if (!open) {
+    if (openProp !== undefined) return null;
     return variant === 'inline' ? closedButton : <div className="mb-2.5">{closedButton}</div>;
   }
 
@@ -347,30 +358,35 @@ export function OmSectionInsert({
         >
           Customize…
         </button>
-        <button
-          type="button"
-          onClick={() => setMode('box')}
-          className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
-            mode === 'box'
-              ? 'bg-[#1565A3] text-white border-[#1565A3]'
-              : 'bg-white text-gray-600 border-gray-300'
-          }`}
-          title="A text box. Not a numbered section."
-        >
-          Text box
-        </button>
-        <button
-          type="button"
-          onClick={() => setMode('page')}
-          className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
-            mode === 'page'
-              ? 'bg-[#1565A3] text-white border-[#1565A3]'
-              : 'bg-white text-gray-600 border-gray-300'
-          }`}
-          title="A full page by itself. Not a numbered section."
-        >
-          Page
-        </button>
+        {/* Opened from the Section / Data modifiers menu, which has its own Text box and Page items. */}
+        {openProp === undefined ? (
+          <>
+            <button
+              type="button"
+              onClick={() => setMode('box')}
+              className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
+                mode === 'box'
+                  ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                  : 'bg-white text-gray-600 border-gray-300'
+              }`}
+              title="A text box. Not a numbered section."
+            >
+              Text box
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode('page')}
+              className={`text-[11px] font-semibold px-3 py-1.5 rounded border ${
+                mode === 'page'
+                  ? 'bg-[#1565A3] text-white border-[#1565A3]'
+                  : 'bg-white text-gray-600 border-gray-300'
+              }`}
+              title="A full page by itself. Not a numbered section."
+            >
+              Page
+            </button>
+          </>
+        ) : null}
       </div>
 
       <p className="text-[11px] text-gray-600">

@@ -175,44 +175,26 @@ export function SoloPageCard({
             : null}
         </div>
       ))}
-      <div className="mt-2">
-        <button
-          type="button"
-          onClick={() => {
-            const id = 'tb' + Date.now();
-            onMediaChange({
-              ...media,
-              textBox: undefined,
-              textBoxes: [...boxes, { id, content: '', align: 'left', border: true }],
-              pageFlow: [...flow, { kind: 'box', id }],
-            });
-          }}
-          className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-        >
-          + Text box
-        </button>
-      </div>
       <SectionMediaControls
         media={{ ...emptyMedia(), alerts: media.alerts || [] }}
         headerBlue={tableHeaderBlue(projectType)}
-        extraButtons={
-          <>
-            <button
-              type="button"
-              onClick={() => onAddBeside('before')}
-              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-            >
-              + Page before
-            </button>
-            <button
-              type="button"
-              onClick={() => onAddBeside('after')}
-              className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] bg-white text-[#1565A3]"
-            >
-              + Page after
-            </button>
-          </>
-        }
+        sectionItems={[
+          { label: 'Page before', onSelect: () => onAddBeside('before') },
+          {
+            label: 'Text box',
+            onSelect: () => {
+              const id = 'tb' + Date.now();
+              onMediaChange({
+                ...media,
+                textBox: undefined,
+                textBoxes: [...boxes, { id, content: '', align: 'left', border: true }],
+                pageFlow: [...flow, { kind: 'box', id }],
+              });
+            },
+          },
+          { label: 'Page after', onSelect: () => onAddBeside('after') },
+          { label: 'Add section', onSelect: () => {}, disabled: true, reason: 'Full pages have no sections under them. Use Page before or Page after.' },
+        ]}
         onChange={(next) => {
           const known = new Set((media.tables || []).map((table) => table.id));
           const added = (next.tables || []).filter((table) => table && !known.has(table.id));
