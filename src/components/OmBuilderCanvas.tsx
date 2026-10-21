@@ -53,6 +53,7 @@ import {
 import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { canvasMajors, rebucketCustomSections } from '@/lib/om-custom-buckets';
+import { isOrphanPage, pageAnchorKeys } from '@/lib/om-page-anchors';
 import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
@@ -542,21 +543,11 @@ export function OmBuilderCanvas(props: {
             Pages before the sections. + Page before and + Page after add another page in that spot. Not numbered.
           </p>
           {pagesAt('front')}
-          {soloPagesOf(customSections)
-            .filter((page) => {
-              const known = new Set<string>([
-                ...tpl.sectionGroups.map((group) => String(group.major)),
-                ...tpl.fixed.map((row) => row[2]),
-                ...Object.values(customSections)
-                  .flat()
-                  .filter((section) => !section.page)
-                  .map((section) => section.sectionNum),
-              ]);
-              if (page.insertBefore) return !known.has(page.insertBefore);
-              const anchor = String(page.insertAfter || 'front');
-              if (anchor === 'front') return false;
-              return !known.has(anchor);
-            })
+          {(() => {
+            // A page placed at a section that is not shown (or never was) shows here, and prints at the front.
+            const keys = pageAnchorKeys(tpl.fixed, Object.values(customSections).flat(), sectionOverrides.numbers || {}, sectionOverrides.hidden || []);
+            return soloPagesOf(customSections).filter((page) => isOrphanPage(page, keys));
+          })()
             .map((page) => renderSoloPage(page))}
         </div>
 
@@ -787,6 +778,7 @@ export function OmBuilderCanvas(props: {
                         projectType={ctx.projectType}
                         major={major}
                         sectionNum={(sectionOverrides.numbers?.[majorId] || '').trim() || String(major)}
+                        pageAnchor={String(major)}
                         fixedNums={tpl.fixedNumsForMajor(major)}
                         existingCustoms={customSections[major] || []}
                         onAddSection={(data) => handleAddSection(major, data)}

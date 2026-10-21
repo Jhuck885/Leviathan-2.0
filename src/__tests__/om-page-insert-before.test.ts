@@ -230,10 +230,11 @@ describe('renumbering moves a page with its section', () => {
     expect(around(TRT, moved, 'PBC').next).toBe('5.3 New C');
   });
 
-  it('a page whose own section is removed keeps its number', () => {
+  it('a page whose own section is removed moves to the nearest section still shown', () => {
     const st = hide(tpl, base(), ['s5_3']);
     expect(anchors(st, 'pgS').insertBefore).toBe('5.3');
-    expect(anchors(st, 'pgA').insertAfter).toBe('5.3');
+    expect(around(TRT, st, 'PB53').next).toBe('5.3 ' + tpl.fixed.find(([f]) => f === 's5_4')![3]);
+    expect(anchors(st, 'pgA').insertAfter).toBe('5.2');
   });
 
   it('zip without the numbers before the change leaves pages as they are', () => {

@@ -48,6 +48,7 @@ import {
   refileCustomBuckets,
 } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
+import { isOrphanPage, pageAnchorKeys } from './om-page-anchors';
 import { isWspDocType } from './om-template-wsp';
 
 export interface OmDocContext {
@@ -622,6 +623,33 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   };
 
   emitPagesAt('front');
+  // A page placed at a section that is not shown (or never was) prints at the front, where the canvas shows it.
+  const anchorKeys = pageAnchorKeys(baseFixed, Object.values(customSections).flat(), overrides.numbers || {}, overrides.hidden || []);
+  soloPages.forEach((s) => {
+    if (usedPages.has(s.id) || !isOrphanPage(s, anchorKeys)) return;
+    soloPage(s);
+    usedPages.add(s.id);
+  });
+  const frontEnd = html.length;
+  /**
+   * A parent-only heading (5.10, 1.3): pages placed before it print before it. When the heading
+   * prints with nothing under it before its first subsection, pages placed before that
+   * subsection go before the heading too, so the heading is not left alone ahead of the page.
+   */
+  const emitParentHeading = (displayParent: string, childNum: string, heading: () => void, under: () => void) => {
+    emitPagesBefore(displayParent);
+    const start = html.length;
+    const land = landscapeAt;
+    heading();
+    const headEnd = html.length;
+    under();
+    if (html.length !== headEnd || land !== null || landscapeAt !== null) return;
+    if (!soloPages.some((p) => !usedPages.has(p.id) && String(p.insertBefore || '') === childNum)) return;
+    const head = html.slice(start);
+    html = html.slice(0, start);
+    emitPagesBefore(childNum);
+    html += head;
+  };
 
   const renderedMajors = new Set<number>();
 
@@ -779,19 +807,26 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
               kids.length > 0 && kids.every(([kidId]) => isHidden(kidId, overrides));
             if (!allHidden && !emittedNums.has(displayParent)) {
               emittedParents.add(templateParent);
-              addHeading(
-                2,
+              emitParentHeading(
                 displayParent,
-                resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides),
-                [parentSlotId(templateParent)]
+                num,
+                () =>
+                  addHeading(
+                    2,
+                    displayParent,
+                    resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides),
+                    [parentSlotId(templateParent)]
+                  ),
+                () => {
+                  if (templateParent === '1.3') {
+                    html += renderSafetyLegendHtml(safetyLegend);
+                    templateLegendPrinted = true;
+                    legendDisplayParent = displayParent;
+                    skipSectionLegend = true;
+                  }
+                  emitParentBody(templateParent);
+                }
               );
-              if (templateParent === '1.3') {
-                html += renderSafetyLegendHtml(safetyLegend);
-                templateLegendPrinted = true;
-                legendDisplayParent = displayParent;
-                skipSectionLegend = true;
-              }
-              emitParentBody(templateParent);
             } else if (!allHidden) {
               // Another section already took this number: the parent body is skipped (not marked as printing).
               emittedParents.add(templateParent);
@@ -815,19 +850,26 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
             // When another section already took this number, the parent body is skipped and is
             // not marked as printing, so legendPlacement reports its legend flag as dropped.
             if (!emittedNums.has(parentNum)) {
-              addHeading(
-                2,
+              emitParentHeading(
                 parentNum,
-                resolveSectionTitle(fieldIdFromSectionNum(templateParent), tpl.parentHeadings[templateParent], overrides),
-                [parentSlotId(templateParent)]
+                s.sectionNum,
+                () =>
+                  addHeading(
+                    2,
+                    parentNum,
+                    resolveSectionTitle(fieldIdFromSectionNum(templateParent), tpl.parentHeadings[templateParent], overrides),
+                    [parentSlotId(templateParent)]
+                  ),
+                () => {
+                  if (templateParent === '1.3') {
+                    html += renderSafetyLegendHtml(safetyLegend);
+                    templateLegendPrinted = true;
+                    legendDisplayParent = parentNum;
+                    skipSectionLegend = true;
+                  }
+                  emitParentBody(templateParent);
+                }
               );
-              if (templateParent === '1.3') {
-                html += renderSafetyLegendHtml(safetyLegend);
-                templateLegendPrinted = true;
-                legendDisplayParent = parentNum;
-                skipSectionLegend = true;
-              }
-              emitParentBody(templateParent);
             }
           }
         }
@@ -848,6 +890,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
         )
       ) {
         if (!emittedParents.has('1.7')) {
+          emitPagesBefore('1.7');
           addHeading(2, '1.7', tpl.parentHeadings['1.7'] || 'Warranty and Limitations', [parentSlotId('1.7')]);
           emitParentBody('1.7');
         }
@@ -912,9 +955,12 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   });
 
   closeLandscape();
+  // A page whose section did not print goes to the front, after the pages placed there.
+  let leftover = '';
   soloPages.forEach((s) => {
-    if (!usedPages.has(s.id)) html += soloPageHtml(s);
+    if (!usedPages.has(s.id)) leftover += soloPageHtml(s);
   });
+  if (leftover) html = html.slice(0, frontEnd) + leftover + html.slice(frontEnd);
 
   if (opts.legendDropped) {
     const keys = [

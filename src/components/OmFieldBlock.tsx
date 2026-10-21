@@ -38,6 +38,8 @@ interface Props {
   projectType: string;
   major: number;
   sectionNum: string;
+  /** What Page before / Page after store; defaults to sectionNum. A major card passes its template number. */
+  pageAnchor?: string;
   fixedNums: string[];
   existingCustoms: CustomSection[];
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
@@ -134,6 +136,7 @@ export function OmFieldBlock({
   projectType,
   major,
   sectionNum,
+  pageAnchor,
   fixedNums,
   existingCustoms,
   onAddSection,
@@ -366,7 +369,7 @@ export function OmFieldBlock({
                 level: 1,
                 content: '',
                 page: true,
-                insertBefore: sectionNum,
+                insertBefore: pageAnchor ?? sectionNum,
               }),
           },
           { label: 'Text box', onSelect: () => addTextBox(true) },
@@ -379,7 +382,7 @@ export function OmFieldBlock({
                 level: 1,
                 content: '',
                 page: true,
-                insertAfter: sectionNum,
+                insertAfter: pageAnchor ?? sectionNum,
               }),
           },
           { label: 'Add section', onSelect: () => setAddSectionOpen(true) },

@@ -1,0 +1,128 @@
+import type { CustomSection } from '@/components/OmSectionInsert';
+import type { FixedSection, SectionLevel } from './om-template';
+import { changeCustomLevel } from './om-change-level';
+import { zipCustomSections } from './om-custom-buckets';
+import { mergeHidden } from './om-hide-sections';
+import { deleteCustomAndResequence, insertCustomAfter, moveCustomSibling, reflowSectionNumbers } from './om-section-numbering';
+
+/** The builder's sections as an edit starts: every custom section, the shown numbers and the hidden ids. */
+export type BuilderEditState = { customs: CustomSection[]; numbers: Record<string, string>; hidden: string[] };
+
+/** An edit's outcome: the custom sections, numbers and hidden ids after it, and the state it started from. */
+export type BuilderEdit = {
+  customs: CustomSection[];
+  numbers: Record<string, string>;
+  hidden: string[];
+  was: { numbers: Record<string, string>; hidden: string[] };
+};
+
+/** The edit state of the builder's custom sections and section overrides. */
+export function builderEditState(
+  customSections: Record<number, CustomSection[]>,
+  overrides: { numbers?: Record<string, string>; hidden?: string[] }
+): BuilderEditState {
+  return { customs: Object.values(customSections).flat(), numbers: overrides.numbers || {}, hidden: overrides.hidden || [] };
+}
+
+const edit = (st: BuilderEditState, customs: CustomSection[], numbers: Record<string, string>, hidden = st.hidden): BuilderEdit => ({
+  customs,
+  numbers,
+  hidden,
+  was: { numbers: st.numbers, hidden: st.hidden },
+});
+
+/**
+ * The custom-section buckets after an edit. A page placed before or after a section stays with
+ * that section: it follows its new number, or moves to the nearest section still shown when it is removed.
+ */
+export function zipBuilderEdit(
+  cur: Record<number, CustomSection[]>,
+  e: BuilderEdit,
+  fixed: FixedSection[]
+): Record<number, CustomSection[]> {
+  return zipCustomSections(cur, e.customs, {
+    fixed,
+    numberOverrides: e.numbers,
+    hiddenIds: e.hidden,
+    before: { numberOverrides: e.was.numbers, hiddenIds: e.was.hidden },
+  });
+}
+
+/** Delete (hide) template sections: Delete on a section or a major, Keep Introduction only, Remove all. */
+export function hideSectionsEdit(
+  tpl: { fixed: FixedSection[]; parentHeadings: Record<string, string> },
+  st: BuilderEditState,
+  ids: string[]
+): BuilderEdit {
+  const hidden = mergeHidden(st.hidden, ids);
+  const flowed = reflowSectionNumbers(tpl.fixed, st.customs, st.numbers, hidden, tpl.parentHeadings);
+  return edit(st, flowed.customs, flowed.numberOverrides, hidden);
+}
+
+/** Add a custom section after contextNum. */
+export function addCustomEdit(
+  fixed: FixedSection[],
+  st: BuilderEditState,
+  opts: { major: number; contextNum: string; level: SectionLevel; title: string; content?: string }
+): BuilderEdit | { refused: string } {
+  const result = insertCustomAfter({
+    major: opts.major,
+    contextNum: opts.contextNum,
+    level: opts.level,
+    title: opts.title,
+    content: opts.content,
+    fixed,
+    customs: st.customs,
+    numberOverrides: st.numbers,
+    hiddenIds: st.hidden,
+  });
+  if (result.refused) return { refused: result.refused };
+  return edit(st, result.customs, result.numberOverrides);
+}
+
+/** Change a custom section's level. */
+export function changeLevelEdit(
+  fixed: FixedSection[],
+  st: BuilderEditState,
+  opts: { major: number; id: string; level: SectionLevel }
+): BuilderEdit | { refused: string } | null {
+  const result = changeCustomLevel({
+    id: opts.id,
+    nextLevel: opts.level,
+    major: opts.major,
+    fixed,
+    customs: st.customs,
+    numberOverrides: st.numbers,
+    hiddenIds: st.hidden,
+  });
+  if (!result) return null;
+  if (result.refused) return { refused: result.refused };
+  return edit(st, result.customs, result.numberOverrides);
+}
+
+/** Delete a custom section (not a page). */
+export function deleteCustomEdit(fixed: FixedSection[], st: BuilderEditState, opts: { major: number; id: string }): BuilderEdit {
+  const result = deleteCustomAndResequence({
+    major: opts.major,
+    idToDelete: opts.id,
+    fixed,
+    customs: st.customs,
+    numberOverrides: st.numbers,
+    hiddenIds: st.hidden,
+  });
+  return edit(st, result.customs, result.numberOverrides);
+}
+
+/** Move a custom section up or down among its siblings. */
+export function moveCustomEdit(fixed: FixedSection[], st: BuilderEditState, opts: { id: string; dir: -1 | 1 }): BuilderEdit | null {
+  const result = moveCustomSibling({
+    id: opts.id,
+    dir: opts.dir,
+    fixed,
+    customs: st.customs,
+    numberOverrides: st.numbers,
+    hiddenIds: st.hidden,
+  });
+  if (!result) return null;
+  return edit(st, result.customs, result.numberOverrides);
+}

@@ -1,24 +1,16 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
+import { isSoloPage } from './om-solo-page';
+import { followPageAnchors, type PageAnchorsBefore } from './om-page-anchors';
+
+export { isSoloPage };
+export { followPageAnchors };
 
 export function majorOfSectionNum(num: string, fallback: number): number {
   const n = parseInt(String(num || '').split('.')[0], 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-
-export function isSoloPage(s: {
-  page?: boolean;
-  sectionNum?: string;
-  insertAfter?: string;
-  id?: string;
-}): boolean {
-  if (s.page) return true;
-  if (String(s.insertAfter || '') === 'front') return true;
-  if (String(s.id || '').startsWith('pg')) return true;
-  const num = String(s.sectionNum || '');
-  return num === '0' || num === '0.0';
-}
 
 export function isStandaloneMajorCustom(
   s: { level: SectionLevel; sectionNum: string },
@@ -57,54 +49,8 @@ export type CustomBucketLayout = {
   numberOverrides?: Record<string, string>;
   hiddenIds?: string[];
   /** Numbers and hidden ids before the change; when given, pages keep the section they were placed at. */
-  before?: { numberOverrides?: Record<string, string>; hiddenIds?: string[] };
+  before?: PageAnchorsBefore;
 };
-
-/** Shown number of each section a page can be placed at (template majors excluded: pages there use the template number). */
-function anchorNumbers(fixed: FixedSection[], customs: CustomSection[], numbers: Record<string, string>, hiddenIds: string[]) {
-  const hidden = new Set(hiddenIds);
-  const out = new Map<string, string>();
-  fixed.forEach(([id, level, num]) => {
-    if (level === 1 || hidden.has(id)) return;
-    out.set(id, (numbers[id] || '').trim() || num);
-  });
-  customs.forEach((s) => {
-    if (s.box || isSoloPage(s)) return;
-    out.set(s.id, String(s.sectionNum || ''));
-  });
-  return out;
-}
-
-/**
- * A page's insertBefore / insertAfter names a shown section number. When sections renumber,
- * move it to the new number of the section that had the old one. A section that is gone keeps
- * the old number.
- */
-export function followPageAnchors(
-  prev: CustomSection[],
-  next: CustomSection[],
-  layout: CustomBucketLayout
-): CustomSection[] {
-  if (!layout.before) return next;
-  const was = anchorNumbers(layout.fixed, prev, layout.before.numberOverrides || {}, layout.before.hiddenIds || []);
-  const now = anchorNumbers(layout.fixed, next, layout.numberOverrides || {}, layout.hiddenIds || []);
-  const idAt = new Map<string, string>();
-  was.forEach((num, id) => {
-    if (!idAt.has(num)) idAt.set(num, id);
-  });
-  const moved = (anchor: string | undefined) => {
-    if (!anchor || anchor === 'front') return anchor;
-    const id = idAt.get(anchor);
-    return (id && now.get(id)) || anchor;
-  };
-  return next.map((s) => {
-    if (!isSoloPage(s) || (!s.insertBefore && !s.insertAfter)) return s;
-    const insertBefore = moved(s.insertBefore);
-    const insertAfter = moved(s.insertAfter);
-    if (insertBefore === s.insertBefore && insertAfter === s.insertAfter) return s;
-    return { ...s, ...(s.insertBefore ? { insertBefore } : {}), ...(s.insertAfter ? { insertAfter } : {}) };
-  });
-}
 
 /**
  * A custom's bucket is its template major: the builder canvas paints bucket n under
