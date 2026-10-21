@@ -29,8 +29,9 @@ const CHROME = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/goog
   (p): p is string => !!p && existsSync(p),
 );
 
-type Laid = { key: string; html: string; rows: number[]; heads: number[]; pageCount: number; released: number[] };
-type Job = [key: string, pad: number, tallRow: number, merge?: number];
+type Laid = { key: string; html: string; rows: number[]; heads: number[]; pageCount: number; released: number[]; cuts: number };
+/** noFoot: the closing footer is taken off again after the release (the layout as without it). */
+type Job = [key: string, pad: number, tallRow: number, merge?: number, mergeLines?: number, noFoot?: boolean];
 
 const chrome = (dir: string, args: string[]) =>
   execFileSync(CHROME!, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-pdf-header-footer', `--user-data-dir=${path.join(dir, 'profile')}`, ...args], {
@@ -39,7 +40,7 @@ const chrome = (dir: string, args: string[]) =>
     stdio: ['ignore', 'pipe', 'ignore'],
   }).toString();
 
-/** Lay each [key, pad, tall row, merge] out in Chrome as the export does; returns the measured pages. */
+/** Lay each [key, pad, tall row, merge, merged lines, no footer] out in Chrome as the export does; returns the measured pages. */
 async function layOut(dir: string, jobs: Job[]): Promise<Laid[]> {
   const lib = await build({
     stdin: {
@@ -57,7 +58,7 @@ async function layOut(dir: string, jobs: Job[]): Promise<Laid[]> {
   const run = `
     const out = [];
     const root = document.getElementById('om-root');
-    for (const [key, html] of ${JSON.stringify(jobs.map(([k, p, t, g]) => [k, rowBreakPrintRoot(p, t, g)]))}) {
+    for (const [key, html, noFoot] of ${JSON.stringify(jobs.map(([k, p, t, g, n, f]) => [k, rowBreakPrintRoot(p, t, g, n), !!f]))}) {
       root.innerHTML = html;
       const rows = Array.from(root.querySelector('table.om-grid').tBodies[0].rows);
       rows.forEach((r, i) => {
@@ -68,10 +69,11 @@ async function layOut(dir: string, jobs: Job[]): Promise<Laid[]> {
         last.insertAdjacentHTML('beforeend', '<h6 class="om-mark">E' + i + '</h6>');
       });
       const released = OMPM.releaseOversizedRows(root).map((r) => rows.indexOf(r)).sort((a, b) => a - b);
-      OMPM.repeatMergedCellsAtPageBreaks(root);
+      if (noFoot) root.querySelectorAll('table.om-grid > tfoot').forEach((f) => f.remove());
+      const cuts = OMPM.repeatMergedCellsAtPageBreaks(root);
       const heads = Array.from(root.querySelectorAll('h3[data-sec]'));
       const m = OMPM.measurePrintPages(root, 'tr[data-x], h3[data-sec]');
-      out.push({ key, released, rows: rows.map((r) => m.pages.get(r) || 0), heads: heads.map((h) => m.pages.get(h) || 0), pageCount: m.pageCount, html: root.innerHTML });
+      out.push({ key, released, rows: rows.map((r) => m.pages.get(r) || 0), heads: heads.map((h) => m.pages.get(h) || 0), pageCount: m.pageCount, cuts, html: root.innerHTML });
     }
     const pre = document.createElement('pre');
     pre.id = 'out';
@@ -245,6 +247,43 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
         // Only rows of a released group may print on two pages.
         const split = start.map((s, i) => (s !== end[i] ? i : -1)).filter((i) => i >= 0);
         expect({ key: l.key, outside: split.filter((i) => !l.released.includes(i)) }).toEqual({ key: l.key, outside: [] });
+      }
+    } finally {
+      if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
+    }
+  }, 240000);
+  it('a merged cell whose own text is taller than a page is cut as without the closing footer, closed at each break, and measured right', async () => {
+    if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the row break Chrome test must run in CI');
+    const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
+    try {
+      // A 15-row group whose merged cell holds 70 lines, more than a page. Its rows are stretched to
+      // their share of that text, past their own cells' content: at a page foot Chrome breaks such a
+      // row in that empty part (it does not move it whole), as it does without the footer. Each
+      // layout is also laid out with the footer taken off again, where the cuts are the ones main
+      // makes; the footer must not change the cuts or the page count.
+      const pads = [0, 105, 210];
+      const laid = await layOut(dir, pads.flatMap((p): Job[] => [[`t15p${p}`, p, -1, 15, 70], [`t15p${p}-nofoot`, p, -1, 15, 70, true]]));
+      const byKey = new Map(laid.map((l) => [l.key, l]));
+      for (const p of pads) {
+        const l = byKey.get(`t15p${p}`)!;
+        const ref = byKey.get(`t15p${p}-nofoot`)!;
+        const printed = await print(dir, l.key, l.html);
+        const refPrinted = await print(dir, ref.key, ref.html);
+        const start = l.rows.map((_, i) => printed.marks[`S${i}`]);
+        const end = l.rows.map((_, i) => printed.marks[`E${i}`]);
+        expect({ key: l.key, rows: l.rows, heads: l.heads, pages: l.pageCount }).toEqual({
+          key: l.key,
+          rows: start,
+          heads: ['6', '6.1', '6.2', '6.3'].map((n) => printed.marks[`${n} ${n === '6' ? 'Troubleshooting Guide' : 'After the table'}`]),
+          pages: printed.pageCount,
+        });
+        expect({ key: l.key, released: l.released }).toEqual({ key: l.key, released: Array.from({ length: 15 }, (_, i) => 2 + i) });
+        expect({ key: l.key, cuts: l.cuts, pages: printed.pageCount }).toEqual({ key: l.key, cuts: ref.cuts, pages: refPrinted.pageCount });
+        expect(l.cuts).toBeGreaterThan(0);
+        const onPages = [...new Set([...start, ...end])];
+        expect({ key: l.key, open: openFeet(printed, onPages) }).toEqual({ key: l.key, open: [] });
+        const headless = onPages.filter((q) => !printed.rects[q - 1].some((r) => r.fill === BLUE_FILL && r.h > 10));
+        expect({ key: l.key, headless }).toEqual({ key: l.key, headless: [] });
       }
     } finally {
       if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });

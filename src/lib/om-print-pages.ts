@@ -353,9 +353,10 @@ function truncateFootMargin(pages: Pages, row: HTMLTableRowElement) {
  * it) does not size them again; the merged cell's text pushed past the break runs on over the rows
  * below. In the copy anything added to a merged cell's text would be shared out again, over rows on
  * both sides of the break, so these rows get their heights fixed here and grow only where a break
- * adds to them (growRow).
+ * adds to them (growRow). Returns the rows stretched past their own cells' content (by a merged
+ * cell taller than its rows): such a row is empty below that content.
  */
-function freezeMergedRows(pages: Pages, table: HTMLTableElement) {
+function freezeMergedRows(pages: Pages, table: HTMLTableElement): Set<HTMLTableRowElement> {
   const rows: HTMLTableRowElement[] = [];
   Array.from(table.tBodies).forEach((tbody) => {
     let reach = 0;
@@ -365,13 +366,32 @@ function freezeMergedRows(pages: Pages, table: HTMLTableElement) {
       if (crossed || r < reach - 1) rows.push(row);
     });
   });
-  if (!rows.length) return;
+  const stretched = new Set<HTMLTableRowElement>();
+  if (!rows.length) return stretched;
+  const view = table.ownerDocument.defaultView!;
   const box = pages.box.style;
   const height = box.height;
   box.height = '4000000px'; // one column: no breaks
-  const sizes = rows.map((row) => row.getBoundingClientRect().height);
+  const sizes = rows.map((row) => {
+    const r = row.getBoundingClientRect();
+    // Where the row would end on its own cells' content: the lowest content of a one-row cell, with
+    // that cell's bottom padding and border (within the half pixel of a collapsed border).
+    const ends = Array.from(row.cells)
+      .filter((cell) => cell.rowSpan === 1)
+      .map((cell) => {
+        const cs = view.getComputedStyle(cell);
+        const range = cell.ownerDocument.createRange();
+        range.selectNodeContents(cell);
+        const bottoms = Array.from(range.getClientRects()).filter((x) => x.width > 0 || x.height > 0).map((x) => x.bottom);
+        const top = cell.getBoundingClientRect().top + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0);
+        return (bottoms.length ? Math.max(...bottoms) : top) + (parseFloat(cs.paddingBottom) || 0) + (parseFloat(cs.borderBottomWidth) || 0);
+      });
+    if (ends.length && r.bottom - Math.max(...ends) > 1.5) stretched.add(row);
+    return r.height;
+  });
   box.height = height;
   rows.forEach((row, i) => row.style.setProperty('height', `${sizes[i]}px`, 'important'));
+  return stretched;
 }
 
 /** Grow a row frozen by freezeMergedRows by h. */
@@ -445,7 +465,7 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
       }
       (start as HTMLElement).style.setProperty('break-before', 'column', 'important');
     }
-    freezeMergedRows(pages, table);
+    const stretched = freezeMergedRows(pages, table);
     // A footer group (the closing border of a table with a split row) is repeated by Chrome at the
     // foot of each page the table breaks on. Measured in Chrome print: a row kept whole ends half a
     // pixel above the footer (its collapsed bottom border is drawn whole there), and the text of a
@@ -462,11 +482,12 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
     /**
      * Push what continues after column k of a split row down by h; returns whether anything moved.
      * A row whose text fits above the footer but whose cell padding does not has no break point
-     * there: Chrome moves the whole row on.
+     * there: Chrome moves the whole row on. Not a row stretched by a merged cell: Chrome breaks it in
+     * the empty part below its cells' content (measured: a merged cell of 70 lines over 15 rows).
      */
     const breakRow = (row: HTMLTableRowElement, k: number, h: number, cells: HTMLTableCellElement[]): boolean => {
       const moved = cells.map((cell) => gapAfterBreak(pages, cell, k, h, cellReserve(cell)));
-      if (foot && !moved.some(Boolean) && pages.first(row) === k && inFoot(row, k)) {
+      if (foot && !moved.some(Boolean) && pages.first(row) === k && inFoot(row, k) && !stretched.has(row)) {
         row.style.setProperty('break-before', 'column', 'important');
         cells.forEach((cell) => cell.insertBefore(spacer(cell.ownerDocument, h), cell.firstChild));
         return true;
