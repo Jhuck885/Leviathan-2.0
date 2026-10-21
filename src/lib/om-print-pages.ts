@@ -233,10 +233,14 @@ function headHeight(head: HTMLTableSectionElement): number {
 }
 
 /**
- * Chrome drops the bottom margin of a print-shell row's content where it meets the foot of a
- * printed page (an unforced break truncates the margin). In the multicol copy that margin runs on
- * into the next column instead and pushes that page's content down, so it is dropped there as well.
- * Only a row whose last fragment, at the top of a column, is nothing but that margin is changed.
+ * The bottom margin that ends a print-shell row, where only that margin runs past the foot of a
+ * page. Measured in Chrome print (a probe moving the row's end across the foot in 0.1-1px steps):
+ * - the block that carries the margin is itself split across pages (a table continuing from an
+ *   earlier page): Chrome truncates the margin at the break, the next page starts at its top;
+ * - the block sits whole on the page and only its margin crosses the foot (a table that fits,
+ *   even in a row that started on an earlier page): Chrome keeps the margin on the next page;
+ * - a margin between the block and a following sibling: truncated, as the multicol copy does too.
+ * The copy carries the margin in every case, so it is dropped only in the first.
  */
 function truncateFootMargin(pages: Pages, row: HTMLTableRowElement) {
   const view = row.ownerDocument.defaultView!;
@@ -244,11 +248,16 @@ function truncateFootMargin(pages: Pages, row: HTMLTableRowElement) {
   if (rs.length < 2) return;
   const tail = rs[rs.length - 1];
   if (tail.top - pages.box.getBoundingClientRect().top > 0.5) return;
-  // The margin that ends the row: its cells' last children, down through margins that collapse.
+  // The margin that ends the row: its cells' last children, down through margins that collapse,
+  // when the block that carries it is split across columns.
   const chain: HTMLElement[] = [];
   let margin = 0;
   Array.from(row.cells).forEach((cell) => {
-    for (let el = cell.lastElementChild as HTMLElement | null; el; el = el.lastElementChild as HTMLElement | null) {
+    const block = cell.lastElementChild;
+    if (!block) return;
+    const cols = new Set(Array.from(block.getClientRects()).filter((r) => r.width > 0 || r.height > 0).map((r) => pages.colAt(r.left)));
+    if (cols.size < 2) return;
+    for (let el = block as HTMLElement | null; el; el = el.lastElementChild as HTMLElement | null) {
       const cs = view.getComputedStyle(el);
       margin = Math.max(margin, parseFloat(cs.marginBottom) || 0);
       chain.push(el);
@@ -302,7 +311,21 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
           Array.from(head.rows).forEach((hr, i) => {
             const copy = hr.cloneNode(true) as HTMLElement;
             copy.setAttribute('data-om-pp-head', '1');
-            if (i === 0) copy.style.setProperty('break-before', 'column', 'important');
+            if (i === 0) {
+              copy.style.setProperty('break-before', 'column', 'important');
+              // Measured in Chrome print: a header repeated on a new page, over a body row with a top
+              // border (collapsed borders), takes half its own top border more than the clone does
+              // (0.5px for 1px: Table 6-2's grid). Over borderless body rows (checklist tables) it
+              // takes the same height as the clone.
+              const ruled = Array.from(row.cells).some((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) > 0);
+              if (ruled && view.getComputedStyle(table).borderCollapse === 'collapse') {
+                Array.from((hr as HTMLTableRowElement).cells).forEach((c, j) => {
+                  const cs = view.getComputedStyle(c);
+                  const half = (parseFloat(cs.borderTopWidth) || 0) / 2;
+                  if (half > 0) (copy as HTMLTableRowElement).cells[j]?.style.setProperty('padding-top', `${(parseFloat(cs.paddingTop) || 0) + half}px`, 'important');
+                });
+              }
+            }
             tbody.insertBefore(copy, row);
           });
           // The page break is now before the header; a forced one on the row would add a second.
