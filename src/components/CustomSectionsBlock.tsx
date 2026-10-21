@@ -176,7 +176,8 @@ export function CustomSectionsBlock({
             }`}
             style={wide ? landscapeCanvasStyle() : undefined}
           >
-            {beforeSection?.(s.sectionNum)}
+            {/* Full pages around this section print portrait: inside a widened card they keep the portrait width. */}
+            <LandscapeCanvasContext.Provider value={inWide || wide}>{beforeSection?.(s.sectionNum)}</LandscapeCanvasContext.Provider>
             <div
               className="text-white px-3.5 py-2.5 flex items-center justify-between gap-2"
               style={{ backgroundColor: barBg }}
@@ -431,7 +432,7 @@ export function CustomSectionsBlock({
                 />
               </div>
             </div>
-            {afterSection?.(s.sectionNum)}
+            <LandscapeCanvasContext.Provider value={inWide || wide}>{afterSection?.(s.sectionNum)}</LandscapeCanvasContext.Provider>
           </div>
         );
       })}

@@ -85,7 +85,7 @@ describe('custom section cards', () => {
 });
 
 describe('builder canvas', () => {
-  const canvas = (sectionOverrides: SectionOverrides) => {
+  const canvas = (sectionOverrides: SectionOverrides, more: Record<string, unknown> = {}) => {
     const noop = () => {};
     const props = {
       ctx, fields: tpl.emptyFieldMap(), setField: noop, customSections: {}, setCustomSections: noop,
@@ -96,6 +96,7 @@ describe('builder canvas', () => {
       toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
       showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
       saveBusy: false, pdfBusy: false, draftStatus: '',
+      ...more,
     };
     return createElement(OmBuilderCanvas as never, props as never);
   };
@@ -128,5 +129,52 @@ describe('builder canvas', () => {
     expect(majorCard(1).className).not.toContain('overflow-hidden');
     expect(majorCard(2).className).toContain('overflow-hidden');
     expect(sec('s1_1')?.hasAttribute('data-om-landscape-canvas') ?? false).toBe(false);
+  });
+
+  it('a fixed section landscape only because its parent is (2.1.1 under 2.1): framed and wide too', async () => {
+    await mount(canvas({ ...emptySectionOverrides(), landscape: ['s2_1'] }, { openMajors: { 2: true }, openSubs: { '2.1': true, '2.2': true } }));
+    for (const id of ['s2_1', 's2_1_1', 's2_1_10']) {
+      expect(sec(id).hasAttribute('data-om-landscape-canvas'), id).toBe(true);
+      expect(sec(id).className, id).toContain('border-blue-300');
+      // The frame (1px border + 13px padding) sits outside the text: 14px more on each side than a custom card.
+      // (jsdom reorders calc(); the exact width is checked in Chrome, om-landscape-canvas-chrome.test.ts.)
+      expect(sec(id).style.marginLeft, id).toMatch(/^calc\(-14px - 1 \* min\(120px.*100vw - 960px/);
+    }
+    expect(sec('s2_1_1').querySelector('button[aria-pressed="true"][data-om-inherited]')).not.toBeNull();
+    expect(sec('s2_2').hasAttribute('data-om-landscape-canvas')).toBe(false);
+  });
+
+  it('full pages keep the portrait width inside a widened card (a landscape section or major), and are untouched elsewhere', async () => {
+    const page = (id: string, at: Record<string, string>) => ({ id, sectionNum: '0', title: id, level: 1, content: '', page: true, ...at });
+    const customSections = {
+      0: [page('pAfter512', { insertAfter: '5.14' }), page('pBefore512', { insertBefore: '5.14' }), page('pIn2', { insertAfter: '2.1' }), page('pPortrait', { insertAfter: '5.15' })],
+      5: [
+        { id: 'c514', sectionNum: '5.14', title: 'Wide', content: '', level: 2 },
+        { id: 'c515', sectionNum: '5.15', title: 'Portrait', content: '', level: 2 },
+      ],
+    };
+    await mount(
+      canvas(
+        { ...emptySectionOverrides(), landscape: ['c514', majorBodyFieldId(2)] },
+        { customSections, openMajors: { 2: true, 5: true }, openSubs: { '2.1': true, '5c': true } },
+      ),
+    );
+    for (const id of ['pAfter512', 'pBefore512', 'pIn2']) {
+      const wrap = sec(id).parentElement as HTMLElement;
+      expect(wrap.hasAttribute('data-om-portrait-in-wide'), id).toBe(true);
+      // The widened card's own side margin, given back: the page is as wide as in a portrait card.
+      expect(wrap.style.marginLeft, id).toMatch(/^min\(120px.*100vw - 960px/);
+      expect(wrap.style.marginRight, id).toBe(wrap.style.marginLeft);
+      expect(wrap.closest(WIDE), id).not.toBeNull();
+    }
+    expect(sec('pPortrait').parentElement?.hasAttribute('data-om-portrait-in-wide')).toBe(false);
+    expect(host.querySelectorAll('[data-om-portrait-in-wide]').length).toBe(3);
+  });
+
+  it('all portrait: full pages render with no wrapper, as before', async () => {
+    const customSections = { 0: [{ id: 'pOnly', sectionNum: '0', title: 'p', level: 1, content: '', page: true, insertAfter: '2.1' }] };
+    await mount(canvas(emptySectionOverrides(), { customSections, openMajors: { 2: true }, openSubs: { '2.1': true } }));
+    expect(sec('pOnly')).not.toBeNull();
+    expect(host.querySelectorAll('[data-om-portrait-in-wide]').length).toBe(0);
   });
 });

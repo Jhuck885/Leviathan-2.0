@@ -73,6 +73,28 @@ function GrowingCell({
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
   }, [shown]);
+  // A cell that gets narrower (Landscape off, a smaller window) wraps to more lines: fit its height again.
+  useEffect(() => {
+    const el = ref.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    let width = el.clientWidth;
+    let frame = 0;
+    const observer = new ResizeObserver(() => {
+      if (el.clientWidth === width) return;
+      width = el.clientWidth;
+      cancelAnimationFrame(frame);
+      // Next frame, so the new height is not set inside the observer callback (no observer loop).
+      frame = requestAnimationFrame(() => {
+        el.style.height = 'auto';
+        el.style.height = `${el.scrollHeight}px`;
+      });
+    });
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+    };
+  }, []);
   return (
     <textarea
       ref={ref}

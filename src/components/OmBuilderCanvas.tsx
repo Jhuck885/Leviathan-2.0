@@ -9,7 +9,7 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
 import { CustomSectionsBlock } from './CustomSectionsBlock';
 import { OmFieldBlock, TextBoxEditor } from './OmFieldBlock';
-import { LandscapeCanvasContext, OM_CANVAS_MAX_PX, OmLandscapeBadge, landscapeCanvasStyle } from './OmLandscapeBadge';
+import { LandscapeCanvasContext, OM_CANVAS_MAX_PX, OmLandscapeBadge, OmPortraitInWide, landscapeCanvasStyle } from './OmLandscapeBadge';
 import { SectionMediaControls } from './SectionMediaControls';
 import { TablePrintContext } from './om-table-print-context';
 import { SectionFigureCards } from './SectionFigureCards';
@@ -422,8 +422,8 @@ export function OmBuilderCanvas(props: {
   };
 
   const renderSoloPage = (page: CustomSection) => (
+    <OmPortraitInWide key={page.id}>
     <SoloPageCard
-      key={page.id}
       page={page}
       media={getMedia(mediaMap, page.id)}
       projectType={ctx.projectType}
@@ -455,6 +455,7 @@ export function OmBuilderCanvas(props: {
         })
       }
     />
+    </OmPortraitInWide>
   );
 
   const pagesAt = (anchor: string) =>

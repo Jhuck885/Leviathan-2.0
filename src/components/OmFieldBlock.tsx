@@ -119,6 +119,9 @@ export function TextBoxEditor({
   );
 }
 
+/** Border + side padding of a landscape fixed section's frame, set outside its text (OmBuilderCanvas pads sections 14px). */
+const LANDSCAPE_FRAME_PX = 14;
+
 export function OmFieldBlock({
   id,
   label,
@@ -149,6 +152,7 @@ export function OmFieldBlock({
 }: Props) {
   const media = getMedia(mediaMap, id);
   // Prints on landscape pages: framed and as wide as that page on the canvas (not again inside a widened card).
+  // The frame (1px border + 13px padding) sits in the 14px padding beside the section, so it takes no text width.
   const inWide = useContext(LandscapeCanvasContext);
   const wide = !inWide && (landscape || !!landscapeFrom);
   const boxes = sectionTextBoxes(media);
@@ -238,8 +242,8 @@ export function OmFieldBlock({
       id={`om-sec-${id}`}
       data-om-section={id}
       data-om-landscape-canvas={wide ? '' : undefined}
-      className={wide ? 'rounded-md border border-blue-300 bg-white px-3.5 py-3' : undefined}
-      style={wide ? landscapeCanvasStyle() : undefined}
+      className={wide ? 'rounded-md border border-blue-300 bg-white px-[13px] py-3' : undefined}
+      style={wide ? landscapeCanvasStyle(LANDSCAPE_FRAME_PX) : undefined}
     >
       <div className="flex flex-wrap items-center gap-2 mb-1">
         {isFixed && onRename && editingTitle ? (
