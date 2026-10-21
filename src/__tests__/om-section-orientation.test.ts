@@ -255,8 +255,8 @@ function fakeLayout(widthOf: (el: Element) => number, extra?: (el: Element) => D
   return boxes;
 }
 
-const PORTRAIT = { width: 720, height: 950.4, firstHeight: 960 };
-const LAND = { width: 960, height: 710.4, firstHeight: 720 };
+const PORTRAIT = { width: 720, height: 951, firstHeight: 960 };
+const LAND = { width: 960, height: 711, firstHeight: 720 };
 
 function shellDom() {
   // The print window's landscape CSS gives each landscape shell (and the shell after it) a page break.
@@ -286,7 +286,7 @@ describe('orientation-aware print page measure', () => {
     expect(bySec).toEqual({ '5': 2, '5.11': 3, '5.12': 4, '5.12.1': 6, '5.13': 7, '6': 9 });
     expect(pageCount).toBe(9);
     // Column boxes: cover (first page), portrait body, two landscape shells, portrait body; header off each body page.
-    const P = `720px x${950.4 - 54}px`, L = `960px x${710.4 - 54}px`;
+    const P = `720px x${951 - 54}px`, L = `960px x${711 - 54}px`;
     expect(boxes).toEqual(['720px x960px', P, L, L, P].map((x) => x.replace(' x', 'x')));
   });
   it('a change of page name alone (no forced break) also starts a new page', () => {
@@ -318,7 +318,7 @@ describe('orientation-aware print page measure', () => {
     vi.spyOn(document, 'styleSheets', 'get').mockReturnValue([{ cssRules: rules }] as unknown as StyleSheetList);
     const l = printPageBox(document, 'landscape');
     expect(l.width).toBe(960);
-    expect(l.height).toBeCloseTo(710.4, 6);
+    expect(l.height).toBe(711);
     expect(printPageBox(document).width).toBe(720);
     expect(printPageBox(document, 'none-such').width).toBe(720);
   });
@@ -334,7 +334,7 @@ describe('orientation-aware print page measure', () => {
     expect(printPageNameOf(at('5.11'))).toBe('');
     const cache = {};
     expect(printPageBoxOf(at('5.12.1'), cache)).toMatchObject({ width: 960 });
-    expect(printPageBoxOf(at('5.13'), cache).height).toBeCloseTo(710.4, 6);
+    expect(printPageBoxOf(at('5.13'), cache).height).toBe(711);
     expect(printPageBoxOf(at('6'), cache)).toMatchObject({ width: 720 });
     expect(Object.keys(cache).sort()).toEqual(['', 'landscape']);
     expect(printRunPageBox(document, true).width).toBe(960);
