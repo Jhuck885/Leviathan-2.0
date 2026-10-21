@@ -1,3 +1,4 @@
+import { WET_DEEP_BLUE } from './brand-logos';
 import { MNT_FILTER_FIELDS, MNT_FILTER_MAJOR_TITLES } from './om-template-mnt-filter';
 
 const DROP_TITLES =
@@ -69,7 +70,7 @@ export function isMntFilterExport(filename: string, html: string): boolean {
 function makeH2(doc: Document, num: string, title: string): HTMLElement {
   const h = doc.createElement('h2');
   h.className = 'om-major-heading';
-  h.innerHTML = `<strong style="color:#17B0E6;">Section ${num} ${title}</strong>`;
+  h.innerHTML = `<strong style="color:${WET_DEEP_BLUE};">Section ${num} ${title}</strong>`;
   return h;
 }
 
@@ -138,7 +139,7 @@ export function pruneMntResiduals(doc: Document): void {
   Array.from(doc.querySelectorAll('h2.om-major-heading')).forEach((h) => {
     const title = headingTitle(h.textContent || '');
     if (/^System Description$/i.test(title)) {
-      h.innerHTML = `<strong style="color:#17B0E6;">Section 2 Prerequisites</strong>`;
+      h.innerHTML = `<strong style="color:${WET_DEEP_BLUE};">Section 2 Prerequisites</strong>`;
     }
   });
 

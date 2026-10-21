@@ -24,7 +24,7 @@ import { renderSafetyLegendHtml, templatePrintsLegendAt } from './om-safety';
 import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
-import { brandTableBlue } from './brand-logos';
+import { brandAccentColor, brandTableBlue } from './brand-logos';
 import { escHtml, formatRichText, keepFieldText } from './om-rich-text';
 import {
   type SectionOverrides,
@@ -161,13 +161,13 @@ function stripLeadingNum(num: string, title: string): string {
   return next || t;
 }
 
-function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, accent: string): string {
+function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, ink: string, accent: string): string {
   const pdfs = getMedia(mediaMap, sectionKey).pdfs || [];
   if (!pdfs.length) return '';
   let html =
     `<div class="om-pdf-pack-note" style="margin:12px 0;padding:10px 12px;border:1px solid ${accent};background:#f0f6fb;font-size:11px;font-family:Century Gothic,CenturyGothic,sans-serif;">`;
   html +=
-    `<p style="margin:0 0 6px;font-weight:700;color:${accent};">Attached PDF pack — appended in full after this section in the final O&M:</p>`;
+    `<p style="margin:0 0 6px;font-weight:700;color:${ink};">Attached PDF pack — appended in full after this section in the final O&M:</p>`;
   html += '<ul style="margin:0;padding-left:18px;">';
   pdfs.forEach((p) => {
     const pages =
@@ -288,6 +288,7 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
   const isPs = type === 'PS';
   const isTrt = type === 'TRT';
   const majorColor = brandTableBlue(ctx.projectType);
+  const accentColor = brandAccentColor(ctx.projectType);
 
   // Saved buckets can hold a custom under its shown major or a since-hidden major.
   const filedCustoms = refileCustomBuckets(healedCustoms, {
@@ -301,7 +302,7 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
     fixed,
     mediaMap
   );
-  return { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, isTrt, majorColor, customSections };
+  return { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, isTrt, majorColor, accentColor, customSections };
 }
 
 /** The "Table M-N" caption of each grid table, keyed `sectionKey::tableId`, as the printed manual numbers them. */
@@ -314,7 +315,7 @@ export function buildDocumentTableCaptions(
 
 export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const { ctx, cover, revisionRows, fields, mediaMap } = opts;
-  const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, isTrt, majorColor, customSections } = printModel(opts);
+  const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, isTrt, majorColor, accentColor, customSections } = printModel(opts);
 
   const getVal = (id: string) => {
     if (isHidden(id, overrides)) return '';
@@ -511,7 +512,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     });
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'after');
     html += renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
-    html += renderPdfPackNote(pid, mediaMap, majorColor);
+    html += renderPdfPackNote(pid, mediaMap, majorColor, accentColor);
   };
 
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
@@ -535,7 +536,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       html += renderHmiPlatesHtml(plates, safetyLegend);
     }
     html += renderMediaHtml(id, afterMedia(id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
-    html += renderPdfPackNote(id, mediaMap, majorColor);
+    html += renderPdfPackNote(id, mediaMap, majorColor, accentColor);
   };
 
   const renderCustom = (s: CustomSec, skipHeading = false) => {
@@ -548,7 +549,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     emitTextBox(s.id);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
     html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
-    html += renderPdfPackNote(s.id, mediaMap, majorColor);
+    html += renderPdfPackNote(s.id, mediaMap, majorColor, accentColor);
   };
 
   const soloPages: CustomSec[] = [];
@@ -681,7 +682,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       emitTextBox(majorId);
       html += renderFiguresHtml(majorId, mediaMap, figureNums, 'after');
       html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
-      html += renderPdfPackNote(majorId, mediaMap, majorColor);
+      html += renderPdfPackNote(majorId, mediaMap, majorColor, accentColor);
     }
 
     if (majorCustom) {

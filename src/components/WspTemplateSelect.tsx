@@ -71,7 +71,7 @@ export function WspTemplateSelect({ value, onChange, projectType, required = tru
         <p className="text-[11px] text-gray-500 mt-1">Saved Written Specs skeleton.</p>
       ) : (
         <p className="text-[11px] text-amber-700 mt-1">
-          Pick PS Flowtronex or TRT WET. WET uses the WET logo and #17B0E6. Save a WET snapshot when the book is ready.
+          Pick PS Flowtronex or TRT WET. WET uses the WET logo and WET deep blue (#1F58A5). Save a WET snapshot when the book is ready.
         </p>
       )}
     </div>

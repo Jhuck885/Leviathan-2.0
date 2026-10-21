@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { asMainWetColors } from './fixtures/wet-main-colors';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({ rows: new Map<string, Record<string, unknown>>() }));
@@ -51,7 +52,7 @@ const MAIN_DOC_SHA: Record<string, string> = {
   trt: 'b572b84eb41e2bb9a25ebae3b8533667744157238538172029866c1c6bed0c08',
 };
 
-const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+const sha = (s: string) => createHash('sha256').update(asMainWetColors(s)).digest('hex');
 
 function docHtml(ctx: Ctx, sectionOverrides: SectionOverrides = emptySectionOverrides()): string {
   const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });

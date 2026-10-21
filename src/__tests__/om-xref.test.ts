@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'crypto';
+import { asMainWetColors } from './fixtures/wet-main-colors';
 import { baselineCases } from './fixtures/xref-baseline-cases';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
@@ -32,7 +33,7 @@ import type { CustomSection } from '@/components/OmSectionInsert';
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];
 type Ctx = Opts['ctx'];
 
-const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+const sha = (s: string) => createHash('sha256').update(asMainWetColors(s)).digest('hex');
 
 // Taken by running fixtures/xref-baseline-cases.ts on main (3afe9ad and 2ea4dda give the same values).
 const MAIN_HASHES: Record<string, string> = {

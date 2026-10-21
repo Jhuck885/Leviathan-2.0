@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
 import { createHash } from 'node:crypto';
+import { asMainWetColors } from './fixtures/wet-main-colors';
 import { PRINT_SYMBOL_CHARS, printText, sanitizePrintForAcrobat } from '@/lib/om-print-acrobat';
 import { OM_SYMBOLS } from '@/lib/om-symbols';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
@@ -100,7 +101,7 @@ describe('stock manuals in the print window', () => {
     );
     return { html, out: sanitize(html) };
   };
-  const sha = (s: string) => createHash('sha256').update(s).digest('hex');
+  const sha = (s: string) => createHash('sha256').update(asMainWetColors(s)).digest('hex');
 
   it.each(Object.keys(MAIN))('%s: byte-identical when it has no symbols; otherwise only the symbols differ', (k) => {
     const { html, out } = printed(ctxs[k]);
