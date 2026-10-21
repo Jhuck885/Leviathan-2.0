@@ -403,6 +403,35 @@ describe('bottom margin at the foot of a page', () => {
     expect(measure(18, 7.42, { inner: '<div><p>Nested</p></div>' })).toEqual([]);
     expect(measure(18, 7.42, { inner: '<table class="om-table"><tbody><tr><td>a</td></tr></tbody></table>' })).toEqual([]);
   });
+  it('is kept when the table header does not repeat (not a table-header-group)', () => {
+    const inner = '<table class="om-table"><thead style="display: table-row-group"><tr><th>Head</th></tr></thead><tbody><tr><td>a</td></tr></tbody></table>';
+    expect(measure(18, 7.42, { inner })).toEqual([]);
+  });
+  it('counts the columns of the table, not of the block around it', () => {
+    // The block's title ends page 4 and the table starts whole on page 5: the block is split, the
+    // table is not, and Chrome keeps the margin.
+    const root = printDom();
+    root.querySelector('tbody')!.insertAdjacentHTML(
+      'beforeend',
+      `<tr id="foot" data-col="4,5"><td><div class="om-table-block" style="margin-bottom: 18px"><p class="om-table-title">Table 5-3</p>${TABLE}</div></td></tr>
+       <tr data-col="5"><td><h3 data-sec="2.2">Section 2.2</h3></td></tr>`
+    );
+    fakeLayout();
+    overrideRects((el) => {
+      if (el.id === 'foot') return [rectAt(4, 600, 289), rectAt(5, 0, 7.42)];
+      if (el.classList.contains('om-table-block')) return [rectAt(3, 880, 16.4), rectAt(4, 0, 889)];
+      if (el.tagName === 'TABLE' && el.parentElement?.classList.contains('om-table-block')) return [rectAt(4, 0, 889)];
+      return null;
+    });
+    const set: string[] = [];
+    const real = CSSStyleDeclaration.prototype.setProperty;
+    vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
+      real.apply(this, a);
+      if (a[0] === 'margin-bottom' && a[2] === 'important') set.push(`${a[1]} ${a[2]}`);
+    });
+    measurePrintPages(root, '[data-sec]', PAGE);
+    expect(set).toEqual([]);
+  });
   it('is kept when content runs onto the next page too, or when the row does not reach a column top', () => {
     expect(measure(6, 10)).toEqual([]);
     expect(measure(18, 7.42, { top: 30 })).toEqual([]);
@@ -446,12 +475,12 @@ describe('repeated header of a collapsed 1px grid', () => {
   // Empirical fit, Chrome print, Table 6-2 "Compaction": a header repeated on a new page over a
   // body row with a 1px top border, in a collapsed table with no border on the thead itself,
   // prints 0.5px taller than its clone. Anything else adds nothing.
-  const clonePadding = ({ body = '1px solid black', head = '1px solid black', collapse = 'collapse', thead = '' } = {}) => {
+  const clonePadding = ({ body = '1px solid black', head = '1px solid black', collapse = 'collapse', thead = '', second = '' } = {}) => {
     const root = printDom();
     root.querySelector('tbody')!.insertAdjacentHTML(
       'beforeend',
-      `<tr data-col="4"><td><table class="om-table" style="border-collapse: ${collapse}"><thead style="${thead}"><tr><th style="border-top: ${head}; padding-top: 4px">Description</th></tr></thead><tbody>
-        <tr><td style="border-top: ${body}">a</td></tr><tr data-col="5"><td style="border-top: ${body}">c</td></tr></tbody></table></td></tr>`
+      `<tr data-col="4"><td><table class="om-table" style="border-collapse: ${collapse}"><thead style="${thead}"><tr><th style="border-top: ${head}; padding-top: 4px">Description</th>${second ? `<th style="border-top: ${second}; padding-top: 4px">Unit</th>` : ''}</tr></thead><tbody>
+        <tr><td style="border-top: ${body}">a</td>${second ? `<td style="border-top: ${body}">u</td>` : ''}</tr><tr data-col="5"><td style="border-top: ${body}">c</td>${second ? `<td style="border-top: ${body}">v</td>` : ''}</tr></tbody></table></td></tr>`
     );
     fakeLayout();
     const inserted: HTMLElement[] = [];
@@ -461,14 +490,19 @@ describe('repeated header of a collapsed 1px grid', () => {
       return real.call(this, n, ref) as T;
     });
     measurePrintPages(root, '[data-sec]', PAGE);
-    return inserted.map((r) => (r as HTMLTableRowElement).cells[0].style.getPropertyValue('padding-top'));
+    return inserted.flatMap((r) => Array.from((r as HTMLTableRowElement).cells).map((c) => c.style.getPropertyValue('padding-top')));
   };
   it('adds a fixed 0.5px over a 1px body-row top border', () => {
+    // 4px of padding plus exactly 0.5px.
     expect(clonePadding()).toEqual(['4.5px']);
-    // Fixed, not half the header border: a 2px header border still adds 0.5px.
-    expect(clonePadding({ head: '2px solid black' })).toEqual(['4.5px']);
   });
-  it('adds nothing with separate borders, other body borders, or a border on the thead', () => {
+  it('adds nothing with separate borders, other body or header cell borders, or a border on the thead', () => {
+    // Chrome print with a 1px body border: a 2px header cell border measures 0 against the clone,
+    // no header cell border -0.5px; neither is the fitted case, so the clone keeps its 4px.
+    expect(clonePadding({ head: '2px solid black' })).toEqual(['4px']);
+    expect(clonePadding({ head: 'none' })).toEqual(['4px']);
+    // Every header cell, not just one: a second cell with a 2px top border leaves both as they are.
+    expect(clonePadding({ second: '2px solid black' })).toEqual(['4px', '4px']);
     expect(clonePadding({ collapse: 'separate' })).toEqual(['4px']);
     expect(clonePadding({ body: 'none' })).toEqual(['4px']);
     expect(clonePadding({ body: '2px solid black' })).toEqual(['4px']);

@@ -298,14 +298,15 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
             if (i === 0) {
               copy.style.setProperty('break-before', 'column', 'important');
               // Empirical fit for the app's 1px collapsed grid (Table 6-2, "Compaction"), measured in
-              // Chrome print: a header repeated on a new page over a body row with a 1px top border,
-              // in a border-collapse: collapse table with no border on the thead itself, prints 0.5px
-              // taller than its clone in the copy. Other border combinations measured differently
-              // (from -1.5 to +1.5px), so nothing is added for them.
-              const rowBorder1 = row.cells.length > 0 && Array.from(row.cells).every((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) === 1);
+              // Chrome print: a header repeated on a new page prints 0.5px taller than its clone in the
+              // copy when the table is border-collapse: collapse, every header cell has a 1px top
+              // border, the body row under it has a 1px top border, and the thead itself has no
+              // border. Only that combination is adjusted; other combinations measured from -1.5 to
+              // +1.5px and are left as they are.
+              const top1 = (cells: HTMLCollectionOf<HTMLTableCellElement>) => cells.length > 0 && Array.from(cells).every((c) => parseFloat(view.getComputedStyle(c).borderTopWidth) === 1);
               const hs = view.getComputedStyle(head);
               const headBare = [hs.borderTopWidth, hs.borderBottomWidth, hs.borderLeftWidth, hs.borderRightWidth].every((w) => !parseFloat(w));
-              if (rowBorder1 && headBare && view.getComputedStyle(table).borderCollapse === 'collapse') {
+              if (top1(row.cells) && top1((hr as HTMLTableRowElement).cells) && headBare && view.getComputedStyle(table).borderCollapse === 'collapse') {
                 Array.from((hr as HTMLTableRowElement).cells).forEach((c, j) => {
                   const pt = parseFloat(view.getComputedStyle(c).paddingTop) || 0;
                   (copy as HTMLTableRowElement).cells[j]?.style.setProperty('padding-top', `${pt + 0.5}px`, 'important');
