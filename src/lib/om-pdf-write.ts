@@ -76,6 +76,13 @@ function measure(text: string, font: PDFFont, size: number, fonts: Fonts): numbe
   return runsOf(text).reduce((w, r) => w + (r.symbol ? sym : font).widthOfTextAtSize(r.text, size), 0);
 }
 
+/** Width of text as one text-showing operator advances it: the glyph widths, without kerning. */
+function unkernedWidth(text: string, font: PDFFont, size: number): number {
+  let w = 0;
+  for (const c of text) w += font.widthOfTextAtSize(c, size);
+  return w;
+}
+
 type Word = { text: string; href: string | null };
 
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label';
@@ -340,11 +347,14 @@ export type WriteOmPdfOptions = {
   loadSymbolFont?: () => Promise<Uint8Array | null>;
   /** Called when the text has symbols but the PDF was written without the symbol font (they print as spaces). */
   onSymbolsBlanked?: () => void;
+  /** Colour of link and cross-reference text as #RRGGBB (WET books); default: drawn like the other text. */
+  linkColor?: string;
 };
 
 export async function writeOmPdfBytes(htmlBody: string, title: string, opts: WriteOmPdfOptions = {}): Promise<Uint8Array> {
   const blocks = blocksFromHtml(htmlBody);
-  if (!blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) return renderPdf(blocks, title, null);
+  const linkInk = inkOf(opts.linkColor);
+  if (!blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) return renderPdf(blocks, title, null, linkInk);
   let bytes: Uint8Array | null = null;
   try {
     bytes = await (opts.loadSymbolFont || fetchSymbolFont)();
@@ -354,17 +364,26 @@ export async function writeOmPdfBytes(htmlBody: string, title: string, opts: Wri
   if (bytes) {
     try {
       // Any error here, including a subset that fails inside save(), rebuilds the PDF without the symbol font.
-      return await renderPdf(blocks, title, bytes);
+      return await renderPdf(blocks, title, bytes, linkInk);
     } catch (err) {
       console.warn('Backup PDF was rebuilt without the symbol font after an error; arrows and check marks print as spaces.', err);
     }
   }
   // Without the font, print them as spaces, exactly as before.
   opts.onSymbolsBlanked?.();
-  return renderPdf(blocksFromHtml(htmlBody, true), title, null);
+  return renderPdf(blocksFromHtml(htmlBody, true), title, null, linkInk);
 }
 
-async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8Array | null): Promise<Uint8Array> {
+type Ink = ReturnType<typeof rgb>;
+
+function inkOf(hex?: string): Ink | null {
+  const m = /^#([0-9A-Fa-f]{6})$/.exec(hex || '');
+  if (!m) return null;
+  const n = parseInt(m[1], 16);
+  return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
+}
+
+async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8Array | null, linkInk: Ink | null = null): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(withoutSymbolFontChars(winAnsi(title || 'O&M')));
   const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -439,22 +458,58 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       if (!n) anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
       const text = line.map((w) => w.text).join(' ');
       const color = rgb(0.07, 0.07, 0.07);
-      if (fonts.symbol && SYMBOL_FONT_RE.test(text)) {
-        let x = MARGIN;
-        runsOf(text).forEach((r) => {
+      const draw = (s: string, x0: number, ink: Ink) => {
+        if (fonts.symbol && SYMBOL_FONT_RE.test(s)) {
+          let x = x0;
+          runsOf(s).forEach((r) => {
+            const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
+            page.drawText(r.text, { x, y: y - size, size, font: runFont, color: ink });
+            x += runFont.widthOfTextAtSize(r.text, size);
+          });
+        } else {
+          page.drawText(s || ' ', {
+            x: x0,
+            y: y - size,
+            size,
+            font: used,
+            color: ink,
+          });
+        }
+      };
+      if (linkInk && line.some((w) => w.href)) {
+        // Linked words in the link colour. Every glyph stays where the line drawn without a link colour puts it:
+        // the same runs at the same x, split at the link boundaries, each piece at the run's x plus the
+        // unkerned advance before it (a text-showing operator draws without kerning). The space after a
+        // piece is drawn with it, so copied or extracted text keeps it.
+        const pieces: { start: number; end: number; ink: Ink }[] = [];
+        let at = 0;
+        let i = 0;
+        while (i < line.length) {
+          const linked = !!line[i].href;
+          let j = i;
+          while (j + 1 < line.length && !!line[j + 1].href === linked) j += 1;
+          const end = at + line.slice(i, j + 1).map((w) => w.text).join(' ').length + (j + 1 < line.length ? 1 : 0);
+          pieces.push({ start: at, end, ink: linked ? linkInk : color });
+          at = end;
+          i = j + 1;
+        }
+        let runX = MARGIN;
+        let runAt = 0;
+        const runs = fonts.symbol && SYMBOL_FONT_RE.test(text) ? runsOf(text) : [{ text, symbol: false }];
+        runs.forEach((r) => {
           const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
-          page.drawText(r.text, { x, y: y - size, size, font: runFont, color });
-          x += runFont.widthOfTextAtSize(r.text, size);
+          const runEnd = runAt + r.text.length;
+          pieces.forEach((pc) => {
+            const a = Math.max(pc.start, runAt);
+            const b = Math.min(pc.end, runEnd);
+            if (a >= b) return;
+            const x = runX + unkernedWidth(r.text.slice(0, a - runAt), runFont, size);
+            page.drawText(r.text.slice(a - runAt, b - runAt), { x, y: y - size, size, font: runFont, color: pc.ink });
+          });
+          runX += runFont.widthOfTextAtSize(r.text, size);
+          runAt = runEnd;
         });
-      } else {
-        page.drawText(text || ' ', {
-          x: MARGIN,
-          y: y - size,
-          size,
-          font: used,
-          color,
-        });
-      }
+      } else draw(text, MARGIN, color);
       linkWords(line, used, size, y - size);
       y -= gap;
     });
