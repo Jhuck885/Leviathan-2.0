@@ -21,6 +21,7 @@ import { SectionMediaControls } from '@/components/SectionMediaControls';
 import { CustomSectionsBlock } from '@/components/CustomSectionsBlock';
 import { baselineCases } from './fixtures/xref-baseline-cases';
 import { mediaBaselineCases } from './fixtures/media-baseline-cases';
+import { chooseSectionItem } from './fixtures/section-menu';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -210,7 +211,7 @@ describe('editor canvas', () => {
     const seen: SectionMedia[] = [];
     await act(async () => root.render(createElement(SectionMediaControls, { media: interleaved(), onChange: (m: SectionMedia) => seen.push(m) })));
     const btn = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLButtonElement;
-    await act(async () => btn('+ Add Safety Alert').click());
+    await chooseSectionItem(host, '+ Safety Alert');
     await act(async () => btn('Add Safety Alert').click());
     const last = seen[seen.length - 1];
     expect(last.textBoxes).toEqual(interleaved().textBoxes);
@@ -246,8 +247,7 @@ describe('editor canvas', () => {
     expect(rows().map((r) => (r.textContent || '').includes('Text after the table'))).toEqual([false, true]);
     expect((host.textContent || '').split('Text after the alert').length).toBe(2);
     expect(canvasBlocks(host).map((b) => b.split(':')[0])).toEqual(['alert', 'box', 'table', 'box']);
-    const btn = (name: string) => [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === name) as HTMLButtonElement;
-    await act(async () => btn('+ Text box').click());
+    await chooseSectionItem(host, '+ Text box');
     await render();
     expect(ensureBlockOrder(getMedia(mediaMap, 'c11')).map((r) => r.kind)).toEqual(['alert', 'box', 'table', 'box', 'box']);
     expect(rows().length).toBe(3);

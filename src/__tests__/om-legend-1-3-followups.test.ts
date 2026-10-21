@@ -8,6 +8,7 @@ import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import type { MediaMap, SectionMedia } from '@/lib/om-media';
 import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
+import { sectionMenuLabels } from './fixtures/section-menu';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -277,14 +278,14 @@ describe('builder notice follows print', () => {
   });
 
   const sectionEl = (id: string) => host.querySelector(`[data-om-section="${id}"]`) as HTMLElement;
-  const legendButtons = (el: HTMLElement) => [...el.querySelectorAll('button')].filter((b) => (b.textContent || '').includes('+ Safety Legend')).length;
+  const legendButtons = async (el: HTMLElement) => (await sectionMenuLabels(el)).filter((t) => t === '+ Safety Legend').length;
 
   it('must: no legend button or "prints here" card on the stock 1.3 intro a custom 1.3 replaces', async () => {
     await mount({ customSections: custom13 });
     expect(sectionEl('s1_3')).toBeTruthy();
-    expect(legendButtons(sectionEl('s1_3'))).toBe(0);
+    expect(await legendButtons(sectionEl('s1_3'))).toBe(0);
     // Another stock 1.3.x still offers its own legend there (nit 1).
-    expect(legendButtons(sectionEl('s1_3_1'))).toBe(1);
+    expect(await legendButtons(sectionEl('s1_3_1'))).toBe(1);
     await mount({ customSections: custom13, mediaMap: { s1_3: L } });
     const card = sectionEl('s1_3').querySelector('[data-testid="section-safety-legend"]');
     expect(card?.textContent || '').toContain('does not print');
@@ -309,7 +310,7 @@ describe('builder notice follows print', () => {
 
   it('must: a stock 2.1 with its own text offers the legend and says it prints here (TRT go-by)', async () => {
     await mount({ fields: s21Text });
-    expect(legendButtons(sectionEl('s2_1'))).toBe(1);
+    expect(await legendButtons(sectionEl('s2_1'))).toBe(1);
     await mount({ fields: s21Text, mediaMap: { s2_1: L } });
     expect(cardText('s2_1')).toContain('prints here');
     expect(cardText('s2_1')).not.toContain('does not print');
@@ -318,7 +319,7 @@ describe('builder notice follows print', () => {
   it.each(['s2_1', 's2_2'])('%s in a TRT go-by offers + Safety Legend and its flag says prints here, with or without text', async (id) => {
     for (const fields of [{ ...FIELDS, [id]: 'Own intro body' }, { ...FIELDS, [id]: '' }]) {
       await mount({ fields });
-      expect(legendButtons(sectionEl(id))).toBe(1);
+      expect(await legendButtons(sectionEl(id))).toBe(1);
       await mount({ fields, mediaMap: { [id]: L } });
       expect(cardText(id)).toContain('prints here');
       expect(cardText(id)).not.toContain('does not print');
@@ -328,19 +329,19 @@ describe('builder notice follows print', () => {
   it('should: a custom 1.3 with every stock 1.3.x hidden: the 1.3 intro says its legend does not print', async () => {
     await mount({ customSections: custom13, sectionOverrides: stock13Hidden });
     expect(sectionEl('s1_3')).toBeTruthy();
-    expect(legendButtons(sectionEl('s1_3'))).toBe(0);
+    expect(await legendButtons(sectionEl('s1_3'))).toBe(0);
     await mount({ customSections: custom13, sectionOverrides: stock13Hidden, mediaMap: { s1_3: L } });
     expect(cardText('s1_3')).toContain('does not print');
   });
 
   it('should: a title-duplicate custom section card follows its parent intro (PS go-by 1.7)', async () => {
     await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup });
-    expect(legendButtons(sectionEl('cw'))).toBe(1);
+    expect(await legendButtons(sectionEl('cw'))).toBe(1);
     await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, mediaMap: { cw: L } });
     expect(cardText('cw')).toContain('prints here');
     await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, sectionOverrides: warrantyHidden });
     expect(sectionEl('cw')).toBeTruthy();
-    expect(legendButtons(sectionEl('cw'))).toBe(0);
+    expect(await legendButtons(sectionEl('cw'))).toBe(0);
     await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, sectionOverrides: warrantyHidden, mediaMap: { cw: L } });
     expect(cardText('cw')).toContain('does not print');
   });

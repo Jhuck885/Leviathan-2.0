@@ -97,7 +97,11 @@ interface Props {
   editorOnly?: boolean;
   
   hideTableAdd?: boolean;
-  extraButtons?: ReactNode;
+  /**
+   * The section's own items for the Section / Data Modifiers menu (page before, text box, page
+   * after, add section), listed first under Section Modifiers; the Attachment Index follows them.
+   */
+  sectionItems?: TableMenuItem[];
   /** The template already prints the safety legend here (under 1.3), so no section legend. */
   templateLegend?: boolean;
   /** This section never prints (another section has its number, or every section under it is hidden), so a legend here never prints. */
@@ -142,7 +146,7 @@ export function SectionMediaControls({
   tablesOnly = false,
   editorOnly = false,
   hideTableAdd = false,
-  extraButtons,
+  sectionItems = [],
   templateLegend = false,
   legendDropped = false,
   renderTextBox,
@@ -1172,7 +1176,7 @@ export function SectionMediaControls({
         </div>
       )}
 
-      {!busy && !editorOnly && (
+      {!editorOnly && (!busy || (!tablesOnly && sectionItems.length > 0)) && (
         <div className="flex flex-wrap gap-2">
           {tablesOnly ? (
             <button
@@ -1184,69 +1188,43 @@ export function SectionMediaControls({
             </button>
           ) : (
             <>
-              <button
-                type="button"
-                onClick={() => setShowAlertEditor(true)}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white"
-              >
-                + Add Safety Alert
-              </button>
-              {media.safetyLegend || templateLegend || legendDropped ? null : (
-                <button
-                  type="button"
-                  onClick={() => setLegendHere(true)}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-800 bg-white"
-                >
-                  + Safety Legend
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => fileRef.current?.click()}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
-              >
-                + Add Image / Figure
-              </button>
-              {hideTableAdd ? null : (
-                <>
-              <button
-                type="button"
-                onClick={() => openNewTable('grid')}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
-              >
-                + Data Table
-              </button>
-              <button
-                type="button"
-                onClick={() => openNewTable('info')}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border bg-white"
-              >
-                + Info Table
-              </button>
-              <button
-                type="button"
-                onClick={addAttachmentIndex}
-                disabled={attachmentIndexLocked}
-                title={attachmentIndexLocked ? 'The Attachment Index here is locked. Unlock it to add a row.' : undefined}
-                className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#1565A3] text-[#1565A3] bg-white disabled:opacity-40"
-              >
-                + Attachment Index (TOC)
-              </button>
-                </>
-              )}
-              {showHmiPlateAdd && onAddHmiPlate ? (
-                <button
-                  type="button"
-                  onClick={onAddHmiPlate}
-                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-[#00468B] text-[#00468B] bg-white"
-                >
-                  + Add HMI Plate
-                </button>
-              ) : null}
+              <TableMenu
+                label="Section / Data Modifiers"
+                text="Section / Data Modifiers"
+                items={[
+                  { kind: 'header', label: 'Section Modifiers…' },
+                  ...sectionItems,
+                  // While an image is being read only the section's own items are offered, as before.
+                  ...(hideTableAdd || busy
+                    ? []
+                    : [
+                        {
+                          label: '+ Attachment Index (TOC)',
+                          onSelect: addAttachmentIndex,
+                          disabled: attachmentIndexLocked,
+                          title: attachmentIndexLocked ? 'The Attachment Index here is locked. Unlock it to add a row.' : undefined,
+                        },
+                      ]),
+                  ...(busy
+                    ? []
+                    : ([
+                        { kind: 'header', label: 'Data Insert…' },
+                        { label: '+ Safety Alert', onSelect: () => setShowAlertEditor(true) },
+                        ...(media.safetyLegend || templateLegend || legendDropped ? [] : [{ label: '+ Safety Legend', onSelect: () => setLegendHere(true) }]),
+                        { label: '+ Figure', onSelect: () => fileRef.current?.click() },
+                        ...(hideTableAdd
+                          ? []
+                          : [
+                              { label: '+ Data Table', onSelect: () => openNewTable('grid') },
+                              { label: '+ Info Table', onSelect: () => openNewTable('info') },
+                            ]),
+                        ...(showHmiPlateAdd && onAddHmiPlate ? [{ label: '+ Add HMI Plate', onSelect: onAddHmiPlate }] : []),
+                      ] as TableMenuItem[])),
+                ]}
+              />
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
             </>
           )}
-          {extraButtons}
         </div>
       )}
     </div>

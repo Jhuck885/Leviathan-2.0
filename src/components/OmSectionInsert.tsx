@@ -43,6 +43,12 @@ interface Props {
   
   contextNum?: string;
   variant?: 'block' | 'inline';
+  /**
+   * Opened from outside (the Section / Data Modifiers menu): the form shows while true and its own
+   * "+ Add Section" button is not rendered; closing the form calls onOpenChange(false).
+   */
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
 }
 
 function parseNum(s: string): number[] {
@@ -97,8 +103,12 @@ export function OmSectionInsert({
   onAdd,
   contextNum,
   variant = 'block',
+  open: openProp,
+  onOpenChange,
 }: Props) {
-  const [open, setOpen] = useState(false);
+  const [ownOpen, setOwnOpen] = useState(false);
+  const open = openProp ?? ownOpen;
+  const setOpen = (v: boolean) => (openProp === undefined ? setOwnOpen(v) : onOpenChange?.(v));
   const defaultMode: Mode =
     contextNum && parseNum(contextNum).length >= 4 ? 'four' : contextNum && parseNum(contextNum).length >= 3 ? 'three' : 'two';
   // Level 4 goes under a level-3 section (2.2.1 -> 2.2.1.1) or after another level-4 section.
@@ -268,6 +278,7 @@ export function OmSectionInsert({
     );
 
   if (!open) {
+    if (openProp !== undefined) return null;
     return variant === 'inline' ? closedButton : <div className="mb-2.5">{closedButton}</div>;
   }
 
