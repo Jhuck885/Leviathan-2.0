@@ -1,13 +1,13 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useState, type ReactNode } from 'react';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
 import { SectionPdfAttach } from './SectionPdfAttach';
 import { HmiPlateEditor, appendEmptyHmiPlate } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
-import { OmLandscapeBadge, landscapeToggleTitle } from './OmLandscapeBadge';
+import { LandscapeCanvasContext, OmLandscapeBadge, landscapeCanvasStyle, landscapeToggleTitle } from './OmLandscapeBadge';
 import {
   type MediaMap,
   type SectionMedia,
@@ -119,6 +119,9 @@ export function TextBoxEditor({
   );
 }
 
+/** Border + side padding of a landscape fixed section's frame, set outside its text (OmBuilderCanvas pads sections 14px). */
+const LANDSCAPE_FRAME_PX = 14;
+
 export function OmFieldBlock({
   id,
   label,
@@ -148,6 +151,10 @@ export function OmFieldBlock({
   legendSlot,
 }: Props) {
   const media = getMedia(mediaMap, id);
+  // Prints on landscape pages: framed and as wide as that page on the canvas (not again inside a widened card).
+  // The frame (1px border + 13px padding) sits in the 14px padding beside the section, so it takes no text width.
+  const inWide = useContext(LandscapeCanvasContext);
+  const wide = !inWide && (landscape || !!landscapeFrom);
   const boxes = sectionTextBoxes(media);
   const orderedBoxes = orderedTextBoxIds(media);
   const renderBoxEditor = (box: SectionTextBox) => (
@@ -232,7 +239,13 @@ export function OmFieldBlock({
     });
 
   return (
-    <div id={`om-sec-${id}`} data-om-section={id}>
+    <div
+      id={`om-sec-${id}`}
+      data-om-section={id}
+      data-om-landscape-canvas={wide ? '' : undefined}
+      className={wide ? 'rounded-md border border-blue-300 bg-white px-[13px] py-3' : undefined}
+      style={wide ? landscapeCanvasStyle(LANDSCAPE_FRAME_PX) : undefined}
+    >
       <div className="flex flex-wrap items-center gap-2 mb-1">
         {isFixed && onRename && editingTitle ? (
           <div className="flex items-center gap-1.5 flex-1 min-w-0">

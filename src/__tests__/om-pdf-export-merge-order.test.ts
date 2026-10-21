@@ -15,7 +15,9 @@ const snap = vi.hoisted(() => (root: HTMLElement) => {
   };
 });
 // Before the TOC is stamped the page breaks above row 2; after, above row 1.
-vi.mock('@/lib/om-print-pages', () => ({
+vi.mock('@/lib/om-print-pages', async (orig) => ({
+  // The print CSS reads the @page boxes when om-pdf-export loads.
+  PRINT_PAGE: (await orig<typeof import('@/lib/om-print-pages')>()).PRINT_PAGE,
   releaseOversizedRows: vi.fn(() => {
     seen.order.push('release');
     return [];
