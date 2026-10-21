@@ -16,7 +16,7 @@ import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
-import { printPageBox, releaseOverPageKeeps, type PrintPageBox } from './om-print-pages';
+import { PRINT_PAGE, printPageBox, releaseOverPageKeeps, type PrintPageBox } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 
 
@@ -63,7 +63,7 @@ export function buildPrintCss(brandBlue: string): string {
   const logoH = HEADER_LOGO_HEIGHT;
   const dataTable = 'table:not(.om-print-shell):not(.om-cover-frame)';
   return `
-  @page { size: letter; margin: 0.55in 0.5in 0.55in 0.5in; }
+  @page { size: ${PRINT_PAGE.portrait.size}; margin: ${PRINT_PAGE.portrait.margin}; }
   @page :first { margin: 0.5in 0.5in 0.5in 0.5in; }
   * { box-sizing: border-box; }
   html, body {
@@ -360,7 +360,7 @@ function collectBodyPrintRuns(root: Element): { landscape: boolean; blocks: Node
 
 /** Print CSS added only for a book with landscape sections: the named landscape page and a full-width root. */
 export const LANDSCAPE_PRINT_CSS = `
-  @page landscape { size: 11in 8.5in; margin: 0.55in 0.5in 0.55in 0.5in; }
+  @page landscape { size: ${PRINT_PAGE.landscape.size}; margin: ${PRINT_PAGE.landscape.margin}; }
   @media print { #om-root { max-width: none !important; } }
   table.om-print-shell.om-print-landscape { page: landscape; page-break-before: always !important; break-before: page !important; }
   table.om-print-shell.om-print-landscape + table.om-print-shell { page-break-before: always !important; break-before: page !important; }

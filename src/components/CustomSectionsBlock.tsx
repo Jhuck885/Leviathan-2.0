@@ -1,12 +1,12 @@
 'use client';
 
-import { useState, type ReactNode } from 'react';
+import { useContext, useState, type ReactNode } from 'react';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
 import { RichTextArea } from './RichTextArea';
 import { TextBoxEditor } from './OmFieldBlock';
-import { OmLandscapeBadge, landscapeToggleTitle } from './OmLandscapeBadge';
+import { LandscapeCanvasContext, OmLandscapeBadge, landscapeCanvasStyle, landscapeToggleTitle } from './OmLandscapeBadge';
 import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
 import { changeCustomLevel, customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
 import { customHeadingBar } from '@/lib/om-heading-color';
@@ -147,6 +147,8 @@ export function CustomSectionsBlock({
     setTitleDraft('');
   }
 
+  // Inside a card already widened for landscape (a landscape major), cards keep its width.
+  const inWide = useContext(LandscapeCanvasContext);
   if (!sections.length) return null;
 
   const ordered = [...sections].sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
@@ -158,6 +160,8 @@ export function CustomSectionsBlock({
         const shownNum = displaySectionNum(s.sectionNum);
         const ownLandscape = !s.box && !!landscapeIds?.includes(s.id);
         const parentLandscape = s.box || ownLandscape ? null : landscapeFrom?.(s.sectionNum) ?? null;
+        // Prints on landscape pages: the card is as wide as that page on the canvas.
+        const wide = !inWide && (ownLandscape || !!parentLandscape);
         const barBg = s.box ? '#5c6b7a' : customHeadingBar(s.level);
         const isEditing = editingId === s.id;
         const media = getMedia(mediaMap, s.id);
@@ -166,9 +170,11 @@ export function CustomSectionsBlock({
             key={s.id}
             id={`om-sec-${s.id}`}
             data-om-section={s.id}
+            data-om-landscape-canvas={wide ? '' : undefined}
             className={`bg-white border rounded-md mb-2.5 overflow-hidden ${
               isMajor ? 'border-mci-border' : 'border-blue-300'
             }`}
+            style={wide ? landscapeCanvasStyle() : undefined}
           >
             {beforeSection?.(s.sectionNum)}
             <div
