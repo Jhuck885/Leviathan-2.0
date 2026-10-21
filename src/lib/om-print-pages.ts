@@ -293,7 +293,10 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null) {
         if (start > prev && crossed) {
           // A header row inserted here would join the merged cell above and shift the rows under it;
           // push this row's own cells down by the header's height instead.
-          const h = head.getBoundingClientRect().height;
+          // The row is kept whole: taller now, it could otherwise split back to the foot of the page
+          // before (its padding there, the rest here), where print does not put it.
+          const h = headHeight(head);
+          (row as HTMLElement).style.setProperty('break-inside', 'avoid', 'important');
           Array.from(row.cells).forEach((cell) => cell.insertBefore(spacer(cell.ownerDocument, h, true), cell.firstChild));
         } else if (start > prev) {
           Array.from(head.rows).forEach((hr, i) => {

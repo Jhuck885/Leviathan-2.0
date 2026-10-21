@@ -67,7 +67,8 @@ function cutGroups(root: HTMLElement, groups: Group[], cuts: number[][]): number
  * cut again where the latest layout puts the page starts, until the cuts stop changing. A merged
  * cell whose cuts never settle (a cut moves a row back across the break it was made for) keeps the
  * cuts that printed best for it: no page with its text twice, then the fewest pages without it.
- * At most `passes` layouts. Returns the number of cuts.
+ * At most `passes` layouts; cuts that no layout has confirmed get one more layout, and when that
+ * one moves them again the measured cuts that printed best are kept. Returns the number of cuts.
  */
 export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): number {
   joinMergedCells(root);
@@ -81,17 +82,14 @@ export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): n
   if (!groups.length) return 0;
   const bodyRows = Array.from(new Set(groups.map((g) => g.body))).flatMap((b) => Array.from(b.rows));
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
-  let cuts: number[][] = groups.map(() => []);
-  let applied: number[][] | null = null;
-  const tried = new Set<string>();
   // Per merged cell: how each set of cuts printed (pages with its text twice, pages without it).
   const printed = groups.map(() => new Map<string, [number, number]>());
+  // Each measured set of cuts: how all merged cells printed together.
+  const whole = new Map<string, [number, number]>();
   const pinned = new Map<number, number[]>();
-  let n = 0;
-  for (let pass = 0; pass < passes; pass += 1) {
-    n = cutGroups(root, groups, cuts);
-    applied = cuts;
-    tried.add(JSON.stringify(cuts));
+  /** Cut, lay out, and return the page starts inside each merged cell. */
+  const layout = (cuts: number[][]): { n: number; breaks: number[][] } => {
+    const n = cutGroups(root, groups, cuts);
     bodyRows.forEach((r) => r.setAttribute(ROW, '1'));
     let pages: Map<Element, number>;
     try {
@@ -99,6 +97,7 @@ export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): n
     } finally {
       bodyRows.forEach((r) => r.removeAttribute(ROW));
     }
+    const total: [number, number] = [0, 0];
     const breaks = groups.map((g, i) => {
       const rows = Array.from(g.body.rows).slice(g.top, g.top + g.span);
       const page = (k: number) => pages.get(rows[k]) || 0;
@@ -106,22 +105,42 @@ export function repeatMergedCellsAtPageBreaks(root: HTMLElement, passes = 10): n
       const twice = starts.filter((p, j) => j > 0 && p === starts[j - 1]).length;
       const without = new Set(rows.map((_, k) => page(k)).filter((p) => !starts.includes(p))).size;
       printed[i].set(JSON.stringify(cuts[i]), [twice, without]);
+      total[0] += twice;
+      total[1] += without;
       return rows.map((_, k) => k).filter((k) => k > 0 && page(k) > page(k - 1));
     });
-    let next = groups.map((_, i) => pinned.get(i) ?? breaks[i]);
-    if (same(next, cuts)) break;
-    if (tried.has(JSON.stringify(next))) {
+    whole.set(JSON.stringify(cuts), total);
+    return { n, breaks };
+  };
+  const target = (breaks: number[][]) => groups.map((_, i) => pinned.get(i) ?? breaks[i]);
+  /** The measured cuts that printed best: fewest pages with the text twice, then fewest without it. */
+  const best = <T>(m: Map<string, [number, number]>): T =>
+    JSON.parse([...m].sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1])[0][0]) as T;
+  let cuts: number[][] = groups.map(() => []);
+  let n = 0;
+  let settled = false;
+  for (let pass = 0; pass < passes && !settled; pass += 1) {
+    const out = layout(cuts);
+    n = out.n;
+    let next = target(out.breaks);
+    if (same(next, cuts)) settled = true;
+    else if (whole.has(JSON.stringify(next))) {
       // Going round in a circle: settle the first merged cell that keeps moving (the ones below
       // it move with it) on the cuts that printed best for it, and go on with the rest.
       const i = groups.findIndex((_, j) => !pinned.has(j) && !same(next[j], cuts[j]));
-      if (i < 0) break;
-      const best = [...printed[i]].sort((a, b) => a[1][0] - b[1][0] || a[1][1] - b[1][1])[0][0];
-      pinned.set(i, JSON.parse(best) as number[]);
-      next = groups.map((_, j) => pinned.get(j) ?? breaks[j]);
-      if (same(next, cuts)) break;
+      if (i < 0) settled = true;
+      else {
+        pinned.set(i, best<number[]>(printed[i]));
+        next = target(out.breaks);
+        if (same(next, cuts)) settled = true;
+      }
     }
-    cuts = next;
+    if (!settled) cuts = next;
   }
-  if (!same(applied, cuts)) n = cutGroups(root, groups, cuts);
-  return n;
+  if (settled) return n;
+  // Out of layouts with cuts no layout has seen: one more layout confirms them, or the measured
+  // cuts that printed best are put back.
+  const out = layout(cuts);
+  if (same(target(out.breaks), cuts)) return out.n;
+  return cutGroups(root, groups, best<number[][]>(whole));
 }

@@ -388,6 +388,32 @@ describe('print: a merged cell crossing a page break', () => {
     expect(bad).toEqual([]);
   }, 30000);
 
+  it('cuts no layout has confirmed when the layouts run out get one more layout', () => {
+    const d = doc();
+    const root = d.getElementById('om-root')!;
+    const rows = bodyRows(d);
+    measured.pageOf = (r) => (rows.indexOf(r as HTMLTableRowElement) >= 2 ? 2 : 1);
+    // One layout finds the break above row 2; the cut made there is laid out once more and kept.
+    expect(repeatMergedCellsAtPageBreaks(root, 1)).toBe(1);
+    expect(measured.calls).toBe(2);
+    expect(rows[2].cells[0].hasAttribute('data-om-merge-cont')).toBe(true);
+  });
+
+  it('when that layout moves the cuts again, the measured cuts that printed best are put back', () => {
+    const d = doc();
+    const root = d.getElementById('om-root')!;
+    const rows = bodyRows(d);
+    // Uncut and cut above row 1, the page breaks above row 2; cut above row 2, it breaks above row 1.
+    const contAt = () => rows.findIndex((r) => r.querySelector('td[data-om-merge-cont]'));
+    measured.pageOf = (r) => (rows.indexOf(r as HTMLTableRowElement) >= (contAt() === 2 ? 1 : 2) ? 2 : 1);
+    // Layouts: none -> cut at 2; cut at 2 -> cut at 1 (out of layouts); cut at 1 -> breaks at 2, so it
+    // would print the text twice on page 1. Cut at 2 printed the text once on each page.
+    repeatMergedCellsAtPageBreaks(root, 2);
+    expect(measured.calls).toBe(3);
+    expect(contAt()).toBe(2);
+    expect(d.querySelectorAll('[data-om-merge-cont]')).toHaveLength(1);
+  });
+
   it('does nothing, and measures nothing, when no table has merged cells', () => {
     const d = parse(manual(trouble()));
     const before = d.body.innerHTML;
