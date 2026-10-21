@@ -930,6 +930,26 @@ export function displayLineHtml(raw: string, linkColor = EDITOR_LINK_COLOR): str
   return applyMarkers(escHtml(splitLineAlign(raw).text), linkColor, false);
 }
 
+/**
+ * A full page's title as print HTML: the inline styles and links of each line (alignment markers and
+ * indentation are not used in a title), lines joined with a break.
+ */
+export function formatRichTitle(raw: string, opts: { linkColor?: string; xref?: XrefRender } = {}): string {
+  return keepFieldText(raw)
+    .split('\n')
+    .map((line) => splitLineAlign(line.trim()).text.trim())
+    .filter(Boolean)
+    .map((line) => applyMarkers(escHtml(line), opts.linkColor || '#00468B', true, opts.xref))
+    .filter(Boolean)
+    .join(' <br>');
+}
+
+/** True when a plain title reads the same as rich text: no markers, link syntax or references in it. */
+export function plainTitleReadsAsRich(title: string): boolean {
+  const t = String(title || '').trim();
+  return !/\n/.test(t) && formatRichTitle(t, { xref: () => '\uE002' }) === escHtml(t);
+}
+
 export function stripColorMarkers(s: string): string {
   return String(s || '')
     .replace(COLOR_BLOCK, '$2')

@@ -85,7 +85,7 @@ function unkernedWidth(text: string, font: PDFFont, size: number): number {
 
 type Word = { text: string; href: string | null };
 
-type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label';
+type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 
 type Block =
   | { kind: TextKind; text: string; words: Word[]; anchors?: string[] }
@@ -238,6 +238,11 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     }
     if (tag === 'h3' || tag === 'h4' || el.classList?.contains('om-sub-heading')) {
       push(headingBlock('h3', el, strip));
+      return;
+    }
+    // The title of a page before the sections: bold, in the space a paragraph takes.
+    if (el.classList?.contains('om-solo-title')) {
+      push(textBlock('title', wordsOf(el, strip)));
       return;
     }
     if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line')) {
@@ -572,6 +577,11 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     if (b.kind === 'h3') {
       y -= 6;
       drawLines(wrap(b.words, bold, 11, maxW, fonts), bold, 11, 15, b.anchors);
+      continue;
+    }
+    if (b.kind === 'title') {
+      drawLines(wrap(b.words, bold, FONT_SIZE, maxW, fonts), bold, FONT_SIZE, LINE);
+      y -= 4;
       continue;
     }
     drawLines(wrap(b.words, font, FONT_SIZE, maxW, fonts), font, FONT_SIZE, LINE);

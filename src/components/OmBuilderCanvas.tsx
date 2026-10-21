@@ -4,6 +4,7 @@ import { psBannerLabel } from '@/lib/om-ps-banner';
 import { useCallback, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
+import { plainTitleReadsAsRich, visibleRichText } from '@/lib/om-rich-text';
 import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
@@ -83,6 +84,9 @@ export function SoloPageCard({
 }) {
   const boxes = sectionTextBoxes(media);
   const flow = pageFlowOf(media);
+  const pageBefore = !(page.insertAfter && page.insertAfter !== 'front');
+  // A title saved before titles took rich text stays a plain field when markers or link syntax in it would change it.
+  const [plainTitle] = useState(() => typeof page.titleRich !== 'string' && !plainTitleReadsAsRich(page.title || ''));
   const movePageBlock = (index: number, dir: -1 | 1) => {
     const j = index + dir;
     if (j < 0 || j >= flow.length) return;
@@ -102,12 +106,25 @@ export function SoloPageCard({
           Remove page
         </button>
       </div>
-      <input
-        value={page.title || ''}
-        onChange={(e) => onPatch({ title: e.target.value })}
-        placeholder="Optional title"
-        className="w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1"
-      />
+      {pageBefore && !plainTitle ? (
+        <div className="mb-1">
+          <RichTextArea
+            compact
+            rows={1}
+            value={typeof page.titleRich === 'string' ? page.titleRich : (page.title || '').trim()}
+            onChange={(titleRich) => onPatch({ titleRich, title: visibleRichText(titleRich) })}
+            placeholder="Optional title"
+            className="w-full !min-h-[34px] text-[13px] font-bold py-1.5 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white"
+          />
+        </div>
+      ) : (
+        <input
+          value={page.title || ''}
+          onChange={(e) => onPatch({ title: e.target.value })}
+          placeholder="Optional title"
+          className={`w-full text-xs px-2 py-1 border border-gray-200 rounded mb-1${pageBefore ? ' font-bold' : ''}`}
+        />
+      )}
       {flow.map((item, index) => (
         <div key={`${item.kind}:${item.id}`} className="mt-2">
           {item.kind === 'table' && isTableLocked((media.tables || []).find((table) => table.id === item.id)) ? null : (
