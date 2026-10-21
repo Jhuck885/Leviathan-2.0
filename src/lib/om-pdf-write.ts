@@ -76,6 +76,13 @@ function measure(text: string, font: PDFFont, size: number, fonts: Fonts): numbe
   return runsOf(text).reduce((w, r) => w + (r.symbol ? sym : font).widthOfTextAtSize(r.text, size), 0);
 }
 
+/** Width of text as one text-showing operator advances it: the glyph widths, without kerning. */
+function unkernedWidth(text: string, font: PDFFont, size: number): number {
+  let w = 0;
+  for (const c of text) w += font.widthOfTextAtSize(c, size);
+  return w;
+}
+
 type Word = { text: string; href: string | null };
 
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label';
@@ -469,18 +476,38 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
         }
       };
       if (linkInk && line.some((w) => w.href)) {
-        // Linked words in the link colour: runs of linked and plain words at the x the link annotations use.
-        // The space after a run is drawn with it, so copied or extracted text keeps it.
+        // Linked words in the link colour. Every glyph stays where the line drawn without a link colour puts it:
+        // the same runs at the same x, split at the link boundaries, each piece at the run's x plus the
+        // unkerned advance before it (a text-showing operator draws without kerning). The space after a
+        // piece is drawn with it, so copied or extracted text keeps it.
+        const pieces: { start: number; end: number; ink: Ink }[] = [];
+        let at = 0;
         let i = 0;
         while (i < line.length) {
           const linked = !!line[i].href;
           let j = i;
           while (j + 1 < line.length && !!line[j + 1].href === linked) j += 1;
-          const before = line.slice(0, i).map((w) => w.text).join(' ');
-          const x = MARGIN + (i ? measure(before + ' ', used, size, fonts) : 0);
-          draw(line.slice(i, j + 1).map((w) => w.text).join(' ') + (j + 1 < line.length ? ' ' : ''), x, linked ? linkInk : color);
+          const end = at + line.slice(i, j + 1).map((w) => w.text).join(' ').length + (j + 1 < line.length ? 1 : 0);
+          pieces.push({ start: at, end, ink: linked ? linkInk : color });
+          at = end;
           i = j + 1;
         }
+        let runX = MARGIN;
+        let runAt = 0;
+        const runs = fonts.symbol && SYMBOL_FONT_RE.test(text) ? runsOf(text) : [{ text, symbol: false }];
+        runs.forEach((r) => {
+          const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
+          const runEnd = runAt + r.text.length;
+          pieces.forEach((pc) => {
+            const a = Math.max(pc.start, runAt);
+            const b = Math.min(pc.end, runEnd);
+            if (a >= b) return;
+            const x = runX + unkernedWidth(r.text.slice(0, a - runAt), runFont, size);
+            page.drawText(r.text.slice(a - runAt, b - runAt), { x, y: y - size, size, font: runFont, color: pc.ink });
+          });
+          runX += runFont.widthOfTextAtSize(r.text, size);
+          runAt = runEnd;
+        });
       } else draw(text, MARGIN, color);
       linkWords(line, used, size, y - size);
       y -= gap;
