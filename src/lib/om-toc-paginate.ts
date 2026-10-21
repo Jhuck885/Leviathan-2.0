@@ -80,6 +80,7 @@ function isFlowEl(el: Element): boolean {
   if (el.classList.contains('om-shell-flow')) return true;
   if (el.classList.contains('om-shell-keep') || el.classList.contains('om-keep-head')) return false;
   if (el.classList.contains('om-figure')) return false;
+  if (el.matches('.om-table-keep') || el.querySelector('.om-table-keep')) return false;
   if (el.classList.contains('om-table-block')) return true;
   if (el.tagName === 'TABLE') return true;
   if (el.querySelector('table.om-grid, table.om-table, table')) {
@@ -317,6 +318,15 @@ export function pdfPagesInsertedBefore(entryNum: string, bySec: Record<string, n
   return sum;
 }
 
+/** Blank every TOC page number except an explicit page override. */
+function clearTocPages(root: HTMLElement) {
+  root.querySelectorAll('.om-toc .toc-line').forEach((line) => {
+    const override = (line.getAttribute('data-toc-override') || '').trim();
+    const pageEl = line.querySelector('.toc-page');
+    if (pageEl) pageEl.textContent = /^\d+$/.test(override) ? override : '';
+  });
+}
+
 /**
  * Print window: the page each heading really prints on (see om-print-pages). Stamping can change
  * the TOC's own height (and so every later page), so it is measured again when it does.
@@ -327,7 +337,15 @@ function applyPrintTocPages(root: HTMLElement): Record<string, number> {
   for (let pass = 0; pass < 2; pass += 1) {
     const before = toc ? toc.getBoundingClientRect().height : 0;
     byNum = {};
-    measurePrintPages(root, '[data-sec]').pages.forEach((page, el) => {
+    const measured = measurePrintPages(root, '[data-sec]');
+    if (!measured.settled) {
+      // The layout could not be followed to the end: leave the page numbers blank rather than
+      // print numbers that are off.
+      console.warn('TOC page numbers left blank: the print layout measure did not settle');
+      clearTocPages(root);
+      return {};
+    }
+    measured.pages.forEach((page, el) => {
       if (!el.closest('.om-toc')) remember(byNum, el.getAttribute('data-sec') || '', page);
     });
     const pages = Object.values(byNum);

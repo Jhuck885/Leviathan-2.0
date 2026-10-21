@@ -67,8 +67,27 @@ export interface SectionTable {
   rowKinds?: TableRowKind[];
   
   bannerAbove?: boolean;
+  /** Title rows start at the left edge (absent: centered). */
+  titleAlign?: 'left';
+  /** Compact rows, outer border and the header row only, a rule above each title row (absent: full grid). */
+  tableStyle?: 'checklist';
+  /** Start the table, with its heading, on a new page when it does not fit (absent: flows across pages). */
+  keepTogether?: boolean;
+  /** false: no "Table M-N" caption and no number used; later tables close up (absent: numbered). */
+  numbered?: boolean;
   /** Locked in the builder: shown as a plain fixed table, no editing controls. Print is not affected. */
   locked?: boolean;
+}
+
+export type TableOptions = Pick<SectionTable, 'titleAlign' | 'tableStyle' | 'keepTogether' | 'numbered'>;
+
+/** Sets table options; an option set to undefined is removed so the table prints as it did without it. */
+export function withTableOptions(tbl: SectionTable, patch: TableOptions): SectionTable {
+  const next: SectionTable = { ...tbl, ...patch };
+  (Object.keys(patch) as (keyof TableOptions)[]).forEach((k) => {
+    if (patch[k] === undefined) delete next[k];
+  });
+  return next;
 }
 
 /** Only a stored `true` locks a table (a stored string such as 'false' does not). */

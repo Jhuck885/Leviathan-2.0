@@ -13,7 +13,7 @@ import { SectionMediaControls } from '@/components/SectionMediaControls';
 import { TablePrintContext, captionLookup, type TablePrintContextValue } from '@/components/om-table-print-context';
 import { renderPageTableHtml, renderSectionTableHtml } from '@/lib/om-preview-media';
 import { SoloPageCard } from '@/components/OmBuilderCanvas';
-import { isTableLocked, withTableLocked, tableHeaderBlue, type MediaMap, type SectionMedia, type SectionTable } from '@/lib/om-media';
+import { isTableLocked, withTableLocked, withTableOptions, tableHeaderBlue, type MediaMap, type SectionMedia, type SectionTable } from '@/lib/om-media';
 import { buildDocumentTableCaptions, buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
@@ -353,5 +353,35 @@ describe('section toolbar: + Attachment Index (TOC)', () => {
     expect(addBtn(host).disabled).toBe(false);
     await click(addBtn(host));
     expect(state.media.tables[0].rows.length).toBe(2);
+  });
+});
+
+describe('locked table with table options', () => {
+  const OPTS = { titleAlign: 'left', tableStyle: 'checklist', keepTogether: true, numbered: false } as const;
+  it('the option fields and the lock survive each other, in either order', () => {
+    const t = table();
+    const a = withTableLocked(withTableOptions(t, OPTS), true);
+    const b = withTableOptions(withTableLocked(t, true), OPTS);
+    for (const x of [a, b]) expect(x).toMatchObject({ ...OPTS, locked: true });
+    expect(a).toEqual(b);
+    // Turning the options off keeps the lock; unlocking keeps the options.
+    const off = withTableOptions(a, { titleAlign: undefined, tableStyle: undefined, keepTogether: undefined, numbered: undefined });
+    expect(off).toEqual(withTableLocked(t, true));
+    expect(withTableLocked(a, false)).toEqual(withTableOptions(t, OPTS));
+  });
+  it('the locked view draws the checklist table with no caption when the table is unnumbered', async () => {
+    const t = withTableLocked(withTableOptions(table({ rowKinds: ['data', 'title', 'data'] }), OPTS), true);
+    const opts = bookOpts('', tableOnly(t));
+    const captions = buildDocumentTableCaptions(opts);
+    expect(captions.has(`${SEC}::${t.id}`)).toBe(false);
+    const { host } = await mount(t, { print: { captionFor: captionLookup(captions) }, blue: tableHeaderBlue('TRT') });
+    const view = host.querySelector('[data-testid="table-locked-print"]') as HTMLElement;
+    expect(view.querySelector('table.om-tbl-checklist')).toBeTruthy();
+    expect(view.querySelector('.om-table-keep')).toBeTruthy();
+    expect(view.querySelector('tr.om-tbl-group td')?.getAttribute('style')).toContain('text-align:left');
+    expect(view.textContent).not.toMatch(/Table \d+-\d+/);
+    // The title prints as the table's own title, without a number.
+    expect(view.querySelector('.om-table-title')?.textContent).toBe('Cleaning log');
+    expect(buttons(host)).toEqual(['Unlock']);
   });
 });
