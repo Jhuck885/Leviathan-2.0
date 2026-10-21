@@ -76,7 +76,15 @@ function measure(text: string, font: PDFFont, size: number, fonts: Fonts): numbe
   return runsOf(text).reduce((w, r) => w + (r.symbol ? sym : font).widthOfTextAtSize(r.text, size), 0);
 }
 
-type Word = { text: string; href: string | null };
+/** Sub/superscript of each character of a word ('' for none); left out when the word has none. */
+type Word = { text: string; href: string | null; marks?: Mark[] };
+
+type Mark = '' | 'sub' | 'sup';
+
+// Sub/superscript glyphs: 70% of the line's size, lowered or raised from its baseline. Helvetica has
+// no sub/superscript figures in WinAnsi beyond ¹ ² ³, so every one is drawn this way.
+const SCRIPT_SCALE = 0.7;
+const SCRIPT_RISE: Record<Exclude<Mark, ''>, number> = { sub: -0.15, sup: 0.35 };
 
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label';
 
@@ -87,10 +95,10 @@ type Block =
   /** Start of a landscape section (true) or the end of one (false). */
   | { kind: 'orient'; landscape: boolean };
 
-function splitWords(chars: { c: string; href: string | null }[]): Word[] {
+function splitWords(chars: { c: string; href: string | null; mark?: Mark }[]): Word[] {
   const words: Word[] = [];
   let cur: Word | null = null;
-  chars.forEach(({ c, href }) => {
+  chars.forEach(({ c, href, mark }) => {
     if (/\s/.test(c)) {
       cur = null;
       return;
@@ -99,7 +107,9 @@ function splitWords(chars: { c: string; href: string | null }[]): Word[] {
       cur = { text: '', href: null };
       words.push(cur);
     }
+    if (mark && !cur.marks) cur.marks = Array.from(cur.text, (): Mark => '');
     cur.text += c;
+    cur.marks?.push(mark || '');
     if (href && !cur.href) cur.href = href;
   });
   return words;
@@ -109,7 +119,7 @@ function plainWords(text: string): Word[] {
   return splitWords([...text].map((c) => ({ c, href: null })));
 }
 
-type Char = { c: string; href: string | null };
+type Char = { c: string; href: string | null; mark?: Mark };
 
 // A cross-reference from the export HTML: <a class="om-xref" href="#om-x-…"> to a heading's <span id="om-x-…">.
 const XREF_HREF = /^#om-x-[A-Za-z0-9_-]+$/;
@@ -131,7 +141,9 @@ function pushTextChars(chars: Char[], node: Node, strip: boolean) {
   const a = node.parentElement?.closest('a');
   const href = a ? linkHref(a) : null;
   const text = winAnsi(node.nodeValue || '');
-  for (const c of strip ? withoutSymbolFontChars(text) : text) chars.push({ c, href });
+  const script = node.parentElement?.closest('sub, sup');
+  const mark: Mark = script ? (script.tagName.toLowerCase() as Mark) : '';
+  for (const c of strip ? withoutSymbolFontChars(text) : text) chars.push(mark ? { c, href, mark } : { c, href });
 }
 
 function pushElementChars(chars: Char[], el: Element, strip: boolean) {
@@ -273,13 +285,54 @@ function blocksFromHtml(html: string, strip = false): Block[] {
   return out;
 }
 
+/** A line of words as pieces drawn alike: same sub/superscript and same font. */
+type Piece = { text: string; mark: Mark; symbol: boolean };
+
+function piecesOf(words: Word[]): Piece[] {
+  const pieces: Piece[] = [];
+  words.forEach((w, n) => {
+    const chars = Array.from(w.text);
+    const marks: Mark[] = w.marks || chars.map((): Mark => '');
+    (n ? [{ c: ' ', mark: '' as Mark }] : []).concat(chars.map((c, k) => ({ c, mark: marks[k] || '' }))).forEach(({ c, mark }) => {
+      const symbol = SYMBOL_FONT_SET.has(c);
+      const last = pieces[pieces.length - 1];
+      if (last && last.mark === mark && last.symbol === symbol) last.text += c;
+      else pieces.push({ text: c, mark, symbol });
+    });
+  });
+  return pieces;
+}
+
+const hasMarks = (words: Word[]) => words.some((w) => w.marks);
+
+function pieceFont(p: Piece, font: PDFFont, fonts: Fonts): PDFFont {
+  return p.symbol && fonts.symbol ? fonts.symbol : font;
+}
+
+/**
+ * Advance of a piece as drawn: drawText applies no kerning, so the widths of its characters are
+ * summed (widthOfTextAtSize of a whole string takes kerning pairs off).
+ */
+function pieceWidth(p: Piece, font: PDFFont, size: number, fonts: Fonts): number {
+  const used = pieceFont(p, font, fonts);
+  const at = p.mark ? size * SCRIPT_SCALE : size;
+  return Array.from(p.text).reduce((w, c) => w + used.widthOfTextAtSize(c, at), 0);
+}
+
+/** Width of words joined by spaces; sub/superscript characters at their smaller size. */
+function wordsWidth(words: Word[], font: PDFFont, size: number, fonts: Fonts): number {
+  if (!hasMarks(words)) return measure(words.map((w) => w.text).join(' '), font, size, fonts);
+  return piecesOf(words).reduce((w, p) => w + pieceWidth(p, font, size, fonts), 0);
+}
+
 function wrap(words: Word[], font: PDFFont, size: number, max: number, fonts: Fonts): Word[][] {
   const lines: Word[][] = [];
   let cur: Word[] = [];
   let curText = '';
   words.forEach((w) => {
     const next = curText ? `${curText} ${w.text}` : w.text;
-    if (measure(next, font, size, fonts) <= max) {
+    const fits = hasMarks(cur) || w.marks ? wordsWidth([...cur, w], font, size, fonts) <= max : measure(next, font, size, fonts) <= max;
+    if (fits) {
       cur.push(w);
       curText = next;
     } else {
@@ -413,8 +466,13 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       let j = i;
       while (j + 1 < line.length && line[j + 1].href === href) j += 1;
       const before = line.slice(0, i).map((w) => w.text).join(' ');
-      const x = MARGIN + (i ? measure(before + ' ', used, size, fonts) : 0);
-      const width = measure(line.slice(i, j + 1).map((w) => w.text).join(' '), used, size, fonts);
+      const marked = hasMarks(line);
+      const x =
+        MARGIN +
+        (i ? (marked ? wordsWidth(line.slice(0, i), used, size, fonts) + used.widthOfTextAtSize(' ', size) : measure(before + ' ', used, size, fonts)) : 0);
+      const width = marked
+        ? wordsWidth(line.slice(i, j + 1), used, size, fonts)
+        : measure(line.slice(i, j + 1).map((w) => w.text).join(' '), used, size, fonts);
       if (href.startsWith('#')) {
         xrefLinks.push({ page, rect: [x, baseline - size * 0.25, x + width, baseline + size * 0.95], id: href.slice(1) });
         i = j + 1;
@@ -438,7 +496,16 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       if (!n) anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
       const text = line.map((w) => w.text).join(' ');
       const color = rgb(0.07, 0.07, 0.07);
-      if (fonts.symbol && SYMBOL_FONT_RE.test(text)) {
+      if (hasMarks(line)) {
+        // Each piece at its own size and baseline, one after the other, so the text reads "H2O2".
+        let x = MARGIN;
+        piecesOf(line).forEach((p) => {
+          const runFont = pieceFont(p, used, fonts);
+          const rise = p.mark ? SCRIPT_RISE[p.mark] * size : 0;
+          page.drawText(p.text, { x, y: y - size + rise, size: p.mark ? size * SCRIPT_SCALE : size, font: runFont, color });
+          x += pieceWidth(p, used, size, fonts);
+        });
+      } else if (fonts.symbol && SYMBOL_FONT_RE.test(text)) {
         let x = MARGIN;
         runsOf(text).forEach((r) => {
           const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;

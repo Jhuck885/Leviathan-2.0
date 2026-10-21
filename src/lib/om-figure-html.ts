@@ -4,7 +4,7 @@ import {
   clampFigureWidth,
   OM_FONT_STACK,
 } from './om-media';
-import { escHtml } from './om-rich-text';
+import { escHtml, formatScriptMarks, stripScriptMarks } from './om-rich-text';
 import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
 import { figuresOn, type FigurePlacement } from './om-figure-placement';
 
@@ -41,12 +41,12 @@ export function renderOneFigureHtml(
   const w = clampFigureWidth(img.widthPercent);
   const src = checkImageSrc(img.dataUrl);
   const picture = src.ok
-    ? `<img src="${imageSrcAttr(src.src)}" alt="${escHtml(img.caption || '')}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`
+    ? `<img src="${imageSrcAttr(src.src)}" alt="${escHtml(stripScriptMarks(img.caption || ''))}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`
     : imageUnavailableHtml(`width:${w}%;max-width:${w}%;margin:0 auto 6px;font-family:${OM_FONT_STACK};`);
   return (
     `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">` +
     picture +
-    `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:11px;font-weight:700;font-style:normal;margin:2px auto 6px;font-family:${OM_FONT_STACK};">Figure – ${n} ${escHtml(img.caption || '')}</p>` +
+    `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:11px;font-weight:700;font-style:normal;margin:2px auto 6px;font-family:${OM_FONT_STACK};">Figure – ${n} ${formatScriptMarks(escHtml(img.caption || ''))}</p>` +
     `</div>`
   );
 }

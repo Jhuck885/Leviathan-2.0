@@ -19,12 +19,16 @@ import {
   insertRichText,
   visibleRichText,
   xrefToken,
+  type RichScript,
+  SCRIPT_TITLE,
+  scriptForKey,
 } from '@/lib/om-rich-text';
 import {
   applyMultiLineBold,
   applyMultiLineFontSize,
   applyMultiLineFontColor,
   applyMultiLineItalic,
+  applyMultiLineScript,
   applyMultiLineUnderline,
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
@@ -34,6 +38,7 @@ import { displaySectionNum } from '@/lib/om-section-numbering';
 import { XREF_MISSING_TEXT } from '@/lib/om-xref';
 import { xrefJumpHint } from '@/lib/om-xref-jump';
 import { useXrefContext, type XrefContextValue } from './om-xref-context';
+import { ScriptGlyph } from './OmScriptButtons';
 
 type Props = {
   value: string;
@@ -277,7 +282,7 @@ function textOutsideLinks(el: HTMLElement): string {
 
 function repairLeakedMarkers(root: HTMLElement): void {
   lineEls(root).forEach((el) => {
-    if (!/\{(?:\/)?(?:b|i|u|size|color|align)\b/i.test(textOutsideLinks(el))) return;
+    if (!/\{(?:\/)?(?:b|i|u|sub|sup|size|color|align)\b/i.test(textOutsideLinks(el))) return;
     const indent = parseInt(el.dataset.indent || '0', 10) || 0;
     const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
     const text = serializeLineEl(el);
@@ -324,6 +329,33 @@ function labelXrefChips(root: HTMLElement, xref: XrefContextValue) {
   });
 }
 
+/** Subscript or superscript at the caret or across the whole selection in this editor, else null. */
+function scriptAtSelection(root: HTMLElement): RichScript | null {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+  if (!root.contains(range.startContainer)) return null;
+  const scriptOf = (n: Node | null): RichScript | null => {
+    const el = n instanceof Element ? n : n?.parentElement;
+    const hit = el?.closest('sub, sup');
+    return hit && root.contains(hit) ? (hit.tagName.toLowerCase() as RichScript) : null;
+  };
+  if (range.collapsed) return scriptOf(range.startContainer);
+  if (range.commonAncestorContainer.nodeType === Node.TEXT_NODE) return scriptOf(range.commonAncestorContainer);
+  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  let found: RichScript | null = null;
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    const len = (t.textContent || '').length;
+    const from = t === range.startContainer ? range.startOffset : 0;
+    const to = t === range.endContainer ? range.endOffset : len;
+    if (!range.intersectsNode(t) || to <= from) continue;
+    const s = scriptOf(t);
+    if (!s || (found && s !== found)) return null;
+    found = s;
+  }
+  return found;
+}
+
 function refreshLine(el: HTMLElement) {
   const indent = parseInt(el.dataset.indent || '0', 10) || 0;
   const text = serializeLineEl(el);
@@ -363,6 +395,12 @@ export function RichTextArea({
   const xref = useXrefContext();
   const [xrefOpen, setXrefOpen] = useState(false);
   const [xrefQuery, setXrefQuery] = useState('');
+  // Lights the x₂ or x² button while the caret or selection is in that kind of text.
+  const [script, setScript] = useState<RichScript | null>(null);
+  const readScript = () => {
+    const root = rootRef.current;
+    setScript(root ? scriptAtSelection(root) : null);
+  };
 
   useEffect(() => {
     const root = rootRef.current;
@@ -475,6 +513,16 @@ export function RichTextArea({
     if (!root) return;
     restoreSaved();
     applyMultiLineFontSize(root, dir, savedSelRef.current);
+    emit();
+  };
+
+  const applyScript = (kind: RichScript) => {
+    const root = prepareLines();
+    if (!root) return;
+    restoreSaved();
+    applyMultiLineScript(root, kind, savedSelRef.current);
+    restoreSaved();
+    readScript();
     emit();
   };
 
@@ -690,6 +738,13 @@ export function RichTextArea({
       return;
     }
     if (!(e.ctrlKey || e.metaKey)) return;
+    const scriptKey = scriptForKey(e);
+    if (scriptKey) {
+      e.preventDefault();
+      rememberRange();
+      applyScript(scriptKey);
+      return;
+    }
     const key = e.key.toLowerCase();
     if (key === 'b') {
       e.preventDefault();
@@ -822,6 +877,7 @@ export function RichTextArea({
             else if (picked === 'bold') applyWrap('bold');
             else if (picked === 'italic') applyWrap('italic');
             else if (picked === 'underline') applyWrap('underline');
+            else if (picked === 'sub' || picked === 'sup') applyScript(picked);
             else if (picked === 'link') applyLink();
             else if (picked === 'unlink') removeLink();
             else if (picked === 'indent') applyIndent(false);
@@ -840,6 +896,8 @@ export function RichTextArea({
           <option value="bold">Bold</option>
           <option value="italic">Italic</option>
           <option value="underline">Underline</option>
+          <option value="sub">Subscript</option>
+          <option value="sup">Superscript</option>
           {BULLET_OPTIONS.map((opt, index) => (
             <option key={opt.mark} value={`bullet:${index}`}>
               {opt.label}
@@ -854,6 +912,25 @@ export function RichTextArea({
           <option value="right">Right</option>
           <option value="justify">Justify</option>
         </select>
+        {(['sub', 'sup'] as const).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            data-script-button={kind}
+            aria-pressed={script === kind}
+            aria-label={kind === 'sub' ? 'Subscript' : 'Superscript'}
+            title={SCRIPT_TITLE[kind]}
+            className={`${btn} ${compact ? 'h-6 w-6 text-[10px]' : 'h-7 w-7 text-[11px]'}${
+              script === kind ? ' border-mci-red text-mci-red bg-red-50' : ''
+            }`}
+            onMouseDown={(e) => {
+              e.preventDefault();
+            }}
+            onClick={() => applyScript(kind)}
+          >
+            <ScriptGlyph kind={kind} />
+          </button>
+        ))}
         <select
           defaultValue=""
           aria-label="Symbol"
@@ -980,6 +1057,7 @@ export function RichTextArea({
         }}
         onBlur={() => {
           focusedRef.current = false;
+          setScript(null);
           emit();
         }}
         onInput={() => {
@@ -988,8 +1066,14 @@ export function RichTextArea({
           emit();
         }}
         onKeyDown={onKeyDown}
-        onMouseUp={rememberRange}
-        onKeyUp={rememberRange}
+        onMouseUp={() => {
+          rememberRange();
+          readScript();
+        }}
+        onKeyUp={() => {
+          rememberRange();
+          readScript();
+        }}
         onClick={(e) => {
           rememberRange();
           const chip = (e.target as HTMLElement | null)?.closest?.('[data-xref]') as HTMLElement | null;
@@ -1092,3 +1176,4 @@ export function RichTextArea({
     </div>
   );
 }
+

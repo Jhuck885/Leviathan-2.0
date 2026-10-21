@@ -341,6 +341,141 @@ export function wrapBoldIf(raw: string, on: boolean): string {
   const plain = unwrapBold(raw);
   return on ? `${BOLD_OPEN}${plain}${BOLD_CLOSE}` : plain;
 }
+// Subscript and superscript ({sub}2{/sub}, {sup}2{/sup}): smaller and lowered or raised, with
+// line-height 0 so a line that has them keeps its height. The text inside is plain characters, so
+// "H{sub}2{/sub}O" reads and searches as "H2O".
+export const SUB_STYLE = 'font-size:70%;line-height:0;position:relative;vertical-align:baseline;bottom:-0.25em';
+export const SUP_STYLE = 'font-size:70%;line-height:0;position:relative;vertical-align:baseline;top:-0.5em';
+const SCRIPT_MARK = /\{\/?su[bp]\}/gi;
+
+function applyScriptMarks(s: string): string {
+  return s
+    .replace(/\{sub\}([\s\S]*?)\{\/sub\}/gi, `<sub class="om-sub" style="${SUB_STYLE}">$1</sub>`)
+    .replace(/\{sup\}([\s\S]*?)\{\/sup\}/gi, `<sup class="om-sup" style="${SUP_STYLE}">$1</sup>`);
+}
+
+/** Escaped text (a caption or table title) with only its sub/superscript marks drawn. */
+export function formatScriptMarks(escaped: string): string {
+  return applyScriptMarks(String(escaped || '')).replace(SCRIPT_MARK, '');
+}
+
+/** Text without its sub/superscript marks (an image alt text). */
+export function stripScriptMarks(raw: string): string {
+  return String(raw || '').replace(SCRIPT_MARK, '');
+}
+
+/** Shortcut named in the x₂ / x² tooltips (Ctrl+, and Ctrl+.; never Ctrl+= or Ctrl+Shift+=, Chrome's zoom). */
+export const SCRIPT_SHORTCUT: Record<RichScript, { key: string; label: string }> = {
+  sub: { key: ',', label: 'Ctrl+,' },
+  sup: { key: '.', label: 'Ctrl+.' },
+};
+
+export const SCRIPT_TITLE: Record<RichScript, string> = {
+  sub: `Subscript, as in H\u2082O (${SCRIPT_SHORTCUT.sub.label})`,
+  sup: `Superscript, as in ft\u00B2 (${SCRIPT_SHORTCUT.sup.label})`,
+};
+
+/** The x₂ / x² shortcut a key press asks for, if any. */
+export function scriptForKey(e: { key: string; ctrlKey: boolean; metaKey: boolean; altKey: boolean; shiftKey: boolean }): RichScript | null {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey || e.shiftKey) return null;
+  if (e.key === SCRIPT_SHORTCUT.sub.key) return 'sub';
+  if (e.key === SCRIPT_SHORTCUT.sup.key) return 'sup';
+  return null;
+}
+
+type ScriptChar = { ch: string; script: RichScript | null };
+
+// A plain field (table cell, header, title row, table title, figure caption) keeps its text as typed,
+// marks included. Its characters outside the {sub}/{sup} marks, each with the mark in force there
+// (innermost wins), and the count of those characters before each position of the field.
+function scriptChars(value: string): { chars: ScriptChar[]; at: number[] } {
+  const chars: ScriptChar[] = [];
+  const at: number[] = [];
+  const open: RichScript[] = [];
+  let p = 0;
+  while (p < value.length) {
+    const m = value.slice(p, p + 6).match(/^\{(\/?)(su[bp])\}/i);
+    if (m) {
+      const kind = m[2].toLowerCase() as RichScript;
+      if (!m[1]) open.push(kind);
+      else if (open.lastIndexOf(kind) >= 0) open.splice(open.lastIndexOf(kind), 1);
+      for (let k = 0; k < m[0].length; k += 1) at.push(chars.length);
+      p += m[0].length;
+      continue;
+    }
+    at.push(chars.length);
+    chars.push({ ch: value[p], script: open.length ? open[open.length - 1] : null });
+    p += 1;
+  }
+  at.push(chars.length);
+  return { chars, at };
+}
+
+/** Sub/superscript in force across [start, end) of a plain field, or at its caret; null if none or mixed. */
+export function fieldScriptAt(value: string, start: number, end: number): RichScript | null {
+  const { chars, at } = scriptChars(String(value || ''));
+  const a = at[Math.max(0, Math.min(at.length - 1, start))];
+  const b = at[Math.max(0, Math.min(at.length - 1, end))];
+  if (b > a) {
+    const first = chars[a].script;
+    return chars.slice(a, b).every((c) => c.script === first) ? first : null;
+  }
+  return (chars[a - 1] && chars[a - 1].script) || null;
+}
+
+/**
+ * x₂ / x² on a plain field: the selection becomes subscript (or superscript); again turns it off,
+ * and the other one switches it, never nesting. A caret in marked text acts on that run; a caret
+ * elsewhere gets an empty pair to type into. Returns the new text and the selection to put back.
+ */
+export function toggleFieldScript(
+  value: string,
+  start: number,
+  end: number,
+  kind: RichScript
+): { text: string; start: number; end: number } {
+  const raw = String(value || '');
+  const lo = Math.max(0, Math.min(raw.length, Math.min(start, end)));
+  const hi = Math.max(0, Math.min(raw.length, Math.max(start, end)));
+  const { chars, at } = scriptChars(raw);
+  let a = at[lo];
+  let b = at[hi];
+  if (a === b) {
+    const left = chars[a - 1]?.script || null;
+    const right = chars[a]?.script || null;
+    const run = left || right;
+    if (!run) {
+      const text = raw.slice(0, lo) + `{${kind}}{/${kind}}` + raw.slice(lo);
+      const caret = lo + kind.length + 2;
+      return { text, start: caret, end: caret };
+    }
+    while (a > 0 && chars[a - 1].script === run) a -= 1;
+    while (b < chars.length && chars[b].script === run) b += 1;
+  }
+  const on = !chars.slice(a, b).every((c) => c.script === kind);
+  chars.slice(a, b).forEach((c) => {
+    c.script = on ? kind : null;
+  });
+  let text = '';
+  let cur: RichScript | null = null;
+  let selStart = 0;
+  let selEnd = 0;
+  chars.forEach((c, n) => {
+    if (n === b) selEnd = text.length;
+    if (c.script !== cur) {
+      if (cur) text += `{/${cur}}`;
+      if (c.script) text += `{${c.script}}`;
+      cur = c.script;
+    }
+    if (n === a) selStart = text.length;
+    text += c.ch;
+  });
+  if (b >= chars.length) selEnd = text.length;
+  if (a >= chars.length) selStart = text.length;
+  if (cur) text += `{/${cur}}`;
+  return { text, start: selStart, end: Math.max(selStart, selEnd) };
+}
+
 const ITAL_OPEN = '{i}';
 const ITAL_CLOSE = '{/i}';
 
@@ -351,6 +486,7 @@ function applyEmphasis(s: string): string {
     /\{u\}([\s\S]*?)\{\/u\}/gi,
     '<u class="om-u" style="text-decoration:underline;text-underline-offset:2px">$1</u>'
   );
+  s = applyScriptMarks(s);
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong class="om-b" style="font-weight:700">$1</strong>');
   s = s.replace(/(^|[^\*])\*([^*]+)\*(?!\*)/g, '$1<em class="om-i" style="font-style:italic">$2</em>');
   s = s.replace(/(^|[^_])_([^_]+)_/g, '$1<em class="om-i" style="font-style:italic">$2</em>');
@@ -365,7 +501,7 @@ export function formatInlineMarks(raw: string): string {
 
 function stripDanglingMarkers(s: string): string {
   return s.replace(
-    /\{\/?b\}|\{\/?i\}|\{\/?u\}|\{\/color\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}|\{\/size\}|\{size:\s*\d{1,2}\s*\}/gi,
+    /\{\/?b\}|\{\/?i\}|\{\/?u\}|\{\/?su[bp]\}|\{\/color\}|\{color:\s*#[0-9A-Fa-f]{3,8}\s*\}|\{\/size\}|\{size:\s*\d{1,2}\s*\}/gi,
     ''
   );
 }
@@ -379,6 +515,8 @@ export type RichRun = {
   u: boolean;
   color: string | null;
   size: number | null;
+  /** Subscript or superscript; left out when neither. */
+  script?: RichScript;
   link?: number;
   href?: string;
   // Style in force where the link's `[` sits, so a link written as `{b}[a](u){/b}` or as
@@ -386,14 +524,18 @@ export type RichRun = {
   outer?: RichStyle;
 };
 
-type RichStyle = Pick<RichRun, 'b' | 'i' | 'u' | 'color' | 'size'>;
+export type RichScript = 'sub' | 'sup';
+
+type RichStyle = Pick<RichRun, 'b' | 'i' | 'u' | 'color' | 'size' | 'script'>;
 
 function styleOf(r: RichStyle): RichStyle {
-  return { b: r.b, i: r.i, u: r.u, color: r.color, size: r.size };
+  return { b: r.b, i: r.i, u: r.u, color: r.color, size: r.size, ...(r.script ? { script: r.script } : {}) };
 }
 
 function sameStyle(a: RichStyle, b: RichStyle): boolean {
-  return a.b === b.b && a.i === b.i && a.u === b.u && a.color === b.color && a.size === b.size;
+  return (
+    a.b === b.b && a.i === b.i && a.u === b.u && a.color === b.color && a.size === b.size && (a.script || null) === (b.script || null)
+  );
 }
 
 function sameRun(a: RichRun, b: RichRun): boolean {
@@ -438,6 +580,7 @@ function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
     u: u > 0,
     color: colors.length ? colors[colors.length - 1] : null,
     size: sizes.length ? sizes[sizes.length - 1] : null,
+    ...(scripts.length ? { script: scripts[scripts.length - 1] } : {}),
   });
   let buf = '';
   let b = 0;
@@ -445,6 +588,8 @@ function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
   let u = 0;
   const colors: string[] = [];
   const sizes: number[] = [];
+  // Innermost of the open {sub}/{sup} marks wins, so the two never nest.
+  const scripts: RichScript[] = [];
   const flush = () => {
     if (!buf) return;
     runs.push({
@@ -454,6 +599,7 @@ function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
       u: u > 0,
       color: colors.length ? colors[colors.length - 1] : null,
       size: sizes.length ? sizes[sizes.length - 1] : null,
+      ...(scripts.length ? { script: scripts[scripts.length - 1] } : {}),
       ...(link >= 0 && outer ? { link, href, outer } : {}),
     });
     buf = '';
@@ -518,6 +664,15 @@ function parseRunsWith(s: string, spans: MarkdownLinkSpan[]): RichRun[] {
       flush();
       u = Math.max(0, u - 1);
       p += 4;
+      continue;
+    }
+    const script = lower.startsWith('{su') || lower.startsWith('{/su') ? lower.match(/^\{(\/?)(su[bp])\}/) : null;
+    if (script) {
+      flush();
+      const kind = script[2] as RichScript;
+      if (!script[1]) scripts.push(kind);
+      else if (scripts.lastIndexOf(kind) >= 0) scripts.splice(scripts.lastIndexOf(kind), 1);
+      p += script[0].length;
       continue;
     }
     if (lower.startsWith('{/color}')) {
@@ -604,7 +759,12 @@ function serializeStyledRuns(runs: (RichRun & { whole?: string })[]): string {
   let u = false;
   let color: string | null = null;
   let size: number | null = null;
+  let script: RichScript | null = null;
   const close = () => {
+    if (script) {
+      out += '{/' + script + '}';
+      script = null;
+    }
     if (color) {
       out += '{/color}';
       color = null;
@@ -633,7 +793,13 @@ function serializeStyledRuns(runs: (RichRun & { whole?: string })[]): string {
       out += run.whole;
       continue;
     }
-    if (b !== run.b || i !== run.i || u !== run.u || color !== run.color || size !== run.size) {
+    const nextScript = run.script || null;
+    if (b === run.b && i === run.i && u === run.u && color === run.color && size === run.size && script !== nextScript) {
+      // Only the sub/superscript changes: it is the innermost mark, so the others stay open.
+      if (script) out += '{/' + script + '}';
+      if (nextScript) out += '{' + nextScript + '}';
+      script = nextScript;
+    } else if (b !== run.b || i !== run.i || u !== run.u || color !== run.color || size !== run.size || script !== nextScript) {
       close();
       if (run.size) {
         out += '{size:' + run.size + '}';
@@ -655,6 +821,10 @@ function serializeStyledRuns(runs: (RichRun & { whole?: string })[]): string {
         out += '{color:' + run.color + '}';
         color = run.color;
       }
+      if (run.script) {
+        out += '{' + run.script + '}';
+        script = run.script;
+      }
     }
     out += run.text;
   }
@@ -669,7 +839,7 @@ export function canonicalizeRichText(raw: string, opts: SerializeRichOptions = {
 // Text without style markers; links keep their `[label](href)` syntax.
 export function stripRichMarkers(raw: string): string {
   return serializeRichRuns(
-    parseRichRuns(raw).map((run) => ({ ...run, b: false, i: false, u: false, color: null, size: null }))
+    parseRichRuns(raw).map((run) => ({ ...run, b: false, i: false, u: false, color: null, size: null, script: undefined }))
   );
 }
 
@@ -722,7 +892,7 @@ export function applyRichStyle(
   raw: string,
   start: number,
   end: number,
-  kind: 'b' | 'i' | 'u' | 'color' | 'size',
+  kind: 'b' | 'i' | 'u' | 'color' | 'size' | RichScript,
   hex?: string | null
 ): string {
   const chars = richChars(parseRichRuns(raw));
@@ -772,6 +942,13 @@ export function applyRichStyle(
     const on = !slice.every((c) => c.u);
     targets.forEach((c) => {
       c.u = on;
+    });
+  } else if (kind === 'sub' || kind === 'sup') {
+    // On unless all of it already has this one; sub over sup (or sup over sub) switches it.
+    const on = !slice.every((c) => c.script === kind);
+    targets.forEach((c) => {
+      if (on) c.script = kind;
+      else delete c.script;
     });
   } else if (kind === 'size') {
     const dir: 1 | -1 = hex === '-' ? -1 : 1;
@@ -966,6 +1143,10 @@ export function serializeRichNode(node: Node, inLink = false): string {
   }
   if (tag === 'em' || tag === 'i' || el.classList.contains('om-i')) {
     return withColor(el, `${ITAL_OPEN}${inner}${ITAL_CLOSE}`);
+  }
+  if (tag === 'sub' || tag === 'sup') {
+    // Nested marks read back with the innermost one winning, so the two never nest.
+    return withColor(el, `{${tag}}${inner}{/${tag}}`);
   }
   if (tag === 'u' || el.classList.contains('om-u') || el.style.textDecoration === 'underline') {
     return withColor(el, `{u}${inner}{/u}`);

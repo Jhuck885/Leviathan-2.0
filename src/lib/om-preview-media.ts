@@ -16,7 +16,7 @@ import {
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
-import { escHtml, formatRichText, formatInlineMarks } from './om-rich-text';
+import { escHtml, formatRichText, formatInlineMarks, formatScriptMarks } from './om-rich-text';
 import { buildTableCaptionMap, stripTableNumberPrefix } from './om-table-numbering';
 import { resolvedTableWidth } from './om-table-col-widths';
 import { tableMergeLayout } from './om-table-merge';
@@ -128,7 +128,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   const ownTitle = tbl.numbered === false ? stripTableNumberPrefix(tbl.title || '') : tbl.title;
   const title = (assignedTitle || ownTitle || '').trim();
   if (title) {
-    html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${esc(title)}</p>`;
+    html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${formatScriptMarks(esc(title))}</p>`;
   }
   html += `<table class="om-table om-grid${checklist ? ' om-tbl-checklist' : ''}" style="width:${widthCss};margin:6px auto 12px;border-collapse:collapse;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};${checklist ? `border:1px solid ${TABLE_LINE}` : 'border:0'};outline:0;">`;
   html += `<colgroup>`;

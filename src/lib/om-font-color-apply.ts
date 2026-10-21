@@ -1,4 +1,4 @@
-import { applyRichStyle, displayLineHtml, serializeLineEl } from './om-rich-text';
+import { applyRichStyle, displayLineHtml, serializeLineEl, type RichScript } from './om-rich-text';
 
 export type ColorSavedSel = {
   startIndex: number;
@@ -153,4 +153,13 @@ export function applyMultiLineUnderline(
   saved?: ColorSavedSel | null
 ): HTMLElement[] {
   return paintJobs(jobsFor(root, saved), (raw, start, end) => applyRichStyle(raw, start, end, 'u'));
+}
+
+/** Subscript or superscript on the selection; again turns it off, the other one switches it. */
+export function applyMultiLineScript(
+  root: HTMLElement,
+  kind: RichScript,
+  saved?: ColorSavedSel | null
+): HTMLElement[] {
+  return paintJobs(jobsFor(root, saved), (raw, start, end) => applyRichStyle(raw, start, end, kind));
 }
