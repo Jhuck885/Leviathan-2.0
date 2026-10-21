@@ -4,7 +4,7 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
+import { PDFDict, PDFDocument, PDFName, PDFRawStream, PDFRef, StandardFonts, decodePDFRawStream } from 'pdf-lib';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
@@ -124,14 +124,14 @@ describe('stored drafts', () => {
 /** Each drawn string with the font resource and size it is drawn in. */
 async function drawn(bytes: Uint8Array) {
   const pdf = await PDFDocument.load(bytes);
-  const out: { font: string; size: number; ink: string; y: number; text: string }[] = [];
+  const out: { font: string; size: number; ink: string; x: number; y: number; text: string }[] = [];
   pdf.getPages().forEach((p) => {
     const contents = p.node.get(PDFName.of('Contents'));
     const refs = contents instanceof PDFRef ? [contents] : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
     refs.forEach((r) => {
       const ops = Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1');
-      for (const m of ops.matchAll(/([\d. ]+?) rg\s*\/(\S+) ([\d.]+) Tf\s*[\d.]+ TL\s*1 0 0 1 [\d.-]+ ([\d.-]+) Tm\s*<([0-9A-Fa-f]*)> Tj/g)) {
-        out.push({ font: m[2], size: Number(m[3]), ink: m[1].split(' ').map((v) => Number(v).toFixed(5)).join(' '), y: Number(m[4]), text: Buffer.from(m[5], 'hex').toString('latin1') });
+      for (const m of ops.matchAll(/([\d. ]+?) rg\s*\/(\S+) ([\d.]+) Tf\s*[\d.]+ TL\s*1 0 0 1 ([\d.-]+) ([\d.-]+) Tm\s*<([0-9A-Fa-f]*)> Tj/g)) {
+        out.push({ font: m[2], size: Number(m[3]), ink: m[1].split(' ').map((v) => Number(v).toFixed(5)).join(' '), x: Number(m[4]), y: Number(m[5]), text: Buffer.from(m[6], 'hex').toString('latin1') });
       }
     });
   });
@@ -198,7 +198,7 @@ describe('builder: SoloPageCard title', () => {
     expect(ed.className).toContain('font-bold');
     expect(ed.textContent).toBe('Read first');
     expect(ed.querySelector('em')?.textContent).toBe('Read');
-    // Two editors (title, page text); their toolbars show on focus.
+    // Two editors (title, page text) sharing one toolbar slot.
     expect(host.querySelectorAll('[contenteditable="true"]').length).toBe(2);
   });
 
@@ -293,6 +293,57 @@ describe('a title with part of it set regular', () => {
   });
 });
 
+describe('page before the sections: text PDF title pieces sit end to end', () => {
+  // Each piece is its own Tj, which does not kern, so the next piece starts at the unkerned width.
+  const widths = async () => {
+    const pdf = await PDFDocument.create();
+    const f = { Helvetica: await pdf.embedFont(StandardFonts.Helvetica), 'Helvetica-Bold': await pdf.embedFont(StandardFonts.HelveticaBold) };
+    return (text: string, font: string) => Array.from(text).reduce((w, c) => w + f[font.replace(/-\d+$/, '') as keyof typeof f].widthOfTextAtSize(c, 10), 0);
+  };
+  const pieces = async (titleRich: string, first: string) => {
+    const doc = html(CTX.trt, [page({ titleRich, title: visibleRichText(titleRich), titleBoldMarks: true })]);
+    const bytes = await writeOmPdfBytes(doc.slice(doc.indexOf('<div class="om-body"')), 'T', { linkColor: '#1F58A5' });
+    const d = await drawn(bytes);
+    const at = d.findIndex((x) => x.text.startsWith(first));
+    const end = d.findIndex((x, i) => i > at && x.y !== d[at].y);
+    return { bytes, run: d.slice(at, end < 0 ? undefined : end) };
+  };
+  const endToEnd = async (run: Awaited<ReturnType<typeof pieces>>['run']) => {
+    const w = await widths();
+    for (let i = 1; i < run.length; i += 1) expect(run[i].x).toBeCloseTo(run[i - 1].x + w(run[i - 1].text, run[i - 1].font), 3);
+  };
+
+  it("'AVATAR {b}To{/b}': To starts where the space after AVATAR ends", async () => {
+    const { run } = await pieces('AVATAR {b}To{/b}', 'AVATAR');
+    expect(run.map((x) => [x.text, x.font.replace(/-\d+$/, '')])).toEqual([
+      ['AVATAR ', 'Helvetica'],
+      ['To', 'Helvetica-Bold'],
+    ]);
+    await endToEnd(run);
+  });
+
+  it('IMPOR|TANT |NOTICE split: no piece overlaps the one before', async () => {
+    const { run } = await pieces('{b}IMPOR{/b}TANT {b}NOTICE{/b}', 'IMPOR');
+    expect(run.map((x) => x.text)).toEqual(['IMPOR', 'TANT ', 'NOTICE']);
+    await endToEnd(run);
+  });
+
+  it("a linked word's link area ends at the unkerned width of its text", async () => {
+    const { bytes, run } = await pieces('AVATAR {b}To{/b} [WAVE](https://example.com)', 'AVATAR');
+    expect(run.map((x) => x.text)).toEqual(['AVATAR ', 'To ', 'WAVE']);
+    await endToEnd(run);
+    const w = await widths();
+    const pdf = await PDFDocument.load(bytes);
+    const rects = pdf.getPages().flatMap((p) => {
+      const annots = p.node.Annots();
+      return annots ? annots.asArray().map((r) => (pdf.context.lookup(r, PDFDict).get(PDFName.of('Rect')) as unknown as { asArray(): { asNumber(): number }[] }).asArray().map((n) => n.asNumber())) : [];
+    });
+    const wave = run[2];
+    const rect = rects.find((r) => Math.abs(r[0] - wave.x) < 0.001)!;
+    expect(rect[2]).toBeCloseTo(wave.x + w('WAVE', wave.font), 3);
+  });
+});
+
 /** SoloPageCard that keeps its own page, as the builder does. */
 function Live({ start, seen }: { start: CustomSection; seen: Partial<CustomSection>[] }) {
   const [p, setP] = useState(start);
@@ -341,7 +392,8 @@ const select = async (ed: HTMLElement, a: number, b: number) => {
     ed.dispatchEvent(new MouseEvent('mouseup', { bubbles: true }));
   });
 };
-const toolbarOf = (ed: HTMLElement) => ed.parentElement!;
+/** The page-before card's shared toolbar slot, else the toolbar above the field. */
+const toolbarOf = (ed: HTMLElement) => ed.closest('[id^="om-sec-"]')?.querySelector<HTMLElement>('[data-om-toolbar-slot]') ?? ed.parentElement!;
 const pick = async (ed: HTMLElement, value: string) => {
   const s = toolbarOf(ed).querySelector<HTMLSelectElement>('select[aria-label="Format"]')!;
   await act(async () => {
@@ -410,32 +462,83 @@ describe('builder: title toolbar', () => {
     expect(toolbarOf(body).querySelector('button[aria-label="Bold"]')).toBeNull();
   });
 
-  it('one toolbar per block, shown on focus, at the page-text size; pages after a section keep their toolbar', async () => {
+  it('one toolbar slot under the label, always there: title controls while the title has focus, else the page text controls', async () => {
     const host = await mountLive(page(), []);
+    const card = host.querySelector<HTMLElement>('[id^="om-sec-"]')!;
     const [title, body] = [...host.querySelectorAll<HTMLElement>('[contenteditable="true"]')];
+    const slot = card.querySelector<HTMLElement>('[data-om-toolbar-slot]')!;
+    // Directly under the label row, before the title field.
+    expect(slot.previousElementSibling!.textContent).toContain('Page before the sections');
+    expect(slot.nextElementSibling!.contains(title)).toBe(true);
+    expect(slot.className).toBe('min-h-[32px]');
     const formats = () => host.querySelectorAll('select[aria-label="Format"]');
-    expect(formats().length).toBe(0);
+    const showing = () => (slot.querySelector('button[aria-label="Bold"]') ? 'title' : slot.querySelector('select[aria-label="Format"]') ? 'body' : 'none');
+    // Nothing focused: the page text controls, in the slot, and no other toolbar anywhere.
+    expect(showing()).toBe('body');
+    expect(formats().length).toBe(1);
+    expect(title.parentElement!.querySelector('select')).toBeNull();
+    expect(body.parentElement!.querySelector('select')).toBeNull();
     await act(async () => {
       title.focus();
     });
+    expect(showing()).toBe('title');
     expect(formats().length).toBe(1);
-    expect(toolbarOf(title).querySelector('select[aria-label="Format"]')).not.toBeNull();
-    const bar = toolbarOf(title).firstElementChild as HTMLElement;
+    const bar = slot.firstElementChild as HTMLElement;
     expect(bar.className).toBe('flex items-center gap-1.5 mb-1 flex-wrap');
     expect(bar.querySelector('label')!.className).toContain('h-7 px-1.5');
+    // Focus moving from the title to its own controls keeps them.
+    const fmt = slot.querySelector<HTMLSelectElement>('select[aria-label="Format"]')!;
+    await act(async () => {
+      fmt.focus();
+    });
+    expect(showing()).toBe('title');
+    expect(slot.querySelector('select[aria-label="Format"]')).toBe(fmt);
     await act(async () => {
       body.focus();
     });
-    expect(formats().length).toBe(1);
-    expect(toolbarOf(body).querySelector('select[aria-label="Format"]')).not.toBeNull();
+    expect(showing()).toBe('body');
     await act(async () => {
-      body.blur();
+      title.focus();
     });
-    expect(formats().length).toBe(0);
+    expect(showing()).toBe('title');
+    await act(async () => {
+      title.blur();
+    });
+    expect(showing()).toBe('body');
+    expect(card.querySelectorAll('[data-om-toolbar-slot]')).toHaveLength(1);
+    expect(card.querySelector('[data-om-toolbar-slot]')).toBe(slot);
     act(() => root?.unmount());
     root = null;
+    // Pages after a section keep their own toolbars, above each field, with no slot.
     const after = await mountLive(page({ insertAfter: '2', title: 'After' }), []);
+    expect(after.querySelector('[data-om-toolbar-slot]')).toBeNull();
     expect(after.querySelectorAll('select[aria-label="Format"]').length).toBe(1);
+  });
+
+  it('N1: typing a marked title back to all bold clears the marks flag', async () => {
+    const seen: Partial<CustomSection>[] = [];
+    const host = await mountLive(page({ titleRich: '{b}IMPORTANT {/b}NOTICE', title: 'IMPORTANT NOTICE', titleBoldMarks: true }), seen);
+    const title = host.querySelectorAll<HTMLElement>('[contenteditable="true"]')[0];
+    expect(title.className).toContain('font-normal');
+    // Still part regular: the flag stays.
+    await act(async () => {
+      title.innerHTML = '<div data-om-line=""><strong class="om-b">IMPORTANT </strong>NOT</div>';
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(seen.at(-1)).toMatchObject({ title: 'IMPORTANT NOT', titleBoldMarks: true });
+    // The regular part deleted: every character left is bold, so it is bold by default again.
+    await act(async () => {
+      title.innerHTML = '<div data-om-line=""><strong class="om-b">IMPORTANT </strong></div>';
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(seen.at(-1)!.titleBoldMarks).toBeUndefined();
+    expect(title.className).toContain('font-bold');
+    // Bold by default again: a new unmarked line is bold too, so the flag stays off.
+    await act(async () => {
+      title.innerHTML = '<div data-om-line=""><strong class="om-b">A</strong></div><div data-om-line="">b</div>';
+      title.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(seen.at(-1)).toMatchObject({ titleBoldMarks: undefined });
   });
 });
 

@@ -4,7 +4,7 @@ import { psBannerLabel } from '@/lib/om-ps-banner';
 import { useCallback, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
-import { XREF_TOKEN, plainTitleReadsAsRich, visibleRichText } from '@/lib/om-rich-text';
+import { XREF_TOKEN, plainTitleReadsAsRich, richAllBold, visibleRichText } from '@/lib/om-rich-text';
 import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SetSafetyLegendContext } from './om-safety-legend-context';
@@ -89,6 +89,11 @@ export function SoloPageCard({
   // (decided when the card opens, so typing in it never swaps the field); a page with a rich title always shows it.
   const [plainAtOpen] = useState(() => typeof page.titleRich !== 'string' && !plainTitleReadsAsRich(page.title || ''));
   const plainTitle = plainAtOpen && typeof page.titleRich !== 'string';
+  // A page before the sections has one toolbar slot under its label, always there so nothing moves on focus:
+  // the title's controls while the title (or its controls) has focus, else the page text's.
+  const sharedBar = pageBefore && !plainTitle;
+  const [slotEl, setSlotEl] = useState<HTMLDivElement | null>(null);
+  const [titleActive, setTitleActive] = useState(false);
   const movePageBlock = (index: number, dir: -1 | 1) => {
     const j = index + dir;
     if (j < 0 || j >= flow.length) return;
@@ -108,20 +113,29 @@ export function SoloPageCard({
           Remove page
         </button>
       </div>
-      {pageBefore && !plainTitle ? (
-        <div className="mb-1">
+      {sharedBar ? <div ref={setSlotEl} data-om-toolbar-slot="" className="min-h-[32px]" /> : null}
+      {sharedBar ? (
+        <div
+          className="mb-1"
+          onFocus={() => setTitleActive(true)}
+          onBlur={(e) => {
+            const to = e.relatedTarget as Node | null;
+            if (to && (e.currentTarget.contains(to) || slotEl?.contains(to))) return;
+            setTitleActive(false);
+          }}
+        >
           <RichTextArea
             rows={1}
             baseSize={14}
             boldDefault={!page.titleBoldMarks}
-            toolbarOnFocus
+            toolbarSlot={{ el: slotEl, shown: titleActive }}
             value={typeof page.titleRich === 'string' ? page.titleRich : (page.title || '').trim()}
             xrefButton={false}
             onChange={(titleRich, meta) => {
               // The plain title (cross-reference notices, builder search) has no reference tokens.
               const title = visibleRichText(titleRich).replace(XREF_TOKEN, '');
-              // Bold marks only while part of the title is regular; an emptied title is bold by default again.
-              const marks = meta ? !meta.boldDefault : !!page.titleBoldMarks && !!title.trim();
+              // Bold marks only while part of the title is regular; an emptied or all-bold title is bold by default again.
+              const marks = meta ? !meta.boldDefault : !!page.titleBoldMarks && !!title.trim() && !richAllBold(titleRich.split('\n'));
               onPatch({ titleRich, title, titleBoldMarks: marks || undefined });
             }}
             placeholder="Optional title"
@@ -146,7 +160,7 @@ export function SoloPageCard({
           </div>
           )}
           {item.kind === 'body' ? (
-            <RichTextArea alignButtons toolbarOnFocus={pageBefore && !plainTitle} rows={4} value={page.content || ''} onChange={(content) => onPatch({ content })} placeholder="Page text" />
+            <RichTextArea alignButtons toolbarSlot={sharedBar ? { el: slotEl, shown: !titleActive } : undefined} rows={4} value={page.content || ''} onChange={(content) => onPatch({ content })} placeholder="Page text" />
           ) : null}
           {item.kind === 'box'
             ? boxes.filter((box) => box.id === item.id).map((box) => (

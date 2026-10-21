@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   INDENT_UNIT,
   INDENT_PX,
@@ -55,8 +56,11 @@ type Props = {
    * False once part of it is regular: then only the bold marks are bold.
    */
   boldDefault?: boolean;
-  /** Show the toolbar only while the field or the toolbar has focus. */
-  toolbarOnFocus?: boolean;
+  /**
+   * The toolbar goes into this element (a slot several fields share) and only while `shown`;
+   * the field itself then has no toolbar above it.
+   */
+  toolbarSlot?: { el: HTMLElement | null; shown: boolean };
   /** False: no Cross-ref button (a page's title). */
   xrefButton?: boolean;
 };
@@ -370,7 +374,7 @@ export function RichTextArea({
   compact = false,
   baseSize,
   boldDefault,
-  toolbarOnFocus = false,
+  toolbarSlot,
   xrefButton = true,
 }: Props) {
   const rootRef = useRef<HTMLDivElement>(null);
@@ -382,7 +386,6 @@ export function RichTextArea({
   const xref = useXrefContext();
   const [xrefOpen, setXrefOpen] = useState(false);
   const [xrefQuery, setXrefQuery] = useState('');
-  const [focusWithin, setFocusWithin] = useState(false);
   const [boldPressed, setBoldPressed] = useState(true);
 
   useEffect(() => {
@@ -865,19 +868,7 @@ export function RichTextArea({
   const btn =
     'inline-flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red font-semibold';
 
-  return (
-    <div
-      className="w-full"
-      onFocus={toolbarOnFocus ? () => setFocusWithin(true) : undefined}
-      onBlur={
-        toolbarOnFocus
-          ? (e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setFocusWithin(false);
-            }
-          : undefined
-      }
-    >
-      {toolbarOnFocus && !focusWithin ? null : (
+  const toolbar = (
       <div
         className={compact ? 'flex items-center gap-1 mb-0.5 flex-wrap' : 'flex items-center gap-1.5 mb-1 flex-wrap'}
         onMouseDownCapture={() => {
@@ -1061,7 +1052,11 @@ export function RichTextArea({
           Enter
         </button>
       </div>
-      )}
+  );
+
+  return (
+    <div className="w-full">
+      {toolbarSlot ? (toolbarSlot.el && toolbarSlot.shown ? createPortal(toolbar, toolbarSlot.el) : null) : toolbar}
       <div
         ref={rootRef}
         contentEditable

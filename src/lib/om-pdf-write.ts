@@ -567,11 +567,19 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
           runs.forEach((r) => {
             const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
             page.drawText(r.text, { x, y: y - size, size, font: runFont, color: ink });
-            x += runFont.widthOfTextAtSize(r.text, size);
+            // Each piece is its own Tj, which does not kern: the next one starts at the unkerned width.
+            x += unkernedWidth(r.text, runFont, size);
           });
         });
         if (!w.href) return;
-        const end = start + pieces.reduce((n, pc) => n + measure(pc.text.trimEnd(), pc.regular ? font : bold, size, fonts), 0);
+        const pieceWidth = (pc: { text: string; regular: boolean }) => {
+          const text = pc.text.trimEnd();
+          const used = pc.regular ? font : bold;
+          if (!fonts.symbol || !SYMBOL_FONT_RE.test(text)) return unkernedWidth(text, used, size);
+          const sym = fonts.symbol;
+          return runsOf(text).reduce((n, r) => n + unkernedWidth(r.text, r.symbol ? sym : used, size), 0);
+        };
+        const end = start + pieces.reduce((n, pc) => n + pieceWidth(pc), 0);
         const rect = [start, y - size - size * 0.25, end, y - size + size * 0.95];
         if (w.href.startsWith('#')) {
           xrefLinks.push({ page, rect, id: w.href.slice(1) });
