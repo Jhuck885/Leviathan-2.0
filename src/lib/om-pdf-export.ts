@@ -384,13 +384,13 @@ export function installTheadRunningHeader(doc: Document): void {
   });
 
   const bodyRuns = collectBodyPrintRuns(root);
-  const landscape = bodyRuns.some((run) => run.blocks.length && run.landscape);
-  if (landscape) {
-    // Installed before the keep checks: a landscape run's page box is read from @page landscape.
-    const style = doc.createElement('style');
-    style.id = 'om-landscape-print-css';
-    style.textContent = LANDSCAPE_PRINT_CSS;
-    doc.head.appendChild(style);
+  let landscapeCss: HTMLStyleElement | null = null;
+  if (bodyRuns.some((run) => run.blocks.length && run.landscape)) {
+    // In place before the keep checks: a landscape run's page box is read from @page landscape.
+    landscapeCss = doc.createElement('style');
+    landscapeCss.id = 'om-landscape-print-css';
+    landscapeCss.textContent = LANDSCAPE_PRINT_CSS;
+    doc.head.appendChild(landscapeCss);
   }
   // Each run's keep-together tables are checked against the page that run prints on.
   bodyRuns.forEach((run) => releaseOverPageKeeps(root, run.blocks, headerCell, printRunPageBox(doc, run.landscape)));
@@ -399,6 +399,8 @@ export function installTheadRunningHeader(doc: Document): void {
   while (root.firstChild) root.removeChild(root.firstChild);
   frontMatter.forEach((el) => root.appendChild(el));
   if (!runs.some((run) => run.blocks.length)) return;
+  // Kept last in the head, where the print window has always had it.
+  if (landscapeCss) doc.head.appendChild(landscapeCss);
 
   let majorBreaks = 0;
   runs.forEach((run, i) => {
