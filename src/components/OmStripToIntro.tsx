@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { OmRemovedDrawer } from './OmRemovedDrawer';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 
@@ -11,6 +11,8 @@ export function OmStripToIntro(props: {
   hiddenItems?: { id: string; label: string }[];
   onRestore?: (id: string) => void;
   hiddenIds?: string[];
+  /** Shown in place of the removed-sections note (Restore removed). */
+  restoreSlot?: ReactNode;
 }) {
   useEffect(() => {
     document.querySelectorAll('.border-amber-300.bg-amber-50').forEach((el) => {
@@ -67,7 +69,9 @@ export function OmStripToIntro(props: {
           <span className="text-[11px] text-gray-500">Confirm before delete. Unused sections leave the page.</span>
         )}
       </div>
-      {props.hiddenItems && props.onRestore ? (
+      {props.restoreSlot ? (
+        props.restoreSlot
+      ) : props.hiddenItems && props.onRestore ? (
         <OmRemovedDrawer items={props.hiddenItems} onRestore={props.onRestore} />
       ) : props.hiddenCount > 0 ? (
         <p className="text-[11px] text-gray-400 mt-1">Removed sections stay off the page. They are not listed here.</p>

@@ -17,6 +17,8 @@ import { OmCoverPanel } from './OmCoverPanel';
 import { DocumentContextBar } from './DocumentContextBar';
 import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
 import { OmStripToIntro } from './OmStripToIntro';
+import { OmRestoreRemoved } from './OmRestoreRemoved';
+import type { RemovedItem } from '@/lib/om-restore-removed';
 import { OmTocPanel } from './OmTocPanel';
 import {
   type MediaMap,
@@ -246,6 +248,8 @@ export function OmBuilderCanvas(props: {
   hideIds: (ids: string[]) => void;
   renameSection: (id: string, title: string) => void;
   deleteSection: (id: string) => void;
+  removedItems?: RemovedItem[];
+  restoreSections?: (ids: string[]) => void;
   showPreview: boolean;
   previewRef: RefObject<HTMLDivElement | null>;
   buildPreviewHTML: () => string;
@@ -261,7 +265,7 @@ export function OmBuilderCanvas(props: {
     cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
     handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
-    toggleMajor, toggleSub, hideIds, renameSection, deleteSection,
+    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus,
   } = props;
@@ -517,6 +521,9 @@ export function OmBuilderCanvas(props: {
           onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
           onRemoveAll={() => hideIds(idsForAllSections(tpl.fixed, tpl.majorSectionCount))}
           hiddenIds={sectionOverrides.hidden}
+          restoreSlot={
+            removedItems?.length && restoreSections ? <OmRestoreRemoved items={removedItems} onRestore={restoreSections} /> : undefined
+          }
         />
 
         <div className="mb-3 rounded border border-[#1565A3]/40 bg-white p-3">
