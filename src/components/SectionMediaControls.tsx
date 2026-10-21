@@ -492,10 +492,10 @@ export function SectionMediaControls({
   }
 
   const busy = showTableEditor || showAlertEditor;
-  // Menu items that cannot be used here stay listed, off, with the reason.
+  // Menu items that cannot be used here stay listed, off, with the reason: the state, then what to do.
   const unavailable = (reason?: string) => (reason ? { disabled: true, reason } : {});
-  const busyReason = busy ? 'Finish or cancel the open editor first.' : undefined;
-  const noTables = busyReason || (hideTableAdd ? 'Tables are not added in this section.' : undefined);
+  const busyReason = busy ? 'Another editor is open. Finish or cancel it first.' : undefined;
+  const noTables = busyReason || (hideTableAdd ? 'Tables are off in this section. Add the table in another section.' : undefined);
 
   function renderAlert(al: SectionSafetyAlert, index: number) {
     return (
@@ -1201,7 +1201,7 @@ export function SectionMediaControls({
                   {
                     label: 'Attachment index (TOC)',
                     onSelect: addAttachmentIndex,
-                    ...unavailable(attachmentIndexLocked ? 'The Attachment Index here is locked. Unlock it to add a row.' : noTables),
+                    ...unavailable(attachmentIndexLocked ? 'Attachment index is locked. Unlock it to add a row.' : noTables),
                   },
                   { kind: 'header', label: 'Data insert' },
                   { label: 'Safety alert', onSelect: () => setShowAlertEditor(true), ...unavailable(busyReason) },
@@ -1211,11 +1211,11 @@ export function SectionMediaControls({
                     ...unavailable(
                       busyReason ||
                         (media.safetyLegend
-                          ? 'This section already has the safety legend.'
+                          ? 'Safety legend is already in this section. Edit or remove the one here.'
                           : templateLegend
-                            ? 'The template already prints the safety legend here.'
+                            ? 'Safety legend is printed here by the template. No need to add it.'
                             : legendDropped
-                              ? 'This section does not print, so a legend here would not print.'
+                              ? 'This section does not print. Add the safety legend to a section that prints.'
                               : undefined)
                     ),
                   },

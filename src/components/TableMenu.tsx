@@ -118,8 +118,13 @@ export function TableMenu({
         className={`flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
           reason ? 'cursor-not-allowed text-gray-400' : ''
         } ${it.kind !== 'check' && it.danger ? 'text-red-600' : ''} ${
-          // the section menu has no check items: no check column, and a clear keyboard focus mark
-          text ? 'focus-visible:bg-blue-50 focus-visible:shadow-[inset_3px_0_0_#1565A3]' : ''
+          // the section menu has no check items: no check column, and a clear keyboard focus mark:
+          // blue bar and tint on an item that works, a gray bar and no tint on one that is off
+          text
+            ? reason
+              ? 'focus-visible:shadow-[inset_3px_0_0_#9CA3AF]'
+              : 'focus-visible:bg-blue-50 focus-visible:shadow-[inset_3px_0_0_#1565A3]'
+            : ''
         }`}
       >
         {text ? null : (
@@ -196,7 +201,9 @@ export function TableMenu({
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKey}
-          className="fixed z-[70] min-w-[150px] rounded border border-gray-300 bg-white py-1 shadow-lg text-[11px] text-gray-800"
+          // With text (the section menu): one fixed width, that of its widest state (an item off with its
+          // reason), so the menu does not change width between states; a longer reason wraps.
+          className={`fixed z-[70] ${text ? 'w-[290px]' : 'min-w-[150px]'} rounded border border-gray-300 bg-white py-1 shadow-lg text-[11px] text-gray-800`}
           style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
         >
           {groups.map((g, gi) =>

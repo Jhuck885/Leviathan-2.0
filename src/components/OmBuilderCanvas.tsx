@@ -193,7 +193,7 @@ export function SoloPageCard({
             },
           },
           { label: 'Page after', onSelect: () => onAddBeside('after') },
-          { label: 'Add section', onSelect: () => {}, disabled: true, reason: 'A full page has no sections under it. Use Page before or Page after.' },
+          { label: 'Add section', onSelect: () => {}, disabled: true, reason: 'Full pages have no sections under them. Use Page before or Page after.' },
         ]}
         onChange={(next) => {
           const known = new Set((media.tables || []).map((table) => table.id));

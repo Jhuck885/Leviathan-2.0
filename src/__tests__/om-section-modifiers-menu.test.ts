@@ -151,9 +151,9 @@ describe('Section / Data modifiers button and menu', () => {
       return out;
     };
     const legend: [Record<string, unknown>, string][] = [
-      [{ templateLegend: true }, 'The template already prints the safety legend here.'],
-      [{ legendDropped: true }, 'This section does not print, so a legend here would not print.'],
-      [{ media: { ...empty(), safetyLegend: true } }, 'This section already has the safety legend.'],
+      [{ templateLegend: true }, 'Safety legend is printed here by the template. No need to add it.'],
+      [{ legendDropped: true }, 'This section does not print. Add the safety legend to a section that prints.'],
+      [{ media: { ...empty(), safetyLegend: true } }, 'Safety legend is already in this section. Edit or remove the one here.'],
     ];
     for (const [extra, why] of legend) {
       const host = await mount(controls(extra).el);
@@ -166,14 +166,14 @@ describe('Section / Data modifiers button and menu', () => {
     let host = await mount(controls({ hideTableAdd: true }).el);
     expect(await sectionMenuLabels(host)).toEqual([...SECTION_LIST, ...DATA_LIST]);
     expect(await sectionMenuEnabled(host)).toEqual(['Page before', 'Text box', 'Page after', 'Add section', 'Safety alert', 'Safety legend', 'Figure']);
-    expect((await reasonOf(host, 'Data table')).title).toBe('Tables are not added in this section.');
+    expect((await reasonOf(host, 'Data table')).title).toBe('Tables are off in this section. Add the table in another section.');
     act(() => root!.unmount());
     root = null;
     // While the alert (or a table) editor is open the section's own items still work; the rest wait for it.
     host = await mount(controls().el);
     await chooseSectionItem(host, 'Safety alert');
     expect(await sectionMenuEnabled(host)).toEqual(['Page before', 'Text box', 'Page after', 'Add section']);
-    expect((await reasonOf(host, 'Figure')).title).toBe('Finish or cancel the open editor first.');
+    expect((await reasonOf(host, 'Figure')).title).toBe('Another editor is open. Finish or cancel it first.');
     act(() => root!.unmount());
     root = null;
     const hmi = vi.fn();
@@ -196,7 +196,7 @@ describe('Section / Data modifiers button and menu', () => {
     const locked: SectionTable = { id: 'toc_l', title: '', variant: 'toc', headers: ['Attachment', 'Page'], rows: [['A', '1']], rowKinds: ['data'], locked: true };
     const seen: SectionMedia[] = [];
     const host = await mount(controls({ media: { ...empty(), tables: [locked], blockOrder: [{ kind: 'table', id: 'toc_l' }] } }, (m) => seen.push(m)).el);
-    const why = 'The Attachment Index here is locked. Unlock it to add a row.';
+    const why = 'Attachment index is locked. Unlock it to add a row.';
     const item = (await sectionMenuItems(host)).find((b) => itemLabel(b) === 'Attachment index (TOC)')!;
     expect(item.getAttribute('aria-disabled')).toBe('true');
     expect(item.disabled).toBe(false);
@@ -213,6 +213,29 @@ describe('Section / Data modifiers button and menu', () => {
     expect(document.activeElement).toBe(item);
     await key(item, 'ArrowDown');
     expect(focused()).toBe('Safety alert');
+  });
+
+  it('one fixed width in every state; a focused off item gets a gray bar and no blue tint, a working item the blue bar', async () => {
+    const menuClass = (host: HTMLElement) => host.querySelector('[role="menu"]')!.className.split(/\s+/);
+    const open = await mount(controls().el);
+    await sectionMenuItems(open);
+    const openCls = menuClass(open);
+    expect(openCls).toContain('w-[290px]');
+    expect(openCls.some((c) => c.startsWith('min-w-'))).toBe(false);
+    const active = (await sectionMenuItems(open)).find((b) => itemLabel(b) === 'Safety alert')!;
+    expect(active.className).toContain('focus-visible:bg-blue-50');
+    expect(active.className).toContain('focus-visible:shadow-[inset_3px_0_0_#1565A3]');
+    act(() => root!.unmount());
+    root = null;
+    const locked: SectionTable = { id: 'toc_l', title: '', variant: 'toc', headers: ['Attachment', 'Page'], rows: [['A', '1']], rowKinds: ['data'], locked: true };
+    const host = await mount(controls({ media: { ...empty(), tables: [locked], blockOrder: [{ kind: 'table', id: 'toc_l' }] } }).el);
+    const off = (await sectionMenuItems(host)).find((b) => itemLabel(b) === 'Attachment index (TOC)')!;
+    expect(menuClass(host)).toEqual(openCls);
+    expect(off.className).toContain('focus-visible:shadow-[inset_3px_0_0_#9CA3AF]');
+    expect(off.className).not.toContain('#1565A3');
+    expect(off.className).not.toContain('bg-blue');
+    off.focus();
+    expect(document.activeElement).toBe(off);
   });
 
   it('keyboard: ArrowDown opens on the first item; arrows wrap, Home/End jump, headers are skipped; Esc closes and refocuses the button', async () => {
@@ -346,7 +369,7 @@ describe('the section hosts pass their own items, with the old payloads', () => 
     expect(await sectionMenuLabels(host)).toEqual([...SECTION_LIST, ...DATA_LIST]);
     const add = (await sectionMenuItems(host)).find((b) => itemLabel(b) === 'Add section')!;
     expect(add.getAttribute('aria-disabled')).toBe('true');
-    expect(add.title).toBe('A full page has no sections under it. Use Page before or Page after.');
+    expect(add.title).toBe('Full pages have no sections under them. Use Page before or Page after.');
     await act(async () => sectionMenuButton(host)!.click());
     await chooseSectionItem(host, 'Page before');
     await chooseSectionItem(host, 'Page after');
