@@ -81,7 +81,7 @@ type Word = { text: string; href: string | null };
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label';
 
 type Block =
-  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true }
+  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true }
   | { kind: 'img'; src: string }
   | { kind: 'gap' }
   /** Start of a landscape section (true) or the end of one (false). */
@@ -264,7 +264,8 @@ function blocksFromHtml(html: string, strip = false): Block[] {
           if (i) words.push({ text: '|', href: null });
           words.push(...cell);
         });
-      if (words.length) push({ kind: 'p', text: words.map((w) => w.text).join(' '), words, row: true });
+      const head = !!el.closest('thead') || Array.from(el.children).every((c) => c.tagName.toLowerCase() === 'th');
+      if (words.length) push({ kind: 'p', text: words.map((w) => w.text).join(' '), words, row: true, ...(head ? { head: true as const } : {}) });
       return;
     }
     Array.from(el.children).forEach((child) => walk(child));
@@ -521,8 +522,9 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     }
     const lines = wrap(b.words, font, FONT_SIZE, maxW, fonts);
     // A table row is kept on one page: one that does not fit at the foot starts the next page,
-    // unless it is taller than a page.
-    const rest = (lines.length - 1) * LINE + MARGIN + FONT_SIZE;
+    // unless it is taller than a page. A header row keeps the first line of the row under it.
+    const under = b.kind === 'p' && b.head && blocks[bi + 1]?.kind === 'p' && (blocks[bi + 1] as { row?: true }).row ? LINE + 4 : 0;
+    const rest = (lines.length - 1) * LINE + MARGIN + FONT_SIZE + under;
     if (b.row && y < rest && pageH - MARGIN >= rest) newPage();
     drawLines(lines, font, FONT_SIZE, LINE);
     if (b.kind === 'p') y -= 4;

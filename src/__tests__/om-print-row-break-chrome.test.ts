@@ -3,13 +3,16 @@
  *
  * The fixture (fixtures/row-break-print-fixture.ts) is a print window with a 40-row troubleshooting
  * table under the app's print CSS, with fixed line heights. Each row carries markers S<i> (start of
- * its first cell) and E<i> (end of its last cell) in inline <h6> elements, so Chrome's PDF outline
+ * its last cell) and E<i> (end of its last cell) in inline <h6> elements, so Chrome's PDF outline
  * gives the printed page of both ends of every row. For each pad the page is first laid out the way
- * the export does it (releaseOversizedRows, then measurePrintPages as the TOC measure does) and
- * then printed to PDF, which is read back with pdf-lib:
+ * the export does it (releaseOversizedRows, repeatMergedCellsAtPageBreaks, then measurePrintPages as
+ * the TOC measure does) and then printed to PDF, which is read back with pdf-lib:
  * - no row prints on two pages, except a row taller than a page, which is the only one released;
+ * - a merged cell (rowspan) group that fits a page prints whole on one page; the rows of one taller
+ *   than a page are the ones released;
  * - the measured page of every row and heading, and the page count, are the printed ones;
- * - on every page the table prints on, the last row closes with a bottom border across the table;
+ * - on every page the table prints on, the last row closes with a bottom border across the table,
+ *   a split row too (the footer added with a released row);
  * - every page the table continues on starts with the repeated (blue) header row.
  * Skipped where no Chrome is installed, except in CI (CI set), where a missing Chrome fails.
  */
@@ -27,6 +30,7 @@ const CHROME = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/goog
 );
 
 type Laid = { key: string; html: string; rows: number[]; heads: number[]; pageCount: number; released: number[] };
+type Job = [key: string, pad: number, tallRow: number, merge?: number];
 
 const chrome = (dir: string, args: string[]) =>
   execFileSync(CHROME!, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-pdf-header-footer', `--user-data-dir=${path.join(dir, 'profile')}`, ...args], {
@@ -35,11 +39,13 @@ const chrome = (dir: string, args: string[]) =>
     stdio: ['ignore', 'pipe', 'ignore'],
   }).toString();
 
-/** Lay each [key, pad, tall row] out in Chrome as the export does; returns the measured pages. */
-async function layOut(dir: string, jobs: [string, number, number][]): Promise<Laid[]> {
+/** Lay each [key, pad, tall row, merge] out in Chrome as the export does; returns the measured pages. */
+async function layOut(dir: string, jobs: Job[]): Promise<Laid[]> {
   const lib = await build({
     stdin: {
-      contents: "import { measurePrintPages, releaseOversizedRows } from './om-print-pages';\n(window as any).OMPM = { measurePrintPages, releaseOversizedRows };",
+      contents:
+        "import { measurePrintPages, releaseOversizedRows } from './om-print-pages';\nimport { repeatMergedCellsAtPageBreaks } from './om-print-merge';\n" +
+        '(window as any).OMPM = { measurePrintPages, releaseOversizedRows, repeatMergedCellsAtPageBreaks };',
       resolveDir: path.join(__dirname, '..', 'lib'),
       loader: 'ts',
     },
@@ -51,15 +57,18 @@ async function layOut(dir: string, jobs: [string, number, number][]): Promise<La
   const run = `
     const out = [];
     const root = document.getElementById('om-root');
-    for (const [key, pad, tall, html] of ${JSON.stringify(jobs.map(([k, p, t]) => [k, p, t, rowBreakPrintRoot(p, t)]))}) {
+    for (const [key, html] of ${JSON.stringify(jobs.map(([k, p, t, g]) => [k, rowBreakPrintRoot(p, t, g)]))}) {
       root.innerHTML = html;
       const rows = Array.from(root.querySelector('table.om-grid').tBodies[0].rows);
       rows.forEach((r, i) => {
         r.setAttribute('data-x', i);
-        r.cells[0].insertAdjacentHTML('afterbegin', '<h6 class="om-mark">S' + i + '</h6>');
-        r.cells[r.cells.length - 1].insertAdjacentHTML('beforeend', '<h6 class="om-mark">E' + i + '</h6>');
+        // Both in the last cell, never a merged one: a cut merged cell repeats its text on the next page.
+        const last = r.cells[r.cells.length - 1];
+        last.insertAdjacentHTML('afterbegin', '<h6 class="om-mark">S' + i + '</h6>');
+        last.insertAdjacentHTML('beforeend', '<h6 class="om-mark">E' + i + '</h6>');
       });
-      const released = OMPM.releaseOversizedRows(root).map((r) => rows.indexOf(r));
+      const released = OMPM.releaseOversizedRows(root).map((r) => rows.indexOf(r)).sort((a, b) => a - b);
+      OMPM.repeatMergedCellsAtPageBreaks(root);
       const heads = Array.from(root.querySelectorAll('h3[data-sec]'));
       const m = OMPM.measurePrintPages(root, 'tr[data-x], h3[data-sec]');
       out.push({ key, released, rows: rows.map((r) => m.pages.get(r) || 0), heads: heads.map((h) => m.pages.get(h) || 0), pageCount: m.pageCount, html: root.innerHTML });
@@ -176,7 +185,7 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
     }
   }, 180000);
 
-  it('a row taller than a page still splits, is the one row released, and the pages stay measured right', async () => {
+  it('a row taller than a page still splits, is the one row released, closed at each break, and the pages stay measured right', async () => {
     if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the row break Chrome test must run in CI');
     const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
     try {
@@ -188,12 +197,54 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
         expect({ key: l.key, released: l.released, split: start.map((s, i) => (s !== end[i] ? i : -1)).filter((i) => i >= 0) }).toEqual({ key: l.key, released: [12], split: [12] });
         expect(end[12] - start[12]).toBeGreaterThanOrEqual(1);
         expect({ key: l.key, rows: l.rows, pages: l.pageCount }).toEqual({ key: l.key, rows: start, pages: printed.pageCount });
-        // Pages where the table ends on a whole row keep their closing border.
-        const whole = [...new Set(start)].filter((p) => p !== start[12] || end[12] === p);
-        expect({ key: l.key, open: openFeet(printed, whole.filter((p) => !(p >= start[12] && p < end[12]))) }).toEqual({ key: l.key, open: [] });
+        // Every page the table prints on closes with a border, the pages the tall row splits on too.
+        const onPages = [...new Set([...start, ...end])];
+        expect({ key: l.key, open: openFeet(printed, onPages) }).toEqual({ key: l.key, open: [] });
       }
     } finally {
       if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
     }
   }, 180000);
+
+  it('a merged group moves to the next page whole; one taller than a page is released, closed at each break, and measured right', async () => {
+    if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the row break Chrome test must run in CI');
+    const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
+    try {
+      const small: Job[] = [0, 95, 205, 330].map((p) => [`m4p${p}`, p, -1, 4]);
+      // Groups of 15 and 35 rows, each taller than the room left on its page; 11 layouts.
+      const big: Job[] = [
+        ...[0, 60, 120, 180, 240, 300, 360].map((p): Job => [`m15p${p}`, p, -1, 15]),
+        ...[0, 100, 200, 300].map((p): Job => [`m35p${p}`, p, -1, 35]),
+      ];
+      const laid = await layOut(dir, [...small, ...big]);
+      for (const l of laid) {
+        const merge = Number(/^m(\d+)/.exec(l.key)![1]);
+        const printed = await print(dir, l.key, l.html);
+        const start = l.rows.map((_, i) => printed.marks[`S${i}`]);
+        const end = l.rows.map((_, i) => printed.marks[`E${i}`]);
+        expect({ key: l.key, rows: l.rows, heads: l.heads, pages: l.pageCount }).toEqual({
+          key: l.key,
+          rows: start,
+          heads: ['6', '6.1', '6.2', '6.3'].map((n) => printed.marks[`${n} ${n === '6' ? 'Troubleshooting Guide' : 'After the table'}`]),
+          pages: printed.pageCount,
+        });
+        const onPages = [...new Set([...start, ...end])];
+        expect({ key: l.key, open: openFeet(printed, onPages) }).toEqual({ key: l.key, open: [] });
+        const headless = onPages.filter((p) => !printed.rects[p - 1].some((r) => r.fill === BLUE_FILL && r.h > 10));
+        expect({ key: l.key, headless }).toEqual({ key: l.key, headless: [] });
+        const group = Array.from({ length: merge }, (_, i) => 2 + i);
+        if (merge === 4) {
+          expect({ key: l.key, released: l.released, groupPages: end[2 + merge - 1] - start[2] }).toEqual({ key: l.key, released: [], groupPages: 0 });
+        } else {
+          expect({ key: l.key, released: l.released }).toEqual({ key: l.key, released: group });
+          expect(end[2 + merge - 1]).toBeGreaterThan(start[2]);
+        }
+        // Only rows of a released group may print on two pages.
+        const split = start.map((s, i) => (s !== end[i] ? i : -1)).filter((i) => i >= 0);
+        expect({ key: l.key, outside: split.filter((i) => !l.released.includes(i)) }).toEqual({ key: l.key, outside: [] });
+      }
+    } finally {
+      if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
+    }
+  }, 240000);
 });

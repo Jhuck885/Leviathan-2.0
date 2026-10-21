@@ -160,7 +160,7 @@ export function buildPrintCss(brandBlue: string): string {
     border: 1px solid #111 !important; background-color: ${blue} !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  ${dataTable} tr, ${dataTable} th, ${dataTable} td { page-break-inside: auto !important; break-inside: auto !important; }
+  ${dataTable} th, ${dataTable} td { page-break-inside: auto !important; break-inside: auto !important; }
   ${dataTable} td, ${dataTable} th {
     white-space: normal !important;
     overflow-wrap: break-word !important;
@@ -588,13 +588,13 @@ export async function exportOmPdf(
     console.warn('Acrobat sanitize failed', err);
   }
 
-  // Table rows print whole; one taller than a page cannot and splits across pages.
+  // Table rows, and the rows of a merged cell, print whole; ones taller than a page cannot and split.
   try {
     const root = w.document.getElementById('om-root');
     const split = root ? releaseOversizedRows(root) : [];
     if (split.length) {
       const rows = split.map((row) => `"${(row.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80)}"`);
-      console.warn(`Table row taller than a page splits across pages (${split.length}): ${rows.join('; ')}`);
+      console.warn(`Table rows that do not fit on one page (a row or merged cell taller than a page) split across pages (${split.length}): ${rows.join('; ')}`);
     }
   } catch (err) {
     console.warn('Table row check failed', err);

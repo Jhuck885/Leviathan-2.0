@@ -219,25 +219,37 @@ function spacer(doc: Document, h: number): HTMLElement {
  * space left at the foot of page k stays blank. A gap that starts in column k would first fill that
  * space, so it is grown by it: the continuation then starts exactly h down column k + 1.
  */
-function insertGap(pages: Pages, before: Node, k: number, h: number) {
+function insertGap(pages: Pages, before: Node, k: number, h: number): number {
   const s = spacer(before.ownerDocument!, h);
   before.parentNode!.insertBefore(s, before);
   const r = Array.from(s.getClientRects()).find((x) => x.width > 0 || x.height > 0);
-  if (!r || pages.colAt(r.left) > k) return;
+  if (!r || pages.colAt(r.left) > k) return 0;
   const rest = pages.box.getBoundingClientRect().top + pages.height - r.top;
   if (rest > 0) s.style.height = `${h + rest}px`;
+  return Math.max(0, rest);
 }
 
-/** Push the part of a split table cell that continues after column k down by h. */
-function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number): boolean {
+/**
+ * Push the part of a split table cell that continues after column k down by h; returns the space
+ * left blank at the foot of column k by that (or -1 when nothing continues). With a reserve,
+ * what falls in the last `reserve` px of column k (where Chrome prints the table's repeated
+ * footer) continues after the break too.
+ */
+function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number, reserve = 0): number {
   const doc = cell.ownerDocument;
+  const foot = pages.box.getBoundingClientRect().top + pages.height - reserve;
+  // A text box is the glyph box: its line ends half the leading lower.
+  const past = (r: DOMRect, lineH = 0) =>
+    pages.colAt(r.left) > k || (reserve > 0 && pages.colAt(r.left) === k && r.bottom + Math.max(0, (lineH - r.height) / 2) > foot + 0.01);
   const walker = doc.createTreeWalker(cell, 5 /* SHOW_ELEMENT | SHOW_TEXT */);
   for (let n = walker.nextNode(); n; n = walker.nextNode()) {
     if (n.nodeType === 3) {
       const text = n as Text;
+      const lineH = parseFloat(doc.defaultView!.getComputedStyle(text.parentElement!).lineHeight) || 0;
+      const at = (r: DOMRect) => past(r, lineH);
       const range = doc.createRange();
       range.selectNodeContents(text);
-      if (!Array.from(range.getClientRects()).some((r) => pages.colAt(r.left) > k)) continue;
+      if (!Array.from(range.getClientRects()).some(at)) continue;
       let lo = 0;
       let hi = text.data.length - 1;
       while (lo < hi) {
@@ -245,21 +257,19 @@ function gapAfterBreak(pages: Pages, cell: Element, k: number, h: number): boole
         range.setStart(text, mid);
         range.setEnd(text, mid + 1);
         const r = range.getClientRects()[0];
-        if (r && pages.colAt(r.left) > k) hi = mid;
+        if (r && at(r)) hi = mid;
         else lo = mid + 1;
       }
-      insertGap(pages, lo > 0 ? text.splitText(lo) : text, k, h);
-      return true;
+      return insertGap(pages, lo > 0 ? text.splitText(lo) : text, k, h);
     }
     const el = n as Element;
     if (el.firstChild) continue;
-    const col = pages.first(el);
-    if (col != null && col > k) {
-      insertGap(pages, el, k, h);
-      return true;
+    const box = Array.from(el.getClientRects()).find((x) => x.width > 0 || x.height > 0);
+    if (box && past(box)) {
+      return insertGap(pages, el, k, h);
     }
   }
-  return false;
+  return -1;
 }
 
 /**
@@ -413,16 +423,54 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
       (start as HTMLElement).style.setProperty('break-before', 'column', 'important');
     }
     freezeMergedRows(pages, table);
+    // A footer group (the closing border of a table with a split row) is repeated by Chrome at the
+    // foot of each page the table breaks on. Measured in Chrome print: a row kept whole ends half a
+    // pixel above the footer (its collapsed bottom border is drawn whole there), and the text of a
+    // row split at the foot ends above the split cell's own bottom border, drawn over the footer.
+    const foot = table.tFoot && view.getComputedStyle(table.tFoot).display === 'table-footer-group' ? table.tFoot : null;
+    const footH = foot ? foot.getBoundingClientRect().height : 0;
+    const rowReserve = foot ? footH + 0.5 : 0;
+    const cellReserve = (cell: Element) => (foot ? footH + (parseFloat(view.getComputedStyle(cell).borderBottomWidth) || 0) : 0);
+    const footY = pages.box.getBoundingClientRect().top + pages.height - rowReserve;
+    const bodyRows = Array.from(table.tBodies).flatMap((b) => Array.from(b.rows));
+    const lastRow = bodyRows[bodyRows.length - 1];
+    /** Whether el has a box in column k that ends where the repeated footer prints. */
+    const inFoot = (el: Element, k: number) => Array.from(el.getClientRects()).some((x) => x.height > 0 && pages.colAt(x.left) === k && x.bottom > footY + 0.01);
+    /**
+     * Push what continues after column k of a split row down by h; returns the blank left at the
+     * foot of column k (-1 when nothing moved). A row whose text fits above the footer but whose
+     * cell padding does not has no break point there: Chrome moves the whole row on.
+     */
+    const breakRow = (row: HTMLTableRowElement, k: number, h: number, cells: HTMLTableCellElement[]): number => {
+      let moved = cells.map((cell) => gapAfterBreak(pages, cell, k, h, cellReserve(cell)));
+      if (foot && moved.every((b) => b < 0) && pages.first(row) === k && inFoot(row, k)) {
+        row.style.setProperty('break-before', 'column', 'important');
+        cells.forEach((cell) => cell.insertBefore(spacer(cell.ownerDocument, h), cell.firstChild));
+        return 0;
+      }
+      return Math.max(-1, ...moved);
+    };
     let prev = pages.last(head) ?? 0;
     Array.from(table.tBodies).forEach((tbody) => {
       let reach = 0; // rows still covered by a cell merged down (rowspan) from an earlier row
-      Array.from(tbody.rows).forEach((row, r) => {
+      const all = Array.from(tbody.rows);
+      all.forEach((row, r) => {
         if (row.hasAttribute('data-om-pp-head')) return;
         const crossed = r < reach;
         Array.from(row.cells).forEach((cell) => (reach = Math.max(reach, r + Math.max(1, cell.rowSpan))));
         const merged = r < reach - 1 || crossed;
+        if (foot && !crossed) {
+          // A row (or the rows of its merged cell) kept whole that would end under the footer starts
+          // the next page.
+          const end = all[Math.min(all.length, reach) - 1];
+          const at = pages.first(row);
+          if (at != null && at === prev && end !== lastRow && pages.last(end) === at && inFoot(end, at) && /^avoid/.test(view.getComputedStyle(row).breakInside))
+            (row as HTMLElement).style.setProperty('break-before', 'column', 'important');
+        }
         const start = pages.first(row);
         if (start == null) return;
+        // A row let split (releaseOversizedRows) also breaks where it would run under the footer.
+        const loose = !!foot && !/^avoid/.test(view.getComputedStyle(row).breakInside);
         if (start > prev && crossed) {
           // A header row inserted here would join the merged cell above and shift the rows under it;
           // push this row's own cells down by the header's height instead.
@@ -458,24 +506,30 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
           // break starts that much lower), and its own one-row cells are pushed as in any split row.
           // A merged cell's text is not pushed: what print moves on to the next page there runs
           // past the rows it spans and does not make them taller.
-          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.lastFilled(row) ?? k); k += 1, guard += 1) {
+          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.lastFilled(row) ?? k) || (loose && row !== lastRow && inFoot(row, k)); k += 1, guard += 1) {
             if (guard >= SPLIT_ROW_CAP) {
               settled = false;
               break;
             }
             const h = headHeight(head) + gridFit(table, head, row);
-            growRow(row, h);
-            Array.from(row.cells).forEach((cell) => cell.rowSpan === 1 && gapAfterBreak(pages, cell, k, h));
+            const natural = k < (pages.lastFilled(row) ?? k);
+            if (natural) growRow(row, h);
+            const blank = breakRow(row, k, h, Array.from(row.cells).filter((cell) => cell.rowSpan === 1));
+            if (!natural && blank < 0) break;
+            if (!natural) growRow(row, h);
+            // Text moved off the foot by the footer leaves that space blank there: the row grows by it too.
+            if (foot && blank > 0) growRow(row, blank);
           }
         } else {
           // The repeated header sits the same half pixel lower over a continued row as over a new one.
-          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k); k += 1, guard += 1) {
+          for (let k = pages.first(row) ?? start, guard = 0; k < (pages.last(row) ?? k) || (loose && row !== lastRow && inFoot(row, k)); k += 1, guard += 1) {
             if (guard >= SPLIT_ROW_CAP) {
               settled = false;
               break;
             }
             const h = headHeight(head) + gridFit(table, head, row);
-            Array.from(row.cells).forEach((cell) => gapAfterBreak(pages, cell, k, h));
+            const natural = k < (pages.last(row) ?? k);
+            if (breakRow(row, k, h, Array.from(row.cells)) < 0 && !natural) break;
           }
         }
         // A row under a merged cell that goes on to the next page gets an empty box there; that
@@ -665,15 +719,43 @@ export function releaseOverPageKeeps(root: HTMLElement, blocks: Node[], runningH
 
 const DATA_ROW = 'table:not(.om-print-shell):not(.om-cover-frame) > tbody > tr';
 
+/** Marks the closing-border footer added to a table that splits a row across pages. */
+const PRINT_FOOT_ATTR = 'data-om-print-foot';
+
+/**
+ * An empty footer row: Chrome repeats a table's footer at the foot of every page the table breaks
+ * on, so a row split there is closed by its 1px top border. At the end of the table it joins the
+ * table's own bottom border.
+ */
+function addClosingFoot(table: HTMLTableElement) {
+  if (table.tFoot) return;
+  const cols = Math.max(1, ...Array.from(table.rows).map((r) => Array.from(r.cells).reduce((n, c) => n + Math.max(1, c.colSpan), 0)));
+  const row = table.createTFoot().insertRow();
+  row.setAttribute(PRINT_FOOT_ATTR, '1');
+  const cell = row.insertCell();
+  cell.colSpan = cols;
+  cell.style.cssText =
+    'padding:0 !important;height:0 !important;border:0 !important;border-top:1px solid #111 !important;' +
+    'line-height:0 !important;font-size:0 !important;background:none !important;';
+}
+
 /**
  * Print keeps table rows whole (break-inside: avoid): a row that does not fit at the foot of a page
- * moves to the next one. A row taller than a page cannot be kept whole; it is let split where it
- * falls, as every row did before, and the print measure then follows it as it prints. Returns
- * those rows.
+ * moves to the next one, and Chrome keeps the rows of a merged cell (rowspan) together the same way.
+ * A row, or a merged group, taller than a page cannot be kept whole: its rows are let split where
+ * they fall, as every row did before, the table gets a footer that closes each page it breaks on,
+ * and the print measure then follows it as it prints. Returns those rows.
  */
 export function releaseOversizedRows(root: HTMLElement): HTMLElement[] {
   if (!root.querySelector(DATA_ROW)) return [];
-  const rows = measurePrintPages(root, DATA_ROW).split as HTMLElement[];
+  const rows = new Set<HTMLElement>();
+  measurePrintPages(root, `${DATA_ROW}, ${DATA_ROW} > td[rowspan]`).split.forEach((el) => {
+    const tr = (el.tagName === 'TR' ? el : el.parentElement) as HTMLTableRowElement;
+    const body = tr.parentElement as HTMLTableSectionElement;
+    const span = el.tagName === 'TR' ? 1 : Math.max(1, (el as HTMLTableCellElement).rowSpan);
+    for (let r = tr.sectionRowIndex; r < Math.min(body.rows.length, tr.sectionRowIndex + span); r += 1) rows.add(body.rows[r]);
+  });
   rows.forEach((row) => row.style.setProperty('break-inside', 'auto', 'important'));
-  return rows;
+  new Set(Array.from(rows, (row) => row.closest('table'))).forEach((t) => t && addClosingFoot(t));
+  return Array.from(rows);
 }
