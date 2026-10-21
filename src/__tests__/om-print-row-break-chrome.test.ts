@@ -211,10 +211,13 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
     const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
     try {
       const small: Job[] = [0, 95, 205, 330].map((p) => [`m4p${p}`, p, -1, 4]);
-      // Groups of 15 and 35 rows, each taller than the room left on its page; 11 layouts.
+      // Groups of 15, 24 and 35 rows, each taller than the room left on its page; 17 layouts. At pads
+      // 21 and 168 a released row's text runs into the repeated footer at a page foot by under 2px:
+      // print splits it there, carrying its last line over (the copy alone would move it whole).
       const big: Job[] = [
-        ...[0, 60, 120, 180, 240, 300, 360].map((p): Job => [`m15p${p}`, p, -1, 15]),
-        ...[0, 100, 200, 300].map((p): Job => [`m35p${p}`, p, -1, 35]),
+        ...[0, 21, 60, 120, 168, 180, 240, 300, 360].map((p): Job => [`m15p${p}`, p, -1, 15]),
+        ...[21, 168].map((p): Job => [`m24p${p}`, p, -1, 24]),
+        ...[0, 21, 100, 168, 200, 300].map((p): Job => [`m35p${p}`, p, -1, 35]),
       ];
       const laid = await layOut(dir, [...small, ...big]);
       for (const l of laid) {
