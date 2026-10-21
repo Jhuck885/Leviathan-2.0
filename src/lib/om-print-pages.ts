@@ -494,6 +494,8 @@ export type PrintPagination = {
   pages: Map<Element, number>;
   /** False when a split table row did not settle within the cap: the pages are then not reliable. */
   settled: boolean;
+  /** Elements of root matching the selector that print on more than one page. */
+  split: Element[];
 };
 
 /**
@@ -518,6 +520,7 @@ export function measurePrintPages(
   const pages = new Map<Element, number>();
   let used = 0;
   let settled = true;
+  const split: Element[] = [];
   try {
     const segments: Element[][] = [];
     const names: string[] = [];
@@ -575,10 +578,12 @@ export function measurePrintPages(
       targets.forEach(([orig, copy]) => {
         const col = pagesBox.first(copy);
         if (col != null) pages.set(orig, used + col + 1);
+        const cols = new Set(Array.from(copy.getClientRects()).filter((r) => r.height >= 1).map((r) => pagesBox.colAt(r.left)));
+        if (cols.size > 1) split.push(orig);
       });
       used += pagesBox.count();
     });
-    return { pageCount: used, pages, settled };
+    return { pageCount: used, pages, settled, split };
   } finally {
     boxes.forEach((b) => b.box.remove());
     restore();
@@ -656,4 +661,19 @@ export function releaseOverPageKeeps(root: HTMLElement, blocks: Node[], runningH
     width.remove();
     restore();
   }
+}
+
+const DATA_ROW = 'table:not(.om-print-shell):not(.om-cover-frame) > tbody > tr';
+
+/**
+ * Print keeps table rows whole (break-inside: avoid): a row that does not fit at the foot of a page
+ * moves to the next one. A row taller than a page cannot be kept whole; it is let split where it
+ * falls, as every row did before, and the print measure then follows it as it prints. Returns
+ * those rows.
+ */
+export function releaseOversizedRows(root: HTMLElement): HTMLElement[] {
+  if (!root.querySelector(DATA_ROW)) return [];
+  const rows = measurePrintPages(root, DATA_ROW).split as HTMLElement[];
+  rows.forEach((row) => row.style.setProperty('break-inside', 'auto', 'important'));
+  return rows;
 }

@@ -17,7 +17,7 @@ import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
-import { printPageBox, releaseOverPageKeeps, type PrintPageBox } from './om-print-pages';
+import { printPageBox, releaseOverPageKeeps, releaseOversizedRows, type PrintPageBox } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 
 
@@ -586,6 +586,18 @@ export async function exportOmPdf(
     sanitizePrintForAcrobat(w.document);
   } catch (err) {
     console.warn('Acrobat sanitize failed', err);
+  }
+
+  // Table rows print whole; one taller than a page cannot and splits across pages.
+  try {
+    const root = w.document.getElementById('om-root');
+    const split = root ? releaseOversizedRows(root) : [];
+    if (split.length) {
+      const rows = split.map((row) => `"${(row.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80)}"`);
+      console.warn(`Table row taller than a page splits across pages (${split.length}): ${rows.join('; ')}`);
+    }
+  } catch (err) {
+    console.warn('Table row check failed', err);
   }
 
   if (packsMerged) {

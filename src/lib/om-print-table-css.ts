@@ -34,8 +34,8 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
     break-inside: auto !important;
   }
   table:not(.om-print-shell):not(.om-cover-frame) tr {
-    page-break-inside: auto !important;
-    break-inside: auto !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
   }
   table:not(.om-print-shell):not(.om-cover-frame) th,
   table:not(.om-print-shell):not(.om-cover-frame) td {

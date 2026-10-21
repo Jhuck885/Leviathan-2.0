@@ -81,7 +81,7 @@ type Word = { text: string; href: string | null };
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label';
 
 type Block =
-  | { kind: TextKind; text: string; words: Word[]; anchors?: string[] }
+  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true }
   | { kind: 'img'; src: string }
   | { kind: 'gap' }
   /** Start of a landscape section (true) or the end of one (false). */
@@ -264,7 +264,7 @@ function blocksFromHtml(html: string, strip = false): Block[] {
           if (i) words.push({ text: '|', href: null });
           words.push(...cell);
         });
-      push(textBlock('p', words));
+      if (words.length) push({ kind: 'p', text: words.map((w) => w.text).join(' '), words, row: true });
       return;
     }
     Array.from(el.children).forEach((child) => walk(child));
@@ -519,7 +519,12 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       drawLines(wrap(b.words, bold, 11, maxW, fonts), bold, 11, 15, b.anchors);
       continue;
     }
-    drawLines(wrap(b.words, font, FONT_SIZE, maxW, fonts), font, FONT_SIZE, LINE);
+    const lines = wrap(b.words, font, FONT_SIZE, maxW, fonts);
+    // A table row is kept on one page: one that does not fit at the foot starts the next page,
+    // unless it is taller than a page.
+    const rest = (lines.length - 1) * LINE + MARGIN + FONT_SIZE;
+    if (b.row && y < rest && pageH - MARGIN >= rest) newPage();
+    drawLines(lines, font, FONT_SIZE, LINE);
     if (b.kind === 'p') y -= 4;
   }
 

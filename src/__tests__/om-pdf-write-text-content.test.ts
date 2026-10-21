@@ -29,7 +29,8 @@ const ctxs: Record<string, Ctx> = {
 // characters printed as WinAnsi codes; see om-pdf-write-symbols.test.ts.
 const MAIN: Record<string, string> = {
   ps: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086',
-  psHousing: 'ffbcc153b06e5e015bfff5f6933ddb14ba5305fec192ef56a155b2ba1a9fc03c',
+  // Table 5-1's 'PM PUMP FEEDBACK FAILURE' row no longer splits over pages 5 and 6: it starts page 6 (same words).
+  psHousing: '4f8a5b921354703af3f50650da4e48a33c647e38a96bdedae1cff6a4c55937c9',
   psWtp: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086',
   trt: '12de79032a2e13fc76b09551959fb4a9ffa3b4c7e822a0eb9b6d9c92e98ed388',
   trtMmf: 'db5ef477206b7b6367299934faf87cccc63347e467ca690658392c988a42f81f',
