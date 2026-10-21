@@ -75,6 +75,8 @@ export interface SectionTable {
   keepTogether?: boolean;
   /** false: no "Table M-N" caption and no number used; later tables close up (absent: numbered). */
   numbered?: boolean;
+  /** Locked in the builder: shown as a plain fixed table, no editing controls. Print is not affected. */
+  locked?: boolean;
 }
 
 export type TableOptions = Pick<SectionTable, 'titleAlign' | 'tableStyle' | 'keepTogether' | 'numbered'>;
@@ -85,6 +87,19 @@ export function withTableOptions(tbl: SectionTable, patch: TableOptions): Sectio
   (Object.keys(patch) as (keyof TableOptions)[]).forEach((k) => {
     if (patch[k] === undefined) delete next[k];
   });
+  return next;
+}
+
+/** Only a stored `true` locks a table (a stored string such as 'false' does not). */
+export function isTableLocked(tbl: Pick<SectionTable, 'locked'> | null | undefined): boolean {
+  return tbl?.locked === true;
+}
+
+/** The table with the lock on, or with the flag removed (so an unlocked table is stored as before). */
+export function withTableLocked<T extends SectionTable>(tbl: T, on: boolean): T {
+  const next = { ...tbl };
+  if (on) next.locked = true;
+  else delete next.locked;
   return next;
 }
 

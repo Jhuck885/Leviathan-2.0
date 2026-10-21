@@ -31,10 +31,14 @@ import {
 import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
 import { resolvedTableWidth, TABLE_WIDTH_MIN, TABLE_WIDTH_MAX } from '@/lib/om-table-col-widths';
 import { SectionMediaControls } from './SectionMediaControls';
+import { TablePrintContext } from './om-table-print-context';
 import { emptyMedia, type SectionTable } from '@/lib/om-media';
 import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
 import { COVER_NUMBER_EXAMPLE } from '@/lib/om-number-target';
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
+
+/** Extra tables on the revision page print without a caption. */
+const REVISION_TABLE_PRINT = { page: true } as const;
 
 function BoldCell({
   value,
@@ -800,6 +804,7 @@ export function OmCoverPanel({
           <p className="text-[11px] text-gray-500 mt-4 mb-1">
             Extra tables on this page. They are not numbered and are not in the table count.
           </p>
+          <TablePrintContext.Provider value={REVISION_TABLE_PRINT}>
           <SectionMediaControls
             tablesOnly
             headerBlue={tableBlue}
@@ -818,6 +823,7 @@ export function OmCoverPanel({
               onCoverChange({ ...cover, revisionTables: ordered });
             }}
           />
+          </TablePrintContext.Provider>
         </div>
       </div>
     </div>

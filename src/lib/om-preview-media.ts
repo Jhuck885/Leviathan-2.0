@@ -168,6 +168,18 @@ export function renderStandaloneTableHtml(tbl: SectionTable, projectType: string
   return renderGridTable(tbl, tableHeaderBlue(projectType));
 }
 
+/** One table as it prints in a section body (Attachment Index, info table, or grid table with its caption). */
+export function renderSectionTableHtml(tbl: SectionTable, blue: string, caption?: string): string {
+  if (tbl.variant === 'toc') return renderTocTable(tbl);
+  if (tbl.variant === 'info') return renderGridTable(tbl, blue);
+  return renderGridTable(tbl, blue, caption);
+}
+
+/** One table as it prints on a full page or the revision page (no caption). */
+export function renderPageTableHtml(tbl: SectionTable, blue: string): string {
+  return renderGridTable(tbl, blue);
+}
+
 let lastTableCaptions: Map<string, string> = new Map();
 
 export function renderMediaHtml(
@@ -210,13 +222,7 @@ export function renderMediaHtml(
     }
     const tbl = media.tables.find((t) => t.id === ref.id);
     if (!tbl) return;
-    if (tbl.variant === 'toc') {
-      html += renderTocTable(tbl);
-    } else if (tbl.variant === 'info') {
-      html += renderGridTable(tbl, blue);
-    } else {
-      html += renderGridTable(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`));
-    }
+    html += renderSectionTableHtml(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`));
   });
 
   return html;
@@ -294,8 +300,17 @@ export function buildFigureMap(
   customByMajor: Record<number, { id: string }[]>
 ): Map<string, number> {
   const keys = includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor), mediaMap);
-  lastTableCaptions = buildTableCaptionMap(mediaMap, keys, customByMajor);
+  lastTableCaptions = buildPrintTableCaptionMap(mediaMap, fixedIds, customByMajor);
   return assignFigureNumbers(keys, mediaMap);
+}
+
+/** The "Table M-N" caption of every grid table, keyed `sectionKey::tableId`, exactly as buildFigureMap sets them for print. */
+export function buildPrintTableCaptionMap(
+  mediaMap: MediaMap,
+  fixedIds: string[],
+  customByMajor: Record<number, { id: string }[]>
+): Map<string, string> {
+  return buildTableCaptionMap(mediaMap, includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor), mediaMap), customByMajor);
 }
 
 export function buildTableMap(
