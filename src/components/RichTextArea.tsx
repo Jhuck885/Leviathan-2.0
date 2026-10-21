@@ -32,6 +32,7 @@ import { createLink, linkAtRange, unlinkKeepText, updateLink } from '@/lib/om-ri
 import { OM_SYMBOLS } from '@/lib/om-symbols';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { XREF_MISSING_TEXT } from '@/lib/om-xref';
+import { xrefJumpHint } from '@/lib/om-xref-jump';
 import { useXrefContext, type XrefContextValue } from './om-xref-context';
 
 type Props = {
@@ -285,15 +286,38 @@ function repairLeakedMarkers(root: HTMLElement): void {
   });
 }
 
+/** The cross-reference chip that is selected, holds the caret, or sits right next to a collapsed caret. */
+function xrefChipAtCaret(root: HTMLElement): HTMLElement | null {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  const r = sel.getRangeAt(0);
+  if (!root.contains(r.startContainer)) return null;
+  const chipOf = (n: Node | null | undefined) =>
+    ((n instanceof Element ? n : n?.parentElement)?.closest('[data-xref]') as HTMLElement | null) || null;
+  const inside = chipOf(r.startContainer);
+  if (inside) return inside;
+  if (!r.collapsed) return [...root.querySelectorAll<HTMLElement>('[data-xref]')].find((c) => r.intersectsNode(c)) || null;
+  const n = r.startContainer;
+  const o = r.startOffset;
+  const prev = n.nodeType === 3 ? (o === 0 ? n.previousSibling : null) : n.childNodes[o - 1];
+  const next = n.nodeType === 3 ? (o === (n as Text).length ? n.nextSibling : null) : n.childNodes[o];
+  const at = (x: Node | null | undefined) => (x instanceof HTMLElement && x.dataset.xref !== undefined ? x : null);
+  return at(prev) || at(next);
+}
+
 function labelXrefChips(root: HTMLElement, xref: XrefContextValue) {
+  const hint = xref.jump ? ` ${xrefJumpHint()} to go to the section.` : '';
   root.querySelectorAll<HTMLElement>('[data-xref]').forEach((chip) => {
     const r = xref.resolve(chip.dataset.xref || '');
+    const page = r.state === 'missing' ? xref.fullPage?.(chip.dataset.xref || '') : null;
     const title =
       r.state === 'ok'
-        ? `Cross-reference to ${`${r.label} ${r.title}`.trim()}. If that section is hidden, deleted or not printed, this reference prints as ${XREF_MISSING_TEXT}. Ctrl+click to go to the section.`
+        ? `Cross-reference to ${`${r.label} ${r.title}`.trim()}. If that section is hidden, deleted or not printed, this reference prints as ${XREF_MISSING_TEXT}.${hint}`
         : r.state === 'hidden'
           ? `${r.label} is hidden. This reference prints as ${XREF_MISSING_TEXT}.`
-          : `The referenced section was deleted. This reference prints as ${XREF_MISSING_TEXT}.`;
+          : page
+            ? `The referenced section is now a full page${page.title ? ` ("${page.title}")` : ''}, which has no section number. This reference prints as ${XREF_MISSING_TEXT}.${hint.replace('the section', 'the page')}`
+            : `The referenced section was deleted. This reference prints as ${XREF_MISSING_TEXT}.`;
     if (chip.dataset.label !== r.label) chip.dataset.label = r.label;
     if (chip.dataset.xrefState !== r.state) chip.dataset.xrefState = r.state;
     if (chip.title !== title) chip.title = title;
@@ -652,6 +676,12 @@ export function RichTextArea({
     }
     if (e.key === 'Enter') {
       e.preventDefault();
+      // Alt+Enter (Option+Enter on a Mac) on a reference goes to its section; otherwise Enter splits the line.
+      const chip = e.altKey && xref?.jump && rootRef.current ? xrefChipAtCaret(rootRef.current) : null;
+      if (chip) {
+        xref?.jump?.(chip.dataset.xref || '');
+        return;
+      }
       splitAtSelection();
       return;
     }
