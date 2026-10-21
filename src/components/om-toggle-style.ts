@@ -14,4 +14,4 @@ export const OM_TOGGLE_IDLE = 'border-gray-300 bg-white text-gray-800';
  * muted help text (11 px #4A4A4A). Drawn as ::after so the text stays out of the DOM text.
  */
 export const OM_DISABLED_TIP =
-  'after:content-[attr(data-tip)] after:hidden hover:after:block after:absolute after:left-0 after:top-full after:mt-1 after:z-20 after:whitespace-nowrap after:rounded after:border after:border-gray-200 after:bg-white after:px-2 after:py-1 after:text-[11px] after:font-normal after:leading-snug after:text-[#4A4A4A] after:shadow-sm after:pointer-events-none';
+  'after:content-[attr(data-tip)] after:hidden hover:after:block after:absolute after:right-0 after:top-full after:mt-1 after:z-20 after:whitespace-nowrap after:rounded after:border after:border-gray-200 after:bg-white after:px-2 after:py-1 after:text-[11px] after:font-normal after:leading-snug after:text-[#4A4A4A] after:shadow-sm after:pointer-events-none';

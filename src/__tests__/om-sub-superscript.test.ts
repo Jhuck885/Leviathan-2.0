@@ -577,6 +577,9 @@ describe('sub/superscript: table cell controls', () => {
     expect(group.className).toContain('after:content-[attr(data-tip)]');
     expect(group.className).toContain('after:text-[11px]');
     expect(group.className).toContain('after:text-[#4A4A4A]');
+    // it opens leftwards from the buttons, so the table box (overflow-x-auto) does not cut it off on the right
+    expect(group.className).toContain('after:right-0');
+    expect(group.className).not.toContain('after:left-0');
     await fire(cellButton('sub'), 'click');
     expect(state.media.tables[0]).toEqual(table());
     // no inline hint text any more
