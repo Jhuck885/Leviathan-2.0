@@ -1,0 +1,201 @@
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
+import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { clampLogoWidth, defaultRevisionRows, emptyCover, pageHeaderHtml, renderCoverPageHtml } from '@/lib/om-front-matter';
+import { writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { emptySectionOverrides } from '@/lib/om-section-overrides';
+import { getOmTemplate } from '@/lib/om-template';
+import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
+import { atRevisionDate } from './fixtures/revision-date';
+
+const PUBLIC = join(process.cwd(), 'public');
+const OLD_WET = '/branding/WET_Primary_Logo.png';
+const NEW_WET = '/branding/WET_Primary_Logo_2026.png';
+
+function pngInfo(path: string) {
+  const b = readFileSync(join(PUBLIC, decodeURIComponent(path)));
+  expect(b.subarray(1, 4).toString('latin1')).toBe('PNG');
+  return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), colorType: b[25] };
+}
+
+// Rendered logo box at each placement, by the rules in the code:
+// running header: fixed height, auto width (om-front-matter.ts pageHeaderHtml, om-pdf-export.ts thead header);
+// cover: width = logoWidthPercent of the cover column, auto height (renderCoverPageHtml);
+// text PDF cover: scale = min(maxW / w, 280 / h, 1) with maxW = 612 - 2 * 54 (om-pdf-write.ts).
+const COVER_COLUMN_PX = 680; // 8.5in - 2 x 0.5in page margin - 2 x 20px cover padding
+function boxes(w: number, h: number) {
+  const cover = (pct: number) => {
+    const bw = (COVER_COLUMN_PX * clampLogoWidth(pct)) / 100;
+    return { w: bw, h: (bw * h) / w };
+  };
+  const s = Math.min((612 - 108) / w, 280 / h, 1);
+  return {
+    header: { w: (HEADER_LOGO_HEIGHT * w) / h, h: HEADER_LOGO_HEIGHT },
+    cover20: cover(20),
+    cover48: cover(48),
+    cover90: cover(90),
+    textPdf: { w: w * s, h: h * s },
+  };
+}
+
+const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
+
+/** Serve /branding and other public files to the text PDF writer, as the browser does. */
+function servePublic() {
+  vi.stubGlobal('fetch', async (src: string) => {
+    const p = join(PUBLIC, decodeURIComponent(String(src).split('?')[0]));
+    if (!String(src).startsWith('/') || !existsSync(p)) return new Response(null, { status: 404 });
+    const ct = p.endsWith('.png') ? 'image/png' : p.endsWith('.jpg') ? 'image/jpeg' : 'application/octet-stream';
+    return new Response(readFileSync(p), { status: 200, headers: { 'content-type': ct } });
+  });
+}
+
+async function writeText(html: string) {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-19T12:00:00Z'));
+  try {
+    return await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null) });
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+/** Every image drawn on page 1: its pixel size and the drawn box in points. */
+async function drawnImages(bytes: Uint8Array) {
+  const pdf = await PDFDocument.load(bytes);
+  const page = pdf.getPages()[0];
+  const contents = page.node.get(PDFName.of('Contents'));
+  const refs = contents instanceof PDFRef ? [contents] : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
+  const ops = refs.map((r) => Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1')).join('\n');
+  const xobjects = page.node.Resources()?.lookup(PDFName.of('XObject')) as unknown as { lookup(n: PDFName): PDFRawStream } | undefined;
+  // pdf-lib draws an image as q, translate, rotate, scale, skew (all cm), then Do: the drawn size is
+  // the product of the cm scale factors between q and Do.
+  return [...ops.matchAll(/\bq\b((?:(?!\bQ\b)[\s\S])*?)\/(\S+) Do/g)].map((m) => {
+    let w = 1;
+    let h = 1;
+    for (const c of m[1].matchAll(/(-?[\d.]+) 0 0 (-?[\d.]+) -?[\d.]+ -?[\d.]+ cm/g)) {
+      w *= Number(c[1]);
+      h *= Number(c[2]);
+    }
+    const x = xobjects!.lookup(PDFName.of(m[2]));
+    const num = (k: string) => Number(String(x.dict.get(PDFName.of(k))));
+    return { px: { w: num('Width'), h: num('Height') }, pt: { w, h } };
+  });
+}
+
+type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
+const ctxs: Record<string, Ctx> = {
+  ps: { documentNumber: 'MCI-PS-9999998-OMM-REV0', projectType: 'PS', docType: 'OMM', psTemplateId: 'ps-go-by' } as Ctx,
+  cp: { documentNumber: 'MCI-CP-9999998-OMM-REV0', projectType: 'CP', docType: 'OMM' } as Ctx,
+  fb: { documentNumber: 'MCI-FB-9999998-OMM-REV0', projectType: 'FB', docType: 'OMM' } as Ctx,
+  trt: { documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', docType: 'OMM', wetTemplateId: 'plh-goby' } as Ctx,
+};
+
+function stockHtml(ctx: Ctx): string {
+  const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });
+  return atRevisionDate(() =>
+    buildOmDocumentHtml({
+      ctx,
+      cover: emptyCover(),
+      revisionRows: defaultRevisionRows(ctx),
+      fields: initialOmFields(ctx as never),
+      fixed: tpl.fixed,
+      customSections: {},
+      mediaMap: initialOmMedia(ctx.projectType, null, false, ctx.psTemplateId, ctx.wetTemplateId, ctx.docType, ctx.documentNumber),
+      sectionOverrides: emptySectionOverrides(),
+    })
+  );
+}
+
+afterEach(() => {
+  vi.unstubAllGlobals();
+});
+
+describe('WET logo 2026', () => {
+  it('WET books use the 2026 logo; the old file stays in the repo', () => {
+    expect(brandLogoDataUrl('TRT')).toBe(NEW_WET);
+    expect(existsSync(join(PUBLIC, OLD_WET))).toBe(true);
+  });
+
+  it('the 2026 file is a transparent PNG with the old logo’s exact proportions', () => {
+    const neu = pngInfo(brandLogoDataUrl('TRT'));
+    const old = pngInfo(OLD_WET);
+    expect(neu.colorType).toBe(6); // RGBA
+    expect(neu.w * old.h).toBe(neu.h * old.w);
+    // Not the old file under a new name.
+    expect(sha(readFileSync(join(PUBLIC, NEW_WET)))).not.toBe(sha(readFileSync(join(PUBLIC, OLD_WET))));
+  });
+
+  it('takes the same box as the old logo at every placement and is never larger', () => {
+    const o = pngInfo(OLD_WET);
+    const n = pngInfo(brandLogoDataUrl('TRT'));
+    const ob = boxes(o.w, o.h);
+    const nb = boxes(n.w, n.h);
+    (Object.keys(ob) as (keyof typeof ob)[]).forEach((k) => {
+      expect(nb[k].w, k + ' width').toBeLessThanOrEqual(ob[k].w + 1e-9);
+      expect(nb[k].h, k + ' height').toBeLessThanOrEqual(ob[k].h + 1e-9);
+      expect(nb[k].w, k + ' width').toBeCloseTo(ob[k].w, 6);
+      expect(nb[k].h, k + ' height').toBeCloseTo(ob[k].h, 6);
+    });
+    // The boxes the measures name.
+    expect(nb.header.h).toBe(34);
+    expect(nb.cover48.w).toBeCloseTo(326.4, 6);
+    expect(nb.cover48.h).toBeLessThan(114);
+    expect(nb.textPdf.w).toBeCloseTo(504, 6);
+    expect(nb.textPdf.h).toBeLessThan(175.5);
+  });
+
+  it('cover and running header keep their sizing and point at the 2026 file', () => {
+    expect(renderCoverPageHtml({ documentNumber: 'X', projectType: 'TRT', projectNumber: '', client: '', description: '' }, emptyCover())).toContain(
+      `src="${NEW_WET}" alt="Logo" crossorigin="anonymous" style="width:48%;max-width:100%;height:auto;`
+    );
+    expect(pageHeaderHtml('TRT', 'MCI-TRT-9999998-OMM-REV0')).toContain(`src="${NEW_WET}" alt="Logo" crossorigin="anonymous" style="height:34px;width:auto;`);
+  });
+
+  it('text PDF: the WET cover draws the 2026 image inside the old 504 x 175.3pt box', async () => {
+    servePublic();
+    const html = renderCoverPageHtml({ documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', projectNumber: '9999998', client: 'C', description: 'D' }, emptyCover());
+    const imgs = await drawnImages(await writeText(html));
+    expect(imgs).toHaveLength(1);
+    expect(imgs[0].px).toEqual({ w: pngInfo(NEW_WET).w, h: pngInfo(NEW_WET).h });
+    const o = boxes(pngInfo(OLD_WET).w, pngInfo(OLD_WET).h).textPdf;
+    expect(imgs[0].pt.w).toBeLessThanOrEqual(o.w + 1e-6);
+    expect(imgs[0].pt.h).toBeLessThanOrEqual(o.h + 1e-6);
+    expect(imgs[0].pt.w).toBeCloseTo(504, 3);
+  });
+});
+
+// Taken from main 0a7d02a with the same fixtures (logos served from public/ to the text PDF writer).
+const MAIN_PRINT_HTML: Record<string, string> = {
+  ps: '6d11273cce3982d9d8fd159ba628fa5a080b4230dde67fe33893da3c2b3ddd19',
+  cp: '85e057ca5f3248e06734f75c60f16391f1ab7300d3c589948e5d67d88ceb89b5',
+  fb: 'b924b69ea8b8bb01939691046b299f89f4a9aa63f201d320e9ed030dee9c030c',
+};
+const MAIN_TEXT_PDF: Record<string, string> = {
+  ps: '76c312c5f7608acf5a9688f1fac84ce0089c4fd0b1d222e72c3d61c811384454',
+  cp: '095eaa1b659ce18a02dfad0da136b7d92312c7fcfcb3c2d88684815e363fcb4d',
+  fb: 'cccb03a7bbf353bb2c0cd2fac84deee75d77408a920332fc1d52daab8720369c',
+};
+
+describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
+  it.each(Object.keys(MAIN_PRINT_HTML))('%s stock manual print HTML matches main byte for byte', (k) => {
+    expect(sha(stockHtml(ctxs[k]))).toBe(MAIN_PRINT_HTML[k]);
+  });
+
+  it.each(Object.keys(MAIN_TEXT_PDF))('%s stock manual text PDF (logo drawn) matches main byte for byte', async (k) => {
+    servePublic();
+    expect(sha(await writeText(stockHtml(ctxs[k])))).toBe(MAIN_TEXT_PDF[k]);
+  });
+
+  it('only the WET stock manual’s print HTML differs from main, and only in the logo path', () => {
+    const html = stockHtml(ctxs.trt);
+    expect(html).not.toContain(OLD_WET);
+    expect(sha(html.split(NEW_WET).join(OLD_WET))).toBe(MAIN_TRT_PRINT_HTML);
+  });
+});
+const MAIN_TRT_PRINT_HTML = 'be2e15bec8c7c93f5494ea14e9e9357d14fffe92bf845b9fa9461af02fee1da2';

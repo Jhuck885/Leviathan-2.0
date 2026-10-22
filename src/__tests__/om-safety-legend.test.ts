@@ -49,7 +49,7 @@ const trt = { documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', do
 const MAIN_LEGEND_SHA = 'fe285be80db3946d2a698e734bc990ecaf803ebb5c6026a36078e83cae5489aa';
 const MAIN_DOC_SHA: Record<string, string> = {
   ps: 'caf5189a126d6d932da043ee41b8f9b605a1214b3f46c0fda8c80ff46110537f',
-  trt: 'b572b84eb41e2bb9a25ebae3b8533667744157238538172029866c1c6bed0c08',
+  trt: '473f8c3a6e53f9f382cf0d13030fd91c6c14b6c345c6affefc04cca84d5f1716',
 };
 
 const sha = (s: string) => createHash('sha256').update(asMainWetColors(s)).digest('hex');
@@ -258,7 +258,7 @@ describe('inline safety alerts follow the legend', () => {
   const MAIN_INLINE_SHA: Record<string, string> = {
     // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
     ps: '78622a6b254dfe6397b530d7e8fbcd5d8fc87a58c62695be7b1243f532f38eab',
-    trt: '4388d9a9d5d82e6ba7f1710c859ebf9080600ed54bfd9a73fe8ddf8c160e865a',
+    trt: '69e8b1d89361fb43891997313a1a4fcd1061d3436533bc0c518097e1b18c2558',
   };
   type Media = Parameters<typeof buildOmDocumentHtml>[0]['mediaMap'];
   const alerts = [

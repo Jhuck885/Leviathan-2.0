@@ -40,7 +40,7 @@ function wordmarkDataUrl(label: string, fill: string): string {
 export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
 
 
-export const WET_LOGO_PATH = '/branding/WET_Primary_Logo.png';
+export const WET_LOGO_PATH = '/branding/WET_Primary_Logo_2026.png';
 
 const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);
 

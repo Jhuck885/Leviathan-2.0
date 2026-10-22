@@ -87,7 +87,7 @@ const block = (doc: Document, id: 'tck' | 't12' | 't13' = 'tck') => doc.querySel
 const captions = (html: string) => [...parse(html).querySelectorAll('p.om-table-title')].map((p) => p.textContent);
 
 // buildOmDocumentHtml(manual(checklistTable())) on main 7977044, before the table options existed.
-const MAIN_HASH = '3d30c0925eac829b6403dc21ef96dd841461aeae6a9a71b587f02c510829f20e';
+const MAIN_HASH = '3850f4dd6a8c71469f162c957339626dee962e7d9a8da2ac602bd3584c4f8e03';
 
 describe('tables without the options', () => {
   it('print byte-identical to main', () => {
