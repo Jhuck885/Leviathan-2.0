@@ -45,9 +45,17 @@ export const OM_PRINT_TABLE_BORDER_CSS = `
   }
   /* A table closed at each page break by its footer (a released row, om-print-pages): Chrome
      draws a merged cell split there with its bottom padding past the page's content box, so the
-     footer's border falls off the page. These cells get no bottom padding. */
+     footer's border falls off the page. These cells get no bottom padding. The 5px it held goes
+     after their text instead, where it ends: print pushes text that crosses a page foot down by the
+     part of a line left there, so text that filled its rows to the bottom ran under the next row's
+     top border. */
   table:not(.om-print-shell):not(.om-cover-frame):has(> tfoot > tr[data-om-print-foot]) > tbody > tr > td.om-merged {
     padding-bottom: 0 !important;
+  }
+  table:not(.om-print-shell):not(.om-cover-frame):has(> tfoot > tr[data-om-print-foot]) > tbody > tr > td.om-merged::after {
+    content: '';
+    display: block;
+    height: 5px;
   }
   .om-safety-alert {
     width: calc(100% - 2px) !important;

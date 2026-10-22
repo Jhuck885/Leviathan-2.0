@@ -741,7 +741,14 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
             }
             const h = headHeight(head) + gridFit(table, head, row);
             const natural = k < (pages.last(row) ?? k);
-            if (!breakRow(row, k, h, Array.from(row.cells)) && !natural) {
+            if (!breakRow(row, k, h, Array.from(row.cells))) {
+              if (natural) {
+                // Nothing of the row's content goes on past column k, only its cells' bottom padding
+                // and border: in print they follow the repeated header there too (measured: a cut
+                // merged cell whose text, with the 5px after it, ended 6px short of the page foot).
+                if (loose) carryTail(row, k, h);
+                continue;
+              }
               if (pages.first(row) !== k && inFoot(row, k)) {
                 carryTail(row, k, h);
                 continue;

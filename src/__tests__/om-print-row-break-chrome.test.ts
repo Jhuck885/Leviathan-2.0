@@ -142,6 +142,62 @@ async function print(dir: string, key: string, html: string): Promise<Printed> {
   return { pageCount: pages.length, marks, every, rects };
 }
 
+/**
+ * Text lines that print outside their cell frame, per page: a line of table text whose glyph box is
+ * not covered by a vertical border on each side (text below the frame, past the closing border), or
+ * that a horizontal border runs through. Content streams are read with the full transform (q, Q, cm,
+ * BT, Tm, Td), in PDF points, y up.
+ */
+type Box = { x0: number; y0: number; x1: number; y1: number };
+function pageGeometry(stream: string): { borders: Box[]; runs: { x: number; y: number; size: number; text: string }[] } {
+  const toks = stream.match(/\((?:\\.|[^\\)])*\)|<[0-9A-Fa-f\s]*>|\[|\]|\/[^\s/[\]()<>]+|[-+]?\d*\.?\d+|[A-Za-z*'"]+/g) || [];
+  const mul = (a: number[], b: number[]) => [a[0] * b[0] + a[1] * b[2], a[0] * b[1] + a[1] * b[3], a[2] * b[0] + a[3] * b[2], a[2] * b[1] + a[3] * b[3], a[4] * b[0] + a[5] * b[2] + b[4], a[4] * b[1] + a[5] * b[3] + b[5]];
+  const at = (m: number[], x: number, y: number) => [x * m[0] + y * m[2] + m[4], x * m[1] + y * m[3] + m[5]];
+  let ctm = [1, 0, 0, 1, 0, 0]; const stack: [number[], string][] = []; let fill = ''; let pend: Box[] = [];
+  let tm = [1, 0, 0, 1, 0, 0]; let tlm = tm; let size = 0; const ops: string[] = [];
+  const borders: Box[] = []; const runs: { x: number; y: number; size: number; text: string }[] = [];
+  for (const t of toks) {
+    if (/^[A-Za-z*'"]+$/.test(t) && !/^(true|false|null)$/.test(t)) {
+      const n = ops.map(Number);
+      switch (t) {
+        case 'q': stack.push([ctm, fill]); break;
+        case 'Q': [ctm, fill] = stack.pop() || [ctm, fill]; break;
+        case 'cm': ctm = mul(n.slice(-6), ctm); break;
+        case 'rg': fill = n.slice(-3).map((v) => Math.round(v * 255)).join(','); break;
+        case 're': { const [x, y, w, h] = n.slice(-4); const ps = [at(ctm, x, y), at(ctm, x + w, y + h)];
+          pend.push({ x0: Math.min(ps[0][0], ps[1][0]), y0: Math.min(ps[0][1], ps[1][1]), x1: Math.max(ps[0][0], ps[1][0]), y1: Math.max(ps[0][1], ps[1][1]) }); break; }
+        case 'f': case 'f*': case 'F': if (fill === '17,17,17') borders.push(...pend); pend = []; break;
+        case 'n': case 'S': case 's': case 'B': case 'b': pend = []; break;
+        case 'BT': tm = [1, 0, 0, 1, 0, 0]; tlm = tm; break;
+        case 'Tf': size = n[n.length - 1]; break;
+        case 'Tm': tm = n.slice(-6); tlm = tm; break;
+        case 'Td': tlm = mul([1, 0, 0, 1, n[n.length - 2], n[n.length - 1]], tlm); tm = tlm; break;
+        case 'Tj': case 'TJ': { const m = mul(tm, ctm); const [x, y] = at(m, 0, 0); runs.push({ x, y, size: size * Math.hypot(m[2], m[3]), text: ops.join(' ') }); break; }
+        default: break;
+      }
+      ops.length = 0;
+    } else ops.push(t);
+  }
+  return { borders, runs };
+}
+/** Baselines of table text runs outside their frame on one page: [x, y] in points, y up. */
+function outsideFrame(stream: string, isTableRun: (x: number, size: number) => boolean): { x: number; y: number; why: string }[] {
+  const { borders, runs } = pageGeometry(stream);
+  const vs = borders.filter((b) => b.x1 - b.x0 <= 1.5 && b.y1 - b.y0 > 2);
+  const hs = borders.filter((b) => b.y1 - b.y0 <= 1.5 && b.x1 - b.x0 > 2);
+  if (!vs.length) return [];
+  const left = Math.min(...vs.map((v) => v.x0)); const right = Math.max(...vs.map((v) => v.x1));
+  const top = Math.max(...vs.map((v) => v.y1));
+  const out: { x: number; y: number; why: string }[] = [];
+  runs.filter((r) => r.x > left && r.x < right && r.y < top && isTableRun(r.x, r.size)).forEach((r) => {
+    const lo = r.y - r.size * 0.2; const hi = r.y + r.size * 0.7; // glyph box around the baseline
+    const covered = vs.some((v) => v.x1 <= r.x + 1 && v.y0 <= lo + 0.5 && v.y1 >= lo + 0.5);
+    if (!covered) out.push({ x: r.x, y: r.y, why: 'below the frame' });
+    else if (hs.some((h) => h.x0 < r.x + 2 && h.x1 > r.x && (h.y0 + h.y1) / 2 > lo + 0.5 && (h.y0 + h.y1) / 2 < hi - 0.5)) out.push({ x: r.x, y: r.y, why: 'border through' });
+  });
+  return out;
+}
+
 const BLUE_FILL = '23,176,230';
 const BORDER_FILL = '17,17,17';
 
@@ -324,16 +380,22 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
       // A 15-row group under 70 merged lines. At these pads a row of the group sits at the foot of a
       // page the merged text runs on from: its content is pushed under the next page's header and
       // the row grows by the part of the page it leaves empty (breakRow, crossedRow). Without that
-      // growth the next row is measured, cut and printed a page early (pad 207: row 9), consistently,
-      // so only the printed pages of those rows show it. Pad 285 pins rows 9 and 10 where print puts
-      // them since the rows moved whole at a page foot are measured with their padding and border.
-      const want: Record<string, Record<number, number>> = { t15p207: { 9: 9, 10: 9 }, t15p285: { 9: 9, 10: 9 } };
-      const laid = await layOut(dir, [207, 285].map((p): Job => [`t15p${p}`, p, -1, 15, 70]));
+      // growth the rows after it are measured a page early (pad 75: rows 27 and 38; pad 216: rows 17,
+      // 28 and 39). Pads 207 and 285 pin rows 9 and 10 where print puts them (with the 5px after a
+      // cut merged cell's text, page 8; before it, page 9).
+      const want: Record<string, Record<number, number>> = {
+        t15p75: { 27: 9, 38: 10 },
+        t15p207: { 9: 8, 10: 8 },
+        t15p216: { 17: 14, 28: 15 },
+        t15p285: { 9: 8, 10: 8 },
+      };
+      const laid = await layOut(dir, [75, 207, 216, 285].map((p): Job => [`t15p${p}`, p, -1, 15, 70]));
       for (const l of laid) {
         const printed = await print(dir, l.key, l.html);
         const start = l.rows.map((_, i) => printed.marks[`S${i}`]);
         const end = l.rows.map((_, i) => printed.marks[`E${i}`]);
-        expect({ key: l.key, rows: [9, 10].map((r) => [r, start[r], end[r]]) }).toEqual({ key: l.key, rows: [9, 10].map((r) => [r, want[l.key][r], want[l.key][r]]) });
+        const pinned = Object.keys(want[l.key]).map(Number);
+        expect({ key: l.key, rows: pinned.map((r) => [r, start[r], end[r]]) }).toEqual({ key: l.key, rows: pinned.map((r) => [r, want[l.key][r], want[l.key][r]]) });
         expect({ key: l.key, rows: l.rows, pages: l.pageCount }).toEqual({ key: l.key, rows: start, pages: printed.pageCount });
         expect({ key: l.key, released: l.released }).toEqual({ key: l.key, released: Array.from({ length: 15 }, (_, i) => 2 + i) });
         const first = Math.min(...start);
@@ -355,7 +417,10 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
       // (pad 3: a one-line cell of the row; pad 153: a row whose last line runs below the merged
       // cell's last line on the page). The measure kept those rows on the page, and every row and
       // heading after them, and the page count, came out a page early.
-      const laid = await layOut(dir, [3, 48, 153].map((p): Job => [`t15p${p}`, p, -1, 15, 70]));
+      // Pad 60: the last cut of the merged cell ends its text and the 5px after it 6px short of a
+      // page foot, so only the row's padding and border go on, under the next page's header; the
+      // measure put them there without the header and fitted one row too many on that page.
+      const laid = await layOut(dir, [3, 48, 60, 153].map((p): Job => [`t15p${p}`, p, -1, 15, 70]));
       for (const l of laid) {
         const printed = await print(dir, l.key, l.html);
         const start = l.rows.map((_, i) => printed.marks[`S${i}`]);
@@ -370,6 +435,36 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
         const first = Math.min(...start);
         const onPages = Array.from({ length: Math.max(...end) - first + 1 }, (_, i) => first + i);
         expect({ key: l.key, open: openFeet(printed, onPages) }).toEqual({ key: l.key, open: [] });
+      }
+    } finally {
+      if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
+    }
+  }, 240000);
+
+  it('the text of a cut merged cell ends above the next row of its group, inside the table frame', async () => {
+    if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the row break Chrome test must run in CI');
+    const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
+    try {
+      // A 24-row group under 110 merged lines, cut at each page start (#67), each cut repeating the
+      // text. The text of a cut crosses a page foot, where print pushes it down by the part of a line
+      // left there, and it filled its rows to their bottom (the cells get no bottom padding under the
+      // closing footer): its last line printed under the next cut's top border (pad 210: page 7;
+      // pad 315: pages 7 and 34).
+      const laid = await layOut(dir, [210, 315].map((p): Job => [`t24p${p}`, p, -1, 24, 110]));
+      for (const l of laid) {
+        const printed = await print(dir, l.key, l.html);
+        const pdf = await PDFDocument.load(readFileSync(path.join(dir, `${l.key}.pdf`)));
+        const bad = pdf.getPages().flatMap((p, i) => {
+          const c = p.node.Contents();
+          const streams = c instanceof PDFArray ? c.asArray().map((r) => pdf.context.lookup(r)) : [c];
+          const text = streams.map((st) => Buffer.from(decodePDFRawStream(st as PDFRawStream).decode()).toString('latin1')).join('\n');
+          // Table text is 11px (8.25pt); the headings after the table are larger.
+          const ys = [...new Set(outsideFrame(text, (_x, size) => Math.abs(size - 8.25) < 0.5).map((o) => `${o.why}@${Math.round(o.y)}`))];
+          return ys.map((y) => `p${i + 1} ${y}`);
+        });
+        expect({ key: l.key, released: l.released.length, cuts: l.cuts > 0, outside: bad }).toEqual({ key: l.key, released: 24, cuts: true, outside: [] });
+        const start = l.rows.map((_, i) => printed.marks[`S${i}`]);
+        expect({ key: l.key, rows: l.rows, pages: l.pageCount }).toEqual({ key: l.key, rows: start, pages: printed.pageCount });
       }
     } finally {
       if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
