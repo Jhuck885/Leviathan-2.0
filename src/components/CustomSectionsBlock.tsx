@@ -42,8 +42,9 @@ interface Props {
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
-  afterSection?: (sectionNum: string) => ReactNode;
-  beforeSection?: (sectionNum: string) => ReactNode;
+  /** Pages placed after / before a section: its number, and its id (a page stores the id once the number changed). */
+  afterSection?: (sectionNum: string, id: string) => ReactNode;
+  beforeSection?: (sectionNum: string, id: string) => ReactNode;
   /** Sections where the template's 1.3 legend already prints (templateLegendCoverage). */
   templateLegendIds?: Set<string>;
   /** Sections that never print, so a legend flag there never prints (legendPlacement). */
@@ -178,7 +179,7 @@ export function CustomSectionsBlock({
             style={wide ? landscapeCanvasStyle() : undefined}
           >
             {/* Full pages around this section print portrait: inside a widened card they keep the portrait width. */}
-            <LandscapeCanvasContext.Provider value={inWide || wide}>{beforeSection?.(s.sectionNum)}</LandscapeCanvasContext.Provider>
+            <LandscapeCanvasContext.Provider value={inWide || wide}>{beforeSection?.(s.sectionNum, s.id)}</LandscapeCanvasContext.Provider>
             <div
               className="text-white px-3.5 py-2.5 flex items-center justify-between gap-2"
               style={{ backgroundColor: barBg }}
@@ -370,7 +371,8 @@ export function CustomSectionsBlock({
                         title: '',
                         level: 1,
                         page: true,
-                        insertBefore: s.sectionNum,
+                        // the custom's id: its number can equal a template section's (delete Section 1: custom 13 -> 12)
+                        insertBefore: s.id,
                       }),
                   },
                   {
@@ -400,7 +402,7 @@ export function CustomSectionsBlock({
                         title: '',
                         level: 1,
                         page: true,
-                        insertAfter: s.sectionNum,
+                        insertAfter: s.id,
                       }),
                   },
                   { label: 'Add section', onSelect: () => setAddSectionFor(s.id) },
@@ -427,7 +429,7 @@ export function CustomSectionsBlock({
               </div>
               ) : null}
             </div>
-            <LandscapeCanvasContext.Provider value={inWide || wide}>{afterSection?.(s.sectionNum)}</LandscapeCanvasContext.Provider>
+            <LandscapeCanvasContext.Provider value={inWide || wide}>{afterSection?.(s.sectionNum, s.id)}</LandscapeCanvasContext.Provider>
           </div>
         );
       })}

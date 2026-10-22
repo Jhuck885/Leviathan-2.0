@@ -1,7 +1,7 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
 import { nextVisibleMajor, readHiddenSectionIds } from './om-visible-majors';
-import { isSoloPage } from './om-custom-buckets';
+import { isSoloPage } from './om-solo-page';
 
 export function parseSectionNum(s: string): number[] {
   return String(s || '')
@@ -285,20 +285,25 @@ function resequenceSiblings(
 }
 
 
-export function reflowSectionNumbers(
+/** One numbered row of the book in print order: a template section, a reserved parent heading, or a custom section. */
+export type NumberingRow = { kind: 'fixed' | 'custom' | 'parent'; id: string; num: string; depth: number };
+
+/**
+ * The numbered rows of the book (hidden sections left out) sorted by the numbers they show now, the
+ * order reflowSectionNumbers numbers them in. Text boxes, standalone pages and parent-body duplicates
+ * are not numbered rows.
+ */
+export function sectionRowsInOrder(
   fixed: FixedSection[],
   customs: CustomSection[],
   numberOverrides: NumberOverrides,
   hiddenIds: string[] = [],
   parentTitles: Record<string, string> = {}
-): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
+): NumberingRow[] {
   const prior: NumberOverrides = { ...numberOverrides };
   const hiddenSet = new Set(hiddenIds);
-  const nextCustoms = customs.filter((s) => s.id !== 'c_gap_5_11').map((s) => ({ ...s }));
   const shown = (id: string, fallback: string) => (prior[id] || '').trim() || fallback;
-
-  type Row = { kind: 'fixed' | 'custom' | 'parent'; id: string; num: string; depth: number };
-  const rows: Row[] = [];
+  const rows: NumberingRow[] = [];
 
   fixed.forEach(([id, , templateNum]) => {
     if (hiddenSet.has(id)) return;
@@ -317,7 +322,8 @@ export function reflowSectionNumbers(
     rows.push({ kind: 'parent', id: slot, num, depth: depthOf(num) || 2 });
   });
 
-  nextCustoms.forEach((s) => {
+  customs.forEach((s) => {
+    if (s.id === 'c_gap_5_11') return;
     if (s.box || s.page || isSoloPage(s)) return;
     if (isParentBodyDuplicate(s, parentTitles)) return;
     const num = shown(s.id, s.sectionNum);
@@ -327,7 +333,17 @@ export function reflowSectionNumbers(
   });
 
   rows.sort((a, b) => compareSectionNums(a.num, b.num) || (a.kind === 'custom' ? 1 : -1));
+  return rows;
+}
 
+/**
+ * Numbers rows 1, 1.1, 1.1.1, ... in the order given, each at its own depth. Template sections and
+ * parent headings get number overrides; custom sections get their new sectionNum.
+ */
+export function numberRowsInOrder(
+  customs: CustomSection[],
+  rows: NumberingRow[]
+): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
   const numbers: NumberOverrides = {};
   const customNum = new Map<string, string>();
   let major = 0;
@@ -379,13 +395,25 @@ export function reflowSectionNumbers(
     else numbers[row.id] = assigned;
   });
 
-  const packed = nextCustoms.map((s) => {
-    const num = customNum.get(s.id);
-    if (!num || num === s.sectionNum) return s;
-    return { ...s, sectionNum: num };
-  });
+  const packed = customs
+    .filter((s) => s.id !== 'c_gap_5_11')
+    .map((s) => {
+      const num = customNum.get(s.id);
+      if (!num || num === s.sectionNum) return { ...s };
+      return { ...s, sectionNum: num };
+    });
 
   return { customs: packed, numberOverrides: numbers };
+}
+
+export function reflowSectionNumbers(
+  fixed: FixedSection[],
+  customs: CustomSection[],
+  numberOverrides: NumberOverrides,
+  hiddenIds: string[] = [],
+  parentTitles: Record<string, string> = {}
+): { customs: CustomSection[]; numberOverrides: NumberOverrides } {
+  return numberRowsInOrder(customs, sectionRowsInOrder(fixed, customs, numberOverrides, hiddenIds, parentTitles));
 }
 
 export function moveCustomSibling(opts: {

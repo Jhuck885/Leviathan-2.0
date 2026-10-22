@@ -18,6 +18,8 @@ import { OmCoverPanel } from './OmCoverPanel';
 import { DocumentContextBar } from './DocumentContextBar';
 import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
 import { OmStripToIntro } from './OmStripToIntro';
+import { OmRestoreRemoved } from './OmRestoreRemoved';
+import type { RemovedItem } from '@/lib/om-restore-removed';
 import { OmTocPanel } from './OmTocPanel';
 import {
   type MediaMap,
@@ -54,6 +56,7 @@ import {
 import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { canvasMajors, rebucketCustomSections } from '@/lib/om-custom-buckets';
+import { isOrphanPage, pageAnchorKeys, pageAnchorNum, pageIsAt } from '@/lib/om-page-anchors';
 import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
@@ -73,6 +76,7 @@ export function SoloPageCard({
   onPatch,
   onRemove,
   onAddBeside,
+  afterNum,
 }: {
   page: CustomSection;
   media: SectionMedia;
@@ -81,6 +85,8 @@ export function SoloPageCard({
   onPatch: (patch: Partial<CustomSection>) => void;
   onRemove: () => void;
   onAddBeside: (side: 'before' | 'after') => void;
+  /** The shown number of the section the page is placed after (a custom id reads as its number). */
+  afterNum?: string;
 }) {
   const boxes = sectionTextBoxes(media);
   const flow = pageFlowOf(media);
@@ -107,7 +113,7 @@ export function SoloPageCard({
     <div id={`om-sec-${page.id}`} className="mt-2 rounded border border-[#1565A3]/40 bg-white p-2">
       <div className="flex items-center justify-between gap-2 mb-1">
         <span className="text-[10px] font-semibold text-gray-500">
-          {page.insertAfter && page.insertAfter !== 'front' ? `Page after ${page.insertAfter}` : 'Page before the sections'}
+          {page.insertAfter && page.insertAfter !== 'front' ? `Page after ${afterNum || page.insertAfter}` : 'Page before the sections'}
         </span>
         <button type="button" onClick={onRemove} className="text-[10px] font-semibold text-red-600">
           Remove page
@@ -289,6 +295,9 @@ export function OmBuilderCanvas(props: {
   hideIds: (ids: string[]) => void;
   renameSection: (id: string, title: string) => void;
   deleteSection: (id: string) => void;
+  removedItems?: RemovedItem[];
+  restoreSections?: (ids: string[], all?: boolean) => void;
+  restoredAll?: { count: number; onUndo: () => void };
   showPreview: boolean;
   previewRef: RefObject<HTMLDivElement | null>;
   buildPreviewHTML: () => string;
@@ -304,7 +313,7 @@ export function OmBuilderCanvas(props: {
     cover, setCover, revisionRows, createdAt, setRevisionRows, sectionOverrides, setSectionOverrides, setCtx,
     handleDocumentNumberChange, handleAddSection, handleDeleteCustom, handleMoveCustom, handleChangeLevel,
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
-    toggleMajor, toggleSub, hideIds, renameSection, deleteSection,
+    toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus,
   } = props;
@@ -451,6 +460,7 @@ export function OmBuilderCanvas(props: {
     <OmPortraitInWide key={page.id}>
     <SoloPageCard
       page={page}
+      afterNum={pageAnchorNum(String(page.insertAfter || ''), Object.values(customSections).flat())}
       media={getMedia(mediaMap, page.id)}
       projectType={ctx.projectType}
       onMediaChange={(next) => onMediaChange(page.id, next)}
@@ -484,14 +494,19 @@ export function OmBuilderCanvas(props: {
     </OmPortraitInWide>
   );
 
-  const pagesAt = (anchor: string) =>
+  // A page placed at a section that is not shown (or never was), or after a parent-only heading,
+  // shows in the Standalone pages list (print puts it at the end) and nowhere else.
+  const anchorKeys = pageAnchorKeys(tpl.fixed, Object.values(customSections).flat(), sectionOverrides.numbers || {}, sectionOverrides.hidden || []);
+
+  // id: a custom section, whose pages store its id once its number changed.
+  const pagesAt = (anchor: string, id?: string) =>
     soloPagesOf(customSections)
-      .filter((page) => !page.insertBefore && String(page.insertAfter || 'front') === anchor)
+      .filter((page) => !page.insertBefore && pageIsAt(page.insertAfter || 'front', anchor, id) && !isOrphanPage(page, anchorKeys))
       .map((page) => renderSoloPage(page));
 
-  const pagesBefore = (anchor: string) =>
+  const pagesBefore = (anchor: string, id?: string) =>
     soloPagesOf(customSections)
-      .filter((page) => String(page.insertBefore || '') === anchor)
+      .filter((page) => pageIsAt(page.insertBefore, anchor, id) && !isOrphanPage(page, anchorKeys))
       .map((page) => renderSoloPage(page));
 
   const setSafetyLegend = (next: SectionOverrides['safetyLegend']) =>
@@ -560,6 +575,10 @@ export function OmBuilderCanvas(props: {
           onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
           onRemoveAll={() => hideIds(idsForAllSections(tpl.fixed, tpl.majorSectionCount))}
           hiddenIds={sectionOverrides.hidden}
+          restoredAll={restoredAll}
+          restoreSlot={
+            removedItems?.length && restoreSections ? <OmRestoreRemoved items={removedItems} onRestore={restoreSections} /> : undefined
+          }
         />
 
         <div className="mb-3 rounded border border-[#1565A3]/40 bg-white p-3">
@@ -586,20 +605,7 @@ export function OmBuilderCanvas(props: {
           </p>
           {pagesAt('front')}
           {soloPagesOf(customSections)
-            .filter((page) => {
-              const known = new Set<string>([
-                ...tpl.sectionGroups.map((group) => String(group.major)),
-                ...tpl.fixed.map((row) => row[2]),
-                ...Object.values(customSections)
-                  .flat()
-                  .filter((section) => !section.page)
-                  .map((section) => section.sectionNum),
-              ]);
-              if (page.insertBefore) return !known.has(page.insertBefore);
-              const anchor = String(page.insertAfter || 'front');
-              if (anchor === 'front') return false;
-              return !known.has(anchor);
-            })
+            .filter((page) => isOrphanPage(page, anchorKeys))
             .map((page) => renderSoloPage(page))}
         </div>
 
@@ -830,6 +836,7 @@ export function OmBuilderCanvas(props: {
                         projectType={ctx.projectType}
                         major={major}
                         sectionNum={(sectionOverrides.numbers?.[majorId] || '').trim() || String(major)}
+                        pageAnchor={String(major)}
                         fixedNums={tpl.fixedNumsForMajor(major)}
                         existingCustoms={customSections[major] || []}
                         onAddSection={(data) => handleAddSection(major, data)}

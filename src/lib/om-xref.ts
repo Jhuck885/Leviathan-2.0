@@ -13,6 +13,7 @@ import {
 } from './om-section-numbering';
 import { isSoloPage } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
+import { pageAnchorNum } from './om-page-anchors';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
 export const XREF_MISSING_TEXT = '[missing section reference]';
@@ -140,7 +141,7 @@ export function xrefCanvasSpot(id: string, model: XrefModel): { keys: string[]; 
   for (const [bucket, list] of Object.entries(model.customSections || {})) {
     const s = (list || []).find((c) => c.id === id);
     // A full page shows next to the section it is placed at, not in its bucket.
-    if (s && isSoloPage(s)) return { keys: [id], major: majorOf(String(s.insertAfter || s.insertBefore || '')) };
+    if (s && isSoloPage(s)) return { keys: [id], major: majorOf(pageAnchorNum(String(s.insertAfter || s.insertBefore || ''), Object.values(model.customSections || {}).flat() as CustomSection[])) };
     if (s) return { keys: [id], major: parseInt(bucket, 10) || 0 };
   }
   return null;
