@@ -545,3 +545,12 @@ describe('the owed mark a local copy carries (PR #79 r6 M1)', () => {
     expect(owedCarriedByLocalCopy('D', s.getItem, 'T5')).toBeNull();
   });
 });
+
+describe('owed save messages ask only for what can be done (PR #79 r7)', () => {
+  it('the open-here message asks for Save Draft here and promises nothing about another person', async () => {
+    const m = await import('@/lib/om-save-command');
+    expect(m.OWED_SAVE_OPEN_HERE_MESSAGE).toBe('This book still has a save waiting for the server. Click Save Draft, then try again.');
+    expect(m.OWED_SAVE_OPEN_HERE_MESSAGE).not.toMatch(/sign in|someone else|Open it/i);
+    expect(m.OWED_SAVE_WAITING_MESSAGE).toBe('This book has a save waiting for the server. Open it and click Save Draft so it saves first.');
+  });
+});

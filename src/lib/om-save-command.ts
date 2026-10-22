@@ -143,11 +143,12 @@ export const OWED_SAVE_WAITING_MESSAGE =
   'This book has a save waiting for the server. Open it and click Save Draft so it saves first.';
 
 /**
- * The same, when the book is open here and its save just landed but the mark is still there: it is
- * another person's held save that the copy open here does not carry, so saving here cannot send it.
+ * The same, when the book is open here and its save just landed but a mark is still there (one made
+ * while that save was running, or before the signed-in person was known): one more Save Draft here
+ * clears it, so that is all it asks.
  */
-export const OWED_SAVE_OTHER_PERSON_MESSAGE =
-  'This book has a save waiting for the server from someone else who signed in on this browser, and the copy open here does not include it. It is sent when they sign in and open the book.';
+export const OWED_SAVE_OPEN_HERE_MESSAGE =
+  'This book still has a save waiting for the server. Click Save Draft, then try again.';
 
 type OwedStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -249,6 +250,29 @@ export function clearOwedServerSave(
   if (owner !== undefined && by && !ownedBy(by, owner) && raw !== carried) return;
   if (Number.isFinite(markedAt) && markedAt > copiedAt) return;
   store.removeItem(key);
+}
+
+/**
+ * This tab just kept its copy of the book in this browser, over the copy that was there. Another
+ * person's owed mark whose held work this screen does not carry is dropped: that work was in the
+ * copy just written over, so nobody can send it any more, and Change # / Issue revision would wait
+ * for it forever (PR #79 r7 T19C). The signed-in person's own mark, an unowned (older) mark, and a
+ * mark this screen carries are kept; nothing is dropped while who is signed in is not known yet.
+ */
+export function dropOverwrittenOwedMark(
+  documentNumber: string,
+  store: OwedStore,
+  owner: string | undefined,
+  carried: string | null | undefined
+): boolean {
+  if (!ownerOf(owner)) return false;
+  const key = owedServerSaveKey(documentNumber);
+  const raw = store.getItem(key);
+  if (raw === null || raw === carried) return false;
+  const { by } = readOwedMark(raw);
+  if (!by || ownedBy(by, owner)) return false;
+  store.removeItem(key);
+  return true;
 }
 
 /**

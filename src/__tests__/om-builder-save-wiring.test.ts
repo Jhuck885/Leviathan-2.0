@@ -12,6 +12,7 @@ import {
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
   owedServerSaveKey,
+  OWED_SAVE_WAITING_MESSAGE,
   type SaveResult,
 } from '@/lib/om-save-command';
 import { requestSave } from '@/lib/om-open-book-save';
@@ -440,7 +441,7 @@ describe('PR #79 r5 S2: an owed save belongs to the person who was signed in', (
     expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
   });
 
-  it("another person's owed save is left alone: no post, and my own later save does not clear it", async () => {
+  it("another person's owed save is left alone at open (no post); my own save writes this browser's copy, so their mark (no copy here holds its work) goes (r7)", async () => {
     markOwedServerSave(X, localStorage, 1, OTHER);
     const theirs = localStorage.getItem(owedServerSaveKey(X));
     await open(X, { email: ME });
@@ -449,7 +450,7 @@ describe('PR #79 r5 S2: an owed save belongs to the person who was signed in', (
     expect(posts).toHaveLength(0);
     expect(localStorage.getItem(owedServerSaveKey(X))).toBe(theirs);
     expect(await save()).toEqual({ kind: 'saved', drive: false });
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(theirs);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
   });
 
   it('a bare mark written before (no email) still runs for whoever opens the book', async () => {
@@ -656,28 +657,27 @@ describe('PR #79 r6 M1: a landed save that carried someone else\'s held work cle
     expect(hasOwedServerSave(X, (k) => localStorage.getItem(k), (k) => sessionStorage.getItem(k))).toBe(false);
   });
 
-  it("not carried: B's copy came from a newer server copy, so B's save does not clear A's mark", async () => {
-    const mark = await aHoldsX();
+  it("r7 T19C: B's copy came from a newer server copy; B's Save Draft writes over A's held copy, so A's mark goes with it", async () => {
+    await aHoldsX();
     getDraft = { fields: { r0aField: 'newer server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(Date.now() + 60_000).toISOString() };
     await open(X, { email: B_MAIL });
     await flush(300);
     expect(await save()).toEqual({ kind: 'saved', drive: false });
     expect(posts.map(fieldOf)).toEqual(['newer server copy']);
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
   });
 
-  it("not carried: A's mark changed after B loaded the book (a later held save), so it stays", async () => {
+  it("r7: A's mark changed after B loaded the book (a later held save); B's save writes over the copy that held it, so it goes", async () => {
     await aHoldsX();
     await open(X, { email: B_MAIL });
     await flush(300);
     markOwedServerSave(X, localStorage, Date.now() - 1, A_MAIL);
-    const later = localStorage.getItem(owedServerSaveKey(X));
     expect(await save()).toEqual({ kind: 'saved', drive: false });
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(later);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
   });
 
-  it("not carried: the dashboard's Open put the newer server copy here, so B's save keeps A's mark (T19C)", async () => {
-    const mark = await aHoldsX();
+  it("r7 T19C: the dashboard's Open already put the newer server copy here (A's held copy is gone); B's Save Draft drops A's mark", async () => {
+    await aHoldsX();
     const serverAt = new Date(Date.now() + 60_000).toISOString();
     // DraftsList.openDraft: server copy newer than this browser's, so it is written here with its updatedAt.
     localStorage.setItem('mci_om_draft_' + X, JSON.stringify({ documentNumber: X, ctx: { documentNumber: X, projectType: 'TRT' }, fields: { r0aField: 'server copy' }, status: 'draft', savedAt: serverAt }));
@@ -686,11 +686,11 @@ describe('PR #79 r6 M1: a landed save that carried someone else\'s held work cle
     await flush(300);
     expect(await save()).toEqual({ kind: 'saved', drive: false });
     expect(posts.map(fieldOf)).toEqual(['server copy']);
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
   });
 
-  it("not carried: B's builder that loaded the server copy kept its copy here; B reopens from that copy and saves: A's mark stays", async () => {
-    const mark = await aHoldsX();
+  it("r7: B's builder that loaded the server copy kept its copy here: A's mark went with that first save, and stays gone after B reopens and saves", async () => {
+    await aHoldsX();
     getDraft = { fields: { r0aField: 'newer server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(Date.now() + 60_000).toISOString() };
     await open(X, { email: B_MAIL });
     await flush(300);
@@ -703,7 +703,7 @@ describe('PR #79 r6 M1: a landed save that carried someone else\'s held work cle
     await flush(300);
     expect(await save()).toEqual({ kind: 'saved', drive: false });
     expect(posts.map(fieldOf)).toEqual(['newer server copy']);
-    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
   });
 
   it('a save that did not land (server error) leaves A\'s mark', async () => {
@@ -713,6 +713,164 @@ describe('PR #79 r6 M1: a landed save that carried someone else\'s held work cle
     postReplies = [{ status: 500, body: { error: 'down' } }];
     expect((await save()).kind).toBe('browser-only');
     expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+  });
+});
+
+describe('PR #79 r7 T19C: a save that writes over A\'s held copy here takes A\'s mark with it', () => {
+  const A_MAIL = 'someone.else@motorcontrols.com';
+  const B_MAIL = 'writer@motorcontrols.com';
+  const aHoldsX = async () => {
+    await open(X, { status: 503, email: A_MAIL });
+    expect(await save()).toEqual({ kind: 'held' });
+    editLocalCopy(X, 'A held edit');
+    await closeBuilder();
+    const mark = localStorage.getItem(owedServerSaveKey(X));
+    expect(mark).not.toBeNull();
+    return mark;
+  };
+  const newerServer = () => {
+    getDraft = { fields: { r0aField: 'newer server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(Date.now() + 60_000).toISOString() };
+  };
+  const changeNumber = async (from: string, to: string) => {
+    const dialogHost = document.createElement('div');
+    document.body.appendChild(dialogHost);
+    const dialogRoot = createRoot(dialogHost);
+    await act(async () => {
+      dialogRoot.render(createElement(RenameDocumentDialog, { open: true, from, initialCtx: { projectType: 'TRT' }, onRenamed: () => {}, onClose: () => {} }));
+    });
+    await act(async () => [...dialogHost.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Correct this draft')!.click());
+    const input = dialogHost.querySelector('input[type=text]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, to);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const before = renames.length;
+    await act(async () => [...dialogHost.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save corrected number')!.click());
+    await until(() => renames.length > before || !!dialogHost.querySelector('p.text-red-700'), 'the dialog outcome');
+    const err = dialogHost.querySelector('p.text-red-700')?.textContent || '';
+    act(() => dialogRoot.unmount());
+    dialogHost.remove();
+    return err;
+  };
+
+  it("T19C: B opens X (newer server copy wins), Change # in the open builder: B's save lands over A's copy, A's mark goes, the move goes through", async () => {
+    await aHoldsX();
+    newerServer();
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    expect(posts).toHaveLength(0);
+    expect(await changeNumber(X, 'MCI-TRT-9999997-R0AW-Z7-OMM-REV0')).toBe('');
+    expect(posts.map(fieldOf)).toEqual(['newer server copy']);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+    expect(renames).toHaveLength(1);
+  });
+
+  it("T19C: B's save that does not land still drops A's mark: the copy that held A's work was written over", async () => {
+    await aHoldsX();
+    newerServer();
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    postReplies = [{ status: 500, body: { error: 'down' } }];
+    expect((await save()).kind).toBe('browser-only');
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+    expect(fieldOf(JSON.parse(localDraft(X) || '{}'))).toBe('newer server copy');
+  });
+
+  it("T19C from the dashboard: Change # says open it and Save Draft; doing just that makes Change # work (never an impossible ask)", async () => {
+    await aHoldsX();
+    newerServer();
+    const confirmSpy = vi.spyOn(window, 'confirm').mockImplementation(() => true);
+    try {
+      expect(await changeNumber(X, 'MCI-TRT-9999997-R0AW-Z8-OMM-REV0')).toBe(OWED_SAVE_WAITING_MESSAGE);
+      expect(renames).toHaveLength(0);
+      await open(X, { email: B_MAIL });
+      await flush(300);
+      expect(await save()).toEqual({ kind: 'saved', drive: false });
+      await closeBuilder();
+      expect(await changeNumber(X, 'MCI-TRT-9999997-R0AW-Z8-OMM-REV0')).toBe('');
+      expect(renames).toHaveLength(1);
+    } finally {
+      confirmSpy.mockRestore();
+    }
+  });
+
+  it("nothing written over, nothing dropped: B opens X (newer server copy) and closes without saving (AutoSave off): A's mark and held copy stay", async () => {
+    const mark = await aHoldsX();
+    newerServer();
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    await closeBuilder();
+    expect(posts).toHaveLength(0);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+    expect(fieldOf(JSON.parse(localDraft(X) || '{}'))).toBe('A held edit');
+  });
+
+  it("B's screen carries A's held work (loaded from A's copy): keeping B's copy here keeps A's mark until a save lands", async () => {
+    const mark = await aHoldsX();
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    localStorage.setItem('mci_carta_autosave', '1');
+    await act(async () => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      window.dispatchEvent(new Event('pagehide'));
+    });
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+  });
+
+  it("my own mark is never dropped when my copy is written over (only another person's): a failed save keeps it owed", async () => {
+    await open(X, { status: 503, email: B_MAIL });
+    expect(await save()).toEqual({ kind: 'held' });
+    await closeBuilder();
+    const mark = localStorage.getItem(owedServerSaveKey(X));
+    expect(mark).not.toBeNull();
+    newerServer();
+    postReplies = [{ status: 500, body: { error: 'down' } }, { status: 500, body: { error: 'down' } }];
+    await open(X, { email: B_MAIL });
+    await until(() => posts.length >= 1, 'my owed save');
+    await flush(300);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+  });
+
+  it("R5 guard: after Change number in the builder (ctx moves X -> Z in this mount), a mark that shows up on Z while Z's save is in flight is not taken as carried from X", async () => {
+    const markX = await aHoldsX();
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    const Z = 'MCI-TRT-9999997-R0AW-Z5-OMM-REV0';
+    // Change number in the builder itself: its save carries A's work (clears A's X mark), then the move.
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Change number')!.click());
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Correct this draft')!.click());
+    const input = [...document.querySelectorAll('input[type=text]')].find((i) => (i as HTMLInputElement).value === X || (i as HTMLInputElement).placeholder) as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, Z);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save corrected number')!.click());
+    await until(() => renames.length === 1, 'the rename');
+    await flush(200);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+    expect(document.body.textContent).toContain(Z);
+    // Z's save: its POST waits; meanwhile a mark with the very same text as A's old X mark lands on Z.
+    const d = deferred();
+    postReplies = [d.promise];
+    posts = [];
+    let r: SaveResult | null = null;
+    let p: Promise<void> = Promise.resolve();
+    await act(async () => {
+      p = requestSave().then((x) => {
+        r = x;
+      });
+    });
+    await until(() => posts.length === 1, "Z's POST");
+    expect(docOf(posts[0])).toBe(Z);
+    localStorage.setItem(owedServerSaveKey(Z), markX!);
+    await act(async () => {
+      d.resolve({ status: 200, body: { ok: true, source: 'db' } });
+      await p;
+    });
+    expect(r).toEqual({ kind: 'saved', drive: false });
+    expect(localStorage.getItem(owedServerSaveKey(Z))).toBe(markX);
   });
 });
 

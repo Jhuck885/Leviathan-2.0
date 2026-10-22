@@ -72,6 +72,7 @@ import {
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
   clearOwedServerSave,
+  dropOverwrittenOwedMark,
   hasOwedServerSave,
   LEGACY_PENDING_SERVER_SAVE_KEY,
   markOwedServerSave,
@@ -135,18 +136,22 @@ export function OmBuilder() {
   // browser's copy carried when the book loaded from it. A landed save of this screen sent that work,
   // whoever's it is (see clearOwedServerSave). Each copy kept here records it (recordOwedCarried).
   const carriedOwedRef = useRef<{ doc: string; raw: string | null }>({ doc: '', raw: null });
-  const keepCarried = useCallback((doc: string, savedAt: string) => {
-    try {
-      const c = carriedOwedRef.current;
-      recordOwedCarried(doc, localStorage, c.doc === doc ? c.raw : null, savedAt);
-    } catch {
-      
-    }
-  }, []);
   // An owed save is this person's: marked with their email, run and cleared only for them.
   const signedInEmail = useSignedInEmail();
   const emailRef = useRef(signedInEmail);
   emailRef.current = signedInEmail;
+  // Called right after each copy this tab keeps here (written over the one that was there). Another
+  // person's mark this screen does not carry goes: its held work was in the copy just written over.
+  const keepCarried = useCallback((doc: string, savedAt: string) => {
+    try {
+      const c = carriedOwedRef.current;
+      const carried = c.doc === doc ? c.raw : null;
+      recordOwedCarried(doc, localStorage, carried, savedAt);
+      dropOverwrittenOwedMark(doc, localStorage, emailRef.current, carried);
+    } catch {
+      
+    }
+  }, []);
   const [fields, setFields] = useState<FieldMap>(emptyFieldMap);
   const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
@@ -328,7 +333,12 @@ export function OmBuilder() {
       };
       const goSignIn = () => {
         try {
-          markOwedServerSave(ctx.documentNumber, localStorage, Date.now(), emailRef.current);
+          const doc = ctx.documentNumber;
+          markOwedServerSave(doc, localStorage, Date.now(), emailRef.current);
+          // The copy kept here at the start of this save holds the work this mark is for.
+          const raw = localStorage.getItem(owedServerSaveKey(doc));
+          carriedOwedRef.current = { doc, raw };
+          recordOwedCarried(doc, localStorage, raw, savedAt);
         } catch {
           
         }

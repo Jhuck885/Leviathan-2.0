@@ -90,7 +90,7 @@ import { SessionContext } from 'next-auth/react';
 import {
   markOwedServerSave,
   owedServerSaveKey,
-  OWED_SAVE_OTHER_PERSON_MESSAGE,
+  OWED_SAVE_OPEN_HERE_MESSAGE,
   OWED_SAVE_WAITING_MESSAGE,
 } from '@/lib/om-save-command';
 import {
@@ -815,7 +815,7 @@ describe('PR #79 r6 M1: the book is open here when Change # or Assign number ask
     await waitForOutcome();
   }
 
-  it('Assign number on the unnumbered book open here: an uncarried mark of someone else says so (not "Open it")', async () => {
+  it('Assign number on the unnumbered book open here: a mark the save here did not clear asks only for Save Draft here (not "Open it")', async () => {
     const U = 'UNNUMBERED-' + 'r'.repeat(20);
     seed(U, 'u');
     markOwedServerSave(U, localStorage, 1, THEM);
@@ -826,7 +826,7 @@ describe('PR #79 r6 M1: the book is open here when Change # or Assign number ask
     } finally {
       stop();
     }
-    expect(shownError()).toBe(OWED_SAVE_OTHER_PERSON_MESSAGE);
+    expect(shownError()).toBe(OWED_SAVE_OPEN_HERE_MESSAGE);
     expect(calls).toEqual([]);
     expect(db.rows.has(U)).toBe(true);
     expect(db.rows.has(A)).toBe(false);
@@ -855,11 +855,11 @@ describe('PR #79 r6 M1: the book is open here when Change # or Assign number ask
     try {
       await openDialog(A, { projectType: 'PS' });
       await correctTo(B);
-      expect(shownError()).toBe(OWED_SAVE_OTHER_PERSON_MESSAGE);
+      expect(shownError()).toBe(OWED_SAVE_OPEN_HERE_MESSAGE);
       await act(async () => button('Issue next revision').click());
       await act(async () => button('Issue revision').click());
       await waitForOutcome();
-      expect(shownError()).toBe(OWED_SAVE_OTHER_PERSON_MESSAGE);
+      expect(shownError()).toBe(OWED_SAVE_OPEN_HERE_MESSAGE);
     } finally {
       stop();
     }
