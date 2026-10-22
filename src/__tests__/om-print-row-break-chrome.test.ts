@@ -272,9 +272,13 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
       // does without the footer. Pages the merged text runs over without a row starting on them are
       // checked for the closing border too. Each 15-row layout is also laid out with the footer taken
       // off again, where the cuts are the ones main makes; the footer must not change the cuts or the
-      // page count there.
+      // page count there. Not at pad 315: there a cut segment ends where the repeated footer prints and
+      // Chrome carries its cells' bottom padding and border to the next page (carryTail), which it
+      // does not do without the footer, so the cuts settle differently; its rows, headings and page
+      // count are still checked against print.
       const jobs: [key: string, pad: number, merge: number, lines: number, ref: boolean][] = [
-        ...[0, 105, 210, 315].map((p): [string, number, number, number, boolean] => [`t15p${p}`, p, 15, 70, true]),
+        ...[0, 105, 210].map((p): [string, number, number, number, boolean] => [`t15p${p}`, p, 15, 70, true]),
+        ['t15p315', 315, 15, 70, false],
         ...[0, 315].map((p): [string, number, number, number, boolean] => [`t24p${p}`, p, 24, 110, false]),
         // A row of the group moved whole at the foot of a page the merged text runs on from.
         ['t15p21', 21, 15, 70, false],
@@ -320,9 +324,10 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
       // A 15-row group under 70 merged lines. At these pads a row of the group sits at the foot of a
       // page the merged text runs on from: its content is pushed under the next page's header and
       // the row grows by the part of the page it leaves empty (breakRow, crossedRow). Without that
-      // growth the next row is measured, cut and printed a page early (pad 207: row 9, pad 285: row
-      // 10), consistently, so only the printed pages of those rows show it.
-      const want: Record<string, Record<number, number>> = { t15p207: { 9: 9, 10: 9 }, t15p285: { 9: 9, 10: 10 } };
+      // growth the next row is measured, cut and printed a page early (pad 207: row 9), consistently,
+      // so only the printed pages of those rows show it. Pad 285 pins rows 9 and 10 where print puts
+      // them since the rows moved whole at a page foot are measured with their padding and border.
+      const want: Record<string, Record<number, number>> = { t15p207: { 9: 9, 10: 9 }, t15p285: { 9: 9, 10: 9 } };
       const laid = await layOut(dir, [207, 285].map((p): Job => [`t15p${p}`, p, -1, 15, 70]));
       for (const l of laid) {
         const printed = await print(dir, l.key, l.html);
@@ -330,6 +335,37 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
         const end = l.rows.map((_, i) => printed.marks[`E${i}`]);
         expect({ key: l.key, rows: [9, 10].map((r) => [r, start[r], end[r]]) }).toEqual({ key: l.key, rows: [9, 10].map((r) => [r, want[l.key][r], want[l.key][r]]) });
         expect({ key: l.key, rows: l.rows, pages: l.pageCount }).toEqual({ key: l.key, rows: start, pages: printed.pageCount });
+        expect({ key: l.key, released: l.released }).toEqual({ key: l.key, released: Array.from({ length: 15 }, (_, i) => 2 + i) });
+        const first = Math.min(...start);
+        const onPages = Array.from({ length: Math.max(...end) - first + 1 }, (_, i) => first + i);
+        expect({ key: l.key, open: openFeet(printed, onPages) }).toEqual({ key: l.key, open: [] });
+      }
+    } finally {
+      if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
+    }
+  }, 240000);
+
+  it('rows of a group under 70 merged lines at a page foot print on the measured pages, as do the headings and the page count', async () => {
+    if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the row break Chrome test must run in CI');
+    const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
+    try {
+      // A 15-row group under 70 merged lines, cut and repeated at each page (#67). At pad 48 a row of
+      // the group, stretched by the merged cell, ends its own content 7.27px above the page foot: with
+      // its bottom padding and border it runs into the repeated footer, and print moves it on whole
+      // (pad 3: a one-line cell of the row; pad 153: a row whose last line runs below the merged
+      // cell's last line on the page). The measure kept those rows on the page, and every row and
+      // heading after them, and the page count, came out a page early.
+      const laid = await layOut(dir, [3, 48, 153].map((p): Job => [`t15p${p}`, p, -1, 15, 70]));
+      for (const l of laid) {
+        const printed = await print(dir, l.key, l.html);
+        const start = l.rows.map((_, i) => printed.marks[`S${i}`]);
+        const end = l.rows.map((_, i) => printed.marks[`E${i}`]);
+        expect({ key: l.key, rows: l.rows, heads: l.heads, pages: l.pageCount }).toEqual({
+          key: l.key,
+          rows: start,
+          heads: ['6', '6.1', '6.2', '6.3'].map((n) => printed.marks[`${n} ${n === '6' ? 'Troubleshooting Guide' : 'After the table'}`]),
+          pages: printed.pageCount,
+        });
         expect({ key: l.key, released: l.released }).toEqual({ key: l.key, released: Array.from({ length: 15 }, (_, i) => 2 + i) });
         const first = Math.min(...start);
         const onPages = Array.from({ length: Math.max(...end) - first + 1 }, (_, i) => first + i);

@@ -558,10 +558,23 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
       // A cell that continues breaks above its own border. A cell whose content fits there but not
       // with its bottom padding as well (it would end on this page) has no break point at the end:
       // Chrome then moves the whole row on (measured: the last line 1px into that padding moves the
-      // row, 6px past it the row splits before that line). Not in a stretched row: its cells end in
-      // the empty part below their content.
+      // row, 6px past it the row splits before that line).
+      // A row stretched by a merged cell ends in the empty part below its cells' content, but the
+      // same holds for that content: a cell whose content fits above the footer (rowReserve) but not
+      // with its bottom padding and border as well moves the row on whole. The merged cell's break
+      // does not change this: such content below the merged cell's last line on the page stays
+      // (measured on a 15-row group under 70 merged lines: a cell's last line ending 7.27px above
+      // the column foot moves the row, 7.61px above it stays, also 7.73px above with the merged text
+      // breaking 13.52px above; 7.5px = rowReserve, the 1px border and the 5px padding).
       const at = cells.map((cell) => breakPoint(pages, cell, k, reserve(cell)));
-      const band = !!foot && !stretched.has(row) && cells.some((cell, i) => !at[i] && !!breakPoint(pages, cell, k, reserve(cell, true)));
+      const endReserve = (cell: Element, padded: boolean) => rowReserve + cellReserve(cell, padded) - footH;
+      const band =
+        !!foot &&
+        cells.some((cell, i) =>
+          stretched.has(row)
+            ? !breakPoint(pages, cell, k, endReserve(cell, false)) && !!breakPoint(pages, cell, k, endReserve(cell, true))
+            : !at[i] && !!breakPoint(pages, cell, k, reserve(cell, true)),
+        );
       // Nothing of the row's content would stay in column k (each cell breaks before its first line):
       // Chrome leaves no empty slice of the row at the foot of the page, it moves the row on whole
       // (measured: a row stretched by a merged cell whose text breaks above the row's first line).
@@ -620,6 +633,28 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
         return true;
       });
       if (!held || pages.first(row) !== k) fills.forEach((s) => s?.remove());
+    };
+    /**
+     * A split row whose last part ends where the repeated footer prints, with none of its content
+     * left to break there: Chrome draws each cell's bottom padding and border at the end of its last
+     * part, so that much of the row goes on to the next page, under the repeated header (measured: a
+     * released row whose 70-line cell, without bottom padding, ended 1px above the column foot; the
+     * next page started with a 6px slice of the row, its other cells' 5px padding and 1px border).
+     * Each cell gets a spacer that ends h into column k + 1, where its padding and border follow.
+     */
+    const carryTail = (row: HTMLTableRowElement, k: number, h: number) => {
+      const top = pages.box.getBoundingClientRect().top;
+      Array.from(row.cells).forEach((cell) => {
+        const s = spacer(cell.ownerDocument, 0);
+        cell.appendChild(s);
+        const r = Array.from(s.getClientRects()).find((x) => x.width > 0 || x.height > 0);
+        const c = r ? pages.colAt(r.left) : k + 1;
+        if (!r || c > k) {
+          s.remove();
+          return;
+        }
+        s.style.height = `${top + pages.height - r.top + (k - c) * pages.height + h}px`;
+      });
     };
     let prev = pages.last(head) ?? 0;
     Array.from(table.tBodies).forEach((tbody) => {
@@ -706,7 +741,13 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
             }
             const h = headHeight(head) + gridFit(table, head, row);
             const natural = k < (pages.last(row) ?? k);
-            if (!breakRow(row, k, h, Array.from(row.cells)) && !natural) break;
+            if (!breakRow(row, k, h, Array.from(row.cells)) && !natural) {
+              if (pages.first(row) !== k && inFoot(row, k)) {
+                carryTail(row, k, h);
+                continue;
+              }
+              break;
+            }
           }
         }
         // A row under a merged cell that goes on to the next page gets an empty box there; that
