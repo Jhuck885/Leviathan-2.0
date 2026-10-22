@@ -832,6 +832,68 @@ describe('PR #79 r7 T19C: a save that writes over A\'s held copy here takes A\'s
     expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
   });
 
+  const renameInBuilder = async (Z: string) => {
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Change number')!.click());
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Correct this draft')!.click());
+    const input = [...document.querySelectorAll('input[type=text]')].find((i) => (i as HTMLInputElement).value === X || (i as HTMLInputElement).placeholder) as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, Z);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const before = renames.length;
+    await act(async () => [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save corrected number')!.click());
+    await until(() => renames.length > before, 'the rename');
+    await flush(200);
+  };
+
+  it("guard on the drop too: after Change number in the builder (X -> Z in this mount), a mark of someone else already on Z is dropped by Z's save (this screen carried X's mark, not Z's)", async () => {
+    const markX = await aHoldsX();
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    const Z = 'MCI-TRT-9999997-R0AW-Z6-OMM-REV0';
+    await renameInBuilder(Z);
+    expect(document.body.textContent).toContain(Z);
+    localStorage.setItem(owedServerSaveKey(Z), markX!);
+    posts = [];
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    expect(docOf(posts[0])).toBe(Z);
+    expect(localStorage.getItem(owedServerSaveKey(Z))).toBeNull();
+  });
+
+  it("nothing is dropped while who is signed in is not known: a failed save with no session keeps A's mark", async () => {
+    const mark = await aHoldsX();
+    newerServer();
+    postReplies = [{ status: 500, body: { error: 'down' } }, { status: 500, body: { error: 'down' } }];
+    await open(X);
+    await flush(300);
+    if (posts.length === 0) expect((await save()).kind).toBe('browser-only');
+    await flush(200);
+    expect(posts.length).toBeGreaterThanOrEqual(1);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+  });
+
+  it("a mark left at sign-in records the copy that holds its work: B opens it from this browser and a failed save keeps it", async () => {
+    const nav = reloadSpy();
+    try {
+      await open(X, { email: A_MAIL });
+      await flush(300);
+      postReplies = [{ status: 401, body: {} }];
+      expect(await save()).toEqual({ kind: 'needs-sign-in' });
+      await closeBuilder();
+    } finally {
+      nav.restore();
+    }
+    const mark = localStorage.getItem(owedServerSaveKey(X));
+    expect(mark).not.toBeNull();
+    posts = [];
+    postReplies = [{ status: 500, body: { error: 'down' } }];
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    expect((await save()).kind).toBe('browser-only');
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+  });
+
   it("R5 guard: after Change number in the builder (ctx moves X -> Z in this mount), a mark that shows up on Z while Z's save is in flight is not taken as carried from X", async () => {
     const markX = await aHoldsX();
     await open(X, { email: B_MAIL });
