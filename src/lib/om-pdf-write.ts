@@ -83,8 +83,18 @@ function unkernedWidth(text: string, font: PDFFont, size: number): number {
   return w;
 }
 
-/** `regular`: per character, set regular in a title that is otherwise bold (only where some are). */
-type Word = { text: string; href: string | null; regular?: boolean[] };
+/**
+ * `marks`: sub/superscript of each character of a word ('' for none); left out when the word has none.
+ * `regular`: per character, set regular in a title that is otherwise bold (only where some are).
+ */
+type Word = { text: string; href: string | null; marks?: Mark[]; regular?: boolean[] };
+
+type Mark = '' | 'sub' | 'sup';
+
+// Sub/superscript glyphs: 70% of the line's size, lowered or raised from its baseline. Helvetica has
+// no sub/superscript figures in WinAnsi beyond ¹ ² ³, so every one is drawn this way.
+const SCRIPT_SCALE = 0.7;
+const SCRIPT_RISE: Record<Exclude<Mark, ''>, number> = { sub: -0.15, sup: 0.35 };
 
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 
@@ -98,7 +108,7 @@ type Block =
 function splitWords(chars: Char[]): Word[] {
   const words: Word[] = [];
   let cur: Word | null = null;
-  chars.forEach(({ c, href, regular }) => {
+  chars.forEach(({ c, href, mark, regular }) => {
     if (/\s/.test(c)) {
       cur = null;
       return;
@@ -107,7 +117,9 @@ function splitWords(chars: Char[]): Word[] {
       cur = { text: '', href: null };
       words.push(cur);
     }
+    if (mark && !cur.marks) cur.marks = Array.from(cur.text, (): Mark => '');
     cur.text += c;
+    cur.marks?.push(mark || '');
     if (href && !cur.href) cur.href = href;
     if (regular !== undefined) (cur.regular = cur.regular || []).push(regular);
   });
@@ -118,7 +130,7 @@ function plainWords(text: string): Word[] {
   return splitWords([...text].map((c) => ({ c, href: null })));
 }
 
-type Char = { c: string; href: string | null; regular?: boolean };
+type Char = { c: string; href: string | null; mark?: Mark; regular?: boolean };
 
 // A cross-reference from the export HTML: <a class="om-xref" href="#om-x-…"> to a heading's <span id="om-x-…">.
 const XREF_HREF = /^#om-x-[A-Za-z0-9_-]+$/;
@@ -140,7 +152,9 @@ function pushTextChars(chars: Char[], node: Node, strip: boolean) {
   const a = node.parentElement?.closest('a');
   const href = a ? linkHref(a) : null;
   const text = winAnsi(node.nodeValue || '');
-  for (const c of strip ? withoutSymbolFontChars(text) : text) chars.push({ c, href });
+  const script = node.parentElement?.closest('sub, sup');
+  const mark: Mark = script ? (script.tagName.toLowerCase() as Mark) : '';
+  for (const c of strip ? withoutSymbolFontChars(text) : text) chars.push(mark ? { c, href, mark } : { c, href });
 }
 
 function pushElementChars(chars: Char[], el: Element, strip: boolean) {
@@ -307,13 +321,64 @@ function blocksFromHtml(html: string, strip = false): Block[] {
   return out;
 }
 
+/** A line of words as pieces drawn alike: same sub/superscript and same font. */
+type Piece = { text: string; mark: Mark; symbol: boolean; linked?: boolean };
+
+function piecesOf(words: Word[], splitLinks = false): Piece[] {
+  const pieces: Piece[] = [];
+  words.forEach((w, n) => {
+    const chars = Array.from(w.text);
+    const marks: Mark[] = w.marks || chars.map((): Mark => '');
+    // The space between two words goes with the word before it, as in the link-colour path.
+    const here = splitLinks && !!w.href;
+    const before = splitLinks && n > 0 && !!words[n - 1].href;
+    (n ? [{ c: ' ', mark: '' as Mark, linked: before }] : [])
+      .concat(chars.map((c, k) => ({ c, mark: marks[k] || '', linked: here })))
+      .forEach(({ c, mark, linked }) => {
+        const symbol = SYMBOL_FONT_SET.has(c);
+        const last = pieces[pieces.length - 1];
+        if (last && last.mark === mark && last.symbol === symbol && !!last.linked === linked) last.text += c;
+        else pieces.push(linked ? { text: c, mark, symbol, linked } : { text: c, mark, symbol });
+      });
+  });
+  return pieces;
+}
+
+const hasMarks = (words: Word[]) => words.some((w) => w.marks);
+
+function pieceFont(p: Piece, font: PDFFont, fonts: Fonts): PDFFont {
+  return p.symbol && fonts.symbol ? fonts.symbol : font;
+}
+
+/**
+ * Advance of a piece as drawn: drawText applies no kerning, so the widths of its characters are
+ * summed (widthOfTextAtSize of a whole string takes kerning pairs off).
+ */
+function pieceWidth(p: Piece, font: PDFFont, size: number, fonts: Fonts): number {
+  const used = pieceFont(p, font, fonts);
+  const at = p.mark ? size * SCRIPT_SCALE : size;
+  return Array.from(p.text).reduce((w, c) => w + used.widthOfTextAtSize(c, at), 0);
+}
+
+/** Width of words joined by spaces as a marked line draws them: piece by piece, without kerning. */
+function drawnWidth(words: Word[], font: PDFFont, size: number, fonts: Fonts): number {
+  return piecesOf(words).reduce((w, p) => w + pieceWidth(p, font, size, fonts), 0);
+}
+
+/** Width of words joined by spaces; sub/superscript characters at their smaller size. */
+function wordsWidth(words: Word[], font: PDFFont, size: number, fonts: Fonts): number {
+  if (!hasMarks(words)) return measure(words.map((w) => w.text).join(' '), font, size, fonts);
+  return drawnWidth(words, font, size, fonts);
+}
+
 function wrap(words: Word[], font: PDFFont, size: number, max: number, fonts: Fonts): Word[][] {
   const lines: Word[][] = [];
   let cur: Word[] = [];
   let curText = '';
   words.forEach((w) => {
     const next = curText ? `${curText} ${w.text}` : w.text;
-    if (measure(next, font, size, fonts) <= max) {
+    const fits = hasMarks(cur) || w.marks ? wordsWidth([...cur, w], font, size, fonts) <= max : measure(next, font, size, fonts) <= max;
+    if (fits) {
       cur.push(w);
       curText = next;
     } else {
@@ -459,8 +524,14 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       let j = i;
       while (j + 1 < line.length && line[j + 1].href === href) j += 1;
       const before = line.slice(0, i).map((w) => w.text).join(' ');
-      const x = MARGIN + (i ? measure(before + ' ', used, size, fonts) : 0);
-      const width = measure(line.slice(i, j + 1).map((w) => w.text).join(' '), used, size, fonts);
+      const marked = hasMarks(line);
+      const x =
+        MARGIN +
+        (i ? (marked ? drawnWidth(line.slice(0, i), used, size, fonts) + used.widthOfTextAtSize(' ', size) : measure(before + ' ', used, size, fonts)) : 0);
+      // A marked line is drawn piece by piece without kerning, so its link area is measured the same way.
+      const width = marked
+        ? drawnWidth(line.slice(i, j + 1), used, size, fonts)
+        : measure(line.slice(i, j + 1).map((w) => w.text).join(' '), used, size, fonts);
       if (href.startsWith('#')) {
         xrefLinks.push({ page, rect: [x, baseline - size * 0.25, x + width, baseline + size * 0.95], id: href.slice(1) });
         i = j + 1;
@@ -502,7 +573,18 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
           });
         }
       };
-      if (linkInk && line.some((w) => w.href)) {
+      if (hasMarks(line)) {
+        // Each piece at its own size and baseline, one after the other, so the text reads "H2O2".
+        // With a link colour, linked words (and the space after them) are their own pieces in that colour.
+        let x = MARGIN;
+        piecesOf(line, !!linkInk).forEach((p) => {
+          const runFont = pieceFont(p, used, fonts);
+          const rise = p.mark ? SCRIPT_RISE[p.mark] * size : 0;
+          const ink = p.linked && linkInk ? linkInk : color;
+          page.drawText(p.text, { x, y: y - size + rise, size: p.mark ? size * SCRIPT_SCALE : size, font: runFont, color: ink });
+          x += pieceWidth(p, used, size, fonts);
+        });
+      } else if (linkInk && line.some((w) => w.href)) {
         // Linked words in the link colour. Every glyph stays where the line drawn without a link colour puts it:
         // the same runs at the same x, split at the link boundaries, each piece at the run's x plus the
         // unkerned advance before it (a text-showing operator draws without kerning). The space after a
@@ -542,11 +624,14 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
   };
 
   // A title with words or letters set regular: Helvetica for those, Helvetica-Bold for the rest, each piece
-  // drawn after the one before it; a linked word in the link colour with its own link area. Lines are wrapped
-  // at bold widths, which are never narrower.
+  // drawn after the one before it; sub/superscript pieces at their smaller size and own baseline; a linked
+  // word in the link colour with its own link area. Lines are wrapped at bold widths, which are never narrower.
   const drawWeightedLines = (lines: Word[][]) => {
     const size = FONT_SIZE;
     const color = rgb(0.07, 0.07, 0.07);
+    type TitlePiece = { text: string; regular: boolean; mark: Mark };
+    const runsIn = (pc: TitlePiece) => (fonts.symbol && SYMBOL_FONT_RE.test(pc.text) ? runsOf(pc.text) : [{ text: pc.text, symbol: false }]);
+    const sizeOf = (pc: TitlePiece) => (pc.mark ? size * SCRIPT_SCALE : size);
     lines.forEach((line) => {
       if (y < MARGIN + size) newPage();
       let x = MARGIN;
@@ -554,33 +639,41 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
         const ink = w.href && linkInk ? linkInk : color;
         const start = x;
         const chars = Array.from(w.text);
-        const pieces: { text: string; regular: boolean }[] = [];
+        const pieces: TitlePiece[] = [];
         chars.forEach((c, n) => {
           const regular = !!w.regular?.[n];
+          const mark: Mark = w.marks?.[n] || '';
           const last = pieces[pieces.length - 1];
-          if (last && last.regular === regular) last.text += c;
-          else pieces.push({ text: c, regular });
+          if (last && last.regular === regular && last.mark === mark) last.text += c;
+          else pieces.push({ text: c, regular, mark });
         });
-        if (k < line.length - 1 && pieces.length) pieces[pieces.length - 1].text += ' ';
+        // The space after a word goes with its last piece, at the line's size.
+        const tail = pieces[pieces.length - 1];
+        if (k < line.length - 1 && tail) {
+          if (tail.mark) pieces.push({ text: ' ', regular: tail.regular, mark: '' });
+          else tail.text += ' ';
+        }
         pieces.forEach((pc) => {
           const used = pc.regular ? font : bold;
-          const runs = fonts.symbol && SYMBOL_FONT_RE.test(pc.text) ? runsOf(pc.text) : [{ text: pc.text, symbol: false }];
-          runs.forEach((r) => {
+          const at = sizeOf(pc);
+          const rise = pc.mark ? SCRIPT_RISE[pc.mark] * size : 0;
+          runsIn(pc).forEach((r) => {
             const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
-            page.drawText(r.text, { x, y: y - size, size, font: runFont, color: ink });
+            page.drawText(r.text, { x, y: y - size + rise, size: at, font: runFont, color: ink });
             // Each piece is its own Tj, which does not kern: the next one starts at the unkerned width.
-            x += unkernedWidth(r.text, runFont, size);
+            x += unkernedWidth(r.text, runFont, at);
           });
         });
         if (!w.href) return;
-        const pieceWidth = (pc: { text: string; regular: boolean }) => {
-          const text = pc.text.trimEnd();
+        const pieceWidth = (pc: TitlePiece, n: number) => {
+          const text = n === pieces.length - 1 ? pc.text.trimEnd() : pc.text;
           const used = pc.regular ? font : bold;
-          if (!fonts.symbol || !SYMBOL_FONT_RE.test(text)) return unkernedWidth(text, used, size);
+          const at = sizeOf(pc);
+          if (!fonts.symbol || !SYMBOL_FONT_RE.test(text)) return unkernedWidth(text, used, at);
           const sym = fonts.symbol;
-          return runsOf(text).reduce((n, r) => n + unkernedWidth(r.text, r.symbol ? sym : used, size), 0);
+          return runsOf(text).reduce((m, r) => m + unkernedWidth(r.text, r.symbol ? sym : used, at), 0);
         };
-        const end = start + pieces.reduce((n, pc) => n + pieceWidth(pc), 0);
+        const end = start + pieces.reduce((m, pc, n) => m + pieceWidth(pc, n), 0);
         const rect = [start, y - size - size * 0.25, end, y - size + size * 0.95];
         if (w.href.startsWith('#')) {
           xrefLinks.push({ page, rect, id: w.href.slice(1) });
