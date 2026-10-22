@@ -179,11 +179,13 @@ describe('print: the section after a page before the sections', () => {
 });
 
 // Books without pages of their own: the same bytes as main 1d22806 (fake clock 2026-10-19T12:00Z, title 'T';
-// print shell HTML after installTheadRunningHeader). Hashes taken on main.
+// print shell HTML after installTheadRunningHeader). Hashes taken on main. The text PDF hashes are those of
+// fix/table-row-page-break before main 2b90e9b was merged in (55471f1): that branch keeps a table row on one page
+// in the text PDF, which moves the first data row of Table 5-1 to the next page in both books.
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
-  trt: '9367c66d9aa2af84dbf2e5c404534ac3954f5868eed6500d74855023ac7255e1',
-  ps: '4d5fe6fdcf737afa48ae8ca4364103fb728dcc6972f7f617045ffe94172f48cf',
+  trt: 'd3bd1e4b1485bb9520365d035ecfaca22d67e9d7901245a284bd42351dbe6a7f',
+  ps: 'feb0a6bfcfa5f28599181098d6100419eca01a241fee1a1c320af6d64dcb0113',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
   trt: '1f5d8d0d97bc20a46ef049e0b2f8ba81ee0039d51e6976829ee279b187b4e307',
