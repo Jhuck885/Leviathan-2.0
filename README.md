@@ -117,6 +117,15 @@ None of that blocks finishing Flowtronex O&M on Vercel by Thursday.
 
 - DejaVu Sans 2.37 (`public/fonts/dejavu/DejaVuSans.ttf`), unmodified, under the DejaVu fonts license in `public/fonts/dejavu/LICENSE`. The backup text PDF embeds a subset of it for Symbol-menu arrows and the check mark.
 
+## One-time Lev1 register import (CLI)
+
+`scripts/import-lev1-register.ts` copies Lev1's `DocumentRegisterEntry` rows into Lev2. It is a CLI only (no app route), insert-only, and keeps ids, timestamps, status and `supersededBy` chains.
+
+- Dry run (default): `LEV1_DATABASE_URL=… LEV2_RO_DATABASE_URL=… npm run register:import -- --dry-run --out=/abs/dir/outside/repo`. Writes `plan.json`, `plan.sha256`, `report.md` and `report.json`. Both reads run in READ ONLY transactions.
+- Rulings for CONFLICT/INVALID rows: `--rulings=file.json` with `{"<lev1 id>": "skip" | "insert"}`. Clashes and twins can only be skipped.
+- Apply: take a manual `pg_dump` of Lev2 first (Supabase free has no backups), then `LEV1_DATABASE_URL=… LEV2_ADMIN_DATABASE_URL=… npm run register:import -- --apply --plan=<dir>/plan.json --plan-sha=<sha256> --backup=<dump>`. It refuses unless a fresh plan of live data is byte-equal to the reviewed plan, then inserts in one SERIALIZABLE transaction.
+- Protected ids and numbers are hard-coded in `src/lib/register-import/plan.ts` and are never written.
+
 ---
 
 Built for MCI Document Control workflows.
