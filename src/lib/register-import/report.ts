@@ -30,7 +30,7 @@ export function renderReport(plan: Plan, meta: { planSha: string; generatedAt: s
   const blocked = blockingCount(plan);
   out.push(
     blocked
-      ? `**Apply is blocked:** ${blocked} CONFLICT/INVALID rows need VERT's ruling (\`--rulings=<file>\`, \`{"<id>": "skip"|"insert"}\`; clashes and twins can only be skipped).`
+      ? `**Apply is blocked:** ${blocked} CONFLICT/INVALID rows need VERT's ruling (\`--rulings=<file>\`, \`{"<id>": "skip"|"insert"}\`; clashes, twins and a second Current can only be skipped).`
       : '**No blocking rows.** Apply still needs VERT\'s yes on this report and a fresh pg_dump of Lev2.',
     ''
   );

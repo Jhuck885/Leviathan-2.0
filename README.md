@@ -123,7 +123,12 @@ None of that blocks finishing Flowtronex O&M on Vercel by Thursday.
 
 - Dry run (default): `LEV1_DATABASE_URL=… LEV2_RO_DATABASE_URL=… npm run register:import -- --dry-run --out=/abs/dir/outside/repo`. Writes `plan.json`, `plan.sha256`, `report.md` and `report.json`. Both reads run in READ ONLY transactions.
 - Rulings for CONFLICT/INVALID rows: `--rulings=file.json` with `{"<lev1 id>": "skip" | "insert"}`. Clashes and twins can only be skipped.
-- Apply: take a manual `pg_dump` of Lev2 first (Supabase free has no backups), then `LEV1_DATABASE_URL=… LEV2_ADMIN_DATABASE_URL=… npm run register:import -- --apply --plan=<dir>/plan.json --plan-sha=<sha256> --backup=<dump>`. It refuses unless a fresh plan of live data is byte-equal to the reviewed plan, then inserts in one SERIALIZABLE transaction.
+- Apply: back up the register table first (Supabase free has no backups): `pg_dump "$LEV2_ADMIN_DATABASE_URL" -Fc -t '"DocumentRegisterEntry"' --file=<dump>`. Then run `LEV1_DATABASE_URL=… LEV2_ADMIN_DATABASE_URL=… npm run register:import -- --apply --plan=<dir>/plan.json --plan-sha=<sha256 from the approved report.md> --backup=<dump>`.
+  - The backup must pass `pg_restore --list` with a `TABLE DATA public DocumentRegisterEntry` entry from the same database name.
+  - Apply takes `LOCK TABLE "DocumentRegisterEntry" IN SHARE ROW EXCLUSIVE MODE` as the transaction's first statement, so the app's writes wait until commit.
+  - It refuses unless a fresh plan of live data is byte-equal to the reviewed plan, then inserts in one SERIALIZABLE transaction. After commit it re-checks the touched documents read-only and exits 5 on a twin or a second Current.
+  - The apply role needs SELECT and INSERT on "DocumentRegisterEntry", SELECT ("documentNumber") on "OmManualDraft", and MAINTAIN (PG17) or UPDATE (PG15/16) on "DocumentRegisterEntry" to take the lock.
+  - Rollback after commit, using the ids in the apply manifest: `DELETE FROM "DocumentRegisterEntry" WHERE id = ANY(<manifest ids>)`.
 - Protected ids and numbers are hard-coded in `src/lib/register-import/plan.ts` and are never written.
 
 ---

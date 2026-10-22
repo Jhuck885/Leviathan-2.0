@@ -2,14 +2,16 @@
  * One-time Lev1 (Neon) -> Lev2 (Supabase) document register import. CLI only; no app route.
  *
  *   npm run register:import -- --dry-run --out=/abs/dir/outside/repo [--rulings=file.json]
- *   npm run register:import -- --apply --plan=<dir>/plan.json --plan-sha=<sha256> --backup=<pg_dump file>
+ *   pg_dump "$LEV2_ADMIN_DATABASE_URL" -Fc -t '"DocumentRegisterEntry"' --file=<dump>
+ *   npm run register:import -- --apply --plan=<dir>/plan.json --plan-sha=<sha256 from the approved report> --backup=<dump>
  *
  * Env (read by name only, never printed):
  *   LEV1_DATABASE_URL        Lev1, read-only role (both modes; READ ONLY transaction)
  *   LEV2_RO_DATABASE_URL     Lev2, read-only role (dry-run; READ ONLY transaction)
- *   LEV2_ADMIN_DATABASE_URL  Lev2, insert rights (apply only)
+ *   LEV2_ADMIN_DATABASE_URL  Lev2, SELECT + INSERT + MAINTAIN (PG17) or UPDATE (PG15/16) on the register (apply only)
  *
- * Exit codes: 0 ok, 1 error, 2 dry-run has blocking rows, 3 apply refused, 4 same database suspected.
+ * Exit codes: 0 ok, 1 error, 2 dry-run has blocking rows, 3 apply refused, 4 same database suspected,
+ * 5 apply committed but the post-commit check found a twin or a second Current.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
@@ -18,6 +20,8 @@ import {
   applyPlan,
   BACKUP_REMINDER,
   checkBackupFile,
+  plannedInsertIds,
+  postCommitProblems,
   preflight,
   readSide,
 } from '@/lib/register-import/apply';
@@ -105,22 +109,43 @@ async function apply(args: Args): Promise<number> {
   if (typeof args['plan-sha'] !== 'string') throw new ApplyRefusedError('--plan-sha=<sha256 of the reviewed plan.json> is required.');
   const reviewedPlanBytes = readFileSync(args.plan, 'utf8');
   preflight(reviewedPlanBytes, args['plan-sha']);
-  const problems = checkBackupFile(typeof args.backup === 'string' ? args.backup : undefined, { notOlderThanMs: statSync(args.plan).mtimeMs });
-  if (problems.length) throw new ApplyRefusedError(problems.join(' '));
   const lev1 = env(ENV_LEV1);
   const admin = env(ENV_LEV2_ADMIN);
+  const problems = checkBackupFile(typeof args.backup === 'string' ? args.backup : undefined, {
+    notOlderThanMs: statSync(args.plan).mtimeMs,
+    expectedDbName: dbName(admin),
+  });
+  if (problems.length) throw new ApplyRefusedError(problems.join(' '));
   if (dbIdentity(lev1) === dbIdentity(admin)) throw new ApplyRefusedError(`${ENV_LEV1} and ${ENV_LEV2_ADMIN} point at the same host and database.`);
   const a = await readReadOnly(lev1, false);
+  const stamp = Date.now();
+  const planDir = dirname(resolve(args.plan));
+  // Written before the transaction, so the ids are on disk whatever happens next.
+  const intent = join(planDir, `apply-intent-${stamp}.json`);
+  writeFileSync(intent, JSON.stringify({ startedAt: central(), planSha: args['plan-sha'], plannedInsertIds: plannedInsertIds(reviewedPlanBytes) }, null, 2) + '\n');
+  console.log(`Planned insert ids written to ${intent}`);
   const runner = prismaRunner(admin);
   try {
     const result = await applyPlan({ reviewedPlanBytes, planSha: args['plan-sha'], lev1Rows: a.rows, lev2: runner });
-    const manifest = join(dirname(resolve(args.plan)), `apply-manifest-${Date.now()}.json`);
+    const manifest = join(planDir, `apply-manifest-${stamp}.json`);
     writeFileSync(manifest, JSON.stringify({ appliedAt: central(), planSha: result.planSha, insertedIds: result.insertedIds }, null, 2) + '\n');
     console.log(`Committed: inserted ${result.insertedIds.length} rows in one transaction. Manifest: ${manifest}`);
+    // Read-only re-check of the touched documents after commit (the app may have written since).
+    const live = await runner.transaction((tx) => readSide(tx, { books: false }), { readOnly: true });
+    const post = postCommitProblems(live.rows, result.insertedIds);
+    if (post.length) {
+      console.error(`POST-COMMIT CHECK FAILED (rows are committed; see the runbook's rollback SQL):\n- ${post.join('\n- ')}`);
+      return 5;
+    }
+    console.log('Post-commit check: no twins and one Current per touched document.');
     return 0;
   } finally {
     await runner.close();
   }
+}
+
+function dbName(url: string): string {
+  return decodeURIComponent(new URL(url).pathname.replace(/^\//, ''));
 }
 
 async function main(): Promise<number> {
@@ -141,7 +166,7 @@ main().then(
       process.env[ENV_LEV2_RO],
       process.env[ENV_LEV2_ADMIN],
     ]);
-    console.error(err instanceof ApplyRefusedError ? `REFUSED: ${msg}` : `ERROR (any transaction was rolled back): ${msg}`);
+    console.error(err instanceof ApplyRefusedError ? `REFUSED: ${msg}` : `ERROR: ${msg}\nRe-run the dry-run to see the state.`);
     process.exit(err instanceof ApplyRefusedError ? 3 : 1);
   }
 );

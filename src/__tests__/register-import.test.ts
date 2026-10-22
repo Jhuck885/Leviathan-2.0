@@ -1,3 +1,4 @@
+import { spawnSync } from 'node:child_process';
 import { mkdtempSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -9,6 +10,8 @@ import {
   applyPlan,
   checkBackupFile,
   INSERT_REGISTER_SQL,
+  LOCK_REGISTER_SQL,
+  postCommitProblems,
   SELECT_BOOK_NUMBERS_SQL,
   SELECT_REGISTER_SQL,
   VERIFY_INSERTED_SQL,
@@ -237,12 +240,14 @@ class FakeLev2 implements TxRunner {
   constructor(
     rows: RegisterRow[],
     public books: string[],
-    public failOnInsert = -1
+    public failOnInsert = -1,
+    public verifyOffset = 0
   ) {
     this.committed = [...rows];
   }
-  async transaction<T>(fn: (tx: SqlTx) => Promise<T>, opts: { readOnly: boolean }): Promise<T> {
+  async transaction<T>(fn: (tx: SqlTx) => Promise<T>, opts: { readOnly: boolean; lockFirst?: string }): Promise<T> {
     this.log.push(opts.readOnly ? 'BEGIN READ ONLY' : 'BEGIN SERIALIZABLE');
+    if (opts.lockFirst) this.log.push(opts.lockFirst);
     const pending: RegisterRow[] = [];
     let inserts = 0;
     const tx: SqlTx = {
@@ -252,7 +257,7 @@ class FakeLev2 implements TxRunner {
         if (sql === SELECT_BOOK_NUMBERS_SQL) return this.books.map((documentNumber) => ({ documentNumber })) as R[];
         if (sql === VERIFY_INSERTED_SQL) {
           const ids = params[0] as string[];
-          return [{ n: [...this.committed, ...pending].filter((r) => ids.includes(r.id)).length }] as R[];
+          return [{ n: [...this.committed, ...pending].filter((r) => ids.includes(r.id)).length + this.verifyOffset }] as R[];
         }
         throw new Error(`unexpected query ${sql}`);
       },
@@ -294,9 +299,13 @@ describe('apply: insert-only, one transaction, plan-hash gate', () => {
     const res = await applyPlan({ reviewedPlanBytes: bytes, planSha: sha, lev1Rows: lev1, lev2: db });
     expect(res.insertedIds).toEqual(['lev1-r0', 'lev1-r1']);
     expect(db.log[0]).toBe('BEGIN SERIALIZABLE');
+    // The table lock is the first statement, before the snapshot-taking SELECT.
+    expect(db.log[1]).toBe(LOCK_REGISTER_SQL);
+    expect(LOCK_REGISTER_SQL).toBe('LOCK TABLE "DocumentRegisterEntry" IN SHARE ROW EXCLUSIVE MODE');
+    expect(db.log.filter((s) => s.startsWith('LOCK'))).toHaveLength(1);
     expect(db.log.at(-1)).toBe('COMMIT');
     expect(db.log.filter((s) => s.startsWith('BEGIN'))).toHaveLength(1);
-    const stmts = db.log.slice(1, -1);
+    const stmts = db.log.slice(2, -1);
     for (const s of stmts) {
       expect(s).toMatch(/^(SELECT|INSERT) /);
       expect(s).not.toMatch(/\b(UPDATE|DELETE|TRUNCATE|DROP|ALTER|MERGE|UPSERT)\b|ON CONFLICT/i);
@@ -372,19 +381,39 @@ describe('apply: insert-only, one transaction, plan-hash gate', () => {
 
 describe('backup gate', () => {
   const dir = mkdtempSync(join(tmpdir(), 'regimport-'));
-  it('requires a non-empty pg_dump newer than the reviewed plan', () => {
+  const goodList = (db = 'postgres') => () => ({
+    ok: true,
+    output: `;\n;     dbname: ${db}\n;\n218; 1259 16465 TABLE public DocumentRegisterEntry box\n3428; 0 16465 TABLE DATA public DocumentRegisterEntry box\n`,
+  });
+  writeFileSync(join(dir, 'ok.dump'), 'PGDMP\u0001rest');
+
+  it('requires a non-empty custom-format pg_dump newer than the reviewed plan', () => {
     expect(checkBackupFile(undefined, { notOlderThanMs: 0 })[0]).toMatch(/--backup/);
     expect(checkBackupFile(join(dir, 'missing'), { notOlderThanMs: 0 })[0]).toMatch(/not found/);
     writeFileSync(join(dir, 'empty'), '');
     expect(checkBackupFile(join(dir, 'empty'), { notOlderThanMs: 0 })[0]).toMatch(/empty/);
     writeFileSync(join(dir, 'text'), 'hello');
-    expect(checkBackupFile(join(dir, 'text'), { notOlderThanMs: 0 }).join(' ')).toMatch(/not a pg_dump/);
-    writeFileSync(join(dir, 'ok.dump'), 'PGDMP\u0001rest');
-    expect(checkBackupFile(join(dir, 'ok.dump'), { notOlderThanMs: 0 })).toEqual([]);
+    expect(checkBackupFile(join(dir, 'text'), { notOlderThanMs: 0, list: goodList() }).join(' ')).toMatch(/not a custom-format pg_dump/);
     writeFileSync(join(dir, 'plain.sql'), '--\n-- PostgreSQL database dump\n--\n');
-    expect(checkBackupFile(join(dir, 'plain.sql'), { notOlderThanMs: 0 })).toEqual([]);
-    utimesSync(join(dir, 'ok.dump'), new Date(1000), new Date(1000));
-    expect(checkBackupFile(join(dir, 'ok.dump'), { notOlderThanMs: Date.now() }).join(' ')).toMatch(/older than the reviewed plan/);
+    expect(checkBackupFile(join(dir, 'plain.sql'), { notOlderThanMs: 0, list: goodList() }).join(' ')).toMatch(/custom-format/);
+    expect(checkBackupFile(join(dir, 'ok.dump'), { notOlderThanMs: 0, list: goodList(), expectedDbName: 'postgres' })).toEqual([]);
+    const old = join(dir, 'old.dump');
+    writeFileSync(old, 'PGDMP\u0001rest');
+    utimesSync(old, new Date(1000), new Date(1000));
+    expect(checkBackupFile(old, { notOlderThanMs: Date.now(), list: goodList() }).join(' ')).toMatch(/older than the reviewed plan/);
+  });
+
+  it('refuses a dump pg_restore rejects, one without the register TABLE DATA, or from another database', () => {
+    expect(checkBackupFile(join(dir, 'ok.dump'), { notOlderThanMs: 0, list: () => ({ ok: false, output: 'pg_restore: error: unsupported version' }) }).join(' ')).toMatch(/rejected/);
+    const schemaOnly = () => ({ ok: true, output: ';     dbname: postgres\n218; 1259 16465 TABLE public DocumentRegisterEntry box\n3429; 0 16400 TABLE DATA public User box\n' });
+    expect(checkBackupFile(join(dir, 'ok.dump'), { notOlderThanMs: 0, list: schemaOnly }).join(' ')).toMatch(/no TABLE DATA entry/);
+    expect(checkBackupFile(join(dir, 'ok.dump'), { notOlderThanMs: 0, list: goodList('other'), expectedDbName: 'postgres' }).join(' ')).toMatch(/different database/);
+  });
+
+  const hasPgRestore = !spawnSync('pg_restore', ['--version']).error;
+  it.skipIf(!hasPgRestore)('a junk file with a valid PGDMP header fails real pg_restore --list', () => {
+    writeFileSync(join(dir, 'junk.dump'), 'PGDMPjunk');
+    expect(checkBackupFile(join(dir, 'junk.dump'), { notOlderThanMs: 0 }).join(' ')).toMatch(/pg_restore --list rejected/);
   });
 });
 
@@ -411,9 +440,92 @@ describe('connection handling', () => {
 
 describe('report', () => {
   it('lists every section and the blocking state', () => {
-    const p = plan([rev('0'), rev('1'), mk({ id: 'cmvfpd9ei0000ia08jkflr9df', documentNumber: 'X' })]);
+    const p = plan([rev('0'), rev('1'), mk({ id: 'cmvfpd9ei0000ia08jkflr9df', documentNumber: 'X', baseKey: 'PS|9999996|OMM', projectNumber: '9999996' })]);
     const md = renderReport(p, { planSha: 'f'.repeat(64), generatedAt: 'Oct 21, 2026, 9:00 PM CT' });
     for (const h of ['## CONFLICT', '## INVALID', '## SKIP_PROTECTED', '## INSERT', '## Warnings', 'Apply is blocked']) expect(md).toContain(h);
     expect(md).toContain('cmvfpd9ei0000ia08jkflr9df');
+  });
+});
+
+describe('protected register row: its whole document is protected (M3)', () => {
+  const PID = 'cmvfpd9ei0000ia08jkflr9df';
+  const protectedLev2 = rev('0', { id: PID, documentNumber: 'MCI-PS-9999997-ACME-PLANT-OMM-REV0' });
+
+  it('a REV1 Current with the protected baseKey, ruled insert, is SKIP_PROTECTED', () => {
+    const p = plan([rev('1')], [protectedLev2], { rulings: { 'lev1-r1': 'insert' } });
+    expect(item(p, 'lev1-r1')).toMatchObject({ disposition: 'SKIP_PROTECTED', reasons: ['protected-document'], row: null });
+    expect(p.protected.documentBaseKeys).toEqual(['PS|9999997|OMM']);
+  });
+
+  it('an older revision whose supersededBy is the protected number is SKIP_PROTECTED', () => {
+    const older = mk({ id: 'older', documentNumber: 'OLD-NUMBER-1', baseKey: 'PS|1|OMM', projectNumber: '1', status: 'Superseded', supersededBy: `MCI${EN}PS-9999997-ACME-PLANT-OMM-REV0` });
+    expect(item(plan([older], [protectedLev2]), 'older')).toMatchObject({ disposition: 'SKIP_PROTECTED', reasons: ['protected-document'] });
+  });
+
+  it('works when the protected row is on the Lev1 side, and leaves other documents alone', () => {
+    const other = mk({ id: 'other', documentNumber: 'MCI-PS-9999998-OMM-REV0', projectNumber: '9999998', baseKey: 'PS|9999998|OMM' });
+    const p = plan([protectedLev2, rev('1'), other]);
+    expect(item(p, PID).reasons).toEqual(['protected-id']);
+    expect(item(p, 'lev1-r1').disposition).toBe('SKIP_PROTECTED');
+    expect(item(p, 'other').disposition).toBe('INSERT');
+  });
+});
+
+describe('mutant killers (S1)', () => {
+  it('m2: protects on projectNumber alone and on baseKey alone', () => {
+    expect(plan([mk({ projectNumber: '0000562' })]).items[0].reasons).toEqual(['protected-0562-book']);
+    expect(plan([mk({ baseKey: 'TRT|00562|OMM' })]).items[0].reasons).toEqual(['protected-0562-book']);
+  });
+
+  it('m3: protects a bare 562 number', () => {
+    expect(plan([mk({ documentNumber: 'MCI-TRT-562-OMM-REV0' })]).items[0].reasons).toEqual(['protected-0562-book']);
+  });
+
+  it('m4: protected id matches regardless of case', () => {
+    expect(plan([mk({ id: 'CMVFPD9EI0000IA08JKFLR9DF' })]).items[0].reasons).toEqual(['protected-id']);
+  });
+
+  it('m6: a loose twin ruled insert stays CONFLICT', () => {
+    const lev2 = mk({ id: 'lev2x', status: 'Superseded', supersededBy: 'X' });
+    const en = mk({ documentNumber: `MCI${EN}PS-9999997-ACME-PLANT-OMM-REV0`, status: 'Superseded', supersededBy: 'X' });
+    const p = plan([en], [lev2], { rulings: { lev1a: 'insert' } });
+    expect(item(p, 'lev1a')).toMatchObject({ disposition: 'CONFLICT', reasons: ['loose-twin'], row: null });
+  });
+
+  it('m10: supersededBy holding the protected id is protected', () => {
+    expect(plan([mk({ status: 'Superseded', supersededBy: 'cmvfpd9ei0000ia08jkflr9df' })]).items[0].reasons).toEqual(['protected-id']);
+  });
+
+  it('m11: a verify count that does not match rolls back', async () => {
+    const lev1 = [rev('1')];
+    const { bytes, sha } = reviewed(lev1, [], [rev('1').documentNumber]);
+    const db = new FakeLev2([], [rev('1').documentNumber], -1, -1);
+    await expect(applyPlan({ reviewedPlanBytes: bytes, planSha: sha, lev1Rows: lev1, lev2: db })).rejects.toThrow(/verify found/);
+    expect(db.log.at(-1)).toBe('ROLLBACK');
+    expect(db.committed).toEqual([]);
+  });
+});
+
+describe('multiple-current is skip-only (S2)', () => {
+  it('an insert ruling cannot bring in a second Current', () => {
+    const p = plan([rev('0')], [rev('1', { id: 'lev2-r1' })], { rulings: { 'lev1-r0': 'insert' } });
+    expect(item(p, 'lev1-r0')).toMatchObject({ disposition: 'CONFLICT', reasons: ['multiple-current'] });
+    const both = plan([rev('0', { projectType: 'TRT', projectTypeName: 'Treatment', baseKey: 'PS|9999997|OMM' })], [rev('1', { id: 'lev2-r1' })], { rulings: { 'lev1-r0': 'insert' } });
+    expect(item(both, 'lev1-r0').disposition).toBe('CONFLICT');
+  });
+});
+
+describe('post-commit re-check (M2)', () => {
+  it('passes for a clean import, fails on a case twin or a second Current in a touched document', () => {
+    const a = rev('0', { status: 'Superseded', supersededBy: rev('1').documentNumber });
+    const b = rev('1');
+    expect(postCommitProblems([a, b], [a.id, b.id])).toEqual([]);
+    const twin = mk({ id: 'app', documentNumber: b.documentNumber.toLowerCase(), status: 'Superseded' });
+    expect(postCommitProblems([a, b, twin], [a.id, b.id]).join(' ')).toMatch(/twin numbers: lev1-r1, app/);
+    const second = rev('2', { id: 'app2' });
+    expect(postCommitProblems([a, b, second], [a.id, b.id]).join(' ')).toMatch(/more than one Current for PS\|9999997\|OMM/);
+    expect(postCommitProblems([a], [a.id, b.id]).join(' ')).toMatch(/found 1 of 2/);
+    const elsewhere = mk({ id: 'x', documentNumber: 'MCI-CP-1-OMM-REV0', baseKey: 'CP|1|OMM' });
+    expect(postCommitProblems([a, b, elsewhere, { ...elsewhere, id: 'y', documentNumber: 'MCI-CP-1-OMM-REV1' }], [a.id, b.id])).toEqual([]);
   });
 });

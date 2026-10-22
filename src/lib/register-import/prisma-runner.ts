@@ -5,7 +5,8 @@ import { poolerSafeUrl } from './db-url';
 
 /**
  * Every transaction is SERIALIZABLE; readOnly adds SET TRANSACTION READ ONLY and is verified with
- * current_setting, so a role or pooler that ignores it is refused rather than trusted.
+ * current_setting, so a role or pooler that ignores it is refused rather than trusted. lockFirst runs
+ * before anything else in the transaction.
  */
 export function prismaRunner(url: string): TxRunner & { close(): Promise<void> } {
   const client = new PrismaClient({ datasourceUrl: poolerSafeUrl(url), log: [] });
@@ -13,6 +14,8 @@ export function prismaRunner(url: string): TxRunner & { close(): Promise<void> }
     transaction: (fn, opts) =>
       client.$transaction(
         async (ptx) => {
+          // The lock goes first: the current_setting SELECT below would fix the snapshot.
+          if (opts.lockFirst) await ptx.$executeRawUnsafe(opts.lockFirst);
           if (opts.readOnly) await ptx.$executeRawUnsafe('SET TRANSACTION READ ONLY');
           const [st] = await ptx.$queryRawUnsafe<{ ro: string; iso: string }[]>(
             "SELECT current_setting('transaction_read_only') AS ro, current_setting('transaction_isolation') AS iso"

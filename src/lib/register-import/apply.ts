@@ -3,7 +3,9 @@
  * gated on a byte-equal re-plan of live data against the reviewed plan file and its sha256.
  * The SQL is fixed here so tests can assert it never updates or deletes.
  */
+import { spawnSync } from 'node:child_process';
 import { statSync, openSync, readSync, closeSync } from 'node:fs';
+import { looseNumberKey } from '@/lib/loose-number';
 import { REGISTER_COLUMNS, normalizeRow, type RegisterRow } from './check';
 import { blockingCount, buildPlan, serializePlan, sha256, type Plan, type Rulings } from './plan';
 
@@ -39,7 +41,8 @@ export interface SqlTx {
 
 /** Runs fn in one transaction: commit when it resolves, roll back when it throws. */
 export interface TxRunner {
-  transaction<T>(fn: (tx: SqlTx) => Promise<T>, opts: { readOnly: boolean }): Promise<T>;
+  /** lockFirst, when set, must be the transaction's first statement, before any snapshot is taken. */
+  transaction<T>(fn: (tx: SqlTx) => Promise<T>, opts: { readOnly: boolean; lockFirst?: string }): Promise<T>;
 }
 
 export class ApplyRefusedError extends Error {
@@ -50,9 +53,12 @@ export class ApplyRefusedError extends Error {
 }
 
 export const BACKUP_REMINDER =
-  'REMINDER: Supabase free has no backups. Take a manual pg_dump of Lev2 before --apply, for example\n' +
-  '  pg_dump "$LEV2_ADMIN_DATABASE_URL" --format=custom --file=/path/outside/repo/lev2-before-register-import.dump\n' +
-  'and pass it with --backup=<that file>.';
+  'REMINDER: Supabase free has no backups. Take a manual pg_dump of the Lev2 register table before --apply:\n' +
+  '  pg_dump "$LEV2_ADMIN_DATABASE_URL" -Fc -t \'"DocumentRegisterEntry"\' --file=/path/outside/repo/lev2-register-before-import.dump\n' +
+  'and pass it with --backup=<that file>. It is checked with pg_restore --list.';
+
+/** First statement of the apply transaction, before anything takes a snapshot. Blocks the app's writes to the table until commit. */
+export const LOCK_REGISTER_SQL = `LOCK TABLE ${TABLE} IN SHARE ROW EXCLUSIVE MODE`;
 
 /** Reads every register row and book number inside a transaction (READ ONLY when asked). */
 export async function readSide(tx: SqlTx, opts: { books: boolean }): Promise<{ rows: RegisterRow[]; books: string[] }> {
@@ -63,8 +69,27 @@ export async function readSide(tx: SqlTx, opts: { books: boolean }): Promise<{ r
   return { rows, books };
 }
 
-/** Checks the --backup file looks like a fresh pg_dump. Returns problems; empty means OK. */
-export function checkBackupFile(path: string | undefined, opts: { notOlderThanMs: number }): string[] {
+export type ArchiveLister = (path: string) => { ok: boolean; output: string };
+
+/** `pg_restore --list` of a custom-format archive; ok is false when pg_restore rejects the file. */
+export const pgRestoreList: ArchiveLister = (path) => {
+  const r = spawnSync('pg_restore', ['--list', path], { encoding: 'utf8', timeout: 60_000 });
+  if (r.error) return { ok: false, output: `pg_restore could not run: ${r.error.message}` };
+  return { ok: r.status === 0, output: r.status === 0 ? r.stdout : String(r.stderr || '').trim() };
+};
+
+const TABLE_DATA_RE = /^\d+; \d+ \d+ TABLE DATA public "?DocumentRegisterEntry"? /m;
+
+/**
+ * Checks the --backup file is a fresh custom-format pg_dump that holds the register table's data:
+ * PGDMP header, newer than the reviewed plan, readable by `pg_restore --list` with a
+ * `TABLE DATA public DocumentRegisterEntry` entry, and dumped from the expected database name.
+ * Returns problems; empty means OK.
+ */
+export function checkBackupFile(
+  path: string | undefined,
+  opts: { notOlderThanMs: number; expectedDbName?: string; list?: ArchiveLister }
+): string[] {
   if (!path) return ['--backup=<pg_dump file> is required for --apply.'];
   let st;
   try {
@@ -76,13 +101,21 @@ export function checkBackupFile(path: string | undefined, opts: { notOlderThanMs
   const problems: string[] = [];
   if (st.mtimeMs < opts.notOlderThanMs) problems.push('backup file is older than the reviewed plan; take a fresh pg_dump after review.');
   const fd = openSync(path, 'r');
-  const buf = Buffer.alloc(4096);
+  const buf = Buffer.alloc(5);
   const n = readSync(fd, buf, 0, buf.length, 0);
   closeSync(fd);
-  const head = buf.subarray(0, n).toString('latin1');
-  if (!head.startsWith('PGDMP') && !head.includes('PostgreSQL database dump')) {
-    problems.push('backup file is not a pg_dump (custom-format PGDMP header or plain "PostgreSQL database dump" text).');
+  if (buf.subarray(0, n).toString('latin1') !== 'PGDMP') {
+    problems.push('backup file is not a custom-format pg_dump (use pg_dump -Fc).');
+    return problems;
   }
+  const listed = (opts.list ?? pgRestoreList)(path);
+  if (!listed.ok) {
+    problems.push(`pg_restore --list rejected the backup: ${listed.output.split('\n')[0]}`);
+    return problems;
+  }
+  if (!TABLE_DATA_RE.test(listed.output)) problems.push('backup has no TABLE DATA entry for public "DocumentRegisterEntry".');
+  const db = listed.output.match(/^;\s+dbname: (.*)$/m)?.[1]?.trim();
+  if (opts.expectedDbName && db !== opts.expectedDbName) problems.push('backup was dumped from a different database name than LEV2_ADMIN_DATABASE_URL.');
   return problems;
 }
 
@@ -137,6 +170,34 @@ export async function applyPlan(args: ApplyArgs): Promise<ApplyResult> {
       if (Number(n) !== ids.length) throw new Error(`verify found ${n} of ${ids.length} inserted rows`);
       return { insertedIds: ids, planSha: args.planSha };
     },
-    { readOnly: false }
+    { readOnly: false, lockFirst: LOCK_REGISTER_SQL }
   );
+}
+
+/** The INSERT rows of a reviewed plan, for the pre-transaction intent file. */
+export function plannedInsertIds(reviewedPlanBytes: string): string[] {
+  return (JSON.parse(reviewedPlanBytes) as Plan).items.filter((i) => i.disposition === 'INSERT').map((i) => i.id);
+}
+
+/**
+ * Post-commit re-check on live rows (run in a READ ONLY transaction). For the documents the import
+ * touched: any case or dash twin of an inserted number, and more than one Current per baseKey.
+ * Returns problems; empty means OK.
+ */
+export function postCommitProblems(live: RegisterRow[], insertedIds: string[]): string[] {
+  const ids = new Set(insertedIds);
+  const inserted = live.filter((r) => ids.has(r.id));
+  const problems: string[] = [];
+  if (inserted.length !== ids.size) problems.push(`found ${inserted.length} of ${ids.size} inserted rows`);
+  const keys = new Set(inserted.map((r) => looseNumberKey(r.documentNumber)));
+  const bases = new Set(inserted.map((r) => r.baseKey.trim().toUpperCase()));
+  for (const k of keys) {
+    const hits = live.filter((r) => looseNumberKey(r.documentNumber) === k);
+    if (hits.length > 1) problems.push(`twin numbers: ${hits.map((h) => h.id).join(', ')}`);
+  }
+  for (const b of bases) {
+    const cur = live.filter((r) => r.status === 'Current' && r.baseKey.trim().toUpperCase() === b);
+    if (cur.length > 1) problems.push(`more than one Current for ${b}: ${cur.map((c) => c.id).join(', ')}`);
+  }
+  return problems;
 }

@@ -19,7 +19,10 @@ export type Disposition = 'INSERT' | 'SKIP_IDENTICAL' | 'SKIP_PROTECTED' | 'SKIP
 export type Ruling = 'skip' | 'insert';
 export type Rulings = Record<string, Ruling>;
 
-/** Blocking reasons VERT may rule in with 'insert'. Clashes and twins never: they break @unique or revise. */
+/**
+ * Blocking reasons VERT may rule in with 'insert'. Clashes, twins and a second Current never: they
+ * break @unique or make revise ambiguous, so those rows can only be skipped.
+ */
 export const RULABLE_REASONS: readonly string[] = [
   'division-mismatch',
   'malformed-pcn',
@@ -27,7 +30,6 @@ export const RULABLE_REASONS: readonly string[] = [
   'revision-mismatch',
   'unknown-project-type',
   'unknown-status',
-  'multiple-current',
 ];
 const CONFLICT_REASONS = ['id-content-mismatch', 'number-clash', 'loose-twin', 'multiple-current'];
 
@@ -44,7 +46,7 @@ export interface PlanItem {
 
 export interface Plan {
   format: string;
-  protected: { ids: string[]; numbers: string[]; rule562: string };
+  protected: { ids: string[]; numbers: string[]; rule562: string; documentNumbers: string[]; documentBaseKeys: string[] };
   sources: {
     lev1: { rows: number; sha256: string };
     lev2: { rows: number; sha256: string };
@@ -73,8 +75,33 @@ function rowsHash(rows: RegisterRow[]): string {
   return sha256(JSON.stringify(sorted.map((r) => REGISTER_COLUMNS.map((c) => r[c]))));
 }
 
-/** Why a row is protected, or null. Checks id, number, supersededBy, projectNumber and baseKey. */
-export function protectedReason(row: RegisterRow): string | null {
+/** Numbers and baseKeys of the documents that protected register rows belong to (loose / upper-cased). */
+export interface ProtectedDocuments {
+  numbers: string[];
+  baseKeys: string[];
+}
+
+/**
+ * Every Lev1 or Lev2 row with a protected id makes its whole document protected: its number, its
+ * supersededBy and its baseKey. Rows matching any of them are skipped, never ruled in.
+ */
+export function protectedDocuments(rows: RegisterRow[]): ProtectedDocuments {
+  const ids = PROTECTED_IDS.map((i) => i.toLowerCase());
+  const numbers = new Set<string>();
+  const baseKeys = new Set<string>();
+  for (const r of rows) {
+    if (!ids.includes(r.id.trim().toLowerCase())) continue;
+    for (const n of [r.documentNumber, r.supersededBy ?? '']) if (n.trim()) numbers.add(looseNumberKey(n));
+    if (r.baseKey.trim()) baseKeys.add(r.baseKey.trim().toUpperCase());
+  }
+  return { numbers: [...numbers].sort(), baseKeys: [...baseKeys].sort() };
+}
+
+/**
+ * Why a row is protected, or null. Checks id, number, supersededBy, projectNumber and baseKey against
+ * the fixed list, then number, supersededBy and baseKey against the protected rows' documents.
+ */
+export function protectedReason(row: RegisterRow, docs: ProtectedDocuments = { numbers: [], baseKeys: [] }): string | null {
   const ids = PROTECTED_IDS.map((i) => i.toLowerCase());
   if (ids.includes(row.id.trim().toLowerCase())) return 'protected-id';
   const numbers = PROTECTED_NUMBERS.map(looseNumberKey);
@@ -85,6 +112,10 @@ export function protectedReason(row: RegisterRow): string | null {
   for (const s of [row.documentNumber, row.supersededBy ?? '', row.projectNumber, row.baseKey]) {
     if (PROTECTED_562_RE.test(s)) return 'protected-0562-book';
   }
+  for (const n of [row.documentNumber, row.supersededBy ?? '']) {
+    if (n.trim() && docs.numbers.includes(looseNumberKey(n))) return 'protected-document';
+  }
+  if (row.baseKey.trim() && docs.baseKeys.includes(row.baseKey.trim().toUpperCase())) return 'protected-document';
   return null;
 }
 
@@ -118,6 +149,7 @@ export function validateRulings(raw: unknown): Rulings {
 
 export function buildPlan(input: PlanInput): Plan {
   const rulings = input.rulings ?? {};
+  const docs = protectedDocuments([...input.lev1, ...input.lev2]);
   const lev2ById = new Map(input.lev2.map((r) => [r.id, r]));
   const lev2ByNumber = new Map(input.lev2.map((r) => [r.documentNumber, r]));
   const looseIndex = new Map<string, { id: string; documentNumber: string }[]>();
@@ -139,7 +171,7 @@ export function buildPlan(input: PlanInput): Plan {
     .sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : a.documentNumber < b.documentNumber ? -1 : 1))
     .map((row) => {
       const w: Work = { row, fixed: null, reasons: [], warnings: [] };
-      const prot = protectedReason(row);
+      const prot = protectedReason(row, docs);
       if (prot) {
         w.fixed = 'SKIP_PROTECTED';
         w.reasons.push(prot);
@@ -269,7 +301,13 @@ export function buildPlan(input: PlanInput): Plan {
   const sortedRulings = Object.fromEntries(Object.keys(rulings).sort().map((k) => [k, rulings[k]]));
   return {
     format: PLAN_FORMAT,
-    protected: { ids: [...PROTECTED_IDS], numbers: [...PROTECTED_NUMBERS], rule562: PROTECTED_562_RE.source },
+    protected: {
+      ids: [...PROTECTED_IDS],
+      numbers: [...PROTECTED_NUMBERS],
+      rule562: PROTECTED_562_RE.source,
+      documentNumbers: docs.numbers,
+      documentBaseKeys: docs.baseKeys,
+    },
     sources: {
       lev1: { rows: input.lev1.length, sha256: rowsHash(input.lev1) },
       lev2: { rows: input.lev2.length, sha256: rowsHash(input.lev2) },
