@@ -811,7 +811,7 @@ export function measurePrintPages(
         const moved = copy.hasAttribute(MOVED_ATTR) ? Number(copy.getAttribute(MOVED_ATTR)) : null;
         const col = moved ?? pagesBox.first(copy);
         if (col != null) pages.set(orig, used + col + 1);
-        const cols = new Set(Array.from(copy.getClientRects()).filter((r) => r.height >= 1).map((r) => pagesBox.colAt(r.left)).filter((c) => moved == null || c >= moved));
+        const cols = new Set(Array.from(copy.getClientRects()).filter((r) => r.height >= 1).map((r) => pagesBox.colAt(r.left)));
         if (cols.size > 1) split.push(orig);
       });
       used += pagesBox.count();

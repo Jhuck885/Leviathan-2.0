@@ -313,6 +313,33 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
     }
   }, 360000);
 
+  it('a row under a merged cell moved on at a page foot keeps the rows after it on their printed pages', async () => {
+    if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the row break Chrome test must run in CI');
+    const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
+    try {
+      // A 15-row group under 70 merged lines. At these pads a row of the group sits at the foot of a
+      // page the merged text runs on from: its content is pushed under the next page's header and
+      // the row grows by the part of the page it leaves empty (breakRow, crossedRow). Without that
+      // growth the next row is measured, cut and printed a page early (pad 207: row 9, pad 285: row
+      // 10), consistently, so only the printed pages of those rows show it.
+      const want: Record<string, Record<number, number>> = { t15p207: { 9: 9, 10: 9 }, t15p285: { 9: 9, 10: 10 } };
+      const laid = await layOut(dir, [207, 285].map((p): Job => [`t15p${p}`, p, -1, 15, 70]));
+      for (const l of laid) {
+        const printed = await print(dir, l.key, l.html);
+        const start = l.rows.map((_, i) => printed.marks[`S${i}`]);
+        const end = l.rows.map((_, i) => printed.marks[`E${i}`]);
+        expect({ key: l.key, rows: [9, 10].map((r) => [r, start[r], end[r]]) }).toEqual({ key: l.key, rows: [9, 10].map((r) => [r, want[l.key][r], want[l.key][r]]) });
+        expect({ key: l.key, rows: l.rows, pages: l.pageCount }).toEqual({ key: l.key, rows: start, pages: printed.pageCount });
+        expect({ key: l.key, released: l.released }).toEqual({ key: l.key, released: Array.from({ length: 15 }, (_, i) => 2 + i) });
+        const first = Math.min(...start);
+        const onPages = Array.from({ length: Math.max(...end) - first + 1 }, (_, i) => first + i);
+        expect({ key: l.key, open: openFeet(printed, onPages) }).toEqual({ key: l.key, open: [] });
+      }
+    } finally {
+      if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
+    }
+  }, 240000);
+
   it('a merged group of 38 rows repeats its text once on every page it prints on, on the measured pages', async () => {
     if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the row break Chrome test must run in CI');
     const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
