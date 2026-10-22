@@ -139,14 +139,18 @@ async function drawn(bytes: Uint8Array) {
 }
 
 describe('page before the sections: text PDF title', () => {
-  it('draws the title in Helvetica-Bold in the space a paragraph took; the body after it does not move', async () => {
+  it('draws the title in Helvetica-Bold at 10.5pt, centred, in the space a paragraph took; the body after it does not move', async () => {
     const mk = (title: string, cls: boolean) =>
       `<div class="om-solo-page"><p${cls ? ' class="om-solo-title"' : ''} style="x">${title}</p><div class="om-indent">Read this first.</div></div><p>After</p>`;
     const plain = await drawn(await writeOmPdfBytes(mk('IMPORTANT NOTICE', false), 'T'));
     const bold = await drawn(await writeOmPdfBytes(mk('IMPORTANT NOTICE', true), 'T'));
     expect(plain[0].font).toMatch(/^Helvetica-\d+$/);
-    expect(bold[0]).toMatchObject({ text: 'IMPORTANT NOTICE', size: 10, y: plain[0].y });
+    // Same line top; the baseline sits the 0.5pt of the larger size lower.
+    expect(bold[0]).toMatchObject({ text: 'IMPORTANT NOTICE', size: 10.5, y: plain[0].y - 0.5 });
     expect(bold[0].font).toMatch(/^Helvetica-Bold-\d+$/);
+    const f = await (await PDFDocument.create()).embedFont(StandardFonts.HelveticaBold);
+    const width = Array.from('IMPORTANT NOTICE').reduce((w, c) => w + f.widthOfTextAtSize(c, 10.5), 0);
+    expect(bold[0].x).toBeCloseTo(54 + (504 - width) / 2, 3);
     expect(bold.slice(1).map((d) => [d.text, d.y])).toEqual(plain.slice(1).map((d) => [d.text, d.y]));
   });
 
@@ -298,7 +302,8 @@ describe('page before the sections: text PDF title pieces sit end to end', () =>
   const widths = async () => {
     const pdf = await PDFDocument.create();
     const f = { Helvetica: await pdf.embedFont(StandardFonts.Helvetica), 'Helvetica-Bold': await pdf.embedFont(StandardFonts.HelveticaBold) };
-    return (text: string, font: string) => Array.from(text).reduce((w, c) => w + f[font.replace(/-\d+$/, '') as keyof typeof f].widthOfTextAtSize(c, 10), 0);
+    // Titles are drawn at 10.5pt (print's 14px).
+    return (text: string, font: string) => Array.from(text).reduce((w, c) => w + f[font.replace(/-\d+$/, '') as keyof typeof f].widthOfTextAtSize(c, 10.5), 0);
   };
   const pieces = async (titleRich: string, first: string) => {
     const doc = html(CTX.trt, [page({ titleRich, title: visibleRichText(titleRich), titleBoldMarks: true })]);

@@ -441,7 +441,7 @@ function shellTable(doc: Document, headerCell: HTMLElement): HTMLTableElement {
 function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], majorsBefore: number): number {
   const tbody = doc.createElement('tbody');
   let majorBreaks = majorsBefore;
-  bodyBlocks.forEach((node) => {
+  bodyBlocks.forEach((node, i) => {
     const row = doc.createElement('tr');
     const td = doc.createElement('td');
     td.style.cssText = 'border:none;padding:0;background:transparent;vertical-align:top;';
@@ -461,8 +461,12 @@ function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], m
       else if (isKeepTogether(el)) row.className = 'om-shell-keep';
       const isMajor =
         el.matches('h2.om-major-heading') || !!el.querySelector('h2.om-major-heading');
+      // The first section follows the contents, which end their page, unless a page before the
+      // sections stands between them: then it starts a page of its own after that page too.
+      const prev = bodyBlocks[i - 1] as Element | undefined;
+      const afterSoloPage = !!prev && prev.nodeType === 1 && !!prev.classList?.contains('om-solo-page');
       if (isMajor) {
-        if (majorBreaks > 0) row.classList.add('om-major-break');
+        if (majorBreaks > 0 || afterSoloPage) row.classList.add('om-major-break');
         majorBreaks += 1;
       }
     }
