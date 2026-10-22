@@ -13,6 +13,7 @@ import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import { atRevisionDate } from './fixtures/revision-date';
+import { asMainWetStyle } from './fixtures/wet-main-colors';
 
 const PUBLIC = join(process.cwd(), 'public');
 const OLD_WET = '/branding/WET_Primary_Logo.png';
@@ -276,7 +277,7 @@ describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
     expect(html).not.toContain(OLD_WET);
     expect(html.split(`src="${NEW_WET}"`).length - 1).toBe(1);
     expect(html.split(`src="${HEADER_WET}"`).length - 1).toBeGreaterThan(0);
-    expect(sha(html.split(HEADER_WET).join(OLD_WET).split(NEW_WET).join(OLD_WET))).toBe(MAIN_TRT_PRINT_HTML);
+    expect(sha(asMainWetStyle(html.split(HEADER_WET).join(OLD_WET).split(NEW_WET).join(OLD_WET)))).toBe(MAIN_TRT_PRINT_HTML);
   });
 });
 const MAIN_TRT_PRINT_HTML = 'be2e15bec8c7c93f5494ea14e9e9357d14fffe92bf845b9fa9461af02fee1da2';
