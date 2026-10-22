@@ -51,6 +51,12 @@ async function mount(el: ReactElement) {
 }
 const exportButton = (host: HTMLElement) =>
   Array.from(host.querySelectorAll('button')).filter((b) => b.textContent === EXPORT_WORKING_COPY_LABEL);
+/** The builder's File menu item (in the menu, which renders after the File button is clicked). */
+async function exportMenuItem(host: HTMLElement) {
+  const file = host.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+  await act(async () => file.click());
+  return Array.from(document.querySelectorAll<HTMLButtonElement>('[role="menuitem"]')).filter((b) => b.textContent === EXPORT_WORKING_COPY_LABEL);
+}
 
 /** This browser's copy of the golden manual, stored the way the builder keeps it. */
 function storeGoldenCopy() {
@@ -63,7 +69,7 @@ function storeGoldenCopy() {
 }
 
 describe('Export working copy (.json) on both surfaces: same file name and bytes as main', () => {
-  it('bottom bar of the open builder: one button with the new label, golden file', async () => {
+  it('File menu of the open builder: one item with the new label, golden file', async () => {
     const files = captureDownloads();
     const answer = (e: Event) => {
       (e as CustomEvent<{ draft?: LiveCartaDraft | null }>).detail.draft = GOLDEN_DRAFT;
@@ -83,8 +89,8 @@ describe('Export working copy (.json) on both surfaces: same file name and bytes
           setOpenSubs: () => {},
         })
       );
-      expect(host.textContent).not.toContain('Download official snapshot');
-      const btns = exportButton(host);
+      expect(document.body.textContent).not.toContain('Download official snapshot');
+      const btns = await exportMenuItem(host);
       expect(btns).toHaveLength(1);
       await act(async () => {
         btns[0].click();

@@ -1,0 +1,151 @@
+// @vitest-environment jsdom
+// The builder's File menu (document strip, stopgap before the ribbon): every item runs the same handler
+// the loose bottom-bar button ran on main, and the menu follows the menu-button keyboard pattern.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+
+const calls: string[] = [];
+const busy = { copy: false, export: false, close: false };
+vi.mock('@/components/OmCopyBookButton', () => ({
+  useCopyBook: (n: string) => ({ busy: busy.copy, msg: '', failed: false, run: () => calls.push(`copy:${n}`) }),
+}));
+vi.mock('@/components/OmDownloadSnapshotButton', () => ({
+  useExportWorkingCopy: () => ({ busy: busy.export, msg: '', run: () => calls.push('export') }),
+}));
+vi.mock('@/components/OmSaveCloseButton', () => ({
+  useSaveClose: () => ({ busy: busy.close, msg: null, run: () => calls.push('saveClose') }),
+}));
+vi.mock('@/lib/om-start-blank', () => ({ startBlankOmSession: () => calls.push('blank') }));
+
+import { OmBuilderToolsSlot } from '@/components/OmBuilderToolsSlot';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root;
+let host: HTMLDivElement;
+
+const ORDER = [
+  'Save draft',
+  'Save & close',
+  'Preview document',
+  'Generate PDF',
+  'Spell check',
+  'Copy to new number…',
+  'Export working copy (.json)',
+  'Blank document…',
+];
+
+async function render(extra: Record<string, unknown> = {}) {
+  await act(async () => {
+    root.render(
+      createElement(OmBuilderToolsSlot, {
+        fixed: [],
+        fields: {},
+        customSections: {},
+        sectionOverrides: {} as never,
+        sectionGroups: [],
+        extraMajors: [],
+        documentNumber: 'MCI-TRT-9999997-TEST-OMM-REV0',
+        docName: 'Test client',
+        setOpenMajors: () => {},
+        setOpenSubs: () => {},
+        onPreview: () => calls.push('preview'),
+        onGeneratePdf: () => calls.push('pdf'),
+        onSaveDraft: () => calls.push('saveDraft'),
+        ...extra,
+      })
+    );
+  });
+}
+const trigger = () => host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
+const menu = () => document.querySelector('[role="menu"]') as HTMLDivElement | null;
+const items = () => [...(menu()?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') || [])];
+const label = (b: Element | null) => (b?.firstElementChild && b.querySelector('.flex-1') ? b.querySelector('.flex-1')!.textContent : b?.textContent)?.trim();
+const focused = () => label(document.activeElement);
+const key = async (target: Element, k: string) =>
+  act(async () => {
+    target.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  });
+
+beforeEach(() => {
+  calls.length = 0;
+  Object.assign(busy, { copy: false, export: false, close: false });
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  root = createRoot(host);
+});
+afterEach(async () => {
+  await act(async () => root.unmount());
+  host.remove();
+  document.body.innerHTML = '';
+});
+
+describe('File menu items', () => {
+  it('lists the spec order, with Blank document last and red, and a Save shortcut hint', async () => {
+    await render();
+    await act(async () => trigger().click());
+    expect(items().map(label)).toEqual(ORDER);
+    expect(menu()!.querySelectorAll('[role="separator"]')).toHaveLength(4);
+    expect(items()[7].className).toContain('text-[#C41230]');
+    expect(items()[0].textContent).toMatch(/Ctrl\+S|⌘S/);
+  });
+
+  it('each item runs the same handler the bottom-bar button ran', async () => {
+    const spell: unknown[] = [];
+    const onTool = (e: Event) => spell.push((e as CustomEvent).detail);
+    window.addEventListener('om-open-doc-tool', onTool);
+    await render();
+    for (let i = 0; i < ORDER.length; i++) {
+      await act(async () => trigger().click());
+      await act(async () => items()[i].click());
+      expect(menu()).toBeNull();
+    }
+    window.removeEventListener('om-open-doc-tool', onTool);
+    expect(calls).toEqual(['saveDraft', 'saveClose', 'preview', 'pdf', 'copy:MCI-TRT-9999997-TEST-OMM-REV0', 'export', 'blank']);
+    expect(spell).toEqual(['spell']);
+  });
+
+  it('busy: the trigger shows the running action and is disabled; Save draft never locks it', async () => {
+    await render({ saveBusy: true });
+    expect(trigger().disabled).toBe(false);
+    busy.copy = true;
+    await render();
+    expect(trigger().disabled).toBe(true);
+    expect(trigger().textContent).toContain('Copying…');
+    await render({ pdfBusy: true });
+    expect(trigger().disabled).toBe(true);
+  });
+});
+
+describe('File menu keyboard', () => {
+  it('ArrowDown opens at the first item, ArrowUp at the last; aria-controls names the menu', async () => {
+    await render();
+    trigger().focus();
+    await key(trigger(), 'ArrowDown');
+    expect(focused()).toBe('Save draft');
+    expect(trigger().getAttribute('aria-expanded')).toBe('true');
+    expect(trigger().getAttribute('aria-controls')).toBe(menu()!.id);
+    await key(menu()!, 'Escape');
+    expect(menu()).toBeNull();
+    expect(document.activeElement).toBe(trigger());
+    await key(trigger(), 'ArrowUp');
+    expect(focused()).toBe('Blank document…');
+  });
+
+  it('Up/Down wrap, Home/End jump, Tab closes', async () => {
+    await render();
+    await act(async () => trigger().click());
+    expect(focused()).toBe('Save draft');
+    await key(menu()!, 'ArrowUp');
+    expect(focused()).toBe('Blank document…');
+    await key(menu()!, 'ArrowDown');
+    expect(focused()).toBe('Save draft');
+    await key(menu()!, 'End');
+    expect(focused()).toBe('Blank document…');
+    await key(menu()!, 'Home');
+    expect(focused()).toBe('Save draft');
+    await key(menu()!, 'Tab');
+    expect(menu()).toBeNull();
+  });
+});

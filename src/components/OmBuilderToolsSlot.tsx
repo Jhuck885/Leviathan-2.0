@@ -1,14 +1,13 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { OmDocToolsBar } from './OmDocToolsBar';
+import { OmDocToolsBar, openOmDocTool } from './OmDocToolsBar';
 import { TableMenu } from './TableMenu';
 import { useExportWorkingCopy } from './OmDownloadSnapshotButton';
 import { useCopyBook } from './OmCopyBookButton';
 import { useSaveClose } from './OmSaveCloseButton';
 import { startBlankOmSession } from '@/lib/om-start-blank';
 import { EXPORT_WORKING_COPY_LABEL, EXPORT_WORKING_COPY_TITLE } from '@/lib/om-official-snapshot';
-import { OM_BAR_BTN_BLACK, OM_BAR_BTN_NAVY, OM_BAR_BTN_SECONDARY } from '@/lib/om-command-btn';
 import { buildSectionTextEntries } from './om-builder-section-entries';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
@@ -28,6 +27,8 @@ type Props = {
   cover?: OmCoverData | null;
   revisionRows?: RevisionRow[];
   documentNumber?: string;
+  /** The Client field, shown in the strip next to the number. */
+  docName?: string;
   setOpenMajors: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
   setOpenSubs: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
   /** The builder's own actions (same handlers the loose buttons had). */
@@ -49,8 +50,22 @@ function useLatestStatus(src: string, text: string, failed: boolean, set: React.
   }, [src, text, failed, set]);
 }
 
-/** Keeps a menu's left edge 8px right of the search group (from 768px up). */
-const searchRight = () => (document.querySelector('[data-om-search-group]')?.getBoundingClientRect().right ?? 0) + 8;
+const STRIP = 'om-doc-strip';
+const stripBottom = () => document.getElementById(STRIP)?.getBoundingClientRect().bottom ?? 0;
+const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+
+/** The strip sticks under the app header at its measured height (--appnav-h). */
+function useAppNavHeight() {
+  useEffect(() => {
+    const header = document.querySelector('header');
+    if (!header) return;
+    const set = () => document.documentElement.style.setProperty('--appnav-h', `${header.getBoundingClientRect().height}px`);
+    set();
+    const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(set);
+    ro?.observe(header);
+    return () => ro?.disconnect();
+  }, []);
+}
 
 export function OmBuilderToolsSlot({
   fixed,
@@ -63,6 +78,7 @@ export function OmBuilderToolsSlot({
   cover,
   revisionRows,
   documentNumber,
+  docName = '',
   setOpenMajors,
   setOpenSubs,
   onPreview,
@@ -80,7 +96,9 @@ export function OmBuilderToolsSlot({
   useLatestStatus('copy', copy.msg, copy.failed, setStatus);
   useLatestStatus('export', exportCopy.msg, false, setStatus);
   useLatestStatus('close', saveClose.msg?.text || '', !!saveClose.msg?.failed, setStatus);
-  const fileBusy = copy.busy || exportCopy.busy || saveClose.busy;
+  // Busy: the running action's own label (Save draft and AutoSave only show in the status line).
+  const busyText = copy.busy ? 'Copying\u2026' : exportCopy.busy ? 'Exporting\u2026' : pdfBusy ? 'Generating\u2026' : saveClose.busy ? 'Saving & closing\u2026' : undefined;
+  useAppNavHeight();
 
   const parentHeadings = useMemo(() => {
     const map: Record<string, string> = {};
@@ -162,45 +180,56 @@ export function OmBuilderToolsSlot({
   );
 
   return (
-    <OmDocToolsBar
-      entries={entries}
-      onJump={jumpSection}
-      onJumpHit={jumpToHit}
-      onExpandAll={expandAll}
+    <div
+      id={STRIP}
+      className="om-doc-strip sticky z-40 bg-white border-b border-gray-200 print:hidden"
+      style={{ top: 'var(--appnav-h, 0px)' }}
     >
-      <TableMenu
-        label="File"
-        bar={{ triggerClassName: OM_BAR_BTN_SECONDARY, busy: fileBusy, busyText: 'Working\u2026', minLeft: searchRight }}
-        items={[
-          { label: 'Copy to new number\u2026', onSelect: () => void copy.run(), disabled: copy.busy },
-          { label: EXPORT_WORKING_COPY_LABEL, title: EXPORT_WORKING_COPY_TITLE, onSelect: exportCopy.run, disabled: exportCopy.busy },
-          { kind: 'separator' },
-          { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession() },
-          { kind: 'separator' },
-          { label: 'Save & close', onSelect: () => void saveClose.run(), disabled: saveClose.busy },
-        ]}
-      />
-      <TableMenu
-        label="Output"
-        bar={{ triggerClassName: OM_BAR_BTN_NAVY, busy: pdfBusy, busyText: 'Generating\u2026', minLeft: searchRight }}
-        items={[
-          { label: 'Preview document', onSelect: () => onPreview?.(), disabled: pdfBusy },
-          { label: 'Generate PDF', onSelect: () => onGeneratePdf?.(), disabled: pdfBusy },
-        ]}
-      />
-      {/* One line, newest message. Phones: its own line above the buttons; from 768px: left of Save draft. */}
-      <span
-        aria-live="polite"
-        title={status?.text || undefined}
-        className={`${status ? 'block' : 'hidden'} order-first w-full md:order-none md:w-auto md:max-w-[260px] truncate text-[12px] ${
-          status?.failed ? 'text-[#C41230]' : 'text-[#4A4A4A]'
-        }`}
-      >
-        {status?.text}
-      </span>
-      <button type="button" onClick={() => onSaveDraft?.()} disabled={saveBusy} className={OM_BAR_BTN_BLACK}>
-        {saveBusy ? 'Saving\u2026' : 'Save Draft'}
-      </button>
-    </OmDocToolsBar>
+      <div className="relative mx-auto flex h-11 md:h-10 items-center gap-3 px-2 md:px-3">
+        <TableMenu
+          label="File"
+          bar={{
+            triggerClassName:
+              'h-11 md:h-8 px-2.5 rounded text-[14px] font-medium text-[#1C1C1C] bg-transparent hover:bg-[#EEF4FA] aria-expanded:bg-[#EEF4FA] disabled:opacity-60 disabled:cursor-default shrink-0 whitespace-nowrap',
+            busyText,
+            widthLabels: ['Copying\u2026', 'Exporting\u2026', 'Generating\u2026', 'Saving & closing\u2026'],
+            below: stripBottom,
+          }}
+          items={[
+            { label: 'Save draft', hint: isMac() ? '\u2318S' : 'Ctrl+S', onSelect: () => onSaveDraft?.(), disabled: saveBusy },
+            { label: 'Save & close', onSelect: () => void saveClose.run(), disabled: saveClose.busy },
+            { kind: 'separator' },
+            { label: 'Preview document', onSelect: () => onPreview?.() },
+            { label: 'Generate PDF', onSelect: () => onGeneratePdf?.(), disabled: pdfBusy },
+            { kind: 'separator' },
+            { label: 'Spell check', onSelect: () => openOmDocTool('spell') },
+            { kind: 'separator' },
+            { label: 'Copy to new number\u2026', onSelect: () => void copy.run(), disabled: copy.busy },
+            { label: EXPORT_WORKING_COPY_LABEL, title: EXPORT_WORKING_COPY_TITLE, onSelect: exportCopy.run, disabled: exportCopy.busy },
+            { kind: 'separator' },
+            { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession() },
+          ]}
+        />
+        <span className="min-w-0 overflow-hidden flex items-baseline gap-2 text-[13px] text-[#4A4A4A]">
+          {docName ? (
+            <span className="truncate hidden sm:inline" title={docName}>
+              {docName}
+            </span>
+          ) : null}
+          <span className="font-mono min-w-0 truncate whitespace-nowrap sm:shrink-0">{documentNumber}</span>
+        </span>
+        <span className="flex-1" />
+        <OmDocToolsBar entries={entries} onJump={jumpSection} onJumpHit={jumpToHit} onExpandAll={expandAll} />
+        <span
+          aria-live="polite"
+          title={status?.text || undefined}
+          className={`min-w-0 max-w-[45%] md:max-w-[360px] truncate text-right text-[12px] ${
+            status?.failed ? 'text-[#C41230]' : 'text-[#4A4A4A]'
+          }`}
+        >
+          {status?.text}
+        </span>
+      </div>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   type SectionTextEntry,
   type SectionSearchHit,
@@ -9,7 +9,7 @@ import {
   clearSearchHighlight,
   applySearchHighlight,
 } from '@/lib/om-section-text';
-import { OM_CMD_BTN, OM_BAR_BTN_SECONDARY } from '@/lib/om-command-btn';
+import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import { OmPopupClose } from './OmPopupClose';
 
 type Props = {
@@ -17,7 +17,6 @@ type Props = {
   onJump: (key: string, major: number) => void;
   onJumpHit?: (hit: SectionSearchHit) => void;
   onExpandAll: () => void;
-  children?: ReactNode;
 };
 
 type Panel = 'search' | 'spell' | null;
@@ -32,7 +31,13 @@ export function openOmDocTool(panel: 'search' | 'spell') {
   window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: panel }));
 }
 
-export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, children }: Props) {
+/**
+ * Document search and spell check (interim, until the navigation pane): a magnifier button in the
+ * document strip opens the search field and results in a popover under the strip; the spell panel opens
+ * there too (File > Spell check, or openOmDocTool). Ctrl/Cmd+F and Esc work as before. Render it inside
+ * the strip, which must be `relative`.
+ */
+export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props) {
   const [panel, setPanel] = useState<Panel>(null);
   const [query, setQuery] = useState('');
   const [activeHit, setActiveHit] = useState(0);
@@ -128,7 +133,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
     'inline-flex items-center justify-center w-8 h-9 rounded border-[1.5px] border-gray-300 bg-white text-mci-charcoal text-sm font-bold hover:border-mci-red hover:text-mci-red disabled:opacity-35 cursor-pointer disabled:cursor-default';
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-[60]">
+    <>
       <style>{`
         .om-search-hit,
         .om-xref-hit {
@@ -141,65 +146,29 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
           color: #111;
         }
       `}</style>
+      <button
+        type="button"
+        aria-label="Search document"
+        title="Search document (Ctrl+F)"
+        aria-expanded={panel === 'search'}
+        onClick={() => {
+          if (panel === 'search') closePanels();
+          else {
+            setPanel('search');
+            window.setTimeout(() => document.getElementById('om-document-search')?.focus(), 50);
+          }
+        }}
+        className="inline-flex items-center justify-center w-11 h-11 md:w-8 md:h-8 shrink-0 rounded text-[#4A4A4A] hover:bg-[#EEF4FA] focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3]"
+      >
+        <svg aria-hidden width="16" height="16" viewBox="0 0 16 16" fill="none">
+          <circle cx="7" cy="7" r="4.5" stroke="currentColor" strokeWidth="1.6" />
+          <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+        </svg>
+      </button>
 
-      {panel === 'search' && query.trim() ? (
-        <div className="max-w-[1100px] mx-auto px-3">
-          <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-52 flex overflow-hidden">
-            <div className="flex-1 min-w-0 overflow-y-auto">
-              {hits.length === 0 ? (
-                <p className="text-[12px] text-gray-500 px-3 py-2">No matches in this document.</p>
-              ) : (
-                <ul className="divide-y divide-gray-100 text-[12px]">
-                  {hits.map((h, i) => (
-                    <li key={`${h.key}-${h.where}-${h.matchStart}-${i}`}>
-                      <button type="button" onClick={() => jumpHit(h, i)} className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 ${i === activeHit ? 'bg-amber-50' : ''}`}>
-                        <span className="font-mono text-[11px] font-semibold">{h.sectionNum}</span> {h.title}
-                        <div className="text-[11px] text-gray-500 truncate">{h.snippet}</div>
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-            <div className="shrink-0 w-9 border-l border-gray-100 bg-white flex items-start justify-center pt-1.5">
-              <OmPopupClose onClick={closePanels} label="Close search" className={CLOSE_X} />
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      {panel === 'spell' ? (
-        <div className="max-w-[1100px] mx-auto px-3">
-          <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-56 flex overflow-hidden">
-            <div className="flex-1 min-w-0 overflow-y-auto p-3">
-              <div className="flex flex-wrap items-center gap-2 mb-2">
-                <p className="text-[12px] text-gray-700 flex-1">Titles and body across the whole book. Expand, then use browser spell underlines.</p>
-                <button type="button" onClick={onExpandAll} className={OM_CMD_BTN}>Expand all</button>
-              </div>
-              <ul className="divide-y divide-gray-100 text-[12px]">
-                {spellRows.map((e) => (
-                  <li key={e.key}>
-                    <button type="button" onClick={() => onJump(e.key, e.major)} className="w-full text-left px-2 py-1.5 hover:bg-gray-50 flex items-center gap-2">
-                      <span className="font-mono text-[11px] font-semibold shrink-0">{e.sectionNum}</span>
-                      <span className="truncate flex-1">{e.title || 'Untitled'}</span>
-                      <span className="text-[10px] text-gray-400">{e.wordCount} words</span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            </div>
-            <div className="shrink-0 w-9 border-l border-gray-100 bg-white flex items-start justify-center pt-1.5">
-              <OmPopupClose onClick={closePanels} label="Close spell check" className={CLOSE_X} />
-            </div>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="border-t border-gray-200 bg-white/95 backdrop-blur-sm shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
-        {/* Phones: actions on top, search on the bottom row (menus open upward and never cover it).
-            From 768px: one row, search on the left, actions on the right. */}
-        <div className="max-w-[1100px] mx-auto px-3 py-2 flex flex-col-reverse gap-1.5 md:flex-row md:items-center md:gap-2">
-          <div data-om-search-group className="flex items-center gap-1 w-full md:w-auto md:flex-1 md:min-w-[180px] md:max-w-md">
+      {panel === 'search' ? (
+        <div className="absolute left-2 right-2 top-full mt-1 z-[70] md:left-auto md:right-3 md:w-[440px] rounded-md border border-gray-200 bg-white shadow-lg flex flex-col max-h-72">
+          <div className="flex items-center gap-1 p-2 border-b border-gray-100">
             <input
               id="om-document-search"
               type="search"
@@ -224,15 +193,53 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
             />
             <button type="button" title="Previous match" onClick={goPrev} disabled={!hits.length} className={navBtn}>↑</button>
             <button type="button" title="Next match" onClick={goNext} disabled={!hits.length} className={navBtn}>↓</button>
+            <OmPopupClose onClick={closePanels} label="Close search" className={CLOSE_X} />
           </div>
-          <div className="flex flex-wrap items-center gap-2 md:flex-nowrap md:ml-auto min-w-0">
-            <button type="button" onClick={() => setPanel((c) => (c === 'spell' ? null : 'spell'))} className={OM_BAR_BTN_SECONDARY}>
-              Spell Check
-            </button>
-            {children}
+          {query.trim() ? (
+            <div className="min-h-0 overflow-y-auto">
+              {hits.length === 0 ? (
+                <p className="text-[12px] text-gray-500 px-3 py-2">No matches in this document.</p>
+              ) : (
+                <ul className="divide-y divide-gray-100 text-[12px]">
+                  {hits.map((h, i) => (
+                    <li key={`${h.key}-${h.where}-${h.matchStart}-${i}`}>
+                      <button type="button" onClick={() => jumpHit(h, i)} className={`w-full text-left px-3 py-1.5 hover:bg-gray-50 ${i === activeHit ? 'bg-amber-50' : ''}`}>
+                        <span className="font-mono text-[11px] font-semibold">{h.sectionNum}</span> {h.title}
+                        <div className="text-[11px] text-gray-500 truncate">{h.snippet}</div>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+
+      {panel === 'spell' ? (
+        <div className="absolute left-2 right-2 top-full mt-1 z-[70] md:left-auto md:right-3 md:w-[440px] rounded-md border border-gray-200 bg-white shadow-lg flex max-h-72 overflow-hidden">
+            <div className="flex-1 min-w-0 overflow-y-auto p-3">
+              <div className="flex flex-wrap items-center gap-2 mb-2">
+                <p className="text-[12px] text-gray-700 flex-1">Titles and body across the whole book. Expand, then use browser spell underlines.</p>
+                <button type="button" onClick={onExpandAll} className={OM_CMD_BTN}>Expand all</button>
+              </div>
+              <ul className="divide-y divide-gray-100 text-[12px]">
+                {spellRows.map((e) => (
+                  <li key={e.key}>
+                    <button type="button" onClick={() => onJump(e.key, e.major)} className="w-full text-left px-2 py-1.5 hover:bg-gray-50 flex items-center gap-2">
+                      <span className="font-mono text-[11px] font-semibold shrink-0">{e.sectionNum}</span>
+                      <span className="truncate flex-1">{e.title || 'Untitled'}</span>
+                      <span className="text-[10px] text-gray-400">{e.wordCount} words</span>
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          <div className="shrink-0 w-9 border-l border-gray-100 bg-white flex items-start justify-center pt-1.5">
+            <OmPopupClose onClick={closePanels} label="Close spell check" className={CLOSE_X} />
           </div>
         </div>
-      </div>
-    </div>
+      ) : null}
+    </>
   );
 }

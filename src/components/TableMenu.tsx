@@ -7,7 +7,7 @@ export type TableMenuItem =
    * With `reason`, a disabled item stays focusable (aria-disabled), says why under its label and in its
    * title, and does nothing when chosen; without one it is a plain disabled button.
    */
-  | { kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string; reason?: string }
+  | { kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string; reason?: string; hint?: string }
   | { kind: 'check'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean }
   | { kind: 'separator' }
   /** A group label: not an item, never focused; the items after it (to the next header) are its group. */
@@ -42,13 +42,14 @@ export function TableMenu({
   /** Visible button text (the label then names the menu); without it the button is a small ▾. */
   text?: string;
   /**
-   * The builder's bottom action bar: the menu opens upward (above the fixed bar), ArrowUp on the button
-   * opens it at the last item, the button names its menu with aria-controls, items are 44px on phones
-   * and 36px from 768px up. On phones the menu spans the screen less 8px each side; from 768px up its
-   * right edge sits on the button's, but never left of minLeft(). While busy, the button shows busyText
-   * and is disabled, holding the width of its widest text. Without it, nothing here changes.
+   * The builder's document strip (File menu): the menu opens downward 4px below below() (the strip's
+   * bottom), left-aligned to the button; under 768px it spans the screen less 8px each side. ArrowUp on
+   * the button opens it at the last item, the button names its menu with aria-controls, rows are 44px on
+   * phones and 36px from 768px up, and an item's hint shows on the right. While busyText is set the button
+   * shows it and is disabled; it keeps the width of the widest of label and widthLabels. Without `bar`,
+   * nothing here changes.
    */
-  bar?: { triggerClassName: string; busy?: boolean; busyText?: string; minLeft?: () => number };
+  bar?: { triggerClassName: string; busyText?: string; widthLabels?: string[]; below?: () => number };
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width?: number } | null>(null);
@@ -69,10 +70,8 @@ export function TableMenu({
     const m = menuRef.current.getBoundingClientRect();
     if (bar) {
       const phone = window.innerWidth < 768;
-      const left = phone
-        ? 8
-        : Math.max(4, bar.minLeft?.() ?? 4, Math.min(b.right - m.width, window.innerWidth - m.width - 4));
-      setPos({ top: Math.max(4, b.top - m.height - 4), left, width: phone ? window.innerWidth - 16 : undefined });
+      const top = (bar.below?.() ?? b.bottom) + 4;
+      setPos({ top, left: phone ? 8 : Math.max(4, b.left), width: phone ? window.innerWidth - 16 : undefined });
       const all = menuRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
       (focusLast.current ? all[all.length - 1] : all[0])?.focus({ preventScroll: true });
       focusLast.current = false;
@@ -137,7 +136,7 @@ export function TableMenu({
           close(true);
           it.onSelect();
         }}
-        className={bar ? `flex w-full min-h-[44px] md:min-h-[36px] items-center px-3 text-left text-[14px] hover:bg-[#EEF4FA] focus:bg-[#EEF4FA] focus:outline-none focus-visible:shadow-[inset_0_0_0_2px_#1565A3] disabled:opacity-40 disabled:hover:bg-transparent ${
+        className={bar ? `flex w-full min-h-[44px] md:min-h-[36px] items-center gap-4 px-3 text-left text-[14px] hover:bg-[#EEF4FA] focus:bg-[#EEF4FA] focus:outline-none focus-visible:shadow-[inset_0_0_0_2px_#1565A3] disabled:opacity-40 disabled:hover:bg-transparent ${
           it.kind !== 'check' && it.danger ? 'text-[#C41230]' : 'text-[#1C1C1C]'
         }` : `flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
           reason ? 'cursor-not-allowed text-gray-400' : ''
@@ -161,6 +160,11 @@ export function TableMenu({
             {it.label}
             <span className="text-[10px] leading-tight text-gray-500">{reason}</span>
           </span>
+        ) : bar && it.kind !== 'check' && it.hint ? (
+          <>
+            <span className="flex-1">{it.label}</span>
+            <span className="text-[12px] text-[#4A4A4A]">{it.hint}</span>
+          </>
         ) : (
           it.label
         )}
@@ -197,7 +201,7 @@ export function TableMenu({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          disabled={bar.busy}
+          disabled={!!bar.busyText}
           onClick={() => setOpen((v) => !v)}
           onKeyDown={(e) => {
             if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) {
@@ -208,14 +212,18 @@ export function TableMenu({
           }}
           className={`inline-flex items-center justify-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] focus-visible:ring-offset-1 ${bar.triggerClassName}`}
         >
-          {/* both texts in one cell: the button keeps the wider one's width when it switches */}
+          {/* every label in one cell: the button keeps the widest one's width when it switches */}
           <span className="grid">
-            <span className={`col-start-1 row-start-1 ${bar.busy ? 'invisible' : ''}`} aria-hidden={bar.busy || undefined}>
-              {text ?? label}
-            </span>
-            <span className={`col-start-1 row-start-1 ${bar.busy ? '' : 'invisible'}`} aria-hidden={!bar.busy || undefined}>
-              {bar.busyText ?? ''}
-            </span>
+            {[text ?? label, ...(bar.widthLabels || [])].map((t, i) => (
+              <span
+                key={i}
+                aria-hidden={i > 0 || undefined}
+                className={`col-start-1 row-start-1 ${i === 0 ? (bar.busyText ? 'invisible' : '') : 'invisible'}`}
+              >
+                {t}
+              </span>
+            ))}
+            {bar.busyText ? <span className="col-start-1 row-start-1">{bar.busyText}</span> : null}
           </span>
           <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="none" className={open ? 'rotate-180' : undefined}>
             <path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
@@ -263,7 +271,7 @@ export function TableMenu({
           // reason), so the menu does not change width between states; a longer reason wraps.
           className={
             bar
-              ? 'fixed z-[70] min-w-[200px] rounded-md border border-gray-200 bg-white py-1 shadow-lg'
+              ? 'fixed z-[70] min-w-[240px] rounded-md border border-gray-200 bg-white py-1 shadow-lg'
               : `fixed z-[70] ${text ? 'w-[290px]' : 'min-w-[150px]'} rounded border border-gray-300 bg-white py-1 shadow-lg text-[11px] text-gray-800`
           }
           style={bar ? { top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.width } : { top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}

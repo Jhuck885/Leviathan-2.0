@@ -517,8 +517,29 @@ export function OmBuilderCanvas(props: {
 
   return (
     <SetSafetyLegendContext.Provider value={setSafetyLegend}>
+      <OmBuilderToolsSlot
+        fixed={tpl.fixed}
+        fields={fields}
+        customSections={customSections}
+        sectionOverrides={sectionOverrides}
+        sectionGroups={tpl.sectionGroups}
+        extraMajors={extraMajors}
+        mediaMap={mediaMap}
+        cover={cover}
+        revisionRows={revisionRows}
+        documentNumber={ctx.documentNumber}
+        docName={ctx.client || ''}
+        setOpenMajors={setOpenMajors}
+        setOpenSubs={setOpenSubs}
+        onPreview={generatePreview}
+        onGeneratePdf={generatePdf}
+        pdfBusy={pdfBusy}
+        onSaveDraft={saveDraft}
+        saveBusy={saveBusy}
+        draftStatus={draftStatus}
+      />
       <div
-        className="mx-auto px-3.5 py-4 pb-28"
+        className="mx-auto px-3.5 py-4"
         style={isTrt ? ({ maxWidth: OM_CANVAS_MAX_PX, '--om-link-color': WET_DEEP_BLUE } as CSSProperties) : { maxWidth: OM_CANVAS_MAX_PX }}
       >
         <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
@@ -982,26 +1003,6 @@ export function OmBuilderCanvas(props: {
         )}
       </div>
 
-      <OmBuilderToolsSlot
-        fixed={tpl.fixed}
-        fields={fields}
-        customSections={customSections}
-        sectionOverrides={sectionOverrides}
-        sectionGroups={tpl.sectionGroups}
-        extraMajors={extraMajors}
-        mediaMap={mediaMap}
-        cover={cover}
-        revisionRows={revisionRows}
-        documentNumber={ctx.documentNumber}
-        setOpenMajors={setOpenMajors}
-        setOpenSubs={setOpenSubs}
-        onPreview={generatePreview}
-        onGeneratePdf={generatePdf}
-        pdfBusy={pdfBusy}
-        onSaveDraft={saveDraft}
-        saveBusy={saveBusy}
-        draftStatus={draftStatus}
-      />
     </SetSafetyLegendContext.Provider>
   );
 }
