@@ -87,7 +87,12 @@ import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, REVISION_FROM_MISSING_CODE } from '@/lib/draft-number-guard';
 import { RenameDocumentDialog, saveSameNumberParameters } from '@/components/RenameDocumentDialog';
 import { SessionContext } from 'next-auth/react';
-import { markOwedServerSave, owedServerSaveKey, OWED_SAVE_WAITING_MESSAGE } from '@/lib/om-save-command';
+import {
+  markOwedServerSave,
+  owedServerSaveKey,
+  OWED_SAVE_OTHER_PERSON_MESSAGE,
+  OWED_SAVE_WAITING_MESSAGE,
+} from '@/lib/om-save-command';
 import {
   answerOpenBookProbes,
   createSaveNowResponder,
@@ -721,7 +726,7 @@ describe('PR #79 r5 M1: Change # and Issue revision wait for a save owed to the 
     await openDialog(A, { projectType: 'PS' });
     await correctTo(B);
     expect(shownError()).toBe(OWED_SAVE_WAITING_MESSAGE);
-    expect(OWED_SAVE_WAITING_MESSAGE).toBe('This book has a save waiting for the server. Open it so it can save first.');
+    expect(OWED_SAVE_WAITING_MESSAGE).toBe('This book has a save waiting for the server. Open it and click Save Draft so it saves first.');
     expect(calls).toEqual([]);
     expect(db.rows.has(A)).toBe(true);
     expect(db.rows.has(B)).toBe(false);
@@ -782,6 +787,84 @@ describe('PR #79 r5 M1: Change # and Issue revision wait for a save owed to the 
     await correctTo(B);
     expect(shownError()).toBe(OWED_SAVE_WAITING_MESSAGE);
     expect(calls).toEqual([]);
+    expect(db.rows.has(B)).toBe(false);
+  });
+});
+
+describe('PR #79 r6 M1: the book is open here when Change # or Assign number asks', () => {
+  const THEM = 'someone.else@motorcontrols.com';
+  // A builder in this tab answering the save request: its save lands; `carried` says whether that
+  // save carried the held work (the real builder then clears the mark, see om-builder-save-wiring).
+  function openBuilderHere(doc: string, carried: boolean) {
+    const onSave = (e: Event) => {
+      e.preventDefault();
+      if (carried) localStorage.removeItem(owedServerSaveKey(doc));
+      (e as CustomEvent<{ done: (r: unknown) => void }>).detail.done({ kind: 'saved', drive: false });
+    };
+    window.addEventListener(OPEN_BOOK_SAVE_EVENT, onSave);
+    return () => window.removeEventListener(OPEN_BOOK_SAVE_EVENT, onSave);
+  }
+  async function assignTo(next: string) {
+    const input = host.querySelector('input[type=text]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, next);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button('Assign number').click());
+    await waitForOutcome();
+  }
+
+  it('Assign number on the unnumbered book open here: an uncarried mark of someone else says so (not "Open it")', async () => {
+    const U = 'UNNUMBERED-' + 'r'.repeat(20);
+    seed(U, 'u');
+    markOwedServerSave(U, localStorage, 1, THEM);
+    const stop = openBuilderHere(U, false);
+    try {
+      await openDialog(U, { projectType: 'PS' });
+      await assignTo(A);
+    } finally {
+      stop();
+    }
+    expect(shownError()).toBe(OWED_SAVE_OTHER_PERSON_MESSAGE);
+    expect(calls).toEqual([]);
+    expect(db.rows.has(U)).toBe(true);
+    expect(db.rows.has(A)).toBe(false);
+  });
+
+  it('Assign number on the unnumbered book open here: its save carried the held work, so it goes through', async () => {
+    const U = 'UNNUMBERED-' + 's'.repeat(20);
+    seed(U, 'u');
+    markOwedServerSave(U, localStorage, 1, THEM);
+    const stop = openBuilderHere(U, true);
+    try {
+      await openDialog(U, { projectType: 'PS' });
+      await assignTo(A);
+    } finally {
+      stop();
+    }
+    expect(shownError()).toBe('');
+    expect(calls).toEqual(['/api/drafts/rename']);
+    expect(db.rows.has(A)).toBe(true);
+  });
+
+  it('Change # and Issue revision with the book open here and an uncarried mark: the same plain reason', async () => {
+    seed(A, 'a');
+    markOwedServerSave(A, localStorage, 1, THEM);
+    const stop = openBuilderHere(A, false);
+    try {
+      await openDialog(A, { projectType: 'PS' });
+      await correctTo(B);
+      expect(shownError()).toBe(OWED_SAVE_OTHER_PERSON_MESSAGE);
+      await act(async () => button('Issue next revision').click());
+      await act(async () => button('Issue revision').click());
+      await waitForOutcome();
+      expect(shownError()).toBe(OWED_SAVE_OTHER_PERSON_MESSAGE);
+    } finally {
+      stop();
+    }
+    expect(calls).toEqual([]);
+    expect(reg.issue).not.toHaveBeenCalled();
     expect(db.rows.has(B)).toBe(false);
   });
 });

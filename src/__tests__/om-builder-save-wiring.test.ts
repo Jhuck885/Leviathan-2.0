@@ -6,7 +6,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
+  hasOwedServerSave,
   markOwedServerSave,
+  owedOwnerTag,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
   owedServerSaveKey,
@@ -15,6 +17,8 @@ import {
 import { requestSave } from '@/lib/om-open-book-save';
 import { SessionContext } from 'next-auth/react';
 import { NEWER_ELSEWHERE_MESSAGE } from '@/lib/om-held-save';
+import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
+import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
 
 const media = vi.hoisted(() => ({ throwOnce: false }));
 vi.mock('@/lib/om-media', async (importOriginal) => {
@@ -51,9 +55,14 @@ let posts: unknown[] = [];
 let gets = 0;
 let getDraft: unknown = null;
 let getDelayMs = 0;
+// Server clock minus this browser's clock (ms) for the GET replies' Date header; null: no header.
+let serverSkewMs: number | null = null;
+let renames: unknown[] = [];
 
-const jsonResponse = (r: { status: number; body: unknown }) =>
-  new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json' } });
+const jsonResponse = (r: { status: number; body: unknown }, extra: Record<string, string> = {}) =>
+  new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json', ...extra } });
+const dateHeader = (): Record<string, string> =>
+  serverSkewMs === null ? {} : { Date: new Date(Date.now() + serverSkewMs).toUTCString() };
 
 const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input);
@@ -63,11 +72,15 @@ const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => 
     const next = postReplies.shift() ?? { status: 200, body: { ok: true, source: 'db' } };
     return jsonResponse(await next);
   }
+  if (method === 'POST' && url === '/api/drafts/rename') {
+    renames.push(JSON.parse(String(init?.body || '{}')));
+    return jsonResponse({ status: 200, body: { ok: true, ctx: {} } });
+  }
   if (method === 'GET' && url.startsWith('/api/drafts/')) {
     gets += 1;
     if (getDelayMs) await new Promise((r) => setTimeout(r, getDelayMs));
     const status = gets === 1 ? getStatus : pollStatus;
-    return jsonResponse({ status, body: status === 200 ? { draft: getDraft } : { error: 'x' } });
+    return jsonResponse({ status, body: status === 200 ? { draft: getDraft } : { error: 'x' } }, dateHeader());
   }
   return jsonResponse({ status: 404, body: {} });
 });
@@ -135,6 +148,8 @@ beforeEach(() => {
   pollStatus = 200;
   getDraft = null;
   getDelayMs = 0;
+  serverSkewMs = null;
+  renames = [];
   events = [];
   results = [];
   media.throwOnce = false;
@@ -412,7 +427,9 @@ describe('PR #79 r5 S2: an owed save belongs to the person who was signed in', (
     await open(X, { status: 503, email: ME });
     expect(await save()).toEqual({ kind: 'held' });
     const raw = localStorage.getItem(owedServerSaveKey(X)) || '';
-    expect(JSON.parse(raw)).toEqual({ at: expect.any(Number), by: ME });
+    // r6 nit: a hash of the email, not the address itself.
+    expect(JSON.parse(raw)).toEqual({ at: expect.any(Number), by: owedOwnerTag(ME) });
+    expect(raw).not.toContain('motorcontrols');
   });
 
   it('my own owed save runs once and clears', async () => {
@@ -544,5 +561,287 @@ describe('PR #79 r5 S1: the hold lifts after the book was saved elsewhere', () =
     await until(() => nav.count() === 1, 'the reload');
     expect(document.querySelector('[data-testid="om-newer-elsewhere"]')).toBeNull();
     nav.restore();
+  });
+});
+
+// ---------------------------------------------------------------------------------------------
+// PR #79 r6
+// ---------------------------------------------------------------------------------------------
+const closeBuilder = async () => {
+  await act(async () => root?.unmount());
+  root = null;
+  document.body.innerHTML = '';
+  gets = 0;
+};
+// Someone's edit typed while held: put it in this browser's copy (savedAt unchanged).
+const editLocalCopy = (doc: string, value: string) => {
+  const d = JSON.parse(localDraft(doc) || '{}') as { fields?: Record<string, string> };
+  d.fields = { ...(d.fields || {}), r0aField: value };
+  localStorage.setItem('mci_om_draft_' + doc, JSON.stringify(d));
+};
+const fieldOf = (p: unknown) => ((p as { fields?: Record<string, string> }).fields || {}).r0aField;
+const notice = () => document.querySelector('[data-testid="om-newer-elsewhere"]');
+const reloadSpy = () => {
+  const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+  return {
+    count: () => spy.mock.calls.filter((c) => /Not implemented: navigation/.test(String(c[0]?.message || c[0]))).length,
+    restore: () => spy.mockRestore(),
+  };
+};
+// With Date faked, Date.now stands still: wait by rounds, not by the clock.
+const untilRounds = async (cond: () => boolean, what: string, rounds = 200) => {
+  for (let i = 0; i < rounds && !cond(); i++) await flush(20);
+  if (!cond()) throw new Error('timed out waiting for ' + what);
+};
+const pollOnce = async () => {
+  await act(async () => {
+    vi.advanceTimersByTime(15000);
+  });
+};
+
+describe('PR #79 r6 M1: a landed save that carried someone else\'s held work clears their mark (T19)', () => {
+  const A_MAIL = 'someone.else@motorcontrols.com';
+  const B_MAIL = 'writer@motorcontrols.com';
+
+  // A holds X with an edit and leaves (signs out); this browser keeps A's copy and A's mark.
+  const aHoldsX = async () => {
+    await open(X, { status: 503, email: A_MAIL });
+    expect(await save()).toEqual({ kind: 'held' });
+    editLocalCopy(X, 'A held edit');
+    await closeBuilder();
+    const mark = localStorage.getItem(owedServerSaveKey(X));
+    expect(mark).not.toBeNull();
+    return mark;
+  };
+
+  it("B opens X (A's edit loads from this browser), nothing posts by itself; B's Change # in the open builder saves A's edit, clears A's mark and goes through", async () => {
+    await aHoldsX();
+    getDraft = { fields: { r0aField: 'older server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: '2026-01-01T00:00:00.000Z' };
+    await open(X, { email: B_MAIL });
+    await flush(400);
+    expect(posts).toHaveLength(0);
+    // Change # from the builder: the open builder saves first (the same save as Save Draft).
+    const dialogHost = document.createElement('div');
+    document.body.appendChild(dialogHost);
+    const dialogRoot = createRoot(dialogHost);
+    const Z = 'MCI-TRT-9999997-R0AW-Z-OMM-REV0';
+    await act(async () => {
+      dialogRoot.render(createElement(RenameDocumentDialog, { open: true, from: X, initialCtx: { projectType: 'TRT' }, onRenamed: () => {}, onClose: () => {} }));
+    });
+    await act(async () => [...dialogHost.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Correct this draft')!.click());
+    const input = dialogHost.querySelector('input[type=text]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, Z);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => [...dialogHost.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Save corrected number')!.click());
+    await until(() => renames.length > 0 || !!dialogHost.querySelector('p.text-red-700'), 'the dialog outcome');
+    const err = dialogHost.querySelector('p.text-red-700')?.textContent || '';
+    expect(err).toBe('');
+    expect(posts.map(fieldOf)).toEqual(['A held edit']);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+    expect(renames).toEqual([{ from: X, to: Z, ctx: expect.any(Object) }]);
+    act(() => dialogRoot.unmount());
+  });
+
+  it("B's Save Draft sends A's edit and clears A's mark, so Change # and Issue revision are free again", async () => {
+    await aHoldsX();
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    expect(posts).toHaveLength(0);
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    expect(posts.map(fieldOf)).toEqual(['A held edit']);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+    expect(hasOwedServerSave(X, (k) => localStorage.getItem(k), (k) => sessionStorage.getItem(k))).toBe(false);
+  });
+
+  it("not carried: B's copy came from a newer server copy, so B's save does not clear A's mark", async () => {
+    const mark = await aHoldsX();
+    getDraft = { fields: { r0aField: 'newer server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(Date.now() + 60_000).toISOString() };
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    expect(posts.map(fieldOf)).toEqual(['newer server copy']);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+  });
+
+  it("not carried: A's mark changed after B loaded the book (a later held save), so it stays", async () => {
+    await aHoldsX();
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    markOwedServerSave(X, localStorage, Date.now() - 1, A_MAIL);
+    const later = localStorage.getItem(owedServerSaveKey(X));
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(later);
+  });
+
+  it('a save that did not land (server error) leaves A\'s mark', async () => {
+    const mark = await aHoldsX();
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    postReplies = [{ status: 500, body: { error: 'down' } }];
+    expect((await save()).kind).toBe('browser-only');
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+  });
+});
+
+describe('PR #79 r6 S1: hold lift and load compare in server time (Date header)', () => {
+  const B0 = Date.parse('2026-10-21T20:00:00.000Z');
+
+  it('T18S: this tab 120 s fast, the book saved elsewhere after the held save: warns, no reload, nothing lost', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(B0);
+    serverSkewMs = -120_000;
+    await open(X, { status: 503 });
+    expect(await save()).toEqual({ kind: 'held' });
+    const nav = reloadSpy();
+    pollStatus = 200;
+    // Saved elsewhere 60 s after the held save, in server time (which is 120 s behind this tab).
+    getDraft = { fields: {}, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(B0 - 120_000 + 60_000).toISOString() };
+    await pollOnce();
+    await untilRounds(() => !!notice() || nav.count() > 0, 'the hold lift');
+    expect(nav.count()).toBe(0);
+    expect(notice()?.textContent).toContain(NEWER_ELSEWHERE_MESSAGE);
+    nav.restore();
+  });
+
+  it('T18N: this tab 300 s slow, own save just before the hold, nothing saved elsewhere: no notice, reloads; the reload keeps the held edit and sends it', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(B0);
+    serverSkewMs = 300_000;
+    await open(X, { status: 503 });
+    expect(await save()).toEqual({ kind: 'held' });
+    editLocalCopy(X, 'own held edit');
+    const nav = reloadSpy();
+    pollStatus = 200;
+    // This tab's own server save 10 s before the held save, in server time (300 s ahead of this tab).
+    const ownSave = new Date(B0 + 300_000 - 10_000).toISOString();
+    getDraft = { fields: { r0aField: 'server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: ownSave };
+    await pollOnce();
+    await untilRounds(() => !!notice() || nav.count() > 0, 'the hold lift');
+    expect(notice()).toBeNull();
+    expect(nav.count()).toBe(1);
+    nav.restore();
+    // The reload: this browser's copy (own held edit) is newer in server time and is kept and sent.
+    await closeBuilder();
+    getStatus = 200;
+    window.history.replaceState({}, '', '/om-builder?doc=' + X);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    await act(async () => {
+      root = createRoot(host);
+      root.render(createElement(OmBuilder));
+    });
+    await untilRounds(() => results.length >= 2, 'the owed save after the reload');
+    expect(posts.map(fieldOf)).toEqual(['own held edit']);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+  });
+
+  it('clocks that agree: a server copy saved just before the held save still reloads (no false notice)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    vi.setSystemTime(B0);
+    serverSkewMs = 0;
+    await open(X, { status: 503 });
+    expect(await save()).toEqual({ kind: 'held' });
+    const nav = reloadSpy();
+    pollStatus = 200;
+    getDraft = { fields: {}, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(B0 - 5_000).toISOString() };
+    await pollOnce();
+    await untilRounds(() => !!notice() || nav.count() > 0, 'the hold lift');
+    expect(notice()).toBeNull();
+    expect(nav.count()).toBe(1);
+    nav.restore();
+  });
+});
+
+describe('PR #79 r6: owed-save and notice wiring mutants (X5, X6, X9, X10, X11)', () => {
+  const ME = 'writer@motorcontrols.com';
+  const showNotice = async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    await open(X, { status: 503 });
+    expect(await save()).toEqual({ kind: 'held' });
+    pollStatus = 200;
+    getDraft = { fields: {}, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(Date.now() + 60_000).toISOString() };
+    await act(async () => {
+      vi.advanceTimersByTime(15000);
+    });
+    await until(() => !!notice(), 'the warning');
+  };
+
+  it('X5: my owed save runs once the sign-in arrives after the book has loaded', async () => {
+    markOwedServerSave(X, localStorage, 1, ME);
+    getStatus = 200;
+    window.history.replaceState({}, '', '/om-builder?doc=' + X);
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const loading = { data: null, status: 'loading' as const, update: async () => null };
+    await act(async () => {
+      root = createRoot(host);
+      root.render(createElement(SessionContext.Provider, { value: loading }, createElement(OmBuilder)));
+    });
+    await until(() => gets >= 1, 'the open GET');
+    await flush(300);
+    expect(posts).toHaveLength(0);
+    await act(async () => {
+      root!.render(createElement(SessionContext.Provider, { value: session(ME) }, createElement(OmBuilder)));
+    });
+    await until(() => results.length === 1, 'the owed save');
+    expect(posts.map(docOf)).toEqual([X]);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBeNull();
+  });
+
+  it('X6: the warning goes by the first held save (saved elsewhere between two held saves)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval', 'Date'] });
+    const t0 = Date.parse('2026-10-21T20:00:00.000Z');
+    vi.setSystemTime(t0);
+    await open(X, { status: 503 });
+    expect(await save()).toEqual({ kind: 'held' });
+    vi.setSystemTime(t0 + 60_000);
+    expect(await save()).toEqual({ kind: 'held' });
+    const nav = reloadSpy();
+    pollStatus = 200;
+    getDraft = { fields: {}, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(t0 + 30_000).toISOString() };
+    await pollOnce();
+    await untilRounds(() => !!notice() || nav.count() > 0, 'the hold lift');
+    expect(nav.count()).toBe(0);
+    expect(notice()).not.toBeNull();
+    nav.restore();
+  });
+
+  it('X9: Load the newer copy: leaving the page does not write this browser\'s copy back (AutoSave on)', async () => {
+    await showNotice();
+    localStorage.setItem('mci_carta_autosave', '1');
+    const nav = reloadSpy();
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load the newer copy')!;
+    await act(async () => btn.click());
+    expect(localDraft(X)).toBeNull();
+    await act(async () => {
+      window.dispatchEvent(new Event('pagehide'));
+      window.dispatchEvent(new Event('beforeunload'));
+    });
+    expect(localDraft(X)).toBeNull();
+    nav.restore();
+  });
+
+  it('X10: turning AutoSave on while the warning shows posts nothing', async () => {
+    await showNotice();
+    localStorage.setItem('mci_carta_autosave', '1');
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+    });
+    await flush(300);
+    expect(posts).toHaveLength(0);
+    expect(notice()).not.toBeNull();
+  });
+
+  it('X11: a Save Draft that lands text-only also clears the warning', async () => {
+    await showNotice();
+    postReplies = [
+      { status: 413, body: { error: 'Payload too large' } },
+      { status: 200, body: { ok: true, source: 'db' } },
+    ];
+    expect(await save()).toEqual({ kind: 'saved-text-only' });
+    expect(notice()).toBeNull();
   });
 });

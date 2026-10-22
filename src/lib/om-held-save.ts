@@ -63,14 +63,56 @@ export const NEWER_ELSEWHERE_MESSAGE =
   'This book was saved somewhere else (another tab or computer) after your changes here were kept in this browser. Your changes are still on this screen but not on the server. Save Draft keeps your version and replaces the newer copy; Load the newer copy drops your changes here.';
 
 /**
- * What a 200 from the hold poll does. `heldSince`: when this tab first kept a save in this browser
- * during the hold (0: none). `serverSavedAt`: the server copy's updatedAt/savedAt, compared with
- * this browser's clock the same way the load picks the newer copy.
+ * One server reply's clock: its Date header (server time, whole seconds) and when this browser sent
+ * the request and got the reply (this browser's clock). The server's updatedAt is server time and
+ * this browser's own times are not, so a browser clock that is minutes off is corrected with it.
  */
-export function holdLiftAction(heldSince: number, serverSavedAt: unknown): 'reload' | 'warn' {
+export type ServerClock = { serverDate: string | null | undefined; sentAt: number; receivedAt: number };
+
+/**
+ * The smallest the server-minus-browser clock difference can be (ms), or null without a usable Date
+ * header. The header is cut to the second and the reply was made between sending and receiving, so
+ * the true difference is at or above this.
+ */
+export function serverClockOffsetLow(clock: ServerClock | null | undefined): number | null {
+  if (!clock) return null;
+  const d = Date.parse(String(clock.serverDate || ''));
+  return Number.isFinite(d) ? d - clock.receivedAt : null;
+}
+
+/**
+ * Server-minus-browser difference to apply when the load compares this browser's copy with the
+ * server copy: 0 unless the browser clock is clearly off (more than the header's second plus the
+ * round trip), so clocks that agree pick the newer copy exactly as before.
+ */
+export function loadClockShift(clock: ServerClock | null | undefined): number {
+  const low = serverClockOffsetLow(clock);
+  if (low === null || !clock) return 0;
+  const rtt = Math.max(0, clock.receivedAt - clock.sentAt);
+  const mid = low + 500 + rtt / 2;
+  return Math.abs(mid) > 2000 + rtt ? Math.round(mid) : 0;
+}
+
+/** Near the boundary the hold lift warns rather than reloads: a reload can drop work, a warning cannot. */
+export const HOLD_LIFT_LEAN_MS = 1000;
+
+/**
+ * What a 200 from the hold poll does. `heldSince`: when this tab first kept a save in this browser
+ * during the hold (0: none, this browser's clock). `serverSavedAt`: the server copy's
+ * updatedAt/savedAt (server time). `clock`: the poll reply's clock, which moves `heldSince` into
+ * server time (at its earliest possible value, so the check leans to warning). Without a Date header
+ * the two are compared as they are, still leaning to warning by HOLD_LIFT_LEAN_MS.
+ */
+export function holdLiftAction(
+  heldSince: number,
+  serverSavedAt: unknown,
+  clock?: ServerClock | null
+): 'reload' | 'warn' {
   if (!heldSince) return 'reload';
   const at = Date.parse(String(serverSavedAt || ''));
-  return Number.isFinite(at) && at > heldSince ? 'warn' : 'reload';
+  if (!Number.isFinite(at)) return 'reload';
+  const heldSinceServer = heldSince + (serverClockOffsetLow(clock) ?? 0);
+  return at > heldSinceServer - HOLD_LIFT_LEAN_MS ? 'warn' : 'reload';
 }
 
 /**

@@ -44,7 +44,7 @@ import {
   reflowSectionNumbers,
 } from '@/lib/om-section-numbering';
 import { rebucketCustomSections, builderExtraMajors, isSoloPage, zipCustomSections } from '@/lib/om-custom-buckets';
-import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
+import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
   contextAfterLoad,
@@ -75,6 +75,7 @@ import {
   hasOwedServerSave,
   LEGACY_PENDING_SERVER_SAVE_KEY,
   markOwedServerSave,
+  owedServerSaveKey,
   resultFromServerReply,
   runSaveCommand,
   type SaveResult,
@@ -101,6 +102,8 @@ import {
   pendingSignInSave,
   markMissingOnServer,
   serverSaveBlocked,
+  loadClockShift,
+  type ServerClock,
 } from '@/lib/om-held-save';
 
 export type { OmBuilderContext };
@@ -126,6 +129,9 @@ export function OmBuilder() {
   // When this tab first kept a save in this browser during the hold (0: none).
   const heldSinceRef = useRef(0);
   const skipLocalOnLeaveRef = useRef(false);
+  // The owed mark that was there when this book was loaded from this browser's copy (which holds
+  // that held work): a landed save of this copy sent it, whoever's it is (see clearOwedServerSave).
+  const carriedOwedRef = useRef<{ doc: string; raw: string | null }>({ doc: '', raw: null });
   // An owed save is this person's: marked with their email, run and cleared only for them.
   const signedInEmail = useSignedInEmail();
   const emailRef = useRef(signedInEmail);
@@ -294,7 +300,14 @@ export function OmBuilder() {
       };
       const paid = () => {
         try {
-          clearOwedServerSave(ctx.documentNumber, localStorage, copiedAt, emailRef.current);
+          const carried = carriedOwedRef.current;
+          clearOwedServerSave(
+            ctx.documentNumber,
+            localStorage,
+            copiedAt,
+            emailRef.current,
+            carried.doc === ctx.documentNumber ? carried.raw : null
+          );
         } catch {
           // No localStorage: nothing was recorded as owed either.
         }
@@ -548,7 +561,9 @@ export function OmBuilder() {
     let stop = false;
     const t = window.setInterval(async () => {
       try {
+        const sentAt = Date.now();
         const res = await fetch('/api/drafts/' + encodeURIComponent(openDocNumber));
+        const clock: ServerClock = { serverDate: res.headers?.get('date'), sentAt, receivedAt: Date.now() };
         if (stop) return;
         const known =
           res.status === 404 &&
@@ -559,7 +574,7 @@ export function OmBuilder() {
           if (heldSinceRef.current) {
             const data = (await res.json().catch(() => null)) as { draft?: { updatedAt?: string; savedAt?: string } } | null;
             if (stop) return;
-            if (holdLiftAction(heldSinceRef.current, data?.draft?.updatedAt || data?.draft?.savedAt) === 'warn') {
+            if (holdLiftAction(heldSinceRef.current, data?.draft?.updatedAt || data?.draft?.savedAt, clock) === 'warn') {
               // Saved elsewhere after this tab's held save: a reload would drop what is on screen.
               setNewerElsewhere(true);
               setServerHold(null);
@@ -679,12 +694,15 @@ export function OmBuilder() {
         }
         let serverDraft: DraftLike | null = null;
         let serverStatus: number | null = null;
+        let openClock: ServerClock | null = null;
         const ctrl = new AbortController();
         const timer = window.setTimeout(() => ctrl.abort(), 12000);
         try {
+          const sentAt = Date.now();
           const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber), {
             signal: ctrl.signal,
           });
+          openClock = { serverDate: res.headers?.get('date'), sentAt, receivedAt: Date.now() };
           serverStatus = res.status;
           if (res.ok) {
             const data = await res.json();
@@ -731,7 +749,20 @@ export function OmBuilder() {
         if (!cancelled && needsServerHold({ serverStatus, launched })) {
           setServerHold({ status: serverStatus, flagged: fromManual });
         }
-        const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
+        // This browser's copy was saved by this browser's clock; a clock minutes off would otherwise
+        // pick the wrong copy (and drop held work), so it is compared in server time.
+        const shift = loadClockShift(openClock);
+        const draft = resolveDraftForLoad(serverDraft, localDraft, shift) as LoadedDraft | null;
+        if (localCopyWins(serverDraft, localDraft, shift)) {
+          try {
+            carriedOwedRef.current = {
+              doc: parsed.documentNumber,
+              raw: localStorage.getItem(owedServerSaveKey(parsed.documentNumber)),
+            };
+          } catch {
+            
+          }
+        }
         let adopted = false;
         if (draft && isOpenedFromManual(openedCtx) && draft.ctx) {
           const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx));

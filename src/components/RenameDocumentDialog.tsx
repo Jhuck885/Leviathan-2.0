@@ -17,7 +17,7 @@ import {
   toOpenBookSave,
   type OpenBookSave,
 } from '@/lib/om-open-book-save';
-import { hasOwedServerSave, OWED_SAVE_WAITING_MESSAGE } from '@/lib/om-save-command';
+import { hasOwedServerSave, OWED_SAVE_OTHER_PERSON_MESSAGE, OWED_SAVE_WAITING_MESSAGE } from '@/lib/om-save-command';
 import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
 import {
   bareRevision,
@@ -117,7 +117,8 @@ const REPROBE_MS = 250;
  * This browser still owes the server a save of the book (held, or left at sign-in). Moving or
  * revising it now would leave that edit behind: the new number's server copy is newer, so the
  * moved browser copy loses to it. Refuse until the book has saved. Any person's mark counts here,
- * so nobody's held edit is moved away from under them.
+ * so nobody's held edit is moved away from under them; a landed save that carried the held work
+ * clears it whoever's it is (see clearOwedServerSave), so opening the book and saving gets past it.
  */
 function owedSaveWaiting(from: string): boolean {
   try {
@@ -127,11 +128,19 @@ function owedSaveWaiting(from: string): boolean {
   }
 }
 
+/**
+ * Why the move stops. Open here and just saved, yet still owed: another person's held save that
+ * the copy open here does not carry, so "open it" would be no help.
+ */
+function owedSaveMessage(saved: OpenBookSave): string {
+  return saved === 'saved' ? OWED_SAVE_OTHER_PERSON_MESSAGE : OWED_SAVE_WAITING_MESSAGE;
+}
+
 async function prepareMove(from: string): Promise<{ ok: true; saved: OpenBookSave } | { ok: false; error: string }> {
   const result = await requestSave();
   const saved = toOpenBookSave(result);
   if (saved === 'failed') return { ok: false, error: openBookSaveError(result) };
-  if (owedSaveWaiting(from)) return { ok: false, error: OWED_SAVE_WAITING_MESSAGE };
+  if (owedSaveWaiting(from)) return { ok: false, error: owedSaveMessage(saved) };
   if (saved === 'none') {
     const probe = await probeOpenBook(from);
     if (probe === 'open') return { ok: false, error: OPEN_IN_OTHER_TAB_MESSAGE };
@@ -342,7 +351,7 @@ export function RenameDocumentDialog({
         return;
       }
       if (owedSaveWaiting(from)) {
-        setError(OWED_SAVE_WAITING_MESSAGE);
+        setError(owedSaveMessage(saved));
         setBusy(false);
         return;
       }

@@ -439,7 +439,12 @@ describe('owed save marks carry who was signed in (PR #79 r5 S2)', () => {
     const { markOwedServerSave, owedServerSaveKey, readOwedMark } = await import('@/lib/om-save-command');
     const s = mem();
     markOwedServerSave('D-1', s, 5, ' A@B.com ');
-    expect(JSON.parse(s.getItem(owedServerSaveKey('D-1'))!)).toEqual({ at: 5, by: 'a@b.com' });
+    const { owedOwnerTag } = await import('@/lib/om-save-command');
+    // r6 nit: a hash of the email (lower case, trimmed), not the address.
+    expect(JSON.parse(s.getItem(owedServerSaveKey('D-1'))!)).toEqual({ at: 5, by: owedOwnerTag('a@b.com') });
+    expect(s.getItem(owedServerSaveKey('D-1'))).not.toContain('b.com');
+    expect(owedOwnerTag(' A@B.com ')).toBe(owedOwnerTag('a@b.com'));
+    expect(owedOwnerTag('a@b.com')).not.toBe(owedOwnerTag('c@b.com'));
     markOwedServerSave('D-2', s, 6, '');
     expect(s.getItem(owedServerSaveKey('D-2'))).toBe('6');
     expect(readOwedMark('7')).toEqual({ at: 7, by: '' });
@@ -470,5 +475,35 @@ describe('owed save marks carry who was signed in (PR #79 r5 S2)', () => {
     markOwedServerSave('D-2', s, 5, 'a@b.com');
     clearOwedServerSave('D-2', s, 10);
     expect(s.getItem(owedServerSaveKey('D-2'))).toBeNull();
+  });
+});
+
+describe('clearOwedServerSave with a carried mark (PR #79 r6 M1)', () => {
+  const mem2 = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  };
+  it("clears another person's mark only when the landed save carried exactly that mark, and took its copy after it", async () => {
+    const { clearOwedServerSave, markOwedServerSave, owedServerSaveKey } = await import('@/lib/om-save-command');
+    const s = mem2();
+    markOwedServerSave('D', s, 10, 'a@x.com');
+    const raw = s.getItem(owedServerSaveKey('D'));
+    clearOwedServerSave('D', s, 20, 'b@x.com');
+    expect(s.getItem(owedServerSaveKey('D'))).toBe(raw);
+    clearOwedServerSave('D', s, 20, 'b@x.com', '{"at":9,"by":"other"}');
+    expect(s.getItem(owedServerSaveKey('D'))).toBe(raw);
+    clearOwedServerSave('D', s, 5, 'b@x.com', raw);
+    expect(s.getItem(owedServerSaveKey('D'))).toBe(raw);
+    clearOwedServerSave('D', s, 20, 'b@x.com', raw);
+    expect(s.getItem(owedServerSaveKey('D'))).toBeNull();
+  });
+  it('a mark with the plain email (written before r6) is still its owner\'s', async () => {
+    const { clearOwedServerSave, hasOwedServerSave, owedServerSaveKey } = await import('@/lib/om-save-command');
+    const s = mem2();
+    s.setItem(owedServerSaveKey('D'), JSON.stringify({ at: 1, by: 'a@x.com' }));
+    expect(hasOwedServerSave('D', s.getItem, undefined, 'A@x.com')).toBe(true);
+    expect(hasOwedServerSave('D', s.getItem, undefined, 'b@x.com')).toBe(false);
+    clearOwedServerSave('D', s, 2, 'a@x.com');
+    expect(s.getItem(owedServerSaveKey('D'))).toBeNull();
   });
 });

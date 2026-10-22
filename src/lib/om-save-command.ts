@@ -129,9 +129,10 @@ export async function runSaveCommand(deps: SaveCommandDeps): Promise<SaveResult>
  * A server save still owed for a book (a held save, or the save left at sign-in), one localStorage
  * key per book: another book held in the same tab, or a closed tab, does not lose it. The builder
  * runs it once the book loads without a hold; the page keeps its unsaved flag while it is there.
- * The value is when it was marked (ms), and who was signed in: `{"at":ms,"by":email}` (a bare ms
- * value, as written before, belongs to whoever opens the book). Only a server save of that book that
- * took its copy at or after the mark clears it, and only one by the same person (or an unowned mark).
+ * The value is when it was marked (ms), and who was signed in: `{"at":ms,"by":tag}`, the tag being a
+ * hash of the email (a bare ms value, as written before, belongs to whoever opens the book). Only a
+ * server save of that book that took its copy at or after the mark clears it: one by the same person
+ * (or for an unowned mark), or one that carried the held work (see clearOwedServerSave).
  */
 export const OWED_SERVER_SAVE_PREFIX = 'mci_om_owed_server_save_';
 /** The one per-tab value used before (sessionStorage). Still read, so a save owed across an update is kept. */
@@ -139,7 +140,14 @@ export const LEGACY_PENDING_SERVER_SAVE_KEY = 'mci_om_pending_server_save';
 
 /** Change # or Issue revision while this browser still owes the server a save of the book. */
 export const OWED_SAVE_WAITING_MESSAGE =
-  'This book has a save waiting for the server. Open it so it can save first.';
+  'This book has a save waiting for the server. Open it and click Save Draft so it saves first.';
+
+/**
+ * The same, when the book is open here and its save just landed but the mark is still there: it is
+ * another person's held save that the copy open here does not carry, so saving here cannot send it.
+ */
+export const OWED_SAVE_OTHER_PERSON_MESSAGE =
+  'This book has a save waiting for the server from someone else who signed in on this browser, and the copy open here does not include it. It is sent when they sign in and open the book.';
 
 type OwedStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -149,12 +157,37 @@ export function owedServerSaveKey(documentNumber: string): string {
 
 const ownerOf = (email: string | undefined) => (email || '').trim().toLowerCase();
 
-/** The stored mark: when (ms, NaN if unreadable) and whose ('' = anyone's). */
+/**
+ * The mark keeps a hash of the email, not the email itself, so the address does not sit in plain
+ * text in this browser after sign-out. Same email, same value, so the owner check still works.
+ */
+export function owedOwnerTag(email: string | undefined): string {
+  const s = ownerOf(email);
+  if (!s) return '';
+  // cyrb53: a small stable 53-bit string hash (not a secret; it only keeps the address out of view).
+  let h1 = 0xdeadbeef;
+  let h2 = 0x41c6ce57;
+  for (let i = 0; i < s.length; i++) {
+    const c = s.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761);
+    h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return 'h:' + (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+
+/** The mark's owner is this person (a mark written with the plain email before is still theirs). */
+function ownedBy(by: string, owner: string | undefined): boolean {
+  return by === owedOwnerTag(owner) || by === ownerOf(owner);
+}
+
+/** The stored mark: when (ms, NaN if unreadable) and whose (owner tag; '' = anyone's). */
 export function readOwedMark(raw: string): { at: number; by: string } {
   if (raw.trim().startsWith('{')) {
     try {
       const v = JSON.parse(raw) as { at?: unknown; by?: unknown };
-      return { at: Number(v.at), by: ownerOf(typeof v.by === 'string' ? v.by : '') };
+      return { at: Number(v.at), by: typeof v.by === 'string' ? v.by.trim().toLowerCase() : '' };
     } catch {
       return { at: NaN, by: '' };
     }
@@ -169,7 +202,7 @@ export function markOwedServerSave(
   owner?: string
 ): void {
   if (!documentNumber.trim()) return;
-  const by = ownerOf(owner);
+  const by = owedOwnerTag(owner);
   store.setItem(owedServerSaveKey(documentNumber), by ? JSON.stringify({ at: now, by }) : String(now));
 }
 
@@ -189,22 +222,31 @@ export function hasOwedServerSave(
   if (raw !== null) {
     if (owner === undefined) return true;
     const { by } = readOwedMark(raw);
-    return !by || by === ownerOf(owner);
+    return !by || ownedBy(by, owner);
   }
   return !!readLegacy && readLegacy(LEGACY_PENDING_SERVER_SAVE_KEY) === doc;
 }
 
 /**
  * A server save of this book landed; `copiedAt` is when it took its copy of the book. A save owed
- * from a mark made after that (a hold that came on mid-save) stays owed, and so does another
- * person's mark when `owner` is given.
+ * from a mark made after that (a hold that came on mid-save) stays owed. Another person's mark
+ * (when `owner` is given) stays too, unless the landed save carried their held work: `carried` is
+ * the exact mark that was there when the open copy was loaded from this browser's copy (which holds
+ * that work), so the landed save sent it. A mark that changed since, or a book loaded from the
+ * server copy instead, is left for its owner.
  */
-export function clearOwedServerSave(documentNumber: string, store: OwedStore, copiedAt: number, owner?: string): void {
+export function clearOwedServerSave(
+  documentNumber: string,
+  store: OwedStore,
+  copiedAt: number,
+  owner?: string,
+  carried?: string | null
+): void {
   const key = owedServerSaveKey(documentNumber);
   const raw = store.getItem(key);
   if (raw === null) return;
   const { at: markedAt, by } = readOwedMark(raw);
-  if (owner !== undefined && by && by !== ownerOf(owner)) return;
+  if (owner !== undefined && by && !ownedBy(by, owner) && raw !== carried) return;
   if (Number.isFinite(markedAt) && markedAt > copiedAt) return;
   store.removeItem(key);
 }
