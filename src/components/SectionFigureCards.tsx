@@ -18,6 +18,8 @@ import {
   type FigurePlacement,
 } from '@/lib/om-figure-placement';
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
+import { stripScriptMarks } from '@/lib/om-rich-text';
+import { ScriptTextInput } from './OmScriptButtons';
 
 function FigureSizeControl({
   value,
@@ -209,7 +211,7 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
                 /* eslint-disable-next-line @next/next/no-img-element */
                 <img
                   src={safeImageSrc(img.dataUrl)}
-                  alt={img.caption}
+                  alt={stripScriptMarks(img.caption)}
                   className="object-contain border border-gray-200 bg-white"
                   style={{ width: `${Math.min(w, 40)}%`, maxWidth: 140, height: 'auto' }}
                 />
@@ -247,15 +249,14 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
                     )}
                   </div>
                 </div>
-                <input
-                  type="text"
+                <ScriptTextInput
                   value={img.caption}
-                  onChange={(e) => {
+                  onChange={(caption) => {
                     if (savedId === img.id) setSavedId(null);
-                    update(img.id, { caption: e.target.value });
+                    update(img.id, { caption });
                   }}
                   placeholder="e.g. Personal Protective Equipment"
-                  className="w-full text-xs px-2 py-1 border border-gray-300 rounded"
+                  className="flex-1 min-w-0 text-xs px-2 py-1 border border-gray-300 rounded"
                 />
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
                   <button
