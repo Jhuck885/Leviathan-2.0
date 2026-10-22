@@ -17,6 +17,7 @@ import {
 import { openOmSession } from '@/lib/om-open-session';
 import { startBlankOmSession } from '@/lib/om-start-blank';
 import { normalizeContext } from '@/lib/om-builder-model';
+import { markOwedServerSave, owedServerSaveKey } from '@/lib/om-save-command';
 
 const A = 'MCI-PS-9999997-ALPHA-PUMPS-OMM-REV0';
 const B = 'MCI-TRT-9999997-BRAVO-WET-OMM-REV0';
@@ -171,6 +172,15 @@ describe('opening a manual the server no longer has (renamed or deleted), throug
   };
   /** The Dashboard rename: the book moves on the server and the shared context names the new number. */
   const dashboardRename = () => set('mci_om_context', newCtx);
+
+  it('a Dashboard delete also forgets a save still owed for that number (only that number)', () => {
+    knewOld();
+    markOwedServerSave(OLD, store, 1);
+    markOwedServerSave(B, store, 2);
+    dashboardDelete(OLD);
+    expect(map.has(owedServerSaveKey(OLD))).toBe(false);
+    expect(map.get(owedServerSaveKey(B))).toBe('2');
+  });
 
   it('Generator Blank on a deleted number opens, and still opens on reload before its first save', () => {
     knewOld();

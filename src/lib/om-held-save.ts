@@ -1,9 +1,10 @@
 /**
  * While AutoSave is paused because the server has not confirmed the open manual (timeout, 5xx,
- * 401), saves the builder asks for by itself (after a PDF upload, or the save left pending at
- * sign-in) stay in this browser. A slow 404 must not have them bring a deleted book back. The
- * 'Save figure' click sends the same event as a PDF upload and is held too. A Save Draft click is
- * the user's choice and is not held.
+ * 401), every save stays in this browser: the ones the builder asks for by itself (after a PDF
+ * upload, or the save left pending at sign-in), the 'Save figure' click (same event as a PDF
+ * upload) and the save command (Save Draft, Ctrl+S, Leave, Save & Close, Copy). A slow 404 must
+ * not have them bring a deleted book back. A held save-command save stays owed to the server and
+ * runs once the hold clears (a 200 reload or a release), like the save left pending at sign-in.
  */
 export const HELD_SAVE_MESSAGE = 'Saved in this browser; AutoSave paused.';
 
@@ -54,12 +55,86 @@ export function holdPollOutcome(status: number, knownOnServer: boolean): HoldPol
 }
 
 /**
- * Once the open book is known to be missing, no server save runs for it: AutoSave, the pending
- * sign-in save, the save after a PDF upload, the AutoSave toggle, Save Draft and the save before
- * Rename, Revise or Copy all go through postDraft, which checks this first.
+ * The hold lifted (200) after this tab kept a save here, but the server copy was saved later
+ * (another tab or computer). Reloading would load that copy and silently drop the changes on this
+ * screen, so the tab stays as it is and says so.
+ */
+export const NEWER_ELSEWHERE_MESSAGE =
+  'This book was saved somewhere else (another tab or computer) after your changes here were kept in this browser. Your changes are still on this screen but not on the server. Save Draft keeps your version and replaces the newer copy; Load the newer copy drops your changes here.';
+
+/**
+ * One server reply's clock: its Date header (server time, whole seconds) and when this browser sent
+ * the request and got the reply (this browser's clock). The server's updatedAt is server time and
+ * this browser's own times are not, so a browser clock that is minutes off is corrected with it.
+ */
+export type ServerClock = { serverDate: string | null | undefined; sentAt: number; receivedAt: number };
+
+/**
+ * The smallest the server-minus-browser clock difference can be (ms), or null without a usable Date
+ * header. The header is cut to the second and the reply was made between sending and receiving, so
+ * the true difference is at or above this.
+ */
+export function serverClockOffsetLow(clock: ServerClock | null | undefined): number | null {
+  if (!clock) return null;
+  const d = Date.parse(String(clock.serverDate || ''));
+  return Number.isFinite(d) ? d - clock.receivedAt : null;
+}
+
+/**
+ * Server-minus-browser difference to apply when the load compares this browser's copy with the
+ * server copy: 0 unless the browser clock is clearly off (more than the header's second plus the
+ * round trip), so clocks that agree pick the newer copy exactly as before.
+ */
+export function loadClockShift(clock: ServerClock | null | undefined): number {
+  const low = serverClockOffsetLow(clock);
+  if (low === null || !clock) return 0;
+  const rtt = Math.max(0, clock.receivedAt - clock.sentAt);
+  const mid = low + 500 + rtt / 2;
+  return Math.abs(mid) > 2000 + rtt ? Math.round(mid) : 0;
+}
+
+/** Near the boundary the hold lift warns rather than reloads: a reload can drop work, a warning cannot. */
+export const HOLD_LIFT_LEAN_MS = 1000;
+
+/**
+ * What a 200 from the hold poll does. `heldSince`: when this tab first kept a save in this browser
+ * during the hold (0: none, this browser's clock). `serverSavedAt`: the server copy's
+ * updatedAt/savedAt (server time). `clock`: the poll reply's clock, which moves `heldSince` into
+ * server time (at its earliest possible value, so the check leans to warning). Without a Date header
+ * the two are compared as they are, still leaning to warning by HOLD_LIFT_LEAN_MS.
+ */
+export function holdLiftAction(
+  heldSince: number,
+  serverSavedAt: unknown,
+  clock?: ServerClock | null
+): 'reload' | 'warn' {
+  if (!heldSince) return 'reload';
+  const at = Date.parse(String(serverSavedAt || ''));
+  if (!Number.isFinite(at)) return 'reload';
+  const heldSinceServer = heldSince + (serverClockOffsetLow(clock) ?? 0);
+  return at > heldSinceServer - HOLD_LIFT_LEAN_MS ? 'warn' : 'reload';
+}
+
+/**
+ * Once the open book is known to be missing, no server save runs for it. The save command (Save
+ * Draft, Ctrl+S, Leave, Save & Close, Copy, the save before Rename or Revise, the owed save after
+ * sign-in or a hold) checks it in runSaveCommand before the hold; AutoSave, the save after a PDF
+ * upload and the AutoSave toggle post directly, and postDraft checks it first.
  */
 export function serverSaveBlocked(missingDoc: string): boolean {
   return !!missingDoc;
+}
+
+/**
+ * The open book was found missing on the server mid-session (hold poll): keep the work in this
+ * browser first, even with AutoSave off, then show "Manual not found", which says it is kept here.
+ */
+export function markMissingOnServer(
+  documentNumber: string,
+  deps: { persistLocal: (force: boolean) => void; markMissing: (documentNumber: string) => void }
+): void {
+  deps.persistLocal(true);
+  deps.markMissing(documentNumber);
 }
 
 /** The save left pending at sign-in: nothing to do, wait while paused, or save now. */

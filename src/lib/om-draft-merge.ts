@@ -127,15 +127,28 @@ function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | 
 }
 
 
+/**
+ * The load keeps this browser's copy (no server copy, or this browser's is as new or newer).
+ * `localShiftMs` moves this browser's savedAt into server time when its clock is clearly off
+ * (see loadClockShift); 0 compares them as they are.
+ */
+export function localCopyWins(server: DraftLike | null, local: DraftLike | null, localShiftMs = 0): boolean {
+  if (!local) return false;
+  if (!server) return true;
+  const l = ts(local);
+  return (l ? l + localShiftMs : 0) >= ts(server);
+}
+
 export function resolveDraftForLoad(
   server: DraftLike | null,
-  local: DraftLike | null
+  local: DraftLike | null,
+  localShiftMs = 0
 ): DraftLike | null {
   if (!server && !local) return null;
   if (!server) return local;
   if (!local) return server;
 
-  const newer = ts(local) >= ts(server) ? local : server;
+  const newer = localCopyWins(server, local, localShiftMs) ? local : server;
   const older = newer === local ? server : local;
   return {
     ...newer,

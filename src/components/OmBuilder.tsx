@@ -48,13 +48,12 @@ import {
   zipBuilderEdit,
   builderEditState,
 } from '@/lib/om-builder-edits';
-import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
+import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
   contextAfterLoad,
   isMissingManual,
   isOpenedFromManual,
-  missingManualMessage,
   isServerKnown,
   needsServerHold,
   readBootContext,
@@ -71,9 +70,26 @@ import {
 import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapshot';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
+import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, requestSave } from '@/lib/om-open-book-save';
+import {
+  OM_SAVE_RESULT_EVENT,
+  OM_SAVE_START_EVENT,
+  clearOwedServerSave,
+  dropOverwrittenOwedMark,
+  hasOwedServerSave,
+  LEGACY_PENDING_SERVER_SAVE_KEY,
+  markOwedServerSave,
+  owedCarriedByLocalCopy,
+  owedServerSaveKey,
+  recordOwedCarried,
+  resultFromServerReply,
+  runSaveCommand,
+  type SaveResult,
+} from '@/lib/om-save-command';
+import { useSignedInEmail } from '@/lib/om-signed-in';
 import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
-import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere } from '@/lib/om-open-book-save';
+import { OmMissingManual } from './OmMissingManual';
 import { SafetyLegendContext } from './om-safety-legend-context';
 import { TablePrintContext, captionLookup, type TablePrintContextValue } from './om-table-print-context';
 import {
@@ -88,9 +104,14 @@ import {
 import {
   createDraftSaveRequestHandler,
   HELD_SAVE_MESSAGE,
+  holdLiftAction,
   holdPollOutcome,
+  NEWER_ELSEWHERE_MESSAGE,
   pendingSignInSave,
+  markMissingOnServer,
   serverSaveBlocked,
+  loadClockShift,
+  type ServerClock,
 } from '@/lib/om-held-save';
 
 export type { OmBuilderContext };
@@ -109,6 +130,33 @@ export function OmBuilder() {
   const [missingDoc, setMissingDoc] = useState('');
   // Opened without a definite answer from the server: AutoSave waits until the server confirms the book.
   const [serverHold, setServerHold] = useState<{ status: number | null; flagged: boolean } | null>(null);
+  // The hold lifted, but the server copy was saved elsewhere after this tab's held save: stay, and say so.
+  const [newerElsewhere, setNewerElsewhere] = useState(false);
+  const newerElsewhereRef = useRef(false);
+  newerElsewhereRef.current = newerElsewhere;
+  // When this tab first kept a save in this browser during the hold (0: none).
+  const heldSinceRef = useRef(0);
+  const skipLocalOnLeaveRef = useRef(false);
+  // The owed mark whose held work is on this screen: this tab's own held save, or the mark this
+  // browser's copy carried when the book loaded from it. A landed save of this screen sent that work,
+  // whoever's it is (see clearOwedServerSave). Each copy kept here records it (recordOwedCarried).
+  const carriedOwedRef = useRef<{ doc: string; raw: string | null }>({ doc: '', raw: null });
+  // An owed save is this person's: marked with their email, run and cleared only for them.
+  const signedInEmail = useSignedInEmail();
+  const emailRef = useRef(signedInEmail);
+  emailRef.current = signedInEmail;
+  // Called right after each copy this tab keeps here (written over the one that was there). Another
+  // person's mark this screen does not carry goes: its held work was in the copy just written over.
+  const keepCarried = useCallback((doc: string, savedAt: string) => {
+    try {
+      const c = carriedOwedRef.current;
+      const carried = c.doc === doc ? c.raw : null;
+      recordOwedCarried(doc, localStorage, carried, savedAt);
+      dropOverwrittenOwedMark(doc, localStorage, emailRef.current, carried);
+    } catch {
+      
+    }
+  }, []);
   const [fields, setFields] = useState<FieldMap>(emptyFieldMap);
   const [customSections, setCustomSections] = useState<Record<number, CustomSection[]>>({});
   const [mediaMap, setMediaMap] = useState<MediaMap>({});
@@ -155,6 +203,7 @@ export function OmBuilder() {
   const persistLocalNow = useCallback((force = false) => {
     if (!ctx) return;
     if (!force && !isOmAutosaveOn()) return;
+    const savedAt = new Date().toISOString();
     persistOmDraftLocal({
       documentNumber: ctx.documentNumber,
       ctx: { ...ctx, sectionOverrides },
@@ -165,9 +214,10 @@ export function OmBuilder() {
       revisionRows,
       sectionOverrides,
       status: 'draft',
-      savedAt: new Date().toISOString(),
+      savedAt,
     });
-  }, [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]);
+    keepCarried(ctx.documentNumber, savedAt);
+  }, [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, keepCarried]);
 
   const snapshotRef = useRef<LiveCartaDraft | null>(null);
   snapshotRef.current = ctx
@@ -195,8 +245,16 @@ export function OmBuilder() {
   }, [persistLocalNow]);
 
   const postDraft = useCallback(
-    async (silent: boolean) => {
-      if (!ctx || serverBusyRef.current || serverSaveBlocked(missingDocRef.current)) return false;
+    async (silent: boolean): Promise<SaveResult> => {
+      if (!ctx) return { kind: 'failed', reason: 'no-context' };
+      if (serverBusyRef.current) return { kind: 'failed', reason: 'busy' };
+      if (serverSaveBlocked(missingDocRef.current)) {
+        // Refused: keep the work in this browser first, so "saved in this browser" is true.
+        persistLocalNow(true);
+        return { kind: 'failed', reason: 'missing-on-server' };
+      }
+      // When this save took its copy of the book: an owed save marked before it is paid once it lands.
+      const copiedAt = Date.now();
       const liveMedia = mediaMapRef.current || mediaMap;
       let coverOut = await shrinkCoverImage(cover);
       if (String(coverOut.systemImageDataUrl || '').length > 400_000) {
@@ -222,6 +280,7 @@ export function OmBuilder() {
         status: 'draft',
         savedAt,
       });
+      keepCarried(ctx.documentNumber, savedAt);
       let serverMedia = await shrinkMediaMapForSave(liveMedia);
       const serverPayload = {
         documentNumber: ctx.documentNumber,
@@ -273,9 +332,28 @@ export function OmBuilder() {
         }
         return { res, data, needsAuth };
       };
+      const paid = () => {
+        try {
+          const carried = carriedOwedRef.current;
+          clearOwedServerSave(
+            ctx.documentNumber,
+            localStorage,
+            copiedAt,
+            emailRef.current,
+            carried.doc === ctx.documentNumber ? carried.raw : null
+          );
+        } catch {
+          // No localStorage: nothing was recorded as owed either.
+        }
+      };
       const goSignIn = () => {
         try {
-          sessionStorage.setItem('mci_om_pending_server_save', ctx.documentNumber);
+          const doc = ctx.documentNumber;
+          markOwedServerSave(doc, localStorage, Date.now(), emailRef.current);
+          // The copy kept here at the start of this save holds the work this mark is for.
+          const raw = localStorage.getItem(owedServerSaveKey(doc));
+          carriedOwedRef.current = { doc, raw };
+          recordOwedCarried(doc, localStorage, raw, savedAt);
         } catch {
           
         }
@@ -290,7 +368,7 @@ export function OmBuilder() {
         revisionRows,
         sectionOverrides,
       });
-      if (silent && stamp === lastServerStampRef.current) return true;
+      if (silent && stamp === lastServerStampRef.current) return { kind: 'saved', drive: false };
       serverBusyRef.current = true;
       // Set once the server keeps the book; a Save Draft the server kept with the restored book ends Restore all's Undo.
       let kept = false;
@@ -300,7 +378,7 @@ export function OmBuilder() {
         const { needsAuth } = first;
         if (needsAuth) {
           goSignIn();
-          return false;
+          return { kind: 'needs-sign-in' };
         }
         const tooBig =
           res.status === 413 ||
@@ -316,25 +394,27 @@ export function OmBuilder() {
           data = retry.data;
           if (retry.needsAuth) {
             goSignIn();
-            return false;
+            return { kind: 'needs-sign-in' };
           }
           if (res.ok && data.ok) {
             kept = true;
             lastServerStampRef.current = stamp;
             markServerKnown(ctx.documentNumber);
+            paid();
             setDraftStatus(
               silent
                 ? 'AutoSaved text. Pictures stayed in this browser.'
                 : 'Book text saved. Pictures were too large for one upload and stayed in this browser.'
             );
             setTimeout(() => setDraftStatus(''), 8000);
-            return true;
+            return resultFromServerReply({ ok: res.ok, status: res.status, data, textOnly: true });
           }
         }
         if (res.ok && data.ok) {
           kept = true;
           lastServerStampRef.current = stamp;
           markServerKnown(ctx.documentNumber);
+          paid();
           const onDrive = data.source === 'drive' || data.source === 'both';
           setDraftStatus(
             onDrive
@@ -346,25 +426,24 @@ export function OmBuilder() {
                 : 'Draft saved. Open this number again any time.'
           );
           setTimeout(() => setDraftStatus(''), silent ? 4000 : 8000);
-          return true;
+          return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
-        const reason =
-          (typeof data.error === 'string' && data.error) ||
-          (res.status ? 'Server said ' + res.status + '.' : 'The server did not keep this book.');
-        setDraftStatus('Saved in this browser only. ' + reason);
+        // An HTTP-OK reply with data.ok false is not a server save either: browser-only.
+        const result = resultFromServerReply({ ok: res.ok, status: res.status, data });
+        setDraftStatus(result.kind === 'browser-only' ? 'Saved in this browser only. ' + result.reason : '');
         setTimeout(() => setDraftStatus(''), 8000);
-        return res.ok;
+        return result;
       } catch {
         setDraftStatus('Saved in this browser only (server unreachable).');
         setTimeout(() => setDraftStatus(''), 8000);
-        return false;
+        return { kind: 'browser-only', reason: 'The server could not be reached.' };
       } finally {
         serverBusyRef.current = false;
         // `customSections` / `sectionOverrides` here are the ones this save sent (this call's render).
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
       }
     },
-    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried]
   );
 
   useEffect(() => {
@@ -373,38 +452,97 @@ export function OmBuilder() {
     return () => window.clearTimeout(t);
   }, [ctx, checked, persistLocalNow]);
 
+  // The server save this book still owes (held, or left at sign-in): run it once per open book when
+  // there is no hold. Its key stays until a server save of this book lands (see postDraft).
+  const owedRunForRef = useRef('');
   useEffect(() => {
-    if (!ctx || !checked) return;
-    let pending = '';
+    if (!ctx || !checked || newerElsewhere) return;
+    const doc = ctx.documentNumber;
+    let owed = false;
     try {
-      pending = sessionStorage.getItem('mci_om_pending_server_save') || '';
+      // A save owed in the old per-tab value moves to this book's own key.
+      if (sessionStorage.getItem(LEGACY_PENDING_SERVER_SAVE_KEY) === doc.trim()) {
+        markOwedServerSave(doc, localStorage, Date.now(), signedInEmail);
+        sessionStorage.removeItem(LEGACY_PENDING_SERVER_SAVE_KEY);
+      }
+      // Another person's owed save (shared browser) is left alone: not run, not cleared.
+      owed = hasOwedServerSave(doc, (k) => localStorage.getItem(k), undefined, signedInEmail);
     } catch {
-      pending = '';
+      owed = false;
     }
-    const next = pendingSignInSave({ pending, documentNumber: ctx.documentNumber, held: !!serverHold });
+    const next = pendingSignInSave({ pending: owed ? doc : '', documentNumber: doc, held: !!serverHold });
     if (next === 'none') return;
-    // Paused for the server: the pending save waits (it stays pending for the reload after a 200).
+    // Paused for the server: the owed save waits (it stays owed for the reload after a 200).
     if (next === 'hold') {
       setDraftStatus(HELD_SAVE_MESSAGE);
       return;
     }
-    try {
-      sessionStorage.removeItem('mci_om_pending_server_save');
-    } catch {
-      
-    }
-    void postDraft(false);
-  }, [ctx, checked, postDraft, serverHold]);
+    if (owedRunForRef.current === doc) return;
+    owedRunForRef.current = doc;
+    // Through the save command, so the page hears the result (unsaved flag) and a new hold holds it again.
+    void runSaveCommandRef.current();
+  }, [ctx, checked, serverHold, signedInEmail, newerElsewhere]);
 
   // Read by window listeners; set during render so it is current before any effect of this commit runs.
   serverHoldRef.current = !!serverHold;
   const persistLocalRef = useRef(persistLocalNow);
   persistLocalRef.current = persistLocalNow;
 
+  // Set during render too: the owed-save effect above runs the save command in the same commit that
+  // first sets ctx, and must not get the previous render's postDraft (no ctx yet).
   const postDraftRef = useRef(postDraft);
-  useEffect(() => {
-    postDraftRef.current = postDraft;
-  }, [postDraft]);
+  postDraftRef.current = postDraft;
+
+  // The one save command (Save Draft, Ctrl+S, Leave dialog, Save & Close, Copy): every caller goes
+  // through 'mci-om-save-draft-now', so they share one busy guard and the hold / missing checks.
+  const hasCtxRef = useRef(false);
+  hasCtxRef.current = !!ctx;
+  const saveRunningRef = useRef(false);
+  const runSaveCommandRef = useRef<() => Promise<SaveResult>>(async () => ({ kind: 'failed', reason: 'no-context' }));
+  runSaveCommandRef.current = async () => {
+    saveRunningRef.current = true;
+    setSaveBusy(true);
+    setDraftStatus('');
+    window.dispatchEvent(new CustomEvent(OM_SAVE_START_EVENT));
+    const doc = ctx?.documentNumber || '';
+    let result: SaveResult = { kind: 'failed', reason: 'no-context' };
+    try {
+      result = await runSaveCommand({
+        hasContext: () => hasCtxRef.current,
+        isMissing: () => serverSaveBlocked(missingDocRef.current),
+        isHeld: () => serverHoldRef.current,
+        persistLocal: (force) => persistLocalRef.current(force),
+        post: () => postDraftRef.current(false),
+        markPending: () => {
+          try {
+            if (doc) {
+              markOwedServerSave(doc, localStorage, Date.now(), emailRef.current);
+              // This screen holds the work of that mark: keep the copy here again, saying so.
+              carriedOwedRef.current = { doc, raw: localStorage.getItem(owedServerSaveKey(doc)) };
+              persistLocalRef.current(true);
+            }
+            if (!heldSinceRef.current) heldSinceRef.current = Date.now();
+          } catch {
+            // No localStorage: the unsaved flag still stays on.
+          }
+        },
+      });
+      if (result.kind === 'held') {
+        setDraftStatus(HELD_SAVE_MESSAGE);
+        window.setTimeout(() => setDraftStatus(''), 8000);
+      }
+      if (result.kind === 'saved' || result.kind === 'saved-text-only') setNewerElsewhere(false);
+      return result;
+    } catch {
+      persistLocalRef.current(true);
+      result = { kind: 'failed', reason: 'error' };
+      return result;
+    } finally {
+      saveRunningRef.current = false;
+      setSaveBusy(false);
+      window.dispatchEvent(new CustomEvent(OM_SAVE_RESULT_EVENT, { detail: result }));
+    }
+  };
 
   useEffect(() => {
     const retryTimers = new Set<number>();
@@ -433,8 +571,9 @@ export function OmBuilder() {
       later,
     });
     const saveNow = createSaveNowResponder(
-      () => serverBusyRef.current,
-      () => postDraftRef.current(false)
+      () => serverBusyRef.current || saveRunningRef.current,
+      () => runSaveCommandRef.current(),
+      () => persistLocalRef.current(true)
     );
     window.addEventListener('mci-om-save-draft', onSave);
     window.addEventListener('mci-om-save-draft-now', saveNow.onSaveNow);
@@ -458,13 +597,13 @@ export function OmBuilder() {
   }, [openDocNumber]);
 
   useEffect(() => {
-    if (!ctx || !checked || serverHold) return;
+    if (!ctx || !checked || serverHold || newerElsewhere) return;
     if (!isOmAutosaveOn()) return;
     const t = window.setTimeout(() => {
       void postDraft(true);
     }, 10000);
     return () => window.clearTimeout(t);
-  }, [ctx, checked, serverHold, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraft]);
+  }, [ctx, checked, serverHold, newerElsewhere, fields, customSections, cover, revisionRows, sectionOverrides, mediaMap, postDraft]);
 
   // Ask the server again while on hold: a 200 turns AutoSave on, a 404 for a known book shows it as missing.
   useEffect(() => {
@@ -472,7 +611,9 @@ export function OmBuilder() {
     let stop = false;
     const t = window.setInterval(async () => {
       try {
+        const sentAt = Date.now();
         const res = await fetch('/api/drafts/' + encodeURIComponent(openDocNumber));
+        const clock: ServerClock = { serverDate: res.headers?.get('date'), sentAt, receivedAt: Date.now() };
         if (stop) return;
         const known =
           res.status === 404 &&
@@ -480,11 +621,22 @@ export function OmBuilder() {
         const outcome = holdPollOutcome(res.status, known);
         if (outcome === 'reload') {
           markServerKnown(openDocNumber);
+          if (heldSinceRef.current) {
+            const data = (await res.json().catch(() => null)) as { draft?: { updatedAt?: string; savedAt?: string } } | null;
+            if (stop) return;
+            if (holdLiftAction(heldSinceRef.current, data?.draft?.updatedAt || data?.draft?.savedAt, clock) === 'warn') {
+              // Saved elsewhere after this tab's held save: a reload would drop what is on screen.
+              setNewerElsewhere(true);
+              setServerHold(null);
+              return;
+            }
+          }
           // Load the server copy properly instead of saving over it from what was painted here.
           window.location.reload();
         } else if (outcome === 'missing') {
-          // ctx stays set from the hold; markMissing blocks every server save from here on.
-          markMissing(openDocNumber);
+          // ctx stays set from the hold; markMissing blocks every server save from here on. The work
+          // is kept in this browser first (even with AutoSave off), so the screen's message is true.
+          markMissingOnServer(openDocNumber, { persistLocal: (force) => persistLocalRef.current(force), markMissing });
           setServerHold(null);
         } else if (outcome === 'release') {
           setServerHold(null);
@@ -502,15 +654,17 @@ export function OmBuilder() {
   }, [serverHold, openDocNumber, markMissing]);
 
   useEffect(() => {
-    const onHide = () => persistLocalNow();
+    const onHide = () => {
+      if (!skipLocalOnLeaveRef.current) persistLocalNow();
+    };
     window.addEventListener('beforeunload', onHide);
     window.addEventListener('pagehide', onHide);
     const onVis = () => {
-      if (document.visibilityState === 'hidden') persistLocalNow();
+      if (document.visibilityState === 'hidden' && !skipLocalOnLeaveRef.current) persistLocalNow();
     };
     document.addEventListener('visibilitychange', onVis);
     const onToggle = () => {
-      if (isOmAutosaveOn() && !serverHoldRef.current) void postDraft(true);
+      if (isOmAutosaveOn() && !serverHoldRef.current && !newerElsewhereRef.current) void postDraft(true);
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
@@ -543,9 +697,11 @@ export function OmBuilder() {
         const openedCtx: Record<string, unknown> = rawCtx;
         let parsed: OmBuilderContext = firstCtx;
         let localDraft: DraftLike | null = null;
+        let localSavedAt: unknown = undefined;
         try {
           const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
           if (draftRaw) localDraft = JSON.parse(draftRaw);
+          localSavedAt = localDraft?.savedAt;
         } catch {
           localDraft = null;
         }
@@ -590,12 +746,15 @@ export function OmBuilder() {
         }
         let serverDraft: DraftLike | null = null;
         let serverStatus: number | null = null;
+        let openClock: ServerClock | null = null;
         const ctrl = new AbortController();
         const timer = window.setTimeout(() => ctrl.abort(), 12000);
         try {
+          const sentAt = Date.now();
           const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber), {
             signal: ctrl.signal,
           });
+          openClock = { serverDate: res.headers?.get('date'), sentAt, receivedAt: Date.now() };
           serverStatus = res.status;
           if (res.ok) {
             const data = await res.json();
@@ -642,7 +801,18 @@ export function OmBuilder() {
         if (!cancelled && needsServerHold({ serverStatus, launched })) {
           setServerHold({ status: serverStatus, flagged: fromManual });
         }
-        const draft = resolveDraftForLoad(serverDraft, localDraft) as LoadedDraft | null;
+        // This browser's copy was saved by this browser's clock; a clock minutes off would otherwise
+        // pick the wrong copy (and drop held work), so it is compared in server time.
+        const shift = loadClockShift(openClock);
+        const draft = resolveDraftForLoad(serverDraft, localDraft, shift) as LoadedDraft | null;
+        if (localCopyWins(serverDraft, localDraft, shift)) {
+          try {
+            const doc = parsed.documentNumber;
+            carriedOwedRef.current = { doc, raw: owedCarriedByLocalCopy(doc, (k) => localStorage.getItem(k), localSavedAt) };
+          } catch {
+            
+          }
+        }
         let adopted = false;
         if (draft && isOpenedFromManual(openedCtx) && draft.ctx) {
           const next = normalizeContext(contextAfterLoad(openedCtx, draft.ctx));
@@ -1019,18 +1189,8 @@ export function OmBuilder() {
     }
   };
 
-  const saveDraft = async () => {
-    if (!ctx) {
-      alert('No document context \u2014 open O&M from the generator first.');
-      return;
-    }
-    setSaveBusy(true);
-    setDraftStatus('');
-    try {
-      await postDraft(false);
-    } finally {
-      setSaveBusy(false);
-    }
+  const saveDraft = () => {
+    void requestSave();
   };
 
   if (!checked) {
@@ -1042,20 +1202,7 @@ export function OmBuilder() {
   }
 
   if (missingDoc) {
-    return (
-      <main className="max-w-[960px] mx-auto p-6">
-        <div className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center" data-testid="om-missing-manual">
-          <h1 className="text-lg font-bold text-mci-charcoal mb-2">Manual not found</h1>
-          <p className="text-sm text-gray-600 mb-6">{missingManualMessage(missingDoc)}</p>
-          <Link
-            href="/dashboard"
-            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
-          >
-            ← Dashboard
-          </Link>
-        </div>
-      </main>
-    );
+    return <OmMissingManual documentNumber={missingDoc} live={snapshotRef.current} />;
   }
 
   if (!ctx) {
@@ -1089,6 +1236,32 @@ export function OmBuilder() {
         className="max-w-5xl mx-auto mt-3 px-4 py-2 rounded border border-amber-400 bg-amber-50 text-sm text-amber-900"
       >
         {serverHoldMessage(serverHold.status)}
+      </div>
+    ) : null}
+    {newerElsewhere ? (
+      <div
+        role="alert"
+        data-testid="om-newer-elsewhere"
+        className="max-w-5xl mx-auto mt-3 px-4 py-2 rounded border border-amber-400 bg-amber-50 text-sm text-amber-900"
+      >
+        {NEWER_ELSEWHERE_MESSAGE}{' '}
+        <button
+          type="button"
+          className="ml-1 underline font-semibold"
+          onClick={() => {
+            const doc = ctx?.documentNumber || '';
+            try {
+              clearOwedServerSave(doc, localStorage, Date.now(), emailRef.current);
+              localStorage.removeItem('mci_om_draft_' + doc);
+            } catch {
+              // No localStorage: the reload loads the server copy anyway.
+            }
+            skipLocalOnLeaveRef.current = true;
+            window.location.reload();
+          }}
+        >
+          Load the newer copy
+        </button>
       </div>
     ) : null}
     <OmBuilderCanvas

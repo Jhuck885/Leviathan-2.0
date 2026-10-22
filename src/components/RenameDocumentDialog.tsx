@@ -9,11 +9,15 @@ import { assignDocumentNumber } from '@/lib/om-assign-number';
 import {
   MAYBE_OPEN_IN_OTHER_TAB_CONFIRM,
   OPEN_BOOK_SAVE_FAILED_MESSAGE,
+  OPEN_BOOK_SAVE_HELD_MESSAGE,
   OPEN_IN_OTHER_TAB_MESSAGE,
+  openBookSaveError,
   probeOpenBook,
-  requestOpenBookSave,
+  requestSave,
+  toOpenBookSave,
   type OpenBookSave,
 } from '@/lib/om-open-book-save';
+import { hasOwedServerSave, OWED_SAVE_OPEN_HERE_MESSAGE, OWED_SAVE_WAITING_MESSAGE } from '@/lib/om-save-command';
 import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
 import {
   bareRevision,
@@ -109,9 +113,35 @@ function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = 
  */
 const REPROBE_MS = 250;
 
+/**
+ * This browser still owes the server a save of the book (held, or left at sign-in). Moving or
+ * revising it now would leave that edit behind: the new number's server copy is newer, so the
+ * moved browser copy loses to it. Refuse until the book has saved. Any person's mark counts here,
+ * so nobody's held edit is moved away from under them. Opening the book and saving always gets past
+ * it: a landed save that carried the held work clears it whoever's it is (clearOwedServerSave), and
+ * a save that wrote over the copy holding someone else's held work drops it (dropOverwrittenOwedMark).
+ */
+function owedSaveWaiting(from: string): boolean {
+  try {
+    return hasOwedServerSave(from, (k) => localStorage.getItem(k), (k) => sessionStorage.getItem(k));
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Why the move stops. Open here and just saved, yet still owed (a mark made while that save ran):
+ * the book is already open, so it asks for one more Save Draft here, not to open it.
+ */
+function owedSaveMessage(saved: OpenBookSave): string {
+  return saved === 'saved' ? OWED_SAVE_OPEN_HERE_MESSAGE : OWED_SAVE_WAITING_MESSAGE;
+}
+
 async function prepareMove(from: string): Promise<{ ok: true; saved: OpenBookSave } | { ok: false; error: string }> {
-  const saved = await requestOpenBookSave();
-  if (saved === 'failed') return { ok: false, error: OPEN_BOOK_SAVE_FAILED_MESSAGE };
+  const result = await requestSave();
+  const saved = toOpenBookSave(result);
+  if (saved === 'failed') return { ok: false, error: openBookSaveError(result) };
+  if (owedSaveWaiting(from)) return { ok: false, error: owedSaveMessage(saved) };
   if (saved === 'none') {
     const probe = await probeOpenBook(from);
     if (probe === 'open') return { ok: false, error: OPEN_IN_OTHER_TAB_MESSAGE };
@@ -130,8 +160,14 @@ export async function saveSameNumberParameters(
   from: string,
   patch: { projectNumber: string; client: string; description: string }
 ): Promise<{ ok: true; ctx: Record<string, unknown> } | { ok: false; error: string }> {
-  const saved = await requestOpenBookSave();
-  if (saved === 'failed') return { ok: false, error: 'Save the draft first, then change these fields.' };
+  const result = await requestSave();
+  const saved = toOpenBookSave(result);
+  if (saved === 'failed') {
+    return {
+      ok: false,
+      error: result.kind === 'held' ? OPEN_BOOK_SAVE_HELD_MESSAGE : 'Save the draft first, then change these fields.',
+    };
+  }
   try {
     const res = await fetch('/api/drafts/rename', {
       method: 'POST',
@@ -308,9 +344,15 @@ export function RenameDocumentDialog({
     setBusy(true);
     setError('');
     try {
-      const saved: OpenBookSave = await requestOpenBookSave();
+      const result = await requestSave();
+      const saved: OpenBookSave = toOpenBookSave(result);
       if (saved === 'failed') {
-        setError(OPEN_BOOK_SAVE_FAILED_MESSAGE);
+        setError(openBookSaveError(result));
+        setBusy(false);
+        return;
+      }
+      if (owedSaveWaiting(from)) {
+        setError(owedSaveMessage(saved));
         setBusy(false);
         return;
       }

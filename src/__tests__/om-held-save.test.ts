@@ -156,3 +156,61 @@ describe('the save left pending at sign-in', () => {
     expect(pendingSignInSave({ pending: '', documentNumber: 'A', held: false })).toBe('none');
   });
 });
+
+describe('holdLiftAction (PR #79 r5 S1)', () => {
+  it('reloads when this tab held nothing, or the server copy is not newer than the held save', async () => {
+    const { holdLiftAction } = await import('@/lib/om-held-save');
+    const held = Date.parse('2026-10-21T18:00:00.000Z');
+    expect(holdLiftAction(0, '2099-01-01T00:00:00.000Z')).toBe('reload');
+    expect(holdLiftAction(held, '2026-10-21T17:59:58.000Z')).toBe('reload');
+    // r6: near the boundary (within HOLD_LIFT_LEAN_MS) it leans to warning.
+    expect(holdLiftAction(held, '2026-10-21T17:59:59.000Z')).toBe('reload');
+    expect(holdLiftAction(held, '2026-10-21T17:59:59.500Z')).toBe('warn');
+    expect(holdLiftAction(held, '2026-10-21T18:00:00.000Z')).toBe('warn');
+    expect(holdLiftAction(held, undefined)).toBe('reload');
+    expect(holdLiftAction(held, 'not a date')).toBe('reload');
+  });
+  it('warns when the server copy was saved after the held save', async () => {
+    const { holdLiftAction } = await import('@/lib/om-held-save');
+    expect(holdLiftAction(Date.parse('2026-10-21T18:00:00.000Z'), '2026-10-21T18:00:01.000Z')).toBe('warn');
+  });
+});
+
+describe('server clock (PR #79 r6 S1)', () => {
+  it('holdLiftAction moves the held time into server time from the Date header, at its earliest', async () => {
+    const { holdLiftAction } = await import('@/lib/om-held-save');
+    const held = Date.parse('2026-10-21T18:00:00.000Z');
+    // Tab 120 s fast: saved elsewhere 60 s after the held save (server time) warns.
+    const fast = { serverDate: new Date(held + 30_000 - 120_000).toUTCString(), sentAt: held + 29_900, receivedAt: held + 30_000 };
+    expect(holdLiftAction(held, new Date(held - 120_000 + 60_000).toISOString(), fast)).toBe('warn');
+    expect(holdLiftAction(held, new Date(held - 120_000 + 60_000).toISOString())).toBe('reload');
+    // Tab 300 s slow: own save 10 s before the held save (server time) reloads.
+    const slow = { serverDate: new Date(held + 30_000 + 300_000).toUTCString(), sentAt: held + 29_900, receivedAt: held + 30_000 };
+    expect(holdLiftAction(held, new Date(held + 300_000 - 10_000).toISOString(), slow)).toBe('reload');
+    expect(holdLiftAction(held, new Date(held + 300_000 - 10_000).toISOString())).toBe('warn');
+    // No usable Date header: compared as they are.
+    expect(holdLiftAction(held, '2026-10-21T18:00:05.000Z', { serverDate: 'nonsense', sentAt: 0, receivedAt: 1 })).toBe('warn');
+  });
+  it('loadClockShift is 0 for clocks that agree and the offset for a clock clearly off', async () => {
+    const { loadClockShift } = await import('@/lib/om-held-save');
+    const now = Date.parse('2026-10-21T18:00:00.400Z');
+    expect(loadClockShift(null)).toBe(0);
+    expect(loadClockShift({ serverDate: null, sentAt: now - 50, receivedAt: now })).toBe(0);
+    expect(loadClockShift({ serverDate: new Date(now).toUTCString(), sentAt: now - 50, receivedAt: now })).toBe(0);
+    const s = loadClockShift({ serverDate: new Date(now + 300_000).toUTCString(), sentAt: now - 50, receivedAt: now });
+    expect(Math.abs(s - 300_000)).toBeLessThan(1_100);
+    const f = loadClockShift({ serverDate: new Date(now - 120_000).toUTCString(), sentAt: now - 50, receivedAt: now });
+    expect(Math.abs(f + 120_000)).toBeLessThan(1_100);
+  });
+  it('resolveDraftForLoad compares in server time with the shift, and as before without it', async () => {
+    const { resolveDraftForLoad, localCopyWins } = await import('@/lib/om-draft-merge');
+    const local = { fields: { a: 'local' }, savedAt: '2026-10-21T18:00:00.000Z' };
+    const server = { fields: { a: 'server' }, updatedAt: '2026-10-21T18:04:50.000Z' };
+    expect(resolveDraftForLoad(server, local)?.fields).toEqual({ a: 'server' });
+    expect(resolveDraftForLoad(server, local, 300_000)?.fields).toEqual({ a: 'local' });
+    expect(localCopyWins(server, local)).toBe(false);
+    expect(localCopyWins(server, local, 300_000)).toBe(true);
+    expect(localCopyWins(null, local)).toBe(true);
+    expect(localCopyWins(server, null)).toBe(false);
+  });
+});
