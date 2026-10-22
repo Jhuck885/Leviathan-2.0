@@ -1,24 +1,16 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
+import { isSoloPage } from './om-solo-page';
+import { followPageAnchors, type PageAnchorsBefore } from './om-page-anchors';
+
+export { isSoloPage };
+export { followPageAnchors };
 
 export function majorOfSectionNum(num: string, fallback: number): number {
   const n = parseInt(String(num || '').split('.')[0], 10);
   return Number.isFinite(n) && n > 0 ? n : fallback;
 }
 
-
-export function isSoloPage(s: {
-  page?: boolean;
-  sectionNum?: string;
-  insertAfter?: string;
-  id?: string;
-}): boolean {
-  if (s.page) return true;
-  if (String(s.insertAfter || '') === 'front') return true;
-  if (String(s.id || '').startsWith('pg')) return true;
-  const num = String(s.sectionNum || '');
-  return num === '0' || num === '0.0';
-}
 
 export function isStandaloneMajorCustom(
   s: { level: SectionLevel; sectionNum: string },
@@ -56,6 +48,8 @@ export type CustomBucketLayout = {
   fixed: FixedSection[];
   numberOverrides?: Record<string, string>;
   hiddenIds?: string[];
+  /** Numbers and hidden ids before the change; when given, pages keep the section they were placed at. */
+  before?: PageAnchorsBefore;
 };
 
 /**
@@ -111,7 +105,8 @@ export function zipCustomSections(
   packed: CustomSection[],
   layout?: CustomBucketLayout
 ): Record<number, CustomSection[]> {
-  const byId = new Map(packed.map((s) => [s.id, s]));
+  const rows = layout ? followPageAnchors(Object.values(prev || {}).flat(), packed, layout) : packed;
+  const byId = new Map(rows.map((s) => [s.id, s]));
   const next: Record<number, CustomSection[]> = {};
   Object.entries(prev || {}).forEach(([k, list]) => {
     const bucket = parseInt(k, 10) || 0;
