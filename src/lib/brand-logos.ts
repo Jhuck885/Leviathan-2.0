@@ -24,6 +24,18 @@ export const WET_BRAND_BLUE = '#17B0E6';
 /** WET deep blue: WET table header fills and teal-text replacements (headings, level-1 TOC, links). */
 export const WET_DEEP_BLUE = '#1F58A5';
 
+/** WET teal for level 1 headings (e.g. "1.0 Purpose"): RGB 20, 177, 231. */
+export const WET_HEADING_TEAL = '#14B1E7';
+
+/** WET branding gray for the running header and footer rules: RGB 177, 179, 179. */
+export const WET_RULE_GRAY = '#B1B3B3';
+
+/** Running header rule of the other brands: 1px (0.75pt) light gray. */
+export const PAGE_RULE = '1px solid #ccc';
+
+/** WET running header and footer rule: the same 1px as the old rule, in branding gray. */
+export const WET_PAGE_RULE = `1px solid ${WET_RULE_GRAY}`;
+
 
 export const FLOBOY_BRAND_BLUE = '#2E7D32';
 
@@ -93,6 +105,16 @@ export function brandTableBlue(projectType: string): string {
     default:
       return MCI_RED;
   }
+}
+
+/** Level 1 heading color: WET teal for WET; every other brand keeps its table blue. */
+export function brandHeadingColor(projectType: string): string {
+  return brandingFromProjectType(projectType) === 'wet' ? WET_HEADING_TEAL : brandTableBlue(projectType);
+}
+
+/** Running page header rule (CSS border). WET also prints it as a footer rule (see buildPrintCss). */
+export function brandPageRule(projectType: string): string {
+  return brandingFromProjectType(projectType) === 'wet' ? WET_PAGE_RULE : PAGE_RULE;
 }
 
 /** Non-text accent (rules, frames). WET keeps its teal here; every other brand uses its table blue. */

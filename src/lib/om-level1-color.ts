@@ -14,8 +14,10 @@ function rgbToHex(input: string): string | null {
   return ('#' + n(rgb[1]) + n(rgb[2]) + n(rgb[3])).toUpperCase();
 }
 
-export function paintLevel1BrandBlue(doc: Document, blue: string): void {
+/** Level 1 headings in `heading` (default: the brand blue); level 1 TOC lines keep the brand blue. */
+export function paintLevel1BrandBlue(doc: Document, blue: string, heading?: string): void {
   const color = blue || '#00468B';
+  const headingColor = heading || color;
 
   doc.querySelectorAll('h2, h3, h4').forEach((node) => {
     const el = node as HTMLElement;
@@ -23,9 +25,9 @@ export function paintLevel1BrandBlue(doc: Document, blue: string): void {
     const isSub = el.classList.contains('om-sub-heading');
 
     if (isMajor) {
-      el.style.setProperty('color', color, 'important');
+      el.style.setProperty('color', headingColor, 'important');
       el.querySelectorAll('strong, span').forEach((child) => {
-        (child as HTMLElement).style.setProperty('color', color, 'important');
+        (child as HTMLElement).style.setProperty('color', headingColor, 'important');
       });
       return;
     }

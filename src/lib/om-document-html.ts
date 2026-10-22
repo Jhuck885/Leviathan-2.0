@@ -24,7 +24,7 @@ import { renderSafetyLegendHtml, templatePrintsLegendAt } from './om-safety';
 import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
-import { brandAccentColor, brandTableBlue } from './brand-logos';
+import { brandAccentColor, brandHeadingColor, brandTableBlue } from './brand-logos';
 import { escHtml, formatRichText, formatRichTitle, keepFieldText } from './om-rich-text';
 import {
   type SectionOverrides,
@@ -390,7 +390,8 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     if (landscapeAt !== null && !isSubsectionNum(num, landscapeAt)) closeLandscape();
     if (landscapeAt === null && ids.some((id) => isLandscape(id, overrides))) openLandscape(num);
     emittedNums.add(num);
-    const color = level === 1 ? majorColor : '#111111';
+    // Level 1 headings take the brand heading color (WET teal); links and the TOC keep majorColor.
+    const color = level === 1 ? brandHeadingColor(ctx.projectType) : '#111111';
     const shown = displaySectionNum(num);
     let label = boldSectionLabel(shown, stripLeadingNum(num, title), color);
     if (ids.length) {
