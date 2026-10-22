@@ -13,7 +13,8 @@
  * - the measured page of every row and heading, and the page count, are the printed ones;
  * - on every page the table prints on, the last row closes with a bottom border across the table,
  *   a split row too (the footer added with a released row);
- * - every page the table continues on starts with the repeated (blue) header row.
+ * - every page the table continues on starts with the repeated (blue) header row;
+ * - a merged cell cut at page breaks (#67) prints its text once on every page its group prints on.
  * Skipped where no Chrome is installed, except in CI (CI set), where a missing Chrome fails.
  */
 import { execFileSync } from 'node:child_process';
@@ -30,8 +31,11 @@ const CHROME = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/goog
 );
 
 type Laid = { key: string; html: string; rows: number[]; heads: number[]; pageCount: number; released: number[]; cuts: number };
-/** noFoot: the closing footer is taken off again after the release (the layout as without it). */
-type Job = [key: string, pad: number, tallRow: number, merge?: number, mergeLines?: number, noFoot?: boolean];
+/**
+ * noFoot: the closing footer is taken off again after the release (the layout as without it).
+ * markMerged: the merged cell's text starts with an M marker, repeated with it where it is cut.
+ */
+type Job = [key: string, pad: number, tallRow: number, merge?: number, mergeLines?: number, noFoot?: boolean, markMerged?: boolean];
 
 const chrome = (dir: string, args: string[]) =>
   execFileSync(CHROME!, ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--no-pdf-header-footer', `--user-data-dir=${path.join(dir, 'profile')}`, ...args], {
@@ -58,8 +62,9 @@ async function layOut(dir: string, jobs: Job[]): Promise<Laid[]> {
   const run = `
     const out = [];
     const root = document.getElementById('om-root');
-    for (const [key, html, noFoot] of ${JSON.stringify(jobs.map(([k, p, t, g, n, f]) => [k, rowBreakPrintRoot(p, t, g, n), !!f]))}) {
+    for (const [key, html, noFoot, markMerged] of ${JSON.stringify(jobs.map(([k, p, t, g, n, f, mm]) => [k, rowBreakPrintRoot(p, t, g, n), !!f, !!mm]))}) {
       root.innerHTML = html;
+      if (markMerged) root.querySelectorAll('td.om-merged').forEach((td) => td.insertAdjacentHTML('afterbegin', '<h6 class="om-mark">M</h6>'));
       const rows = Array.from(root.querySelector('table.om-grid').tBodies[0].rows);
       rows.forEach((r, i) => {
         r.setAttribute('data-x', i);
@@ -92,7 +97,8 @@ async function layOut(dir: string, jobs: Job[]): Promise<Laid[]> {
 }
 
 type Rect = { x: number; y: number; w: number; h: number; fill: string };
-type Printed = { pageCount: number; marks: Record<string, number>; rects: Rect[][] };
+/** marks: marker -> page (the last one of that name); every: marker -> the page of each one of that name. */
+type Printed = { pageCount: number; marks: Record<string, number>; every: Record<string, number[]>; rects: Rect[][] };
 
 /** Print the laid-out window to PDF and read the outline (marker -> page) and each page's filled rects. */
 async function print(dir: string, key: string, html: string): Promise<Printed> {
@@ -104,11 +110,15 @@ async function print(dir: string, key: string, html: string): Promise<Printed> {
   const pages = pdf.getPages();
   const refs = pages.map((p) => p.ref.toString());
   const marks: Record<string, number> = {};
+  const every: Record<string, number[]> = {};
   const walk = (item: PDFDict | undefined) => {
     for (let it = item; it; it = it.lookupMaybe(PDFName.of('Next'), PDFDict)) {
       const title = (it.lookup(PDFName.of('Title')) as unknown as { decodeText(): string }).decodeText();
       const dest = it.lookupMaybe(PDFName.of('Dest'), PDFArray);
-      if (dest) marks[title.trim()] = refs.indexOf((dest.get(0) as PDFRef).toString()) + 1;
+      if (dest) {
+        marks[title.trim()] = refs.indexOf((dest.get(0) as PDFRef).toString()) + 1;
+        (every[title.trim()] ||= []).push(marks[title.trim()]);
+      }
       walk(it.lookupMaybe(PDFName.of('First'), PDFDict));
     }
   };
@@ -129,7 +139,7 @@ async function print(dir: string, key: string, html: string): Promise<Printed> {
     });
     return out;
   });
-  return { pageCount: pages.length, marks, rects };
+  return { pageCount: pages.length, marks, every, rects };
 }
 
 const BLUE_FILL = '23,176,230';
@@ -252,23 +262,31 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
       if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
     }
   }, 240000);
-  it('a merged cell whose own text is taller than a page is cut as without the closing footer, closed at each break, and measured right', async () => {
+  it('a merged cell whose own text is taller than a page is closed at each break, cut as without the closing footer, and measured right', async () => {
     if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the row break Chrome test must run in CI');
     const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
     try {
-      // A 15-row group whose merged cell holds 70 lines, more than a page. Its rows are stretched to
-      // their share of that text, past their own cells' content: at a page foot Chrome breaks such a
-      // row in that empty part (it does not move it whole), as it does without the footer. Each
-      // layout is also laid out with the footer taken off again, where the cuts are the ones main
-      // makes; the footer must not change the cuts or the page count.
-      const pads = [0, 105, 210];
-      const laid = await layOut(dir, pads.flatMap((p): Job[] => [[`t15p${p}`, p, -1, 15, 70], [`t15p${p}-nofoot`, p, -1, 15, 70, true]]));
+      // Groups whose merged cell holds more lines than a page: 15 rows under 70 lines, 24 rows under
+      // 110. Their rows are stretched to their share of that text, past their own cells' content: at
+      // a page foot Chrome breaks such a row in that empty part (it does not move it whole), as it
+      // does without the footer. Pages the merged text runs over without a row starting on them are
+      // checked for the closing border too. Each 15-row layout is also laid out with the footer taken
+      // off again, where the cuts are the ones main makes; the footer must not change the cuts or the
+      // page count there.
+      const jobs: [key: string, pad: number, merge: number, lines: number, ref: boolean][] = [
+        ...[0, 105, 210, 315].map((p): [string, number, number, number, boolean] => [`t15p${p}`, p, 15, 70, true]),
+        ...[0, 315].map((p): [string, number, number, number, boolean] => [`t24p${p}`, p, 24, 110, false]),
+        // A row of the group moved whole at the foot of a page the merged text runs on from.
+        ['t15p21', 21, 15, 70, false],
+      ];
+      const laid = await layOut(
+        dir,
+        jobs.flatMap(([k, p, g, n, ref]): Job[] => [[k, p, -1, g, n], ...(ref ? [[`${k}-nofoot`, p, -1, g, n, true] as Job] : [])]),
+      );
       const byKey = new Map(laid.map((l) => [l.key, l]));
-      for (const p of pads) {
-        const l = byKey.get(`t15p${p}`)!;
-        const ref = byKey.get(`t15p${p}-nofoot`)!;
+      for (const [key, , merge, , ref] of jobs) {
+        const l = byKey.get(key)!;
         const printed = await print(dir, l.key, l.html);
-        const refPrinted = await print(dir, ref.key, ref.html);
         const start = l.rows.map((_, i) => printed.marks[`S${i}`]);
         const end = l.rows.map((_, i) => printed.marks[`E${i}`]);
         expect({ key: l.key, rows: l.rows, heads: l.heads, pages: l.pageCount }).toEqual({
@@ -277,13 +295,45 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
           heads: ['6', '6.1', '6.2', '6.3'].map((n) => printed.marks[`${n} ${n === '6' ? 'Troubleshooting Guide' : 'After the table'}`]),
           pages: printed.pageCount,
         });
-        expect({ key: l.key, released: l.released }).toEqual({ key: l.key, released: Array.from({ length: 15 }, (_, i) => 2 + i) });
-        expect({ key: l.key, cuts: l.cuts, pages: printed.pageCount }).toEqual({ key: l.key, cuts: ref.cuts, pages: refPrinted.pageCount });
+        expect({ key: l.key, released: l.released }).toEqual({ key: l.key, released: Array.from({ length: merge }, (_, i) => 2 + i) });
+        if (ref) {
+          const r = byKey.get(`${key}-nofoot`)!;
+          const refPrinted = await print(dir, r.key, r.html);
+          expect({ key: l.key, cuts: l.cuts, pages: printed.pageCount }).toEqual({ key: l.key, cuts: r.cuts, pages: refPrinted.pageCount });
+        }
         expect(l.cuts).toBeGreaterThan(0);
-        const onPages = [...new Set([...start, ...end])];
+        const first = Math.min(...start);
+        const onPages = Array.from({ length: Math.max(...end) - first + 1 }, (_, i) => first + i);
         expect({ key: l.key, open: openFeet(printed, onPages) }).toEqual({ key: l.key, open: [] });
         const headless = onPages.filter((q) => !printed.rects[q - 1].some((r) => r.fill === BLUE_FILL && r.h > 10));
         expect({ key: l.key, headless }).toEqual({ key: l.key, headless: [] });
+      }
+    } finally {
+      if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
+    }
+  }, 360000);
+
+  it('a merged group of 38 rows repeats its text once on every page it prints on, on the measured pages', async () => {
+    if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the row break Chrome test must run in CI');
+    const dir = mkdtempSync(path.join(tmpdir(), 'om-rowbreak-'));
+    try {
+      // At these pads a row of the group ends within the cells' bottom padding of the foot of a page
+      // (138), or the group's last row leaves no room for the closing footer after it (360): print
+      // moves that row on whole, and the merged cell (#67) must be cut where it does.
+      const pads = [138, 360];
+      const laid = await layOut(dir, pads.map((p): Job => [`m38p${p}`, p, -1, 38, 1, false, true]));
+      for (const l of laid) {
+        const printed = await print(dir, l.key, l.html);
+        const start = l.rows.map((_, i) => printed.marks[`S${i}`]);
+        const end = l.rows.map((_, i) => printed.marks[`E${i}`]);
+        expect({ key: l.key, rows: l.rows, pages: l.pageCount }).toEqual({ key: l.key, rows: start, pages: printed.pageCount });
+        const groupPages = new Set<number>();
+        for (let r = 2; r < 40; r += 1) for (let q = start[r]; q <= end[r]; q += 1) groupPages.add(q);
+        const labels = printed.every.M || [];
+        const count = [...groupPages].sort((a, b) => a - b).map((q) => [q, labels.filter((x) => x === q).length]);
+        expect({ key: l.key, count }).toEqual({ key: l.key, count: count.map(([q]) => [q, 1]) });
+        expect(groupPages.size).toBeGreaterThan(2);
+        expect({ key: l.key, open: openFeet(printed, [...groupPages]) }).toEqual({ key: l.key, open: [] });
       }
     } finally {
       if (process.env.ROWBREAK_KEEP) console.log('kept', dir); else rmSync(dir, { recursive: true, force: true });
