@@ -64,12 +64,29 @@ describe('Restore all Undo: unsaved flag and lifetime', () => {
   });
 
   it('a Save Draft ends the Undo only when the server kept the book; a failed save and an AutoSave keep it (SuperGrok r4 nit)', () => {
-    const undo = { count: 3 };
-    expect(restoreUndoAfterSave(undo, { silent: false, kept: true })).toBeNull();
-    expect(restoreUndoAfterSave(undo, { silent: false, kept: false })).toBe(undo);
-    expect(restoreUndoAfterSave(undo, { silent: true, kept: true })).toBe(undo);
-    expect(restoreUndoAfterSave(undo, { silent: true, kept: false })).toBe(undo);
-    expect(restoreUndoAfterSave(null, { silent: false, kept: true })).toBeNull();
+    const after = { customs: {}, overrides: {} };
+    const undo = { count: 3, after };
+    const sent = after;
+    expect(restoreUndoAfterSave(undo, { silent: false, kept: true, sent })).toBeNull();
+    expect(restoreUndoAfterSave(undo, { silent: false, kept: false, sent })).toBe(undo);
+    expect(restoreUndoAfterSave(undo, { silent: true, kept: true, sent })).toBe(undo);
+    expect(restoreUndoAfterSave(undo, { silent: true, kept: false, sent })).toBe(undo);
+    expect(restoreUndoAfterSave(null, { silent: false, kept: true, sent })).toBeNull();
+  });
+
+  it('a kept Save Draft that sent the book from before Restore all (in flight when it was clicked) keeps the Undo (SuperGrok r5 S1)', () => {
+    const before = { customs: { 4: [] }, overrides: { hidden: ['s5'] } };
+    const after = { customs: { 4: [], 5: [] }, overrides: { hidden: [] } };
+    const undo = { count: 2, customs: before.customs, overrides: before.overrides, after };
+    // The race: the save carried the pre-restore sections and overrides; the server holds that book.
+    expect(restoreUndoAfterSave(undo, { silent: false, kept: true, sent: before })).toBe(undo);
+    // Either one stale is enough to keep it: by identity, the saved book is not the restored one.
+    expect(restoreUndoAfterSave(undo, { silent: false, kept: true, sent: { customs: after.customs, overrides: before.overrides } })).toBe(undo);
+    expect(restoreUndoAfterSave(undo, { silent: false, kept: true, sent: { customs: before.customs, overrides: after.overrides } })).toBe(undo);
+    // Undo before its `after` mark is set (the render right after Restore all): keep it.
+    expect(restoreUndoAfterSave({ count: 2 } as { count: number; after?: typeof after }, { silent: false, kept: true, sent: after })).toEqual({ count: 2 });
+    // The next Save Draft, which sends the restored book, ends it.
+    expect(restoreUndoAfterSave(undo, { silent: false, kept: true, sent: { customs: after.customs, overrides: after.overrides } })).toBeNull();
   });
 
   it('the builder decides after the server answers: postDraft no longer drops the Undo before sending', () => {
@@ -78,7 +95,12 @@ describe('Restore all Undo: unsaved flag and lifetime', () => {
     const send = body.indexOf("await send(serverPayload)");
     expect(send).toBeGreaterThan(0);
     expect(body.slice(0, send)).not.toMatch(/setRestoreAllUndo\(null\)/);
-    expect(body.slice(body.lastIndexOf('finally {'))).toMatch(/setRestoreAllUndo\(\(undo\) => restoreUndoAfterSave\(undo, \{ silent, kept \}\)\)/);
+    // The finally passes what this save sent: the same customSections / sectionOverrides the payload was built from.
+    expect(body.slice(body.lastIndexOf('finally {'))).toMatch(
+      /setRestoreAllUndo\(\(undo\) => restoreUndoAfterSave\(undo, \{ silent, kept, sent: \{ customs: customSections, overrides: sectionOverrides \} \}\)\)/
+    );
+    expect(body).toMatch(/customSections: rebucketCustomSections\(customSections\),[\s\S]*?\n\s+sectionOverrides,\n/);
+    expect(body).not.toMatch(/const (customSections|sectionOverrides)\b/);
     expect((body.match(/kept = true;/g) || []).length).toBe(2);
   });
 });

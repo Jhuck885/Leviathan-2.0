@@ -42,7 +42,7 @@ function restore(tpl: Tpl, st: State, ids: string[], useRecord = true): State {
   return { customs, overrides: withRemovedUnder(withRemovedAfter({ ...st.overrides, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder) };
 }
 /** OmBuilder handleAddSection. */
-function add(tpl: Tpl, st: State, contextNum: string, level: 2 | 3, title: string): State {
+function add(tpl: Tpl, st: State, contextNum: string, level: 2 | 3 | 4, title: string): State {
   const r = insertCustomAfter({ major: Number(contextNum.split('.')[0]), contextNum, level, title, content: 'Body of ' + title, fixed: tpl.fixed, customs: flat(st.customs), numberOverrides: st.overrides.numbers || {}, hiddenIds: st.overrides.hidden });
   if (r.refused) throw new Error(r.refused);
   // Unique ids: insertCustomAfter's 'c' + Date.now() + random can repeat inside a fast loop.
@@ -307,6 +307,20 @@ describe('Restore removed: a custom owned by another removed section does not st
     it(`${c.projectType}: without the record (old draft) Restore all is well-formed`, () => {
       const { d } = setup();
       wellFormed(tpl, restore(tpl, d, d.overrides.hidden.slice(), false));
+    });
+    it(`${c.projectType}: D (level 4) added under B while B rides under A: Restore all takes D with B and C stays right under A (SuperGrok r5 S2)`, () => {
+      const { st, d } = setup();
+      const dd = add(tpl, d, custom(d, 'B').sectionNum, 4, 'D');
+      expect(view(tpl, dd, /=[ABCD]$/)).toEqual(['1.1=A', '1.1.1=B', '1.1.1.1=D', '1.1.2=C']);
+      const all = restore(tpl, dd, dd.overrides.hidden.slice());
+      const a = custom(st, 'A').sectionNum;
+      const b = custom(st, 'B').sectionNum;
+      // PS: 4.8 A / 4.8.1 C / 5.1.1 B / 5.1.1.1 D; TRT: 4.4 A / 4.4.1 C / 5.13.1 B / 5.13.1.1 D.
+      expect(view(tpl, all, /=[ABCD]$/)).toEqual([`${a}=A`, `${a}.1=C`, `${b}=B`, `${b}.1=D`]);
+      expect([a, b]).toEqual(c === PS ? ['4.8', '5.1.1'] : ['4.4', '5.13.1']);
+      wellFormed(tpl, all);
+      expect(all.overrides.removedAfter).toBeUndefined();
+      expect(all.overrides.removedUnder).toBeUndefined();
     });
     it(`${c.projectType}: one-by-one in template, reverse and 60 random orders is well-formed every step`, { timeout: 30_000 }, () => {
       const { d } = setup();

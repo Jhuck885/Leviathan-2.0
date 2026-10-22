@@ -290,7 +290,7 @@ export function OmBuilder() {
       });
       if (silent && stamp === lastServerStampRef.current) return true;
       serverBusyRef.current = true;
-      // Set once the server keeps the book; a Save Draft the server kept ends Restore all's Undo.
+      // Set once the server keeps the book; a Save Draft the server kept with the restored book ends Restore all's Undo.
       let kept = false;
       try {
         const first = await send(serverPayload);
@@ -358,7 +358,8 @@ export function OmBuilder() {
         return false;
       } finally {
         serverBusyRef.current = false;
-        setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept }));
+        // `customSections` / `sectionOverrides` here are the ones this save sent (this call's render).
+        setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
       }
     },
     [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]

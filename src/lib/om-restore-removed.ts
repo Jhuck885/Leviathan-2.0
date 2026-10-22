@@ -438,9 +438,15 @@ export function restoreUndoStillValid(after: RestoreUndoMark, now: RestoreUndoMa
 }
 
 /**
- * Restore all's Undo after a save attempt: a Save Draft the server kept ends it (the saved book is the
- * restored one). A save that failed or stayed in this browser, and an AutoSave, keep it.
+ * Restore all's Undo after a save attempt: a Save Draft the server kept ends it only when that save
+ * sent the restored book (`sent`: the sections and overrides it sent, by identity, against `after`).
+ * A Save Draft sent before Restore all (still in flight when it was clicked) keeps it: the server holds
+ * the book from before. A save that failed or stayed in this browser, and an AutoSave, keep it too.
  */
-export function restoreUndoAfterSave<T>(undo: T | null, save: { silent: boolean; kept: boolean }): T | null {
-  return !save.silent && save.kept ? null : undo;
+export function restoreUndoAfterSave<T extends { after?: { customs: unknown; overrides: unknown } }>(
+  undo: T | null,
+  save: { silent: boolean; kept: boolean; sent: { customs: unknown; overrides: unknown } }
+): T | null {
+  if (!undo || save.silent || !save.kept) return undo;
+  return undo.after && undo.after.customs === save.sent.customs && undo.after.overrides === save.sent.overrides ? null : undo;
 }
