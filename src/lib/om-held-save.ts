@@ -55,6 +55,25 @@ export function holdPollOutcome(status: number, knownOnServer: boolean): HoldPol
 }
 
 /**
+ * The hold lifted (200) after this tab kept a save here, but the server copy was saved later
+ * (another tab or computer). Reloading would load that copy and silently drop the changes on this
+ * screen, so the tab stays as it is and says so.
+ */
+export const NEWER_ELSEWHERE_MESSAGE =
+  'This book was saved somewhere else (another tab or computer) after your changes here were kept in this browser. Your changes are still on this screen but not on the server. Save Draft keeps your version and replaces the newer copy; Load the newer copy drops your changes here.';
+
+/**
+ * What a 200 from the hold poll does. `heldSince`: when this tab first kept a save in this browser
+ * during the hold (0: none). `serverSavedAt`: the server copy's updatedAt/savedAt, compared with
+ * this browser's clock the same way the load picks the newer copy.
+ */
+export function holdLiftAction(heldSince: number, serverSavedAt: unknown): 'reload' | 'warn' {
+  if (!heldSince) return 'reload';
+  const at = Date.parse(String(serverSavedAt || ''));
+  return Number.isFinite(at) && at > heldSince ? 'warn' : 'reload';
+}
+
+/**
  * Once the open book is known to be missing, no server save runs for it. The save command (Save
  * Draft, Ctrl+S, Leave, Save & Close, Copy, the save before Rename or Revise, the owed save after
  * sign-in or a hold) checks it in runSaveCommand before the hold; AutoSave, the save after a PDF

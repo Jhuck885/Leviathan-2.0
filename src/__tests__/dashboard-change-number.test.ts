@@ -86,6 +86,8 @@ import { POST } from '@/app/api/drafts/rename/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, REVISION_FROM_MISSING_CODE } from '@/lib/draft-number-guard';
 import { RenameDocumentDialog, saveSameNumberParameters } from '@/components/RenameDocumentDialog';
+import { SessionContext } from 'next-auth/react';
+import { markOwedServerSave, owedServerSaveKey, OWED_SAVE_WAITING_MESSAGE } from '@/lib/om-save-command';
 import {
   answerOpenBookProbes,
   createSaveNowResponder,
@@ -699,5 +701,87 @@ describe('revise route and the register row it supersedes', () => {
     expect(miss.status).toBe(404);
     expect(db.rows.has(B)).toBe(false);
     expect([...db.rows.keys()]).toEqual([A]);
+  });
+});
+
+describe('PR #79 r5 M1: Change # and Issue revision wait for a save owed to the server', () => {
+  async function openDialogAs(email: string, from: string, initialCtx: Record<string, unknown> = {}) {
+    const value = { data: { user: { email }, expires: '2099-01-01T00:00:00.000Z' }, status: 'authenticated' as const, update: async () => null };
+    await act(async () => {
+      root!.render(
+        createElement(SessionContext.Provider, { value }, createElement(RenameDocumentDialog, { open: true, from, initialCtx, onRenamed, onClose }))
+      );
+    });
+  }
+
+  it('Correct this draft is refused while the book owes the server a save; nothing moves; it works once the save has landed', async () => {
+    seed(A, 'a');
+    localStorage.setItem('mci_om_draft_' + A, JSON.stringify({ documentNumber: A, fields: { marker: 'held edit' } }));
+    markOwedServerSave(A, localStorage, 1);
+    await openDialog(A, { projectType: 'PS' });
+    await correctTo(B);
+    expect(shownError()).toBe(OWED_SAVE_WAITING_MESSAGE);
+    expect(OWED_SAVE_WAITING_MESSAGE).toBe('This book has a save waiting for the server. Open it so it can save first.');
+    expect(calls).toEqual([]);
+    expect(db.rows.has(A)).toBe(true);
+    expect(db.rows.has(B)).toBe(false);
+    expect(localStorage.getItem('mci_om_draft_' + A)).toContain('held edit');
+    expect(localStorage.getItem('mci_om_draft_' + B)).toBeNull();
+    expect(localStorage.getItem(owedServerSaveKey(A))).toBe('1');
+    expect(onRenamed).not.toHaveBeenCalled();
+    // Opening the book ran its save (the key is gone): the same Change # now goes through.
+    localStorage.removeItem(owedServerSaveKey(A));
+    await act(async () => button('Save corrected number').click());
+    await waitForOutcome();
+    expect(shownError()).toBe('');
+    expect(calls).toEqual(['/api/drafts/rename']);
+    expect(db.rows.has(B)).toBe(true);
+  });
+
+  it('the old per-tab owed value naming the book refuses too', async () => {
+    seed(A, 'a');
+    sessionStorage.setItem('mci_om_pending_server_save', A);
+    await openDialog(A, { projectType: 'PS' });
+    await correctTo(B);
+    expect(shownError()).toBe(OWED_SAVE_WAITING_MESSAGE);
+    expect(calls).toEqual([]);
+  });
+
+  it('another book owing a save does not block this one', async () => {
+    seed(A, 'a');
+    markOwedServerSave(TRT, localStorage, 1);
+    await openDialog(A, { projectType: 'PS' });
+    await correctTo(B);
+    expect(shownError()).toBe('');
+    expect(db.rows.has(B)).toBe(true);
+  });
+
+  it('Issue revision is refused while the book owes the server a save; no revision is issued', async () => {
+    seed(A, 'a');
+    markOwedServerSave(A, localStorage, 1);
+    await openDialog(A, { projectType: 'PS' });
+    await act(async () => button('Issue revision').click());
+    await waitForOutcome();
+    expect(shownError()).toBe(OWED_SAVE_WAITING_MESSAGE);
+    expect(calls).toEqual([]);
+    expect(reg.issue).not.toHaveBeenCalled();
+    expect(db.rows.has(B)).toBe(false);
+    expect(onRenamed).not.toHaveBeenCalled();
+    localStorage.removeItem(owedServerSaveKey(A));
+    await act(async () => button('Issue revision').click());
+    await waitForOutcome();
+    expect(shownError()).toBe('');
+    expect(calls).toEqual(['/api/drafts/revise']);
+    expect(db.rows.has(B)).toBe(true);
+  });
+
+  it("S2: any person's owed save blocks Change # here (nobody's held edit is moved away)", async () => {
+    seed(A, 'a');
+    markOwedServerSave(A, localStorage, 1, 'someone.else@motorcontrols.com');
+    await openDialogAs('writer@motorcontrols.com', A, { projectType: 'PS' });
+    await correctTo(B);
+    expect(shownError()).toBe(OWED_SAVE_WAITING_MESSAGE);
+    expect(calls).toEqual([]);
+    expect(db.rows.has(B)).toBe(false);
   });
 });

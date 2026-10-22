@@ -129,12 +129,17 @@ export async function runSaveCommand(deps: SaveCommandDeps): Promise<SaveResult>
  * A server save still owed for a book (a held save, or the save left at sign-in), one localStorage
  * key per book: another book held in the same tab, or a closed tab, does not lose it. The builder
  * runs it once the book loads without a hold; the page keeps its unsaved flag while it is there.
- * The value is when it was marked (ms). Only a server save of that book that took its copy at or
- * after the mark clears it.
+ * The value is when it was marked (ms), and who was signed in: `{"at":ms,"by":email}` (a bare ms
+ * value, as written before, belongs to whoever opens the book). Only a server save of that book that
+ * took its copy at or after the mark clears it, and only one by the same person (or an unowned mark).
  */
 export const OWED_SERVER_SAVE_PREFIX = 'mci_om_owed_server_save_';
 /** The one per-tab value used before (sessionStorage). Still read, so a save owed across an update is kept. */
 export const LEGACY_PENDING_SERVER_SAVE_KEY = 'mci_om_pending_server_save';
+
+/** Change # or Issue revision while this browser still owes the server a save of the book. */
+export const OWED_SAVE_WAITING_MESSAGE =
+  'This book has a save waiting for the server. Open it so it can save first.';
 
 type OwedStore = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 
@@ -142,32 +147,64 @@ export function owedServerSaveKey(documentNumber: string): string {
   return OWED_SERVER_SAVE_PREFIX + documentNumber.trim();
 }
 
-export function markOwedServerSave(documentNumber: string, store: OwedStore, now: number = Date.now()): void {
-  if (!documentNumber.trim()) return;
-  store.setItem(owedServerSaveKey(documentNumber), String(now));
+const ownerOf = (email: string | undefined) => (email || '').trim().toLowerCase();
+
+/** The stored mark: when (ms, NaN if unreadable) and whose ('' = anyone's). */
+export function readOwedMark(raw: string): { at: number; by: string } {
+  if (raw.trim().startsWith('{')) {
+    try {
+      const v = JSON.parse(raw) as { at?: unknown; by?: unknown };
+      return { at: Number(v.at), by: ownerOf(typeof v.by === 'string' ? v.by : '') };
+    } catch {
+      return { at: NaN, by: '' };
+    }
+  }
+  return { at: Number(raw), by: '' };
 }
 
-/** This book owes the server a save (its own key, or the old per-tab value naming it). */
+export function markOwedServerSave(
+  documentNumber: string,
+  store: OwedStore,
+  now: number = Date.now(),
+  owner?: string
+): void {
+  if (!documentNumber.trim()) return;
+  const by = ownerOf(owner);
+  store.setItem(owedServerSaveKey(documentNumber), by ? JSON.stringify({ at: now, by }) : String(now));
+}
+
+/**
+ * This book owes the server a save (its own key, or the old per-tab value naming it). With `owner`
+ * given, a mark made by someone else signed in on this browser does not count.
+ */
 export function hasOwedServerSave(
   documentNumber: string,
   read: (key: string) => string | null,
-  readLegacy?: (key: string) => string | null
+  readLegacy?: (key: string) => string | null,
+  owner?: string
 ): boolean {
   const doc = documentNumber.trim();
   if (!doc) return false;
-  if (read(owedServerSaveKey(doc)) !== null) return true;
+  const raw = read(owedServerSaveKey(doc));
+  if (raw !== null) {
+    if (owner === undefined) return true;
+    const { by } = readOwedMark(raw);
+    return !by || by === ownerOf(owner);
+  }
   return !!readLegacy && readLegacy(LEGACY_PENDING_SERVER_SAVE_KEY) === doc;
 }
 
 /**
  * A server save of this book landed; `copiedAt` is when it took its copy of the book. A save owed
- * from a mark made after that (a hold that came on mid-save) stays owed.
+ * from a mark made after that (a hold that came on mid-save) stays owed, and so does another
+ * person's mark when `owner` is given.
  */
-export function clearOwedServerSave(documentNumber: string, store: OwedStore, copiedAt: number): void {
+export function clearOwedServerSave(documentNumber: string, store: OwedStore, copiedAt: number, owner?: string): void {
   const key = owedServerSaveKey(documentNumber);
   const raw = store.getItem(key);
   if (raw === null) return;
-  const markedAt = Number(raw);
+  const { at: markedAt, by } = readOwedMark(raw);
+  if (owner !== undefined && by && by !== ownerOf(owner)) return;
   if (Number.isFinite(markedAt) && markedAt > copiedAt) return;
   store.removeItem(key);
 }

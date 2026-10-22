@@ -156,3 +156,19 @@ describe('the save left pending at sign-in', () => {
     expect(pendingSignInSave({ pending: '', documentNumber: 'A', held: false })).toBe('none');
   });
 });
+
+describe('holdLiftAction (PR #79 r5 S1)', () => {
+  it('reloads when this tab held nothing, or the server copy is not newer than the held save', async () => {
+    const { holdLiftAction } = await import('@/lib/om-held-save');
+    const held = Date.parse('2026-10-21T18:00:00.000Z');
+    expect(holdLiftAction(0, '2099-01-01T00:00:00.000Z')).toBe('reload');
+    expect(holdLiftAction(held, '2026-10-21T17:59:59.000Z')).toBe('reload');
+    expect(holdLiftAction(held, '2026-10-21T18:00:00.000Z')).toBe('reload');
+    expect(holdLiftAction(held, undefined)).toBe('reload');
+    expect(holdLiftAction(held, 'not a date')).toBe('reload');
+  });
+  it('warns when the server copy was saved after the held save', async () => {
+    const { holdLiftAction } = await import('@/lib/om-held-save');
+    expect(holdLiftAction(Date.parse('2026-10-21T18:00:00.000Z'), '2026-10-21T18:00:01.000Z')).toBe('warn');
+  });
+});

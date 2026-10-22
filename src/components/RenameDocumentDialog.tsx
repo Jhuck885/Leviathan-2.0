@@ -17,6 +17,7 @@ import {
   toOpenBookSave,
   type OpenBookSave,
 } from '@/lib/om-open-book-save';
+import { hasOwedServerSave, OWED_SAVE_WAITING_MESSAGE } from '@/lib/om-save-command';
 import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
 import {
   bareRevision,
@@ -112,10 +113,25 @@ function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = 
  */
 const REPROBE_MS = 250;
 
+/**
+ * This browser still owes the server a save of the book (held, or left at sign-in). Moving or
+ * revising it now would leave that edit behind: the new number's server copy is newer, so the
+ * moved browser copy loses to it. Refuse until the book has saved. Any person's mark counts here,
+ * so nobody's held edit is moved away from under them.
+ */
+function owedSaveWaiting(from: string): boolean {
+  try {
+    return hasOwedServerSave(from, (k) => localStorage.getItem(k), (k) => sessionStorage.getItem(k));
+  } catch {
+    return false;
+  }
+}
+
 async function prepareMove(from: string): Promise<{ ok: true; saved: OpenBookSave } | { ok: false; error: string }> {
   const result = await requestSave();
   const saved = toOpenBookSave(result);
   if (saved === 'failed') return { ok: false, error: openBookSaveError(result) };
+  if (owedSaveWaiting(from)) return { ok: false, error: OWED_SAVE_WAITING_MESSAGE };
   if (saved === 'none') {
     const probe = await probeOpenBook(from);
     if (probe === 'open') return { ok: false, error: OPEN_IN_OTHER_TAB_MESSAGE };
@@ -322,6 +338,11 @@ export function RenameDocumentDialog({
       const saved: OpenBookSave = toOpenBookSave(result);
       if (saved === 'failed') {
         setError(openBookSaveError(result));
+        setBusy(false);
+        return;
+      }
+      if (owedSaveWaiting(from)) {
+        setError(OWED_SAVE_WAITING_MESSAGE);
         setBusy(false);
         return;
       }

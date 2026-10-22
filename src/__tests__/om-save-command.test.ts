@@ -429,3 +429,46 @@ describe('missing on the server mid-session (hold poll)', () => {
     expect(calls).toEqual(['persist true', 'missing MCI-TRT-9999997-X-OMM-REV0']);
   });
 });
+
+describe('owed save marks carry who was signed in (PR #79 r5 S2)', () => {
+  const mem = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  };
+  it('writes {at, by} with an email (lower case), a bare ms value without one', async () => {
+    const { markOwedServerSave, owedServerSaveKey, readOwedMark } = await import('@/lib/om-save-command');
+    const s = mem();
+    markOwedServerSave('D-1', s, 5, ' A@B.com ');
+    expect(JSON.parse(s.getItem(owedServerSaveKey('D-1'))!)).toEqual({ at: 5, by: 'a@b.com' });
+    markOwedServerSave('D-2', s, 6, '');
+    expect(s.getItem(owedServerSaveKey('D-2'))).toBe('6');
+    expect(readOwedMark('7')).toEqual({ at: 7, by: '' });
+    expect(readOwedMark('{bad')).toEqual({ at: NaN, by: '' });
+  });
+  it('hasOwedServerSave: any mark without an owner given; with one, only theirs or an unowned mark', async () => {
+    const { hasOwedServerSave, markOwedServerSave } = await import('@/lib/om-save-command');
+    const s = mem();
+    markOwedServerSave('D-1', s, 5, 'a@b.com');
+    const read = (k: string) => s.getItem(k);
+    expect(hasOwedServerSave('D-1', read)).toBe(true);
+    expect(hasOwedServerSave('D-1', read, undefined, 'A@b.com')).toBe(true);
+    expect(hasOwedServerSave('D-1', read, undefined, 'c@d.com')).toBe(false);
+    expect(hasOwedServerSave('D-1', read, undefined, '')).toBe(false);
+    markOwedServerSave('D-1', s, 5);
+    expect(hasOwedServerSave('D-1', read, undefined, 'c@d.com')).toBe(true);
+  });
+  it("clearOwedServerSave leaves another person's mark, and keeps the copy-time rule for its own", async () => {
+    const { clearOwedServerSave, markOwedServerSave, owedServerSaveKey } = await import('@/lib/om-save-command');
+    const s = mem();
+    markOwedServerSave('D-1', s, 5, 'a@b.com');
+    clearOwedServerSave('D-1', s, 10, 'c@d.com');
+    expect(s.getItem(owedServerSaveKey('D-1'))).not.toBeNull();
+    clearOwedServerSave('D-1', s, 4, 'a@b.com');
+    expect(s.getItem(owedServerSaveKey('D-1'))).not.toBeNull();
+    clearOwedServerSave('D-1', s, 5, 'a@b.com');
+    expect(s.getItem(owedServerSaveKey('D-1'))).toBeNull();
+    markOwedServerSave('D-2', s, 5, 'a@b.com');
+    clearOwedServerSave('D-2', s, 10);
+    expect(s.getItem(owedServerSaveKey('D-2'))).toBeNull();
+  });
+});
