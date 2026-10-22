@@ -2,10 +2,12 @@
 // Restore all's Undo (SuperGrok r2 S1): Undo, Restore and Restore all mark the page unsaved (they fire
 // no input event), and the Undo ends on any later change to sections, overrides, text or images.
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { markBuilderEdited, OM_BUILDER_EDITED } from '@/lib/om-builder-edited';
-import { restoreUndoStillValid } from '@/lib/om-restore-removed';
+import { restoreUndoAfterSave, restoreUndoStillValid } from '@/lib/om-restore-removed';
 
 vi.mock('next/navigation', () => ({ useRouter: () => ({ push: vi.fn() }) }));
 vi.mock('@/components/AppNav', () => ({ AppNav: () => createElement('header', null, createElement('a', { href: '/dashboard' }, 'Dashboard')) }));
@@ -59,5 +61,24 @@ describe('Restore all Undo: unsaved flag and lifetime', () => {
     for (const key of ['customs', 'overrides', 'fields', 'mediaMap'] as const) {
       expect(restoreUndoStillValid(after, { ...after, [key]: {} })).toBe(false);
     }
+  });
+
+  it('a Save Draft ends the Undo only when the server kept the book; a failed save and an AutoSave keep it (SuperGrok r4 nit)', () => {
+    const undo = { count: 3 };
+    expect(restoreUndoAfterSave(undo, { silent: false, kept: true })).toBeNull();
+    expect(restoreUndoAfterSave(undo, { silent: false, kept: false })).toBe(undo);
+    expect(restoreUndoAfterSave(undo, { silent: true, kept: true })).toBe(undo);
+    expect(restoreUndoAfterSave(undo, { silent: true, kept: false })).toBe(undo);
+    expect(restoreUndoAfterSave(null, { silent: false, kept: true })).toBeNull();
+  });
+
+  it('the builder decides after the server answers: postDraft no longer drops the Undo before sending', () => {
+    const src = readFileSync(join(process.cwd(), 'src/components/OmBuilder.tsx'), 'utf8');
+    const body = src.slice(src.indexOf('const postDraft = useCallback('), src.indexOf('const postDraftRef'));
+    const send = body.indexOf("await send(serverPayload)");
+    expect(send).toBeGreaterThan(0);
+    expect(body.slice(0, send)).not.toMatch(/setRestoreAllUndo\(null\)/);
+    expect(body.slice(body.lastIndexOf('finally {'))).toMatch(/setRestoreAllUndo\(\(undo\) => restoreUndoAfterSave\(undo, \{ silent, kept \}\)\)/);
+    expect((body.match(/kept = true;/g) || []).length).toBe(2);
   });
 });

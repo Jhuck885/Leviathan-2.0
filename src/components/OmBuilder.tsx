@@ -69,7 +69,7 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
-import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
+import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere } from '@/lib/om-open-book-save';
 import { SafetyLegendContext } from './om-safety-legend-context';
@@ -116,7 +116,7 @@ export function OmBuilder() {
   const [sectionOverrides, setSectionOverrides] = useState<SectionOverrides>(() => emptySectionOverrides());
   /**
    * After Restore all: the book as it was just before, for Undo, and the state it left (`after`, set
-   * on the next render). Any later change to sections, overrides, text or images, or a Save Draft, drops it.
+   * on the next render). Any later change to sections, overrides, text or images, or a Save Draft the server kept, drops it.
    */
   const [restoreAllUndo, setRestoreAllUndo] = useState<{
     count: number;
@@ -195,8 +195,6 @@ export function OmBuilder() {
   const postDraft = useCallback(
     async (silent: boolean) => {
       if (!ctx || serverBusyRef.current || serverSaveBlocked(missingDocRef.current)) return false;
-      // A Save Draft ends Restore all's Undo: the saved book is the restored one.
-      if (!silent) setRestoreAllUndo(null);
       const liveMedia = mediaMapRef.current || mediaMap;
       let coverOut = await shrinkCoverImage(cover);
       if (String(coverOut.systemImageDataUrl || '').length > 400_000) {
@@ -292,6 +290,8 @@ export function OmBuilder() {
       });
       if (silent && stamp === lastServerStampRef.current) return true;
       serverBusyRef.current = true;
+      // Set once the server keeps the book; a Save Draft the server kept ends Restore all's Undo.
+      let kept = false;
       try {
         const first = await send(serverPayload);
         let { res, data } = first;
@@ -317,6 +317,7 @@ export function OmBuilder() {
             return false;
           }
           if (res.ok && data.ok) {
+            kept = true;
             lastServerStampRef.current = stamp;
             markServerKnown(ctx.documentNumber);
             setDraftStatus(
@@ -329,6 +330,7 @@ export function OmBuilder() {
           }
         }
         if (res.ok && data.ok) {
+          kept = true;
           lastServerStampRef.current = stamp;
           markServerKnown(ctx.documentNumber);
           const onDrive = data.source === 'drive' || data.source === 'both';
@@ -356,6 +358,7 @@ export function OmBuilder() {
         return false;
       } finally {
         serverBusyRef.current = false;
+        setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept }));
       }
     },
     [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]

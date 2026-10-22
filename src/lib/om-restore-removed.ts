@@ -279,9 +279,16 @@ export function restoreRemoved(
       // (A custom that sat right after the row it is under was recorded that deep and goes back as it was.)
       if (r.depth <= row.depth || (r.depth > row.depth + 1 && record[r.id] !== row.id)) return;
       const block = [r];
-      // Nested customs come along unless another removed section owns them.
+      // Nested customs come along. One owned by another section coming back in this restore stays (with
+      // the customs nested under it) for that section to take, and the scan goes on, so the customs after
+      // it still come along. One whose section stays removed comes along too, so it is never left without
+      // its parent; that section takes it back when it is restored.
       for (let j = i + 1; j < order.length && order[j].kind === 'custom' && order[j].depth > r.depth; j += 1) {
-        if (ownedElsewhere(order[j].id, row.id)) break;
+        if (ownedElsewhere(order[j].id, row.id) && backIds.has(ownerOf.get(order[j].id)!)) {
+          const d = order[j].depth;
+          while (j + 1 < order.length && order[j + 1].kind === 'custom' && order[j + 1].depth > d) j += 1;
+          continue;
+        }
         block.push(order[j]);
       }
       block.forEach((b) => taken.add(b.id));
@@ -428,4 +435,12 @@ export type RestoreUndoMark = { customs: unknown; overrides: unknown; fields: un
 /** Restore all's Undo still applies only while none of these changed since (any edit ends it). */
 export function restoreUndoStillValid(after: RestoreUndoMark, now: RestoreUndoMark): boolean {
   return after.customs === now.customs && after.overrides === now.overrides && after.fields === now.fields && after.mediaMap === now.mediaMap;
+}
+
+/**
+ * Restore all's Undo after a save attempt: a Save Draft the server kept ends it (the saved book is the
+ * restored one). A save that failed or stayed in this browser, and an AutoSave, keep it.
+ */
+export function restoreUndoAfterSave<T>(undo: T | null, save: { silent: boolean; kept: boolean }): T | null {
+  return !save.silent && save.kept ? null : undo;
 }

@@ -277,3 +277,54 @@ describe('Restore removed: property, random books and removals restored one by o
     });
   }
 });
+
+describe('Restore removed: a custom owned by another removed section does not strand the customs after it (SuperGrok r4 M5)', () => {
+  for (const c of [PS, TRT] as const) {
+    const tpl = tplOf(c);
+    const lastOf = (st: State, maj: number, depth = 2) =>
+      view(tpl, st).map((r) => r.split('=')[0]).filter((n) => n.split('.')[0] === String(maj) && n.split('.').length === depth).pop()!;
+    /** A after the last 4.x, B under the last 5.x, Keep Introduction only (1.1=A, 1.1.1=B), then C after B (1.1.2). */
+    const setup = () => {
+      let st = add(tpl, empty(), lastOf(empty(), 4), 2, 'A');
+      st = add(tpl, st, lastOf(st, 5), 3, 'B');
+      let d = remove(tpl, st, idsExceptIntroduction(tpl.fixed));
+      d = add(tpl, d, custom(d, 'B').sectionNum, 3, 'C');
+      return { st, d };
+    };
+    it(`${c.projectType}: Restore all brings C back under A and B back in Section 5, well-formed`, () => {
+      const { st, d } = setup();
+      expect(view(tpl, d, /=[ABC]$/)).toEqual(['1.1=A', '1.1.1=B', '1.1.2=C']);
+      const all = restore(tpl, d, d.overrides.hidden.slice());
+      expect(view(tpl, all, /^1(\.1)*=|=[ABC]$/)).toEqual(view(tpl, all, /^1(\.1)*=|=[ABC]$/)); // shown in the log on failure
+      wellFormed(tpl, all);
+      const a = custom(all, 'A').sectionNum;
+      expect(a).toBe(custom(st, 'A').sectionNum);
+      expect(custom(all, 'C').sectionNum).toBe(`${a}.1`);
+      expect(custom(all, 'B').sectionNum).toBe(custom(st, 'B').sectionNum);
+      expect(all.overrides.removedAfter).toBeUndefined();
+      expect(all.overrides.removedUnder).toBeUndefined();
+    });
+    it(`${c.projectType}: without the record (old draft) Restore all is well-formed`, () => {
+      const { d } = setup();
+      wellFormed(tpl, restore(tpl, d, d.overrides.hidden.slice(), false));
+    });
+    it(`${c.projectType}: one-by-one in template, reverse and 60 random orders is well-formed every step`, { timeout: 30_000 }, () => {
+      const { d } = setup();
+      const ids = d.overrides.hidden.slice();
+      const rnd = seeded(c === PS ? 11 : 13);
+      const orders = [ids, ids.slice().reverse(), ...Array.from({ length: 60 }, () => shuffle(ids, rnd))];
+      for (const useRecord of [true, false]) {
+        orders.forEach((order) => {
+          let t = d;
+          for (const id of order) {
+            t = restore(tpl, t, [id], useRecord);
+            // Mid-way, restored sections print under the numbers they land on; at the end, at their template numbers.
+            wellFormed(tpl, t, false);
+          }
+          expect(t.overrides.hidden).toEqual([]);
+          wellFormed(tpl, t);
+        });
+      }
+    });
+  }
+});
