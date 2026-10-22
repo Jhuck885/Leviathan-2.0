@@ -21,6 +21,9 @@ import {
   insertRichText,
   visibleRichText,
   xrefToken,
+  type RichScript,
+  SCRIPT_TITLE,
+  scriptForKey,
   richAllBold,
   setRichBold,
 } from '@/lib/om-rich-text';
@@ -29,6 +32,7 @@ import {
   applyMultiLineFontSize,
   applyMultiLineFontColor,
   applyMultiLineItalic,
+  applyMultiLineScript,
   applyMultiLineUnderline,
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
@@ -38,6 +42,10 @@ import { displaySectionNum } from '@/lib/om-section-numbering';
 import { XREF_MISSING_TEXT } from '@/lib/om-xref';
 import { xrefJumpHint } from '@/lib/om-xref-jump';
 import { useXrefContext, type XrefContextValue } from './om-xref-context';
+import { ScriptGlyph } from './OmScriptButtons';
+import { OM_TOGGLE_PRESSED } from './om-toggle-style';
+
+const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 
 type Props = {
   value: string;
@@ -294,15 +302,72 @@ function textOutsideLinks(el: HTMLElement): string {
   return out;
 }
 
-function repairLeakedMarkers(root: HTMLElement): void {
+const LEAKED_MARKER = /\{(?:\/)?(?:b|i|u|sub|sup|size|color|align)\b/i;
+// Marker text being typed is only turned into marks once a closing marker is complete, so a
+// half-typed "{sub" or a word such as "{supply}" stays as typed.
+const TYPED_CLOSE_MARKER = /\{\/(?:b|i|u|sub|sup|size|color)\}/i;
+const TRAILING_CLOSE_MARKER = /\{\/(?:b|i|u|sub|sup|size|color)\}$/i;
+
+type LineCaret = { head: number; total: number; closes: number };
+
+// Where a collapsed caret sits in a line, and how many closing markers end the text before it.
+function lineCaretOf(el: HTMLElement, range: Range): LineCaret | null {
+  const head = offsetFromLineStart(el, range.startContainer, range.startOffset);
+  if (head < 0) return null;
+  let closes = 0;
+  try {
+    const pre = document.createRange();
+    pre.selectNodeContents(el);
+    pre.setEnd(range.startContainer, range.startOffset);
+    const holder = document.createElement('div');
+    holder.appendChild(pre.cloneContents());
+    let before = serializeLineEl(holder);
+    while (TRAILING_CLOSE_MARKER.test(before)) {
+      before = before.replace(TRAILING_CLOSE_MARKER, '');
+      closes += 1;
+    }
+  } catch {
+    closes = 0;
+  }
+  return { head, total: (el.textContent || '').length, closes };
+}
+
+// Puts the caret back after a line is redrawn: at the same place when the visible text is
+// unchanged, else the same number of characters from the end (markers before the caret
+// became marks). Returns the mark a just-closed marker ended at the caret, which the next
+// typed character goes after.
+function restoreLineCaret(el: HTMLElement, caret: LineCaret): HTMLElement | null {
+  const total = (el.textContent || '').length;
+  const at = total === caret.total ? caret.head : Math.max(0, total - (caret.total - caret.head));
+  placeCaret(el, at);
+  if (!caret.closes) return null;
+  const sel = window.getSelection();
+  const node = sel && sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
+  let exit: HTMLElement | null = null;
+  let left = caret.closes;
+  for (let n = node?.parentElement || null; n && n !== el && el.contains(n) && left > 0; n = n.parentElement) {
+    if (offsetFromLineStart(el, n, n.childNodes.length) !== at) break;
+    exit = n;
+    left -= 1;
+  }
+  return exit;
+}
+
+function repairLeakedMarkers(root: HTMLElement, typed = false): HTMLElement | null {
+  const sel = window.getSelection();
+  const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+  let exit: HTMLElement | null = null;
   lineEls(root).forEach((el) => {
-    if (!/\{(?:\/)?(?:b|i|u|size|color|align)\b/i.test(textOutsideLinks(el))) return;
+    if (!(typed ? TYPED_CLOSE_MARKER : LEAKED_MARKER).test(textOutsideLinks(el))) return;
+    const caret = range && range.collapsed && el.contains(range.startContainer) ? lineCaretOf(el, range) : null;
     const indent = parseInt(el.dataset.indent || '0', 10) || 0;
     const align = (el.dataset.align || 'left') as 'left' | 'center' | 'right' | 'justify';
     const text = serializeLineEl(el);
     el.innerHTML = displayLineHtml(text);
     styleLine(el, indent, align);
+    if (caret) exit = restoreLineCaret(el, caret);
   });
+  return exit;
 }
 
 /** The cross-reference chip that is selected, holds the caret, or sits right next to a collapsed caret. */
@@ -341,6 +406,33 @@ function labelXrefChips(root: HTMLElement, xref: XrefContextValue) {
     if (chip.dataset.xrefState !== r.state) chip.dataset.xrefState = r.state;
     if (chip.title !== title) chip.title = title;
   });
+}
+
+/** Subscript or superscript at the caret or across the whole selection in this editor, else null. */
+function scriptAtSelection(root: HTMLElement): RichScript | null {
+  const sel = window.getSelection();
+  if (!sel || !sel.rangeCount) return null;
+  const range = sel.getRangeAt(0);
+  if (!root.contains(range.startContainer)) return null;
+  const scriptOf = (n: Node | null): RichScript | null => {
+    const el = n instanceof Element ? n : n?.parentElement;
+    const hit = el?.closest('sub, sup');
+    return hit && root.contains(hit) ? (hit.tagName.toLowerCase() as RichScript) : null;
+  };
+  if (range.collapsed) return scriptOf(range.startContainer);
+  if (range.commonAncestorContainer.nodeType === Node.TEXT_NODE) return scriptOf(range.commonAncestorContainer);
+  const walker = document.createTreeWalker(range.commonAncestorContainer, NodeFilter.SHOW_TEXT);
+  let found: RichScript | null = null;
+  for (let t = walker.nextNode(); t; t = walker.nextNode()) {
+    const len = (t.textContent || '').length;
+    const from = t === range.startContainer ? range.startOffset : 0;
+    const to = t === range.endContainer ? range.endOffset : len;
+    if (!range.intersectsNode(t) || to <= from) continue;
+    const s = scriptOf(t);
+    if (!s || (found && s !== found)) return null;
+    found = s;
+  }
+  return found;
 }
 
 function refreshLine(el: HTMLElement) {
@@ -382,10 +474,18 @@ export function RichTextArea({
   const lastRef = useRef(value);
   const savedSelRef = useRef<ColorSavedSel | null>(null);
   const linkRef = useRef<HTMLAnchorElement | null>(null);
+  // The mark a just-typed closing marker ended at the caret; the next typed character goes after it.
+  const exitMarkRef = useRef<HTMLElement | null>(null);
   const [hex, setHex] = useState('#1C1C1C');
   const xref = useXrefContext();
   const [xrefOpen, setXrefOpen] = useState(false);
   const [xrefQuery, setXrefQuery] = useState('');
+  // Lights the x₂ or x² button while the caret or selection is in that kind of text.
+  const [script, setScript] = useState<RichScript | null>(null);
+  const readScript = () => {
+    const root = rootRef.current;
+    setScript(root ? scriptAtSelection(root) : null);
+  };
   const [boldPressed, setBoldPressed] = useState(true);
 
   useEffect(() => {
@@ -396,6 +496,115 @@ export function RichTextArea({
     obs.observe(root, { childList: true, subtree: true });
     return () => obs.disconnect();
   }, [xref]);
+
+  useEffect(() => {
+    const root = rootRef.current;
+    if (!root) return;
+    // Browsers keep typing inside a mark that ends at the caret, so text typed right after
+    // "{/sub}" would land in the subscript. Put that one character after the mark instead.
+    // The caret, collapsed inside the mark at its very end (where the browser would type into it).
+    const caretAtMarkEnd = (mark: HTMLElement) => {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount || !root.contains(mark)) return null;
+      const r = sel.getRangeAt(0);
+      const line = closestLine(mark);
+      if (!line || !r.collapsed || !mark.contains(r.startContainer)) return null;
+      if (offsetFromLineStart(line, r.startContainer, r.startOffset) !== offsetFromLineStart(line, mark, mark.childNodes.length)) return null;
+      return sel;
+    };
+    const onBeforeInput = (e: InputEvent) => {
+      const mark = exitMarkRef.current;
+      exitMarkRef.current = null;
+      if (!mark || e.inputType !== 'insertText' || !e.data) return;
+      const sel = caretAtMarkEnd(mark);
+      if (!sel) return;
+      e.preventDefault();
+      const next = mark.nextSibling;
+      let t: Text;
+      if (next && next.nodeType === Node.TEXT_NODE) {
+        t = next as Text;
+        t.insertData(0, e.data);
+      } else {
+        t = document.createTextNode(e.data);
+        mark.after(t);
+      }
+      const c = document.createRange();
+      c.setStart(t, e.data.length);
+      c.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(c);
+      root.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    // An IME composition started there goes after the mark too. The caret moves into a text node after the
+    // mark first; a browser that still composes inside the mark (Chrome) has the composed text moved after it
+    // when the composition ends.
+    const composeRef: { current: HTMLElement | null } = { current: null };
+    const placeAfter = (mark: HTMLElement, sel: Selection, text: string) => {
+      const next = mark.nextSibling;
+      let t: Text;
+      if (next && next.nodeType === Node.TEXT_NODE) {
+        t = next as Text;
+        t.insertData(0, text);
+      } else {
+        t = document.createTextNode(text);
+        mark.after(t);
+      }
+      const c = document.createRange();
+      c.setStart(t, text.length);
+      c.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(c);
+    };
+    const onCompositionStart = () => {
+      const mark = exitMarkRef.current;
+      exitMarkRef.current = null;
+      composeRef.current = null;
+      const sel = mark ? caretAtMarkEnd(mark) : null;
+      if (!mark || !sel) return;
+      composeRef.current = mark;
+      placeAfter(mark, sel, '');
+    };
+    const onCompositionEnd = (e: CompositionEvent) => {
+      const was = composeRef.current;
+      composeRef.current = null;
+      const data = e.data || '';
+      if (!was || !data) return;
+      // A redraw while composing replaces the mark: use the same kind of mark around the caret.
+      const at = window.getSelection()?.anchorNode || null;
+      const mark = root.contains(was) ? was : ((at && (at.nodeType === 1 ? (at as Element) : at.parentElement)?.closest(was.tagName.toLowerCase())) as HTMLElement | null);
+      if (!mark || !root.contains(mark)) return;
+      const sel = caretAtMarkEnd(mark);
+      if (!sel || !(mark.textContent || '').endsWith(data)) return;
+      // Take the composed text off the end of the mark, then put it right after the mark.
+      let left = data.length;
+      const texts: Text[] = [];
+      const w = document.createTreeWalker(mark, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) texts.push(n as Text);
+      for (let i = texts.length - 1; i >= 0 && left > 0; i -= 1) {
+        const cut = Math.min(left, texts[i].data.length);
+        texts[i].deleteData(texts[i].data.length - cut, cut);
+        left -= cut;
+      }
+      placeAfter(mark, sel, data);
+      root.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    // Once the caret has moved away from the mark end (arrow keys, Home/End, a click), the next character
+    // continues the mark as the browser does; only the character typed right after the closing marker goes after it.
+    const onSelectionChange = () => {
+      const mark = exitMarkRef.current;
+      if (mark && !caretAtMarkEnd(mark)) exitMarkRef.current = null;
+    };
+    root.addEventListener('beforeinput', onBeforeInput);
+    root.addEventListener('compositionstart', onCompositionStart);
+    root.addEventListener('compositionend', onCompositionEnd);
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      root.removeEventListener('beforeinput', onBeforeInput);
+      root.removeEventListener('compositionstart', onCompositionStart);
+      root.removeEventListener('compositionend', onCompositionEnd);
+      document.removeEventListener('selectionchange', onSelectionChange);
+    };
+  }, []);
 
   const rememberRange = () => {
     const root = rootRef.current;
@@ -542,6 +751,16 @@ export function RichTextArea({
     if (!root) return;
     restoreSaved();
     applyMultiLineFontSize(root, dir, savedSelRef.current, baseSize);
+    emit();
+  };
+
+  const applyScript = (kind: RichScript) => {
+    const root = prepareLines();
+    if (!root) return;
+    restoreSaved();
+    applyMultiLineScript(root, kind, savedSelRef.current);
+    restoreSaved();
+    readScript();
     emit();
   };
 
@@ -738,6 +957,9 @@ export function RichTextArea({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // A caret key ends "type after the closing marker" even when it lands back at the mark end
+    // (Left then Right): selectionchange fires late and only sees where the caret ended up.
+    if (CARET_KEYS.has(e.key)) exitMarkRef.current = null;
     if (e.key === 'Tab') {
       e.preventDefault();
       applyIndent(e.shiftKey);
@@ -759,6 +981,13 @@ export function RichTextArea({
       return;
     }
     if (!(e.ctrlKey || e.metaKey)) return;
+    const scriptKey = scriptForKey(e);
+    if (scriptKey) {
+      e.preventDefault();
+      rememberRange();
+      applyScript(scriptKey);
+      return;
+    }
     const key = e.key.toLowerCase();
     if (key === 'b') {
       e.preventDefault();
@@ -890,6 +1119,7 @@ export function RichTextArea({
             else if (picked === 'bold') applyWrap('bold');
             else if (picked === 'italic') applyWrap('italic');
             else if (picked === 'underline') applyWrap('underline');
+            else if (picked === 'sub' || picked === 'sup') applyScript(picked);
             else if (picked === 'link') applyLink();
             else if (picked === 'unlink') removeLink();
             else if (picked === 'indent') applyIndent(false);
@@ -908,6 +1138,8 @@ export function RichTextArea({
           <option value="bold">{boldDefault !== undefined && boldPressed ? 'Bold \u2713' : 'Bold'}</option>
           <option value="italic">Italic</option>
           <option value="underline">Underline</option>
+          <option value="sub">Subscript</option>
+          <option value="sup">Superscript</option>
           {BULLET_OPTIONS.map((opt, index) => (
             <option key={opt.mark} value={`bullet:${index}`}>
               {opt.label}
@@ -940,6 +1172,25 @@ export function RichTextArea({
             B
           </button>
         ) : null}
+        {(['sub', 'sup'] as const).map((kind) => (
+          <button
+            key={kind}
+            type="button"
+            data-script-button={kind}
+            aria-pressed={script === kind}
+            aria-label={kind === 'sub' ? 'Subscript' : 'Superscript'}
+            title={SCRIPT_TITLE[kind]}
+            className={`${
+              script === kind ? `inline-flex items-center justify-center rounded border font-semibold ${OM_TOGGLE_PRESSED}` : btn
+            } ${compact ? 'h-6 w-6 text-[10px]' : 'h-7 w-7 text-[11px]'}`}
+            onMouseDown={(e) => {
+              e.preventDefault();
+            }}
+            onClick={() => applyScript(kind)}
+          >
+            <ScriptGlyph kind={kind} />
+          </button>
+        ))}
         <select
           defaultValue=""
           aria-label="Symbol"
@@ -1072,20 +1323,27 @@ export function RichTextArea({
         }}
         onBlur={() => {
           focusedRef.current = false;
+          exitMarkRef.current = null;
+          setScript(null);
           emit();
         }}
         onInput={() => {
           const root = rootRef.current;
-          if (root) repairLeakedMarkers(root);
+          exitMarkRef.current = root ? repairLeakedMarkers(root, true) : null;
           emit();
         }}
         onKeyDown={onKeyDown}
+        onMouseDown={() => {
+          exitMarkRef.current = null;
+        }}
         onMouseUp={() => {
           rememberRange();
+          readScript();
           syncBold();
         }}
         onKeyUp={() => {
           rememberRange();
+          readScript();
           syncBold();
         }}
         onClick={(e) => {
@@ -1189,3 +1447,4 @@ export function RichTextArea({
     </div>
   );
 }
+
