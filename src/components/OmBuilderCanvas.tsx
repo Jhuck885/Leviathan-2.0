@@ -61,7 +61,6 @@ import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
-import { OM_CMD_BTN, OM_CMD_BTN_INDIGO, OM_CMD_BTN_CHARCOAL } from '@/lib/om-command-btn';
 
 type FieldMap = Record<string, string>;
 
@@ -996,18 +995,13 @@ export function OmBuilderCanvas(props: {
         documentNumber={ctx.documentNumber}
         setOpenMajors={setOpenMajors}
         setOpenSubs={setOpenSubs}
-      >
-        <button type="button" onClick={generatePreview} className={OM_CMD_BTN}>
-          Preview Document
-        </button>
-        <button type="button" onClick={generatePdf} disabled={pdfBusy} className={OM_CMD_BTN_INDIGO}>
-          {pdfBusy ? 'Generating\u2026' : 'Generate PDF'}
-        </button>
-        <button type="button" onClick={saveDraft} disabled={saveBusy} className={OM_CMD_BTN_CHARCOAL}>
-          {saveBusy ? 'Saving\u2026' : 'Save Draft'}
-        </button>
-        {draftStatus ? <span className="text-[10px] font-medium text-green-700 ml-1">{draftStatus}</span> : null}
-      </OmBuilderToolsSlot>
+        onPreview={generatePreview}
+        onGeneratePdf={generatePdf}
+        pdfBusy={pdfBusy}
+        onSaveDraft={saveDraft}
+        saveBusy={saveBusy}
+        draftStatus={draftStatus}
+      />
     </SetSafetyLegendContext.Provider>
   );
 }

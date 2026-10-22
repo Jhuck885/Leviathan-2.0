@@ -45,9 +45,11 @@ function retargetLocal(prefix: string, from: string, to: string, ctx?: Record<st
   localStorage.setItem(prefix + to, next);
 }
 
-export function OmCopyBookButton({ documentNumber }: Props) {
+/** Copy to new number: the button below and the bar's File menu run this same action. */
+export function useCopyBook(documentNumber: string) {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
+  const [failed, setFailed] = useState(false);
 
   const onClick = async () => {
     const suggested = suggestCopyNumber(documentNumber);
@@ -57,6 +59,7 @@ export function OmCopyBookButton({ documentNumber }: Props) {
     );
     if (!to || !to.trim() || to.trim() === documentNumber) return;
     setBusy(true);
+    setFailed(false);
     setMsg('Saving this book, then copying…');
     // The one save command; it copies the stored server book, so only a full save goes ahead.
     const action = copyActionFor(await requestSave());
@@ -74,6 +77,7 @@ export function OmCopyBookButton({ documentNumber }: Props) {
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setBusy(false);
+        setFailed(true);
         setMsg(data.error || 'Could not copy the book.');
         return;
       }
@@ -96,9 +100,16 @@ export function OmCopyBookButton({ documentNumber }: Props) {
       window.location.href = omBuilderHref(next);
     } catch {
       setBusy(false);
+      setFailed(true);
       setMsg('Could not reach the server.');
     }
   };
+
+  return { busy, msg, failed, run: onClick };
+}
+
+export function OmCopyBookButton({ documentNumber }: Props) {
+  const { busy, msg, run: onClick } = useCopyBook(documentNumber);
 
   return (
     <span className="inline-flex items-center gap-2">

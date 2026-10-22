@@ -9,7 +9,8 @@ import {
   readOpenBuilderDraft,
 } from '@/lib/om-official-snapshot';
 
-export function OmDownloadSnapshotButton() {
+/** Export working copy: the button below and the bar's File menu run this same action. */
+export function useExportWorkingCopy() {
   const [msg, setMsg] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -21,6 +22,12 @@ export function OmDownloadSnapshotButton() {
       setBusy(false);
     });
   };
+
+  return { busy, msg, run: onClick };
+}
+
+export function OmDownloadSnapshotButton() {
+  const { busy, msg, run: onClick } = useExportWorkingCopy();
 
   return (
     <span className="inline-flex items-center gap-2">

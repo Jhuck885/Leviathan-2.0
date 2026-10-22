@@ -9,7 +9,7 @@ import {
   clearSearchHighlight,
   applySearchHighlight,
 } from '@/lib/om-section-text';
-import { OM_CMD_BTN } from '@/lib/om-command-btn';
+import { OM_CMD_BTN, OM_BAR_BTN_SECONDARY } from '@/lib/om-command-btn';
 import { OmPopupClose } from './OmPopupClose';
 
 type Props = {
@@ -196,8 +196,10 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
       ) : null}
 
       <div className="border-t border-gray-200 bg-white/95 backdrop-blur-sm shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
-        <div className="max-w-[1100px] mx-auto px-3 py-2 flex flex-wrap items-center gap-1.5">
-          <div className="flex items-center gap-1 flex-1 min-w-[180px] max-w-md">
+        {/* Phones: actions on top, search on the bottom row (menus open upward and never cover it).
+            From 768px: one row, search on the left, actions on the right. */}
+        <div className="max-w-[1100px] mx-auto px-3 py-2 flex flex-col-reverse gap-1.5 md:flex-row md:items-center md:gap-2">
+          <div data-om-search-group className="flex items-center gap-1 w-full md:w-auto md:flex-1 md:min-w-[180px] md:max-w-md">
             <input
               id="om-document-search"
               type="search"
@@ -223,10 +225,12 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
             <button type="button" title="Previous match" onClick={goPrev} disabled={!hits.length} className={navBtn}>↑</button>
             <button type="button" title="Next match" onClick={goNext} disabled={!hits.length} className={navBtn}>↓</button>
           </div>
-          <button type="button" onClick={() => setPanel((c) => (c === 'spell' ? null : 'spell'))} className={OM_CMD_BTN}>
-            Spell Check
-          </button>
-          {children}
+          <div className="flex flex-wrap items-center gap-2 md:flex-nowrap md:ml-auto min-w-0">
+            <button type="button" onClick={() => setPanel((c) => (c === 'spell' ? null : 'spell'))} className={OM_BAR_BTN_SECONDARY}>
+              Spell Check
+            </button>
+            {children}
+          </div>
         </div>
       </div>
     </div>
