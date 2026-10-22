@@ -199,3 +199,51 @@ describe('books without pages of their own print as on main', () => {
     });
   }
 });
+
+// A wrapped title is drawn without kerning (each Tj advances by the glyph widths), so it is wrapped at that width:
+// a kern-heavy all-caps title whose first line fits 504pt kerned but not as drawn must still fit and centre.
+describe('text PDF: a wrapped solo-page title fits the margins and is centred', () => {
+  const KERN_TITLE = 'YARD YARD VALVE AWAY AVOW TRAY VALVE WAVY FLOW AWAY TOYOTA AVAILABLE AVAILABLE AWAY';
+  const bolded = (t: string) => t.split(' ').map((w) => (w === 'TRAY' ? w : `<strong>${w}</strong>`)).join('<strong> </strong>');
+  const cases: Record<string, string> = {
+    'page before the sections': `<div class="om-solo-page"><p class="om-solo-title" style="text-align:center;font-weight:700 !important;font-size:14px;">${KERN_TITLE}</p><div class="om-indent">Body.</div></div><p>After</p>`,
+    'page before the sections, a word set regular': `<div class="om-solo-page"><p class="om-solo-title om-solo-marks" style="text-align:center;font-weight:700 !important;font-size:14px;">${bolded(KERN_TITLE)}</p><div class="om-indent">Body.</div></div><p>After</p>`,
+    'page after a section': `<p>Before</p><div class="om-solo-page om-solo-page-mid"><p style="text-align:center;font-weight:700;font-size:14px;">${KERN_TITLE}</p><div class="om-indent">Body.</div></div><p>After</p>`,
+  };
+  for (const [name, doc] of Object.entries(cases)) {
+    it(`${name}: every drawn line is within 54..558pt and centred on 306pt (±0.01)`, async () => {
+      const d = await PDFDocument.create();
+      const f: Record<string, Awaited<ReturnType<typeof d.embedFont>>> = {
+        Helvetica: await d.embedFont(StandardFonts.Helvetica),
+        'Helvetica-Bold': await d.embedFont(StandardFonts.HelveticaBold),
+      };
+      const drawnW = (t: Drawn) => Array.from(t.text).reduce((m, c) => m + f[t.font].widthOfTextAtSize(c, t.size), 0);
+      const title = (await pages(await writeOmPdfBytes(doc, 'T'))).flat().filter((t) => t.size === 10.5);
+      const rows = [...new Set(title.map((t) => t.y))].map((y) => title.filter((t) => t.y === y));
+      // It wraps, and every word of it is drawn once.
+      expect(rows.length).toBeGreaterThan(1);
+      expect(rows.map((r) => r.map((t) => t.text).join('').trim()).join(' ')).toBe(KERN_TITLE);
+      rows.forEach((r) => {
+        const x0 = r[0].x;
+        const last = r[r.length - 1];
+        const x1 = last.x + drawnW({ ...last, text: last.text.trimEnd() });
+        expect(x0).toBeGreaterThanOrEqual(54 - 0.01);
+        expect(x1).toBeLessThanOrEqual(558 + 0.01);
+        expect(Math.abs((x0 + x1) / 2 - 306)).toBeLessThanOrEqual(0.01);
+      });
+    });
+  }
+});
+
+// Only the first section heading after a page of its own starts a page; the ones after it run on as before.
+describe('text PDF: only the first heading after a page of its own breaks', () => {
+  const majors = '<h2 class="om-major-heading">Section 1.0 One</h2><p>one</p><h2 class="om-major-heading">Section 2.0 Two</h2><p>two</p><h2 class="om-major-heading">Section 3.0 Three</h2><p>three</p>';
+  it('page before the sections, then three sections', async () => {
+    const pp = await pages(await writeOmPdfBytes(`<p>Contents</p><div class="om-solo-page"><p class="om-solo-title" style="x">NOTICE</p><div class="om-indent">Body.</div></div>${majors}`, 'T'));
+    expect(pp.map(lines)).toEqual([['Contents'], ['NOTICE', 'Body.'], ['Section 1.0 One', 'one', 'Section 2.0 Two', 'two', 'Section 3.0 Three', 'three']]);
+  });
+  it('page after a section, then three sections', async () => {
+    const pp = await pages(await writeOmPdfBytes(`<p>Before</p><div class="om-solo-page om-solo-page-mid"><p style="text-align:center;font-weight:700;">MID</p><div class="om-indent">Body.</div></div>${majors}`, 'T'));
+    expect(pp.map(lines)).toEqual([['Before'], ['MID', 'Body.'], ['Section 1.0 One', 'one', 'Section 2.0 Two', 'two', 'Section 3.0 Three', 'three']]);
+  });
+});

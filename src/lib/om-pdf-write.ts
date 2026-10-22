@@ -393,13 +393,18 @@ function wordsWidth(words: Word[], font: PDFFont, size: number, fonts: Fonts): n
   return drawnWidth(words, font, size, fonts);
 }
 
-function wrap(words: Word[], font: PDFFont, size: number, max: number, fonts: Fonts): Word[][] {
+/** `width`: when given, a line fits by that width (as the line is drawn) instead of the kerned measure. */
+function wrap(words: Word[], font: PDFFont, size: number, max: number, fonts: Fonts, width?: (line: Word[]) => number): Word[][] {
   const lines: Word[][] = [];
   let cur: Word[] = [];
   let curText = '';
   words.forEach((w) => {
     const next = curText ? `${curText} ${w.text}` : w.text;
-    const fits = hasMarks(cur) || w.marks ? wordsWidth([...cur, w], font, size, fonts) <= max : measure(next, font, size, fonts) <= max;
+    const fits = width
+      ? width([...cur, w]) <= max
+      : hasMarks(cur) || w.marks
+        ? wordsWidth([...cur, w], font, size, fonts) <= max
+        : measure(next, font, size, fonts) <= max;
     if (fits) {
       cur.push(w);
       curText = next;
@@ -544,6 +549,19 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     return runs.reduce((m, r) => m + unkernedWidth(r.text, r.symbol && fonts.symbol ? fonts.symbol : used, size), 0);
   };
   const centred = (width: number) => MARGIN + Math.max(0, (maxW - width) / 2);
+  // Drawn width of a title line with letters set regular: each character in its weight and size, the space
+  // after a word at the line's size.
+  const weightedWidth = (line: Word[], size: number) =>
+    line.reduce((m, w, k) => {
+      const chars = Array.from(w.text);
+      const wide = chars.reduce((a, c, n) => {
+        const used = w.regular?.[n] ? font : bold;
+        const runFont = fonts.symbol && SYMBOL_FONT_SET.has(c) ? fonts.symbol : used;
+        return a + runFont.widthOfTextAtSize(c, w.marks?.[n] ? size * SCRIPT_SCALE : size);
+      }, 0);
+      const space = k < line.length - 1 ? (w.regular?.[chars.length - 1] ? font : bold).widthOfTextAtSize(' ', size) : 0;
+      return m + wide + space;
+    }, 0);
 
   const linkWords = (line: Word[], used: PDFFont, size: number, baseline: number) => {
     let i = 0;
@@ -659,27 +677,15 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
 
   // A title with words or letters set regular: Helvetica for those, Helvetica-Bold for the rest, each piece
   // drawn after the one before it; sub/superscript pieces at their smaller size and own baseline; a linked
-  // word in the link colour with its own link area. Lines are wrapped at bold widths, which are never narrower.
+  // word in the link colour with its own link area. Lines are wrapped at these drawn widths.
   const drawWeightedLines = (lines: Word[][], size: number, gap: number, center: boolean) => {
     const color = rgb(0.07, 0.07, 0.07);
     type TitlePiece = { text: string; regular: boolean; mark: Mark };
     const runsIn = (pc: TitlePiece) => (fonts.symbol && SYMBOL_FONT_RE.test(pc.text) ? runsOf(pc.text) : [{ text: pc.text, symbol: false }]);
     const sizeOf = (pc: TitlePiece) => (pc.mark ? size * SCRIPT_SCALE : size);
-    // Drawn width of a line: each character in its weight and size, the space after a word at the line's size.
-    const weightedWidth = (line: Word[]) =>
-      line.reduce((m, w, k) => {
-        const chars = Array.from(w.text);
-        const wide = chars.reduce((a, c, n) => {
-          const used = w.regular?.[n] ? font : bold;
-          const runFont = fonts.symbol && SYMBOL_FONT_SET.has(c) ? fonts.symbol : used;
-          return a + runFont.widthOfTextAtSize(c, w.marks?.[n] ? size * SCRIPT_SCALE : size);
-        }, 0);
-        const space = k < line.length - 1 ? (w.regular?.[chars.length - 1] ? font : bold).widthOfTextAtSize(' ', size) : 0;
-        return m + wide + space;
-      }, 0);
     lines.forEach((line) => {
       if (y < MARGIN + size) newPage();
-      let x = center ? centred(weightedWidth(line)) : MARGIN;
+      let x = center ? centred(weightedWidth(line, size)) : MARGIN;
       line.forEach((w, k) => {
         const ink = w.href && linkInk ? linkInk : color;
         const start = x;
@@ -803,8 +809,11 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       continue;
     }
     if (b.kind === 'title') {
-      const lines = wrap(b.words, bold, SOLO_TITLE_SIZE, maxW, fonts);
-      if (b.words.some((w) => w.regular?.some(Boolean))) drawWeightedLines(lines, SOLO_TITLE_SIZE, SOLO_TITLE_LINE, true);
+      // Wrapped at the width each line is drawn at (no kerning), so a centred line never meets the margins.
+      const weighted = b.words.some((w) => w.regular?.some(Boolean));
+      const drawnAt = (line: Word[]) => (weighted ? weightedWidth(line, SOLO_TITLE_SIZE) : lineWidth(line, bold, SOLO_TITLE_SIZE));
+      const lines = wrap(b.words, bold, SOLO_TITLE_SIZE, maxW, fonts, drawnAt);
+      if (weighted) drawWeightedLines(lines, SOLO_TITLE_SIZE, SOLO_TITLE_LINE, true);
       else drawLines(lines, bold, SOLO_TITLE_SIZE, SOLO_TITLE_LINE, undefined, true);
       // The lines of a title follow one another; the space a paragraph leaves comes after the last.
       if (blocks[bi + 1]?.kind !== 'title') y -= 4;
