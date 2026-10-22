@@ -5,7 +5,7 @@ const WET_PRINT_CSS =
   /\n {2}h2\.om-major-heading, \.om-major-heading, h2\.om-major-heading strong, \.om-major-heading strong \{ color: #14B1E7 !important; \}\n {2}@page \{ @bottom-center \{[^\n]*\} \}\n {2}@page :first \{ @bottom-center \{ content: none; \} \}\n/g;
 
 /**
- * WET level 1 headings now print in WET teal and the running header rule is 1pt #B1B3B3 (with a footer
+ * WET level 1 headings now print in WET teal and the running header rule is 1px #B1B3B3 (with a footer
  * rule in the print CSS). Map those back to main 0a7d02a (headings deep blue, rule 1px #ccc, no extra
  * print CSS): everything else must still match main byte for byte. Other brands never contain them.
  */

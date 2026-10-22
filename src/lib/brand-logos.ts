@@ -33,11 +33,8 @@ export const WET_RULE_GRAY = '#B1B3B3';
 /** Running header rule of the other brands: 1px (0.75pt) light gray. */
 export const PAGE_RULE = '1px solid #ccc';
 
-/**
- * WET running header and footer rule: the header rule's 0.75pt + 0.25pt, in branding gray. Chrome rounds
- * border widths down to whole CSS px, so its print draws this at 1px (0.75pt) like the old rule.
- */
-export const WET_PAGE_RULE = `1pt solid ${WET_RULE_GRAY}`;
+/** WET running header and footer rule: the same 1px as the old rule, in branding gray. */
+export const WET_PAGE_RULE = `1px solid ${WET_RULE_GRAY}`;
 
 
 export const FLOBOY_BRAND_BLUE = '#2E7D32';

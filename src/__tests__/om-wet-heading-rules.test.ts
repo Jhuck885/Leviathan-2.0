@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // WET (TRT) books: level 1 headings print in WET teal #14B1E7, and the running header rule, now also drawn
-// as a footer rule, is 1pt (the old 1px = 0.75pt, + 0.25pt) in #B1B3B3. Links, table headers and level 1
+// as a footer rule, keeps its 1px width in #B1B3B3. Links, table headers and level 1
 // TOC lines keep WET deep blue. Flowtronex, MCI and FloBoy output is byte-identical to main.
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -143,7 +143,7 @@ describe('WET level 1 heading teal and page rules', () => {
     expect(WET_RULE_GRAY).toBe('#B1B3B3');
     expect(rgbOf(WET_RULE_GRAY).map((v) => Math.round(v * 255))).toEqual([177, 179, 179]);
     expect(brandHeadingColor('TRT')).toBe(WET_HEADING_TEAL);
-    expect(brandPageRule('TRT')).toBe('1pt solid #B1B3B3');
+    expect(brandPageRule('TRT')).toBe('1px solid #B1B3B3');
     expect(brandTableBlue('TRT')).toBe(WET_DEEP_BLUE);
     expect([brandHeadingColor('PS'), brandHeadingColor('CP'), brandHeadingColor('FB'), brandHeadingColor('')]).toEqual([
       FTX_BRAND_BLUE,
@@ -154,7 +154,7 @@ describe('WET level 1 heading teal and page rules', () => {
     ['PS', 'CP', 'FB', ''].forEach((t) => expect(brandPageRule(t)).toBe('1px solid #ccc'));
   });
 
-  it('WET preview: level 1 headings in teal; TOC, links and table headers stay deep blue; header rule 1pt #B1B3B3', () => {
+  it('WET preview: level 1 headings in teal; TOC, links and table headers stay deep blue; header rule 1px #B1B3B3', () => {
     const html = docHtml(BOOKS.wet);
     expect(headingColors(html)).toEqual([WET_HEADING_TEAL]);
     expect(h2Colors(html)).toEqual([WET_HEADING_TEAL]);
@@ -166,16 +166,16 @@ describe('WET level 1 heading teal and page rules', () => {
     const teal = html.toUpperCase().split(WET_HEADING_TEAL).length - 1;
     expect(teal).toBe(2 * (html.match(/class="om-major-heading"/g) || []).length);
     const header = pageHeaderHtml('TRT', BOOKS.wet.documentNumber);
-    expect(header).toContain('border-bottom:1pt solid #B1B3B3;');
+    expect(header).toContain('border-bottom:1px solid #B1B3B3;');
     expect(html).not.toContain('1px solid #ccc');
   });
 
-  it('WET print CSS: teal headings, 1pt #B1B3B3 header rules and a matching footer rule off the cover', () => {
+  it('WET print CSS: teal headings, 1px #B1B3B3 header rules and a matching footer rule off the cover', () => {
     const css = buildPrintCss(brandTableBlue('TRT'), 'TRT');
     expect(css).toContain('h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong { color: #14B1E7 !important; }');
-    expect(css.match(/border-bottom: 1pt solid #B1B3B3 !important/g)).toHaveLength(2);
+    expect(css.match(/border-bottom: 1px solid #B1B3B3 !important/g)).toHaveLength(2);
     expect(css).not.toContain('1px solid #ccc');
-    expect(css).toContain("@page { @bottom-center { content: ''; width: 100%; vertical-align: top; border-top: 1pt solid #B1B3B3; } }");
+    expect(css).toContain("@page { @bottom-center { content: ''; width: 100%; vertical-align: top; border-top: 1px solid #B1B3B3; } }");
     expect(css).toContain('@page :first { @bottom-center { content: none; } }');
     // The teal override comes after the deep-blue heading rules, so it wins; TOC, links, table headers stay deep blue.
     expect(css.lastIndexOf('#14B1E7')).toBeGreaterThan(css.lastIndexOf(`.toc-line.l1, .toc-line.l1 span { color: ${WET_DEEP_BLUE} !important; }`));
