@@ -48,8 +48,13 @@ export function copyCover(prevCover: unknown, to: string): Record<string, unknow
   // An edited Revision History table keeps its columns; its rows are the old job's history.
   if ('revisionTable' in cover) {
     const table = revisionTableForCopy(cover.revisionTable);
-    if (table) cover.revisionTable = table;
-    else delete cover.revisionTable;
+    if (table) {
+      cover.revisionTable = table;
+      cover.revisionTableCopied = true;
+    } else {
+      delete cover.revisionTable;
+      delete cover.revisionTableCopied;
+    }
   }
   return cover;
 }

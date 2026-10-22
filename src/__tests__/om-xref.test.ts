@@ -40,11 +40,11 @@ const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetC
 const MAIN_HASHES: Record<string, string> = {
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  psStock: 'c66b6407f71598203f451ea4fcf5f9fdc0c503602d199bce68b39a569e6d7d85',
-  psRich: '53e1f14500d31e1160a072c1c2d029f99118bbcd6a6d155d02e804789c40123b',
-  trtStock: '38c8b1743f1a097df75e9ad97e7ea137cf3715baacfc81512f77ab15c85ecca3',
-  trtCustom11OverHidden11: '187b0693eaa5331bfe1eead51172b4fc472e06742dd44740dc371c13e4b37f24',
-  wsp: '4185adb444bda818b5d0d525710820ba6d00b047fa9714bd7c4cfa5583bdbe76',
+  psStock: 'ab9d922719f79ee06750328893b6dc6c7e097342600e332d3ff8454aca622bee',
+  psRich: '78e9e692cf50a437fea9f9dcb1025ad186849ed8769e4935c4183ae3334ee026',
+  trtStock: '88adea1da4069a17c214121f2db9c157a54a1580ad7768afd197d486278ca47e',
+  trtCustom11OverHidden11: '908b60b433ea486594c606cd6742893b321f089433ea083b3d569fa9dcff6b27',
+  wsp: '1b0b41a1470079e0a05b03cc8e3bcfde236595a90305e5f8b2657724e050391e',
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
 };

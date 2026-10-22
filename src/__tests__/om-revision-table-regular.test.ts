@@ -18,15 +18,19 @@ import {
   renderRevisionPageHtml,
   revisionHistoryTable,
   revisionTableForCopy,
+  withRevisionTable,
   type OmCoverData,
   type RevisionRow,
 } from '@/lib/om-front-matter';
 import { copyCover } from '@/lib/om-copy-reset';
+import { mergeCoverRecords } from '@/lib/om-draft-merge';
 import { unwrapBold } from '@/lib/om-rich-text';
 import { WET_TABLE_BLUE, FLOWTRONEX_TABLE_BLUE, type SectionTable } from '@/lib/om-media';
 import { renderPageTableHtml } from '@/lib/om-preview-media';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { OmCoverPanel } from '@/components/OmCoverPanel';
+import { buildSectionTextEntries } from '@/components/om-builder-section-entries';
+import { emptySectionOverrides } from '@/lib/om-section-overrides';
 
 const g = globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean; React: typeof React; CSS?: { escape?: (s: string) => string } };
 g.IS_REACT_ACT_ENVIRONMENT = true;
@@ -264,5 +268,87 @@ describe('builder: the regular table editor', () => {
     expect(rows).toEqual(OLD_ROWS);
     expect(state.rowCalls).toBe(0);
     expect(state.cover.revisionExtraColumns).toEqual(OLD_COVER.revisionExtraColumns);
+  });
+});
+
+describe('review fixes', () => {
+  const issued: RevisionRow = { issue: 'IFA', revision: 'B', date: '10.22.2026', revisedSections: '', description: 'Issued revision', extra: { c1: 'VM', c2: 'ok' } };
+  // An added column headed like a standard one: a second "Date".
+  const dupCover = { ...deep(OLD_COVER), revisionExtraColumns: [{ id: 'c1', label: 'By' }, { id: 'c2', label: 'Date' }] } as unknown as OmCoverData;
+
+  it('a second column with a standard name does not take the standard field (revise and stored rows)', () => {
+    const tbl = legacyRevisionTable(OLD_ROWS, dupCover);
+    expect(tbl.headers.map((h) => unwrapBold(h))).toEqual(['Issue', 'Revision', 'Date', 'Change', 'By', 'Date']);
+    expect(plain(tbl)[2]).toEqual(['IFA', 'A', '04.05.2026', 'Client comments <incorporated> & fixed', 'JH', 'ok']);
+    const revised = appendRevisionRows(tbl, [issued], dupCover);
+    expect(plain(revised)[4]).toEqual(['IFA', 'B', '10.22.2026', 'Issued revision', 'VM', 'ok']);
+    // A copied table with that column: the stored rows come back the same way.
+    const copied = { ...deep(dupCover), revisionTable: { ...tbl, rows: [] }, revisionTableCopied: true } as OmCoverData;
+    expect(plain(revisionHistoryTable([issued], copied))[1]).toEqual(['IFA', 'B', '10.22.2026', 'Issued revision', 'VM', 'ok']);
+  });
+
+  it('deleting every row of an edited table stays empty after save and reload; a copy still shows its first row', () => {
+    const shown = revisionHistoryTable(OLD_ROWS, OLD_COVER);
+    const saved = deep(withRevisionTable(deep(OLD_COVER), { ...shown, rows: [] }));
+    expect(revisionHistoryTable(OLD_ROWS, saved).rows).toEqual([]);
+    // Copy: columns kept, its own first row shows; an edit after that clears the copy mark.
+    const copied = copyCover(deep({ ...OLD_COVER, revisionTable: shown }), 'MCI-TRT-9999997-OMM-REV0') as unknown as OmCoverData;
+    expect(copied.revisionTableCopied).toBe(true);
+    const first = defaultRevisionRows({ revision: '0', revisionLabel: 'Copied' }, '2026-10-22T15:00:00Z');
+    expect(plain(revisionHistoryTable(first, deep(copied)))[1].slice(0, 3)).toEqual(['IFR', '0', '10.22.2026']);
+    const editedCopy = withRevisionTable(copied, { ...revisionHistoryTable(first, copied), rows: [] });
+    expect(editedCopy.revisionTableCopied).toBe(false);
+    expect(revisionHistoryTable(first, deep(editedCopy)).rows).toEqual([]);
+    expect(copied.revisionTableCopied).toBe(true);
+    // Merging the edited cover over the older copy's cover keeps it empty (the flag cannot come back).
+    const merged = mergeCoverRecords(deep(editedCopy) as never, deep(copied) as never) as unknown as OmCoverData;
+    expect(merged.revisionTableCopied).toBe(false);
+    expect(revisionHistoryTable(first, merged).rows).toEqual([]);
+    // A book that was never a copy gets no new key from an edit.
+    expect('revisionTableCopied' in saved).toBe(false);
+  });
+
+  it('an old book without a stored table still loads its stored rows, and loading writes nothing', () => {
+    const rows = deep(OLD_ROWS);
+    const cover = deep(OLD_COVER);
+    expect(plain(revisionHistoryTable(rows, cover)).slice(1).map((r) => r[2])).toEqual(['03.04.2026', '04.05.2026', '']);
+    const stored = { ...deep(OLD_COVER), revisionTable: { ...legacyRevisionTable(OLD_ROWS, OLD_COVER), rows: [] } } as OmCoverData;
+    const before = deep(stored);
+    revisionHistoryTable(rows, stored);
+    appendRevisionRows(stored.revisionTable!, [issued], stored);
+    expect(stored).toEqual(before);
+    expect(rows).toEqual(OLD_ROWS);
+    expect(cover).toEqual(OLD_COVER);
+  });
+
+  it('a converted narrow table gives Date room for a full date; a standard book is unchanged', () => {
+    expect(legacyRevisionTable(OLD_ROWS, OLD_COVER).colWidths).toEqual([9, 9, 15, 44, 11, 11]); // was Date 11, Change 48
+    expect(legacyRevisionTable(OLD_ROWS, { ...OLD_COVER, revisionTableWidth: 100 }).colWidths).toEqual([9, 9, 12, 47, 11, 11]);
+    expect(legacyRevisionTable(OLD_ROWS, dupCover).colWidths).toEqual([9, 9, 15, 40, 11, 15]);
+    expect(legacyRevisionTable(OLD_ROWS, emptyCover()).colWidths).toEqual([10, 10, 12, 16, 52]);
+    // A stored (edited) table keeps its own widths.
+    const stored = { ...legacyRevisionTable(OLD_ROWS, OLD_COVER), colWidths: [10, 10, 10, 50, 10, 10] };
+    expect(revisionHistoryTable(OLD_ROWS, { ...deep(OLD_COVER), revisionTable: stored } as OmCoverData).colWidths).toEqual([10, 10, 10, 50, 10, 10]);
+  });
+
+  it('the text PDF keeps the space above the legend; print gives it no height', () => {
+    const html = renderRevisionPageHtml({ documentNumber: 'MCI-TRT-9999997-OMM-REV0', projectType: 'TRT', description: '' }, OLD_ROWS, OLD_COVER);
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const gap = doc.querySelector('.om-pdf-gap[data-pdf-gap]') as HTMLElement;
+    expect(gap.getAttribute('data-pdf-gap')).toBe('11');
+    expect(gap.style.height).toBe('0px');
+    expect(renderRevisionPageHtml({ documentNumber: 'X', projectType: 'TRT', description: '' }, OLD_ROWS, { ...OLD_COVER, issueLegend: null })).not.toContain('data-pdf-gap');
+  });
+
+  it('builder search and spell check read the edited table, not the stale stored rows', () => {
+    const entries = (cover: OmCoverData) =>
+      buildSectionTextEntries({ fixed: [], fields: {}, customSections: {}, sectionOverrides: emptySectionOverrides(), cover, revisionRows: OLD_ROWS });
+    const legacy = entries(deep(OLD_COVER)).find((e) => e.key === 'revision')?.body;
+    expect(legacy).toContain('IFR 0.1 03.04.2026 ALL Initial draft for review');
+    const edited = withRevisionTable(deep(OLD_COVER), { ...legacyRevisionTable(OLD_ROWS, OLD_COVER), rows: [['{b}IFC{/b}', '1', '01.10.2026', 'Edited row', 'VM', '']] });
+    const body = entries(edited).find((e) => e.key === 'revision')?.body || '';
+    expect(body).toContain('01.10.2026 Edited row VM');
+    expect(body).not.toContain('Initial draft for review');
+    expect(entries(withRevisionTable(deep(OLD_COVER), { ...legacyRevisionTable(OLD_ROWS, OLD_COVER), rows: [] })).find((e) => e.key === 'revision')).toBeUndefined();
   });
 });

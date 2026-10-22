@@ -13,6 +13,7 @@ import {
   coverProjectNumberLine,
   issueLegendTable,
   revisionHistoryTable,
+  withRevisionTable,
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX, compressImageToDataUrl } from '@/lib/om-media';
@@ -412,7 +413,7 @@ export function OmCoverPanel({
               media={pageTableMedia(revisionTable)}
               onChange={(next) => {
                 const tbl = next.tables.find((t) => t.id === revisionTable.id);
-                if (tbl) onCoverChange({ ...cover, revisionTable: tbl });
+                if (tbl) onCoverChange(withRevisionTable(cover, tbl));
               }}
             />
             {legendTable ? (

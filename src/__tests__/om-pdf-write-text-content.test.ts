@@ -30,14 +30,14 @@ const ctxs: Record<string, Ctx> = {
 const MAIN: Record<string, string> = {
   // Table 5-1's caption and header row are no longer left at the foot of page 5: they start page 6 with the first row (same words).
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  ps: 'b4868309052329dc8a23397b51920f737cf1b9f21318fb63e04e3031a4ed4ce6',
+  ps: '458181a31bd6e4b8a29c4889d0c0869acb1ea83c95e281df7eb96c8922a8b9de',
   // Table 5-1's 'PM PUMP FEEDBACK FAILURE' row no longer splits over pages 5 and 6: it starts page 6 (same words).
-  psHousing: '830fdb585e056f42d220e608996f4d4d767a9153701088e0b142d19a69c15327',
+  psHousing: '8d3762873c868b40b72e119a53381a316d4a951ddd44e1093a39a8fb2030b767',
   // Table 5-1's caption and header row are no longer left at the foot of page 5: they start page 6 with the first row (same words).
-  psWtp: 'b4868309052329dc8a23397b51920f737cf1b9f21318fb63e04e3031a4ed4ce6',
+  psWtp: '458181a31bd6e4b8a29c4889d0c0869acb1ea83c95e281df7eb96c8922a8b9de',
   // Table 5-1's caption is no longer left alone at the foot of page 4: it starts page 5 with the header and first row (same words).
-  trt: 'b5b0e675a3dc65d42c152148e2013fcef2976c408bc359959d1f86af21a7d685',
-  trtMmf: '272dd2cf440e5f3e3d90fda87d3a02f1ec3345581e61804f91ca0bae629b177f',
+  trt: 'b09474a0a28d8a569efe16f5557cc25477849982fc5a6b32df4bcf3de0cb00f3',
+  trtMmf: '62faf1692f44a4a3ba6104663c33f2168867a050c1fd5016290b82ca4cd8120a',
 };
 // Elements the backup writer now prints. Main printed nothing from them.
 const NEW_TEXT = '.om-indent, .om-hang, .om-blank, .om-safety-label, .om-safety-msg, .om-text-box';

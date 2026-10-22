@@ -46,6 +46,11 @@ export interface OmCoverData {
   revisionTables?: SectionTable[];
   /** The Revision History table once edited in the regular table editor (absent: built from revisionRows). */
   revisionTable?: SectionTable;
+  /**
+   * true on a copied book: revisionTable holds the source's columns only and shows this book's
+   * revisionRows until the table is edited. Absent: revisionTable shows exactly as stored.
+   */
+  revisionTableCopied?: boolean;
   /** The Issue Legend once edited in the regular table editor (absent: built from issueLegend). */
   issueLegendTable?: SectionTable;
 }
@@ -381,6 +386,7 @@ type RevisionCover = {
   issueLegend?: IssueLegendData | null;
   revisionTables?: SectionTable[];
   revisionTable?: SectionTable;
+  revisionTableCopied?: boolean;
   issueLegendTable?: SectionTable;
 };
 
@@ -397,6 +403,37 @@ function storedTable(tbl: unknown): SectionTable | null {
 function rowAlignToCells(align: ('left' | 'center' | undefined)[], cols: number): SectionTable['cellAlign'] {
   if (!align.some((a) => a === 'center')) return undefined;
   return align.map((a) => Array.from({ length: cols }, () => (a === 'center' ? 'center' : 'left')));
+}
+
+/** Print width (px) a date such as 03.04.2026 needs in a table cell at 11px, padding and border included. */
+const REVISION_DATE_CELL_PX = 84;
+/** Text width (px) of a portrait Letter print page: 8.5in less the 0.5in side margins. */
+const PRINT_TEXT_WIDTH_PX = 720;
+
+/**
+ * Column widths of a converted revision table with each Date column wide enough to print a full
+ * date on one line at the table's width; the space comes from the widest other column.
+ */
+function widenDateColumns(widths: number[], dateCols: number[], tablePct: number): number[] {
+  if (!dateCols.length || widths.length <= dateCols.length) return widths;
+  const tablePx = (PRINT_TEXT_WIDTH_PX * tablePct) / 100;
+  const min = Math.ceil((REVISION_DATE_CELL_PX / tablePx) * 100);
+  const next = [...widths];
+  let need = 0;
+  dateCols.forEach((i) => {
+    if (next[i] < min) {
+      need += min - next[i];
+      next[i] = min;
+    }
+  });
+  if (!need) return widths;
+  let donor = -1;
+  next.forEach((w, i) => {
+    if (!dateCols.includes(i) && (donor < 0 || w > next[donor])) donor = i;
+  });
+  if (donor < 0 || next[donor] - need < min) return widths;
+  next[donor] -= need;
+  return next;
 }
 
 /**
@@ -433,6 +470,12 @@ export function legacyRevisionTable(rows: RevisionRow[], cover?: RevisionCover |
   if (typeof cover?.revisionTableWidth === 'number' && resolvedTableWidth(cover.revisionTableWidth) < 100) {
     tbl.widthPct = resolvedTableWidth(cover.revisionTableWidth);
   }
+  // The Date column (and an added column headed Date) holds a full date on one line.
+  const dateCols = [
+    ...visible.flatMap((col, i) => (col.key === 'date' ? [i] : [])),
+    ...extras.flatMap((col, i) => (headerKey(col.label || '') === 'date' ? [visible.length + i] : [])),
+  ];
+  tbl.colWidths = widenDateColumns(tbl.colWidths || [], dateCols, tbl.widthPct ?? 100);
   return tbl;
 }
 
@@ -453,10 +496,16 @@ export function appendRevisionRows(tbl: SectionTable, rows: RevisionRow[], cover
   const extras = revisionExtraColumns(cover);
   type Pick = (r: RevisionRow) => string;
   type Field = { field: string; pick: Pick; issue: boolean };
-  const byHeader = new Map<string, Field>();
+  // Every field a header text can name, standard fields first. A header names the first of its
+  // fields that no earlier header has taken, so a second "Date" (an extra column with the same
+  // label as a standard one) gets the extra column, not the standard date again.
+  const byHeader = new Map<string, Field[]>();
   const add = (label: string, field: Field) => {
     const k = headerKey(label);
-    if (k && !byHeader.has(k)) byHeader.set(k, field);
+    if (!k) return;
+    const list = byHeader.get(k) || [];
+    if (!list.some((f) => f.field === field.field)) list.push(field);
+    byHeader.set(k, list);
   };
   const standardField = (key: RevisionColumnKey): Field => ({ field: key, pick: (r) => String(r[key] ?? ''), issue: key === 'issue' });
   const extraField = (id: string): Field => ({ field: `extra:${id}`, pick: (r) => String((r.extra || {})[id] ?? ''), issue: false });
@@ -467,11 +516,22 @@ export function appendRevisionRows(tbl: SectionTable, rows: RevisionRow[], cover
     add(col.label, field);
   });
   extras.forEach((col) => add(col.label || 'Column', extraField(col.id)));
-  // A header that names no field takes the field at its position in the old column order, unless
-  // another header already names that field.
+  const taken = new Set<string>();
+  const named = tbl.headers.map((h) => {
+    const field = (byHeader.get(headerKey(h)) || []).find((f) => !taken.has(f.field)) || null;
+    if (field) taken.add(field.field);
+    return field;
+  });
+  // A header that names no free field takes the field at its position in the old column order,
+  // unless another header already has that field.
   const byPosition: Field[] = [...visible.map((col) => standardField(col.key)), ...extras.map((col) => extraField(col.id))];
-  const named = tbl.headers.map((h) => byHeader.get(headerKey(h)) || null);
-  const picks = named.map((p, ci) => p || (byPosition[ci] && !named.some((n) => n?.field === byPosition[ci].field) ? byPosition[ci] : null));
+  const picks = named.map((p, ci) => {
+    if (p) return p;
+    const at = byPosition[ci];
+    if (!at || taken.has(at.field)) return null;
+    taken.add(at.field);
+    return at;
+  });
   const kinds = syncedRowKinds(tbl);
   const lastData = kinds.lastIndexOf('data');
   const prev = lastData >= 0 ? tbl.rows[lastData] || [] : null;
@@ -496,11 +556,21 @@ export function appendRevisionRows(tbl: SectionTable, rows: RevisionRow[], cover
 export function revisionHistoryTable(rows: RevisionRow[], cover?: RevisionCover | null): SectionTable {
   const stored = storedTable(cover?.revisionTable);
   if (!stored) return legacyRevisionTable(rows, cover);
-  // A copied book keeps the table's columns with no rows; it shows the new book's first row.
-  return stored.rows.length ? stored : appendRevisionRows(stored, rows, cover);
+  // A copied book keeps the table's columns and shows its own rows until the table is edited. An
+  // edited table shows as stored, even with every row deleted.
+  return cover?.revisionTableCopied === true ? appendRevisionRows(stored, rows, cover) : stored;
 }
 
-/** The edited table for a copied book: its columns and layout, without the source book's rows. */
+/** The cover with an edited Revision History table: the table is stored as shown, no longer a copy's.
+ *  The flag is set to false rather than removed, so merging this cover over an older copy's cover
+ *  (draft merge keeps keys the newer cover lacks) cannot bring `true` back. */
+export function withRevisionTable<T extends RevisionCover>(cover: T, tbl: SectionTable): T {
+  const next: T = { ...cover, revisionTable: tbl };
+  if ('revisionTableCopied' in next) next.revisionTableCopied = false;
+  return next;
+}
+
+/** The edited table for a copied book: its columns and layout, without the source book's rows (the copy sets revisionTableCopied). */
 export function revisionTableForCopy(tbl: unknown): SectionTable | undefined {
   const stored = storedTable(tbl);
   if (!stored) return undefined;
@@ -571,7 +641,9 @@ export function renderRevisionPageHtml(
   // Both tables print as every other table does (the same renderer as a full-page table).
   html += renderPageTableHtml(revisionHistoryTable(rows, cover), blue);
   const legend = issueLegendTable(cover);
-  if (legend) html += renderPageTableHtml(legend, blue);
+  // In the text PDF the legend keeps the space its old heading had above it (28pt with its title line);
+  // no height in print.
+  if (legend) html += `<div class="om-pdf-gap" data-pdf-gap="11" style="height:0;margin:0;padding:0;line-height:0;"></div>` + renderPageTableHtml(legend, blue);
 
   (cover?.revisionTables || []).forEach((tbl) => {
     if (!tbl || !tbl.headers || !tbl.headers.length) return;

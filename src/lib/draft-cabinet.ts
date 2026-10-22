@@ -20,7 +20,7 @@ import {
   SOURCE_MISMATCH_MESSAGE,
 } from './om-number-target';
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
-import { appendRevisionRows, revisionHistoryTable, type OmCoverData, type RevisionRow } from './om-front-matter';
+import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
 import { isPlaceholderDocNumber } from './om-unnumbered';
 import {
   getPrismaOmManualRepository,
@@ -481,9 +481,9 @@ export async function copyBookForward(opts: {
   const cover = current.cover && typeof current.cover === 'object' ? (current.cover as OmCoverData) : null;
   const edited = cover?.revisionTable;
   if (edited && Array.isArray(edited.headers) && edited.headers.length && Array.isArray(edited.rows)) {
-    // Start from the table as it shows (a copied book's empty table shows its stored rows).
+    // Start from the table as it shows (a copied book's table shows its stored rows).
     const shown = revisionHistoryTable(Array.isArray(current.revisionRows) ? (current.revisionRows as RevisionRow[]) : [], cover);
-    body.cover = { ...cover, revisionTable: appendRevisionRows(shown, [issued], cover) };
+    body.cover = withRevisionTable(cover, appendRevisionRows(shown, [issued], cover));
   }
   const saved = await saveBook(opts.email, body);
   // The number the source book is saved under (Drive can load it from another spelling).

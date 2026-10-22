@@ -91,7 +91,7 @@ const captions = (html: string) =>
 
 // buildOmDocumentHtml(manual(checklistTable())) on main 7977044, before the table options existed.
 // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-const MAIN_HASH = '470016f1efc42a22c7ecc87c9c53b98bd389fca4480162cfec6a82be5988ae07';
+const MAIN_HASH = '4525a83091a8d7b99b63986330e6b8de170cc96e19c623c1c68d30258268180f';
 
 describe('tables without the options', () => {
   it('print byte-identical to main', () => {
