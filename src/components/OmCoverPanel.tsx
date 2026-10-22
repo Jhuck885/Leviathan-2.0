@@ -11,15 +11,8 @@ import {
   LOGO_WIDTH_MAX,
   DEFAULT_LOGO_WIDTH_PCT,
   coverProjectNumberLine,
-  revisionExtraColumns,
-  revisionHeaderSize,
-  REVISION_HEADER_SIZES,
-  hiddenRevisionColumns,
-  visibleRevisionColumns,
-  revisionHeaderText,
-  defaultIssueLegend,
-  type IssueLegendData,
-  type RevisionColumnKey,
+  issueLegendTable,
+  revisionHistoryTable,
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX, compressImageToDataUrl } from '@/lib/om-media';
@@ -29,52 +22,25 @@ import {
   brandingFromProjectType,
 } from '@/lib/brand-logos';
 import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
-import { resolvedTableWidth, TABLE_WIDTH_MIN, TABLE_WIDTH_MAX } from '@/lib/om-table-col-widths';
 import { SectionMediaControls } from './SectionMediaControls';
 import { TablePrintContext } from './om-table-print-context';
 import { emptyMedia, type SectionTable } from '@/lib/om-media';
-import { isWrappedBold, toggleWrappedBold, unwrapBold, wrapBoldIf } from '@/lib/om-rich-text';
 import { COVER_NUMBER_EXAMPLE } from '@/lib/om-number-target';
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 
 /** Extra tables on the revision page print without a caption. */
 const REVISION_TABLE_PRINT = { page: true } as const;
 
-function BoldCell({
-  value,
-  onChange,
-  align,
-}: {
-  value: string;
-  onChange: (next: string) => void;
-  align?: 'left' | 'center';
-}) {
-  const bold = isWrappedBold(value);
-  return (
-    <div className="flex items-center">
-      <input
-        type="text"
-        value={unwrapBold(value)}
-        onChange={(e) => onChange(wrapBoldIf(e.target.value, bold))}
-        style={{ textAlign: align === 'center' ? 'center' : 'left' }}
-        className={`min-w-0 flex-1 px-2 py-1.5 text-[11px] bg-transparent focus:outline-none focus:bg-yellow-50 ${bold ? 'font-bold' : ''}`}
-      />
-      <button
-        type="button"
-        title="Bold"
-        onClick={() => onChange(toggleWrappedBold(value))}
-        className={`shrink-0 text-[10px] font-bold px-1 ${bold ? 'text-[#1565A3]' : 'text-gray-400'}`}
-      >
-        B
-      </button>
-    </div>
-  );
+/** One table as a section's media, for the regular table editor. */
+function pageTableMedia(tbl: SectionTable) {
+  return { ...emptyMedia(), tables: [tbl], blockOrder: [{ kind: 'table' as const, id: tbl.id }] };
 }
 
 interface Props {
   cover: OmCoverData;
   onCoverChange: (next: OmCoverData) => void;
   revisionRows: RevisionRow[];
+  /** Not called: the Revision History table is edited as a table (cover.revisionTable); stored rows are kept as they are. */
   onRevisionChange: (rows: RevisionRow[]) => void;
   documentNumber: string;
   projectType?: string;
@@ -135,7 +101,6 @@ export function OmCoverPanel({
   cover,
   onCoverChange,
   revisionRows,
-  onRevisionChange,
   documentNumber,
   projectType,
   projectNumber,
@@ -177,96 +142,13 @@ export function OmCoverPanel({
     }
   }
 
-  function setRow(idx: number, patch: Partial<RevisionRow>) {
-    onRevisionChange(revisionRows.map((r, i) => (i === idx ? { ...r, ...patch } : r)));
-  }
+  const revisionTable = revisionHistoryTable(revisionRows, cover);
+  const legendTable = issueLegendTable(cover);
 
-  function addRow() {
-    onRevisionChange([
-      ...revisionRows,
-      { issue: '', revision: '', date: '', revisedSections: '', description: '' },
-    ]);
-  }
-
-  function removeRow(idx: number) {
-    if (revisionRows.length <= 1) return;
-    onRevisionChange(revisionRows.filter((_, i) => i !== idx));
-  }
-
-  function addColumn() {
-    const id = 'c' + Date.now();
-    onCoverChange({
-      ...cover,
-      revisionExtraColumns: [...revisionExtraColumns(cover), { id, label: 'Column' }],
-    });
-    onRevisionChange(
-      revisionRows.map((row) => ({ ...row, extra: { ...(row.extra || {}), [id]: '' } }))
-    );
-  }
-
-  function renameStandardHeader(key: RevisionColumnKey, label: string) {
-    const next = { ...(cover.revisionHeaderLabels || {}) };
-    const standard = visibleRevisionColumns({}).find((col) => col.key === key);
-    if (standard && label === standard.print) delete next[key];
-    else next[key] = label;
-    onCoverChange({ ...cover, revisionHeaderLabels: next });
-  }
-
-  function renameColumn(id: string, label: string) {
-    onCoverChange({
-      ...cover,
-      revisionExtraColumns: revisionExtraColumns(cover).map((col) => (col.id === id ? { ...col, label } : col)),
-    });
-  }
-
-  function removeColumn(id: string) {
-    const extras = revisionExtraColumns(cover);
-    const visible = visibleRevisionColumns(cover);
-    if (visible.length + extras.length <= 1) return;
-    onCoverChange({
-      ...cover,
-      revisionExtraColumns: extras.filter((col) => col.id !== id),
-    });
-    onRevisionChange(
-      revisionRows.map((row) => {
-        if (!row.extra || !(id in row.extra)) return row;
-        const extra = { ...row.extra };
-        delete extra[id];
-        return { ...row, extra };
-      })
-    );
-  }
-
-  function hideStandardColumn(key: RevisionColumnKey) {
-    const extras = revisionExtraColumns(cover);
-    const visible = visibleRevisionColumns(cover);
-    if (visible.length + extras.length <= 1) return;
-    const hidden = hiddenRevisionColumns(cover);
-    if (hidden.includes(key)) return;
-    onCoverChange({ ...cover, revisionHiddenColumns: [...hidden, key] });
-  }
-
-  function stepHeaderSize(dir: -1 | 1) {
-    const sizes = REVISION_HEADER_SIZES as readonly number[];
-    const current = revisionHeaderSize(cover) ?? 9;
-    const at = Math.max(0, sizes.indexOf(current));
-    const next = sizes[Math.min(sizes.length - 1, Math.max(0, at + dir))];
-    onCoverChange({ ...cover, revisionHeaderSize: next === 9 ? undefined : next });
-  }
-
-  const legend = cover.issueLegend === null ? null : cover.issueLegend || defaultIssueLegend();
-
-  function editLegend(next: IssueLegendData) {
-    onCoverChange({ ...cover, issueLegend: next });
-  }
-
-  function legendHeaderSize(dir: -1 | 1) {
-    if (!legend) return;
-    const sizes = REVISION_HEADER_SIZES as readonly number[];
-    const current = legend.headerSize && legend.headerSize !== 9 ? legend.headerSize : 9;
-    const at = Math.max(0, sizes.indexOf(current));
-    const next = sizes[Math.min(sizes.length - 1, Math.max(0, at + dir))];
-    editLegend({ ...legend, headerSize: next === 9 ? undefined : next });
+  function deleteLegend() {
+    const next = { ...cover, issueLegend: null };
+    delete next.issueLegendTable;
+    onCoverChange(next);
   }
 
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
@@ -514,293 +396,40 @@ export function OmCoverPanel({
           <h2 className="text-[13px] font-bold tracking-wide uppercase">
             Revision History (Page 2)
           </h2>
-          <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={() => stepHeaderSize(-1)}
-              className="text-[11px] font-semibold px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10"
-              title="Smaller heading"
-            >
-              A−
-            </button>
-            <button
-              type="button"
-              onClick={() => stepHeaderSize(1)}
-              className="text-[11px] font-semibold px-1.5 py-0.5 rounded border border-white/30 hover:bg-white/10"
-              title="Larger heading"
-            >
-              A+
-            </button>
-            <button
-              type="button"
-              onClick={addColumn}
-              className="text-[11px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10"
-            >
-              + Column
-            </button>
-            <button
-              type="button"
-              onClick={addRow}
-              className="text-[11px] font-semibold px-2 py-0.5 rounded border border-white/30 hover:bg-white/10"
-            >
-              + Row
-            </button>
-          </div>
         </div>
         <div className="px-3.5 py-3 overflow-x-auto">
           <p className="text-[11px] text-gray-500 mb-2">
             Appears on page 2 with Issue Legend. A new document still starts with the five standard columns.
           </p>
-          <div className="flex items-center gap-2 mb-2">
-            <span className="w-28 shrink-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">
-              Table width
-            </span>
-            <input
-              type="range"
-              min={TABLE_WIDTH_MIN}
-              max={TABLE_WIDTH_MAX}
-              step={1}
-              value={resolvedTableWidth(cover.revisionTableWidth)}
-              onChange={(e) => {
-                const next = resolvedTableWidth(Number(e.target.value));
-                onCoverChange({ ...cover, revisionTableWidth: next >= 100 ? undefined : next });
+          <TablePrintContext.Provider value={REVISION_TABLE_PRINT}>
+            {/* Same table editor as every other table; the table is stored once it is edited. */}
+            <SectionMediaControls
+              editorOnly
+              tablesOnly
+              keepTable
+              keepColumnHeaders
+              headerBlue={tableBlue}
+              media={pageTableMedia(revisionTable)}
+              onChange={(next) => {
+                const tbl = next.tables.find((t) => t.id === revisionTable.id);
+                if (tbl) onCoverChange({ ...cover, revisionTable: tbl });
               }}
-              className="flex-1 min-w-0 accent-[#00468B]"
             />
-            <span className="w-10 text-right text-[10px] font-mono text-gray-700">
-              {resolvedTableWidth(cover.revisionTableWidth)}%
-            </span>
-          </div>
-          <table
-            className="text-[11px] border-collapse"
-            style={{
-              width: `${resolvedTableWidth(cover.revisionTableWidth)}%`,
-              marginLeft: 'auto',
-              marginRight: 'auto',
-            }}
-          >
-            <thead>
-              <tr style={{ background: tableBlue, fontSize: revisionHeaderSize(cover) || undefined }} className="text-white">
-                {visibleRevisionColumns(cover).map((col) => (
-                  <th key={col.key} className="px-2 py-1.5 text-center font-semibold">
-                    <input
-                      value={revisionHeaderText(cover, col.key, col.print)}
-                      onChange={(e) => renameStandardHeader(col.key, e.target.value)}
-                      className="w-full bg-transparent text-white text-center font-semibold focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => hideStandardColumn(col.key)}
-                      className="mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
-                    >
-                      Remove
-                    </button>
-                  </th>
-                ))}
-                {revisionExtraColumns(cover).map((col) => (
-                  <th key={col.id} className="px-1 py-1 text-center font-semibold">
-                    <input
-                      value={col.label}
-                      onChange={(e) => renameColumn(col.id, e.target.value)}
-                      className="w-full bg-transparent text-white text-center font-semibold placeholder:text-white/70 focus:outline-none"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => removeColumn(col.id)}
-                      className="mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
-                    >
-                      Remove
-                    </button>
-                  </th>
-                ))}
-                <th className="px-1 py-1.5 w-8" />
-              </tr>
-            </thead>
-            <tbody>
-              {revisionRows.map((r, i) => (
-                <tr key={i} className={i % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                  {visibleRevisionColumns(cover).map((col) => (
-                    <td key={col.key} className="border border-gray-200 p-0">
-                      <BoldCell
-                        value={r[col.key]}
-                        align={r.rowAlign === 'center' ? 'center' : 'left'}
-                        onChange={(next) => setRow(i, { [col.key]: next })}
-                      />
-                    </td>
-                  ))}
-                  {revisionExtraColumns(cover).map((col) => (
-                    <td key={col.id} className="border border-gray-200 p-0">
-                      <BoldCell
-                        value={(r.extra || {})[col.id] || ''}
-                        align={r.rowAlign === 'center' ? 'center' : 'left'}
-                        onChange={(next) => setRow(i, { extra: { ...(r.extra || {}), [col.id]: next } })}
-                      />
-                    </td>
-                  ))}
-                  <td className="border border-gray-200 text-center">
-                    <button
-                      type="button"
-                      onClick={() => setRow(i, { rowAlign: r.rowAlign === 'center' ? undefined : 'center' })}
-                      className={`text-[10px] font-semibold px-1 ${r.rowAlign === 'center' ? 'text-[#1565A3]' : 'text-gray-500'}`}
-                      title="Center this row"
-                    >
-                      Center
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => removeRow(i)}
-                      className="text-[10px] text-red-500 px-1"
-                      title="Remove row"
-                    >
-                      ×
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          {legend && (
-            <div className="mt-4">
-              <div className="flex items-center justify-between gap-2 mb-2">
-                <input
-                  value={legend.title}
-                  onChange={(e) => editLegend({ ...legend, title: e.target.value })}
-                  className="text-[13px] font-bold bg-transparent border-b border-transparent focus:border-gray-300 focus:outline-none"
-                />
-                <div className="flex items-center gap-1">
-                  <button type="button" onClick={() => legendHeaderSize(-1)} className="text-[11px] font-semibold px-1.5 py-0.5 rounded border border-gray-300">A−</button>
-                  <button type="button" onClick={() => legendHeaderSize(1)} className="text-[11px] font-semibold px-1.5 py-0.5 rounded border border-gray-300">A+</button>
-                  <button
-                    type="button"
-                    onClick={() => editLegend({ ...legend, headers: [...legend.headers, 'Column'], rows: legend.rows.map((row) => [...row, '']) })}
-                    className="text-[11px] font-semibold px-2 py-0.5 rounded border border-gray-300"
-                  >
-                    + Column
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => editLegend({ ...legend, rows: [...legend.rows, legend.headers.map(() => '')] })}
-                    className="text-[11px] font-semibold px-2 py-0.5 rounded border border-gray-300"
-                  >
-                    + Row
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onCoverChange({ ...cover, issueLegend: null })}
-                    className="text-[11px] font-semibold px-2 py-0.5 rounded border border-red-200 text-red-600"
-                  >
-                    Delete table
-                  </button>
-                </div>
-              </div>
-              <div className="flex items-center gap-2 mb-2">
-                <span className="w-28 shrink-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">Table width</span>
-                <input
-                  type="range"
-                  min={TABLE_WIDTH_MIN}
-                  max={TABLE_WIDTH_MAX}
-                  step={1}
-                  value={resolvedTableWidth(legend.width)}
-                  onChange={(e) => {
-                    const next = resolvedTableWidth(Number(e.target.value));
-                    editLegend({ ...legend, width: next >= 100 ? undefined : next });
-                  }}
-                  className="flex-1 min-w-0 accent-[#00468B]"
-                />
-                <span className="w-10 text-right text-[10px] font-mono text-gray-700">{resolvedTableWidth(legend.width)}%</span>
-              </div>
-              <table
-                className="text-[11px] border-collapse"
-                style={{ width: `${resolvedTableWidth(legend.width)}%`, marginLeft: 'auto', marginRight: 'auto' }}
-              >
-                <thead>
-                  <tr style={{ background: tableBlue, fontSize: legend.headerSize && legend.headerSize !== 9 ? legend.headerSize : undefined }} className="text-white">
-                    {legend.headers.map((header, ci) => (
-                      <th key={ci} className="px-2 py-1.5 text-center font-semibold">
-                        <input
-                          value={header}
-                          onChange={(e) => editLegend({ ...legend, headers: legend.headers.map((h, i) => (i === ci ? e.target.value : h)) })}
-                          className="w-full bg-transparent text-white text-center font-semibold focus:outline-none"
-                        />
-                        {legend.headers.length > 1 && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              editLegend({
-                                ...legend,
-                                headers: legend.headers.filter((_, i) => i !== ci),
-                                rows: legend.rows.map((row) => row.filter((_, i) => i !== ci)),
-                              })
-                            }
-                            className="mt-1 text-[10px] font-semibold px-1.5 py-0.5 rounded bg-white text-red-600"
-                          >
-                            Remove
-                          </button>
-                        )}
-                      </th>
-                    ))}
-                    <th className="w-8" />
-                  </tr>
-                </thead>
-                <tbody>
-                  {legend.rows.map((row, ri) => (
-                    <tr key={ri} className={ri % 2 === 0 ? 'bg-white' : 'bg-gray-50'}>
-                      {legend.headers.map((_, ci) => (
-                        <td key={ci} className="border border-gray-200 p-0">
-                          <BoldCell
-                            value={row[ci] || ''}
-                            align={legend.rowAlign?.[ri] === 'center' ? 'center' : 'left'}
-                            onChange={(next) =>
-                              editLegend({
-                                ...legend,
-                                rows: legend.rows.map((r, i) =>
-                                  i === ri ? legend.headers.map((_, c) => (c === ci ? next : r[c] || '')) : r
-                                ),
-                              })
-                            }
-                          />
-                        </td>
-                      ))}
-                      <td className="border border-gray-200 text-center">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            const align = (legend.rowAlign || []).slice();
-                            while (align.length < legend.rows.length) align.push('left');
-                            align[ri] = align[ri] === 'center' ? 'left' : 'center';
-                            editLegend({
-                              ...legend,
-                              rowAlign: align.some((a) => a === 'center') ? align : undefined,
-                            });
-                          }}
-                          className={`text-[10px] font-semibold px-1 ${legend.rowAlign?.[ri] === 'center' ? 'text-[#1565A3]' : 'text-gray-500'}`}
-                          title="Center this row"
-                        >
-                          Center
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (legend.rows.length <= 1) return;
-                            const align = (legend.rowAlign || []).filter((_, i) => i !== ri);
-                            editLegend({
-                              ...legend,
-                              rows: legend.rows.filter((_, i) => i !== ri),
-                              rowAlign: align.some((a) => a === 'center') ? align : undefined,
-                            });
-                          }}
-                          className="text-[10px] text-red-500 px-1"
-                          title="Remove row"
-                        >
-                          ×
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+            {legendTable ? (
+              <SectionMediaControls
+                editorOnly
+                tablesOnly
+                keepColumnHeaders
+                headerBlue={tableBlue}
+                media={pageTableMedia(legendTable)}
+                onChange={(next) => {
+                  const tbl = next.tables.find((t) => t.id === legendTable.id);
+                  if (tbl) onCoverChange({ ...cover, issueLegendTable: tbl });
+                  else deleteLegend();
+                }}
+              />
+            ) : null}
+          </TablePrintContext.Provider>
           <p className="text-[11px] text-gray-500 mt-4 mb-1">
             Extra tables on this page. They are not numbered and are not in the table count.
           </p>

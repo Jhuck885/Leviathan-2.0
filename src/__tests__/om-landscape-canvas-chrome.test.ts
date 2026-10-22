@@ -79,7 +79,7 @@ window.__mount = (d) => createRoot(document.getElementById('app')).render(h(App,
 const PROBE = `(() => {
   const box = (id) => document.getElementById('om-sec-' + id).getBoundingClientRect().width;
   const textWidth = (id) => { const el = document.getElementById('om-sec-' + id); const cs = getComputedStyle(el); return el.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight); };
-  const cells = [...document.querySelectorAll('textarea[rows="1"]')];
+  const cells = [...document.querySelectorAll('textarea[rows="1"]')].filter((t) => !t.closest('#om-sec-revision'));
   return {
     cells: cells.length,
     clipped: cells.filter((t) => t.scrollHeight > t.clientHeight + 1).length,

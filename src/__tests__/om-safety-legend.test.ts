@@ -48,8 +48,9 @@ const trt = { documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', do
 // Captured from origin/main aadc9e4 (stock legend, and a full manual with 1.3 content), fake clock 2026-10-19T12:00Z.
 const MAIN_LEGEND_SHA = 'fe285be80db3946d2a698e734bc990ecaf803ebb5c6026a36078e83cae5489aa';
 const MAIN_DOC_SHA: Record<string, string> = {
-  ps: 'caf5189a126d6d932da043ee41b8f9b605a1214b3f46c0fda8c80ff46110537f',
-  trt: '072e06728e5a210b0be0d3dc47c67573e8d53e7cdc30ae52082fd6b3595b3b2f',
+  // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
+  ps: '6aa5f074e42841fcc58e510ce50ef4376f9ee41a8e85e10f72aaf86de20f9816',
+  trt: 'afe1bf7d5c67434ca002a0861285c2729ff47484bdf55873e9e5b140464eab07',
 };
 
 const sha = (s: string) => createHash('sha256').update(asMainWetColors(s)).digest('hex');
@@ -257,8 +258,8 @@ describe('inline safety alerts follow the legend', () => {
   // Captured on origin/main eab6f3b with the same fixture, fake clock 2026-10-19T12:00Z.
   const MAIN_INLINE_SHA: Record<string, string> = {
     // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
-    ps: '78622a6b254dfe6397b530d7e8fbcd5d8fc87a58c62695be7b1243f532f38eab',
-    trt: '87bc34c041523a037fe1ce7c973d5e3db2d3017aa7b47daf6a6abe06de8f7eb6',
+    ps: 'ba42787dc918f190167d3be55c9942d05ee35670fcefd8d1f2aab9862309671b',
+    trt: 'e54bcb6395d2004eaf60ebc51e4331cf58fc2fc50a057687d71ba749bba6c997',
   };
   type Media = Parameters<typeof buildOmDocumentHtml>[0]['mediaMap'];
   const alerts = [

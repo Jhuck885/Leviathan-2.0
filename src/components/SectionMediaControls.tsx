@@ -132,6 +132,10 @@ interface Props {
   editorOnly?: boolean;
   
   hideTableAdd?: boolean;
+  /** The table cannot be deleted here (the Revision History table). */
+  keepTable?: boolean;
+  /** No Remove count: it would make the table an info table, which prints without its column headers. */
+  keepColumnHeaders?: boolean;
   /**
    * The section's own items for the Section / Data modifiers menu (page before, text box, page
    * after, add section), listed first under Section modifiers; the Attachment Index follows them.
@@ -181,6 +185,8 @@ export function SectionMediaControls({
   tablesOnly = false,
   editorOnly = false,
   hideTableAdd = false,
+  keepTable = false,
+  keepColumnHeaders = false,
   sectionItems = [],
   templateLegend = false,
   legendDropped = false,
@@ -723,7 +729,7 @@ export function SectionMediaControls({
               + Title row
             </button>
           ) : null}
-          {!isToc && tbl.variant !== 'info' ? (
+          {!isToc && tbl.variant !== 'info' && !keepColumnHeaders ? (
             <button
               type="button"
               onClick={() => dropTableCount(tbl.id)}
@@ -832,6 +838,7 @@ export function SectionMediaControls({
           >
             Lock table
           </button>
+          {keepTable ? null : (
           <button
             type="button"
             onClick={() => removeTable(tbl.id)}
@@ -839,6 +846,7 @@ export function SectionMediaControls({
           >
             Delete table
           </button>
+          )}
         </div>
         <OmTableColSliders
           headers={tbl.headers}

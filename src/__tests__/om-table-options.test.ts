@@ -83,11 +83,15 @@ function parse(html: string): Document {
   return new DOMParser().parseFromString(`<!DOCTYPE html><html><head></head><body><div id="om-root">${html}</div></body></html>`, 'text/html');
 }
 /** Table blocks print in section order: the checklist table (1.1), then 1.2 and 1.3. */
-const block = (doc: Document, id: 'tck' | 't12' | 't13' = 'tck') => doc.querySelectorAll('.om-table-block')[['tck', 't12', 't13'].indexOf(id)];
-const captions = (html: string) => [...parse(html).querySelectorAll('p.om-table-title')].map((p) => p.textContent);
+const block = (doc: Document, id: 'tck' | 't12' | 't13' = 'tck') =>
+  [...doc.querySelectorAll('.om-table-block')].filter((el) => !el.closest('.om-revision'))[['tck', 't12', 't13'].indexOf(id)];
+/** Body table captions (the Revision History page prints the Issue Legend title the same way). */
+const captions = (html: string) =>
+  [...parse(html).querySelectorAll('p.om-table-title')].filter((p) => !p.closest('.om-revision')).map((p) => p.textContent);
 
 // buildOmDocumentHtml(manual(checklistTable())) on main 7977044, before the table options existed.
-const MAIN_HASH = 'b854a4a34d01797aa905ca5c839b7c2b6d5cdc1557ec208a4061ae23eba9e067';
+// Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
+const MAIN_HASH = '470016f1efc42a22c7ecc87c9c53b98bd389fca4480162cfec6a82be5988ae07';
 
 describe('tables without the options', () => {
   it('print byte-identical to main', () => {
@@ -144,7 +148,8 @@ describe('keepTogether', () => {
     installTheadRunningHeader(doc);
     return doc;
   }
-  const rowOf = (doc: Document, sel: string) => doc.querySelector(sel)!.closest('table.om-print-shell > tbody > tr') as HTMLElement;
+  const rowOf = (doc: Document, sel: string) =>
+    [...doc.querySelectorAll(sel)].find((el) => !el.closest('.om-revision'))!.closest('table.om-print-shell > tbody > tr') as HTMLElement;
 
   it('keeps the table, with its heading, in one print row', () => {
     const doc = printShell(withTableOptions(checklistTable(), { keepTogether: true }));

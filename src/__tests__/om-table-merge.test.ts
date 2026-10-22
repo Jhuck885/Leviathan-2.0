@@ -38,7 +38,8 @@ const simulate = vi.hoisted(() => (root: HTMLElement, sim: { pageH: number; cont
   const pages = new Map<Element, number>();
   let page = 1;
   let used = 0;
-  root.querySelectorAll('.om-table-block table tbody tr').forEach((tr) => {
+  // Body tables only: the Revision History page prints its own tables before the body.
+  [...root.querySelectorAll('.om-table-block table tbody tr')].filter((tr) => !tr.closest('.om-revision')).forEach((tr) => {
     if ((tr as HTMLElement).style.breakBefore === 'page' && used > 0) {
       page += 1;
       used = 0;
@@ -141,10 +142,12 @@ const merged = (): SectionTable => ({
 function parse(html: string): Document {
   return new DOMParser().parseFromString(`<!DOCTYPE html><html><head></head><body><div id="om-root">${html}</div></body></html>`, 'text/html');
 }
-const bodyRows = (doc: Document) => [...doc.querySelectorAll('.om-table-block table tbody tr')] as HTMLTableRowElement[];
+const bodyRows = (doc: Document) =>
+  [...doc.querySelectorAll('.om-table-block table tbody tr')].filter((tr) => !tr.closest('.om-revision')) as HTMLTableRowElement[];
 
 // buildOmDocumentHtml(manual(trouble())) on main 135b0e4, before merged cells existed.
-const MAIN_HASH = '46c3310b2f887bb9303e3db7d236386258e80c49afce6e9c0c50e6b42948d44e';
+// Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
+const MAIN_HASH = '064c515b8399e086c370bb63608a24c5092005020722b4e32295f3425f5b70a8';
 
 describe('tables without merges', () => {
   it('print byte-identical to main', () => {
@@ -355,7 +358,7 @@ describe('print: a merged cell crossing a page break', () => {
   ];
   /** Rows each label prints on, and the rows each group starts a page on in the final layout. */
   function check(root: HTMLElement, sim: Sim) {
-    const rows = [...root.querySelectorAll('.om-table-block table tbody tr')];
+    const rows = [...root.querySelectorAll('.om-table-block table tbody tr')].filter((tr) => !tr.closest('.om-revision'));
     const pages = simulate(root, sim);
     return groups.map(({ label, top, span }) => {
       const at = rows.map((r, i) => ([...r.querySelectorAll('td.om-merged')].some((td) => td.textContent === label) ? i : -1)).filter((i) => i >= 0);
@@ -420,7 +423,7 @@ describe('print: a merged cell crossing a page break', () => {
 
   it('every layout of the sweep ends with the cuts its own layout confirms', () => {
     const bad: string[] = [];
-    const block = parse(manual(long())).querySelector('.om-table-block')!.outerHTML;
+    const block = [...parse(manual(long())).querySelectorAll('.om-table-block')].find((el) => !el.closest('.om-revision'))!.outerHTML;
     for (let pageH = 22; pageH <= 78; pageH += 4) {
       for (const contExtra of [0, 6, 15]) {
         for (const seed of [1, 7]) {

@@ -20,6 +20,7 @@ import {
   SOURCE_MISMATCH_MESSAGE,
 } from './om-number-target';
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
+import { appendRevisionRows, revisionHistoryTable, type OmCoverData, type RevisionRow } from './om-front-matter';
 import { isPlaceholderDocNumber } from './om-unnumbered';
 import {
   getPrismaOmManualRepository,
@@ -460,13 +461,14 @@ export async function copyBookForward(opts: {
     revisionLabel: opts.revisionLabel,
   };
   const rows = Array.isArray(current.revisionRows) ? [...current.revisionRows] : [];
-  rows.push({
+  const issued: RevisionRow = {
     issue: /^[A-E]$/i.test(bare) ? 'IFA' : 'IFR',
     revision: bare,
     date: issuedOnDate(),
     revisedSections: '',
     description: (opts.changeDescription || '').trim() || opts.revisionLabel || 'Issued revision',
-  });
+  };
+  rows.push(issued);
 
   const body: Record<string, unknown> = {
     ...current,
@@ -475,6 +477,14 @@ export async function copyBookForward(opts: {
     revisionRows: rows,
     status: 'draft',
   };
+  // A Revision History table edited in the table editor prints instead of the rows: add the row there too.
+  const cover = current.cover && typeof current.cover === 'object' ? (current.cover as OmCoverData) : null;
+  const edited = cover?.revisionTable;
+  if (edited && Array.isArray(edited.headers) && edited.headers.length && Array.isArray(edited.rows)) {
+    // Start from the table as it shows (a copied book's empty table shows its stored rows).
+    const shown = revisionHistoryTable(Array.isArray(current.revisionRows) ? (current.revisionRows as RevisionRow[]) : [], cover);
+    body.cover = { ...cover, revisionTable: appendRevisionRows(shown, [issued], cover) };
+  }
   const saved = await saveBook(opts.email, body);
   // The number the source book is saved under (Drive can load it from another spelling).
   const sourceNumber = String(current.documentNumber ?? '').trim() || from;

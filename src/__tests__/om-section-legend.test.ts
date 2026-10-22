@@ -24,16 +24,17 @@ const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetC
 // Taken from main 99c0c39, before the section legend option existed.
 const MAIN_HASHES: Record<string, string> = {
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
-  psStock: '300d54a593dcdc4cbbe9682e05aafc4c8896f0cbbfebd36b334f953a41599dbc',
-  psRich: 'f026d380836bdef28ebd0e6dbbf8bd394cd4aa7d9477cbe3e372b6f792898a16',
-  trtStock: '1a5f278e799fd3df227550396c6a0c9502ce94221d0e640f0aba43707af1b241',
-  trtCustom11OverHidden11: '18e658fa6118da586164c19e0642fc0475a9d39bea164ee591f32f9b98302c8c',
-  wsp: 'e2834b46a0ff0da2780bd4f1809521a4bc27571a03e1dbd53e4844786e3e18a0',
+  // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
+  psStock: 'c66b6407f71598203f451ea4fcf5f9fdc0c503602d199bce68b39a569e6d7d85',
+  psRich: '53e1f14500d31e1160a072c1c2d029f99118bbcd6a6d155d02e804789c40123b',
+  trtStock: '38c8b1743f1a097df75e9ad97e7ea137cf3715baacfc81512f77ab15c85ecca3',
+  trtCustom11OverHidden11: '187b0693eaa5331bfe1eead51172b4fc472e06742dd44740dc371c13e4b37f24',
+  wsp: '4185adb444bda818b5d0d525710820ba6d00b047fa9714bd7c4cfa5583bdbe76',
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
-  trtGoByMedia: 'b6a8e56f7145cb37e59d1fde99072a9db0d1742595a9b54d8eeb7a11b45b0006',
-  trtBlankMedia: '73e4f6cb2994735e5ce93afd0205fc8ce0844ce5ff2a0497e4aec35231b26cbb', // same Border-off box padding change
+  trtGoByMedia: '2a10276c259080b83602ae8c48936a3e51c27d05830805b2c7eeedbfb9200ccd',
+  trtBlankMedia: '4accdd5545f714515152bfeb124618f35ede743d91e0d7f5f1c61645196de1b1', // same Border-off box padding change
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];
