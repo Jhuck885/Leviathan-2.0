@@ -81,6 +81,9 @@ const widthsAt = async () => {
   const f = { Helvetica: await pdf.embedFont(StandardFonts.Helvetica), 'Helvetica-Bold': await pdf.embedFont(StandardFonts.HelveticaBold) };
   return (text: string, font: string, size: number) => Array.from(text).reduce((w, c) => w + f[font as keyof typeof f].widthOfTextAtSize(c, size), 0);
 };
+// The title is drawn bold and centred at 10.5pt (print's 14px); sub/superscript at 70% of it.
+const T = 10.5;
+const S = T * 0.7;
 const titleRun = (d: Awaited<ReturnType<typeof drawn>>, first: string) => {
   const at = d.findIndex((x) => x.text.startsWith(first));
   const end = d.findIndex((x, i) => i > at && /^Read this first/.test(x.text));
@@ -123,15 +126,16 @@ describe('page-before title: sub/superscript and links in the text PDF', () => {
     const bytes = await writeOmPdfBytes(body(html(CTX.trt, [page({ titleRich: RICH, title: visibleRichText(RICH) })])), 'T', { linkColor: '#1F58A5' });
     const run = titleRun(await drawn(bytes), 'H');
     expect(run.map((x) => [x.text, x.font, x.size, x.ink])).toEqual([
-      ['H', 'Helvetica-Bold', 10, BLACK_INK],
-      ['2', 'Helvetica-Bold', 7, BLACK_INK],
-      ['O ft', 'Helvetica-Bold', 10, BLACK_INK],
-      ['2', 'Helvetica-Bold', 7, BLACK_INK],
-      [' ', 'Helvetica-Bold', 10, BLACK_INK],
-      ['Spec', 'Helvetica-Bold', 10, WET_INK],
+      ['H', 'Helvetica-Bold', T, BLACK_INK],
+      ['2', 'Helvetica-Bold', S, BLACK_INK],
+      ['O ft', 'Helvetica-Bold', T, BLACK_INK],
+      ['2', 'Helvetica-Bold', S, BLACK_INK],
+      [' ', 'Helvetica-Bold', T, BLACK_INK],
+      ['Spec', 'Helvetica-Bold', T, WET_INK],
     ]);
     const base = run[0].y;
-    expect([run[1].y - base, run[3].y - base].map((v) => Math.round(v * 100) / 100)).toEqual([-1.5, 3.5]);
+    expect(run[1].y - base).toBeCloseTo(-0.15 * T, 3);
+    expect(run[3].y - base).toBeCloseTo(0.35 * T, 3);
     expect((await linkRects(bytes)).map((l) => l.uri)).toContain('(https://example.com/s)');
   });
 
@@ -140,33 +144,39 @@ describe('page-before title: sub/superscript and links in the text PDF', () => {
     const bytes = await writeOmPdfBytes(body(html(CTX.trt, [page({ titleRich, title: visibleRichText(titleRich), titleBoldMarks: true })])), 'T', { linkColor: '#1F58A5' });
     const run = titleRun(await drawn(bytes), 'H');
     expect(run.map((x) => [x.text, x.font, x.size, x.ink])).toEqual([
-      ['H', 'Helvetica-Bold', 10, BLACK_INK],
-      ['2', 'Helvetica', 7, BLACK_INK],
-      ['O ', 'Helvetica', 10, BLACK_INK],
-      ['ft', 'Helvetica-Bold', 10, BLACK_INK],
-      ['2', 'Helvetica-Bold', 7, BLACK_INK],
-      [' ', 'Helvetica-Bold', 10, BLACK_INK],
-      ['Spec', 'Helvetica', 10, WET_INK],
+      ['H', 'Helvetica-Bold', T, BLACK_INK],
+      ['2', 'Helvetica', S, BLACK_INK],
+      ['O ', 'Helvetica', T, BLACK_INK],
+      ['ft', 'Helvetica-Bold', T, BLACK_INK],
+      ['2', 'Helvetica-Bold', S, BLACK_INK],
+      [' ', 'Helvetica-Bold', T, BLACK_INK],
+      ['Spec', 'Helvetica', T, WET_INK],
     ]);
     const base = run[0].y;
-    expect(run.map((x) => Math.round((x.y - base) * 100) / 100)).toEqual([0, -1.5, 0, 0, 3.5, 0, 0]);
+    run.forEach((x, i) => expect(x.y - base).toBeCloseTo([0, -0.15 * T, 0, 0, 0.35 * T, 0, 0][i], 3));
     const w = await widthsAt();
     for (let i = 1; i < run.length; i += 1) expect(run[i].x).toBeCloseTo(run[i - 1].x + w(run[i - 1].text, run[i - 1].font, run[i - 1].size), 3);
     const link = (await linkRects(bytes)).find((l) => l.uri === '(https://example.com/s)')!;
     expect(link.rect[0]).toBeCloseTo(run[6].x, 3);
-    expect(link.rect[2]).toBeCloseTo(run[6].x + w('Spec', 'Helvetica', 10), 3);
+    expect(link.rect[2]).toBeCloseTo(run[6].x + w('Spec', 'Helvetica', T), 3);
+    // Centred: the line's drawn width sits in the middle of the 504pt text width.
+    const end = run[6].x + w('Spec', 'Helvetica', T);
+    expect((run[0].x + end) / 2).toBeCloseTo(306, 3);
   });
 
-  it('part regular without sub/superscript is drawn exactly as before', async () => {
+  it('part regular without sub/superscript: pieces end to end on one line, centred', async () => {
     const titleRich = '{b}IMPOR{/b}TANT {b}NOTICE{/b}';
     const bytes = await writeOmPdfBytes(body(html(CTX.trt, [page({ titleRich, title: 'IMPORTANT NOTICE', titleBoldMarks: true })])), 'T', { linkColor: '#1F58A5' });
     const run = titleRun(await drawn(bytes), 'IMPOR');
-    expect(run.map((x) => [x.text, x.font, x.size, x.x])).toEqual([
-      ['IMPOR', 'Helvetica-Bold', 10, 54],
-      ['TANT ', 'Helvetica', 10, run[1].x],
-      ['NOTICE', 'Helvetica-Bold', 10, run[2].x],
+    expect(run.map((x) => [x.text, x.font, x.size])).toEqual([
+      ['IMPOR', 'Helvetica-Bold', T],
+      ['TANT ', 'Helvetica', T],
+      ['NOTICE', 'Helvetica-Bold', T],
     ]);
     expect(new Set(run.map((x) => x.y)).size).toBe(1);
+    const w = await widthsAt();
+    for (let i = 1; i < run.length; i += 1) expect(run[i].x).toBeCloseTo(run[i - 1].x + w(run[i - 1].text, run[i - 1].font, T), 3);
+    expect((run[0].x + run[2].x + w('NOTICE', 'Helvetica-Bold', T)) / 2).toBeCloseTo(306, 3);
   });
 });
 

@@ -7,6 +7,9 @@ const MARGIN = 54;
 const LINE = 13;
 const FONT_SIZE = 10;
 const TITLE_SIZE = 14;
+// The title of a page of its own: bold and centred at the print title's 14px.
+const SOLO_TITLE_SIZE = 10.5;
+const SOLO_TITLE_LINE = LINE;
 
 /**
  * Symbol-menu characters Helvetica (WinAnsi) cannot encode. They are drawn with an embedded,
@@ -103,7 +106,9 @@ type Block =
   | { kind: 'img'; src: string }
   | { kind: 'gap' }
   /** Start of a landscape section (true) or the end of one (false). */
-  | { kind: 'orient'; landscape: boolean };
+  | { kind: 'orient'; landscape: boolean }
+  /** A page of its own (.om-solo-page) starts, or a page placed after a section ends: the next block starts a page. */
+  | { kind: 'break' };
 
 function splitWords(chars: Char[]): Word[] {
   const words: Word[] = [];
@@ -216,6 +221,9 @@ function blocksFromHtml(html: string, strip = false): Block[] {
   const push = (b: Block | null) => {
     if (b) out.push(b);
   };
+  // Where the last page of its own ended, when nothing has printed since: a section heading there
+  // starts a page of its own, as it does in print.
+  let soloEndAt = -1;
   // Loose text and inline markup of a text box or alert message print as lines (a <br> starts a new
   // one). An unclassed <div> (pasted markup) is read the same way; other block children are walked.
   const printLines = (container: Element) => {
@@ -262,6 +270,7 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       return;
     }
     if (tag === 'h2' || el.classList?.contains('om-major-heading')) {
+      if (soloEndAt === out.length && el.matches('h2.om-major-heading')) out.push({ kind: 'break' });
       push(headingBlock('h2', el, strip));
       return;
     }
@@ -269,7 +278,21 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       push(headingBlock('h3', el, strip));
       return;
     }
-    // The title of a page before the sections: bold, in the space a paragraph takes; one block per line (<br>).
+    // A page of its own starts a new page, as in print; one placed after a section also ends its page,
+    // and a section heading right after any of them starts the next. Its title is the bold, centred
+    // first line: the class of a page before the sections, the inline style of a page after a section.
+    if (el.classList?.contains('om-solo-page')) {
+      out.push({ kind: 'break' });
+      Array.from(el.children).forEach((child, i) => {
+        if (!i && child.tagName.toLowerCase() === 'p' && !child.classList.length && /font-weight:\s*700/.test(child.getAttribute('style') || '')) {
+          push(textBlock('title', wordsOf(child, strip)));
+        } else walk(child);
+      });
+      if (el.classList.contains('om-solo-page-mid')) out.push({ kind: 'break' });
+      soloEndAt = out.length;
+      return;
+    }
+    // The title of a page before the sections: bold and centred; one block per line (<br>).
     if (el.classList?.contains('om-solo-title')) {
       let part = doc.createElement('span');
       const flushTitle = () => {
@@ -511,6 +534,16 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
   // Cross-references: heading positions by anchor id, and links waiting for them (a link can point forward).
   const anchorAt = new Map<string, { page: PDFPage; top: number }>();
   const xrefLinks: { page: PDFPage; rect: number[]; id: string }[] = [];
+  // Left edge of the line being drawn: the margin, or further in for a centred line.
+  let left = MARGIN;
+  // Width of a line as it is drawn: each text-showing operator advances without kerning.
+  const lineWidth = (line: Word[], used: PDFFont, size: number) => {
+    if (hasMarks(line)) return drawnWidth(line, used, size, fonts);
+    const text = line.map((w) => w.text).join(' ');
+    const runs = fonts.symbol && SYMBOL_FONT_RE.test(text) ? runsOf(text) : [{ text, symbol: false }];
+    return runs.reduce((m, r) => m + unkernedWidth(r.text, r.symbol && fonts.symbol ? fonts.symbol : used, size), 0);
+  };
+  const centred = (width: number) => MARGIN + Math.max(0, (maxW - width) / 2);
 
   const linkWords = (line: Word[], used: PDFFont, size: number, baseline: number) => {
     let i = 0;
@@ -525,7 +558,7 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       const before = line.slice(0, i).map((w) => w.text).join(' ');
       const marked = hasMarks(line);
       const x =
-        MARGIN +
+        left +
         (i ? (marked ? drawnWidth(line.slice(0, i), used, size, fonts) + used.widthOfTextAtSize(' ', size) : measure(before + ' ', used, size, fonts)) : 0);
       // A marked line is drawn piece by piece without kerning, so its link area is measured the same way.
       const width = marked
@@ -548,9 +581,10 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     }
   };
 
-  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[]) => {
+  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false) => {
     lines.forEach((line, n) => {
       if (y < MARGIN + size) newPage();
+      left = center ? centred(lineWidth(line, used, size)) : MARGIN;
       if (!n) anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
       const text = line.map((w) => w.text).join(' ');
       const color = rgb(0.07, 0.07, 0.07);
@@ -575,7 +609,7 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       if (hasMarks(line)) {
         // Each piece at its own size and baseline, one after the other, so the text reads "H2O2".
         // With a link colour, linked words (and the space after them) are their own pieces in that colour.
-        let x = MARGIN;
+        let x = left;
         piecesOf(line, !!linkInk).forEach((p) => {
           const runFont = pieceFont(p, used, fonts);
           const rise = p.mark ? SCRIPT_RISE[p.mark] * size : 0;
@@ -600,7 +634,7 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
           at = end;
           i = j + 1;
         }
-        let runX = MARGIN;
+        let runX = left;
         let runAt = 0;
         const runs = fonts.symbol && SYMBOL_FONT_RE.test(text) ? runsOf(text) : [{ text, symbol: false }];
         runs.forEach((r) => {
@@ -616,24 +650,36 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
           runX += runFont.widthOfTextAtSize(r.text, size);
           runAt = runEnd;
         });
-      } else draw(text, MARGIN, color);
+      } else draw(text, left, color);
       linkWords(line, used, size, y - size);
       y -= gap;
     });
+    left = MARGIN;
   };
 
   // A title with words or letters set regular: Helvetica for those, Helvetica-Bold for the rest, each piece
   // drawn after the one before it; sub/superscript pieces at their smaller size and own baseline; a linked
   // word in the link colour with its own link area. Lines are wrapped at bold widths, which are never narrower.
-  const drawWeightedLines = (lines: Word[][]) => {
-    const size = FONT_SIZE;
+  const drawWeightedLines = (lines: Word[][], size: number, gap: number, center: boolean) => {
     const color = rgb(0.07, 0.07, 0.07);
     type TitlePiece = { text: string; regular: boolean; mark: Mark };
     const runsIn = (pc: TitlePiece) => (fonts.symbol && SYMBOL_FONT_RE.test(pc.text) ? runsOf(pc.text) : [{ text: pc.text, symbol: false }]);
     const sizeOf = (pc: TitlePiece) => (pc.mark ? size * SCRIPT_SCALE : size);
+    // Drawn width of a line: each character in its weight and size, the space after a word at the line's size.
+    const weightedWidth = (line: Word[]) =>
+      line.reduce((m, w, k) => {
+        const chars = Array.from(w.text);
+        const wide = chars.reduce((a, c, n) => {
+          const used = w.regular?.[n] ? font : bold;
+          const runFont = fonts.symbol && SYMBOL_FONT_SET.has(c) ? fonts.symbol : used;
+          return a + runFont.widthOfTextAtSize(c, w.marks?.[n] ? size * SCRIPT_SCALE : size);
+        }, 0);
+        const space = k < line.length - 1 ? (w.regular?.[chars.length - 1] ? font : bold).widthOfTextAtSize(' ', size) : 0;
+        return m + wide + space;
+      }, 0);
     lines.forEach((line) => {
       if (y < MARGIN + size) newPage();
-      let x = MARGIN;
+      let x = center ? centred(weightedWidth(line)) : MARGIN;
       line.forEach((w, k) => {
         const ink = w.href && linkInk ? linkInk : color;
         const start = x;
@@ -687,7 +733,7 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
         });
         page.node.addAnnot(pdf.context.register(annot));
       });
-      y -= LINE;
+      y -= gap;
     });
   };
 
@@ -716,6 +762,11 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     }
     if (b.kind === 'gap') {
       y -= 4;
+      continue;
+    }
+    if (b.kind === 'break') {
+      // A page already empty is not turned again (two pages of their own back to back), nor is one at the end.
+      if (y !== pageH - MARGIN && blocks.slice(bi + 1).some((n) => n.kind !== 'break' && n.kind !== 'gap')) newPage();
       continue;
     }
     if (b.kind === 'orient') {
@@ -752,9 +803,9 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       continue;
     }
     if (b.kind === 'title') {
-      const lines = wrap(b.words, bold, FONT_SIZE, maxW, fonts);
-      if (b.words.some((w) => w.regular?.some(Boolean))) drawWeightedLines(lines);
-      else drawLines(lines, bold, FONT_SIZE, LINE);
+      const lines = wrap(b.words, bold, SOLO_TITLE_SIZE, maxW, fonts);
+      if (b.words.some((w) => w.regular?.some(Boolean))) drawWeightedLines(lines, SOLO_TITLE_SIZE, SOLO_TITLE_LINE, true);
+      else drawLines(lines, bold, SOLO_TITLE_SIZE, SOLO_TITLE_LINE, undefined, true);
       // The lines of a title follow one another; the space a paragraph leaves comes after the last.
       if (blocks[bi + 1]?.kind !== 'title') y -= 4;
       continue;

@@ -1,0 +1,201 @@
+// @vitest-environment jsdom
+// Pages of their own (a page before the sections, a page after a section) start a page in the text PDF as
+// they do in print; a page placed after a section also ends its page; a section heading right after one
+// starts a page in both PDFs. No blank pages. Books without such pages print exactly as on main.
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createHash } from 'node:crypto';
+import { PDFDocument, PDFName, PDFRawStream, PDFRef, StandardFonts, decodePDFRawStream } from 'pdf-lib';
+import { writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { installTheadRunningHeader } from '@/lib/om-pdf-export';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { emptySectionOverrides } from '@/lib/om-section-overrides';
+import { getOmTemplate } from '@/lib/om-template';
+import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
+import type { CustomSection } from '@/components/OmSectionInsert';
+import { atRevisionDate } from './fixtures/revision-date';
+
+type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
+const CTX: Record<'trt' | 'ps', Ctx> = {
+  trt: { documentNumber: 'MCI-TRT-9999997-OMM-REV0', projectType: 'TRT', docType: 'OMM', wetTemplateId: 'plh-goby' } as Ctx,
+  ps: { documentNumber: 'MCI-PS-9999997-OMM-REV0', projectType: 'PS', docType: 'OMM', psTemplateId: 'ps-go-by' } as Ctx,
+};
+const solo = (id: string, title: string, insertAfter = 'front'): CustomSection => ({
+  id, sectionNum: '0', title, content: `${title} body text.`, level: 1, page: true, insertAfter,
+});
+const html = (ctx: Ctx, pages: CustomSection[]) => {
+  const tpl = getOmTemplate(ctx.projectType, { wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, documentNumber: ctx.documentNumber });
+  return atRevisionDate(() =>
+    buildOmDocumentHtml({
+      ctx,
+      cover: emptyCover(),
+      revisionRows: defaultRevisionRows(ctx),
+      fields: initialOmFields(ctx as never),
+      fixed: tpl.fixed,
+      customSections: pages.length ? { 0: pages } : {},
+      mediaMap: initialOmMedia(ctx.projectType, null, false, ctx.psTemplateId, ctx.wetTemplateId, ctx.docType, ctx.documentNumber),
+      sectionOverrides: emptySectionOverrides(),
+    })
+  );
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-19T12:00:00Z'));
+});
+afterEach(() => vi.useRealTimers());
+
+type Drawn = { font: string; size: number; x: number; y: number; text: string };
+/** The strings drawn on each page, in drawing order. */
+async function pages(bytes: Uint8Array): Promise<Drawn[][]> {
+  const pdf = await PDFDocument.load(bytes);
+  return pdf.getPages().map((p) => {
+    const out: Drawn[] = [];
+    const contents = p.node.get(PDFName.of('Contents'));
+    const refs = contents instanceof PDFRef ? [contents] : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
+    refs.forEach((r) => {
+      const ops = Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1');
+      for (const m of ops.matchAll(/\/(\S+) ([\d.]+) Tf\s*[\d.]+ TL\s*1 0 0 1 ([\d.-]+) ([\d.-]+) Tm\s*<([0-9A-Fa-f]*)> Tj/g)) {
+        out.push({ font: m[1].replace(/-\d+$/, ''), size: Number(m[2]), x: Number(m[3]), y: Number(m[4]), text: Buffer.from(m[5], 'hex').toString('latin1') });
+      }
+    });
+    return out;
+  });
+}
+const lines = (pg: Drawn[]) => pg.map((d) => d.text.trim()).filter(Boolean);
+/** Index of the page whose first drawn line starts with text, or -1. */
+const startsPage = (pp: Drawn[][], text: string) => pp.findIndex((pg) => (lines(pg)[0] || '').startsWith(text));
+const noBlankPage = (pp: Drawn[][]) => expect(pp.map((pg, i) => [i, lines(pg).length > 0])).toEqual(pp.map((_, i) => [i, true]));
+
+describe('text PDF: a page before the sections', () => {
+  for (const [brand, ctx] of Object.entries(CTX)) {
+    it(`${brand}: starts its own page after the contents, and Section 1.0 starts the next page`, async () => {
+      const pp = await pages(await writeOmPdfBytes(html(ctx, [solo('pgn', 'IMPORTANT NOTICE')]), 'T'));
+      const at = startsPage(pp, 'IMPORTANT NOTICE');
+      expect(at).toBeGreaterThan(0);
+      expect(lines(pp[at])).toEqual(['IMPORTANT NOTICE', 'IMPORTANT NOTICE body text.']);
+      // The contents end on the page before it.
+      expect(lines(pp[at - 1]).some((l) => /^\d+\.0\b/.test(l))).toBe(true);
+      expect(startsPage(pp, 'Section 1.0')).toBe(at + 1);
+      noBlankPage(pp);
+    });
+  }
+
+  it('two back to back: each on its own page, no blank page between them', async () => {
+    const pp = await pages(await writeOmPdfBytes(html(CTX.trt, [solo('pga', 'FIRST NOTICE'), solo('pgb', 'SECOND NOTICE')]), 'T'));
+    const a = startsPage(pp, 'FIRST NOTICE');
+    expect(a).toBeGreaterThan(0);
+    expect(startsPage(pp, 'SECOND NOTICE')).toBe(a + 1);
+    expect(startsPage(pp, 'Section 1.0')).toBe(a + 2);
+    noBlankPage(pp);
+  });
+
+  it('a page that is already empty is not turned again: one at the very start makes no blank first page', async () => {
+    const pp = await pages(await writeOmPdfBytes('<div class="om-solo-page"><p class="om-solo-title" style="x">NOTICE</p><div class="om-indent">Body.</div></div><p>After</p>', 'T'));
+    expect(pp.map(lines)).toEqual([['NOTICE', 'Body.', 'After']]);
+  });
+
+  it('the title is bold 10.5pt and centred, as in print', async () => {
+    const pp = await pages(await writeOmPdfBytes(html(CTX.ps, [solo('pgn', 'IMPORTANT NOTICE')]), 'T'));
+    const t = pp[startsPage(pp, 'IMPORTANT NOTICE')][0];
+    const f = await (await PDFDocument.create()).embedFont(StandardFonts.HelveticaBold);
+    const w = Array.from('IMPORTANT NOTICE').reduce((m, c) => m + f.widthOfTextAtSize(c, 10.5), 0);
+    expect([t.font, t.size]).toEqual(['Helvetica-Bold', 10.5]);
+    expect(t.x + w / 2).toBeCloseTo(306, 3);
+  });
+});
+
+describe('text PDF: a page after a section', () => {
+  for (const [brand, ctx] of Object.entries(CTX)) {
+    it(`${brand}: starts a page and ends it; what follows starts the next page`, async () => {
+      const plain = await pages(await writeOmPdfBytes(html(ctx, []), 'T'));
+      const pp = await pages(await writeOmPdfBytes(html(ctx, [solo('pgm', 'MID NOTE', '1.2')]), 'T'));
+      const at = startsPage(pp, 'MID NOTE');
+      expect(at).toBeGreaterThan(0);
+      expect(lines(pp[at])).toEqual(['MID NOTE', 'MID NOTE body text.']);
+      // The first line printed after 1.2 (and its content) on main starts the page after it.
+      const section13 = lines(plain.flat()).find((l) => /^Section 1\.3\b/.test(l))!;
+      expect(startsPage(pp, section13)).toBe(at + 1);
+      noBlankPage(pp);
+    });
+  }
+
+  it('the title is bold 10.5pt and centred', async () => {
+    const pp = await pages(await writeOmPdfBytes(html(CTX.trt, [solo('pgm', 'MID NOTE', '1.2')]), 'T'));
+    const t = pp[startsPage(pp, 'MID NOTE')][0];
+    const f = await (await PDFDocument.create()).embedFont(StandardFonts.HelveticaBold);
+    const w = Array.from('MID NOTE').reduce((m, c) => m + f.widthOfTextAtSize(c, 10.5), 0);
+    expect([t.font, t.size]).toEqual(['Helvetica-Bold', 10.5]);
+    expect(t.x + w / 2).toBeCloseTo(306, 3);
+  });
+
+  it('two back to back: one page each, no blank page between them', async () => {
+    const pp = await pages(await writeOmPdfBytes(html(CTX.trt, [solo('pgm', 'MID ONE', '1.2'), solo('pgn', 'MID TWO', '1.2')]), 'T'));
+    const a = startsPage(pp, 'MID ONE');
+    expect(a).toBeGreaterThan(0);
+    expect(startsPage(pp, 'MID TWO')).toBe(a + 1);
+    expect(lines(pp[a + 2])[0]).toMatch(/^Section 1\.3\b/);
+    noBlankPage(pp);
+  });
+
+  it('one at the very end leaves no blank last page', async () => {
+    const pp = await pages(await writeOmPdfBytes('<p>Before</p><div class="om-solo-page om-solo-page-mid"><p style="text-align:center;font-weight:700;">LAST</p></div>', 'T'));
+    expect(pp.map(lines)).toEqual([['Before'], ['LAST']]);
+  });
+
+  it('a page and the page before the sections together: no blank page anywhere', async () => {
+    const pp = await pages(await writeOmPdfBytes(html(CTX.ps, [solo('pgn', 'IMPORTANT NOTICE'), solo('pgm', 'MID NOTE', '1.2')]), 'T'));
+    expect(startsPage(pp, 'IMPORTANT NOTICE')).toBeGreaterThan(0);
+    expect(startsPage(pp, 'MID NOTE')).toBeGreaterThan(startsPage(pp, 'Section 1.0'));
+    noBlankPage(pp);
+  });
+});
+
+describe('print: the section after a page before the sections', () => {
+  const shell = (doc: string) => {
+    const d = new DOMParser().parseFromString(`<!DOCTYPE html><html><head></head><body><div id="om-root">${doc}</div></body></html>`, 'text/html');
+    installTheadRunningHeader(d);
+    return d;
+  };
+  const majorRows = (d: Document) =>
+    [...d.querySelectorAll('table.om-print-shell > tbody > tr')].filter((tr) => tr.querySelector('h2.om-major-heading'));
+  for (const [brand, ctx] of Object.entries(CTX)) {
+    it(`${brand}: Section 1.0 starts a page after it; every other section breaks as before`, () => {
+      const without = majorRows(shell(html(ctx, [])));
+      const rows = majorRows(shell(html(ctx, [solo('pgn', 'IMPORTANT NOTICE')])));
+      expect(without[0].classList.contains('om-major-break')).toBe(false);
+      expect(rows.map((r) => r.classList.contains('om-major-break'))).toEqual(without.map(() => true));
+      // The row before Section 1.0 holds the page before the sections.
+      expect((rows[0].previousElementSibling as Element).querySelector('.om-solo-page')).not.toBeNull();
+    });
+  }
+  it('a page after a section changes no section break (it already ends its page)', () => {
+    const without = majorRows(shell(html(CTX.trt, [])));
+    const rows = majorRows(shell(html(CTX.trt, [solo('pgm', 'MID NOTE', '1.2')])));
+    expect(rows.map((r) => r.className)).toEqual(without.map((r) => r.className));
+  });
+});
+
+// Books without pages of their own: the same bytes as main 1d22806 (fake clock 2026-10-19T12:00Z, title 'T';
+// print shell HTML after installTheadRunningHeader). Hashes taken on main.
+const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
+const MAIN_TEXT_PDF: Record<string, string> = {
+  trt: '9367c66d9aa2af84dbf2e5c404534ac3954f5868eed6500d74855023ac7255e1',
+  ps: '4d5fe6fdcf737afa48ae8ca4364103fb728dcc6972f7f617045ffe94172f48cf',
+};
+const MAIN_PRINT_SHELL: Record<string, string> = {
+  trt: '1f5d8d0d97bc20a46ef049e0b2f8ba81ee0039d51e6976829ee279b187b4e307',
+  ps: '2e06e418323a452788924bd6c889865963da6807fc02f7e02b311f5e5be8a9f4',
+};
+describe('books without pages of their own print as on main', () => {
+  for (const [brand, ctx] of Object.entries(CTX)) {
+    it(`${brand}: text PDF bytes and print shell HTML unchanged`, async () => {
+      const doc = html(ctx, []);
+      // As the app writes it: WET links in WET blue.
+      expect(sha(await writeOmPdfBytes(doc, 'T', brand === 'trt' ? { linkColor: '#1F58A5' } : {}))).toBe(MAIN_TEXT_PDF[brand]);
+      const d = new DOMParser().parseFromString(`<!DOCTYPE html><html><head></head><body><div id="om-root">${doc}</div></body></html>`, 'text/html');
+      installTheadRunningHeader(d);
+      expect(sha(d.documentElement.outerHTML)).toBe(MAIN_PRINT_SHELL[brand]);
+    });
+  }
+});
