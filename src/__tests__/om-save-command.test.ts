@@ -531,4 +531,17 @@ describe('the owed mark a local copy carries (PR #79 r6 M1)', () => {
     recordOwedCarried('D', s, raw, 'T4');
     expect(owedCarriedByLocalCopy('D', s.getItem, 'T4')).toBeNull();
   });
+
+  it('a copy kept without held work drops the record, even one kept at the same savedAt', async () => {
+    const { markOwedServerSave, owedServerSaveKey, recordOwedCarried, owedCarriedByLocalCopy, OWED_CARRIED_PREFIX } = await import('@/lib/om-save-command');
+    const s = mem3();
+    markOwedServerSave('D', s, 10, 'a@x.com');
+    const raw = s.getItem(owedServerSaveKey('D'))!;
+    recordOwedCarried('D', s, raw, 'T5');
+    expect(owedCarriedByLocalCopy('D', s.getItem, 'T5')).toBe(raw);
+    // Another builder (one that loaded the server copy) keeps its copy here in the same millisecond.
+    recordOwedCarried('D', s, null, 'T5');
+    expect(s.getItem(OWED_CARRIED_PREFIX + 'D')).toBeNull();
+    expect(owedCarriedByLocalCopy('D', s.getItem, 'T5')).toBeNull();
+  });
 });
