@@ -69,6 +69,8 @@ type StoredCustomSection = {
   align?: unknown;
   border?: boolean;
   page?: boolean;
+  titleRich?: unknown;
+  titleBoldMarks?: unknown;
 };
 
 export type LoadedDraft = {
@@ -190,6 +192,8 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
         insertAfter: anchor || (solo ? 'front' : undefined),
         ...(isBox ? { box: true as const, align, border: item.border !== false } : {}),
         ...(solo ? { page: true as const } : {}),
+        ...(solo && typeof item.titleRich === 'string' ? { titleRich: item.titleRich } : {}),
+        ...(solo && typeof item.titleRich === 'string' && item.titleBoldMarks === true ? { titleBoldMarks: true } : {}),
       };
     });
   });
