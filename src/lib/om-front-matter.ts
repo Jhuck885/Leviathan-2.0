@@ -3,6 +3,7 @@
 import { displayDocNumber } from './om-unnumbered';
 import { OM_FONT_STACK, tableHeaderBlue, type SectionTable } from './om-media';
 import {
+  brandHeaderLogoDataUrl,
   brandLogoDataUrl,
   brandPageRule,
   HEADER_LOGO_HEIGHT,
@@ -271,7 +272,7 @@ export function pageFooterHtml(): string {
 }
 
 export function pageHeaderHtml(projectType: string, documentNumber: string): string {
-  const logo = brandLogoDataUrl(projectType);
+  const logo = brandHeaderLogoDataUrl(projectType);
   const h = HEADER_LOGO_HEIGHT;
   const title = displayDocNumber(documentNumber) || 'O&M Manual';
   return (

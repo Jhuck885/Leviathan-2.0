@@ -52,7 +52,10 @@ function wordmarkDataUrl(label: string, fill: string): string {
 export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
 
 
-export const WET_LOGO_PATH = '/branding/WET_Primary_Logo.png';
+export const WET_LOGO_PATH = '/branding/WET_Primary_Logo_2026.png';
+
+/** WET running header: the 2026 mark without the "A brand of Motor Controls Inc." line, which is unreadable at 34px. */
+export const WET_HEADER_LOGO_PATH = '/branding/WET_Primary_Logo_2026_header.png';
 
 const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);
 
@@ -84,6 +87,10 @@ export function brandLogoDataUrl(projectType: string): string {
     default:
       return MCI_LOGO_PATH;
   }
+}
+
+export function brandHeaderLogoDataUrl(projectType: string): string {
+  return brandingFromProjectType(projectType) === 'wet' ? WET_HEADER_LOGO_PATH : brandLogoDataUrl(projectType);
 }
 
 export function brandTableBlue(projectType: string): string {
