@@ -320,7 +320,17 @@ function applyColorMarkers(s: string, forPrint = false): string {
 
 const FONT_STEPS = [12, 14, 16, 18, 22, 28];
 
-export function nextFontSize(current: number | null, dir: 1 | -1): number | null {
+/**
+ * The next size step. With `base` (the text's own size, e.g. a 14px title) the steps start from it: up or down
+ * one step, never past the ends, and back to the base it is stored as no size.
+ */
+export function nextFontSize(current: number | null, dir: 1 | -1, base?: number): number | null {
+  if (base) {
+    const at = current ?? base;
+    const step = dir > 0 ? FONT_STEPS.find((n) => n > at) : [...FONT_STEPS].reverse().find((n) => n < at);
+    const next = step ?? at;
+    return next === base ? null : next;
+  }
   const now = current && current > 11 ? current : 0;
   if (dir > 0) return FONT_STEPS.find((n) => n > now) ?? FONT_STEPS[FONT_STEPS.length - 1];
   if (!now) return null;
@@ -922,7 +932,8 @@ export function applyRichStyle(
   start: number,
   end: number,
   kind: 'b' | 'i' | 'u' | 'color' | 'size' | RichScript,
-  hex?: string | null
+  hex?: string | null,
+  base?: number
 ): string {
   const chars = richChars(parseRichRuns(raw));
   let from = Math.max(0, start);
@@ -982,7 +993,7 @@ export function applyRichStyle(
   } else if (kind === 'size') {
     const dir: 1 | -1 = hex === '-' ? -1 : 1;
     targets.forEach((c) => {
-      c.size = nextFontSize(c.size, dir);
+      c.size = nextFontSize(c.size, dir, base);
     });
   } else {
     const next = hex ? normalizeHex(hex) : null;
@@ -1105,6 +1116,40 @@ export const EDITOR_LINK_COLOR = 'var(--om-link-color, #00468B)';
 
 export function displayLineHtml(raw: string, linkColor = EDITOR_LINK_COLOR): string {
   return applyMarkers(escHtml(splitLineAlign(raw).text), linkColor, false);
+}
+
+/**
+ * A full page's title as print HTML: the inline styles and links of each line (alignment markers and
+ * indentation are not used in a title), lines joined with a break.
+ */
+export function formatRichTitle(raw: string, opts: { linkColor?: string; xref?: XrefRender } = {}): string {
+  return keepFieldText(raw)
+    .split('\n')
+    .map((line) => splitLineAlign(line.trim()).text.trim())
+    .filter(Boolean)
+    .map((line) => applyMarkers(escHtml(line), opts.linkColor || '#00468B', true, opts.xref))
+    .filter(Boolean)
+    .join(' <br>');
+}
+
+/** Whether every visible character of these rich-text lines is bold (true when there is none). */
+export function richAllBold(lines: string[]): boolean {
+  return lines.every((raw) => richChars(parseRichRuns(raw)).every((c) => c.b || !c.ch.trim()));
+}
+
+/** A rich-text line with all of it bold (on) or none of it (off). */
+export function setRichBold(raw: string, on: boolean): string {
+  const chars = richChars(parseRichRuns(raw));
+  if (on ? chars.every((c) => c.b) : !chars.some((c) => c.b)) return raw;
+  // The bold toggle turns a mixed line all bold, and an all-bold one all regular.
+  const allOn = chars.every((c) => c.b) ? raw : applyRichStyle(raw, 0, Number.MAX_SAFE_INTEGER, 'b');
+  return on ? allOn : applyRichStyle(allOn, 0, Number.MAX_SAFE_INTEGER, 'b');
+}
+
+/** True when a plain title reads the same as rich text: no markers, link syntax or references in it. */
+export function plainTitleReadsAsRich(title: string): boolean {
+  const t = String(title || '').trim();
+  return !/\n/.test(t) && formatRichTitle(t, { xref: () => '\uE002' }) === escHtml(t);
 }
 
 export function stripColorMarkers(s: string): string {

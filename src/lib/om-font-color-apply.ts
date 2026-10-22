@@ -142,10 +142,11 @@ export function applyMultiLineItalic(
 export function applyMultiLineFontSize(
   root: HTMLElement,
   dir: 1 | -1,
-  saved?: ColorSavedSel | null
+  saved?: ColorSavedSel | null,
+  base?: number
 ): HTMLElement[] {
   return paintJobs(jobsFor(root, saved), (raw, start, end) =>
-    applyRichStyle(raw, start, end, 'size', dir > 0 ? '+' : '-')
+    applyRichStyle(raw, start, end, 'size', dir > 0 ? '+' : '-', base)
   );
 }
 export function applyMultiLineUnderline(
