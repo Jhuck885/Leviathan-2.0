@@ -54,7 +54,7 @@ import {
 import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import { canvasMajors, rebucketCustomSections } from '@/lib/om-custom-buckets';
-import { isOrphanPage, pageAnchorKeys } from '@/lib/om-page-anchors';
+import { isOrphanPage, pageAnchorKeys, pageAnchorNum, pageIsAt } from '@/lib/om-page-anchors';
 import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
@@ -74,6 +74,7 @@ export function SoloPageCard({
   onPatch,
   onRemove,
   onAddBeside,
+  afterNum,
 }: {
   page: CustomSection;
   media: SectionMedia;
@@ -82,6 +83,8 @@ export function SoloPageCard({
   onPatch: (patch: Partial<CustomSection>) => void;
   onRemove: () => void;
   onAddBeside: (side: 'before' | 'after') => void;
+  /** The shown number of the section the page is placed after (a custom id reads as its number). */
+  afterNum?: string;
 }) {
   const boxes = sectionTextBoxes(media);
   const flow = pageFlowOf(media);
@@ -108,7 +111,7 @@ export function SoloPageCard({
     <div id={`om-sec-${page.id}`} className="mt-2 rounded border border-[#1565A3]/40 bg-white p-2">
       <div className="flex items-center justify-between gap-2 mb-1">
         <span className="text-[10px] font-semibold text-gray-500">
-          {page.insertAfter && page.insertAfter !== 'front' ? `Page after ${page.insertAfter}` : 'Page before the sections'}
+          {page.insertAfter && page.insertAfter !== 'front' ? `Page after ${afterNum || page.insertAfter}` : 'Page before the sections'}
         </span>
         <button type="button" onClick={onRemove} className="text-[10px] font-semibold text-red-600">
           Remove page
@@ -452,6 +455,7 @@ export function OmBuilderCanvas(props: {
     <OmPortraitInWide key={page.id}>
     <SoloPageCard
       page={page}
+      afterNum={pageAnchorNum(String(page.insertAfter || ''), Object.values(customSections).flat())}
       media={getMedia(mediaMap, page.id)}
       projectType={ctx.projectType}
       onMediaChange={(next) => onMediaChange(page.id, next)}
@@ -485,14 +489,19 @@ export function OmBuilderCanvas(props: {
     </OmPortraitInWide>
   );
 
-  const pagesAt = (anchor: string) =>
+  // A page placed at a section that is not shown (or never was), or after a parent-only heading,
+  // shows in the Standalone pages list (print puts it at the end) and nowhere else.
+  const anchorKeys = pageAnchorKeys(tpl.fixed, Object.values(customSections).flat(), sectionOverrides.numbers || {}, sectionOverrides.hidden || []);
+
+  // id: a custom section, whose pages store its id once its number changed.
+  const pagesAt = (anchor: string, id?: string) =>
     soloPagesOf(customSections)
-      .filter((page) => !page.insertBefore && String(page.insertAfter || 'front') === anchor)
+      .filter((page) => !page.insertBefore && pageIsAt(page.insertAfter || 'front', anchor, id) && !isOrphanPage(page, anchorKeys))
       .map((page) => renderSoloPage(page));
 
-  const pagesBefore = (anchor: string) =>
+  const pagesBefore = (anchor: string, id?: string) =>
     soloPagesOf(customSections)
-      .filter((page) => String(page.insertBefore || '') === anchor)
+      .filter((page) => pageIsAt(page.insertBefore, anchor, id) && !isOrphanPage(page, anchorKeys))
       .map((page) => renderSoloPage(page));
 
   const setSafetyLegend = (next: SectionOverrides['safetyLegend']) =>
@@ -586,11 +595,8 @@ export function OmBuilderCanvas(props: {
             Pages before the sections. + Page before and + Page after add another page in that spot. Not numbered.
           </p>
           {pagesAt('front')}
-          {(() => {
-            // A page placed at a section that is not shown (or never was) shows here, and prints at the front.
-            const keys = pageAnchorKeys(tpl.fixed, Object.values(customSections).flat(), sectionOverrides.numbers || {}, sectionOverrides.hidden || []);
-            return soloPagesOf(customSections).filter((page) => isOrphanPage(page, keys));
-          })()
+          {soloPagesOf(customSections)
+            .filter((page) => isOrphanPage(page, anchorKeys))
             .map((page) => renderSoloPage(page))}
         </div>
 

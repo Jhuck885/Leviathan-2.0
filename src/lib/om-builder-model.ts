@@ -170,6 +170,15 @@ export function storedLevel(level: unknown, sectionNum: string): SectionLevel {
 export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   if (!raw || typeof raw !== 'object') return {};
   const out: Record<number, CustomSection[]> = {};
+  // A page before a custom section stores the custom's id once the custom's number changed.
+  const sectionIds = new Set<string>();
+  Object.values(raw as Record<string, unknown[]>).forEach((list) => {
+    if (!Array.isArray(list)) return;
+    list.forEach((item) => {
+      const it = item as StoredCustomSection;
+      if (it && typeof it === 'object' && it.id && !isSoloPage(it)) sectionIds.add(String(it.id));
+    });
+  });
   Object.entries(raw as Record<string, unknown[]>).forEach(([k, list]) => {
     const major = parseInt(k, 10);
     if (!Array.isArray(list)) return;
@@ -183,10 +192,10 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
         item.box === true ||
         (lvl !== 1 && !!anchor && anchor === sectionNum && (storedTitle === '' || storedTitle === 'Custom'));
       const solo = isSoloPage(item);
-      // A page before a section stores that section's number; anything else loads as a front page.
+      // A page before a section stores that section's number (or a custom section's id); anything else loads as a front page.
       const rawBefore: unknown = (item as { insertBefore?: unknown }).insertBefore;
       const beforeText = typeof rawBefore === 'string' || typeof rawBefore === 'number' ? String(rawBefore).trim() : '';
-      const before = solo && /^\d+(\.\d+)*$/.test(beforeText) ? beforeText : '';
+      const before = solo && (/^\d+(\.\d+)*$/.test(beforeText) || sectionIds.has(beforeText)) ? beforeText : '';
       const badBefore = solo && !before && rawBefore !== undefined && rawBefore !== null && rawBefore !== '';
       const align = textAlignOf(item.align);
       return {

@@ -48,7 +48,7 @@ import {
   refileCustomBuckets,
 } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
-import { isOrphanPage, pageAnchorKeys } from './om-page-anchors';
+import { pageAnchorNum, pageIsAt } from './om-page-anchors';
 import { isWspDocType } from './om-template-wsp';
 
 export interface OmDocContext {
@@ -555,6 +555,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     html += renderPdfPackNote(s.id, mediaMap, majorColor, accentColor);
   };
 
+  const allCustoms = Object.values(customSections || {}).flat() as CustomSec[];
   const soloPages: CustomSec[] = [];
   Object.values(customSections || {}).forEach((list) => {
     (list || []).forEach((s) => {
@@ -564,7 +565,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const usedPages = new Set<string>();
   const soloPageHtml = (s: CustomSec) => {
     printsHere.add(s.id);
-    const mid = String(s.insertAfter || s.insertBefore || '').includes('.');
+    const mid = pageAnchorNum(String(s.insertAfter || s.insertBefore || ''), allCustoms).includes('.');
     const title = (s.title || '').trim();
     let inner = '';
     if (!(s.insertAfter && s.insertAfter !== 'front')) {
@@ -617,33 +618,26 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       `${mid ? 'page-break-after:always;break-after:page;' : ''}">${inner || '<p>&nbsp;</p>'}</div>`
     );
   };
-  const emitPagesBefore = (anchor: string) => {
+  // id: a custom section, whose pages store its id once its number changed.
+  const emitPagesBefore = (anchor: string, id?: string) => {
     soloPages.forEach((s) => {
       if (usedPages.has(s.id)) return;
-      if (String(s.insertBefore || '') !== anchor) return;
+      if (!pageIsAt(s.insertBefore, anchor, id)) return;
       soloPage(s);
       usedPages.add(s.id);
     });
   };
-  const emitPagesAt = (anchor: string) => {
+  const emitPagesAt = (anchor: string, id?: string) => {
     soloPages.forEach((s) => {
       if (usedPages.has(s.id)) return;
       if (s.insertBefore) return;
-      if (String(s.insertAfter || 'front') !== anchor) return;
+      if (!pageIsAt(s.insertAfter || 'front', anchor, id)) return;
       soloPage(s);
       usedPages.add(s.id);
     });
   };
 
   emitPagesAt('front');
-  // A page placed at a section that is not shown (or never was) prints at the front, where the canvas shows it.
-  const anchorKeys = pageAnchorKeys(baseFixed, Object.values(customSections).flat(), overrides.numbers || {}, overrides.hidden || []);
-  soloPages.forEach((s) => {
-    if (usedPages.has(s.id) || !isOrphanPage(s, anchorKeys)) return;
-    soloPage(s);
-    usedPages.add(s.id);
-  });
-  const frontEnd = html.length;
   /**
    * A parent-only heading (5.10, 1.3): pages placed before it print before it. When the heading
    * prints with nothing under it before its first subsection, pages placed before that
@@ -710,7 +704,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const majorTitle = stripLeadingNum(String(n), rawMajorTitle);
 
     const shownMajor = (overrides.numbers?.[majorId] || '').trim() || String(n);
-    emitPagesBefore(String(n));
+    emitPagesBefore(String(n), majorCustom?.id);
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
     addHeading(1, shownMajor, majorTitle, majorCustom ? [majorId, majorCustom.id] : [majorId]);
@@ -886,9 +880,9 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
             }
           }
         }
-        emitPagesBefore(s.sectionNum);
+        emitPagesBefore(s.sectionNum, s.id);
         renderCustom(s);
-        emitPagesAt(s.sectionNum);
+        emitPagesAt(s.sectionNum, s.id);
         const twinId = fixedByNum.get(s.sectionNum);
         if (twinId) renderMediaLeftOnFixed(twinId, s.id);
       }
@@ -912,7 +906,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
     closeLandscape();
     html += `</div>`;
-    emitPagesAt(String(n));
+    emitPagesAt(String(n), majorCustom?.id);
     return true;
   };
 
@@ -928,7 +922,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       list.find((s) => String(s.sectionNum) === String(n));
     const rest = list.filter((s) => !heading || s.id !== heading.id);
 
-    emitPagesBefore(String(n));
+    emitPagesBefore(String(n), heading?.id);
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
     if (heading) {
@@ -938,13 +932,13 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       addHeading(1, String(n), `Section ${n}`);
     }
     rest.forEach((s) => {
-      emitPagesBefore(s.sectionNum);
+      emitPagesBefore(s.sectionNum, s.id);
       renderCustom(s);
-      emitPagesAt(s.sectionNum);
+      emitPagesAt(s.sectionNum, s.id);
     });
     closeLandscape();
     html += `</div>`;
-    emitPagesAt(String(n));
+    emitPagesAt(String(n), heading?.id);
   };
 
   // One list of majors in number order (same comparator as the TOC), so the body
@@ -968,12 +962,10 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   });
 
   closeLandscape();
-  // A page whose section did not print goes to the front, after the pages placed there.
-  let leftover = '';
+  // A page whose section did not print (or that is placed after a parent-only heading) prints at the end, as before.
   soloPages.forEach((s) => {
-    if (!usedPages.has(s.id)) leftover += soloPageHtml(s);
+    if (!usedPages.has(s.id)) html += soloPageHtml(s);
   });
-  if (leftover) html = html.slice(0, frontEnd) + leftover + html.slice(frontEnd);
 
   if (opts.legendDropped) {
     const keys = [

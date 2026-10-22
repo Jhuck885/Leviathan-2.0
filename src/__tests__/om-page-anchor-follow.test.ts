@@ -167,17 +167,34 @@ describe('M2: the section a page is placed at is removed', () => {
       else for (const x of ['PB12', 'PB5', 'PB53']) expect(around(TRT, st, x).prev).toMatch(/^1\.0 /);
     });
   }
-  it('a page placed at a section that is not shown prints at the front (it used to print at the end)', () => {
+  // r3 (SuperGrok M2/M3): a page whose section never prints keeps main's place, the end, in stored order.
+  it('a page placed at a section that is not shown prints at the end, as on main', () => {
     const st = withPages(base0(), [page('pgF', 'PFRONT', { insertAfter: 'front' }), page('pgO', 'PORPHB', { insertBefore: '5.99' }), page('pgP', 'PORPHA', { insertAfter: '7.7' })]);
-    expect(spot(TRT, st, 'PORPHB')).toBe('front');
-    expect(spot(TRT, st, 'PORPHA')).toBe('front');
+    expect(spot(TRT, st, 'PFRONT')).toBe('front');
+    expect(around(TRT, st, 'PORPHB').next).toBe('(end)');
+    expect(around(TRT, st, 'PORPHA').next).toBe('(end)');
     const h = html(TRT, st);
-    expect(h.indexOf('>PFRONT<')).toBeLessThan(h.indexOf('>PORPHB<'));
     expect(h.indexOf('>PORPHB<')).toBeLessThan(h.indexOf('>PORPHA<'));
   });
-  it('a page at a deleted major left from an older draft prints at the front', () => {
+  it('a page at a deleted major left from an older draft prints at the end', () => {
     const st = withPages(hide(tpl, base0(), idsForMajor(tpl.fixed, 7)), [page('pg7', 'PB7', { insertBefore: '7' })]);
-    expect(spot(TRT, st, 'PB7')).toBe('front');
+    expect(around(TRT, st, 'PB7').next).toBe('(end)');
+  });
+  it('a page placed at a shown section that prints nothing (PS major 2 left empty) prints at the end, after every section', () => {
+    // Major 2 is a known anchor (not an orphan) but an empty PS major 2 does not print: the page is a leftover.
+    const PS = { projectType: 'PS', docType: 'OMM', psTemplateId: 'ps-go-by', documentNumber: 'MCI-PS-9999997-OMM-REV0' } as Ctx;
+    const ptpl = tplOf(PS);
+    const fields = Object.fromEntries(ptpl.fixed.map(([id]) => [id, id === 's2' || id.startsWith('s2_') ? '' : 'Body ' + id]));
+    const customs = { 0: [page('pgL', 'PLEFT', { insertBefore: '2' }), page('pgF', 'PFRONT', { insertAfter: 'front' })] };
+    const h = buildOmDocumentHtml({ ctx: PS, cover: emptyCover(), revisionRows: [], fields, fixed: ptpl.fixed, customSections: customs, mediaMap: {}, sectionOverrides: emptySectionOverrides() } as Parameters<typeof buildOmDocumentHtml>[0]);
+    const b = h.slice(h.indexOf('<div class="om-body"'));
+    const i = b.indexOf('>PLEFT<');
+    expect(i).toBeGreaterThan(0);
+    expect(b.indexOf('>PFRONT<')).toBeLessThan(i);
+    // no section heading after it, and every printed major heading comes before it
+    expect([...b.slice(i).matchAll(/<h2\b/g)]).toHaveLength(0);
+    expect([...b.slice(0, i).matchAll(/<h2\b/g)].length).toBeGreaterThan(3);
+    expect(b.slice(0, i)).not.toContain('Section 2.0 ');
   });
 });
 
@@ -223,7 +240,7 @@ describe('S3: change level moves the page with the section', () => {
     st = withPages(st, [page('pgC', 'PBC', { insertBefore: c.sectionNum }), page('pgN', 'PB53', { insertBefore: '5.3' })]);
     st = level(tpl, st, 5, c.id, 3);
     expect(flat(st.customs).find((s) => s.id === c.id)!.sectionNum).toBe('5.1.1');
-    expect(anchors(st, 'pgC').insertBefore).toBe('5.1.1');
+    expect(anchors(st, 'pgC').insertBefore).toBe(c.id);
     expect(around(TRT, st, 'PBC').next).toBe('5.1.1 New C');
     expect(anchors(st, 'pgN').insertBefore).toBe('5.2');
     expect(around(TRT, st, 'PB53').next).toBe('5.2 ' + t('s5_2'));

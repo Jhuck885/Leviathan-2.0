@@ -226,8 +226,12 @@ describe('renumbering moves a page with its section', () => {
     const withC = withPages(st, [page('pgC', 'PBC', { insertBefore: c.sectionNum })]);
     expect(around(TRT, withC, 'PBC').next).toBe('5.2 New C');
     const moved = move(tpl, withC, c.id, 1);
-    expect(anchors(moved, 'pgC').insertBefore).toBe('5.3');
+    // r3: once the custom's number changes the page stores the custom's id (custom keys never collide with template numbers)
+    expect(anchors(moved, 'pgC').insertBefore).toBe(c.id);
     expect(around(TRT, moved, 'PBC').next).toBe('5.3 New C');
+    const re = reopen(TRT, moved);
+    expect(anchors(re, 'pgC').insertBefore).toBe(c.id);
+    expect(html(TRT, re)).toBe(html(TRT, moved));
   });
 
   it('a page whose own section is removed moves to the nearest section still shown', () => {

@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
 // PR #84 round 2, the builder canvas: Page before / Page after on a renumbered major card store its
 // template number (what the canvas and print look up); a page placed at a section that is not shown
-// appears in the Standalone pages list (it prints at the front); a page whose section was deleted
-// shows where it moved.
+// appears in the Standalone pages list (it prints at the end, as on main); a page whose section was deleted
+// shows where it moved. r3: a page at a custom section renumbered onto a template major number shows once,
+// at the custom; a page after a parent-only heading shows only in the Standalone list.
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -10,8 +11,9 @@ import { emptyCover } from '@/lib/om-front-matter';
 import { emptySectionOverrides, type SectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { idsForMajor } from '@/lib/om-hide-sections';
-import { builderEditState, hideSectionsEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
+import { addCustomEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
 import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
+import { builderExtraMajors } from '@/lib/om-custom-buckets';
 import type { CustomSection, AddSectionPayload } from '@/components/OmSectionInsert';
 import { chooseSectionItem } from './fixtures/section-menu';
 
@@ -38,14 +40,14 @@ afterEach(() => {
   host.remove();
 });
 
-async function mountCanvas(customSections: Record<number, CustomSection[]>, sectionOverrides: SectionOverrides, openMajors: Record<number, boolean>, added: AddSectionPayload[] = []) {
+async function mountCanvas(customSections: Record<number, CustomSection[]>, sectionOverrides: SectionOverrides, openMajors: Record<number, boolean>, added: AddSectionPayload[] = [], extraMajors: number[] = [], openSubs: Record<string, boolean> = {}) {
   const noop = () => {};
   const props = {
     ctx, fields: tpl.emptyFieldMap(), setField: noop, customSections, setCustomSections: noop,
     mediaMap: {}, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
     sectionOverrides, setSectionOverrides: noop, setCtx: noop,
     handleDocumentNumberChange: noop, handleAddSection: (_m: number, data: AddSectionPayload) => added.push(data), handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
-    extraMajors: [], openMajors, openSubs: {}, setOpenMajors: noop, setOpenSubs: noop,
+    extraMajors, openMajors, openSubs, setOpenMajors: noop, setOpenSubs: noop,
     toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
     showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
     saveBusy: false, pdfBusy: false, draftStatus: '',
@@ -94,5 +96,43 @@ describe('the canvas places pages where print puts them', () => {
     expect(list.contains(host.querySelector('#om-sec-pg7'))).toBe(true);
     expect(list.contains(host.querySelector('#om-sec-pgK'))).toBe(false);
     expect(host.querySelectorAll('#om-sec-pg7')).toHaveLength(1);
+  });
+
+  it('r3 M1: CMAJ 13 with Page before, delete Section 1: the page shows once, at CMAJ (now 12), not at template major 12 (11.0)', async () => {
+    const e0 = addCustomEdit(tpl.fixed, builderEditState({}, emptySectionOverrides()), { major: tpl.majorSectionCount, contextNum: String(tpl.majorSectionCount), level: 1, title: 'CMAJ', content: 'x' });
+    if ('refused' in e0) throw new Error('refused');
+    const withC = { ...zipBuilderEdit({}, e0, tpl.fixed) };
+    const c = Object.values(withC).flat().find((x) => x.title === 'CMAJ')!;
+    withC[0] = [...(withC[0] || []), page('pgB', 'PBCM', { insertBefore: c.sectionNum })];
+    const { customs, ov } = afterHide(withC, idsForMajor(tpl.fixed, 1));
+    expect(Object.values(customs).flat().find((x) => x.id === 'pgB')!.insertBefore).toBe(c.id);
+    const open = Object.fromEntries(Array.from({ length: 14 }, (_, k) => [k + 1, true]));
+    await mountCanvas(customs, ov, open, [], builderExtraMajors(customs, tpl, ov.hidden));
+    const cards = host.querySelectorAll('#om-sec-pgB');
+    expect(cards).toHaveLength(1);
+    expect(standaloneList().contains(cards[0])).toBe(false);
+    expect(follows(host.querySelector('[data-om-section="s12"]')!, cards[0])).toBe(true);
+    // shown in CMAJ's own block (before its heading), as a page before any custom section is
+    expect(host.querySelector('#om-sec-' + c.id)!.contains(cards[0])).toBe(true);
+  });
+
+  it('r3 M2: a page after a parent-only heading (5.10) shows only in the Standalone pages list', async () => {
+    const subs = Object.fromEntries(tpl.sectionGroups.flatMap((g) => g.subs.map((x) => [x.key, true])));
+    await mountCanvas({ 0: [page('pgP', 'PAP', { insertAfter: '5.10' })] }, emptySectionOverrides(), { 5: true }, [], [], subs);
+    // the 5.10 heading's card is on screen, and the page is not shown after it
+    expect(host.querySelector('[data-om-section="s5_10_1"]')).not.toBeNull();
+    const cards = host.querySelectorAll('#om-sec-pgP');
+    expect(cards).toHaveLength(1);
+    expect(standaloneList().contains(cards[0])).toBe(true);
+  });
+
+  it('r3: a page after a renumbered custom section (stored as its id) is labelled with the section number', async () => {
+    const customs = { 5: [{ id: 'cS', sectionNum: '5.13', title: 'CSUB', content: 'x', level: 2, insertAfter: '5.12' } as CustomSection], 0: [page('pgA', 'PAC', { insertAfter: 'cS' })] };
+    const subs = Object.fromEntries(tpl.sectionGroups.flatMap((g) => g.subs.map((x) => [x.key, true])));
+    await mountCanvas(customs, { ...emptySectionOverrides(), hidden: ['s5_13'] }, { 5: true }, [], [], subs);
+    const card = host.querySelector('#om-sec-pgA')!;
+    expect(card).not.toBeNull();
+    expect(card.textContent).toContain('Page after 5.13');
+    expect(card.textContent).not.toContain('Page after cS');
   });
 });
