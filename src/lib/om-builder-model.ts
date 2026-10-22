@@ -65,6 +65,7 @@ type StoredCustomSection = {
   title?: string;
   content?: string;
   insertAfter?: string;
+  insertBefore?: string;
   box?: boolean;
   align?: unknown;
   border?: boolean;
@@ -182,6 +183,12 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
         item.box === true ||
         (lvl !== 1 && !!anchor && anchor === sectionNum && (storedTitle === '' || storedTitle === 'Custom'));
       const solo = isSoloPage(item);
+      // A page before a section stores that section's number (or a custom section's id); anything else loads as a front page.
+      const rawBefore: unknown = (item as { insertBefore?: unknown }).insertBefore;
+      const beforeText = typeof rawBefore === 'string' || typeof rawBefore === 'number' ? String(rawBefore).trim() : '';
+      // An unknown number or id is kept as it is (the page shows in the Standalone list and prints at the end).
+      const before = solo && (/^\d+(\.\d+)*$/.test(beforeText) || (/^[A-Za-z][\w-]*$/.test(beforeText) && beforeText !== 'front')) ? beforeText : '';
+      const badBefore = solo && !before && rawBefore !== undefined && rawBefore !== null && rawBefore !== '';
       const align = textAlignOf(item.align);
       return {
         id: String(item.id || 'c' + Date.now() + i),
@@ -189,7 +196,8 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
         title: isBox || solo ? (storedTitle === 'Custom' ? '' : storedTitle) : storedTitle || 'Custom',
         content: String(item.content || ''),
         level: lvl,
-        insertAfter: anchor || (solo ? 'front' : undefined),
+        insertAfter: before ? undefined : badBefore ? 'front' : anchor || (solo ? 'front' : undefined),
+        ...(before ? { insertBefore: before } : {}),
         ...(isBox ? { box: true as const, align, border: item.border !== false } : {}),
         ...(solo ? { page: true as const } : {}),
         ...(solo && typeof item.titleRich === 'string' ? { titleRich: item.titleRich } : {}),

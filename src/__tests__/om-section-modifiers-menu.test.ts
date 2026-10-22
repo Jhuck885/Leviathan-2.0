@@ -347,7 +347,8 @@ describe('the section hosts pass their own items, with the old payloads', () => 
     expect(await sectionMenuLabels(c2)).toEqual([...SECTION_LIST, ...DATA_LIST]);
     await chooseSectionItem(c2, 'Page before');
     await chooseSectionItem(c2, 'Page after');
-    expect(added).toEqual([pageBefore('5.13', false), pageAfter('5.13', false)]);
+    // a custom section's pages store its id (PR #84 r4: its number can equal a template section's)
+    expect(added).toEqual([pageBefore('c2', false), pageAfter('c2', false)]);
     await chooseSectionItem(c2, 'Text box');
     expect(media.c2.textBoxes).toEqual([expect.objectContaining({ content: '', align: 'left', border: true })]);
     await chooseSectionItem(c2, 'Add section');
