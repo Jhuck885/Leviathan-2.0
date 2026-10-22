@@ -606,13 +606,16 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       if (!n) anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
       const text = line.map((w) => w.text).join(' ');
       const color = rgb(0.07, 0.07, 0.07);
+      // A centred line starts each run where the one before it ends as drawn (Tj does not kern), as centred()
+      // measured it. Other lines keep the kerned advance (kerning backlog).
+      const advance = (s: string, runFont: PDFFont) => (center ? unkernedWidth(s, runFont, size) : runFont.widthOfTextAtSize(s, size));
       const draw = (s: string, x0: number, ink: Ink) => {
         if (fonts.symbol && SYMBOL_FONT_RE.test(s)) {
           let x = x0;
           runsOf(s).forEach((r) => {
             const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
             page.drawText(r.text, { x, y: y - size, size, font: runFont, color: ink });
-            x += runFont.widthOfTextAtSize(r.text, size);
+            x += advance(r.text, runFont);
           });
         } else {
           page.drawText(s || ' ', {
@@ -665,7 +668,7 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
             const x = runX + unkernedWidth(r.text.slice(0, a - runAt), runFont, size);
             page.drawText(r.text.slice(a - runAt, b - runAt), { x, y: y - size, size, font: runFont, color: pc.ink });
           });
-          runX += runFont.widthOfTextAtSize(r.text, size);
+          runX += advance(r.text, runFont);
           runAt = runEnd;
         });
       } else draw(text, left, color);

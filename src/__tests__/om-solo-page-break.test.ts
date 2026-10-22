@@ -4,8 +4,10 @@
 // starts a page in both PDFs. No blank pages. Books without such pages print exactly as on main.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import fontkit from '@pdf-lib/fontkit';
 import { PDFDocument, PDFName, PDFRawStream, PDFRef, StandardFonts, decodePDFRawStream } from 'pdf-lib';
-import { writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { SYMBOL_FONT_URL, writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { installTheadRunningHeader } from '@/lib/om-pdf-export';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
@@ -233,6 +235,91 @@ describe('text PDF: a wrapped solo-page title fits the margins and is centred', 
       });
     });
   }
+});
+
+// Left-aligned lines with symbols (body, headings, a link in WET blue) keep the advance they had on main: only
+// centred solo-page titles changed. Hashes taken on main 41c63d5 and 05ed908 (fake clock, title 'T').
+describe('text PDF: left-aligned lines with symbols are drawn as on main', () => {
+  const DOC =
+    '<h2 class="om-major-heading">Section 1.0 WAVY TOYOTA \u2192 AVAILABLE</h2><h3>1.1 YARD AWAY \u2713 VALVE</h3>' +
+    '<p>Turn the WAVY TOYOTA valve \u2192 AVAILABLE, check \u2713 AWAY and <a href="https://example.com/t">TOYOTA \u2192 WAVY</a> after it.</p>';
+  const SYM_MAIN: Record<string, string> = {
+    plain: 'da00cb650647837d3ff8e4feedd5a00eeb11cbf2e008ce2514b079fb24a2e52a',
+    wet: '18d747fa44428062c6040f6abcddeae2d406d8efae4b7972c3863d6b863978fa',
+  };
+  for (const [name, opts] of Object.entries({ plain: {}, wet: { linkColor: '#1F58A5' } })) {
+    it(`${name}: text PDF bytes unchanged`, async () => {
+      const symFont = new Uint8Array(readFileSync('public' + SYMBOL_FONT_URL));
+      expect(sha(await writeOmPdfBytes(DOC, 'T', { ...opts, loadSymbolFont: () => Promise.resolve(symFont) }))).toBe(SYM_MAIN[name]);
+    });
+  }
+});
+
+// A centred title with arrows or check marks: each run (Helvetica-Bold, then the symbol font, and so on) starts
+// where the run before it ends as drawn, so no symbol overprints the letters before it and the line is centred.
+describe('text PDF: a wrapped solo-page title with symbols is centred and nothing overprints', () => {
+  const SYM_TITLE = 'YARD YARD VALVE AWAY \u2192 AVOW TRAY VALVE \u2713 WAVY FLOW AWAY TOYOTA \u2192 AVAILABLE AVAILABLE \u2713 AWAY';
+  const symbols = Array.from(SYM_TITLE).filter((c) => c === '\u2192' || c === '\u2713');
+  const linked = SYM_TITLE.replace('TOYOTA', '<a href="https://example.com/t">TOYOTA</a>');
+  const cases: Record<string, [string, { linkColor?: string }]> = {
+    'page before the sections': [`<div class="om-solo-page"><p class="om-solo-title" style="text-align:center;font-weight:700 !important;font-size:14px;">${SYM_TITLE}</p><div class="om-indent">Body.</div></div><p>After</p>`, {}],
+    'page after a section': [`<p>Before</p><div class="om-solo-page om-solo-page-mid"><p style="text-align:center;font-weight:700;font-size:14px;">${SYM_TITLE}</p><div class="om-indent">Body.</div></div><p>After</p>`, {}],
+    'page before the sections, a linked word in WET blue': [`<div class="om-solo-page"><p class="om-solo-title" style="text-align:center;font-weight:700 !important;font-size:14px;">${linked}</p><div class="om-indent">Body.</div></div><p>After</p>`, { linkColor: '#1F58A5' }],
+  };
+  for (const [name, [doc, opts]] of Object.entries(cases)) {
+    it(`${name}: every run starts where the one before it ends (unkerned); each line within 54..558pt and centred (±0.01)`, async () => {
+      const symFont = new Uint8Array(readFileSync('public' + SYMBOL_FONT_URL));
+      const d = await PDFDocument.create();
+      d.registerFontkit(fontkit);
+      const f = { 'Helvetica-Bold': await d.embedFont(StandardFonts.HelveticaBold), DejaVuSans: await d.embedFont(symFont) };
+      const bytes = await writeOmPdfBytes(doc, 'T', { ...opts, loadSymbolFont: () => Promise.resolve(symFont) });
+      const drawn = (await pages(bytes)).flat().filter((t) => t.size === 10.5);
+      // A symbol-font run is glyph ids (2 bytes each): it stands for the next symbols of the title, in order.
+      let k = 0;
+      const runs = drawn.map((t) => {
+        if (t.font !== 'DejaVuSans') return { ...t, w: Array.from(t.text).reduce((m, c) => m + f['Helvetica-Bold'].widthOfTextAtSize(c, 10.5), 0) };
+        const text = symbols.slice(k, (k += t.text.length / 2)).join('');
+        return { ...t, text, w: Array.from(text).reduce((m, c) => m + f.DejaVuSans.widthOfTextAtSize(c, 10.5), 0) };
+      });
+      expect(k).toBe(symbols.length);
+      const rows = [...new Set(runs.map((t) => t.y))].map((y) => runs.filter((t) => t.y === y));
+      expect(rows.length).toBeGreaterThan(1);
+      expect(rows.map((r) => r.map((t) => t.text).join('').trim()).join(' ')).toBe(SYM_TITLE);
+      // The symbols really fall mid-line, after kerned pairs.
+      expect(rows.some((r) => r.some((t, i) => t.font === 'DejaVuSans' && i > 0 && i < r.length - 1))).toBe(true);
+      rows.forEach((r) => {
+        r.slice(1).forEach((t, i) => expect(Math.abs(t.x - (r[i].x + r[i].w))).toBeLessThanOrEqual(0.01));
+        const x0 = r[0].x;
+        const last = r[r.length - 1];
+        const x1 = last.x + last.w - (last.text.length - last.text.trimEnd().length) * f['Helvetica-Bold'].widthOfTextAtSize(' ', 10.5);
+        expect(x0).toBeGreaterThanOrEqual(54 - 0.01);
+        expect(x1).toBeLessThanOrEqual(558 + 0.01);
+        expect(Math.abs((x0 + x1) / 2 - 306)).toBeLessThanOrEqual(0.01);
+      });
+    });
+  }
+});
+
+// A title with words set regular fits a line by its drawn (mixed-weight) width, not as if all of it were bold:
+// this one is 487.29pt as drawn but 521.09pt all bold, so it stays on one line.
+describe('text PDF: a part-regular solo-page title fits by its mixed-weight width', () => {
+  const TITLE = 'NOTE the pump station wet well level sensors are checked every week by the operator on duty here now';
+  it('one line, centred on 306pt (±0.01)', async () => {
+    const [w0, ...rest] = TITLE.split(' ');
+    const doc = `<div class="om-solo-page"><p class="om-solo-title om-solo-marks" style="text-align:center;font-weight:700 !important;font-size:14px;"><strong>${w0}</strong> ${rest.join(' ')}</p><div class="om-indent">Body.</div></div><p>After</p>`;
+    const d = await PDFDocument.create();
+    const f: Record<string, Awaited<ReturnType<typeof d.embedFont>>> = {
+      Helvetica: await d.embedFont(StandardFonts.Helvetica),
+      'Helvetica-Bold': await d.embedFont(StandardFonts.HelveticaBold),
+    };
+    const title = (await pages(await writeOmPdfBytes(doc, 'T'))).flat().filter((t) => t.size === 10.5);
+    expect([...new Set(title.map((t) => t.y))]).toHaveLength(1);
+    expect(title.map((t) => t.text).join('').trim()).toBe(TITLE);
+    expect(title.map((t) => t.font)).toEqual(['Helvetica-Bold', ...rest.map(() => 'Helvetica')]);
+    const last = title[title.length - 1];
+    const x1 = last.x + Array.from(last.text.trimEnd()).reduce((m, c) => m + f[last.font].widthOfTextAtSize(c, 10.5), 0);
+    expect(Math.abs((title[0].x + x1) / 2 - 306)).toBeLessThanOrEqual(0.01);
+  });
 });
 
 // Only the first section heading after a page of its own starts a page; the ones after it run on as before.
