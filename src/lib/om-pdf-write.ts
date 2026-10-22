@@ -102,7 +102,7 @@ const SCRIPT_RISE: Record<Exclude<Mark, ''>, number> = { sub: -0.15, sup: 0.35 }
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 
 type Block =
-  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; keep?: true }
+  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; keep?: true; major?: true }
   | { kind: 'img'; src: string }
   | { kind: 'gap' }
   /** Start of a landscape section (true) or the end of one (false). */
@@ -271,7 +271,10 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     }
     if (tag === 'h2' || el.classList?.contains('om-major-heading')) {
       if (soloEndAt === out.length && el.matches('h2.om-major-heading')) out.push({ kind: 'break' });
-      push(headingBlock('h2', el, strip));
+      const heading = headingBlock('h2', el, strip);
+      // A level 1 heading, drawn in the heading colour when one is set (WET).
+      if (heading && 'words' in heading && el.classList?.contains('om-major-heading')) heading.major = true;
+      push(heading);
       return;
     }
     if (tag === 'h3' || tag === 'h4' || el.classList?.contains('om-sub-heading')) {
@@ -469,12 +472,15 @@ export type WriteOmPdfOptions = {
   onSymbolsBlanked?: () => void;
   /** Colour of link and cross-reference text as #RRGGBB (WET books); default: drawn like the other text. */
   linkColor?: string;
+  /** Colour of level 1 headings as #RRGGBB (WET books); default: drawn like the other text. */
+  headingColor?: string;
 };
 
 export async function writeOmPdfBytes(htmlBody: string, title: string, opts: WriteOmPdfOptions = {}): Promise<Uint8Array> {
   const blocks = blocksFromHtml(htmlBody);
   const linkInk = inkOf(opts.linkColor);
-  if (!blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) return renderPdf(blocks, title, null, linkInk);
+  const headingInk = inkOf(opts.headingColor);
+  if (!blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) return renderPdf(blocks, title, null, linkInk, headingInk);
   let bytes: Uint8Array | null = null;
   try {
     bytes = await (opts.loadSymbolFont || fetchSymbolFont)();
@@ -484,14 +490,14 @@ export async function writeOmPdfBytes(htmlBody: string, title: string, opts: Wri
   if (bytes) {
     try {
       // Any error here, including a subset that fails inside save(), rebuilds the PDF without the symbol font.
-      return await renderPdf(blocks, title, bytes, linkInk);
+      return await renderPdf(blocks, title, bytes, linkInk, headingInk);
     } catch (err) {
       console.warn('Backup PDF was rebuilt without the symbol font after an error; arrows and check marks print as spaces.', err);
     }
   }
   // Without the font, print them as spaces, exactly as before.
   opts.onSymbolsBlanked?.();
-  return renderPdf(blocksFromHtml(htmlBody, true), title, null, linkInk);
+  return renderPdf(blocksFromHtml(htmlBody, true), title, null, linkInk, headingInk);
 }
 
 type Ink = ReturnType<typeof rgb>;
@@ -503,7 +509,13 @@ function inkOf(hex?: string): Ink | null {
   return rgb(((n >> 16) & 255) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255);
 }
 
-async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8Array | null, linkInk: Ink | null = null): Promise<Uint8Array> {
+async function renderPdf(
+  blocks: Block[],
+  title: string,
+  symbolFontBytes: Uint8Array | null,
+  linkInk: Ink | null = null,
+  headingInk: Ink | null = null
+): Promise<Uint8Array> {
   const pdf = await PDFDocument.create();
   pdf.setTitle(withoutSymbolFontChars(winAnsi(title || 'O&M')));
   const font = await pdf.embedFont(StandardFonts.Helvetica);
@@ -601,13 +613,13 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     }
   };
 
-  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false) => {
+  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false, baseInk?: Ink) => {
     lines.forEach((line, n) => {
       if (y < MARGIN + size) newPage();
       left = center ? centred(lineWidth(line, used, size)) : MARGIN;
       if (!n) anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
       const text = line.map((w) => w.text).join(' ');
-      const color = rgb(0.07, 0.07, 0.07);
+      const color = baseInk || rgb(0.07, 0.07, 0.07);
       // A centred line starts each run where the one before it ends as drawn (Tj does not kern), as centred()
       // measured it. Other lines keep the kerned advance (kerning backlog).
       const advance = (s: string, runFont: PDFFont) => (center ? unkernedWidth(s, runFont, size) : runFont.widthOfTextAtSize(s, size));
@@ -804,7 +816,7 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
     }
     if (b.kind === 'h2') {
       y -= 10;
-      drawLines(wrap(b.words, bold, 12, maxW, fonts), bold, 12, 16, b.anchors);
+      drawLines(wrap(b.words, bold, 12, maxW, fonts), bold, 12, 16, b.anchors, false, (b.major && headingInk) || undefined);
       y -= 2;
       continue;
     }

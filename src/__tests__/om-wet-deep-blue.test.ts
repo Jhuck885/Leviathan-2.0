@@ -71,11 +71,12 @@ describe('WET deep blue', () => {
     expect(FTX_BRAND_BLUE).toBe('#00468B');
   });
 
-  it('prints WET table headers, major headings and level-1 TOC entries in deep blue, teal only on the pack frame', () => {
+  it('prints WET table headers and level-1 TOC entries in deep blue, teal only on the pack frame', () => {
     const html = render(WET);
     expect(colorsOf(html, /<th[^>]*background:(#[0-9A-Fa-f]{6})/g)).toEqual([WET_DEEP_BLUE]);
     expect(colorsOf(html, /class="toc-line l1"[^>]*color:(#[0-9A-Fa-f]{6})/g)).toEqual([WET_DEEP_BLUE]);
-    expect(colorsOf(html, /<strong style="color:(#[0-9A-Fa-f]{6});">Section \d+(?:\.0)? /g)).toEqual([WET_DEEP_BLUE]);
+    // Level 1 headings print in WET teal #14B1E7 (om-wet-heading-rules.test.ts).
+    expect(colorsOf(html, /<strong style="color:(#[0-9A-Fa-f]{6});">Section \d+(?:\.0)? /g)).toEqual(['#14B1E7']);
     // Teal is left only on the pack-note frame.
     expect(html.toUpperCase().split(WET_BRAND_BLUE).length - 1).toBe(1);
     const css = buildPrintCss(brandTableBlue('TRT'));

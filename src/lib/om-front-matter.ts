@@ -4,6 +4,7 @@ import { displayDocNumber } from './om-unnumbered';
 import { OM_FONT_STACK, tableHeaderBlue, type SectionTable } from './om-media';
 import {
   brandLogoDataUrl,
+  brandPageRule,
   HEADER_LOGO_HEIGHT,
 } from './brand-logos';
 import { coverJobTitle } from './om-cover-title';
@@ -275,7 +276,9 @@ export function pageHeaderHtml(projectType: string, documentNumber: string): str
   const title = displayDocNumber(documentNumber) || 'O&M Manual';
   return (
     '<div class="om-page-header" style="' +
-    'margin-bottom:14px;padding-bottom:8px;border-bottom:1px solid #ccc;' +
+    'margin-bottom:14px;padding-bottom:8px;border-bottom:' +
+    brandPageRule(projectType) +
+    ';' +
     'overflow:hidden;">' +
     '<img src="' +
     logo +

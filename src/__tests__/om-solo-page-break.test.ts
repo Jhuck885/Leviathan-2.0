@@ -16,6 +16,7 @@ import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import type { CustomSection } from '@/components/OmSectionInsert';
 import { atRevisionDate } from './fixtures/revision-date';
+import { asMainWetStyle } from './fixtures/wet-main-colors';
 
 type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
 const CTX: Record<'trt' | 'ps', Ctx> = {
@@ -199,7 +200,8 @@ describe('books without pages of their own print as on main', () => {
       expect(sha(await writeOmPdfBytes(doc, 'T', brand === 'trt' ? { linkColor: '#1F58A5' } : {}))).toBe(MAIN_TEXT_PDF[brand]);
       const d = new DOMParser().parseFromString(`<!DOCTYPE html><html><head></head><body><div id="om-root">${doc}</div></body></html>`, 'text/html');
       installTheadRunningHeader(d);
-      expect(sha(d.documentElement.outerHTML)).toBe(MAIN_PRINT_SHELL[brand]);
+      // WET heading teal and page rule mapped back to main's (see fixtures/wet-main-colors.ts).
+      expect(sha(asMainWetStyle(d.documentElement.outerHTML))).toBe(MAIN_PRINT_SHELL[brand]);
     });
   }
 });

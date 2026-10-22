@@ -1,0 +1,238 @@
+// @vitest-environment jsdom
+// WET (TRT) books: level 1 headings print in WET teal #14B1E7, and the running header rule, now also drawn
+// as a footer rule, is 1pt (the old 1px = 0.75pt, + 0.25pt) in #B1B3B3. Links, table headers and level 1
+// TOC lines keep WET deep blue. Flowtronex, MCI and FloBoy output is byte-identical to main.
+import { createHash } from 'node:crypto';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { PDFArray, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
+
+const saved = vi.hoisted(() => ({ bytes: [] as Uint8Array[] }));
+vi.mock('@/lib/om-pdf-write', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/om-pdf-write')>()),
+  downloadPdfBytes: vi.fn((bytes: Uint8Array) => saved.bytes.push(bytes)),
+}));
+
+import {
+  brandHeadingColor,
+  brandPageRule,
+  brandTableBlue,
+  FLOBOY_BRAND_BLUE,
+  FTX_BRAND_BLUE,
+  MCI_RED,
+  WET_DEEP_BLUE,
+  WET_HEADING_TEAL,
+  WET_RULE_GRAY,
+} from '@/lib/brand-logos';
+import { writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { buildPrintCss, exportOmPdf } from '@/lib/om-pdf-export';
+import { paintLevel1BrandBlue } from '@/lib/om-level1-color';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { emptyCover, defaultRevisionRows, pageHeaderHtml } from '@/lib/om-front-matter';
+import { emptySectionOverrides } from '@/lib/om-section-overrides';
+import { getOmTemplate } from '@/lib/om-template';
+import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
+import { atRevisionDate } from './fixtures/revision-date';
+import { asMainWetStyle } from './fixtures/wet-main-colors';
+
+const BOOKS = {
+  wet: { documentNumber: 'MCI-TRT-9999997-OMM-REV0', projectType: 'TRT', projectNumber: '9999997', docType: 'OMM', wetTemplateId: 'plh-goby' },
+  ftx: { documentNumber: 'MCI-PS-9999997-OMM-REV0', projectType: 'PS', projectNumber: '9999997', docType: 'OMM', psTemplateId: 'ps-go-by' },
+  mci: { documentNumber: 'MCI-CP-9999997-OMM-REV0', projectType: 'CP', projectNumber: '9999997', docType: 'OMM' },
+  floboy: { documentNumber: 'MCI-FB-9999997-OMM-REV0', projectType: 'FB', projectNumber: '9999997', docType: 'OMM' },
+};
+type Book = (typeof BOOKS)[keyof typeof BOOKS];
+const sha = (b: string | Uint8Array) => createHash('sha256').update(b).digest('hex');
+
+/** The stock book, with a body link and a cross-reference in the first section. */
+function docHtml(c: Book): string {
+  const tpl = getOmTemplate(c.projectType, c as never);
+  const fields = initialOmFields(c as never);
+  fields[tpl.fixed[0][0]] = `Body link [manual](https://example.com/body) and see {xref:${tpl.fixed[1][0]}} here.`;
+  return atRevisionDate(() =>
+    buildOmDocumentHtml({
+      ctx: c as never,
+      cover: emptyCover(),
+      revisionRows: defaultRevisionRows(c as never),
+      fields,
+      fixed: tpl.fixed,
+      customSections: {},
+      mediaMap: initialOmMedia(
+        c.projectType,
+        null,
+        false,
+        (c as { psTemplateId?: string }).psTemplateId,
+        (c as { wetTemplateId?: string }).wetTemplateId,
+        c.docType,
+        c.documentNumber
+      ),
+      sectionOverrides: emptySectionOverrides(),
+    })
+  );
+}
+
+/** The backup text PDF exportOmPdf saves when the print window is blocked. */
+async function textPdfOf(c: Book, html = docHtml(c)): Promise<Uint8Array> {
+  saved.bytes = [];
+  vi.stubGlobal('window', { open: () => null, location: { origin: 'https://example.test' } });
+  await expect(exportOmPdf(html, 'x.pdf', undefined, c.projectType, undefined)).rejects.toThrow(/Pop-up blocked/);
+  vi.unstubAllGlobals();
+  expect(saved.bytes).toHaveLength(1);
+  return saved.bytes[0];
+}
+
+/** Each drawn string with the fill colour it was drawn in. */
+async function drawn(bytes: Uint8Array) {
+  const pdf = await PDFDocument.load(bytes);
+  const out: { s: string; rgb: number[] }[] = [];
+  pdf.getPages().forEach((page) => {
+    const contents = page.node.Contents();
+    const refs = contents instanceof PDFArray ? contents.asArray() : [page.node.get(PDFName.of('Contents'))];
+    refs.forEach((r) => {
+      const ops = Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1');
+      let rgb: number[] = [];
+      for (const m of ops.matchAll(/([\d.]+) ([\d.]+) ([\d.]+) rg|<([0-9A-Fa-f]*)> Tj/g)) {
+        if (m[4] === undefined) rgb = [Number(m[1]), Number(m[2]), Number(m[3])];
+        else out.push({ s: Buffer.from(m[4], 'hex').toString('latin1').trim(), rgb });
+      }
+    });
+  });
+  return out;
+}
+const rgbOf = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const near = (a: number[], b: number[]) => a.length === 3 && a.every((v, i) => Math.abs(v - b[i]) < 0.002);
+const GREY = [0.07, 0.07, 0.07];
+const colorsOf = (html: string, re: RegExp) => [...new Set([...html.matchAll(re)].map((m) => m[1].toUpperCase()))];
+const headingColors = (html: string) => colorsOf(html, /<strong style="color:(#[0-9A-Fa-f]{6});">Section \d+(?:\.0)? /g);
+const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-heading" style="[^"]*color:(#[0-9A-Fa-f]{6})/g);
+
+// sha256 of main 0a7d02a's output for the same inputs (print CSS, running header, document HTML, text PDF).
+const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
+  ftx: {
+    css: 'd8ba542da3c8f04c3e13df6cbed0a8cee58dc1f26a5cbe93fb7012ce1bcf79de',
+    header: 'ebcee828acbcdcc686d3b5414367e43b403c4c3025c8fa09674946b003cc7f9b',
+    html: '5a01efdcea59bbc36422c8b8b77189a397f49d98ac5367884fc3e6435d401029',
+    pdf: '5e83450be9792756a0ecd882b24b042b774e1b927d89ed7424e6dadc93f1eac4',
+  },
+  mci: {
+    css: '2bf0478db90a979eb6ac5dcc38c98eb1cb70b9021456aec78e3ede1ade1fc2f4',
+    header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
+    html: 'd5a98c4a51e4923cb2d6dbeb0aec6309c6f6c8cb9198f427fb872a393a1d68aa',
+    pdf: '3e8ee3a381e37f63a626823bc6edf126d87b1fc0f91e465af79104d518f5e470',
+  },
+  floboy: {
+    css: '2351c2eaeaf468ac1bf784cc2dbf1a84ab9f3c9744d7deb70f59f556b9b0e836',
+    header: '6f53682fc22d325c9816ef216732409564e56df96007bdb9f958e420af3afc6d',
+    html: '736453365be7efec5569a78b6c987bb1ca333787514dcf915c15603a6285b61d',
+    pdf: '5485996d9ed7a18f7086619c5fd56c28a7d45b6fe769dacec74ae8b4e1cf8235',
+  },
+};
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-21T12:00:00Z'));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe('WET level 1 heading teal and page rules', () => {
+  it('names the WET heading teal and rule gray; only WET changes', () => {
+    expect(WET_HEADING_TEAL).toBe('#14B1E7');
+    expect(rgbOf(WET_HEADING_TEAL).map((v) => Math.round(v * 255))).toEqual([20, 177, 231]);
+    expect(WET_RULE_GRAY).toBe('#B1B3B3');
+    expect(rgbOf(WET_RULE_GRAY).map((v) => Math.round(v * 255))).toEqual([177, 179, 179]);
+    expect(brandHeadingColor('TRT')).toBe(WET_HEADING_TEAL);
+    expect(brandPageRule('TRT')).toBe('1pt solid #B1B3B3');
+    expect(brandTableBlue('TRT')).toBe(WET_DEEP_BLUE);
+    expect([brandHeadingColor('PS'), brandHeadingColor('CP'), brandHeadingColor('FB'), brandHeadingColor('')]).toEqual([
+      FTX_BRAND_BLUE,
+      MCI_RED,
+      FLOBOY_BRAND_BLUE,
+      MCI_RED,
+    ]);
+    ['PS', 'CP', 'FB', ''].forEach((t) => expect(brandPageRule(t)).toBe('1px solid #ccc'));
+  });
+
+  it('WET preview: level 1 headings in teal; TOC, links and table headers stay deep blue; header rule 1pt #B1B3B3', () => {
+    const html = docHtml(BOOKS.wet);
+    expect(headingColors(html)).toEqual([WET_HEADING_TEAL]);
+    expect(h2Colors(html)).toEqual([WET_HEADING_TEAL]);
+    expect(colorsOf(html, /class="toc-line l1"[^>]*color:(#[0-9A-Fa-f]{6})/g)).toEqual([WET_DEEP_BLUE]);
+    expect(colorsOf(html, /<th[^>]*background:(#[0-9A-Fa-f]{6})/g)).toEqual([WET_DEEP_BLUE]);
+    expect(colorsOf(html, /<a [^>]*href="https:\/\/example\.com\/body"[^>]*style="[^"]*color:(#[0-9A-Fa-f]{6})/g)).toEqual([WET_DEEP_BLUE]);
+    expect(colorsOf(html, /<a class="om-xref"[^>]*style="[^"]*color:(#[0-9A-Fa-f]{6})/g)).toEqual([WET_DEEP_BLUE]);
+    // Teal only on level 1 headings (h2 and its label).
+    const teal = html.toUpperCase().split(WET_HEADING_TEAL).length - 1;
+    expect(teal).toBe(2 * (html.match(/class="om-major-heading"/g) || []).length);
+    const header = pageHeaderHtml('TRT', BOOKS.wet.documentNumber);
+    expect(header).toContain('border-bottom:1pt solid #B1B3B3;');
+    expect(html).not.toContain('1px solid #ccc');
+  });
+
+  it('WET print CSS: teal headings, 1pt #B1B3B3 header rules and a matching footer rule off the cover', () => {
+    const css = buildPrintCss(brandTableBlue('TRT'), 'TRT');
+    expect(css).toContain('h2.om-major-heading, .om-major-heading, h2.om-major-heading strong, .om-major-heading strong { color: #14B1E7 !important; }');
+    expect(css.match(/border-bottom: 1pt solid #B1B3B3 !important/g)).toHaveLength(2);
+    expect(css).not.toContain('1px solid #ccc');
+    expect(css).toContain("@page { @bottom-center { content: ''; width: 100%; vertical-align: top; border-top: 1pt solid #B1B3B3; } }");
+    expect(css).toContain('@page :first { @bottom-center { content: none; } }');
+    // The teal override comes after the deep-blue heading rules, so it wins; TOC, links, table headers stay deep blue.
+    expect(css.lastIndexOf('#14B1E7')).toBeGreaterThan(css.lastIndexOf(`.toc-line.l1, .toc-line.l1 span { color: ${WET_DEEP_BLUE} !important; }`));
+    expect(css).toContain(`.toc-line.l1, .toc-line.l1 span { color: ${WET_DEEP_BLUE} !important; }`);
+    expect(css).toContain(`background-color: ${WET_DEEP_BLUE} !important`);
+    expect(css).toContain(`a, a.om-link { color: ${WET_DEEP_BLUE}; text-decoration: underline; font-weight: 700; }`);
+    // Everything else is the CSS without the WET extras.
+    expect(asMainWetStyle(css)).toBe(buildPrintCss(brandTableBlue('TRT')));
+  });
+
+  it('print paint: level 1 headings take the heading colour, level 1 TOC lines keep the brand blue', () => {
+    const doc = new DOMParser().parseFromString(docHtml(BOOKS.wet), 'text/html');
+    paintLevel1BrandBlue(doc, WET_DEEP_BLUE, WET_HEADING_TEAL);
+    const majors = Array.from(doc.querySelectorAll<HTMLElement>('h2.om-major-heading, h2.om-major-heading strong'));
+    expect(majors.length).toBeGreaterThan(4);
+    majors.forEach((el) => expect(el.style.getPropertyValue('color').replace(/\s/g, '')).toMatch(/^(#14b1e7|rgb\(20,177,231\))$/i));
+    const toc = Array.from(doc.querySelectorAll<HTMLElement>('.toc-line.l1'));
+    expect(toc.length).toBeGreaterThan(4);
+    toc.forEach((el) => expect(el.style.getPropertyValue('color').replace(/\s/g, '')).toMatch(/^(#1f58a5|rgb\(31,88,165\))$/i));
+    // Without a heading colour it paints both in the brand blue, as before.
+    const again = new DOMParser().parseFromString(docHtml(BOOKS.ftx), 'text/html');
+    const ref = new DOMParser().parseFromString(docHtml(BOOKS.ftx), 'text/html');
+    paintLevel1BrandBlue(again, FTX_BRAND_BLUE, brandHeadingColor('PS'));
+    paintLevel1BrandBlue(ref, FTX_BRAND_BLUE);
+    expect(again.body.innerHTML).toBe(ref.body.innerHTML);
+  });
+
+  it('WET text PDF: level 1 headings drawn in teal, links deep blue, everything else in the text grey; nothing moves', async () => {
+    const html = docHtml(BOOKS.wet);
+    const d = await drawn(await textPdfOf(BOOKS.wet, html));
+    const titles = Array.from(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2.om-major-heading')).map((h) =>
+      (h.textContent || '').replace(/\s+/g, ' ').trim()
+    );
+    expect(titles.length).toBeGreaterThan(4);
+    const teal = d.filter((x) => near(x.rgb, rgbOf(WET_HEADING_TEAL)));
+    expect(teal.length).toBeGreaterThanOrEqual(titles.length);
+    teal.forEach((x) => expect(x.s.startsWith('Section ') || titles.some((t) => t.includes(x.s)), x.s).toBe(true));
+    titles.forEach((t) => expect(teal.some((x) => t.startsWith(x.s)), t).toBe(true));
+    expect(d.filter((x) => near(x.rgb, rgbOf(WET_DEEP_BLUE))).map((x) => x.s)).toContain('manual');
+    expect(d.every((x) => near(x.rgb, GREY) || near(x.rgb, rgbOf(WET_HEADING_TEAL)) || near(x.rgb, rgbOf(WET_DEEP_BLUE)) || !x.s)).toBe(true);
+    // Same pages and words as the writer without a heading colour: only the fill of heading lines differs.
+    const plain = await writeOmPdfBytes(html, 'x', { linkColor: WET_DEEP_BLUE });
+    const strip = (b: Uint8Array) => drawn(b).then((r) => r.map((x) => x.s));
+    expect(await strip(await textPdfOf(BOOKS.wet, html))).toEqual(await strip(plain));
+  });
+
+  for (const k of ['ftx', 'mci', 'floboy'] as const) {
+    it(`${k}: print CSS, running header, document HTML and text PDF are byte-identical to main`, async () => {
+      const c = BOOKS[k];
+      const html = docHtml(c);
+      expect(sha(buildPrintCss(brandTableBlue(c.projectType), c.projectType))).toBe(MAIN[k].css);
+      expect(buildPrintCss(brandTableBlue(c.projectType), c.projectType)).toBe(buildPrintCss(brandTableBlue(c.projectType)));
+      expect(sha(pageHeaderHtml(c.projectType, c.documentNumber))).toBe(MAIN[k].header);
+      expect(sha(html)).toBe(MAIN[k].html);
+      expect(sha(await textPdfOf(c, html))).toBe(MAIN[k].pdf);
+      expect(html.toUpperCase()).not.toContain(WET_HEADING_TEAL);
+      expect(html.toUpperCase()).not.toContain(WET_RULE_GRAY);
+    });
+  }
+});
