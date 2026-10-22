@@ -21,6 +21,10 @@ export type SectionOverrides = {
   safetyLegend?: SafetyLegendOverrides;
   /** Sections (and their subsections) printed on landscape pages; absent when every section is portrait. */
   landscape?: string[];
+  /** Removed section id -> the row printed just before it when it was removed; absent when none. Editor-only (Restore removed). */
+  removedAfter?: Record<string, string>;
+  /** Removed section id -> custom section ids that sat under it when it was removed; absent when none. Editor-only (Restore removed). */
+  removedUnder?: Record<string, string[]>;
 };
 
 export function emptySectionOverrides(): SectionOverrides {
@@ -57,6 +61,22 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
   if (safetyLegend) out.safetyLegend = safetyLegend;
   const landscape = Array.isArray(o.landscape) ? [...new Set(o.landscape.filter((x): x is string => typeof x === 'string' && !!x))] : [];
   if (landscape.length) out.landscape = landscape;
+  if (o.removedAfter && typeof o.removedAfter === 'object' && !Array.isArray(o.removedAfter)) {
+    const removedAfter: Record<string, string> = {};
+    Object.entries(o.removedAfter as Record<string, unknown>).forEach(([k, v]) => {
+      if (k && typeof v === 'string') removedAfter[k] = v;
+    });
+    if (Object.keys(removedAfter).length) out.removedAfter = removedAfter;
+  }
+  if (o.removedUnder && typeof o.removedUnder === 'object' && !Array.isArray(o.removedUnder)) {
+    const removedUnder: Record<string, string[]> = {};
+    Object.entries(o.removedUnder as Record<string, unknown>).forEach(([k, v]) => {
+      if (!k || !Array.isArray(v)) return;
+      const ids = [...new Set(v.filter((x): x is string => typeof x === 'string' && !!x))];
+      if (ids.length) removedUnder[k] = ids;
+    });
+    if (Object.keys(removedUnder).length) out.removedUnder = removedUnder;
+  }
   return out;
 }
 

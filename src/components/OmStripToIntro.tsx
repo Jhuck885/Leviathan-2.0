@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { OmRemovedDrawer } from './OmRemovedDrawer';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 
@@ -11,6 +11,10 @@ export function OmStripToIntro(props: {
   hiddenItems?: { id: string; label: string }[];
   onRestore?: (id: string) => void;
   hiddenIds?: string[];
+  /** Shown in place of the removed-sections note (Restore removed). */
+  restoreSlot?: ReactNode;
+  /** After Restore all: 'Restored N sections · Undo' in the status line until the next change. */
+  restoredAll?: { count: number; onUndo: () => void };
 }) {
   useEffect(() => {
     document.querySelectorAll('.border-amber-300.bg-amber-50').forEach((el) => {
@@ -61,13 +65,26 @@ export function OmStripToIntro(props: {
         >
           Remove all sections
         </button>
-        {props.hiddenCount > 0 ? (
+        {props.restoredAll ? (
+          <span className="text-[11px] text-gray-500" role="status">
+            Restored {props.restoredAll.count} {props.restoredAll.count === 1 ? 'section' : 'sections'} ·{' '}
+            <button
+              type="button"
+              onClick={props.restoredAll.onUndo}
+              className="font-semibold text-[#1565A3] hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3]/40 rounded"
+            >
+              Undo
+            </button>
+          </span>
+        ) : props.hiddenCount > 0 ? (
           <span className="text-[11px] text-gray-500">{props.hiddenCount} removed.</span>
         ) : (
           <span className="text-[11px] text-gray-500">Confirm before delete. Unused sections leave the page.</span>
         )}
       </div>
-      {props.hiddenItems && props.onRestore ? (
+      {props.restoreSlot ? (
+        props.restoreSlot
+      ) : props.hiddenItems && props.onRestore ? (
         <OmRemovedDrawer items={props.hiddenItems} onRestore={props.onRestore} />
       ) : props.hiddenCount > 0 ? (
         <p className="text-[11px] text-gray-400 mt-1">Removed sections stay off the page. They are not listed here.</p>
