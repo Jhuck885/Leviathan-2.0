@@ -623,11 +623,14 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
   };
 
   // A title with words or letters set regular: Helvetica for those, Helvetica-Bold for the rest, each piece
-  // drawn after the one before it; a linked word in the link colour with its own link area. Lines are wrapped
-  // at bold widths, which are never narrower.
+  // drawn after the one before it; sub/superscript pieces at their smaller size and own baseline; a linked
+  // word in the link colour with its own link area. Lines are wrapped at bold widths, which are never narrower.
   const drawWeightedLines = (lines: Word[][]) => {
     const size = FONT_SIZE;
     const color = rgb(0.07, 0.07, 0.07);
+    type TitlePiece = { text: string; regular: boolean; mark: Mark };
+    const runsIn = (pc: TitlePiece) => (fonts.symbol && SYMBOL_FONT_RE.test(pc.text) ? runsOf(pc.text) : [{ text: pc.text, symbol: false }]);
+    const sizeOf = (pc: TitlePiece) => (pc.mark ? size * SCRIPT_SCALE : size);
     lines.forEach((line) => {
       if (y < MARGIN + size) newPage();
       let x = MARGIN;
@@ -635,33 +638,41 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
         const ink = w.href && linkInk ? linkInk : color;
         const start = x;
         const chars = Array.from(w.text);
-        const pieces: { text: string; regular: boolean }[] = [];
+        const pieces: TitlePiece[] = [];
         chars.forEach((c, n) => {
           const regular = !!w.regular?.[n];
+          const mark: Mark = w.marks?.[n] || '';
           const last = pieces[pieces.length - 1];
-          if (last && last.regular === regular) last.text += c;
-          else pieces.push({ text: c, regular });
+          if (last && last.regular === regular && last.mark === mark) last.text += c;
+          else pieces.push({ text: c, regular, mark });
         });
-        if (k < line.length - 1 && pieces.length) pieces[pieces.length - 1].text += ' ';
+        // The space after a word goes with its last piece, at the line's size.
+        const tail = pieces[pieces.length - 1];
+        if (k < line.length - 1 && tail) {
+          if (tail.mark) pieces.push({ text: ' ', regular: tail.regular, mark: '' });
+          else tail.text += ' ';
+        }
         pieces.forEach((pc) => {
           const used = pc.regular ? font : bold;
-          const runs = fonts.symbol && SYMBOL_FONT_RE.test(pc.text) ? runsOf(pc.text) : [{ text: pc.text, symbol: false }];
-          runs.forEach((r) => {
+          const at = sizeOf(pc);
+          const rise = pc.mark ? SCRIPT_RISE[pc.mark] * size : 0;
+          runsIn(pc).forEach((r) => {
             const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
-            page.drawText(r.text, { x, y: y - size, size, font: runFont, color: ink });
+            page.drawText(r.text, { x, y: y - size + rise, size: at, font: runFont, color: ink });
             // Each piece is its own Tj, which does not kern: the next one starts at the unkerned width.
-            x += unkernedWidth(r.text, runFont, size);
+            x += unkernedWidth(r.text, runFont, at);
           });
         });
         if (!w.href) return;
-        const pieceWidth = (pc: { text: string; regular: boolean }) => {
-          const text = pc.text.trimEnd();
+        const pieceWidth = (pc: TitlePiece, n: number) => {
+          const text = n === pieces.length - 1 ? pc.text.trimEnd() : pc.text;
           const used = pc.regular ? font : bold;
-          if (!fonts.symbol || !SYMBOL_FONT_RE.test(text)) return unkernedWidth(text, used, size);
+          const at = sizeOf(pc);
+          if (!fonts.symbol || !SYMBOL_FONT_RE.test(text)) return unkernedWidth(text, used, at);
           const sym = fonts.symbol;
-          return runsOf(text).reduce((n, r) => n + unkernedWidth(r.text, r.symbol ? sym : used, size), 0);
+          return runsOf(text).reduce((m, r) => m + unkernedWidth(r.text, r.symbol ? sym : used, at), 0);
         };
-        const end = start + pieces.reduce((n, pc) => n + pieceWidth(pc), 0);
+        const end = start + pieces.reduce((m, pc, n) => m + pieceWidth(pc, n), 0);
         const rect = [start, y - size - size * 0.25, end, y - size + size * 0.95];
         if (w.href.startsWith('#')) {
           xrefLinks.push({ page, rect, id: w.href.slice(1) });

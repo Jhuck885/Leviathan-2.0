@@ -45,6 +45,8 @@ import { useXrefContext, type XrefContextValue } from './om-xref-context';
 import { ScriptGlyph } from './OmScriptButtons';
 import { OM_TOGGLE_PRESSED } from './om-toggle-style';
 
+const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
+
 type Props = {
   value: string;
   /** `boldDefault` comes with a change that turned a `boldDefault` editor's default bold on or off. */
@@ -500,16 +502,22 @@ export function RichTextArea({
     if (!root) return;
     // Browsers keep typing inside a mark that ends at the caret, so text typed right after
     // "{/sub}" would land in the subscript. Put that one character after the mark instead.
+    // The caret, collapsed inside the mark at its very end (where the browser would type into it).
+    const caretAtMarkEnd = (mark: HTMLElement) => {
+      const sel = window.getSelection();
+      if (!sel || !sel.rangeCount || !root.contains(mark)) return null;
+      const r = sel.getRangeAt(0);
+      const line = closestLine(mark);
+      if (!line || !r.collapsed || !mark.contains(r.startContainer)) return null;
+      if (offsetFromLineStart(line, r.startContainer, r.startOffset) !== offsetFromLineStart(line, mark, mark.childNodes.length)) return null;
+      return sel;
+    };
     const onBeforeInput = (e: InputEvent) => {
       const mark = exitMarkRef.current;
       exitMarkRef.current = null;
-      if (!mark || e.inputType !== 'insertText' || !e.data || !root.contains(mark)) return;
-      const sel = window.getSelection();
-      if (!sel || !sel.rangeCount) return;
-      const r = sel.getRangeAt(0);
-      const line = closestLine(mark);
-      if (!line || !r.collapsed || !mark.contains(r.startContainer)) return;
-      if (offsetFromLineStart(line, r.startContainer, r.startOffset) !== offsetFromLineStart(line, mark, mark.childNodes.length)) return;
+      if (!mark || e.inputType !== 'insertText' || !e.data) return;
+      const sel = caretAtMarkEnd(mark);
+      if (!sel) return;
       e.preventDefault();
       const next = mark.nextSibling;
       let t: Text;
@@ -527,8 +535,75 @@ export function RichTextArea({
       sel.addRange(c);
       root.dispatchEvent(new Event('input', { bubbles: true }));
     };
+    // An IME composition started there goes after the mark too. The caret moves into a text node after the
+    // mark first; a browser that still composes inside the mark (Chrome) has the composed text moved after it
+    // when the composition ends.
+    const composeRef: { current: HTMLElement | null } = { current: null };
+    const placeAfter = (mark: HTMLElement, sel: Selection, text: string) => {
+      const next = mark.nextSibling;
+      let t: Text;
+      if (next && next.nodeType === Node.TEXT_NODE) {
+        t = next as Text;
+        t.insertData(0, text);
+      } else {
+        t = document.createTextNode(text);
+        mark.after(t);
+      }
+      const c = document.createRange();
+      c.setStart(t, text.length);
+      c.collapse(true);
+      sel.removeAllRanges();
+      sel.addRange(c);
+    };
+    const onCompositionStart = () => {
+      const mark = exitMarkRef.current;
+      exitMarkRef.current = null;
+      composeRef.current = null;
+      const sel = mark ? caretAtMarkEnd(mark) : null;
+      if (!mark || !sel) return;
+      composeRef.current = mark;
+      placeAfter(mark, sel, '');
+    };
+    const onCompositionEnd = (e: CompositionEvent) => {
+      const was = composeRef.current;
+      composeRef.current = null;
+      const data = e.data || '';
+      if (!was || !data) return;
+      // A redraw while composing replaces the mark: use the same kind of mark around the caret.
+      const at = window.getSelection()?.anchorNode || null;
+      const mark = root.contains(was) ? was : ((at && (at.nodeType === 1 ? (at as Element) : at.parentElement)?.closest(was.tagName.toLowerCase())) as HTMLElement | null);
+      if (!mark || !root.contains(mark)) return;
+      const sel = caretAtMarkEnd(mark);
+      if (!sel || !(mark.textContent || '').endsWith(data)) return;
+      // Take the composed text off the end of the mark, then put it right after the mark.
+      let left = data.length;
+      const texts: Text[] = [];
+      const w = document.createTreeWalker(mark, NodeFilter.SHOW_TEXT);
+      for (let n = w.nextNode(); n; n = w.nextNode()) texts.push(n as Text);
+      for (let i = texts.length - 1; i >= 0 && left > 0; i -= 1) {
+        const cut = Math.min(left, texts[i].data.length);
+        texts[i].deleteData(texts[i].data.length - cut, cut);
+        left -= cut;
+      }
+      placeAfter(mark, sel, data);
+      root.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+    // Once the caret has moved away from the mark end (arrow keys, Home/End, a click), the next character
+    // continues the mark as the browser does; only the character typed right after the closing marker goes after it.
+    const onSelectionChange = () => {
+      const mark = exitMarkRef.current;
+      if (mark && !caretAtMarkEnd(mark)) exitMarkRef.current = null;
+    };
     root.addEventListener('beforeinput', onBeforeInput);
-    return () => root.removeEventListener('beforeinput', onBeforeInput);
+    root.addEventListener('compositionstart', onCompositionStart);
+    root.addEventListener('compositionend', onCompositionEnd);
+    document.addEventListener('selectionchange', onSelectionChange);
+    return () => {
+      root.removeEventListener('beforeinput', onBeforeInput);
+      root.removeEventListener('compositionstart', onCompositionStart);
+      root.removeEventListener('compositionend', onCompositionEnd);
+      document.removeEventListener('selectionchange', onSelectionChange);
+    };
   }, []);
 
   const rememberRange = () => {
@@ -882,6 +957,9 @@ export function RichTextArea({
   };
 
   const onKeyDown = (e: React.KeyboardEvent<HTMLDivElement>) => {
+    // A caret key ends "type after the closing marker" even when it lands back at the mark end
+    // (Left then Right): selectionchange fires late and only sees where the caret ended up.
+    if (CARET_KEYS.has(e.key)) exitMarkRef.current = null;
     if (e.key === 'Tab') {
       e.preventDefault();
       applyIndent(e.shiftKey);
@@ -1245,6 +1323,7 @@ export function RichTextArea({
         }}
         onBlur={() => {
           focusedRef.current = false;
+          exitMarkRef.current = null;
           setScript(null);
           emit();
         }}
@@ -1254,6 +1333,9 @@ export function RichTextArea({
           emit();
         }}
         onKeyDown={onKeyDown}
+        onMouseDown={() => {
+          exitMarkRef.current = null;
+        }}
         onMouseUp={() => {
           rememberRange();
           readScript();
