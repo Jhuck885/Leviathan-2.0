@@ -185,12 +185,13 @@ describe('print: the section after a page before the sections', () => {
 // with its first row, which moves Table 5-1 (caption, header and first row) to the next page in both books.
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
-  trt: '38b6547ec0dea4def32935e5a252ae9412c4ae3b2f9d1c8afad2e8cd081e1a20',
-  ps: '00bab5107b67e35509c85f4093a12832b02aaf06079e6acb79e93ca455d23261',
+  // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
+  trt: '1a22507fa6cb25e3a55fbe40319c918725f86dd7666546d2835ac21b425ba9b0',
+  ps: '4b4e7280011e662750e98611c60d130459c3d9d1b3ddf2c6b88b686c8d65e033',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
-  trt: '132a8b487c88482352f4b47566eb52655902679bf4578c6d633111d3c93f9a36',
-  ps: '2e06e418323a452788924bd6c889865963da6807fc02f7e02b311f5e5be8a9f4',
+  trt: 'c5c3b6c7eda23bb13e273aab8d2a659fa16eb9bbc25e19b2aba3dd7903002d52',
+  ps: 'c04a1232057fb6cc8a016396dbcbe162ef5a0ab7b411356e23459bee744446eb',
 };
 describe('books without pages of their own print as on main', () => {
   for (const [brand, ctx] of Object.entries(CTX)) {

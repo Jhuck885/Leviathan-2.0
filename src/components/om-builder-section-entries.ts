@@ -9,7 +9,7 @@ import {
 import type { SectionTextEntry } from '@/lib/om-section-text';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import type { MediaMap, SectionMedia } from '@/lib/om-media';
-import type { OmCoverData, RevisionRow } from '@/lib/om-front-matter';
+import { revisionHistoryTable, type OmCoverData, type RevisionRow } from '@/lib/om-front-matter';
 
 function levelOf(level: number): SectionLevel {
   if (level <= 1) return 1;
@@ -171,10 +171,11 @@ export function buildSectionTextEntries(opts: {
     }
   }
 
-  const revBody = (opts.revisionRows || [])
-    .map((r) => [r.issue, r.revision, r.date, r.revisedSections, r.description].filter(Boolean).join(' '))
-    .filter(Boolean)
-    .join('\n');
+  // An edited Revision History table is what shows and prints; otherwise the stored rows.
+  const revLines = opts.cover?.revisionTable
+    ? revisionHistoryTable(opts.revisionRows || [], opts.cover).rows.map((row) => row.filter((c) => String(c || '').trim()).join(' '))
+    : (opts.revisionRows || []).map((r) => [r.issue, r.revision, r.date, r.revisedSections, r.description].filter(Boolean).join(' '));
+  const revBody = revLines.filter(Boolean).join('\n');
   if (revBody) {
     list.splice(front, 0, {
       key: 'revision',

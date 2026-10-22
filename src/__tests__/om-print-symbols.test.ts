@@ -78,11 +78,12 @@ describe('stock manuals in the print window', () => {
   // Printed (sanitized) HTML of stock manuals, captured on main f060d90 (re-checked on 99c0c39), fake clock 2026-10-19T12:00Z.
   const MAIN: Record<string, { sha: string; symbols: string }> = {
     // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
-    ps: { sha: '5f71682205b11bfa8655d79b63c446a1f5ead6e4dc686a7bc8e4b9216389b54b', symbols: '\u00B0' },
-    psHousing: { sha: '31a628ff016fbbaa3e57d8e2236aa3a61d96a0f52c072733e71f28d79d7dd0bb', symbols: '' },
-    psWtp: { sha: '9ffaa7987fe179e7250e1c31a398b52d0fcd50f0efdd9b7cc46cea0af423d256', symbols: '\u00B0' },
-    trt: { sha: '04aeb230e938761d99e872b0bf61d604c6d8bb9b255df5c2400d866a72271e6d', symbols: '\u00B0' },
-    trtMmf: { sha: '653fa188e24f2bda44c2f52306af9b2f3e93467b80dbc62c6f77378aa30fd965', symbols: '' },
+    // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
+    ps: { sha: '627318770bb07306dcb3793d35998a075e65d53208f3bfde410cd4dc126395bd', symbols: '\u00B0' },
+    psHousing: { sha: 'cdd6b3d4db46748af30602ef135cfe878c3c9be0b76bd434c61fa207adb14332', symbols: '' },
+    psWtp: { sha: 'd96f0725cb050e04c80c1cbcd734b8a1bc9cc07ec69398011ac4ee7d6f1a5005', symbols: '\u00B0' },
+    trt: { sha: 'fb08a0c5f4a98c98492a51e031814d5a172c3156cc49f09a788f3cfbc0f1fd0c', symbols: '\u00B0' },
+    trtMmf: { sha: 'c752336f8dea5c03f5ddd504074105639d7d346abd83997000683c72e5d070f9', symbols: '' },
   };
   type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
   const ctxs: Record<string, Ctx> = {

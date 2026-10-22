@@ -104,7 +104,7 @@ type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 type Block =
   | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; keep?: true; major?: true }
   | { kind: 'img'; src: string }
-  | { kind: 'gap' }
+  | { kind: 'gap'; pt?: number }
   /** Start of a landscape section (true) or the end of one (false). */
   | { kind: 'orient'; landscape: boolean }
   /** A page of its own (.om-solo-page) starts, or a page placed after a section ends: the next block starts a page. */
@@ -318,6 +318,12 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     }
     if (isBlankLine(el)) {
       if (out.length) out.push({ kind: 'gap' });
+      return;
+    }
+    // Space of its own height (data-pdf-gap, in points) in the text PDF only.
+    if (el.classList?.contains('om-pdf-gap')) {
+      const pt = Number(el.getAttribute('data-pdf-gap'));
+      if (out.length && pt > 0) out.push({ kind: 'gap', pt });
       return;
     }
     if (el.classList?.contains('om-safety-label')) {
@@ -784,7 +790,7 @@ async function renderPdf(
       continue;
     }
     if (b.kind === 'gap') {
-      y -= 4;
+      y -= b.pt ?? 4;
       continue;
     }
     if (b.kind === 'break') {

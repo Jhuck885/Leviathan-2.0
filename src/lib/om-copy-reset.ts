@@ -1,4 +1,5 @@
 import { getRevisionLabel, parseDocumentNumber } from '@/domain/document-number';
+import { revisionTableForCopy } from './om-front-matter';
 
 /**
  * Copy to new number starts a new job from an existing book. The content (sections, text, hidden
@@ -44,6 +45,17 @@ export function copyCover(prevCover: unknown, to: string): Record<string, unknow
     if (k in cover) cover[k] = '';
   });
   if ('documentNumber' in cover) cover.documentNumber = to;
+  // An edited Revision History table keeps its columns; its rows are the old job's history.
+  if ('revisionTable' in cover) {
+    const table = revisionTableForCopy(cover.revisionTable);
+    if (table) {
+      cover.revisionTable = table;
+      cover.revisionTableCopied = true;
+    } else {
+      delete cover.revisionTable;
+      delete cover.revisionTableCopied;
+    }
+  }
   return cover;
 }
 
