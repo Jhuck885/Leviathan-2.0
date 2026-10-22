@@ -17,7 +17,7 @@ import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
-import { PRINT_PAGE, printPageBox, releaseOverPageKeeps, type PrintPageBox } from './om-print-pages';
+import { PRINT_PAGE, printPageBox, releaseOverPageKeeps, releaseOversizedRows, type PrintPageBox } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 
 
@@ -160,7 +160,7 @@ export function buildPrintCss(brandBlue: string): string {
     border: 1px solid #111 !important; background-color: ${blue} !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
-  ${dataTable} tr, ${dataTable} th, ${dataTable} td { page-break-inside: auto !important; break-inside: auto !important; }
+  ${dataTable} th, ${dataTable} td { page-break-inside: auto !important; break-inside: auto !important; }
   ${dataTable} td, ${dataTable} th {
     white-space: normal !important;
     overflow-wrap: break-word !important;
@@ -441,7 +441,7 @@ function shellTable(doc: Document, headerCell: HTMLElement): HTMLTableElement {
 function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], majorsBefore: number): number {
   const tbody = doc.createElement('tbody');
   let majorBreaks = majorsBefore;
-  bodyBlocks.forEach((node) => {
+  bodyBlocks.forEach((node, i) => {
     const row = doc.createElement('tr');
     const td = doc.createElement('td');
     td.style.cssText = 'border:none;padding:0;background:transparent;vertical-align:top;';
@@ -461,8 +461,12 @@ function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], m
       else if (isKeepTogether(el)) row.className = 'om-shell-keep';
       const isMajor =
         el.matches('h2.om-major-heading') || !!el.querySelector('h2.om-major-heading');
+      // The first section follows the contents, which end their page, unless a page before the
+      // sections stands between them: then it starts a page of its own after that page too.
+      const prev = bodyBlocks[i - 1] as Element | undefined;
+      const afterSoloPage = !!prev && prev.nodeType === 1 && !!prev.classList?.contains('om-solo-page');
       if (isMajor) {
-        if (majorBreaks > 0) row.classList.add('om-major-break');
+        if (majorBreaks > 0 || afterSoloPage) row.classList.add('om-major-break');
         majorBreaks += 1;
       }
     }
@@ -589,6 +593,18 @@ export async function exportOmPdf(
     sanitizePrintForAcrobat(w.document);
   } catch (err) {
     console.warn('Acrobat sanitize failed', err);
+  }
+
+  // Table rows, and the rows of a merged cell, print whole; ones taller than a page cannot and split.
+  try {
+    const root = w.document.getElementById('om-root');
+    const split = root ? releaseOversizedRows(root) : [];
+    if (split.length) {
+      const rows = split.map((row) => `"${(row.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 80)}"`);
+      console.warn(`Table rows that do not fit on one page (a row or merged cell taller than a page) split across pages (${split.length}): ${rows.join('; ')}`);
+    }
+  } catch (err) {
+    console.warn('Table row check failed', err);
   }
 
   if (packsMerged) {
