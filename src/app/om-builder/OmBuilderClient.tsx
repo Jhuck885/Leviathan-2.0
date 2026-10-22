@@ -17,6 +17,7 @@ import {
   type SaveResult,
 } from '@/lib/om-save-command';
 import { downloadOfficialSnapshot, readOpenBuilderDraft } from '@/lib/om-official-snapshot';
+import { OM_BUILDER_EDITED } from '@/lib/om-builder-edited';
 
 function contextDocumentNumber(): string {
   try {
@@ -94,9 +95,12 @@ export default function OmBuilderClient() {
     };
     document.addEventListener('input', mark, true);
     document.addEventListener('change', mark, true);
+    // Builder buttons that change the book (Restore removed, Undo) fire no input event.
+    document.addEventListener(OM_BUILDER_EDITED, mark);
     return () => {
       document.removeEventListener('input', mark, true);
       document.removeEventListener('change', mark, true);
+      document.removeEventListener(OM_BUILDER_EDITED, mark);
     };
   }, []);
 
