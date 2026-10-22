@@ -16,6 +16,7 @@ import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
 import { builderExtraMajors } from '@/lib/om-custom-buckets';
 import type { CustomSection, AddSectionPayload } from '@/components/OmSectionInsert';
 import { chooseSectionItem } from './fixtures/section-menu';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -114,6 +115,45 @@ describe('the canvas places pages where print puts them', () => {
     expect(follows(host.querySelector('[data-om-section="s12"]')!, cards[0])).toBe(true);
     // shown in CMAJ's own block (before its heading), as a page before any custom section is
     expect(host.querySelector('#om-sec-' + c.id)!.contains(cards[0])).toBe(true);
+  });
+
+  it('r4 MUST-1: menu Page before / Page after on CMAJ renumbered to 12 store its id; print puts each page next to CMAJ and the canvas shows it once', async () => {
+    const e0 = addCustomEdit(tpl.fixed, builderEditState({}, emptySectionOverrides()), { major: tpl.majorSectionCount, contextNum: String(tpl.majorSectionCount), level: 1, title: 'CMAJ', content: 'x' });
+    if ('refused' in e0) throw new Error('refused');
+    const { customs, ov } = afterHide(zipBuilderEdit({}, e0, tpl.fixed), idsForMajor(tpl.fixed, 1));
+    const c = Object.values(customs).flat().find((x) => x.title === 'CMAJ')!;
+    expect(c.sectionNum).toBe('12'); // template major 12 (HMI) is shown as 11.0 and keyed '12'
+    const open = Object.fromEntries(Array.from({ length: 14 }, (_, k) => [k + 1, true]));
+    const added: AddSectionPayload[] = [];
+    await mountCanvas(customs, ov, open, added, builderExtraMajors(customs, tpl, ov.hidden));
+    const card = host.querySelector('[data-om-section="' + c.id + '"]')!;
+    await chooseSectionItem(card, 'Page before');
+    await chooseSectionItem(card, 'Page after');
+    expect(added.map((d) => [d.insertBefore, d.insertAfter])).toEqual([[c.id, undefined], [undefined, c.id]]);
+    // the pages as OmBuilder adds them
+    const withPages = { ...customs, 0: [...(customs[0] || []), page('pgNB', 'PNB', { insertBefore: added[0].insertBefore }), page('pgNA', 'PNA', { insertAfter: added[1].insertAfter })] };
+    await mountCanvas(withPages, ov, open, [], builderExtraMajors(withPages, tpl, ov.hidden));
+    for (const id of ['pgNB', 'pgNA']) {
+      const cards = host.querySelectorAll('#om-sec-' + id);
+      expect(cards).toHaveLength(1);
+      expect(standaloneList().contains(cards[0])).toBe(false);
+      expect(host.querySelector('#om-sec-' + c.id)!.contains(cards[0])).toBe(true);
+    }
+    const fields = Object.fromEntries(tpl.fixed.map(([id]) => [id, 'Body ' + id]));
+    const h = buildOmDocumentHtml({ ctx, cover: emptyCover(), revisionRows: [], fields, fixed: tpl.fixed, customSections: withPages, mediaMap: {}, sectionOverrides: ov } as never);
+    const b = h.slice(h.indexOf('<div class="om-body"'));
+    const at = (t: string) => b.indexOf('>' + t + '<');
+    const heads = [...b.matchAll(/<h2\b[^>]*>([\s\S]*?)<\/h2>/g)].map((m) => ({ at: m.index!, t: m[1].replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim() }));
+    const hmi = heads.find((x) => /^(Section )?11\.0 HMI/.test(x.t))!;
+    const cm = heads.find((x) => /^(Section )?12\.0 CMAJ/.test(x.t))!;
+    expect(hmi && cm).toBeTruthy();
+    expect(b.split('>PNB<').length - 1).toBe(1);
+    expect(b.split('>PNA<').length - 1).toBe(1);
+    // before: after 11.0 HMI's heading, before 12.0 CMAJ; after: after 12.0 CMAJ
+    expect(at('PNB')).toBeGreaterThan(hmi.at);
+    expect(at('PNB')).toBeLessThan(cm.at);
+    expect(heads.filter((x) => x.at > at('PNB'))[0].t).toMatch(/12\.0 CMAJ/);
+    expect(at('PNA')).toBeGreaterThan(cm.at);
   });
 
   it('r3 M2: a page after a parent-only heading (5.10) shows only in the Standalone pages list', async () => {

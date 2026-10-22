@@ -371,7 +371,8 @@ export function CustomSectionsBlock({
                         title: '',
                         level: 1,
                         page: true,
-                        insertBefore: s.sectionNum,
+                        // the custom's id: its number can equal a template section's (delete Section 1: custom 13 -> 12)
+                        insertBefore: s.id,
                       }),
                   },
                   {
@@ -401,7 +402,7 @@ export function CustomSectionsBlock({
                         title: '',
                         level: 1,
                         page: true,
-                        insertAfter: s.sectionNum,
+                        insertAfter: s.id,
                       }),
                   },
                   { label: 'Add section', onSelect: () => setAddSectionFor(s.id) },
