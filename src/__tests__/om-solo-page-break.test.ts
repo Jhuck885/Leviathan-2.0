@@ -188,7 +188,7 @@ const MAIN_TEXT_PDF: Record<string, string> = {
   ps: '00bab5107b67e35509c85f4093a12832b02aaf06079e6acb79e93ca455d23261',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
-  trt: '2cacd9b43a41678e4d785805895f5785978b581dd9930c90df27654d54e23840',
+  trt: '132a8b487c88482352f4b47566eb52655902679bf4578c6d633111d3c93f9a36',
   ps: '2e06e418323a452788924bd6c889865963da6807fc02f7e02b311f5e5be8a9f4',
 };
 describe('books without pages of their own print as on main', () => {

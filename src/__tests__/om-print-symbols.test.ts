@@ -81,8 +81,8 @@ describe('stock manuals in the print window', () => {
     ps: { sha: '5f71682205b11bfa8655d79b63c446a1f5ead6e4dc686a7bc8e4b9216389b54b', symbols: '\u00B0' },
     psHousing: { sha: '31a628ff016fbbaa3e57d8e2236aa3a61d96a0f52c072733e71f28d79d7dd0bb', symbols: '' },
     psWtp: { sha: '9ffaa7987fe179e7250e1c31a398b52d0fcd50f0efdd9b7cc46cea0af423d256', symbols: '\u00B0' },
-    trt: { sha: 'd65c7456dcf8375c99aa6de53fcf068fab6c1356e4cfee7c07dc5f4ac6f0016d', symbols: '\u00B0' },
-    trtMmf: { sha: '3f1b122a227b3fa8f3ef34987815ac12ab7ae830377a2f138361bb5631e0c0a2', symbols: '' },
+    trt: { sha: '04aeb230e938761d99e872b0bf61d604c6d8bb9b255df5c2400d866a72271e6d', symbols: '\u00B0' },
+    trtMmf: { sha: '653fa188e24f2bda44c2f52306af9b2f3e93467b80dbc62c6f77378aa30fd965', symbols: '' },
   };
   type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
   const ctxs: Record<string, Ctx> = {

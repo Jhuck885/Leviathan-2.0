@@ -144,7 +144,7 @@ function parse(html: string): Document {
 const bodyRows = (doc: Document) => [...doc.querySelectorAll('.om-table-block table tbody tr')] as HTMLTableRowElement[];
 
 // buildOmDocumentHtml(manual(trouble())) on main 135b0e4, before merged cells existed.
-const MAIN_HASH = 'f4e31f9cad99050bd398d4831e6ddd933dc2fab56195ffef63367395e888c590';
+const MAIN_HASH = '46c3310b2f887bb9303e3db7d236386258e80c49afce6e9c0c50e6b42948d44e';
 
 describe('tables without merges', () => {
   it('print byte-identical to main', () => {

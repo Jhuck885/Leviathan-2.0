@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
-import { brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import { brandHeaderLogoDataUrl, brandLogoDataUrl, HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
+import { inflateSync } from 'node:zlib';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { clampLogoWidth, defaultRevisionRows, emptyCover, pageHeaderHtml, renderCoverPageHtml } from '@/lib/om-front-matter';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
@@ -16,11 +17,58 @@ import { atRevisionDate } from './fixtures/revision-date';
 const PUBLIC = join(process.cwd(), 'public');
 const OLD_WET = '/branding/WET_Primary_Logo.png';
 const NEW_WET = '/branding/WET_Primary_Logo_2026.png';
+const HEADER_WET = '/branding/WET_Primary_Logo_2026_header.png';
 
 function pngInfo(path: string) {
   const b = readFileSync(join(PUBLIC, decodeURIComponent(path)));
   expect(b.subarray(1, 4).toString('latin1')).toBe('PNG');
   return { w: b.readUInt32BE(16), h: b.readUInt32BE(20), colorType: b[25] };
+}
+
+/** Rows of an 8-bit RGBA PNG that hold any visible pixel. */
+function inkRows(path: string): boolean[] {
+  const b = readFileSync(join(PUBLIC, path));
+  const { w, h, colorType } = pngInfo(path);
+  expect([colorType, b[24], b[28]]).toEqual([6, 8, 0]); // RGBA, 8 bit, not interlaced
+  const idat: Buffer[] = [];
+  for (let o = 8; o < b.length; ) {
+    const len = b.readUInt32BE(o);
+    if (b.toString('latin1', o + 4, o + 8) === 'IDAT') idat.push(b.subarray(o + 8, o + 8 + len));
+    o += 12 + len;
+  }
+  const raw = inflateSync(Buffer.concat(idat));
+  const stride = w * 4;
+  let prev = Buffer.alloc(stride);
+  const rows: boolean[] = [];
+  for (let y = 0; y < h; y++) {
+    const f = raw[y * (stride + 1)];
+    const line = Buffer.from(raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1)));
+    for (let i = 0; i < stride; i++) {
+      const a = i >= 4 ? line[i - 4] : 0;
+      const up = prev[i];
+      const c = i >= 4 ? prev[i - 4] : 0;
+      const p = a + up - c;
+      const pr = Math.abs(p - a) <= Math.abs(p - up) && Math.abs(p - a) <= Math.abs(p - c) ? a : Math.abs(p - up) <= Math.abs(p - c) ? up : c;
+      line[i] = (line[i] + [0, a, up, (a + up) >> 1, pr][f]) & 255;
+    }
+    let ink = false;
+    for (let x = 3; x < stride; x += 4) if (line[x] > 0) ink = true;
+    rows.push(ink);
+    prev = line;
+  }
+  return rows;
+}
+
+/** Tallest run of blank rows between the first and last visible rows. */
+function innerGap(path: string): number {
+  const rows = inkRows(path);
+  let best = 0;
+  let run = 0;
+  for (let y = rows.indexOf(true); y <= rows.lastIndexOf(true); y++) {
+    run = rows[y] ? 0 : run + 1;
+    best = Math.max(best, run);
+  }
+  return best;
 }
 
 // Rendered logo box at each placement, by the rules in the code:
@@ -150,11 +198,42 @@ describe('WET logo 2026', () => {
     expect(nb.textPdf.h).toBeLessThan(175.5);
   });
 
-  it('cover and running header keep their sizing and point at the 2026 file', () => {
+  it('cover keeps its sizing and the full 2026 lockup; the running header keeps 34px and uses the header file', () => {
     expect(renderCoverPageHtml({ documentNumber: 'X', projectType: 'TRT', projectNumber: '', client: '', description: '' }, emptyCover())).toContain(
       `src="${NEW_WET}" alt="Logo" crossorigin="anonymous" style="width:48%;max-width:100%;height:auto;`
     );
-    expect(pageHeaderHtml('TRT', 'MCI-TRT-9999998-OMM-REV0')).toContain(`src="${NEW_WET}" alt="Logo" crossorigin="anonymous" style="height:34px;width:auto;`);
+    expect(brandHeaderLogoDataUrl('TRT')).toBe(HEADER_WET);
+    expect(pageHeaderHtml('TRT', 'MCI-TRT-9999998-OMM-REV0')).toContain(`src="${HEADER_WET}" alt="Logo" crossorigin="anonymous" style="height:34px;width:auto;`);
+  });
+
+  it('running header file: the 2026 mark without the MCI line, same proportions and box as the old logo', () => {
+    // The cover file has the MCI line above the mark, separated by a blank gap; the header file is the mark alone.
+    expect(innerGap(NEW_WET)).toBeGreaterThan(20);
+    expect(innerGap(HEADER_WET)).toBe(0);
+    const o = pngInfo(OLD_WET);
+    const hd = pngInfo(HEADER_WET);
+    expect(hd.colorType).toBe(6);
+    expect(hd.w * o.h).toBe(hd.h * o.w);
+    const ob = boxes(o.w, o.h).header;
+    const hb = boxes(hd.w, hd.h).header;
+    expect(hb.h).toBe(34);
+    expect(hb.w).toBeLessThanOrEqual(ob.w + 1e-9);
+    expect(hb.w).toBeCloseTo(97.76, 2);
+    // Thin padding: the mark fills at least 95% of the file each way.
+    const rows = inkRows(HEADER_WET);
+    expect(rows.filter(Boolean).length / hd.h).toBeGreaterThan(0.95);
+  });
+
+  it('non-WET running headers are unchanged', () => {
+    for (const t of ['PS', 'CP', 'FB']) expect(brandHeaderLogoDataUrl(t)).toBe(brandLogoDataUrl(t));
+  });
+
+  it('WET cover HTML and text PDF cover match 0125505 byte for byte', async () => {
+    const ctx = { documentNumber: 'MCI-TRT-9999998-OMM-REV0', projectType: 'TRT', projectNumber: '9999998', client: 'C', description: 'D' };
+    const html = renderCoverPageHtml(ctx, emptyCover());
+    expect(sha(html)).toBe(R1_WET_COVER_HTML);
+    servePublic();
+    expect(sha(await writeText(html))).toBe(R1_WET_COVER_TEXT_PDF);
   });
 
   it('text PDF: the WET cover draws the 2026 image inside the old 504 x 175.3pt box', async () => {
@@ -192,10 +271,15 @@ describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
     expect(sha(await writeText(stockHtml(ctxs[k])))).toBe(MAIN_TEXT_PDF[k]);
   });
 
-  it('only the WET stock manual’s print HTML differs from main, and only in the logo path', () => {
+  it('only the WET stock manual’s print HTML differs from main, and only in the logo paths (cover: 2026, headers: 2026 header)', () => {
     const html = stockHtml(ctxs.trt);
     expect(html).not.toContain(OLD_WET);
-    expect(sha(html.split(NEW_WET).join(OLD_WET))).toBe(MAIN_TRT_PRINT_HTML);
+    expect(html.split(`src="${NEW_WET}"`).length - 1).toBe(1);
+    expect(html.split(`src="${HEADER_WET}"`).length - 1).toBeGreaterThan(0);
+    expect(sha(html.split(HEADER_WET).join(OLD_WET).split(NEW_WET).join(OLD_WET))).toBe(MAIN_TRT_PRINT_HTML);
   });
 });
 const MAIN_TRT_PRINT_HTML = 'be2e15bec8c7c93f5494ea14e9e9357d14fffe92bf845b9fa9461af02fee1da2';
+// Taken from 0125505 (the first round of this change).
+const R1_WET_COVER_HTML = 'cf7097223900a73a972eeba93d92804b3abb61c07fedaf9a94c5d46f69c0d7f3';
+const R1_WET_COVER_TEXT_PDF = '95bc8d0efe8e140f8eb929b2f580f0798140b837c887696c7ac14825844f9a97';
