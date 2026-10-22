@@ -28,10 +28,14 @@ const ctxs: Record<string, Ctx> = {
 // 2026-10-19T12:00Z, title 'T'. Re-baselined from main f781dc6 for the TOC number/title space and for cp1252
 // characters printed as WinAnsi codes; see om-pdf-write-symbols.test.ts.
 const MAIN: Record<string, string> = {
-  ps: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086',
-  psHousing: 'ffbcc153b06e5e015bfff5f6933ddb14ba5305fec192ef56a155b2ba1a9fc03c',
-  psWtp: '50ae6a45877a111a433f725084b6e27239a3f05b0a13769b01687cc35c67f086',
-  trt: '12de79032a2e13fc76b09551959fb4a9ffa3b4c7e822a0eb9b6d9c92e98ed388',
+  // Table 5-1's caption and header row are no longer left at the foot of page 5: they start page 6 with the first row (same words).
+  ps: 'b088a7ecf89402da0dae7302f1fdec925f926e92ecd0952e1bdfc58a1e69e2e6',
+  // Table 5-1's 'PM PUMP FEEDBACK FAILURE' row no longer splits over pages 5 and 6: it starts page 6 (same words).
+  psHousing: '4f8a5b921354703af3f50650da4e48a33c647e38a96bdedae1cff6a4c55937c9',
+  // Table 5-1's caption and header row are no longer left at the foot of page 5: they start page 6 with the first row (same words).
+  psWtp: 'b088a7ecf89402da0dae7302f1fdec925f926e92ecd0952e1bdfc58a1e69e2e6',
+  // Table 5-1's caption is no longer left alone at the foot of page 4: it starts page 5 with the header and first row (same words).
+  trt: 'f9ebb68e6d753b9b9411b5a0e6e3a4e37a3978eb1906ae40ffcc46feee6fe858',
   trtMmf: 'db5ef477206b7b6367299934faf87cccc63347e467ca690658392c988a42f81f',
 };
 // Elements the backup writer now prints. Main printed nothing from them.

@@ -102,7 +102,7 @@ const SCRIPT_RISE: Record<Exclude<Mark, ''>, number> = { sub: -0.15, sup: 0.35 }
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 
 type Block =
-  | { kind: TextKind; text: string; words: Word[]; anchors?: string[] }
+  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; keep?: true }
   | { kind: 'img'; src: string }
   | { kind: 'gap' }
   /** Start of a landscape section (true) or the end of one (false). */
@@ -204,9 +204,9 @@ const isBlankLine = (el: Element) => el.classList?.contains('om-blank');
 const isTextContainer = (el: Element) => el.classList?.contains('om-text-box') || el.classList?.contains('om-safety-msg');
 const INLINE_TAGS = new Set(['a', 'span', 'strong', 'b', 'em', 'i', 'u', 's', 'sub', 'sup', 'code', 'small', 'mark', 'font']);
 
-function textBlock(kind: TextKind, words: Word[]): Block | null {
+function textBlock(kind: TextKind, words: Word[], keep = false): Block | null {
   if (!words.length) return null;
-  return { kind, text: words.map((w) => w.text).join(' '), words };
+  return { kind, text: words.map((w) => w.text).join(' '), words, ...(keep ? { keep: true as const } : {}) };
 }
 
 function blocksFromHtml(html: string, strip = false): Block[] {
@@ -304,7 +304,8 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       return;
     }
     if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line')) {
-      push(textBlock('p', wordsOf(el, strip)));
+      // A table's caption is kept with the rows under it.
+      push(textBlock('p', wordsOf(el, strip), el.classList.contains('om-table-title')));
       return;
     }
     // A line holding images or block markup is walked as before instead.
@@ -334,7 +335,8 @@ function blocksFromHtml(html: string, strip = false): Block[] {
           if (i) words.push({ text: '|', href: null });
           words.push(...cell);
         });
-      push(textBlock('p', words));
+      const head = !!el.closest('thead') || Array.from(el.children).every((c) => c.tagName.toLowerCase() === 'th');
+      if (words.length) push({ kind: 'p', text: words.map((w) => w.text).join(' '), words, row: true, ...(head ? { head: true as const } : {}) });
       return;
     }
     Array.from(el.children).forEach((child) => walk(child));
@@ -822,7 +824,22 @@ async function renderPdf(blocks: Block[], title: string, symbolFontBytes: Uint8A
       if (blocks[bi + 1]?.kind !== 'title') y -= 4;
       continue;
     }
-    drawLines(wrap(b.words, font, FONT_SIZE, maxW, fonts), font, FONT_SIZE, LINE);
+    const lines = wrap(b.words, font, FONT_SIZE, maxW, fonts);
+    // A table row is kept on one page: one that does not fit at the foot starts the next page, unless it
+    // is taller than a page. A caption and the header rows keep the rows under them, down to the first
+    // data row whole, or only its first line when all of that is taller than a page.
+    let under = 0;
+    let firstLine = 0;
+    for (let k = bi; b.kind === 'p' && (k === bi ? b.head || b.keep : (blocks[k] as { head?: true }).head); k += 1) {
+      const next = blocks[k + 1];
+      if (next?.kind !== 'p' || !next.row) break;
+      firstLine = under + LINE + 4;
+      under += wrap(next.words, font, FONT_SIZE, maxW, fonts).length * LINE + 4;
+    }
+    const at = (lines.length - 1) * LINE + MARGIN + FONT_SIZE;
+    const rest = at + (pageH - MARGIN >= at + under ? under : firstLine);
+    if ((b.row || b.keep) && y < rest && pageH - MARGIN >= rest) newPage();
+    drawLines(lines, font, FONT_SIZE, LINE);
     if (b.kind === 'p') y -= 4;
   }
 

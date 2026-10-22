@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
 // Print window order for merged cells: cut where the rows break, measure the TOC on the cut table,
-// then cut again where the stamped TOC moved the rows, all before print().
+// then cut again where the stamped TOC moved the rows, all before print(). Rows that cannot be
+// kept on one page are released first, before anything is cut or measured.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 type Snap = { conts: number[]; spans: number[] };
-const seen = vi.hoisted(() => ({ toc: null as null | { conts: number[]; spans: number[] }, printed: null as null | { conts: number[]; spans: number[] }, stamped: false }));
+const seen = vi.hoisted(() => ({ toc: null as null | { conts: number[]; spans: number[] }, printed: null as null | { conts: number[]; spans: number[] }, stamped: false, order: [] as string[] }));
 const dataRows = vi.hoisted(() => (root: HTMLElement) => Array.from(root.querySelector('td.om-merged')?.closest('tbody')?.rows || []));
 const snap = vi.hoisted(() => (root: HTMLElement) => {
   const rows = dataRows(root);
@@ -17,7 +18,12 @@ const snap = vi.hoisted(() => (root: HTMLElement) => {
 vi.mock('@/lib/om-print-pages', async (orig) => ({
   // The print CSS reads the @page boxes when om-pdf-export loads.
   PRINT_PAGE: (await orig<typeof import('@/lib/om-print-pages')>()).PRINT_PAGE,
+  releaseOversizedRows: vi.fn(() => {
+    seen.order.push('release');
+    return [];
+  }),
   measurePrintPages: (root: HTMLElement, selector: string) => {
+    seen.order.push(seen.stamped ? 'measure-after-toc' : 'measure');
     const rows: Element[] = dataRows(root);
     const first = seen.stamped ? 1 : 2;
     const pages = new Map<Element, number>();
@@ -29,6 +35,7 @@ vi.mock('@/lib/om-toc-paginate', async (orig) => ({
   ...(await orig<typeof import('@/lib/om-toc-paginate')>()),
   applyMeasuredTocPages: vi.fn((root: HTMLElement) => {
     seen.toc = snap(root);
+    seen.order.push('toc');
     seen.stamped = true;
     return {};
   }),
@@ -42,6 +49,7 @@ afterEach(() => {
   seen.toc = null;
   seen.printed = null;
   seen.stamped = false;
+  seen.order = [];
 });
 
 describe('print window merged cells', () => {
@@ -68,5 +76,10 @@ describe('print window merged cells', () => {
       { conts: [1], spans: [1, 2] },
     ];
     expect([seen.toc, seen.printed]).toEqual(expected);
+    // Released once, before the first merged-cell cut measures the rows and before the TOC.
+    expect(seen.order[0]).toBe('release');
+    expect(seen.order.filter((s) => s === 'release')).toHaveLength(1);
+    expect(seen.order.indexOf('measure')).toBeGreaterThan(0);
+    expect(seen.order.indexOf('toc')).toBeGreaterThan(seen.order.indexOf('measure'));
   });
 });
