@@ -4,12 +4,15 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { REGISTER_COLUMNS, checkRegisterRow, normalizeRow, type RegisterRow } from '@/lib/register-import/check';
-import { buildPlan, serializePlan, sha256, type PlanInput, type Rulings } from '@/lib/register-import/plan';
+import { buildPlan, rowsHash, serializePlan, sha256, type PlanInput, type Rulings } from '@/lib/register-import/plan';
+import { isolationFor } from '@/lib/register-import/prisma-runner';
 import {
   ApplyRefusedError,
   applyPlan,
   checkBackupFile,
+  checkFreshPlanReadOnly,
   INSERT_REGISTER_SQL,
+  parseRegisterCopy,
   LOCK_REGISTER_SQL,
   postCommitProblems,
   SELECT_BOOK_NUMBERS_SQL,
@@ -246,7 +249,7 @@ class FakeLev2 implements TxRunner {
     this.committed = [...rows];
   }
   async transaction<T>(fn: (tx: SqlTx) => Promise<T>, opts: { readOnly: boolean; lockFirst?: string }): Promise<T> {
-    this.log.push(opts.readOnly ? 'BEGIN READ ONLY' : 'BEGIN SERIALIZABLE');
+    this.log.push(opts.lockFirst ? 'BEGIN READ COMMITTED' : opts.readOnly ? 'BEGIN READ ONLY' : 'BEGIN SERIALIZABLE');
     if (opts.lockFirst) this.log.push(opts.lockFirst);
     const pending: RegisterRow[] = [];
     let inserts = 0;
@@ -298,7 +301,7 @@ describe('apply: insert-only, one transaction, plan-hash gate', () => {
     const { bytes, sha } = reviewed(lev1, lev2Existing, books);
     const res = await applyPlan({ reviewedPlanBytes: bytes, planSha: sha, lev1Rows: lev1, lev2: db });
     expect(res.insertedIds).toEqual(['lev1-r0', 'lev1-r1']);
-    expect(db.log[0]).toBe('BEGIN SERIALIZABLE');
+    expect(db.log[0]).toBe('BEGIN READ COMMITTED');
     // The table lock is the first statement, before the snapshot-taking SELECT.
     expect(db.log[1]).toBe(LOCK_REGISTER_SQL);
     expect(LOCK_REGISTER_SQL).toBe('LOCK TABLE "DocumentRegisterEntry" IN SHARE ROW EXCLUSIVE MODE');
@@ -527,5 +530,59 @@ describe('post-commit re-check (M2)', () => {
     expect(postCommitProblems([a], [a.id, b.id]).join(' ')).toMatch(/found 1 of 2/);
     const elsewhere = mk({ id: 'x', documentNumber: 'MCI-CP-1-OMM-REV0', baseKey: 'CP|1|OMM' });
     expect(postCommitProblems([a, b, elsewhere, { ...elsewhere, id: 'y', documentNumber: 'MCI-CP-1-OMM-REV1' }], [a.id, b.id])).toEqual([]);
+  });
+});
+
+describe('r3: isolation, read-only re-plan, dump contents', () => {
+  it('a lockFirst transaction runs READ COMMITTED; reads stay SERIALIZABLE', () => {
+    expect(isolationFor({ lockFirst: 'LOCK TABLE x' })).toBe('read committed');
+    expect(isolationFor({})).toBe('serializable');
+  });
+
+  it('checkFreshPlanReadOnly refuses a stale plan in a READ ONLY transaction and writes nothing', async () => {
+    const lev1 = [rev('1')];
+    const books = [rev('1').documentNumber];
+    const { bytes, sha } = reviewed(lev1, [], books);
+    const ok = new FakeLev2([], books);
+    await checkFreshPlanReadOnly({ reviewedPlanBytes: bytes, planSha: sha, lev1Rows: lev1, lev2: ok });
+    expect(ok.log[0]).toBe('BEGIN READ ONLY');
+    const drift = new FakeLev2([mk({ id: 'app', documentNumber: rev('1').documentNumber.toLowerCase(), status: 'Superseded', supersededBy: 'x' })], books);
+    await expect(checkFreshPlanReadOnly({ reviewedPlanBytes: bytes, planSha: sha, lev1Rows: lev1, lev2: drift })).rejects.toThrow(/differs from the reviewed plan/);
+    expect(drift.log.filter((l) => /^(INSERT|LOCK)/.test(l))).toEqual([]);
+  });
+
+  const copyOf = (rows: RegisterRow[]) => {
+    const esc = (v: string | null) => (v == null ? '\\N' : v.replace(/\\/g, '\\\\').replace(/\t/g, '\\t').replace(/\n/g, '\\n'));
+    const ts = (iso: string) => iso.replace('T', ' ').replace('Z', '').replace(/\.?0+$/, '');
+    const head = `COPY public."DocumentRegisterEntry" (id, "documentNumber", "baseKey", "projectType", "projectTypeName", "projectNumber", client, description, category, "docType", "docTypeName", revision, "revisionType", "revisionLabel", status, "supersededBy", "createdBy", "createdAt", "updatedAt") FROM stdin;`;
+    const lines = rows.map((r) => REGISTER_COLUMNS.map((c) => (c === 'createdAt' || c === 'updatedAt' ? ts(r[c] as string) : esc(r[c] as string | null))).join('\t'));
+    return ['--', '-- PostgreSQL database dump', head, ...lines, '\\.', '', ''].join('\n');
+  };
+
+  it('parses pg_restore COPY text back to the exact rows (escapes, nulls, trimmed ms)', () => {
+    const rows = [
+      mk({ id: 'a', client: 'tab\there', description: 'line\nbreak \\ back', createdBy: null, createdAt: '2026-01-01T00:00:00.000Z', updatedAt: '2026-01-01T00:00:00.100Z' }),
+      rev('1', { status: 'Superseded', supersededBy: 'MCI-PS-9999997-ACME-PLANT-OMM-REV2' }),
+    ];
+    const parsed = parseRegisterCopy(copyOf(rows));
+    expect(parsed).toEqual(rows);
+    expect(rowsHash(parsed)).toBe(rowsHash(rows));
+    expect(() => parseRegisterCopy('no copy here')).toThrow(/no COPY block/);
+    expect(() => parseRegisterCopy(copyOf(rows).replace('\\.', ''))).toThrow(/unterminated|malformed/);
+  });
+
+  it('the backup gate compares the dump\'s register rows with the reviewed plan\'s Lev2 rows', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'regimport-'));
+    const f = join(dir, 'b.dump');
+    writeFileSync(f, 'PGDMP\u0001');
+    const list = () => ({ ok: true, output: ';     dbname: postgres\n3428; 0 16465 TABLE DATA public DocumentRegisterEntry box\n' });
+    const lev2 = [rev('0'), rev('1', { id: 'b' })];
+    const expectedLev2 = { rows: 2, sha256: rowsHash(lev2) };
+    const base = { notOlderThanMs: 0, list, expectedDbName: 'postgres', expectedLev2 };
+    expect(checkBackupFile(f, { ...base, readData: () => ({ ok: true, output: copyOf(lev2) }) })).toEqual([]);
+    expect(checkBackupFile(f, { ...base, readData: () => ({ ok: true, output: copyOf([lev2[0]]) }) }).join(' ')).toMatch(/holds 1 register rows; the reviewed plan read 2/);
+    expect(checkBackupFile(f, { ...base, readData: () => ({ ok: true, output: copyOf([lev2[0], { ...lev2[1], client: 'OTHER PROJECT' }]) }) }).join(' ')).toMatch(/sha256 mismatch/);
+    expect(checkBackupFile(f, { ...base, readData: () => ({ ok: false, output: 'boom' }) }).join(' ')).toMatch(/could not read the register data/);
+    expect(checkBackupFile(f, { ...base, readData: () => ({ ok: true, output: 'garbage' }) }).join(' ')).toMatch(/unreadable/);
   });
 });

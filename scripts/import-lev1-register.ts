@@ -4,14 +4,15 @@
  *   npm run register:import -- --dry-run --out=/abs/dir/outside/repo [--rulings=file.json]
  *   pg_dump "$LEV2_ADMIN_DATABASE_URL" -Fc -t '"DocumentRegisterEntry"' --file=<dump>
  *   npm run register:import -- --apply --plan=<dir>/plan.json --plan-sha=<sha256 from the approved report> --backup=<dump>
+ *   npm run register:import -- --verify --plan=<dir>/plan.json      (read-only post-commit checks, rerunnable)
  *
  * Env (read by name only, never printed):
  *   LEV1_DATABASE_URL        Lev1, read-only role (both modes; READ ONLY transaction)
- *   LEV2_RO_DATABASE_URL     Lev2, read-only role (dry-run; READ ONLY transaction)
+ *   LEV2_RO_DATABASE_URL     Lev2, read-only role (dry-run and --verify; READ ONLY transaction)
  *   LEV2_ADMIN_DATABASE_URL  Lev2, SELECT + INSERT + MAINTAIN (PG17) or UPDATE (PG15/16) on the register (apply only)
  *
  * Exit codes: 0 ok, 1 error, 2 dry-run has blocking rows, 3 apply refused, 4 same database suspected,
- * 5 apply committed but the post-commit check found a twin or a second Current.
+ * 5 the post-commit check (apply or --verify) found a twin, a second Current or a missing row.
  */
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative, resolve, isAbsolute } from 'node:path';
@@ -20,6 +21,7 @@ import {
   applyPlan,
   BACKUP_REMINDER,
   checkBackupFile,
+  checkFreshPlanReadOnly,
   plannedInsertIds,
   postCommitProblems,
   preflight,
@@ -108,40 +110,56 @@ async function apply(args: Args): Promise<number> {
   if (typeof args.plan !== 'string') throw new ApplyRefusedError('--plan=<reviewed plan.json> is required.');
   if (typeof args['plan-sha'] !== 'string') throw new ApplyRefusedError('--plan-sha=<sha256 of the reviewed plan.json> is required.');
   const reviewedPlanBytes = readFileSync(args.plan, 'utf8');
-  preflight(reviewedPlanBytes, args['plan-sha']);
+  const reviewed = preflight(reviewedPlanBytes, args['plan-sha']);
   const lev1 = env(ENV_LEV1);
   const admin = env(ENV_LEV2_ADMIN);
   const problems = checkBackupFile(typeof args.backup === 'string' ? args.backup : undefined, {
     notOlderThanMs: statSync(args.plan).mtimeMs,
     expectedDbName: dbName(admin),
+    expectedLev2: reviewed.sources.lev2,
   });
   if (problems.length) throw new ApplyRefusedError(problems.join(' '));
   if (dbIdentity(lev1) === dbIdentity(admin)) throw new ApplyRefusedError(`${ENV_LEV1} and ${ENV_LEV2_ADMIN} point at the same host and database.`);
   const a = await readReadOnly(lev1, false);
   const stamp = Date.now();
   const planDir = dirname(resolve(args.plan));
-  // Written before the transaction, so the ids are on disk whatever happens next.
-  const intent = join(planDir, `apply-intent-${stamp}.json`);
-  writeFileSync(intent, JSON.stringify({ startedAt: central(), planSha: args['plan-sha'], plannedInsertIds: plannedInsertIds(reviewedPlanBytes) }, null, 2) + '\n');
-  console.log(`Planned insert ids written to ${intent}`);
   const runner = prismaRunner(admin);
   try {
-    const result = await applyPlan({ reviewedPlanBytes, planSha: args['plan-sha'], lev1Rows: a.rows, lev2: runner });
+    const applyArgs = { reviewedPlanBytes, planSha: args['plan-sha'], lev1Rows: a.rows, lev2: runner };
+    // Read-only re-plan first, so a stale plan is refused before anything is written.
+    await checkFreshPlanReadOnly(applyArgs);
+    // Written before the write transaction, so the ids are on disk whatever happens next.
+    const intent = join(planDir, `apply-intent-${stamp}.json`);
+    writeFileSync(intent, JSON.stringify({ startedAt: central(), planSha: args['plan-sha'], plannedInsertIds: plannedInsertIds(reviewedPlanBytes) }, null, 2) + '\n');
+    console.log(`Planned insert ids written to ${intent}`);
+    const result = await applyPlan(applyArgs);
     const manifest = join(planDir, `apply-manifest-${stamp}.json`);
     writeFileSync(manifest, JSON.stringify({ appliedAt: central(), planSha: result.planSha, insertedIds: result.insertedIds }, null, 2) + '\n');
     console.log(`Committed: inserted ${result.insertedIds.length} rows in one transaction. Manifest: ${manifest}`);
     // Read-only re-check of the touched documents after commit (the app may have written since).
     const live = await runner.transaction((tx) => readSide(tx, { books: false }), { readOnly: true });
-    const post = postCommitProblems(live.rows, result.insertedIds);
-    if (post.length) {
-      console.error(`POST-COMMIT CHECK FAILED (rows are committed; see the runbook's rollback SQL):\n- ${post.join('\n- ')}`);
-      return 5;
-    }
-    console.log('Post-commit check: no twins and one Current per touched document.');
-    return 0;
+    return reportPostCommit(postCommitProblems(live.rows, result.insertedIds));
   } finally {
     await runner.close();
   }
+}
+
+function reportPostCommit(problems: string[]): number {
+  if (problems.length) {
+    console.error(`POST-COMMIT CHECK FAILED (see the runbook: quiet window, rollback SQL):\n- ${problems.join('\n- ')}`);
+    return 5;
+  }
+  console.log('Post-commit check: no twins and one Current per touched document.');
+  return 0;
+}
+
+/** --verify: read-only re-run of the post-commit checks for a plan's INSERT ids, on demand. */
+async function verify(args: Args): Promise<number> {
+  if (typeof args.plan !== 'string') throw new ApplyRefusedError('--plan=<applied plan.json> is required for --verify.');
+  const ids = plannedInsertIds(readFileSync(args.plan, 'utf8'));
+  const live = await readReadOnly(env(ENV_LEV2_RO), false);
+  console.log(`Verify (read-only) of ${ids.length} planned rows against ${live.rows.length} Lev2 rows.`);
+  return reportPostCommit(postCommitProblems(live.rows, ids));
 }
 
 function dbName(url: string): string {
@@ -154,7 +172,9 @@ async function main(): Promise<number> {
     console.log(readFileSync(new URL(import.meta.url), 'utf8').split('*/')[0]);
     return 0;
   }
-  if (args.apply && args['dry-run']) throw new ApplyRefusedError('choose --dry-run or --apply, not both.');
+  const modes = ['dry-run', 'apply', 'verify'].filter((m) => args[m]);
+  if (modes.length > 1) throw new ApplyRefusedError('choose one of --dry-run, --apply or --verify.');
+  if (args.verify === true) return verify(args);
   return args.apply === true ? apply(args) : dryRun(args);
 }
 

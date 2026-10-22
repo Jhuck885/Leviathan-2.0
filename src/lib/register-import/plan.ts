@@ -70,7 +70,8 @@ export function sha256(text: string): string {
   return createHash('sha256').update(text, 'utf8').digest('hex');
 }
 
-function rowsHash(rows: RegisterRow[]): string {
+/** sha256 of all rows (sorted by id, every column); plan.sources.lev1/lev2.sha256. */
+export function rowsHash(rows: RegisterRow[]): string {
   const sorted = [...rows].sort((a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   return sha256(JSON.stringify(sorted.map((r) => REGISTER_COLUMNS.map((c) => r[c]))));
 }

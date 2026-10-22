@@ -8,8 +8,12 @@
 import { PrismaClient } from '@prisma/client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { RegisterRow } from '@/lib/register-import/check';
-import { applyPlan, postCommitProblems, readSide, SELECT_REGISTER_SQL, type TxRunner } from '@/lib/register-import/apply';
-import { buildPlan, serializePlan, sha256 } from '@/lib/register-import/plan';
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { ApplyRefusedError, applyPlan, checkBackupFile, postCommitProblems, readSide, SELECT_REGISTER_SQL, type TxRunner } from '@/lib/register-import/apply';
+import { buildPlan, rowsHash, serializePlan, sha256 } from '@/lib/register-import/plan';
 import { prismaRunner } from '@/lib/register-import/prisma-runner';
 
 const URL_ = process.env.REGISTER_IMPORT_TEST_PG_URL;
@@ -136,5 +140,60 @@ describe.skipIf(!URL_)('register import against a throwaway Postgres', () => {
     const problems = postCommitProblems(live.rows, res.insertedIds).join(' ');
     expect(problems).toMatch(/twin numbers/);
     expect(problems).toMatch(/more than one Current/);
+  });
+  const appInsertSql = `INSERT INTO "DocumentRegisterEntry" ("id","documentNumber","baseKey","projectType","projectTypeName","projectNumber","client","description","category","docType","docTypeName","revision","revisionType","revisionLabel","status","createdAt","updatedAt") VALUES ($1,$2,'PS|9999997|OMM','PS','Pump Station','9999997','','','om','OMM','O&M Manual','1','review','1','Current',now(),now())`;
+
+  it('a writer in flight at lock time: apply waits on the lock, then is REFUSED (fresh plan differs) with 0 rows', async () => {
+    await raw.$executeRawUnsafe(`DELETE FROM "DocumentRegisterEntry" WHERE "id" LIKE 'dbtest-%'`);
+    let commitApp!: () => void;
+    const appGate = new Promise<void>((r) => (commitApp = r));
+    let appInserted!: () => void;
+    const appIn = new Promise<void>((r) => (appInserted = r));
+    const appTx = raw.$transaction(
+      async (t) => {
+        await t.$executeRawUnsafe(appInsertSql, 'dbtest-app', row('1').documentNumber.toLowerCase());
+        appInserted();
+        await appGate;
+      },
+      { timeout: 30_000 }
+    );
+    await appIn;
+    const bytes = serializePlan(buildPlan({ lev1, lev2: [], lev2BookNumbers: [] }));
+    const applying = applyPlan({ reviewedPlanBytes: bytes, planSha: sha256(bytes), lev1Rows: lev1, lev2: runner }).then(
+      () => 'committed',
+      (e: unknown) => e
+    );
+    let waiting = 0;
+    for (let i = 0; i < 100 && !waiting; i++) {
+      const [w] = await raw.$queryRawUnsafe<{ n: number }[]>(
+        `SELECT count(*)::int AS n FROM pg_locks WHERE NOT granted AND relation = '"DocumentRegisterEntry"'::regclass`
+      );
+      waiting = w.n;
+      if (!waiting) await new Promise((r) => setTimeout(r, 50));
+    }
+    expect(waiting).toBeGreaterThan(0);
+    commitApp();
+    await appTx;
+    const result = await applying;
+    expect(result).toBeInstanceOf(ApplyRefusedError);
+    expect((result as Error).message).toMatch(/differs from the reviewed plan/);
+    const ids = (await raw.documentRegisterEntry.findMany({ where: { id: { startsWith: 'dbtest-' } }, select: { id: true } })).map((r) => r.id);
+    expect(ids).toEqual(['dbtest-app']);
+  });
+
+  const hasPgDump = !spawnSync('pg_dump', ['--version']).error && !spawnSync('pg_restore', ['--version']).error;
+  it.skipIf(!hasPgDump)('a real pg_dump -Fc -t of the table passes the backup gate only while it matches the live rows', async () => {
+    await raw.$executeRawUnsafe(`DELETE FROM "DocumentRegisterEntry" WHERE "id" LIKE 'dbtest-%'`);
+    const bytes = serializePlan(buildPlan({ lev1, lev2: [], lev2BookNumbers: [] }));
+    await applyPlan({ reviewedPlanBytes: bytes, planSha: sha256(bytes), lev1Rows: lev1, lev2: runner });
+    const live = await runner.transaction((tx) => readSide(tx, { books: false }), { readOnly: true });
+    const file = join(mkdtempSync(join(tmpdir(), 'regimport-db-')), 'r.dump');
+    const d = spawnSync('pg_dump', [URL_!, '-Fc', '-t', '"DocumentRegisterEntry"', `--file=${file}`]);
+    expect(d.status).toBe(0);
+    const dbName = new URL(URL_!).pathname.slice(1);
+    const expectedLev2 = { rows: live.rows.length, sha256: rowsHash(live.rows) };
+    expect(checkBackupFile(file, { notOlderThanMs: 0, expectedDbName: dbName, expectedLev2 })).toEqual([]);
+    expect(checkBackupFile(file, { notOlderThanMs: 0, expectedDbName: dbName, expectedLev2: { ...expectedLev2, rows: expectedLev2.rows + 1 } }).join(' ')).toMatch(/register rows/);
+    expect(checkBackupFile(file, { notOlderThanMs: 0, expectedDbName: dbName, expectedLev2: { ...expectedLev2, sha256: 'f'.repeat(64) } }).join(' ')).toMatch(/sha256 mismatch/);
   });
 });

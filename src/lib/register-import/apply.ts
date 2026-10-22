@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { statSync, openSync, readSync, closeSync } from 'node:fs';
 import { looseNumberKey } from '@/lib/loose-number';
 import { REGISTER_COLUMNS, normalizeRow, type RegisterRow } from './check';
-import { blockingCount, buildPlan, serializePlan, sha256, type Plan, type Rulings } from './plan';
+import { blockingCount, buildPlan, rowsHash, serializePlan, sha256, type Plan, type Rulings } from './plan';
 
 const q = (c: string) => `"${c}"`;
 export const TABLE = '"DocumentRegisterEntry"';
@@ -55,7 +55,8 @@ export class ApplyRefusedError extends Error {
 export const BACKUP_REMINDER =
   'REMINDER: Supabase free has no backups. Take a manual pg_dump of the Lev2 register table before --apply:\n' +
   '  pg_dump "$LEV2_ADMIN_DATABASE_URL" -Fc -t \'"DocumentRegisterEntry"\' --file=/path/outside/repo/lev2-register-before-import.dump\n' +
-  'and pass it with --backup=<that file>. It is checked with pg_restore --list.';
+  'and pass it with --backup=<that file>. It is checked with pg_restore --list and against the reviewed plan\'s Lev2 rows.\n' +
+  'Keep Lev2 quiet (nobody saving or issuing in Leviathan 2.0) from the pg_dump until --verify passes.';
 
 /** First statement of the apply transaction, before anything takes a snapshot. Blocks the app's writes to the table until commit. */
 export const LOCK_REGISTER_SQL = `LOCK TABLE ${TABLE} IN SHARE ROW EXCLUSIVE MODE`;
@@ -78,6 +79,55 @@ export const pgRestoreList: ArchiveLister = (path) => {
   return { ok: r.status === 0, output: r.status === 0 ? r.stdout : String(r.stderr || '').trim() };
 };
 
+export type ArchiveDataReader = (path: string) => { ok: boolean; output: string };
+
+/** The register table's data from a custom-format archive, as COPY text (`pg_restore -a -t ... -f -`). */
+export const pgRestoreRegisterData: ArchiveDataReader = (path) => {
+  const r = spawnSync('pg_restore', ['--data-only', '--table=DocumentRegisterEntry', '--file=-', path], {
+    encoding: 'utf8',
+    timeout: 300_000,
+    maxBuffer: 1024 * 1024 * 1024,
+  });
+  if (r.error) return { ok: false, output: `pg_restore could not run: ${r.error.message}` };
+  return { ok: r.status === 0, output: r.status === 0 ? r.stdout : String(r.stderr || '').trim() };
+};
+
+function unescapeCopy(field: string): string | null {
+  if (field === '\\N') return null;
+  return field.replace(/\\(x[0-9a-fA-F]{1,2}|[0-7]{1,3}|.)/g, (_m, e: string) => {
+    if (e[0] === 'x') return String.fromCharCode(parseInt(e.slice(1), 16));
+    if (/^[0-7]/.test(e)) return String.fromCharCode(parseInt(e, 8));
+    return ({ b: '\b', f: '\f', n: '\n', r: '\r', t: '\t', v: '\v' } as Record<string, string>)[e] ?? e;
+  });
+}
+
+/**
+ * Register rows from pg_restore's COPY text, normalized like live rows (naive UTC timestamps to ISO).
+ * Throws when the COPY block for the register is missing or malformed.
+ */
+export function parseRegisterCopy(text: string): RegisterRow[] {
+  const lines = text.split('\n');
+  const start = lines.findIndex((l) => /^COPY public\."DocumentRegisterEntry" \((.*)\) FROM stdin;$/.test(l));
+  if (start < 0) throw new Error('no COPY block for public."DocumentRegisterEntry"');
+  const cols = lines[start]
+    .match(/\((.*)\) FROM stdin;$/)![1]
+    .split(', ')
+    .map((c) => c.replace(/^"|"$/g, ''));
+  const rows: RegisterRow[] = [];
+  for (let i = start + 1; i < lines.length; i++) {
+    if (lines[i] === '\\.') return rows;
+    const fields = lines[i].split('\t');
+    if (fields.length !== cols.length) throw new Error('malformed COPY line in the backup');
+    const raw: Record<string, unknown> = {};
+    cols.forEach((c, j) => {
+      const v = unescapeCopy(fields[j]);
+      raw[c] = (c === 'createdAt' || c === 'updatedAt') && v != null ? v.replace(' ', 'T') + 'Z' : v;
+    });
+    rows.push(normalizeRow(raw));
+  }
+  throw new Error('unterminated COPY block in the backup');
+}
+
 const TABLE_DATA_RE = /^\d+; \d+ \d+ TABLE DATA public "?DocumentRegisterEntry"? /m;
 
 /**
@@ -88,7 +138,14 @@ const TABLE_DATA_RE = /^\d+; \d+ \d+ TABLE DATA public "?DocumentRegisterEntry"?
  */
 export function checkBackupFile(
   path: string | undefined,
-  opts: { notOlderThanMs: number; expectedDbName?: string; list?: ArchiveLister }
+  opts: {
+    notOlderThanMs: number;
+    expectedDbName?: string;
+    /** plan.sources.lev2 of the reviewed plan: the dump's register rows must match it exactly. */
+    expectedLev2?: { rows: number; sha256: string };
+    list?: ArchiveLister;
+    readData?: ArchiveDataReader;
+  }
 ): string[] {
   if (!path) return ['--backup=<pg_dump file> is required for --apply.'];
   let st;
@@ -116,6 +173,22 @@ export function checkBackupFile(
   if (!TABLE_DATA_RE.test(listed.output)) problems.push('backup has no TABLE DATA entry for public "DocumentRegisterEntry".');
   const db = listed.output.match(/^;\s+dbname: (.*)$/m)?.[1]?.trim();
   if (opts.expectedDbName && db !== opts.expectedDbName) problems.push('backup was dumped from a different database name than LEV2_ADMIN_DATABASE_URL.');
+  if (opts.expectedLev2 && !problems.length) {
+    // Every Supabase database is named "postgres", so also prove the dump holds this table's rows.
+    const data = (opts.readData ?? pgRestoreRegisterData)(path);
+    if (!data.ok) return [...problems, `pg_restore could not read the register data: ${data.output.split('\n')[0]}`];
+    let rows: RegisterRow[];
+    try {
+      rows = parseRegisterCopy(data.output);
+    } catch (e) {
+      return [...problems, `backup register data unreadable: ${(e as Error).message}`];
+    }
+    if (rows.length !== opts.expectedLev2.rows) {
+      problems.push(`backup holds ${rows.length} register rows; the reviewed plan read ${opts.expectedLev2.rows} from Lev2.`);
+    } else if (rowsHash(rows) !== opts.expectedLev2.sha256) {
+      problems.push('backup register rows differ from the Lev2 rows the reviewed plan read (sha256 mismatch).');
+    }
+  }
   return problems;
 }
 
@@ -145,8 +218,23 @@ export function preflight(reviewedPlanBytes: string, planSha: string): Plan {
   return plan;
 }
 
+async function freshPlanBytes(tx: SqlTx, lev1Rows: RegisterRow[], rulings: Rulings): Promise<string> {
+  const live = await readSide(tx, { books: true });
+  return serializePlan(buildPlan({ lev1: lev1Rows, lev2: live.rows, lev2BookNumbers: live.books, rulings }));
+}
+
+const DRIFT_MESSAGE = 'a fresh plan of live data differs from the reviewed plan; run the dry-run again and re-review.';
+
+/** Read-only re-plan before anything is written (no intent file for a stale plan). Throws ApplyRefusedError. */
+export async function checkFreshPlanReadOnly(args: ApplyArgs): Promise<void> {
+  const reviewed = preflight(args.reviewedPlanBytes, args.planSha);
+  const fresh = await args.lev2.transaction((tx) => freshPlanBytes(tx, args.lev1Rows, reviewed.rulings ?? {}), { readOnly: true });
+  if (fresh !== args.reviewedPlanBytes) throw new ApplyRefusedError(DRIFT_MESSAGE);
+}
+
 /**
- * Re-plans inside one SERIALIZABLE read-write transaction on Lev2, refuses unless the fresh plan is
+ * Takes the table lock as the first statement of one READ COMMITTED read-write transaction on Lev2
+ * (so every later statement sees all rows committed before the lock), re-plans, refuses unless the fresh plan is
  * byte-equal to the reviewed one, then inserts the INSERT rows only. Any error rolls everything back.
  */
 export async function applyPlan(args: ApplyArgs): Promise<ApplyResult> {
@@ -154,11 +242,8 @@ export async function applyPlan(args: ApplyArgs): Promise<ApplyResult> {
   const rulings: Rulings = reviewed.rulings ?? {};
   return args.lev2.transaction(
     async (tx) => {
-      const live = await readSide(tx, { books: true });
-      const fresh = serializePlan(buildPlan({ lev1: args.lev1Rows, lev2: live.rows, lev2BookNumbers: live.books, rulings }));
-      if (fresh !== args.reviewedPlanBytes) {
-        throw new ApplyRefusedError('a fresh plan of live data differs from the reviewed plan; run the dry-run again and re-review.');
-      }
+      const fresh = await freshPlanBytes(tx, args.lev1Rows, rulings);
+      if (fresh !== args.reviewedPlanBytes) throw new ApplyRefusedError(DRIFT_MESSAGE);
       const plan = JSON.parse(fresh) as Plan;
       const rows = plan.items.filter((i) => i.disposition === 'INSERT').map((i) => i.row as RegisterRow);
       for (const row of rows) {
