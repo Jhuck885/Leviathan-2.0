@@ -25,7 +25,7 @@ import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-pr
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
 import { brandAccentColor, brandTableBlue } from './brand-logos';
-import { escHtml, formatRichText, keepFieldText } from './om-rich-text';
+import { escHtml, formatRichText, formatRichTitle, keepFieldText } from './om-rich-text';
 import {
   type SectionOverrides,
   emptySectionOverrides,
@@ -78,6 +78,8 @@ export interface CustomSec {
   page?: boolean;
   align?: 'left' | 'center' | 'right' | 'justify';
   border?: boolean;
+  titleRich?: string;
+  titleBoldMarks?: boolean;
 }
 
 function esc(s: string): string {
@@ -564,7 +566,18 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const mid = String(s.insertAfter || '').includes('.');
     const title = (s.title || '').trim();
     let inner = '';
-    if (title) {
+    if (!(s.insertAfter && s.insertAfter !== 'front')) {
+      // Page before the sections: bold like the other titles (the print reset sets <p> to 400), rich text once edited.
+      const shown =
+        typeof s.titleRich === 'string' ? formatRichTitle(s.titleRich, { linkColor: majorColor, xref: xrefPlaceholder }) : title ? esc(title) : '';
+      // With part of it set regular, only the bold marks are bold.
+      const marks = typeof s.titleRich === 'string' && s.titleBoldMarks === true;
+      if (shown) {
+        inner += marks
+          ? `<p class="om-solo-title om-solo-marks" style="text-align:center;font-weight:400 !important;font-size:14px;margin:0 0 12px;color:#111;">${shown}</p>`
+          : `<p class="om-solo-title" style="text-align:center;font-weight:700 !important;font-size:14px;margin:0 0 12px;color:#111;">${shown}</p>`;
+      }
+    } else if (title) {
       inner += `<p style="text-align:center;font-weight:700;font-size:14px;margin:0 0 12px;color:#111;">${esc(title)}</p>`;
     }
     const flow = pageFlowOf(getMedia(mediaMap, s.id));
