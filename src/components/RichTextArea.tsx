@@ -1150,18 +1150,21 @@ export function RichTextArea({
             endLine = sl;
             endOff = so;
           }
-          const before = (lines[startLine]?.text || '').slice(0, startOff);
-          const after = (lines[endLine]?.text || '').slice(endOff);
+          // The offsets are on-screen offsets; split the saved text (with its markers) at them.
+          const startAlign = splitLineAlign(lines[startLine]?.text || '');
+          const head = splitRichTextAt(startAlign.text, startOff).before;
+          const before = withLineAlign(head, startAlign.align);
+          const after = splitRichTextAt(splitLineAlign(lines[endLine]?.text || '').text, endOff).after;
           const baseIndent = lines[startLine]?.indent || 0;
           const merged: Line[] = lines.slice(0, startLine);
           if (pasted.length === 1) {
             merged.push({
-              indent: before ? baseIndent : baseIndent + pasted[0].indent,
+              indent: head ? baseIndent : baseIndent + pasted[0].indent,
               text: before + pasted[0].text + after,
             });
           } else {
             merged.push({
-              indent: before ? baseIndent : baseIndent + pasted[0].indent,
+              indent: head ? baseIndent : baseIndent + pasted[0].indent,
               text: before + pasted[0].text,
             });
             for (let i = 1; i < pasted.length - 1; i++) merged.push(pasted[i]);
@@ -1174,12 +1177,8 @@ export function RichTextArea({
           lastRef.current = next;
           onChange(next);
           const caretLineIndex = startLine + pasted.length - 1;
-          const caretOff =
-            pasted.length === 1
-              ? before.length + pasted[0].text.length
-              : pasted[pasted.length - 1].text.length;
           const el = lineEls(root)[caretLineIndex];
-          if (el) placeCaret(el, caretOff);
+          if (el) placeCaret(el, Math.max(0, (el.textContent || '').length - visibleRichText(after).length));
         }}
         style={{ minHeight: Math.max(70, rows * 22) }}
         className={
