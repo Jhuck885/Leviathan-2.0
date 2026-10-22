@@ -252,6 +252,46 @@ export function clearOwedServerSave(
 }
 
 /**
+ * Which owed mark this browser's copy of the book holds the work of: written with each copy a
+ * builder keeps here, `{"raw": the mark, "savedAt": that copy's savedAt}`. A copy written any other
+ * way (the dashboard putting the server copy here, a builder that loaded the server copy) does not
+ * match it, so it does not count as carrying anyone's held work.
+ */
+export const OWED_CARRIED_PREFIX = 'mci_om_owed_carried_';
+
+export function recordOwedCarried(
+  documentNumber: string,
+  store: OwedStore,
+  raw: string | null | undefined,
+  savedAt: string
+): void {
+  const key = OWED_CARRIED_PREFIX + documentNumber.trim();
+  if (!raw) store.removeItem(key);
+  else store.setItem(key, JSON.stringify({ raw, savedAt }));
+}
+
+/**
+ * At load, from this browser's copy (savedAt as stored): the book's current owed mark when that copy
+ * holds its work, else null.
+ */
+export function owedCarriedByLocalCopy(
+  documentNumber: string,
+  read: (key: string) => string | null,
+  localSavedAt: unknown
+): string | null {
+  const doc = documentNumber.trim();
+  const mark = read(owedServerSaveKey(doc));
+  const rec = read(OWED_CARRIED_PREFIX + doc);
+  if (mark === null || !rec || typeof localSavedAt !== 'string' || !localSavedAt) return null;
+  try {
+    const v = JSON.parse(rec) as { raw?: unknown; savedAt?: unknown };
+    return v.raw === mark && v.savedAt === localSavedAt ? mark : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
  * Unsaved-changes flag by edit revision: a save clears it only when no edit came after that save
  * took its copy of the book. An edit typed while a save is running keeps the flag.
  */

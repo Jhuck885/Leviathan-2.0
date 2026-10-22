@@ -676,6 +676,36 @@ describe('PR #79 r6 M1: a landed save that carried someone else\'s held work cle
     expect(localStorage.getItem(owedServerSaveKey(X))).toBe(later);
   });
 
+  it("not carried: the dashboard's Open put the newer server copy here, so B's save keeps A's mark (T19C)", async () => {
+    const mark = await aHoldsX();
+    const serverAt = new Date(Date.now() + 60_000).toISOString();
+    // DraftsList.openDraft: server copy newer than this browser's, so it is written here with its updatedAt.
+    localStorage.setItem('mci_om_draft_' + X, JSON.stringify({ documentNumber: X, ctx: { documentNumber: X, projectType: 'TRT' }, fields: { r0aField: 'server copy' }, status: 'draft', savedAt: serverAt }));
+    getDraft = { fields: { r0aField: 'server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: serverAt };
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    expect(posts.map(fieldOf)).toEqual(['server copy']);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+  });
+
+  it("not carried: B's builder that loaded the server copy kept its copy here; B reopens from that copy and saves: A's mark stays", async () => {
+    const mark = await aHoldsX();
+    getDraft = { fields: { r0aField: 'newer server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: new Date(Date.now() + 60_000).toISOString() };
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    await closeBuilder();
+    // Reopen: this browser's copy (B's, written by that save) is now the newer one.
+    getDraft = { fields: { r0aField: 'newer server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: '2026-01-01T00:00:00.000Z' };
+    posts = [];
+    await open(X, { email: B_MAIL });
+    await flush(300);
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    expect(posts.map(fieldOf)).toEqual(['newer server copy']);
+    expect(localStorage.getItem(owedServerSaveKey(X))).toBe(mark);
+  });
+
   it('a save that did not land (server error) leaves A\'s mark', async () => {
     const mark = await aHoldsX();
     await open(X, { email: B_MAIL });

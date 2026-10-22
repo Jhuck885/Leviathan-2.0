@@ -507,3 +507,28 @@ describe('clearOwedServerSave with a carried mark (PR #79 r6 M1)', () => {
     expect(s.getItem(owedServerSaveKey('D'))).toBeNull();
   });
 });
+
+describe('the owed mark a local copy carries (PR #79 r6 M1)', () => {
+  const mem3 = () => {
+    const m = new Map<string, string>();
+    return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k) };
+  };
+  it('counts only when the record names the current mark and the same copy (savedAt)', async () => {
+    const { markOwedServerSave, owedServerSaveKey, recordOwedCarried, owedCarriedByLocalCopy } = await import('@/lib/om-save-command');
+    const s = mem3();
+    markOwedServerSave('D', s, 10, 'a@x.com');
+    const raw = s.getItem(owedServerSaveKey('D'))!;
+    expect(owedCarriedByLocalCopy('D', s.getItem, 'T1')).toBeNull();
+    recordOwedCarried('D', s, raw, 'T1');
+    expect(owedCarriedByLocalCopy('D', s.getItem, 'T1')).toBe(raw);
+    expect(owedCarriedByLocalCopy('D', s.getItem, 'T2')).toBeNull();
+    expect(owedCarriedByLocalCopy('D', s.getItem, undefined)).toBeNull();
+    markOwedServerSave('D', s, 11, 'a@x.com');
+    expect(owedCarriedByLocalCopy('D', s.getItem, 'T1')).toBeNull();
+    recordOwedCarried('D', s, null, 'T3');
+    expect(owedCarriedByLocalCopy('D', s.getItem, 'T3')).toBeNull();
+    s.removeItem(owedServerSaveKey('D'));
+    recordOwedCarried('D', s, raw, 'T4');
+    expect(owedCarriedByLocalCopy('D', s.getItem, 'T4')).toBeNull();
+  });
+});

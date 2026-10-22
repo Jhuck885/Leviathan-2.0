@@ -75,7 +75,9 @@ import {
   hasOwedServerSave,
   LEGACY_PENDING_SERVER_SAVE_KEY,
   markOwedServerSave,
+  owedCarriedByLocalCopy,
   owedServerSaveKey,
+  recordOwedCarried,
   resultFromServerReply,
   runSaveCommand,
   type SaveResult,
@@ -129,9 +131,18 @@ export function OmBuilder() {
   // When this tab first kept a save in this browser during the hold (0: none).
   const heldSinceRef = useRef(0);
   const skipLocalOnLeaveRef = useRef(false);
-  // The owed mark that was there when this book was loaded from this browser's copy (which holds
-  // that held work): a landed save of this copy sent it, whoever's it is (see clearOwedServerSave).
+  // The owed mark whose held work is on this screen: this tab's own held save, or the mark this
+  // browser's copy carried when the book loaded from it. A landed save of this screen sent that work,
+  // whoever's it is (see clearOwedServerSave). Each copy kept here records it (recordOwedCarried).
   const carriedOwedRef = useRef<{ doc: string; raw: string | null }>({ doc: '', raw: null });
+  const keepCarried = useCallback((doc: string, savedAt: string) => {
+    try {
+      const c = carriedOwedRef.current;
+      recordOwedCarried(doc, localStorage, c.doc === doc ? c.raw : null, savedAt);
+    } catch {
+      
+    }
+  }, []);
   // An owed save is this person's: marked with their email, run and cleared only for them.
   const signedInEmail = useSignedInEmail();
   const emailRef = useRef(signedInEmail);
@@ -172,6 +183,7 @@ export function OmBuilder() {
   const persistLocalNow = useCallback((force = false) => {
     if (!ctx) return;
     if (!force && !isOmAutosaveOn()) return;
+    const savedAt = new Date().toISOString();
     persistOmDraftLocal({
       documentNumber: ctx.documentNumber,
       ctx: { ...ctx, sectionOverrides },
@@ -182,9 +194,10 @@ export function OmBuilder() {
       revisionRows,
       sectionOverrides,
       status: 'draft',
-      savedAt: new Date().toISOString(),
+      savedAt,
     });
-  }, [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides]);
+    keepCarried(ctx.documentNumber, savedAt);
+  }, [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, keepCarried]);
 
   const snapshotRef = useRef<LiveCartaDraft | null>(null);
   snapshotRef.current = ctx
@@ -247,6 +260,7 @@ export function OmBuilder() {
         status: 'draft',
         savedAt,
       });
+      keepCarried(ctx.documentNumber, savedAt);
       let serverMedia = await shrinkMediaMapForSave(liveMedia);
       const serverPayload = {
         documentNumber: ctx.documentNumber,
@@ -398,7 +412,7 @@ export function OmBuilder() {
         serverBusyRef.current = false;
       }
     },
-    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow]
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried]
   );
 
   useEffect(() => {
@@ -470,7 +484,12 @@ export function OmBuilder() {
         post: () => postDraftRef.current(false),
         markPending: () => {
           try {
-            if (doc) markOwedServerSave(doc, localStorage, Date.now(), emailRef.current);
+            if (doc) {
+              markOwedServerSave(doc, localStorage, Date.now(), emailRef.current);
+              // This screen holds the work of that mark: keep the copy here again, saying so.
+              carriedOwedRef.current = { doc, raw: localStorage.getItem(owedServerSaveKey(doc)) };
+              persistLocalRef.current(true);
+            }
             if (!heldSinceRef.current) heldSinceRef.current = Date.now();
           } catch {
             // No localStorage: the unsaved flag still stays on.
@@ -647,9 +666,11 @@ export function OmBuilder() {
         const openedCtx: Record<string, unknown> = rawCtx;
         let parsed: OmBuilderContext = firstCtx;
         let localDraft: DraftLike | null = null;
+        let localSavedAt: unknown = undefined;
         try {
           const draftRaw = localStorage.getItem('mci_om_draft_' + parsed.documentNumber);
           if (draftRaw) localDraft = JSON.parse(draftRaw);
+          localSavedAt = localDraft?.savedAt;
         } catch {
           localDraft = null;
         }
@@ -755,10 +776,8 @@ export function OmBuilder() {
         const draft = resolveDraftForLoad(serverDraft, localDraft, shift) as LoadedDraft | null;
         if (localCopyWins(serverDraft, localDraft, shift)) {
           try {
-            carriedOwedRef.current = {
-              doc: parsed.documentNumber,
-              raw: localStorage.getItem(owedServerSaveKey(parsed.documentNumber)),
-            };
+            const doc = parsed.documentNumber;
+            carriedOwedRef.current = { doc, raw: owedCarriedByLocalCopy(doc, (k) => localStorage.getItem(k), localSavedAt) };
           } catch {
             
           }
