@@ -749,10 +749,6 @@ function repeatTableHeads(pages: Pages, scope: Element, skip: Element | null): b
                 if (loose) carryTail(row, k, h);
                 continue;
               }
-              if (pages.first(row) !== k && inFoot(row, k)) {
-                carryTail(row, k, h);
-                continue;
-              }
               break;
             }
           }

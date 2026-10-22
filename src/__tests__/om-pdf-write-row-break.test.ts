@@ -63,4 +63,34 @@ describe('backup PDF writer: table rows across page breaks', () => {
     }
     expect(moved).toBeGreaterThan(0);
   });
+
+  // A first row of several lines: the header kept only its first line, and the row, moved whole, left
+  // the caption and header alone at the foot (Table 5-1 in the default TRT and PS books).
+  const captioned = (lines: number) =>
+    '<p class="om-table-title">CaptionLine Table 5-1</p><table><thead><tr><th>HeadRow Problem</th><th>Remedy</th></tr></thead><tbody>' +
+    `<tr><td>FirstRow Problem</td><td>${'Remedy text that wraps over several printed lines. '.repeat(lines * 2)} FirstEnd</td></tr></tbody></table>`;
+
+  it('a caption and header row stay with the whole first row under them', async () => {
+    let moved = 0;
+    for (let n = 32; n <= 42; n += 1) {
+      const pages = await pageTexts(await write(paras(n) + captioned(3)));
+      const caption = pageOf(pages, 'CaptionLine');
+      const at = { head: pageOf(pages, 'HeadRow'), first: pageOf(pages, 'FirstRow'), end: pageOf(pages, 'FirstEnd') };
+      expect({ n, ...at }).toEqual({ n, head: caption, first: caption, end: caption });
+      if (caption > pageOf(pages, `Paragraph ${n}`)) moved += 1;
+    }
+    expect(moved).toBeGreaterThan(1);
+  });
+
+  it('over a first row taller than a page, the caption and header keep its first line (the row splits)', async () => {
+    let moved = 0;
+    for (let n = 34; n <= 42; n += 1) {
+      const pages = await pageTexts(await write(paras(n) + captioned(70)));
+      const caption = pageOf(pages, 'CaptionLine');
+      expect({ n, head: pageOf(pages, 'HeadRow'), first: pageOf(pages, 'FirstRow') }).toEqual({ n, head: caption, first: caption });
+      expect(pageOf(pages, 'FirstEnd')).toBeGreaterThan(caption);
+      if (caption > pageOf(pages, `Paragraph ${n}`)) moved += 1;
+    }
+    expect(moved).toBeGreaterThan(0);
+  });
 });

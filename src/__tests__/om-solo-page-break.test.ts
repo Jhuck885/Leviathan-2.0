@@ -180,12 +180,12 @@ describe('print: the section after a page before the sections', () => {
 
 // Books without pages of their own: the same bytes as main 1d22806 (fake clock 2026-10-19T12:00Z, title 'T';
 // print shell HTML after installTheadRunningHeader). Hashes taken on main. The text PDF hashes are those of
-// fix/table-row-page-break before main 2b90e9b was merged in (55471f1): that branch keeps a table row on one page
-// in the text PDF, which moves the first data row of Table 5-1 to the next page in both books.
+// fix/table-row-page-break: in the text PDF it keeps a table row on one page and a table's caption and header
+// with its first row, which moves Table 5-1 (caption, header and first row) to the next page in both books.
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
-  trt: 'd3bd1e4b1485bb9520365d035ecfaca22d67e9d7901245a284bd42351dbe6a7f',
-  ps: 'feb0a6bfcfa5f28599181098d6100419eca01a241fee1a1c320af6d64dcb0113',
+  trt: '38b6547ec0dea4def32935e5a252ae9412c4ae3b2f9d1c8afad2e8cd081e1a20',
+  ps: '00bab5107b67e35509c85f4093a12832b02aaf06079e6acb79e93ca455d23261',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
   trt: '1f5d8d0d97bc20a46ef049e0b2f8ba81ee0039d51e6976829ee279b187b4e307',
