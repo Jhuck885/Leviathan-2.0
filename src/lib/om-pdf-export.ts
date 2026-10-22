@@ -615,9 +615,8 @@ export async function exportOmPdf(
         'Section packs were NOT downloaded. Fix or re-attach these PDFs and export again:\n\n' +
         packErrors.join('\n')
     );
-  } else {
-    w.alert(xrefLead + ACROBAT_PRINT_HINT);
   }
+  // No alert on a plain print: the screen-only Save as PDF banner above the book carries the hint.
 
   // Measured last, on the print DOM exactly as it prints: the Acrobat sanitize above rewrites
   // text (dashes, quotes, spaces) and can change where lines wrap.
