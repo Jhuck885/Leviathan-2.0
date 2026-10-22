@@ -143,16 +143,17 @@ None of that blocks finishing Flowtronex O&M on Vercel by Thursday.
 - Report columns: number, title (client – description), size (bytes of the six JSON columns), owner / updatedAt, ruling.
 - Never written, hard-coded in `src/lib/drafts-import/plan.ts`: draft `cmvgz1fib0000l608bz18teh5`, the Lev2 WET master `UNNUMBERED-cnztfb3wvftg6ete7ccg`, `UNNUMBERED-2vdxj3qspqwlnh8dmgpe`, and any 0562 book (by number or ctx). `9999997` test books are skipped. Rulings cannot override these.
 - `TEMPLATE::` rows (or status `template`): default SKIP_TEMPLATE, listed with proposed ruling `skip`. Ruling one `insert` only works when no Lev2 row has its key; it can never replace or change an existing Lev2 template. Lev2 templates and the protected rows are fingerprinted in the plan and re-checked after commit.
-- Clashes: a Lev1 book whose number matches a Lev2 book exactly, or after folding dashes/case/spaces (the drafts-list key), is CONFLICT and blocks. It can only be ruled `skip`. Lev2 rows are never updated.
+- Clashes: a Lev1 book (not ruled skip, protected or a test book) whose number matches a Lev2 book exactly, or after folding dashes/case/spaces (the drafts-list key), is CONFLICT and blocks. It can only be ruled `skip`. Lev2 rows are never updated.
 - Apply needs a quiet Lev2 window: nobody saving books in Leviathan 2.0 from the pg_dump until `--verify` and `--open-check` pass.
   - Back up the table first: `pg_dump "$LEV2_ADMIN_DATABASE_URL" -Fc -t '"OmManualDraft"' --file=<dump>`.
   - Then `LEV1_DATABASE_URL=… LEV2_ADMIN_DATABASE_URL=… npm run drafts:import -- --apply --plan=<dir>/plan.json --plan-sha=<sha256 from the approved report.md> --backup=<dump>`.
   - The backup must pass `pg_restore --list` with a `TABLE DATA public OmManualDraft` entry, and its books must match the Lev2 books the reviewed plan read, by count and identity sha256.
   - A read-only re-plan runs first. The write transaction then takes `LOCK TABLE "OmManualDraft" IN SHARE ROW EXCLUSIVE MODE` as its first statement, re-plans from live data, refuses unless byte-equal to the reviewed plan, inserts from the fresh Lev1 read, and verifies each inserted fingerprint before commit. Any error rolls everything back.
   - `npm run drafts:import -- --verify --plan=<dir>/plan.json` (read-only) checks inserted fingerprints, guarded rows unchanged, and no drafts-list twins.
-  - `npm run drafts:import -- --open-check --plan=<dir>/plan.json` (read-only, `LEV2_RO_DATABASE_URL`) opens every imported book through the builder's server load path (`loadBook`) and renders it with the builder's print renderer. It refuses guarded numbers before loading and never saves.
+  - `npm run drafts:import -- --open-check --plan=<dir>/plan.json` (read-only, `LEV2_RO_DATABASE_URL`) opens every imported book through the builder's server load path (`loadBook`), applies it with the builder's own load model (`applyDraftToState`: cover defaults, `initialOmMedia`, custom-section refile, default revision rows) and renders `buildOmDocumentHtml` as Preview does. It refuses guarded numbers before loading and never saves. It reads the database copy only; Drive is not configured for the check, so the newer-Drive-copy-first rule in `loadBook` is not exercised.
   - Rollback after commit, as the table owner, with the ids from the apply manifest: `DELETE FROM "OmManualDraft" WHERE id = ANY(ARRAY[<manifest ids>]::text[])`.
-- Out of scope: PDF cutsheets. They are merged into the PDF at generation time and were never stored with a book, so there is nothing to move.
+- Out of scope: PDF cutsheets. They are merged into the PDF at generation time and were never stored with a book, so there is nothing to move. The report notes, per book, how many section PDF entries have no stored file (neither bytes nor a Blob reference); those entries are copied as they are.
+- Book numbers that contain TEMPLATE but are not `TEMPLATE::` records import as ordinary books by default and show ruling "pending (VERT)" until ruled.
 
 ---
 

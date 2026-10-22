@@ -383,3 +383,101 @@ describe('report and open check', () => {
     expect(openCheckRefuses('MCI-TRT-0000562-OMM-REV0.1')).toBe('protected-0562-book');
   });
 });
+
+describe('r2: Lev1 twins resolved by skipping one (M1)', () => {
+  const a = () => book({ id: 'twinA', documentNumber: 'MCI-CP-000001-VMS (A-OMM-REV0.1' });
+  const b = () => book({ id: 'twinB', documentNumber: 'MCI-CP-000001-VMS (A)-OMM-REV0.1' });
+  it('skipping one twin lets the other INSERT', () => {
+    const p = plan([a(), b()], [], { rulings: { twinA: 'skip' } });
+    expect(disp(p, 'twinA').disposition).toBe('SKIP_RULED');
+    expect(disp(p, 'twinB').disposition).toBe('INSERT');
+    expect(disp(p, 'twinB').reasons).toEqual([]);
+    expect(draftBlockingCount(p)).toBe(0);
+  });
+  it('skipping both leaves nothing blocking', () => {
+    const p = plan([a(), b()], [], { rulings: { twinA: 'skip', twinB: 'skip' } });
+    expect(p.summary.SKIP_RULED).toBe(2);
+    expect(draftBlockingCount(p)).toBe(0);
+  });
+  it('a protected or test twin does not block its pair; an exact Lev2 clash still does', () => {
+    const p = plan([book({ id: 'p', documentNumber: 'MCI-TRT-0000562-X-OMM' }), book({ id: 'q', documentNumber: 'MCI-TRT-0000562-X OMM' })]);
+    expect(p.summary.SKIP_PROTECTED).toBe(2);
+    const t = plan([book({ id: 't', documentNumber: 'MCI-PS-9999997-OMM' }), book({ id: 'u', documentNumber: 'MCI-PS-9999997 OMM' })]);
+    expect(t.summary.SKIP_TEST).toBe(2);
+    const lev2 = [l2({ id: 'x', documentNumber: 'MCI-CP-000001-VMS (A)-OMM-REV0.1' })];
+    expect(disp(plan([a(), b()], lev2, { rulings: { twinA: 'skip' } }), 'twinB').disposition).toBe('CONFLICT');
+  });
+});
+
+describe('r2: clashes are skip-only (S1)', () => {
+  it('ruled insert stays CONFLICT for book-key-twin, id-content-mismatch and template-clash', () => {
+    const twin = plan([book({ id: 'k' , documentNumber: 'MCI-PS-1-A B'})], [l2({ id: 'x', documentNumber: 'MCI-PS-1-AB' })], { rulings: { k: 'insert' } });
+    expect(disp(twin, 'k')).toMatchObject({ disposition: 'CONFLICT', reasons: ['book-key-twin'] });
+    const b = book({ id: 'same' });
+    const idm = plan([b], [l2({ id: 'same', documentNumber: b.documentNumber })], { rulings: { same: 'insert' } });
+    expect(disp(idm, 'same')).toMatchObject({ disposition: 'CONFLICT', reasons: ['id-content-mismatch'] });
+    const tpl = plan(
+      [book({ id: 't', documentNumber: 'TEMPLATE::a', status: 'template' })],
+      [l2({ id: 'lt', documentNumber: 'TEMPLATE:: a', status: 'template' })],
+      { rulings: { t: 'insert' } }
+    );
+    expect(disp(tpl, 't')).toMatchObject({ disposition: 'CONFLICT', reasons: ['book-key-twin', 'template-clash'] });
+  });
+});
+
+describe('r2: section PDF note and template-like numbers (S2)', () => {
+  const media = JSON.stringify({
+    s1: { pdfs: [{ id: 'a', fileName: 'a.pdf', byteSize: 10, dataUrl: '' }, { id: 'b', fileName: 'b.pdf', byteSize: 10, dataUrl: '', blob: { pathname: 'p/b.pdf', size: 10 } }] },
+    s2: { pdfs: [{ id: 'c', fileName: 'c.pdf', byteSize: 10, dataUrl: 'data:application/pdf;base64,' + 'JVBERi0xLjQK'.repeat(4) }, { id: 'd', fileName: 'd.pdf', byteSize: 5, dataUrl: '' }] },
+  });
+  it('counts entries with neither bytes nor a blob and words the note neutrally', () => {
+    const p = plan([book({ id: 'm', mediaMap: media })]);
+    expect(disp(p, 'm').sectionPdfsWithoutFile).toBe(2);
+    const md = renderDraftReport(p, { planSha: 'a'.repeat(64), generatedAt: 'now' });
+    expect(md).toContain('2 section PDF entries have no stored file; the PDF is not part of this import');
+    expect(md).toContain('## Section PDF entries without a stored file');
+    expect(md).not.toMatch(/\b(lost|recover|re-attach)/i);
+    expect(disp(plan([book({ id: 'z' })]), 'z').sectionPdfsWithoutFile).toBe(0);
+  });
+  it('a TEMPLATE-like number that is not a TEMPLATE:: record imports by default and shows ruling pending', () => {
+    const p = plan([book({ id: 'w', documentNumber: 'MCI-TRT-TEMPLATE-WET-FULL RO SYS-OMM-REV0.1' })]);
+    expect(disp(p, 'w').disposition).toBe('INSERT');
+    expect(disp(p, 'w').warnings).toContain('template-like-number');
+    expect(renderDraftReport(p, { planSha: 'a'.repeat(64), generatedAt: 'now' })).toContain('pending (VERT)');
+    expect(disp(plan([book({ id: 'w', documentNumber: 'MCI-TRT-TEMPLATE-X' })], [], { rulings: { w: 'skip' } }), 'w').warnings).not.toContain('template-like-number');
+  });
+});
+
+describe('r2: open-check renders through the builder load model (M2)', () => {
+  it('a book saved with cover {} renders (builder newCover) instead of throwing', async () => {
+    const { renderLoadedBook, builderStateForBook } = await import('@/lib/drafts-import/open-render');
+    const doc = 'MCI-PS-0001222-VSS-SOLEDAD WTP-OMM-REV0.1';
+    const loaded = { documentNumber: doc, ctx: { documentNumber: doc, num: doc, projectType: 'PS', client: 'VSS', description: 'SOLEDAD WTP' }, fields: {}, customSections: {}, mediaMap: {}, cover: {}, revisionRows: [], createdAt: new Date('2026-09-01T12:00:00Z'), updatedAt: new Date('2026-09-02T12:00:00Z') };
+    const st = builderStateForBook(loaded, doc);
+    expect(typeof st.cover.systemSpecs).toBe('string');
+    expect(st.revisionRows.length).toBeGreaterThan(0);
+    expect(renderLoadedBook(loaded).length).toBeGreaterThan(1000);
+  });
+  it('a Lev1-shaped book (old cover keys, Lev1 media with a PDF entry, custom sections) renders', async () => {
+    const { renderLoadedBook, builderStateForBook } = await import('@/lib/drafts-import/open-render');
+    const doc = 'MCI\u2013TRT-0000516\u2013PLAYA 3\u2013RO+BOOSTER\u2013OMM\u2013REVA';
+    const loaded = {
+      documentNumber: doc,
+      ctx: { documentNumber: doc, num: doc, projectType: 'TRT', client: 'MIDDLE EAST INV', description: 'RO+BOOSTER', sectionOverrides: { hidden: [], titles: {}, numbers: {} } },
+      fields: { s1: 'Intro text' },
+      customSections: { '2': [{ id: 'c1', level: 2, sectionNum: '2.9', title: 'Extra', content: 'Body', insertAfter: '2.8' }] },
+      mediaMap: { s1: { images: [{ id: 'i', dataUrl: 'data:image/png;base64,AAAA', caption: 'x' }], tables: [], alerts: [], pdfs: [{ id: 'p', fileName: 'cut.pdf', byteSize: 9, dataUrl: '' }], hmiPlates: [] } },
+      cover: { projectTitle: 'PLAYA 3', systemSpecs: 'RO 100 GPM' },
+      revisionRows: [{ rev: 'A', date: '2026-08-26', description: 'Issued', by: 'JH' }],
+      createdAt: '2026-08-20T10:00:00.000Z',
+      updatedAt: '2026-08-26T18:45:26.461Z',
+    };
+    const st = builderStateForBook(loaded as never, doc);
+    expect(st.cover.projectTitle).toBe('PLAYA 3');
+    expect(typeof st.cover.bannerTitle).toBe('string');
+    expect(st.mediaMap.s1?.pdfs?.length).toBe(1);
+    const html = renderLoadedBook(loaded as never);
+    expect(html).toContain('PLAYA 3');
+    expect(html).toContain('Intro text');
+  });
+});

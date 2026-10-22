@@ -15,14 +15,16 @@ import {
   draftTitle,
   isTemplateRow,
   payloadBytes,
+  sectionPdfsWithoutFile,
   sha256,
+  TEMPLATE_LIKE_RE,
   type ColumnInfo,
   type DraftRow,
 } from './check';
 
 export { canonicalJson, validateRulings, type Ruling, type Rulings };
 
-export const DRAFT_PLAN_FORMAT = 'lev2-drafts-import-plan/1';
+export const DRAFT_PLAN_FORMAT = 'lev2-drafts-import-plan/2';
 
 /** Never inserted, never updated; matched by id. cmvgz1fib... is a Lev2 draft (GET only). */
 export const PROTECTED_DRAFT_IDS: readonly string[] = ['cmvgz1fib0000l608bz18teh5'];
@@ -101,6 +103,8 @@ export interface DraftPlanItem {
   contentSha256: string;
   /** Postgres-side fingerprint of the Lev1 row; the inserted Lev2 row must have the same one. */
   fingerprint: string;
+  /** Section PDF entries with no stored file (bytes or Blob); the PDF is not part of this import. */
+  sectionPdfsWithoutFile: number;
 }
 
 /** A Lev2 row the import must leave exactly as it is (protected or template). */
@@ -177,6 +181,19 @@ export function buildDraftPlan(input: DraftPlanInput): DraftPlan {
   const lev1Ids = new Map<string, number>();
   for (const r of input.lev1) lev1Ids.set(r.id, (lev1Ids.get(r.id) ?? 0) + 1);
 
+  // Lev1 rows that will never be inserted (ruled skip, protected, test book, template not ruled insert)
+  // are not twins of anything: skipping one of a pair lets the other in.
+  const neverInserted = new Set(
+    input.lev1
+      .filter(
+        (r) =>
+          rulings[r.id] === 'skip' ||
+          !!protectedDraftReason(r, input.lev2) ||
+          [r.documentNumber, ...ctxNumbers(r)].some((s) => TEST_BOOK_RE.test(s)) ||
+          (isTemplateRow(r) && rulings[r.id] !== 'insert')
+      )
+  );
+
   const items: DraftPlanItem[] = [...input.lev1]
     .sort((a, b) => byId(a, b) || (a.documentNumber < b.documentNumber ? -1 : 1))
     .map((row) => {
@@ -194,6 +211,7 @@ export function buildDraftPlan(input: DraftPlanInput): DraftPlan {
         contentSha256: draftContentSha(row),
         fingerprint: row.fingerprint,
         proposedRuling: template ? ('skip' as const) : null,
+        sectionPdfsWithoutFile: sectionPdfsWithoutFile(row),
       };
       const reasons: string[] = [];
       const warnings: string[] = [];
@@ -217,7 +235,7 @@ export function buildDraftPlan(input: DraftPlanInput): DraftPlan {
         if (isTemplateRow(r) && sameNumber(r.documentNumber, row.documentNumber)) reasons.push('template-clash');
       }
       for (const o of input.lev1) {
-        if (o === row) continue;
+        if (o === row || neverInserted.has(o)) continue;
         if (o.documentNumber === row.documentNumber) reasons.push('number-clash');
         else if (sameNumber(o.documentNumber, row.documentNumber)) reasons.push('book-key-twin');
       }
@@ -232,6 +250,7 @@ export function buildDraftPlan(input: DraftPlanInput): DraftPlan {
       else if (uniq.length === 0) disposition = 'INSERT';
       else if (ruling === 'insert' && rulable) disposition = 'INSERT';
       else disposition = uniq.some((r) => CONFLICT_REASONS.includes(r)) ? 'CONFLICT' : 'INVALID';
+      if (!template && !ruling && TEMPLATE_LIKE_RE.test(row.documentNumber)) warnings.push('template-like-number');
       if (disposition === 'INSERT' && !template && !isPlaceholderLike(row.documentNumber) && !registerLoose.has(looseNumberKey(row.documentNumber))) {
         warnings.push('no-lev2-register-row');
       }

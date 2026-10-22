@@ -8,9 +8,19 @@ function owner(i: DraftPlanItem): string {
   return `${who}, ${i.updatedAt}`;
 }
 
+/** Per-book note for section PDF entries without a stored file (neutral; the PDF is not part of this import). */
+export function pdfNote(i: DraftPlanItem): string {
+  const n = i.sectionPdfsWithoutFile ?? 0;
+  if (!n) return '';
+  return `${n} section PDF ${n === 1 ? 'entry has' : 'entries have'} no stored file; the PDF is not part of this import`;
+}
+
+const withPdfNote = (i: DraftPlanItem, parts: string[]) => [...parts, pdfNote(i)].filter(Boolean).join(', ');
+
 function rulingCell(i: DraftPlanItem): string {
   if (i.ruling) return `${i.ruling} (VERT)`;
   if (i.proposedRuling) return `${i.proposedRuling} (proposed)`;
+  if (i.warnings.includes('template-like-number')) return 'pending (VERT)';
   return '-';
 }
 
@@ -54,12 +64,16 @@ export function renderDraftReport(plan: DraftPlan, meta: { planSha: string; gene
   );
   out.push('## CONFLICT (number clashes; skip only)', '', table(by('CONFLICT'), (i) => i.reasons.join(', ')));
   out.push('## INVALID', '', table(by('INVALID'), (i) => i.reasons.join(', ')));
-  out.push('## INSERT', '', table(by('INSERT'), (i) => [i.status, ...i.warnings].join(', ')));
+  out.push('## INSERT', '', table(by('INSERT'), (i) => withPdfNote(i, [i.status, ...i.warnings])));
   out.push('## SKIP_TEMPLATE (TEMPLATE:: records; proposed skip)', '', table(by('SKIP_TEMPLATE'), (i) => i.reasons.join(', ') || 'template'));
   out.push('## SKIP_PROTECTED (never written)', '', table(by('SKIP_PROTECTED'), (i) => i.reasons.join(', ')));
   out.push('## SKIP_TEST (9999997 test books)', '', table(by('SKIP_TEST'), (i) => i.reasons.join(', ')));
   out.push('## SKIP_RULED', '', table(by('SKIP_RULED'), (i) => i.reasons.join(', ') || 'ruled skip'));
   out.push('## SKIP_IDENTICAL (already in Lev2)', '', table(by('SKIP_IDENTICAL'), () => 'same id and content'));
+  const pdfBooks = plan.items.filter((i) => (i.sectionPdfsWithoutFile ?? 0) > 0);
+  out.push('## Section PDF entries without a stored file', '');
+  out.push('Section PDFs (cutsheets) are merged into the PDF when it is generated; a saved book keeps only the entry (name, size, pages) unless a Blob reference was stored. These entries are copied as they are; the PDF is not part of this import.', '');
+  out.push(pdfBooks.length ? table(pdfBooks, (i) => `${i.disposition}: ${pdfNote(i)}`) : '_none_\n');
   out.push('## Guarded Lev2 rows (read as id + fingerprint only)', '');
   out.push(plan.lev2Guard.length ? plan.lev2Guard.map((g) => `- \`${g.id}\` ${g.documentNumber}`).join('\n') + '\n' : '_none_\n');
   return out.join('\n');

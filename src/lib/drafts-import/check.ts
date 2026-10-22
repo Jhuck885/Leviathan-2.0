@@ -5,6 +5,7 @@
  */
 import { createHash } from 'node:crypto';
 import { isPlaceholderDocNumber, PLACEHOLDER_PREFIX } from '@/lib/om-unnumbered';
+import { pdfIsAvailable, type SectionPdfAttachment } from '@/lib/om-media';
 
 /** The JSON columns of OmManualDraft, in table order. Each is jsonb NOT NULL on both sides. */
 export const DRAFT_JSON_COLUMNS = ['ctx', 'fields', 'customSections', 'mediaMap', 'cover', 'revisionRows'] as const;
@@ -126,6 +127,30 @@ export function draftContentSha(row: DraftRow): string {
 }
 
 /** Bytes of the six JSON payloads (UTF-8), the size shown in the report. */
+/**
+ * Section PDF entries in mediaMap with neither stored bytes nor a Blob reference (the builder's
+ * pdfIsAvailable). Reported per book only; the PDF itself is not part of this import.
+ */
+export function sectionPdfsWithoutFile(row: Pick<DraftRow, 'mediaMap'>): number {
+  let media: unknown;
+  try {
+    media = JSON.parse(row.mediaMap);
+  } catch {
+    return 0;
+  }
+  if (!media || typeof media !== 'object' || Array.isArray(media)) return 0;
+  let n = 0;
+  for (const m of Object.values(media as Record<string, unknown>)) {
+    const pdfs = m && typeof m === 'object' ? (m as { pdfs?: unknown }).pdfs : undefined;
+    if (!Array.isArray(pdfs)) continue;
+    for (const p of pdfs) if (p && typeof p === 'object' && !pdfIsAvailable(p as SectionPdfAttachment)) n += 1;
+  }
+  return n;
+}
+
+/** Book numbers that read as a template but are not TEMPLATE:: records: imported as ordinary books; flagged for a ruling. */
+export const TEMPLATE_LIKE_RE = /TEMPLATE/i;
+
 export function payloadBytes(row: DraftRow): number {
   return DRAFT_JSON_COLUMNS.reduce((n, c) => n + Buffer.byteLength(row[c], 'utf8'), 0);
 }
