@@ -156,6 +156,31 @@ describe('the canvas places pages where print puts them', () => {
     expect(at('PNA')).toBeGreaterThan(cm.at);
   });
 
+  for (const parent of ['3.6', '5.10']) {
+    it(`r5 MUST: a page before custom ${parent}.1 (first child under the ${parent} heading) shows in the same place saved by id or by number`, async () => {
+      const major = parseInt(parent, 10);
+      const e0 = addCustomEdit(tpl.fixed, builderEditState({}, emptySectionOverrides()), { major, contextNum: parent, level: 3, title: 'HC', content: 'x' });
+      if ('refused' in e0) throw new Error('refused');
+      const customs = zipBuilderEdit({}, e0, tpl.fixed);
+      const c = Object.values(customs).flat().find((x) => x.title === 'HC')!;
+      expect(c.sectionNum).toBe(parent + '.1');
+      const subs = Object.fromEntries(tpl.sectionGroups.flatMap((g) => g.subs.map((x) => [x.key, true])));
+      const spot = async (stored: string) => {
+        await mountCanvas({ ...customs, 0: [page('pgH', 'PH', { insertBefore: stored })] }, { ...emptySectionOverrides(), numbers: e0.numbers, hidden: e0.hidden }, { [major]: true }, [], [], subs);
+        const cards = host.querySelectorAll('#om-sec-pgH');
+        expect(cards).toHaveLength(1);
+        expect(standaloneList().contains(cards[0])).toBe(false);
+        expect(host.querySelector('#om-sec-' + c.id)!.contains(cards[0])).toBe(true);
+        const all = [...host.querySelectorAll('[data-om-section]')].filter((x) => !x.contains(cards[0]) && follows(x, cards[0]));
+        return all.at(-1)!.getAttribute('data-om-section');
+      };
+      const byNum = await spot(c.sectionNum);
+      act(() => root.unmount()); root = createRoot(host);
+      const byId = await spot(c.id);
+      expect(byId).toBe(byNum);
+    });
+  }
+
   it('r3 M2: a page after a parent-only heading (5.10) shows only in the Standalone pages list', async () => {
     const subs = Object.fromEntries(tpl.sectionGroups.flatMap((g) => g.subs.map((x) => [x.key, true])));
     await mountCanvas({ 0: [page('pgP', 'PAP', { insertAfter: '5.10' })] }, emptySectionOverrides(), { 5: true }, [], [], subs);

@@ -643,7 +643,8 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
    * prints with nothing under it before its first subsection, pages placed before that
    * subsection go before the heading too, so the heading is not left alone ahead of the page.
    */
-  const emitParentHeading = (displayParent: string, childNum: string, heading: () => void, under: () => void) => {
+  // childId: the first child is a custom section, whose pages may store its id.
+  const emitParentHeading = (displayParent: string, childNum: string, heading: () => void, under: () => void, childId?: string) => {
     emitPagesBefore(displayParent);
     const start = html.length;
     const land = landscapeAt;
@@ -651,10 +652,10 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const headEnd = html.length;
     under();
     if (html.length !== headEnd || land !== null || landscapeAt !== null) return;
-    if (!soloPages.some((p) => !usedPages.has(p.id) && String(p.insertBefore || '') === childNum)) return;
+    if (!soloPages.some((p) => !usedPages.has(p.id) && pageIsAt(p.insertBefore, childNum, childId))) return;
     const head = html.slice(start);
     html = html.slice(0, start);
-    emitPagesBefore(childNum);
+    emitPagesBefore(childNum, childId);
     html += head;
   };
 
@@ -875,7 +876,8 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
                     skipSectionLegend = true;
                   }
                   emitParentBody(templateParent);
-                }
+                },
+                s.id
               );
             }
           }
