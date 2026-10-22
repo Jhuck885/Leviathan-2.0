@@ -31,20 +31,23 @@ import { XrefContext, type XrefContextValue } from './om-xref-context';
 import { exportOmPdf } from '@/lib/om-pdf-export';
 import { markPdfBlobsSaved } from '@/lib/pdf-blob-client';
 import { getOmTemplate, emptyFieldMap, majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
-import { changeCustomLevel, customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
+import { customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
 import {
   type SectionOverrides,
   emptySectionOverrides,
   resolveSectionTitle,
 } from '@/lib/om-section-overrides';
+import { canMoveCustomSibling } from '@/lib/om-section-numbering';
+import { rebucketCustomSections, builderExtraMajors, isSoloPage } from '@/lib/om-custom-buckets';
 import {
-  insertCustomAfter,
-  moveCustomSibling,
-  deleteCustomAndResequence,
-  canMoveCustomSibling,
-  reflowSectionNumbers,
-} from '@/lib/om-section-numbering';
-import { rebucketCustomSections, builderExtraMajors, isSoloPage, zipCustomSections } from '@/lib/om-custom-buckets';
+  addCustomEdit,
+  changeLevelEdit,
+  deleteCustomEdit,
+  hideSectionsEdit,
+  moveCustomEdit,
+  zipBuilderEdit,
+  builderEditState,
+} from '@/lib/om-builder-edits';
 import { resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
@@ -67,9 +70,8 @@ import {
 } from '@/lib/om-builder-autosave';
 import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapshot';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
-import { mergeHidden } from '@/lib/om-hide-sections';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
-import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
+import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere } from '@/lib/om-open-book-save';
 import { SafetyLegendContext } from './om-safety-legend-context';
@@ -733,44 +735,26 @@ export function OmBuilder() {
     ]
   );
   const deleteSection = useCallback((id: string) => {
-    const hidden = sectionOverrides.hidden.includes(id)
-      ? sectionOverrides.hidden
-      : [...sectionOverrides.hidden, id];
-    const flowed = reflowSectionNumbers(
-      tpl.fixed,
-      Object.values(customSections).flat(),
-      sectionOverrides.numbers || {},
-      hidden,
-      tpl.parentHeadings
-    );
-    const layout = { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings };
-    const removedAfter = recordRemoved(layout, sectionOverrides.hidden, hidden, sectionOverrides.removedAfter);
-    const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, hidden, sectionOverrides.removedUnder);
-    setCustomSections((cur) =>
-      zipCustomSections(cur, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden })
-    );
+    const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
+    const e = hideSectionsEdit(tpl, st, [id]);
+    const layout = { fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings };
+    const removedAfter = recordRemoved(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedAfter);
+    const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedUnder);
+    setCustomSections((cur) => zipBuilderEdit(cur, e, tpl.fixed));
     setSectionOverrides((prev) =>
-      withRemovedUnder(withRemovedAfter({ ...prev, hidden, numbers: flowed.numberOverrides }, removedAfter), removedUnder)
+      withRemovedUnder(withRemovedAfter({ ...prev, hidden: e.hidden, numbers: e.numbers }, removedAfter), removedUnder)
     );
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
   const hideIds = useCallback((ids: string[]) => {
-    const hidden = mergeHidden(sectionOverrides.hidden, ids);
-    const flowed = reflowSectionNumbers(
-      tpl.fixed,
-      Object.values(customSections).flat(),
-      sectionOverrides.numbers || {},
-      hidden,
-      tpl.parentHeadings
-    );
-    const layout = { fixed: tpl.fixed, customs: Object.values(customSections).flat(), numberOverrides: sectionOverrides.numbers || {}, parentTitles: tpl.parentHeadings };
-    const removedAfter = recordRemoved(layout, sectionOverrides.hidden, hidden, sectionOverrides.removedAfter);
-    const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, hidden, sectionOverrides.removedUnder);
-    setHiddenSectionIds(hidden);
-    setCustomSections((cur) =>
-      zipCustomSections(cur, flowed.customs, { fixed: tpl.fixed, numberOverrides: flowed.numberOverrides, hiddenIds: hidden })
-    );
+    const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
+    const e = hideSectionsEdit(tpl, st, ids);
+    const layout = { fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings };
+    const removedAfter = recordRemoved(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedAfter);
+    const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedUnder);
+    setHiddenSectionIds(e.hidden);
+    setCustomSections((cur) => zipBuilderEdit(cur, e, tpl.fixed));
     setSectionOverrides((prev) =>
-      withRemovedUnder(withRemovedAfter({ ...prev, hidden, numbers: flowed.numberOverrides }, removedAfter), removedUnder)
+      withRemovedUnder(withRemovedAfter({ ...prev, hidden: e.hidden, numbers: e.numbers }, removedAfter), removedUnder)
     );
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
   useEffect(() => {
@@ -800,9 +784,8 @@ export function OmBuilder() {
     if (!res.restored.length) return;
     setRestoreAllUndo(all ? { count: res.restored.length, customs: customSections, overrides: sectionOverrides } : null);
     setHiddenSectionIds(res.hidden);
-    setCustomSections((cur) =>
-      zipCustomSections(cur, res.customs, { fixed: tpl.fixed, numberOverrides: res.numberOverrides, hiddenIds: res.hidden })
-    );
+    const e = restoredEdit({ numbers: sectionOverrides.numbers || {}, hidden: sectionOverrides.hidden }, res);
+    setCustomSections((cur) => zipBuilderEdit(cur, e, tpl.fixed));
     setSectionOverrides((prev) =>
       withRemovedUnder(withRemovedAfter({ ...prev, hidden: res.hidden, numbers: res.numberOverrides }, res.removedAfter), res.removedUnder)
     );
@@ -884,30 +867,19 @@ export function OmBuilder() {
         });
         return;
       }
-      const allCustoms = Object.values(customSections).flat();
-      const result = insertCustomAfter({
+      const e = addCustomEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), {
         major,
         contextNum,
         level: data.level,
         title: data.title,
         content: data.content,
-        fixed: tpl.fixed,
-        customs: allCustoms,
-        numberOverrides: sectionOverrides.numbers || {},
-        hiddenIds: sectionOverrides.hidden || [],
       });
-      if (result.refused) {
-        window.alert(result.refused);
+      if ('refused' in e) {
+        window.alert(e.refused);
         return;
       }
-      setCustomSections((prev) =>
-        zipCustomSections(prev, result.customs, {
-          fixed: tpl.fixed,
-          numberOverrides: result.numberOverrides,
-          hiddenIds: sectionOverrides.hidden || [],
-        })
-      );
-      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
+      setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
+      setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );
@@ -917,31 +889,17 @@ export function OmBuilder() {
       const all = Object.values(customSections).flat();
       const target = all.find((s) => s.id === id);
       if (!target || target.level === level) return;
-      const result = changeCustomLevel({
-        id,
-        nextLevel: level,
-        major,
-        fixed: tpl.fixed,
-        customs: all,
-        numberOverrides: sectionOverrides.numbers || {},
-        hiddenIds: sectionOverrides.hidden || [],
-      });
-      if (!result) return;
-      if (result.refused) {
-        window.alert(result.refused);
+      const e = changeLevelEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), { major, id, level });
+      if (!e) return;
+      if ('refused' in e) {
+        window.alert(e.refused);
         return;
       }
       const kids = customSubsections(target, all);
       if (!window.confirm(levelChangeConfirmText(target, level, kids.length))) return;
-      setCustomSections((prev) =>
-        zipCustomSections(prev, result.customs, {
-          fixed: tpl.fixed,
-          numberOverrides: result.numberOverrides,
-          hiddenIds: sectionOverrides.hidden || [],
-        })
-      );
+      setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       // The user's level wins: a restore no longer takes this section (or its subsections) back.
-      setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: result.numberOverrides }, [id, ...kids.map((s) => s.id)]));
+      setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: e.numbers }, [id, ...kids.map((s) => s.id)]));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );
@@ -961,49 +919,23 @@ export function OmBuilder() {
         });
         return;
       }
-      const result = deleteCustomAndResequence({
-        major,
-        idToDelete: id,
-        fixed: tpl.fixed,
-        customs: Object.values(customSections).flat(),
-        numberOverrides: sectionOverrides.numbers || {},
-        hiddenIds: sectionOverrides.hidden || [],
-      });
-      setCustomSections((prev) =>
-        zipCustomSections(prev, result.customs, {
-          fixed: tpl.fixed,
-          numberOverrides: result.numberOverrides,
-          hiddenIds: sectionOverrides.hidden || [],
-        })
-      );
-      setSectionOverrides((prev) => ({ ...prev, numbers: result.numberOverrides }));
+      const e = deleteCustomEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), { major, id });
+      setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
+      setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers }));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );
 
   const handleMoveCustom = useCallback(
     (major: number, id: string, dir: -1 | 1) => {
-      const result = moveCustomSibling({
-        id,
-        dir,
-        fixed: tpl.fixed,
-        customs: Object.values(customSections).flat(),
-        numberOverrides: sectionOverrides.numbers || {},
-        hiddenIds: sectionOverrides.hidden || [],
-      });
-      if (!result) return;
+      const e = moveCustomEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), { id, dir });
+      if (!e) return;
       const all = Object.values(customSections).flat();
       const target = all.find((s) => s.id === id);
       const moved = target ? [id, ...customSubsections(target, all).map((s) => s.id)] : [id];
-      setCustomSections((prev) =>
-        zipCustomSections(prev, result.customs, {
-          fixed: tpl.fixed,
-          numberOverrides: result.numberOverrides,
-          hiddenIds: sectionOverrides.hidden || [],
-        })
-      );
+      setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       // Where the user moved it wins: a restore no longer takes this section (or its subsections) back.
-      setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: result.numberOverrides }, moved));
+      setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: e.numbers }, moved));
     },
     [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
   );

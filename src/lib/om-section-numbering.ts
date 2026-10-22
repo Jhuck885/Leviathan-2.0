@@ -1,7 +1,7 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
 import { nextVisibleMajor, readHiddenSectionIds } from './om-visible-majors';
-import { isSoloPage } from './om-custom-buckets';
+import { isSoloPage } from './om-solo-page';
 
 export function parseSectionNum(s: string): number[] {
   return String(s || '')

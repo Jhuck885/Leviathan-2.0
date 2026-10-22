@@ -1,5 +1,6 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection } from './om-template';
+import type { BuilderEdit } from './om-builder-edits';
 import {
   compareSectionNums,
   depthOf,
@@ -361,6 +362,18 @@ export function restoreRemoved(
   if (!Object.keys(nextRecord).length) nextRecord = undefined;
   if (!Object.keys(nextUnder).length) nextUnder = undefined;
   return { ...numbered, hidden, removedAfter: nextRecord, removedUnder: nextUnder, restored };
+}
+
+/**
+ * A restore as a builder edit: the sections after it and the numbers and hidden ids it started from,
+ * so zipBuilderEdit keeps a page placed before or after a section with that section as the restore
+ * renumbers it (a page before 5.3 stored as 5.2 while 5.2 was removed goes back to 5.3).
+ */
+export function restoredEdit(
+  was: { numbers: NumberOverrides; hidden: string[] },
+  res: { customs: CustomSection[]; numberOverrides: NumberOverrides; hidden: string[] }
+): BuilderEdit {
+  return { customs: res.customs, numbers: res.numberOverrides, hidden: res.hidden, was };
 }
 
 /**
