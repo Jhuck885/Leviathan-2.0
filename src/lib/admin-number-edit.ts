@@ -202,3 +202,17 @@ export function countNumberMentions(from: string, book: Record<string, unknown>)
   for (let i = text.indexOf(needle); i !== -1; i = text.indexOf(needle, i + needle.length)) n++;
   return n;
 }
+
+/**
+ * Splits the new number around the part that differs from the old one (longest common prefix and
+ * suffix, not overlapping), so the confirm panel can highlight just the change.
+ */
+export function splitNumberChange(from: string, to: string): { before: string; changed: string; after: string } {
+  const a = String(from ?? '');
+  const b = String(to ?? '');
+  let pre = 0;
+  while (pre < a.length && pre < b.length && a[pre] === b[pre]) pre++;
+  let suf = 0;
+  while (suf < a.length - pre && suf < b.length - pre && a[a.length - 1 - suf] === b[b.length - 1 - suf]) suf++;
+  return { before: b.slice(0, pre), changed: b.slice(pre, b.length - suf), after: b.slice(b.length - suf) };
+}

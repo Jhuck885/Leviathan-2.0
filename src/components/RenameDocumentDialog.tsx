@@ -27,7 +27,14 @@ import {
 import { IFA_REVISIONS, IFR_REVISIONS, REVISION_LABELS } from '@/domain/config/taxonomies';
 import { isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
-import { checkNumberEdit, NUMBER_EDIT_STALE_CODE, readNumberEdits, type NumberEdit } from '@/lib/admin-number-edit';
+import {
+  checkNumberEdit,
+  NUMBER_EDIT_DUPLICATE_CODE,
+  NUMBER_EDIT_STALE_CODE,
+  readNumberEdits,
+  splitNumberChange,
+  type NumberEdit,
+} from '@/lib/admin-number-edit';
 
 export type RenameCtx = {
   documentNumber: string;
@@ -233,6 +240,7 @@ export function RenameDocumentDialog({
   const [adminTo, setAdminTo] = useState(from);
   const [adminPlan, setAdminPlan] = useState<AdminPlan | null>(null);
   const [adminEdits, setAdminEdits] = useState<NumberEdit[] | null>(null);
+  const [adminDuplicate, setAdminDuplicate] = useState(false);
   // Same owner check as the server route; the option is not shown to anyone else.
   const owner = isOwner(useContext(SessionEmailContext));
 
@@ -424,6 +432,7 @@ export function RenameDocumentDialog({
 
   const openAdmin = () => {
     setMode('admin');
+    setAdminDuplicate(false);
     setError('');
     setAdminPlan(null);
     if (adminEdits !== null) return;
@@ -462,6 +471,7 @@ export function RenameDocumentDialog({
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
         setError(data.error || `Could not check the number (${res.status})`);
+        setAdminDuplicate(data.code === NUMBER_EDIT_DUPLICATE_CODE);
         setBusy(false);
         return;
       }
@@ -502,6 +512,7 @@ export function RenameDocumentDialog({
       if (!res.ok) {
         setError(data.error || `Could not change the number (${res.status})`);
         if (data.code !== NUMBER_EDIT_STALE_CODE) setAdminPlan(null);
+        setAdminDuplicate(data.code === NUMBER_EDIT_DUPLICATE_CODE);
         setBusy(false);
         return;
       }
@@ -589,10 +600,25 @@ export function RenameDocumentDialog({
               </label>
               <div className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 font-mono text-[12px] text-gray-700 break-all">
                 <div data-number-edit-old className="line-through text-gray-500">{from}</div>
-                <div className="text-gray-400">↓</div>
-                <div data-number-edit-new className="font-semibold text-gray-800">{adminPlan.to}</div>
+                <div className="text-[#6B7280]" aria-hidden="true">↓</div>
+                <div data-number-edit-new className="font-semibold text-gray-800">
+                  {(() => {
+                    const d = splitNumberChange(from, adminPlan.to);
+                    return (
+                      <>
+                        {d.before}
+                        {d.changed ? (
+                          <span data-number-edit-changed className="rounded-sm bg-[#EEF4FA]">
+                            {d.changed}
+                          </span>
+                        ) : null}
+                        {d.after}
+                      </>
+                    );
+                  })()}
+                </div>
               </div>
-              <p className="mt-1 text-[10px] text-gray-400">
+              <p className="mt-1 text-[10px] text-[#4A4A4A]">
                 {adminPlan.registerRows
                   ? 'The register entry with this number changes with the book.'
                   : 'No register entry has this number, so only the book changes.'}
@@ -602,7 +628,7 @@ export function RenameDocumentDialog({
                 This is a correction, not a new revision.
               </p>
               {adminPlan.textMentions ? (
-                <p className="mt-1 text-[10px] text-gray-400">
+                <p className="mt-1 text-[10px] text-[#4A4A4A]">
                   The old number also appears {adminPlan.textMentions} time{adminPlan.textMentions === 1 ? '' : 's'} in the book’s own text. That text is not changed.
                 </p>
               ) : null}
@@ -623,12 +649,20 @@ export function RenameDocumentDialog({
                 <input
                   type="text"
                   value={adminTo}
-                  onChange={(e) => setAdminTo(e.target.value)}
-                  className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
+                  onChange={(e) => {
+                    setAdminTo(e.target.value);
+                    if (adminDuplicate) setAdminDuplicate(false);
+                  }}
+                  aria-label="New document number"
+                  aria-invalid={adminDuplicate ? true : undefined}
+                  aria-describedby={adminDuplicate && error ? 'rename-doc-error' : undefined}
+                  className={`w-full rounded border px-2.5 py-2 font-mono text-[13px] focus:outline-none focus:ring-2 focus:ring-[#1565A3] ${
+                    adminDuplicate ? 'border-[#C41230]' : 'border-mci-border'
+                  }`}
                   placeholder={DOCUMENT_NUMBER_EXAMPLE}
                   autoFocus
                 />
-                <p className="mt-1 text-[10px] text-gray-400">
+                <p className="mt-1 text-[10px] text-[#4A4A4A]">
                   Edit any part of the number. The book and its register entry keep their history and change in place;
                   no new revision is issued.
                 </p>
@@ -759,7 +793,7 @@ export function RenameDocumentDialog({
           )}
 
           {error ? (
-            <p className="rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[12px] text-red-700">
+            <p id="rename-doc-error" role="alert" className="rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[12px] text-red-700">
               {error}
             </p>
           ) : null}

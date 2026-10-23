@@ -14,6 +14,7 @@ import {
   NUMBER_EDIT_DUPLICATE_CODE,
   numberEditDuplicateMessage,
   registerFieldsForNumber,
+  splitNumberChange,
 } from '@/lib/admin-number-edit';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows, pageHeaderHtml, renderCoverPageHtml, renderTocPageStart } from '@/lib/om-front-matter';
@@ -106,6 +107,13 @@ describe('owner gate', () => {
 });
 
 describe('number edit checks', () => {
+  it('splits the new number around the changed part for the confirm highlight', () => {
+    expect(splitNumberChange('ABC-1-X', 'ABC-22-X')).toEqual({ before: 'ABC-', changed: '22', after: '-X' });
+    expect(splitNumberChange('AA', 'AAA')).toEqual({ before: 'AA', changed: 'A', after: '' });
+    expect(splitNumberChange('ABCD', 'AD')).toEqual({ before: 'A', changed: '', after: 'D' });
+    expect(splitNumberChange('X-LIFT STATION-Y', 'X-NORTH LIFT STATION-Y')).toEqual({ before: 'X-', changed: 'NORTH ', after: 'LIFT STATION-Y' });
+  });
+
   it('blocks only impossible numbers; rule breaks are warnings', () => {
     expect(checkNumberEdit(A, '')).toEqual({ ok: false, error: expect.stringMatching(/Enter/) });
     expect(checkNumberEdit(A, A)).toMatchObject({ ok: false });
@@ -245,6 +253,7 @@ describe('dialog', () => {
     await act(async () => button('Review change')!.click());
     expect(host.querySelector('[data-number-edit-old]')?.textContent).toBe(A);
     expect(host.querySelector('[data-number-edit-new]')?.textContent).toBe(B);
+    expect(host.querySelector('[data-number-edit-changed]')?.textContent).toBe('8\u2013ACME CO\u2013PLANT 2\u2013OMM\u2013REVB');
     expect(host.textContent).toContain('Format: odd');
     expect(host.textContent).toContain('appears 2 times');
     const dry = fetchSpy.mock.calls.find(([u]) => u === '/api/drafts/number-edit');
@@ -270,5 +279,14 @@ describe('dialog', () => {
     expect(host.querySelector('p.text-red-700')?.textContent).toBe(numberEditDuplicateMessage(B, 'register'));
     expect(button('Change number')).toBeUndefined();
     expect(onRenamed).not.toHaveBeenCalled();
+    const input = host.querySelector('input[type=text]') as HTMLInputElement;
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    expect(input.getAttribute('aria-describedby')).toBe('rename-doc-error');
+    expect(host.querySelector('#rename-doc-error')?.textContent).toBe(numberEditDuplicateMessage(B, 'register'));
+    expect(input.className).toContain('border-[#C41230]');
+    await typeNumber(B + ' X');
+    expect(input.hasAttribute('aria-invalid')).toBe(false);
+    expect(input.hasAttribute('aria-describedby')).toBe(false);
+    expect(input.className).not.toContain('border-[#C41230]');
   });
 });
