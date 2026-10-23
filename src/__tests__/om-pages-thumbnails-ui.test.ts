@@ -79,3 +79,75 @@ describe('current page', () => {
     expect(other.style.color).toBe('');
   });
 });
+
+describe('when the layout runs', () => {
+  it('does not lay out while the tab is hidden; does at once when it shows', async () => {
+    render({ active: false });
+    await tick(PAGES_RELAYOUT_MS * 3);
+    expect(layoutPrintPages).not.toHaveBeenCalled();
+    render({ active: true });
+    await tick(0);
+    expect(layoutPrintPages).toHaveBeenCalledTimes(1);
+    expect(host.querySelectorAll('button[data-page]').length).toBe(3);
+  });
+
+  it('lays out again after edits, debounced: a burst of edits is one layout', async () => {
+    render({ revision: 1 });
+    await tick(0);
+    expect(layoutPrintPages).toHaveBeenCalledTimes(1);
+    const first = (await layoutPrintPages.mock.results[0].value) as ReturnType<typeof fakeLayout>;
+    render({ revision: 2 });
+    await tick(PAGES_RELAYOUT_MS - 100);
+    render({ revision: 3 });
+    await tick(PAGES_RELAYOUT_MS - 100);
+    render({ revision: 4 });
+    await tick(PAGES_RELAYOUT_MS - 1);
+    expect(layoutPrintPages).toHaveBeenCalledTimes(1);
+    await tick(1);
+    expect(layoutPrintPages).toHaveBeenCalledTimes(2);
+    expect(first.dispose).toHaveBeenCalledTimes(1); // the old layout's frame goes when the new one lands
+    render({ revision: 4 });
+    await tick(PAGES_RELAYOUT_MS * 2);
+    expect(layoutPrintPages).toHaveBeenCalledTimes(2); // same revision: nothing to do
+  });
+
+  it('switching tabs cancels a pending layout, and drops one already running', async () => {
+    render({ revision: 1 });
+    await tick(0);
+    render({ revision: 2 });
+    await tick(PAGES_RELAYOUT_MS / 2);
+    render({ revision: 2, active: false });
+    await tick(PAGES_RELAYOUT_MS * 2);
+    expect(layoutPrintPages).toHaveBeenCalledTimes(1);
+
+    // Running when the tab is left: it is told to stop, and a late result is disposed, not shown.
+    let resolve!: (l: PageLayout) => void;
+    let cancelled: (() => boolean) | undefined;
+    layoutPrintPages.mockImplementationOnce((_html: string, opts: { isCancelled: () => boolean }) => {
+      cancelled = opts.isCancelled;
+      return new Promise<PageLayout>((r) => (resolve = r));
+    });
+    render({ revision: 2, active: true });
+    await tick(PAGES_RELAYOUT_MS);
+    expect(layoutPrintPages).toHaveBeenCalledTimes(2);
+    expect(cancelled!()).toBe(false);
+    render({ revision: 2, active: false });
+    expect(cancelled!()).toBe(true);
+    const late = fakeLayout();
+    await act(async () => resolve(late));
+    expect(late.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('unmounting disposes the layout and clears a pending one', async () => {
+    render({ revision: 1 });
+    await tick(0);
+    const shown = (await layoutPrintPages.mock.results[0].value) as ReturnType<typeof fakeLayout>;
+    render({ revision: 2 });
+    act(() => root!.unmount());
+    root = null;
+    expect(shown.dispose).toHaveBeenCalledTimes(1);
+    expect(vi.getTimerCount()).toBe(0);
+    await tick(PAGES_RELAYOUT_MS * 2);
+    expect(layoutPrintPages).toHaveBeenCalledTimes(1);
+  });
+});
