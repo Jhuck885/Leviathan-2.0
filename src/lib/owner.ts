@@ -1,0 +1,21 @@
+/**
+ * The one account that owns this app. Owner-only tools (Edit number) check the signed-in email
+ * against this constant, on the server and in the UI. Not a role and not an env list.
+ * No imports, so client components can use it.
+ */
+export const OWNER_EMAIL = 'jhuckabee@motorcontrols.com';
+
+/** Trimmed, lower-cased email, '' for anything that is not a string. */
+export function normalizeOwnerEmail(email: unknown): string {
+  return typeof email === 'string' ? email.trim().toLowerCase() : '';
+}
+
+/**
+ * True only for the owner's signed-in email. Sessions on this app carry no database user id
+ * (auth.ts sets the id to the email and the session callback does not expose it), so the email
+ * is the only stable key to match.
+ */
+export function isOwner(email: unknown): boolean {
+  const e = normalizeOwnerEmail(email);
+  return e !== '' && e === normalizeOwnerEmail(OWNER_EMAIL);
+}
