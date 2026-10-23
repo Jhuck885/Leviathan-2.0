@@ -9,6 +9,8 @@ describe('lockout wording', () => {
     expect(lockMinutes(60_000)).toBe(1);
     expect(lockMinutes(60_001)).toBe(2);
     expect(lockMinutes(15 * 60_000)).toBe(15);
+    expect(lockMinutes(15 * 60_000 + 1)).toBe(15); // never "16 minutes"
+    expect(lockMinutes(60 * 60_000)).toBe(15);
   });
   it('reads "Try again in N minutes."', () => {
     expect(lockoutMessage(1)).toBe('Too many attempts. Try again in 1 minute.');

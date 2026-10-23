@@ -60,7 +60,8 @@ function ResetForm() {
 
   useEffect(() => {
     if (tokenRef.current === null) {
-      tokenRef.current = new URLSearchParams(window.location.search).get('token') || '';
+      // Read from the fragment only (never sent to the server), then wipe it from the address bar.
+      tokenRef.current = new URLSearchParams(window.location.hash.slice(1)).get('token') || '';
       window.history.replaceState(null, '', '/reset-password');
     }
     const token = tokenRef.current;

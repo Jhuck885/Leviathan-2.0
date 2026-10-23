@@ -56,7 +56,7 @@ const sentLink = (f: ReturnType<typeof okFetch>) => {
   const body = JSON.parse(String(f.mock.calls.at(-1)![1]!.body));
   return { body, link: (body.text as string).match(/https?:\/\/\S+/)![0] };
 };
-const tokenOf = (link: string) => new URL(link).searchParams.get('token')!;
+const tokenOf = (link: string) => new URLSearchParams(new URL(link).hash.slice(1)).get('token')!;
 
 beforeEach(() => {
   const f = h.fake!;
@@ -97,6 +97,17 @@ describe('forgot password: request', () => {
     expect(h.fake!.tokens).toHaveLength(0);
   });
 
+  it('a not-approved email still makes one user lookup, like a real account would (timing parity)', async () => {
+    const spy = vi.spyOn(h.fake!.prisma.user, 'findUnique');
+    const f = okFetch();
+    await processResetRequest('nobody@motorcontrols.com', IP, t0, f as unknown as typeof fetch);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockClear();
+    await processResetRequest(EMAIL, IP, t0, f as unknown as typeof fetch);
+    expect(spy).toHaveBeenCalledTimes(1);
+    spy.mockRestore();
+  });
+
   it('stores only the SHA-256 of the token; the raw token is only in the link', async () => {
     const { link } = await requestLink();
     const raw = tokenOf(link);
@@ -108,11 +119,21 @@ describe('forgot password: request', () => {
   });
 
   it('link uses APP_BASE_URL (default https://www.mcidocs.xyz), never the request host', async () => {
-    expect(resetLink('abc')).toBe(`${DEFAULT_APP_BASE_URL}/reset-password?token=abc`);
+    expect(resetLink('abc')).toBe(`${DEFAULT_APP_BASE_URL}/reset-password#token=abc`);
     expect(DEFAULT_APP_BASE_URL).toBe('https://www.mcidocs.xyz');
     vi.stubEnv('APP_BASE_URL', 'https://staging.example.test/');
     const { link } = await requestLink();
-    expect(link.startsWith('https://staging.example.test/reset-password?token=')).toBe(true);
+    expect(link.startsWith('https://staging.example.test/reset-password#token=')).toBe(true);
+  });
+
+  it('the emailed link carries the token only in the fragment, never in a query string', async () => {
+    const { body, link } = await requestLink();
+    const u = new URL(link);
+    expect(u.search).toBe('');
+    expect(u.pathname).toBe('/reset-password');
+    expect(tokenOf(link)).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    expect(body.text).not.toContain('?token=');
+    expect(body.html).not.toContain('?token=');
   });
 
   it('sends through Resend from EMAIL_FROM (default Leviathan <no-reply@mcidocs.xyz>) to the account email', async () => {
@@ -159,7 +180,7 @@ describe('forgot password: request', () => {
   });
 
   it('the email is plain: one button, the raw link, no user-supplied content', () => {
-    const link = 'https://www.mcidocs.xyz/reset-password?token=a"b<c';
+    const link = 'https://www.mcidocs.xyz/reset-password#token=a"b<c';
     const m = resetEmail(EMAIL, link);
     expect(m.subject).toBe('Reset your Leviathan password');
     expect(m.text).toContain(link);

@@ -54,8 +54,12 @@ export function appBaseUrl(): string {
   return raw.replace(/\/+$/, '');
 }
 
+/**
+ * The token rides in the URL fragment (#token=…), which browsers never send to the server,
+ * so it cannot show up in request logs, proxies or Referer headers.
+ */
 export function resetLink(rawToken: string): string {
-  return `${appBaseUrl()}/reset-password?token=${encodeURIComponent(rawToken)}`;
+  return `${appBaseUrl()}/reset-password#token=${encodeURIComponent(rawToken)}`;
 }
 
 export interface MailMessage {
@@ -165,9 +169,17 @@ export async function processResetRequest(
     const entries: Array<[string, ThrottlePolicy]> = [[hashKey('resetemail', email), RESET_EMAIL_POLICY]];
     if (ip) entries.push([hashKey('resetip', ip), RESET_IP_POLICY]);
     // Reserved atomically before anything is looked up or sent.
+    // Known limit: the per-address quota counts every request, so anyone who knows an address
+    // can use up its 3 an hour and delay that person's reset. Accepted for now; it never
+    // reveals whether the account exists.
     const allowed = await reserveAttempt(entries, now);
     if (!allowed) return;
-    if (!canRegisterOrSignIn(email).ok || !isDatabaseConfigured()) return;
+    if (!isDatabaseConfigured()) return;
+    if (!canRegisterOrSignIn(email).ok) {
+      // Same database round trip as a real lookup, so this path takes about as long.
+      await prisma.user.findUnique({ where: { email: '' }, select: { id: true } }).catch(() => null);
+      return;
+    }
     const user = await prisma.user.findUnique({ where: { email }, select: { id: true, email: true } });
     if (!user) return;
     const { raw, hash } = newResetToken();

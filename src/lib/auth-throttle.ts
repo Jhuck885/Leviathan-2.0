@@ -18,6 +18,8 @@ const MIN = 60 * 1000;
 export const EMAIL_IP_POLICY: ThrottlePolicy = { maxFailures: 5, windowMs: 15 * MIN, lockMs: 15 * MIN };
 export const EMAIL_POLICY: ThrottlePolicy = { maxFailures: 50, windowMs: 15 * MIN, lockMs: 15 * MIN };
 export const IP_POLICY: ThrottlePolicy = { maxFailures: 20, windowMs: 15 * MIN, lockMs: 15 * MIN };
+/** Register attempts per IP: 10 an hour, counted per request. */
+export const REGISTER_IP_POLICY: ThrottlePolicy = { maxFailures: 10, windowMs: 60 * MIN, lockMs: 15 * MIN };
 
 export interface ThrottleState {
   failures: number;
@@ -53,7 +55,7 @@ export function releasedState(prev: ThrottleState, policy: ThrottlePolicy): Thro
   return { failures, windowStart: prev.windowStart, lockedUntil };
 }
 
-export type ThrottleKeyKind = 'email' | 'ip' | 'emailip' | 'resetemail' | 'resetip' | 'pwchangeuserip';
+export type ThrottleKeyKind = 'email' | 'ip' | 'emailip' | 'resetemail' | 'resetip' | 'pwchangeuserip' | 'registerip';
 
 export function hashKey(kind: ThrottleKeyKind, value: string): string {
   return `${kind}:${createHash('sha256').update(`${kind}:${value}`).digest('hex')}`;
@@ -202,9 +204,12 @@ export async function reserveAttemptDetailed(
   });
 }
 
-/** Whole minutes to show for a lock, at least 1. */
+/** Sign-in locks last 15 minutes; rounding up must never show more than that. */
+export const MAX_LOCK_MINUTES = 15;
+
+/** Whole minutes to show for a lock, from 1 up to MAX_LOCK_MINUTES. */
 export function lockMinutes(retryAfterMs: number): number {
-  return Math.max(1, Math.ceil(retryAfterMs / 60000));
+  return Math.min(MAX_LOCK_MINUTES, Math.max(1, Math.ceil(retryAfterMs / 60000)));
 }
 
 export function lockoutMessage(minutes: number): string {

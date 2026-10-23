@@ -103,7 +103,9 @@ export const authOptions: NextAuthOptions = {
       try {
         account = await getPasswordChangedAt(token.email);
       } catch (err) {
-        // A database hiccup must not sign everyone out; keep the session.
+        // Fails open on purpose: a database hiccup must not sign everyone out, so the session is
+        // kept. Trade-off: while the database is unreachable, a session that a password change
+        // should have ended stays valid until the check succeeds again.
         console.error('session password check failed', err);
         return token;
       }
