@@ -121,21 +121,29 @@ export async function createUser(opts: {
   }
 }
 
-/** Epoch ms of the user's last password change, or null when never recorded. */
-export async function getPasswordChangedAt(email: string): Promise<number | null> {
-  if (!isDatabaseConfigured()) return null;
+/**
+ * Password-change lookup for session checks. `exists: false` means the user row is gone.
+ * Throws on database errors; the caller decides what that means.
+ */
+export async function getPasswordChangedAt(
+  email: string
+): Promise<{ exists: boolean; changedAtMs: number | null }> {
+  if (!isDatabaseConfigured()) return { exists: true, changedAtMs: null };
   const row = await prisma.user.findUnique({
     where: { email: normalizeEmail(email) },
     select: { passwordChangedAt: true },
   });
-  return row?.passwordChangedAt ? row.passwordChangedAt.getTime() : null;
+  if (!row) return { exists: false, changedAtMs: null };
+  return { exists: true, changedAtMs: row.passwordChangedAt ? row.passwordChangedAt.getTime() : null };
 }
 
+// Compared against when there is no real hash, so every refusal costs one bcrypt
+// check. Built at module load so the first refusal is not slower than later ones.
+const DUMMY_HASH = bcrypt.hashSync(`unused-${Math.random()}`, 10);
 
-let dummyHashPromise: Promise<string> | null = null;
-function dummyHash(): Promise<string> {
-  dummyHashPromise ??= hashPassword(`unused-${Math.random()}`);
-  return dummyHashPromise;
+async function refuseAfterDummyCompare(password: string): Promise<null> {
+  await verifyPassword(password, DUMMY_HASH);
+  return null;
 }
 
 export async function verifyUserCredentials(
@@ -143,17 +151,11 @@ export async function verifyUserCredentials(
   password: string
 ): Promise<{ email: string; name: string } | null> {
   const e = normalizeEmail(email);
-  const gate = canRegisterOrSignIn(e);
-  if (!gate.ok) return null;
-
-  if (!isDatabaseConfigured()) return null;
+  if (!canRegisterOrSignIn(e).ok) return refuseAfterDummyCompare(password);
+  if (!isDatabaseConfigured()) return refuseAfterDummyCompare(password);
 
   const user = await findUserByEmail(e);
-  if (!user) {
-    // Same bcrypt cost as a real check, so response time does not reveal unknown emails.
-    await verifyPassword(password, await dummyHash());
-    return null;
-  }
+  if (!user) return refuseAfterDummyCompare(password);
 
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return null;

@@ -29,6 +29,14 @@ describe('register route', () => {
     expect(db.findUnique).not.toHaveBeenCalled();
   });
 
+  it('a password-rule failure is a 400 with a "Password must" message, never a 500', async () => {
+    for (const password of ['short1!', 'a1!' + 'x'.repeat(70)]) {
+      const r = await post({ email: listed, password });
+      expect(r.status).toBe(400);
+      expect(r.body.error).toMatch(/^Password must/);
+    }
+  });
+
   it('not-approved and already-registered emails get the same answer', async () => {
     const notListed = await post({ email: 'nobody@motorcontrols.com', password: STRONG });
     db.findUnique.mockResolvedValue({ id: 'u1', email: listed });

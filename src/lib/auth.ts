@@ -10,9 +10,8 @@ import {
 import {
   clientIpFromHeaders,
   throttleKeys,
-  isSignInLocked,
-  recordSignInFailure,
-  clearEmailThrottle,
+  reserveSignInAttempt,
+  recordSignInSuccess,
 } from './auth-throttle';
 
 const DAY = 24 * 60 * 60;
@@ -52,15 +51,22 @@ export const authOptions: NextAuthOptions = {
         if (!email || !password) return null;
 
         const keys = throttleKeys(email, clientIpFromHeaders(req?.headers));
-        // Locked: refuse without checking the password; same answer as a wrong password.
-        if (await isSignInLocked(keys)) return null;
-
-        const user = await verifyUserCredentials(email, password);
-        if (!user) {
-          await recordSignInFailure(keys);
+        // The attempt is counted before the password check; a locked key gets the
+        // same answer as a wrong password.
+        try {
+          if (!(await reserveSignInAttempt(keys))) return null;
+        } catch (err) {
+          console.error('sign-in throttle unavailable', err);
           return null;
         }
-        await clearEmailThrottle(keys);
+
+        const user = await verifyUserCredentials(email, password);
+        if (!user) return null;
+        try {
+          await recordSignInSuccess(keys);
+        } catch (err) {
+          console.error('sign-in throttle reset failed', err);
+        }
         return {
           id: user.email,
           email: user.email,
@@ -86,9 +92,18 @@ export const authOptions: NextAuthOptions = {
         token.authAt = Date.now();
         return token;
       }
-      if (token.email && isTokenStale(token, await getPasswordChangedAt(token.email))) {
+      if (!token.email) return token;
+      let account: Awaited<ReturnType<typeof getPasswordChangedAt>>;
+      try {
+        account = await getPasswordChangedAt(token.email);
+      } catch (err) {
+        // A database hiccup must not sign everyone out; keep the session.
+        console.error('session password check failed', err);
+        return token;
+      }
+      if (!account.exists || isTokenStale(token, account.changedAtMs)) {
         // next-auth clears the session cookie when the jwt callback throws.
-        throw new Error('Session ended: password changed');
+        throw new Error('Session ended');
       }
       return token;
     },

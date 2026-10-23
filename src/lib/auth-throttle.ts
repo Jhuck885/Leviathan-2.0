@@ -1,7 +1,10 @@
-// Sign-in throttle kept in Postgres (AuthThrottle). Two keys per attempt:
-// the email (5 failures in 15 min locks it for 15 min) and the client IP
-// (20 failures in 15 min locks it for 15 min). Keys are hashed so the table
-// holds no raw emails or addresses.
+// Sign-in throttle kept in Postgres (AuthThrottle). Each attempt is counted
+// against three keys, all hashed so the table holds no raw emails or addresses:
+//   email+IP  5 per 15 min  -> that pair is locked for 15 min
+//   email    50 per 15 min  -> that email is locked for 15 min (spread-out guessing)
+//   IP       20 per 15 min  -> that IP is locked for 15 min
+// The attempt is reserved (counted) in one transaction BEFORE the password is
+// checked, so parallel requests cannot run more checks than the limits allow.
 import { createHash } from 'node:crypto';
 import { prisma } from './prisma';
 
@@ -12,7 +15,8 @@ export interface ThrottlePolicy {
 }
 
 const MIN = 60 * 1000;
-export const EMAIL_POLICY: ThrottlePolicy = { maxFailures: 5, windowMs: 15 * MIN, lockMs: 15 * MIN };
+export const EMAIL_IP_POLICY: ThrottlePolicy = { maxFailures: 5, windowMs: 15 * MIN, lockMs: 15 * MIN };
+export const EMAIL_POLICY: ThrottlePolicy = { maxFailures: 50, windowMs: 15 * MIN, lockMs: 15 * MIN };
 export const IP_POLICY: ThrottlePolicy = { maxFailures: 20, windowMs: 15 * MIN, lockMs: 15 * MIN };
 
 export interface ThrottleState {
@@ -25,7 +29,7 @@ export function isLocked(state: ThrottleState | null | undefined, now: Date): bo
   return !!state?.lockedUntil && state.lockedUntil.getTime() > now.getTime();
 }
 
-/** State after one more failed attempt. Pure; the caller persists it. */
+/** State after one more counted attempt. Pure; the caller persists it. */
 export function nextFailureState(
   prev: ThrottleState | null | undefined,
   now: Date,
@@ -40,7 +44,16 @@ export function nextFailureState(
   return { failures, windowStart, lockedUntil };
 }
 
-function hashKey(kind: 'email' | 'ip', value: string): string {
+/** Hand back one reserved attempt after a successful sign-in. Pure. */
+export function releasedState(prev: ThrottleState, policy: ThrottlePolicy): ThrottleState {
+  const failures = Math.max(0, prev.failures - 1);
+  // Allowed attempts only run while unlocked, so a lock with the count now
+  // under the limit was set by this very attempt.
+  const lockedUntil = failures < policy.maxFailures ? null : prev.lockedUntil;
+  return { failures, windowStart: prev.windowStart, lockedUntil };
+}
+
+function hashKey(kind: 'email' | 'ip' | 'emailip', value: string): string {
   return `${kind}:${createHash('sha256').update(`${kind}:${value}`).digest('hex')}`;
 }
 
@@ -52,9 +65,13 @@ export function ipThrottleKey(ip: string): string {
   return hashKey('ip', ip);
 }
 
+export function emailIpThrottleKey(normalizedEmail: string, ip: string): string {
+  return hashKey('emailip', `${normalizedEmail}|${ip}`);
+}
+
 type HeaderBag = Headers | Record<string, string | string[] | undefined> | undefined | null;
 
-/** First hop of x-forwarded-for (Vercel sets it), then x-real-ip; '' when unknown. */
+/** x-vercel-forwarded-for, then x-real-ip, then the first x-forwarded-for hop; '' when unknown. */
 export function clientIpFromHeaders(headers: HeaderBag): string {
   if (!headers) return '';
   const get = (name: string): string => {
@@ -62,45 +79,111 @@ export function clientIpFromHeaders(headers: HeaderBag): string {
     const v = (headers as Record<string, string | string[] | undefined>)[name];
     return Array.isArray(v) ? v[0] || '' : v || '';
   };
-  const xff = get('x-forwarded-for').split(',')[0]?.trim();
-  if (xff) return xff.slice(0, 100);
-  return get('x-real-ip').trim().slice(0, 100);
+  for (const name of ['x-vercel-forwarded-for', 'x-real-ip', 'x-forwarded-for']) {
+    const first = get(name).split(',')[0]?.trim();
+    if (first) return first.slice(0, 100);
+  }
+  return '';
 }
 
 export interface ThrottleKeys {
+  emailIp: string;
   email: string;
   ip: string | null;
 }
 
 export function throttleKeys(normalizedEmail: string, ip: string): ThrottleKeys {
-  return { email: emailThrottleKey(normalizedEmail), ip: ip ? ipThrottleKey(ip) : null };
+  return {
+    emailIp: emailIpThrottleKey(normalizedEmail, ip),
+    email: emailThrottleKey(normalizedEmail),
+    ip: ip ? ipThrottleKey(ip) : null,
+  };
 }
 
-/** True when either the email or the IP is currently locked. */
-export async function isSignInLocked(keys: ThrottleKeys, now = new Date()): Promise<boolean> {
-  const ids = [keys.email, keys.ip].filter((k): k is string => !!k);
-  const rows = await prisma.authThrottle.findMany({ where: { key: { in: ids } } });
-  return rows.some((r) => isLocked(r, now));
+function keyPolicies(keys: ThrottleKeys): Array<[string, ThrottlePolicy]> {
+  const list: Array<[string, ThrottlePolicy]> = [
+    [keys.emailIp, EMAIL_IP_POLICY],
+    [keys.email, EMAIL_POLICY],
+  ];
+  if (keys.ip) list.push([keys.ip, IP_POLICY]);
+  // Fixed lock order across requests avoids deadlocks.
+  return list.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 }
 
-async function recordFailureFor(key: string, policy: ThrottlePolicy, now: Date): Promise<void> {
-  await prisma.$transaction(async (tx) => {
-    // Make sure the row exists, then lock it so concurrent failures count one by one.
-    await tx.$executeRaw`INSERT INTO "AuthThrottle" ("key", "failures", "windowStart", "updatedAt")
-      VALUES (${key}, 0, ${now}, ${now}) ON CONFLICT ("key") DO NOTHING`;
-    const rows = await tx.$queryRaw<ThrottleState[]>`SELECT "failures", "windowStart", "lockedUntil"
-      FROM "AuthThrottle" WHERE "key" = ${key} FOR UPDATE`;
-    const next = nextFailureState(rows[0], now, policy);
-    await tx.authThrottle.update({ where: { key }, data: next });
+/** Row-level operations inside one transaction. */
+export interface ThrottleTx {
+  /** Create missing rows, then lock and return all of them. */
+  lockRows(keys: string[], now: Date): Promise<Map<string, ThrottleState>>;
+  save(key: string, state: ThrottleState): Promise<void>;
+}
+
+export interface ThrottleStore {
+  transaction<T>(fn: (tx: ThrottleTx) => Promise<T>): Promise<T>;
+  /** Delete rows; missing rows are fine. */
+  remove(keys: string[]): Promise<void>;
+}
+
+// The columns are TIMESTAMP(3) holding UTC (as Prisma writes them). Raw queries
+// send plain UTC text so the database session time zone cannot shift the value.
+function utc(d: Date | null): string | null {
+  return d ? d.toISOString().replace('T', ' ').replace('Z', '') : null;
+}
+
+export const prismaThrottleStore: ThrottleStore = {
+  transaction(fn) {
+    return prisma.$transaction(async (tx) =>
+      fn({
+        async lockRows(keys, now) {
+          for (const key of keys) {
+            await tx.$executeRaw`INSERT INTO "AuthThrottle" ("key", "failures", "windowStart", "updatedAt")
+              VALUES (${key}, 0, ${utc(now)}::timestamp(3), ${utc(now)}::timestamp(3)) ON CONFLICT ("key") DO NOTHING`;
+          }
+          const rows = await tx.$queryRaw<Array<ThrottleState & { key: string }>>`SELECT "key", "failures", "windowStart", "lockedUntil"
+            FROM "AuthThrottle" WHERE "key" = ANY(${keys}) ORDER BY "key" FOR UPDATE`;
+          return new Map(rows.map((r) => [r.key, r]));
+        },
+        async save(key, state) {
+          await tx.$executeRaw`UPDATE "AuthThrottle" SET "failures" = ${state.failures},
+            "windowStart" = ${utc(state.windowStart)}::timestamp(3), "lockedUntil" = ${utc(state.lockedUntil)}::timestamp(3),
+            "updatedAt" = ${utc(new Date())}::timestamp(3) WHERE "key" = ${key}`;
+        },
+      })
+    );
+  },
+  async remove(keys) {
+    await prisma.authThrottle.deleteMany({ where: { key: { in: keys } } });
+  },
+};
+
+/**
+ * Count this attempt against every key before the password is checked.
+ * Returns false (and counts nothing) when any key is locked.
+ */
+export async function reserveSignInAttempt(
+  keys: ThrottleKeys,
+  now = new Date(),
+  store: ThrottleStore = prismaThrottleStore
+): Promise<boolean> {
+  const list = keyPolicies(keys);
+  return store.transaction(async (tx) => {
+    const rows = await tx.lockRows(list.map(([k]) => k), now);
+    if (list.some(([k]) => isLocked(rows.get(k), now))) return false;
+    for (const [k, policy] of list) await tx.save(k, nextFailureState(rows.get(k), now, policy));
+    return true;
   });
 }
 
-export async function recordSignInFailure(keys: ThrottleKeys, now = new Date()): Promise<void> {
-  await recordFailureFor(keys.email, EMAIL_POLICY, now);
-  if (keys.ip) await recordFailureFor(keys.ip, IP_POLICY, now);
-}
-
-/** A successful sign-in clears the email counter (the IP counter runs out on its own). */
-export async function clearEmailThrottle(keys: ThrottleKeys): Promise<void> {
-  await prisma.authThrottle.deleteMany({ where: { key: keys.email } });
+/** After a successful sign-in: clear the email and email+IP rows, hand the IP its attempt back. */
+export async function recordSignInSuccess(
+  keys: ThrottleKeys,
+  now = new Date(),
+  store: ThrottleStore = prismaThrottleStore
+): Promise<void> {
+  await store.remove([keys.emailIp, keys.email]);
+  const ip = keys.ip;
+  if (!ip) return;
+  await store.transaction(async (tx) => {
+    const row = (await tx.lockRows([ip], now)).get(ip);
+    if (row) await tx.save(ip, releasedState(row, IP_POLICY));
+  });
 }
