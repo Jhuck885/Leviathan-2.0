@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  NAV_PANE_FLAG_KEY,
   OM_NAV_PANE_ENABLED,
   ancestorsOf,
   buildHeadingTree,
@@ -10,7 +9,6 @@ import {
   headingLabel,
   hitHeading,
   hitsInDocumentOrder,
-  navPaneFlagOn,
   navPaneInitiallyOpen,
   navPaneMode,
   parentIds,
@@ -34,31 +32,9 @@ const targets = [
   t('s2_1', '2.1', 'MMF Filter Tanks', 2),
 ];
 
-const store = () => {
-  const m = new Map<string, string>();
-  return {
-    m,
-    getItem: (k: string) => m.get(k) ?? null,
-    setItem: (k: string, v: string) => void m.set(k, v),
-    removeItem: (k: string) => void m.delete(k),
-  };
-};
-
 describe('feature flag', () => {
-  it('is off by default', () => {
-    expect(OM_NAV_PANE_ENABLED).toBe(false);
-    expect(navPaneFlagOn(false, store(), '')).toBe(false);
-    expect(navPaneFlagOn(false, null)).toBe(false);
-  });
-  it('turns on from the code constant or a remembered ?navpane=1, and ?navpane=0 turns the browser override off', () => {
-    expect(navPaneFlagOn(true, store(), '')).toBe(true);
-    const s = store();
-    expect(navPaneFlagOn(false, s, '?navpane=1')).toBe(true);
-    expect(s.m.get(NAV_PANE_FLAG_KEY)).toBe('1');
-    expect(navPaneFlagOn(false, s, '')).toBe(true);
-    expect(navPaneFlagOn(true, s, '?navpane=0')).toBe(false);
-    expect(s.m.has(NAV_PANE_FLAG_KEY)).toBe(false);
-    expect(navPaneFlagOn(false, s, '')).toBe(false);
+  it('is on by default (a one-line change turns it off)', () => {
+    expect(OM_NAV_PANE_ENABLED).toBe(true);
   });
 });
 

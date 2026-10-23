@@ -8,7 +8,6 @@ import { XrefContext, type XrefContextValue } from '@/components/om-xref-context
 import { getOmTemplate } from '@/lib/om-template';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { listXrefTargets } from '@/lib/om-xref';
-import { NAV_PANE_FLAG_KEY } from '@/lib/om-nav-pane';
 import { resetNavPaneStateForTests } from '@/lib/om-nav-pane-state';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -91,22 +90,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('flag off', () => {
-  it('leaves the bottom bar search as it was and shows no pane toggle', async () => {
-    render(false);
-    await flush();
-    expect(document.getElementById('om-document-search')).not.toBeNull();
-    expect(document.querySelector('[aria-label="Navigation pane"]')).toBeNull();
-    expect(document.getElementById(NAV_SEARCH_ID)).toBeNull();
-    ctrlF();
-    await flush();
-    expect(document.activeElement?.id).toBe('om-document-search');
-    expect(Array.from(document.querySelectorAll('button')).some((b) => b.textContent?.includes('Spell Check'))).toBe(true);
-  });
-});
-
-describe('flag on', () => {
-  beforeEach(() => localStorage.setItem(NAV_PANE_FLAG_KEY, '1'));
+describe('flag on (the default)', () => {
 
   it('moves search out of the bar: the toggle takes its place, spell check stays', async () => {
     render(true);

@@ -1,6 +1,6 @@
 'use client';
 
-// Word-style Navigation pane for the O&M Builder (behind OM_NAV_PANE_ENABLED in om-nav-pane.ts / ?navpane=1).
+// Word-style Navigation pane for the O&M Builder (OM_NAV_PANE_ENABLED in om-nav-pane.ts, on).
 // Docked left pane at 1024px and up, overlay at 768-1023px, drawer on phones. Search sits at the
 // top; Headings is the section tree, Pages the printed pages (OmPagesThumbnails), Results the hits.
 // It reuses the builder's search (searchSectionText / applySearchHighlight) and the
