@@ -315,6 +315,8 @@ export function OmNavPane({
         opener.current = document.activeElement as HTMLElement | null;
         openNavPaneSearch();
       } else if (e.key === 'F3' && searchingRef.current) {
+        // In the search box its own handler has already stepped.
+        if (e.defaultPrevented || (e.target as Element | null)?.id === NAV_SEARCH_ID) return;
         e.preventDefault();
         stepRef.current(e.shiftKey ? -1 : 1);
       }

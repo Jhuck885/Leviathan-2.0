@@ -6,6 +6,7 @@
  * - Closing it gives the room back: the column centres in the window and landscape cards widen again.
  * - Below 1024px it floats over the canvas, which does not move.
  * - The toggle is at the left of the strip, before File.
+ * - Search: Enter, F3 and Shift+F3 in the search box move one result each (real key presses).
  * Skipped where no Chrome is installed, except in CI (CI set), where a missing Chrome fails.
  */
 import { spawn } from 'node:child_process';
@@ -131,7 +132,11 @@ function bundle() {
  * script (awaiting promises) and one that resizes the window in place. DevTools protocol over
  * --remote-debugging-pipe (no extra packages).
  */
-async function withCanvas<T>(width: number, drive: (run: <R>(expr: string) => Promise<R>, resize: (w: number) => Promise<void>) => Promise<T>): Promise<T> {
+type Press = (key: string, opts?: { shift?: boolean }) => Promise<void>;
+async function withCanvas<T>(
+  width: number,
+  drive: (run: <R>(expr: string) => Promise<R>, resize: (w: number) => Promise<void>, press: Press) => Promise<T>,
+): Promise<T> {
   if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the docked navigation pane Chrome tests must run in CI');
   const { js, css } = await bundle();
   const dir = mkdtempSync(path.join(tmpdir(), 'om-nav-chrome-'));
@@ -185,12 +190,19 @@ async function withCanvas<T>(width: number, drive: (run: <R>(expr: string) => Pr
       if (res.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description || 'page error');
       return res.result.value;
     };
+    // A real key press (trusted events, run as the browser runs them), to whatever has focus.
+    const KEYS: Record<string, { code: string; keyCode: number }> = { F3: { code: 'F3', keyCode: 114 }, Enter: { code: 'Enter', keyCode: 13 } };
+    const press: Press = async (key, opts = {}) => {
+      const k = { key, ...KEYS[key], windowsVirtualKeyCode: KEYS[key].keyCode, modifiers: opts.shift ? 8 : 0 };
+      await send('Input.dispatchKeyEvent', { type: 'rawKeyDown', ...k }, sessionId);
+      await send('Input.dispatchKeyEvent', { type: 'keyUp', ...k }, sessionId);
+    };
     await resize(width);
     await send('Page.enable', {}, sessionId);
     await send('Page.navigate', { url: `file://${file}` }, sessionId);
     await run(`new Promise((r) => { const t = () => (document.getElementById('om-sec-c514') ? r() : setTimeout(t, 50)); t(); })`);
     await run(SETTLE);
-    return await drive(run, resize);
+    return await drive(run, resize, press);
   } finally {
     // Close the browser (its helper processes too) before removing its profile.
     if (chrome.exitCode === null && chrome.signalCode === null) {
@@ -227,6 +239,25 @@ function expectDocked(p: Probe, w: number) {
 }
 
 describe.skipIf(!CHROME && !process.env.CI)('the navigation pane docked beside the canvas in Chrome', () => {
+  it('search: Enter, F3 and Shift+F3 in the search box each move one result', async () => {
+    const seen = await withCanvas(1440, async (run, _resize, press) => {
+      const status = () => run<string>(`(document.getElementById('om-nav-pane')?.textContent.match(/Result \\d+ of \\d+/) || [''])[0]`);
+      await run(`(() => { const i = document.getElementById('om-nav-search'); i.focus();
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, 'Maintenance');
+        i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+      await run(SETTLE);
+      const out = [await status()];
+      for (const [k, shift] of [['Enter', false], ['F3', false], ['F3', true], ['F3', true]] as const) {
+        await press(k, { shift });
+        await run(SETTLE);
+        out.push(await status());
+      }
+      return out;
+    });
+    // Typing shows the first; each key one step (F3 in the box is not also taken by the page-wide F3).
+    expect(seen).toEqual(['Result 1 of 8', 'Result 2 of 8', 'Result 3 of 8', 'Result 2 of 8', 'Result 1 of 8']);
+  }, 180000);
+
   it('1440 and 1280: open by default and docked; the column and landscape cards sit beside it', async () => {
     for (const w of [1440, 1280]) {
       const p = await withCanvas(w, (run) => run<Probe>(PROBE));

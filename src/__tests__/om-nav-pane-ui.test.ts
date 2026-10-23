@@ -26,7 +26,7 @@ const jump = vi.fn();
 const setOpenMajors = vi.fn();
 const setOpenSubs = vi.fn();
 
-function render(paneToo: boolean) {
+function render(paneToo: boolean, bookFields: Record<string, string> = fields) {
   host = document.createElement('div');
   document.body.appendChild(host);
   const canvas = document.createElement('div');
@@ -37,7 +37,7 @@ function render(paneToo: boolean) {
   const pane = paneToo
     ? createElement(OmNavPane, {
         fixed: tpl.fixed,
-        fields,
+        fields: bookFields,
         customSections: {},
         sectionOverrides: emptySectionOverrides(),
         sectionGroups: tpl.sectionGroups,
@@ -182,6 +182,34 @@ describe('flag on (the default)', () => {
     expect(document.activeElement?.id).toBe('om-canvas-root');
     act(() => (document.activeElement as HTMLElement).blur());
     expect(document.getElementById('om-canvas-root')!.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('F3 steps one result: the search box steps itself, and the page-wide F3 leaves a key it has handled', async () => {
+    render(true, { ...fields, [subs[5][0]]: 'A zebrafish third.' });
+    await flush();
+    ctrlF();
+    await flush();
+    const input = document.getElementById(NAV_SEARCH_ID) as HTMLInputElement;
+    type(input, 'zebrafish');
+    await flush();
+    expect(document.body.textContent).toContain('Result 1 of 3');
+    key(input, 'F3');
+    await flush(200);
+    expect(document.body.textContent).toContain('Result 2 of 3');
+    key(input, 'F3', { shiftKey: true });
+    await flush(200);
+    expect(document.body.textContent).toContain('Result 1 of 3');
+    // A key already handled on the way up (as the box's own F3 is in the browser) is not stepped again.
+    const canvas = document.getElementById('om-canvas-root')!;
+    const handled = (e: Event) => e.preventDefault();
+    canvas.addEventListener('keydown', handled);
+    key(canvas, 'F3');
+    await flush(200);
+    expect(document.body.textContent).toContain('Result 1 of 3');
+    canvas.removeEventListener('keydown', handled);
+    key(canvas, 'F3');
+    await flush(200);
+    expect(document.body.textContent).toContain('Result 2 of 3');
   });
 
   it("the strip's Esc and panel close leave the pane's search highlight alone", async () => {
