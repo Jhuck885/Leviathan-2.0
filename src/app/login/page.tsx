@@ -11,6 +11,7 @@ function LoginForm() {
   const search = useSearchParams();
   const callbackUrl = search.get('callbackUrl') || '/dashboard';
   const justRegistered = search.get('registered') === '1';
+  const justReset = search.get('reset') === '1';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -60,6 +61,12 @@ function LoginForm() {
             </p>
           ) : null}
 
+          {justReset ? (
+            <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded px-3 py-2 mb-4">
+              Password updated. Sign in with your new password.
+            </p>
+          ) : null}
+
           <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
             Email
           </label>
@@ -82,8 +89,13 @@ function LoginForm() {
             required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
+            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-2 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
           />
+          <p className="text-right mb-4">
+            <Link href="/forgot-password" className="text-sm text-mci-red font-semibold hover:underline">
+              Forgot password?
+            </Link>
+          </p>
 
           {error ? (
             <p role="alert" className="text-sm text-[#C41230] mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">

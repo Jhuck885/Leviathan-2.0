@@ -2,10 +2,11 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { signOut, useSession } from 'next-auth/react';
+import { useSession } from 'next-auth/react';
 import { HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 import { MCI_LOGO_DATA } from '@/lib/mci-logo-data';
 import { OmAutosaveToggle } from './OmAutosaveToggle';
+import { AccountMenu } from './AccountMenu';
 
 const LINKS = [
   { href: '/dashboard', label: 'Dashboard' },
@@ -55,16 +56,7 @@ export function AppNav() {
         {email ? (
           <div className="ml-auto sm:ml-0 flex items-center gap-2.5 shrink-0">
             <OmAutosaveToggle />
-            <span className="text-[11px] text-white/70 hidden md:inline max-w-[180px] truncate">
-              {email}
-            </span>
-            <button
-              type="button"
-              onClick={() => signOut({ callbackUrl: '/login' })}
-              className="text-[11px] font-semibold uppercase tracking-wide text-amber-200 hover:text-white whitespace-nowrap"
-            >
-              Sign out
-            </button>
+            <AccountMenu email={email} />
           </div>
         ) : (
           <Link

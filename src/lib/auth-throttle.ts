@@ -53,7 +53,9 @@ export function releasedState(prev: ThrottleState, policy: ThrottlePolicy): Thro
   return { failures, windowStart: prev.windowStart, lockedUntil };
 }
 
-function hashKey(kind: 'email' | 'ip' | 'emailip', value: string): string {
+export type ThrottleKeyKind = 'email' | 'ip' | 'emailip' | 'resetemailip' | 'resetemail' | 'pwchangeuserip' | 'pwchangeuser';
+
+export function hashKey(kind: ThrottleKeyKind, value: string): string {
   return `${kind}:${createHash('sha256').update(`${kind}:${value}`).digest('hex')}`;
 }
 
@@ -164,7 +166,16 @@ export async function reserveSignInAttempt(
   now = new Date(),
   store: ThrottleStore = prismaThrottleStore
 ): Promise<boolean> {
-  const list = keyPolicies(keys);
+  return reserveAttempt(keyPolicies(keys), now, store);
+}
+
+/** Count one attempt against each [key, policy]; false (nothing counted) when any is locked. */
+export async function reserveAttempt(
+  entries: Array<[string, ThrottlePolicy]>,
+  now = new Date(),
+  store: ThrottleStore = prismaThrottleStore
+): Promise<boolean> {
+  const list = [...entries].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return store.transaction(async (tx) => {
     const rows = await tx.lockRows(list.map(([k]) => k), now);
     if (list.some(([k]) => isLocked(rows.get(k), now))) return false;
