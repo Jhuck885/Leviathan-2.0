@@ -253,21 +253,29 @@ describe.skipIf(!CHROME && !process.env.CI)('Headings jumps at 1280 and 390, WET
           const level2 = rows.find((r) => r.id === 's3_1')?.id ?? rows.find((r) => r.level === '2')!.id;
           const last = rows[rows.length - 1].id;
           const num = await run<{ wrap: string }>(`({ wrap: getComputedStyle(document.querySelector('#om-doc-strip span.font-mono')).overflowWrap })`);
+          // Flowtronex 10.0: a long title, so its bar takes two lines on a phone.
+          const extra = rows.find((r) => r.level === '1' && r.id === 's10' && ctx === FTX_CTX)?.id;
           const jumps = [];
-          for (const id of [level1!, level2, last]) jumps.push(await run<{ id: string; off: number | null; barOff: number | null; barText: string | null; atEnd: boolean; current: string | null }>(JUMP(id)));
+          for (const id of [level1!, level2, last, ...(extra ? [extra] : [])]) jumps.push(await run<{ id: string; off: number | null; barOff: number | null; barText: string | null; atEnd: boolean; current: string | null }>(JUMP(id)));
           return { num, jumps };
         });
-        const [l1, l2, end] = res.jumps;
+        const [l1, l2, end, l1b] = res.jumps;
+        if (l1b) {
+          // Near the end of this short test book it may not reach the strip; it is still the one marked.
+          if (!l1b.atEnd) expect.soft(l1b.barOff, l1b.id).toBeGreaterThanOrEqual(8);
+          if (!l1b.atEnd) expect.soft(l1b.barOff, l1b.id).toBeLessThan(9);
+          expect.soft(l1b.current, l1b.id).toBe(l1b.id);
+        }
         // The document number: wraps anywhere on a phone; from md up it is as before (one line, truncated).
         expect.soft(res.num.wrap).toBe(width < 768 ? 'anywhere' : 'normal');
         // Level 1: the dark SECTION bar lands 8px under the strip (plus up to a subpixel), not its first row.
         expect.soft(l1.barText, l1.id).toMatch(/^Section 2/i);
         expect.soft(l1.barOff, l1.id).toBeGreaterThanOrEqual(8);
-        expect.soft(l1.barOff, l1.id).toBeLessThan(9.5);
+        expect.soft(l1.barOff, l1.id).toBeLessThan(9);
         expect.soft(l1.current, l1.id).toBe(l1.id);
         // Level 2: the section heading itself, 8px under the strip (less a subpixel), as before.
         expect.soft(l2.off, l2.id).toBeGreaterThanOrEqual(7);
-        expect.soft(l2.off, l2.id).toBeLessThan(9.5);
+        expect.soft(l2.off, l2.id).toBeLessThan(9);
         expect.soft(l2.current, l2.id).toBe(l2.id);
         // The last section cannot scroll up to the strip: it is still the one marked.
         expect.soft(end.current, end.id).toBe(end.id);

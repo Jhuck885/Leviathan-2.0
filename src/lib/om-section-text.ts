@@ -239,10 +239,15 @@ export const STICKY_JUMP_GAP_PX = 8;
  * the app header), or of the header when there is no strip, plus a small gap. Falls back to 64px.
  */
 export function stickyTopOffset(): number {
-  if (typeof document === 'undefined') return 64;
-  const chrome = document.getElementById('om-doc-strip') || document.querySelector('header');
-  const bottom = chrome ? chrome.getBoundingClientRect().bottom : 0;
+  const bottom = stickyChromeBottom();
   return bottom > 0 ? Math.ceil(bottom) + STICKY_JUMP_GAP_PX : 64;
+}
+
+/** The bottom edge of the sticky document strip (or of the header when there is no strip), 0 if none. */
+function stickyChromeBottom(): number {
+  if (typeof document === 'undefined') return 0;
+  const chrome = document.getElementById('om-doc-strip') || document.querySelector('header');
+  return chrome ? chrome.getBoundingClientRect().bottom : 0;
 }
 
 /** The dark bar over a canvas major's card, when `el` is the first section in that card. */
@@ -268,8 +273,9 @@ export function flashCanvasSection(keys: string[], ms = 3000, opts: { outline?: 
   const margin = el.style.scrollMarginTop;
   const bar = opts.bar ? majorBarOf(el) : null;
   if (bar) {
-    // Whole pixels down to the bar, so it lands 8px (plus its subpixel part) under the strip, never less.
-    const y = window.scrollY + bar.getBoundingClientRect().top - stickyTopOffset();
+    // Whole pixels down to the bar, so it lands 8px (plus under a pixel) under the strip, never less.
+    const bottom = stickyChromeBottom();
+    const y = window.scrollY + bar.getBoundingClientRect().top - (bottom > 0 ? bottom + STICKY_JUMP_GAP_PX : 64);
     window.scrollTo({ top: Math.max(0, Math.floor(y)), behavior: 'smooth' });
   } else {
     el.style.scrollMarginTop = stickyTopOffset() + 'px';

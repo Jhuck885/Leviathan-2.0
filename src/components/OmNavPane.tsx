@@ -368,6 +368,15 @@ export function OmNavPane({
       const pin = pinned.current;
       const keep = (p: string) => {
         if (ancestorsOf(tree, found!).includes(p)) return true;
+        // A top-level heading jump lands its card's "Section n" bar under the strip; while the bar
+        // is still up there, the section is the one being read.
+        const el = document.getElementById('om-sec-' + canvasKeyFor(p));
+        const card = el?.closest('[data-om-major]');
+        const bar = card && card.querySelector('[id^="om-sec-"]') === el ? card.querySelector(':scope > [data-om-major-bar]') : null;
+        if (bar) {
+          const barTop = bar.getBoundingClientRect().top;
+          if (barTop >= top - 1 && barTop < top + 72) return true;
+        }
         const root = document.documentElement;
         if (window.innerHeight + window.scrollY < root.scrollHeight - 2) return false;
         const pinTop = topOf(p);
