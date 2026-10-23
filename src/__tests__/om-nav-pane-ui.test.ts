@@ -288,4 +288,27 @@ describe('flag on (the default)', () => {
     expect(nav.getAttribute('data-mode')).toBe('drawer');
     expect(nav.getAttribute('aria-modal')).toBe('true');
   });
+
+  it('as a phone drawer, Esc puts focus back where it was opened from, or on the toggle when that is gone', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    render(true);
+    await flush();
+    const toggle = document.getElementById('om-nav-pane-toggle') as HTMLButtonElement;
+    for (const remove of [false, true]) {
+      const from = document.createElement('button');
+      document.getElementById('om-canvas-root')!.appendChild(from);
+      from.focus();
+      act(() => toggle.click());
+      await flush();
+      const nav = document.querySelector('nav')!;
+      expect(nav.contains(document.activeElement)).toBe(true);
+      key(document.activeElement!, 'Escape');
+      // Gone by the time focus goes back (say the canvas re-rendered as the drawer closed).
+      if (remove) from.remove();
+      await flush();
+      expect(document.querySelector('nav[aria-label="Document navigation"]')).toBeNull();
+      expect(document.activeElement).toBe(remove ? toggle : from);
+      from.remove();
+    }
+  });
 });
