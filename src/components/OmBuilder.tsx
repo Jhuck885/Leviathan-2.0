@@ -1215,7 +1215,7 @@ export function OmBuilder() {
             Generate a document number first, or open a saved draft below.
           </p>
           <Link
-            href="/"
+            href="/document-register#generator"
             className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-mci-red text-white hover:bg-mci-red-dark"
           >
             ← Document Number Generator

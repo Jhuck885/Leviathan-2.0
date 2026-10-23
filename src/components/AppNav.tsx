@@ -9,7 +9,7 @@ import { OmAutosaveToggle } from './OmAutosaveToggle';
 
 const LINKS = [
   { href: '/dashboard', label: 'Dashboard' },
-  { href: '/', label: 'Generator' },
+  { href: '/document-register', label: 'Register' },
   { href: '/om-builder', label: 'O&M Builder' },
 ] as const;
 
@@ -31,10 +31,7 @@ export function AppNav() {
 
         <nav className="order-3 sm:order-none w-full sm:w-auto sm:flex-1 min-w-0 flex items-center gap-1 overflow-x-auto overscroll-x-contain nav-scroll">
           {LINKS.map(({ href, label }) => {
-            const active =
-              href === '/'
-                ? pathname === '/'
-                : pathname === href || pathname.startsWith(href + '/');
+            const active = pathname === href || pathname.startsWith(href + '/');
             return (
               <Link
                 key={href}

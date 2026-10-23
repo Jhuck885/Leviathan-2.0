@@ -19,7 +19,7 @@ export default function DashboardPage() {
 
         <div className="grid sm:grid-cols-2 gap-3 mb-6">
           <Link
-            href="/"
+            href="/document-register#generator"
             className="bg-white border border-mci-border rounded-md p-4 hover:border-mci-red/50 hover:shadow-sm transition-shadow"
           >
             <div className="text-[10px] font-bold uppercase tracking-wider text-mci-red mb-1">
