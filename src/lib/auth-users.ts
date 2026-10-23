@@ -2,6 +2,12 @@
 
 import bcrypt from 'bcryptjs';
 import { prisma, isDatabaseConfigured } from './prisma';
+import { validatePassword } from './password-policy';
+
+// One message for every register refusal that would otherwise reveal whether
+// an email is approved or already has an account.
+export const REGISTER_REFUSED_MESSAGE =
+  'We could not create an account for this email. If you already have one, sign in. Otherwise contact the Leviathan admin.';
 
 export const AUTH_DOMAIN = '@motorcontrols.com';
 
@@ -83,17 +89,14 @@ export async function createUser(opts: {
     throw new Error('DATABASE_URL is not configured. Cannot register users yet.');
   }
   const email = normalizeEmail(opts.email);
-  const gate = canRegisterOrSignIn(email);
-  if (!gate.ok) throw new Error(gate.reason);
+  const policy = validatePassword(opts.password);
+  if (!policy.ok) throw new Error(policy.message);
 
-  if (opts.password.length < 8) {
-    throw new Error('Password must be at least 8 characters.');
-  }
+  if (!isCompanyEmail(email)) throw new Error(`Email must be a ${AUTH_DOMAIN} address.`);
+  if (!canRegisterOrSignIn(email).ok) throw new Error(REGISTER_REFUSED_MESSAGE);
 
   const existing = await findUserByEmail(email);
-  if (existing) {
-    throw new Error('An account with this email already exists. Sign in instead.');
-  }
+  if (existing) throw new Error(REGISTER_REFUSED_MESSAGE);
 
   const local = email.split('@')[0] || 'user';
   const name =
@@ -102,15 +105,38 @@ export async function createUser(opts: {
 
   const passwordHash = await hashPassword(opts.password);
 
-  return prisma.user.create({
-    data: {
-      email,
-      name,
-      passwordHash,
-    },
-  });
+  try {
+    return await prisma.user.create({
+      data: {
+        email,
+        name,
+        passwordHash,
+        passwordChangedAt: new Date(),
+      },
+    });
+  } catch (err) {
+    // Unique email lost a race with another register call.
+    if ((err as { code?: string })?.code === 'P2002') throw new Error(REGISTER_REFUSED_MESSAGE);
+    throw err;
+  }
 }
 
+/** Epoch ms of the user's last password change, or null when never recorded. */
+export async function getPasswordChangedAt(email: string): Promise<number | null> {
+  if (!isDatabaseConfigured()) return null;
+  const row = await prisma.user.findUnique({
+    where: { email: normalizeEmail(email) },
+    select: { passwordChangedAt: true },
+  });
+  return row?.passwordChangedAt ? row.passwordChangedAt.getTime() : null;
+}
+
+
+let dummyHashPromise: Promise<string> | null = null;
+function dummyHash(): Promise<string> {
+  dummyHashPromise ??= hashPassword(`unused-${Math.random()}`);
+  return dummyHashPromise;
+}
 
 export async function verifyUserCredentials(
   email: string,
@@ -123,7 +149,11 @@ export async function verifyUserCredentials(
   if (!isDatabaseConfigured()) return null;
 
   const user = await findUserByEmail(e);
-  if (!user) return null;
+  if (!user) {
+    // Same bcrypt cost as a real check, so response time does not reveal unknown emails.
+    await verifyPassword(password, await dummyHash());
+    return null;
+  }
 
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return null;

@@ -28,9 +28,7 @@ function LoginForm() {
         callbackUrl,
       });
       if (res?.error) {
-        setError(
-          'Invalid email or password. Register first if you do not have an account yet.'
-        );
+        setError('Email or password is incorrect.');
         setBusy(false);
         return;
       }
@@ -88,7 +86,7 @@ function LoginForm() {
           />
 
           {error ? (
-            <p className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">
+            <p role="alert" className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">
               {error}
             </p>
           ) : null}
