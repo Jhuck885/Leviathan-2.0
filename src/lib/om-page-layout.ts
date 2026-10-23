@@ -16,6 +16,7 @@ import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { brandHeadingColor } from './brand-logos';
 import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { measurePrintPages, releaseOversizedRows } from './om-print-pages';
+import { displayDocNumber, isPlaceholderDocNumber } from './om-unnumbered';
 import { buildPageModel, clonePage, printedCssText, type PageModel } from './om-page-thumbs';
 
 /** exportOmPdf's print-window steps, in order (pinned against om-pdf-export.ts by a test). */
@@ -30,6 +31,12 @@ export const PRINT_STEPS = [
   'applyMeasuredTocPages',
   'repeatMergedCellsAtPageBreaks',
 ] as const;
+
+/** The file name Generate PDF passes to exportOmPdf (OmBuilder generatePdf); it can switch the MNT prune on. */
+export function printFilename(documentNumber: string | null | undefined): string {
+  const n = String(documentNumber || '');
+  return `${(displayDocNumber(n) || (isPlaceholderDocNumber(n) ? 'OM-Unnumbered' : 'OM')).replace(/[^a-zA-Z0-9._\-\u2013\u2014 ]/g, '_')}.pdf`;
+}
 
 /** Same as om-pdf-export's resolveProjectType (not exported there). */
 export function resolvePrintProjectType(projectType: string | undefined, filename: string, htmlBody: string): string {

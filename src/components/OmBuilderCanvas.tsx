@@ -534,6 +534,8 @@ export function OmBuilderCanvas(props: {
           documentNumber={ctx.documentNumber}
           setOpenMajors={setOpenMajors}
           setOpenSubs={setOpenSubs}
+          buildPreviewHTML={buildPreviewHTML}
+          projectType={ctx.projectType}
         />
       ) : null}
       {/* A docked navigation pane sets --om-nav-ml so the column centres beside it; unset, the margin stays auto. */}

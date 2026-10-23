@@ -2,7 +2,7 @@
 
 // Word-style Navigation pane for the O&M Builder (behind OM_NAV_PANE_ENABLED in om-nav-pane.ts / ?navpane=1).
 // Docked left pane at 1024px and up, overlay at 768-1023px, drawer on phones. Search sits at the
-// top; Headings is the section tree, Results lists the hits. Pages comes with the next update.
+// top; Headings is the section tree, Pages the printed pages (OmPagesThumbnails), Results the hits.
 // It reuses the builder's search (searchSectionText / applySearchHighlight) and the
 // cross-reference jump; nothing here prints (print:hidden).
 
@@ -25,12 +25,16 @@ import type { MediaMap } from '@/lib/om-media';
 import type { OmCoverData, RevisionRow } from '@/lib/om-front-matter';
 import {
   applySearchHighlight,
+  flashCanvasSection,
   clearSearchHighlight,
   searchSectionText,
   type SectionSearchHit,
 } from '@/lib/om-section-text';
 import { openCanvasMajor } from '@/lib/om-xref-jump';
 import { OM_CANVAS_MAX_PX } from './OmLandscapeBadge';
+import OmPagesThumbnails from './OmPagesThumbnails';
+import { printFilename } from '@/lib/om-page-layout';
+import { frontMatterKeys, secForTarget, targetForSec, type PageThumb } from '@/lib/om-page-thumbs';
 import {
   NAV_W_STEP,
   ancestorsOf,
@@ -68,7 +72,8 @@ const BLUE = '#1565A3';
 const FOCUS =
   'focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1565A3]';
 
-type Tab = 'headings' | 'results';
+type Tab = 'headings' | 'pages' | 'results';
+const TABS: Tab[] = ['headings', 'pages', 'results'];
 
 const cssEscape = (v: string) =>
   typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : v.replace(/["\\]/g, '\\$&');
@@ -85,6 +90,9 @@ type Props = {
   documentNumber?: string;
   setOpenMajors: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
   setOpenSubs: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  /** The book as Generate PDF gets it, for the Pages tab (off when absent). */
+  buildPreviewHTML?: () => string;
+  projectType?: string;
 };
 
 function useViewportMode(): NavPaneMode {
@@ -177,6 +185,8 @@ export function OmNavPane({
   documentNumber,
   setOpenMajors,
   setOpenSubs,
+  buildPreviewHTML,
+  projectType,
 }: Props) {
   const xref = useXrefContext();
   const open = useNavPaneOpen();
@@ -409,6 +419,25 @@ export function OmNavPane({
     [xref, closeTransient]
   );
 
+  // Pages tab: laid out again (debounced) whenever the book changes.
+  const pagesRevision = useMemo(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fixed, fields, customSections, sectionOverrides, mediaMap, cover, revisionRows]
+  );
+  const goPage = useCallback(
+    (p: PageThumb) => {
+      const id = targetForSec(p.sec, targets);
+      if (id) {
+        goHeading(id);
+        return;
+      }
+      const keys = frontMatterKeys(p.kind);
+      if (keys.length && flashCanvasSection(keys)) closeTransient();
+    },
+    [targets, goHeading, closeTransient]
+  );
+
   const toggleRow = (id: string) =>
     setCollapsed((prev) => {
       const next = new Set(prev);
@@ -438,7 +467,9 @@ export function OmNavPane({
   const onTabKey = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    const next: Tab = tab === 'headings' ? 'results' : 'headings';
+    const tabs = buildPreviewHTML ? TABS : TABS.filter((t) => t !== 'pages');
+    const at = tabs.indexOf(tab);
+    const next: Tab = tabs[(at + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
     setTab(next);
     tabRefs.current[next]?.focus();
   };
@@ -641,7 +672,7 @@ export function OmNavPane({
               ['results', 'Results'],
             ] as const
           ).map(([key, label]) => {
-            if (key === 'pages') {
+            if (key === 'pages' && !buildPreviewHTML) {
               return (
                 <button
                   key={key}
@@ -736,6 +767,27 @@ export function OmNavPane({
                 );
               })}
             </div>
+          </div>
+        ) : null}
+
+        {/* Pages */}
+        {buildPreviewHTML ? (
+          <div
+            id="om-nav-panel-pages"
+            role="tabpanel"
+            aria-labelledby="om-nav-tab-pages"
+            hidden={tab !== 'pages'}
+            className={tab === 'pages' ? 'flex-1 min-h-0 overflow-y-auto' : 'hidden'}
+          >
+            <OmPagesThumbnails
+              active={open && tab === 'pages'}
+              getHtml={buildPreviewHTML}
+              revision={pagesRevision}
+              filename={printFilename(documentNumber)}
+              projectType={projectType}
+              currentSec={secForTarget(current, targets)}
+              onJump={goPage}
+            />
           </div>
         ) : null}
 

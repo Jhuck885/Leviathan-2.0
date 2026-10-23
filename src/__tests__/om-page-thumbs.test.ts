@@ -18,7 +18,7 @@ import {
   secForTarget,
   frontMatterKeys,
 } from '@/lib/om-page-thumbs';
-import { PRINT_STEPS, resolvePrintProjectType } from '@/lib/om-page-layout';
+import { PRINT_STEPS, printFilename, resolvePrintProjectType } from '@/lib/om-page-layout';
 import { measurePrintPages } from '@/lib/om-print-pages';
 
 afterEach(() => {
@@ -286,5 +286,16 @@ describe('pane wiring', () => {
     expect(frontMatterKeys('cover')).toEqual(['cover']);
     expect(frontMatterKeys('toc')).toEqual(['toc', 'revision', 'cover']);
     expect(frontMatterKeys('body')).toEqual([]);
+  });
+});
+
+describe('print file name', () => {
+  it('matches Generate PDF (OmBuilder generatePdf)', () => {
+    expect(printFilename('MCI-TRT-9999997-MNT-OMM-REV0')).toBe('MCI-TRT-9999997-MNT-OMM-REV0.pdf');
+    expect(printFilename('')).toBe('OM.pdf');
+    expect(printFilename('A/B')).toBe('A_B.pdf');
+    const src = readFileSync(join(process.cwd(), 'src/components/OmBuilder.tsx'), 'utf8');
+    expect(src).toContain(".replace(/[^a-zA-Z0-9._\\-\\u2013\\u2014 ]/g, '_')");
+    expect(src).toContain("isPlaceholderDocNumber(ctx.documentNumber) ? 'OM-Unnumbered' : 'OM'");
   });
 });
