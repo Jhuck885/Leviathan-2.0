@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   type SectionImage,
   type SectionTable,
@@ -44,7 +44,7 @@ import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders } from './OmTableColSliders';
-import { TableMenu, type TableMenuItem } from './TableMenu';
+import { TableMenu, openTableMenu, type TableMenuItem } from './TableMenu';
 import { canMergeDown, mergeDown, mergesForRowDelete, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import {
@@ -65,16 +65,25 @@ import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
 import { renderPageTableHtml, renderSectionTableHtml } from '@/lib/om-preview-media';
 import { useTablePrintContext } from './om-table-print-context';
 
+/** On each table cell field: the shortcut that opens its menu, and the hint saying so (read by screen readers). */
+type CellFieldA11y = { 'aria-keyshortcuts': 'Shift+F10'; 'aria-describedby': string };
+const cellFieldA11y = (tableId: string): CellFieldA11y => ({
+  'aria-keyshortcuts': 'Shift+F10',
+  'aria-describedby': `${tableId}-cell-hint`,
+});
+
 function GrowingCell({
   value,
   onChange,
   className,
   style,
+  a11y,
 }: {
   value: string;
   onChange: (next: string) => void;
   className: string;
   style?: { textAlign?: 'left' | 'center' | 'right' };
+  a11y?: CellFieldA11y;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const bold = isWrappedBold(value);
@@ -111,6 +120,7 @@ function GrowingCell({
     <textarea
       ref={ref}
       rows={1}
+      {...a11y}
       value={shown}
       onChange={(e) => onChange(wrapBoldIf(e.target.value, bold))}
       className={`${className}${bold ? ' font-bold' : ''}`}
@@ -227,6 +237,85 @@ export function SectionMediaControls({
     rememberCell(tableId, target);
     // Any table field focus clears the hint, including one left up on another table.
     setSymbolHint(null);
+  }
+
+  /**
+   * The active table cell: the one holding focus, or the last one clicked. `r` is the row (-1 for the
+   * column header row) and `c` the column (-1 for a header-label row or the row-options column). Only
+   * the active cell, row and column show their menu buttons; nothing is active when focus leaves the table.
+   */
+  const [activeCell, setActiveCell] = useState<{ t: string; r: number; c: number; narrow: boolean } | null>(null);
+  const keyMenuAt = useRef(0);
+  // How the last press in a table started: a touch long-press keeps the browser's own menu.
+  const lastPointerType = useRef('');
+
+  function cellOf(target: EventTarget | null): HTMLElement | null {
+    return target instanceof Element ? (target.closest('[data-om-cell]') as HTMLElement | null) : null;
+  }
+
+  function markActive(tableId: string, el: HTMLElement | null) {
+    if (!el) return;
+    const [r, c] = (el.dataset.omCell || '').split(':').map(Number);
+    const w = el.getBoundingClientRect().width;
+    const narrow = w > 0 && w < 48;
+    setActiveCell((a) => (a && a.t === tableId && a.r === r && a.c === c && a.narrow === narrow ? a : { t: tableId, r, c, narrow }));
+  }
+
+  // Focus or a press anywhere outside the active table (and outside its open menu) clears the active cell.
+  useEffect(() => {
+    if (!activeCell) return;
+    const leave = (e: Event) => {
+      const t = e.target;
+      if (t instanceof Element && (t.closest('[data-om-edit-table]')?.getAttribute('data-om-edit-table') === activeCell.t || t.closest('[role="menu"]'))) return;
+      setActiveCell(null);
+    };
+    document.addEventListener('focusin', leave);
+    document.addEventListener('mousedown', leave, true);
+    return () => {
+      document.removeEventListener('focusin', leave);
+      document.removeEventListener('mousedown', leave, true);
+    };
+  }, [activeCell]);
+
+  /** The menu a cell opens: its Cell options, a header's column menu, or the row's menu (header-label rows). */
+  function menuButtonOf(el: HTMLElement): HTMLButtonElement | null {
+    return (
+      el.querySelector<HTMLButtonElement>(':scope > [data-cell-menu] button[aria-haspopup]') ||
+      el.closest('tr')?.querySelector<HTMLButtonElement>('button[data-row-menu]') ||
+      null
+    );
+  }
+
+  /** Shift+F10 or the Menu key in a cell opens that cell's menu, with focus returning to the field. */
+  function onTableMenuKey(tableId: string, e: KeyboardEvent): boolean {
+    if (!((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) return false;
+    const el = cellOf(e.target);
+    const btn = el && menuButtonOf(el);
+    if (!el || !btn) return false;
+    e.preventDefault();
+    keyMenuAt.current = Date.now();
+    markActive(tableId, el);
+    openTableMenu(btn, { returnTo: e.target as HTMLElement });
+    return true;
+  }
+
+  /** Right-click opens the cell's menu at the pointer; Shift+right-click keeps the browser's own menu. */
+  function onTableContextMenu(tableId: string, e: ReactMouseEvent) {
+    // The Menu key or Shift+F10 also fires contextmenu: the key handler already opened the menu.
+    if (Date.now() - keyMenuAt.current < 600) {
+      e.preventDefault();
+      return;
+    }
+    if (e.shiftKey) return;
+    const pointerType = (e.nativeEvent as Partial<PointerEvent>).pointerType || lastPointerType.current;
+    if (pointerType === 'touch') return;
+    const el = cellOf(e.target);
+    const btn = el && menuButtonOf(el);
+    if (!el || !btn) return;
+    e.preventDefault();
+    markActive(tableId, el);
+    const field = el.querySelector<HTMLElement>('textarea, input[type="text"], input:not([type])');
+    openTableMenu(btn, { at: { x: e.clientX, y: e.clientY }, returnTo: field });
   }
 
   // The x₂ / x² button lit for the field last selected in a table.
@@ -673,6 +762,11 @@ export function SectionMediaControls({
     const colCount = Math.max(tbl.headers.length, 1);
     const lift = Boolean(tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title'));
     const merged = tableMergeLayout(tbl);
+    const act = activeCell?.t === tbl.id ? activeCell : null;
+    const rowActive = (ri: number) => act !== null && act.r === ri;
+    const cellActive = (ri: number, ci: number) => act !== null && act.r === ri && act.c === ci;
+    // The active cell's 2px blue outline, drawn over the cell (and its fields) without moving anything.
+    const outline = <span aria-hidden data-active-outline="" className="pointer-events-none absolute inset-0 z-[1] shadow-[inset_0_0_0_2px_#1565A3]" />;
     return (
       <div key={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
@@ -857,10 +951,25 @@ export function SectionMediaControls({
           onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); }}
         />
         <div className="flex justify-center bg-white">
+        <span id={`${tbl.id}-cell-hint`} className="sr-only">
+          Press Shift+F10 or right-click for cell options.
+        </span>
         <table
-          onFocus={(e) => rememberField(tbl.id, e.target)}
+          data-om-edit-table={tbl.id}
+          onFocus={(e) => {
+            rememberField(tbl.id, e.target);
+            markActive(tbl.id, cellOf(e.target));
+          }}
+          onMouseDown={(e) => markActive(tbl.id, cellOf(e.target))}
+          onPointerDown={(e) => {
+            lastPointerType.current = e.pointerType;
+          }}
+          onContextMenu={(e) => onTableContextMenu(tbl.id, e)}
           onSelect={(e) => readCellScript(tbl.id, e.target)}
-          onKeyDown={isToc ? undefined : (e) => onCellKeyDown(tbl.id, e)}
+          onKeyDown={(e) => {
+            if (onTableMenuKey(tbl.id, e) || isToc) return;
+            onCellKeyDown(tbl.id, e);
+          }}
           className="text-[11px] border-collapse"
           style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%` }}
         >
@@ -876,11 +985,14 @@ export function SectionMediaControls({
               <tr>
                 <td
                   colSpan={colCount}
-                  className="p-0"
+                  data-om-cell="0:-1"
+                  className="p-0 relative"
                   style={{ backgroundColor: kinds[0] === 'title' ? '#fff' : headerBlue }}
                 >
+                  {cellActive(0, -1) ? outline : null}
                   <input
                     type="text"
+                    {...cellFieldA11y(tbl.id)}
                     value={unwrapBold((tbl.rows[0] || [])[0] || '')}
                     onChange={(e) =>
                       updateHeaderLabel(
@@ -896,12 +1008,14 @@ export function SectionMediaControls({
                   />
                 </td>
                 <td
+                  data-om-cell="0:-1"
                   className="text-center align-middle w-[44px] px-1"
                   style={{ backgroundColor: kinds[0] === 'title' ? '#fff' : headerBlue }}
                 >
                   <TableMenu
                     label="Row options"
                     rowMenuKey={`${tbl.id}:0`}
+                    cell={{ hidden: !rowActive(0), describe: 'Row 1' }}
                     tone={kinds[0] === 'title' ? 'light' : 'dark'}
                     items={rowMenuItems(tbl.id, 0, null, () => liftBanner(tbl.id, false), kinds[0] === 'title' ? 'Delete title row' : 'Delete header', [], 0)}
                   />
@@ -913,11 +1027,14 @@ export function SectionMediaControls({
               {tbl.headers.map((h, i) => (
                 <th
                   key={i}
-                  className="text-white font-semibold px-2 py-1.5"
+                  data-om-cell={`-1:${i}`}
+                  className="text-white font-semibold px-2 py-1.5 relative"
                   style={{ backgroundColor: headerBlue }}
                 >
+                  {cellActive(-1, i) ? outline : null}
                   <input
                     type="text"
+                    {...cellFieldA11y(tbl.id)}
                     value={unwrapBold(h)}
                     onChange={(e) => {
                       const headers = tbl.headers.map((x, xi) => (xi === i ? wrapBoldIf(e.target.value, isWrappedBold(h)) : x));
@@ -925,10 +1042,11 @@ export function SectionMediaControls({
                     }}
                     className={`w-full bg-transparent text-white text-center focus:outline-none ${isWrappedBold(h) ? 'font-bold' : 'font-semibold'}`}
                   />
-                  <span className="mt-1 inline-flex">
+                  <span data-cell-menu="" className="absolute right-[3px] bottom-[3px] inline-flex">
                     <TableMenu
                       label={`Column ${i + 1} options`}
                       colMenuKey={`${tbl.id}:${i}`}
+                      cell={{ hidden: !(act !== null && act.c === i), describe: `Column ${i + 1}` }}
                       tone="dark"
                       items={[
                         {
@@ -978,11 +1096,14 @@ export function SectionMediaControls({
                   <tr key={ri}>
                     <td
                       colSpan={colCount}
-                      className="p-0"
+                      data-om-cell={`${ri}:-1`}
+                      className="p-0 relative"
                       style={{ backgroundColor: titleRow ? '#fff' : headerBlue }}
                     >
+                      {cellActive(ri, -1) ? outline : null}
                       <input
                         type="text"
+                        {...cellFieldA11y(tbl.id)}
                         value={unwrapBold(row[0] || '')}
                         onChange={(e) => updateHeaderLabel(tbl.id, ri, wrapBoldIf(e.target.value, isWrappedBold(row[0] || '')))}
                         placeholder={titleRow ? (tbl.titleAlign === 'left' ? 'Title…' : 'Centered title…') : 'Procedure name…'}
@@ -992,12 +1113,14 @@ export function SectionMediaControls({
                       />
                     </td>
                     <td
+                      data-om-cell={`${ri}:-1`}
                       className="text-center align-middle w-[44px] px-1"
                       style={{ backgroundColor: titleRow ? '#fff' : headerBlue }}
                     >
                       <TableMenu
                         label="Row options"
                         rowMenuKey={`${tbl.id}:${ri}`}
+                        cell={{ hidden: !rowActive(ri), describe: `Row ${ri + 1}` }}
                         tone={titleRow ? 'light' : 'dark'}
                         items={rowMenuItems(
                           tbl.id,
@@ -1035,12 +1158,14 @@ export function SectionMediaControls({
                       updateTableCell(tbl.id, ri, ci, serializeCell(rest, choices));
                     }
                     return (
-                    <td key={ci} rowSpan={span} className="border border-gray-200 p-0 align-top">
+                    <td key={ci} rowSpan={span} data-om-cell={`${ri}:${ci}`} className="border border-gray-200 p-0 align-top relative">
+                      {cellActive(ri, ci) ? outline : null}
                       {(parsed.rest.trim() || !parsed.choices.length) && (
                         <GrowingCell
                           value={parsed.rest}
                           onChange={(next) => writeCell(next, parsed.choices)}
-                          className="w-full px-2 py-1 text-[11px] block"
+                          a11y={cellFieldA11y(tbl.id)}
+                          className="w-full px-2 py-1 text-[11px] block focus:outline-none"
                           style={{ textAlign: align }}
                         />
                       )}
@@ -1057,6 +1182,7 @@ export function SectionMediaControls({
                             }
                           />
                           <input
+                            {...cellFieldA11y(tbl.id)}
                             value={choice.label}
                             onChange={(e) =>
                               writeCell(
@@ -1082,9 +1208,22 @@ export function SectionMediaControls({
                           </button>
                         </span>
                       ))}
-                      <span className="flex justify-end px-1 pb-0.5">
+                      {/* Over the cell's bottom-right corner, taking no room; outside it when the cell is too narrow. */}
+                      <span
+                        data-cell-menu=""
+                        className={`absolute inline-flex ${
+                          cellActive(ri, ci) && act?.narrow ? 'right-[-27px] bottom-[3px] z-[3]' : 'right-[3px] bottom-[3px]'
+                        }`}
+                      >
                         <TableMenu
                           label="Cell options"
+                          cell={{
+                            // Shown and the next Tab stop after the field only while its cell is active (Macs have no Menu key).
+                            hidden: !cellActive(ri, ci),
+                            tooltip: 'Cell options (Shift+F10)',
+                            describe: `Row ${ri + 1}, column ${ci + 1}`,
+                            returnFocus: (btn) => btn.closest('td')?.querySelector<HTMLElement>('textarea, input[type="text"], input:not([type])'),
+                          }}
                           items={[
                             { label: 'Add choice', onSelect: () => writeCell(parsed.rest, [...parsed.choices, { on: false, label: '' }]) },
                             { kind: 'separator' },
@@ -1105,10 +1244,11 @@ export function SectionMediaControls({
                     </td>
                     );
                   })}
-                  <td className="border border-gray-200 text-center align-middle w-[44px]">
+                  <td data-om-cell={`${ri}:-1`} className="border border-gray-200 text-center align-middle w-[44px]">
                     <TableMenu
                       label="Row options"
                       rowMenuKey={`${tbl.id}:${ri}`}
+                      cell={{ hidden: !rowActive(ri), describe: `Row ${ri + 1}` }}
                       items={rowMenuItems(
                         tbl.id,
                         ri,

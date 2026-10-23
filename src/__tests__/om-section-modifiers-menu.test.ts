@@ -100,7 +100,10 @@ describe('Section / Data modifiers button and menu', () => {
     await act(async () => (host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement).click());
     const b = host.querySelector('[role="menuitem"]') as HTMLButtonElement;
     expect(b.querySelector('span[aria-hidden]')).not.toBeNull();
-    expect(b.className).not.toContain('focus-visible');
+    // Table menus: the cell-controls keyboard focus (light blue, 2px inset outline), not the section menu's left bar.
+    expect(b.className).toContain('focus-visible:bg-[#EEF4FA]');
+    expect(b.className).toContain('focus-visible:shadow-[inset_0_0_0_2px_#1565A3]');
+    expect(b.className).not.toContain('inset_3px_0_0');
   });
 
   it('section items call the section handlers; data items do what their buttons did', async () => {
