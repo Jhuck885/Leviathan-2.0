@@ -17,6 +17,8 @@ import { SectionFigureCards } from './SectionFigureCards';
 import { OmCoverPanel } from './OmCoverPanel';
 import { DocumentContextBar } from './DocumentContextBar';
 import { OmBuilderToolsSlot } from './OmBuilderToolsSlot';
+import { OmNavPane, CANVAS_ROOT_ID } from './OmNavPane';
+import { useNavPaneFlag } from '@/lib/om-nav-pane-state';
 import { OmStripToIntro } from './OmStripToIntro';
 import { OmRestoreRemoved } from './OmRestoreRemoved';
 import type { RemovedItem } from '@/lib/om-restore-removed';
@@ -323,6 +325,7 @@ export function OmBuilderCanvas(props: {
 
   const [counted, setCounted] = useState<Record<string, number> | null>(null);
   const [counting, setCounting] = useState(false);
+  const navPane = useNavPaneFlag();
 
   const previewHtml = showPreview ? buildPreviewHTML() : '';
 
@@ -518,9 +521,30 @@ export function OmBuilderCanvas(props: {
 
   return (
     <SetSafetyLegendContext.Provider value={setSafetyLegend}>
+      {navPane ? (
+        <OmNavPane
+          fixed={tpl.fixed}
+          fields={fields}
+          customSections={customSections}
+          sectionOverrides={sectionOverrides}
+          sectionGroups={tpl.sectionGroups}
+          mediaMap={mediaMap}
+          cover={cover}
+          revisionRows={revisionRows}
+          documentNumber={ctx.documentNumber}
+          setOpenMajors={setOpenMajors}
+          setOpenSubs={setOpenSubs}
+        />
+      ) : null}
+      {/* A docked navigation pane sets --om-nav-ml so the column centres beside it; unset, the margin stays auto. */}
       <div
+        id={CANVAS_ROOT_ID}
         className="mx-auto px-3.5 py-4 pb-28"
-        style={isTrt ? ({ maxWidth: OM_CANVAS_MAX_PX, '--om-link-color': WET_DEEP_BLUE } as CSSProperties) : { maxWidth: OM_CANVAS_MAX_PX }}
+        style={
+          isTrt
+            ? ({ maxWidth: OM_CANVAS_MAX_PX, marginLeft: 'var(--om-nav-ml, auto)', '--om-link-color': WET_DEEP_BLUE } as CSSProperties)
+            : { maxWidth: OM_CANVAS_MAX_PX, marginLeft: 'var(--om-nav-ml, auto)' }
+        }
       >
         <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
 

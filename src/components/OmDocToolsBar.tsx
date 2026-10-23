@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   type SectionTextEntry,
   type SectionSearchHit,
@@ -11,6 +11,8 @@ import {
 } from '@/lib/om-section-text';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import { OmPopupClose } from './OmPopupClose';
+import { OmNavPaneToggle } from './OmNavPane';
+import { useNavPaneFlag } from '@/lib/om-nav-pane-state';
 
 type Props = {
   entries: SectionTextEntry[];
@@ -36,6 +38,10 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
   const [panel, setPanel] = useState<Panel>(null);
   const [query, setQuery] = useState('');
   const [activeHit, setActiveHit] = useState(0);
+  // With the navigation pane on, search lives in the pane: the bar keeps spell check and hosts the pane toggle.
+  const navPane = useNavPaneFlag();
+  const navPaneRef = useRef(navPane);
+  navPaneRef.current = navPane;
 
   const hits = useMemo(() => searchSectionText(entries, query), [entries, query]);
 
@@ -63,7 +69,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
         return;
       }
       if (!(e.ctrlKey || e.metaKey)) return;
-      if (e.key.toLowerCase() === 'f') {
+      if (e.key.toLowerCase() === 'f' && !navPaneRef.current) {
         e.preventDefault();
         setPanel('search');
         window.setTimeout(() => {
@@ -73,6 +79,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
     };
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent).detail;
+      if (detail === 'search' && navPaneRef.current) return;
       if (detail === 'search' || detail === 'spell') {
         setPanel(detail);
         if (detail === 'search') {
@@ -128,7 +135,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
     'inline-flex items-center justify-center w-8 h-9 rounded border-[1.5px] border-gray-300 bg-white text-mci-charcoal text-sm font-bold hover:border-mci-red hover:text-mci-red disabled:opacity-35 cursor-pointer disabled:cursor-default';
 
   return (
-    <div className="fixed bottom-0 left-0 right-0 z-[60]">
+    <div data-om-doc-bar className="fixed bottom-0 left-0 right-0 z-[60]">
       <style>{`
         .om-search-hit,
         .om-xref-hit {
@@ -142,7 +149,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
         }
       `}</style>
 
-      {panel === 'search' && query.trim() ? (
+      {panel === 'search' && query.trim() && !navPane ? (
         <div className="max-w-[1100px] mx-auto px-3">
           <div className="mb-1 rounded-t-md border border-b-0 border-gray-200 bg-white shadow-lg max-h-52 flex overflow-hidden">
             <div className="flex-1 min-w-0 overflow-y-auto">
@@ -197,6 +204,8 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
 
       <div className="border-t border-gray-200 bg-white/95 backdrop-blur-sm shadow-[0_-4px_12px_rgba(0,0,0,0.08)]">
         <div className="max-w-[1100px] mx-auto px-3 py-2 flex flex-wrap items-center gap-1.5">
+          {navPane ? <OmNavPaneToggle /> : null}
+          {navPane ? null : (
           <div className="flex items-center gap-1 flex-1 min-w-[180px] max-w-md">
             <input
               id="om-document-search"
@@ -223,6 +232,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll, childre
             <button type="button" title="Previous match" onClick={goPrev} disabled={!hits.length} className={navBtn}>↑</button>
             <button type="button" title="Next match" onClick={goNext} disabled={!hits.length} className={navBtn}>↓</button>
           </div>
+          )}
           <button type="button" onClick={() => setPanel((c) => (c === 'spell' ? null : 'spell'))} className={OM_CMD_BTN}>
             Spell Check
           </button>
