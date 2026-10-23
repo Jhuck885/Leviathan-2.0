@@ -7,7 +7,7 @@ export type TableMenuItem =
    * With `reason`, a disabled item stays focusable (aria-disabled), says why under its label and in its
    * title, and does nothing when chosen; without one it is a plain disabled button.
    */
-  | { kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string; reason?: string }
+  | { kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string; reason?: string; hint?: string }
   | { kind: 'check'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean }
   | { kind: 'separator' }
   /** A group label: not an item, never focused; the items after it (to the next header) are its group. */
@@ -29,6 +29,7 @@ export function TableMenu({
   rowMenuKey,
   colMenuKey,
   text,
+  bar,
 }: {
   label: string;
   items: TableMenuItem[];
@@ -40,12 +41,23 @@ export function TableMenu({
   colMenuKey?: string;
   /** Visible button text (the label then names the menu); without it the button is a small ▾. */
   text?: string;
+  /**
+   * The builder's document strip (File menu): the menu opens downward 4px below below() (the strip's
+   * bottom), left-aligned to the button; under 768px it spans the screen less 8px each side. ArrowUp on
+   * the button opens it at the last item, the button names its menu with aria-controls, rows are 44px on
+   * phones and 36px from 768px up, and an item's hint shows on the right. While `busy` the button keeps its
+   * label, shows a spinner for the chevron, and is aria-busy and aria-disabled (it stays focusable). Without `bar`,
+   * nothing here changes.
+   */
+  bar?: { triggerClassName: string; busy?: boolean; below?: () => number };
 }) {
   const [open, setOpen] = useState(false);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; width?: number } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const groupId = useId();
+  const menuId = `${groupId}-menu`;
+  const focusLast = useRef(false);
 
   const close = (refocus: boolean) => {
     setOpen(false);
@@ -56,12 +68,21 @@ export function TableMenu({
     if (!open || !btnRef.current || !menuRef.current) return;
     const b = btnRef.current.getBoundingClientRect();
     const m = menuRef.current.getBoundingClientRect();
+    if (bar) {
+      const phone = window.innerWidth < 768;
+      const top = (bar.below?.() ?? b.bottom) + 4;
+      setPos({ top, left: phone ? 8 : Math.max(4, b.left), width: phone ? window.innerWidth - 16 : undefined });
+      const all = menuRef.current.querySelectorAll<HTMLButtonElement>('button:not(:disabled)');
+      (focusLast.current ? all[all.length - 1] : all[0])?.focus({ preventScroll: true });
+      focusLast.current = false;
+      return;
+    }
     const left = Math.max(4, Math.min(text ? b.left : b.right - m.width, window.innerWidth - m.width - 4));
     const below = b.bottom + 2;
     const top = below + m.height > window.innerHeight - 4 ? Math.max(4, b.top - m.height - 2) : below;
     setPos({ top, left });
     menuRef.current.querySelector<HTMLButtonElement>('button:not(:disabled)')?.focus({ preventScroll: true });
-  }, [open, text]);
+  }, [open, text]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return;
@@ -115,7 +136,9 @@ export function TableMenu({
           close(true);
           it.onSelect();
         }}
-        className={`flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
+        className={bar ? `flex w-full min-h-[44px] md:min-h-[36px] items-center gap-4 px-3 text-left text-[14px] hover:bg-[#EEF4FA] focus:bg-[#EEF4FA] focus:outline-none focus-visible:shadow-[inset_0_0_0_2px_#1565A3] disabled:opacity-40 disabled:hover:bg-transparent ${
+          it.kind !== 'check' && it.danger ? 'text-[#C41230]' : 'text-[#1C1C1C]'
+        }` : `flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
           reason ? 'cursor-not-allowed text-gray-400' : ''
         } ${it.kind !== 'check' && it.danger ? 'text-red-600' : ''} ${
           // the section menu has no check items: no check column, and a clear keyboard focus mark:
@@ -127,7 +150,7 @@ export function TableMenu({
             : ''
         }`}
       >
-        {text ? null : (
+        {text || bar ? null : (
           <span aria-hidden className="w-3 text-[#1565A3]">
             {it.kind === 'check' && it.checked ? '✓' : ''}
           </span>
@@ -137,6 +160,16 @@ export function TableMenu({
             {it.label}
             <span className="text-[10px] leading-tight text-gray-500">{reason}</span>
           </span>
+        ) : bar && it.kind === 'check' ? (
+          <>
+            <span className="flex-1">{it.label}</span>
+            <span aria-hidden className="text-[12px] text-[#1565A3]">{it.checked ? '✓' : ''}</span>
+          </>
+        ) : bar && it.kind !== 'check' && it.hint ? (
+          <>
+            <span className="flex-1">{it.label}</span>
+            <span className="text-[12px] text-[#4A4A4A]">{it.hint}</span>
+          </>
         ) : (
           it.label
         )}
@@ -164,47 +197,101 @@ export function TableMenu({
       ? 'text-white hover:bg-white/20 border-white/40'
       : 'text-gray-600 hover:bg-gray-100 border-gray-300 bg-white';
 
+  const chevron = (
+    <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="none" className={open ? 'rotate-180' : undefined}>
+      <path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
   return (
     <>
-      <button
-        ref={btnRef}
-        type="button"
-        aria-label={text ? undefined : label}
-        title={text ? undefined : label}
-        data-row-menu={rowMenuKey}
-        data-col-menu={colMenuKey}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' && !open) {
-            e.preventDefault();
-            setOpen(true);
-          }
-        }}
-        className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-5 min-w-5 px-1 text-[10px] leading-none'} rounded border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
-      >
-        {text ? (
-          <>
-            {text}
-            <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="none" className={open ? 'rotate-180' : undefined}>
-              <path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-            </svg>
-          </>
-        ) : (
-          '▾'
-        )}
-      </button>
+      {bar ? (
+        <button
+          ref={btnRef}
+          type="button"
+          aria-haspopup="menu"
+          aria-expanded={open}
+          aria-controls={open ? menuId : undefined}
+          aria-disabled={bar.busy ? true : undefined}
+          aria-busy={bar.busy ? true : undefined}
+          onClick={() => {
+            if (!bar.busy) setOpen((v) => !v);
+          }}
+          onKeyDown={(e) => {
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open && !bar.busy) {
+              e.preventDefault();
+              focusLast.current = e.key === 'ArrowUp';
+              setOpen(true);
+            }
+          }}
+          className={`inline-flex items-center justify-start text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] focus-visible:ring-offset-1 ${bar.triggerClassName}`}
+        >
+          {/* The label stays "File"; while busy a small muted spinner replaces the chevron, 4px after the label. */}
+          <span className="flex items-center gap-1">
+            <span>{text ?? label}</span>
+            {bar.busy ? (
+              <svg
+                aria-hidden
+                data-busy-spinner
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                className="text-[#4A4A4A] animate-spin motion-reduce:animate-none"
+              >
+                <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.5" />
+                <path d="M6 1.5a4.5 4.5 0 0 1 4.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            ) : (
+              chevron
+            )}
+          </span>
+        </button>
+      ) : (
+        <button
+          ref={btnRef}
+          type="button"
+          aria-label={text ? undefined : label}
+          title={text ? undefined : label}
+          data-row-menu={rowMenuKey}
+          data-col-menu={colMenuKey}
+          aria-haspopup="menu"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          onKeyDown={(e) => {
+            if (e.key === 'ArrowDown' && !open) {
+              e.preventDefault();
+              setOpen(true);
+            }
+          }}
+          className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-5 min-w-5 px-1 text-[10px] leading-none'} rounded border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
+        >
+          {text ? (
+            <>
+              {text}
+              <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="none" className={open ? 'rotate-180' : undefined}>
+                <path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+              </svg>
+            </>
+          ) : (
+            '▾'
+          )}
+        </button>
+      )}
       {open ? (
         <div
           ref={menuRef}
+          id={bar ? menuId : undefined}
           role="menu"
           aria-label={label}
           onKeyDown={onMenuKey}
           // With text (the section menu): one fixed width, that of its widest state (an item off with its
           // reason), so the menu does not change width between states; a longer reason wraps.
-          className={`fixed z-[70] ${text ? 'w-[290px]' : 'min-w-[150px]'} rounded border border-gray-300 bg-white py-1 shadow-lg text-[11px] text-gray-800`}
-          style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
+          className={
+            bar
+              ? 'fixed z-[70] min-w-[240px] rounded-md border border-gray-200 bg-white py-1 shadow-lg'
+              : `fixed z-[70] ${text ? 'w-[290px]' : 'min-w-[150px]'} rounded border border-gray-300 bg-white py-1 shadow-lg text-[11px] text-gray-800`
+          }
+          style={bar ? { top: pos?.top ?? -9999, left: pos?.left ?? -9999, width: pos?.width } : { top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
         >
           {groups.map((g, gi) =>
             g.header === undefined ? (

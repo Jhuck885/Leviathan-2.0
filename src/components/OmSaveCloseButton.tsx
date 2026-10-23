@@ -6,8 +6,8 @@ import { closeOmSession } from '@/lib/om-open-session';
 import { requestSave } from '@/lib/om-open-book-save';
 import { closeActionFor } from '@/lib/om-save-command';
 
-/** Saves with the one save command and closes only when the save says so (see closeActionFor). */
-export function OmSaveCloseButton() {
+/** Save & Close: the button below and the bar's File menu run this same action. */
+export function useSaveClose() {
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ text: string; failed: boolean } | null>(null);
 
@@ -24,6 +24,13 @@ export function OmSaveCloseButton() {
       setBusy(false);
     }
   };
+
+  return { busy, msg, run: onClick };
+}
+
+/** Saves with the one save command and closes only when the save says so (see closeActionFor). */
+export function OmSaveCloseButton() {
+  const { busy, msg, run: onClick } = useSaveClose();
 
   return (
     <span className="inline-flex items-center gap-2">

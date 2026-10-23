@@ -231,6 +231,20 @@ function endFlash(): void {
   flashing = null;
 }
 
+/** Gap left between the sticky chrome and a section that a jump lands. */
+export const STICKY_JUMP_GAP_PX = 8;
+
+/**
+ * Where a jumped-to section should land: the bottom edge of the sticky document strip (which sits under
+ * the app header), or of the header when there is no strip, plus a small gap. Falls back to 64px.
+ */
+export function stickyTopOffset(): number {
+  if (typeof document === 'undefined') return 64;
+  const chrome = document.getElementById('om-doc-strip') || document.querySelector('header');
+  const bottom = chrome ? chrome.getBoundingClientRect().bottom : 0;
+  return bottom > 0 ? Math.ceil(bottom) + STICKY_JUMP_GAP_PX : 64;
+}
+
 /** Scrolls the first canvas section om-sec-<key> found into view and outlines it briefly. */
 export function flashCanvasSection(keys: string[], ms = 3000): boolean {
   if (typeof document === 'undefined') return false;
@@ -238,9 +252,9 @@ export function flashCanvasSection(keys: string[], ms = 3000): boolean {
   if (!el) return false;
   // A repeat jump restores the previous outline first, so its timer and margin cannot leak.
   endFlash();
-  // Lands the section heading below the sticky app header.
+  // Lands the section heading below the sticky app header and document strip.
   const margin = el.style.scrollMarginTop;
-  el.style.scrollMarginTop = '64px';
+  el.style.scrollMarginTop = stickyTopOffset() + 'px';
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
   el.classList.add('om-xref-hit');
   flashing = { el, margin, timer: window.setTimeout(endFlash, ms) };
