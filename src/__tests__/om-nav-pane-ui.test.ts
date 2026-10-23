@@ -311,4 +311,13 @@ describe('flag on (the default)', () => {
       from.remove();
     }
   });
+
+  it('tidies away the old pane switch once on load, and leaves the open/closed memory alone', async () => {
+    localStorage.setItem('mci_om_nav_pane', '1');
+    localStorage.setItem('mci_om_nav_pane_open', '0');
+    render(true);
+    await flush();
+    expect(localStorage.getItem('mci_om_nav_pane')).toBeNull();
+    expect(localStorage.getItem('mci_om_nav_pane_open')).toBe('0');
+  });
 });

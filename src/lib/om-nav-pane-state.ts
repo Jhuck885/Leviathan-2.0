@@ -35,8 +35,16 @@ function write(key: string, value: string) {
   }
 }
 
+/** The old per-browser switch from when the pane was off by default; nothing reads it now. */
+export const OLD_NAV_FLAG_KEY = 'mci_om_nav_pane';
+
 export function initNavPaneState() {
   if (state.ready || typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(OLD_NAV_FLAG_KEY);
+  } catch {
+    // No storage: nothing to tidy.
+  }
   state = { open: navPaneInitiallyOpen(window.innerWidth, read(NAV_OPEN_KEY)), ready: true };
   emit();
 }
