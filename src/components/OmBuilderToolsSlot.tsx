@@ -240,10 +240,11 @@ export function OmBuilderToolsSlot({
           {status?.text}
         </span>
       </div>
-      {/* Phones: the status gets its own line under the strip, up to 2 lines, collapsed when empty. */}
+      {/* Phones: the status gets its own line under the strip, up to 2 lines. When empty it is visually
+          collapsed (sr-only) but stays in the accessibility tree, so the next busy text is announced. */}
       <div
         aria-live="polite"
-        className={`md:hidden bg-white px-3 text-[12px] leading-4 ${statusColor} ${status?.text ? 'py-1 line-clamp-2' : 'hidden'}`}
+        className={`md:hidden bg-white px-3 text-[12px] leading-4 ${statusColor} ${status?.text ? 'py-1 line-clamp-2' : 'sr-only'}`}
       >
         {status?.text}
       </div>

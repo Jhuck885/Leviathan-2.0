@@ -184,16 +184,18 @@ describe('File menu items', () => {
     }
   });
 
-  it('the status line under the strip collapses when empty', async () => {
+  it('the status line under the strip collapses when empty but stays a live region', async () => {
     busy.copy = false;
     await render({ draftStatus: '' });
     const line = host.querySelector('#om-doc-strip > div[aria-live="polite"]') as HTMLElement;
-    expect(line.className).toContain('hidden');
+    // Collapsed visually, but never display:none, so the live region still announces busy text.
+    expect(line.className).toContain('sr-only');
+    expect(line.className).not.toMatch(/(^| )hidden( |$)/);
     expect(line.textContent).toBe('');
     await render({ draftStatus: 'Draft saved' });
     expect(line.textContent).toBe('Draft saved');
     expect(line.className).toContain('line-clamp-2');
-    expect(line.className).not.toMatch(/(^| )hidden( |$)/);
+    expect(line.className).not.toContain('sr-only');
   });
 });
 
