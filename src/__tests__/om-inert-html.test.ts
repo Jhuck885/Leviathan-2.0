@@ -69,6 +69,9 @@ const SAMPLE = `
   <div id="st-up" style="BACKGROUND:-WEBKIT-CROSS-FADE(URL(/a.png), URL(/b.png), 50%)">up</div>
   <div id="st-mix" style="color:red;background:-webkit-cross-fade(url(/a.png),url(/b.png),50%);width:1px">mx</div>
   <div id="st-keep" style="width:calc(100% - 2px);color:rgb(1, 2, 3);background:url('/branding/a.png')">kp</div>
+  <div id="st-q" style="list-style: '\\'' -webkit-image-set('${EXT}/q.png' 1x) inside">q</div>
+  <div id="st-cc" style="list-style: \\/\\* image-set('${EXT}/cc.png' 1x)">cc</div>
+  <div id="st-q2" style='color:red;list-style: "\\"" image-set("${EXT}/q2.png" 1x) inside'>q2</div>
   <div id="st-cursor" style="cursor:url(cur.png), auto">cu</div>
   <div id="st-var" style="--bg:url(var-bg.png);background:var(--bg)">va</div>
   <div id="st-inh" style="--inh:url('/inh.png')"><span id="st-inh-c" style="background-image:var(--inh, url(${EXT}/fb.png))">ih</span></div>
@@ -187,7 +190,9 @@ describe('om-inert-html', () => {
     expect(style('st-proto')).toBe('background:none');
     expect(style('st-data')).toBe('background:url("data:image/png;base64,iVBORw0KGgo=")');
     expect(style('st-set')).toBeNull();
-    expect(style('st-esc')).toBe('background:none');
+    expect(style('st-esc')).toBeNull();
+    // An escape or a comment can make the text read here differ from the text Chrome parses: never kept.
+    expect([style('st-q'), style('st-cc'), style('st-q2')]).toEqual([null, null, null]);
     // Only calc(), rgb()/rgba() and url(); any other function (in any spelling) takes its declaration out.
     for (const id of ['st-xf', 'st-cf', 'st-image', 'st-element', 'st-paint', 'st-wis', 'st-hex', 'st-bs', 'st-cmt', 'st-up']) expect([id, style(id)]).toEqual([id, null]);
     expect(style('st-mix')).toBe('color:red;width:1px');
@@ -258,11 +263,12 @@ describe('om-inert-html', () => {
       const host = document.createElement('div');
       host.appendChild(inertFragment(`<div style="${css.replace(/"/g, '&quot;')}">t</div>`));
       expect([css, leftovers(host)]).toEqual([css, []]);
+      if (/\\|\/\*/.test(css)) expect([css, host.querySelector('div')!.getAttribute('style')]).toEqual([css, null]);
       const rule = cleanStyleText(`.r { ${css}; }`);
       if (rule !== null) expect([css, styleLeftovers(rule.replace(/^\.r\s*/, ''))]).toEqual([css, []]);
       if (host.querySelector('div')!.getAttribute('style')) kept++;
     }
-    expect(kept).toBeGreaterThan(10);
+    expect(kept).toBeGreaterThanOrEqual(3);
   });
 
   it('CSS rules: selectors may use :not(), :has(), :is(), :where(), :nth-*() and :lang(); at-rules, comments and other functions are left out', () => {
@@ -271,7 +277,10 @@ describe('om-inert-html', () => {
     expect(cleanStyleText('.a { background: -webkit-cross-fade(url(/a.png), url(/b.png), 50%); color: red; }')).toBe('.a { color: red; }');
     expect(cleanStyleText('color:red/**/')).toBeNull();
     expect(cleanStyleText('color:red;\\40 import "x"')).toBeNull();
-    expect(cleanStyleText('.a:\\6e ot(.b) { color: red; }')).toBe('.a:\\6e ot(.b) { color: red; }');
+    expect(cleanStyleText('.a:\\6e ot(.b) { color: red; }')).toBeNull();
+    expect(cleanStyleText("list-style: '\\'' -webkit-image-set('/x.png' 1x) inside")).toBeNull();
+    expect(cleanStyleText("list-style: \\/\\* image-set('/x.png' 1x)")).toBeNull();
+    expect(cleanStyleText(".a { list-style: '\\'' image-set('/x.png' 1x) inside; }")).toBeNull();
     for (const r of ['@font-face { src: url(/f.woff); }', '@\\69mport url(/i.css);', '.a:host-context(p) { color: red; }', ':host(.x) { color: red; }', '.a { color: red; /* c */ }', '.a { color: red; } /**/', '.a { color: red; } .b { color: blue; }']) expect([r, cleanStyleText(r)]).toEqual([r, null]);
   });
 
