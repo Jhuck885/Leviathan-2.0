@@ -16,7 +16,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { buildSectionTextEntries } from './om-builder-section-entries';
+import { goToSearchHit, useSectionSearchEntries } from '@/lib/om-section-search';
 import { useXrefContext } from './om-xref-context';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
@@ -30,7 +30,6 @@ import {
   searchSectionText,
   type SectionSearchHit,
 } from '@/lib/om-section-text';
-import { openCanvasMajor } from '@/lib/om-xref-jump';
 import { OM_CANVAS_MAX_PX } from './OmLandscapeBadge';
 import OmPagesThumbnails from './OmPagesThumbnails';
 import { printFilename } from '@/lib/om-page-layout';
@@ -218,32 +217,17 @@ export function OmNavPane({
   }, []);
 
   // ---- Search (the bar's search, moved up here) ----
-  const parentHeadings = useMemo(() => {
-    const map: Record<string, string> = {};
-    const fixedNums = new Set(fixed.map(([, , num]) => num));
-    sectionGroups.forEach((g) =>
-      g.subs.forEach((s) => {
-        if (/^\d+\.\d+/.test(s.key) && !fixedNums.has(s.key)) map[s.key] = s.key;
-      })
-    );
-    return map;
-  }, [fixed, sectionGroups]);
-
-  const entries = useMemo(
-    () =>
-      buildSectionTextEntries({
-        fixed,
-        fields,
-        customSections,
-        sectionOverrides,
-        parentHeadings,
-        mediaMap,
-        cover,
-        revisionRows,
-        documentNumber,
-      }),
-    [fixed, fields, customSections, sectionOverrides, parentHeadings, mediaMap, cover, revisionRows, documentNumber]
-  );
+  const entries = useSectionSearchEntries({
+    fixed,
+    fields,
+    customSections,
+    sectionOverrides,
+    sectionGroups,
+    mediaMap,
+    cover,
+    revisionRows,
+    documentNumber,
+  });
 
   const hits = useMemo(() => hitsInDocumentOrder(searchSectionText(entries, query)), [entries, query]);
   const searching = query.trim().length > 0;
@@ -270,8 +254,7 @@ export function OmNavPane({
   const goHit = useCallback(
     (hit: SectionSearchHit, index: number) => {
       setActiveHit(index);
-      openCanvasMajor(hit.major, sectionGroups, setOpenMajors, setOpenSubs);
-      window.setTimeout(() => applySearchHighlight(hit), 140);
+      goToSearchHit(hit, sectionGroups, setOpenMajors, setOpenSubs);
     },
     [sectionGroups, setOpenMajors, setOpenSubs]
   );

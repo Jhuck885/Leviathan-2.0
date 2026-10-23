@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { OmDocToolsBar, OM_DOC_PANEL_EVENT, toggleOmSpellCheck } from './OmDocToolsBar';
 import { TableMenu } from './TableMenu';
 import { OmNavPaneToggle } from './OmNavPane';
@@ -10,11 +10,11 @@ import { useCopyBook } from './OmCopyBookButton';
 import { useSaveClose } from './OmSaveCloseButton';
 import { startBlankOmSession } from '@/lib/om-start-blank';
 import { EXPORT_WORKING_COPY_LABEL, EXPORT_WORKING_COPY_TITLE } from '@/lib/om-official-snapshot';
-import { buildSectionTextEntries } from './om-builder-section-entries';
+import { goToSearchHit, useSectionSearchEntries } from '@/lib/om-section-search';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
-import { applySearchHighlight, type SectionSearchHit } from '@/lib/om-section-text';
+import type { SectionSearchHit } from '@/lib/om-section-text';
 import type { MediaMap } from '@/lib/om-media';
 import type { OmCoverData, RevisionRow } from '@/lib/om-front-matter';
 
@@ -105,32 +105,17 @@ export function OmBuilderToolsSlot({
   useAppNavHeight();
   const navPane = useNavPaneFlag();
 
-  const parentHeadings = useMemo(() => {
-    const map: Record<string, string> = {};
-    const fixedNums = new Set(fixed.map(([, , num]) => num));
-    sectionGroups.forEach((g) => {
-      g.subs.forEach((s) => {
-        if (/^\d+\.\d+/.test(s.key) && !fixedNums.has(s.key)) map[s.key] = s.key;
-      });
-    });
-    return map;
-  }, [fixed, sectionGroups]);
-
-  const entries = useMemo(
-    () =>
-      buildSectionTextEntries({
-        fixed,
-        fields,
-        customSections,
-        sectionOverrides,
-        parentHeadings,
-        mediaMap,
-        cover,
-        revisionRows,
-        documentNumber,
-      }),
-    [fixed, fields, customSections, sectionOverrides, parentHeadings, mediaMap, cover, revisionRows, documentNumber]
-  );
+  const entries = useSectionSearchEntries({
+    fixed,
+    fields,
+    customSections,
+    sectionOverrides,
+    sectionGroups,
+    mediaMap,
+    cover,
+    revisionRows,
+    documentNumber,
+  });
 
   const expandAll = useCallback(() => {
     const majors: Record<number, boolean> = {};
@@ -149,21 +134,7 @@ export function OmBuilderToolsSlot({
   }, [sectionGroups, extraMajors, setOpenMajors, setOpenSubs]);
 
   const jumpToHit = useCallback(
-    (hit: SectionSearchHit) => {
-      setOpenMajors((prev) => ({ ...prev, [hit.major]: true }));
-      setOpenSubs((prev) => {
-        const next = { ...prev };
-        sectionGroups
-          .filter((g) => g.major === hit.major)
-          .forEach((g) =>
-            g.subs.forEach((s) => {
-              next[s.key] = true;
-            })
-          );
-        return next;
-      });
-      window.setTimeout(() => applySearchHighlight(hit), 140);
-    },
+    (hit: SectionSearchHit) => goToSearchHit(hit, sectionGroups, setOpenMajors, setOpenSubs),
     [sectionGroups, setOpenMajors, setOpenSubs]
   );
 
