@@ -127,6 +127,10 @@ export async function layoutPrintPages(
       `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><style>${buildPrintCss(brandTableBlue(type), type)}</style></head><body><div id="om-root">${absolutize(htmlBody)}</div></body></html>`
     );
     doc.close();
+    if (opts.isCancelled?.()) {
+      dispose();
+      return null;
+    }
     await waitForImages(doc, 12000);
     await new Promise((r) => setTimeout(r, 400));
     if (opts.isCancelled?.()) {
@@ -140,7 +144,7 @@ export async function layoutPrintPages(
     }
     if (isMntFilterExport(opts.filename, htmlBody)) step('MNT prune', () => pruneMntResiduals(doc));
     else if (type === 'PS') step('PS restore', () => restorePsFromMntBleed(doc));
-    installTheadRunningHeader(doc);
+    step('running header', () => installTheadRunningHeader(doc));
     step('level 1 colour', () => paintLevel1BrandBlue(doc, brandTableBlue(type), brandHeadingColor(type)));
     step('text colour', () => paintOmTextColors(doc));
     step('Acrobat sanitize', () => sanitizePrintForAcrobat(doc));

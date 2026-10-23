@@ -48,7 +48,7 @@ export function OmTocPanel({
   const edited = Object.keys(pages).length;
   if (omitted) {
     return (
-      <div className="mb-4 rounded border border-[#1565A3]/40 bg-white">
+      <div id="om-sec-toc" className="mb-4 rounded border border-[#1565A3]/40 bg-white">
         <div className="flex flex-wrap items-center gap-2 px-3 py-2">
           <div className="text-[12px] font-bold text-[#0d3d66]">Table of Contents</div>
           <span className="text-[10px] text-gray-500">Off for this document. It is not printed.</span>
@@ -64,7 +64,7 @@ export function OmTocPanel({
     );
   }
   return (
-    <div className="mb-4 rounded border border-[#1565A3]/40 bg-white">
+    <div id="om-sec-toc" className="mb-4 rounded border border-[#1565A3]/40 bg-white">
       <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b bg-[#f4f8fb]">
         <div className="text-[12px] font-bold text-[#0d3d66]">Table of Contents</div>
         <button
