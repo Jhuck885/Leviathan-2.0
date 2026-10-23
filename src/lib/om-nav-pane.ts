@@ -6,32 +6,10 @@ import type { SectionSearchHit } from './om-section-text';
 import { compareSectionNums, displaySectionNum } from './om-section-numbering';
 import { fieldIdFromSectionNum } from './om-parent-body';
 
-// ---- Feature flag (default off) ----
-// OM_NAV_PANE_ENABLED is the flag: flip it to true in code to turn the pane on for everyone.
-// For review while it is off, ?navpane=1 turns it on in one browser (remembered in localStorage)
-// and ?navpane=0 turns that browser override off again.
-export const OM_NAV_PANE_ENABLED = false;
-export const NAV_PANE_FLAG_KEY = 'mci_om_nav_pane';
-
-type KV = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-
-export function navPaneFlagOn(enabled: boolean, storage?: KV | null, search?: string): boolean {
-  const param = search ? new URLSearchParams(search).get('navpane') : null;
-  try {
-    if (param === '1') storage?.setItem(NAV_PANE_FLAG_KEY, '1');
-    if (param === '0') storage?.removeItem(NAV_PANE_FLAG_KEY);
-  } catch {
-    // No storage: the URL still decides for this page.
-  }
-  if (param === '0') return false;
-  if (param === '1') return true;
-  if (enabled) return true;
-  try {
-    return storage?.getItem(NAV_PANE_FLAG_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
+// ---- Feature flag (on) ----
+// OM_NAV_PANE_ENABLED is the flag: set it to false to turn the pane off for everyone (the bar's
+// search comes back with it).
+export const OM_NAV_PANE_ENABLED: boolean = true;
 
 // ---- Pane width and layout mode ----
 export const NAV_W_MIN = 240;

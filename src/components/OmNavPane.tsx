@@ -1,8 +1,8 @@
 'use client';
 
-// Word-style Navigation pane for the O&M Builder (behind OM_NAV_PANE_ENABLED in om-nav-pane.ts / ?navpane=1).
+// Word-style Navigation pane for the O&M Builder (OM_NAV_PANE_ENABLED in om-nav-pane.ts, on).
 // Docked left pane at 1024px and up, overlay at 768-1023px, drawer on phones. Search sits at the
-// top; Headings is the section tree, Results lists the hits. Pages comes with the next update.
+// top; Headings is the section tree, Pages the printed pages (OmPagesThumbnails), Results the hits.
 // It reuses the builder's search (searchSectionText / applySearchHighlight) and the
 // cross-reference jump; nothing here prints (print:hidden).
 
@@ -16,7 +16,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { buildSectionTextEntries } from './om-builder-section-entries';
+import { goToSearchHit, useSectionSearchEntries } from '@/lib/om-section-search';
 import { useXrefContext } from './om-xref-context';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
@@ -25,12 +25,15 @@ import type { MediaMap } from '@/lib/om-media';
 import type { OmCoverData, RevisionRow } from '@/lib/om-front-matter';
 import {
   applySearchHighlight,
+  flashCanvasSection,
   clearSearchHighlight,
   searchSectionText,
   type SectionSearchHit,
 } from '@/lib/om-section-text';
-import { openCanvasMajor } from '@/lib/om-xref-jump';
 import { OM_CANVAS_MAX_PX } from './OmLandscapeBadge';
+import OmPagesThumbnails from './OmPagesThumbnails';
+import { printFilename } from '@/lib/om-page-layout';
+import { frontMatterKeys, secForTarget, targetForSec, type PageThumb } from '@/lib/om-page-thumbs';
 import {
   NAV_W_STEP,
   ancestorsOf,
@@ -60,6 +63,9 @@ import {
 
 /** Same event as openOmDocTool() in OmDocToolsBar. */
 const OPEN_EVENT = 'om-open-doc-tool';
+
+/** Keys that scroll the page (when focus is not in a text field). */
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ', 'Spacebar']);
 export const NAV_SEARCH_ID = 'om-nav-search';
 export const CANVAS_ROOT_ID = 'om-canvas-root';
 
@@ -68,7 +74,8 @@ const BLUE = '#1565A3';
 const FOCUS =
   'focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1565A3]';
 
-type Tab = 'headings' | 'results';
+type Tab = 'headings' | 'pages' | 'results';
+const TABS: Tab[] = ['headings', 'pages', 'results'];
 
 const cssEscape = (v: string) =>
   typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : v.replace(/["\\]/g, '\\$&');
@@ -85,6 +92,9 @@ type Props = {
   documentNumber?: string;
   setOpenMajors: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
   setOpenSubs: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+  /** The book as Generate PDF gets it, for the Pages tab (off when absent). */
+  buildPreviewHTML?: () => string;
+  projectType?: string;
 };
 
 function useViewportMode(): NavPaneMode {
@@ -109,7 +119,7 @@ export function openNavPaneSearch() {
   }, 30);
 }
 
-/** The pane's toggle: hosted by the bottom bar on main, by the document strip later. */
+/** The pane's toggle, at the left of the document strip before File. */
 export function OmNavPaneToggle({ className }: { className?: string }) {
   const open = useNavPaneOpen();
   return (
@@ -123,9 +133,12 @@ export function OmNavPaneToggle({ className }: { className?: string }) {
       onClick={() => setNavPaneOpen(!open, navPaneMode(window.innerWidth) === 'docked')}
       className={
         className ||
-        `inline-flex items-center justify-center w-9 h-9 rounded border-[1.5px] ${
-          open ? 'border-[#1565A3] text-[#1565A3] bg-[#EEF4FA]' : 'border-gray-300 text-mci-charcoal bg-white'
-        } hover:border-[#1565A3] ${FOCUS}`
+        // Closed: ghost, like the File trigger (no border, no fill). Open: the bordered action-soft look.
+        `inline-flex items-center justify-center w-11 h-11 md:w-8 md:h-8 shrink-0 rounded border-[1.5px] ${
+          open
+            ? 'border-[#1565A3] text-[#1565A3] bg-[#EEF4FA]'
+            : 'border-transparent text-[#4A4A4A] bg-transparent hover:bg-[#EEF4FA]'
+        } ${FOCUS}`
       }
     >
       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -137,7 +150,7 @@ export function OmNavPaneToggle({ className }: { className?: string }) {
   );
 }
 
-/** Top under the sticky app header (and the document strip once it lands); bottom above the doc bar. */
+/** Top under the sticky app header and the document strip; nothing sits below the canvas. */
 function useChromeOffsets(open: boolean): { top: number; bottom: number } {
   const [off, setOff] = useState({ top: 56, bottom: 0 });
   useLayoutEffect(() => {
@@ -145,14 +158,12 @@ function useChromeOffsets(open: boolean): { top: number; bottom: number } {
     const measure = () => {
       const header = document.querySelector('header');
       const strip = document.getElementById('om-doc-strip');
-      const bar = document.querySelector('[data-om-doc-bar]');
       const top = (header ? header.getBoundingClientRect().height : 0) + (strip ? strip.getBoundingClientRect().height : 0);
-      const bottom = bar ? bar.getBoundingClientRect().height : 0;
-      setOff((p) => (p.top === top && p.bottom === bottom ? p : { top, bottom }));
+      setOff((p) => (p.top === top ? p : { top, bottom: 0 }));
     };
     measure();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ['header', '#om-doc-strip', '[data-om-doc-bar]'].forEach((s) => {
+    ['header', '#om-doc-strip'].forEach((s) => {
       const el = document.querySelector(s);
       if (el && ro) ro.observe(el);
     });
@@ -177,6 +188,8 @@ export function OmNavPane({
   documentNumber,
   setOpenMajors,
   setOpenSubs,
+  buildPreviewHTML,
+  projectType,
 }: Props) {
   const xref = useXrefContext();
   const open = useNavPaneOpen();
@@ -204,32 +217,17 @@ export function OmNavPane({
   }, []);
 
   // ---- Search (the bar's search, moved up here) ----
-  const parentHeadings = useMemo(() => {
-    const map: Record<string, string> = {};
-    const fixedNums = new Set(fixed.map(([, , num]) => num));
-    sectionGroups.forEach((g) =>
-      g.subs.forEach((s) => {
-        if (/^\d+\.\d+/.test(s.key) && !fixedNums.has(s.key)) map[s.key] = s.key;
-      })
-    );
-    return map;
-  }, [fixed, sectionGroups]);
-
-  const entries = useMemo(
-    () =>
-      buildSectionTextEntries({
-        fixed,
-        fields,
-        customSections,
-        sectionOverrides,
-        parentHeadings,
-        mediaMap,
-        cover,
-        revisionRows,
-        documentNumber,
-      }),
-    [fixed, fields, customSections, sectionOverrides, parentHeadings, mediaMap, cover, revisionRows, documentNumber]
-  );
+  const entries = useSectionSearchEntries({
+    fixed,
+    fields,
+    customSections,
+    sectionOverrides,
+    sectionGroups,
+    mediaMap,
+    cover,
+    revisionRows,
+    documentNumber,
+  });
 
   const hits = useMemo(() => hitsInDocumentOrder(searchSectionText(entries, query)), [entries, query]);
   const searching = query.trim().length > 0;
@@ -256,8 +254,7 @@ export function OmNavPane({
   const goHit = useCallback(
     (hit: SectionSearchHit, index: number) => {
       setActiveHit(index);
-      openCanvasMajor(hit.major, sectionGroups, setOpenMajors, setOpenSubs);
-      window.setTimeout(() => applySearchHighlight(hit), 140);
+      goToSearchHit(hit, sectionGroups, setOpenMajors, setOpenSubs);
     },
     [sectionGroups, setOpenMajors, setOpenSubs]
   );
@@ -318,6 +315,8 @@ export function OmNavPane({
         opener.current = document.activeElement as HTMLElement | null;
         openNavPaneSearch();
       } else if (e.key === 'F3' && searchingRef.current) {
+        // In the search box its own handler has already stepped.
+        if (e.defaultPrevented || (e.target as Element | null)?.id === NAV_SEARCH_ID) return;
         e.preventDefault();
         stepRef.current(e.shiftKey ? -1 : 1);
       }
@@ -378,13 +377,29 @@ export function OmNavPane({
     const unpin = () => {
       pinned.current = null;
     };
+    // Scrolling by hand also means the keyboard (outside a text field) and the page scrollbar.
+    const onKeyScroll = (e: KeyboardEvent) => {
+      if (!SCROLL_KEYS.has(e.key) || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t instanceof Node && paneRef.current?.contains(t)) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName) || t.closest?.('[role="menu"],[role="listbox"],[role="tree"],[role="dialog"]'))) return;
+      unpin();
+    };
+    const onPointer = (e: PointerEvent | MouseEvent) => {
+      const root = document.documentElement;
+      if (e.target === root || e.clientX >= root.clientWidth || e.clientY >= root.clientHeight) unpin();
+    };
     run();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('wheel', unpin, { passive: true });
     window.addEventListener('touchmove', unpin, { passive: true });
+    window.addEventListener('keydown', onKeyScroll);
+    window.addEventListener('mousedown', onPointer, true);
     return () => {
       window.removeEventListener('wheel', unpin);
       window.removeEventListener('touchmove', unpin);
+      window.removeEventListener('keydown', onKeyScroll);
+      window.removeEventListener('mousedown', onPointer, true);
       window.removeEventListener('scroll', onScroll);
       if (raf) window.cancelAnimationFrame(raf);
     };
@@ -403,10 +418,30 @@ export function OmNavPane({
       setFocusedRow(id);
       spyPausedUntil.current = Date.now() + 900;
       pinned.current = id;
-      xref?.jump?.(id);
+      // Only search results get the amber outline; a heading or page click just scrolls there.
+      xref?.jump?.(id, { outline: false });
       closeTransient();
     },
     [xref, closeTransient]
+  );
+
+  // Pages tab: laid out again (debounced) whenever the book changes.
+  const pagesRevision = useMemo(
+    () => ({}),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [fixed, fields, customSections, sectionOverrides, mediaMap, cover, revisionRows]
+  );
+  const goPage = useCallback(
+    (p: PageThumb) => {
+      const id = targetForSec(p.sec, targets);
+      if (id) {
+        goHeading(id);
+        return;
+      }
+      const keys = frontMatterKeys(p.kind);
+      if (keys.length && flashCanvasSection(keys, 3000, { outline: false })) closeTransient();
+    },
+    [targets, goHeading, closeTransient]
   );
 
   const toggleRow = (id: string) =>
@@ -438,7 +473,9 @@ export function OmNavPane({
   const onTabKey = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
     e.preventDefault();
-    const next: Tab = tab === 'headings' ? 'results' : 'headings';
+    const tabs = buildPreviewHTML ? TABS : TABS.filter((t) => t !== 'pages');
+    const at = tabs.indexOf(tab);
+    const next: Tab = tabs[(at + (e.key === 'ArrowRight' ? 1 : tabs.length - 1)) % tabs.length];
     setTab(next);
     tabRefs.current[next]?.focus();
   };
@@ -448,8 +485,13 @@ export function OmNavPane({
     const inside = paneRef.current?.contains(document.activeElement);
     setNavPaneOpen(false, docked);
     if (inside || !docked) {
-      const back = opener.current && document.contains(opener.current) ? opener.current : document.getElementById(NAV_TOGGLE_ID);
-      window.setTimeout(() => back?.focus(), 0);
+      const from = opener.current;
+      window.setTimeout(() => {
+        // Back to where the pane was opened from; the toggle when that was the page itself, is gone, or cannot take focus.
+        const back = !!from && from.isConnected && from !== document.body && from !== document.documentElement;
+        if (back) from.focus();
+        if (!back || document.activeElement !== from) document.getElementById(NAV_TOGGLE_ID)?.focus();
+      }, 0);
     }
   }, [docked]);
 
@@ -641,7 +683,7 @@ export function OmNavPane({
               ['results', 'Results'],
             ] as const
           ).map(([key, label]) => {
-            if (key === 'pages') {
+            if (key === 'pages' && !buildPreviewHTML) {
               return (
                 <button
                   key={key}
@@ -736,6 +778,27 @@ export function OmNavPane({
                 );
               })}
             </div>
+          </div>
+        ) : null}
+
+        {/* Pages */}
+        {buildPreviewHTML ? (
+          <div
+            id="om-nav-panel-pages"
+            role="tabpanel"
+            aria-labelledby="om-nav-tab-pages"
+            hidden={tab !== 'pages'}
+            className={tab === 'pages' ? 'flex-1 min-h-0 overflow-y-auto' : 'hidden'}
+          >
+            <OmPagesThumbnails
+              active={open && tab === 'pages'}
+              getHtml={buildPreviewHTML}
+              revision={pagesRevision}
+              filename={printFilename(documentNumber)}
+              projectType={projectType}
+              currentSec={secForTarget(current, targets)}
+              onJump={goPage}
+            />
           </div>
         ) : null}
 

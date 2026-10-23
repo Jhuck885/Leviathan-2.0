@@ -16,10 +16,20 @@ vi.mock('@/components/OmDownloadSnapshotButton', () => ({
 vi.mock('@/components/OmSaveCloseButton', () => ({
   useSaveClose: () => ({ busy: busy.close, msg: null, run: () => calls.push('saveClose') }),
 }));
+// The pane flag is a code constant (on); flag.on switches it for the flag-off case.
+const flag = vi.hoisted(() => ({ on: true }));
+vi.mock('@/lib/om-nav-pane', async (orig) => {
+  const m = await orig<typeof import('@/lib/om-nav-pane')>();
+  return {
+    ...m,
+    get OM_NAV_PANE_ENABLED() {
+      return flag.on;
+    },
+  };
+});
 vi.mock('@/lib/om-start-blank', () => ({ startBlankOmSession: () => calls.push('blank') }));
 
 import { OmBuilderToolsSlot } from '@/components/OmBuilderToolsSlot';
-import { NAV_PANE_FLAG_KEY } from '@/lib/om-nav-pane';
 import { NAV_TOGGLE_ID } from '@/lib/om-nav-pane-state';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -174,16 +184,18 @@ describe('File menu items', () => {
     }
   });
 
-  it('the status line under the strip collapses when empty', async () => {
+  it('the status line under the strip collapses when empty but stays a live region', async () => {
     busy.copy = false;
     await render({ draftStatus: '' });
     const line = host.querySelector('#om-doc-strip > div[aria-live="polite"]') as HTMLElement;
-    expect(line.className).toContain('hidden');
+    // Collapsed visually, but never display:none, so the live region still announces busy text.
+    expect(line.className).toContain('sr-only');
+    expect(line.className).not.toMatch(/(^| )hidden( |$)/);
     expect(line.textContent).toBe('');
     await render({ draftStatus: 'Draft saved' });
     expect(line.textContent).toBe('Draft saved');
     expect(line.className).toContain('line-clamp-2');
-    expect(line.className).not.toMatch(/(^| )hidden( |$)/);
+    expect(line.className).not.toContain('sr-only');
   });
 });
 
@@ -220,12 +232,15 @@ describe('File menu keyboard', () => {
 });
 
 describe('navigation pane flag (#94 merged)', () => {
-  afterEach(() => localStorage.clear());
+  afterEach(() => {
+    localStorage.clear();
+    flag.on = true;
+  });
   const stripButtons = () =>
     [...host.querySelectorAll<HTMLButtonElement>('#om-doc-strip button')].map((b) => b.getAttribute('aria-label') || b.textContent?.trim());
 
   it('flag off: no pane toggle; the magnifier, Ctrl+F and openOmDocTool search work as before', async () => {
-    localStorage.removeItem(NAV_PANE_FLAG_KEY);
+    flag.on = false;
     await render();
     expect(host.querySelector('#' + NAV_TOGGLE_ID)).toBeNull();
     expect(stripButtons()[0]).toBe('File');
@@ -238,7 +253,6 @@ describe('navigation pane flag (#94 merged)', () => {
   });
 
   it('flag on: the pane toggle sits left of File, the magnifier is gone, and search events are left to the pane', async () => {
-    localStorage.setItem(NAV_PANE_FLAG_KEY, '1');
     await render();
     const btns = stripButtons();
     expect(btns[0]).toBe('Navigation pane');

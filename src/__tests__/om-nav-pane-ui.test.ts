@@ -8,7 +8,6 @@ import { XrefContext, type XrefContextValue } from '@/components/om-xref-context
 import { getOmTemplate } from '@/lib/om-template';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { listXrefTargets } from '@/lib/om-xref';
-import { NAV_PANE_FLAG_KEY } from '@/lib/om-nav-pane';
 import { resetNavPaneStateForTests } from '@/lib/om-nav-pane-state';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -27,7 +26,7 @@ const jump = vi.fn();
 const setOpenMajors = vi.fn();
 const setOpenSubs = vi.fn();
 
-function render(paneToo: boolean) {
+function render(paneToo: boolean, bookFields: Record<string, string> = fields) {
   host = document.createElement('div');
   document.body.appendChild(host);
   const canvas = document.createElement('div');
@@ -38,7 +37,7 @@ function render(paneToo: boolean) {
   const pane = paneToo
     ? createElement(OmNavPane, {
         fixed: tpl.fixed,
-        fields,
+        fields: bookFields,
         customSections: {},
         sectionOverrides: emptySectionOverrides(),
         sectionGroups: tpl.sectionGroups,
@@ -93,21 +92,7 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('flag off', () => {
-  it('leaves the strip search as it was and shows no pane toggle', async () => {
-    render(false);
-    await flush();
-    expect(document.querySelector('[aria-label="Search document"]')).not.toBeNull();
-    expect(document.querySelector('[aria-label="Navigation pane"]')).toBeNull();
-    expect(document.getElementById(NAV_SEARCH_ID)).toBeNull();
-    ctrlF();
-    await flush();
-    expect(document.activeElement?.id).toBe('om-document-search');
-  });
-});
-
-describe('flag on', () => {
-  beforeEach(() => localStorage.setItem(NAV_PANE_FLAG_KEY, '1'));
+describe('flag on (the default)', () => {
 
   it('moves search out of the strip: no magnifier, the toggle opens the pane', async () => {
     render(true);
@@ -154,7 +139,7 @@ describe('flag on', () => {
     expect(jump).not.toHaveBeenCalled();
     const sub = items().find((el) => el.getAttribute('aria-level') === '2')!;
     act(() => (sub as HTMLElement).click());
-    expect(jump).toHaveBeenCalledWith(sub.getAttribute('data-nav-id'));
+    expect(jump).toHaveBeenCalledWith(sub.getAttribute('data-nav-id'), { outline: false });
     expect(sub.getAttribute('aria-current')).toBe('location');
     act(() => (sub as HTMLElement).focus());
     key(sub, 'ArrowDown');
@@ -199,6 +184,74 @@ describe('flag on', () => {
     expect(document.getElementById('om-canvas-root')!.hasAttribute('tabindex')).toBe(false);
   });
 
+  it('F3 steps one result: the search box steps itself, and the page-wide F3 leaves a key it has handled', async () => {
+    render(true, { ...fields, [subs[5][0]]: 'A zebrafish third.' });
+    await flush();
+    ctrlF();
+    await flush();
+    const input = document.getElementById(NAV_SEARCH_ID) as HTMLInputElement;
+    type(input, 'zebrafish');
+    await flush();
+    expect(document.body.textContent).toContain('Result 1 of 3');
+    key(input, 'F3');
+    await flush(200);
+    expect(document.body.textContent).toContain('Result 2 of 3');
+    key(input, 'F3', { shiftKey: true });
+    await flush(200);
+    expect(document.body.textContent).toContain('Result 1 of 3');
+    // A key already handled on the way up (as the box's own F3 is in the browser) is not stepped again.
+    const canvas = document.getElementById('om-canvas-root')!;
+    const handled = (e: Event) => e.preventDefault();
+    canvas.addEventListener('keydown', handled);
+    key(canvas, 'F3');
+    await flush(200);
+    expect(document.body.textContent).toContain('Result 1 of 3');
+    canvas.removeEventListener('keydown', handled);
+    key(canvas, 'F3');
+    await flush(200);
+    expect(document.body.textContent).toContain('Result 2 of 3');
+  });
+
+  it("the strip's Esc and panel close leave the pane's search highlight alone", async () => {
+    render(true);
+    await flush();
+    ctrlF();
+    await flush();
+    const input = document.getElementById(NAV_SEARCH_ID) as HTMLInputElement;
+    type(input, 'zebrafish');
+    await flush(200);
+    const mark = document.createElement('div');
+    mark.className = 'om-search-hit';
+    document.getElementById('om-canvas-root')!.appendChild(mark);
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    key(document.body, 'Escape');
+    await flush();
+    expect(mark.classList.contains('om-search-hit')).toBe(true);
+    act(() => openOmDocTool('spell'));
+    await flush();
+    act(() => (document.querySelector('[aria-label="Close spell check"]') as HTMLButtonElement).click());
+    await flush();
+    expect(mark.classList.contains('om-search-hit')).toBe(true);
+    expect(input.value).toBe('zebrafish');
+  });
+
+  it('the toggle is a ghost button when closed (like File) and bordered action-soft when open', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    render(true);
+    await flush();
+    const toggle = document.querySelector('[aria-label="Navigation pane"]') as HTMLButtonElement;
+    if (toggle.getAttribute('aria-expanded') === 'true') act(() => toggle.click());
+    expect(toggle.className).toContain('border-transparent');
+    expect(toggle.className).toContain('bg-transparent');
+    expect(toggle.className).not.toContain('border-[#1565A3]');
+    expect(toggle.className).not.toContain('border-gray-300');
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.className).toContain('border-[#1565A3]');
+    expect(toggle.className).toContain('bg-[#EEF4FA]');
+    expect(toggle.className).not.toContain('border-transparent');
+  });
+
   it('shows Pages as a disabled tab (thumbnails come in PR B)', async () => {
     render(true);
     await flush();
@@ -234,5 +287,61 @@ describe('flag on', () => {
     const nav = document.querySelector('nav')!;
     expect(nav.getAttribute('data-mode')).toBe('drawer');
     expect(nav.getAttribute('aria-modal')).toBe('true');
+  });
+
+  it('as a phone drawer, Esc puts focus back where it was opened from, or on the toggle when that is gone', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    render(true);
+    await flush();
+    const toggle = document.getElementById('om-nav-pane-toggle') as HTMLButtonElement;
+    for (const remove of [false, true]) {
+      const from = document.createElement('button');
+      document.getElementById('om-canvas-root')!.appendChild(from);
+      from.focus();
+      act(() => toggle.click());
+      await flush();
+      const nav = document.querySelector('nav')!;
+      expect(nav.contains(document.activeElement)).toBe(true);
+      key(document.activeElement!, 'Escape');
+      // Gone by the time focus goes back (say the canvas re-rendered as the drawer closed).
+      if (remove) from.remove();
+      await flush();
+      expect(document.querySelector('nav[aria-label="Document navigation"]')).toBeNull();
+      expect(document.activeElement).toBe(remove ? toggle : from);
+      from.remove();
+    }
+  });
+
+  it('as a phone drawer, Esc puts focus on the toggle when it was opened from the page itself or from something that cannot take focus', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    render(true);
+    await flush();
+    const toggle = document.getElementById('om-nav-pane-toggle') as HTMLButtonElement;
+    for (const opener of ['body', 'disabled'] as const) {
+      const from = document.createElement('button');
+      document.getElementById('om-canvas-root')!.appendChild(from);
+      if (opener === 'body') (document.activeElement as HTMLElement | null)?.blur();
+      else from.focus();
+      expect(document.activeElement).toBe(opener === 'body' ? document.body : from);
+      act(() => toggle.click());
+      await flush();
+      expect(document.querySelector('nav')!.contains(document.activeElement)).toBe(true);
+      if (opener === 'disabled') from.disabled = true;
+      key(document.activeElement!, 'Escape');
+      await flush();
+      expect(document.querySelector('nav[aria-label="Document navigation"]')).toBeNull();
+      expect(document.activeElement).toBe(toggle);
+      from.remove();
+      toggle.blur();
+    }
+  });
+
+  it('tidies away the old pane switch once on load, and leaves the open/closed memory alone', async () => {
+    localStorage.setItem('mci_om_nav_pane', '1');
+    localStorage.setItem('mci_om_nav_pane_open', '0');
+    render(true);
+    await flush();
+    expect(localStorage.getItem('mci_om_nav_pane')).toBeNull();
+    expect(localStorage.getItem('mci_om_nav_pane_open')).toBe('0');
   });
 });

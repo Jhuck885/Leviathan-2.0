@@ -63,6 +63,7 @@ import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
+import { inertFragment } from '@/lib/om-inert-html';
 
 type FieldMap = Record<string, string>;
 
@@ -367,7 +368,7 @@ export function OmBuilderCanvas(props: {
     host.style.cssText =
       'position:fixed;left:-12000px;top:0;width:7.5in;visibility:hidden;pointer-events:none;';
     try {
-      host.innerHTML = buildPreviewHTML();
+      host.appendChild(inertFragment(buildPreviewHTML()));
       document.body.appendChild(host);
       const imgs = Array.from(host.querySelectorAll('img'));
       await Promise.race([
@@ -393,13 +394,19 @@ export function OmBuilderCanvas(props: {
     }
   }, [buildPreviewHTML]);
 
-  const tpl = selectOmTemplate(ctx.projectType, {
-    wetTemplateId: ctx.wetTemplateId,
-    psTemplateId: ctx.psTemplateId,
-    blankDocument: ctx.blankDocument,
-    docType: ctx.docType,
-    documentNumber: ctx.documentNumber,
-  });
+  // One template per book setup: a new one on every render would re-run everything keyed on it
+  // (the navigation pane's section text and its page layout among them).
+  const tpl = useMemo(
+    () =>
+      selectOmTemplate(ctx.projectType, {
+        wetTemplateId: ctx.wetTemplateId,
+        psTemplateId: ctx.psTemplateId,
+        blankDocument: ctx.blankDocument,
+        docType: ctx.docType,
+        documentNumber: ctx.documentNumber,
+      }),
+    [ctx.projectType, ctx.wetTemplateId, ctx.psTemplateId, ctx.blankDocument, ctx.docType, ctx.documentNumber]
+  );
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
   // Sections where print skips a section legend because the template's 1.3 legend prints there,
@@ -533,6 +540,8 @@ export function OmBuilderCanvas(props: {
           documentNumber={ctx.documentNumber}
           setOpenMajors={setOpenMajors}
           setOpenSubs={setOpenSubs}
+          buildPreviewHTML={buildPreviewHTML}
+          projectType={ctx.projectType}
         />
       ) : null}
       <OmBuilderToolsSlot

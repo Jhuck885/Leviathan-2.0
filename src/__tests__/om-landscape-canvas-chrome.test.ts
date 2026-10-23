@@ -72,7 +72,11 @@ function App({ d }) {
     generatePreview: noop, generatePdf: noop, saveDraft: noop, saveBusy: false, pdfBusy: false, draftStatus: '',
   });
 }
-window.__mount = (d) => createRoot(document.getElementById('app')).render(h(App, { d }));
+// These cases measure the canvas with the navigation pane closed; om-nav-docked-chrome covers it docked.
+window.__mount = (d) => {
+  try { localStorage.setItem('mci_om_nav_pane_open', '0'); } catch {}
+  createRoot(document.getElementById('app')).render(h(App, { d }));
+};
 `;
 
 /** Measures the canvas in the page (run with Runtime.evaluate). */

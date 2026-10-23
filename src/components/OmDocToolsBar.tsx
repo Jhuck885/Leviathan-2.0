@@ -74,15 +74,18 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
   }, [panel, query, hits, activeHit]);
 
   useEffect(() => {
+    // With the pane on, the highlight belongs to the pane's search; the strip leaves it alone.
+    if (navPane) return;
     if (panel !== 'search' || !query.trim()) {
       clearSearchHighlight();
     }
-  }, [panel, query]);
+  }, [panel, query, navPane]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
-        closePanels();
+        if (navPaneRef.current) setPanel(null);
+        else closePanels();
         return;
       }
       if (!(e.ctrlKey || e.metaKey)) return;
@@ -122,7 +125,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
     setQuery('');
     setPanel(null);
     setActiveHit(0);
-    clearSearchHighlight();
+    if (!navPaneRef.current) clearSearchHighlight();
   };
 
   const jumpHit = (hit: SectionSearchHit, index: number) => {

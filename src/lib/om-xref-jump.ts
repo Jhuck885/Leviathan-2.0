@@ -7,6 +7,8 @@ export type XrefJumpDeps = {
   notice: (message: string) => void;
   /** Runs after the opened major has rendered. */
   later?: (fn: () => void) => void;
+  /** false: scroll only, no outline (the navigation pane's heading clicks). */
+  outline?: boolean;
 };
 
 /** Ctrl/Cmd+click on a cross-reference in the builder: scroll to the section and outline it briefly. */
@@ -25,7 +27,7 @@ export function jumpToXref(id: string, model: XrefModel, deps: XrefJumpDeps): vo
   }
   deps.openMajor(spot.major);
   (deps.later || ((fn) => window.setTimeout(fn, 140)))(() => {
-    if (!flashCanvasSection(spot.keys)) deps.notice(`${name} is not shown on the canvas.`);
+    if (!flashCanvasSection(spot.keys, 3000, { outline: deps.outline })) deps.notice(`${name} is not shown on the canvas.`);
   });
 }
 

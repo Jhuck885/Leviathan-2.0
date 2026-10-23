@@ -3,8 +3,8 @@
 // Shared open/closed state, so the toggle (in the bar today, the document strip later) and the
 // pane can live in different parts of the tree. Remembered per browser.
 
-import { useEffect, useState, useSyncExternalStore } from 'react';
-import { NAV_W_DEFAULT, OM_NAV_PANE_ENABLED, clampNavWidth, navPaneFlagOn, navPaneInitiallyOpen } from './om-nav-pane';
+import { useSyncExternalStore } from 'react';
+import { NAV_W_DEFAULT, OM_NAV_PANE_ENABLED, clampNavWidth, navPaneInitiallyOpen } from './om-nav-pane';
 
 export const NAV_OPEN_KEY = 'mci_om_nav_pane_open';
 export const NAV_WIDTH_KEY = 'mci_om_nav_pane_w';
@@ -35,8 +35,16 @@ function write(key: string, value: string) {
   }
 }
 
+/** The old per-browser switch from when the pane was off by default; nothing reads it now. */
+export const OLD_NAV_FLAG_KEY = 'mci_om_nav_pane';
+
 export function initNavPaneState() {
   if (state.ready || typeof window === 'undefined') return;
+  try {
+    localStorage.removeItem(OLD_NAV_FLAG_KEY);
+  } catch {
+    // No storage: nothing to tidy.
+  }
   state = { open: navPaneInitiallyOpen(window.innerWidth, read(NAV_OPEN_KEY)), ready: true };
   emit();
 }
@@ -69,19 +77,9 @@ export function writeNavWidth(w: number) {
   write(NAV_WIDTH_KEY, String(clampNavWidth(w)));
 }
 
-/** The feature flag, read after mount (localStorage and the URL are client-only). */
+/** The feature flag (a code constant, so server and client render the same). */
 export function useNavPaneFlag(): boolean {
-  const [on, setOn] = useState(false);
-  useEffect(() => {
-    let storage: Storage | null = null;
-    try {
-      storage = window.localStorage;
-    } catch {
-      storage = null;
-    }
-    setOn(navPaneFlagOn(OM_NAV_PANE_ENABLED, storage, window.location.search));
-  }, []);
-  return on;
+  return OM_NAV_PANE_ENABLED;
 }
 
 /** Test-only reset. */

@@ -7,7 +7,8 @@ export type XrefContextValue = {
   targets: XrefTarget[];
   resolve: (id: string) => XrefResolved;
   /** Ctrl/Cmd+click or Alt/Option+Enter on a reference: go to its section on the canvas. */
-  jump?: (id: string) => void;
+  /** opts.outline false: scroll only, without the brief outline (the navigation pane's heading clicks). */
+  jump?: (id: string, opts?: { outline?: boolean }) => void;
   /** The full page a reference points at, when its section was turned into one. */
   fullPage?: (id: string) => { title: string } | null;
 };
