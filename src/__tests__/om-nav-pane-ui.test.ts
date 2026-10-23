@@ -184,6 +184,29 @@ describe('flag on (the default)', () => {
     expect(document.getElementById('om-canvas-root')!.hasAttribute('tabindex')).toBe(false);
   });
 
+  it("the strip's Esc and panel close leave the pane's search highlight alone", async () => {
+    render(true);
+    await flush();
+    ctrlF();
+    await flush();
+    const input = document.getElementById(NAV_SEARCH_ID) as HTMLInputElement;
+    type(input, 'zebrafish');
+    await flush(200);
+    const mark = document.createElement('div');
+    mark.className = 'om-search-hit';
+    document.getElementById('om-canvas-root')!.appendChild(mark);
+    act(() => (document.activeElement as HTMLElement | null)?.blur());
+    key(document.body, 'Escape');
+    await flush();
+    expect(mark.classList.contains('om-search-hit')).toBe(true);
+    act(() => openOmDocTool('spell'));
+    await flush();
+    act(() => (document.querySelector('[aria-label="Close spell check"]') as HTMLButtonElement).click());
+    await flush();
+    expect(mark.classList.contains('om-search-hit')).toBe(true);
+    expect(input.value).toBe('zebrafish');
+  });
+
   it('shows Pages as a disabled tab (thumbnails come in PR B)', async () => {
     render(true);
     await flush();
