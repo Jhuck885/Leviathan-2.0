@@ -60,7 +60,7 @@ async function render(extra: Record<string, unknown> = {}) {
 }
 const trigger = () => host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
 const menu = () => document.querySelector('[role="menu"]') as HTMLDivElement | null;
-const items = () => [...(menu()?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') || [])];
+const items = () => [...(menu()?.querySelectorAll<HTMLButtonElement>('[role="menuitem"],[role="menuitemcheckbox"]') || [])];
 const label = (b: Element | null) => (b?.firstElementChild && b.querySelector('.flex-1') ? b.querySelector('.flex-1')!.textContent : b?.textContent)?.trim();
 const focused = () => label(document.activeElement);
 const key = async (target: Element, k: string) =>
@@ -103,18 +103,63 @@ describe('File menu items', () => {
     }
     window.removeEventListener('om-open-doc-tool', onTool);
     expect(calls).toEqual(['saveDraft', 'saveClose', 'preview', 'pdf', 'copy:MCI-TRT-9999997-TEST-OMM-REV0', 'export', 'blank']);
-    expect(spell).toEqual(['spell']);
+    expect(spell).toEqual(['spell-toggle']);
   });
 
   it('busy: the trigger shows the running action and is disabled; Save draft never locks it', async () => {
     await render({ saveBusy: true });
-    expect(trigger().disabled).toBe(false);
+    expect(trigger().getAttribute('aria-disabled')).toBeNull();
     busy.copy = true;
     await render();
-    expect(trigger().disabled).toBe(true);
+    expect(trigger().getAttribute('aria-disabled')).toBe('true');
     expect(trigger().textContent).toContain('Copying…');
+    await act(async () => trigger().click());
+    expect(menu()).toBeNull();
+    await key(trigger(), 'ArrowDown');
+    expect(menu()).toBeNull();
+    busy.copy = false;
     await render({ pdfBusy: true });
-    expect(trigger().disabled).toBe(true);
+    expect(trigger().getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('busy keeps keyboard focus on the trigger (aria-disabled, not disabled)', async () => {
+    await render();
+    trigger().focus();
+    busy.copy = true;
+    await render();
+    expect(trigger().disabled).toBe(false);
+    expect(document.activeElement).toBe(trigger());
+  });
+
+  it('Spell check toggles, and the menu item shows its state', async () => {
+    await render();
+    const spellItem = () => items().find((b) => b.textContent?.includes('Spell check'))!;
+    await act(async () => trigger().click());
+    expect(spellItem().getAttribute('role')).toBe('menuitemcheckbox');
+    expect(spellItem().getAttribute('aria-checked')).toBe('false');
+    await act(async () => spellItem().click());
+    expect(document.body.textContent).toContain('Titles and body across the whole book');
+    await act(async () => trigger().click());
+    expect(spellItem().getAttribute('aria-checked')).toBe('true');
+    await act(async () => spellItem().click());
+    expect(document.body.textContent).not.toContain('Titles and body across the whole book');
+    await act(async () => trigger().click());
+    expect(spellItem().getAttribute('aria-checked')).toBe('false');
+  });
+
+  it('phones: the trigger says Working… while busy; the status line under the strip collapses when empty', async () => {
+    busy.copy = true;
+    await render();
+    expect(trigger().querySelector('.md\\:hidden')?.textContent).toBe('Working…');
+    busy.copy = false;
+    await render({ draftStatus: '' });
+    const line = host.querySelector('#om-doc-strip > div[aria-live="polite"]') as HTMLElement;
+    expect(line.className).toContain('hidden');
+    expect(line.textContent).toBe('');
+    await render({ draftStatus: 'Draft saved' });
+    expect(line.textContent).toBe('Draft saved');
+    expect(line.className).toContain('line-clamp-2');
+    expect(line.className).not.toMatch(/(^| )hidden( |$)/);
   });
 });
 

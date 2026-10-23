@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { OmDocToolsBar, openOmDocTool } from './OmDocToolsBar';
+import { OmDocToolsBar, OM_DOC_PANEL_EVENT, toggleOmSpellCheck } from './OmDocToolsBar';
 import { TableMenu } from './TableMenu';
 import { useExportWorkingCopy } from './OmDownloadSnapshotButton';
 import { useCopyBook } from './OmCopyBookButton';
@@ -179,6 +179,13 @@ export function OmBuilderToolsSlot({
     [jumpToHit]
   );
 
+  const [spellOpen, setSpellOpen] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => setSpellOpen((e as CustomEvent).detail === 'spell');
+    window.addEventListener(OM_DOC_PANEL_EVENT, on);
+    return () => window.removeEventListener(OM_DOC_PANEL_EVENT, on);
+  }, []);
+  const statusColor = status?.failed ? 'text-[#C41230]' : 'text-[#4A4A4A]';
   return (
     <div
       id={STRIP}
@@ -190,8 +197,9 @@ export function OmBuilderToolsSlot({
           label="File"
           bar={{
             triggerClassName:
-              'h-11 md:h-8 px-2.5 rounded text-[14px] font-medium text-[#1C1C1C] bg-transparent hover:bg-[#EEF4FA] aria-expanded:bg-[#EEF4FA] disabled:opacity-60 disabled:cursor-default shrink-0 whitespace-nowrap',
+              'h-11 md:h-8 px-2.5 rounded text-[14px] font-medium text-[#1C1C1C] bg-transparent hover:bg-[#EEF4FA] aria-expanded:bg-[#EEF4FA] aria-disabled:opacity-60 aria-disabled:cursor-default aria-disabled:hover:bg-transparent shrink-0 whitespace-nowrap',
             busyText,
+            mobileBusyText: 'Working\u2026',
             widthLabels: ['Copying\u2026', 'Exporting\u2026', 'Generating\u2026', 'Saving & closing\u2026'],
             below: stripBottom,
           }}
@@ -202,7 +210,7 @@ export function OmBuilderToolsSlot({
             { label: 'Preview document', onSelect: () => onPreview?.() },
             { label: 'Generate PDF', onSelect: () => onGeneratePdf?.(), disabled: pdfBusy },
             { kind: 'separator' },
-            { label: 'Spell check', onSelect: () => openOmDocTool('spell') },
+            { kind: 'check', label: 'Spell check', checked: spellOpen, onSelect: toggleOmSpellCheck },
             { kind: 'separator' },
             { label: 'Copy to new number\u2026', onSelect: () => void copy.run(), disabled: copy.busy },
             { label: EXPORT_WORKING_COPY_LABEL, title: EXPORT_WORKING_COPY_TITLE, onSelect: exportCopy.run, disabled: exportCopy.busy },
@@ -210,25 +218,30 @@ export function OmBuilderToolsSlot({
             { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession() },
           ]}
         />
-        <span className="min-w-0 overflow-hidden flex items-baseline gap-2 text-[13px] text-[#4A4A4A]">
+        <span className="min-w-0 md:overflow-hidden flex items-baseline gap-2 text-[13px] text-[#4A4A4A]">
           {docName ? (
-            <span className="truncate hidden sm:inline" title={docName}>
+            <span className="truncate hidden md:inline" title={docName}>
               {docName}
             </span>
           ) : null}
-          <span className="font-mono min-w-0 truncate whitespace-nowrap sm:shrink-0">{documentNumber}</span>
+          <span className="font-mono whitespace-nowrap shrink-0 md:shrink md:min-w-0 md:truncate">{documentNumber}</span>
         </span>
         <span className="flex-1" />
         <OmDocToolsBar entries={entries} onJump={jumpSection} onJumpHit={jumpToHit} onExpandAll={expandAll} />
         <span
           aria-live="polite"
           title={status?.text || undefined}
-          className={`min-w-0 max-w-[45%] md:max-w-[360px] truncate text-right text-[12px] ${
-            status?.failed ? 'text-[#C41230]' : 'text-[#4A4A4A]'
-          }`}
+          className={`hidden md:inline min-w-0 md:max-w-[360px] truncate text-right text-[12px] ${statusColor}`}
         >
           {status?.text}
         </span>
+      </div>
+      {/* Phones: the status gets its own line under the strip, up to 2 lines, collapsed when empty. */}
+      <div
+        aria-live="polite"
+        className={`md:hidden bg-white px-3 text-[12px] leading-4 ${statusColor} ${status?.text ? 'py-1 line-clamp-2' : 'hidden'}`}
+      >
+        {status?.text}
       </div>
     </div>
   );

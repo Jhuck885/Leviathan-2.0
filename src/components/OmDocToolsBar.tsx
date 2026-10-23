@@ -26,6 +26,15 @@ const OPEN_EVENT = 'om-open-doc-tool';
 const CLOSE_X =
   'inline-flex items-center justify-center w-7 h-7 rounded text-gray-500 hover:text-mci-charcoal hover:bg-gray-100 text-lg leading-none font-semibold';
 
+/** Fired with the open panel ('search' | 'spell' | null) whenever it changes, so the File menu can show Spell check's state. */
+export const OM_DOC_PANEL_EVENT = 'om-doc-tool-panel';
+
+/** Spell check toggles, as the bottom-bar button did on main: opens it, or closes it when it is open. */
+export function toggleOmSpellCheck() {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: 'spell-toggle' }));
+}
+
 export function openOmDocTool(panel: 'search' | 'spell') {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(new CustomEvent(OPEN_EVENT, { detail: panel }));
@@ -39,6 +48,9 @@ export function openOmDocTool(panel: 'search' | 'spell') {
  */
 export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props) {
   const [panel, setPanel] = useState<Panel>(null);
+  useEffect(() => {
+    window.dispatchEvent(new CustomEvent(OM_DOC_PANEL_EVENT, { detail: panel }));
+  }, [panel]);
   const [query, setQuery] = useState('');
   const [activeHit, setActiveHit] = useState(0);
 
@@ -78,6 +90,10 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
     };
     const onOpen = (e: Event) => {
       const detail = (e as CustomEvent).detail;
+      if (detail === 'spell-toggle') {
+        setPanel((p) => (p === 'spell' ? null : 'spell'));
+        return;
+      }
       if (detail === 'search' || detail === 'spell') {
         setPanel(detail);
         if (detail === 'search') {

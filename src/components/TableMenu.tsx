@@ -49,7 +49,7 @@ export function TableMenu({
    * shows it and is disabled; it keeps the width of the widest of label and widthLabels. Without `bar`,
    * nothing here changes.
    */
-  bar?: { triggerClassName: string; busyText?: string; widthLabels?: string[]; below?: () => number };
+  bar?: { triggerClassName: string; busyText?: string; mobileBusyText?: string; widthLabels?: string[]; below?: () => number };
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width?: number } | null>(null);
@@ -160,6 +160,11 @@ export function TableMenu({
             {it.label}
             <span className="text-[10px] leading-tight text-gray-500">{reason}</span>
           </span>
+        ) : bar && it.kind === 'check' ? (
+          <>
+            <span className="flex-1">{it.label}</span>
+            <span aria-hidden className="text-[12px] text-[#1565A3]">{it.checked ? '✓' : ''}</span>
+          </>
         ) : bar && it.kind !== 'check' && it.hint ? (
           <>
             <span className="flex-1">{it.label}</span>
@@ -192,6 +197,11 @@ export function TableMenu({
       ? 'text-white hover:bg-white/20 border-white/40'
       : 'text-gray-600 hover:bg-gray-100 border-gray-300 bg-white';
 
+  const chevron = (
+    <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="none" className={open ? 'rotate-180' : undefined}>
+      <path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  );
   return (
     <>
       {bar ? (
@@ -201,33 +211,38 @@ export function TableMenu({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          disabled={!!bar.busyText}
-          onClick={() => setOpen((v) => !v)}
+          aria-disabled={bar.busyText ? true : undefined}
+          onClick={() => {
+            if (!bar.busyText) setOpen((v) => !v);
+          }}
           onKeyDown={(e) => {
-            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open) {
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open && !bar.busyText) {
               e.preventDefault();
               focusLast.current = e.key === 'ArrowUp';
               setOpen(true);
             }
           }}
-          className={`inline-flex items-center justify-center gap-1 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] focus-visible:ring-offset-1 ${bar.triggerClassName}`}
+          className={`inline-flex items-center justify-start text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] focus-visible:ring-offset-1 ${bar.triggerClassName}`}
         >
-          {/* every label in one cell: the button keeps the widest one's width when it switches */}
-          <span className="grid">
+          {/* Phones (below 768px): auto width, the label or the short busy word, chevron 4px after it. */}
+          <span className="flex items-center gap-1 md:hidden">
+            <span>{bar.busyText ? bar.mobileBusyText ?? bar.busyText : text ?? label}</span>
+            {chevron}
+          </span>
+          {/* 768px up: every label in one cell so the button keeps the widest one's width; the shown label is
+              left-aligned with its chevron 4px after it, and the held width stays as empty space on the right. */}
+          <span className="hidden md:grid" aria-hidden>
             {[text ?? label, ...(bar.widthLabels || [])].map((t, i) => (
-              <span
-                key={i}
-                aria-hidden={i > 0 || undefined}
-                className={`col-start-1 row-start-1 ${i === 0 ? (bar.busyText ? 'invisible' : '') : 'invisible'}`}
-              >
-                {t}
+              <span key={i} className="col-start-1 row-start-1 flex items-center gap-1 invisible">
+                <span>{t}</span>
+                {chevron}
               </span>
             ))}
-            {bar.busyText ? <span className="col-start-1 row-start-1">{bar.busyText}</span> : null}
+            <span className="col-start-1 row-start-1 flex items-center gap-1">
+              <span>{bar.busyText || (text ?? label)}</span>
+              {chevron}
+            </span>
           </span>
-          <svg aria-hidden width="10" height="10" viewBox="0 0 10 10" fill="none" className={open ? 'rotate-180' : undefined}>
-            <path d="M2 3.5 5 6.5 8 3.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
-          </svg>
         </button>
       ) : (
         <button
