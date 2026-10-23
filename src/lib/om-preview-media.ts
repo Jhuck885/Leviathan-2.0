@@ -16,7 +16,7 @@ import {
 } from './om-media';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
-import { escHtml, formatRichText, formatInlineMarks, formatScriptMarks, stripScriptMarks } from './om-rich-text';
+import { escHtml, visibleRichText, formatRichText, formatInlineMarks, formatScriptMarks } from './om-rich-text';
 import { buildTableCaptionMap, stripTableNumberPrefix } from './om-table-numbering';
 import { resolvedTableWidth } from './om-table-col-widths';
 import { tableMergeLayout } from './om-table-merge';
@@ -77,13 +77,13 @@ function renderTocTable(tbl: SectionTable): string {
   let html = `<div class="om-attach-index" style="margin:8px 0 18px;font-family:${OM_FONT_STACK};">`;
   const title = (tbl.title || '').trim();
   if (title && !isRedundantSectionTitle(title)) {
-    html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;font-family:${OM_FONT_STACK};">${esc(stripScriptMarks(title))}</p>`;
+    html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;font-family:${OM_FONT_STACK};">${esc(visibleRichText(title))}</p>`;
   }
   rows.forEach((row) => {
     const name = (row[0] || '').trim();
-    const page = row[1] || '';
+    const page = visibleRichText(row[1] || '');
     // Attachment Index text prints plain: marker text pasted in from a table cell is dropped.
-    html += renderTocAttachmentLine(stripScriptMarks(name), page);
+    html += renderTocAttachmentLine(visibleRichText(name), page);
   });
   html += `</div>`;
   return html;
