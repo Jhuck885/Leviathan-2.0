@@ -30,6 +30,7 @@ import {
   removeFromRegister,
   clearRegister,
 } from '@/lib/register-api';
+import { registerCsvBlob } from '@/lib/register-csv';
 import { OmTemplateSelects } from './OmTemplateSelects';
 import { WspTemplateSelect } from './WspTemplateSelect';
 import { type WetTemplateId, isWetTemplateId, DEFAULT_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
@@ -402,37 +403,7 @@ export function DocumentNumberGenerator() {
 
   function exportCSV() {
     if (!register.length) return;
-    const headers = [
-      'Document Number',
-      'Status',
-      'Project Type',
-      'Project Number',
-      'Client',
-      'Description',
-      'Category',
-      'Doc Type',
-      'Revision',
-      'Created By',
-      'Created',
-    ];
-    const rows = register.map((r) => [
-      r.documentNumber,
-      r.status,
-      r.projectType,
-      r.projectNumber,
-      r.client,
-      r.description,
-      { eng: 'Engineering', proc: 'Procedure', om: 'O&M' }[r.category] || r.category,
-      `${r.docType} - ${r.docTypeName}`,
-      formatRevisionTag(r.revision),
-      r.createdBy || '',
-      r.createdAt,
-    ]);
-    let csv = headers.join(',') + '\n';
-    rows.forEach((row) => {
-      csv += row.map((cell) => `"${String(cell || '').replace(/"/g, '""')}"`).join(',') + '\n';
-    });
-    const blob = new Blob([csv], { type: 'text/csv' });
+    const blob = registerCsvBlob(register);
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
