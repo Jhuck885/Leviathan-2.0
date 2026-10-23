@@ -361,3 +361,45 @@ describe('in-cell text formatting: Designer HOLD fixes', () => {
     expect(bad.getAttribute('aria-describedby')).toBeNull();
   });
 });
+
+describe('in-cell text formatting: table of contents cells keep whole-cell bold', () => {
+  const toc = () =>
+    table({ id: 'tToc', variant: 'toc', headers: ['Section', 'Page'], rows: [['{b}Intro{/b}', '{b}3{/b}'], ['Plain', '4']], rowKinds: ['data', 'data'] });
+  async function typeInto(el: HTMLTextAreaElement, text: string) {
+    await act(async () => {
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!;
+      set.call(el, text);
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+      await tick();
+    });
+  }
+
+  it('a TOC cell holding {b}x{/b} shows x in bold, and saving keeps {b}x{/b}', async () => {
+    const { host, rows } = await mount(toc());
+    const f = field(host, 0, 0);
+    expect(f.value).toBe('Intro');
+    expect(f.className).toContain('font-bold');
+    expect(host.querySelector('[data-om-cell="0:0"] [data-cell-rendered]')).toBeNull();
+    await focus(f);
+    expect(f.value).toBe('Intro');
+    expect(f.getAttribute('aria-describedby')).toBeNull();
+    expect(document.querySelector('[data-cell-format-hint]')).toBeNull();
+    await typeInto(f, 'Introduction');
+    expect(rows()[0][0]).toBe('{b}Introduction{/b}');
+    expect(field(host, 0, 0).value).toBe('Introduction');
+    // A plain TOC cell stays plain.
+    const p = field(host, 1, 0);
+    expect(p.className).not.toContain('font-bold');
+    await typeInto(p, 'Plain 2');
+    expect(rows()[1][0]).toBe('Plain 2');
+  });
+
+  it('grid body cells still edit the raw marks', async () => {
+    const { host, rows } = await mount(table());
+    const f = field(host, 2, 0);
+    await focus(f);
+    expect(f.value).toBe('{b}Bold{/b} cell');
+    await typeInto(f, '{b}Bold{/b} cells');
+    expect(rows()[2][0]).toBe('{b}Bold{/b} cells');
+  });
+});

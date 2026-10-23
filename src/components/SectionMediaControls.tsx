@@ -125,7 +125,12 @@ function GrowingCell({
   const ref = useRef<HTMLTextAreaElement>(null);
   const [focused, setFocused] = useState(false);
   const [hint, setHint] = useState<{ top: number; left: number } | null>(null);
-  const formatted = hasCellFormatting(value);
+  // Without `render` (table of contents cells) the field keeps the whole-cell bold behaviour: a cell
+  // stored as {b}text{/b} edits as plain text in bold, and typing keeps the wrap.
+  const legacy = !render;
+  const bold = legacy && isWrappedBold(value);
+  const shown = legacy ? unwrapBold(value) : value;
+  const formatted = !legacy && hasCellFormatting(value);
   // An unclosed mark swaps the hint for one that says so, every time the cell is entered.
   const unclosed = formatted ? unclosedCellMark(value) : null;
   const hintText = unclosed ? unclosedMarkHint(unclosed) : CELL_FORMAT_HINT;
@@ -143,7 +148,7 @@ function GrowingCell({
   };
   const fitRef = useRef(fit);
   fitRef.current = fit;
-  useEffect(fit, [value, showRendered]);
+  useEffect(fit, [shown, showRendered]);
   // A cell that gets narrower (Landscape off, a smaller window) wraps to more lines: fit its height again.
   useEffect(() => {
     const el = ref.current;
@@ -172,8 +177,8 @@ function GrowingCell({
     <textarea
       ref={ref}
       rows={1}
-      value={value}
-      onChange={(e) => onChange(e.target.value)}
+      value={shown}
+      onChange={(e) => onChange(legacy ? wrapBoldIf(e.target.value, bold) : e.target.value)}
       onFocus={(e) => {
         setFocused(true);
         if (formatted && (unclosed || !formatHintSeen())) {
@@ -187,7 +192,7 @@ function GrowingCell({
       }}
       onKeyDown={() => setHint(null)}
       aria-describedby={formatted && hintId ? hintId : undefined}
-      className={`${className}${showRendered ? ' absolute inset-0 opacity-0' : ''}`}
+      className={`${className}${bold ? ' font-bold' : ''}${showRendered ? ' absolute inset-0 opacity-0' : ''}`}
       style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none', textAlign: style?.textAlign }}
     />
   );
