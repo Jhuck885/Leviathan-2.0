@@ -35,7 +35,7 @@ export function checkPasswordRules(password: string): PasswordRuleResult[] {
     { id: 'number', label: 'At least 1 number', met: NUMBER.test(pw) },
     {
       id: 'special',
-      label: 'At least 1 special character, such as ! @ # $ %',
+      label: 'At least 1 special character (!\u00A0@\u00A0#\u00A0$\u00A0%)',
       met: SPECIAL.test(pw),
     },
     {

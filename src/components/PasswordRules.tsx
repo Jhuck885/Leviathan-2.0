@@ -21,7 +21,10 @@ export function PasswordRules({ id, password }: { id: string; password: string }
             key={r.id}
             className={`flex items-start gap-2 ${r.met ? 'text-green-800' : 'text-gray-600'}`}
           >
-            <span aria-hidden="true" className="w-4 shrink-0 text-center font-bold">
+            <span
+              aria-hidden="true"
+              className={`w-4 shrink-0 text-center font-bold ${r.met ? '' : 'text-[#6B7280]'}`}
+            >
               {r.met ? '✓' : r.id === 'maxBytes' ? '✕' : '○'}
             </span>
             <span>
