@@ -1,0 +1,800 @@
+'use client';
+
+// Word-style Navigation pane for the O&M Builder (behind OM_NAV_PANE_ENABLED in om-nav-pane.ts / ?navpane=1).
+// Docked left pane at 1024px and up, overlay at 768-1023px, drawer on phones. Search sits at the
+// top; Headings is the section tree, Results lists the hits. Pages comes with the next update.
+// It reuses the builder's search (searchSectionText / applySearchHighlight) and the
+// cross-reference jump; nothing here prints (print:hidden).
+
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent as ReactKeyboardEvent,
+  type PointerEvent as ReactPointerEvent,
+} from 'react';
+import { buildSectionTextEntries } from './om-builder-section-entries';
+import { useXrefContext } from './om-xref-context';
+import type { CustomSection } from './OmSectionInsert';
+import type { FixedSection } from '@/lib/om-template';
+import type { SectionOverrides } from '@/lib/om-section-overrides';
+import type { MediaMap } from '@/lib/om-media';
+import type { OmCoverData, RevisionRow } from '@/lib/om-front-matter';
+import {
+  applySearchHighlight,
+  clearSearchHighlight,
+  searchSectionText,
+  type SectionSearchHit,
+} from '@/lib/om-section-text';
+import { openCanvasMajor } from '@/lib/om-xref-jump';
+import { OM_CANVAS_MAX_PX } from './OmLandscapeBadge';
+import {
+  NAV_W_STEP,
+  ancestorsOf,
+  buildHeadingTree,
+  canvasKeyFor,
+  clampNavWidth,
+  currentHeadingId,
+  hitHeading,
+  hitsInDocumentOrder,
+  navPaneMode,
+  parentIds,
+  splitSnippet,
+  stepResult,
+  treeKey,
+  visibleRows,
+  type NavPaneMode,
+} from '@/lib/om-nav-pane';
+import {
+  NAV_PANE_ID,
+  NAV_TOGGLE_ID,
+  initNavPaneState,
+  readNavWidth,
+  setNavPaneOpen,
+  useNavPaneOpen,
+  writeNavWidth,
+} from '@/lib/om-nav-pane-state';
+
+/** Same event as openOmDocTool() in OmDocToolsBar. */
+const OPEN_EVENT = 'om-open-doc-tool';
+export const NAV_SEARCH_ID = 'om-nav-search';
+export const CANVAS_ROOT_ID = 'om-canvas-root';
+
+const INK = 'text-[#1C1C1C]';
+const BLUE = '#1565A3';
+const FOCUS =
+  'focus:outline-none focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-[#1565A3]';
+
+type Tab = 'headings' | 'results';
+
+const cssEscape = (v: string) =>
+  typeof CSS !== 'undefined' && CSS.escape ? CSS.escape(v) : v.replace(/["\\]/g, '\\$&');
+
+type Props = {
+  fixed: FixedSection[];
+  fields: Record<string, string>;
+  customSections: Record<number, CustomSection[]>;
+  sectionOverrides: SectionOverrides;
+  sectionGroups: { major: number; subs: { key: string }[] }[];
+  mediaMap?: MediaMap;
+  cover?: OmCoverData | null;
+  revisionRows?: RevisionRow[];
+  documentNumber?: string;
+  setOpenMajors: React.Dispatch<React.SetStateAction<Record<number, boolean>>>;
+  setOpenSubs: React.Dispatch<React.SetStateAction<Record<string, boolean>>>;
+};
+
+function useViewportMode(): NavPaneMode {
+  const [mode, setMode] = useState<NavPaneMode>('docked');
+  useEffect(() => {
+    const on = () => setMode(navPaneMode(window.innerWidth));
+    on();
+    window.addEventListener('resize', on);
+    return () => window.removeEventListener('resize', on);
+  }, []);
+  return mode;
+}
+
+/** Opens the pane and puts the caret in its search field (Ctrl/Cmd+F, openOmDocTool('search')). */
+export function openNavPaneSearch() {
+  if (typeof window === 'undefined') return;
+  setNavPaneOpen(true, navPaneMode(window.innerWidth) === 'docked');
+  window.setTimeout(() => {
+    const el = document.getElementById(NAV_SEARCH_ID) as HTMLInputElement | null;
+    el?.focus();
+    el?.select();
+  }, 30);
+}
+
+/** The pane's toggle: hosted by the bottom bar on main, by the document strip later. */
+export function OmNavPaneToggle({ className }: { className?: string }) {
+  const open = useNavPaneOpen();
+  return (
+    <button
+      type="button"
+      id={NAV_TOGGLE_ID}
+      aria-label="Navigation pane"
+      title="Navigation pane (Ctrl+F to search)"
+      aria-expanded={open}
+      aria-controls={NAV_PANE_ID}
+      onClick={() => setNavPaneOpen(!open, navPaneMode(window.innerWidth) === 'docked')}
+      className={
+        className ||
+        `inline-flex items-center justify-center w-9 h-9 rounded border-[1.5px] ${
+          open ? 'border-[#1565A3] text-[#1565A3] bg-[#EEF4FA]' : 'border-gray-300 text-mci-charcoal bg-white'
+        } hover:border-[#1565A3] ${FOCUS}`
+      }
+    >
+      <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+        <rect x="2.5" y="3.5" width="15" height="13" rx="1.5" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M7.5 3.5v13" stroke="currentColor" strokeWidth="1.5" />
+        <path d="M4.5 7h1.5M4.5 9.5h1.5M4.5 12h1.5" stroke="currentColor" strokeWidth="1.2" strokeLinecap="round" />
+      </svg>
+    </button>
+  );
+}
+
+/** Top under the sticky app header (and the document strip once it lands); bottom above the doc bar. */
+function useChromeOffsets(open: boolean): { top: number; bottom: number } {
+  const [off, setOff] = useState({ top: 56, bottom: 0 });
+  useLayoutEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const header = document.querySelector('header');
+      const strip = document.getElementById('om-doc-strip');
+      const bar = document.querySelector('[data-om-doc-bar]');
+      const top = (header ? header.getBoundingClientRect().height : 0) + (strip ? strip.getBoundingClientRect().height : 0);
+      const bottom = bar ? bar.getBoundingClientRect().height : 0;
+      setOff((p) => (p.top === top && p.bottom === bottom ? p : { top, bottom }));
+    };
+    measure();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
+    ['header', '#om-doc-strip', '[data-om-doc-bar]'].forEach((s) => {
+      const el = document.querySelector(s);
+      if (el && ro) ro.observe(el);
+    });
+    window.addEventListener('resize', measure);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', measure);
+    };
+  }, [open]);
+  return off;
+}
+
+export function OmNavPane({
+  fixed,
+  fields,
+  customSections,
+  sectionOverrides,
+  sectionGroups,
+  mediaMap,
+  cover,
+  revisionRows,
+  documentNumber,
+  setOpenMajors,
+  setOpenSubs,
+}: Props) {
+  const xref = useXrefContext();
+  const open = useNavPaneOpen();
+  const mode = useViewportMode();
+  const docked = mode === 'docked';
+  const { top, bottom } = useChromeOffsets(open);
+  const [width, setWidth] = useState(280);
+  const [tab, setTab] = useState<Tab>('headings');
+  const prevTab = useRef<Tab>('headings');
+  const [query, setQuery] = useState('');
+  const [activeHit, setActiveHit] = useState(0);
+  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
+  const [current, setCurrent] = useState<string | null>(null);
+  const [focusedRow, setFocusedRow] = useState<string | null>(null);
+  const paneRef = useRef<HTMLElement | null>(null);
+  const treeRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Record<string, HTMLButtonElement | null>>({});
+  const spyPausedUntil = useRef(0);
+  const pinned = useRef<string | null>(null);
+  const opener = useRef<HTMLElement | null>(null);
+
+  useEffect(() => {
+    initNavPaneState();
+    setWidth(readNavWidth());
+  }, []);
+
+  // ---- Search (the bar's search, moved up here) ----
+  const parentHeadings = useMemo(() => {
+    const map: Record<string, string> = {};
+    const fixedNums = new Set(fixed.map(([, , num]) => num));
+    sectionGroups.forEach((g) =>
+      g.subs.forEach((s) => {
+        if (/^\d+\.\d+/.test(s.key) && !fixedNums.has(s.key)) map[s.key] = s.key;
+      })
+    );
+    return map;
+  }, [fixed, sectionGroups]);
+
+  const entries = useMemo(
+    () =>
+      buildSectionTextEntries({
+        fixed,
+        fields,
+        customSections,
+        sectionOverrides,
+        parentHeadings,
+        mediaMap,
+        cover,
+        revisionRows,
+        documentNumber,
+      }),
+    [fixed, fields, customSections, sectionOverrides, parentHeadings, mediaMap, cover, revisionRows, documentNumber]
+  );
+
+  const hits = useMemo(() => hitsInDocumentOrder(searchSectionText(entries, query)), [entries, query]);
+  const searching = query.trim().length > 0;
+
+  useEffect(() => setActiveHit(0), [query]);
+
+  useEffect(() => {
+    if (!searching || !hits.length) return;
+    const hit = hits[activeHit] || hits[0];
+    const t = window.setTimeout(() => applySearchHighlight(hit), 60);
+    return () => window.clearTimeout(t);
+  }, [searching, hits, activeHit]);
+
+  useEffect(() => {
+    if (!searching) clearSearchHighlight();
+  }, [searching]);
+
+  useEffect(() => () => clearSearchHighlight(), []);
+
+  const closeTransient = useCallback(() => {
+    if (!docked) setNavPaneOpen(false, false);
+  }, [docked]);
+
+  const goHit = useCallback(
+    (hit: SectionSearchHit, index: number) => {
+      setActiveHit(index);
+      openCanvasMajor(hit.major, sectionGroups, setOpenMajors, setOpenSubs);
+      window.setTimeout(() => applySearchHighlight(hit), 140);
+    },
+    [sectionGroups, setOpenMajors, setOpenSubs]
+  );
+
+  const step = useCallback(
+    (dir: 1 | -1) => {
+      if (!hits.length) return;
+      const i = stepResult(activeHit, hits.length, dir);
+      goHit(hits[i], i);
+    },
+    [hits, activeHit, goHit]
+  );
+
+  const onQuery = (v: string) => {
+    const had = query.trim().length > 0;
+    const has = v.trim().length > 0;
+    if (!had && has) {
+      prevTab.current = tab;
+      setTab('results');
+    }
+    if (had && !has) setTab(prevTab.current);
+    setQuery(v);
+  };
+
+  const focusCanvas = () => {
+    const root = document.getElementById(CANVAS_ROOT_ID);
+    if (!docked) setNavPaneOpen(false, false);
+    if (!root) return;
+    // Focusable only for this hand-off, so clicks in the canvas behave as before.
+    if (!root.hasAttribute('tabindex')) {
+      root.setAttribute('tabindex', '-1');
+      root.addEventListener('blur', () => root.removeAttribute('tabindex'), { once: true });
+    }
+    root.focus({ preventScroll: true });
+  };
+
+  const onSearchKey = (e: ReactKeyboardEvent<HTMLInputElement>) => {
+    if (e.key === 'Enter' || e.key === 'F3') {
+      e.preventDefault();
+      step(e.shiftKey ? -1 : 1);
+    } else if (e.key === 'Escape') {
+      e.preventDefault();
+      e.stopPropagation();
+      if (query) onQuery('');
+      else focusCanvas();
+    }
+  };
+
+  // Ctrl/Cmd+F and openOmDocTool('search') open the pane's search; F3 steps through results.
+  const stepRef = useRef(step);
+  stepRef.current = step;
+  const searchingRef = useRef(searching);
+  searchingRef.current = searching;
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        opener.current = document.activeElement as HTMLElement | null;
+        openNavPaneSearch();
+      } else if (e.key === 'F3' && searchingRef.current) {
+        e.preventDefault();
+        stepRef.current(e.shiftKey ? -1 : 1);
+      }
+    };
+    const onOpen = (e: Event) => {
+      if ((e as CustomEvent).detail === 'search') {
+        opener.current = document.activeElement as HTMLElement | null;
+        openNavPaneSearch();
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    window.addEventListener(OPEN_EVENT, onOpen as EventListener);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      window.removeEventListener(OPEN_EVENT, onOpen as EventListener);
+    };
+  }, []);
+
+  // ---- Headings ----
+  const targets = useMemo(() => xref?.targets ?? [], [xref?.targets]);
+  const tree = useMemo(() => buildHeadingTree(targets), [targets]);
+  const rows = useMemo(() => visibleRows(tree, collapsed), [tree, collapsed]);
+  const allParents = useMemo(() => parentIds(tree), [tree]);
+  const anyExpanded = allParents.some((id) => !collapsed.has(id));
+
+  // The row to mark: the section in view, or its nearest shown ancestor when it is folded away.
+  const shownCurrent = useMemo(() => {
+    if (!current) return null;
+    if (rows.some((r) => r.node.id === current)) return current;
+    return ancestorsOf(tree, current).find((id) => rows.some((r) => r.node.id === id)) || null;
+  }, [current, rows, tree]);
+
+  // Scroll spy: follows the canvas while the pane is open.
+  useEffect(() => {
+    if (!open) return;
+    const ids = targets.map((t) => t.id);
+    let raf = 0;
+    const run = () => {
+      raf = 0;
+      if (Date.now() < spyPausedUntil.current) return;
+      const found = currentHeadingId(
+        ids,
+        (tid) => {
+          const el = document.getElementById('om-sec-' + canvasKeyFor(tid));
+          return el ? el.getBoundingClientRect().top : null;
+        },
+        top + 72
+      );
+      // A clicked heading whose canvas card starts with its first subsection stays marked
+      // until the user scrolls by hand.
+      const pin = pinned.current;
+      const id = pin && found && found !== pin && ancestorsOf(tree, found).includes(pin) ? pin : found;
+      setCurrent(id);
+    };
+    const onScroll = () => {
+      if (!raf) raf = window.requestAnimationFrame(run);
+    };
+    const unpin = () => {
+      pinned.current = null;
+    };
+    run();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    window.addEventListener('wheel', unpin, { passive: true });
+    window.addEventListener('touchmove', unpin, { passive: true });
+    return () => {
+      window.removeEventListener('wheel', unpin);
+      window.removeEventListener('touchmove', unpin);
+      window.removeEventListener('scroll', onScroll);
+      if (raf) window.cancelAnimationFrame(raf);
+    };
+  }, [open, targets, top, tree]);
+
+  // Keep the marked row in view inside the pane.
+  useEffect(() => {
+    if (!open || tab !== 'headings' || !shownCurrent || !treeRef.current) return;
+    const row = treeRef.current.querySelector<HTMLElement>(`[data-nav-id="${cssEscape(shownCurrent)}"]`);
+    row?.scrollIntoView?.({ block: 'nearest' });
+  }, [open, tab, shownCurrent]);
+
+  const goHeading = useCallback(
+    (id: string) => {
+      setCurrent(id);
+      setFocusedRow(id);
+      spyPausedUntil.current = Date.now() + 900;
+      pinned.current = id;
+      xref?.jump?.(id);
+      closeTransient();
+    },
+    [xref, closeTransient]
+  );
+
+  const toggleRow = (id: string) =>
+    setCollapsed((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+
+  const rovingRow = focusedRow && rows.some((r) => r.node.id === focusedRow) ? focusedRow : shownCurrent || rows[0]?.node.id || null;
+
+  const onTreeKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!rovingRow) return;
+    const r = treeKey(e.key, rows, rovingRow, collapsed);
+    if (!r) return;
+    e.preventDefault();
+    if ('focus' in r) {
+      setFocusedRow(r.focus);
+      window.requestAnimationFrame(() =>
+        treeRef.current?.querySelector<HTMLElement>(`[data-nav-id="${cssEscape(r.focus)}"]`)?.focus()
+      );
+    } else if ('expand' in r) toggleRow(r.expand);
+    else if ('collapse' in r) toggleRow(r.collapse);
+    else if ('go' in r) goHeading(r.go);
+  };
+
+  // ---- Tabs ----
+  const onTabKey = (e: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const next: Tab = tab === 'headings' ? 'results' : 'headings';
+    setTab(next);
+    tabRefs.current[next]?.focus();
+  };
+
+  // ---- Overlay / drawer: scrim, focus trap, swipe, focus return ----
+  const close = useCallback(() => {
+    const inside = paneRef.current?.contains(document.activeElement);
+    setNavPaneOpen(false, docked);
+    if (inside || !docked) {
+      const back = opener.current && document.contains(opener.current) ? opener.current : document.getElementById(NAV_TOGGLE_ID);
+      window.setTimeout(() => back?.focus(), 0);
+    }
+  }, [docked]);
+
+  useEffect(() => {
+    if (open && !docked && !paneRef.current?.contains(document.activeElement)) {
+      if (!opener.current) opener.current = document.activeElement as HTMLElement | null;
+      window.setTimeout(() => {
+        if (!paneRef.current?.contains(document.activeElement)) paneRef.current?.querySelector<HTMLElement>('input,button')?.focus();
+      }, 30);
+    }
+    if (!open) opener.current = null;
+  }, [open, docked]);
+
+  const onPaneKey = (e: ReactKeyboardEvent<HTMLElement>) => {
+    if (docked) return;
+    if (e.key === 'Escape' && !(e.target instanceof HTMLInputElement && query)) {
+      e.preventDefault();
+      close();
+      return;
+    }
+    if (e.key !== 'Tab' || !paneRef.current) return;
+    const items = Array.from(
+      paneRef.current.querySelectorAll<HTMLElement>('input,button:not([disabled]),[tabindex="0"]')
+    ).filter((el) => el.offsetParent !== null || el === document.activeElement);
+    if (!items.length) return;
+    const first = items[0];
+    const last = items[items.length - 1];
+    if (e.shiftKey && document.activeElement === first) {
+      e.preventDefault();
+      last.focus();
+    } else if (!e.shiftKey && document.activeElement === last) {
+      e.preventDefault();
+      first.focus();
+    }
+  };
+
+  const touchX = useRef<number | null>(null);
+
+  // ---- Docked: the canvas narrows beside the pane ----
+  useEffect(() => {
+    const rootStyle = document.documentElement.style;
+    if (open && docked) {
+      rootStyle.setProperty('--om-nav-pad', `${width}px`);
+      // The canvas column centres in the room beside the pane (its auto margin, plus the pane).
+      rootStyle.setProperty('--om-nav-ml', `calc(${width}px + max(0px, (100% - ${width}px - ${OM_CANVAS_MAX_PX}px) / 2))`);
+    } else {
+      rootStyle.removeProperty('--om-nav-pad');
+      rootStyle.removeProperty('--om-nav-ml');
+    }
+    return () => {
+      rootStyle.removeProperty('--om-nav-pad');
+      rootStyle.removeProperty('--om-nav-ml');
+    };
+  }, [open, docked, width]);
+
+  // ---- Resize handle ----
+  const drag = useRef<{ x: number; w: number } | null>(null);
+  const onHandleDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    drag.current = { x: e.clientX, w: width };
+    e.currentTarget.setPointerCapture?.(e.pointerId);
+  };
+  const onHandleMove = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (!drag.current) return;
+    setWidth(clampNavWidth(drag.current.w + e.clientX - drag.current.x));
+  };
+  const onHandleUp = () => {
+    if (!drag.current) return;
+    drag.current = null;
+    writeNavWidth(width);
+  };
+  const onHandleKey = (e: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault();
+    const w = clampNavWidth(width + (e.key === 'ArrowRight' ? NAV_W_STEP : -NAV_W_STEP));
+    setWidth(w);
+    writeNavWidth(w);
+  };
+
+  if (!open) return null;
+
+  const paneWidth = mode === 'drawer' ? 'min(85vw, 360px)' : `${width}px`;
+  const frame =
+    mode === 'drawer'
+      ? { top: 0, bottom: 0 }
+      : { top, bottom };
+
+  return (
+    <>
+      {!docked ? (
+        <div
+          aria-hidden="true"
+          data-testid="om-nav-scrim"
+          onClick={close}
+          className={`print:hidden fixed inset-0 bg-black/20 ${mode === 'drawer' ? 'z-[70]' : 'z-[45]'}`}
+        />
+      ) : null}
+      <nav
+        id={NAV_PANE_ID}
+        ref={paneRef}
+        aria-label="Document navigation"
+        aria-modal={mode === 'drawer' ? true : undefined}
+        role={mode === 'drawer' ? 'dialog' : undefined}
+        data-mode={mode}
+        onKeyDown={onPaneKey}
+        onTouchStart={(e) => (touchX.current = e.touches[0]?.clientX ?? null)}
+        onTouchEnd={(e) => {
+          const x0 = touchX.current;
+          touchX.current = null;
+          const x1 = e.changedTouches[0]?.clientX;
+          if (!docked && x0 !== null && x1 !== undefined && x0 - x1 > 60) close();
+        }}
+        style={{ ...frame, width: paneWidth }}
+        className={`print:hidden fixed left-0 flex flex-col bg-white border-r border-[#E0E0E0] ${
+          mode === 'drawer' ? 'z-[71] shadow-xl' : mode === 'overlay' ? 'z-[46] shadow-[2px_0_8px_rgba(0,0,0,0.12)]' : 'z-[40]'
+        }`}
+      >
+        {/* Title row */}
+        <div className="h-10 shrink-0 flex items-center justify-between pl-3 pr-2">
+          <h2 className={`text-[14px] font-semibold ${INK}`}>Navigation</h2>
+          <button
+            type="button"
+            onClick={close}
+            aria-label="Close navigation pane"
+            title="Close"
+            className={`inline-flex items-center justify-center w-6 h-6 rounded text-[#4A4A4A] hover:bg-gray-100 hover:text-[#1C1C1C] text-lg leading-none ${FOCUS}`}
+          >
+            ×
+          </button>
+        </div>
+
+        {/* Search */}
+        <div className="px-3 shrink-0">
+          <div className="relative">
+            <svg className="absolute left-2 top-1/2 -translate-y-1/2 text-[#4A4A4A]" width="14" height="14" viewBox="0 0 20 20" fill="none" aria-hidden="true">
+              <circle cx="8.5" cy="8.5" r="5.5" stroke="currentColor" strokeWidth="1.8" />
+              <path d="M13 13l4 4" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+            </svg>
+            <input
+              id={NAV_SEARCH_ID}
+              type="text"
+              role="searchbox"
+              aria-label="Search document"
+              placeholder="Search document"
+              value={query}
+              onChange={(e) => onQuery(e.target.value)}
+              onKeyDown={onSearchKey}
+              autoComplete="off"
+              spellCheck={false}
+              className={`w-full h-8 pl-7 ${query ? 'pr-7' : 'pr-2'} text-[13px] ${INK} border border-[#C8C8C8] rounded bg-white placeholder:text-[#4A4A4A] focus:outline-none focus:border-[#1565A3] focus:ring-1 focus:ring-[#1565A3]`}
+            />
+            {query ? (
+              <button
+                type="button"
+                aria-label="Clear search"
+                title="Clear search"
+                onClick={() => {
+                  onQuery('');
+                  document.getElementById(NAV_SEARCH_ID)?.focus();
+                }}
+                className={`absolute right-1 top-1/2 -translate-y-1/2 inline-flex items-center justify-center w-6 h-6 rounded text-[#4A4A4A] hover:text-[#1C1C1C] ${FOCUS}`}
+              >
+                ×
+              </button>
+            ) : null}
+          </div>
+          <div className="min-h-[28px] flex items-center justify-between">
+            <span aria-live="polite" className="text-[12px] text-[#4A4A4A]">
+              {searching ? (hits.length ? `Result ${activeHit + 1} of ${hits.length}` : 'No results') : ''}
+            </span>
+            {searching ? (
+              <span className="flex items-center">
+                <button type="button" aria-label="Previous result" title="Previous result (Shift+Enter)" disabled={!hits.length} onClick={() => step(-1)} className={`w-6 h-6 inline-flex items-center justify-center rounded text-[#4A4A4A] hover:bg-gray-100 disabled:opacity-35 ${FOCUS}`}>
+                  ↑
+                </button>
+                <button type="button" aria-label="Next result" title="Next result (Enter)" disabled={!hits.length} onClick={() => step(1)} className={`w-6 h-6 inline-flex items-center justify-center rounded text-[#4A4A4A] hover:bg-gray-100 disabled:opacity-35 ${FOCUS}`}>
+                  ↓
+                </button>
+              </span>
+            ) : null}
+          </div>
+        </div>
+
+        {/* Tabs */}
+        <div role="tablist" aria-label="Navigation views" className="shrink-0 flex gap-4 px-3 border-b border-[#E0E0E0]">
+          {(
+            [
+              ['headings', 'Headings'],
+              ['pages', 'Pages'],
+              ['results', 'Results'],
+            ] as const
+          ).map(([key, label]) => {
+            if (key === 'pages') {
+              return (
+                <button
+                  key={key}
+                  type="button"
+                  role="tab"
+                  aria-selected={false}
+                  aria-disabled="true"
+                  tabIndex={-1}
+                  title="Page thumbnails come in the next update"
+                  className="h-8 text-[13px] font-medium text-[#A0A0A0] border-b-2 border-transparent cursor-default"
+                >
+                  {label}
+                </button>
+              );
+            }
+            const active = tab === key;
+            return (
+              <button
+                key={key}
+                ref={(el) => {
+                  tabRefs.current[key] = el;
+                }}
+                type="button"
+                role="tab"
+                id={`om-nav-tab-${key}`}
+                aria-selected={active}
+                aria-controls={`om-nav-panel-${key}`}
+                tabIndex={active ? 0 : -1}
+                onClick={() => setTab(key)}
+                onKeyDown={onTabKey}
+                className={`h-8 text-[13px] font-medium border-b-2 -mb-px ${
+                  active ? `${INK} border-[#1565A3]` : 'text-[#4A4A4A] border-transparent hover:text-[#1C1C1C]'
+                } ${FOCUS}`}
+              >
+                {label}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Headings */}
+        {tab === 'headings' ? (
+          <div id="om-nav-panel-headings" role="tabpanel" aria-labelledby="om-nav-tab-headings" className="flex-1 min-h-0 flex flex-col">
+            {allParents.length ? (
+              <div className="shrink-0 flex justify-end px-3 pt-1">
+                <button
+                  type="button"
+                  onClick={() => setCollapsed(anyExpanded ? new Set(allParents) : new Set())}
+                  className={`text-[12px] text-[#4A4A4A] hover:text-[#1C1C1C] hover:underline min-h-[24px] px-1 rounded ${FOCUS}`}
+                >
+                  {anyExpanded ? 'Collapse all' : 'Expand all'}
+                </button>
+              </div>
+            ) : null}
+            <div ref={treeRef} role="tree" aria-label="Headings" onKeyDown={onTreeKey} className="flex-1 min-h-0 overflow-y-auto py-1">
+              {rows.length === 0 ? <p className="px-3 py-2 text-[13px] text-[#4A4A4A]">No headings yet.</p> : null}
+              {rows.map(({ node, depth }) => {
+                const isCurrent = node.id === shownCurrent;
+                const hasKids = node.children.length > 0;
+                const isOpen = hasKids && !collapsed.has(node.id);
+                return (
+                  <div
+                    key={node.id}
+                    role="treeitem"
+                    data-nav-id={node.id}
+                    aria-level={depth + 1}
+                    aria-expanded={hasKids ? isOpen : undefined}
+                    aria-selected={isCurrent}
+                    aria-current={isCurrent ? 'location' : undefined}
+                    tabIndex={node.id === rovingRow ? 0 : -1}
+                    title={node.label}
+                    onFocus={() => setFocusedRow(node.id)}
+                    onClick={() => goHeading(node.id)}
+                    style={{ paddingLeft: 8 + depth * 16, ...(isCurrent ? { boxShadow: `inset 2px 0 0 ${BLUE}` } : null) }}
+                    className={`h-7 flex items-center gap-1 pr-3 cursor-pointer text-[13px] ${INK} ${
+                      depth === 0 ? 'font-medium' : 'font-normal'
+                    } ${isCurrent ? 'bg-[#EEF4FA]' : 'hover:bg-[#F3F3F3]'} ${FOCUS}`}
+                  >
+                    <span
+                      aria-hidden="true"
+                      onClick={(e) => {
+                        if (!hasKids) return;
+                        e.stopPropagation();
+                        toggleRow(node.id);
+                      }}
+                      className={`shrink-0 w-4 h-4 inline-flex items-center justify-center text-[10px] text-[#4A4A4A] ${hasKids ? 'hover:text-[#1C1C1C]' : ''}`}
+                    >
+                      {hasKids ? (isOpen ? '▾' : '▸') : ''}
+                    </span>
+                    <span className="truncate">{node.label}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </div>
+        ) : null}
+
+        {/* Results */}
+        {tab === 'results' ? (
+          <div id="om-nav-panel-results" role="tabpanel" aria-labelledby="om-nav-tab-results" className="flex-1 min-h-0 overflow-y-auto">
+            {!searching ? (
+              <p className="px-3 py-3 text-[13px] text-[#4A4A4A]">Search the document to see results here.</p>
+            ) : hits.length === 0 ? (
+              <p className="px-3 py-3 text-[13px] text-[#4A4A4A]">No results for &ldquo;{query.trim()}&rdquo;.</p>
+            ) : (
+              <ul className="divide-y divide-[#E0E0E0]">
+                {hits.map((h, i) => {
+                  const isCurrent = i === activeHit;
+                  const parts = splitSnippet(h.snippet, h.matchText || query.trim());
+                  return (
+                    <li key={`${h.key}-${h.where}-${h.matchStart}-${i}`}>
+                      <button
+                        type="button"
+                        aria-current={isCurrent ? 'true' : undefined}
+                        onClick={() => {
+                          goHit(h, i);
+                          closeTransient();
+                        }}
+                        style={isCurrent ? { boxShadow: `inset 2px 0 0 ${BLUE}` } : undefined}
+                        className={`w-full text-left px-3 py-2 ${isCurrent ? 'bg-[#EEF4FA]' : 'hover:bg-[#F3F3F3]'} ${FOCUS}`}
+                      >
+                        <span className="block text-[12px] text-[#4A4A4A] truncate">{hitHeading(h)}</span>
+                        <span className={`block text-[13px] ${INK} line-clamp-2 break-words`}>
+                          {parts.before}
+                          {parts.match ? <strong className="font-semibold">{parts.match}</strong> : null}
+                          {parts.after}
+                        </span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
+        ) : null}
+
+        {docked ? (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize navigation pane"
+            aria-valuemin={240}
+            aria-valuemax={400}
+            aria-valuenow={width}
+            tabIndex={0}
+            onPointerDown={onHandleDown}
+            onPointerMove={onHandleMove}
+            onPointerUp={onHandleUp}
+            onKeyDown={onHandleKey}
+            className={`absolute top-0 -right-[2px] h-full w-1 cursor-col-resize hover:bg-[#1565A3]/30 ${FOCUS}`}
+          />
+        ) : null}
+      </nav>
+    </>
+  );
+}

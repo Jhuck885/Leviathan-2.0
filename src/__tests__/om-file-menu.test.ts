@@ -19,6 +19,8 @@ vi.mock('@/components/OmSaveCloseButton', () => ({
 vi.mock('@/lib/om-start-blank', () => ({ startBlankOmSession: () => calls.push('blank') }));
 
 import { OmBuilderToolsSlot } from '@/components/OmBuilderToolsSlot';
+import { NAV_PANE_FLAG_KEY } from '@/lib/om-nav-pane';
+import { NAV_TOGGLE_ID } from '@/lib/om-nav-pane-state';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -214,5 +216,44 @@ describe('File menu keyboard', () => {
     expect(focused()).toBe('Save draft');
     await key(menu()!, 'Tab');
     expect(menu()).toBeNull();
+  });
+});
+
+describe('navigation pane flag (#94 merged)', () => {
+  afterEach(() => localStorage.clear());
+  const stripButtons = () =>
+    [...host.querySelectorAll<HTMLButtonElement>('#om-doc-strip button')].map((b) => b.getAttribute('aria-label') || b.textContent?.trim());
+
+  it('flag off: no pane toggle; the magnifier, Ctrl+F and openOmDocTool search work as before', async () => {
+    localStorage.removeItem(NAV_PANE_FLAG_KEY);
+    await render();
+    expect(host.querySelector('#' + NAV_TOGGLE_ID)).toBeNull();
+    expect(stripButtons()[0]).toBe('File');
+    expect(host.querySelector('button[aria-label="Search document"]')).not.toBeNull();
+    await key(document.body, 'f'); // plain f does nothing
+    await act(async () => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
+    });
+    expect(host.querySelector('#om-document-search')).not.toBeNull();
+  });
+
+  it('flag on: the pane toggle sits left of File, the magnifier is gone, and search events are left to the pane', async () => {
+    localStorage.setItem(NAV_PANE_FLAG_KEY, '1');
+    await render();
+    const btns = stripButtons();
+    expect(btns[0]).toBe('Navigation pane');
+    expect(btns[1]).toBe('File');
+    expect(host.querySelector('button[aria-label="Search document"]')).toBeNull();
+    const ev = new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true });
+    await act(async () => {
+      window.dispatchEvent(ev);
+      window.dispatchEvent(new CustomEvent('om-open-doc-tool', { detail: 'search' }));
+    });
+    expect(host.querySelector('#om-document-search')).toBeNull();
+    // Spell check still toggles from the File menu with the pane on.
+    await act(async () => {
+      window.dispatchEvent(new CustomEvent('om-open-doc-tool', { detail: 'spell-toggle' }));
+    });
+    expect(host.textContent).toMatch(/spell/i);
   });
 });

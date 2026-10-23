@@ -1,0 +1,238 @@
+// @vitest-environment jsdom
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { act, createElement } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { OmDocToolsBar, openOmDocTool } from '@/components/OmDocToolsBar';
+import { OmNavPane, OmNavPaneToggle, NAV_SEARCH_ID } from '@/components/OmNavPane';
+import { XrefContext, type XrefContextValue } from '@/components/om-xref-context';
+import { getOmTemplate } from '@/lib/om-template';
+import { emptySectionOverrides } from '@/lib/om-section-overrides';
+import { listXrefTargets } from '@/lib/om-xref';
+import { NAV_PANE_FLAG_KEY } from '@/lib/om-nav-pane';
+import { resetNavPaneStateForTests } from '@/lib/om-nav-pane-state';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+const tpl = getOmTemplate('TRT', { wetTemplateId: 'plh-goby', documentNumber: 'MCI-TRT-9999997-OMM-REV0' });
+const subs = tpl.fixed.filter(([, level]) => level === 2);
+const fields: Record<string, string> = {
+  [subs[0][0]]: 'The zebrafish bed is backwashed daily.',
+  [subs[3][0]]: 'Replace Zebrafish every five years.',
+};
+const targets = listXrefTargets({ fixed: tpl.fixed, customSections: {}, overrides: emptySectionOverrides(), parentHeadings: tpl.parentHeadings });
+
+let root: Root | null = null;
+let host: HTMLDivElement;
+const jump = vi.fn();
+const setOpenMajors = vi.fn();
+const setOpenSubs = vi.fn();
+
+function render(paneToo: boolean) {
+  host = document.createElement('div');
+  document.body.appendChild(host);
+  const canvas = document.createElement('div');
+  canvas.id = 'om-canvas-root';
+  document.body.appendChild(canvas);
+  const xref: XrefContextValue = { targets, resolve: () => ({ state: 'ok', label: '' }) as never, jump };
+  const bar = createElement(OmDocToolsBar, { entries: [], onJump: () => {}, onExpandAll: () => {} });
+  const pane = paneToo
+    ? createElement(OmNavPane, {
+        fixed: tpl.fixed,
+        fields,
+        customSections: {},
+        sectionOverrides: emptySectionOverrides(),
+        sectionGroups: tpl.sectionGroups,
+        setOpenMajors,
+        setOpenSubs,
+      })
+    : null;
+  // Since #93 the toggle lives in the document strip, left of File (OmBuilderToolsSlot); stand it in here.
+  const toggle = paneToo ? createElement(OmNavPaneToggle) : null;
+  root = createRoot(host);
+  act(() => {
+    root!.render(createElement(XrefContext.Provider, { value: xref }, pane, toggle, bar));
+  });
+}
+
+const flush = async (ms = 60) => {
+  await act(async () => {
+    vi.advanceTimersByTime(ms);
+  });
+};
+
+const ctrlF = () =>
+  act(() => {
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'f', ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+
+const type = (el: HTMLInputElement, value: string) =>
+  act(() => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    set.call(el, value);
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+
+const key = (el: Element, k: string, extra: KeyboardEventInit = {}) =>
+  act(() => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...extra }));
+  });
+
+beforeEach(() => {
+  vi.useFakeTimers();
+  localStorage.clear();
+  resetNavPaneStateForTests();
+  jump.mockReset();
+  Element.prototype.scrollIntoView = function () {} as Element['scrollIntoView'];
+  Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1024 });
+});
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  document.body.innerHTML = '';
+  document.documentElement.style.removeProperty('--om-nav-pad');
+  vi.useRealTimers();
+});
+
+describe('flag off', () => {
+  it('leaves the strip search as it was and shows no pane toggle', async () => {
+    render(false);
+    await flush();
+    expect(document.querySelector('[aria-label="Search document"]')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Navigation pane"]')).toBeNull();
+    expect(document.getElementById(NAV_SEARCH_ID)).toBeNull();
+    ctrlF();
+    await flush();
+    expect(document.activeElement?.id).toBe('om-document-search');
+  });
+});
+
+describe('flag on', () => {
+  beforeEach(() => localStorage.setItem(NAV_PANE_FLAG_KEY, '1'));
+
+  it('moves search out of the strip: no magnifier, the toggle opens the pane', async () => {
+    render(true);
+    await flush();
+    expect(document.getElementById('om-document-search')).toBeNull();
+    expect(document.querySelector('[aria-label="Search document"]')).toBeNull();
+    const toggle = document.querySelector('[aria-label="Navigation pane"]') as HTMLButtonElement;
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(document.querySelector('nav[aria-label="Document navigation"]')).not.toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--om-nav-pad')).toBe('280px');
+    expect(document.documentElement.style.getPropertyValue('--om-nav-ml')).toBe('calc(280px + max(0px, (100% - 280px - 960px) / 2))');
+    act(() => (document.querySelector('[aria-label="Close navigation pane"]') as HTMLButtonElement).click());
+    expect(document.querySelector('nav[aria-label="Document navigation"]')).toBeNull();
+    expect(document.documentElement.style.getPropertyValue('--om-nav-pad')).toBe('');
+  });
+
+  it('Ctrl+F and openOmDocTool("search") open the pane and focus its search', async () => {
+    render(true);
+    await flush();
+    ctrlF();
+    await flush();
+    expect(document.activeElement?.id).toBe(NAV_SEARCH_ID);
+    act(() => (document.querySelector('[aria-label="Close navigation pane"]') as HTMLButtonElement).click());
+    await flush();
+    act(() => openOmDocTool('search'));
+    await flush();
+    expect(document.activeElement?.id).toBe(NAV_SEARCH_ID);
+  });
+
+  it('shows the heading tree, collapses, and jumps on click and Enter', async () => {
+    render(true);
+    await flush();
+    ctrlF();
+    await flush();
+    const tree = document.querySelector('[role="tree"]')!;
+    const items = () => Array.from(tree.querySelectorAll('[role="treeitem"]'));
+    expect(items().length).toBe(targets.length);
+    expect(items()[0].textContent).toMatch(/^.?1\.0 /);
+    const firstParent = items().find((el) => el.getAttribute('aria-expanded') === 'true')!;
+    act(() => (firstParent.querySelector('span[aria-hidden]') as HTMLElement).click());
+    expect(items().length).toBeLessThan(targets.length);
+    expect(jump).not.toHaveBeenCalled();
+    const sub = items().find((el) => el.getAttribute('aria-level') === '2')!;
+    act(() => (sub as HTMLElement).click());
+    expect(jump).toHaveBeenCalledWith(sub.getAttribute('data-nav-id'));
+    expect(sub.getAttribute('aria-current')).toBe('location');
+    act(() => (sub as HTMLElement).focus());
+    key(sub, 'ArrowDown');
+    await act(async () => {
+      vi.advanceTimersByTime(20);
+    });
+    key(tree, 'Enter');
+    expect(jump).toHaveBeenCalledTimes(2);
+    act(() => (document.querySelector('button.text-\\[12px\\]') as HTMLButtonElement).click());
+    expect(document.body.textContent).toContain('Expand all');
+  });
+
+  it('typing switches to Results with "Result n of N", steps with Enter and the arrows, Esc clears then returns to the canvas', async () => {
+    render(true);
+    await flush();
+    ctrlF();
+    await flush();
+    const input = document.getElementById(NAV_SEARCH_ID) as HTMLInputElement;
+    type(input, 'zebrafish');
+    await flush();
+    const selected = document.querySelector('[role="tab"][aria-selected="true"]')!;
+    expect(selected.textContent).toBe('Results');
+    expect(document.body.textContent).toContain('Result 1 of 2');
+    const strong = Array.from(document.querySelectorAll('#om-nav-panel-results strong')).map((s) => s.textContent);
+    expect(strong).toEqual(['zebrafish', 'Zebrafish']);
+    key(input, 'Enter');
+    await flush(200);
+    expect(document.body.textContent).toContain('Result 2 of 2');
+    expect(setOpenMajors).toHaveBeenCalled();
+    act(() => (document.querySelector('[aria-label="Next result"]') as HTMLButtonElement).click());
+    expect(document.body.textContent).toContain('Result 1 of 2');
+    act(() => (document.querySelector('[aria-label="Previous result"]') as HTMLButtonElement).click());
+    expect(document.body.textContent).toContain('Result 2 of 2');
+    type(input, 'zzqx');
+    expect(document.body.textContent).toContain('No results');
+    key(input, 'Escape');
+    expect(input.value).toBe('');
+    expect(document.querySelector('[role="tab"][aria-selected="true"]')!.textContent).toBe('Headings');
+    key(input, 'Escape');
+    expect(document.activeElement?.id).toBe('om-canvas-root');
+    act(() => (document.activeElement as HTMLElement).blur());
+    expect(document.getElementById('om-canvas-root')!.hasAttribute('tabindex')).toBe(false);
+  });
+
+  it('shows Pages as a disabled tab (thumbnails come in PR B)', async () => {
+    render(true);
+    await flush();
+    ctrlF();
+    await flush();
+    const pages = Array.from(document.querySelectorAll('[role="tab"]')).find((b) => b.textContent === 'Pages')!;
+    expect(pages.getAttribute('aria-disabled')).toBe('true');
+  });
+
+  it('as an overlay below 1024px, closes after going to a heading and on the scrim', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 900 });
+    render(true);
+    await flush();
+    const toggle = document.querySelector('[aria-label="Navigation pane"]') as HTMLButtonElement;
+    act(() => toggle.click());
+    await flush();
+    expect(document.querySelector('nav')!.getAttribute('data-mode')).toBe('overlay');
+    expect(document.documentElement.style.getPropertyValue('--om-nav-pad')).toBe('');
+    act(() => (document.querySelector('[role="treeitem"]') as HTMLElement).click());
+    expect(jump).toHaveBeenCalled();
+    expect(document.querySelector('nav[aria-label="Document navigation"]')).toBeNull();
+    act(() => toggle.click());
+    act(() => (document.querySelector('[data-testid="om-nav-scrim"]') as HTMLElement).click());
+    expect(document.querySelector('nav[aria-label="Document navigation"]')).toBeNull();
+    expect(localStorage.getItem('mci_om_nav_pane_open')).toBeNull();
+  });
+
+  it('as a phone drawer is modal', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    render(true);
+    await flush();
+    act(() => (document.querySelector('[aria-label="Navigation pane"]') as HTMLButtonElement).click());
+    const nav = document.querySelector('nav')!;
+    expect(nav.getAttribute('data-mode')).toBe('drawer');
+    expect(nav.getAttribute('aria-modal')).toBe('true');
+  });
+});

@@ -3,6 +3,8 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { OmDocToolsBar, OM_DOC_PANEL_EVENT, toggleOmSpellCheck } from './OmDocToolsBar';
 import { TableMenu } from './TableMenu';
+import { OmNavPaneToggle } from './OmNavPane';
+import { useNavPaneFlag } from '@/lib/om-nav-pane-state';
 import { useExportWorkingCopy } from './OmDownloadSnapshotButton';
 import { useCopyBook } from './OmCopyBookButton';
 import { useSaveClose } from './OmSaveCloseButton';
@@ -101,6 +103,7 @@ export function OmBuilderToolsSlot({
   const busyText = copy.busy ? 'Copying\u2026' : exportCopy.busy ? 'Exporting\u2026' : pdfBusy ? 'Generating PDF\u2026' : saveClose.busy ? 'Saving & closing\u2026' : undefined;
   const status: Status = busyText ? { src: 'busy', text: busyText, failed: false } : latest;
   useAppNavHeight();
+  const navPane = useNavPaneFlag();
 
   const parentHeadings = useMemo(() => {
     const map: Record<string, string> = {};
@@ -195,6 +198,7 @@ export function OmBuilderToolsSlot({
       style={{ top: 'var(--appnav-h, 0px)' }}
     >
       <div className="relative mx-auto flex h-11 md:h-10 items-center gap-3 px-2 md:px-3">
+        {navPane ? <OmNavPaneToggle /> : null}
         <TableMenu
           label="File"
           bar={{

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   type SectionTextEntry,
   type SectionSearchHit,
@@ -11,6 +11,7 @@ import {
 } from '@/lib/om-section-text';
 import { OM_CMD_BTN } from '@/lib/om-command-btn';
 import { OmPopupClose } from './OmPopupClose';
+import { useNavPaneFlag } from '@/lib/om-nav-pane-state';
 
 type Props = {
   entries: SectionTextEntry[];
@@ -48,6 +49,11 @@ export function openOmDocTool(panel: 'search' | 'spell') {
  */
 export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props) {
   const [panel, setPanel] = useState<Panel>(null);
+  // With the navigation pane on, search lives in the pane: the strip hides its magnifier and search popover
+  // and leaves Ctrl/Cmd+F and openOmDocTool('search') to the pane; spell check stays here.
+  const navPane = useNavPaneFlag();
+  const navPaneRef = useRef(navPane);
+  navPaneRef.current = navPane;
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(OM_DOC_PANEL_EVENT, { detail: panel }));
   }, [panel]);
@@ -80,7 +86,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
         return;
       }
       if (!(e.ctrlKey || e.metaKey)) return;
-      if (e.key.toLowerCase() === 'f') {
+      if (e.key.toLowerCase() === 'f' && !navPaneRef.current) {
         e.preventDefault();
         setPanel('search');
         window.setTimeout(() => {
@@ -94,6 +100,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
         setPanel((p) => (p === 'spell' ? null : 'spell'));
         return;
       }
+      if (detail === 'search' && navPaneRef.current) return;
       if (detail === 'search' || detail === 'spell') {
         setPanel(detail);
         if (detail === 'search') {
@@ -162,6 +169,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
           color: #111;
         }
       `}</style>
+      {navPane ? null : (
       <button
         type="button"
         aria-label="Search document"
@@ -181,8 +189,9 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
           <path d="M10.5 10.5 14 14" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
         </svg>
       </button>
+      )}
 
-      {panel === 'search' ? (
+      {panel === 'search' && !navPane ? (
         <div className="absolute left-2 right-2 top-full mt-1 z-[70] md:left-auto md:right-3 md:w-[440px] rounded-md border border-gray-200 bg-white shadow-lg flex flex-col max-h-72">
           <div className="flex items-center gap-1 p-2 border-b border-gray-100">
             <input
