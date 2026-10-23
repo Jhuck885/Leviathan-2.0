@@ -117,7 +117,7 @@ export function openNavPaneSearch() {
   }, 30);
 }
 
-/** The pane's toggle: hosted by the bottom bar on main, by the document strip later. */
+/** The pane's toggle, at the left of the document strip before File. */
 export function OmNavPaneToggle({ className }: { className?: string }) {
   const open = useNavPaneOpen();
   return (
@@ -131,9 +131,12 @@ export function OmNavPaneToggle({ className }: { className?: string }) {
       onClick={() => setNavPaneOpen(!open, navPaneMode(window.innerWidth) === 'docked')}
       className={
         className ||
-        `inline-flex items-center justify-center w-9 h-9 rounded border-[1.5px] ${
-          open ? 'border-[#1565A3] text-[#1565A3] bg-[#EEF4FA]' : 'border-gray-300 text-mci-charcoal bg-white'
-        } hover:border-[#1565A3] ${FOCUS}`
+        // Closed: ghost, like the File trigger (no border, no fill). Open: the bordered action-soft look.
+        `inline-flex items-center justify-center w-11 h-11 md:w-8 md:h-8 shrink-0 rounded border-[1.5px] ${
+          open
+            ? 'border-[#1565A3] text-[#1565A3] bg-[#EEF4FA]'
+            : 'border-transparent text-[#4A4A4A] bg-transparent hover:bg-[#EEF4FA]'
+        } ${FOCUS}`
       }
     >
       <svg width="18" height="18" viewBox="0 0 20 20" fill="none" aria-hidden="true">
@@ -145,7 +148,7 @@ export function OmNavPaneToggle({ className }: { className?: string }) {
   );
 }
 
-/** Top under the sticky app header (and the document strip once it lands); bottom above the doc bar. */
+/** Top under the sticky app header and the document strip; nothing sits below the canvas. */
 function useChromeOffsets(open: boolean): { top: number; bottom: number } {
   const [off, setOff] = useState({ top: 56, bottom: 0 });
   useLayoutEffect(() => {
@@ -153,14 +156,12 @@ function useChromeOffsets(open: boolean): { top: number; bottom: number } {
     const measure = () => {
       const header = document.querySelector('header');
       const strip = document.getElementById('om-doc-strip');
-      const bar = document.querySelector('[data-om-doc-bar]');
       const top = (header ? header.getBoundingClientRect().height : 0) + (strip ? strip.getBoundingClientRect().height : 0);
-      const bottom = bar ? bar.getBoundingClientRect().height : 0;
-      setOff((p) => (p.top === top && p.bottom === bottom ? p : { top, bottom }));
+      setOff((p) => (p.top === top ? p : { top, bottom: 0 }));
     };
     measure();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ['header', '#om-doc-strip', '[data-om-doc-bar]'].forEach((s) => {
+    ['header', '#om-doc-strip'].forEach((s) => {
       const el = document.querySelector(s);
       if (el && ro) ro.observe(el);
     });

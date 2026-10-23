@@ -207,6 +207,23 @@ describe('flag on (the default)', () => {
     expect(input.value).toBe('zebrafish');
   });
 
+  it('the toggle is a ghost button when closed (like File) and bordered action-soft when open', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 1280 });
+    render(true);
+    await flush();
+    const toggle = document.querySelector('[aria-label="Navigation pane"]') as HTMLButtonElement;
+    if (toggle.getAttribute('aria-expanded') === 'true') act(() => toggle.click());
+    expect(toggle.className).toContain('border-transparent');
+    expect(toggle.className).toContain('bg-transparent');
+    expect(toggle.className).not.toContain('border-[#1565A3]');
+    expect(toggle.className).not.toContain('border-gray-300');
+    act(() => toggle.click());
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
+    expect(toggle.className).toContain('border-[#1565A3]');
+    expect(toggle.className).toContain('bg-[#EEF4FA]');
+    expect(toggle.className).not.toContain('border-transparent');
+  });
+
   it('shows Pages as a disabled tab (thumbnails come in PR B)', async () => {
     render(true);
     await flush();
