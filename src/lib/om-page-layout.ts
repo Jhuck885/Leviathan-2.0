@@ -17,7 +17,7 @@ import { brandHeadingColor } from './brand-logos';
 import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { measurePrintPages, releaseOversizedRows } from './om-print-pages';
 import { displayDocNumber, isPlaceholderDocNumber } from './om-unnumbered';
-import { buildPageModel, clonePage, printedCssText, type PageModel } from './om-page-thumbs';
+import { buildPageModel, clonePage, printedCssText, printSheets, type PageModel } from './om-page-thumbs';
 
 /** exportOmPdf's print-window steps, in order (pinned against om-pdf-export.ts by a test). */
 export const PRINT_STEPS = [
@@ -154,7 +154,7 @@ export async function layoutPrintPages(
     step('merged cells', () => void repeatMergedCellsAtPageBreaks(root));
     const measured = measurePrintPages(root, '*');
     const split = new Set(measured.split);
-    const css = printedCssText(doc.styleSheets);
+    const css = printedCssText(printSheets(doc));
     return {
       model: buildPageModel(root, measured),
       css,

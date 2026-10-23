@@ -7,7 +7,7 @@
 // Nothing here changes the print DOM it reads.
 
 import { PRINT_PAGE, cssLengthPx, pageBoxFrom, type PrintPagination } from './om-print-pages';
-import { importInert } from './om-inert-html';
+import { cleanStyleText, importInert, isAppStyle } from './om-inert-html';
 
 /** What a page holds, for the click target and the label: front matter or the body. */
 export type PageKind = 'cover' | 'revision' | 'toc' | 'body';
@@ -235,6 +235,14 @@ export function thumbLabel(p: PageThumb): string {
 
 // ---- Styles for the picture ----
 
+/** The layout frame's style sheets the pictures may use: the print CSS in its head and the book's own grid style. */
+export function printSheets(doc: Document): CSSStyleSheet[] {
+  return Array.from(doc.querySelectorAll('style'))
+    .filter((el) => el.parentElement === doc.head || isAppStyle(el))
+    .map((el) => el.sheet)
+    .filter((sheet): sheet is CSSStyleSheet => !!sheet);
+}
+
 /**
  * The print window's CSS as it applies when printing, for a page picture drawn on screen: @media
  * print rules are unwrapped, screen-only rules and @page rules are left out, and html/body
@@ -261,6 +269,7 @@ export function printedCssText(sheets: ArrayLike<CSSStyleSheet>): string {
         out.push(rule.cssText.replace(rule.selectorText, sel));
         return;
       }
+      if (r.type === 3) return; // @import
       out.push(r.cssText);
     });
   };
@@ -271,7 +280,7 @@ export function printedCssText(sheets: ArrayLike<CSSStyleSheet>): string {
       /* cross-origin sheet */
     }
   });
-  return out.join('\n');
+  return out.map((rule) => cleanStyleText(rule)).filter((rule): rule is string => rule !== null).join('\n');
 }
 
 // ---- Pane wiring ----
