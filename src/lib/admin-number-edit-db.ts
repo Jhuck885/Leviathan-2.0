@@ -1,6 +1,7 @@
 import { Prisma } from '@prisma/client';
 import { prisma, isDatabaseConfigured } from './prisma';
-import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from './loose-number';
+import { looseNumberKey } from './loose-number';
+import { looseNumberSql } from './loose-number-sql';
 import { DriveCheckError, isUniqueViolation } from './draft-number-guard';
 import { deleteDraftFromDrive, driveDraftsConfigured, findDraftFileId, saveDraftToDrive } from './drive-drafts';
 import {
@@ -9,6 +10,10 @@ import {
   countNumberMentions,
   NUMBER_EDIT_AMBIGUOUS_CODE,
   NUMBER_EDIT_DUPLICATE_CODE,
+  NUMBER_EDIT_PROTECTED_CODE,
+  NUMBER_EDIT_PROTECTED_IDS,
+  NUMBER_EDIT_PROTECTED_MESSAGE,
+  isProtectedNumberEdit,
   NUMBER_EDIT_STALE_CODE,
   NUMBER_EDIT_STALE_MESSAGE,
   NUMBER_EDIT_TEMPLATE_SOURCE_MESSAGE,
@@ -29,6 +34,10 @@ export class NumberEditError extends Error {
     super(message);
     this.name = 'NumberEditError';
   }
+}
+
+function protectedError(): NumberEditError {
+  return new NumberEditError(NUMBER_EDIT_PROTECTED_MESSAGE, 403, NUMBER_EDIT_PROTECTED_CODE);
 }
 
 export type NumberEditResult = {
@@ -91,6 +100,7 @@ function asObject(v: unknown): Record<string, unknown> {
 export async function editBookNumber(opts: { from: string; to: string; email: string; dryRun?: boolean }): Promise<NumberEditResult> {
   const from = String(opts.from ?? '').trim();
   const to = String(opts.to ?? '').trim();
+  if (isProtectedNumberEdit(from, to)) throw protectedError();
   const check = checkNumberEdit(from, to);
   if (!check.ok) throw new NumberEditError(check.error, 400);
   if (!isDatabaseConfigured()) throw new NumberEditError('The database is not configured.', 503);
@@ -114,21 +124,26 @@ export async function editBookNumber(opts: { from: string; to: string; email: st
   let result: NumberEditResult;
   try {
     result = await prisma.$transaction(async (tx) => {
+      // Edits whose new numbers differ only by case, dash kind or spacing run one at a time, so
+      // both cannot pass the duplicate checks below before either writes.
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${toKey}))`;
       const books = await tx.$queryRaw<BookRow[]>`
         SELECT "id", "documentNumber", "status", "ctx", "fields", "customSections", "cover", "revisionRows"
         FROM "OmManualDraft" WHERE "documentNumber" = ${from} FOR UPDATE`;
       const book = books[0];
       if (!book) throw new NumberEditError(NUMBER_EDIT_STALE_MESSAGE, 409, NUMBER_EDIT_STALE_CODE);
       if (book.status === 'template') throw new NumberEditError(NUMBER_EDIT_TEMPLATE_SOURCE_MESSAGE, 400);
+      if (NUMBER_EDIT_PROTECTED_IDS.includes(book.id)) throw protectedError();
 
       const loose = await tx.$queryRaw<RegisterRow[]>`
         SELECT "id", "documentNumber", "baseKey", "projectType", "projectTypeName", "projectNumber", "client",
                "description", "docType", "docTypeName", "revision", "revisionType", "revisionLabel"
         FROM "DocumentRegisterEntry"
-        WHERE upper(translate(btrim("documentNumber"), ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${fromKey}
+        WHERE ${looseNumberSql(Prisma.sql`"documentNumber"`)} = ${fromKey}
         ORDER BY "id" FOR UPDATE`;
       const exact = loose.filter((r) => r.documentNumber === from);
       const reg = exact.length ? exact.slice(0, 1) : loose;
+      if (reg.some((r) => NUMBER_EDIT_PROTECTED_IDS.includes(r.id))) throw protectedError();
       if (reg.length > 1) {
         throw new NumberEditError(
           `More than one register entry matches ${from} (${reg.map((r) => r.documentNumber).join(', ')}). Fix the register first.`,
@@ -139,20 +154,20 @@ export async function editBookNumber(opts: { from: string; to: string; email: st
 
       const takenBook = await tx.$queryRaw<{ documentNumber: string }[]>`
         SELECT "documentNumber" FROM "OmManualDraft"
-        WHERE upper(translate(btrim("documentNumber"), ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${toKey} AND "id" <> ${book.id}
+        WHERE ${looseNumberSql(Prisma.sql`"documentNumber"`)} = ${toKey} AND "id" <> ${book.id}
         LIMIT 1`;
       if (takenBook.length) throw new NumberEditError(numberEditDuplicateMessage(to, 'book'), 409, NUMBER_EDIT_DUPLICATE_CODE);
       const skip = reg.map((r) => r.id);
       const takenRegister = await tx.$queryRaw<{ documentNumber: string }[]>`
         SELECT "documentNumber" FROM "DocumentRegisterEntry"
-        WHERE upper(translate(btrim("documentNumber"), ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${toKey}
+        WHERE ${looseNumberSql(Prisma.sql`"documentNumber"`)} = ${toKey}
           ${skip.length ? Prisma.sql`AND "id" NOT IN (${Prisma.join(skip)})` : Prisma.empty}
         LIMIT 1`;
       if (takenRegister.length) throw new NumberEditError(numberEditDuplicateMessage(to, 'register'), 409, NUMBER_EDIT_DUPLICATE_CODE);
 
       const links = await tx.$queryRaw<{ n: bigint }[]>`
         SELECT count(*)::bigint AS n FROM "DocumentRegisterEntry"
-        WHERE upper(translate(btrim("supersededBy"), ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${fromKey}`;
+        WHERE ${looseNumberSql(Prisma.sql`"supersededBy"`)} = ${fromKey}`;
 
       const edit: NumberEdit = { at: new Date().toISOString(), by: opts.email, from, to, registerRows: reg.length };
       const ctx = contextForNumberEdit(book.ctx, from, to);
@@ -192,7 +207,7 @@ export async function editBookNumber(opts: { from: string; to: string; email: st
       if (plan.supersededLinks) {
         await tx.$executeRaw`
           UPDATE "DocumentRegisterEntry" SET "supersededBy" = ${to}, "updatedAt" = now()
-          WHERE upper(translate(btrim("supersededBy"), ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${fromKey}`;
+          WHERE ${looseNumberSql(Prisma.sql`"supersededBy"`)} = ${fromKey}`;
       }
       return plan;
     });

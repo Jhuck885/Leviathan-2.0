@@ -10,6 +10,8 @@ import { isRegisterAdmin } from '@/lib/register-admin';
 import {
   checkNumberEdit,
   contextForNumberEdit,
+  isProtectedNumberEdit,
+  NUMBER_EDIT_PROTECTED_MESSAGE,
   countNumberMentions,
   NUMBER_EDIT_DUPLICATE_CODE,
   numberEditDuplicateMessage,
@@ -37,7 +39,7 @@ import { NumberEditError } from '@/lib/admin-number-edit-db';
 import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
 
 const A = 'MCI\u2013PS-9999997\u2013ACME\u2013PLANT\u2013OMM\u2013REVA';
-const B = 'MCI\u2013PS-9999998\u2013ACME CO\u2013PLANT 2\u2013OMM\u2013REVB';
+const B = 'MCI\u2013PS-9999974\u2013ACME CO\u2013PLANT 2\u2013OMM\u2013REVB';
 
 const post = (body: unknown) =>
   POST(new Request('http://x/api/drafts/number-edit', { method: 'POST', body: JSON.stringify(body) }) as unknown as NextRequest);
@@ -124,12 +126,27 @@ describe('number edit checks', () => {
     const free = checkNumberEdit(A, 'whatever 12');
     expect(free.ok).toBe(true);
     expect(free.ok && free.warnings[0]).toMatch(/^Format:/);
-    const clean = checkNumberEdit(A, 'MCI-PS-9999998-ACME-PLANT-OMM-REVB');
+    const clean = checkNumberEdit(A, 'MCI-PS-9999974-ACME-PLANT-OMM-REVB');
     expect(clean).toEqual({ ok: true, warnings: [] });
     const div = checkNumberEdit(A, 'MCI-TRT-9999997-ACME-PLANT-OMM-REVA');
     expect(div.ok && div.warnings.some((w) => /division changes from PS to TRT/.test(w))).toBe(true);
     // A case-only correction is allowed (it is not the same string).
     expect(checkNumberEdit('mci-ps-1-a-b-omm-rev0', 'MCI-PS-1-A-B-OMM-REV0').ok).toBe(true);
+  });
+
+  it('protected books are refused: the 0562 book either way, and any unnumbered manual', () => {
+    for (const [f, t] of [
+      ['MCI-TRT-0562-ACME-PLANT-OMM-REV0', B],
+      ['MCI-TRT-0000562-ACME-PLANT-OMM-REV0', B],
+      [A, 'MCI-TRT-562-ACME-PLANT-OMM-REV0'],
+      ['UNNUMBERED-2vdxj3qspqwlnh8dmgpe', B],
+      [' unnumbered-cnztfb3wvftg6ete7ccg', B],
+    ]) {
+      expect(isProtectedNumberEdit(f, t), f + ' -> ' + t).toBe(true);
+      expect(checkNumberEdit(f, t)).toEqual({ ok: false, error: NUMBER_EDIT_PROTECTED_MESSAGE });
+    }
+    expect(isProtectedNumberEdit(A, B)).toBe(false);
+    expect(isProtectedNumberEdit('MCI-TRT-15620-X-OMM-REV0', 'MCI-TRT-5621-X-OMM-REV0')).toBe(false);
   });
 
   it('ctx follows the number only where it still shows the old parts', () => {
@@ -138,13 +155,13 @@ describe('number edit checks', () => {
       A,
       B
     );
-    expect(ctx).toMatchObject({ documentNumber: B, num: B, projectNumber: '9999998', client: 'ACME CO', description: 'Typed by hand', revision: 'B', other: 1, sectionOverrides: { hidden: ['1'] } });
+    expect(ctx).toMatchObject({ documentNumber: B, num: B, projectNumber: '9999974', client: 'ACME CO', description: 'Typed by hand', revision: 'B', other: 1, sectionOverrides: { hidden: ['1'] } });
     expect(ctx.revisionLabel).not.toBe('x');
   });
 
   it('register columns follow the new number', () => {
     const row = { projectType: 'PS', projectTypeName: 'Pump Station', projectNumber: '9999997', client: 'ACME', description: 'PLANT', docType: 'OMM', docTypeName: 'O&M Manual', revision: 'A', revisionType: 'approval', revisionLabel: 'A', baseKey: 'PS|9999997|OMM' };
-    expect(registerFieldsForNumber(row, A, B)).toMatchObject({ baseKey: 'PS|9999998|OMM', projectNumber: '9999998', client: 'ACME CO', description: 'PLANT 2', revision: 'B', revisionType: 'approval' });
+    expect(registerFieldsForNumber(row, A, B)).toMatchObject({ baseKey: 'PS|9999974|OMM', projectNumber: '9999974', client: 'ACME CO', description: 'PLANT 2', revision: 'B', revisionType: 'approval' });
     expect(registerFieldsForNumber(row, A, 'not a number')).toEqual({});
   });
 
@@ -164,11 +181,11 @@ describe('print reads the edited number', () => {
   it('cover, page header, TOC page and the whole document show the new number, not the old', () => {
     const after = contextForNumberEdit(before, A, B) as unknown as Ctx;
     const doc = html(after);
-    expect(doc).toContain('9999998');
+    expect(doc).toContain('9999974');
     expect(doc).not.toContain('9999997');
-    expect(renderCoverPageHtml(after, emptyCover())).toContain('9999998');
-    expect(pageHeaderHtml(after.projectType, after.documentNumber)).toContain('9999998');
-    expect(renderTocPageStart(after.projectType, '', after.documentNumber)).toContain('9999998');
+    expect(renderCoverPageHtml(after, emptyCover())).toContain('9999974');
+    expect(pageHeaderHtml(after.projectType, after.documentNumber)).toContain('9999974');
+    expect(renderTocPageStart(after.projectType, '', after.documentNumber)).toContain('9999974');
   });
 
   it('a book whose number did not change prints byte-identical (the edit history is never printed)', () => {
@@ -242,7 +259,7 @@ describe('dialog', () => {
     fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
       if (String(url).startsWith('/api/drafts/number-edit')) {
         const body = JSON.parse(String(init?.body));
-        return new Response(JSON.stringify({ ok: true, from: A, to: body.to, dryRun: body.dryRun, warnings: ['Format: odd'], registerRows: 1, supersededLinks: 1, textMentions: 2, ctx: { documentNumber: body.to, projectNumber: '9999998', sectionOverrides: { big: 1 } } }), { status: 200 });
+        return new Response(JSON.stringify({ ok: true, from: A, to: body.to, dryRun: body.dryRun, warnings: ['Format: odd'], registerRows: 1, supersededLinks: 1, textMentions: 2, ctx: { documentNumber: body.to, projectNumber: '9999974', sectionOverrides: { big: 1 } } }), { status: 200 });
       }
       return new Response(JSON.stringify({ draft: { ctx: { numberEdits: history } } }), { status: 200 });
     });
@@ -253,7 +270,7 @@ describe('dialog', () => {
     await act(async () => button('Review change')!.click());
     expect(host.querySelector('[data-number-edit-old]')?.textContent).toBe(A);
     expect(host.querySelector('[data-number-edit-new]')?.textContent).toBe(B);
-    expect(host.querySelector('[data-number-edit-changed]')?.textContent).toBe('8\u2013ACME CO\u2013PLANT 2\u2013OMM\u2013REVB');
+    expect(host.querySelector('[data-number-edit-changed]')?.textContent).toBe('74\u2013ACME CO\u2013PLANT 2\u2013OMM\u2013REVB');
     expect(host.textContent).toContain('Format: odd');
     expect(host.textContent).toContain('appears 2 times');
     const dry = fetchSpy.mock.calls.find(([u]) => u === '/api/drafts/number-edit');
@@ -262,7 +279,7 @@ describe('dialog', () => {
     await act(async () => button('Change number')!.click());
     const real = fetchSpy.mock.calls.filter(([u]) => u === '/api/drafts/number-edit')[1];
     expect(JSON.parse(String(real[1].body))).toEqual({ from: A, to: B, dryRun: false });
-    expect(onRenamed).toHaveBeenCalledWith({ to: B, ctx: { documentNumber: B, projectNumber: '9999998' } });
+    expect(onRenamed).toHaveBeenCalledWith({ to: B, ctx: { documentNumber: B, projectNumber: '9999974' } });
     expect(localStorage.getItem('mci_om_load_from_server')).toBe(B);
   });
 

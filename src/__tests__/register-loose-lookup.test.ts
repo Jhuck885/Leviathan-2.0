@@ -9,11 +9,11 @@ vi.mock('@/lib/prisma', () => ({
       findUnique: async ({ where }: { where: { documentNumber?: string; id?: string } }) =>
         db.rows.find((r) => (where.id ? r.id === where.id : r.documentNumber === where.documentNumber)) ?? null,
     },
-    // Stand-in for the SQL: upper(translate(dashes -> '-')) = key, Current first.
+    // Stand-in for the SQL: looseNumberSql("documentNumber") = key, Current first.
     $queryRaw: (strings: TemplateStringsArray, ...values: unknown[]) => {
       db.raw(strings.join('?'), values);
-      const key = String(values[2]);
-      const norm = (s: string) => s.replace(/[\u2010-\u2015\u2212]/g, '-').toUpperCase();
+      const key = String(values[values.length - 1]);
+      const norm = (s: string) => s.replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, ' ').trim().toUpperCase();
       const hits = db.rows
         .filter((r) => norm(String(r.documentNumber)) === key)
         .sort((a, b) => Number(b.status === 'Current') - Number(a.status === 'Current'));
@@ -66,5 +66,10 @@ describe('register lookup by document number', () => {
 
   it('looseNumberKey folds case and every dash kind', () => {
     expect(looseNumberKey(' mci\u2013ps\u2014x\u2212y ')).toBe('MCI-PS-X-Y');
+  });
+
+  it('looseNumberKey collapses every run of white space to one space and trims it', () => {
+    expect(looseNumberKey('MCI-PS-1-LIFT   STATION\t2\u00a0 \u3000B-OMM-REV0\n')).toBe('MCI-PS-1-LIFT STATION 2 B-OMM-REV0');
+    expect(looseNumberKey('\ufeff mci-ps-1-a  b ')).toBe(looseNumberKey('MCI-PS-1-A B'));
   });
 });

@@ -2,9 +2,10 @@
 
 import type { DocumentRegisterEntry, DocumentCategory, DocumentStatus, ProjectTypeCode, RevisionType } from '@/domain/types';
 import type { DocumentRegisterRepository } from '../document-register-repository';
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
-import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
+import { looseNumberKey } from '@/lib/loose-number';
+import { looseNumberSql } from '@/lib/loose-number-sql';
 import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, REVISION_FROM_MISSING_CODE } from '@/lib/draft-number-guard';
 
 export { looseNumberKey };
@@ -19,7 +20,7 @@ async function looseRows(db: Db, documentNumber: string): Promise<{ id: string; 
   if (!key) return [];
   return db.$queryRaw<{ id: string; documentNumber: string; status: string }[]>`
     SELECT "id", "documentNumber", "status" FROM "DocumentRegisterEntry"
-    WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
+    WHERE ${looseNumberSql(Prisma.sql`"documentNumber"`)} = ${key}
     ORDER BY ("status" = 'Current') DESC, "updatedAt" DESC`;
 }
 
@@ -114,7 +115,7 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     if (!key) return null;
     const hits = await prisma.$queryRaw<{ id: string }[]>`
       SELECT "id" FROM "DocumentRegisterEntry"
-      WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
+      WHERE ${looseNumberSql(Prisma.sql`"documentNumber"`)} = ${key}
       ORDER BY ("status" = 'Current') DESC, "updatedAt" DESC
       LIMIT 1`;
     if (!hits.length) return null;

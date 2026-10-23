@@ -24,6 +24,25 @@ export const NUMBER_EDIT_DUPLICATE_CODE = 'NUMBER_TAKEN';
 export const NUMBER_EDIT_STALE_CODE = 'NUMBER_STALE';
 export const NUMBER_EDIT_AMBIGUOUS_CODE = 'REGISTER_AMBIGUOUS';
 export const NUMBER_EDIT_FORBIDDEN_MESSAGE = 'Only the owner can edit document numbers.';
+export const NUMBER_EDIT_PROTECTED_CODE = 'NUMBER_PROTECTED';
+export const NUMBER_EDIT_PROTECTED_MESSAGE = 'This book is protected. Its number cannot be edited here.';
+
+/** Book and register row ids the number edit never touches. */
+export const NUMBER_EDIT_PROTECTED_IDS: readonly string[] = [
+  'cmvfpdjaf0001ia08z8yh8xh3',
+  'cmvgz1fib0000l608bz18teh5',
+  'cmvfpd9ei0000ia08jkflr9df',
+];
+/** The MCI-TRT 0562 / 0000562 book: any digit run that is 562 with optional leading zeros. */
+const PROTECTED_562_RE = /(^|[^0-9])0*562([^0-9]|$)/;
+
+/** True when either number belongs to a protected book: the 0562 book or any unnumbered (UNNUMBERED-…) manual. */
+export function isProtectedNumberEdit(from: string, to: string): boolean {
+  const f = String(from ?? '').trim();
+  const t = String(to ?? '').trim();
+  if (f.toUpperCase().startsWith(PLACEHOLDER_PREFIX)) return true;
+  return PROTECTED_562_RE.test(f) || PROTECTED_562_RE.test(t);
+}
 
 export function numberEditDuplicateMessage(to: string, where: 'book' | 'register'): string {
   return where === 'book'
@@ -40,6 +59,23 @@ export type NumberEdit = {
   /** Register rows renamed with the book (0 when the number was not in the register). */
   registerRows: number;
 };
+
+export const NUMBER_MOVED_CODE = 'NUMBER_MOVED';
+
+/**
+ * A save under a number the owner has since edited away (a tab opened before the edit). Saving
+ * would recreate the old number as a second book, so nothing is written.
+ */
+export class NumberMovedError extends Error {
+  readonly code = NUMBER_MOVED_CODE;
+  constructor(
+    readonly from: string,
+    readonly to: string
+  ) {
+    super(`${from} was renumbered to ${to}. This tab is out of date: open ${to} from the dashboard. Nothing was saved.`);
+    this.name = 'NumberMovedError';
+  }
+}
 
 /** ctx.numberEdits is written only by the number edit route; saves keep the stored list. */
 export const NUMBER_EDITS_KEY = 'numberEdits';
@@ -65,6 +101,7 @@ export function checkNumberEdit(from: string, to: string): NumberEditCheck {
   const t = String(to ?? '').trim();
   if (!t) return { ok: false, error: NUMBER_EDIT_EMPTY_MESSAGE };
   if (f.startsWith('TEMPLATE::')) return { ok: false, error: NUMBER_EDIT_TEMPLATE_SOURCE_MESSAGE };
+  if (isProtectedNumberEdit(f, t)) return { ok: false, error: NUMBER_EDIT_PROTECTED_MESSAGE };
   if (t === f) return { ok: false, error: NUMBER_EDIT_SAME_MESSAGE };
   if (/[\u0000-\u001f\u007f]/.test(String(to ?? '').replace(/^\s+|\s+$/g, ''))) return { ok: false, error: NUMBER_EDIT_CHARS_MESSAGE };
   if (t.length > NUMBER_EDIT_MAX_LENGTH) return { ok: false, error: NUMBER_EDIT_LENGTH_MESSAGE };
