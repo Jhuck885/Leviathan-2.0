@@ -91,13 +91,15 @@ export function OmBuilderToolsSlot({
   const copy = useCopyBook(documentNumber || '');
   const exportCopy = useExportWorkingCopy();
   const saveClose = useSaveClose();
-  const [status, setStatus] = useState<Status>(null);
+  const [latest, setStatus] = useState<Status>(null);
   useLatestStatus('draft', draftStatus, false, setStatus);
   useLatestStatus('copy', copy.msg, copy.failed, setStatus);
   useLatestStatus('export', exportCopy.msg, false, setStatus);
   useLatestStatus('close', saveClose.msg?.text || '', !!saveClose.msg?.failed, setStatus);
-  // Busy: the running action's own label (Save draft and AutoSave only show in the status line).
-  const busyText = copy.busy ? 'Copying\u2026' : exportCopy.busy ? 'Exporting\u2026' : pdfBusy ? 'Generating\u2026' : saveClose.busy ? 'Saving & closing\u2026' : undefined;
+  // Busy: the File button shows a spinner and the running action's label goes to the status line
+  // (Save draft and AutoSave only show in the status line and never lock the menu).
+  const busyText = copy.busy ? 'Copying\u2026' : exportCopy.busy ? 'Exporting\u2026' : pdfBusy ? 'Generating PDF\u2026' : saveClose.busy ? 'Saving & closing\u2026' : undefined;
+  const status: Status = busyText ? { src: 'busy', text: busyText, failed: false } : latest;
   useAppNavHeight();
 
   const parentHeadings = useMemo(() => {
@@ -198,9 +200,7 @@ export function OmBuilderToolsSlot({
           bar={{
             triggerClassName:
               'h-11 md:h-8 px-2.5 rounded text-[14px] font-medium text-[#1C1C1C] bg-transparent hover:bg-[#EEF4FA] aria-expanded:bg-[#EEF4FA] aria-disabled:opacity-60 aria-disabled:cursor-default aria-disabled:hover:bg-transparent shrink-0 whitespace-nowrap',
-            busyText,
-            mobileBusyText: 'Working\u2026',
-            widthLabels: ['Copying\u2026', 'Exporting\u2026', 'Generating\u2026', 'Saving & closing\u2026'],
+            busy: !!busyText,
             below: stripBottom,
           }}
           items={[

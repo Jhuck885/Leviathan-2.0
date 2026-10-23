@@ -45,11 +45,11 @@ export function TableMenu({
    * The builder's document strip (File menu): the menu opens downward 4px below below() (the strip's
    * bottom), left-aligned to the button; under 768px it spans the screen less 8px each side. ArrowUp on
    * the button opens it at the last item, the button names its menu with aria-controls, rows are 44px on
-   * phones and 36px from 768px up, and an item's hint shows on the right. While busyText is set the button
-   * shows it and is disabled; it keeps the width of the widest of label and widthLabels. Without `bar`,
+   * phones and 36px from 768px up, and an item's hint shows on the right. While `busy` the button keeps its
+   * label, shows a spinner for the chevron, and is aria-busy and aria-disabled (it stays focusable). Without `bar`,
    * nothing here changes.
    */
-  bar?: { triggerClassName: string; busyText?: string; mobileBusyText?: string; widthLabels?: string[]; below?: () => number };
+  bar?: { triggerClassName: string; busy?: boolean; below?: () => number };
 }) {
   const [open, setOpen] = useState(false);
   const [pos, setPos] = useState<{ top: number; left: number; width?: number } | null>(null);
@@ -211,12 +211,13 @@ export function TableMenu({
           aria-haspopup="menu"
           aria-expanded={open}
           aria-controls={open ? menuId : undefined}
-          aria-disabled={bar.busyText ? true : undefined}
+          aria-disabled={bar.busy ? true : undefined}
+          aria-busy={bar.busy ? true : undefined}
           onClick={() => {
-            if (!bar.busyText) setOpen((v) => !v);
+            if (!bar.busy) setOpen((v) => !v);
           }}
           onKeyDown={(e) => {
-            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open && !bar.busyText) {
+            if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && !open && !bar.busy) {
               e.preventDefault();
               focusLast.current = e.key === 'ArrowUp';
               setOpen(true);
@@ -224,24 +225,25 @@ export function TableMenu({
           }}
           className={`inline-flex items-center justify-start text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] focus-visible:ring-offset-1 ${bar.triggerClassName}`}
         >
-          {/* Phones (below 768px): auto width, the label or the short busy word, chevron 4px after it. */}
-          <span className="flex items-center gap-1 md:hidden">
-            <span>{bar.busyText ? bar.mobileBusyText ?? bar.busyText : text ?? label}</span>
-            {chevron}
-          </span>
-          {/* 768px up: every label in one cell so the button keeps the widest one's width; the shown label is
-              left-aligned with its chevron 4px after it, and the held width stays as empty space on the right. */}
-          <span className="hidden md:grid" aria-hidden>
-            {[text ?? label, ...(bar.widthLabels || [])].map((t, i) => (
-              <span key={i} className="col-start-1 row-start-1 flex items-center gap-1 invisible">
-                <span>{t}</span>
-                {chevron}
-              </span>
-            ))}
-            <span className="col-start-1 row-start-1 flex items-center gap-1">
-              <span>{bar.busyText || (text ?? label)}</span>
-              {chevron}
-            </span>
+          {/* The label stays "File"; while busy a small muted spinner replaces the chevron, 4px after the label. */}
+          <span className="flex items-center gap-1">
+            <span>{text ?? label}</span>
+            {bar.busy ? (
+              <svg
+                aria-hidden
+                data-busy-spinner
+                width="12"
+                height="12"
+                viewBox="0 0 12 12"
+                fill="none"
+                className="text-[#4A4A4A] animate-spin motion-reduce:animate-none"
+              >
+                <circle cx="6" cy="6" r="4.5" stroke="currentColor" strokeOpacity="0.3" strokeWidth="1.5" />
+                <path d="M6 1.5a4.5 4.5 0 0 1 4.5 4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+              </svg>
+            ) : (
+              chevron
+            )}
           </span>
         </button>
       ) : (

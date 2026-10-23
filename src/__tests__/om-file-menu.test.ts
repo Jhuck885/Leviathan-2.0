@@ -112,7 +112,11 @@ describe('File menu items', () => {
     busy.copy = true;
     await render();
     expect(trigger().getAttribute('aria-disabled')).toBe('true');
-    expect(trigger().textContent).toContain('Copying…');
+    expect(trigger().textContent).toBe('File');
+    expect(trigger().getAttribute('aria-busy')).toBe('true');
+    expect(trigger().querySelector('[data-busy-spinner]')?.getAttribute('class')).toContain('motion-reduce:animate-none');
+    const lines = [...host.querySelectorAll('[aria-live="polite"]')].map((e) => e.textContent);
+    expect(lines).toContain('Copying…');
     await act(async () => trigger().click());
     expect(menu()).toBeNull();
     await key(trigger(), 'ArrowDown');
@@ -120,6 +124,11 @@ describe('File menu items', () => {
     busy.copy = false;
     await render({ pdfBusy: true });
     expect(trigger().getAttribute('aria-disabled')).toBe('true');
+    expect([...host.querySelectorAll('[aria-live="polite"]')].map((e) => e.textContent)).toContain('Generating PDF…');
+    await render({ pdfBusy: false });
+    expect(trigger().getAttribute('aria-busy')).toBeNull();
+    expect(trigger().querySelector('[data-busy-spinner]')).toBeNull();
+    expect(trigger().querySelector('svg')).not.toBeNull();
   });
 
   it('busy keeps keyboard focus on the trigger (aria-disabled, not disabled)', async () => {
@@ -147,10 +156,23 @@ describe('File menu items', () => {
     expect(spellItem().getAttribute('aria-checked')).toBe('false');
   });
 
-  it('phones: the trigger says Working… while busy; the status line under the strip collapses when empty', async () => {
-    busy.copy = true;
-    await render();
-    expect(trigger().querySelector('.md\\:hidden')?.textContent).toBe('Working…');
+  it('the trigger is named File at every width, at rest and busy (one visible label, nothing width-gated)', async () => {
+    for (const b of [false, true]) {
+      busy.copy = b;
+      await render();
+      const t = trigger();
+      expect(t.getAttribute('aria-label')).toBeNull();
+      const named = [...t.querySelectorAll('span')].filter((sp) => sp.children.length === 0 && sp.textContent === 'File');
+      expect(named).toHaveLength(1);
+      for (let el: Element | null = named[0]; el && el !== t; el = el.parentElement) {
+        expect(el.getAttribute('aria-hidden')).toBeNull();
+        expect(el.className).not.toMatch(/(^| )(hidden|md:hidden|sm:hidden|invisible)( |$)/);
+      }
+      expect(t.textContent).toBe('File');
+    }
+  });
+
+  it('the status line under the strip collapses when empty', async () => {
     busy.copy = false;
     await render({ draftStatus: '' });
     const line = host.querySelector('#om-doc-strip > div[aria-live="polite"]') as HTMLElement;
