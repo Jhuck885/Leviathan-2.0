@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { db, entry, queryRaw } = vi.hoisted(() => {
 const db = { rows: [] as (Record<string, unknown> & { id: string; documentNumber: string; status: string; baseKey: string })[], seq: 0 };
   type Row = (typeof db.rows)[number];
-const fold = (s: string) => s.replace(/[\u2010-\u2015\u2212]/g, '-').toUpperCase();
+const fold = (s: string) => s.replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, ' ').trim().toUpperCase();
 
 function matches(r: Row, where: Record<string, unknown>) {
   return Object.entries(where).every(([k, v]) => r[k] === v);
@@ -31,10 +31,10 @@ const entry = {
     return row;
   },
 };
-// Stand-in for upper(translate(...)) = key, Current first.
+// Stand-in for the loose SQL key = key (the last value), Current first.
 const queryRaw = async (_s: TemplateStringsArray, ...values: unknown[]) =>
   db.rows
-    .filter((r) => fold(r.documentNumber) === String(values[2]))
+    .filter((r) => fold(r.documentNumber) === String(values[values.length - 1]))
     .sort((a, b) => Number(b.status === 'Current') - Number(a.status === 'Current'))
     .map((r) => ({ id: r.id, documentNumber: r.documentNumber, status: r.status }));
 

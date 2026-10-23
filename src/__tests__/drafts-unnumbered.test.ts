@@ -55,8 +55,10 @@ vi.mock('@/lib/prisma', () => ({
     omManualDraft,
     // Stand-in for the loose book-number query: upper(translate(dashes -> '-')) = key.
     $queryRaw: async (_s: TemplateStringsArray, ...values: unknown[]) => {
-      const fold = (x: string) => x.replace(/[\u2010-\u2015\u2212]/g, '-').toUpperCase();
-      const hit = [...db.rows.keys()].find((n) => fold(n) === String(values[2]));
+      // No book here has an owner number edit history.
+      if (_s.join('?').includes('jsonb_array_elements')) return [];
+      const fold = (x: string) => x.replace(/[\u2010-\u2015\u2212]/g, '-').replace(/\s+/g, ' ').trim().toUpperCase();
+      const hit = [...db.rows.keys()].find((n) => fold(n) === String(values[values.length - 1]));
       return hit ? [{ documentNumber: hit }] : [];
     },
     // Interactive transaction with rollback: restore the snapshot if the callback throws.

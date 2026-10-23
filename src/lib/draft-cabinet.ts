@@ -22,7 +22,7 @@ import {
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
 import { isPlaceholderDocNumber } from './om-unnumbered';
-import { NUMBER_EDITS_KEY } from './admin-number-edit';
+import { NUMBER_EDITS_KEY, NumberMovedError } from './admin-number-edit';
 import {
   getPrismaOmManualRepository,
   type OmDraftPayload,
@@ -194,6 +194,20 @@ export async function saveBook(email: string, body: Record<string, unknown>) {
     driveFolderUrl: DRIVE_DRAFTS_FOLDER_URL,
     documentNumber,
   };
+}
+
+/**
+ * The builder's Save Draft and autosave. A tab opened before the owner edited this book's number
+ * still saves under the old number; that is refused rather than creating a second book there.
+ * Saves to a book stored under the number, and new numbers, are not affected.
+ */
+export async function saveBookFromEditor(email: string, body: Record<string, unknown>) {
+  const documentNumber = String(body.documentNumber || '').trim();
+  if (documentNumber && isDatabaseConfigured()) {
+    const movedTo = await getPrismaOmManualRepository().findNumberEditedAway(documentNumber);
+    if (movedTo) throw new NumberMovedError(documentNumber, movedTo);
+  }
+  return saveBook(email, body);
 }
 
 export async function listBooks(): Promise<{

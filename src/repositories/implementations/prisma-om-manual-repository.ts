@@ -1,12 +1,13 @@
 
 
-import type { Prisma } from '@prisma/client';
+import { Prisma } from '@prisma/client';
 import { NUMBER_EDITS_KEY } from '@/lib/admin-number-edit';
 import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { normalizeEmail, NEON_DRAFT_OWNER_EMAIL } from '@/lib/neon-draft-policy';
 import { BookExistsError, isUniqueViolation } from '@/lib/draft-number-guard';
-import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
+import { looseNumberKey } from '@/lib/loose-number';
+import { looseNumberSql } from '@/lib/loose-number-sql';
 
 
 export type OmDraftPayload = {
@@ -262,8 +263,29 @@ export class PrismaOmManualRepository implements OmManualRepository {
     if (!key) return null;
     const hits = await prisma.$queryRaw<{ documentNumber: string }[]>`
       SELECT "documentNumber" FROM "OmManualDraft"
-      WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
+      WHERE ${looseNumberSql(Prisma.sql`"documentNumber"`)} = ${key}
       ORDER BY "updatedAt" DESC
+      LIMIT 1`;
+    return hits[0]?.documentNumber ?? null;
+  }
+
+  /**
+   * When no book is stored under this exact number but the owner's number edit moved a book away
+   * from it (ctx.numberEdits[].from, matched loosely), that book's current number; otherwise null.
+   */
+  async findNumberEditedAway(documentNumber: string): Promise<string | null> {
+    if (!isDatabaseConfigured()) return null;
+    const key = looseNumberKey(documentNumber);
+    if (!key) return null;
+    const hits = await prisma.$queryRaw<{ documentNumber: string }[]>`
+      SELECT d."documentNumber" FROM "OmManualDraft" d
+      WHERE NOT EXISTS (SELECT 1 FROM "OmManualDraft" x WHERE x."documentNumber" = ${documentNumber})
+        AND jsonb_typeof(d."ctx"->${NUMBER_EDITS_KEY}) = 'array'
+        AND ${looseNumberSql(Prisma.sql`d."documentNumber"`)} <> ${key}
+        AND EXISTS (
+          SELECT 1 FROM jsonb_array_elements(d."ctx"->${NUMBER_EDITS_KEY}) e
+          WHERE jsonb_typeof(e) = 'object' AND ${looseNumberSql(Prisma.sql`(e->>'from')`)} = ${key})
+      ORDER BY d."updatedAt" DESC
       LIMIT 1`;
     return hits[0]?.documentNumber ?? null;
   }
