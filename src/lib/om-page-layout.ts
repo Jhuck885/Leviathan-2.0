@@ -54,6 +54,19 @@ function absolutize(html: string): string {
   return html.replace(/(src=["'])(\/(?:branding|om-presets)\/[^"']+)(["'])/g, `$1${origin}$2$3`);
 }
 
+/** `html` without any <base>: relative URLs in the layout (and the page pictures copied from it) resolve against this page. */
+export function stripBase(html: string): string {
+  let out = html;
+  // Again until none is left (taking one out can join the text around it into another).
+  for (let prev = ''; prev !== out; ) {
+    prev = out;
+    out = out.replace(/<base(?=[\s/>]|$)[^>]*>?/gi, '');
+  }
+  return out;
+}
+
+const attrText = (v: string) => v.replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`);
+
 function waitForImages(doc: Document, timeoutMs: number): Promise<void> {
   const imgs = Array.from(doc.images || []);
   if (!imgs.length) return Promise.resolve();
@@ -124,7 +137,7 @@ export async function layoutPrintPages(
     }
     doc.open();
     doc.write(
-      `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><style>${buildPrintCss(brandTableBlue(type), type)}</style></head><body><div id="om-root">${absolutize(htmlBody)}</div></body></html>`
+      `<!DOCTYPE html><html lang="en"><head><base href="${attrText(document.baseURI)}" /><meta charset="utf-8" /><style>${buildPrintCss(brandTableBlue(type), type)}</style></head><body><div id="om-root">${absolutize(stripBase(htmlBody))}</div></body></html>`
     );
     doc.close();
     if (opts.isCancelled?.()) {

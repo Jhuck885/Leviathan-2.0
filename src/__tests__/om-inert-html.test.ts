@@ -1,6 +1,9 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
-import { importInert, inertFragment, makeInert } from '@/lib/om-inert-html';
+import { cleanStyleText, importInert, inertFragment, makeInert } from '@/lib/om-inert-html';
+import { stripBase } from '@/lib/om-page-layout';
+import { buildPrintCss } from '@/lib/om-pdf-export';
+import { brandTableBlue } from '@/lib/brand-logos';
 import { clonePage, printedCssText, printSheets } from '@/lib/om-page-thumbs';
 import { OM_GRID_STYLE } from '@/lib/om-print-table-css';
 
@@ -54,6 +57,23 @@ const SAMPLE = `
   <div id="st-set" style="background-image:image-set('${EXT}/d.png' 1x)">s</div>
   <div id="st-esc" style="background:u\\72l(${EXT}/e.png)">x</div>
   <div id="st-mask" style="mask:url(${EXT}/m.svg#m);filter:url(${EXT}/f.svg#f);clip-path:url(${EXT}/c.svg#c)">k</div>
+  <div id="st-xf" style="background:-webkit-cross-fade(url(${EXT}/a.png), url(/pwn-x.png), 50%)">xf</div>
+  <div id="st-cf" style="background:cross-fade(url(/a.png), url(/b.png))">cf</div>
+  <div id="st-image" style="background-image:image(url(/a.png))">im</div>
+  <div id="st-element" style="background:element(#tb)">el</div>
+  <div id="st-paint" style="background:paint(x)">pa</div>
+  <div id="st-wis" style="background-image:-webkit-image-set(url(/a.png) 1x)">wi</div>
+  <div id="st-hex" style="background:\\2d webkit-cross-fade(url(/a.png), url(/b.png), 50%)">hx</div>
+  <div id="st-bs" style="background:cross\\-fade(url(/a.png), url(/b.png))">bs</div>
+  <div id="st-cmt" style="background:-webkit-cross-/**/fade(url(/a.png), url(/b.png), 50%)">cm</div>
+  <div id="st-up" style="BACKGROUND:-WEBKIT-CROSS-FADE(URL(/a.png), URL(/b.png), 50%)">up</div>
+  <div id="st-mix" style="color:red;background:-webkit-cross-fade(url(/a.png),url(/b.png),50%);width:1px">mx</div>
+  <div id="st-keep" style="width:calc(100% - 2px);color:rgb(1, 2, 3);background:url('/branding/a.png')">kp</div>
+  <div id="st-cursor" style="cursor:url(cur.png), auto">cu</div>
+  <div id="st-var" style="--bg:url(var-bg.png);background:var(--bg)">va</div>
+  <div id="st-inh" style="--inh:url('/inh.png')"><span id="st-inh-c" style="background-image:var(--inh, url(${EXT}/fb.png))">ih</span></div>
+  <div id="st-reflect" style="-webkit-box-reflect:below 0 url(reflect.png)">rf</div>
+  <div id="st-blue" style="--om-table-blue:#00468B;width:calc(100% - 2px)">bl</div>
   <div id="at-url" data-sec="url(${EXT}/x.png)" title="t">u</div>
 `;
 
@@ -94,11 +114,36 @@ function leftovers(root: ParentNode): string[] {
         if (/^data:/i.test(v) && !/^data:image\/(png|svg\+xml)[;,]/i.test(v)) out.push(name + '@' + a.name + '=' + a.value.slice(0, 30));
         if (/\\|image-set/i.test(a.value)) out.push(name + '@' + a.name + '=' + a.value);
         for (const m of a.value.matchAll(/url\(\s*['"]?([^'")]*)/gi)) if (!okUrl(m[1])) out.push(name + '@' + a.name + ' url(' + m[1] + ')');
+        if (a.name === 'style') out.push(...styleLeftovers(a.value).map((x) => name + '@style ' + x));
       });
       if (name === 'template') walk((el as HTMLTemplateElement).content);
     });
   };
   walk(root);
+  return out;
+}
+
+// Independent of the module: the CSS functions the print CSS and the books' inline styles use.
+const VALUE_FUNCTIONS = new Set(['url', 'var', 'calc', 'min', 'max', 'clamp', 'rgb', 'rgba', 'hsl', 'hsla']);
+const SELECTOR_FUNCTIONS = new Set(['not', 'has', 'is', 'where', 'nth-child', 'nth-of-type', 'nth-last-child', 'nth-last-of-type', 'lang']);
+
+/** CSS as the parser reads it: escapes decoded, comments out. */
+function decodeCss(css: string): string {
+  return css
+    .replace(/\\([0-9a-f]{1,6})\s?/gi, (_, h) => String.fromCodePoint(Math.min(parseInt(h, 16) || 0xfffd, 0x10ffff)))
+    .replace(/\\(.)/g, '$1')
+    .replace(/\/\*[\s\S]*?(\*\/|$)/g, ' ');
+}
+
+/** Functions outside the list, and url()s that are not absolute on this page (another base could apply). */
+function styleLeftovers(css: string, allowed: Set<string> = VALUE_FUNCTIONS): string[] {
+  const out: string[] = [];
+  const plain = decodeCss(css);
+  for (const m of plain.matchAll(/([-\w]*)\(/g)) if (!allowed.has(m[1].toLowerCase())) out.push(m[1] + '()');
+  for (const m of plain.matchAll(/url\(\s*(['"]?)([^'")]*)/gi)) {
+    const u = m[2].trim();
+    if (!/^data:image\//i.test(u) && !u.startsWith(location.origin + '/')) out.push('url(' + u + ')');
+  }
   return out;
 }
 
@@ -138,11 +183,22 @@ describe('om-inert-html', () => {
     const style = (id: string) => host.querySelector('#' + id)!.getAttribute('style');
     expect(style('st-ext')).toBe('color:blue;background:none');
     expect(style('st-js')).toBe('background-image:none');
-    expect(style('st-rel')).toBe('background:url(/pic.png) no-repeat');
+    expect(style('st-rel')).toBe('background:url("http://localhost:3000/pic.png") no-repeat');
     expect(style('st-proto')).toBe('background:none');
-    expect(style('st-data')).toBe('background:url(data:image/png;base64,iVBORw0KGgo=)');
+    expect(style('st-data')).toBe('background:url("data:image/png;base64,iVBORw0KGgo=")');
     expect(style('st-set')).toBeNull();
-    expect(style('st-esc')).toBeNull();
+    expect(style('st-esc')).toBe('background:none');
+    // Only calc(), rgb()/rgba() and url(); any other function (in any spelling) takes its declaration out.
+    for (const id of ['st-xf', 'st-cf', 'st-image', 'st-element', 'st-paint', 'st-wis', 'st-hex', 'st-bs', 'st-cmt', 'st-up']) expect([id, style(id)]).toEqual([id, null]);
+    expect(style('st-mix')).toBe('color:red;width:1px');
+    // Every URL kept is absolute on this page, so no other base (a book's <base>, the layout frame's) can apply to it.
+    expect(style('st-cursor')).toBe('cursor:url("http://localhost:3000/cur.png"), auto');
+    expect(style('st-var')).toBe('--bg:url("http://localhost:3000/var-bg.png");background:var(--bg)');
+    expect(style('st-inh')).toBe('--inh:url("http://localhost:3000/inh.png")');
+    expect(style('st-inh-c')).toBe('background-image:var(--inh, none)');
+    expect(style('st-reflect')).toBe('-webkit-box-reflect:below 0 url("http://localhost:3000/reflect.png")');
+    expect(style('st-blue')).toBe('--om-table-blue:#00468B;width:calc(100% - 2px)');
+    expect(style('st-keep')).toBe('width:calc(100% - 2px);color:rgb(1, 2, 3);background:url("http://localhost:3000/branding/a.png")');
     expect(style('st-mask')).toBe('mask:none;filter:none;clip-path:none');
     expect(host.querySelector('#at-url')!.attributes.length).toBe(1);
     expect(host.textContent).toContain('Text');
@@ -166,6 +222,89 @@ describe('om-inert-html', () => {
     expect(host.querySelectorAll('div').length).toBe(200 - (sample.match(/<div is=/g) || []).length);
     Array.from(host.querySelectorAll('div')).forEach((d) => expect(d.attributes.length).toBe(0));
     expect(host.innerHTML).not.toContain('ext.example');
+  });
+
+  it('a random sample of CSS functions, spellings and URLs: only the allowed functions stay, with URLs absolute on this page', () => {
+    let seed = 0xc55;
+    const rnd = () => ((seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff);
+    const pick = <T,>(a: T[]) => a[Math.floor(rnd() * a.length)];
+    const names = ['calc', 'rgb', 'rgba', 'url', 'var', 'min', 'hsl', '-webkit-cross-fade', 'cross-fade', 'image', 'element', '-moz-element', 'paint', 'image-set', '-webkit-image-set', 'var', 'env', 'attr', 'linear-gradient', '-webkit-gradient', 'expression', 'src', 'light-dark', 'color-mix'];
+    const urls = ['/pwn-x.png', 'pwn.png', `${EXT}/u.png`, '//ext.example/p.png', '/branding/a.png', 'data:image/png;base64,iVBORw0KGgo=', 'javascript:x()'];
+    const spell = (name: string) => {
+      const i = Math.floor(rnd() * name.length);
+      const c = name[i];
+      switch (Math.floor(rnd() * 5)) {
+        case 0:
+          return name.toUpperCase();
+        case 1:
+          return name.slice(0, i) + '\\' + c.charCodeAt(0).toString(16) + ' ' + name.slice(i + 1);
+        case 2:
+          return name.slice(0, i) + '\\' + c + name.slice(i + 1);
+        case 3:
+          return name.slice(0, i) + '/**/' + name.slice(i);
+        default:
+          return name;
+      }
+    };
+    const value = (depth: number): string => {
+      const n = pick(names);
+      const arg = n === 'url' ? pick(['', '"', "'"]).replace(/.*/, (q) => q + pick(urls) + q) : depth > 1 ? '1px' : `url(${pick(urls)}), ${value(depth + 1)}, 50%`;
+      return `${spell(n)}(${arg})`;
+    };
+    const props = ['background', 'background-image', 'mask', 'border-image', 'list-style', 'content', 'cursor', '-webkit-box-reflect', '--x', 'width'];
+    let kept = 0;
+    for (let k = 0; k < 300; k++) {
+      const css = Array.from({ length: 1 + Math.floor(rnd() * 3) }, () => `${pick(props)}:${value(0)}`).join(';');
+      const host = document.createElement('div');
+      host.appendChild(inertFragment(`<div style="${css.replace(/"/g, '&quot;')}">t</div>`));
+      expect([css, leftovers(host)]).toEqual([css, []]);
+      const rule = cleanStyleText(`.r { ${css}; }`);
+      if (rule !== null) expect([css, styleLeftovers(rule.replace(/^\.r\s*/, ''))]).toEqual([css, []]);
+      if (host.querySelector('div')!.getAttribute('style')) kept++;
+    }
+    expect(kept).toBeGreaterThan(10);
+  });
+
+  it('CSS rules: selectors may use :not(), :has(), :is(), :where(), :nth-*() and :lang(); at-rules, comments and other functions are left out', () => {
+    expect(cleanStyleText('.a:not(.b):has(> p) { width: calc(1px + 2px); }')).toBe('.a:not(.b):has(> p) { width: calc(1px + 2px); }');
+    expect(cleanStyleText('.a:is(.b):where(p):nth-child(2n+1):lang(en) { color: var(--om-table-blue); }')).toBe('.a:is(.b):where(p):nth-child(2n+1):lang(en) { color: var(--om-table-blue); }');
+    expect(cleanStyleText('.a { background: -webkit-cross-fade(url(/a.png), url(/b.png), 50%); color: red; }')).toBe('.a { color: red; }');
+    expect(cleanStyleText('color:red/**/')).toBeNull();
+    expect(cleanStyleText('color:red;\\40 import "x"')).toBeNull();
+    expect(cleanStyleText('.a:\\6e ot(.b) { color: red; }')).toBe('.a:\\6e ot(.b) { color: red; }');
+    for (const r of ['@font-face { src: url(/f.woff); }', '@\\69mport url(/i.css);', '.a:host-context(p) { color: red; }', ':host(.x) { color: red; }', '.a { color: red; /* c */ }', '.a { color: red; } /**/', '.a { color: red; } .b { color: blue; }']) expect([r, cleanStyleText(r)]).toEqual([r, null]);
+  });
+
+  it('census: every CSS function the print CSS and the grid style use is allowed, and their rules are kept as they are', () => {
+    const fns = new Set<string>();
+    let parsed = 0;
+    for (const type of ['TRT', 'PS', 'WSP', 'CP', 'MNT', '', 'grid']) {
+      const css = type === 'grid' ? OM_GRID_STYLE : buildPrintCss(brandTableBlue(type as never), type);
+      for (const m of css.replace(/\/\*[\s\S]*?\*\//g, ' ').matchAll(/([-\w]+)\(/g)) fns.add(m[1].toLowerCase());
+      // As the pictures take them: each rule's text from the CSSOM (jsdom cannot parse every sheet; Chrome's are covered by the thumbnails).
+      const st = document.createElement('style');
+      st.textContent = css;
+      document.head.appendChild(st);
+      if (st.sheet) {
+        parsed++;
+        const rules: CSSRule[] = [];
+        const walk = (list: CSSRuleList) => [...list].forEach((r) => ('selectorText' in r ? rules.push(r) : 'cssRules' in r && walk((r as CSSGroupingRule).cssRules)));
+        walk(st.sheet.cssRules);
+        expect(rules.length).toBeGreaterThan(2);
+        // @page is left out of the pictures' CSS before this (printedCssText).
+        for (const r of rules.filter((x) => !x.cssText.startsWith('@'))) expect([r.cssText, cleanStyleText(r.cssText)]).toEqual([r.cssText, r.cssText]);
+      }
+      st.remove();
+    }
+    expect(parsed).toBeGreaterThanOrEqual(5);
+    // Pinned: a new function in the print CSS must be added here (and to the allowlist) on purpose.
+    expect([...fns].sort()).toEqual(['calc', 'has', 'not']);
+    for (const f of fns) expect(VALUE_FUNCTIONS.has(f) || SELECTOR_FUNCTIONS.has(f)).toBe(true);
+  });
+
+  it('the layout frame gets no <base> from the book', () => {
+    expect(stripBase(`<p>a</p><BASE href="${EXT}/"><ba<base>se href="${EXT}/x"><base\thref=y /><p>b</p>`)).toBe('<p>a</p><p>b</p>');
+    expect(stripBase('<p>based</p><basefont>')).toBe('<p>based</p><basefont>');
   });
 
   it('makeInert says to leave out a node that is itself dropped; importInert returns null for it', () => {

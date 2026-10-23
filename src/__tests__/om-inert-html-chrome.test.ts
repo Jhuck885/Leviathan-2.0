@@ -22,7 +22,22 @@ const CHROME = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/goog
 const ROOT = path.join(__dirname, '..', '..');
 
 /** Markup a book could carry; EV is a server that records every request. */
-const payload = (EV: string) => `
+const payload = (EV: string) => `<base href="${EV}/base/">
+  <div style="width:10px;height:10px;background:-webkit-cross-fade(url(${EV}/xfade-abs.png), url(/xfade-rel.png), 50%)"></div>
+  <div style="width:10px;height:10px;background:-webkit-cross-fade(url(xfade-a.png), url(xfade-b.png), 50%)"></div>
+  <div style="width:10px;height:10px;background-image:cross-fade(url(/cf-a.png), url(/cf-b.png))"></div>
+  <div style="width:10px;height:10px;background-image:image(url(/image-fn.png))"></div>
+  <div style="width:10px;height:10px;background-image:-webkit-image-set(url(/webkit-image-set.png) 1x)"></div>
+  <div style="width:10px;height:10px;background:element(#ev-p)"></div><div style="width:10px;height:10px;background:paint(ev)"></div>
+  <div style="width:10px;height:10px;background:\\2d webkit-cross-fade(url(/xfade-hex-a.png), url(/xfade-hex-b.png), 50%)"></div>
+  <div style="width:10px;height:10px;background:-webkit-cross\\-fade(url(/xfade-bs-a.png), url(/xfade-bs-b.png), 50%)"></div>
+  <div style="width:10px;height:10px;background:-WEBKIT-CROSS-FADE(URL(/xfade-up-a.png), URL(/xfade-up-b.png), 50%)"></div>
+  <div style="width:10px;height:10px;cursor:url(/cursor-rel.png), auto"></div><div style="width:10px;height:10px;cursor:url(cursor-rel2.png), auto"></div>
+  <div style="width:10px;height:10px;--ev-v:url(/var-direct.png);background-image:var(--ev-v)"></div>
+  <div style="--ev-i:url(var-inherited.png)"><span style="display:block;width:10px;height:10px;background-image:var(--ev-i)"></span></div>
+  <div style="width:10px;height:10px;background:red;-webkit-box-reflect:below 0 url(/box-reflect.png)"></div>
+  <div style="width:10px;height:10px;background-image:-webkit-cross-fade(var(--ev-v), url(/xfade-var.png), 50%)"></div>
+  <div style="width:10px;height:10px;background:url(/rel-bg.png)"></div><div style="width:10px;height:10px;background:url(rel-bg2.png)"></div>
   <link rel="stylesheet" href="${EV}/link.css"><link rel="prefetch" href="${EV}/prefetch"><link rel="preload" as="image" href="${EV}/preload.png">
   <style>@import url(${EV}/import.css); .ev-bg { background: url(${EV}/style-bg.png); }</style><div class="ev-bg">styled</div>
   <img alt="set" srcset="${EV}/srcset.png 1x, ${EV}/srcset2.png 2x"><picture><source srcset="${EV}/source.png"><img alt="pic"></picture>
@@ -104,7 +119,7 @@ window.__mount = (payload, evHost) => {
     if (name === 'style' && n.textContent.includes('ev-bg')) window.__added.push('<style>');
     for (const a of n.attributes) {
       if (/^on/i.test(a.name) || /srcset/i.test(a.name)) window.__added.push(name + '@' + a.name);
-      if (/javascript:|data:text|image-set/i.test(a.value) || a.value.includes(window.__evHost)) window.__added.push(name + '@' + a.name + '=' + a.value.slice(0, 40));
+      if (/javascript:|data:text|image-set|cross-fade|\\bimage\\(|element\\(|paint\\(/i.test(a.value) || a.value.includes(window.__evHost)) window.__added.push(name + '@' + a.name + '=' + a.value.slice(0, 40));
     }
     n.querySelectorAll('*').forEach(look);
     if (n.shadowRoot) n.shadowRoot.querySelectorAll('*').forEach(look);
@@ -256,7 +271,7 @@ const PICTURES = `(() => {
       if (name === 'style' && /ev-bg|@import/.test(el.textContent)) out.push('<style>');
       for (const a of el.attributes) {
         if (/^on/i.test(a.name) || /srcset/i.test(a.name)) out.push(name + '@' + a.name);
-        if (/javascript:|data:text|image-set/i.test(a.value) || a.value.includes(window.__evHost)) out.push(name + '@' + a.name);
+        if (/javascript:|data:text|image-set|cross-fade|\\bimage\\(|element\\(|paint\\(/i.test(a.value) || a.value.includes(window.__evHost)) out.push(name + '@' + a.name);
         if (!['a', 'br', 'col', 'colgroup', 'div', 'em', 'font', 'h2', 'h3', 'h4', 'img', 'li', 'p', 'span', 'strong', 'style', 'sub', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul'].includes(name) || el.namespaceURI !== 'http://www.w3.org/1999/xhtml') out.push('<' + name + '>');
       }
     });
