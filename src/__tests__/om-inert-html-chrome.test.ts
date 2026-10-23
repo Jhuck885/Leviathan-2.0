@@ -33,6 +33,7 @@ const payload = (EV: string) => `<base href="${EV}/base/">
   <div style="width:10px;height:10px;background:-webkit-cross\\-fade(url(/xfade-bs-a.png), url(/xfade-bs-b.png), 50%)"></div>
   <div style="width:10px;height:10px;background:-WEBKIT-CROSS-FADE(URL(/xfade-up-a.png), URL(/xfade-up-b.png), 50%)"></div>
   <ul><li style="list-style: '\\'' -webkit-image-set('${EV}/esc-quote.png' 1x) inside">q</li><li style="list-style: \\/\\* image-set('${EV}/esc-comment.png' 1x)">c</li></ul>
+  <ul><li style="font-family:'a&#12;;list-style:image-set('${EV}/ctl-ff.png' 1x) inside">f</li><li style="font-family:'a&#13;;list-style:image-set('${EV}/ctl-cr.png' 1x) inside">r</li><li style="font-family:'a\f;list-style:-webkit-image-set('${EV}/ctl-ff-lit.png' 1x) inside">l</li><li style="font-family:'a&#0;;list-style:image-set('${EV}/ctl-nul.png' 1x) inside">n</li></ul>
   <div style="width:10px;height:10px;cursor:url(/cursor-rel.png), auto"></div><div style="width:10px;height:10px;cursor:url(cursor-rel2.png), auto"></div>
   <div style="width:10px;height:10px;--ev-v:url(/var-direct.png);background-image:var(--ev-v)"></div>
   <div style="--ev-i:url(var-inherited.png)"><span style="display:block;width:10px;height:10px;background-image:var(--ev-i)"></span></div>

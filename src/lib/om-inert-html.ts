@@ -85,6 +85,12 @@ const URL_RE = /url\(\s*("[^"]*"|'[^']*'|[^)"'\s]*)\s*\)/gi;
 export const CSS_VALUE_FUNCTIONS: ReadonlySet<string> = new Set(['url', 'var', 'calc', 'min', 'max', 'clamp', 'rgb', 'rgba', 'hsl', 'hsla']);
 export const CSS_SELECTOR_FUNCTIONS: ReadonlySet<string> = new Set(['not', 'has', 'is', 'where', 'nth-child', 'nth-of-type', 'nth-last-child', 'nth-last-of-type', 'lang']);
 
+/**
+ * A backslash, any control character, or U+FFFD (what a NUL in the book's HTML becomes): Chrome reads
+ * these (escapes, line breaks ending strings) differently from the checks here.
+ */
+const NOT_PLAIN_CSS = /[\\\x00-\x1f\x7f\ufffd]/;
+
 /** True when every "(" in `css` (strings left out) opens one of `allowed`. */
 function functionsAllowed(css: string, allowed: ReadonlySet<string>): boolean {
   const bare = css.replace(/"(?:[^"\\\n]|\\[\s\S])*"?|'(?:[^'\\\n]|\\[\s\S])*'?/g, '""');
@@ -130,8 +136,8 @@ function splitTop(text: string, sep: string): string[] {
 
 /** One declaration as kept: unchanged, with its url()s made absolute on this page (or none), or null to leave it out. */
 function cleanDeclaration(decl: string): string | null {
-  // Read as written: escapes and comments are not kept, so this text is the text Chrome parses.
-  if (decl.includes('\\') || decl.includes('/*')) return null;
+  // Read as written: escapes, control characters and comments are not kept, so this text is the text Chrome parses.
+  if (NOT_PLAIN_CSS.test(decl) || decl.includes('/*')) return null;
   if (/@import|[{}]/i.test(decl)) return null;
   if (!functionsAllowed(decl, CSS_VALUE_FUNCTIONS)) return null;
   const urls = decl.match(/url\s*\(/gi) || [];
@@ -162,8 +168,8 @@ function cleanDeclarations(block: string): string {
  * a selector not allowed.
  */
 export function cleanStyleText(css: string): string | null {
-  // CSS with an escape, a comment or an @import is not kept at all.
-  if (css.includes('\\') || css.includes('/*') || /@import/i.test(css)) return null;
+  // CSS with an escape, a control character (line breaks included), a comment or an @import is not kept at all.
+  if (NOT_PLAIN_CSS.test(css) || css.includes('/*') || /@import/i.test(css)) return null;
   const open = splitTop(css, '{');
   if (open.length === 1) {
     const out = cleanDeclarations(css);

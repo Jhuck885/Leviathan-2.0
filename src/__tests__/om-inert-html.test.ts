@@ -284,11 +284,37 @@ describe('om-inert-html', () => {
     for (const r of ['@font-face { src: url(/f.woff); }', '@\\69mport url(/i.css);', '.a:host-context(p) { color: red; }', ':host(.x) { color: red; }', '.a { color: red; /* c */ }', '.a { color: red; } /**/', '.a { color: red; } .b { color: blue; }']) expect([r, cleanStyleText(r)]).toEqual([r, null]);
   });
 
+  it('control characters: a style with any (each code point to U+0020, as text and as a character reference) keeps no image-set outside a string as Chrome reads it', () => {
+    // Chrome's strings end at a line break (LF, CR or FF), and NUL reads as U+FFFD.
+    const chromeBare = (css: string) => css.replace(/"(?:[^"\\\n\r\f]|\\[\s\S])*"?|'(?:[^'\\\n\r\f]|\\[\s\S])*'?/g, '""');
+    const leaks = (out: string | null) => out !== null && /image-set\s*\(/i.test(chromeBare(out));
+    for (let cp = 0; cp <= 0x20; cp++) {
+      const c = String.fromCharCode(cp);
+      const decl = `font-family:'a${c};list-style:image-set('${EXT}/x.png' 1x) inside`;
+      const outs = [cleanStyleText(decl), cleanStyleText(`.r { ${decl}; }`), cleanStyleText(`.r { color: red; ${decl} }`)];
+      for (const ref of [`&#${cp};`, c]) {
+        const host = document.createElement('div');
+        host.appendChild(inertFragment(`<p style="font-family:'a${ref};list-style:image-set(&quot;${EXT}/x.png&quot; 1x) inside">t</p>`));
+        outs.push(host.querySelector('p')!.getAttribute('style'));
+      }
+      outs.forEach((out, i) => expect([cp, i, leaks(out)]).toEqual([cp, i, false]));
+      if (cp < 0x20) [0, 1, 2].forEach((i) => expect([cp, i, outs[i]]).toEqual([cp, i, null]));
+    }
+    expect(cleanStyleText(`font-family:'a\f;list-style:image-set('/x.png' 1x) inside`)).toBeNull();
+    expect(cleanStyleText(`font-family:'a\r;list-style:image-set('/x.png' 1x) inside`)).toBeNull();
+    expect(cleanStyleText(`font-family:'a\0;list-style:image-set('/x.png' 1x) inside`)).toBeNull();
+    expect(cleanStyleText(`color:red;\x7f`)).toBeNull();
+    expect(cleanStyleText(`font-family:'a\ufffd;list-style:image-set('/x.png' 1x) inside`)).toBeNull();
+    expect(cleanStyleText('color: red; width: 1px')).toBe('color: red; width: 1px');
+  });
+
   it('census: every CSS function the print CSS and the grid style use is allowed, and their rules are kept as they are', () => {
     const fns = new Set<string>();
     let parsed = 0;
-    for (const type of ['TRT', 'PS', 'WSP', 'CP', 'MNT', '', 'grid']) {
+    for (const type of ['TRT', 'PS', 'WSP', 'CP', 'FB', 'ENG', 'MNT', '', 'grid']) {
       const css = type === 'grid' ? OM_GRID_STYLE : buildPrintCss(brandTableBlue(type as never), type);
+      // The sheets' only control character is the line break between rules and selectors.
+      expect([type, css.replace(/\n/g, '').match(/[\x00-\x1f\x7f]/)]).toEqual([type, null]);
       for (const m of css.replace(/\/\*[\s\S]*?\*\//g, ' ').matchAll(/([-\w]+)\(/g)) fns.add(m[1].toLowerCase());
       // As the pictures take them: each rule's text from the CSSOM (jsdom cannot parse every sheet; Chrome's are covered by the thumbnails).
       const st = document.createElement('style');
@@ -300,8 +326,12 @@ describe('om-inert-html', () => {
         const walk = (list: CSSRuleList) => [...list].forEach((r) => ('selectorText' in r ? rules.push(r) : 'cssRules' in r && walk((r as CSSGroupingRule).cssRules)));
         walk(st.sheet.cssRules);
         expect(rules.length).toBeGreaterThan(2);
-        // @page is left out of the pictures' CSS before this (printedCssText).
-        for (const r of rules.filter((x) => !x.cssText.startsWith('@'))) expect([r.cssText, cleanStyleText(r.cssText)]).toEqual([r.cssText, r.cssText]);
+        // @page is left out of the pictures' CSS before this (printedCssText). Chrome writes each rule on
+        // one line (no line breaks in its cssText); jsdom keeps the selector's own, so they are joined here.
+        for (const r of rules.filter((x) => !x.cssText.startsWith('@'))) {
+          const text = r.cssText.replace(/\s*\n\s*/g, ' ');
+          expect([text, cleanStyleText(text)]).toEqual([text, text]);
+        }
       }
       st.remove();
     }
