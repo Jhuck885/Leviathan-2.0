@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthHeader } from '@/components/AuthHeader';
 import { PasswordRules } from '@/components/PasswordRules';
+import { FormError } from '@/components/auth-ui';
 import { validatePassword } from '@/lib/password-policy';
 
 export default function RegisterPage() {
@@ -117,9 +118,7 @@ export default function RegisterPage() {
           />
 
           {error ? (
-            <p className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">
-              {error}
-            </p>
+            <FormError>{error}</FormError>
           ) : null}
 
           <button

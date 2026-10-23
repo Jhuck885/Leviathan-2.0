@@ -59,14 +59,33 @@ export function resetLink(rawToken: string): string {
 }
 
 export interface MailMessage {
-  to: string;
+  to: string | string[];
+  cc?: string | string[];
+  bcc?: string | string[];
   subject: string;
   text: string;
   html: string;
 }
 
-/** Send through Resend's HTTP API. Returns false (and logs) when not configured or refused. */
+const TEST_RECIPIENT_DOMAIN = '@resend.dev';
+
+/**
+ * Outside production, mail may only go to Resend's test addresses (…@resend.dev),
+ * so local runs and tests can never reach a real inbox.
+ */
+export function recipientsAllowed(msg: Pick<MailMessage, 'to' | 'cc' | 'bcc'>, env: string | undefined = process.env.NODE_ENV): boolean {
+  if (env === 'production') return true;
+  const all = [msg.to, msg.cc, msg.bcc].flatMap((v) => (v == null ? [] : Array.isArray(v) ? v : [v]));
+  return all.length > 0 && all.every((a) => typeof a === 'string' && a.trim().toLowerCase().endsWith(TEST_RECIPIENT_DOMAIN));
+}
+
+/** Send through Resend's HTTP API. Returns false (and logs) when not configured or on a send error. */
 export async function sendMail(msg: MailMessage, fetchImpl: typeof fetch = fetch): Promise<boolean> {
+  if (!recipientsAllowed(msg)) {
+    // Looks like a normal send to the caller; nothing leaves the machine. No address or link in the log.
+    console.warn('email not sent: non-production run, recipient is not a resend.dev test address');
+    return true;
+  }
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     console.error('password reset email not sent: RESEND_API_KEY is not set');

@@ -21,6 +21,7 @@ import {
   RESET_RESEND_COOLDOWN_SECONDS,
   checkResetToken,
   resetEmail,
+  sendMail,
   RESET_TOKEN_TTL_MS,
   hashResetToken,
   isResetTokenUsable,
@@ -63,8 +64,10 @@ beforeEach(() => {
   f.tokens.length = 0;
   f.throttleRows.clear();
   f.users.set('u1', { id: 'u1', email: EMAIL, passwordHash: bcrypt.hashSync('Old#pass12', 4), passwordChangedAt: null });
-  vi.stubEnv('RESEND_API_KEY', 're_test_dummy');
+  vi.stubEnv('RESEND_API_KEY', 're_fake_test');
   vi.stubEnv('APP_BASE_URL', '');
+  // These tests check what would be sent in production; the dev-only recipient guard has its own tests below.
+  vi.stubEnv('NODE_ENV', 'production');
   h.after.mockReset();
   f.clock.now = () => t0;
 });
@@ -117,7 +120,7 @@ describe('forgot password: request', () => {
     expect(fetchMock.mock.calls[0][0]).toBe('https://api.resend.com/emails');
     expect(body.from).toBe('Leviathan <no-reply@mcidocs.xyz>');
     expect(body.to).toBe(EMAIL);
-    expect((fetchMock.mock.calls[0][1]!.headers as Record<string, string>).Authorization).toBe('Bearer re_test_dummy');
+    expect((fetchMock.mock.calls[0][1]!.headers as Record<string, string>).Authorization).toBe('Bearer re_fake_test');
   });
 
   it('missing RESEND_API_KEY logs a server error and sends nothing', async () => {
@@ -264,5 +267,56 @@ describe('forgot password: reset', () => {
   it('an unknown token is refused with the expired-link answer', async () => {
     expect(await resetPasswordWithToken('not-a-token', NEW_PW, IP, t0)).toMatchObject({ ok: false, status: 400, invalidToken: true });
     expect(hashResetToken('a')).not.toBe(hashResetToken('b'));
+  });
+});
+
+describe('email recipient guard outside production', () => {
+  const msg = (to: string, extra: Record<string, unknown> = {}) => ({ to, subject: 's', text: 't', html: 'h', ...extra });
+
+  it('development: a real address is refused without any network call, logged without the address, and looks sent', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const f = okFetch();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await sendMail(msg('  Someone@MotorControls.com '), f as unknown as typeof fetch)).toBe(true);
+    expect(f).not.toHaveBeenCalled();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/motorcontrols/i);
+    warn.mockRestore();
+  });
+
+  it('development: refused when any cc or bcc is not a resend.dev address', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const f = okFetch();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    expect(await sendMail(msg('delivered@resend.dev', { cc: ['ok@resend.dev', 'x@example.com'] }), f as unknown as typeof fetch)).toBe(true);
+    expect(await sendMail(msg('delivered@resend.dev', { bcc: 'x@example.com' }), f as unknown as typeof fetch)).toBe(true);
+    expect(await sendMail(msg('x@resend.dev.example.com'), f as unknown as typeof fetch)).toBe(true);
+    expect(f).not.toHaveBeenCalled();
+    warn.mockRestore();
+  });
+
+  it('test runs (NODE_ENV=test) are guarded too: a reset for a real account sends nothing', async () => {
+    vi.stubEnv('NODE_ENV', 'test');
+    const f = okFetch();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await processResetRequest(EMAIL, IP, t0, f as unknown as typeof fetch);
+    expect(f).not.toHaveBeenCalled();
+    expect(JSON.stringify(warn.mock.calls)).not.toContain(EMAIL);
+    expect(JSON.stringify(warn.mock.calls)).not.toMatch(/token=/);
+    warn.mockRestore();
+  });
+
+  it('development: delivered@resend.dev (any case, trimmed) is sent', async () => {
+    vi.stubEnv('NODE_ENV', 'development');
+    const f = okFetch();
+    expect(await sendMail(msg(' Delivered@Resend.DEV '), f as unknown as typeof fetch)).toBe(true);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('production: any address is sent', async () => {
+    vi.stubEnv('NODE_ENV', 'production');
+    const f = okFetch();
+    expect(await sendMail(msg('someone@motorcontrols.com', { cc: 'x@example.com' }), f as unknown as typeof fetch)).toBe(true);
+    expect(f).toHaveBeenCalledTimes(1);
   });
 });

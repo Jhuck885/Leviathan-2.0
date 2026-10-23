@@ -118,7 +118,7 @@ export const AccountMenu = forwardRef<AccountMenuHandle, Props>(function Account
         >
           <div role="presentation" className="px-3 pt-1.5 pb-2">
             {name ? <div className="text-[12px] font-semibold text-[#1C1C1C] truncate">{name}</div> : null}
-            <div className="text-[12px] text-[#4A4A4A] truncate">{email}</div>
+            <div className="text-[12px] text-[#4A4A4A] [overflow-wrap:anywhere]">{email}</div>
           </div>
           <div role="separator" className="my-1 h-px bg-[#E5E7EB]" />
           <button
