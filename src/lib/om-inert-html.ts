@@ -75,7 +75,9 @@ function isSafeImageSrc(v: string): boolean {
   return !!u && /^\/(branding|om-presets)\//.test(u.pathname);
 }
 
-const URL_RE = /url\(\s*("[^"]*"|'[^']*'|[^)"'\s]*)\s*\)/gi;
+// An unquoted URL stops at the first space, quote or parenthesis (as Chrome reads it: `url(var(--a))` is
+// no URL at all), so a url( this does not read whole leaves its declaration out.
+const URL_RE = /url\(\s*("[^"]*"|'[^']*'|[^()"'\s]*)\s*\)/gi;
 
 /**
  * CSS functions the thumbnail copies may keep: the print CSS and the books' inline styles use calc(),
@@ -101,12 +103,14 @@ function functionsAllowed(css: string, allowed: ReadonlySet<string>): boolean {
   return true;
 }
 
-/** `text` split at top-level `sep` (not inside strings, parentheses, comments or after a backslash). */
-function splitTop(text: string, sep: string): string[] {
-  const out: string[] = [];
-  let depth = 0;
+/**
+ * Walks `text` as Chrome nests it: strings, comments and escapes are skipped, and each "(" or "[" opens a
+ * block that only its own ")" or "]" closes (other closers inside it are plain text). `at` is called for
+ * each character outside any string, comment or block. Returns true when no block is left open.
+ */
+function walkTop(text: string, at: (c: string, i: number) => void): boolean {
+  const open: string[] = [];
   let quote = '';
-  let from = 0;
   for (let i = 0; i < text.length; i++) {
     const c = text[i];
     if (c === '\\') {
@@ -123,16 +127,29 @@ function splitTop(text: string, sep: string): string[] {
       continue;
     }
     if (c === '"' || c === "'") quote = c;
-    else if (c === '(') depth++;
-    else if (c === ')') depth = Math.max(0, depth - 1);
-    else if (c === sep && depth === 0) {
+    else if (c === '(' || c === '[') open.push(c === '(' ? ')' : ']');
+    else if (open.length && c === open[open.length - 1]) open.pop();
+    else if (!open.length) at(c, i);
+  }
+  return open.length === 0;
+}
+
+/** `text` split at top-level `sep` (not inside strings, (...) or [...] blocks, comments or after a backslash). */
+function splitTop(text: string, sep: string): string[] {
+  const out: string[] = [];
+  let from = 0;
+  walkTop(text, (c, i) => {
+    if (c === sep) {
       out.push(text.slice(from, i));
       from = i + 1;
     }
-  }
+  });
   out.push(text.slice(from));
   return out;
 }
+
+/** True when every "(" and "[" in `text` is closed (so nothing after it is read as part of it). */
+const allClosed = (text: string) => walkTop(text, () => {});
 
 /** One declaration as kept: unchanged, with its url()s made absolute on this page (or none), or null to leave it out. */
 function cleanDeclaration(decl: string): string | null {
@@ -147,6 +164,8 @@ function cleanDeclaration(decl: string): string | null {
   return decl.replace(URL_RE, (_m, raw: string) => {
     const u = raw.replace(/^['"]|['"]$/g, '');
     const s = squash(u);
+    // A quoted URL with a parenthesis in it (e.g. one naming var()) is none of the book's pictures.
+    if (/[()]/.test(s)) return 'none';
     if (DATA_IMAGE_RE.test(s)) return /["\\\n]/.test(s) ? 'none' : `url("${s}")`;
     // Resolved here, against this page, so no other base (the layout frame's) can apply later.
     const abs = sameOrigin(u);
@@ -181,7 +200,9 @@ export function cleanStyleText(css: string): string | null {
   if (/^\s*@/.test(selector) || /[;}]/.test(selector) || !functionsAllowed(selector, CSS_SELECTOR_FUNCTIONS)) return null;
   const close = rest.lastIndexOf('}');
   if (close < 0 || rest.slice(close + 1).trim() || splitTop(rest.slice(0, close), '}').length !== 1) return null;
-  return selector + '{' + cleanDeclarations(rest.slice(0, close)) + '}';
+  const block = cleanDeclarations(rest.slice(0, close));
+  // A block left open would take the closing "}" and the rules after it.
+  return allClosed(block) ? selector + '{' + block + '}' : null;
 }
 
 function keepElement(el: Element): boolean {

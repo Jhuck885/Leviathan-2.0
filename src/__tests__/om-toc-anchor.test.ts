@@ -7,7 +7,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { OmTocPanel } from '@/components/OmTocPanel';
 import { frontMatterKeys } from '@/lib/om-page-thumbs';
 import { flashCanvasSection } from '@/lib/om-section-text';
-import { layoutPrintPages } from '@/lib/om-page-layout';
+import { LAYOUT_FRAME_CSP, layoutPrintPages } from '@/lib/om-page-layout';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -61,6 +61,45 @@ describe('layoutPrintPages', () => {
     // No timer is run: it must settle on its own, before the picture wait and the settle delay.
     await expect(res).resolves.toBeNull();
     expect(document.querySelector('iframe')).toBeNull();
+  });
+
+  it("the layout frame's policy comes first in its head and lets it load only this app's own files", async () => {
+    vi.useFakeTimers();
+    const written: string[] = [];
+    // The frame's document is its own (another window's Document): its write is wrapped once it is added.
+    const add = document.body.appendChild.bind(document.body);
+    const write = vi.spyOn(document.body, 'appendChild').mockImplementation(<T extends Node>(node: T): T => {
+      const out = add(node);
+      const doc = node instanceof HTMLIFrameElement ? node.contentDocument : null;
+      if (doc) {
+        const own = doc.write.bind(doc);
+        doc.write = (...text: string[]) => {
+          written.push(text.join(''));
+          own(...text);
+        };
+      }
+      return out;
+    });
+    try {
+      const html = '<p>' + 'Text '.repeat(20) + '</p>';
+      await expect(layoutPrintPages(html, { filename: 'MCI-TRT-9999997-OMM-REV0', isCancelled: () => true })).resolves.toBeNull();
+    } finally {
+      write.mockRestore();
+    }
+    expect(written.length).toBe(1);
+    const head = /<head>([\s\S]*?)<\/head>/.exec(written[0])![1];
+    const first = /^<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/.exec(head);
+    expect(first).not.toBeNull();
+    const policy = first![1].replace(/&#39;/g, "'");
+    expect(policy).toBe(LAYOUT_FRAME_CSP);
+    const dir = Object.fromEntries(policy.split(';').map((d) => d.trim().split(/\s+/)).map(([k, ...v]) => [k, v]));
+    expect(dir['default-src']).toEqual(["'none'"]);
+    expect(dir['script-src']).toBeUndefined();
+    expect(dir['img-src']).toEqual(["'self'", 'data:']);
+    expect(dir['style-src']).toEqual(["'self'", "'unsafe-inline'"]);
+    expect(dir['font-src']).toEqual(["'self'", 'data:']);
+    expect(dir['base-uri']).toEqual(["'self'"]);
+    expect(dir['form-action']).toEqual(["'none'"]);
   });
 
   it('the running header step is guarded like the others', () => {

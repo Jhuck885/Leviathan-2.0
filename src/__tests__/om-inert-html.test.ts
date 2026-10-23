@@ -268,7 +268,8 @@ describe('om-inert-html', () => {
       if (rule !== null) expect([css, styleLeftovers(rule.replace(/^\.r\s*/, ''))]).toEqual([css, []]);
       if (host.querySelector('div')!.getAttribute('style')) kept++;
     }
-    expect(kept).toBeGreaterThanOrEqual(3);
+    // An unquoted url() with a parenthesis in it is no URL to Chrome either: its declaration is left out.
+    expect(kept).toBeGreaterThanOrEqual(2);
   });
 
   it('CSS rules: selectors may use :not(), :has(), :is(), :where(), :nth-*() and :lang(); at-rules, comments and other functions are left out', () => {
@@ -339,6 +340,40 @@ describe('om-inert-html', () => {
     // Pinned: a new function in the print CSS must be added here (and to the allowlist) on purpose.
     expect([...fns].sort()).toEqual(['calc', 'has', 'not']);
     for (const f of fns) expect(VALUE_FUNCTIONS.has(f) || SELECTOR_FUNCTIONS.has(f)).toBe(true);
+  });
+
+  it('"[" and "(" blocks are read as Chrome reads them: leaving a declaration out of one keeps the ones after it apart', () => {
+    // The block's own declaration goes as one; the one after it stays, outside any block.
+    expect(cleanStyleText('x:[;background:-webkit-cross-fade(url(/a.png), url(/b.png), 50%)];color:red')).toBe('color:red');
+    expect(cleanStyleText("x:[;list-style:image-set('/x.png' 1x) inside];display:list-item")).toBe('display:list-item');
+    expect(cleanStyleText('x:[a;b];color:red')).toBe('x:[a;b];color:red');
+    expect(cleanStyleText('width:calc(1px;b];c);color:red')).toBe('width:calc(1px;b];c);color:red');
+    // A rule: a "[" in its selector or left open in its block would take the "}" (and the rules after it).
+    expect(cleanStyleText('.a[x { color: red; }')).toBeNull();
+    expect(cleanStyleText('.a { x: [; color: red }')).toBeNull();
+    expect(cleanStyleText('.a { width: calc(1px; color: red }')).toBeNull();
+    expect(cleanStyleText('.a { x: (; color: red }')).toBe('.a {}');
+    expect(cleanStyleText('.a[data-x="1"] { color: red; }')).toBe('.a[data-x="1"] { color: red; }');
+    expect(cleanStyleText('.a:not([data-x]) { color: red; x: [a;b]; }')).toBe('.a:not([data-x]) { color: red; x: [a;b]; }');
+    // What is kept never leaves a block open before another declaration or rule.
+    const host = document.createElement('div');
+    host.appendChild(inertFragment('<p style="x:[;background:-webkit-cross-fade(url(/a.png), url(/b.png), 50%)];color:red">t</p>'));
+    expect(host.querySelector('p')!.getAttribute('style')).toBe('color:red');
+  });
+
+  it('url(var(...)) and other URLs with a parenthesis are never made into an address', () => {
+    expect(cleanStyleText('background:url(var(--a));color:red')).toBe('color:red');
+    expect(cleanStyleText("--a:'/x.png';background-image:url(var(--a))")).toBe("--a:'/x.png'");
+    expect(cleanStyleText('background:url(var(b);display:list-item')).toBeNull();
+    expect(cleanStyleText('background:url("var(--a)");color:red')).toBe('background:none;color:red');
+    expect(cleanStyleText("background:url('/x(1).png');color:red")).toBe('background:none;color:red');
+    expect(cleanStyleText('.a { background: url(var(--a)); color: red; }')).toBe('.a { color: red; }');
+    // Plain URLs are kept as before, absolute on this page.
+    expect(cleanStyleText('background:url(/branding/x.png);color:red')).toBe(`background:url("${location.origin}/branding/x.png");color:red`);
+    const host = document.createElement('div');
+    host.appendChild(inertFragment('<p style="background-image:url(var(--a));color:red">t</p>'));
+    expect(host.querySelector('p')!.getAttribute('style')).toBe('color:red');
+    expect(host.innerHTML).not.toContain('var(--a');
   });
 
   it('the layout frame gets no <base> from the book', () => {

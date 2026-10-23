@@ -336,6 +336,8 @@ describe.skipIf(!CHROME && !process.env.CI)("the book's HTML copied into the bui
       // The builder page itself asks no other origin for anything, while the pictures are built or after.
       expect(res.off).toEqual([]);
       expect(res.after).toEqual([]);
+      // Nor does the hidden layout frame, while it lays the book out.
+      expect(hits).toEqual([]);
       expect(res.acted).toBeNull();
       expect(res.added).toEqual([]);
     } finally {
