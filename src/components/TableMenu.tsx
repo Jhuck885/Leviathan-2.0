@@ -1,19 +1,31 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 
 export type TableMenuItem =
   /**
    * With `reason`, a disabled item stays focusable (aria-disabled), says why under its label and in its
    * title, and does nothing when chosen; without one it is a plain disabled button.
    */
-  | { kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string; reason?: string; hint?: string }
-  | { kind: 'check'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean }
+  | ({ kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string; reason?: string; hint?: string } & ItemExtras)
+  | ({ kind: 'check'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean } & ItemExtras)
   | { kind: 'separator' }
+  /** A muted line of text (say, what the next items apply to): not an item, never focused; the menu's description. */
+  | { kind: 'note'; label: string }
   /** A group label: not an item, never focused; the items after it (to the next header) are its group. */
   | { kind: 'header'; label: string };
 
-type ChoiceItem = Exclude<TableMenuItem, { kind: 'separator' } | { kind: 'header' }>;
+type ItemExtras = {
+  /** The key that does the same, shown on the right (also aria-keyshortcuts when `keys` is set). */
+  shortcut?: string;
+  keys?: string;
+  /** Drawn before the label (a colour swatch). */
+  icon?: ReactNode;
+  /** The accessible name when it says more than the label ("Text color, Deep blue"). */
+  ariaLabel?: string;
+};
+
+type ChoiceItem = Exclude<TableMenuItem, { kind: 'separator' } | { kind: 'header' } | { kind: 'note' }>;
 
 /** The event a table dispatches on a menu's button to open it from the keyboard or a right-click. */
 export const OPEN_TABLE_MENU = 'om-open-table-menu';
@@ -47,7 +59,8 @@ export function TableMenu({
   cell,
 }: {
   label: string;
-  items: TableMenuItem[];
+  /** A function is called each time the open menu renders, so items can read state when it opens (a field's selection). */
+  items: TableMenuItem[] | (() => TableMenuItem[]);
   tone?: 'light' | 'dark';
   className?: string;
   /** Marks a row's menu button so focus can follow the row after it moves. */
@@ -89,6 +102,7 @@ export function TableMenu({
   // A keyboard or right-click open: the pointer to open at, and the field to return focus to.
   const opened = useRef<OpenTableMenuDetail>({});
   const [openSeq, setOpenSeq] = useState(0);
+  const list = typeof items === 'function' ? (open ? items() : []) : items;
 
   const close = (refocus: boolean) => {
     setOpen(false);
@@ -187,6 +201,8 @@ export function TableMenu({
         type="button"
         role={it.kind === 'check' ? 'menuitemcheckbox' : 'menuitem'}
         aria-checked={it.kind === 'check' ? it.checked : undefined}
+        aria-label={it.ariaLabel}
+        aria-keyshortcuts={it.keys}
         disabled={it.disabled && !reason}
         aria-disabled={reason ? true : undefined}
         title={reason || (it.kind !== 'check' ? it.title : undefined)}
@@ -216,10 +232,16 @@ export function TableMenu({
             {it.kind === 'check' && it.checked ? '✓' : ''}
           </span>
         )}
+        {plain && it.icon ? <span aria-hidden className="mr-1.5 inline-flex shrink-0 items-center">{it.icon}</span> : null}
         {reason && plain ? (
           <>
             <span className="flex-1">{it.label}</span>
             <span className="ml-3 text-[11px] text-[#6B7280]">{reason}</span>
+          </>
+        ) : plain && it.shortcut ? (
+          <>
+            <span className="flex-1">{it.label}</span>
+            <span aria-hidden className="ml-4 text-[11px] text-[#4A4A4A]">{it.shortcut}</span>
           </>
         ) : reason ? (
           <span className="flex flex-col">
@@ -245,12 +267,17 @@ export function TableMenu({
 
   // Items after a header are a labelled group (role=group); headers are text, not items.
   const groups: { header?: string; items: { it: TableMenuItem; k: number }[] }[] = [{ items: [] }];
-  items.forEach((it, k) => {
+  list.forEach((it, k) => {
     if (it.kind === 'header') groups.push({ header: it.label, items: [] });
     else groups[groups.length - 1].items.push({ it, k });
   });
+  const noteAt = list.findIndex((it) => it.kind === 'note');
   const renderPlain = ({ it, k }: { it: TableMenuItem; k: number }) =>
-    it.kind === 'separator' ? (
+    it.kind === 'note' ? (
+      <div key={k} id={k === noteAt ? `${groupId}-note` : undefined} role="none" className="select-none px-3 pb-0.5 pt-1 text-[11px] text-[#6B7280]">
+        {it.label}
+      </div>
+    ) : it.kind === 'separator' ? (
       <div key={k} role="separator" className={`my-1 border-t ${plain ? 'border-[#E5E7EB]' : 'border-gray-200'}`} />
     ) : it.kind === 'header' ? null : (
       renderItem(it, k)
@@ -391,6 +418,7 @@ export function TableMenu({
           id={bar ? menuId : undefined}
           role="menu"
           aria-label={label}
+          aria-describedby={noteAt >= 0 ? `${groupId}-note` : undefined}
           onKeyDown={onMenuKey}
           // With text (the section menu): one fixed width, that of its widest state (an item off with its
           // reason), so the menu does not change width between states; a longer reason wraps.
