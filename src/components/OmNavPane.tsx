@@ -64,6 +64,9 @@ import {
 
 /** Same event as openOmDocTool() in OmDocToolsBar. */
 const OPEN_EVENT = 'om-open-doc-tool';
+
+/** Keys that scroll the page (when focus is not in a text field). */
+const SCROLL_KEYS = new Set(['PageUp', 'PageDown', 'Home', 'End', 'ArrowUp', 'ArrowDown', ' ', 'Spacebar']);
 export const NAV_SEARCH_ID = 'om-nav-search';
 export const CANVAS_ROOT_ID = 'om-canvas-root';
 
@@ -389,13 +392,29 @@ export function OmNavPane({
     const unpin = () => {
       pinned.current = null;
     };
+    // Scrolling by hand also means the keyboard (outside a text field) and the page scrollbar.
+    const onKeyScroll = (e: KeyboardEvent) => {
+      if (!SCROLL_KEYS.has(e.key) || e.defaultPrevented || e.ctrlKey || e.metaKey || e.altKey) return;
+      const t = e.target as HTMLElement | null;
+      if (t instanceof Node && paneRef.current?.contains(t)) return;
+      if (t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT|BUTTON)$/.test(t.tagName) || t.closest?.('[role="menu"],[role="listbox"],[role="tree"],[role="dialog"]'))) return;
+      unpin();
+    };
+    const onPointer = (e: PointerEvent | MouseEvent) => {
+      const root = document.documentElement;
+      if (e.target === root || e.clientX >= root.clientWidth || e.clientY >= root.clientHeight) unpin();
+    };
     run();
     window.addEventListener('scroll', onScroll, { passive: true });
     window.addEventListener('wheel', unpin, { passive: true });
     window.addEventListener('touchmove', unpin, { passive: true });
+    window.addEventListener('keydown', onKeyScroll);
+    window.addEventListener('mousedown', onPointer, true);
     return () => {
       window.removeEventListener('wheel', unpin);
       window.removeEventListener('touchmove', unpin);
+      window.removeEventListener('keydown', onKeyScroll);
+      window.removeEventListener('mousedown', onPointer, true);
       window.removeEventListener('scroll', onScroll);
       if (raf) window.cancelAnimationFrame(raf);
     };
