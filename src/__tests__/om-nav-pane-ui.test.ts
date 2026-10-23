@@ -312,6 +312,30 @@ describe('flag on (the default)', () => {
     }
   });
 
+  it('as a phone drawer, Esc puts focus on the toggle when it was opened from the page itself or from something that cannot take focus', async () => {
+    Object.defineProperty(window, 'innerWidth', { configurable: true, value: 390 });
+    render(true);
+    await flush();
+    const toggle = document.getElementById('om-nav-pane-toggle') as HTMLButtonElement;
+    for (const opener of ['body', 'disabled'] as const) {
+      const from = document.createElement('button');
+      document.getElementById('om-canvas-root')!.appendChild(from);
+      if (opener === 'body') (document.activeElement as HTMLElement | null)?.blur();
+      else from.focus();
+      expect(document.activeElement).toBe(opener === 'body' ? document.body : from);
+      act(() => toggle.click());
+      await flush();
+      expect(document.querySelector('nav')!.contains(document.activeElement)).toBe(true);
+      if (opener === 'disabled') from.disabled = true;
+      key(document.activeElement!, 'Escape');
+      await flush();
+      expect(document.querySelector('nav[aria-label="Document navigation"]')).toBeNull();
+      expect(document.activeElement).toBe(toggle);
+      from.remove();
+      toggle.blur();
+    }
+  });
+
   it('tidies away the old pane switch once on load, and leaves the open/closed memory alone', async () => {
     localStorage.setItem('mci_om_nav_pane', '1');
     localStorage.setItem('mci_om_nav_pane_open', '0');

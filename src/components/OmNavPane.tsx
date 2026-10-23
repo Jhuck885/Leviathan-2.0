@@ -487,9 +487,10 @@ export function OmNavPane({
     if (inside || !docked) {
       const from = opener.current;
       window.setTimeout(() => {
-        // Back to where the pane was opened from; the toggle when that is gone (or cannot take focus).
-        if (from && from.isConnected) from.focus();
-        if (!from || document.activeElement !== from) document.getElementById(NAV_TOGGLE_ID)?.focus();
+        // Back to where the pane was opened from; the toggle when that was the page itself, is gone, or cannot take focus.
+        const back = !!from && from.isConnected && from !== document.body && from !== document.documentElement;
+        if (back) from.focus();
+        if (!back || document.activeElement !== from) document.getElementById(NAV_TOGGLE_ID)?.focus();
       }, 0);
     }
   }, [docked]);
