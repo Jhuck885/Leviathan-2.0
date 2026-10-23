@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type KeyboardEvent, type MouseEvent as ReactMouseEvent, type ReactNode } from 'react';
 import {
   type SectionImage,
   type SectionTable,
@@ -44,7 +44,7 @@ import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders } from './OmTableColSliders';
-import { TableMenu, type TableMenuItem } from './TableMenu';
+import { TableMenu, openTableMenu, type TableMenuItem } from './TableMenu';
 import { canMergeDown, mergeDown, mergesForRowDelete, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import {
@@ -56,6 +56,7 @@ import {
   toggleWrappedBold,
   unwrapBold,
   wrapBoldIf,
+  formatRichText,
   type RichScript,
 } from '@/lib/om-rich-text';
 import { SCRIPT_CELL_HINT, ScriptGlyph, ScriptTextInput, typeIntoField } from './OmScriptButtons';
@@ -64,27 +65,90 @@ import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src'
 import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
 import { renderPageTableHtml, renderSectionTableHtml } from '@/lib/om-preview-media';
 import { useTablePrintContext } from './om-table-print-context';
+import { OmTextColorPicker } from './OmTextColorPicker';
+import {
+  cellScope,
+  cellStyleForKey,
+  cellStyleState,
+  cellToggleAnnouncement,
+  clearCellFormatting,
+  hasCellFormatting,
+  setCellColor,
+  toggleCellStyle,
+  unclosedCellMark,
+  unclosedMarkHint,
+  type CellEdit,
+  type CellScope,
+  type CellStyleKind,
+} from '@/lib/om-cell-format';
+import { paletteBrandForTableBlue, textColorName } from '@/lib/om-text-palette';
 
+export const CELL_FORMAT_HINT = 'Formatting shows as {b} codes while you edit.';
+
+// The first-time hint shows once per browser session.
+function formatHintSeen(): boolean {
+  try {
+    if (window.sessionStorage.getItem('om-cell-format-hint') === '1') return true;
+    window.sessionStorage.setItem('om-cell-format-hint', '1');
+    return false;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * A body cell's text field. The field always holds the stored text, marks included. While the cell is
+ * not being edited and has formatting, the field is drawn over by the cell rendered as it prints (the
+ * field stays in place, invisible, so a click or Tab still lands in it). Editing shows the raw text;
+ * the cell may grow, downward only.
+ */
 function GrowingCell({
   value,
   onChange,
   className,
   style,
+  editing,
+  render,
+  hintId,
 }: {
   value: string;
   onChange: (next: string) => void;
   className: string;
   style?: { textAlign?: 'left' | 'center' | 'right' };
+  /** The cell is active: show the raw text. */
+  editing?: boolean;
+  /** The cell's print HTML (undefined when it has no formatting); with it, the cell renders formatted while not editing. */
+  render?: (value: string) => string | undefined;
+  /** Id of the hidden "Formatting shows as {b} codes" text (aria-describedby). */
+  hintId?: string;
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
-  const bold = isWrappedBold(value);
-  const shown = unwrapBold(value);
-  useEffect(() => {
+  const [focused, setFocused] = useState(false);
+  const [hint, setHint] = useState<{ top: number; left: number } | null>(null);
+  // Without `render` (table of contents cells) the field keeps the whole-cell bold behaviour: a cell
+  // stored as {b}text{/b} edits as plain text in bold, and typing keeps the wrap.
+  const legacy = !render;
+  const bold = legacy && isWrappedBold(value);
+  const shown = legacy ? unwrapBold(value) : value;
+  const formatted = !legacy && hasCellFormatting(value);
+  // An unclosed mark swaps the hint for one that says so, every time the cell is entered.
+  const unclosed = formatted ? unclosedCellMark(value) : null;
+  const hintText = unclosed ? unclosedMarkHint(unclosed) : CELL_FORMAT_HINT;
+  const rendered = render && formatted && !editing && !focused ? render(value) : undefined;
+  const showRendered = !!rendered;
+  const fit = () => {
     const el = ref.current;
     if (!el) return;
+    if (showRendered) {
+      el.style.height = '100%';
+      return;
+    }
     el.style.height = 'auto';
     el.style.height = `${el.scrollHeight}px`;
-  }, [shown]);
+  };
+  const fitRef = useRef(fit);
+  fitRef.current = fit;
+  useEffect(fit, [shown, showRendered]);
   // A cell that gets narrower (Landscape off, a smaller window) wraps to more lines: fit its height again.
   useEffect(() => {
     const el = ref.current;
@@ -96,10 +160,7 @@ function GrowingCell({
       width = el.clientWidth;
       cancelAnimationFrame(frame);
       // Next frame, so the new height is not set inside the observer callback (no observer loop).
-      frame = requestAnimationFrame(() => {
-        el.style.height = 'auto';
-        el.style.height = `${el.scrollHeight}px`;
-      });
+      frame = requestAnimationFrame(() => fitRef.current());
     });
     observer.observe(el);
     return () => {
@@ -107,15 +168,64 @@ function GrowingCell({
       cancelAnimationFrame(frame);
     };
   }, []);
-  return (
+  useEffect(() => {
+    if (!hint) return;
+    const t = window.setTimeout(() => setHint(null), 4000);
+    return () => window.clearTimeout(t);
+  }, [hint]);
+  const field = (
     <textarea
       ref={ref}
       rows={1}
       value={shown}
-      onChange={(e) => onChange(wrapBoldIf(e.target.value, bold))}
-      className={`${className}${bold ? ' font-bold' : ''}`}
+      onChange={(e) => onChange(legacy ? wrapBoldIf(e.target.value, bold) : e.target.value)}
+      onFocus={(e) => {
+        setFocused(true);
+        if (formatted && (unclosed || !formatHintSeen())) {
+          const r = e.currentTarget.closest('td')?.getBoundingClientRect() || e.currentTarget.getBoundingClientRect();
+          setHint({ top: r.bottom + 2, left: r.left });
+        }
+      }}
+      onBlur={() => {
+        setFocused(false);
+        setHint(null);
+      }}
+      onKeyDown={() => setHint(null)}
+      aria-describedby={formatted && hintId ? hintId : undefined}
+      className={`${className}${bold ? ' font-bold' : ''}${showRendered ? ' absolute inset-0 opacity-0' : ''}`}
       style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none', textAlign: style?.textAlign }}
     />
+  );
+  // Cells that can format keep one structure, so the field is never remounted (and never loses focus).
+  if (!render) return field;
+  return (
+    <div className="relative">
+      {showRendered ? (
+        <div
+          aria-hidden
+          data-cell-rendered=""
+          className={`${className} pointer-events-none`}
+          style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', textAlign: style?.textAlign }}
+          dangerouslySetInnerHTML={{ __html: rendered! }}
+        />
+      ) : null}
+      {field}
+      {formatted && hintId ? (
+        <span id={hintId} className="sr-only">
+          {hintText}
+        </span>
+      ) : null}
+      {hint ? (
+        <span
+          role="tooltip"
+          data-cell-format-hint=""
+          className="fixed z-[65] whitespace-nowrap rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-[11px] text-[#4A4A4A] shadow-sm"
+          style={{ top: hint.top, left: hint.left }}
+        >
+          {hintText}
+        </span>
+      ) : null}
+    </div>
   );
 }
 
@@ -229,6 +339,81 @@ export function SectionMediaControls({
     setSymbolHint(null);
   }
 
+  /**
+   * The active table cell: the one holding focus, or the last one clicked. `r` is the row (-1 for the
+   * column header row) and `c` the column (-1 for a header-label row or the row-options column). Only
+   * the active cell, row and column show their menu buttons; nothing is active when focus leaves the table.
+   */
+  const [activeCell, setActiveCell] = useState<{ t: string; r: number; c: number; narrow: boolean } | null>(null);
+  const keyMenuAt = useRef(0);
+
+  function cellOf(target: EventTarget | null): HTMLElement | null {
+    return target instanceof Element ? (target.closest('[data-om-cell]') as HTMLElement | null) : null;
+  }
+
+  function markActive(tableId: string, el: HTMLElement | null) {
+    if (!el) return;
+    const [r, c] = (el.dataset.omCell || '').split(':').map(Number);
+    const w = el.getBoundingClientRect().width;
+    const narrow = w > 0 && w < 48;
+    setActiveCell((a) => (a && a.t === tableId && a.r === r && a.c === c && a.narrow === narrow ? a : { t: tableId, r, c, narrow }));
+  }
+
+  // Focus or a press anywhere outside the active table (and outside its open menu) clears the active cell.
+  useEffect(() => {
+    if (!activeCell) return;
+    const leave = (e: Event) => {
+      const t = e.target;
+      if (t instanceof Element && (t.closest('[data-om-edit-table]')?.getAttribute('data-om-edit-table') === activeCell.t || t.closest('[role="menu"]') || t.closest('[data-om-color-picker]'))) return;
+      setActiveCell(null);
+    };
+    document.addEventListener('focusin', leave);
+    document.addEventListener('mousedown', leave, true);
+    return () => {
+      document.removeEventListener('focusin', leave);
+      document.removeEventListener('mousedown', leave, true);
+    };
+  }, [activeCell]);
+
+  /** The menu a cell opens: its Cell options, a header's column menu, or the row's menu (header-label rows). */
+  function menuButtonOf(el: HTMLElement): HTMLButtonElement | null {
+    return (
+      el.querySelector<HTMLButtonElement>(':scope > [data-cell-menu] button[aria-haspopup]') ||
+      el.closest('tr')?.querySelector<HTMLButtonElement>('button[data-row-menu]') ||
+      null
+    );
+  }
+
+  /** Shift+F10 or the Menu key in a cell opens that cell's menu, with focus returning to the field. */
+  function onTableMenuKey(tableId: string, e: KeyboardEvent): boolean {
+    if (!((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu')) return false;
+    const el = cellOf(e.target);
+    const btn = el && menuButtonOf(el);
+    if (!el || !btn) return false;
+    e.preventDefault();
+    keyMenuAt.current = Date.now();
+    markActive(tableId, el);
+    openTableMenu(btn, { returnTo: e.target as HTMLElement });
+    return true;
+  }
+
+  /** Right-click opens the cell's menu at the pointer; Shift+right-click keeps the browser's own menu. */
+  function onTableContextMenu(tableId: string, e: ReactMouseEvent) {
+    // The Menu key or Shift+F10 also fires contextmenu: the key handler already opened the menu.
+    if (Date.now() - keyMenuAt.current < 600) {
+      e.preventDefault();
+      return;
+    }
+    if (e.shiftKey) return;
+    const el = cellOf(e.target);
+    const btn = el && menuButtonOf(el);
+    if (!el || !btn) return;
+    e.preventDefault();
+    markActive(tableId, el);
+    const field = el.querySelector<HTMLElement>('textarea, input[type="text"], input:not([type])');
+    openTableMenu(btn, { at: { x: e.clientX, y: e.clientY }, returnTo: field });
+  }
+
   // The x₂ / x² button lit for the field last selected in a table.
   const [cellScript, setCellScript] = useState<{ tableId: string; kind: RichScript } | null>(null);
 
@@ -254,7 +439,119 @@ export function SectionMediaControls({
     readCellScript(tableId, el);
   }
 
+  // Text formatting in body cells: Bold, Italic, Underline, Text color and Clear formatting on the
+  // selection, or on the whole cell when nothing is selected. Each toggle is announced once.
+  const [announce, setAnnounce] = useState({ text: '', n: 0 });
+  const [picker, setPicker] = useState<{ el: HTMLTextAreaElement; anchor: HTMLElement; scope: CellScope; current: string | null | undefined; start: number; end: number } | null>(null);
+  const brand = paletteBrandForTableBlue(headerBlue);
+
+  /** The text field of a body cell (not a header, label or choice field), from an event target. */
+  function bodyCellField(target: EventTarget | null): HTMLTextAreaElement | null {
+    if (!(target instanceof HTMLTextAreaElement)) return null;
+    const [r, c] = (cellOf(target)?.dataset.omCell || '').split(':').map(Number);
+    return r >= 0 && c >= 0 ? target : null;
+  }
+
+  function cellFieldAt(tableId: string, r: number, c: number): HTMLTextAreaElement | null {
+    const host = rootRef.current?.querySelector(`[data-om-edit-table="${tableId}"] [data-om-cell="${r}:${c}"]`);
+    return host?.querySelector<HTMLTextAreaElement>('textarea') || null;
+  }
+
+  const scopeOf = (el: HTMLTextAreaElement) => cellScope(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0);
+
+  // Writes the way typing does (the field's own onChange saves it) and puts the selection back.
+  function putCellEdit(el: HTMLTextAreaElement, next: CellEdit) {
+    if (next.text !== el.value) typeIntoField(el, next.text, next.start, next.end);
+    else {
+      el.focus();
+      el.setSelectionRange(next.start, next.end);
+    }
+  }
+
+  function toggleCellText(el: HTMLTextAreaElement, kind: CellStyleKind) {
+    const scope = scopeOf(el);
+    if (!cellStyleState(el.value, scope).some) return;
+    const next = toggleCellStyle(el.value, scope, kind);
+    putCellEdit(el, next);
+    setAnnounce((a) => ({ text: cellToggleAnnouncement(kind, next.on, scope), n: a.n + 1 }));
+  }
+
+  function closePicker(apply?: { hex: string | null }, refocus = true) {
+    const p = picker;
+    setPicker(null);
+    if (!p || !p.el.isConnected) return;
+    if (apply) putCellEdit(p.el, setCellColor(p.el.value, p.scope, apply.hex));
+    else if (refocus) {
+      p.el.focus();
+      p.el.setSelectionRange(p.start, p.end);
+    }
+  }
+
+  const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent || '');
+
+  function colorSwatch(hex: string | null | undefined) {
+    return hex ? (
+      <span className="inline-block h-[10px] w-[10px] rounded-full" style={{ backgroundColor: hex }} />
+    ) : (
+      <span className="inline-block h-[10px] w-[10px] rounded-full border border-[#4A4A4A]" />
+    );
+  }
+
+  /** The Text group of a body cell's Cell options, read from the field's selection as the menu opens. */
+  function cellTextItems(tableId: string, r: number, c: number): TableMenuItem[] {
+    const el = cellFieldAt(tableId, r, c);
+    const raw = el?.value ?? '';
+    const scope = el ? scopeOf(el) : { selection: false, from: 0, to: 0 };
+    const st = cellStyleState(raw, scope);
+    const mac = isMac();
+    const style = (kind: CellStyleKind, label: string, letter: string): TableMenuItem => ({
+      kind: 'check',
+      label,
+      checked: st.some && st[kind],
+      disabled: !el || !st.some,
+      shortcut: mac ? `⌘${letter}` : `Ctrl+${letter}`,
+      keys: mac ? `Meta+${letter}` : `Control+${letter}`,
+      onSelect: () => {
+        if (el) toggleCellText(el, kind);
+      },
+    });
+    const colorName = st.color === undefined ? 'Mixed' : textColorName(st.color, brand);
+    return [
+      { kind: 'note', label: scope.selection ? 'Applies to selected text' : 'Applies to whole cell' },
+      style('b', 'Bold', 'B'),
+      style('i', 'Italic', 'I'),
+      style('u', 'Underline', 'U'),
+      {
+        label: 'Text color…',
+        icon: colorSwatch(st.color),
+        ariaLabel: `Text color, ${colorName}`,
+        disabled: !el || !st.some,
+        onSelect: () => {
+          if (!el) return;
+          const anchor = (el.closest('td') as HTMLElement | null) || el;
+          setPicker({ el, anchor, scope, current: st.color, start: el.selectionStart ?? 0, end: el.selectionEnd ?? 0 });
+        },
+      },
+      {
+        label: 'Clear formatting',
+        disabled: !el || !st.formatted,
+        reason: el && st.some && !st.formatted ? 'No formatting' : undefined,
+        onSelect: () => {
+          if (el) putCellEdit(el, clearCellFormatting(el.value, scope));
+        },
+      },
+    ];
+  }
+
   function onCellKeyDown(tableId: string, e: KeyboardEvent) {
+    const style = cellStyleForKey(e);
+    if (style) {
+      const el = bodyCellField(e.target);
+      if (!el) return;
+      e.preventDefault();
+      toggleCellText(el, style);
+      return;
+    }
     const kind = scriptForKey(e);
     if (!kind) return;
     const el = e.target as HTMLElement;
@@ -673,6 +970,14 @@ export function SectionMediaControls({
     const colCount = Math.max(tbl.headers.length, 1);
     const lift = Boolean(tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title'));
     const merged = tableMergeLayout(tbl);
+    const act = activeCell?.t === tbl.id ? activeCell : null;
+    const rowActive = (ri: number) => act !== null && act.r === ri;
+    const cellActive = (ri: number, ci: number) => act !== null && act.r === ri && act.c === ci;
+    // The active cell's 2px blue outline, drawn over the cell (and its fields) without moving anything.
+    const outline = <span aria-hidden data-active-outline="" className="pointer-events-none absolute inset-0 z-[1] shadow-[inset_0_0_0_2px_#1565A3]" />;
+    // A formatted cell as it prints (the same formatter print uses), only for cells with formatting marks.
+    const cellRender = (rest: string, align: 'left' | 'center' | 'right') =>
+      hasCellFormatting(rest) ? formatRichText(rest, { linkColor: headerBlue, ...(align === 'left' ? {} : { align }) }) : undefined;
     return (
       <div key={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
@@ -857,10 +1162,23 @@ export function SectionMediaControls({
           onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); }}
         />
         <div className="flex justify-center bg-white">
+        <span id={`${tbl.id}-cell-hint`} className="sr-only">
+          Press Shift+F10 in a cell for cell options.
+        </span>
         <table
-          onFocus={(e) => rememberField(tbl.id, e.target)}
+          data-om-edit-table={tbl.id}
+          aria-describedby={`${tbl.id}-cell-hint`}
+          onFocus={(e) => {
+            rememberField(tbl.id, e.target);
+            markActive(tbl.id, cellOf(e.target));
+          }}
+          onMouseDown={(e) => markActive(tbl.id, cellOf(e.target))}
+          onContextMenu={(e) => onTableContextMenu(tbl.id, e)}
           onSelect={(e) => readCellScript(tbl.id, e.target)}
-          onKeyDown={isToc ? undefined : (e) => onCellKeyDown(tbl.id, e)}
+          onKeyDown={(e) => {
+            if (onTableMenuKey(tbl.id, e) || isToc) return;
+            onCellKeyDown(tbl.id, e);
+          }}
           className="text-[11px] border-collapse"
           style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%` }}
         >
@@ -876,9 +1194,11 @@ export function SectionMediaControls({
               <tr>
                 <td
                   colSpan={colCount}
-                  className="p-0"
+                  data-om-cell="0:-1"
+                  className="p-0 relative"
                   style={{ backgroundColor: kinds[0] === 'title' ? '#fff' : headerBlue }}
                 >
+                  {cellActive(0, -1) ? outline : null}
                   <input
                     type="text"
                     value={unwrapBold((tbl.rows[0] || [])[0] || '')}
@@ -896,12 +1216,14 @@ export function SectionMediaControls({
                   />
                 </td>
                 <td
+                  data-om-cell="0:-1"
                   className="text-center align-middle w-[44px] px-1"
                   style={{ backgroundColor: kinds[0] === 'title' ? '#fff' : headerBlue }}
                 >
                   <TableMenu
                     label="Row options"
                     rowMenuKey={`${tbl.id}:0`}
+                    cell={{ hidden: !rowActive(0), describe: 'Row 1' }}
                     tone={kinds[0] === 'title' ? 'light' : 'dark'}
                     items={rowMenuItems(tbl.id, 0, null, () => liftBanner(tbl.id, false), kinds[0] === 'title' ? 'Delete title row' : 'Delete header', [], 0)}
                   />
@@ -913,9 +1235,11 @@ export function SectionMediaControls({
               {tbl.headers.map((h, i) => (
                 <th
                   key={i}
-                  className="text-white font-semibold px-2 py-1.5"
+                  data-om-cell={`-1:${i}`}
+                  className="text-white font-semibold px-2 py-1.5 relative"
                   style={{ backgroundColor: headerBlue }}
                 >
+                  {cellActive(-1, i) ? outline : null}
                   <input
                     type="text"
                     value={unwrapBold(h)}
@@ -925,10 +1249,11 @@ export function SectionMediaControls({
                     }}
                     className={`w-full bg-transparent text-white text-center focus:outline-none ${isWrappedBold(h) ? 'font-bold' : 'font-semibold'}`}
                   />
-                  <span className="mt-1 inline-flex">
+                  <span data-cell-menu="" className="absolute right-[3px] bottom-[3px] inline-flex">
                     <TableMenu
                       label={`Column ${i + 1} options`}
                       colMenuKey={`${tbl.id}:${i}`}
+                      cell={{ hidden: !(act !== null && act.c === i), describe: `Column ${i + 1}` }}
                       tone="dark"
                       items={[
                         {
@@ -978,9 +1303,11 @@ export function SectionMediaControls({
                   <tr key={ri}>
                     <td
                       colSpan={colCount}
-                      className="p-0"
+                      data-om-cell={`${ri}:-1`}
+                      className="p-0 relative"
                       style={{ backgroundColor: titleRow ? '#fff' : headerBlue }}
                     >
+                      {cellActive(ri, -1) ? outline : null}
                       <input
                         type="text"
                         value={unwrapBold(row[0] || '')}
@@ -992,12 +1319,14 @@ export function SectionMediaControls({
                       />
                     </td>
                     <td
+                      data-om-cell={`${ri}:-1`}
                       className="text-center align-middle w-[44px] px-1"
                       style={{ backgroundColor: titleRow ? '#fff' : headerBlue }}
                     >
                       <TableMenu
                         label="Row options"
                         rowMenuKey={`${tbl.id}:${ri}`}
+                        cell={{ hidden: !rowActive(ri), describe: `Row ${ri + 1}` }}
                         tone={titleRow ? 'light' : 'dark'}
                         items={rowMenuItems(
                           tbl.id,
@@ -1017,6 +1346,10 @@ export function SectionMediaControls({
                               checked: isWrappedBold(row[0] || ''),
                               onSelect: () => updateHeaderLabel(tbl.id, ri, toggleWrappedBold(row[0] || '')),
                             },
+                            // White text on the brand fill: no text colour there.
+                            ...(titleRow
+                              ? []
+                              : [{ label: 'Text color…', icon: colorSwatch(null), disabled: true, reason: 'Not on header rows', onSelect: () => {} }]),
                           ]
                         )}
                       />
@@ -1035,13 +1368,17 @@ export function SectionMediaControls({
                       updateTableCell(tbl.id, ri, ci, serializeCell(rest, choices));
                     }
                     return (
-                    <td key={ci} rowSpan={span} className="border border-gray-200 p-0 align-top">
+                    <td key={ci} rowSpan={span} data-om-cell={`${ri}:${ci}`} className="border border-gray-200 p-0 align-top relative">
+                      {cellActive(ri, ci) ? outline : null}
                       {(parsed.rest.trim() || !parsed.choices.length) && (
                         <GrowingCell
                           value={parsed.rest}
                           onChange={(next) => writeCell(next, parsed.choices)}
-                          className="w-full px-2 py-1 text-[11px] block"
+                          className="w-full px-2 py-1 text-[11px] block focus:outline-none"
                           style={{ textAlign: align }}
+                          editing={cellActive(ri, ci)}
+                          render={isToc ? undefined : (v) => cellRender(v, align)}
+                          hintId={`${tbl.id}-${ri}-${ci}-format-hint`}
                         />
                       )}
                       {parsed.choices.map((choice, n) => (
@@ -1082,16 +1419,26 @@ export function SectionMediaControls({
                           </button>
                         </span>
                       ))}
-                      <span className="flex justify-end px-1 pb-0.5">
+                      {/* Over the cell's bottom-right corner, taking no room; outside it when the cell is too narrow. */}
+                      <span
+                        data-cell-menu=""
+                        className={`absolute inline-flex ${
+                          cellActive(ri, ci) && act?.narrow ? 'right-[-27px] bottom-[3px] z-[3]' : 'right-[3px] bottom-[3px]'
+                        }`}
+                      >
                         <TableMenu
                           label="Cell options"
-                          items={[
-                            { label: 'Add choice', onSelect: () => writeCell(parsed.rest, [...parsed.choices, { on: false, label: '' }]) },
-                            { kind: 'separator' },
-                            { label: 'Merge with cell below', disabled: !canMergeDown(tbl, ri, ci), onSelect: () => updateTable(tbl.id, mergeDown(tbl, ri, ci)) },
-                            ...(span ? [{ label: 'Unmerge', onSelect: () => updateTable(tbl.id, unmergeCell(tbl, ri, ci)) }] : []),
-                            { kind: 'separator' },
-                            { kind: 'check', label: 'Bold', checked: isWrappedBold(parsed.rest), onSelect: () => writeCell(toggleWrappedBold(parsed.rest), parsed.choices) },
+                          cell={{
+                            hidden: !cellActive(ri, ci),
+                            tabbable: false,
+                            tooltip: 'Cell options (Shift+F10)',
+                            describe: `Row ${ri + 1}, column ${ci + 1}`,
+                            returnFocus: (btn) => btn.closest('td')?.querySelector<HTMLElement>('textarea, input[type="text"], input:not([type])'),
+                          }}
+                          items={() => [
+                            ...(isToc
+                              ? [{ kind: 'check' as const, label: 'Bold', checked: isWrappedBold(parsed.rest), onSelect: () => writeCell(toggleWrappedBold(parsed.rest), parsed.choices) }]
+                              : cellTextItems(tbl.id, ri, ci)),
                             { kind: 'separator' },
                             ...(['left', 'center', 'right'] as const).map((a) => ({
                               kind: 'check' as const,
@@ -1099,16 +1446,21 @@ export function SectionMediaControls({
                               checked: align === a,
                               onSelect: () => setCellAlign(tbl.id, ri, ci, a),
                             })),
+                            { kind: 'separator' },
+                            { label: 'Add choice', onSelect: () => writeCell(parsed.rest, [...parsed.choices, { on: false, label: '' }]) },
+                            { label: 'Merge with cell below', disabled: !canMergeDown(tbl, ri, ci), onSelect: () => updateTable(tbl.id, mergeDown(tbl, ri, ci)) },
+                            ...(span ? [{ label: 'Unmerge', onSelect: () => updateTable(tbl.id, unmergeCell(tbl, ri, ci)) }] : []),
                           ]}
                         />
                       </span>
                     </td>
                     );
                   })}
-                  <td className="border border-gray-200 text-center align-middle w-[44px]">
+                  <td data-om-cell={`${ri}:-1`} className="border border-gray-200 text-center align-middle w-[44px]">
                     <TableMenu
                       label="Row options"
                       rowMenuKey={`${tbl.id}:${ri}`}
+                      cell={{ hidden: !rowActive(ri), describe: `Row ${ri + 1}` }}
                       items={rowMenuItems(
                         tbl.id,
                         ri,
@@ -1355,6 +1707,19 @@ export function SectionMediaControls({
           )}
         </div>
       )}
+      <span aria-live="polite" className="sr-only" data-cell-format-status="">
+        {announce.text ? `${announce.text}${announce.n % 2 ? '' : '\u00a0'}` : ''}
+      </span>
+      {picker ? (
+        <OmTextColorPicker
+          anchor={picker.anchor}
+          brand={brand}
+          context="cell"
+          current={picker.current}
+          onApply={(hex) => closePicker({ hex })}
+          onClose={(refocus) => closePicker(undefined, refocus)}
+        />
+      ) : null}
     </div>
   );
 }
