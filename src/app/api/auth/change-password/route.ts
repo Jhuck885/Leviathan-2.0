@@ -4,6 +4,8 @@ import { authOptions, isTokenStale } from '@/lib/auth';
 import { getPasswordChangedAt } from '@/lib/auth-users';
 import { clientIpFromHeaders } from '@/lib/auth-throttle';
 import { CHANGE_SIGNED_OUT_ERROR, changePassword } from '@/lib/password-change';
+import { logSafe } from '@/lib/password-reset';
+import { isSameOriginRequest } from '@/lib/same-origin';
 
 export const runtime = 'nodejs';
 
@@ -18,6 +20,9 @@ function sessionCookieName(): string {
 export async function POST(req: NextRequest) {
   const secret = process.env.NEXTAUTH_SECRET;
   const signedOut = () => NextResponse.json({ error: CHANGE_SIGNED_OUT_ERROR }, { status: 401 });
+  if (!isSameOriginRequest(req.headers)) {
+    return NextResponse.json({ error: 'Request refused.' }, { status: 403 });
+  }
   if (!(req.headers.get('content-type') || '').toLowerCase().startsWith('application/json')) {
     return NextResponse.json({ error: 'Expected JSON.' }, { status: 415 });
   }
@@ -38,15 +43,17 @@ export async function POST(req: NextRequest) {
       ip: clientIpFromHeaders(req.headers),
     });
     if (!result.ok) {
-      return NextResponse.json({ error: result.error, unmet: result.unmet }, { status: result.status });
+      const { status, error, unmet, field, retryAfterMinutes } = result;
+      return NextResponse.json({ error, unmet, field, retryAfterMinutes }, { status });
     }
 
-    // Re-issue this browser's session so it stays signed in; other sessions end.
+    // Re-issue this browser's session, signed in just after the change, so it stays valid
+    // while every session from before the change ends.
     const res = NextResponse.json({ ok: true });
     const name = sessionCookieName();
     if (secret && req.cookies.has(name)) {
       const maxAge = authOptions.session?.maxAge ?? FALLBACK_MAX_AGE;
-      const fresh = await encode({ token: { ...token, authAt: result.changedAt.getTime() }, secret, maxAge });
+      const fresh = await encode({ token: { ...token, authAt: result.changedAt.getTime() + 1 }, secret, maxAge });
       res.cookies.set(name, fresh, {
         httpOnly: true,
         sameSite: 'lax',
@@ -57,7 +64,7 @@ export async function POST(req: NextRequest) {
     }
     return res;
   } catch (err) {
-    console.error('password change failed', err);
+    console.error('password change failed', logSafe(err));
     return NextResponse.json({ error: 'Password change failed. Try again.' }, { status: 500 });
   }
 }

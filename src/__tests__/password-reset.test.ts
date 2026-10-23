@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type { JWT } from 'next-auth/jwt';
 import bcrypt from 'bcryptjs';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -16,6 +17,10 @@ vi.mock('next/server', async (orig) => ({ ...(await orig<object>()), after: h.af
 import {
   DEFAULT_APP_BASE_URL,
   RESET_GENERIC_MESSAGE,
+  RESET_INVALID_MESSAGE,
+  RESET_RESEND_COOLDOWN_SECONDS,
+  checkResetToken,
+  resetEmail,
   RESET_TOKEN_TTL_MS,
   hashResetToken,
   isResetTokenUsable,
@@ -23,9 +28,18 @@ import {
   resetLink,
   resetPasswordWithToken,
 } from '@/lib/password-reset';
-import { emailThrottleKey, emailIpThrottleKey } from '@/lib/auth-throttle';
+import { emailThrottleKey, emailIpThrottleKey, ipThrottleKey } from '@/lib/auth-throttle';
+import { authOptions } from '@/lib/auth';
 import { POST as forgotPOST } from '@/app/api/auth/forgot-password/route';
-import { POST as resetPOST } from '@/app/api/auth/reset-password/route';
+import * as resetRoute from '@/app/api/auth/reset-password/route';
+import * as checkRoute from '@/app/api/auth/reset-password/check/route';
+const resetPOST = resetRoute.POST;
+const checkPOST = checkRoute.POST;
+
+const runJwt = (token: JWT) =>
+  authOptions.callbacks!.jwt!({ token, user: undefined as never, account: null } as Parameters<
+    NonNullable<NonNullable<typeof authOptions.callbacks>['jwt']>
+  >[0]);
 
 const EMAIL = 'jfaa@motorcontrols.com';
 const IP = '203.0.113.7';
@@ -52,6 +66,7 @@ beforeEach(() => {
   vi.stubEnv('RESEND_API_KEY', 're_test_dummy');
   vi.stubEnv('APP_BASE_URL', '');
   h.after.mockReset();
+  f.clock.now = () => t0;
 });
 afterEach(() => vi.unstubAllEnvs());
 
@@ -67,7 +82,7 @@ describe('forgot password: request', () => {
       const res = await forgotPOST(new Request('http://evil.example/api/auth/forgot-password', { method: 'POST', body: JSON.stringify({ email }) }));
       answers.push([res.status, await res.json()]);
     }
-    expect(answers).toEqual(Array(3).fill([200, { message: RESET_GENERIC_MESSAGE }]));
+    expect(answers).toEqual(Array(3).fill([200, { message: RESET_GENERIC_MESSAGE, resendAfterSeconds: RESET_RESEND_COOLDOWN_SECONDS }]));
     expect(h.after).toHaveBeenCalledTimes(3); // all lookups run after the answer is sent
   });
 
@@ -115,10 +130,42 @@ describe('forgot password: request', () => {
     err.mockRestore();
   });
 
-  it('rate-limits by email+IP: the 6th request in 15 minutes sends nothing', async () => {
+  it('rate-limits each email to 3 an hour, whatever the IP; the 4th sends nothing', async () => {
     const f = okFetch();
-    for (let i = 0; i < 6; i++) await processResetRequest(EMAIL, IP, t0, f as unknown as typeof fetch);
-    expect(f).toHaveBeenCalledTimes(5);
+    for (let i = 0; i < 4; i++) await processResetRequest(EMAIL, `198.51.100.${i + 1}`, t0, f as unknown as typeof fetch);
+    expect(f).toHaveBeenCalledTimes(3);
+    const later = new Date(t0.getTime() + 2 * 60 * 60 * 1000);
+    await processResetRequest(EMAIL, IP, later, f as unknown as typeof fetch);
+    expect(f).toHaveBeenCalledTimes(4);
+  });
+
+  it('caps requests per IP (20 an hour), counted before any lookup', async () => {
+    const f = okFetch();
+    for (let i = 0; i < 20; i++) await processResetRequest(`nobody${i}@motorcontrols.com`, IP, t0, f as unknown as typeof fetch);
+    await processResetRequest(EMAIL, IP, t0, f as unknown as typeof fetch);
+    expect(f).not.toHaveBeenCalled();
+    await processResetRequest(EMAIL, '198.51.100.9', t0, f as unknown as typeof fetch);
+    expect(f).toHaveBeenCalledTimes(1);
+  });
+
+  it('a new request voids the earlier links', async () => {
+    const first = tokenOf((await requestLink()).link);
+    const second = tokenOf((await requestLink()).link);
+    expect(await isResetTokenUsable(first, t0)).toBe(false);
+    expect(await isResetTokenUsable(second, t0)).toBe(true);
+  });
+
+  it('the email is plain: one button, the raw link, no user-supplied content', () => {
+    const link = 'https://www.mcidocs.xyz/reset-password?token=a"b<c';
+    const m = resetEmail(EMAIL, link);
+    expect(m.subject).toBe('Reset your Leviathan password');
+    expect(m.text).toContain(link);
+    expect(m.html).not.toContain('<img');
+    expect(m.html).not.toContain('a"b<c');
+    expect(m.html).toContain('a&quot;b&lt;c');
+    expect(m.html.match(/<a /g)).toHaveLength(2); // the button and the pasteable link
+    expect(m.html).toContain('#1565A3');
+    expect(m.html).not.toContain(EMAIL);
   });
 });
 
@@ -136,11 +183,55 @@ describe('forgot password: reset', () => {
     expect(h.fake!.throttleRows.has(emailIpThrottleKey(EMAIL, IP))).toBe(false);
   });
 
-  it('a link works once', async () => {
+  it('a link works once: a second use fails with the invalid-link answer', async () => {
     const raw = tokenOf((await requestLink()).link);
     expect((await resetPasswordWithToken(raw, NEW_PW, IP, t0)).ok).toBe(true);
-    expect(await resetPasswordWithToken(raw, 'Other#pass9', IP, t0)).toMatchObject({ ok: false, invalidToken: true });
+    expect(await resetPasswordWithToken(raw, 'Other#pass9', IP, t0)).toEqual({
+      ok: false,
+      status: 400,
+      error: RESET_INVALID_MESSAGE,
+      invalidToken: true,
+    });
     expect(await isResetTokenUsable(raw, t0)).toBe(false);
+  });
+
+  it('two submits of one link at the same time: exactly one wins', async () => {
+    const raw = tokenOf((await requestLink()).link);
+    const results = await Promise.all([
+      resetPasswordWithToken(raw, NEW_PW, IP, t0),
+      resetPasswordWithToken(raw, 'Other#pass9', '198.51.100.3', t0),
+    ]);
+    expect(results.filter((r) => r.ok)).toHaveLength(1);
+    expect(results.filter((r) => !r.ok && r.invalidToken)).toHaveLength(1);
+  });
+
+  it('a session from before the reset is rejected afterwards', async () => {
+    const raw = tokenOf((await requestLink()).link);
+    const signedInAt = t0.getTime() - 60_000;
+    const oldToken = { email: EMAIL, authAt: signedInAt } as JWT;
+    await expect(runJwt(oldToken)).resolves.toMatchObject({ email: EMAIL });
+    expect((await resetPasswordWithToken(raw, NEW_PW, IP, t0)).ok).toBe(true);
+    await expect(runJwt(oldToken)).rejects.toThrow('Session ended');
+  });
+
+  it('reset submits share the sign-in IP throttle, reserved before the token is checked', async () => {
+    const raw = tokenOf((await requestLink()).link);
+    for (let i = 0; i < 20; i++) await resetPasswordWithToken(`bad-token-${i}`, NEW_PW, IP, t0);
+    const locked = await resetPasswordWithToken(raw, NEW_PW, IP, t0);
+    expect(locked).toMatchObject({ ok: false, status: 429 });
+    if (!locked.ok) expect(locked.error).toMatch(/^Too many attempts\. Try again in \d+ minutes?\.$/);
+    expect(h.fake!.throttleRows.get(ipThrottleKey(IP))?.failures).toBe(20);
+    expect(await isResetTokenUsable(raw, t0)).toBe(true);
+  });
+
+  it('the link check is a POST with the token in the body; it names the account', async () => {
+    const raw = tokenOf((await requestLink(okFetch(), new Date())).link); // the route uses the real clock
+    const res = await checkPOST(new Request('http://x/api/auth/reset-password/check', { method: 'POST', body: JSON.stringify({ token: raw }) }));
+    expect(await res.json()).toEqual({ usable: true, email: EMAIL });
+    expect(await checkResetToken('nope', t0)).toEqual({ usable: false });
+    // No GET handler anywhere that could put the token in a URL.
+    expect('GET' in resetRoute).toBe(false);
+    expect('GET' in checkRoute).toBe(false);
   });
 
   it('using one link voids the other outstanding links', async () => {
@@ -151,13 +242,14 @@ describe('forgot password: reset', () => {
     expect((await resetPasswordWithToken(first, 'Other#pass9', IP, t0)).ok).toBe(false);
   });
 
-  it('a link expires after 30 minutes', async () => {
+  it('a link expires after 30 minutes (checked against the database clock)', async () => {
     const raw = tokenOf((await requestLink()).link);
     const justBefore = new Date(t0.getTime() + RESET_TOKEN_TTL_MS - 1);
     const at = new Date(t0.getTime() + RESET_TOKEN_TTL_MS);
     expect(await isResetTokenUsable(raw, justBefore)).toBe(true);
     expect(await isResetTokenUsable(raw, at)).toBe(false);
-    expect(await resetPasswordWithToken(raw, NEW_PW, IP, at)).toMatchObject({ ok: false, invalidToken: true });
+    h.fake!.clock.now = () => at;
+    expect(await resetPasswordWithToken(raw, NEW_PW, IP, at)).toMatchObject({ ok: false, status: 400, error: RESET_INVALID_MESSAGE, invalidToken: true });
     expect(h.fake!.users.get('u1')!.passwordChangedAt).toBeNull();
   });
 

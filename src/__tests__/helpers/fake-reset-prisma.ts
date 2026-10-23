@@ -22,6 +22,25 @@ export function makeFakeResetPrisma() {
   const users = new Map<string, User>();
   const tokens: Token[] = [];
   let n = 0;
+  /** The database clock (now() in SQL). Tests pin it. */
+  const clock = { now: () => new Date() };
+  const rawTokenSql = {
+    async $executeRaw(strings: TemplateStringsArray, ...v: unknown[]) {
+      const sql = strings.join('?');
+      if (!sql.includes('UPDATE "PasswordResetToken"')) throw new Error('unexpected SQL ' + sql);
+      // UPDATE ... SET usedAt = now() WHERE tokenHash = $1 AND usedAt IS NULL AND expiresAt > now()
+      const now = clock.now();
+      let count = 0;
+      for (const t of tokens) {
+        if (t.tokenHash === v[0] && t.usedAt === null && t.expiresAt.getTime() > now.getTime()) {
+          t.usedAt = now;
+          count++;
+        }
+      }
+      await new Promise((r) => setTimeout(r, 1));
+      return count;
+    },
+  };
   const api = {
     user: {
       async findUnique({ where }: { where: { email?: string; id?: string } }) {
@@ -56,8 +75,16 @@ export function makeFakeResetPrisma() {
     ...throttle.prisma,
     ...api,
     $transaction<T>(fn: (tx: unknown) => Promise<T>): Promise<T> {
-      return throttle.prisma.$transaction((tx) => fn({ ...tx, ...api, authThrottle: throttle.prisma.authThrottle }));
+      return throttle.prisma.$transaction((tx) =>
+        fn({
+          ...tx,
+          ...api,
+          authThrottle: throttle.prisma.authThrottle,
+          $executeRaw: (strings: TemplateStringsArray, ...v: unknown[]) =>
+            strings.join('?').includes('"PasswordResetToken"') ? rawTokenSql.$executeRaw(strings, ...v) : tx.$executeRaw(strings, ...v),
+        })
+      );
     },
   };
-  return { prisma, users, tokens, throttleRows: throttle.rows };
+  return { prisma, users, tokens, throttleRows: throttle.rows, clock };
 }

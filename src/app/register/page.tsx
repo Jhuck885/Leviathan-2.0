@@ -67,17 +67,17 @@ export default function RegisterPage() {
             @motorcontrols.com email required. Choose your own password.
           </p>
 
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Name (optional)
           </label>
           <input
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
+            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2"
           />
 
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Work email
           </label>
           <input
@@ -87,10 +87,10 @@ export default function RegisterPage() {
             value={email}
             onChange={(e) => setEmail(e.target.value)}
             placeholder="you@motorcontrols.com"
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
+            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2"
           />
 
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Password
           </label>
           <input
@@ -100,11 +100,11 @@ export default function RegisterPage() {
             value={password}
             onChange={(e) => setPassword(e.target.value)}
             aria-describedby="password-rules"
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
+            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2"
           />
           <PasswordRules id="password-rules" password={password} />
 
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Confirm password
           </label>
           <input
@@ -113,7 +113,7 @@ export default function RegisterPage() {
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
+            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2"
           />
 
           {error ? (
@@ -125,14 +125,14 @@ export default function RegisterPage() {
           <button
             type="submit"
             disabled={busy}
-            className="w-full bg-mci-red text-white text-sm font-semibold uppercase tracking-wide py-2.5 rounded hover:bg-mci-red-dark disabled:opacity-60"
+            className="w-full h-9 bg-[#1565A3] text-white text-sm font-semibold rounded hover:bg-[#0D3D66] disabled:opacity-70 focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] focus-visible:ring-offset-2"
           >
-            {busy ? 'Creating account…' : 'Register'}
+            {busy ? 'Creating account…' : 'Create account'}
           </button>
 
           <p className="text-sm text-gray-500 mt-5 text-center">
             Already have an account?{' '}
-            <Link href="/login" className="text-mci-red font-semibold hover:underline">
+            <Link href="/login" className="text-[13px] font-medium text-[#1565A3] hover:underline focus:underline">
               Sign in
             </Link>
           </p>

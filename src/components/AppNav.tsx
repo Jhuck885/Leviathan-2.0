@@ -1,12 +1,17 @@
 'use client';
 
+import { useCallback, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
-import { useSession } from 'next-auth/react';
+import { signOut, useSession } from 'next-auth/react';
 import { HEADER_LOGO_HEIGHT } from '@/lib/brand-logos';
 import { MCI_LOGO_DATA } from '@/lib/mci-logo-data';
 import { OmAutosaveToggle } from './OmAutosaveToggle';
-import { AccountMenu } from './AccountMenu';
+import { ChangePasswordDialog } from './ChangePasswordDialog';
+import { AccountMenu, type AccountMenuHandle } from './AccountMenu';
+import { Toast } from './Toast';
+
+export const PASSWORD_CHANGED_TOAST = "Password changed. You've been signed out on other devices.";
 
 const LINKS = [
   { href: '/dashboard', label: 'Dashboard' },
@@ -18,6 +23,20 @@ export function AppNav() {
   const pathname = usePathname();
   const { data } = useSession();
   const email = data?.user?.email;
+  const name = data?.user?.name;
+  const [changingPassword, setChangingPassword] = useState(false);
+  const [toast, setToast] = useState(false);
+  const menuRef = useRef<AccountMenuHandle>(null);
+  const closeChangePassword = useCallback(() => {
+    setChangingPassword(false);
+    menuRef.current?.focusTrigger();
+  }, []);
+  const passwordChanged = useCallback(() => {
+    setChangingPassword(false);
+    menuRef.current?.focusTrigger();
+    setToast(true);
+  }, []);
+  const closeToast = useCallback(() => setToast(false), []);
 
   return (
     <header className="bg-mci-charcoal border-b-[3px] border-mci-red sticky top-0 z-50">
@@ -56,7 +75,13 @@ export function AppNav() {
         {email ? (
           <div className="ml-auto sm:ml-0 flex items-center gap-2.5 shrink-0">
             <OmAutosaveToggle />
-            <AccountMenu email={email} />
+            <AccountMenu
+              ref={menuRef}
+              name={name}
+              email={email}
+              onChangePassword={() => setChangingPassword(true)}
+              onSignOut={() => signOut({ callbackUrl: '/login' })}
+            />
           </div>
         ) : (
           <Link
@@ -67,6 +92,8 @@ export function AppNav() {
           </Link>
         )}
       </div>
+      {changingPassword ? <ChangePasswordDialog onClose={closeChangePassword} onChanged={passwordChanged} /> : null}
+      {toast ? <Toast message={PASSWORD_CHANGED_TOAST} onClose={closeToast} /> : null}
     </header>
   );
 }

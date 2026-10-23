@@ -1,6 +1,6 @@
 import { after, NextResponse } from 'next/server';
 import { clientIpFromHeaders } from '@/lib/auth-throttle';
-import { processResetRequest, RESET_GENERIC_MESSAGE } from '@/lib/password-reset';
+import { processResetRequest, RESET_GENERIC_MESSAGE, RESET_RESEND_COOLDOWN_SECONDS } from '@/lib/password-reset';
 
 export const runtime = 'nodejs';
 
@@ -11,5 +11,5 @@ export async function POST(req: Request) {
   const email = typeof body?.email === 'string' ? body.email : '';
   const ip = clientIpFromHeaders(req.headers);
   if (email) after(() => processResetRequest(email, ip));
-  return NextResponse.json({ message: RESET_GENERIC_MESSAGE });
+  return NextResponse.json({ message: RESET_GENERIC_MESSAGE, resendAfterSeconds: RESET_RESEND_COOLDOWN_SECONDS });
 }

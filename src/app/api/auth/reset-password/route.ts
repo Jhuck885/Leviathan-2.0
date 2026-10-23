@@ -1,18 +1,8 @@
 import { NextResponse } from 'next/server';
 import { clientIpFromHeaders } from '@/lib/auth-throttle';
-import { isResetTokenUsable, resetPasswordWithToken } from '@/lib/password-reset';
+import { logSafe, resetPasswordWithToken } from '@/lib/password-reset';
 
 export const runtime = 'nodejs';
-
-export async function GET(req: Request) {
-  const token = new URL(req.url).searchParams.get('token') || '';
-  try {
-    return NextResponse.json({ usable: await isResetTokenUsable(token) });
-  } catch (err) {
-    console.error('reset link check failed', err);
-    return NextResponse.json({ usable: false });
-  }
-}
 
 export async function POST(req: Request) {
   const body = await req.json().catch(() => ({}));
@@ -21,10 +11,10 @@ export async function POST(req: Request) {
   try {
     const result = await resetPasswordWithToken(token, password, clientIpFromHeaders(req.headers));
     if (result.ok) return NextResponse.json({ ok: true });
-    const { error, unmet, invalidToken } = result;
-    return NextResponse.json({ error, unmet, invalidToken }, { status: 400 });
+    const { status, error, unmet, invalidToken, retryAfterMinutes } = result;
+    return NextResponse.json({ error, unmet, invalidToken, retryAfterMinutes }, { status });
   } catch (err) {
-    console.error('password reset failed', err);
+    console.error('password reset failed', logSafe(err));
     return NextResponse.json({ error: 'Password reset failed. Try again.' }, { status: 500 });
   }
 }

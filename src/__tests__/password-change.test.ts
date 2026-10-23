@@ -12,9 +12,9 @@ vi.mock('@/lib/prisma', async () => {
   return { prisma: h.fake.prisma, isDatabaseConfigured: () => true };
 });
 
-import { CHANGE_GENERIC_ERROR, changePassword, changeThrottleEntries } from '@/lib/password-change';
+import { CHANGE_GENERIC_ERROR, CHANGE_SAME_ERROR, changePassword, changeThrottleEntries } from '@/lib/password-change';
 import { authOptions } from '@/lib/auth';
-import { emailThrottleKey } from '@/lib/auth-throttle';
+import { emailIpThrottleKey, emailThrottleKey } from '@/lib/auth-throttle';
 import { POST } from '@/app/api/auth/change-password/route';
 
 const EMAIL = 'local.tester@motorcontrols.com';
@@ -49,8 +49,9 @@ afterEach(() => vi.unstubAllEnvs());
 async function sessionCookie(authAt: number) {
   return encode({ token: { email: EMAIL, name: 'Local', authAt } as JWT, secret: SECRET });
 }
-function req(body: unknown, cookie?: string, ip = IP) {
+function req(body: unknown, cookie?: string, ip = IP, origin: string | null = 'http://localhost:3000') {
   const headers: Record<string, string> = { 'content-type': 'application/json', 'x-real-ip': ip };
+  if (origin) headers.origin = origin;
   if (cookie) headers.cookie = `${COOKIE}=${cookie}`;
   return new NextRequest('http://localhost:3000/api/auth/change-password', {
     method: 'POST',
@@ -67,7 +68,7 @@ describe('changePassword', () => {
   it('a wrong current password gets the generic error and changes nothing', async () => {
     const before = user().passwordHash;
     const r = await changePassword(input({ currentPassword: 'Wrong#pass1' }), t0);
-    expect(r).toEqual({ ok: false, status: 400, error: CHANGE_GENERIC_ERROR });
+    expect(r).toEqual({ ok: false, status: 400, error: CHANGE_GENERIC_ERROR, field: 'current' });
     expect(user().passwordHash).toBe(before);
     expect(user().passwordChangedAt).toBeNull();
   });
@@ -85,7 +86,13 @@ describe('changePassword', () => {
 
   it('a confirm that does not match is a 400', async () => {
     const r = await changePassword(input({ confirmPassword: 'Other#pass9' }), t0);
-    expect(r).toMatchObject({ ok: false, status: 400, error: 'Passwords do not match.' });
+    expect(r).toMatchObject({ ok: false, status: 400, error: "Passwords don't match", field: 'confirm' });
+  });
+
+  it('the new password cannot be the current one', async () => {
+    const r = await changePassword(input({ newPassword: OLD, confirmPassword: OLD }), t0);
+    expect(r).toEqual({ ok: false, status: 400, error: CHANGE_SAME_ERROR, field: 'new' });
+    expect(user().passwordChangedAt).toBeNull();
   });
 
   it('5 wrong current passwords from one IP lock it: the right one is then refused there, still works from another IP', async () => {
@@ -93,10 +100,15 @@ describe('changePassword', () => {
       expect((await changePassword(input({ currentPassword: `Wrong#pass${i}` }), t0)).ok).toBe(false);
     }
     const locked = await changePassword(input(), t0);
-    expect(locked).toEqual({ ok: false, status: 400, error: CHANGE_GENERIC_ERROR });
+    expect(locked).toMatchObject({ ok: false, status: 429, retryAfterMinutes: 15 });
+    if (!locked.ok) expect(locked.error).toBe('Too many attempts. Try again in 15 minutes.');
     expect(user().passwordChangedAt).toBeNull();
-    const [[userIpKey]] = changeThrottleEntries('u1', IP);
+    const entries = changeThrottleEntries('u1', EMAIL, IP);
+    const [userIpKey] = entries[entries.length - 1];
+    expect(userIpKey.startsWith('pwchangeuserip:')).toBe(true);
     expect(h.fake!.throttleRows.get(userIpKey)?.failures).toBe(5);
+    // The same email+IP row the sign-in form uses is locked too.
+    expect(h.fake!.throttleRows.get(emailIpThrottleKey(EMAIL, IP))?.failures).toBe(5);
     const other = await changePassword(input({ ip: '198.51.100.4' }), t0);
     expect(other.ok).toBe(true);
   });
@@ -110,8 +122,11 @@ describe('changePassword', () => {
     expect(bcrypt.compareSync(NEW, user().passwordHash)).toBe(true);
     expect(bcrypt.compareSync(OLD, user().passwordHash)).toBe(false);
     expect(h.fake!.tokens[0].usedAt?.getTime()).toBe(t0.getTime());
-    for (const [k] of changeThrottleEntries('u1', IP)) expect(h.fake!.throttleRows.has(k)).toBe(false);
+    const [, ...rest] = changeThrottleEntries('u1', EMAIL, IP).reverse();
+    expect(h.fake!.throttleRows.has(changeThrottleEntries('u1', EMAIL, IP).at(-1)![0])).toBe(false);
+    expect(rest.length).toBeGreaterThan(0);
     expect(h.fake!.throttleRows.has(emailThrottleKey(EMAIL))).toBe(false);
+    expect(h.fake!.throttleRows.has(emailIpThrottleKey(EMAIL, IP))).toBe(false);
   });
 });
 
@@ -130,7 +145,7 @@ describe('POST /api/auth/change-password', () => {
   it('a wrong current password is the generic 400', async () => {
     const res = await POST(req({ currentPassword: 'Nope#pass12', newPassword: NEW, confirmPassword: NEW }, await sessionCookie(Date.now())));
     expect(res.status).toBe(400);
-    expect(await res.json()).toEqual({ error: CHANGE_GENERIC_ERROR });
+    expect(await res.json()).toEqual({ error: CHANGE_GENERIC_ERROR, field: 'current' });
   });
 
   it('success re-issues this session; an older JWT is rejected afterwards', async () => {
@@ -153,14 +168,24 @@ describe('POST /api/auth/change-password', () => {
     expect(set?.httpOnly).toBe(true);
     const fresh = (await decode({ token: set!.value, secret: SECRET }))!;
     expect(fresh.email).toBe(EMAIL);
-    expect(fresh.authAt).toBe(changedAt);
+    expect(fresh.authAt).toBe(changedAt + 1);
     await expect(runJwt(fresh)).resolves.toMatchObject({ email: EMAIL });
+  });
+
+  it('a request from another origin, or with no Origin, is refused before anything runs', async () => {
+    const cookie = await sessionCookie(Date.now());
+    const body = { currentPassword: OLD, newPassword: NEW, confirmPassword: NEW };
+    expect((await POST(req(body, cookie, IP, 'https://evil.example'))).status).toBe(403);
+    expect((await POST(req(body, cookie, IP, null))).status).toBe(403);
+    expect(user().passwordChangedAt).toBeNull();
+    vi.stubEnv('APP_BASE_URL', 'https://www.mcidocs.xyz');
+    expect((await POST(req(body, cookie, IP, 'https://www.mcidocs.xyz'))).status).toBe(200);
   });
 
   it('a non-JSON body is refused', async () => {
     const r = new NextRequest('http://localhost:3000/api/auth/change-password', {
       method: 'POST',
-      headers: { 'content-type': 'text/plain', cookie: `${COOKIE}=${await sessionCookie(Date.now())}` },
+      headers: { 'content-type': 'text/plain', origin: 'http://localhost:3000', cookie: `${COOKIE}=${await sessionCookie(Date.now())}` },
       body: JSON.stringify({ currentPassword: OLD, newPassword: NEW }),
     });
     expect((await POST(r)).status).toBe(415);

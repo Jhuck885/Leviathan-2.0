@@ -53,7 +53,7 @@ export function releasedState(prev: ThrottleState, policy: ThrottlePolicy): Thro
   return { failures, windowStart: prev.windowStart, lockedUntil };
 }
 
-export type ThrottleKeyKind = 'email' | 'ip' | 'emailip' | 'resetemailip' | 'resetemail' | 'pwchangeuserip' | 'pwchangeuser';
+export type ThrottleKeyKind = 'email' | 'ip' | 'emailip' | 'resetemail' | 'resetip' | 'pwchangeuserip';
 
 export function hashKey(kind: ThrottleKeyKind, value: string): string {
   return `${kind}:${createHash('sha256').update(`${kind}:${value}`).digest('hex')}`;
@@ -111,6 +111,9 @@ function keyPolicies(keys: ThrottleKeys): Array<[string, ThrottlePolicy]> {
   // Fixed lock order across requests avoids deadlocks.
   return list.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 }
+
+/** The login form's [key, policy] list, for other password checks that share its throttle. */
+export const signInKeyPolicies = keyPolicies;
 
 /** Row-level operations inside one transaction. */
 export interface ThrottleTx {
@@ -175,14 +178,41 @@ export async function reserveAttempt(
   now = new Date(),
   store: ThrottleStore = prismaThrottleStore
 ): Promise<boolean> {
+  return (await reserveAttemptDetailed(entries, now, store)).ok;
+}
+
+export type Reservation = { ok: true } | { ok: false; retryAfterMs: number };
+
+/** Like reserveAttempt; when refused, says how long until the longest lock ends. */
+export async function reserveAttemptDetailed(
+  entries: Array<[string, ThrottlePolicy]>,
+  now = new Date(),
+  store: ThrottleStore = prismaThrottleStore
+): Promise<Reservation> {
   const list = [...entries].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return store.transaction(async (tx) => {
     const rows = await tx.lockRows(list.map(([k]) => k), now);
-    if (list.some(([k]) => isLocked(rows.get(k), now))) return false;
+    const locked = list.map(([k]) => rows.get(k)).filter((r) => isLocked(r, now));
+    if (locked.length) {
+      const until = Math.max(...locked.map((r) => new Date(r!.lockedUntil!).getTime()));
+      return { ok: false, retryAfterMs: Math.max(0, until - now.getTime()) };
+    }
     for (const [k, policy] of list) await tx.save(k, nextFailureState(rows.get(k), now, policy));
-    return true;
+    return { ok: true };
   });
 }
+
+/** Whole minutes to show for a lock, at least 1. */
+export function lockMinutes(retryAfterMs: number): number {
+  return Math.max(1, Math.ceil(retryAfterMs / 60000));
+}
+
+export function lockoutMessage(minutes: number): string {
+  return `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+}
+
+/** Prefix of the sign-in error code for a lock; the client turns it into lockoutMessage. */
+export const LOCKED_ERROR_PREFIX = 'LOCKED:';
 
 /** After a successful sign-in: clear the email and email+IP rows, hand the IP its attempt back. */
 export async function recordSignInSuccess(
