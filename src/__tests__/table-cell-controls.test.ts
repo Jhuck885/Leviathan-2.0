@@ -73,6 +73,24 @@ const colOpts = (host: HTMLElement) => [...host.querySelectorAll<HTMLButtonEleme
 const cellField = (host: HTMLElement, r: number, c: number) =>
   host.querySelector(`[data-om-cell="${r}:${c}"]`)!.querySelector<HTMLElement>('textarea, input')!;
 const menu = () => document.querySelector('[role=menu]');
+/** The page's Tab sequence: focusable elements with tabIndex >= 0, in document order (no positive tabIndex here). */
+const tabStops = () =>
+  [...document.querySelectorAll<HTMLElement>('button, input, textarea, select, a[href], [tabindex]')].filter(
+    (el) => el.tabIndex >= 0 && !(el as HTMLButtonElement).disabled && !el.closest('[hidden]')
+  );
+const nextStop = (from: Element, dir: 1 | -1 = 1) => {
+  const stops = tabStops();
+  return stops[stops.indexOf(from as HTMLElement) + dir];
+};
+async function pointer(el: Element, type: string, pointerType: string, init: MouseEventInit = {}) {
+  const ev = new MouseEvent(type, { bubbles: true, cancelable: true, ...init });
+  Object.defineProperty(ev, 'pointerType', { value: pointerType });
+  await act(async () => {
+    el.dispatchEvent(ev);
+    await tick();
+  });
+  return ev;
+}
 
 describe('table cell controls', () => {
   it('show nothing at rest: every menu button hidden and out of the Tab order', async () => {
@@ -92,7 +110,7 @@ describe('table cell controls', () => {
     await focus(cellField(host, 1, 1));
     const visible = (bs: HTMLButtonElement[]) => bs.filter(shown);
     expect(visible(cellOpts(host))).toEqual([host.querySelector('[data-om-cell="1:1"] button[aria-label="Cell options"]')]);
-    expect(visible(cellOpts(host))[0].tabIndex).toBe(-1);
+    expect(visible(cellOpts(host))[0].tabIndex).toBe(0);
     expect(visible(cellOpts(host))[0].title).toBe('Cell options (Shift+F10)');
     expect(visible(rowOpts(host))).toEqual([host.querySelector('[data-row-menu="tC:1"]')]);
     expect(visible(rowOpts(host))[0].tabIndex).toBe(0);
@@ -108,10 +126,36 @@ describe('table cell controls', () => {
     const b = host.querySelector('[data-om-cell="2:0"] button[aria-label="Cell options"]')!;
     expect(b.getAttribute('aria-label')).toBe('Cell options');
     expect(document.getElementById(b.getAttribute('aria-describedby')!)?.textContent).toBe('Row 3, column 1');
-    const t = host.querySelector('table')!;
-    expect(document.getElementById(t.getAttribute('aria-describedby')!)?.textContent?.trim()).toBe(
-      'Press Shift+F10 in a cell for cell options.'
-    );
+  });
+
+  it('every cell field announces Shift+F10 and its hint', async () => {
+    const { host } = await mount(table());
+    const fields = [...host.querySelectorAll<HTMLElement>('[data-om-cell] textarea, [data-om-cell] input[type="text"]')];
+    // Header label, 2 column headers, 4 body cells.
+    expect(fields).toHaveLength(7);
+    for (const f of fields) {
+      expect(f.getAttribute('aria-keyshortcuts')).toBe('Shift+F10');
+      expect(document.getElementById(f.getAttribute('aria-describedby')!)?.textContent?.trim()).toBe(
+        'Press Shift+F10 or right-click for cell options.'
+      );
+    }
+  });
+
+  it("Tab goes from the active cell's field to its Cell options, then the next cell; Shift+Tab goes back", async () => {
+    const { host } = await mount(table());
+    const field = cellField(host, 1, 0);
+    const btn = host.querySelector<HTMLButtonElement>('[data-om-cell="1:0"] button[aria-label="Cell options"]')!;
+    await focus(field);
+    expect(nextStop(field)).toBe(btn);
+    await focus(btn);
+    // Focus on the button keeps its cell active, so it stays a Tab stop.
+    expect(btn.tabIndex).toBe(0);
+    expect(shown(btn)).toBe(true);
+    expect(nextStop(btn)).toBe(cellField(host, 1, 1));
+    expect(nextStop(btn, -1)).toBe(field);
+    // Inactive cells' Cell options add no Tab stops.
+    const stops = tabStops();
+    expect(cellOpts(host).filter((b) => stops.includes(b))).toEqual([btn]);
   });
 
   it('Shift+F10 and the Menu key open Cell options; Esc returns to the cell', async () => {
@@ -167,6 +211,28 @@ describe('table cell controls', () => {
     });
     expect(shifted.defaultPrevented).toBe(false);
     expect(menu()).toBeNull();
+  });
+
+  it('a touch long-press keeps the browser menu; a mouse right-click after it opens Cell options', async () => {
+    const { host } = await mount(table());
+    const field = cellField(host, 1, 1);
+    await pointer(field, 'pointerdown', 'touch');
+    const touched = await pointer(field, 'contextmenu', 'touch');
+    expect(touched.defaultPrevented).toBe(false);
+    expect(menu()).toBeNull();
+    // Some browsers fire contextmenu as a plain MouseEvent without pointerType: the last pointerdown decides.
+    await pointer(field, 'pointerdown', 'touch');
+    const plain = new MouseEvent('contextmenu', { bubbles: true, cancelable: true });
+    await act(async () => {
+      field.dispatchEvent(plain);
+      await tick();
+    });
+    expect(plain.defaultPrevented).toBe(false);
+    expect(menu()).toBeNull();
+    await pointer(field, 'pointerdown', 'mouse', { button: 2 });
+    const mouse = await pointer(field, 'contextmenu', 'mouse', { button: 2, clientX: 40, clientY: 30 });
+    expect(mouse.defaultPrevented).toBe(true);
+    expect(menu()).toBeTruthy();
   });
 
   it("Shift+F10 in a header cell opens that column's menu, in a header-label cell its Bold menu", async () => {
