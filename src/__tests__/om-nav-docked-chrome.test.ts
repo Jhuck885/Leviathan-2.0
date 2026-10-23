@@ -2,7 +2,7 @@
  * The navigation pane docked beside the builder canvas, in real Chrome (jsdom has no layout): the real
  * OmBuilderCanvas (with its pane and document strip) and the app's Tailwind CSS.
  * - Docked (1024px and up): the pane takes the left edge under the strip, the column and a landscape card
- *   sit beside it (never under it), centred in the room left, with no sideways scroll.
+ *   sit beside it (never under it), centred in the room left, with no sideways scroll and no table cell cut off.
  * - Closing it gives the room back: the column centres in the window and landscape cards widen again.
  * - Below 1024px it floats over the canvas, which does not move.
  * - The toggle is at the left of the strip, before File.
@@ -88,7 +88,12 @@ const PROBE = `(() => {
   const toggle = r(document.getElementById('om-nav-pane-toggle'));
   const file = r([...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'File'));
   const strip = r(document.querySelector('.om-doc-strip'));
+  // Table cells in the landscape cards: none cut off (text taller than its cell, or running past the card).
+  const cells = [...document.querySelectorAll('#om-sec-c514 textarea[rows="1"], #om-sec-c515 textarea[rows="1"]')];
+  const cardRight = (t) => t.closest('[id^="om-sec-"]').getBoundingClientRect().right;
   return {
+    cells: cells.length,
+    clipped: cells.filter((t) => t.scrollHeight > t.clientHeight + 1 || t.getBoundingClientRect().right > cardRight(t) + 0.5).length,
     vw: document.documentElement.clientWidth,
     mode: nav ? nav.getAttribute('data-mode') : null,
     nav: nav ? { left: r(nav).left, right: r(nav).right, top: r(nav).top } : null,
@@ -108,7 +113,7 @@ const TOGGLE = `document.getElementById('om-nav-pane-toggle').click()`;
 
 type Box = { left: number; right: number };
 type Probe = {
-  vw: number; mode: string | null; nav: (Box & { top: number }) | null; pad: string; scrim: boolean; col: Box; card: Box & { width: number };
+  cells: number; clipped: number; vw: number; mode: string | null; nav: (Box & { top: number }) | null; pad: string; scrim: boolean; col: Box; card: Box & { width: number };
   portraitWidth: number; toggleBeforeFile: boolean; toggleFirst: boolean; stripBottom: number; docOverflowX: number;
 };
 
@@ -236,6 +241,8 @@ function expectDocked(p: Probe, w: number) {
   expect(p.docOverflowX, `${w}`).toBe(0);
   expect(p.toggleFirst, `${w}`).toBe(true);
   expect(p.toggleBeforeFile, `${w}`).toBe(true);
+  expect(p.cells, `${w} landscape cells`).toBeGreaterThan(0);
+  expect(p.clipped, `${w} clipped landscape cells`).toBe(0);
 }
 
 describe.skipIf(!CHROME && !process.env.CI)('the navigation pane docked beside the canvas in Chrome', () => {
@@ -258,10 +265,12 @@ describe.skipIf(!CHROME && !process.env.CI)('the navigation pane docked beside t
     expect(seen).toEqual(['Result 1 of 8', 'Result 2 of 8', 'Result 3 of 8', 'Result 2 of 8', 'Result 1 of 8']);
   }, 180000);
 
-  it('1440 and 1280: open by default and docked; the column and landscape cards sit beside it', async () => {
-    for (const w of [1440, 1280]) {
+  it('1920, 1440 and 1280: open by default and docked; the column and landscape cards sit beside it', async () => {
+    for (const w of [1920, 1440, 1280]) {
       const p = await withCanvas(w, (run) => run<Probe>(PROBE));
       expectDocked(p, w);
+      // Room for the landscape extra beside the open pane at 1920.
+      if (w === 1920) expect(p.card.width).toBeGreaterThan(p.portraitWidth);
     }
   }, 180000);
 
