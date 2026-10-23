@@ -1136,8 +1136,8 @@ export function OmBuilder() {
       parentHeadings: tpl.parentHeadings,
     };
     const openMajor = (major: number) => openCanvasMajor(major, tpl.sectionGroups, setOpenMajors, setOpenSubs);
-    const jump = (id: string, opts?: { outline?: boolean }) =>
-      jumpToXref(id, model, { openMajor, notice: (m) => window.alert(m), outline: opts?.outline });
+    const jump = (id: string, opts?: { outline?: boolean; bar?: boolean }) =>
+      jumpToXref(id, model, { openMajor, notice: (m) => window.alert(m), outline: opts?.outline, bar: opts?.bar });
     const fullPage = (id: string) => xrefFullPage(id, model);
     return { targets: listXrefTargets(model), resolve: (id: string) => resolveXref(id, model), jump, fullPage };
   }, [tpl.fixed, tpl.parentHeadings, tpl.sectionGroups, customSections, sectionOverrides]);

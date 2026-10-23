@@ -239,17 +239,31 @@ export const STICKY_JUMP_GAP_PX = 8;
  * the app header), or of the header when there is no strip, plus a small gap. Falls back to 64px.
  */
 export function stickyTopOffset(): number {
-  if (typeof document === 'undefined') return 64;
-  const chrome = document.getElementById('om-doc-strip') || document.querySelector('header');
-  const bottom = chrome ? chrome.getBoundingClientRect().bottom : 0;
+  const bottom = stickyChromeBottom();
   return bottom > 0 ? Math.ceil(bottom) + STICKY_JUMP_GAP_PX : 64;
+}
+
+/** The bottom edge of the sticky document strip (or of the header when there is no strip), 0 if none. */
+function stickyChromeBottom(): number {
+  if (typeof document === 'undefined') return 0;
+  const chrome = document.getElementById('om-doc-strip') || document.querySelector('header');
+  return chrome ? chrome.getBoundingClientRect().bottom : 0;
+}
+
+/** The dark bar over a canvas major's card, when `el` is the first section in that card. */
+function majorBarOf(el: HTMLElement): HTMLElement | null {
+  const card = el.closest('[data-om-major]');
+  if (!card || card.querySelector('[id^="om-sec-"]') !== el) return null;
+  const bar = card.querySelector(':scope > [data-om-major-bar]');
+  return bar instanceof HTMLElement ? bar : null;
 }
 
 /**
  * Scrolls the first canvas section om-sec-<key> found into view and outlines it briefly. With
- * outline: false it only scrolls (the navigation pane's heading and page clicks).
+ * outline: false it only scrolls (the navigation pane's heading and page clicks). With bar: true, a
+ * major's own section lands its card's "Section n" bar under the strip instead (level-1 heading jumps).
  */
-export function flashCanvasSection(keys: string[], ms = 3000, opts: { outline?: boolean } = {}): boolean {
+export function flashCanvasSection(keys: string[], ms = 3000, opts: { outline?: boolean; bar?: boolean } = {}): boolean {
   if (typeof document === 'undefined') return false;
   const el = keys.map((k) => document.getElementById('om-sec-' + k)).find(Boolean);
   if (!el) return false;
@@ -257,8 +271,16 @@ export function flashCanvasSection(keys: string[], ms = 3000, opts: { outline?: 
   endFlash();
   // Lands the section heading below the sticky app header and document strip.
   const margin = el.style.scrollMarginTop;
-  el.style.scrollMarginTop = stickyTopOffset() + 'px';
-  el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  const bar = opts.bar ? majorBarOf(el) : null;
+  if (bar) {
+    // Whole pixels down to the bar, so it lands 8px (plus under a pixel) under the strip, never less.
+    const bottom = stickyChromeBottom();
+    const y = window.scrollY + bar.getBoundingClientRect().top - (bottom > 0 ? bottom + STICKY_JUMP_GAP_PX : 64);
+    window.scrollTo({ top: Math.max(0, Math.floor(y)), behavior: 'smooth' });
+  } else {
+    el.style.scrollMarginTop = stickyTopOffset() + 'px';
+    el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
   if (opts.outline !== false) el.classList.add('om-xref-hit');
   flashing = { el, margin, timer: window.setTimeout(endFlash, ms) };
   return true;

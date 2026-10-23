@@ -36,8 +36,10 @@ import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
 import { XrefContext } from '@/components/om-xref-context';
 import { jumpToXref, openCanvasMajor } from '@/lib/om-xref-jump';
 import { listXrefTargets, resolveXref, xrefFullPage } from '@/lib/om-xref';
+import { canvasKeyFor } from '@/lib/om-nav-pane';
+window.__key = canvasKeyFor;
 function App({ c }) {
-  const t = getOmTemplate(c.projectType, { wetTemplateId: c.wetTemplateId, docType: c.docType, documentNumber: c.documentNumber });
+  const t = getOmTemplate(c.projectType, { wetTemplateId: c.wetTemplateId, psTemplateId: c.psTemplateId, docType: c.docType, documentNumber: c.documentNumber });
   const [fields, setFields] = useState(t.emptyFieldMap());
   const [so, setSo] = useState(emptySectionOverrides());
   const [openMajors, setOpenMajors] = useState({ 2: true, 5: true });
@@ -48,7 +50,7 @@ function App({ c }) {
   const noop = () => {};
   const model = { fixed: t.fixed, customSections, overrides: so, parentHeadings: t.parentHeadings };
   const openMajor = (major) => openCanvasMajor(major, t.sectionGroups, setOpenMajors, setOpenSubs);
-  const xv = { targets: listXrefTargets(model), resolve: (id) => resolveXref(id, model), jump: (id, o) => jumpToXref(id, model, { openMajor, notice: noop, outline: o?.outline }), fullPage: (id) => xrefFullPage(id, model) };
+  const xv = { targets: listXrefTargets(model), resolve: (id) => resolveXref(id, model), jump: (id, o) => jumpToXref(id, model, { openMajor, notice: noop, outline: o?.outline, bar: o?.bar }), fullPage: (id) => xrefFullPage(id, model) };
   const buildPreviewHTML = () =>
     buildOmDocumentHtml({ ctx: c, cover, revisionRows: rows, fields, fixed: t.fixed, customSections, mediaMap: {}, sectionOverrides: so });
   return h(XrefContext.Provider, { value: xv }, h(OmBuilderCanvas, {
@@ -85,8 +87,20 @@ function bundle() {
   return bundled;
 }
 
+const FTX_CTX = {
+  documentNumber: 'MCI-PS-9999997-P95MVKXYMG-OMM-REV0', projectType: 'PS', projectNumber: '9999997', client: 'E2E 9999997', description: '',
+  docType: 'OMM', docTypeName: 'O&M Manual', revision: '0', revisionLabel: 'REV0', psTemplateId: 'ps-go-by',
+};
+
 /** Opens the canvas in headless Chrome as a 390x844 phone; `run` evaluates page script (awaiting promises). */
-async function withPhone<T>(drive: (run: <R>(expr: string) => Promise<R>) => Promise<T>): Promise<T> {
+function withPhone<T>(drive: (run: <R>(expr: string) => Promise<R>) => Promise<T>): Promise<T> {
+  return withCanvas(390, CTX, drive);
+}
+
+/** Opens the canvas in headless Chrome, `width` wide (under 768: a phone, 844 high; else 900 high). */
+async function withCanvas<T>(width: number, ctx: Record<string, string>, drive: (run: <R>(expr: string) => Promise<R>) => Promise<T>): Promise<T> {
+  const phone = width < 768;
+  const height = phone ? 844 : 900;
   if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): the phone long-number Chrome test must run in CI');
   const { js, css } = await bundle();
   const dir = mkdtempSync(path.join(tmpdir(), 'om-nav-phone-'));
@@ -95,11 +109,11 @@ async function withPhone<T>(drive: (run: <R>(expr: string) => Promise<R>) => Pro
   writeFileSync(
     file,
     `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><style>${safe(css)}</style></head>` +
-      `<body><div class="min-h-screen"><div id="app"></div></div><script>${safe(js)}</script><script>window.__mount(${JSON.stringify(CTX)});</script></body></html>`,
+      `<body><div class="min-h-screen"><div id="app"></div></div><script>${safe(js)}</script><script>window.__mount(${JSON.stringify(ctx)});</script></body></html>`,
   );
   const chrome = spawn(
     CHROME,
-    ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-pipe', '--window-size=390,844',
+    ['--headless=new', '--no-sandbox', '--disable-gpu', '--hide-scrollbars', '--remote-debugging-pipe', `--window-size=${width},${height}`,
       `--user-data-dir=${path.join(dir, 'profile')}`, 'about:blank'],
     { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] },
   );
@@ -137,11 +151,11 @@ async function withPhone<T>(drive: (run: <R>(expr: string) => Promise<R>) => Pro
       if (res.exceptionDetails) throw new Error(res.exceptionDetails.exception?.description || 'page error');
       return res.result.value;
     };
-    await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true }, sessionId);
-    await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, sessionId);
+    await send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: phone ? 2 : 1, mobile: phone }, sessionId);
+    if (phone) await send('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 5 }, sessionId);
     await send('Page.enable', {}, sessionId);
     await send('Page.navigate', { url: `file://${file}` }, sessionId);
-    await run(WAIT(`document.getElementById('om-sec-s2_2') && document.getElementById('om-doc-strip')`));
+    await run(WAIT(`document.querySelector('[id^="om-sec-s2"]') && document.getElementById('om-doc-strip')`));
     await run(PAUSE(500));
     return await drive(run);
   } finally {
@@ -206,4 +220,66 @@ describe.skipIf(!CHROME && !process.env.CI)('a 36-character document number on a
     }
     expect.soft(res.pageCurrent).toBe(res.tapped);
   }, 240000);
+});
+
+/** Jumps from a Headings row, lets the scroll settle and reads where it landed and which row is marked. */
+const JUMP = (id: string) => `(async () => {
+  await ${OPEN('headings')};
+  const r = document.querySelector('#om-nav-pane [data-nav-id="${id}"]'); r.scrollIntoView({ block: 'nearest' }); r.click();
+  await ${PAUSE(2500)};
+  const strip = document.getElementById('om-doc-strip').getBoundingClientRect().bottom;
+  const el = document.getElementById('om-sec-' + window.__key(${JSON.stringify(id)}));
+  // The dark bar over a major's card: the one whose heading reads "Section <its number>".
+  const major = (r.getAttribute('title') || '').trim().split(/[\\s.]/)[0];
+  const bar = [...document.querySelectorAll('h2')].find((h) => new RegExp('^Section ' + major + '\\\\b', 'i').test(h.textContent.trim()))?.parentElement;
+  const root = document.documentElement;
+  const out = { id: ${JSON.stringify(id)}, off: el ? el.getBoundingClientRect().top - strip : null, barOff: bar ? bar.getBoundingClientRect().top - strip : null,
+    barText: bar ? bar.textContent.trim().slice(0, 40) : null, atEnd: Math.ceil(window.scrollY + window.innerHeight) >= root.scrollHeight - 1 };
+  await ${OPEN('headings')};
+  out.current = document.querySelector('#om-nav-pane [aria-current="location"]')?.getAttribute('data-nav-id') ?? null;
+  return out;
+})()`;
+
+describe.skipIf(!CHROME && !process.env.CI)('Headings jumps at 1280 and 390, WET and Flowtronex, in Chrome', () => {
+  for (const [name, ctx] of [['WET', CTX], ['Flowtronex', FTX_CTX]] as const) {
+    for (const width of [1280, 390]) {
+      it(`${name} ${width}: a level-1 jump shows its SECTION bar just under the strip, a level-2 jump lands as before, the last section stays marked`, async () => {
+        const res = await withCanvas(width, ctx, async (run) => {
+          await run(OPEN('headings'));
+          const rows = await run<{ id: string; level: string; title: string }[]>(
+            `[...document.querySelectorAll('#om-nav-pane [role="treeitem"]')].map((r) => ({ id: r.getAttribute('data-nav-id'), level: r.getAttribute('aria-level'), title: r.getAttribute('title') }))`,
+          );
+          const level1 = rows.find((r) => r.level === '1' && /^2(\.0)?\b/.test(r.title.trim()))!.id;
+          const level2 = rows.find((r) => r.id === 's3_1')?.id ?? rows.find((r) => r.level === '2')!.id;
+          const last = rows[rows.length - 1].id;
+          const num = await run<{ wrap: string }>(`({ wrap: getComputedStyle(document.querySelector('#om-doc-strip span.font-mono')).overflowWrap })`);
+          // Flowtronex 10.0: a long title, so its bar takes two lines on a phone.
+          const extra = rows.find((r) => r.level === '1' && r.id === 's10' && ctx === FTX_CTX)?.id;
+          const jumps = [];
+          for (const id of [level1!, level2, last, ...(extra ? [extra] : [])]) jumps.push(await run<{ id: string; off: number | null; barOff: number | null; barText: string | null; atEnd: boolean; current: string | null }>(JUMP(id)));
+          return { num, jumps };
+        });
+        const [l1, l2, end, l1b] = res.jumps;
+        if (l1b) {
+          // Near the end of this short test book it may not reach the strip; it is still the one marked.
+          if (!l1b.atEnd) expect.soft(l1b.barOff, l1b.id).toBeGreaterThanOrEqual(8);
+          if (!l1b.atEnd) expect.soft(l1b.barOff, l1b.id).toBeLessThan(9);
+          expect.soft(l1b.current, l1b.id).toBe(l1b.id);
+        }
+        // The document number: wraps anywhere on a phone; from md up it is as before (one line, truncated).
+        expect.soft(res.num.wrap).toBe(width < 768 ? 'anywhere' : 'normal');
+        // Level 1: the dark SECTION bar lands 8px under the strip (plus up to a subpixel), not its first row.
+        expect.soft(l1.barText, l1.id).toMatch(/^Section 2/i);
+        expect.soft(l1.barOff, l1.id).toBeGreaterThanOrEqual(8);
+        expect.soft(l1.barOff, l1.id).toBeLessThan(9);
+        expect.soft(l1.current, l1.id).toBe(l1.id);
+        // Level 2: the section heading itself, 8px under the strip (less a subpixel), as before.
+        expect.soft(l2.off, l2.id).toBeGreaterThanOrEqual(7);
+        expect.soft(l2.off, l2.id).toBeLessThan(9);
+        expect.soft(l2.current, l2.id).toBe(l2.id);
+        // The last section cannot scroll up to the strip: it is still the one marked.
+        expect.soft(end.current, end.id).toBe(end.id);
+      }, 240000);
+    }
+  }
 });

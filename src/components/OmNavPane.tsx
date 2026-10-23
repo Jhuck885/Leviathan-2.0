@@ -357,18 +357,32 @@ export function OmNavPane({
     const run = () => {
       raf = 0;
       if (Date.now() < spyPausedUntil.current) return;
-      const found = currentHeadingId(
-        ids,
-        (tid) => {
-          const el = document.getElementById('om-sec-' + canvasKeyFor(tid));
-          return el ? el.getBoundingClientRect().top : null;
-        },
-        top + 72
-      );
-      // A clicked heading whose canvas card starts with its first subsection stays marked
-      // until the user scrolls by hand.
+      const topOf = (tid: string) => {
+        const el = document.getElementById('om-sec-' + canvasKeyFor(tid));
+        return el ? el.getBoundingClientRect().top : null;
+      };
+      const found = currentHeadingId(ids, topOf, top + 72);
+      // A clicked heading stays marked until the user scrolls by hand when its canvas card starts
+      // with its first subsection, or when it sits near the end of the document, on screen, and
+      // the page cannot scroll any further to bring it up.
       const pin = pinned.current;
-      const id = pin && found && found !== pin && ancestorsOf(tree, found).includes(pin) ? pin : found;
+      const keep = (p: string) => {
+        if (ancestorsOf(tree, found!).includes(p)) return true;
+        // A top-level heading jump lands its card's "Section n" bar under the strip; while the bar
+        // is still up there, the section is the one being read.
+        const el = document.getElementById('om-sec-' + canvasKeyFor(p));
+        const card = el?.closest('[data-om-major]');
+        const bar = card && card.querySelector('[id^="om-sec-"]') === el ? card.querySelector(':scope > [data-om-major-bar]') : null;
+        if (bar) {
+          const barTop = bar.getBoundingClientRect().top;
+          if (barTop >= top - 1 && barTop < top + 72) return true;
+        }
+        const root = document.documentElement;
+        if (window.innerHeight + window.scrollY < root.scrollHeight - 2) return false;
+        const pinTop = topOf(p);
+        return pinTop !== null && pinTop >= top && pinTop < window.innerHeight;
+      };
+      const id = pin && found && found !== pin && keep(pin) ? pin : found;
       setCurrent(id);
     };
     const onScroll = () => {
@@ -413,17 +427,19 @@ export function OmNavPane({
   }, [open, tab, shownCurrent]);
 
   const goHeading = useCallback(
-    (id: string) => {
+    (id: string, opts: { bar?: boolean } = {}) => {
       setCurrent(id);
       setFocusedRow(id);
       spyPausedUntil.current = Date.now() + 900;
       pinned.current = id;
       // Only search results get the amber outline; a heading or page click just scrolls there.
-      xref?.jump?.(id, { outline: false });
+      xref?.jump?.(id, opts.bar ? { outline: false, bar: true } : { outline: false });
       closeTransient();
     },
     [xref, closeTransient]
   );
+  // A top-level heading row (2.0, 3.0, ...) lands its section's dark "Section n" bar under the strip.
+  const goRow = useCallback((id: string) => goHeading(id, { bar: tree.some((n) => n.id === id) }), [goHeading, tree]);
 
   // Pages tab: laid out again (debounced) whenever the book changes.
   const pagesRevision = useMemo(
@@ -466,7 +482,7 @@ export function OmNavPane({
       );
     } else if ('expand' in r) toggleRow(r.expand);
     else if ('collapse' in r) toggleRow(r.collapse);
-    else if ('go' in r) goHeading(r.go);
+    else if ('go' in r) goRow(r.go);
   };
 
   // ---- Tabs ----
@@ -756,7 +772,7 @@ export function OmNavPane({
                     tabIndex={node.id === rovingRow ? 0 : -1}
                     title={node.label}
                     onFocus={() => setFocusedRow(node.id)}
-                    onClick={() => goHeading(node.id)}
+                    onClick={() => goRow(node.id)}
                     style={{ paddingLeft: 8 + depth * 16, ...(isCurrent ? { boxShadow: `inset 2px 0 0 ${BLUE}` } : null) }}
                     className={`h-7 flex items-center gap-1 pr-3 cursor-pointer text-[13px] ${INK} ${
                       depth === 0 ? 'font-medium' : 'font-normal'

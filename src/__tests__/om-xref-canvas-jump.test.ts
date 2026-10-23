@@ -357,7 +357,7 @@ describe('builder wiring', () => {
   it('the O&M Builder gives the editors a jump that opens the major and goes to the section', () => {
     const src = readFileSync('src/components/OmBuilder.tsx', 'utf8');
     expect(src).toMatch(/openCanvasMajor\(major, tpl\.sectionGroups, setOpenMajors, setOpenSubs\)/);
-    expect(src).toMatch(/jumpToXref\(id, model, \{ openMajor, notice: \(m\) => window\.alert\(m\), outline: opts\?\.outline \}\)/);
+    expect(src).toMatch(/jumpToXref\(id, model, \{ openMajor, notice: \(m\) => window\.alert\(m\), outline: opts\?\.outline, bar: opts\?\.bar \}\)/);
     expect(src).toMatch(/resolve: \(id: string\) => resolveXref\(id, model\), jump, fullPage \}/);
     expect(src).toMatch(/const fullPage = \(id: string\) => xrefFullPage\(id, model\);/);
   });

@@ -148,6 +148,9 @@ describe('flag on (the default)', () => {
     });
     key(tree, 'Enter');
     expect(jump).toHaveBeenCalledTimes(2);
+    // A top-level row (1.0, 2.0, ...) asks for its section's dark bar to land under the strip.
+    act(() => (items()[0] as HTMLElement).click());
+    expect(jump).toHaveBeenLastCalledWith(items()[0].getAttribute('data-nav-id'), { outline: false, bar: true });
     act(() => (document.querySelector('button.text-\\[12px\\]') as HTMLButtonElement).click());
     expect(document.body.textContent).toContain('Expand all');
   });
