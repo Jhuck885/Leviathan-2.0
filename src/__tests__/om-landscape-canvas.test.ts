@@ -138,7 +138,7 @@ describe('builder canvas', () => {
       expect(sec(id).className, id).toContain('border-blue-300');
       // The frame (1px border + 13px padding) sits outside the text: 14px more on each side than a custom card.
       // (jsdom reorders calc() unless it holds a var(); the exact width is checked in Chrome, om-landscape-canvas-chrome.test.ts.)
-      expect(sec(id).style.marginLeft, id).toMatch(/^calc\((-14px - 1 \* min\(120px.*100vw - 960px|-1 \* min\(120px.*100vw - 960px.*- 14px\)$)/);
+      expect(sec(id).style.marginLeft, id).toMatch(/^calc\(-1 \* min\(120px.*100vw - 960px.*\) - 14px\)$/);
     }
     expect(sec('s2_1_1').querySelector('button[aria-pressed="true"][data-om-inherited]')).not.toBeNull();
     expect(sec('s2_2').hasAttribute('data-om-landscape-canvas')).toBe(false);
