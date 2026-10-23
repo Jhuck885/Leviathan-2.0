@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { OmDocToolsBar, openOmDocTool } from '@/components/OmDocToolsBar';
-import { OmNavPane, NAV_SEARCH_ID } from '@/components/OmNavPane';
+import { OmNavPane, OmNavPaneToggle, NAV_SEARCH_ID } from '@/components/OmNavPane';
 import { XrefContext, type XrefContextValue } from '@/components/om-xref-context';
 import { getOmTemplate } from '@/lib/om-template';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
@@ -45,9 +45,11 @@ function render(paneToo: boolean) {
         setOpenSubs,
       })
     : null;
+  // Since #93 the toggle lives in the document strip, left of File (OmBuilderToolsSlot); stand it in here.
+  const toggle = paneToo ? createElement(OmNavPaneToggle) : null;
   root = createRoot(host);
   act(() => {
-    root!.render(createElement(XrefContext.Provider, { value: xref }, pane, bar));
+    root!.render(createElement(XrefContext.Provider, { value: xref }, pane, toggle, bar));
   });
 }
 
@@ -92,13 +94,13 @@ afterEach(() => {
 
 describe('flag on (the default)', () => {
 
-  it('moves search out of the bar: the toggle takes its place, spell check stays', async () => {
+  it('moves search out of the strip: no magnifier, the toggle opens the pane', async () => {
     render(true);
     await flush();
     expect(document.getElementById('om-document-search')).toBeNull();
+    expect(document.querySelector('[aria-label="Search document"]')).toBeNull();
     const toggle = document.querySelector('[aria-label="Navigation pane"]') as HTMLButtonElement;
     expect(toggle.getAttribute('aria-expanded')).toBe('false');
-    expect(Array.from(document.querySelectorAll('button')).some((b) => b.textContent?.includes('Spell Check'))).toBe(true);
     act(() => toggle.click());
     expect(toggle.getAttribute('aria-expanded')).toBe('true');
     expect(document.querySelector('nav[aria-label="Document navigation"]')).not.toBeNull();

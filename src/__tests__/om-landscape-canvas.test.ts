@@ -109,7 +109,7 @@ describe('builder canvas', () => {
       expect(majorCard(m).className).toContain('overflow-hidden');
       expect(majorCard(m).getAttribute('style')).toBeNull();
     }
-    expect((host.firstElementChild as HTMLElement).style.maxWidth).toBe('960px');
+    expect(([...host.children].find((c) => c.id !== 'om-doc-strip') as HTMLElement).style.maxWidth).toBe('960px');
   });
 
   it('a landscape major: its whole card is wide, its sections inside are not widened again, the others stay', async () => {

@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The pane switched off in code (OM_NAV_PANE_ENABLED = false): the bar's search is back and no pane shows.
+// The pane switched off in code (OM_NAV_PANE_ENABLED = false): the strip's search is back and no pane shows.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
@@ -26,7 +26,7 @@ afterEach(() => {
 });
 
 describe('flag off (one-line change in om-nav-pane.ts)', () => {
-  it('leaves the bottom bar search as it was and shows no pane toggle', async () => {
+  it('leaves the strip search as it was and shows no pane toggle', async () => {
     let flag: boolean | null = null;
     const Probe = () => {
       flag = useNavPaneFlag();
@@ -42,7 +42,7 @@ describe('flag off (one-line change in om-nav-pane.ts)', () => {
       vi.advanceTimersByTime(60);
     });
     expect(flag).toBe(false);
-    expect(document.getElementById('om-document-search')).not.toBeNull();
+    expect(document.querySelector('[aria-label="Search document"]')).not.toBeNull();
     expect(document.querySelector('[aria-label="Navigation pane"]')).toBeNull();
     expect(document.getElementById(NAV_SEARCH_ID)).toBeNull();
     act(() => {
@@ -52,6 +52,5 @@ describe('flag off (one-line change in om-nav-pane.ts)', () => {
       vi.advanceTimersByTime(60);
     });
     expect(document.activeElement?.id).toBe('om-document-search');
-    expect(Array.from(document.querySelectorAll('button')).some((b) => b.textContent?.includes('Spell Check'))).toBe(true);
   });
 });
