@@ -142,3 +142,46 @@ export const CELL_STYLE_NAME: Record<CellStyleKind, string> = { b: 'Bold', i: 'I
 export function cellToggleAnnouncement(kind: CellStyleKind, on: boolean, scope: CellScope): string {
   return `${CELL_STYLE_NAME[kind]} ${on ? 'on' : 'off'}, ${scope.selection ? 'selected text' : 'whole cell'}`;
 }
+
+export type CellMarkKind = CellStyleKind | 'color';
+
+const MARK_TOKEN = /\{(\/?)(b|i|u)\}|\{(\/)color\}|\{color:\s*(#[0-9A-Fa-f]{3,8})\s*\}/gi;
+
+/**
+ * The first {b} {i} {u} or {color:#hex} that is still open at the end of the field (print runs it to
+ * the end of the cell), else null. Counts opens and closes the way the print parser does; a broken
+ * colour mark ({color:#zz}) prints as text and is not a mark.
+ */
+export function unclosedCellMark(raw: string): CellMarkKind | null {
+  const open: Record<CellMarkKind, number[]> = { b: [], i: [], u: [], color: [] };
+  const s = String(raw || '');
+  for (const m of s.matchAll(MARK_TOKEN)) {
+    const at = m.index ?? 0;
+    if (m[2]) {
+      const kind = m[2].toLowerCase() as CellStyleKind;
+      if (m[1]) open[kind].pop();
+      else open[kind].push(at);
+    } else if (m[3]) {
+      open.color.pop();
+    } else if (m[4] && normalizeHex(m[4])) {
+      open.color.push(at);
+    }
+  }
+  let first: CellMarkKind | null = null;
+  let firstAt = Infinity;
+  for (const kind of ['b', 'i', 'u', 'color'] as const) {
+    const at = open[kind][0];
+    if (at !== undefined && at < firstAt) {
+      first = kind;
+      firstAt = at;
+    }
+  }
+  return first;
+}
+
+const MARK_WORD: Record<CellMarkKind, string> = { b: 'bold', i: 'italic', u: 'underline', color: 'the text color' };
+
+/** The active-cell hint for an unclosed mark: "Unclosed {b}: bold runs to the end of the cell." */
+export function unclosedMarkHint(kind: CellMarkKind): string {
+  return `Unclosed {${kind}}: ${MARK_WORD[kind]} runs to the end of the cell.`;
+}

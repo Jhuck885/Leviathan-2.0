@@ -283,3 +283,81 @@ describe('in-cell text formatting: rendering', () => {
     expect(host.querySelector('[data-om-cell="2:0"] [data-cell-rendered]')!.innerHTML).toBe(formatRichText('{b}Bold{/b} cell', { linkColor: '#1F58A5' }));
   });
 });
+
+describe('in-cell text formatting: Designer HOLD fixes', () => {
+  const RING = 'shadow-[inset_0_0_0_2px_#1565A3]';
+  const ringed = () => [...picker()!.querySelectorAll<HTMLButtonElement>('[data-focus-ring]')];
+
+  it('opened with the mouse, the focused first swatch shows the 2px #1565A3 ring at once (2.4.7)', async () => {
+    const { host } = await mount(table());
+    const el = field(host, 1, 0);
+    await focus(el);
+    // The ▾ on the active cell, then Text color…, both by mouse.
+    const trigger = host.querySelector<HTMLButtonElement>('[data-om-cell="1:0"] button[aria-haspopup]')!;
+    await click(trigger);
+    await click(item('Text color'));
+    const sw = [...picker()!.querySelectorAll<HTMLButtonElement>('[data-swatch]')];
+    expect(document.activeElement).toBe(sw[0]);
+    expect(ringed()).toEqual([sw[0]]);
+    // An explicit class, not only the :focus-visible variant.
+    expect(sw[0].className.split(/\s+/)).toContain(RING);
+    expect(sw[1].className.split(/\s+/)).not.toContain(RING);
+    await key(sw[0], { key: 'ArrowDown' });
+    expect(ringed()).toEqual([sw[1]]);
+    const hex = picker()!.querySelector<HTMLInputElement>('input[aria-label=HEX]')!;
+    await focus(hex);
+    expect(ringed()).toEqual([]);
+  });
+
+  it('the low-contrast line is #9A4A00 with an aria-hidden ⚠, and the ratio follows the colour', async () => {
+    const { host } = await mount(table());
+    await openCellMenu(field(host, 1, 0));
+    await click(item('Text color'));
+    const hex = picker()!.querySelector<HTMLInputElement>('input[aria-label=HEX]')!;
+    const type = async (v: string) =>
+      act(async () => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(hex, v);
+        hex.dispatchEvent(new Event('input', { bubbles: true }));
+        await tick();
+      });
+    await type('#AAAAAA');
+    const line = () => picker()!.querySelector<HTMLElement>('[data-low-contrast]');
+    expect(line()!.textContent).toBe('⚠ Low contrast (2.3:1). Hard to read on screen and in print.');
+    expect(line()!.className.split(/\s+/)).toContain('text-[#9A4A00]');
+    const glyph = line()!.querySelector('[aria-hidden]')!;
+    expect(glyph.textContent).toBe('⚠ ');
+    expect(line()!.textContent!.replace(glyph.textContent!, '')).toBe('Low contrast (2.3:1). Hard to read on screen and in print.');
+    await type('#CCCCCC');
+    expect(line()!.textContent).toBe('⚠ Low contrast (1.6:1). Hard to read on screen and in print.');
+    await type('#1F58A5');
+    expect(line()).toBeNull();
+  });
+
+  it('an unclosed mark swaps the active-cell hint, every time the cell is entered', async () => {
+    const { host, outside } = await mount(
+      table({ rows: [['Label', ''], ['{b}Bold to the end', 'Flow {color:#1F58A5}rate'], ['{b}Bold{/b} cell', '{color:#zz}x']] }),
+    );
+    const desc = (el: HTMLTextAreaElement) => document.getElementById(el.getAttribute('aria-describedby')!)?.textContent;
+    const pop = () => document.querySelector('[data-cell-format-hint]')?.textContent;
+    const b = field(host, 1, 0);
+    await focus(b);
+    expect(desc(b)).toBe('Unclosed {b}: bold runs to the end of the cell.');
+    expect(pop()).toBe('Unclosed {b}: bold runs to the end of the cell.');
+    await focus(outside);
+    await focus(b);
+    expect(pop()).toBe('Unclosed {b}: bold runs to the end of the cell.');
+    const c = field(host, 1, 1);
+    await focus(c);
+    expect(pop()).toBe('Unclosed {color}: the text color runs to the end of the cell.');
+    // Closed marks keep the normal hint (the first-time popup was not used up by the unclosed ones).
+    const ok = field(host, 2, 0);
+    await focus(ok);
+    expect(desc(ok)).toBe('Formatting shows as {b} codes while you edit.');
+    expect(pop()).toBe('Formatting shows as {b} codes while you edit.');
+    // A broken colour mark is text, not a mark: no unclosed hint.
+    const bad = field(host, 2, 1);
+    await focus(bad);
+    expect(pop()).toBeUndefined();
+    expect(bad.getAttribute('aria-describedby')).toBeNull();
+  });
+});

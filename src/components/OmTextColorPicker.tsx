@@ -6,6 +6,14 @@ import { contrastLabel, isLowContrast, TEXT_PALETTES, type TextPaletteBrand } fr
 
 export const CELL_TOO_LIGHT = 'Too light for table text';
 export const CELL_BW_NOTE = 'Colors print as gray in black and white. Use bold for anything that must stand out.';
+export const LOW_CONTRAST_NOTE = 'Hard to read on screen and in print.';
+
+/**
+ * The focus ring for the picker's rows, drawn from React state (`data-focus-ring`), not :focus-visible:
+ * focus moves to the first swatch by script when the picker opens, and after a mouse press Chrome
+ * doesn't treat that as visible focus (WCAG 2.4.7).
+ */
+const RING = 'bg-[#EEF4FA] shadow-[inset_0_0_0_2px_#1565A3]';
 
 /**
  * VERT's font colour picker as a popover: the brand swatches (named), the colour field, R G B with
@@ -32,12 +40,20 @@ export function OmTextColorPicker({
 }) {
   const ref = useRef<HTMLDivElement>(null);
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
-  const start = normalizeHex(current || '') || '#111820';
+  const swatches = TEXT_PALETTES[brand];
+  // Ink, the first swatch of every palette.
+  const start = normalizeHex(current || '') || swatches[0].hex;
   const [hexText, setHexText] = useState(start);
   const draft = normalizeHex(hexText);
   const rgb = (draft || start).slice(1).match(/../g)!.map((h) => parseInt(h, 16));
-  const swatches = TEXT_PALETTES[brand];
   const cell = context === 'cell';
+  // The row that has focus: a swatch index, 'default' for Default (ink), or null.
+  const [focused, setFocused] = useState<number | 'default' | null>(null);
+  const ringProps = (key: number | 'default') => ({
+    onFocus: () => setFocused(key),
+    onBlur: () => setFocused((f) => (f === key ? null : f)),
+    'data-focus-ring': focused === key ? '' : undefined,
+  });
 
   useLayoutEffect(() => {
     const el = ref.current;
@@ -107,7 +123,7 @@ export function OmTextColorPicker({
       style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
     >
       <div role="group" aria-label="Brand colors">
-        {swatches.map((s) => {
+        {swatches.map((s, n) => {
           const low = isLowContrast(s.hex);
           const off = cell && low;
           return (
@@ -119,12 +135,13 @@ export function OmTextColorPicker({
               aria-disabled={off ? true : undefined}
               aria-pressed={!!current && normalizeHex(current) === s.hex}
               title={off ? CELL_TOO_LIGHT : `${s.name} ${s.hex}`}
+              {...ringProps(n)}
               onClick={() => {
                 if (!off) apply(s.hex);
               }}
               className={`flex w-full min-h-[28px] items-center gap-2 px-3 text-left hover:bg-[#F2F2F2] focus:outline-none focus-visible:bg-[#EEF4FA] focus-visible:shadow-[inset_0_0_0_2px_#1565A3] ${
-                off ? 'cursor-not-allowed text-[#9CA3AF]' : ''
-              }`}
+                focused === n ? RING : ''
+              } ${off ? 'cursor-not-allowed text-[#9CA3AF]' : ''}`}
             >
               <span aria-hidden className={`h-3.5 w-3.5 shrink-0 rounded-sm border border-black/10 ${off ? 'opacity-50' : ''}`} style={{ backgroundColor: s.hex }} />
               <span className="flex-1">{s.name}</span>
@@ -188,8 +205,9 @@ export function OmTextColorPicker({
           />
         </label>
         {draft && isLowContrast(draft) ? (
-          <div role="status" className="text-[11px] text-[#6B7280]">
-            Low contrast ({contrastLabel(draft)})
+          <div role="status" data-low-contrast="" className="text-[11px] text-[#9A4A00]">
+            <span aria-hidden>⚠ </span>
+            Low contrast ({contrastLabel(draft)}). {LOW_CONTRAST_NOTE}
           </div>
         ) : null}
       </div>
@@ -198,7 +216,10 @@ export function OmTextColorPicker({
         type="button"
         onClick={() => apply(null)}
         aria-pressed={!current}
-        className="flex w-full min-h-[28px] items-center gap-2 px-3 text-left hover:bg-[#F2F2F2] focus:outline-none focus-visible:bg-[#EEF4FA] focus-visible:shadow-[inset_0_0_0_2px_#1565A3]"
+        {...ringProps('default')}
+        className={`flex w-full min-h-[28px] items-center gap-2 px-3 text-left hover:bg-[#F2F2F2] focus:outline-none focus-visible:bg-[#EEF4FA] focus-visible:shadow-[inset_0_0_0_2px_#1565A3] ${
+          focused === 'default' ? RING : ''
+        }`}
       >
         <span aria-hidden className="h-3.5 w-3.5 shrink-0 rounded-full border border-[#4A4A4A]" />
         Default (ink)

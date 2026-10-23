@@ -75,6 +75,8 @@ import {
   hasCellFormatting,
   setCellColor,
   toggleCellStyle,
+  unclosedCellMark,
+  unclosedMarkHint,
   type CellEdit,
   type CellScope,
   type CellStyleKind,
@@ -124,6 +126,9 @@ function GrowingCell({
   const [focused, setFocused] = useState(false);
   const [hint, setHint] = useState<{ top: number; left: number } | null>(null);
   const formatted = hasCellFormatting(value);
+  // An unclosed mark swaps the hint for one that says so, every time the cell is entered.
+  const unclosed = formatted ? unclosedCellMark(value) : null;
+  const hintText = unclosed ? unclosedMarkHint(unclosed) : CELL_FORMAT_HINT;
   const rendered = render && formatted && !editing && !focused ? render(value) : undefined;
   const showRendered = !!rendered;
   const fit = () => {
@@ -171,7 +176,7 @@ function GrowingCell({
       onChange={(e) => onChange(e.target.value)}
       onFocus={(e) => {
         setFocused(true);
-        if (formatted && !formatHintSeen()) {
+        if (formatted && (unclosed || !formatHintSeen())) {
           const r = e.currentTarget.closest('td')?.getBoundingClientRect() || e.currentTarget.getBoundingClientRect();
           setHint({ top: r.bottom + 2, left: r.left });
         }
@@ -202,7 +207,7 @@ function GrowingCell({
       {field}
       {formatted && hintId ? (
         <span id={hintId} className="sr-only">
-          {CELL_FORMAT_HINT}
+          {hintText}
         </span>
       ) : null}
       {hint ? (
@@ -212,7 +217,7 @@ function GrowingCell({
           className="fixed z-[65] whitespace-nowrap rounded border border-[#E5E7EB] bg-white px-1.5 py-0.5 text-[11px] text-[#4A4A4A] shadow-sm"
           style={{ top: hint.top, left: hint.left }}
         >
-          {CELL_FORMAT_HINT}
+          {hintText}
         </span>
       ) : null}
     </div>

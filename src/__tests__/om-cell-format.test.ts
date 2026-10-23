@@ -8,7 +8,10 @@ import {
   hasCellFormatting,
   setCellColor,
   toggleCellStyle,
+  unclosedCellMark,
+  unclosedMarkHint,
 } from '@/lib/om-cell-format';
+import { parseRichRuns } from '@/lib/om-rich-text';
 import { contrastLabel, isLowContrast, paletteBrandForTableBlue, TEXT_PALETTES, textColorName } from '@/lib/om-text-palette';
 
 describe('cell formatting scope', () => {
@@ -119,5 +122,34 @@ describe('text palettes', () => {
     expect(textColorName(null, 'wet')).toBe('Default');
     expect(textColorName('#123456', 'wet')).toBe('#123456');
     expect(contrastLabel('#17B0E6')).toMatch(/^2\.\d:1$/);
+  });
+});
+
+describe('unclosed marks', () => {
+  it('finds the first mark still open at the end, as print reads it', () => {
+    expect(unclosedCellMark('{b}open')).toBe('b');
+    expect(unclosedCellMark('a {i}x')).toBe('i');
+    expect(unclosedCellMark('{u}x')).toBe('u');
+    expect(unclosedCellMark('{color:#1F58A5}x')).toBe('color');
+    expect(unclosedCellMark('{u}x {b}y{/b}')).toBe('u');
+    expect(unclosedCellMark('{b}a{b}x{/b}')).toBe('b');
+    expect(unclosedCellMark('{B}x{/b} {i}y{/I}')).toBeNull();
+    expect(unclosedCellMark('{color:#1F58A5}x{/color} {b}y{/b}')).toBeNull();
+    expect(unclosedCellMark('plain')).toBeNull();
+    // A broken colour mark prints as text; it is not an open mark.
+    expect(unclosedCellMark('{color:#zz}x')).toBeNull();
+  });
+  it('names the mark in the hint', () => {
+    expect(unclosedMarkHint('b')).toBe('Unclosed {b}: bold runs to the end of the cell.');
+    expect(unclosedMarkHint('i')).toBe('Unclosed {i}: italic runs to the end of the cell.');
+    expect(unclosedMarkHint('u')).toBe('Unclosed {u}: underline runs to the end of the cell.');
+    expect(unclosedMarkHint('color')).toBe('Unclosed {color}: the text color runs to the end of the cell.');
+  });
+  it('agrees with the print parser: the text after an unclosed mark carries it', () => {
+    for (const raw of ['{b}open', 'a {i}x', '{u}x', '{color:#1F58A5}x', '{u}x {b}y{/b}']) {
+      const kind = unclosedCellMark(raw)!;
+      const last = parseRichRuns(raw).at(-1)!;
+      expect(kind === 'color' ? last.color : last[kind]).toBeTruthy();
+    }
   });
 });
