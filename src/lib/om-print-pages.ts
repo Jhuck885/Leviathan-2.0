@@ -139,7 +139,7 @@ export function printPageBoxOf(el: Element, cache: Record<string, PrintPageBox> 
 }
 
 /** Switch @media print rules on (and screen-only rules off); returns the undo. */
-function printMediaOn(doc: Document): () => void {
+export function printMediaOn(doc: Document): () => void {
   const saved: [CSSMediaRule, string][] = [];
   const walk = (rules: CSSRuleList) => {
     Array.from(rules).forEach((r) => {
