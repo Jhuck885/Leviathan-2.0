@@ -7,6 +7,7 @@
 // Nothing here changes the print DOM it reads.
 
 import { PRINT_PAGE, cssLengthPx, pageBoxFrom, type PrintPagination } from './om-print-pages';
+import { importInert } from './om-inert-html';
 
 /** What a page holds, for the click target and the label: front matter or the body. */
 export type PageKind = 'cover' | 'revision' | 'toc' | 'body';
@@ -114,22 +115,24 @@ export function clonePage(root: Element, k: number, pages: Map<Element, number>,
     const p = pages.get(el);
     const repeat = isRepeatedPart(el);
     if (p == null && !repeat) return null;
-    if (!split.has(el)) return p === k ? into.importNode(el, true) : null;
+    if (!split.has(el)) return p === k ? importInert(into, el, true) : null;
     if ((p as number) > k) return null;
-    const shell = into.importNode(el, false) as Element;
+    const shell = importInert(into, el, false);
+    if (!shell) return null;
     let any = false;
     let at = p as number;
     const tail: Node[] = [];
     Array.from(el.childNodes).forEach((child) => {
       if (child.nodeType !== 1) {
         // Text goes with the element before it; white space between blocks is kept everywhere.
-        if (child.nodeType === 3 && (at === k || !(child.textContent || '').trim())) shell.appendChild(into.importNode(child, true));
+        if (child.nodeType === 3 && (at === k || !(child.textContent || '').trim())) shell.appendChild(into.importNode(child, false));
         return;
       }
       const c = child as Element;
       if (isRepeatedPart(c)) {
         // Header and footer rows repeat on every page of the table; added once the page has rows.
-        const node = into.importNode(c, true);
+        const node = importInert(into, c, true);
+        if (!node) return;
         if (c.tagName === 'TFOOT') tail.push(node);
         else shell.appendChild(node);
         return;

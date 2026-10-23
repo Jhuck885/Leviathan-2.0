@@ -63,6 +63,7 @@ import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
+import { inertFragment } from '@/lib/om-inert-html';
 
 type FieldMap = Record<string, string>;
 
@@ -367,7 +368,7 @@ export function OmBuilderCanvas(props: {
     host.style.cssText =
       'position:fixed;left:-12000px;top:0;width:7.5in;visibility:hidden;pointer-events:none;';
     try {
-      host.innerHTML = buildPreviewHTML();
+      host.appendChild(inertFragment(buildPreviewHTML()));
       document.body.appendChild(host);
       const imgs = Array.from(host.querySelectorAll('img'));
       await Promise.race([
