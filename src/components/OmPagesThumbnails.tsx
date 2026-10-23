@@ -148,7 +148,12 @@ export default function OmPagesThumbnails({ active, getHtml, revision, filename,
             >
               <PagePicture layout={layout} sheet={sheet} page={p} width={thumbWidth} />
             </button>
-            <span className="text-[12px] leading-4 text-mci-grey" aria-hidden="true">
+            <span
+              className={`text-[12px] leading-4 ${p.page === current ? 'font-semibold' : 'text-mci-grey'}`}
+              style={p.page === current ? { color: ACTION_BLUE } : undefined}
+              aria-current={p.page === current ? 'page' : undefined}
+              aria-hidden="true"
+            >
               {p.page}
             </span>
           </div>
