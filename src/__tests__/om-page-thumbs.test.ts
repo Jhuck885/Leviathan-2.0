@@ -29,7 +29,7 @@ afterEach(() => {
 
 function book() {
   document.body.innerHTML = `<div id="om-root">
-    <div class="om-cover" id="cover"><h1>Cover</h1></div>
+    <div class="om-cover" id="cover"><p>Cover</p></div>
     <div class="om-revision" id="rev"><p>Revisions</p></div>
     <div class="om-toc" id="toc"><div class="toc-line" data-sec="1.0">1.0 Intro</div></div>
     <table class="om-print-shell" id="shell"><thead id="head"><tr><td>RUNNING HEADER</td></tr></thead><tbody id="body">

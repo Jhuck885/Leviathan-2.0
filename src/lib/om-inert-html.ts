@@ -1,14 +1,37 @@
 // Copies of the book's HTML shown in the builder's own page (page pictures, the TOC count's
-// measuring host): markup, inline styles and pictures only.
+// measuring host). Only the elements and attributes the print DOM is built from are copied
+// (om-document-html and the modules it renders with, plus what the print layout adds); anything
+// else is left out. Links and pictures keep only same-origin or picture-data addresses.
 
 import { OM_GRID_STYLE } from './om-print-table-css';
 
-const DROP = new Set([
-  'script', 'noscript', 'template', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'portal',
-  'base', 'meta', 'link', 'style', 'form',
+const HTML_NS = 'http://www.w3.org/1999/xhtml';
+
+/** Elements the print DOM uses. */
+export const INERT_ELEMENTS: ReadonlySet<string> = new Set([
+  'a', 'br', 'col', 'colgroup', 'div', 'em', 'font', 'h2', 'h3', 'h4', 'img', 'li', 'p', 'span', 'strong',
+  'style', 'sub', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul',
 ]);
-const URL_ATTRS = new Set(['href', 'xlink:href', 'src', 'action', 'formaction', 'data', 'poster', 'background', 'ping', 'cite', 'longdesc', 'manifest', 'codebase', 'lowsrc', 'dynsrc']);
-const SET_ATTRS = new Set(['srcset', 'imagesrcset']);
+
+/** Attributes any of them may carry. */
+const GLOBAL_ATTRS = new Set([
+  'class', 'id', 'style',
+  'data-sec', 'data-color', 'data-size', 'data-xref', 'data-label',
+  'data-om-orient', 'data-pdf-before', 'data-pdf-gap', 'data-toc-override', 'data-toc-sec', 'data-om-pp-gap', 'data-om-pp-head',
+]);
+
+/** Attributes only these elements carry. */
+const ELEMENT_ATTRS: Readonly<Record<string, ReadonlySet<string>>> = {
+  a: new Set(['href', 'rel', 'target']),
+  img: new Set(['src', 'alt', 'width', 'height', 'crossorigin']),
+  table: new Set(['border']),
+  td: new Set(['colspan', 'rowspan']),
+  th: new Set(['colspan', 'rowspan', 'scope']),
+  font: new Set(['color']),
+};
+
+/** Count of attribute names allowed anywhere (for the report and tests). */
+export const INERT_ATTR_COUNT = new Set([...GLOBAL_ATTRS, ...Object.values(ELEMENT_ATTRS).flatMap((s) => [...s])]).size;
 
 /** The one <style> the book's own HTML carries (the revision table grid). */
 export function isAppStyle(el: Element): boolean {
@@ -16,35 +39,54 @@ export function isAppStyle(el: Element): boolean {
 }
 
 function squash(v: string): string {
-  return v.replace(/[\u0000-\u0020\u007f-\u009f]+/g, '').toLowerCase();
+  return v.replace(/[\u0000-\u0020\u007f-\u009f]+/g, '');
 }
 
-/** A URL that may stay: not script, and data: only for pictures. */
-export function isSafeUrl(v: string): boolean {
+const DATA_IMAGE_RE = /^data:image\/[a-z0-9.+-]+[;,]/i;
+
+function pageOrigin(): string | null {
+  if (typeof location === 'undefined') return null;
+  const o = location.origin;
+  return o && o !== 'null' ? o : null;
+}
+
+/** `v` resolved against this page: a URL on this page's own origin, else null. */
+function sameOrigin(v: string): URL | null {
   const s = squash(v);
-  if (s.startsWith('javascript:') || s.startsWith('vbscript:')) return false;
-  if (s.startsWith('data:')) return /^data:image\/(png|jpe?g|gif|webp|bmp|svg\+xml|avif|x-icon)[;,]/.test(s);
-  return true;
-}
-
-/** A URL inside a style attribute: same-origin paths and picture data only. */
-function isSafeStyleUrl(v: string): boolean {
-  const s = squash(v.replace(/^['"]|['"]$/g, ''));
-  if (s.startsWith('data:')) return isSafeUrl(s);
-  if (s.startsWith('//') || /^[a-z][a-z0-9+.-]*:/.test(s)) {
-    if (typeof location === 'undefined' || !/^https?:/.test(s)) return false;
+  if (!s || s.startsWith('//') || s.startsWith('\\') || s.includes('\\')) return null;
+  const origin = pageOrigin();
+  // Relative (no scheme): stays on this origin.
+  if (!/^[a-z][a-z0-9+.-]*:/i.test(s)) {
     try {
-      return new URL(s).origin === location.origin;
+      return new URL(s, origin ? location.href : 'http://same.invalid/');
     } catch {
-      return false;
+      return null;
     }
   }
-  return true;
+  if (!origin) return null;
+  try {
+    const u = new URL(s);
+    return u.origin === origin ? u : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A URL that may stay: this page's own origin, or picture data. */
+export function isSafeUrl(v: string): boolean {
+  return DATA_IMAGE_RE.test(squash(v)) || sameOrigin(v) !== null;
+}
+
+/** A picture source that may stay: picture data, or the app's own static images. */
+function isSafeImageSrc(v: string): boolean {
+  if (DATA_IMAGE_RE.test(squash(v))) return true;
+  const u = sameOrigin(v);
+  return !!u && /^\/(branding|om-presets)\//.test(u.pathname);
 }
 
 const URL_RE = /url\(\s*("[^"]*"|'[^']*'|[^)"'\s]*)\s*\)/gi;
 
-/** `css` (a style attribute or rule) with each unsafe url(...) set to none; null when it has a URL written in a way not checked here. */
+/** `css` (a style attribute or rule) with each url(...) not allowed set to none; null when it has a URL written in a way not checked here. */
 export function cleanStyleText(css: string): string | null {
   const plain = css.includes('\\')
     ? css
@@ -55,27 +97,36 @@ export function cleanStyleText(css: string): string | null {
   if (plain !== css) return /url\s*\(/i.test(plain) ? null : css;
   // Every url( must be one this reads.
   if ((css.match(/url\s*\(/gi) || []).length !== (css.match(URL_RE) || []).length) return null;
-  return css.replace(URL_RE, (m, u: string) => (isSafeStyleUrl(u) ? m : 'none'));
+  return css.replace(URL_RE, (m, u: string) => (isSafeUrl(u.replace(/^['"]|['"]$/g, '')) ? m : 'none'));
 }
 
-function dropElement(el: Element): boolean {
-  const name = el.localName.toLowerCase();
-  if (name === 'style') return !isAppStyle(el);
-  if (DROP.has(name)) return true;
-  if ((name === 'set' || name === 'animate') && /href/i.test(el.getAttribute('attributeName') || '')) return true;
-  return false;
+function keepElement(el: Element): boolean {
+  if (el.namespaceURI !== HTML_NS) return false;
+  const name = el.localName;
+  // `is` names a custom element the copy would become; the print DOM never uses it.
+  if (!INERT_ELEMENTS.has(name) || el.hasAttribute('is')) return false;
+  return name !== 'style' || isAppStyle(el);
 }
 
 function cleanAttributes(el: Element): void {
+  const own = ELEMENT_ATTRS[el.localName];
   Array.from(el.attributes).forEach((a) => {
-    const name = a.name.toLowerCase();
-    const local = a.localName.toLowerCase();
-    if (name.startsWith('on') || name === 'srcdoc' || SET_ATTRS.has(name)) el.removeAttributeNode(a);
-    else if ((URL_ATTRS.has(name) || local === 'href') && !isSafeUrl(a.value)) el.removeAttributeNode(a);
-    else if (name === 'style') {
+    const name = a.name;
+    const allowed = !a.namespaceURI && (GLOBAL_ATTRS.has(name) || !!own?.has(name));
+    if (!allowed) {
+      el.removeAttributeNode(a);
+      return;
+    }
+    if (name === 'src') {
+      if (!isSafeImageSrc(a.value)) el.removeAttributeNode(a);
+    } else if (name === 'href') {
+      if (!isSafeUrl(a.value)) el.removeAttributeNode(a);
+    } else if (name === 'style') {
       const clean = cleanStyleText(a.value);
       if (clean === null) el.removeAttributeNode(a);
       else if (clean !== a.value) el.setAttribute('style', clean);
+    } else if (/url\s*\(/i.test(a.value)) {
+      el.removeAttributeNode(a);
     }
   });
 }
@@ -84,7 +135,7 @@ function cleanAttributes(el: Element): void {
 export function makeInert(node: Node): boolean {
   if (node.nodeType === 1) {
     const el = node as Element;
-    if (dropElement(el)) return false;
+    if (!keepElement(el)) return false;
     cleanAttributes(el);
   } else if (node.nodeType !== 11 && node.nodeType !== 9) {
     return true;

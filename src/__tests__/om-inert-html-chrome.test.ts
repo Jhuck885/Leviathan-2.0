@@ -35,7 +35,26 @@ const payload = (EV: string) => `
   <meta http-equiv="refresh" content="0;url=${EV}/refresh"><meta name="referrer" content="unsafe-url"><base href="${EV}/base/">
   <noscript><img src="${EV}/noscript.png"></noscript><template><img src="${EV}/template.png"></template>
   <img alt="err" src="data:image/png;base64,AAAA" onerror="window.__acted=4"><p onclick="window.__acted=5" id="ev-p">Safe text</p>
-  <script>window.__acted = 6</script>`;
+  <script>window.__acted = 6</script>
+  <img alt="ext" src="${EV}/img-src.png" width="4" height="4"><video poster="${EV}/video-poster.png"></video>
+  <audio src="${EV}/audio-src.mp3" preload="auto"><source src="${EV}/source-src.mp3"></audio>
+  <table background="${EV}/table-bg.png"><tbody><tr><td>cell</td></tr></tbody></table>
+  <svg width="40" height="40" viewBox="0 0 40 40">
+    <rect width="4" height="4" mask="url(${EV}/svg-mask.svg#m)"></rect>
+    <rect width="4" height="4" filter="url(${EV}/svg-filter.svg#f)"></rect>
+    <rect width="4" height="4" fill="url(${EV}/svg-fill.svg#g)"></rect>
+    <rect width="4" height="4" clip-path="url(${EV}/svg-clip.svg#c)"></rect>
+    <path d="M0 0L9 9" stroke="black" marker-start="url(${EV}/svg-marker-start.svg#s)" marker-end="url(${EV}/svg-marker-end.svg#e)"></path>
+    <rect width="4" height="4" fill="red"><set attributeName="fill" to="url(${EV}/smil-set.svg#s)" begin="0s"></set></rect>
+    <rect width="4" height="4" fill="red"><animate attributeName="fill" values="url(${EV}/smil-animate.svg#a);red" dur="1s" begin="0s"></animate></rect>
+    <use href="${EV}/use-href.svg#u"></use><use xlink:href="${EV}/use-xlink.svg#u"></use>
+    <use><set attributeName="href" to="${EV}/smil-use.svg#u" begin="0s"></set></use>
+    <image href="${EV}/svg-image.png" width="4" height="4"></image>
+    <filter id="ev-f"><feImage href="${EV}/fe-image.png"></feImage></filter><rect width="4" height="4" filter="url(#ev-f)"></rect>
+    <foreignObject width="10" height="10"><img src="${EV}/foreign.png"></foreignObject>
+  </svg>
+  <div style="width:10px;height:10px;mask-image:url(${EV}/css-mask.png);clip-path:url(${EV}/css-clip.svg#c);filter:url(${EV}/css-filter.svg#f)"></div>
+  <x-unknown data-x="${EV}/unknown"><img src="${EV}/unknown-img.png"></x-unknown>`;
 
 const ENTRY = `
 import { createElement as h, useState } from 'react';
@@ -72,7 +91,8 @@ function App({ payload }) {
     pdfBusy: false, draftStatus: '',
   });
 }
-window.__mount = (payload) => {
+window.__mount = (payload, evHost) => {
+  window.__evHost = evHost;
   // Everything added to the page (the layout frame's own document is not watched).
   window.__added = [];
   const BAD = ['script', 'noscript', 'template', 'iframe', 'frame', 'frameset', 'object', 'embed', 'applet', 'portal', 'base', 'meta', 'link', 'form'];
@@ -84,7 +104,7 @@ window.__mount = (payload) => {
     if (name === 'style' && n.textContent.includes('ev-bg')) window.__added.push('<style>');
     for (const a of n.attributes) {
       if (/^on/i.test(a.name) || /srcset/i.test(a.name)) window.__added.push(name + '@' + a.name);
-      if (/javascript:|data:text|image-set|EV_HOST/i.test(a.value)) window.__added.push(name + '@' + a.name + '=' + a.value.slice(0, 40));
+      if (/javascript:|data:text|image-set/i.test(a.value) || a.value.includes(window.__evHost)) window.__added.push(name + '@' + a.name + '=' + a.value.slice(0, 40));
     }
     n.querySelectorAll('*').forEach(look);
     if (n.shadowRoot) n.shadowRoot.querySelectorAll('*').forEach(look);
@@ -98,10 +118,10 @@ window.__mount = (payload) => {
 `;
 
 let bundled: Promise<{ js: string; css: string }> | null = null;
-function bundle(host: string) {
+function bundle() {
   bundled ??= (async () => {
     const js = await build({
-      stdin: { contents: ENTRY.replace('EV_HOST', host.replace(/\./g, '\\.')), resolveDir: path.join(ROOT, 'src'), loader: 'tsx' },
+      stdin: { contents: ENTRY, resolveDir: path.join(ROOT, 'src'), loader: 'tsx' },
       absWorkingDir: ROOT, tsconfig: path.join(ROOT, 'tsconfig.json'), jsx: 'automatic', bundle: true, write: false, format: 'iife',
       define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent',
     });
@@ -125,16 +145,31 @@ async function recorder(): Promise<{ server: Server; base: string; hits: string[
 }
 
 /** Opens the canvas (book with the payload) in headless Chrome at 1440 and hands `drive` a page-script runner. */
-async function withCanvas<T>(base: string, drive: (run: <R>(expr: string) => Promise<R>) => Promise<T>): Promise<T> {
+async function withCanvas<T>(
+  base: string,
+  drive: (run: <R>(expr: string) => Promise<R>, offOrigin: () => string[]) => Promise<T>,
+): Promise<T> {
   if (!CHROME) throw new Error('No Chrome found (set CHROME_BIN): these Chrome tests must run in CI');
-  const { js, css } = await bundle(new URL(base).host);
+  const { js, css } = await bundle();
   const dir = mkdtempSync(path.join(tmpdir(), 'om-inert-chrome-'));
   const file = path.join(dir, 'canvas.html');
+  // The canvas page has its own origin (as the app does); the recorder is another one.
+  const page = createServer((req, res) => {
+    if (req.url === '/canvas.html') {
+      res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+      res.end(readFileSync(file));
+    } else {
+      res.writeHead(404);
+      res.end();
+    }
+  });
+  await new Promise<void>((r) => page.listen(0, '127.0.0.1', r));
+  const pageOrigin = `http://127.0.0.1:${(page.address() as AddressInfo).port}`;
   const safe = (s: string) => s.replace(/<\/(script|style)/gi, '<\\/$1').replace(/<!--/g, '<\\!--');
   writeFileSync(
     file,
     `<!doctype html><html><head><meta charset="utf-8"><style>${safe(css)}</style></head><body><div class="min-h-screen"><div id="app"></div></div>` +
-      `<script>${safe(js)}</script><script>window.__mount(${safe(JSON.stringify(payload(base)))});</script></body></html>`,
+      `<script>${safe(js)}</script><script>window.__mount(${safe(JSON.stringify(payload(base)))}, ${JSON.stringify(new URL(base).host)});</script></body></html>`,
   );
   const chrome = spawn(
     CHROME,
@@ -145,6 +180,7 @@ async function withCanvas<T>(base: string, drive: (run: <R>(expr: string) => Pro
   const toChrome = chrome.stdio[3] as Writable;
   const fromChrome = chrome.stdio[4] as Readable;
   let nextId = 0;
+  const requests: { url: string; frameId: string }[] = [];
   const waiting = new Map<number, { ok: (v: Record<string, unknown>) => void; fail: (e: Error) => void }>();
   let buf = '';
   fromChrome.on('data', (chunk: Buffer) => {
@@ -153,6 +189,10 @@ async function withCanvas<T>(base: string, drive: (run: <R>(expr: string) => Pro
     while ((end = buf.indexOf('\0')) >= 0) {
       const msg = JSON.parse(buf.slice(0, end));
       buf = buf.slice(end + 1);
+      if (msg.method === 'Network.requestWillBeSent') {
+        const p = msg.params as { frameId?: string; request: { url: string } };
+        requests.push({ url: p.request.url, frameId: p.frameId || '' });
+      }
       const w = msg.id != null ? waiting.get(msg.id) : undefined;
       if (!w) continue;
       waiting.delete(msg.id);
@@ -178,9 +218,13 @@ async function withCanvas<T>(base: string, drive: (run: <R>(expr: string) => Pro
     };
     await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false }, sessionId);
     await send('Page.enable', {}, sessionId);
-    await send('Page.navigate', { url: `file://${file}` }, sessionId);
+    await send('Network.enable', {}, sessionId);
+    await send('Page.navigate', { url: `${pageOrigin}/canvas.html` }, sessionId);
     await run(`new Promise((r) => { const t = () => (document.getElementById('om-nav-pane') ? r() : setTimeout(t, 50)); t(); })`);
-    return await drive(run);
+    // Requests the builder page itself (not a frame in it) makes to any other origin.
+    const offOrigin = () =>
+      requests.filter((r) => r.frameId === targetId && !r.url.startsWith(pageOrigin + '/') && !/^data:/i.test(r.url)).map((r) => r.url);
+    return await drive(run, offOrigin);
   } finally {
     if (chrome.exitCode === null && chrome.signalCode === null) {
       const exited = new Promise((r) => chrome.once('exit', r));
@@ -189,6 +233,7 @@ async function withCanvas<T>(base: string, drive: (run: <R>(expr: string) => Pro
       await exited;
       clearTimeout(timer);
     }
+    page.close();
     rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
   }
 }
@@ -211,10 +256,11 @@ const PICTURES = `(() => {
       if (name === 'style' && /ev-bg|@import/.test(el.textContent)) out.push('<style>');
       for (const a of el.attributes) {
         if (/^on/i.test(a.name) || /srcset/i.test(a.name)) out.push(name + '@' + a.name);
-        if (/javascript:|data:text|image-set|127\\.0\\.0\\.1/i.test(a.value)) out.push(name + '@' + a.name);
+        if (/javascript:|data:text|image-set/i.test(a.value) || a.value.includes(window.__evHost)) out.push(name + '@' + a.name);
+        if (!['a', 'br', 'col', 'colgroup', 'div', 'em', 'font', 'h2', 'h3', 'h4', 'img', 'li', 'p', 'span', 'strong', 'style', 'sub', 'sup', 'table', 'tbody', 'td', 'th', 'thead', 'tr', 'u', 'ul'].includes(name) || el.namespaceURI !== 'http://www.w3.org/1999/xhtml') out.push('<' + name + '>');
       }
     });
-    (s.adoptedStyleSheets || []).forEach((sh) => [...sh.cssRules].forEach((r) => { if (/@import|ev-bg|127\\.0\\.0\\.1/.test(r.cssText)) out.push('css: ' + r.cssText.slice(0, 60)); }));
+    (s.adoptedStyleSheets || []).forEach((sh) => [...sh.cssRules].forEach((r) => { if (/@import|ev-bg/.test(r.cssText) || r.cssText.includes(window.__evHost)) out.push('css: ' + r.cssText.slice(0, 60)); }));
   });
   const safe = hosts.some((h) => h.shadowRoot.getElementById('ev-p') && h.shadowRoot.getElementById('ev-p').textContent === 'Safe text');
   return { out, drawn, safe };
@@ -224,16 +270,17 @@ describe.skipIf(!CHROME && !process.env.CI)("the book's HTML copied into the bui
   it('Update count: nothing in the book runs, loads, or is added to the page', async () => {
     const { server, base, hits } = await recorder();
     try {
-      const res = await withCanvas(base, async (run) => {
+      const res = await withCanvas(base, async (run, offOrigin) => {
         const before = hits.length;
         await run('window.__added = []');
         await run(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Update count').click()`);
         await run(WAIT(`[...document.querySelectorAll('button')].some((b) => b.textContent.trim() === 'Update count')`));
         await run(WAIT(`!document.getElementById('om-toc-measure-host')`));
         await run(PAUSE(1500));
-        return { before, acted: await run<unknown>('window.__acted ?? null'), added: await run<string[]>('window.__added') };
+        return { before, off: offOrigin(), acted: await run<unknown>('window.__acted ?? null'), added: await run<string[]>('window.__added') };
       });
       expect(res.before).toBe(0);
+      expect(res.off).toEqual([]);
       expect(hits).toEqual([]);
       expect(res.acted).toBeNull();
       expect(res.added).toEqual([]);
@@ -245,7 +292,7 @@ describe.skipIf(!CHROME && !process.env.CI)("the book's HTML copied into the bui
   it('Pages tab: the pictures carry the book text but nothing that runs, loads, or is added to the page', async () => {
     const { server, base, hits } = await recorder();
     try {
-      const res = await withCanvas(base, async (run) => {
+      const res = await withCanvas(base, async (run, offOrigin) => {
         await run(`document.getElementById('om-nav-tab-pages').click()`);
         await run(WAIT(`document.querySelector('#om-nav-panel-pages [data-page]')`, 60000));
         // The hidden layout frame (as the print window) has finished loading; the pictures come from here on.
@@ -259,12 +306,18 @@ describe.skipIf(!CHROME && !process.env.CI)("the book's HTML copied into the bui
         // Draw every picture, including the late section's.
         await run(`(async () => { const list = document.querySelector('#om-nav-panel-pages [role=list]'); for (const b of list.querySelectorAll('[data-page]')) { b.scrollIntoView({ block: 'center' }); await new Promise((r) => setTimeout(r, 30)); } })()`);
         await run(PAUSE(1500));
-        return { settled, after: hits.slice(settled), pics: await run<{ out: string[]; drawn: number; safe: boolean }>(PICTURES),
+        // And Update count after the pictures are drawn.
+        await run(`[...document.querySelectorAll('button')].find((b) => b.textContent.trim() === 'Update count').click()`);
+        await run(WAIT(`!document.getElementById('om-toc-measure-host')`));
+        await run(PAUSE(1500));
+        return { settled, off: offOrigin(), after: hits.slice(settled), pics: await run<{ out: string[]; drawn: number; safe: boolean }>(PICTURES),
           acted: await run<unknown>('window.__acted ?? null'), added: await run<string[]>('window.__added') };
       });
       expect(res.pics.drawn).toBeGreaterThan(5);
       expect(res.pics.safe).toBe(true);
       expect(res.pics.out).toEqual([]);
+      // The builder page itself asks no other origin for anything, while the pictures are built or after.
+      expect(res.off).toEqual([]);
       expect(res.after).toEqual([]);
       expect(res.acted).toBeNull();
       expect(res.added).toEqual([]);
