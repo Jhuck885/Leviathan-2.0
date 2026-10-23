@@ -245,8 +245,11 @@ export function stickyTopOffset(): number {
   return bottom > 0 ? Math.ceil(bottom) + STICKY_JUMP_GAP_PX : 64;
 }
 
-/** Scrolls the first canvas section om-sec-<key> found into view and outlines it briefly. */
-export function flashCanvasSection(keys: string[], ms = 3000): boolean {
+/**
+ * Scrolls the first canvas section om-sec-<key> found into view and outlines it briefly. With
+ * outline: false it only scrolls (the navigation pane's heading and page clicks).
+ */
+export function flashCanvasSection(keys: string[], ms = 3000, opts: { outline?: boolean } = {}): boolean {
   if (typeof document === 'undefined') return false;
   const el = keys.map((k) => document.getElementById('om-sec-' + k)).find(Boolean);
   if (!el) return false;
@@ -256,7 +259,7 @@ export function flashCanvasSection(keys: string[], ms = 3000): boolean {
   const margin = el.style.scrollMarginTop;
   el.style.scrollMarginTop = stickyTopOffset() + 'px';
   el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  el.classList.add('om-xref-hit');
+  if (opts.outline !== false) el.classList.add('om-xref-hit');
   flashing = { el, margin, timer: window.setTimeout(endFlash, ms) };
   return true;
 }

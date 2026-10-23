@@ -139,7 +139,7 @@ describe('flag on (the default)', () => {
     expect(jump).not.toHaveBeenCalled();
     const sub = items().find((el) => el.getAttribute('aria-level') === '2')!;
     act(() => (sub as HTMLElement).click());
-    expect(jump).toHaveBeenCalledWith(sub.getAttribute('data-nav-id'));
+    expect(jump).toHaveBeenCalledWith(sub.getAttribute('data-nav-id'), { outline: false });
     expect(sub.getAttribute('aria-current')).toBe('location');
     act(() => (sub as HTMLElement).focus());
     key(sub, 'ArrowDown');

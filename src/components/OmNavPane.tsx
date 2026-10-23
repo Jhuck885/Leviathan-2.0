@@ -414,7 +414,8 @@ export function OmNavPane({
       setFocusedRow(id);
       spyPausedUntil.current = Date.now() + 900;
       pinned.current = id;
-      xref?.jump?.(id);
+      // Only search results get the amber outline; a heading or page click just scrolls there.
+      xref?.jump?.(id, { outline: false });
       closeTransient();
     },
     [xref, closeTransient]
@@ -434,7 +435,7 @@ export function OmNavPane({
         return;
       }
       const keys = frontMatterKeys(p.kind);
-      if (keys.length && flashCanvasSection(keys)) closeTransient();
+      if (keys.length && flashCanvasSection(keys, 3000, { outline: false })) closeTransient();
     },
     [targets, goHeading, closeTransient]
   );
