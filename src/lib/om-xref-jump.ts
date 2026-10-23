@@ -9,6 +9,8 @@ export type XrefJumpDeps = {
   later?: (fn: () => void) => void;
   /** false: scroll only, no outline (the navigation pane's heading clicks). */
   outline?: boolean;
+  /** true: a major's own section lands its "Section n" bar under the strip (level-1 heading jumps). */
+  bar?: boolean;
 };
 
 /** Ctrl/Cmd+click on a cross-reference in the builder: scroll to the section and outline it briefly. */
@@ -27,7 +29,7 @@ export function jumpToXref(id: string, model: XrefModel, deps: XrefJumpDeps): vo
   }
   deps.openMajor(spot.major);
   (deps.later || ((fn) => window.setTimeout(fn, 140)))(() => {
-    if (!flashCanvasSection(spot.keys, 3000, { outline: deps.outline })) deps.notice(`${name} is not shown on the canvas.`);
+    if (!flashCanvasSection(spot.keys, 3000, { outline: deps.outline, bar: deps.bar })) deps.notice(`${name} is not shown on the canvas.`);
   });
 }
 

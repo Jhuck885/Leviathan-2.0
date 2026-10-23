@@ -845,10 +845,12 @@ export function OmBuilderCanvas(props: {
               <LandscapeCanvasContext.Provider value={majorWide}>
               <div
                 data-om-landscape-canvas={majorWide ? '' : undefined}
+                data-om-major=""
                 className={`bg-white border border-mci-border rounded-md mb-2.5${unclip ? '' : ' overflow-hidden'}`}
                 style={majorWide ? landscapeCanvasStyle() : undefined}
               >
                 <div
+                  data-om-major-bar=""
                   className={`bg-mci-charcoal text-white px-3.5 py-2.5 flex items-center justify-between cursor-pointer select-none${
                     unclip ? (openMajors[major] ? ' rounded-t-[5px]' : ' rounded-[5px]') : ''
                   }`}
