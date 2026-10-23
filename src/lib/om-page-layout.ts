@@ -65,6 +65,13 @@ export function stripBase(html: string): string {
   return out;
 }
 
+/**
+ * The layout frame's content policy: it loads only this app's own pictures and styles (and picture
+ * data), as the book prints; nothing else, and no other base, form target or frame.
+ */
+export const LAYOUT_FRAME_CSP =
+  "default-src 'none'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; font-src 'self' data:; base-uri 'self'; form-action 'none'; frame-src 'none'; object-src 'none'";
+
 const attrText = (v: string) => v.replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`);
 
 function waitForImages(doc: Document, timeoutMs: number): Promise<void> {
@@ -121,7 +128,8 @@ export async function layoutPrintPages(
   if (typeof document === 'undefined' || !htmlBody || htmlBody.length < 10) return null;
   const type = resolvePrintProjectType(opts.projectType, opts.filename, htmlBody);
   const frame = document.createElement('iframe');
-  // No scripts run in it; same origin so the layout can be read.
+  // No scripts run in it (and its policy, first in its head, loads only this app's own files); same
+  // origin so the layout can be read.
   frame.setAttribute('sandbox', 'allow-same-origin');
   frame.setAttribute('aria-hidden', 'true');
   frame.setAttribute('tabindex', '-1');
@@ -137,7 +145,7 @@ export async function layoutPrintPages(
     }
     doc.open();
     doc.write(
-      `<!DOCTYPE html><html lang="en"><head><base href="${attrText(document.baseURI)}" /><meta charset="utf-8" /><style>${buildPrintCss(brandTableBlue(type), type)}</style></head><body><div id="om-root">${absolutize(stripBase(htmlBody))}</div></body></html>`
+      `<!DOCTYPE html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="${attrText(LAYOUT_FRAME_CSP)}" /><base href="${attrText(document.baseURI)}" /><meta charset="utf-8" /><style>${buildPrintCss(brandTableBlue(type), type)}</style></head><body><div id="om-root">${absolutize(stripBase(htmlBody))}</div></body></html>`
     );
     doc.close();
     if (opts.isCancelled?.()) {
