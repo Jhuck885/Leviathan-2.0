@@ -168,7 +168,7 @@ export function OmBuilderToolsSlot({
       className="om-doc-strip sticky z-40 bg-white border-b border-gray-200 print:hidden"
       style={{ top: 'var(--appnav-h, 0px)' }}
     >
-      <div className="relative mx-auto flex h-11 md:h-10 items-center gap-3 px-2 md:px-3">
+      <div className="relative mx-auto flex min-h-11 md:min-h-0 md:h-10 items-center gap-3 px-2 md:px-3">
         {navPane ? <OmNavPaneToggle /> : null}
         <TableMenu
           label="File"
@@ -199,7 +199,7 @@ export function OmBuilderToolsSlot({
               {docName}
             </span>
           ) : null}
-          <span className="font-mono whitespace-nowrap shrink-0 md:shrink md:min-w-0 md:truncate">{documentNumber}</span>
+          <span className="font-mono min-w-0 [overflow-wrap:anywhere] md:truncate">{documentNumber}</span>
         </span>
         <span className="flex-1" />
         <OmDocToolsBar entries={entries} onJump={jumpSection} onJumpHit={jumpToHit} onExpandAll={expandAll} />
