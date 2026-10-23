@@ -4,6 +4,7 @@ import { act, createElement } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import type { NextRequest } from 'next/server';
 import { SessionContext } from 'next-auth/react';
+import { SessionEmailBridge } from '@/components/Providers';
 import { isOwner, OWNER_EMAIL } from '@/lib/owner';
 import { isRegisterAdmin } from '@/lib/register-admin';
 import {
@@ -183,7 +184,7 @@ describe('dialog', () => {
       : { data: null, status: 'unauthenticated' as const, update: async () => null };
     await act(async () => {
       root.render(
-        createElement(SessionContext.Provider, { value }, createElement(RenameDocumentDialog, { open: true, from: A, initialCtx: { projectType: 'PS' }, onRenamed, onClose: vi.fn() }))
+        createElement(SessionContext.Provider, { value }, createElement(SessionEmailBridge, null, createElement(RenameDocumentDialog, { open: true, from: A, initialCtx: { projectType: 'PS' }, onRenamed, onClose: vi.fn() })))
       );
     });
     return onRenamed;

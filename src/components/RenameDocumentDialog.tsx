@@ -1,7 +1,6 @@
 'use client';
 
 import { useState, useEffect, useContext } from 'react';
-import { SessionContext } from 'next-auth/react';
 import { OmPopupClose } from './OmPopupClose';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
@@ -27,6 +26,7 @@ import {
 } from '@/domain/document-number';
 import { IFA_REVISIONS, IFR_REVISIONS, REVISION_LABELS } from '@/domain/config/taxonomies';
 import { isOwner } from '@/lib/owner';
+import { SessionEmailContext } from '@/lib/session-email-context';
 import { checkNumberEdit, NUMBER_EDIT_STALE_CODE, readNumberEdits, type NumberEdit } from '@/lib/admin-number-edit';
 
 export type RenameCtx = {
@@ -234,8 +234,7 @@ export function RenameDocumentDialog({
   const [adminPlan, setAdminPlan] = useState<AdminPlan | null>(null);
   const [adminEdits, setAdminEdits] = useState<NumberEdit[] | null>(null);
   // Same owner check as the server route; the option is not shown to anyone else.
-  const session = useContext(SessionContext);
-  const owner = isOwner(session?.data?.user?.email);
+  const owner = isOwner(useContext(SessionEmailContext));
 
   const unnumbered = isPlaceholderDocNumber(from);
 
