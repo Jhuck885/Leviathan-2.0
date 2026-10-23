@@ -270,3 +270,30 @@ export function printedCssText(sheets: ArrayLike<CSSStyleSheet>): string {
   });
   return out.join('\n');
 }
+
+// ---- Pane wiring ----
+
+type NavTarget = { id: string; num: string };
+
+/** The heading target (cross-reference id) a page's section goes to: that number, else its nearest parent. */
+export function targetForSec(sec: string | null, targets: NavTarget[]): string | null {
+  if (!sec) return null;
+  for (let n = sec; n; n = n.includes('.') ? n.slice(0, n.lastIndexOf('.')) : '') {
+    const t = targets.find((x) => x.num === n);
+    if (t) return t.id;
+  }
+  return null;
+}
+
+/** The section number of a heading target (the pane's current heading), for the current page. */
+export function secForTarget(id: string | null, targets: NavTarget[]): string | null {
+  return (id && targets.find((t) => t.id === id)?.num) || null;
+}
+
+/** Canvas keys (om-sec-<key>) for a front matter page, first found wins. */
+export function frontMatterKeys(kind: PageKind): string[] {
+  if (kind === 'cover') return ['cover'];
+  if (kind === 'revision') return ['revision', 'cover'];
+  if (kind === 'toc') return ['toc', 'revision', 'cover'];
+  return [];
+}

@@ -14,6 +14,9 @@ import {
   printedCssText,
   thumbLabel,
   thumbSize,
+  targetForSec,
+  secForTarget,
+  frontMatterKeys,
 } from '@/lib/om-page-thumbs';
 import { PRINT_STEPS, resolvePrintProjectType } from '@/lib/om-page-layout';
 import { measurePrintPages } from '@/lib/om-print-pages';
@@ -258,5 +261,30 @@ describe('om-page-layout follows Generate PDF', () => {
     expect(resolvePrintProjectType('wet', 'x.pdf', '')).toBe('WET');
     expect(resolvePrintProjectType('', 'MCI-TRT-0000001.pdf', '')).toBe('TRT');
     expect(resolvePrintProjectType(undefined, 'x', '<p>none</p>')).toBe('PS');
+  });
+});
+
+describe('pane wiring', () => {
+  const targets = [
+    { id: 's1', num: '1.0' },
+    { id: 's1_2', num: '1.2' },
+    { id: 'c-x', num: '2.0' },
+  ];
+  it('a page goes to its section, else the nearest parent heading', () => {
+    expect(targetForSec('1.2', targets)).toBe('s1_2');
+    expect(targetForSec('2.0', targets)).toBe('c-x');
+    expect(targetForSec('1.2.3', targets)).toBe('s1_2');
+    expect(targetForSec('9.1', targets)).toBeNull();
+    expect(targetForSec(null, targets)).toBeNull();
+  });
+  it('the current heading gives the current section', () => {
+    expect(secForTarget('s1_2', targets)).toBe('1.2');
+    expect(secForTarget('nope', targets)).toBeNull();
+    expect(secForTarget(null, targets)).toBeNull();
+  });
+  it('front matter pages go to the cover and revision panels', () => {
+    expect(frontMatterKeys('cover')).toEqual(['cover']);
+    expect(frontMatterKeys('toc')).toEqual(['toc', 'revision', 'cover']);
+    expect(frontMatterKeys('body')).toEqual([]);
   });
 });
