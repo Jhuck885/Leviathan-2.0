@@ -394,13 +394,19 @@ export function OmBuilderCanvas(props: {
     }
   }, [buildPreviewHTML]);
 
-  const tpl = selectOmTemplate(ctx.projectType, {
-    wetTemplateId: ctx.wetTemplateId,
-    psTemplateId: ctx.psTemplateId,
-    blankDocument: ctx.blankDocument,
-    docType: ctx.docType,
-    documentNumber: ctx.documentNumber,
-  });
+  // One template per book setup: a new one on every render would re-run everything keyed on it
+  // (the navigation pane's section text and its page layout among them).
+  const tpl = useMemo(
+    () =>
+      selectOmTemplate(ctx.projectType, {
+        wetTemplateId: ctx.wetTemplateId,
+        psTemplateId: ctx.psTemplateId,
+        blankDocument: ctx.blankDocument,
+        docType: ctx.docType,
+        documentNumber: ctx.documentNumber,
+      }),
+    [ctx.projectType, ctx.wetTemplateId, ctx.psTemplateId, ctx.blankDocument, ctx.docType, ctx.documentNumber]
+  );
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
   // Sections where print skips a section legend because the template's 1.3 legend prints there,
