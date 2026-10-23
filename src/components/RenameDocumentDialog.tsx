@@ -1,6 +1,7 @@
 'use client';
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useContext } from 'react';
+import { SessionContext } from 'next-auth/react';
 import { OmPopupClose } from './OmPopupClose';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
@@ -25,6 +26,8 @@ import {
   replaceRevisionSegment,
 } from '@/domain/document-number';
 import { IFA_REVISIONS, IFR_REVISIONS, REVISION_LABELS } from '@/domain/config/taxonomies';
+import { isOwner } from '@/lib/owner';
+import { checkNumberEdit, NUMBER_EDIT_STALE_CODE, readNumberEdits, type NumberEdit } from '@/lib/admin-number-edit';
 
 export type RenameCtx = {
   documentNumber: string;
@@ -47,7 +50,27 @@ type Props = {
   onRenamed: (result: { to: string; ctx: Record<string, unknown> }) => void;
 };
 
-type Mode = 'correct' | 'revise';
+type Mode = 'correct' | 'revise' | 'admin';
+
+/** What the owner's number edit will do, from the server's dry run. */
+type AdminPlan = { to: string; warnings: string[]; registerRows: number; supersededLinks: number; textMentions: number };
+
+/** Context fields the number edit can change, handed on to the open builder and its stored context. */
+const NUMBER_EDIT_CTX_KEYS = ['projectType', 'projectNumber', 'client', 'description', 'docType', 'docTypeName', 'revision', 'revisionLabel'] as const;
+
+function numberEditCtx(ctx: unknown): Record<string, unknown> {
+  const src = ctx && typeof ctx === 'object' ? (ctx as Record<string, unknown>) : {};
+  const out: Record<string, unknown> = {};
+  NUMBER_EDIT_CTX_KEYS.forEach((k) => {
+    if (src[k] !== undefined) out[k] = src[k];
+  });
+  return out;
+}
+
+function formatEditTime(iso: string): string {
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleString();
+}
 
 function suggestNext(current: string): string {
   const bare = bareRevision(current);
@@ -207,6 +230,12 @@ export function RenameDocumentDialog({
   const [changeDescription, setChangeDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [adminTo, setAdminTo] = useState(from);
+  const [adminPlan, setAdminPlan] = useState<AdminPlan | null>(null);
+  const [adminEdits, setAdminEdits] = useState<NumberEdit[] | null>(null);
+  // Same owner check as the server route; the option is not shown to anyone else.
+  const session = useContext(SessionContext);
+  const owner = isOwner(session?.data?.user?.email);
 
   const unnumbered = isPlaceholderDocNumber(from);
 
@@ -221,6 +250,9 @@ export function RenameDocumentDialog({
     setChangeDescription('');
     setError('');
     setBusy(false);
+    setAdminTo(from);
+    setAdminPlan(null);
+    setAdminEdits(null);
   }, [open, from, initialCtx?.projectNumber, initialCtx?.client, initialCtx?.description, initialCtx?.revision]);
 
   if (!open) return null;
@@ -391,6 +423,96 @@ export function RenameDocumentDialog({
     }
   };
 
+  const openAdmin = () => {
+    setMode('admin');
+    setError('');
+    setAdminPlan(null);
+    if (adminEdits !== null) return;
+    // The book's number edit history, read from the saved book.
+    fetch('/api/drafts/' + encodeURIComponent(from))
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => setAdminEdits(readNumberEdits(data?.draft?.ctx)))
+      .catch(() => setAdminEdits([]));
+  };
+
+  const postNumberEdit = (next: string, dryRun: boolean) =>
+    fetch('/api/drafts/number-edit', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, to: next, dryRun }),
+    });
+
+  // Step 1: check the new number on the server without writing, then ask to confirm old -> new.
+  const reviewAdmin = async () => {
+    const next = adminTo.trim();
+    const check = checkNumberEdit(from, next);
+    if (!check.ok) {
+      setError(check.error);
+      return;
+    }
+    setBusy(true);
+    setError('');
+    try {
+      const prep = await prepareMove(from);
+      if (!prep.ok) {
+        setError(prep.error);
+        setBusy(false);
+        return;
+      }
+      const res = await postNumberEdit(next, true);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || `Could not check the number (${res.status})`);
+        setBusy(false);
+        return;
+      }
+      setAdminPlan({
+        to: next,
+        warnings: Array.isArray(data.warnings) ? data.warnings.map(String) : check.warnings,
+        registerRows: Number(data.registerRows) || 0,
+        supersededLinks: Number(data.supersededLinks) || 0,
+        textMentions: Number(data.textMentions) || 0,
+      });
+    } catch {
+      setError('Could not reach the server.');
+    }
+    setBusy(false);
+  };
+
+  // Step 2: confirmed. The server changes the number only while the book still has the old one.
+  const submitAdmin = async () => {
+    if (!adminPlan) return;
+    const next = adminPlan.to;
+    setBusy(true);
+    setError('');
+    try {
+      const result = await requestSave();
+      const saved = toOpenBookSave(result);
+      if (saved === 'failed') {
+        setError(openBookSaveError(result));
+        setBusy(false);
+        return;
+      }
+      if (owedSaveWaiting(from)) {
+        setError(owedSaveMessage(saved));
+        setBusy(false);
+        return;
+      }
+      const res = await postNumberEdit(next, false);
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(data.error || `Could not change the number (${res.status})`);
+        if (data.code !== NUMBER_EDIT_STALE_CODE) setAdminPlan(null);
+        setBusy(false);
+        return;
+      }
+      finish(next, numberEditCtx(data.ctx), 'move', saved !== 'none');
+    } catch {
+      setError('Could not reach the server.');
+      setBusy(false);
+    }
+  };
+
   return (
     <div
       className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4"
@@ -435,6 +557,19 @@ export function RenameDocumentDialog({
           >
             Correct this draft
           </button>
+          {owner ? (
+            <button
+              type="button"
+              onClick={openAdmin}
+              className={`rounded px-2.5 py-1 text-[11px] font-semibold border ${
+                mode === 'admin'
+                  ? 'bg-mci-charcoal text-white border-mci-charcoal'
+                  : 'bg-white text-gray-600 border-gray-300'
+              }`}
+            >
+              Edit number (admin)
+            </button>
+          ) : null}
         </div>
         )}
 
@@ -448,7 +583,75 @@ export function RenameDocumentDialog({
             </div>
           </div>
 
-          {mode === 'revise' ? (
+          {mode === 'admin' && adminPlan ? (
+            <div>
+              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                Confirm number change
+              </label>
+              <div className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 font-mono text-[12px] text-gray-700 break-all">
+                <div data-number-edit-old className="line-through text-gray-500">{from}</div>
+                <div className="text-gray-400">↓</div>
+                <div data-number-edit-new className="font-semibold text-gray-800">{adminPlan.to}</div>
+              </div>
+              <p className="mt-1 text-[10px] text-gray-400">
+                {adminPlan.registerRows
+                  ? 'The register entry with this number changes with the book.'
+                  : 'No register entry has this number, so only the book changes.'}
+                {adminPlan.supersededLinks
+                  ? ` ${adminPlan.supersededLinks} earlier revision${adminPlan.supersededLinks === 1 ? '' : 's'} will point to the new number.`
+                  : ''}{' '}
+                This is a correction, not a new revision.
+              </p>
+              {adminPlan.textMentions ? (
+                <p className="mt-1 text-[10px] text-gray-400">
+                  The old number also appears {adminPlan.textMentions} time{adminPlan.textMentions === 1 ? '' : 's'} in the book’s own text. That text is not changed.
+                </p>
+              ) : null}
+              {adminPlan.warnings.length ? (
+                <ul className="mt-2 rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px] text-amber-800">
+                  {adminPlan.warnings.map((w) => (
+                    <li key={w}>{w}</li>
+                  ))}
+                </ul>
+              ) : null}
+            </div>
+          ) : mode === 'admin' ? (
+            <>
+              <div>
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  New document number
+                </label>
+                <input
+                  type="text"
+                  value={adminTo}
+                  onChange={(e) => setAdminTo(e.target.value)}
+                  className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
+                  placeholder={DOCUMENT_NUMBER_EXAMPLE}
+                  autoFocus
+                />
+                <p className="mt-1 text-[10px] text-gray-400">
+                  Edit any part of the number. The book and its register entry keep their history and change in place;
+                  no new revision is issued.
+                </p>
+              </div>
+              {adminEdits && adminEdits.length ? (
+                <div>
+                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                    Number edits
+                  </label>
+                  <ul className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 text-[11px] text-gray-600 space-y-1">
+                    {adminEdits.map((e, i) => (
+                      <li key={i} className="break-all">
+                        <span className="text-gray-400">{formatEditTime(e.at)} · {e.by}</span>
+                        <br />
+                        <span className="font-mono">{e.from}</span> → <span className="font-mono">{e.to}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+              ) : null}
+            </>
+          ) : mode === 'revise' ? (
             <>
               <div>
                 <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
@@ -572,7 +775,35 @@ export function RenameDocumentDialog({
           >
             Cancel
           </button>
-          {mode === 'revise' ? (
+          {mode === 'admin' && adminPlan ? (
+            <>
+              <button
+                type="button"
+                onClick={() => { setAdminPlan(null); setError(''); }}
+                disabled={busy}
+                className="rounded border border-gray-300 px-3 py-1.5 text-[12px] font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
+              >
+                Back
+              </button>
+              <button
+                type="button"
+                onClick={submitAdmin}
+                disabled={busy}
+                className="rounded bg-mci-red px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-mci-red-dark disabled:opacity-50"
+              >
+                {busy ? 'Changing…' : 'Change number'}
+              </button>
+            </>
+          ) : mode === 'admin' ? (
+            <button
+              type="button"
+              onClick={reviewAdmin}
+              disabled={busy}
+              className="rounded bg-mci-red px-3 py-1.5 text-[12px] font-semibold text-white hover:bg-mci-red-dark disabled:opacity-50"
+            >
+              {busy ? 'Checking…' : 'Review change'}
+            </button>
+          ) : mode === 'revise' ? (
             <button
               type="button"
               onClick={submitRevise}
