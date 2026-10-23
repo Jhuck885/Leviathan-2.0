@@ -93,14 +93,7 @@ export function GeneratorOmLaunch() {
     };
   }, []);
 
-  return (
-    <div className="max-w-[980px] mx-auto px-3.5 pt-3">
-      <div className="bg-white border border-mci-border rounded-md px-4 py-3 flex flex-wrap items-center gap-2">
-        <p className="text-[12px] text-gray-600 flex-1 min-w-[220px]">
-          <strong>Blank</strong> on any Current row (MNT, ENG, OMM) opens an empty book on that number.
-          <strong> O&M</strong> on an OMM row opens the WET/PS template.
-        </p>
-      </div>
-    </div>
-  );
+  // The helper line now sits under the register h1 (DocumentNumberGenerator); this stays
+  // mounted for the Blank injection and click handling only.
+  return null;
 }

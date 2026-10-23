@@ -1,13 +1,6 @@
-import { DocumentNumberGenerator } from '@/components/DocumentNumberGenerator';
-import { GeneratorOmLaunch } from '@/components/GeneratorOmLaunch';
-import { AppNav } from '@/components/AppNav';
+import { redirect } from 'next/navigation';
+
 
 export default function HomePage() {
-  return (
-    <div className="min-h-screen bg-[#f0f2f5]">
-      <AppNav />
-      <GeneratorOmLaunch />
-      <DocumentNumberGenerator />
-    </div>
-  );
+  redirect('/document-register');
 }

@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState, useCallback } from 'react';
+import { RegisterTable, REGISTER_TITLE_ID } from './RegisterTable';
 import type {
   ProjectTypeCode,
   DocumentCategory,
@@ -77,6 +78,19 @@ export function DocumentNumberGenerator() {
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
   const [registerNote, setRegisterNote] = useState('');
+  // Layout only: the generator panel is closed by default, opened by "New number" or #generator.
+  const [generatorOpen, setGeneratorOpen] = useState(false);
+
+  useEffect(() => {
+    const fromHash = () => {
+      if (window.location.hash !== '#generator') return;
+      setGeneratorOpen(true);
+      requestAnimationFrame(() => document.getElementById('generator')?.scrollIntoView({ block: 'start' }));
+    };
+    fromHash();
+    window.addEventListener('hashchange', fromHash);
+    return () => window.removeEventListener('hashchange', fromHash);
+  }, []);
 
   const loadRegister = useCallback(async () => {
     try {
@@ -456,12 +470,57 @@ export function DocumentNumberGenerator() {
         { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
       ];
 
+  const LABEL = 'text-[12px] font-semibold text-[#4A4A4A] uppercase tracking-wide block mb-1.5';
+  const INPUT = 'w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-[#1565A3]';
+  const SECONDARY =
+    'inline-flex items-center justify-center gap-1.5 text-sm font-semibold px-4 rounded border border-[#C9C9C9] bg-white text-[#1C1C1C] h-11 sm:h-9 w-full sm:w-auto hover:bg-gray-50 disabled:opacity-35';
+
   return (
-    <div className="bg-[#f5f5f5]">
-      <header className="bg-mci-charcoal">
-        <div className="flex items-center px-4 py-2.5 border-b-[3px] border-mci-red">
-          <span className="text-white text-sm font-medium">Document Number Generator</span>
+    <div className="max-w-[1200px] mx-auto px-4 sm:px-6 pt-6 sm:pt-8 pb-16">
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-3">
+        <div className="flex items-center gap-2 mr-auto">
+          <h1 id={REGISTER_TITLE_ID} tabIndex={-1} className="text-[20px] font-semibold text-[#1C1C1C] focus:outline-none">
+            Document register
+          </h1>
+          <span className="text-xs font-semibold text-[#1C1C1C] bg-[#F2F2F2] px-2 py-0.5 rounded-full">{register.length}</span>
         </div>
+        {register.length > 0 && (
+          <div className="flex gap-2">
+            <button type="button" onClick={exportCSV} className="text-sm font-semibold px-3 h-9 rounded border border-[#C9C9C9] bg-white text-[#1C1C1C] hover:bg-gray-50">Export CSV</button>
+            <button type="button" onClick={clearAll} className="text-sm font-semibold px-3 h-9 rounded border border-[#C9C9C9] bg-white text-[#C41230] hover:bg-gray-50">Clear all…</button>
+          </div>
+        )}
+        <button
+          type="button"
+          aria-expanded={generatorOpen}
+          aria-controls="generator"
+          onClick={() => setGeneratorOpen((o) => !o)}
+          className="w-full sm:w-auto text-sm font-semibold px-4 h-11 sm:h-9 rounded bg-[#1565A3] text-white hover:bg-[#10507F]"
+        >
+          New number
+        </button>
+      </div>
+      <p className="text-[13px] text-[#4A4A4A] mt-2">
+        Blank opens an empty book for a Current number. O&amp;M opens it from the WET/PS template.
+      </p>
+
+      <section
+        id="generator"
+        hidden={!generatorOpen}
+        aria-labelledby="generator-title"
+        className="mt-6 bg-white border border-[#E5E5E5] rounded-lg p-4 sm:p-6 scroll-mt-[80px]"
+      >
+        <div className="flex items-center justify-between mb-3">
+          <h2 id="generator-title" className="text-[16px] font-semibold text-[#1C1C1C]">New document number</h2>
+          <button
+            type="button"
+            onClick={() => setGeneratorOpen(false)}
+            className="text-sm font-semibold text-[#4A4A4A] px-2 h-9 rounded hover:bg-gray-50"
+          >
+            × Close
+          </button>
+        </div>
+
         <div className="bg-mci-red flex items-stretch min-h-[34px]">
           <div className="text-[10px] font-bold text-white/70 tracking-widest uppercase px-3.5 flex items-center border-r border-white/20 shrink-0">
             Format
@@ -479,184 +538,180 @@ export function DocumentNumberGenerator() {
             ))}
           </div>
         </div>
-      </header>
 
-      <div className="max-w-[980px] mx-auto p-3.5 space-y-3">
-        <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
-          <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">1</div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Select Project Type</h2>
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-5 mt-5">
+          <div className="sm:col-span-2">
+            <span className={LABEL}>Project type</span>
+            <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
+              {PROJECT_TYPES.map((pt) => (
+                <button
+                  key={pt.code}
+                  type="button"
+                  onClick={() => selectProject(pt.code)}
+                  className={`flex flex-col items-center justify-center min-h-[56px] py-1.5 px-2 rounded-md border-2 cursor-pointer transition-all ${
+                    projectType === pt.code ? 'border-mci-red bg-mci-red-light' : 'border-mci-border bg-gray-50 hover:border-mci-red'
+                  }`}
+                >
+                  <span className={`font-mono text-base font-bold ${projectType === pt.code ? 'text-mci-red' : 'text-mci-charcoal'}`}>{pt.code}</span>
+                  <span className={`text-[11px] font-medium ${projectType === pt.code ? 'text-mci-red-dark' : 'text-gray-500'}`}>{pt.name}</span>
+                </button>
+              ))}
+            </div>
+            <p className="text-[11px] text-gray-500 mt-2">
+              <strong>PS</strong> → Flowtronex (PS Go-By) · <strong>TRT</strong> → WET · <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI · <strong>ENG</strong> → Engineering. A PCN number is PCN- and the number you enter.
+            </p>
           </div>
-          <div className="grid grid-cols-2 md:grid-cols-5 gap-2.5">
-            {PROJECT_TYPES.map((pt) => (
-              <button
-                key={pt.code}
-                type="button"
-                onClick={() => selectProject(pt.code)}
-                className={`flex flex-col items-center justify-center py-3.5 px-2 rounded-md border-2 cursor-pointer transition-all ${
-                  projectType === pt.code ? 'border-mci-red bg-mci-red-light' : 'border-mci-border bg-gray-50 hover:border-mci-red'
-                }`}
-              >
-                <span className={`font-mono text-lg font-bold ${projectType === pt.code ? 'text-mci-red' : 'text-mci-charcoal'}`}>{pt.code}</span>
-                <span className={`text-[11px] font-medium ${projectType === pt.code ? 'text-mci-red-dark' : 'text-gray-500'}`}>{pt.name}</span>
-              </button>
-            ))}
-          </div>
-          <p className="text-[11px] text-gray-500 mt-3">
-            <strong>PS</strong> → Flowtronex (PS Go-By) · <strong>TRT</strong> → WET · <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI · <strong>ENG</strong> → Engineering. A PCN number is PCN- and the number you enter.
-          </p>
-        </div>
 
-        <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
-          <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">2</div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">{isPcn ? 'PCN number' : 'Enter Project Number'}</h2>
-          </div>
-          <div className="max-w-xs">
+          <div>
             {isPcn ? (
               <>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">PCN number</label>
+                <label htmlFor="gen-project-number" className={LABEL}>PCN number</label>
                 <div className="flex">
                   <span className="inline-flex items-center px-2.5 rounded-l border border-r-0 border-mci-border bg-gray-50 font-mono text-sm font-bold text-mci-charcoal">
                     PCN-
                   </span>
                   <input
+                    id="gen-project-number"
                     type="text"
                     value={projectNumber}
                     onChange={(e) => setProjectNumber(e.target.value.replace(/^PCN[\s\-–—]*/i, ''))}
                     placeholder="161"
                     maxLength={15}
                     disabled={!projectType}
-                    className="w-full text-sm px-2.5 py-2 rounded-r border border-mci-border h-[38px] font-mono disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-mci-red"
+                    className="w-full text-sm px-2.5 py-2 rounded-r border border-mci-border h-[38px] font-mono disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-[#1565A3]"
                   />
                 </div>
                 <p className="text-[11px] text-gray-500 mt-1">You set this when you create the notice. The template stays PCN- until then.</p>
               </>
             ) : (
               <>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Number</label>
-                <input type="text" value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder="e.g. 0000502" maxLength={15} disabled={!projectType} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-mci-red" />
+                <label htmlFor="gen-project-number" className={LABEL}>Project number</label>
+                <input id="gen-project-number" type="text" value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder="e.g. 0000502" maxLength={15} disabled={!projectType} className={INPUT + ' disabled:bg-gray-100 disabled:text-gray-400'} />
               </>
             )}
           </div>
-        </div>
+          <div>
+            <label htmlFor="gen-client" className={LABEL}>Client</label>
+            <input id="gen-client" type="text" value={client} onChange={(e) => setClient(e.target.value)} placeholder="e.g. Childress Hall GC" className={INPUT} />
+          </div>
 
-        <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
-          <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">3</div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Client & Project Description</h2>
+          <div className="sm:col-span-2">
+            <label htmlFor="gen-description" className={LABEL}>Description</label>
+            <input id="gen-description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Irrigation Pump Station" className={INPUT} />
           </div>
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Client Name</label>
-              <input type="text" value={client} onChange={(e) => setClient(e.target.value)} placeholder="e.g. Childress Hall GC" className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red" />
-            </div>
-            <div>
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Description</label>
-              <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Irrigation Pump Station" className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red" />
-            </div>
-          </div>
-        </div>
 
-        <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
-          <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">4</div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Select Document Category & Type</h2>
+          <div>
+            <span className={LABEL}>Category</span>
+            <div className="flex gap-1.5 flex-wrap">
+              {(['eng', 'proc', 'om'] as DocumentCategory[]).map((cat) => (
+                <button key={cat} type="button" disabled={!projectType} onClick={() => selectCategory(cat)} className={`text-xs font-semibold px-4 h-9 rounded border-[1.5px] uppercase tracking-wide transition-all disabled:opacity-35 disabled:cursor-not-allowed ${
+                  category === cat ? 'bg-mci-red text-white border-mci-red' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red hover:text-mci-red'
+                }`}>
+                  {cat === 'eng' ? 'Engineering' : cat === 'proc' ? 'Procedure' : 'O&M'}
+                </button>
+              ))}
+            </div>
           </div>
-          <div className="flex gap-1.5 mb-3.5 flex-wrap">
-            {(['eng', 'proc', 'om'] as DocumentCategory[]).map((cat) => (
-              <button key={cat} type="button" disabled={!projectType} onClick={() => selectCategory(cat)} className={`text-xs font-semibold px-4 py-1.5 rounded border-[1.5px] uppercase tracking-wide transition-all disabled:opacity-35 disabled:cursor-not-allowed ${
-                category === cat ? 'bg-mci-red text-white border-mci-red' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red hover:text-mci-red'
-              }`}>
-                {cat === 'eng' ? 'Engineering' : cat === 'proc' ? 'Procedure' : 'O&M'}
-              </button>
-            ))}
-          </div>
-          {category === 'eng' && (
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Discipline</label>
-                <select value={discipline} onChange={(e) => { setDiscipline(e.target.value); setDocType(''); }} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red">
-                  <option value="">Select discipline…</option>
-                  {Object.entries(DISCIPLINE_NAMES).map(([k, v]) => (
-                    <option key={k} value={k}>{k} – {v}</option>
-                  ))}
-                </select>
+          <div>
+            {category === 'eng' && (
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label htmlFor="gen-discipline" className={LABEL}>Discipline</label>
+                  <select id="gen-discipline" value={discipline} onChange={(e) => { setDiscipline(e.target.value); setDocType(''); }} className={INPUT}>
+                    <option value="">Select discipline…</option>
+                    {Object.entries(DISCIPLINE_NAMES).map(([k, v]) => (
+                      <option key={k} value={k}>{k} – {v}</option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label htmlFor="gen-doc-type" className={LABEL}>Document type</label>
+                  <select id="gen-doc-type" value={docType} onChange={(e) => setDocType(e.target.value)} disabled={!discipline} className={INPUT + ' disabled:bg-gray-100'}>
+                    <option value="">{discipline ? 'Select type…' : 'Select discipline first…'}</option>
+                    {engineeringTypesFor(projectType, discipline).map(([c, n]) => (
+                      <option key={c} value={c}>{c} – {n}</option>
+                    ))}
+                  </select>
+                </div>
               </div>
+            )}
+            {isWsp ? (
+              <WspTemplateSelect value={wspTemplateId} onChange={setWspTemplateId} required />
+            ) : null}
+            {category === 'proc' && (
               <div>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Document Type</label>
-                <select value={docType} onChange={(e) => setDocType(e.target.value)} disabled={!discipline} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 focus:outline-none focus:border-mci-red">
-                  <option value="">{discipline ? 'Select type…' : 'Select discipline first…'}</option>
-                  {engineeringTypesFor(projectType, discipline).map(([c, n]) => (
+                <label htmlFor="gen-doc-type" className={LABEL}>Procedure type</label>
+                <select id="gen-doc-type" value={docType} onChange={(e) => setDocType(e.target.value)} className={INPUT}>
+                  <option value="">Select type…</option>
+                  {PROCEDURE_TYPES.map(([c, n]) => (
                     <option key={c} value={c}>{c} – {n}</option>
                   ))}
                 </select>
               </div>
+            )}
+            {category === 'om' && (
+              <div>
+                <label htmlFor="gen-doc-type" className={LABEL}>O&M document type</label>
+                <select id="gen-doc-type" value={docType} onChange={(e) => setDocType(e.target.value)} className={INPUT}>
+                  <option value="">Select type…</option>
+                  {OM_DOC_TYPES.map(([c, n]) => (
+                    <option key={c} value={c}>{c} – {n}</option>
+                  ))}
+                </select>
+                <OmTemplateSelects
+                  projectType={projectType}
+                  wetTemplateId={wetTemplateId}
+                  onWetChange={setWetTemplateId}
+                  psTemplateId={psTemplateId}
+                  onPsChange={setPsTemplateId}
+                />
+              </div>
+            )}
+          </div>
+          {(needsWetTemplate && !wetTemplateReady && fullNumber) ||
+          (needsPsTemplate && !psTemplateReady && fullNumber) ||
+          (needsWspTemplate && !wspTemplateReady && fullNumber) ? (
+            <div className="sm:col-span-2 -mt-2">
+              {needsWetTemplate && !wetTemplateReady && fullNumber ? (
+                <p className="text-[12px] text-amber-800">Select a <strong>WET System O&M Template</strong> before opening the builder.</p>
+              ) : null}
+              {needsPsTemplate && !psTemplateReady && fullNumber ? (
+                <p className="text-[12px] text-amber-800">Select <strong>PS Go-By</strong> before opening the builder.</p>
+              ) : null}
+              {needsWspTemplate && !wspTemplateReady && fullNumber ? (
+                <p className="text-[12px] text-amber-800">Select a <strong>Written Specs template</strong> before opening the builder.</p>
+              ) : null}
             </div>
-          )}
-          {isWsp ? (
-            <WspTemplateSelect value={wspTemplateId} onChange={setWspTemplateId} required />
           ) : null}
-          {category === 'proc' && (
-            <div className="max-w-md">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Procedure Type</label>
-              <select value={docType} onChange={(e) => setDocType(e.target.value)} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red">
-                <option value="">Select type…</option>
-                {PROCEDURE_TYPES.map(([c, n]) => (
-                  <option key={c} value={c}>{c} – {n}</option>
-                ))}
-              </select>
-            </div>
-          )}
-          {category === 'om' && (
-            <div className="max-w-lg">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">O&M Document Type</label>
-              <select value={docType} onChange={(e) => setDocType(e.target.value)} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red">
-                <option value="">Select type…</option>
-                {OM_DOC_TYPES.map(([c, n]) => (
-                  <option key={c} value={c}>{c} – {n}</option>
-                ))}
-              </select>
-              <OmTemplateSelects
-                projectType={projectType}
-                wetTemplateId={wetTemplateId}
-                onWetChange={setWetTemplateId}
-                psTemplateId={psTemplateId}
-                onPsChange={setPsTemplateId}
-              />
-            </div>
-          )}
-        </div>
 
-        <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
-          <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">5</div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Select Revision</h2>
-          </div>
-          <div className="mb-2"><span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-blue-50 text-blue-700">Issued for Review</span></div>
-          <div className="flex flex-wrap gap-1.5 mb-3">
-            {IFR_REVISIONS.map((r) => (
-              <button key={r} type="button" disabled={!projectType} onClick={() => selectRev(r, 'review')} className={`font-mono text-sm font-bold px-4 py-1.5 rounded border-[1.5px] transition-all disabled:opacity-30 ${
-                revision === r ? 'bg-blue-50 text-blue-700 border-blue-600 border-2' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
-              }`}>{formatRevisionTag(r)}</button>
-            ))}
-          </div>
-          <div className="h-px bg-gray-100 my-2.5" />
-          <div className="mb-2"><span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-green-50 text-green-700">Issued for Approval / Construction</span></div>
-          <div className="flex flex-wrap gap-1.5">
-            {IFA_REVISIONS.map((r) => (
-              <button key={r} type="button" disabled={!projectType} onClick={() => selectRev(r, 'approval')} className={`font-mono text-sm font-bold px-4 py-1.5 rounded border-[1.5px] transition-all disabled:opacity-30 ${
-                revision === r ? 'bg-green-50 text-green-700 border-green-600 border-2' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
-              }`}>{formatRevisionTag(r)}</button>
-            ))}
+          <div className="sm:col-span-2">
+            <span className={LABEL}>Revision</span>
+            <div className="flex flex-wrap gap-x-6 gap-y-3">
+              <div>
+                <div className="mb-1.5"><span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-blue-50 text-blue-700">Issued for Review</span></div>
+                <div className="flex flex-wrap gap-1.5">
+                  {IFR_REVISIONS.map((r) => (
+                    <button key={r} type="button" disabled={!projectType} onClick={() => selectRev(r, 'review')} className={`font-mono text-sm font-bold px-3 h-9 rounded border-[1.5px] transition-all disabled:opacity-30 ${
+                      revision === r ? 'bg-blue-50 text-blue-700 border-blue-600 border-2' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
+                    }`}>{formatRevisionTag(r)}</button>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <div className="mb-1.5"><span className="text-[11px] font-bold uppercase tracking-wider px-2.5 py-0.5 rounded bg-green-50 text-green-700">Issued for Approval / Construction</span></div>
+                <div className="flex flex-wrap gap-1.5">
+                  {IFA_REVISIONS.map((r) => (
+                    <button key={r} type="button" disabled={!projectType} onClick={() => selectRev(r, 'approval')} className={`font-mono text-sm font-bold px-3 h-9 rounded border-[1.5px] transition-all disabled:opacity-30 ${
+                      revision === r ? 'bg-green-50 text-green-700 border-green-600 border-2' : 'bg-white text-gray-500 border-mci-border hover:border-mci-red'
+                    }`}>{formatRevisionTag(r)}</button>
+                  ))}
+                </div>
+              </div>
+            </div>
           </div>
         </div>
 
-        <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
-          <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
-            <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">6</div>
-            <h2 className="text-xs font-bold text-mci-charcoal uppercase tracking-wider">Generated Document Number</h2>
-          </div>
+        <div className="mt-6">
           <div className="bg-mci-charcoal rounded-md px-5 py-4 mb-3 flex items-center justify-between relative overflow-hidden">
             <div className="absolute left-0 top-0 bottom-0 w-1 bg-mci-red" />
             <span className={`font-mono text-[15px] font-bold tracking-wide flex-1 pr-3 break-all ${fullNumber ? 'text-white' : 'text-gray-500 font-normal text-sm'}`}>
@@ -668,88 +723,29 @@ export function DocumentNumberGenerator() {
               </button>
             )}
           </div>
-          <div className="flex gap-2 flex-wrap">
-            <button type="button" disabled={!canAdd} onClick={handleAddToRegister} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 disabled:opacity-35 hover:bg-mci-red-dark">+ Add to Register</button>
+          <div className="flex flex-col sm:flex-row gap-2 sm:flex-wrap">
+            <button type="button" disabled={!canAdd} onClick={handleAddToRegister} className="inline-flex items-center justify-center gap-1.5 text-sm font-semibold px-4 rounded bg-[#1565A3] text-white h-11 sm:h-9 w-full sm:w-auto disabled:opacity-35 hover:bg-[#10507F]">Add to register</button>
             {category === 'om' && fullNumber && (
-              <button type="button" disabled={!canOpenOm} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open O&M Builder</button>
+              <button type="button" disabled={!canOpenOm} onClick={openCartaBuilder} className={SECONDARY}>Open O&M Builder</button>
             )}
             {isEngOmm && fullNumber && (
-              <button type="button" disabled={!canOpenEngOmm} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open O&M Builder</button>
+              <button type="button" disabled={!canOpenEngOmm} onClick={openCartaBuilder} className={SECONDARY}>Open O&M Builder</button>
             )}
             {isWsp && fullNumber && (
-              <button type="button" disabled={!canOpenWsp} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open Written Specs</button>
+              <button type="button" disabled={!canOpenWsp} onClick={openCartaBuilder} className={SECONDARY}>Open written specs</button>
             )}
             {isPcn && fullNumber && (
-              <button type="button" disabled={!canOpenPcn} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open PCN</button>
+              <button type="button" disabled={!canOpenPcn} onClick={openCartaBuilder} className={SECONDARY}>Open PCN</button>
             )}
-            <button type="button" onClick={resetForm} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-transparent text-gray-500 border-gray-300 uppercase tracking-wide h-9 hover:bg-gray-50">Reset</button>
+            <button type="button" onClick={resetForm} className="inline-flex items-center justify-center text-sm font-semibold px-4 rounded text-[#4A4A4A] h-11 sm:h-9 w-full sm:w-auto hover:bg-gray-50">Reset</button>
           </div>
-          {needsWetTemplate && !wetTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">Select a <strong>WET System O&M Template</strong> before opening the builder.</p>
-          ) : null}
-          {needsPsTemplate && !psTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">Select <strong>PS Go-By</strong> before opening the builder.</p>
-          ) : null}
-          {needsWspTemplate && !wspTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">Select a <strong>Written Specs template</strong> before opening the builder.</p>
-          ) : null}
         </div>
+      </section>
 
-        <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
-          <div className="flex items-center justify-between mb-3">
-            <div className="flex items-center gap-2">
-              <span className="text-[13px] font-bold uppercase tracking-wider text-mci-charcoal">Document Register</span>
-              <span className="text-xs text-gray-400 font-semibold bg-gray-100 px-2 py-0.5 rounded-full">{register.length}</span>
-            </div>
-            {register.length > 0 && (
-              <div className="flex gap-1.5">
-                <button type="button" onClick={exportCSV} className="text-xs font-semibold px-3 py-1.5 rounded border border-mci-border bg-white">Export CSV</button>
-                <button type="button" onClick={clearAll} className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-300 text-gray-500">Clear all</button>
-              </div>
-            )}
-          </div>
-          {registerNote ? <p className="text-xs text-amber-700 mb-2">{registerNote}</p> : null}
-          {register.length === 0 ? (
-            <div className="py-8 text-center text-gray-300 text-sm">No documents in the shared register yet.</div>
-          ) : (
-            <div className="overflow-x-auto nav-scroll">
-              <table className="w-full border-collapse text-left">
-                <thead>
-                  <tr className="border-b-2 border-gray-100">
-                    {['#', 'Document Number', 'Status', 'Client', 'Description', 'Type', ''].map((h) => (
-                      <th key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider py-1.5 px-2 whitespace-nowrap">{h}</th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {register.map((r, idx) => (
-                    <tr key={r.id} className={`border-b border-gray-50 ${r.status === 'Superseded' ? 'opacity-55' : ''}`}>
-                      <td className="text-[11px] text-gray-300 px-2 py-2">{idx + 1}</td>
-                      <td className="px-2 py-2 font-mono text-[11px] font-bold text-mci-red">{r.documentNumber}</td>
-                      <td className="px-2 py-2 text-[10px]">{r.status}</td>
-                      <td className="px-2 py-2 text-xs">{r.client || '\u2014'}</td>
-                      <td className="px-2 py-2 text-xs max-w-[140px] truncate">{r.description || '\u2014'}</td>
-                      <td className="px-2 py-2 text-[10px]">{r.projectType}</td>
-                      <td className="px-2 py-2 whitespace-nowrap">
-                        {(r.category === 'om' || isEngineeringOmm(r.category, r.docType)) && r.status === 'Current' && (
-                          <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">O&M</button>
-                        )}
-                        {isPcnDoc(r.category, r.docType) && r.status === 'Current' && (
-                          <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">PCN</button>
-                        )}
-                        {isWspDocType(r.docType) && r.status === 'Current' && (
-                          <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">WSP</button>
-                        )}
-                        <button type="button" onClick={() => removeEntry(r.id)} className="text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400">×</button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
+      <section id="register" aria-labelledby={REGISTER_TITLE_ID} className="mt-6 scroll-mt-[80px]">
+        {registerNote ? <p className="text-xs text-amber-700 mb-2">{registerNote}</p> : null}
+        <RegisterTable register={register} onOpen={openOMFromRegister} onRemove={removeEntry} />
+      </section>
     </div>
   );
 }
