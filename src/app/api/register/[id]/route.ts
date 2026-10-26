@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
+import { REGISTER_REMOVE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 import { isDatabaseConfigured } from '@/lib/prisma';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 
@@ -13,6 +14,10 @@ export async function DELETE(_req: NextRequest, context: Ctx) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  // Removing a register row is owner-only, the same check as Edit number.
+  if (!isOwner(session.user.email)) {
+    return NextResponse.json({ error: REGISTER_REMOVE_FORBIDDEN_MESSAGE }, { status: 403 });
   }
 
   if (!isDatabaseConfigured()) {

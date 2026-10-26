@@ -116,13 +116,21 @@ export async function addToRegister(
   return data.entry as DocumentRegisterEntry;
 }
 
+/** A register request the server refused, with its HTTP status. */
+export class RegisterRequestError extends Error {
+  constructor(message: string, readonly status: number) {
+    super(message);
+    this.name = 'RegisterRequestError';
+  }
+}
+
 export async function removeFromRegister(id: string): Promise<void> {
   const res = await fetch('/api/register/' + encodeURIComponent(id), {
     method: 'DELETE',
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || 'Failed to remove');
+    throw new RegisterRequestError(data.error || 'Failed to remove', res.status);
   }
 }
 

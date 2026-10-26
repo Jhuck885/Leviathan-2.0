@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useContext, useEffect, useState, useCallback } from 'react';
 import type {
   ProjectTypeCode,
   DocumentCategory,
@@ -28,9 +28,12 @@ import {
   listRegister,
   addToRegister,
   removeFromRegister,
+  RegisterRequestError,
   clearRegister,
 } from '@/lib/register-api';
 import { registerCsvBlob } from '@/lib/register-csv';
+import { REGISTER_REMOVE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
+import { SessionEmailContext } from '@/lib/session-email-context';
 import { OmTemplateSelects } from './OmTemplateSelects';
 import { WspTemplateSelect } from './WspTemplateSelect';
 import { type WetTemplateId, isWetTemplateId, DEFAULT_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
@@ -78,6 +81,8 @@ export function DocumentNumberGenerator() {
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
   const [registerNote, setRegisterNote] = useState('');
+  // Only the owner can remove register rows (the server enforces it too).
+  const canRemoveRows = isOwner(useContext(SessionEmailContext));
 
   const loadRegister = useCallback(async () => {
     try {
@@ -363,6 +368,10 @@ export function DocumentNumberGenerator() {
       await removeFromRegister(id);
       await loadRegister();
     } catch (err) {
+      if (err instanceof RegisterRequestError && err.status === 403) {
+        setRegisterNote(REGISTER_REMOVE_FORBIDDEN_MESSAGE);
+        return;
+      }
       alert(err instanceof Error ? err.message : 'Failed to remove');
     }
   }
@@ -711,7 +720,9 @@ export function DocumentNumberGenerator() {
                         {isWspDocType(r.docType) && r.status === 'Current' && (
                           <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">WSP</button>
                         )}
-                        <button type="button" onClick={() => removeEntry(r.id)} className="text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400">×</button>
+                        {canRemoveRows && (
+                          <button type="button" onClick={() => removeEntry(r.id)} aria-label={`Remove ${r.documentNumber}`} className="text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400">×</button>
+                        )}
                       </td>
                     </tr>
                   ))}
