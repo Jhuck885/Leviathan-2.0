@@ -586,7 +586,7 @@
     "id": "c17925181726510065",
     "level": 2,
     "title": "Cleaning RO Membranes",
-    "content": "Over time it is expected to observe reduced water quality or water production.\n\nC{b}heck for the following issues before you clean the RO membranes:{/b}\n  • Temperature change — For each degree that the water temperature changes, the water production will change approximately 2%. For example, if the water temperature is 20°C, then the amount of water produced will be 10% less than it was at 25°C. Lower water temperatures cause less water to pass through the membranes and higher water temperatures cause more water to pass through the membranes.\n  • Temperature change — For each degree that the water temperature changes, the water production will change approximately 2%. For example, if the water temperature is 20°C, then the amount of water produced will be 10% less than it was at 25°C. Lower water temperatures cause less water to pass through the membranes and higher water temperatures cause more water to pass through the membranes.\n  • High Total Dissolved Solids (TDS) level — As the TDS level increases, the amount of water passing through the membrane decreases. If the TDS level has increased since the time of installation, then the unit will produce less water. Check the TDS level of the feed water and compare it with the TDS level at the time of installation. If the TDS levels have increased, then you must increase the rejection rate to reduce the TDS level build-up within the membrane. Membranes lose efficiency with age and small changes are expected over time.\n  • Plugged pre-filters — A dirty pre-filter can reduce the amount of water and pressure going to the RO unit. If the filter cartridge appears dirty, then clean it. Check the condition of the pre-filter when you clean it. Immediately replace the pre-filter if you notice signs of wear. (A larger pre-filter is required for extremely dirty feed water.)\n  • Flow rates or water pressure changes — Check the product water and reject water flow rates to determine any change from normal conditions. When necessary, adjust the flow and pressure to maintain the proper settings.",
+    "content": "Over time it is expected to observe reduced water quality or water production.\n\n{b}Check for the following issues before you clean the RO membranes:{/b}\n  • Temperature change — For each degree that the water temperature changes, the water production will change approximately 2%. For example, if the water temperature is 20°C, then the amount of water produced will be 10% less than it was at 25°C. Lower water temperatures cause less water to pass through the membranes and higher water temperatures cause more water to pass through the membranes.\n  • High Total Dissolved Solids (TDS) level — As the TDS level increases, the amount of water passing through the membrane decreases. If the TDS level has increased since the time of installation, then the unit will produce less water. Check the TDS level of the feed water and compare it with the TDS level at the time of installation. If the TDS levels have increased, then you must increase the rejection rate to reduce the TDS level build-up within the membrane. Membranes lose efficiency with age and small changes are expected over time.\n  • Plugged pre-filters — A dirty pre-filter can reduce the amount of water and pressure going to the RO unit. If the filter cartridge appears dirty, then clean it. Check the condition of the pre-filter when you clean it. Immediately replace the pre-filter if you notice signs of wear. (A larger pre-filter is required for extremely dirty feed water.)\n  • Flow rates or water pressure changes — Check the product water and reject water flow rates to determine any change from normal conditions. When necessary, adjust the flow and pressure to maintain the proper settings.",
     "sectionNum": "9.8",
     "insertAfter": "5.6"
    },
@@ -753,7 +753,47 @@
   ]
  },
  "sectionOverrides": {
-  "hidden": [],
+  "hidden": [
+   "s1_1",
+   "s1_2",
+   "s1_3_1",
+   "s1_3_2",
+   "s1_3_4",
+   "s1_3_5",
+   "s1_3_6",
+   "s1_4",
+   "s1_5",
+   "s1_6",
+   "s2",
+   "s2_1",
+   "s2_2",
+   "s2_3",
+   "s2_4",
+   "s2_5",
+   "s2_6",
+   "s3",
+   "s3_1",
+   "s3_2",
+   "s3_3",
+   "s3_4",
+   "s3_5",
+   "s4",
+   "s4_1",
+   "s4_2",
+   "s4_3",
+   "s4_4",
+   "s4_5",
+   "s4_6",
+   "s4_7",
+   "s5",
+   "s5_1",
+   "s6",
+   "s7",
+   "s8",
+   "s9",
+   "s10",
+   "s11"
+  ],
   "titles": {},
   "numbers": {
    "s1": "1",
@@ -5640,7 +5680,7 @@
       ],
       [
        "",
-       "Recovery ration is too high.",
+       "Recovery ratio is too high.",
        "Bring the recovery ratio down to RO design limits by adjusting the pump throttle and reject valves."
       ],
       [
@@ -6178,7 +6218,7 @@
        ""
       ],
       [
-       "Mechancial Drawings",
+       "Mechanical Drawings",
        ""
       ],
       [

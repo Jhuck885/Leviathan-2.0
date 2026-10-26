@@ -198,7 +198,7 @@ describe('Start stores the book before the builder opens', () => {
 });
 
 describe('a Start-created RO book prints as WET with its RO sections', () => {
-  it('WET logos, RO chapters, fixed banner, none of the dropped PS tables', async () => {
+  async function printRo() {
     const snap = await loadRoTemplate();
     const draft = roTemplateDraft(KEY, { documentNumber: KEY, projectType: 'TRT', wetTemplateId: 'ro-template', docType: 'OMM', manualStatus: 'Working' }, snap);
     const ctx = normalizeContext(draft.ctx as Record<string, unknown>)!;
@@ -217,17 +217,43 @@ describe('a Start-created RO book prints as WET with its RO sections', () => {
         sectionOverrides: { ...emptySectionOverrides(), ...(draft.sectionOverrides as object) } as never,
       })
     );
+    return { draft, ctx, html };
+  }
+
+  it('WET logos, RO chapters, fixed banner, none of the dropped PS tables', async () => {
+    const { draft, ctx, html } = await printRo();
     expect(renderCoverPageHtml(ctx, draft.cover as never)).toContain(`src="${WET_COVER}"`);
     expect(html).toContain(`src="${WET_HEADER}"`);
     expect(html).not.toContain(`src="${FTX_COVER}"`);
     expect(html).toContain('OPERATIONS &amp; MAINTENANCE MANUAL');
     expect(html).not.toMatch(/mAINTENANCE/);
     for (const t of ['Reverse Osmosis Membranes', 'Energy Recovery Pressure Exchanger', 'RO Maintenance Schedule']) expect(html).toContain(t);
-    // The PS tables are gone (the PS fixed-section text that cites them is kept with the outline).
+    // The PS tables are gone.
     expect(html).not.toContain('Variable Speed Pump Station Overview');
     // No WET stock PM table or WET indexes were added on top of the template's own tables.
     const media = initialOmMedia('TRT', draft.mediaMap as never, false, undefined, 'ro-template', 'OMM', KEY);
     expect(media.s5_3).toBeUndefined();
     expect(Object.keys(media).sort()).toEqual(Object.keys(draft.mediaMap as object).sort());
+  });
+
+  it('the FTX pump-station text is hidden, not deleted, and no dropped table is cited', async () => {
+    const { draft, html } = await printRo();
+    const text = html.replace(/<style[\s\S]*?<\/style>/g, '').replace(/<[^>]+>/g, ' ');
+    for (const t of ['Pump Station', 'Table 4-1', 'Table 4-2', 'MPC Start', 'Flowtronex', 'Turf']) expect(text).not.toContain(t);
+    // Only the VTMS table is called Table 3-1 now.
+    expect(text.match(/Table 3-1\b/g)).toHaveLength(1);
+    expect(text).toContain('VTMS Installation Requirements');
+    expect(html).not.toContain('om-xref-missing');
+    // The writer can restore the hidden sections: their text and tables are still in the book.
+    const hidden = (draft.sectionOverrides as { hidden: string[] }).hidden;
+    for (const id of ['s1_5', 's2', 's3_1', 's4_5', 's5_1', 's6', 's11']) expect(hidden).toContain(id);
+    expect((draft.fields as Record<string, string>).s1_5).toContain('pump station');
+    expect((draft.mediaMap as Record<string, unknown>).s6).toBeDefined();
+    // The WET RO chapters stay visible, numbered 1-13.
+    for (const h of ['Section 1.3.8 Chemical Safety', 'Section 2.0 System Description', 'Section 3.7 Vibration and Temperature Monitoring System', 'Section 13.0 APPENDICES'])
+      expect(text).toContain(h);
+    // Snapshot typo fixes.
+    for (const t of ['Mechancial', 'Recovery ration', 'C{b}heck']) expect(JSON.stringify(draft)).not.toContain(t);
+    expect(text.match(/Temperature change/g)).toHaveLength(1);
   });
 });
