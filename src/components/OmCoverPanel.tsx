@@ -23,6 +23,7 @@ import {
   brandingFromProjectType,
 } from '@/lib/brand-logos';
 import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
+import { brandProjectType } from '@/lib/om-brand-resolve';
 import { SectionMediaControls } from './SectionMediaControls';
 import { TablePrintContext } from './om-table-print-context';
 import { emptyMedia, type SectionTable } from '@/lib/om-media';
@@ -154,8 +155,9 @@ export function OmCoverPanel({
 
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
   const logoW = clampLogoWidth(cover.logoWidthPercent ?? DEFAULT_LOGO_WIDTH_PCT);
-  const logoSrc = brandLogoDataUrl(type);
-  const label = brandLabel(type);
+  const logoBrand = brandProjectType({ projectType: type, documentNumber });
+  const logoSrc = brandLogoDataUrl(logoBrand);
+  const label = brandLabel(logoBrand);
   const tableBlue = brandTableBlue(type);
 
   return (

@@ -9,6 +9,7 @@ import {
   HEADER_LOGO_HEIGHT,
 } from './brand-logos';
 import { coverJobTitle } from './om-cover-title';
+import { brandProjectType } from './om-brand-resolve';
 import { coverBannerText, DEFAULT_COVER_BANNER } from './om-cover-banner';
 import { OM_GRID_STYLE } from './om-print-table-css';
 import { renderPageTableHtml, renderStandaloneTableHtml } from './om-preview-media';
@@ -277,7 +278,7 @@ export function pageFooterHtml(): string {
 }
 
 export function pageHeaderHtml(projectType: string, documentNumber: string): string {
-  const logo = brandHeaderLogoDataUrl(projectType);
+  const logo = brandHeaderLogoDataUrl(brandProjectType({ projectType, documentNumber }));
   const h = HEADER_LOGO_HEIGHT;
   const title = displayDocNumber(documentNumber) || 'O&M Manual';
   return (
@@ -311,10 +312,11 @@ export function renderCoverPageHtml(
     client: string;
     description: string;
     docType?: string;
+    wetTemplateId?: string;
   },
   cover: OmCoverData
 ): string {
-  const logo = brandLogoDataUrl(ctx.projectType);
+  const logo = brandLogoDataUrl(brandProjectType(ctx));
   const title = coverJobTitle({
     projectType: ctx.projectType,
     documentNumber: ctx.documentNumber,

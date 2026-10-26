@@ -3,19 +3,34 @@
 import { useState } from 'react';
 import { openOmSession } from '@/lib/om-open-session';
 import { MANUAL_STATUSES, newPlaceholderDocNumber, UNNUMBERED_DIVISIONS as DIVISIONS, type ManualStatus } from '@/lib/om-unnumbered';
+import { unnumberedStartChoice } from '@/lib/om-unnumbered-start';
+import { isUserTemplateId } from '@/lib/om-user-templates';
+import type { WetTemplateId } from '@/lib/om-wet-templates';
+import { OmTemplateSelects } from './OmTemplateSelects';
 
 /**
  * Start an O&M manual before it has a document number. It is saved under a placeholder key and
  * is not added to the register; assign the number later from the builder (Assign number).
  */
 export function NewUnnumberedManual() {
-  const [division, setDivision] = useState<string>('PS');
+  const [division, setDivision] = useState<string>('');
   const [status, setStatus] = useState<ManualStatus>('Working');
+  const [wetTemplateId, setWetTemplateId] = useState<WetTemplateId | ''>('');
+  const [psTemplateId, setPsTemplateId] = useState<string>('');
+  const choice = unnumberedStartChoice(division, wetTemplateId, psTemplateId);
+  const userPicked = isUserTemplateId(division === 'TRT' ? wetTemplateId : psTemplateId);
+
+  const pickDivision = (next: string) => {
+    setDivision(next);
+    setWetTemplateId('');
+    setPsTemplateId('');
+  };
 
   const start = () => {
+    if (!choice) return;
     openOmSession({
       documentNumber: newPlaceholderDocNumber(),
-      projectType: division,
+      ...choice,
       docType: 'OMM',
       docTypeName: 'O&M Manual',
       manualStatus: status,
@@ -32,10 +47,11 @@ export function NewUnnumberedManual() {
       <div className="flex flex-wrap items-center gap-2 mt-2">
         <select
           value={division}
-          onChange={(e) => setDivision(e.target.value)}
+          onChange={(e) => pickDivision(e.target.value)}
           aria-label="Division"
           className="text-[12px] px-2 py-1 rounded border border-gray-300"
         >
+          <option value="">Select division…</option>
           {DIVISIONS.map(([code, label]) => (
             <option key={code} value={code}>{label}</option>
           ))}
@@ -53,11 +69,24 @@ export function NewUnnumberedManual() {
         <button
           type="button"
           onClick={start}
-          className="text-[12px] font-semibold text-white bg-mci-charcoal hover:bg-mci-red px-3 py-1 rounded"
+          disabled={!choice}
+          className="text-[12px] font-semibold text-white bg-mci-charcoal hover:bg-mci-red px-3 py-1 rounded disabled:opacity-35"
         >
           Start
         </button>
       </div>
+      {division ? (
+        <OmTemplateSelects
+          projectType={division}
+          wetTemplateId={wetTemplateId}
+          onWetChange={setWetTemplateId}
+          psTemplateId={psTemplateId}
+          onPsChange={setPsTemplateId}
+        />
+      ) : null}
+      {userPicked ? (
+        <p className="text-[11px] text-amber-700 mt-1">My templates open from the document number generator.</p>
+      ) : null}
       <p className="text-[10px] text-gray-400 mt-1">Master / Working is a label only.</p>
     </div>
   );
