@@ -74,7 +74,7 @@ describe('Assign document number: missing doc type', () => {
 
     const suggest = button(FIXED);
     expect(suggest).toBeDefined();
-    expect(host.querySelector('[data-number-suggestion]')?.textContent).toBe(`Did you mean ${FIXED}?`);
+    expect(host.querySelector('[data-number-suggestion]')?.textContent).toBe(`Add the type: ${FIXED}`);
     await act(async () => suggest!.click());
 
     expect(field().value).toBe(FIXED);
@@ -157,7 +157,7 @@ describe('Assign document number: close register number', () => {
     await type(FIXED);
     await settle();
     expect(lookup.fn).toHaveBeenCalledWith(FIXED, expect.anything());
-    expect(registerLine()?.textContent).toBe(`Did you mean ${REGISTER}? That number is on the register.`);
+    expect(registerLine()?.textContent).toBe(`On the register: ${REGISTER}`);
     await act(async () => button(REGISTER)!.click());
     expect(field().value).toBe(REGISTER);
     expect(registerLine()).toBeNull();
@@ -194,5 +194,52 @@ describe('Assign document number: close register number', () => {
     await type('not a number');
     await settle();
     expect(lookup.fn).not.toHaveBeenCalled();
+  });
+});
+
+describe('Assign document number: field error state', () => {
+  const REGISTER = 'MCI-TRT-1672330-SANDALS-ST LUCIA RO-OMM-REV0.1';
+  const settle = () => act(async () => new Promise((r) => setTimeout(r, 450)));
+
+  it('marks the field invalid only while it has an error, and points it at the error', async () => {
+    await render(UNNUMBERED, { projectType: 'TRT', docType: 'OMM' });
+    // Empty: not invalid, no danger border.
+    expect(field().getAttribute('aria-invalid')).toBeNull();
+    expect(field().className).not.toContain('border-[#C41230]');
+    expect(field().className).toContain('focus:ring-[#1565A3]');
+
+    await type(VERT);
+    await act(async () => button('Assign number')!.click());
+    expect(field().getAttribute('aria-invalid')).toBe('true');
+    expect(field().getAttribute('aria-describedby')).toBe('rename-doc-error');
+    expect(document.getElementById('rename-doc-error')?.textContent).toContain('Add the document type before REV');
+    expect(field().className).toContain('border-[#C41230]');
+
+    // Editing the number clears the error; a valid value never shows red.
+    await type(FIXED);
+    expect(errorText()).toBe('');
+    expect(field().getAttribute('aria-invalid')).toBeNull();
+    expect(field().getAttribute('aria-describedby')).toBeNull();
+    expect(field().className).not.toContain('border-[#C41230]');
+  });
+
+  it('puts the error, then the register match, then the type suggestion, right under the field', async () => {
+    lookup.fn.mockImplementation(async () => REGISTER);
+    await render(UNNUMBERED, { projectType: 'TRT', docType: 'OMM' });
+    await type(VERT);
+    await settle();
+    await act(async () => button('Assign number')!.click());
+    const input = field();
+    const err = document.getElementById('rename-doc-error')!;
+    const reg = host.querySelector('[data-register-suggestion]')!;
+    const typ = host.querySelector('[data-number-suggestion]')!;
+    expect(err.parentElement).toBe(input.parentElement);
+    const siblings = [...input.parentElement!.children];
+    expect(siblings.indexOf(err)).toBe(siblings.indexOf(input) + 1);
+    expect(siblings.indexOf(reg)).toBe(siblings.indexOf(err) + 1);
+    expect(siblings.indexOf(typ)).toBe(siblings.indexOf(reg) + 1);
+    expect(typ.textContent).toBe(`Or add the type: ${FIXED}`);
+    // Only one error element in the dialog.
+    expect(host.querySelectorAll('#rename-doc-error')).toHaveLength(1);
   });
 });

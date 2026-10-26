@@ -53,6 +53,14 @@ export type RenameCtx = {
 
 /** Pause after typing before asking the register for a close number. */
 const REGISTER_LOOKUP_DELAY_MS = 350;
+/** Shared focus ring (style guide rev2 §4): 2px #1565A3, 2px offset. */
+const FOCUS_RING_CLASS = 'focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2';
+const INPUT_OK_CLASS = `border-mci-border ${FOCUS_RING_CLASS}`;
+/** Danger border while the field is in error; focus keeps a ring, in the danger colour. */
+const INPUT_ERROR_CLASS = 'border-[#C41230] focus:outline-none focus:ring-2 focus:ring-[#C41230] focus:ring-offset-2';
+const ERROR_BOX_CLASS = 'rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[12px] text-red-700';
+const SUGGESTION_LINK_CLASS =
+  'font-mono font-semibold text-[#1565A3] underline break-all hover:text-[#0F4C7D] rounded-sm focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2';
 
 type Props = {
   open: boolean;
@@ -241,7 +249,18 @@ export function RenameDocumentDialog({
   const [revision, setRevision] = useState('0.2');
   const [changeDescription, setChangeDescription] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState('');
+  // True while `error` is about the typed number itself: the field shows the danger border.
+  const [numberInvalid, setNumberInvalid] = useState(false);
+  const setError = (message: string) => {
+    setErrorText(message);
+    setNumberInvalid(false);
+  };
+  const setNumberError = (message: string) => {
+    setErrorText(message);
+    setNumberInvalid(message !== '');
+  };
+  const fieldInvalid = mode === 'correct' && numberInvalid && error !== '';
   // A one-click fix offered under a missing-doc-type error; it only fills the field, never submits.
   const [suggestion, setSuggestion] = useState('');
   // An existing register number the typed one is probably meant to be (one or two characters off,
@@ -325,7 +344,7 @@ export function RenameDocumentDialog({
     };
     setSuggestion('');
     if (!next) {
-      setError(unnumbered ? 'Enter the document number for this manual.' : 'Enter the corrected document number.');
+      setNumberError(unnumbered ? 'Enter the document number for this manual.' : 'Enter the corrected document number.');
       return;
     }
     if (unnumbered) {
@@ -348,7 +367,8 @@ export function RenameDocumentDialog({
         docType: initialCtx?.docType,
       });
       if (!result.ok) {
-        setError(blocked ?? result.error);
+        if (blocked === null && result.numberField) setNumberError(result.error);
+        else setError(blocked ?? result.error);
         setSuggestion(blocked === null && result.suggestion ? result.suggestion : '');
         setBusy(false);
         return;
@@ -370,7 +390,7 @@ export function RenameDocumentDialog({
       docType: initialCtx?.docType,
     });
     if (!target.ok) {
-      setError(target.error);
+      setNumberError(target.error);
       setSuggestion(target.suggestion || '');
       return;
     }
@@ -395,7 +415,7 @@ export function RenameDocumentDialog({
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 409 && data.code === BOOK_EXISTS_CODE) {
-        setError(BOOK_EXISTS_MESSAGE);
+        setNumberError(BOOK_EXISTS_MESSAGE);
         setBusy(false);
         return;
       }
@@ -793,11 +813,53 @@ export function RenameDocumentDialog({
                   onChange={(e) => {
                     setTo(e.target.value);
                     if (suggestion) setSuggestion('');
+                    if (error) setError('');
                   }}
-                  className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
+                  aria-label={unnumbered ? 'Document number' : 'Corrected document number'}
+                  aria-invalid={fieldInvalid ? true : undefined}
+                  aria-describedby={fieldInvalid ? 'rename-doc-error' : undefined}
+                  className={`w-full rounded border px-2.5 py-2 font-mono text-[13px] ${fieldInvalid ? INPUT_ERROR_CLASS : INPUT_OK_CLASS}`}
                   placeholder={DOCUMENT_NUMBER_EXAMPLE}
                   autoFocus
                 />
+                {error ? (
+                  <p id="rename-doc-error" role="alert" className={`mt-1.5 ${ERROR_BOX_CLASS}`}>
+                    {error}
+                  </p>
+                ) : null}
+                {registerMatch ? (
+                  <p data-register-suggestion className="mt-1.5 text-[12px] text-[#4A4A4A]">
+                    On the register:{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTo(registerMatch);
+                        setRegisterMatch('');
+                        setSuggestion('');
+                        setError('');
+                      }}
+                      className={SUGGESTION_LINK_CLASS}
+                    >
+                      {registerMatch}
+                    </button>
+                  </p>
+                ) : null}
+                {error && suggestion && suggestion !== registerMatch ? (
+                  <p data-number-suggestion className="mt-1.5 text-[12px] text-[#4A4A4A]">
+                    {registerMatch ? 'Or add the type:' : 'Add the type:'}{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTo(suggestion);
+                        setSuggestion('');
+                        setError('');
+                      }}
+                      className={SUGGESTION_LINK_CLASS}
+                    >
+                      {suggestion}
+                    </button>
+                  </p>
+                ) : null}
                 <p className="mt-1 text-[10px] text-gray-400">
                   Change the client, project number, or description without touching the document number.
                   Change the number only if this draft was never issued. A Current number has to be revised, not renamed.
@@ -812,7 +874,7 @@ export function RenameDocumentDialog({
                     type="text"
                     value={projectNumber}
                     onChange={(e) => setProjectNumber(e.target.value)}
-                    className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                    className={`w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] ${FOCUS_RING_CLASS}`}
                   />
                 </div>
                 <div>
@@ -823,7 +885,7 @@ export function RenameDocumentDialog({
                     type="text"
                     value={client}
                     onChange={(e) => setClient(e.target.value)}
-                    className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                    className={`w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] ${FOCUS_RING_CLASS}`}
                   />
                 </div>
               </div>
@@ -835,50 +897,15 @@ export function RenameDocumentDialog({
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                  className={`w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] ${FOCUS_RING_CLASS}`}
                 />
               </div>
             </>
           )}
 
-          {error ? (
-            <p id="rename-doc-error" role="alert" className="rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[12px] text-red-700">
+          {mode !== 'correct' && error ? (
+            <p id="rename-doc-error" role="alert" className={ERROR_BOX_CLASS}>
               {error}
-            </p>
-          ) : null}
-          {registerMatch && mode === 'correct' ? (
-            <p data-register-suggestion className="text-[12px] text-[#4A4A4A]">
-              Did you mean{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setTo(registerMatch);
-                  setRegisterMatch('');
-                  setSuggestion('');
-                  setError('');
-                }}
-                className="font-mono font-semibold text-[#1565A3] underline break-all hover:text-[#0F4C7D] focus:outline-none focus:ring-2 focus:ring-[#1565A3] rounded-sm"
-              >
-                {registerMatch}
-              </button>
-              ? <span className="text-gray-500">That number is on the register.</span>
-            </p>
-          ) : null}
-          {error && suggestion && suggestion !== registerMatch && mode === 'correct' ? (
-            <p data-number-suggestion className="text-[12px] text-[#4A4A4A]">
-              Did you mean{' '}
-              <button
-                type="button"
-                onClick={() => {
-                  setTo(suggestion);
-                  setSuggestion('');
-                  setError('');
-                }}
-                className="font-mono font-semibold text-[#1565A3] underline break-all hover:text-[#0F4C7D] focus:outline-none focus:ring-2 focus:ring-[#1565A3] rounded-sm"
-              >
-                {suggestion}
-              </button>
-              ?
             </p>
           ) : null}
         </div>

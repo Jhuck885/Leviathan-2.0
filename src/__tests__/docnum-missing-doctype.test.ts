@@ -116,3 +116,11 @@ describe('missingDocTypeHint: a wrong doc type is not a missing one', () => {
     expect(missingDocTypeHint('MCI-PS-123-OLDJOB-WET-REV0')).toBeNull();
   });
 });
+
+describe('missingDocTypeHint input cap', () => {
+  it('reads at most 200 characters, like the register lookup', () => {
+    const long = 'MCI-TRT-167230-SANDALS-' + 'X'.repeat(200) + '-REV0.1';
+    expect(missingDocTypeHint(long)).toBeNull();
+    expect(missingDocTypeHint('MCI-TRT-167230-SANDALS-ST LUCIA RO-REV0.1')).not.toBeNull();
+  });
+});

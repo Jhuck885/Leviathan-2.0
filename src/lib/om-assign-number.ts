@@ -6,7 +6,10 @@ export { ASSIGN_INVALID_MESSAGE };
 export const ASSIGN_FLUSH_MESSAGE =
   'Save Draft did not reach the server, so no number was assigned. Save Draft, then Assign number again.';
 
-export type AssignResult = { ok: true; ctx: Record<string, unknown> } | { ok: false; error: string; suggestion?: string };
+/** numberField: the typed number itself is the problem (shown on the Document number field). */
+export type AssignResult =
+  | { ok: true; ctx: Record<string, unknown> }
+  | { ok: false; error: string; suggestion?: string; numberField?: true };
 
 /**
  * Give an unnumbered manual its document number. The open book is flushed to the server first
@@ -28,9 +31,9 @@ export async function assignDocumentNumber(opts: {
   const to = opts.to.trim();
   if (!isPlaceholderDocNumber(opts.from)) return { ok: false, error: 'This book already has a number.' };
   // Same key is not an assignment; otherwise the shared rename-route check decides.
-  if (to === opts.from.trim()) return { ok: false, error: ASSIGN_INVALID_MESSAGE };
+  if (to === opts.from.trim()) return { ok: false, error: ASSIGN_INVALID_MESSAGE, numberField: true };
   const check = checkNumberTarget(opts.from, to, { division: opts.division, docType: opts.docType });
-  if (!check.ok) return check;
+  if (!check.ok) return { ...check, numberField: true };
   let flushed = false;
   try {
     flushed = await opts.flush();
@@ -50,7 +53,7 @@ export async function assignDocumentNumber(opts: {
     return { ok: false, error: 'Could not reach the server.' };
   }
   const data = (await res.json().catch(() => ({}))) as { error?: string; code?: string; ctx?: Record<string, unknown> };
-  if (res.status === 409 && data.code === BOOK_EXISTS_CODE) return { ok: false, error: BOOK_EXISTS_MESSAGE };
+  if (res.status === 409 && data.code === BOOK_EXISTS_CODE) return { ok: false, error: BOOK_EXISTS_MESSAGE, numberField: true };
   if (!res.ok) return { ok: false, error: data.error || `Could not assign the number (${res.status})` };
   return { ok: true, ctx: data.ctx || {} };
 }

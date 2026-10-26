@@ -28,10 +28,18 @@ describe('closeRegisterMatch', () => {
     expect(closeRegisterMatch('MCI - TRT - 167230 - Sandals - St Lucia RO - REV0.1', [SANDALS_ROW])).toBe(SANDALS_HYPHEN);
   });
 
-  it('counts the project number and REV together, up to two edits', () => {
+  it('allows up to two edits on the project number, with the same REV', () => {
     expect(closeRegisterMatch('MCI-TRT-167233-SANDALS-ST LUCIA RO-OMM-REV0.1', [SANDALS_ROW])).toBe(SANDALS_HYPHEN); // 2
-    expect(closeRegisterMatch('MCI-TRT-1672330-SANDALS-ST LUCIA RO-OMM-REV0.2', [SANDALS_ROW])).toBe(SANDALS_HYPHEN); // 1
-    expect(closeRegisterMatch('MCI-TRT-167230-SANDALS-ST LUCIA RO-OMM-REV0.2', [SANDALS_ROW])).toBe(SANDALS_HYPHEN); // 2
+    expect(closeRegisterMatch('MCI-TRT-1672300-SANDALS-ST LUCIA RO-OMM-REV0.1', [SANDALS_ROW])).toBe(SANDALS_HYPHEN); // 1
+  });
+
+  it('requires the REV to match exactly: another REV is another document', () => {
+    const rev0 = { ...SANDALS_ROW, documentNumber: 'MCI\u2013TRT-167230\u2013SANDALS\u2013ST LUCIA RO\u2013OMM\u2013REV0' };
+    expect(closeRegisterMatch('MCI-TRT-167230-SANDALS-ST LUCIA RO-REV0.1', [rev0])).toBeNull();
+    expect(closeRegisterMatch('MCI-TRT-167230-SANDALS-ST LUCIA RO-OMM-REV0.1', [rev0])).toBeNull();
+    expect(closeRegisterMatch('MCI-TRT-1672330-SANDALS-ST LUCIA RO-OMM-REV0.2', [SANDALS_ROW])).toBeNull();
+    expect(closeRegisterMatch('MCI-TRT-167230-SANDALS-ST LUCIA RO-OMM-REV0.2', [SANDALS_ROW])).toBeNull();
+    expect(closeRegisterMatch('MCI - TRT - 167230 - Sandals - St Lucia RO - rev0.1', [SANDALS_ROW])).toBe(SANDALS_HYPHEN);
   });
 
   it('offers nothing three characters off', () => {
@@ -68,11 +76,17 @@ describe('closeRegisterMatch', () => {
   });
 
   it('picks the closest row, a Current one on a tie', () => {
-    const rows = [
-      { ...SANDALS_ROW, documentNumber: 'MCI\u2013TRT-1672330\u2013SANDALS\u2013ST LUCIA RO\u2013OMM\u2013REV0', status: 'Superseded' },
+    const near = { ...SANDALS_ROW, documentNumber: 'MCI\u2013TRT-1672308\u2013SANDALS\u2013ST LUCIA RO\u2013OMM\u2013REV0.1' };
+    // 1672309: one edit from 1672308, two from 1672330.
+    expect(closeRegisterMatch('MCI-TRT-1672309-SANDALS-ST LUCIA RO-OMM-REV0.1', [SANDALS_ROW, near])).toBe(
+      'MCI-TRT-1672308-SANDALS-ST LUCIA RO-OMM-REV0.1'
+    );
+    const tie = [
+      { ...SANDALS_ROW, documentNumber: 'MCI\u2013TRT-1672331\u2013SANDALS\u2013ST LUCIA RO\u2013OMM\u2013REV0.1', status: 'Superseded' },
       SANDALS_ROW,
     ];
-    expect(closeRegisterMatch('MCI-TRT-1672330-SANDALS-ST LUCIA RO-OMM-REV0.2', rows)).toBe(SANDALS_HYPHEN);
+    // 1672333 is one edit from each row: the Current one wins.
+    expect(closeRegisterMatch('MCI-TRT-1672333-SANDALS-ST LUCIA RO-OMM-REV0.1', tie)).toBe(SANDALS_HYPHEN);
   });
 
   it('helpers', () => {

@@ -96,6 +96,7 @@ const EXAMPLE_SEGMENT_MAX = 24;
 // MCI-<division>-<project>-<anything>-REV<x>, with any mix of hyphens and en/em dashes. Group 1 is
 // everything between the project number and the dash before REV (may be empty: MCI-PS-123-REV0),
 // group 2 that dash, group 3 the REV segment.
+const MISSING_TYPE_MAX_INPUT = 200;
 const MISSING_TYPE_SHAPE_RE = new RegExp(
   `^MCI[-\u2013\u2014](?:${PROJECT_TYPE_CODES.join('|')})[-\u2013\u2014][^-\u2013\u2014]+((?:[-\u2013\u2014].+?)?)([-\u2013\u2014])(REV[0-9A-Za-z.]+)$`,
   'i'
@@ -120,6 +121,8 @@ export function missingDocTypeHint(
   const s = raw.trim();
   if (!s || s.startsWith('TEMPLATE::') || s.toUpperCase().startsWith(PLACEHOLDER_PREFIX)) return null;
   if (isDocumentNumber(s) || isDocumentNumber(s.replace(/[\u2013\u2014]/g, '-'))) return null;
+  // Same cap as the register lookup (NEAR_MATCH_MAX_INPUT): no real number is this long.
+  if (s.length > MISSING_TYPE_MAX_INPUT) return null;
   const m = s.match(MISSING_TYPE_SHAPE_RE);
   if (!m) return null;
   const [, middle, dash, rev] = m;

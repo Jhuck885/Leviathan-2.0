@@ -9,7 +9,7 @@ export type NearMatchRow = {
   status?: string | null;
 };
 
-/** Most edits (project number and REV together) a typed number may be from a register number. */
+/** Most edits the typed project number may be from a register number's. The REV must match exactly. */
 export const NEAR_MATCH_MAX_EDITS = 2;
 /** Longest typed number the lookup reads. */
 export const NEAR_MATCH_MAX_INPUT = 200;
@@ -53,8 +53,8 @@ export function editDistance(a: string, b: string, max = Infinity): number {
 
 /**
  * A register number the typed one is probably meant to be: same division, client and description
- * (exact, after normalizeNumberText), the project number and REV together at most
- * NEAR_MATCH_MAX_EDITS edits away, and the same doc type when the input has one. The typed number
+ * (exact, after normalizeNumberText), the same REV (a different REV is a different document), the
+ * project number at most NEAR_MATCH_MAX_EDITS edits away, and the same doc type when the input has one. The typed number
  * may leave the doc type out. Returned in hyphen form so it passes checkNumberTarget; null when
  * nothing is close, or when the input already is that register number. A Current row wins a tie.
  */
@@ -75,9 +75,8 @@ export function closeRegisterMatch(typed: unknown, rows: readonly NearMatchRow[]
     if (!m) continue;
     const [, project, docType, rev] = m;
     if (docType && docType !== parsed.docType.toUpperCase()) continue;
-    const d =
-      editDistance(project, normalizeNumberText(parsed.projectNumber), NEAR_MATCH_MAX_EDITS) +
-      editDistance(rev, normalizeNumberText(parsed.revision), NEAR_MATCH_MAX_EDITS);
+    if (rev !== normalizeNumberText(parsed.revision)) continue;
+    const d = editDistance(project, normalizeNumberText(parsed.projectNumber), NEAR_MATCH_MAX_EDITS);
     if (d > NEAR_MATCH_MAX_EDITS) continue;
     // Typed exactly (doc type included): nothing to suggest.
     if (d === 0 && docType) continue;
