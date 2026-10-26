@@ -46,6 +46,8 @@ interface Props {
   onRevisionChange: (rows: RevisionRow[]) => void;
   documentNumber: string;
   projectType?: string;
+  /** The saved WET template, so the logo agrees with print for a WET book with no saved type. */
+  wetTemplateId?: string;
   projectNumber?: string;
   onDocumentNumberChange?: (next: string) => void;
 }
@@ -105,6 +107,7 @@ export function OmCoverPanel({
   revisionRows,
   documentNumber,
   projectType,
+  wetTemplateId,
   projectNumber,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -155,7 +158,7 @@ export function OmCoverPanel({
 
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
   const logoW = clampLogoWidth(cover.logoWidthPercent ?? DEFAULT_LOGO_WIDTH_PCT);
-  const logoBrand = brandProjectType({ projectType: type, documentNumber });
+  const logoBrand = brandProjectType({ projectType, documentNumber, wetTemplateId });
   const logoSrc = brandLogoDataUrl(logoBrand);
   const label = brandLabel(logoBrand);
   const tableBlue = brandTableBlue(type);

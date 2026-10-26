@@ -1,5 +1,8 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from 'vitest';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { OmCoverPanel } from '@/components/OmCoverPanel';
 import { brandHeaderLogoDataUrl, brandLogoDataUrl } from '@/lib/brand-logos';
 import { brandProjectType, isWetBrandedMaster, WET_BRANDED_MASTER_DOC_NUMBERS } from '@/lib/om-brand-resolve';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
@@ -149,5 +152,45 @@ describe('saved user templates read their division from the row', () => {
     expect(savedTemplateDivision({ baseTemplateId: 'ps-go-by' })).toBe('PS');
     expect(savedTemplateDivision({ baseTemplateId: 'blank', projectType: 'TRT' })).toBe('TRT');
     expect(savedTemplateDivision({})).toBe('PS');
+  });
+});
+
+describe('builder cover panel, print cover and running header agree', () => {
+  const panelLogo = (projectType: string, documentNumber: string, wetTemplateId?: string) => {
+    const html = renderToStaticMarkup(
+      createElement(OmCoverPanel, {
+        cover: emptyCover(),
+        onCoverChange: () => {},
+        revisionRows: [],
+        onRevisionChange: () => {},
+        documentNumber,
+        projectType,
+        wetTemplateId,
+      })
+    );
+    const srcs = [...html.matchAll(/<img[^>]*src="([^"]+)"/g)].map((m) => m[1]);
+    return srcs.find((s) => s === WET_COVER || s === FTX_COVER) || null;
+  };
+  const surfaces = (projectType: string, documentNumber: string, wetTemplateId?: string) => ({
+    builder: panelLogo(projectType, documentNumber, wetTemplateId),
+    cover: renderCoverPageHtml({ projectType, documentNumber, wetTemplateId } as never, emptyCover()).includes(`src="${WET_COVER}"`)
+      ? WET_COVER
+      : FTX_COVER,
+    header: pageHeaderHtml(projectType, documentNumber, wetTemplateId).includes(`src="${WET_HEADER}"`) ? WET_HEADER : FTX_HEADER,
+  });
+
+  it('all three show WET for a WET-template book with no saved type', () => {
+    expect(surfaces('', OTHER_UNNUMBERED, 'plh-goby')).toEqual({ builder: WET_COVER, cover: WET_COVER, header: WET_HEADER });
+  });
+
+  it('all three stay PS for a saved PS book with a leftover WET template id', () => {
+    expect(surfaces('PS', OTHER_UNNUMBERED, 'plh-goby')).toEqual({ builder: FTX_COVER, cover: FTX_COVER, header: FTX_HEADER });
+    expect(surfaces('PS', 'MCI-PS-9999997-OMM-REV0', 'plh-goby')).toEqual({ builder: FTX_COVER, cover: FTX_COVER, header: FTX_HEADER });
+  });
+
+  it('the running header ignores the WET template id for every saved division', () => {
+    for (const [pt, num] of [['PS', 'MCI-PS-9999997-OMM-REV0'], ['CP', 'MCI-CP-9999997-OMM-REV0'], ['FB', 'MCI-FB-9999997-OMM-REV0'], ['TRT', 'MCI-TRT-9999997-OMM-REV0'], ['PS', OTHER_UNNUMBERED], ['CP', OTHER_UNNUMBERED]]) {
+      expect(pageHeaderHtml(pt, num, 'plh-goby')).toBe(pageHeaderHtml(pt, num));
+    }
   });
 });
