@@ -18,6 +18,8 @@ const MIN = 60 * 1000;
 export const EMAIL_IP_POLICY: ThrottlePolicy = { maxFailures: 5, windowMs: 15 * MIN, lockMs: 15 * MIN };
 export const EMAIL_POLICY: ThrottlePolicy = { maxFailures: 50, windowMs: 15 * MIN, lockMs: 15 * MIN };
 export const IP_POLICY: ThrottlePolicy = { maxFailures: 20, windowMs: 15 * MIN, lockMs: 15 * MIN };
+/** Register attempts per IP: 10 an hour, counted per request. */
+export const REGISTER_IP_POLICY: ThrottlePolicy = { maxFailures: 10, windowMs: 60 * MIN, lockMs: 15 * MIN };
 
 export interface ThrottleState {
   failures: number;
@@ -53,7 +55,9 @@ export function releasedState(prev: ThrottleState, policy: ThrottlePolicy): Thro
   return { failures, windowStart: prev.windowStart, lockedUntil };
 }
 
-function hashKey(kind: 'email' | 'ip' | 'emailip', value: string): string {
+export type ThrottleKeyKind = 'email' | 'ip' | 'emailip' | 'resetemail' | 'resetip' | 'pwchangeuserip' | 'registerip';
+
+export function hashKey(kind: ThrottleKeyKind, value: string): string {
   return `${kind}:${createHash('sha256').update(`${kind}:${value}`).digest('hex')}`;
 }
 
@@ -110,6 +114,9 @@ function keyPolicies(keys: ThrottleKeys): Array<[string, ThrottlePolicy]> {
   return list.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
 }
 
+/** The login form's [key, policy] list, for other password checks that share its throttle. */
+export const signInKeyPolicies = keyPolicies;
+
 /** Row-level operations inside one transaction. */
 export interface ThrottleTx {
   /** Create missing rows, then lock and return all of them. */
@@ -164,14 +171,53 @@ export async function reserveSignInAttempt(
   now = new Date(),
   store: ThrottleStore = prismaThrottleStore
 ): Promise<boolean> {
-  const list = keyPolicies(keys);
+  return reserveAttempt(keyPolicies(keys), now, store);
+}
+
+/** Count one attempt against each [key, policy]; false (nothing counted) when any is locked. */
+export async function reserveAttempt(
+  entries: Array<[string, ThrottlePolicy]>,
+  now = new Date(),
+  store: ThrottleStore = prismaThrottleStore
+): Promise<boolean> {
+  return (await reserveAttemptDetailed(entries, now, store)).ok;
+}
+
+export type Reservation = { ok: true } | { ok: false; retryAfterMs: number };
+
+/** Like reserveAttempt; when refused, says how long until the longest lock ends. */
+export async function reserveAttemptDetailed(
+  entries: Array<[string, ThrottlePolicy]>,
+  now = new Date(),
+  store: ThrottleStore = prismaThrottleStore
+): Promise<Reservation> {
+  const list = [...entries].sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
   return store.transaction(async (tx) => {
     const rows = await tx.lockRows(list.map(([k]) => k), now);
-    if (list.some(([k]) => isLocked(rows.get(k), now))) return false;
+    const locked = list.map(([k]) => rows.get(k)).filter((r) => isLocked(r, now));
+    if (locked.length) {
+      const until = Math.max(...locked.map((r) => new Date(r!.lockedUntil!).getTime()));
+      return { ok: false, retryAfterMs: Math.max(0, until - now.getTime()) };
+    }
     for (const [k, policy] of list) await tx.save(k, nextFailureState(rows.get(k), now, policy));
-    return true;
+    return { ok: true };
   });
 }
+
+/** Sign-in locks last 15 minutes; rounding up must never show more than that. */
+export const MAX_LOCK_MINUTES = 15;
+
+/** Whole minutes to show for a lock, from 1 up to MAX_LOCK_MINUTES. */
+export function lockMinutes(retryAfterMs: number): number {
+  return Math.min(MAX_LOCK_MINUTES, Math.max(1, Math.ceil(retryAfterMs / 60000)));
+}
+
+export function lockoutMessage(minutes: number): string {
+  return `Too many attempts. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
+}
+
+/** Prefix of the sign-in error code for a lock; the client turns it into lockoutMessage. */
+export const LOCKED_ERROR_PREFIX = 'LOCKED:';
 
 /** After a successful sign-in: clear the email and email+IP rows, hand the IP its attempt back. */
 export async function recordSignInSuccess(

@@ -15,6 +15,21 @@ const nextConfig: NextConfig = {
         source: '/fonts/:path+',
         headers: [{ key: 'Cache-Control', value: 'public, max-age=2592000' }],
       },
+      {
+        // A reset link's token must never leave in a Referer header or sit in a cache.
+        source: '/reset-password',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
+      {
+        source: '/api/auth/reset-password/:path*',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
     ];
   },
 };

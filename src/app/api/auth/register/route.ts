@@ -7,6 +7,14 @@ import {
 } from '@/lib/auth-users';
 import { validatePassword } from '@/lib/password-policy';
 import { isDatabaseConfigured } from '@/lib/prisma';
+import {
+  clientIpFromHeaders,
+  hashKey,
+  lockMinutes,
+  lockoutMessage,
+  REGISTER_IP_POLICY,
+  reserveAttemptDetailed,
+} from '@/lib/auth-throttle';
 
 export const runtime = 'nodejs';
 
@@ -29,6 +37,13 @@ export async function POST(req: NextRequest) {
 
     if (!email || !password) {
       return NextResponse.json({ error: 'Email and password are required.' }, { status: 400 });
+    }
+    const ip = clientIpFromHeaders(req.headers);
+    if (ip) {
+      const reservation = await reserveAttemptDetailed([[hashKey('registerip', ip), REGISTER_IP_POLICY]]);
+      if (!reservation.ok) {
+        return NextResponse.json({ error: lockoutMessage(lockMinutes(reservation.retryAfterMs)) }, { status: 429 });
+      }
     }
     // Password rules first, so the answer never depends on which email was typed.
     const policy = validatePassword(password);

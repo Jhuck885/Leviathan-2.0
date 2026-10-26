@@ -10,7 +10,11 @@ import {
 import {
   clientIpFromHeaders,
   throttleKeys,
-  reserveSignInAttempt,
+  LOCKED_ERROR_PREFIX,
+  lockMinutes,
+  reserveAttemptDetailed,
+  signInKeyPolicies,
+  type Reservation,
   recordSignInSuccess,
 } from './auth-throttle';
 
@@ -51,14 +55,16 @@ export const authOptions: NextAuthOptions = {
         if (!email || !password) return null;
 
         const keys = throttleKeys(email, clientIpFromHeaders(req?.headers));
-        // The attempt is counted before the password check; a locked key gets the
-        // same answer as a wrong password.
+        // The attempt is counted before the password check. A locked key gets the lock
+        // message (how long to wait) whether or not the account exists.
+        let reservation: Reservation;
         try {
-          if (!(await reserveSignInAttempt(keys))) return null;
+          reservation = await reserveAttemptDetailed(signInKeyPolicies(keys));
         } catch (err) {
           console.error('sign-in throttle unavailable', err);
           return null;
         }
+        if (!reservation.ok) throw new Error(LOCKED_ERROR_PREFIX + lockMinutes(reservation.retryAfterMs));
 
         const user = await verifyUserCredentials(email, password);
         if (!user) return null;
@@ -97,7 +103,9 @@ export const authOptions: NextAuthOptions = {
       try {
         account = await getPasswordChangedAt(token.email);
       } catch (err) {
-        // A database hiccup must not sign everyone out; keep the session.
+        // Fails open on purpose: a database hiccup must not sign everyone out, so the session is
+        // kept. Trade-off: while the database is unreachable, a session that a password change
+        // should have ended stays valid until the check succeeds again.
         console.error('session password check failed', err);
         return token;
       }

@@ -24,6 +24,8 @@ type Authorize = (c: Record<string, string>, req: unknown) => Promise<unknown>;
 const provider = authOptions.providers[0] as unknown as { options: { authorize: Authorize } };
 const authorize = (email: string, password: string, ip = '203.0.113.7') =>
   provider.options.authorize({ email, password }, { headers: { 'x-forwarded-for': ip } });
+// A locked key makes authorize throw LOCKED:<minutes>; next-auth hands that to the client as res.error.
+const outcome = (p: Promise<unknown>) => p.catch((e: Error) => e.message);
 const jwt = authOptions.callbacks!.jwt! as unknown as (a: { token: Record<string, unknown>; user?: unknown }) => Promise<Record<string, unknown>>;
 
 const GOOD = 'Right#pass1';
@@ -40,16 +42,24 @@ beforeEach(() => {
 
 describe('credentials sign-in', () => {
   it('30 parallel wrong guesses for one email run at most 5 password checks; the right password is then refused', async () => {
-    const results = await Promise.all(Array.from({ length: 30 }, () => authorize('a@motorcontrols.com', 'Wrong#pass1')));
-    expect(results.every((r) => r === null)).toBe(true);
+    const results = await Promise.all(Array.from({ length: 30 }, () => outcome(authorize('a@motorcontrols.com', 'Wrong#pass1'))));
+    expect(results.every((r) => r === null || r === 'LOCKED:15')).toBe(true);
+    expect(results.filter((r) => r === 'LOCKED:15').length).toBeGreaterThanOrEqual(25);
     expect(m.verify.mock.calls.length).toBeLessThanOrEqual(5);
     m.verify.mockClear();
-    expect(await authorize('a@motorcontrols.com', GOOD)).toBeNull();
+    expect(await outcome(authorize('a@motorcontrols.com', GOOD))).toBe('LOCKED:15');
     expect(m.verify).not.toHaveBeenCalled();
   });
 
+  it('an unknown email locks the same way, with the same minutes', async () => {
+    m.verify.mockResolvedValue(null);
+    const seen = [];
+    for (let i = 0; i < 6; i++) seen.push(await outcome(authorize('nobody@motorcontrols.com', 'Wrong#pass1')));
+    expect(seen).toEqual([null, null, null, null, null, 'LOCKED:15']);
+  });
+
   it('the locked email still signs in from another IP', async () => {
-    for (let i = 0; i < 6; i++) await authorize('a@motorcontrols.com', 'Wrong#pass1');
+    for (let i = 0; i < 6; i++) await outcome(authorize('a@motorcontrols.com', 'Wrong#pass1'));
     expect(await authorize('a@motorcontrols.com', GOOD, '198.51.100.9')).toMatchObject({ email: 'a@motorcontrols.com' });
   });
 

@@ -141,8 +141,13 @@ export async function getPasswordChangedAt(
 // check. Built at module load so the first refusal is not slower than later ones.
 const DUMMY_HASH = bcrypt.hashSync(`unused-${Math.random()}`, 10);
 
-async function refuseAfterDummyCompare(password: string): Promise<null> {
+/** One bcrypt check against a throwaway hash, so a refusal takes as long as a real check. */
+export async function dummyPasswordCompare(password: string): Promise<void> {
   await verifyPassword(password, DUMMY_HASH);
+}
+
+async function refuseAfterDummyCompare(password: string): Promise<null> {
+  await dummyPasswordCompare(password);
   return null;
 }
 
