@@ -41,6 +41,17 @@ function p2002() {
     db.rows.set(where.documentNumber, row);
     return row;
   },
+  // Renumbering in place (moveFull): the row keeps its id and createdAt.
+  update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+    const prev = [...db.rows.values()].find((r) => r.id === where.id);
+    if (!prev) throw new Error('Record to update not found.');
+    const n = String(data.documentNumber ?? prev.documentNumber);
+    if (n !== prev.documentNumber && db.rows.has(n)) throw p2002();
+    const row = { ...prev, ...data, documentNumber: n, updatedAt: new Date() } as Row;
+    db.rows.delete(prev.documentNumber);
+    db.rows.set(n, row);
+    return row;
+  },
   deleteMany: async ({ where }: { where: { documentNumber: string } }) => {
     const had = db.rows.delete(where.documentNumber);
     return { count: had ? 1 : 0 };
