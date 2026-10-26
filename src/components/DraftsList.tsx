@@ -402,7 +402,11 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                         type="checkbox"
                         checked={selected.has(d.documentNumber)}
                         onChange={() => toggleOne(d.documentNumber)}
-                        aria-label={`Select ${d.documentNumber}`}
+                        aria-label={
+                          isPlaceholderDocNumber(d.documentNumber)
+                            ? `Select UNNUMBERED ${d.client || unnumberedLabel(d)}, ${d.description || '\u2014'}, ${formatWhen(d.updatedAt)}`
+                            : `Select ${d.documentNumber}`
+                        }
                       />
                     </td>
                     <td className="py-2.5 pr-2 align-top">
