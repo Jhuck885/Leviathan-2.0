@@ -6,7 +6,7 @@ import {
   registerRowOpensOm,
   writeLaunchContext,
 } from '@/lib/om-register-launch';
-import { readBootContext } from '@/lib/om-open-context';
+import { LAUNCHED_HERE, isLaunchedHere, readBootContext } from '@/lib/om-open-context';
 import { DEFAULT_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
 import { DEFAULT_PS_TEMPLATE_ID } from '@/lib/om-ps-templates';
 import { DEFAULT_CP_TEMPLATE_ID } from '@/lib/om-cp-templates';
@@ -212,5 +212,28 @@ describe('register O&M button on a number that already has a book', () => {
     expect(registerOmContext(row(), down).wetTemplateId).toBe('plh-goby');
     const thrown = await fetchSavedBook('n', (async () => { throw new Error('offline'); }) as unknown as typeof fetch);
     expect(thrown.status).toBe('unknown');
+  });
+});
+
+describe('register O&M button stored context (single launch mark)', () => {
+  it('stores exactly what the earlier hard-coded launchedHere version stored, in the same order', () => {
+    for (const entry of [row(), row({ projectType: 'PS' }), row({ category: 'eng', docType: 'OMM' } as Partial<DocumentRegisterEntry>)]) {
+      const ctx = registerOmContext(entry);
+      const store = quotaStore(1e6);
+      expect(writeLaunchContext(entry.documentNumber, ctx, store)).toBe(true);
+      expect(store.getItem('mci_om_context')).toBe(JSON.stringify({ ...ctx, launchedHere: true }));
+      expect(store.writes).toEqual(['mci_om_context', 'mci_om_server_known_' + entry.documentNumber]);
+      expect(store.getItem('mci_om_server_known_' + entry.documentNumber)).toBe('0');
+      expect(ctx).not.toHaveProperty('launchedHere');
+    }
+  });
+
+  it('takes the mark from launchContext rather than its own copy', () => {
+    const entry = row();
+    const store = quotaStore(1e6);
+    writeLaunchContext(entry.documentNumber, registerOmContext(entry), store);
+    const stored = JSON.parse(store.getItem('mci_om_context') as string);
+    expect(stored[LAUNCHED_HERE]).toBe(true);
+    expect(isLaunchedHere(stored)).toBe(true);
   });
 });

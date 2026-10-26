@@ -83,7 +83,18 @@ export function writeLaunchContext(
   ctx: Record<string, unknown>,
   store: Store & Partial<Pick<Storage, 'length' | 'key'>>
 ): boolean {
-  const json = JSON.stringify({ ...ctx, launchedHere: true });
+  // launchContext marks the context (the single source of the launch mark) and records that the
+  // number is not yet on the server. That record is held back and written only once the context
+  // itself is stored, so a launch this browser refuses leaves it as it was.
+  const held: Array<[string, string]> = [];
+  const marked = launchContext(documentNumber, ctx, {
+    getItem: (k) => store.getItem(k),
+    setItem: (k, v) => {
+      held.push([k, v]);
+    },
+    removeItem: () => {},
+  });
+  const json = JSON.stringify(marked);
   const put = (value: string): boolean => {
     try {
       store.setItem('mci_om_context', value);
@@ -109,7 +120,13 @@ export function writeLaunchContext(
       return false;
     }
   }
-  launchContext(documentNumber, ctx, store);
+  for (const [k, v] of held) {
+    try {
+      store.setItem(k, v);
+    } catch {
+      
+    }
+  }
   return true;
 }
 
