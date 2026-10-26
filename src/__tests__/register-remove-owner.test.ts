@@ -47,6 +47,7 @@ describe('DELETE /api/register/[id]', () => {
     const res = await call();
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: REGISTER_REMOVE_FORBIDDEN_MESSAGE });
+    expect(REGISTER_REMOVE_FORBIDDEN_MESSAGE).toBe('Only the owner can delete this entry. Ask them to delete it.');
   });
 
   it('never reaches the register for a non-owner', async () => {

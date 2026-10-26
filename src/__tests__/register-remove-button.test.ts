@@ -45,16 +45,18 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function render(email: string | null) {
+async function render(email: string | null, canClearRegister = false) {
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
   await act(async () => {
-    root!.render(createElement(SessionEmailContext.Provider, { value: email }, createElement(DocumentNumberGenerator)));
+    root!.render(createElement(SessionEmailContext.Provider, { value: email }, createElement(DocumentNumberGenerator, { canClearRegister })));
   });
   await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
   expect(host.textContent).toContain(NUMBER);
 }
+const spacer = () => host!.querySelector('[data-remove-spacer]') as HTMLElement | null;
+const clearAllButton = () => [...host!.querySelectorAll('button')].find((b) => b.textContent === 'Clear all') ?? null;
 const removeButton = () => host!.querySelector(`button[aria-label="Remove ${NUMBER}"]`) as HTMLButtonElement | null;
 
 describe('register row remove (×) button', () => {
@@ -62,6 +64,25 @@ describe('register row remove (×) button', () => {
     await render('docnum.writer@motorcontrols.com');
     expect(removeButton()).toBeNull();
     expect([...host!.querySelectorAll('button')].some((b) => b.textContent === '×')).toBe(false);
+  });
+
+  it('leaves an aria-hidden spacer with the same classes where the × would be', async () => {
+    await render(OWNER_EMAIL);
+    const buttonClass = removeButton()!.className;
+    act(() => root?.unmount());
+    host?.remove();
+    await render('docnum.writer@motorcontrols.com');
+    const s = spacer();
+    expect(s).not.toBeNull();
+    expect(s!.tagName).toBe('SPAN');
+    expect(s!.getAttribute('aria-hidden')).toBe('true');
+    expect(s!.className.startsWith(buttonClass)).toBe(true);
+    expect(s!.className).toContain('invisible');
+  });
+
+  it('owner rows have no spacer', async () => {
+    await render(OWNER_EMAIL);
+    expect(spacer()).toBeNull();
   });
 
   it('is hidden with no session email', async () => {
@@ -79,9 +100,26 @@ describe('register row remove (×) button', () => {
     await render(OWNER_EMAIL);
     await act(async () => { removeButton()!.click(); });
     await act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-    expect(host!.textContent).toContain(REGISTER_REMOVE_FORBIDDEN_MESSAGE);
+    expect(host!.textContent).toContain('Only the owner can delete this entry. Ask them to delete it.');
     expect(host!.textContent).toContain(NUMBER);
     expect(removeButton()).not.toBeNull();
     expect(alert).not.toHaveBeenCalled();
+  });
+});
+
+describe('register Clear all button', () => {
+  it('is hidden unless the page says the user can clear the register', async () => {
+    await render('docnum.writer@motorcontrols.com');
+    expect(clearAllButton()).toBeNull();
+  });
+
+  it('is hidden for the owner too when the owner is not a register admin', async () => {
+    await render(OWNER_EMAIL, false);
+    expect(clearAllButton()).toBeNull();
+  });
+
+  it('is shown when the page says the user can clear the register', async () => {
+    await render('docnum.writer@motorcontrols.com', true);
+    expect(clearAllButton()).not.toBeNull();
   });
 });
