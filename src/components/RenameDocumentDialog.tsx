@@ -4,7 +4,7 @@ import { useState, useEffect, useContext } from 'react';
 import { OmPopupClose } from './OmPopupClose';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
-import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
+import { isPlaceholderDocNumber, manualStatusOf, unnumberedLabel } from '@/lib/om-unnumbered';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
 import {
   MAYBE_OPEN_IN_OTHER_TAB_CONFIRM,
@@ -19,6 +19,8 @@ import {
 } from '@/lib/om-open-book-save';
 import { hasOwedServerSave, OWED_SAVE_OPEN_HERE_MESSAGE, OWED_SAVE_WAITING_MESSAGE } from '@/lib/om-save-command';
 import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
+import { looksLikeMciNumber } from '@/lib/register-near-match';
+import { findCloseRegisterNumber } from '@/lib/register-api';
 import {
   bareRevision,
   getRevisionLabel,
@@ -48,6 +50,17 @@ export type RenameCtx = {
   docTypeName?: string;
   manualStatus?: string;
 };
+
+/** Pause after typing before asking the register for a close number. */
+const REGISTER_LOOKUP_DELAY_MS = 350;
+/** Shared focus ring (style guide rev2 §4): 2px #1565A3, 2px offset. */
+const FOCUS_RING_CLASS = 'focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2';
+const INPUT_OK_CLASS = `border-mci-border ${FOCUS_RING_CLASS}`;
+/** Danger border while the field is in error; focus keeps a ring, in the danger colour. */
+const INPUT_ERROR_CLASS = 'border-[#C41230] focus:outline-none focus:ring-2 focus:ring-[#C41230] focus:ring-offset-2';
+const ERROR_BOX_CLASS = 'rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[12px] text-red-700';
+const SUGGESTION_LINK_CLASS =
+  'font-mono font-semibold text-[#1565A3] underline break-all hover:text-[#0F4C7D] rounded-sm focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2';
 
 type Props = {
   open: boolean;
@@ -236,7 +249,23 @@ export function RenameDocumentDialog({
   const [revision, setRevision] = useState('0.2');
   const [changeDescription, setChangeDescription] = useState('');
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setErrorText] = useState('');
+  // True while `error` is about the typed number itself: the field shows the danger border.
+  const [numberInvalid, setNumberInvalid] = useState(false);
+  const setError = (message: string) => {
+    setErrorText(message);
+    setNumberInvalid(false);
+  };
+  const setNumberError = (message: string) => {
+    setErrorText(message);
+    setNumberInvalid(message !== '');
+  };
+  const fieldInvalid = mode === 'correct' && numberInvalid && error !== '';
+  // A one-click fix offered under a missing-doc-type error; it only fills the field, never submits.
+  const [suggestion, setSuggestion] = useState('');
+  // An existing register number the typed one is probably meant to be (one or two characters off,
+  // same client and description). Only offered; clicking it fills the field, never submits.
+  const [registerMatch, setRegisterMatch] = useState('');
   const [adminTo, setAdminTo] = useState(from);
   const [adminPlan, setAdminPlan] = useState<AdminPlan | null>(null);
   const [adminEdits, setAdminEdits] = useState<NumberEdit[] | null>(null);
@@ -245,6 +274,9 @@ export function RenameDocumentDialog({
   const owner = isOwner(useContext(SessionEmailContext));
 
   const unnumbered = isPlaceholderDocNumber(from);
+  // Same Master/Working label the Current number box shows (unnumberedLabel).
+  const master =
+    unnumbered && manualStatusOf({ documentNumber: from, manualStatus: initialCtx?.manualStatus }) === 'Master';
 
   useEffect(() => {
     if (!open) return;
@@ -256,11 +288,27 @@ export function RenameDocumentDialog({
     setRevision(suggestNext(initialCtx?.revision || from.match(/REV([0-9A-Za-z.]+)$/i)?.[1] || ''));
     setChangeDescription('');
     setError('');
+    setSuggestion('');
     setBusy(false);
     setAdminTo(from);
     setAdminPlan(null);
     setAdminEdits(null);
   }, [open, from, initialCtx?.projectNumber, initialCtx?.client, initialCtx?.description, initialCtx?.revision]);
+
+  useEffect(() => {
+    setRegisterMatch('');
+    if (!open || mode !== 'correct' || to.trim() === from || !looksLikeMciNumber(to)) return;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => {
+      void findCloseRegisterNumber(to.trim(), ctl.signal).then((match) => {
+        if (!ctl.signal.aborted) setRegisterMatch(match || '');
+      });
+    }, REGISTER_LOOKUP_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      ctl.abort();
+    };
+  }, [open, mode, to, from]);
 
   if (!open) return null;
 
@@ -294,8 +342,9 @@ export function RenameDocumentDialog({
       client: client.trim(),
       description: description.trim(),
     };
+    setSuggestion('');
     if (!next) {
-      setError(unnumbered ? 'Enter the document number for this manual.' : 'Enter the corrected document number.');
+      setNumberError(unnumbered ? 'Enter the document number for this manual.' : 'Enter the corrected document number.');
       return;
     }
     if (unnumbered) {
@@ -315,9 +364,12 @@ export function RenameDocumentDialog({
           return prep.ok;
         },
         division: manualDivision(initialCtx?.projectType, from),
+        docType: initialCtx?.docType,
       });
       if (!result.ok) {
-        setError(blocked ?? result.error);
+        if (blocked === null && result.numberField) setNumberError(result.error);
+        else setError(blocked ?? result.error);
+        setSuggestion(blocked === null && result.suggestion ? result.suggestion : '');
         setBusy(false);
         return;
       }
@@ -333,9 +385,13 @@ export function RenameDocumentDialog({
       setError('Change the client, project number, description, or the document number.');
       return;
     }
-    const target = checkNumberTarget(from, next, { division: manualDivision(initialCtx?.projectType, from) });
+    const target = checkNumberTarget(from, next, {
+      division: manualDivision(initialCtx?.projectType, from),
+      docType: initialCtx?.docType,
+    });
     if (!target.ok) {
-      setError(target.error);
+      setNumberError(target.error);
+      setSuggestion(target.suggestion || '');
       return;
     }
     setBusy(true);
@@ -359,7 +415,7 @@ export function RenameDocumentDialog({
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 409 && data.code === BOOK_EXISTS_CODE) {
-        setError(BOOK_EXISTS_MESSAGE);
+        setNumberError(BOOK_EXISTS_MESSAGE);
         setBusy(false);
         return;
       }
@@ -593,6 +649,16 @@ export function RenameDocumentDialog({
             </div>
           </div>
 
+          {master ? (
+            <p
+              data-master-number-warning
+              className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px] text-amber-800"
+            >
+              This book is a master. Assigning a number turns this master into a numbered manual, and it stops being the
+              master. To number a new manual, start a new book from the master instead.
+            </p>
+          ) : null}
+
           {mode === 'admin' && adminPlan ? (
             <div>
               <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
@@ -744,11 +810,56 @@ export function RenameDocumentDialog({
                 <input
                   type="text"
                   value={to}
-                  onChange={(e) => setTo(e.target.value)}
-                  className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
+                  onChange={(e) => {
+                    setTo(e.target.value);
+                    if (suggestion) setSuggestion('');
+                    if (error) setError('');
+                  }}
+                  aria-label={unnumbered ? 'Document number' : 'Corrected document number'}
+                  aria-invalid={fieldInvalid ? true : undefined}
+                  aria-describedby={fieldInvalid ? 'rename-doc-error' : undefined}
+                  className={`w-full rounded border px-2.5 py-2 font-mono text-[13px] ${fieldInvalid ? INPUT_ERROR_CLASS : INPUT_OK_CLASS}`}
                   placeholder={DOCUMENT_NUMBER_EXAMPLE}
                   autoFocus
                 />
+                {error ? (
+                  <p id="rename-doc-error" role="alert" className={`mt-1.5 ${ERROR_BOX_CLASS}`}>
+                    {error}
+                  </p>
+                ) : null}
+                {registerMatch ? (
+                  <p data-register-suggestion className="mt-1.5 text-[12px] text-[#4A4A4A]">
+                    On the register:{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTo(registerMatch);
+                        setRegisterMatch('');
+                        setSuggestion('');
+                        setError('');
+                      }}
+                      className={SUGGESTION_LINK_CLASS}
+                    >
+                      {registerMatch}
+                    </button>
+                  </p>
+                ) : null}
+                {error && suggestion && suggestion !== registerMatch ? (
+                  <p data-number-suggestion className="mt-1.5 text-[12px] text-[#4A4A4A]">
+                    {registerMatch ? 'Or add the type:' : 'Add the type:'}{' '}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setTo(suggestion);
+                        setSuggestion('');
+                        setError('');
+                      }}
+                      className={SUGGESTION_LINK_CLASS}
+                    >
+                      {suggestion}
+                    </button>
+                  </p>
+                ) : null}
                 <p className="mt-1 text-[10px] text-gray-400">
                   Change the client, project number, or description without touching the document number.
                   Change the number only if this draft was never issued. A Current number has to be revised, not renamed.
@@ -763,7 +874,7 @@ export function RenameDocumentDialog({
                     type="text"
                     value={projectNumber}
                     onChange={(e) => setProjectNumber(e.target.value)}
-                    className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                    className={`w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] ${FOCUS_RING_CLASS}`}
                   />
                 </div>
                 <div>
@@ -774,7 +885,7 @@ export function RenameDocumentDialog({
                     type="text"
                     value={client}
                     onChange={(e) => setClient(e.target.value)}
-                    className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                    className={`w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] ${FOCUS_RING_CLASS}`}
                   />
                 </div>
               </div>
@@ -786,14 +897,14 @@ export function RenameDocumentDialog({
                   type="text"
                   value={description}
                   onChange={(e) => setDescription(e.target.value)}
-                  className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
+                  className={`w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] ${FOCUS_RING_CLASS}`}
                 />
               </div>
             </>
           )}
 
-          {error ? (
-            <p id="rename-doc-error" role="alert" className="rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[12px] text-red-700">
+          {mode !== 'correct' && error ? (
+            <p id="rename-doc-error" role="alert" className={ERROR_BOX_CLASS}>
               {error}
             </p>
           ) : null}

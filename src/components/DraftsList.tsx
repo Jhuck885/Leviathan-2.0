@@ -66,6 +66,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     client: string;
     description: string;
     projectType: string;
+    manualStatus?: string;
   } | null>(null);
 
   const load = useCallback(async () => {
@@ -267,6 +268,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       client: d.client || '',
       description: d.description || '',
       projectType: d.projectType || '',
+      ...(d.manualStatus ? { manualStatus: d.manualStatus } : {}),
     });
   };
 
@@ -470,6 +472,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           client: renameMeta?.client,
           description: renameMeta?.description,
           projectType: renameMeta?.projectType,
+          manualStatus: renameMeta?.manualStatus,
         }}
         onClose={() => {
           setRenameFrom(null);
