@@ -4,7 +4,11 @@ import { authOptions } from '@/lib/auth';
 import { isDatabaseConfigured } from '@/lib/prisma';
 import { checkRegisterClear } from '@/lib/register-admin';
 import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
-import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
+import { bareRevision, parseDocumentNumber } from '@/domain/document-number';
+import {
+  getPrismaDocumentRegisterRepository,
+  registerCurrentConflictMessage,
+} from '@/repositories/implementations/prisma-document-register-repository';
 
 export const runtime = 'nodejs';
 
@@ -63,10 +67,31 @@ export async function POST(req: NextRequest) {
       );
     }
 
+    // The number is the record: the body's baseKey and revision must be the ones the number spells.
+    const parsed = parseDocumentNumber(documentNumber);
+    const baseKey = String(body.baseKey || '');
+    const revision = String(body.revision || '');
+    if (!parsed) {
+      return NextResponse.json({ error: `${documentNumber} is not a valid document number.` }, { status: 400 });
+    }
+    if (parsed.baseKey !== baseKey || bareRevision(parsed.revision).toUpperCase() !== bareRevision(revision).toUpperCase()) {
+      return NextResponse.json(
+        { error: `${documentNumber} does not match its project, type or revision. Regenerate the number and try again.` },
+        { status: 400 }
+      );
+    }
+
     const repo = getPrismaDocumentRegisterRepository();
+    const current = await repo.getCurrentByBaseKey(baseKey);
+    if (current) {
+      return NextResponse.json(
+        { error: registerCurrentConflictMessage(current.documentNumber) },
+        { status: 409 }
+      );
+    }
     const entry = await repo.add({
       documentNumber,
-      baseKey: String(body.baseKey || ''),
+      baseKey,
       projectType: body.projectType,
       projectTypeName: String(body.projectTypeName || ''),
       projectNumber: String(body.projectNumber || ''),
@@ -75,7 +100,7 @@ export async function POST(req: NextRequest) {
       category: body.category,
       docType: String(body.docType || ''),
       docTypeName: String(body.docTypeName || ''),
-      revision: String(body.revision || ''),
+      revision,
       revisionType: body.revisionType,
       revisionLabel: String(body.revisionLabel || ''),
       status: 'Current',
@@ -86,7 +111,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ entry, database: true });
   } catch (err) {
     const msg = err instanceof Error ? err.message : 'Failed to add';
-    const status = msg.includes('already in the register') ? 409 : 500;
+    const status = msg.includes('already in the register') || msg.includes('use Revise to issue') ? 409 : 500;
     console.error('POST /api/register', err);
     return NextResponse.json({ error: msg }, { status });
   }

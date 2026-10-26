@@ -199,6 +199,8 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
   const canOpenWsp = !!fullNumber && isWsp && wspTemplateReady;
   const canOpenEngOmm = !!fullNumber && isEngOmm;
   const canOpenPcn = !!fullNumber && isPcn;
+  // These documents have one button, Register & Open; the others only go on the register.
+  const opensBuilder = category === 'om' || isEngOmm || isWsp || isPcn;
 
   function selectProject(code: ProjectTypeCode) {
     setProjectType(code);
@@ -234,12 +236,13 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     setRevisionType(type);
   }
 
-  async function handleAddToRegister() {
-    if (!fullNumber || !projectType || !category || !revision || !revisionType) return;
+  /** Adds the generated number to the register; the saved row, or null after telling the user why not. */
+  async function registerNumber(): Promise<DocumentRegisterEntry | null> {
+    if (!fullNumber || !projectType || !category || !revision || !revisionType) return null;
     const baseKey = buildBaseKey(projectType, projectNumber, currentDocType);
-    if (!baseKey) return;
+    if (!baseKey) return null;
     try {
-      await addToRegister({
+      const row = await addToRegister({
         documentNumber: fullNumber,
         baseKey,
         projectType,
@@ -257,13 +260,26 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
         supersededBy: null,
       });
       await loadRegister();
+      return row?.documentNumber === fullNumber ? row : null;
     } catch (err) {
       alert(err instanceof Error ? err.message : 'Failed to add');
+      return null;
     }
   }
 
-  async function openCartaBuilder(): Promise<boolean> {
-    if (!fullNumber) return false;
+  async function handleAddToRegister() {
+    await registerNumber();
+  }
+
+  /** Register & Open: the builder opens only on a number the register has just returned. */
+  async function registerAndOpen(): Promise<boolean> {
+    const row = await registerNumber();
+    if (!row) return false;
+    return openCartaBuilder(row);
+  }
+
+  async function openCartaBuilder(row: DocumentRegisterEntry): Promise<boolean> {
+    if (!fullNumber || row.documentNumber !== fullNumber) return false;
     const openingWsp = isWspDocType(currentDocType);
     const openingEngOmm = isEngineeringOmm(category, currentDocType);
     const openingPcn = isPcnDoc(category, currentDocType);
@@ -695,18 +711,20 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
             )}
           </div>
           <div className="flex gap-2 flex-wrap">
-            <button type="button" disabled={!canAdd} onClick={handleAddToRegister} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 disabled:opacity-35 hover:bg-mci-red-dark">+ Add to Register</button>
+            {!opensBuilder && (
+              <button type="button" disabled={!canAdd} onClick={handleAddToRegister} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 disabled:opacity-35 hover:bg-mci-red-dark">+ Add to Register</button>
+            )}
             {category === 'om' && fullNumber && (
-              <button type="button" disabled={!canOpenOm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', openCartaBuilder)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Open O&M Builder'}</button>
+              <button type="button" disabled={!canOpenOm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
             )}
             {isEngOmm && fullNumber && (
-              <button type="button" disabled={!canOpenEngOmm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', openCartaBuilder)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Open O&M Builder'}</button>
+              <button type="button" disabled={!canOpenEngOmm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
             )}
             {isWsp && fullNumber && (
-              <button type="button" disabled={!canOpenWsp || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', openCartaBuilder)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Open Written Specs'}</button>
+              <button type="button" disabled={!canOpenWsp || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
             )}
             {isPcn && fullNumber && (
-              <button type="button" disabled={!canOpenPcn || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', openCartaBuilder)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Open PCN'}</button>
+              <button type="button" disabled={!canOpenPcn || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
             )}
             <button type="button" onClick={resetForm} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-transparent text-gray-500 border-gray-300 uppercase tracking-wide h-9 hover:bg-gray-50">Reset</button>
           </div>

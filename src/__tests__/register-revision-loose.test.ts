@@ -191,3 +191,27 @@ describe('add refuses a number already Current under another spelling', () => {
     expect(snap()).toBe(before);
   });
 });
+
+describe('add never supersedes the Current row of a document', () => {
+  it('refuses a new number on a baseKey that already has a Current row and changes nothing', async () => {
+    seed(N, 'Current');
+    const before = snap();
+    const rest = { ...db.rows[0] } as Record<string, unknown>;
+    delete rest.id;
+    delete rest.createdAt;
+    delete rest.updatedAt;
+    await expect(
+      repo.add({ ...rest, documentNumber: N1, revision: '0.1', status: 'Current' } as never)
+    ).rejects.toThrow(/use Revise/);
+    expect(snap()).toBe(before);
+  });
+
+  it('Revise still supersedes: the old row becomes Superseded and the new one Current', async () => {
+    seed(N, 'Current');
+    await repo.issueNextRevision(input(N));
+    expect(db.rows.map((r) => [r.documentNumber, r.status, r.supersededBy])).toEqual([
+      [N, 'Superseded', N1],
+      [N1, 'Current', null],
+    ]);
+  });
+});

@@ -1,14 +1,18 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const repo = vi.hoisted(() => ({ add: vi.fn() }));
+const repo = vi.hoisted(() => ({ add: vi.fn(), getCurrentByBaseKey: vi.fn() }));
 
 vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'writer@motorcontrols.com' } }) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/prisma', () => ({ isDatabaseConfigured: () => true, prisma: {} }));
 vi.mock('@/lib/register-admin', () => ({ checkRegisterClear: async () => ({ ok: false }) }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
-  getPrismaDocumentRegisterRepository: () => ({ add: (...a: unknown[]) => repo.add(...a) }),
+  getPrismaDocumentRegisterRepository: () => ({
+    add: (...a: unknown[]) => repo.add(...a),
+    getCurrentByBaseKey: (...a: unknown[]) => repo.getCurrentByBaseKey(...a),
+  }),
+  registerCurrentConflictMessage: (n: string) => `${n} is already Current in the register. Open it from its register row, or use Revise to issue a new revision.`,
 }));
 
 import { POST } from '@/app/api/register/route';
@@ -18,11 +22,12 @@ const post = (documentNumber: string) =>
     new Request('http://localhost/api/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ documentNumber, projectType: 'PS', category: 'om', docType: 'OMM', revision: '0.1' }),
+      body: JSON.stringify({ documentNumber, baseKey: 'PS|9999997|OMM', projectType: 'PS', category: 'om', docType: 'OMM', revision: '0' }),
     }) as unknown as NextRequest
   );
 
 beforeEach(() => {
+  repo.getCurrentByBaseKey.mockReset().mockResolvedValue(null);
   repo.add.mockReset().mockImplementation(async (e: Record<string, unknown>) => ({ id: 'r1', ...e }));
 });
 
