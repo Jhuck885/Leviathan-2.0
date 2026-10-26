@@ -58,7 +58,12 @@ import {
 import { blankBookPayload } from '@/lib/om-start-blank';
 import { isWspDocType } from '@/lib/om-template-wsp';
 import { setBlankOmSession } from '@/lib/om-blank-flag';
-import { launchContext } from '@/lib/om-open-context';
+import {
+  LAUNCH_STORAGE_FULL_MESSAGE,
+  registerOmContext,
+  registerRowOpensOm,
+  writeLaunchContext,
+} from '@/lib/om-register-launch';
 
 const EM = '\u2013';
 
@@ -327,34 +332,22 @@ export function DocumentNumberGenerator() {
       }
     }
 
-    localStorage.setItem('mci_om_context', JSON.stringify(launchContext(fullNumber, ctx, localStorage)));
+    if (!writeLaunchContext(fullNumber, ctx, localStorage)) {
+      alert(LAUNCH_STORAGE_FULL_MESSAGE);
+      return;
+    }
     setBlankOmSession(openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank');
     window.location.href = '/om-builder';
   }
 
   function openOMFromRegister(entry: DocumentRegisterEntry) {
-    const wspRow = isWspDocType(entry.docType);
-    const engOmmRow = isEngineeringOmm(entry.category, entry.docType);
-    const pcnRow = isPcnDoc(entry.category, entry.docType);
-    if ((!wspRow && !engOmmRow && !pcnRow && entry.category !== 'om') || entry.status !== 'Current') return;
-    const ctx: Record<string, string> = {
-      documentNumber: entry.documentNumber,
-      projectType: entry.projectType,
-      projectNumber: entry.projectNumber,
-      client: entry.client,
-      description: entry.description,
-      docType: entry.docType,
-      docTypeName: entry.docTypeName,
-      revision: entry.revision,
-      revisionLabel: entry.revisionLabel,
-    };
-    if (!wspRow && !engOmmRow && entry.projectType === 'PS') ctx.psTemplateId = DEFAULT_PS_TEMPLATE_ID;
-    if (!wspRow && !engOmmRow && entry.projectType === 'TRT') ctx.wetTemplateId = DEFAULT_WET_TEMPLATE_ID;
-    if (!wspRow && !engOmmRow && entry.projectType === 'CP') ctx.psTemplateId = DEFAULT_CP_TEMPLATE_ID;
-    if (wspRow) ctx.wspTemplateId = defaultWspTemplateId(entry.projectType);
-    if (engOmmRow) ctx.blankDocument = '1';
-    localStorage.setItem('mci_om_context', JSON.stringify(launchContext(entry.documentNumber, ctx, localStorage)));
-    setBlankOmSession(engOmmRow);
+    if (!registerRowOpensOm(entry)) return;
+    const ctx = registerOmContext(entry);
+    if (!writeLaunchContext(entry.documentNumber, ctx, localStorage)) {
+      alert(LAUNCH_STORAGE_FULL_MESSAGE);
+      return;
+    }
+    setBlankOmSession(isEngineeringOmm(entry.category, entry.docType));
     window.location.href = '/om-builder';
   }
 

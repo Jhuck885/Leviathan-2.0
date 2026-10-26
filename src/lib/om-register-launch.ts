@@ -1,0 +1,147 @@
+import type { DocumentRegisterEntry } from '@/domain/types';
+import { isEngineeringOmm, isPcnDoc } from '@/domain/config/taxonomies';
+import { DEFAULT_WET_TEMPLATE_ID } from './om-wet-templates';
+import { DEFAULT_PS_TEMPLATE_ID } from './om-ps-templates';
+import { DEFAULT_CP_TEMPLATE_ID } from './om-cp-templates';
+import { defaultWspTemplateId } from './om-wsp-templates';
+import { isWspDocType } from './om-template-wsp';
+import { launchContext } from './om-open-context';
+
+type Store = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
+
+export const LAUNCH_STORAGE_FULL_MESSAGE =
+  'The O&M Builder did not open. This browser has no room left to store the details of the book for this site. ' +
+  'Books saved on the server are not affected. Save any book that is open in another tab, then clear this ' +
+  "site's stored data in the browser settings (you will need to sign in again), or use another browser, and try again.";
+
+function sameJson(a: unknown, b: unknown): boolean {
+  return a !== undefined && b !== undefined && JSON.stringify(a) === JSON.stringify(b);
+}
+
+function parsed(store: Store, key: string): Record<string, unknown> | null {
+  try {
+    const raw = store.getItem(key);
+    const v = raw ? JSON.parse(raw) : null;
+    return v && typeof v === 'object' ? (v as Record<string, unknown>) : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Removes the builder's side copies (mci_om_fields_, mci_om_customs_) of a book whose full local
+ * copy (mci_om_draft_) was written in the same save and holds exactly the same content, so reading
+ * the book gives the same result without them. Master templates (UNNUMBERED-) are left alone.
+ * Returns how many keys were removed.
+ */
+export function removeDuplicateSideCopies(store: Store & { length: number; key(i: number): string | null }): number {
+  const keys: string[] = [];
+  for (let i = 0; i < store.length; i++) {
+    const k = store.key(i);
+    if (k) keys.push(k);
+  }
+  let removed = 0;
+  for (const key of keys) {
+    const m = /^mci_om_(fields|customs)_(.+)$/.exec(key);
+    if (!m || /^UNNUMBERED-/i.test(m[2])) continue;
+    const draft = parsed(store, 'mci_om_draft_' + m[2]);
+    if (!draft) continue;
+    let duplicate = false;
+    if (m[1] === 'customs') {
+      const customs = parsed(store, key);
+      duplicate = !!customs && sameJson(customs, draft.customSections);
+    } else {
+      const pack = parsed(store, key);
+      duplicate =
+        !!pack &&
+        typeof pack.savedAt === 'string' &&
+        pack.savedAt === draft.savedAt &&
+        (['fields', 'cover', 'revisionRows', 'sectionOverrides', 'ctx'] as const).every((f) => sameJson(pack[f], draft[f]));
+    }
+    if (!duplicate) continue;
+    try {
+      store.removeItem(key);
+      removed++;
+    } catch {
+      
+    }
+  }
+  return removed;
+}
+
+/**
+ * Stores the launcher's context for documentNumber (marked as launched here) so the builder starts
+ * that book. Returns false when this browser would not store it; the caller must then not open the
+ * builder, which would otherwise start from whatever context was stored before.
+ *
+ * When storage is full, room is made without losing anything: first the previous context (the
+ * last book's details, replaced here anyway), then the builder's side copies that duplicate a full
+ * local copy exactly. If that is still not enough the previous context is put back.
+ */
+export function writeLaunchContext(
+  documentNumber: string,
+  ctx: Record<string, unknown>,
+  store: Store & Partial<Pick<Storage, 'length' | 'key'>>
+): boolean {
+  const json = JSON.stringify({ ...ctx, launchedHere: true });
+  const put = (value: string): boolean => {
+    try {
+      store.setItem('mci_om_context', value);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  if (!put(json)) {
+    let previous: string | null = null;
+    try {
+      previous = store.getItem('mci_om_context');
+      store.removeItem('mci_om_context');
+    } catch {
+      previous = null;
+    }
+    let ok = put(json);
+    if (!ok && typeof store.key === 'function' && typeof store.length === 'number') {
+      if (removeDuplicateSideCopies(store as Store & { length: number; key(i: number): string | null }) > 0) ok = put(json);
+    }
+    if (!ok) {
+      if (previous !== null) put(previous);
+      return false;
+    }
+  }
+  launchContext(documentNumber, ctx, store);
+  return true;
+}
+
+/** Whether the register row gets the O&M button (a Current O&M, Engineering O&M, PCN or WSP row). */
+export function registerRowOpensOm(entry: Pick<DocumentRegisterEntry, 'category' | 'docType' | 'status'>): boolean {
+  const opens =
+    isWspDocType(entry.docType) ||
+    isEngineeringOmm(entry.category, entry.docType) ||
+    isPcnDoc(entry.category, entry.docType) ||
+    entry.category === 'om';
+  return opens && entry.status === 'Current';
+}
+
+/** The context a register row's O&M button starts its new book from. */
+export function registerOmContext(entry: DocumentRegisterEntry): Record<string, string> {
+  const wspRow = isWspDocType(entry.docType);
+  const engOmmRow = isEngineeringOmm(entry.category, entry.docType);
+  const ctx: Record<string, string> = {
+    documentNumber: entry.documentNumber,
+    projectType: entry.projectType,
+    projectNumber: entry.projectNumber,
+    client: entry.client,
+    description: entry.description,
+    docType: entry.docType,
+    docTypeName: entry.docTypeName,
+    revision: entry.revision,
+    revisionLabel: entry.revisionLabel,
+  };
+  if (!wspRow && !engOmmRow && entry.projectType === 'PS') ctx.psTemplateId = DEFAULT_PS_TEMPLATE_ID;
+  if (!wspRow && !engOmmRow && entry.projectType === 'TRT') ctx.wetTemplateId = DEFAULT_WET_TEMPLATE_ID;
+  if (!wspRow && !engOmmRow && entry.projectType === 'CP') ctx.psTemplateId = DEFAULT_CP_TEMPLATE_ID;
+  if (wspRow) ctx.wspTemplateId = defaultWspTemplateId(entry.projectType);
+  if (engOmmRow) ctx.blankDocument = '1';
+  return ctx;
+}
