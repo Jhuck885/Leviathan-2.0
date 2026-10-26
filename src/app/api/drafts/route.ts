@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { listBooks, saveBook } from '@/lib/draft-cabinet';
+import { SupersededBookError } from '@/lib/draft-number-guard';
 
 export const runtime = 'nodejs';
 
@@ -33,6 +34,9 @@ export async function POST(req: NextRequest) {
     const saved = await saveBook(session.user.email, body);
     return NextResponse.json({ draft: body, ...saved });
   } catch (err) {
+    if (err instanceof SupersededBookError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
+    }
     console.error('POST /api/drafts', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to save draft' },

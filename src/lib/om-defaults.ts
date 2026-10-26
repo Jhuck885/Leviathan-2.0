@@ -31,6 +31,7 @@ import {
   type WetTemplateId,
   isWetTemplateId,
   isMntFilterTemplateId,
+  isRoTemplateId,
   DEFAULT_WET_TEMPLATE_ID,
 } from '@/lib/om-wet-templates';
 
@@ -211,14 +212,18 @@ export function initialOmFields(
     wspTemplateId: locked.wspTemplateId,
   });
 
+  // The RO Template's fixed sections are the PS go-by ones (see om-template-ro.ts), so its fields
+  // follow the PS rules; the book itself stays TRT/WET.
+  const fieldType = type === 'TRT' && isRoTemplateId(locked.wetTemplateId) ? 'PS' : type;
+
   let fields = tpl.emptyFieldMap();
   if (draftFields && typeof draftFields === 'object') {
     fields = { ...fields, ...draftFields };
   }
   fields = clearLegacyPackNotes(fields);
-  fields = stripForeignGoByFields(fields, type, locked.kind);
+  fields = stripForeignGoByFields(fields, fieldType, locked.kind);
 
-  if (type === 'PS') {
+  if (fieldType === 'PS') {
     const housing = isPsHousingUnit(locked.psTemplateId);
     fields = housing ? applyHousingVerbiage(fields) : applyFtxStandardVerbiage(fields);
     fields = clearLegacyPackNotes(fields);
@@ -239,7 +244,7 @@ export function initialOmFields(
     }
   }
 
-  if (type === 'TRT' && !isMntFilterTemplateId(locked.wetTemplateId || wetId)) {
+  if (fieldType === 'TRT' && !isMntFilterTemplateId(locked.wetTemplateId || wetId)) {
     fields = applyWetStandardVerbiage(fields);
     fields = { ...fields, ...WET_0544_LIVE };
     fields = clearLegacyPackNotes(fields);
@@ -261,8 +266,8 @@ export function initialOmFields(
       next[id] = v;
     });
     fields = clearLegacyPackNotes(next);
-    fields = stripForeignGoByFields(fields, type, locked.kind);
-    if (type === 'PS') fields = sanitizePsFields(fields, { description, client });
+    fields = stripForeignGoByFields(fields, fieldType, locked.kind);
+    if (fieldType === 'PS') fields = sanitizePsFields(fields, { description, client });
   }
   if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
     fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
@@ -329,6 +334,8 @@ export function initialOmMedia(
     }
   }
   const housing = type === 'PS' && isPsHousingUnit(psTemplateId);
+  // The RO Template brings its own tables and indexes; never add PS or WET stock tables to it.
+  const roTemplate = type === 'TRT' && isRoTemplateId(wetTemplateId);
 
   if (type === 'PS') {
     map = stripWetIndexesFromPs(map);
@@ -361,7 +368,7 @@ export function initialOmMedia(
     }
   }
 
-  if (type === 'TRT' && !isMntFilterTemplateId(wetTemplateId) && wetTemplateId !== 'blank') {
+  if (type === 'TRT' && !roTemplate && !isMntFilterTemplateId(wetTemplateId) && wetTemplateId !== 'blank') {
     const pm = createWetPreventiveMaintenanceTable();
     const ex = getMedia(map, 's5_3');
     if (!hasTableTitle(ex.tables, 'table 5-1')) {
@@ -377,7 +384,7 @@ export function initialOmMedia(
   }
 
   const indexes =
-    type === 'TRT'
+    type === 'TRT' && !roTemplate
       ? createAllWetAttachmentIndexes()
       : housing
         ? createHousingAttachmentIndexes()

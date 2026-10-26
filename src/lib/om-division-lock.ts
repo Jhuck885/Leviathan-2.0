@@ -73,6 +73,16 @@ function wspIdForDivision(
   return raw;
 }
 
+/**
+ * A book with no division in its number and no saved projectType, whose template is a WET outline,
+ * is a WET book: without this it fell back to PS and lost its WET template.
+ */
+function wetByTemplate(projectType: string | null | undefined, documentNumber: string | null | undefined, rawWet: string): boolean {
+  if (projectTypeFromDocumentNumber(String(documentNumber || ''))) return false;
+  if (String(projectType || '').trim()) return false;
+  return rawWet !== 'blank' && isWetTemplateId(rawWet);
+}
+
 export function lockSession(opts: {
   projectType?: string | null;
   documentNumber?: string | null;
@@ -82,10 +92,12 @@ export function lockSession(opts: {
   wspTemplateId?: string | null;
   blankDocument?: unknown;
 }): LockedSession {
-  const division = lockDivision(opts.projectType, opts.documentNumber);
-  const kind = lockDocKind(opts.documentNumber, opts.docType);
   const rawPs = String(opts.psTemplateId || '');
   const rawWet = String(opts.wetTemplateId || '');
+  const division = wetByTemplate(opts.projectType, opts.documentNumber, rawWet)
+    ? 'TRT'
+    : lockDivision(opts.projectType, opts.documentNumber);
+  const kind = lockDocKind(opts.documentNumber, opts.docType);
   const explicitBlank = truthyBlank(opts.blankDocument);
 
   const locked: LockedSession = { division, kind, blank: false };

@@ -24,7 +24,7 @@ import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
 import { lockSession } from '@/lib/om-division-lock';
-import { isPlaceholderDocNumber, type ManualStatus } from '@/lib/om-unnumbered';
+import { manualStatusFields, type ManualStatus } from '@/lib/om-unnumbered';
 import { isPsWtp } from '@/lib/om-ps-templates';
 import { WTP_HIDDEN, WTP_TITLES } from '@/lib/om-presets/ftx-wtp-verbiage';
 
@@ -44,6 +44,8 @@ export interface OmBuilderContext {
   blankDocument?: boolean;
   /** Label only (Master/Working) for an unnumbered manual; see om-unnumbered.ts. */
   manualStatus?: ManualStatus;
+  /** A numbered Master: the number it was given (see keptManualStatus). */
+  masterNumber?: string;
 }
 
 export type FieldMap = Record<string, string>;
@@ -153,10 +155,9 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     psTemplateId: isWsp ? undefined : locked.psTemplateId,
     wspTemplateId: isWsp ? locked.wspTemplateId : undefined,
     blankDocument: locked.blank,
-    // Label only, and only for an unnumbered manual: a numbered book never carries Master/Working.
-    ...(isPlaceholderDocNumber(documentNumber) && (raw.manualStatus === 'Master' || raw.manualStatus === 'Working')
-      ? { manualStatus: raw.manualStatus }
-      : {}),
+    // Label only. An unnumbered manual is Master or Working; a numbered book is a Master only on the
+    // number it was given, so a context copied from a Master onto a new number is not one.
+    ...manualStatusFields(raw, documentNumber),
   };
 }
 
@@ -328,10 +329,11 @@ export function applyDraftToState(
     };
   }
 
-  // Unnumbered manual opened by key only: keep the saved Master/Working label (label only).
-  if (!ctx.manualStatus && isPlaceholderDocNumber(ctx.documentNumber)) {
-    const saved = (draft?.ctx as { manualStatus?: unknown } | undefined)?.manualStatus;
-    if (saved === 'Master' || saved === 'Working') ctx = { ...ctx, manualStatus: saved };
+  // Opened by key only: keep the saved label (Master or Working unnumbered; numbered, only the
+  // Master saved on this very number, never one seeded from another book).
+  if (!ctx.manualStatus) {
+    const saved = manualStatusFields(draft?.ctx as Record<string, unknown> | undefined, ctx.documentNumber);
+    if (saved.manualStatus) ctx = { ...ctx, ...saved };
   }
 
   setters.setCtx(ctx);

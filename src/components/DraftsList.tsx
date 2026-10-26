@@ -69,6 +69,8 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     manualStatus?: string;
   } | null>(null);
 
+  const [total, setTotal] = useState<number | null>(null);
+
   const load = useCallback(async () => {
     setLoading(true);
     setError('');
@@ -82,6 +84,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
         setDatabase(false);
       } else {
         setDrafts(Array.isArray(data.drafts) ? data.drafts : []);
+        setTotal(typeof data.total === 'number' ? data.total : null);
         setDatabase(data.database !== false);
         setMessage(data.source === 'drive' || data.source === 'both' ? 'drive' : 'server');
         if (typeof data.purged === 'number' && data.purged > 0) {
@@ -310,6 +313,11 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           <p className="font-semibold text-mci-charcoal">
             {formatSize(totalBytes)} · {drafts.length} book{drafts.length === 1 ? '' : 's'}
           </p>
+          {total != null && total > drafts.length ? (
+            <p className="text-amber-700" data-drafts-capped>
+              Showing the {drafts.length} most recent of {total} books.
+            </p>
+          ) : null}
           {purgedNote ? <p className="text-amber-700">{purgedNote}</p> : null}
         </div>
       )}
@@ -415,6 +423,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       </div>
                       <div className="text-[10px] text-gray-400 mt-0.5">
                         {d.projectType || '\u2014'} · Rev {d.revision || '\u2014'} · draft
+                        {d.manualStatus === 'Master' && !isPlaceholderDocNumber(d.documentNumber) ? ' · Master' : ''}
                       </div>
                     </td>
                     <td className="py-2.5 pr-2 align-top">

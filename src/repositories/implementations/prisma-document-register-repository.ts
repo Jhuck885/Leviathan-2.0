@@ -122,6 +122,15 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     return loose ? mapRow(loose) : null;
   }
 
+  /** The Current row for a document (project + type), newest first if the register has several. */
+  async getCurrentByBaseKey(baseKey: string): Promise<DocumentRegisterEntry | null> {
+    const row = await prisma.documentRegisterEntry.findFirst({
+      where: { baseKey, status: 'Current' },
+      orderBy: { updatedAt: 'desc' },
+    });
+    return row ? mapRow(row) : null;
+  }
+
   async add(
     entry: Omit<DocumentRegisterEntry, 'id' | 'createdAt' | 'updatedAt'>
   ): Promise<DocumentRegisterEntry> {

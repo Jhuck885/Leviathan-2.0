@@ -10,7 +10,16 @@ import {
   type DriveDraftSummary,
 } from './drive-drafts';
 import { isDatabaseConfigured } from './prisma';
-import { BookExistsError, CurrentNumberError, DriveCheckError, NoSavedBookError, RegisterCheckError } from './draft-number-guard';
+import {
+  BookExistsError,
+  CurrentNumberError,
+  DriveCheckError,
+  NoSavedBookError,
+  RegisterCheckError,
+  SupersededBookError,
+} from './draft-number-guard';
+import { bareRevision, parseDocumentNumber } from '@/domain/document-number';
+import type { DocumentRegisterEntry } from '@/domain/types';
 import {
   checkNumberTarget,
   manualDivision,
@@ -21,7 +30,9 @@ import {
 } from './om-number-target';
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
-import { isPlaceholderDocNumber } from './om-unnumbered';
+import { isPlaceholderDocNumber, renumberManualStatus, withoutManualStatus } from './om-unnumbered';
+import { savedTemplateDivision } from './om-unnumbered-start';
+import { documentNumberJobFields, getRevisionLabel } from '@/domain/document-number';
 import { NUMBER_EDITS_KEY } from './admin-number-edit';
 import {
   getPrismaOmManualRepository,
@@ -152,9 +163,45 @@ async function writeServer(
   await getPrismaOmManualRepository().saveFull(serverPayload(documentNumber, body, email, status));
 }
 
+/**
+ * The revision that replaced a Superseded register row: the document's Current row, else the
+ * number the row says superseded it. Empty when neither is known.
+ */
+export async function revisionAfter(entry: DocumentRegisterEntry): Promise<string> {
+  const repo = getPrismaDocumentRegisterRepository();
+  // Follow the superseded-by chain to the revision that is Current now (0.1 → A → B names B).
+  let row: DocumentRegisterEntry | null = entry;
+  for (let hops = 0; row?.status === 'Superseded' && row.supersededBy && hops < 20; hops += 1) {
+    row = await repo.getByDocumentNumber(row.supersededBy);
+  }
+  if (row && row !== entry && row.status === 'Current') return bareRevision(row.revision);
+  const current = entry.baseKey ? await repo.getCurrentByBaseKey(entry.baseKey) : null;
+  const pointed = parseDocumentNumber(entry.supersededBy || '')?.revision || '';
+  return bareRevision(current?.revision || pointed);
+}
+
+/**
+ * Refuses a save to a book whose register row is Superseded. Unnumbered manuals and templates
+ * have no register row. A register that cannot be read does not block the save.
+ */
+async function refuseSupersededSave(documentNumber: string): Promise<void> {
+  if (!isDatabaseConfigured() || isPlaceholderDocNumber(documentNumber) || isTemplateNumber(documentNumber)) return;
+  let entry: DocumentRegisterEntry | null;
+  try {
+    entry = await getPrismaDocumentRegisterRepository().getByDocumentNumber(documentNumber);
+    if (entry?.status !== 'Superseded') return;
+    const current = await revisionAfter(entry);
+    throw new SupersededBookError(current);
+  } catch (err) {
+    if (err instanceof SupersededBookError) throw err;
+    console.error('register check before save', err);
+  }
+}
+
 export async function saveBook(email: string, body: Record<string, unknown>) {
   const documentNumber = String(body.documentNumber || '').trim();
   if (!documentNumber) throw new Error('documentNumber required');
+  await refuseSupersededSave(documentNumber);
   const payload: Record<string, unknown> = {
     ...body,
     documentNumber,
@@ -196,8 +243,13 @@ export async function saveBook(email: string, body: Record<string, unknown>) {
   };
 }
 
+/** Most books the Drafts list loads in one go; past this it says "showing N of M". */
+export const BOOK_LIST_LIMIT = 500;
+
 export async function listBooks(): Promise<{
   drafts: BookSummary[];
+  /** Books on the server; more than drafts.length only when the list hit BOOK_LIST_LIMIT. */
+  total?: number;
   source: 'drive' | 'server' | 'both' | 'none';
   database: boolean;
   driveConfigured: boolean;
@@ -205,9 +257,12 @@ export async function listBooks(): Promise<{
   const byKey = new Map<string, BookSummary>();
   let sawServer = false;
   let sawDrive = false;
+  let serverTotal = 0;
 
   if (isDatabaseConfigured()) {
-    const rows = await getPrismaOmManualRepository().listSummaries(200);
+    const repo = getPrismaOmManualRepository();
+    const rows = await repo.listSummaries(BOOK_LIST_LIMIT, 'books');
+    serverTotal = rows.length < BOOK_LIST_LIMIT ? rows.length : await repo.countSummaries('books');
     sawServer = true;
     rows.forEach((row) => {
       if (isTemplateNumber(row.documentNumber) || row.status === 'template') return;
@@ -234,8 +289,11 @@ export async function listBooks(): Promise<{
     String(b.updatedAt).localeCompare(String(a.updatedAt))
   );
   const source = sawDrive && sawServer ? 'both' : sawDrive ? 'drive' : sawServer ? 'server' : 'none';
+  // Drive-only books are always all listed, so only server rows past the cap are missing.
+  const hidden = Math.max(0, serverTotal - BOOK_LIST_LIMIT);
   return {
     drafts,
+    ...(hidden ? { total: drafts.length + hidden } : {}),
     source,
     database: sawServer || sawDrive,
     driveConfigured: driveDraftsConfigured(),
@@ -276,6 +334,31 @@ export async function deleteBook(documentNumber: string): Promise<boolean> {
     }
   }
   return removed;
+}
+
+/**
+ * Job details for a book moved to a new number. A blank field in the dialog never wipes a value:
+ * a typed value wins, then what the new number says, then what the book had. The revision is the
+ * new number's REV segment.
+ */
+function jobFieldsForMove(
+  prevCtx: Record<string, unknown>,
+  patch: Record<string, unknown>,
+  dest: string
+): Record<string, unknown> {
+  const fromNumber = documentNumberJobFields(dest);
+  const out: Record<string, unknown> = {};
+  for (const key of ['projectNumber', 'client', 'description'] as const) {
+    const typed = String(patch[key] ?? '').trim();
+    const derived = fromNumber?.[key] || '';
+    const had = String(prevCtx[key] ?? '').trim();
+    out[key] = typed || derived || had;
+  }
+  if (fromNumber?.revision) {
+    out.revision = fromNumber.revision;
+    out.revisionLabel = getRevisionLabel(fromNumber.revision);
+  }
+  return out;
 }
 
 export async function renameBook(opts: {
@@ -331,8 +414,9 @@ export async function renameBook(opts: {
     documentNumber: dest,
     num: dest,
   };
-  // Master/Working is a label for unnumbered manuals only; it is dropped once a number is assigned.
-  if (isPlaceholderDocNumber(src) && !isPlaceholderDocNumber(dest)) delete nextCtx.manualStatus;
+  if (src !== dest) Object.assign(nextCtx, jobFieldsForMove(prevCtx, ctxPatch, dest));
+  // The same book on a new number: a Master keeps its label (now on dest); Working means nothing numbered.
+  renumberManualStatus(nextCtx, src, dest);
   const body: Record<string, unknown> = {
     ...current,
     documentNumber: dest,
@@ -456,8 +540,9 @@ export async function copyBookForward(opts: {
   const prevCtx =
     current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
   const bare = opts.revision.replace(/^REV/i, '').trim();
+  // A revision is a new book: it never starts as a Master.
   const nextCtx = {
-    ...prevCtx,
+    ...withoutManualStatus(prevCtx),
     documentNumber: to,
     num: to,
     revision: bare,
@@ -577,7 +662,7 @@ export async function saveTemplateRecord(email: string, row: Record<string, unkn
 
 export async function listTemplateRecords(): Promise<Record<string, unknown>[]> {
   if (!isDatabaseConfigured()) return [];
-  const rows = await getPrismaOmManualRepository().listSummaries(200);
+  const rows = await getPrismaOmManualRepository().listSummaries(null, 'templates');
   const out: Record<string, unknown>[] = [];
   for (const row of rows) {
     if (row.status !== 'template' && !isTemplateNumber(row.documentNumber)) continue;
@@ -588,7 +673,7 @@ export async function listTemplateRecords(): Promise<Record<string, unknown>[]> 
       id: ctx.id || String(row.documentNumber).replace(/^TEMPLATE::/, ''),
       name: ctx.name || 'Untitled template',
       hint: ctx.hint || '',
-      division: ctx.division || 'PS',
+      division: savedTemplateDivision(ctx),
       kind: ctx.kind === 'WSP' ? 'WSP' : 'OMM',
       baseTemplateId: ctx.baseTemplateId || '',
       ownerEmail: ctx.ownerEmail || full.createdBy || '',
