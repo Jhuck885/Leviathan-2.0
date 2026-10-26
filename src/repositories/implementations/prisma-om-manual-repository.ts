@@ -1,6 +1,7 @@
 
 
 import type { Prisma } from '@prisma/client';
+import { NUMBER_EDITS_KEY } from '@/lib/admin-number-edit';
 import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { normalizeEmail, NEON_DRAFT_OWNER_EMAIL } from '@/lib/neon-draft-policy';
@@ -165,16 +166,31 @@ export class PrismaOmManualRepository implements OmManualRepository {
     return result.count;
   }
 
+  /**
+   * ctx.numberEdits (the owner's number edit history) is written only by the number edit route.
+   * A save sends the whole ctx from the browser, which may not have the latest list, so the
+   * stored list is kept and whatever the save sent for it is ignored.
+   */
+  private async keepNumberEdits(documentNumber: string, ctxIn: Record<string, unknown>): Promise<Record<string, unknown>> {
+    const ctx = { ...ctxIn };
+    delete ctx[NUMBER_EDITS_KEY];
+    const prev = await prisma.omManualDraft.findUnique({ where: { documentNumber }, select: { ctx: true } });
+    const stored = prev?.ctx && typeof prev.ctx === 'object' ? (prev.ctx as Record<string, unknown>)[NUMBER_EDITS_KEY] : undefined;
+    if (Array.isArray(stored)) ctx[NUMBER_EDITS_KEY] = stored;
+    return ctx;
+  }
+
   async saveFull(payload: OmDraftPayload): Promise<OmDraftRecord> {
     if (!isDatabaseConfigured()) {
       throw new Error('DATABASE_URL is not configured.');
     }
+    const ctx = await this.keepNumberEdits(payload.documentNumber, payload.ctx || {});
     const row = await prisma.omManualDraft.upsert({
       where: { documentNumber: payload.documentNumber },
       create: {
         documentNumber: payload.documentNumber,
         templateId: payload.templateId || 'flowtronex-ps-standard',
-        ctx: asJson(payload.ctx || {}),
+        ctx: asJson(ctx),
         fields: asJson(payload.fields || {}),
         customSections: asJson(payload.customSections || {}),
         mediaMap: asJson(payload.mediaMap || {}),
@@ -185,7 +201,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
         updatedBy: payload.updatedBy ?? payload.createdBy ?? null,
       },
       update: {
-        ctx: asJson(payload.ctx || {}),
+        ctx: asJson(ctx),
         fields: asJson(payload.fields || {}),
         customSections: asJson(payload.customSections || {}),
         mediaMap: asJson(payload.mediaMap || {}),

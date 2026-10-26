@@ -22,6 +22,7 @@ import {
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
 import { isPlaceholderDocNumber } from './om-unnumbered';
+import { NUMBER_EDITS_KEY } from './admin-number-edit';
 import {
   getPrismaOmManualRepository,
   type OmDraftPayload,
@@ -322,6 +323,8 @@ export async function renameBook(opts: {
   // The division is never taken from the patch, so a same-number save cannot rewrite it.
   const ctxPatch: Record<string, unknown> = { ...(opts.ctxPatch || {}) };
   delete ctxPatch.projectType;
+  // The owner's number edit history is written only by the number edit itself.
+  delete ctxPatch[NUMBER_EDITS_KEY];
   const nextCtx: Record<string, unknown> = {
     ...prevCtx,
     ...ctxPatch,
