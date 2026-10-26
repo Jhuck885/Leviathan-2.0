@@ -1095,3 +1095,40 @@ describe('PR #79 r6: owed-save and notice wiring mutants (X5, X6, X9, X10, X11)'
     expect(notice()).toBeNull();
   });
 });
+
+describe('real OmBuilder: a save refused because the revision is superseded (F8)', () => {
+  const MSG = 'This revision is superseded by REV B. Open REV B to edit.';
+  const banner = () => document.querySelector<HTMLElement>('[data-testid="om-superseded"]');
+  const statusLine = () => document.querySelector<HTMLElement>('#om-doc-strip span[aria-live="polite"]');
+
+  it('shows the whole message in a wrapping alert, not cut off in the status line', async () => {
+    await open(X);
+    postReplies = [{ status: 409, body: { error: MSG, code: 'SUPERSEDED' } }];
+    expect(await save()).toEqual({ kind: 'browser-only', reason: MSG });
+    await flush(20);
+    const el = banner();
+    expect(el).not.toBeNull();
+    expect(el!.getAttribute('role')).toBe('alert');
+    expect(el!.textContent).toBe(MSG);
+    // Visible and allowed to wrap: no truncate / clamp / nowrap / hidden on it or its wrapper.
+    for (const node of [el!, el!.parentElement!]) {
+      expect(node.className).not.toMatch(/\b(truncate|line-clamp-\d|whitespace-nowrap|hidden|sr-only|overflow-hidden)\b/);
+      expect(node.hidden).toBe(false);
+    }
+    // The ellipsized status line only says where the work is; the message itself is in the alert.
+    expect(statusLine()!.textContent).toBe('Saved in this browser only.');
+  });
+
+  it('normal save statuses are unchanged and no alert shows', async () => {
+    await open(X);
+    postReplies = [{ status: 200, body: { ok: true, source: 'db' } }, { status: 500, body: { error: 'Server said 500.' } }];
+    await save();
+    await flush(20);
+    expect(statusLine()!.textContent).toBe('Draft saved. Open this number again any time.');
+    expect(banner()).toBeNull();
+    await save();
+    await flush(20);
+    expect(statusLine()!.textContent).toBe('Saved in this browser only. Server said 500.');
+    expect(banner()).toBeNull();
+  });
+});

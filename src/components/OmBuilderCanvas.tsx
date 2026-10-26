@@ -309,6 +309,7 @@ export function OmBuilderCanvas(props: {
   saveBusy: boolean;
   pdfBusy: boolean;
   draftStatus: string;
+  draftAlert?: string;
 }) {
   const {
     ctx, fields, setField, customSections, setCustomSections, mediaMap, onMediaChange,
@@ -317,7 +318,7 @@ export function OmBuilderCanvas(props: {
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
-    saveBusy, pdfBusy, draftStatus,
+    saveBusy, pdfBusy, draftStatus, draftAlert,
   } = props;
 
   // Portrait / Landscape of one section (and its subsections) in print and the text PDF.
@@ -564,6 +565,7 @@ export function OmBuilderCanvas(props: {
         onSaveDraft={saveDraft}
         saveBusy={saveBusy}
         draftStatus={draftStatus}
+        draftAlert={draftAlert}
       />
       {/* A docked navigation pane sets --om-nav-ml so the column centres beside it; unset, the margin stays auto. */}
       <div

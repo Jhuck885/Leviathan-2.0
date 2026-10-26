@@ -113,6 +113,7 @@ import {
   loadClockShift,
   type ServerClock,
 } from '@/lib/om-held-save';
+import { SUPERSEDED_CODE } from '@/lib/draft-number-guard';
 
 export type { OmBuilderContext };
 
@@ -134,6 +135,8 @@ export function OmBuilder() {
   const [newerElsewhere, setNewerElsewhere] = useState(false);
   const newerElsewhereRef = useRef(false);
   newerElsewhereRef.current = newerElsewhere;
+  // The server refused the save because this revision is superseded: its message, shown in full.
+  const [supersededMsg, setSupersededMsg] = useState('');
   // When this tab first kept a save in this browser during the hold (0: none).
   const heldSinceRef = useRef(0);
   const skipLocalOnLeaveRef = useRef(false);
@@ -317,7 +320,7 @@ export function OmBuilder() {
           };
         }
         const raw = await res.text();
-        let data: { ok?: boolean; error?: string; source?: string } = {};
+        let data: { ok?: boolean; error?: string; source?: string; code?: string } = {};
         let needsAuth = false;
         try {
           data = raw ? JSON.parse(raw) : {};
@@ -415,6 +418,7 @@ export function OmBuilder() {
           lastServerStampRef.current = stamp;
           markServerKnown(ctx.documentNumber);
           paid();
+          setSupersededMsg('');
           const onDrive = data.source === 'drive' || data.source === 'both';
           setDraftStatus(
             onDrive
@@ -430,7 +434,12 @@ export function OmBuilder() {
         }
         // An HTTP-OK reply with data.ok false is not a server save either: browser-only.
         const result = resultFromServerReply({ ok: res.ok, status: res.status, data });
-        setDraftStatus(result.kind === 'browser-only' ? 'Saved in this browser only. ' + result.reason : '');
+        // Superseded: the full message goes in the banner; the status line keeps it short.
+        const superseded = data.code === SUPERSEDED_CODE && !!data.error;
+        if (superseded) setSupersededMsg(data.error || '');
+        setDraftStatus(
+          result.kind !== 'browser-only' ? '' : superseded ? 'Saved in this browser only.' : 'Saved in this browser only. ' + result.reason
+        );
         setTimeout(() => setDraftStatus(''), 8000);
         return result;
       } catch {
@@ -1309,6 +1318,7 @@ export function OmBuilder() {
       saveBusy={saveBusy}
       pdfBusy={pdfBusy}
       draftStatus={draftStatus}
+      draftAlert={supersededMsg}
     />
     </TablePrintContext.Provider>
     </SafetyLegendContext.Provider>
