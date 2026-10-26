@@ -7,6 +7,7 @@ import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { normalizeEmail, NEON_DRAFT_OWNER_EMAIL } from '@/lib/neon-draft-policy';
 import { BookExistsError, isUniqueViolation } from '@/lib/draft-number-guard';
 import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
+import { keptManualStatus } from '@/lib/om-unnumbered';
 
 
 export type OmDraftPayload = {
@@ -343,7 +344,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
         description: String(ctx.description || ''),
         projectType: String(ctx.projectType || ''),
         revision: String(ctx.revision || ''),
-        ...(ctx.manualStatus ? { manualStatus: String(ctx.manualStatus) } : {}),
+        ...(keptManualStatus(ctx, row.documentNumber) ? { manualStatus: keptManualStatus(ctx, row.documentNumber) } : {}),
         status: row.status,
         updatedAt: row.updatedAt.toISOString(),
         createdBy: row.createdBy,

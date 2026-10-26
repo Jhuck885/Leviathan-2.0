@@ -745,3 +745,48 @@ describe('Drafts list and template picker past the old 200-row cap (flow audit F
     expect(listed.drafts.some((d: { documentNumber: string }) => d.documentNumber.startsWith('TEMPLATE::'))).toBe(false);
   });
 });
+
+describe('only the renumber path keeps Master; copy and revision of a Master are new books (SG M1)', () => {
+  const M = 'MCI-PS-9999997-OMM-REV0';
+  const ctxOf = (n: string) => db.rows.get(n)!.ctx as Record<string, unknown>;
+  const listed = async () => (await (await LIST()).json()).drafts as Record<string, unknown>[];
+
+  it('Assign and Change # keep Master marked with the number; Copy and Revise of that Master have no label', async () => {
+    seedUnnumbered('u');
+    expect((await rename(U, M)).status).toBe(200);
+    expect(ctxOf(M)).toMatchObject({ manualStatus: 'Master', masterNumber: M });
+
+    const rev = await REVISE(
+      new Request('http://localhost/api/drafts/revise', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ from: M, revision: '0.1', ctx: {} }),
+      }) as unknown as NextRequest
+    );
+    expect(rev.status).toBe(200);
+    const R = 'MCI-PS-9999997-OMM-REV0.1';
+    expect(ctxOf(R).manualStatus).toBeUndefined();
+    expect(ctxOf(R).masterNumber).toBeUndefined();
+
+    const C = 'MCI-PS-9999997-OMM-REVA';
+    expect((await copy(M, C)).status).toBe(200);
+    expect(ctxOf(C).manualStatus).toBeUndefined();
+    expect(ctxOf(C).masterNumber).toBeUndefined();
+
+    const rows = await listed();
+    expect(rows.find((d) => d.documentNumber === M)?.manualStatus).toBe('Master');
+    expect(rows.find((d) => d.documentNumber === R)?.manualStatus).toBeUndefined();
+    expect(rows.find((d) => d.documentNumber === C)?.manualStatus).toBeUndefined();
+
+    // Change # on the Master moves the mark with it.
+    const M2 = 'MCI-PS-9999997-OMM-REV0.2';
+    expect((await rename(M, M2)).status).toBe(200);
+    expect(ctxOf(M2)).toMatchObject({ manualStatus: 'Master', masterNumber: M2 });
+  });
+
+  it('a stored book holding a Master label copied from another number is not listed as a Master', async () => {
+    seed(A, 'a');
+    db.rows.get(A)!.ctx = { documentNumber: A, projectType: 'PS', manualStatus: 'Master', masterNumber: 'MCI-PS-9999997-OMM-REV0' };
+    expect((await listed()).find((d) => d.documentNumber === A)?.manualStatus).toBeUndefined();
+  });
+});

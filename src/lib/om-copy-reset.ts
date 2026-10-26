@@ -1,5 +1,6 @@
 import { getRevisionLabel, parseDocumentNumber } from '@/domain/document-number';
 import { revisionTableForCopy } from './om-front-matter';
+import { withoutManualStatus } from './om-unnumbered';
 
 /**
  * Copy to new number starts a new job from an existing book. The content (sections, text, hidden
@@ -22,7 +23,8 @@ function asObject(v: unknown): Record<string, unknown> {
 
 /** The copy's context: the source's, on the new number, with the job fields reset. */
 export function copyContext(prevCtx: unknown, to: string): Record<string, unknown> {
-  const ctx: Record<string, unknown> = { ...asObject(prevCtx), documentNumber: to, num: to };
+  // A copy is a new book: it never starts as a Master.
+  const ctx: Record<string, unknown> = { ...withoutManualStatus(asObject(prevCtx)), documentNumber: to, num: to };
   CTX_JOB_FIELDS.forEach((k) => {
     ctx[k] = '';
   });

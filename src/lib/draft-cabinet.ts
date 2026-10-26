@@ -21,7 +21,7 @@ import {
 } from './om-number-target';
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
-import { isPlaceholderDocNumber } from './om-unnumbered';
+import { isPlaceholderDocNumber, renumberManualStatus, withoutManualStatus } from './om-unnumbered';
 import { documentNumberJobFields, getRevisionLabel } from '@/domain/document-number';
 import { NUMBER_EDITS_KEY } from './admin-number-edit';
 import {
@@ -369,10 +369,8 @@ export async function renameBook(opts: {
     num: dest,
   };
   if (src !== dest) Object.assign(nextCtx, jobFieldsForMove(prevCtx, ctxPatch, dest));
-  // A Master keeps its label when it gets a number; Working means nothing on a numbered book.
-  if (isPlaceholderDocNumber(src) && !isPlaceholderDocNumber(dest) && nextCtx.manualStatus !== 'Master') {
-    delete nextCtx.manualStatus;
-  }
+  // The same book on a new number: a Master keeps its label (now on dest); Working means nothing numbered.
+  renumberManualStatus(nextCtx, src, dest);
   const body: Record<string, unknown> = {
     ...current,
     documentNumber: dest,
@@ -496,8 +494,9 @@ export async function copyBookForward(opts: {
   const prevCtx =
     current.ctx && typeof current.ctx === 'object' ? (current.ctx as Record<string, unknown>) : {};
   const bare = opts.revision.replace(/^REV/i, '').trim();
+  // A revision is a new book: it never starts as a Master.
   const nextCtx = {
-    ...prevCtx,
+    ...withoutManualStatus(prevCtx),
     documentNumber: to,
     num: to,
     revision: bare,

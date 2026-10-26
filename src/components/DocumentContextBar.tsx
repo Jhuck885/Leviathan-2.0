@@ -1,6 +1,13 @@
 'use client';
 
-import { isPlaceholderDocNumber, manualStatusOf, MANUAL_STATUSES, type ManualStatus } from '@/lib/om-unnumbered';
+import {
+  isPlaceholderDocNumber,
+  manualStatusFields,
+  manualStatusOf,
+  MANUAL_STATUSES,
+  withoutManualStatus,
+  type ManualStatus,
+} from '@/lib/om-unnumbered';
 import { useEffect, useState } from 'react';
 import { coverProjectNumberLine } from '@/lib/om-front-matter';
 import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
@@ -23,6 +30,8 @@ export type DocCtx = {
   wetTemplateId?: string;
   /** Label only, for an unnumbered manual. */
   manualStatus?: ManualStatus;
+  /** A numbered Master: the number it was given. */
+  masterNumber?: string;
 };
 
 type Props = {
@@ -229,8 +238,9 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             projectTypeFromDocumentNumber(to) ||
             String(next.projectType ?? ctx.projectType);
           const kind = coverDocTypeCode(to, String(next.docType ?? ctx.docType));
-          const numbered = { ...ctx };
-          if (unnumbered && !isPlaceholderDocNumber(to) && numbered.manualStatus !== 'Master') delete numbered.manualStatus;
+          // The label comes from the book the server stored under `to`: Assign/correct keeps a Master
+          // (marked with its new number); a copy or new revision never has one.
+          const numbered: DocCtx = { ...withoutManualStatus({ ...ctx }), ...manualStatusFields(next, to) };
           onCtxChange({
             ...numbered,
             documentNumber: to,

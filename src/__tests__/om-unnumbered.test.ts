@@ -42,8 +42,10 @@ describe('placeholder key', () => {
     expect(ctx.docType).toBe('OMM');
     expect(ctx.manualStatus).toBe('Master');
     expect(normalizeContext({ documentNumber: N })!.manualStatus).toBeUndefined();
-    // A master that was given a number stays the master; Working means nothing on a numbered book.
-    expect(normalizeContext({ documentNumber: N, manualStatus: 'Master' })!.manualStatus).toBe('Master');
+    // A master that was given this number stays the master; Working means nothing on a numbered book.
+    expect(normalizeContext({ documentNumber: N, manualStatus: 'Master', masterNumber: N })).toMatchObject({ manualStatus: 'Master', masterNumber: N });
+    // A Master label without this number's mark came from another book: not a Master here.
+    expect(normalizeContext({ documentNumber: N, manualStatus: 'Master' })!.manualStatus).toBeUndefined();
     expect(normalizeContext({ documentNumber: N, manualStatus: 'Working' })!.manualStatus).toBeUndefined();
   });
 

@@ -1,5 +1,6 @@
 import { createSign } from 'crypto';
 import { DRIVE_DRAFTS_FOLDER_ID, draftFileName } from './drive-cabinet';
+import { keptManualStatus } from '@/lib/om-unnumbered';
 
 type ServiceAccount = {
   client_email?: string;
@@ -201,7 +202,7 @@ export async function listDraftsFromDrive(): Promise<DriveDraftSummary[]> {
       description: String(ctx.description || raw?.description || ''),
       projectType: String(ctx.projectType || ''),
       revision: String(ctx.revision || ''),
-      ...(ctx.manualStatus ? { manualStatus: String(ctx.manualStatus) } : {}),
+      ...(keptManualStatus(ctx, documentNumber) ? { manualStatus: keptManualStatus(ctx, documentNumber) } : {}),
       status: String(raw?.status || 'draft'),
       updatedAt: String(raw?.savedAt || raw?.updatedAt || f.modifiedTime || ''),
       createdBy: raw?.savedBy ? String(raw.savedBy) : null,
