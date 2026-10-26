@@ -354,7 +354,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   html += renderRevisionPageHtml(ctx, revisionRows, cover);
 
   if (!overrides.omitToc) {
-    html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber);
+    html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber, ctx.wetTemplateId);
     html += renderEffectiveToc(effectiveToc, majorColor, overrides.pages, pdfBySec);
     html += renderTocPageEnd();
   }
@@ -708,7 +708,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const shownMajor = (overrides.numbers?.[majorId] || '').trim() || String(n);
     emitPagesBefore(String(n), majorCustom?.id);
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
-    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
+    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
     addHeading(1, shownMajor, majorTitle, majorCustom ? [majorId, majorCustom.id] : [majorId]);
     renderedMajors.add(n);
     printsHere.add(majorId);
@@ -927,7 +927,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
     emitPagesBefore(String(n), heading?.id);
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
-    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
+    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
     if (heading) {
       emitPagesBefore(heading.sectionNum);
       renderCustom(heading);

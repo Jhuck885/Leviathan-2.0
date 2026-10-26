@@ -1,6 +1,6 @@
 
 
-export type WetTemplateId = 'blank' | 'plh-goby' | 'mmf-filter-maint';
+export type WetTemplateId = 'blank' | 'plh-goby' | 'mmf-filter-maint' | 'ro-template';
 
 export type WetTemplateMeta = {
   id: WetTemplateId;
@@ -9,6 +9,11 @@ export type WetTemplateMeta = {
 };
 
 export const WET_OM_TEMPLATES: readonly WetTemplateMeta[] = [
+  {
+    id: 'ro-template',
+    label: 'TRT · WET · O&M · RO Template',
+    hint: 'Official WET RO Template: full RO O&M outline, standard text, and the chapter 2 spec tables. Fill the XX values for this job and delete sections this plant does not have.',
+  },
   {
     id: 'plh-goby',
     label: 'TRT · WET · O&M · MMF+RO+PX+CIP',
@@ -45,15 +50,27 @@ export function isMntFilterTemplateId(id: string | undefined | null): boolean {
 
 export const DEFAULT_WET_TEMPLATE_ID: WetTemplateId = 'plh-goby';
 
+/** The official WET RO Template (src/lib/om-presets/wet-ro-template.json). */
+export const RO_TEMPLATE_ID: WetTemplateId = 'ro-template';
+
+/**
+ * What a NEW TRT book starts from (Start card and generator). Books already saved keep their own
+ * id; a saved book with no id still falls back to DEFAULT_WET_TEMPLATE_ID, so their print is unchanged.
+ */
+export const NEW_BOOK_WET_TEMPLATE_ID: WetTemplateId = RO_TEMPLATE_ID;
+
+export function isRoTemplateId(id: string | undefined | null): boolean {
+  return id === RO_TEMPLATE_ID;
+}
+
 export type WetPickerOption = { id: WetTemplateId; label: string };
 
 /**
- * What the new-document WET template dropdown offers: only the WET master template, shown as
- * "RO Template". The picker label is display-only; the template id, its meta label, and books
- * already built from the MNT or Blank templates are unchanged (they still resolve through
- * getWetTemplateMeta / isWetTemplateId).
+ * What the new-document WET template dropdown offers: only the official RO Template. Books
+ * already built from the older outline, MNT, or Blank templates are unchanged (they still resolve
+ * through getWetTemplateMeta / isWetTemplateId and show as their own option when selected).
  */
-export const WET_PICKER_OPTIONS: readonly WetPickerOption[] = [{ id: DEFAULT_WET_TEMPLATE_ID, label: 'RO Template' }];
+export const WET_PICKER_OPTIONS: readonly WetPickerOption[] = [{ id: RO_TEMPLATE_ID, label: 'RO Template' }];
 
 export function wetEnergyRecoveryTitle(id: WetTemplateId): string {
   if (id === 'plh-goby') return 'Pressure Exchanger and Booster Pump';
