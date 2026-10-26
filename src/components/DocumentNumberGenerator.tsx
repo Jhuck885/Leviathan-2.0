@@ -1,6 +1,7 @@
 'use client';
 
-import { useContext, useEffect, useState, useCallback } from 'react';
+import { useContext, useEffect, useState, useCallback, useRef } from 'react';
+import { flushSync } from 'react-dom';
 import type {
   ProjectTypeCode,
   DocumentCategory,
@@ -36,7 +37,8 @@ import { REGISTER_REMOVE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
 import { OmTemplateSelects } from './OmTemplateSelects';
 import { WspTemplateSelect } from './WspTemplateSelect';
-import { type WetTemplateId, isWetTemplateId, DEFAULT_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
+import { type WetTemplateId, isWetTemplateId, isRoTemplateId, DEFAULT_WET_TEMPLATE_ID, NEW_BOOK_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
+import { seedRoTemplateDraft } from '@/lib/om-ro-template';
 import {
   isPsTemplateId,
   DEFAULT_PS_TEMPLATE_ID,
@@ -61,7 +63,14 @@ import {
 import { blankBookPayload } from '@/lib/om-start-blank';
 import { isWspDocType } from '@/lib/om-template-wsp';
 import { setBlankOmSession } from '@/lib/om-blank-flag';
-import { launchContext } from '@/lib/om-open-context';
+import {
+  LAUNCH_STORAGE_FULL_MESSAGE,
+  fetchSavedBook,
+  registerOmContext,
+  seedRegisterLaunch,
+  registerRowOpensOm,
+  writeLaunchContext,
+} from '@/lib/om-register-launch';
 
 const EM = '\u2013';
 
@@ -84,6 +93,10 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
   const [registerNote, setRegisterNote] = useState('');
+  // Which launch button is opening the builder ('generator' or a register row id). While one is
+  // pending every launch button is disabled, and the ref stops a second click before React re-renders.
+  const [opening, setOpening] = useState<string | null>(null);
+  const openingRef = useRef<string | null>(null);
   // Only the owner can remove register rows (the server enforces it too).
   const canRemoveRows = isOwner(useContext(SessionEmailContext));
 
@@ -102,6 +115,34 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
   useEffect(() => {
     loadRegister();
   }, [loadRegister]);
+
+  // Coming back to this page from the builder (browser Back) shows the buttons enabled again.
+  useEffect(() => {
+    const onShow = () => {
+      openingRef.current = null;
+      setOpening(null);
+    };
+    window.addEventListener('pageshow', onShow);
+    return () => window.removeEventListener('pageshow', onShow);
+  }, []);
+
+  function releaseLaunch() {
+    openingRef.current = null;
+    flushSync(() => setOpening(null));
+  }
+
+  /** Runs one launch at a time; `open` returns true once it has sent the browser to the builder. */
+  async function launchOnce(key: string, open: () => Promise<boolean>) {
+    if (openingRef.current !== null) return;
+    openingRef.current = key;
+    setOpening(key);
+    let navigated = false;
+    try {
+      navigated = await open();
+    } finally {
+      if (!navigated && openingRef.current === key) releaseLaunch();
+    }
+  }
 
   const currentDocType =
     category === 'eng' ? docType : category === 'proc' ? docType : category === 'om' ? docType : '';
@@ -183,7 +224,7 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     } else if (projectType === 'CP') {
       setPsTemplateId(DEFAULT_CP_TEMPLATE_ID);
     } else if (projectType === 'TRT') {
-      setWetTemplateId(DEFAULT_WET_TEMPLATE_ID);
+      setWetTemplateId(NEW_BOOK_WET_TEMPLATE_ID);
     }
     if (cat !== 'eng') setWspTemplateId('');
   }
@@ -221,31 +262,31 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     }
   }
 
-  async function openCartaBuilder() {
-    if (!fullNumber) return;
+  async function openCartaBuilder(): Promise<boolean> {
+    if (!fullNumber) return false;
     const openingWsp = isWspDocType(currentDocType);
     const openingEngOmm = isEngineeringOmm(category, currentDocType);
     const openingPcn = isPcnDoc(category, currentDocType);
-    if (!openingWsp && !openingEngOmm && !openingPcn && category !== 'om') return;
+    if (!openingWsp && !openingEngOmm && !openingPcn && category !== 'om') return false;
     const userWet = !openingWsp && !openingEngOmm && projectType === 'TRT' && isUserTemplateId(wetTemplateId);
     const userPs = !openingWsp && !openingEngOmm && projectType === 'PS' && isUserTemplateId(psTemplateId);
     const userCp = !openingWsp && !openingEngOmm && projectType === 'CP' && isUserTemplateId(psTemplateId);
     const userWsp = openingWsp && isUserTemplateId(wspTemplateId);
     if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'TRT' && !isWetTemplateId(wetTemplateId) && !userWet) {
       alert('Select a WET System O&M Template before opening the builder.');
-      return;
+      return false;
     }
     if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'PS' && !isPsTemplateId(psTemplateId) && !userPs) {
       alert('Select PS Go-By before opening the builder.');
-      return;
+      return false;
     }
     if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'CP' && !isCpTemplateId(psTemplateId) && !userCp) {
       alert('Select a CP OMM template before opening the builder.');
-      return;
+      return false;
     }
     if (openingWsp && !wspTemplateReady) {
       alert('Select a Written Specs template before opening the builder.');
-      return;
+      return false;
     }
     const ctx: Record<string, string> = {
       documentNumber: fullNumber,
@@ -289,7 +330,7 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     }
     if (userId && !userTpl) {
       alert('That template is not on this login. Pick an official template.');
-      return;
+      return false;
     }
 
     let hasBook = false;
@@ -333,37 +374,39 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
       if (!posted.ok) {
         alert('Blank is open on this number. Click Save Draft so it stays. ' + (posted.error || ''));
       }
+    } else if (!hasBook && !openingWsp && projectType === 'TRT' && isRoTemplateId(ctx.wetTemplateId)) {
+      const posted = await postIssuedDraft(await seedRoTemplateDraft(fullNumber, ctx));
+      if (!posted.ok) {
+        alert('The RO Template is in the builder. Click Save Draft so this number keeps it. ' + (posted.error || ''));
+      }
     }
 
-    localStorage.setItem('mci_om_context', JSON.stringify(launchContext(fullNumber, ctx, localStorage)));
+    if (!writeLaunchContext(fullNumber, ctx, localStorage)) {
+      releaseLaunch();
+      alert(LAUNCH_STORAGE_FULL_MESSAGE);
+      return false;
+    }
     setBlankOmSession(openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank');
     window.location.href = '/om-builder';
+    return true;
   }
 
-  function openOMFromRegister(entry: DocumentRegisterEntry) {
-    const wspRow = isWspDocType(entry.docType);
-    const engOmmRow = isEngineeringOmm(entry.category, entry.docType);
-    const pcnRow = isPcnDoc(entry.category, entry.docType);
-    if ((!wspRow && !engOmmRow && !pcnRow && entry.category !== 'om') || entry.status !== 'Current') return;
-    const ctx: Record<string, string> = {
-      documentNumber: entry.documentNumber,
-      projectType: entry.projectType,
-      projectNumber: entry.projectNumber,
-      client: entry.client,
-      description: entry.description,
-      docType: entry.docType,
-      docTypeName: entry.docTypeName,
-      revision: entry.revision,
-      revisionLabel: entry.revisionLabel,
-    };
-    if (!wspRow && !engOmmRow && entry.projectType === 'PS') ctx.psTemplateId = DEFAULT_PS_TEMPLATE_ID;
-    if (!wspRow && !engOmmRow && entry.projectType === 'TRT') ctx.wetTemplateId = DEFAULT_WET_TEMPLATE_ID;
-    if (!wspRow && !engOmmRow && entry.projectType === 'CP') ctx.psTemplateId = DEFAULT_CP_TEMPLATE_ID;
-    if (wspRow) ctx.wspTemplateId = defaultWspTemplateId(entry.projectType);
-    if (engOmmRow) ctx.blankDocument = '1';
-    localStorage.setItem('mci_om_context', JSON.stringify(launchContext(entry.documentNumber, ctx, localStorage)));
-    setBlankOmSession(engOmmRow);
+  async function openOMFromRegister(entry: DocumentRegisterEntry): Promise<boolean> {
+    if (!registerRowOpensOm(entry)) return false;
+    const saved = await fetchSavedBook(entry.documentNumber);
+    const ctx = registerOmContext(entry, saved);
+    const seed = await seedRegisterLaunch(entry.documentNumber, ctx, saved, postIssuedDraft);
+    if (!seed.ok) {
+      alert('The RO Template is in the builder. Click Save Draft so this number keeps it. ' + (seed.error || ''));
+    }
+    if (!writeLaunchContext(entry.documentNumber, ctx, localStorage)) {
+      releaseLaunch();
+      alert(LAUNCH_STORAGE_FULL_MESSAGE);
+      return false;
+    }
+    setBlankOmSession(isEngineeringOmm(entry.category, entry.docType));
     window.location.href = '/om-builder';
+    return true;
   }
 
   async function removeEntry(id: string) {
@@ -654,16 +697,16 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
           <div className="flex gap-2 flex-wrap">
             <button type="button" disabled={!canAdd} onClick={handleAddToRegister} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 disabled:opacity-35 hover:bg-mci-red-dark">+ Add to Register</button>
             {category === 'om' && fullNumber && (
-              <button type="button" disabled={!canOpenOm} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open O&M Builder</button>
+              <button type="button" disabled={!canOpenOm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', openCartaBuilder)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Open O&M Builder'}</button>
             )}
             {isEngOmm && fullNumber && (
-              <button type="button" disabled={!canOpenEngOmm} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open O&M Builder</button>
+              <button type="button" disabled={!canOpenEngOmm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', openCartaBuilder)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Open O&M Builder'}</button>
             )}
             {isWsp && fullNumber && (
-              <button type="button" disabled={!canOpenWsp} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open Written Specs</button>
+              <button type="button" disabled={!canOpenWsp || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', openCartaBuilder)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Open Written Specs'}</button>
             )}
             {isPcn && fullNumber && (
-              <button type="button" disabled={!canOpenPcn} onClick={openCartaBuilder} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">Open PCN</button>
+              <button type="button" disabled={!canOpenPcn || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', openCartaBuilder)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Open PCN'}</button>
             )}
             <button type="button" onClick={resetForm} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-transparent text-gray-500 border-gray-300 uppercase tracking-wide h-9 hover:bg-gray-50">Reset</button>
           </div>
@@ -717,13 +760,13 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
                       <td className="px-2 py-2 text-[10px]">{r.projectType}</td>
                       <td className="px-2 py-2 whitespace-nowrap">
                         {(r.category === 'om' || isEngineeringOmm(r.category, r.docType)) && r.status === 'Current' && (
-                          <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">O&M</button>
+                          <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1 disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'O&M'}</button>
                         )}
                         {isPcnDoc(r.category, r.docType) && r.status === 'Current' && (
-                          <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">PCN</button>
+                          <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1 disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'PCN'}</button>
                         )}
                         {isWspDocType(r.docType) && r.status === 'Current' && (
-                          <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">WSP</button>
+                          <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1 disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'WSP'}</button>
                         )}
                         {canRemoveRows ? (
                           <button type="button" onClick={() => removeEntry(r.id)} aria-label={`Remove ${r.documentNumber}`} className={REMOVE_BUTTON_CLASS}>×</button>

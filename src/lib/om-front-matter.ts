@@ -9,6 +9,7 @@ import {
   HEADER_LOGO_HEIGHT,
 } from './brand-logos';
 import { coverJobTitle } from './om-cover-title';
+import { brandProjectType } from './om-brand-resolve';
 import { coverBannerText, DEFAULT_COVER_BANNER } from './om-cover-banner';
 import { OM_GRID_STYLE } from './om-print-table-css';
 import { renderPageTableHtml, renderStandaloneTableHtml } from './om-preview-media';
@@ -276,8 +277,8 @@ export function pageFooterHtml(): string {
   return '';
 }
 
-export function pageHeaderHtml(projectType: string, documentNumber: string): string {
-  const logo = brandHeaderLogoDataUrl(projectType);
+export function pageHeaderHtml(projectType: string, documentNumber: string, wetTemplateId?: string | null): string {
+  const logo = brandHeaderLogoDataUrl(brandProjectType({ projectType, documentNumber, wetTemplateId }));
   const h = HEADER_LOGO_HEIGHT;
   const title = displayDocNumber(documentNumber) || 'O&M Manual';
   return (
@@ -311,10 +312,11 @@ export function renderCoverPageHtml(
     client: string;
     description: string;
     docType?: string;
+    wetTemplateId?: string;
   },
   cover: OmCoverData
 ): string {
-  const logo = brandLogoDataUrl(ctx.projectType);
+  const logo = brandLogoDataUrl(brandProjectType(ctx));
   const title = coverJobTitle({
     projectType: ctx.projectType,
     documentNumber: ctx.documentNumber,
@@ -620,6 +622,7 @@ export function renderRevisionPageHtml(
     documentNumber: string;
     projectType: string;
     description: string;
+    wetTemplateId?: string | null;
   },
   rows: RevisionRow[],
   cover?: RevisionCover | null
@@ -635,7 +638,7 @@ export function renderRevisionPageHtml(
     `--om-table-blue:${blue};` +
     `">`;
   html += `<style>${OM_GRID_STYLE}</style>`;
-  html += pageHeaderHtml(ctx.projectType, ctx.documentNumber);
+  html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   // Both tables print as every other table does (the same renderer as a full-page table).
@@ -654,7 +657,12 @@ export function renderRevisionPageHtml(
   return html;
 }
 
-export function renderTocPageStart(projectType: string, _description: string, documentNumber: string): string {
+export function renderTocPageStart(
+  projectType: string,
+  _description: string,
+  documentNumber: string,
+  wetTemplateId?: string | null
+): string {
   let html =
     `<div class="om-page om-toc" style="` +
     `page-break-before:always;break-before:page;` +
@@ -662,7 +670,7 @@ export function renderTocPageStart(projectType: string, _description: string, do
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
     `padding:8px 0 16px;color:#111;background:#fff;` +
     `">`;
-  html += pageHeaderHtml(projectType, documentNumber);
+  html += pageHeaderHtml(projectType, documentNumber, wetTemplateId);
   html += `<h2 style="text-align:center;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin:0 0 16px;color:#111;">Table of Contents</h2>`;
   return html;
 }

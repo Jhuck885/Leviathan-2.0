@@ -8,6 +8,8 @@ import { pcnTemplate } from './om-template-pcn';
 import { cpVmsOmTemplate } from './om-template-cp-vms';
 import { introductionOnlyBundle } from './om-blank-skeleton';
 import { lockSession, sessionIsHousing } from './om-division-lock';
+import { roTemplateBundle } from './om-template-ro';
+import { isRoTemplateId } from './om-wet-templates';
 
 export type SelectOmTemplateOpts = GetOmTemplateOpts & {
   docType?: string | null;
@@ -65,6 +67,10 @@ export function selectOmTemplate(
 
   if (locked.kind === 'MNT' || locked.wetTemplateId === 'mmf-filter-maint') {
     return mntFilterTemplate();
+  }
+
+  if (locked.division === 'TRT' && isRoTemplateId(locked.wetTemplateId)) {
+    return roTemplateBundle();
   }
 
   if (locked.division === 'TRT') {

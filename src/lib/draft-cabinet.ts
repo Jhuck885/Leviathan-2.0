@@ -22,6 +22,7 @@ import {
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
 import { isPlaceholderDocNumber, renumberManualStatus, withoutManualStatus } from './om-unnumbered';
+import { savedTemplateDivision } from './om-unnumbered-start';
 import { documentNumberJobFields, getRevisionLabel } from '@/domain/document-number';
 import { NUMBER_EDITS_KEY } from './admin-number-edit';
 import {
@@ -627,7 +628,7 @@ export async function listTemplateRecords(): Promise<Record<string, unknown>[]> 
       id: ctx.id || String(row.documentNumber).replace(/^TEMPLATE::/, ''),
       name: ctx.name || 'Untitled template',
       hint: ctx.hint || '',
-      division: ctx.division || 'PS',
+      division: savedTemplateDivision(ctx),
       kind: ctx.kind === 'WSP' ? 'WSP' : 'OMM',
       baseTemplateId: ctx.baseTemplateId || '',
       ownerEmail: ctx.ownerEmail || full.createdBy || '',
