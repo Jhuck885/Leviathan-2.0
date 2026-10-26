@@ -2,6 +2,7 @@
 
 import type { MediaMap } from './om-media';
 import { mergeMediaMaps } from './om-draft-merge';
+import { writeWithRoom } from './om-local-book-cache';
 
 function mediaKey(documentNumber: string): string {
   return 'mci_om_media_' + documentNumber;
@@ -22,10 +23,13 @@ export function loadLocalMediaMirror(documentNumber: string): MediaMap | null {
 
 export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): void {
   if (typeof window === 'undefined' || !documentNumber) return;
+  const json = JSON.stringify(map || {});
   try {
-    localStorage.setItem(mediaKey(documentNumber), JSON.stringify(map || {}));
+    // When the browser is full, older books' copies the server already holds make room first.
+    if (!writeWithRoom(localStorage, () => localStorage.setItem(mediaKey(documentNumber), json), { openDoc: documentNumber })) {
+      throw new Error('Local storage is full');
+    }
   } catch (err) {
-    
     console.warn('Local media mirror save failed (quota?):', err);
     try {
       const slim: MediaMap = {};

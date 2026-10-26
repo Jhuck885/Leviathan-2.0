@@ -49,6 +49,14 @@ import {
   builderEditState,
 } from '@/lib/om-builder-edits';
 import { localCopyWins, resolveDraftForLoad, type DraftLike } from '@/lib/om-draft-merge';
+import {
+  clearBlankUnsaved,
+  isBlankUnsaved,
+  localCopyFingerprint,
+  markCopyConfirmed,
+  pictureCount,
+  pruneLocalBookCopiesWithServer,
+} from '@/lib/om-local-book-cache';
 import { bootDocumentNumberFromWindow } from '@/lib/om-draft-boot';
 import {
   contextAfterLoad,
@@ -127,6 +135,8 @@ function markServerKnown(documentNumber: string) {
 export function OmBuilder() {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
+  // File > Blank document cleared this book here only: no AutoSave or owed save sends it until Save Draft.
+  const blankPendingRef = useRef(false);
   const [missingDoc, setMissingDoc] = useState('');
   // Opened without a definite answer from the server: AutoSave waits until the server confirms the book.
   const [serverHold, setServerHold] = useState<{ status: number | null; flagged: boolean } | null>(null);
@@ -203,6 +213,12 @@ export function OmBuilder() {
   const persistLocalNow = useCallback((force = false) => {
     if (!ctx) return;
     if (!force && !isOmAutosaveOn()) return;
+    try {
+      // File > Blank document just replaced this book's copy here; the page leaving still shows the old book.
+      if (!blankPendingRef.current && isBlankUnsaved((k) => localStorage.getItem(k), ctx.documentNumber)) return;
+    } catch {
+      // No localStorage: nothing to keep either.
+    }
     const savedAt = new Date().toISOString();
     persistOmDraftLocal({
       documentNumber: ctx.documentNumber,
@@ -281,6 +297,13 @@ export function OmBuilder() {
         savedAt,
       });
       keepCarried(ctx.documentNumber, savedAt);
+      // The copy kept here for this save; once the server has all of it, it may be dropped later.
+      let sentCopy: string | null = null;
+      try {
+        sentCopy = localCopyFingerprint(localStorage, ctx.documentNumber);
+      } catch {
+        sentCopy = null;
+      }
       let serverMedia = await shrinkMediaMapForSave(liveMedia);
       const serverPayload = {
         documentNumber: ctx.documentNumber,
@@ -300,6 +323,9 @@ export function OmBuilder() {
       if (JSON.stringify(serverPayload).length > 3_400_000) {
         serverPayload.cover = { ...coverOut, systemImageDataUrl: '' };
       }
+      const allPicturesSent =
+        pictureCount(serverPayload.mediaMap) === pictureCount(liveMedia) &&
+        String(serverPayload.cover.systemImageDataUrl || '') === String(coverOut.systemImageDataUrl || '');
       // Once a server save is attempted, uploaded PDFs may be referenced by a draft: stop auto-deleting them.
       markPdfBlobsSaved();
       const send = async (payload: typeof serverPayload) => {
@@ -401,6 +427,10 @@ export function OmBuilder() {
             lastServerStampRef.current = stamp;
             markServerKnown(ctx.documentNumber);
             paid();
+            if (!silent) {
+              blankPendingRef.current = false;
+              clearBlankUnsaved(localStorage, ctx.documentNumber);
+            }
             setDraftStatus(
               silent
                 ? 'AutoSaved text. Pictures stayed in this browser.'
@@ -415,6 +445,15 @@ export function OmBuilder() {
           lastServerStampRef.current = stamp;
           markServerKnown(ctx.documentNumber);
           paid();
+          try {
+            if (allPicturesSent) markCopyConfirmed(localStorage, ctx.documentNumber, sentCopy);
+            if (!silent) {
+              blankPendingRef.current = false;
+              clearBlankUnsaved(localStorage, ctx.documentNumber);
+            }
+          } catch {
+            // No localStorage: nothing recorded.
+          }
           const onDrive = data.source === 'drive' || data.source === 'both';
           setDraftStatus(
             onDrive
@@ -478,6 +517,8 @@ export function OmBuilder() {
       return;
     }
     if (owedRunForRef.current === doc) return;
+    // A Blank document not saved yet is not sent for an older owed save; Save Draft sends it.
+    if (blankPendingRef.current) return;
     owedRunForRef.current = doc;
     // Through the save command, so the page hears the result (unsaved flag) and a new hold holds it again.
     void runSaveCommandRef.current();
@@ -600,6 +641,7 @@ export function OmBuilder() {
     if (!ctx || !checked || serverHold || newerElsewhere) return;
     if (!isOmAutosaveOn()) return;
     const t = window.setTimeout(() => {
+      if (blankPendingRef.current) return;
       void postDraft(true);
     }, 10000);
     return () => window.clearTimeout(t);
@@ -664,7 +706,7 @@ export function OmBuilder() {
     };
     document.addEventListener('visibilitychange', onVis);
     const onToggle = () => {
-      if (isOmAutosaveOn() && !serverHoldRef.current && !newerElsewhereRef.current) void postDraft(true);
+      if (isOmAutosaveOn() && !serverHoldRef.current && !newerElsewhereRef.current && !blankPendingRef.current) void postDraft(true);
     };
     window.addEventListener(OM_AUTOSAVE_EVENT, onToggle);
     return () => {
@@ -680,6 +722,7 @@ export function OmBuilder() {
     async function boot() {
       try {
         const bootDoc = bootDocumentNumberFromWindow();
+        blankPendingRef.current = isBlankUnsaved((k) => localStorage.getItem(k), bootDoc || '');
         // A stored context written for another manual (another tab, a bookmark, a reload) is not used:
         // the opened manual's own saved details are. A launcher's one-time mark is used up here.
         const boot0 = readBootContext(bootDoc, localStorage);
@@ -804,7 +847,14 @@ export function OmBuilder() {
         // This browser's copy was saved by this browser's clock; a clock minutes off would otherwise
         // pick the wrong copy (and drop held work), so it is compared in server time.
         const shift = loadClockShift(openClock);
-        const draft = resolveDraftForLoad(serverDraft, localDraft, shift) as LoadedDraft | null;
+        // A Blank document not saved yet is shown as it is: nothing of the old server copy is filled back in.
+        const blankWins = blankPendingRef.current && localCopyWins(serverDraft, localDraft, shift);
+        const draft = (blankWins ? localDraft : resolveDraftForLoad(serverDraft, localDraft, shift)) as LoadedDraft | null;
+        if (blankPendingRef.current && serverDraft && !localCopyWins(serverDraft, localDraft, shift)) {
+          // The server copy is newer than the blank: it is the one shown, so nothing is left unsaved.
+          blankPendingRef.current = false;
+          clearBlankUnsaved(localStorage, parsed.documentNumber);
+        }
         if (localCopyWins(serverDraft, localDraft, shift)) {
           try {
             const doc = parsed.documentNumber;
@@ -838,6 +888,14 @@ export function OmBuilder() {
           localStorage.removeItem('mci_om_load_from_server');
         } catch {
           
+        }
+        if (!cancelled) {
+          // Older books' copies the server already holds are dropped, so this browser does not fill up.
+          const openDoc = parsed.documentNumber;
+          void pruneLocalBookCopiesWithServer(localStorage, {
+            openDoc,
+            readLegacy: (k) => sessionStorage.getItem(k),
+          }).catch(() => undefined);
         }
       } catch {
         

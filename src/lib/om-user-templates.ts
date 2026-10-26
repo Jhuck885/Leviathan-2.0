@@ -1,4 +1,4 @@
-
+import { writeWithRoom } from './om-local-book-cache';
 
 export type UserTemplateDivision = 'PS' | 'TRT' | 'CP';
 export type CartaDocKind = 'OMM' | 'WSP';
@@ -26,6 +26,21 @@ export type UserTemplate = {
 };
 
 const KEY = 'mci_carta_user_templates';
+
+/** Shown when this browser cannot keep the templates; they are never stored without their tables. */
+export const USER_TEMPLATES_FULL_MESSAGE =
+  'This browser has no room left to store your templates. Nothing was removed from them: they are still saved on the server ' +
+  'and are used in full on this page, but this browser keeps no copy of them.';
+
+// The full templates from the server when this browser could not store them: used instead of the
+// stored list (which may be older) until a store succeeds.
+let unstored: UserTemplate[] | null = null;
+let lastStoreError = '';
+
+/** The plain reason the templates could not be kept in this browser on the last try ('' when they were). */
+export function userTemplatesStoreError(): string {
+  return lastStoreError;
+}
 
 function asDivision(raw: unknown): UserTemplateDivision {
   const d = String(raw || '').toUpperCase();
@@ -58,6 +73,7 @@ function asTemplate(row: Partial<UserTemplate> | Record<string, unknown>): UserT
 
 function readAll(): UserTemplate[] {
   if (typeof window === 'undefined') return [];
+  if (unstored) return unstored;
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return [];
@@ -71,31 +87,16 @@ function readAll(): UserTemplate[] {
   }
 }
 
-function compactRow(row: UserTemplate): UserTemplate {
-  return {
-    ...row,
-    snapshot: {
-      fields: row.snapshot?.fields || {},
-      customSections: row.snapshot?.customSections || {},
-      sectionOverrides: row.snapshot?.sectionOverrides || {},
-      mediaMap: {},
-    },
-  };
-}
-
+// Never retried with a smaller copy: a template is stored whole, with its tables, or not at all.
 function writeAll(list: UserTemplate[]): void {
-  const attempts: UserTemplate[][] = [list, list.map(compactRow)];
-  for (const attempt of attempts) {
-    try {
-      localStorage.setItem(KEY, JSON.stringify(attempt));
-      return;
-    } catch {
-      // try the compact copy next
-    }
+  const json = JSON.stringify(list);
+  const ok = writeWithRoom(localStorage, () => localStorage.setItem(KEY, json));
+  if (!ok) {
+    lastStoreError = USER_TEMPLATES_FULL_MESSAGE;
+    throw new Error(USER_TEMPLATES_FULL_MESSAGE);
   }
-  throw new Error(
-    'Browser storage is full. Use Export working copy (.json) instead of Save.'
-  );
+  unstored = null;
+  lastStoreError = '';
 }
 
 export function listUserTemplates(
@@ -104,12 +105,14 @@ export function listUserTemplates(
   kind: CartaDocKind = 'OMM'
 ): UserTemplate[] {
   const email = (ownerEmail || '').trim().toLowerCase();
-  return readAll().filter(
+  const mine = readAll().filter(
     (t) =>
       t.ownerEmail.toLowerCase() === email &&
       t.division === division &&
       (t.kind || 'OMM') === kind
   );
+  // The pickers show a picked template's hint: it also says when this browser could not keep a copy.
+  return lastStoreError ? mine.map((t) => ({ ...t, hint: [t.hint, lastStoreError].filter(Boolean).join(' ') })) : mine;
 }
 
 export function getUserTemplate(id: string): UserTemplate | null {
@@ -178,13 +181,10 @@ export function saveUserTemplate(opts: {
     },
   };
   const list = readAll().filter((t) => t.id !== row.id);
-  try {
-    writeAll([...list, row]);
-    if (typeof window !== 'undefined') {
-      window.dispatchEvent(new Event(USER_TEMPLATES_EVENT));
-    }
-  } catch {
-    
+  // Throws USER_TEMPLATES_FULL_MESSAGE when this browser has no room: the caller shows it.
+  writeAll([...list, row]);
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new Event(USER_TEMPLATES_EVENT));
   }
   return row;
 }
@@ -201,11 +201,16 @@ export async function publishUserTemplate(row: UserTemplate): Promise<void> {
   }
 }
 
-export async function refreshUserTemplatesFromServer(): Promise<void> {
-  if (typeof window === 'undefined') return;
+/**
+ * Brings this login's templates from the server into this browser. Returns '' when they are stored,
+ * or the plain reason they could not be (they are then still used in full on this page).
+ */
+export async function refreshUserTemplatesFromServer(): Promise<string> {
+  if (typeof window === 'undefined') return '';
+  let merged: UserTemplate[];
   try {
     const res = await fetch('/api/templates');
-    if (!res.ok) return;
+    if (!res.ok) return '';
     const data = await res.json().catch(() => ({}));
     const incoming = Array.isArray(data.templates) ? data.templates : [];
     const byId = new Map(readAll().map((t) => [t.id, t]));
@@ -214,11 +219,19 @@ export async function refreshUserTemplatesFromServer(): Promise<void> {
       if (!next) return;
       byId.set(next.id, next);
     });
-    writeAll([...byId.values()]);
-    window.dispatchEvent(new Event(USER_TEMPLATES_EVENT));
+    merged = [...byId.values()];
   } catch {
-    
+    return '';
   }
+  let error = '';
+  try {
+    writeAll(merged);
+  } catch (err) {
+    unstored = merged;
+    error = err instanceof Error ? err.message : USER_TEMPLATES_FULL_MESSAGE;
+  }
+  window.dispatchEvent(new Event(USER_TEMPLATES_EVENT));
+  return error;
 }
 
 export function subscribeUserTemplates(onChange: () => void): () => void {
@@ -275,7 +288,9 @@ export function seedDraftFromUserTemplate(
     savedAt: new Date().toISOString(),
   };
   if (typeof window !== 'undefined') {
-    localStorage.setItem('mci_om_draft_' + documentNumber, JSON.stringify(draft));
+    const json = JSON.stringify(draft);
+    // No room here: the caller posts the book to the server, and the builder opens it from there.
+    writeWithRoom(localStorage, () => localStorage.setItem('mci_om_draft_' + documentNumber, json), { openDoc: documentNumber });
   }
   return draft;
 }

@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { omBuilderHref } from '@/lib/om-draft-boot';
-import { draftDeletePrompt, isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
+import { draftDeletePrompt, draftsBulkDeletePrompt, isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 import { forgetDeletedBook } from '@/lib/om-open-context';
 
 type DraftSummary = {
@@ -241,9 +241,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     const list = Array.from(selected);
     if (!list.length) return;
     if (
-      !confirm(
-        `Delete ${list.length} draft(s) from Google Drive?\n\nCannot be undone.`
-      )
+      !confirm(draftsBulkDeletePrompt(list.length))
     ) {
       return;
     }

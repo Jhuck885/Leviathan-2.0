@@ -2,6 +2,7 @@ import type { MediaMap } from '@/lib/om-media';
 import { mediaMapForDraftSave } from '@/lib/om-media';
 import { saveLocalMediaMirror } from '@/lib/om-local-media';
 import { mergeCoverRecords } from '@/lib/om-draft-merge';
+import { writeWithRoom } from '@/lib/om-local-book-cache';
 
 export const OM_AUTOSAVE_KEY = 'mci_carta_autosave';
 export const OM_AUTOSAVE_EVENT = 'om-autosave-changed';
@@ -40,13 +41,9 @@ export function setOmAutosaveOn(on: boolean): void {
   window.dispatchEvent(new CustomEvent(OM_AUTOSAVE_EVENT, { detail: on }));
 }
 
-function writeKey(key: string, value: string): boolean {
-  try {
-    localStorage.setItem(key, value);
-    return true;
-  } catch {
-    return false;
-  }
+/** When the browser is full, older books' copies the server already holds make room for the open book. */
+function writeKey(key: string, value: string, openDoc?: string): boolean {
+  return writeWithRoom(localStorage, () => localStorage.setItem(key, value), { openDoc });
 }
 
 function readJson(key: string): unknown {
@@ -160,7 +157,7 @@ export function persistOmDraftLocal(payload: AutosavePayload): void {
     mediaMap: mediaMapForDraftSave(payload.mediaMap || {}),
   };
 
-  writeKey('mci_om_customs_' + doc, JSON.stringify(payload.customSections || {}));
+  writeKey('mci_om_customs_' + doc, JSON.stringify(payload.customSections || {}), doc);
   writeKey(
     'mci_om_fields_' + doc,
     JSON.stringify({
@@ -170,11 +167,12 @@ export function persistOmDraftLocal(payload: AutosavePayload): void {
       sectionOverrides: payload.sectionOverrides || {},
       ctx: payload.ctx || {},
       savedAt: payload.savedAt,
-    })
+    }),
+    doc
   );
-  writeKey('mci_om_context', JSON.stringify(payload.ctx));
-  writeKey('mci_om_draft_' + doc, JSON.stringify(slim));
-  if (img) writeKey(coverImageKey(doc), img);
+  writeKey('mci_om_context', JSON.stringify(payload.ctx), doc);
+  writeKey('mci_om_draft_' + doc, JSON.stringify(slim), doc);
+  if (img) writeKey(coverImageKey(doc), img, doc);
   else {
     try {
       localStorage.removeItem(coverImageKey(doc));
