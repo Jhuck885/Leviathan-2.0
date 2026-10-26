@@ -166,7 +166,14 @@ async function writeServer(
  * number the row says superseded it. Empty when neither is known.
  */
 export async function revisionAfter(entry: DocumentRegisterEntry): Promise<string> {
-  const current = entry.baseKey ? await getPrismaDocumentRegisterRepository().getCurrentByBaseKey(entry.baseKey) : null;
+  const repo = getPrismaDocumentRegisterRepository();
+  // Follow the superseded-by chain to the revision that is Current now (0.1 → A → B names B).
+  let row: DocumentRegisterEntry | null = entry;
+  for (let hops = 0; row?.status === 'Superseded' && row.supersededBy && hops < 20; hops += 1) {
+    row = await repo.getByDocumentNumber(row.supersededBy);
+  }
+  if (row && row !== entry && row.status === 'Current') return bareRevision(row.revision);
+  const current = entry.baseKey ? await repo.getCurrentByBaseKey(entry.baseKey) : null;
   const pointed = parseDocumentNumber(entry.supersededBy || '')?.revision || '';
   return bareRevision(current?.revision || pointed);
 }

@@ -140,6 +140,19 @@ describe('prod repro: revise backwards, revise from Superseded, save into Supers
     expect(db.rows.has(num('C'))).toBe(false);
   });
 
+  it('F7/F8: the current revision is found through the superseded-by chain when an old row has another base key', async () => {
+    expect((await save(num('0.1'), 'v01')).status).toBe(200);
+    reg.entries.push({ id: 'e0', documentNumber: num('0.1'), baseKey: 'MCI-TRT-9999997-OMM', revision: '0.1', status: 'Current', supersededBy: null });
+    expect((await revise(num('0.1'), 'A')).status).toBe(200);
+    // issueNextRevision supersedes by base key; the hand-made row needs the same done by hand.
+    Object.assign(reg.entries[0], { status: 'Superseded', supersededBy: num('A') });
+    expect((await revise(num('A'), 'B')).status).toBe(200);
+    expect((await (await revise(num('0.1'), 'C')).json()).error).toBe(
+      'REV 0.1 is superseded. The current revision is REV B; open REV B and revise from there.'
+    );
+    expect((await (await save(num('0.1'), 'stale')).json()).error).toBe('This revision is superseded by REV B. Open REV B to edit.');
+  });
+
   it('F8: saves to Superseded 0.1 and A are refused with the plain message; the stored books are unchanged', async () => {
     await issueToB();
     for (const rev of ['0.1', 'A']) {
