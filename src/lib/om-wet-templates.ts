@@ -45,6 +45,16 @@ export function isMntFilterTemplateId(id: string | undefined | null): boolean {
 
 export const DEFAULT_WET_TEMPLATE_ID: WetTemplateId = 'plh-goby';
 
+export type WetPickerOption = { id: WetTemplateId; label: string };
+
+/**
+ * What the new-document WET template dropdown offers: only the WET master template, shown as
+ * "RO Template". The picker label is display-only; the template id, its meta label, and books
+ * already built from the MNT or Blank templates are unchanged (they still resolve through
+ * getWetTemplateMeta / isWetTemplateId).
+ */
+export const WET_PICKER_OPTIONS: readonly WetPickerOption[] = [{ id: DEFAULT_WET_TEMPLATE_ID, label: 'RO Template' }];
+
 export function wetEnergyRecoveryTitle(id: WetTemplateId): string {
   if (id === 'plh-goby') return 'Pressure Exchanger and Booster Pump';
   return '';
