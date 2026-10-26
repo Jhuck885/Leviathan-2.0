@@ -11,8 +11,10 @@ vi.mock('@/components/OmCopyBookButton', () => ({
 }));
 vi.mock('@/components/OmDownloadSnapshotButton', () => ({ useExportWorkingCopy: () => ({ busy: false, msg: '', run: () => {} }) }));
 vi.mock('@/components/OmSaveCloseButton', () => ({ useSaveClose: () => ({ busy: false, msg: null, run: () => {} }) }));
+vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh: () => {} }) }));
 
 import { OmBuilderToolsSlot } from '@/components/OmBuilderToolsSlot';
+import { DraftsList } from '@/components/DraftsList';
 import { displayDocNumber, uiDocNumber } from '@/lib/om-unnumbered';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -79,5 +81,36 @@ describe('builder header strip', () => {
   it('shows a real number unchanged', async () => {
     await render(REAL);
     expect(shown()).toBe(REAL);
+  });
+});
+
+describe('drafts list checkboxes', () => {
+  const PLACEHOLDER_2 = 'UNNUMBERED-zyxwvutsrq9876543210';
+  const row = (id: string, documentNumber: string, client: string, description: string) => ({
+    id, documentNumber, client, description, projectType: 'TRT', revision: '0', status: 'draft',
+    updatedAt: '2026-10-26T15:00:00.000Z', createdBy: null, updatedBy: null, sizeBytes: 10,
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.body.innerHTML = '';
+  });
+
+  it('gives each unnumbered row its own label without the placeholder key', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      drafts: [row('a', PLACEHOLDER, '9999997 Client A', 'Pump A'), row('b', PLACEHOLDER_2, '9999997 Client B', 'Pump B')],
+    }), { status: 200 })));
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(DraftsList)));
+    const labels = [...host.querySelectorAll('tbody input[type="checkbox"]')].map((el) => el.getAttribute('aria-label') || '');
+    expect(labels).toHaveLength(2);
+    expect(new Set(labels).size).toBe(2);
+    for (const l of labels) {
+      expect(l).toContain('UNNUMBERED');
+      expect(l).not.toContain(PLACEHOLDER);
+      expect(l).not.toContain(PLACEHOLDER_2);
+    }
+    await act(async () => root.unmount());
   });
 });
