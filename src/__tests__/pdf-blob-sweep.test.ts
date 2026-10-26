@@ -220,7 +220,7 @@ describe('library/ is never a delete candidate', () => {
 describe('sweep audit record', () => {
   it('dry run writes one finished row with totals, sample, mode and times', async () => {
     const { d, audit, rows } = deps([...filler.map((p) => blob(p)), blob('om-pdfs/orphan.pdf'), blob('library/a.pdf')], fillerDrafts);
-    await runSweep(d, { dryRun: true });
+    expect((await runSweep(d, { dryRun: true })).audit).toBe('saved');
     expect(audit.write).toHaveBeenCalledTimes(1);
     expect(audit.finish).not.toHaveBeenCalled();
     expect(rows[0]).toEqual({
@@ -258,6 +258,7 @@ describe('sweep audit record', () => {
     audit.write.mockRejectedValueOnce(new Error('relation "SweepAudit" does not exist'));
     const r = await runSweep(d, { dryRun: true });
     expect(r.aborted).toBeUndefined();
+    expect(r.audit).toBe('failed');
     expect(r.orphans).toHaveLength(1);
     expect(log.mock.calls.some((c) => /audit write failed/.test(c[0]))).toBe(true);
   });
@@ -267,6 +268,7 @@ describe('sweep audit record', () => {
     audit.write.mockRejectedValueOnce(new Error('db down'));
     const r = await runSweep(d, { dryRun: false, force: true });
     expect(r.aborted).toMatch(/audit record could not be written/);
+    expect(r.audit).toBe('failed');
     expect(r.deleted).toEqual([]);
     expect(del).not.toHaveBeenCalled();
   });
@@ -284,6 +286,20 @@ describe('sweep audit record', () => {
     expect(order).toEqual(['write', 'del']);
     expect(audit.write.mock.calls[0][0]).toMatchObject({ mode: 'real', endedAt: null, deletedCount: 0 });
     expect(rows[0]).toMatchObject({ mode: 'real', endedAt: new Date(NOW), deletedCount: 1, errors: [] });
+  });
+
+  it('a finish() failure after the deletes keeps the report, logs a redacted line, and audit stays saved', async () => {
+    const { d, audit } = deps([...filler.map((p) => blob(p)), blob('om-pdfs/orphan.pdf')], fillerDrafts);
+    const log = vi.fn();
+    d.log = log;
+    audit.finish.mockRejectedValueOnce(new Error('update failed https://db.example.com/x?token=abc123'));
+    const r = await runSweep(d, { dryRun: false });
+    expect(r.deleted).toEqual(['om-pdfs/orphan.pdf']);
+    expect(r.aborted).toBeUndefined();
+    expect(r.audit).toBe('saved');
+    const line = log.mock.calls.map((c) => c[0] as string).find((m) => /audit finish failed/.test(m));
+    expect(line).toBeDefined();
+    expect(line).not.toMatch(/https?:|abc123/);
   });
 
   it('stores errors without URLs or secrets', () => {
