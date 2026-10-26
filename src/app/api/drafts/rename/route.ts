@@ -10,6 +10,7 @@ import {
   CurrentNumberError,
   DRIVE_CHECK_MESSAGE,
   DriveCheckError,
+  SupersededBookError,
   isBookExists,
   NoSavedBookError,
   REGISTER_CHECK_MESSAGE,
@@ -82,6 +83,9 @@ export async function POST(req: NextRequest) {
     }
     if (err instanceof DriveCheckError) {
       return NextResponse.json({ error: DRIVE_CHECK_MESSAGE }, { status: 503 });
+    }
+    if (err instanceof SupersededBookError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }
     console.error('POST /api/drafts/rename', err);
     return NextResponse.json(

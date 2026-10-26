@@ -10,7 +10,16 @@ import {
   type DriveDraftSummary,
 } from './drive-drafts';
 import { isDatabaseConfigured } from './prisma';
-import { BookExistsError, CurrentNumberError, DriveCheckError, NoSavedBookError, RegisterCheckError } from './draft-number-guard';
+import {
+  BookExistsError,
+  CurrentNumberError,
+  DriveCheckError,
+  NoSavedBookError,
+  RegisterCheckError,
+  SupersededBookError,
+} from './draft-number-guard';
+import { bareRevision, parseDocumentNumber } from '@/domain/document-number';
+import type { DocumentRegisterEntry } from '@/domain/types';
 import {
   checkNumberTarget,
   manualDivision,
@@ -152,9 +161,38 @@ async function writeServer(
   await getPrismaOmManualRepository().saveFull(serverPayload(documentNumber, body, email, status));
 }
 
+/**
+ * The revision that replaced a Superseded register row: the document's Current row, else the
+ * number the row says superseded it. Empty when neither is known.
+ */
+export async function revisionAfter(entry: DocumentRegisterEntry): Promise<string> {
+  const current = entry.baseKey ? await getPrismaDocumentRegisterRepository().getCurrentByBaseKey(entry.baseKey) : null;
+  const pointed = parseDocumentNumber(entry.supersededBy || '')?.revision || '';
+  return bareRevision(current?.revision || pointed);
+}
+
+/**
+ * Refuses a save to a book whose register row is Superseded. Unnumbered manuals and templates
+ * have no register row. A register that cannot be read does not block the save.
+ */
+async function refuseSupersededSave(documentNumber: string): Promise<void> {
+  if (!isDatabaseConfigured() || isPlaceholderDocNumber(documentNumber) || isTemplateNumber(documentNumber)) return;
+  let entry: DocumentRegisterEntry | null;
+  try {
+    entry = await getPrismaDocumentRegisterRepository().getByDocumentNumber(documentNumber);
+    if (entry?.status !== 'Superseded') return;
+    const current = await revisionAfter(entry);
+    throw new SupersededBookError(current);
+  } catch (err) {
+    if (err instanceof SupersededBookError) throw err;
+    console.error('register check before save', err);
+  }
+}
+
 export async function saveBook(email: string, body: Record<string, unknown>) {
   const documentNumber = String(body.documentNumber || '').trim();
   if (!documentNumber) throw new Error('documentNumber required');
+  await refuseSupersededSave(documentNumber);
   const payload: Record<string, unknown> = {
     ...body,
     documentNumber,
