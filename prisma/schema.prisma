@@ -15,8 +15,17 @@ model User {
   email        String   @unique
   name         String?
   passwordHash String
+  passwordChangedAt DateTime?
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+}
+
+model AuthThrottle {
+  key         String    @id
+  failures    Int       @default(0)
+  windowStart DateTime
+  lockedUntil DateTime?
+  updatedAt   DateTime  @updatedAt
 }
 
 model DocumentRegisterEntry {
@@ -65,4 +74,16 @@ model OmManualDraft {
   @@index([updatedAt])
   @@index([createdBy])
   @@index([status])
+}
+
+// Password reset links. Only the SHA-256 of the token is stored.
+model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }

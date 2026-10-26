@@ -2,6 +2,12 @@
 
 import bcrypt from 'bcryptjs';
 import { prisma, isDatabaseConfigured } from './prisma';
+import { validatePassword } from './password-policy';
+
+// One message for every register refusal that would otherwise reveal whether
+// an email is approved or already has an account.
+export const REGISTER_REFUSED_MESSAGE =
+  'We could not create an account for this email. If you already have one, sign in. Otherwise contact the Leviathan admin.';
 
 export const AUTH_DOMAIN = '@motorcontrols.com';
 
@@ -83,17 +89,14 @@ export async function createUser(opts: {
     throw new Error('DATABASE_URL is not configured. Cannot register users yet.');
   }
   const email = normalizeEmail(opts.email);
-  const gate = canRegisterOrSignIn(email);
-  if (!gate.ok) throw new Error(gate.reason);
+  const policy = validatePassword(opts.password);
+  if (!policy.ok) throw new Error(policy.message);
 
-  if (opts.password.length < 8) {
-    throw new Error('Password must be at least 8 characters.');
-  }
+  if (!isCompanyEmail(email)) throw new Error(`Email must be a ${AUTH_DOMAIN} address.`);
+  if (!canRegisterOrSignIn(email).ok) throw new Error(REGISTER_REFUSED_MESSAGE);
 
   const existing = await findUserByEmail(email);
-  if (existing) {
-    throw new Error('An account with this email already exists. Sign in instead.');
-  }
+  if (existing) throw new Error(REGISTER_REFUSED_MESSAGE);
 
   const local = email.split('@')[0] || 'user';
   const name =
@@ -102,28 +105,62 @@ export async function createUser(opts: {
 
   const passwordHash = await hashPassword(opts.password);
 
-  return prisma.user.create({
-    data: {
-      email,
-      name,
-      passwordHash,
-    },
-  });
+  try {
+    return await prisma.user.create({
+      data: {
+        email,
+        name,
+        passwordHash,
+        passwordChangedAt: new Date(),
+      },
+    });
+  } catch (err) {
+    // Unique email lost a race with another register call.
+    if ((err as { code?: string })?.code === 'P2002') throw new Error(REGISTER_REFUSED_MESSAGE);
+    throw err;
+  }
 }
 
+/**
+ * Password-change lookup for session checks. `exists: false` means the user row is gone.
+ * Throws on database errors; the caller decides what that means.
+ */
+export async function getPasswordChangedAt(
+  email: string
+): Promise<{ exists: boolean; changedAtMs: number | null }> {
+  if (!isDatabaseConfigured()) return { exists: true, changedAtMs: null };
+  const row = await prisma.user.findUnique({
+    where: { email: normalizeEmail(email) },
+    select: { passwordChangedAt: true },
+  });
+  if (!row) return { exists: false, changedAtMs: null };
+  return { exists: true, changedAtMs: row.passwordChangedAt ? row.passwordChangedAt.getTime() : null };
+}
+
+// Compared against when there is no real hash, so every refusal costs one bcrypt
+// check. Built at module load so the first refusal is not slower than later ones.
+const DUMMY_HASH = bcrypt.hashSync(`unused-${Math.random()}`, 10);
+
+/** One bcrypt check against a throwaway hash, so a refusal takes as long as a real check. */
+export async function dummyPasswordCompare(password: string): Promise<void> {
+  await verifyPassword(password, DUMMY_HASH);
+}
+
+async function refuseAfterDummyCompare(password: string): Promise<null> {
+  await dummyPasswordCompare(password);
+  return null;
+}
 
 export async function verifyUserCredentials(
   email: string,
   password: string
 ): Promise<{ email: string; name: string } | null> {
   const e = normalizeEmail(email);
-  const gate = canRegisterOrSignIn(e);
-  if (!gate.ok) return null;
-
-  if (!isDatabaseConfigured()) return null;
+  if (!canRegisterOrSignIn(e).ok) return refuseAfterDummyCompare(password);
+  if (!isDatabaseConfigured()) return refuseAfterDummyCompare(password);
 
   const user = await findUserByEmail(e);
-  if (!user) return null;
+  if (!user) return refuseAfterDummyCompare(password);
 
   const ok = await verifyPassword(password, user.passwordHash);
   if (!ok) return null;

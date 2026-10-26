@@ -1,25 +1,66 @@
 'use client';
 
-import { FormEvent, useState, Suspense } from 'react';
+import { FormEvent, useEffect, useRef, useState, Suspense } from 'react';
 import { signIn } from 'next-auth/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { AuthHeader } from '@/components/AuthHeader';
+import {
+  AuthHeading,
+  AuthPage,
+  CARD_CLS,
+  FieldError,
+  FormError,
+  LABEL_CLS,
+  LINK_CLS,
+  LOCKED_PREFIX,
+  LockoutNotice,
+  Muted,
+  PasswordField,
+  PrimaryButton,
+  SuccessNotice,
+  inputCls,
+  lockoutText,
+  recallAuthEmail,
+  rememberAuthEmail,
+} from '@/components/auth-ui';
+
+type FieldErrors = { email?: string; password?: string };
 
 function LoginForm() {
   const router = useRouter();
   const search = useSearchParams();
   const callbackUrl = search.get('callbackUrl') || '/dashboard';
   const justRegistered = search.get('registered') === '1';
+  const justReset = search.get('reset') === '1';
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
+  const [lockedMinutes, setLockedMinutes] = useState<number | null>(null);
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [busy, setBusy] = useState(false);
+  const [submits, setSubmits] = useState(0);
+  const passwordRef = useRef<HTMLInputElement>(null);
+
+  // After a reset, the email is filled in and focus goes to the password.
+  useEffect(() => {
+    if (!justReset) return;
+    const remembered = recallAuthEmail();
+    if (remembered) setEmail(remembered);
+    const t = window.setTimeout(() => passwordRef.current?.focus(), 0);
+    return () => window.clearTimeout(t);
+  }, [justReset]);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setError('');
+    setLockedMinutes(null);
+    const errs: FieldErrors = {};
+    if (!email.trim()) errs.email = 'Enter your email';
+    if (!password) errs.password = 'Enter your password';
+    setFieldErrors(errs);
+    if (errs.email || errs.password) return;
     setBusy(true);
+    setSubmits((n) => n + 1);
     try {
       const res = await signIn('credentials', {
         email: email.trim().toLowerCase(),
@@ -28,9 +69,12 @@ function LoginForm() {
         callbackUrl,
       });
       if (res?.error) {
-        setError(
-          'Invalid email or password. Register first if you do not have an account yet.'
-        );
+        if (res.error.startsWith(LOCKED_PREFIX)) {
+          const n = parseInt(res.error.slice(LOCKED_PREFIX.length), 10);
+          setLockedMinutes(Number.isFinite(n) && n > 0 ? n : 15);
+        } else {
+          setError('Email or password is incorrect.');
+        }
         setBusy(false);
         return;
       }
@@ -43,73 +87,68 @@ function LoginForm() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f0f2f5] flex flex-col">
-      <AuthHeader />
+    <AuthPage>
+      <form onSubmit={onSubmit} noValidate className={CARD_CLS}>
+        <AuthHeading>Sign in</AuthHeading>
+        <Muted>Internal use only. @motorcontrols.com accounts.</Muted>
 
-      <main className="flex-1 flex items-center justify-center p-6">
-        <form
-          onSubmit={onSubmit}
-          className="w-full max-w-md bg-white border border-mci-border rounded-lg shadow-sm p-8"
-        >
-          <h1 className="text-lg font-bold text-mci-charcoal mb-1">Sign in</h1>
-          <p className="text-sm text-gray-500 mb-6">
-            Internal use only. @motorcontrols.com accounts.
-          </p>
+        {justRegistered ? <SuccessNotice>Account created. Sign in with your email and password.</SuccessNotice> : null}
+        {justReset ? <SuccessNotice>Password updated. Sign in with your new password.</SuccessNotice> : null}
 
-          {justRegistered ? (
-            <p className="text-sm text-green-700 bg-green-50 border border-green-200 rounded px-3 py-2 mb-4">
-              Account created. Sign in with your email and password.
-            </p>
-          ) : null}
+        <label htmlFor="login-email" className={LABEL_CLS}>
+          Email
+        </label>
+        <input
+          id="login-email"
+          type="email"
+          autoComplete="username"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+          placeholder="you@motorcontrols.com"
+          aria-invalid={fieldErrors.email ? true : undefined}
+          aria-describedby={fieldErrors.email ? 'login-email-error' : undefined}
+          className={inputCls(!!fieldErrors.email) + ' mb-4'}
+        />
+        {fieldErrors.email ? <FieldError id="login-email-error">{fieldErrors.email}</FieldError> : null}
 
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
-            Email
-          </label>
-          <input
-            type="email"
-            autoComplete="username"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            placeholder="you@motorcontrols.com"
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
-          />
-
-          <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+        {/* The link sits on the label row but comes after the field in Tab order. */}
+        <div className="relative">
+          <label htmlFor="login-password" className={LABEL_CLS}>
             Password
           </label>
-          <input
-            type="password"
+          <PasswordField
+            ref={passwordRef}
+            id="login-password"
             autoComplete="current-password"
-            required
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
+            invalid={!!fieldErrors.password}
+            aria-describedby={fieldErrors.password ? 'login-password-error' : undefined}
+            resetKey={submits}
           />
-
-          {error ? (
-            <p className="text-sm text-red-600 mb-4 bg-red-50 border border-red-200 rounded px-3 py-2">
-              {error}
-            </p>
-          ) : null}
-
-          <button
-            type="submit"
-            disabled={busy}
-            className="w-full bg-mci-red text-white text-sm font-semibold uppercase tracking-wide py-2.5 rounded hover:bg-mci-red-dark disabled:opacity-60"
+          <Link
+            href="/forgot-password"
+            onClick={() => rememberAuthEmail(email.trim())}
+            className={LINK_CLS + ' !text-[12px] absolute right-0 top-0 leading-[16px]'}
           >
-            {busy ? 'Signing in…' : 'Sign in'}
-          </button>
+            Forgot password?
+          </Link>
+        </div>
+        {fieldErrors.password ? <FieldError id="login-password-error">{fieldErrors.password}</FieldError> : null}
 
-          <p className="text-sm text-gray-500 mt-5 text-center">
-            First time?{' '}
-            <Link href="/register" className="text-mci-red font-semibold hover:underline">
-              Create an account
-            </Link>
-          </p>
-        </form>
-      </main>
-    </div>
+        {lockedMinutes !== null ? <LockoutNotice>{lockoutText(lockedMinutes)}</LockoutNotice> : null}
+        {error ? <FormError>{error}</FormError> : null}
+
+        <PrimaryButton busy={busy} label="Sign in" busyLabel="Signing in…" />
+
+        <p className="text-[13px] text-[#4A4A4A] mt-5 text-center">
+          First time?{' '}
+          <Link href="/register" className={LINK_CLS}>
+            Create an account
+          </Link>
+        </p>
+      </form>
+    </AuthPage>
   );
 }
 
@@ -117,9 +156,7 @@ export default function LoginPage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-[#f0f2f5] flex items-center justify-center text-sm text-gray-400">
-          Loading…
-        </div>
+        <div className="min-h-screen bg-[#F0F2F5] flex items-center justify-center text-sm text-[#4A4A4A]">Loading…</div>
       }
     >
       <LoginForm />
