@@ -8,6 +8,7 @@ import { AppNav } from '@/components/AppNav';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { contextForOpenedManual, isOpenedFromManual } from '@/lib/om-open-context';
 import { requestSave } from '@/lib/om-open-book-save';
+import { isBlankUnsaved } from '@/lib/om-local-book-cache';
 import {
   createEditRevision,
   hasOwedServerSave,
@@ -57,6 +58,8 @@ export default function OmBuilderClient() {
         (k) => localStorage.getItem(k),
         (k) => sessionStorage.getItem(k)
       );
+      // A Blank document cleared here only (the server still has the old book) is unsaved work too.
+      owed = owed || isBlankUnsaved((k) => localStorage.getItem(k), doc);
       if (doc) {
         const n = doc.trim();
         localStorage.setItem('mci_om_load_from_server', n);

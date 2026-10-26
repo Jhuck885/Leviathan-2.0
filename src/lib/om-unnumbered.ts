@@ -125,6 +125,15 @@ export function savedTimeCentral(iso: unknown): string {
   return `${s} CT`;
 }
 
+/** The Dashboard's bulk delete: the books go from Leviathan itself, not only from Google Drive. */
+export function draftsBulkDeletePrompt(count: number): string {
+  return (
+    `Delete ${count} draft(s)?\n\n` +
+    'The books are removed from Leviathan, with any Google Drive copy. ' +
+    'Their document numbers stay on the register. Cannot be undone.'
+  );
+}
+
 /** Confirm text for deleting a saved book from the Drafts list. */
 export function draftDeletePrompt(d: {
   documentNumber: string;
