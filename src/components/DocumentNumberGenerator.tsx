@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, useCallback } from 'react';
+import { useContext, useEffect, useState, useCallback } from 'react';
 import type {
   ProjectTypeCode,
   DocumentCategory,
@@ -28,9 +28,12 @@ import {
   listRegister,
   addToRegister,
   removeFromRegister,
+  RegisterRequestError,
   clearRegister,
 } from '@/lib/register-api';
 import { registerCsvBlob } from '@/lib/register-csv';
+import { REGISTER_REMOVE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
+import { SessionEmailContext } from '@/lib/session-email-context';
 import { OmTemplateSelects } from './OmTemplateSelects';
 import { WspTemplateSelect } from './WspTemplateSelect';
 import { type WetTemplateId, isWetTemplateId, DEFAULT_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
@@ -62,7 +65,10 @@ import { launchContext } from '@/lib/om-open-context';
 
 const EM = '\u2013';
 
-export function DocumentNumberGenerator() {
+/** Same classes for the × and its spacer, so rows keep one width whether or not the × is shown. */
+const REMOVE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400';
+
+export function DocumentNumberGenerator({ canClearRegister = false }: { canClearRegister?: boolean }) {
   const [projectType, setProjectType] = useState<ProjectTypeCode | null>(null);
   const [projectNumber, setProjectNumber] = useState('');
   const [client, setClient] = useState('');
@@ -78,6 +84,8 @@ export function DocumentNumberGenerator() {
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
   const [registerNote, setRegisterNote] = useState('');
+  // Only the owner can remove register rows (the server enforces it too).
+  const canRemoveRows = isOwner(useContext(SessionEmailContext));
 
   const loadRegister = useCallback(async () => {
     try {
@@ -363,6 +371,10 @@ export function DocumentNumberGenerator() {
       await removeFromRegister(id);
       await loadRegister();
     } catch (err) {
+      if (err instanceof RegisterRequestError && err.status === 403) {
+        setRegisterNote(REGISTER_REMOVE_FORBIDDEN_MESSAGE);
+        return;
+      }
       alert(err instanceof Error ? err.message : 'Failed to remove');
     }
   }
@@ -675,7 +687,9 @@ export function DocumentNumberGenerator() {
             {register.length > 0 && (
               <div className="flex gap-1.5">
                 <button type="button" onClick={exportCSV} className="text-xs font-semibold px-3 py-1.5 rounded border border-mci-border bg-white">Export CSV</button>
-                <button type="button" onClick={clearAll} className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-300 text-gray-500">Clear all</button>
+                {canClearRegister && (
+                  <button type="button" onClick={clearAll} className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-300 text-gray-500">Clear all</button>
+                )}
               </div>
             )}
           </div>
@@ -711,7 +725,11 @@ export function DocumentNumberGenerator() {
                         {isWspDocType(r.docType) && r.status === 'Current' && (
                           <button type="button" onClick={() => openOMFromRegister(r)} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1">WSP</button>
                         )}
-                        <button type="button" onClick={() => removeEntry(r.id)} className="text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400">×</button>
+                        {canRemoveRows ? (
+                          <button type="button" onClick={() => removeEntry(r.id)} aria-label={`Remove ${r.documentNumber}`} className={REMOVE_BUTTON_CLASS}>×</button>
+                        ) : (
+                          <span aria-hidden="true" data-remove-spacer="" className={`${REMOVE_BUTTON_CLASS} inline-block invisible`}>×</span>
+                        )}
                       </td>
                     </tr>
                   ))}
