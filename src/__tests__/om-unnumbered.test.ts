@@ -99,7 +99,7 @@ describe('assignDocumentNumber (D3: flush first)', () => {
     const flush = vi.fn(async () => true);
     const fetchImpl = ok({});
     const r = await assignDocumentNumber({ from: U, to: 'MCI-PS-9999997', patch: {}, flush, fetchImpl });
-    expect(r).toEqual({ ok: false, error: ASSIGN_INVALID_MESSAGE });
+    expect(r).toEqual({ ok: false, error: ASSIGN_INVALID_MESSAGE, numberField: true });
     expect(flush).not.toHaveBeenCalled();
     expect(fetchImpl).not.toHaveBeenCalled();
   });
@@ -107,7 +107,7 @@ describe('assignDocumentNumber (D3: flush first)', () => {
   it('shows the exists message on 409 BOOK_EXISTS and the server error otherwise', async () => {
     const flush = async () => true;
     expect(await assignDocumentNumber({ from: U, to: N, patch: {}, flush, fetchImpl: ok({ error: 'x', code: 'BOOK_EXISTS' }, 409) }))
-      .toEqual({ ok: false, error: 'A book with that number already exists.' });
+      .toEqual({ ok: false, error: 'A book with that number already exists.', numberField: true });
     expect(await assignDocumentNumber({ from: U, to: N, patch: {}, flush, fetchImpl: ok({ error: 'Bad number' }, 400) }))
       .toEqual({ ok: false, error: 'Bad number' });
   });
