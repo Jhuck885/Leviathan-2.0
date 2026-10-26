@@ -68,3 +68,20 @@ export class RegisterRevisionError extends Error {
     this.name = 'RegisterRevisionError';
   }
 }
+
+export const SUPERSEDED_CODE = 'SUPERSEDED';
+
+export function supersededMessage(currentRevision: string): string {
+  return currentRevision
+    ? `This revision is superseded by REV ${currentRevision}. Open REV ${currentRevision} to edit.`
+    : 'This revision is superseded. Open the current revision to edit.';
+}
+
+/** The book's register row is Superseded, so saving it would edit an old revision. */
+export class SupersededBookError extends Error {
+  readonly code = SUPERSEDED_CODE;
+  constructor(readonly currentRevision: string) {
+    super(supersededMessage(currentRevision));
+    this.name = 'SupersededBookError';
+  }
+}

@@ -89,6 +89,7 @@ vi.mock('@/lib/drive-drafts', () => ({
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
   getPrismaDocumentRegisterRepository: () => ({
     getByDocumentNumber: async () => null,
+    getCurrentByBaseKey: async () => null,
     issueNextRevision: (x: { documentNumber: string }) => reg.issue(x),
   }),
 }));

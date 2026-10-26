@@ -35,6 +35,7 @@ import {
 import { IFA_REVISIONS, IFR_REVISIONS, REVISION_LABELS } from '@/domain/config/taxonomies';
 import { isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
+import { isLaterRevision } from '@/lib/revision-order';
 import {
   checkNumberEdit,
   NUMBER_EDIT_DUPLICATE_CODE,
@@ -773,14 +774,14 @@ export function RenameDocumentDialog({
                 >
                   <optgroup label="Issued for review">
                     {IFR_REVISIONS.map((code) => (
-                      <option key={code} value={code} disabled={code.toUpperCase() === currentBare}>
+                      <option key={code} value={code} disabled={!isLaterRevision(code, currentBare)}>
                         {code} – {REVISION_LABELS[code]}
                       </option>
                     ))}
                   </optgroup>
                   <optgroup label="Issued for approval">
                     {IFA_REVISIONS.map((code) => (
-                      <option key={code} value={code} disabled={code.toUpperCase() === currentBare}>
+                      <option key={code} value={code} disabled={!isLaterRevision(code, currentBare)}>
                         {code} – {REVISION_LABELS[code]}
                       </option>
                     ))}

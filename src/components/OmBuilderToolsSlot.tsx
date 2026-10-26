@@ -41,6 +41,8 @@ type Props = {
   onSaveDraft?: () => void;
   saveBusy?: boolean;
   draftStatus?: string;
+  /** A save refusal that must be read in full (superseded revision); shown under the strip, wrapping. */
+  draftAlert?: string;
 };
 
 type Status = { src: string; text: string; failed: boolean } | null;
@@ -90,6 +92,7 @@ export function OmBuilderToolsSlot({
   onSaveDraft,
   saveBusy = false,
   draftStatus = '',
+  draftAlert = '',
 }: Props) {
   const copy = useCopyBook(documentNumber || '');
   const exportCopy = useExportWorkingCopy();
@@ -220,6 +223,17 @@ export function OmBuilderToolsSlot({
       >
         {status?.text}
       </div>
+      {draftAlert ? (
+        <div className="px-2 md:px-3 pb-2">
+          <div
+            role="alert"
+            data-testid="om-superseded"
+            className="max-w-5xl mx-auto px-4 py-2 rounded border border-amber-400 bg-amber-50 text-sm text-amber-900"
+          >
+            {draftAlert}
+          </div>
+        </div>
+      ) : null}
     </div>
   );
 }

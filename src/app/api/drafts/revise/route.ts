@@ -9,10 +9,11 @@ import {
 } from '@/domain/document-number';
 import { getProjectType } from '@/domain/config/project-types';
 import type { DocumentCategory, RevisionType } from '@/domain/types';
-import { copyBookForward, deleteBook, loadBook } from '@/lib/draft-cabinet';
+import { copyBookForward, deleteBook, loadBook, revisionAfter } from '@/lib/draft-cabinet';
+import { isLaterRevision } from '@/lib/revision-order';
 import { looseNumberKey } from '@/lib/loose-number';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
-import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE } from '@/lib/draft-number-guard';
+import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, SUPERSEDED_CODE } from '@/lib/draft-number-guard';
 import { ENGINEERING_TYPES, OM_DOC_TYPES, PROCEDURE_TYPES } from '@/domain/config/taxonomies';
 
 export const runtime = 'nodejs';
@@ -82,6 +83,31 @@ export async function POST(req: NextRequest) {
     if (bareRevision(identity.revision).toUpperCase() === revision.toUpperCase()) {
       return NextResponse.json(
         { error: 'Pick the next revision. This one is already the current revision.' },
+        { status: 400 }
+      );
+    }
+
+    // Only the Current revision can be revised; an older one would carry stale content forward.
+    if (prior?.status === 'Superseded') {
+      const current = await revisionAfter(prior);
+      return NextResponse.json(
+        {
+          error: current
+            ? `REV ${bareRevision(identity.revision)} is superseded. The current revision is REV ${current}; open REV ${current} and revise from there.`
+            : `REV ${bareRevision(identity.revision)} is superseded. Open the current revision and revise from there.`,
+          code: SUPERSEDED_CODE,
+        },
+        { status: 409 }
+      );
+    }
+    // The next revision must come after the current one (0.1–0.5, then A–E), never before it.
+    const currentRow = await repo.getCurrentByBaseKey(identity.baseKey);
+    const latest = [bareRevision(identity.revision), currentRow?.revision ? bareRevision(currentRow.revision) : '']
+      .filter(Boolean)
+      .find((rev) => !isLaterRevision(revision, rev));
+    if (latest) {
+      return NextResponse.json(
+        { error: `REV ${revision} comes before REV ${latest}. Pick a revision after REV ${latest}.` },
         { status: 400 }
       );
     }
