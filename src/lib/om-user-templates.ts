@@ -1,4 +1,4 @@
-
+import { withoutManualStatus } from './om-unnumbered';
 
 export type UserTemplateDivision = 'PS' | 'TRT' | 'CP';
 export type CartaDocKind = 'OMM' | 'WSP';
@@ -264,7 +264,8 @@ export function seedDraftFromUserTemplate(
   };
   const draft = {
     documentNumber,
-    ctx,
+    // A book seeded from a template is new: it never starts as a Master.
+    ctx: withoutManualStatus(ctx),
     fields: { ...(snap.fields || {}) },
     customSections: snap.customSections || {},
     mediaMap: snap.mediaMap || {},

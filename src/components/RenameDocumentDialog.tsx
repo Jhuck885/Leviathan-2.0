@@ -4,7 +4,13 @@ import { useState, useEffect, useContext } from 'react';
 import { OmPopupClose } from './OmPopupClose';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
-import { isPlaceholderDocNumber, manualStatusOf, unnumberedLabel } from '@/lib/om-unnumbered';
+import {
+  isPlaceholderDocNumber,
+  manualStatusFields,
+  manualStatusOf,
+  unnumberedLabel,
+  withoutManualStatus,
+} from '@/lib/om-unnumbered';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
 import {
   MAYBE_OPEN_IN_OTHER_TAB_CONFIRM,
@@ -119,7 +125,8 @@ function retargetLocal(
       if (parsed.ctx && typeof parsed.ctx === 'object') {
         const ctx = parsed.ctx as Record<string, unknown>;
         Object.assign(ctx, ctxPatch || {}, { documentNumber: to, num: to });
-        parsed.ctx = ctx;
+        // A copy (new revision) is a new book: it never starts as a Master.
+        parsed.ctx = mode === 'copy' ? withoutManualStatus(ctx) : ctx;
       }
       next = JSON.stringify(parsed);
     }
@@ -138,9 +145,12 @@ function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = 
   } catch {
     ctx = {};
   }
-  const next: Record<string, unknown> = { ...ctx, ...extra, documentNumber: to, num: to };
-  // Master/Working is a label for unnumbered manuals only; drop it once the book has a number.
-  if (!isPlaceholderDocNumber(to)) delete next.manualStatus;
+  // The label comes only from the book the server just stored under `to`: a renumbered Master keeps
+  // it (marked with its new number); a copy or new revision never has one.
+  const next: Record<string, unknown> = {
+    ...withoutManualStatus({ ...ctx, ...extra, documentNumber: to, num: to }),
+    ...manualStatusFields(extra, to),
+  };
   localStorage.setItem('mci_om_context', JSON.stringify(next));
   localStorage.setItem('mci_om_load_from_server', to);
   // Only an open builder follows the book to its new number; the dashboard stays where it is.
@@ -654,8 +664,8 @@ export function RenameDocumentDialog({
               data-master-number-warning
               className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px] text-amber-800"
             >
-              This book is a master. Assigning a number turns this master into a numbered manual, and it stops being the
-              master. To number a new manual, start a new book from the master instead.
+              This book is a master. Assigning a number moves the master to that number, and it stays the master. To
+              number a new manual, start a new book from the master instead.
             </p>
           ) : null}
 

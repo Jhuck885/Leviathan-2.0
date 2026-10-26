@@ -130,7 +130,7 @@ describe('Assign document number: master warning', () => {
   it('shows for a master', async () => {
     await render(UNNUMBERED, { projectType: 'TRT', manualStatus: 'Master' });
     expect(host.textContent).toContain('Unnumbered (Master)');
-    expect(warning()?.textContent).toContain('Assigning a number turns this master into a numbered manual');
+    expect(warning()?.textContent).toContain('Assigning a number moves the master to that number, and it stays the master');
     expect(warning()?.textContent).toContain('start a new book from the master instead');
     // Warning only: the Assign button is still there and enabled.
     expect(button('Assign number')?.disabled).toBe(false);

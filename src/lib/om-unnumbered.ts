@@ -49,6 +49,49 @@ export function manualStatusOf(ctx: { documentNumber?: string; manualStatus?: un
   return isPlaceholderDocNumber(ctx?.documentNumber) ? 'Working' : null;
 }
 
+/**
+ * A numbered Master carries the number it was given in ctx.masterNumber. The label holds only on
+ * that number, so a context copied or seeded from a Master onto another number is not a Master.
+ */
+export const MASTER_NUMBER_KEY = 'masterNumber';
+
+/** The label a context keeps on documentNumber: Master/Working unnumbered; numbered, only its own Master. */
+export function keptManualStatus(
+  ctx: { manualStatus?: unknown; masterNumber?: unknown } | null | undefined,
+  documentNumber: unknown
+): ManualStatus | undefined {
+  const raw = ctx?.manualStatus;
+  if (isPlaceholderDocNumber(documentNumber)) return raw === 'Master' || raw === 'Working' ? raw : undefined;
+  const num = String(documentNumber || '').trim();
+  return raw === 'Master' && !!num && String(ctx?.masterNumber || '').trim() === num ? 'Master' : undefined;
+}
+
+/** The label fields a context keeps on documentNumber (a numbered Master is marked with that number). */
+export function manualStatusFields(
+  ctx: { manualStatus?: unknown; masterNumber?: unknown } | null | undefined,
+  documentNumber: string
+): { manualStatus?: ManualStatus; masterNumber?: string } {
+  const status = keptManualStatus(ctx, documentNumber);
+  if (!status) return {};
+  return isPlaceholderDocNumber(documentNumber) ? { manualStatus: status } : { manualStatus: status, masterNumber: documentNumber.trim() };
+}
+
+/** A new book (copy, revision, seed) never starts as a Master: the label and its number go. */
+export function withoutManualStatus<T extends Record<string, unknown>>(ctx: T): T {
+  const out = { ...ctx };
+  delete out.manualStatus;
+  delete out[MASTER_NUMBER_KEY];
+  return out;
+}
+
+/** Renumber only (Assign number, number correction): the same book keeps its Master label on its new number. */
+export function renumberManualStatus(ctx: Record<string, unknown>, from: string, to: string): void {
+  const status = keptManualStatus(ctx, from);
+  delete ctx.manualStatus;
+  delete ctx[MASTER_NUMBER_KEY];
+  Object.assign(ctx, manualStatusFields({ manualStatus: status, masterNumber: to }, to));
+}
+
 export function unnumberedLabel(ctx: { documentNumber?: string; manualStatus?: unknown }): string {
   return `Unnumbered (${manualStatusOf(ctx) || 'Working'})`;
 }
