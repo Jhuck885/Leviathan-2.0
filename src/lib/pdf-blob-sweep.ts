@@ -91,7 +91,11 @@ export type SweepReport = {
   deleted: string[];
   errors: string[];
   aborted?: string;
+  /** Whether this run's SweepAudit row was written (for real runs, the row written before any delete). */
+  audit: SweepAuditStatus;
 };
+
+export type SweepAuditStatus = 'saved' | 'failed';
 
 /** Orphan pathnames kept in an audit row; the full count is stored separately. */
 export const SWEEP_AUDIT_SAMPLE = 50;
@@ -126,7 +130,7 @@ export function redactAuditText(text: string): string {
 }
 
 export function sweepAuditRecord(
-  report: SweepReport,
+  report: Omit<SweepReport, 'audit'>,
   opts: { dryRun: boolean; force?: boolean },
   startedAt: Date,
   endedAt: Date | null
@@ -198,6 +202,7 @@ export async function runSweep(
     orphans: [],
     deleted: [],
     errors: [],
+    audit: 'failed',
   };
   const inPrefix: ListedBlob[] = [];
   for (const b of listed) {
@@ -239,6 +244,7 @@ export async function runSweep(
   } catch (err) {
     deps.log?.('om-pdfs sweep audit write failed: ' + redactAuditText(err instanceof Error ? err.message : 'error'));
   }
+  report.audit = auditId ? 'saved' : 'failed';
   if (deleting && !auditId) report.aborted = 'audit record could not be written; nothing was deleted';
 
   if (!opts.dryRun && !report.aborted) {

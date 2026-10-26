@@ -107,7 +107,9 @@ describe('sweep route', () => {
   it('cron dry run writes an audit row', async () => {
     const r = req('GET', { authorization: 'Bearer test-secret' });
     (r as unknown as { nextUrl: URL }).nextUrl = new URL('http://localhost/api/pdf-blobs/sweep?dry=1');
-    expect((await GET(r)).status).toBe(200);
+    const res = await GET(r);
+    expect(res.status).toBe(200);
+    expect((await res.json()).audit).toBe('saved');
     expect(auditCreate).toHaveBeenCalledTimes(1);
     expect(auditCreate.mock.calls[0][0].data).toMatchObject({ mode: 'dry', orphanCount: 1, orphanSample: ['om-pdfs/orphan.pdf'] });
     expect(JSON.stringify(auditCreate.mock.calls[0][0].data)).not.toContain('test-secret');
@@ -118,7 +120,9 @@ describe('sweep route', () => {
     sessionEmail = ADMIN;
     const res = await GET(req('GET'));
     expect(res.status).toBe(200);
-    expect((await res.json()).orphans).toHaveLength(1);
+    const body = await res.json();
+    expect(body.orphans).toHaveLength(1);
+    expect(body.audit).toBe('failed');
   });
 
   it('real run refuses (409) and deletes nothing when the audit write fails', async () => {
@@ -126,13 +130,15 @@ describe('sweep route', () => {
     sessionEmail = ADMIN;
     const res = await POST(req('POST', {}, { dry: false, confirm: 'SWEEP' }));
     expect(res.status).toBe(409);
-    expect((await res.json()).deleted).toEqual([]);
+    const body = await res.json();
+    expect(body.deleted).toEqual([]);
+    expect(body.audit).toBe('failed');
     expect(del).not.toHaveBeenCalled();
   });
 
   it('real run finishes its audit row with the deleted count', async () => {
     sessionEmail = ADMIN;
-    await POST(req('POST', {}, { dry: false, confirm: 'SWEEP' }));
+    expect((await (await POST(req('POST', {}, { dry: false, confirm: 'SWEEP' }))).json()).audit).toBe('saved');
     expect(auditUpdate).toHaveBeenCalledTimes(1);
     expect(auditUpdate.mock.calls[0][0]).toMatchObject({ where: { id: 'audit-1' }, data: { mode: 'real', deletedCount: 1 } });
   });
