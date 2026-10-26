@@ -5,7 +5,15 @@ import { authOptions } from '@/lib/auth';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { isRegisterAdmin } from '@/lib/register-admin';
 import { PDF_BLOB_NOT_CONFIGURED, pdfBlobConfigured } from '@/lib/pdf-blob-config';
-import { SWEEP_CONFIRM, SWEEP_PREFIX, cronAuthorized, runSweep, type SweepDeps } from '@/lib/pdf-blob-sweep';
+import {
+  SWEEP_CONFIRM,
+  SWEEP_PREFIX,
+  cronAuthorized,
+  redactAuditText,
+  runSweep,
+  sweepAuditRecord,
+  type SweepDeps,
+} from '@/lib/pdf-blob-sweep';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -34,16 +42,33 @@ const deps: SweepDeps = {
   },
   loadDrafts,
   del: (paths) => del(paths),
+  // Throws when the database or the SweepAudit table is missing; runSweep then refuses real deletes.
+  audit: {
+    write: async (rec) => {
+      if (!isDatabaseConfigured()) throw new Error('Database is not configured');
+      return (await prisma.sweepAudit.create({ data: rec, select: { id: true } })).id;
+    },
+    finish: async (id, rec) => {
+      await prisma.sweepAudit.update({ where: { id }, data: rec });
+    },
+  },
   log: (msg) => console.info(msg),
 };
 
 async function sweep(dryRun: boolean, force: boolean) {
   if (!pdfBlobConfigured()) return NextResponse.json({ error: PDF_BLOB_NOT_CONFIGURED }, { status: 503 });
+  const startedAt = new Date();
   try {
     const report = await runSweep(deps, { dryRun, force });
     return NextResponse.json(report, { status: report.aborted ? 409 : 200 });
   } catch (err) {
-    console.error('om-pdfs sweep failed:', err instanceof Error ? err.message : 'error');
+    const message = err instanceof Error ? err.message : 'error';
+    console.error('om-pdfs sweep failed:', message);
+    const empty = { dryRun, scanned: 0, referenced: 0, tooNew: 0, outsidePrefix: 0, draftRows: 0, orphans: [], deleted: [] };
+    const failed = sweepAuditRecord({ ...empty, errors: ['sweep failed: ' + message] }, { dryRun, force }, startedAt, new Date());
+    await deps.audit.write(failed).catch((e) =>
+      console.error('om-pdfs sweep audit write failed:', redactAuditText(e instanceof Error ? e.message : 'error'))
+    );
     return NextResponse.json({ error: 'Sweep failed; nothing was deleted after the error.' }, { status: 500 });
   }
 }
