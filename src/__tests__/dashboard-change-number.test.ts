@@ -137,6 +137,8 @@ function seed(n: string, marker: string, projectType = 'PS') {
 // Browser fetch for the dialog: /api/drafts/rename goes to the real route handler in-process.
 const calls: string[] = [];
 const fetchToRoute = vi.fn(async (url: string, init?: RequestInit) => {
+  // The read-only close-register-number lookup the dialog makes while typing: nothing close here.
+  if (String(url).startsWith('/api/register/near?')) return new Response('{"suggestion":null}', { status: 200 });
   calls.push(String(url));
   if (String(url) === '/api/drafts/revise') {
     return REVISE(new Request('http://localhost/api/drafts/revise', init) as unknown as NextRequest);

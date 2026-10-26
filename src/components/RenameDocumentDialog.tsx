@@ -4,7 +4,7 @@ import { useState, useEffect, useContext } from 'react';
 import { OmPopupClose } from './OmPopupClose';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { BOOK_EXISTS_CODE, BOOK_EXISTS_MESSAGE } from '@/lib/draft-number-guard';
-import { isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
+import { isPlaceholderDocNumber, manualStatusOf, unnumberedLabel } from '@/lib/om-unnumbered';
 import { assignDocumentNumber } from '@/lib/om-assign-number';
 import {
   MAYBE_OPEN_IN_OTHER_TAB_CONFIRM,
@@ -19,6 +19,8 @@ import {
 } from '@/lib/om-open-book-save';
 import { hasOwedServerSave, OWED_SAVE_OPEN_HERE_MESSAGE, OWED_SAVE_WAITING_MESSAGE } from '@/lib/om-save-command';
 import { checkNumberTarget, DOCUMENT_NUMBER_EXAMPLE, manualDivision } from '@/lib/om-number-target';
+import { looksLikeMciNumber } from '@/lib/register-near-match';
+import { findCloseRegisterNumber } from '@/lib/register-api';
 import {
   bareRevision,
   getRevisionLabel,
@@ -48,6 +50,9 @@ export type RenameCtx = {
   docTypeName?: string;
   manualStatus?: string;
 };
+
+/** Pause after typing before asking the register for a close number. */
+const REGISTER_LOOKUP_DELAY_MS = 350;
 
 type Props = {
   open: boolean;
@@ -237,6 +242,11 @@ export function RenameDocumentDialog({
   const [changeDescription, setChangeDescription] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  // A one-click fix offered under a missing-doc-type error; it only fills the field, never submits.
+  const [suggestion, setSuggestion] = useState('');
+  // An existing register number the typed one is probably meant to be (one or two characters off,
+  // same client and description). Only offered; clicking it fills the field, never submits.
+  const [registerMatch, setRegisterMatch] = useState('');
   const [adminTo, setAdminTo] = useState(from);
   const [adminPlan, setAdminPlan] = useState<AdminPlan | null>(null);
   const [adminEdits, setAdminEdits] = useState<NumberEdit[] | null>(null);
@@ -245,6 +255,9 @@ export function RenameDocumentDialog({
   const owner = isOwner(useContext(SessionEmailContext));
 
   const unnumbered = isPlaceholderDocNumber(from);
+  // Same Master/Working label the Current number box shows (unnumberedLabel).
+  const master =
+    unnumbered && manualStatusOf({ documentNumber: from, manualStatus: initialCtx?.manualStatus }) === 'Master';
 
   useEffect(() => {
     if (!open) return;
@@ -256,11 +269,27 @@ export function RenameDocumentDialog({
     setRevision(suggestNext(initialCtx?.revision || from.match(/REV([0-9A-Za-z.]+)$/i)?.[1] || ''));
     setChangeDescription('');
     setError('');
+    setSuggestion('');
     setBusy(false);
     setAdminTo(from);
     setAdminPlan(null);
     setAdminEdits(null);
   }, [open, from, initialCtx?.projectNumber, initialCtx?.client, initialCtx?.description, initialCtx?.revision]);
+
+  useEffect(() => {
+    setRegisterMatch('');
+    if (!open || mode !== 'correct' || to.trim() === from || !looksLikeMciNumber(to)) return;
+    const ctl = new AbortController();
+    const timer = setTimeout(() => {
+      void findCloseRegisterNumber(to.trim(), ctl.signal).then((match) => {
+        if (!ctl.signal.aborted) setRegisterMatch(match || '');
+      });
+    }, REGISTER_LOOKUP_DELAY_MS);
+    return () => {
+      clearTimeout(timer);
+      ctl.abort();
+    };
+  }, [open, mode, to, from]);
 
   if (!open) return null;
 
@@ -294,6 +323,7 @@ export function RenameDocumentDialog({
       client: client.trim(),
       description: description.trim(),
     };
+    setSuggestion('');
     if (!next) {
       setError(unnumbered ? 'Enter the document number for this manual.' : 'Enter the corrected document number.');
       return;
@@ -315,9 +345,11 @@ export function RenameDocumentDialog({
           return prep.ok;
         },
         division: manualDivision(initialCtx?.projectType, from),
+        docType: initialCtx?.docType,
       });
       if (!result.ok) {
         setError(blocked ?? result.error);
+        setSuggestion(blocked === null && result.suggestion ? result.suggestion : '');
         setBusy(false);
         return;
       }
@@ -333,9 +365,13 @@ export function RenameDocumentDialog({
       setError('Change the client, project number, description, or the document number.');
       return;
     }
-    const target = checkNumberTarget(from, next, { division: manualDivision(initialCtx?.projectType, from) });
+    const target = checkNumberTarget(from, next, {
+      division: manualDivision(initialCtx?.projectType, from),
+      docType: initialCtx?.docType,
+    });
     if (!target.ok) {
       setError(target.error);
+      setSuggestion(target.suggestion || '');
       return;
     }
     setBusy(true);
@@ -593,6 +629,16 @@ export function RenameDocumentDialog({
             </div>
           </div>
 
+          {master ? (
+            <p
+              data-master-number-warning
+              className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px] text-amber-800"
+            >
+              This book is a master. Assigning a number turns this master into a numbered manual, and it stops being the
+              master. To number a new manual, start a new book from the master instead.
+            </p>
+          ) : null}
+
           {mode === 'admin' && adminPlan ? (
             <div>
               <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
@@ -744,7 +790,10 @@ export function RenameDocumentDialog({
                 <input
                   type="text"
                   value={to}
-                  onChange={(e) => setTo(e.target.value)}
+                  onChange={(e) => {
+                    setTo(e.target.value);
+                    if (suggestion) setSuggestion('');
+                  }}
                   className="w-full rounded border border-mci-border px-2.5 py-2 font-mono text-[13px] focus:border-mci-red focus:outline-none"
                   placeholder={DOCUMENT_NUMBER_EXAMPLE}
                   autoFocus
@@ -795,6 +844,41 @@ export function RenameDocumentDialog({
           {error ? (
             <p id="rename-doc-error" role="alert" className="rounded border border-red-200 bg-red-50 px-2.5 py-2 text-[12px] text-red-700">
               {error}
+            </p>
+          ) : null}
+          {registerMatch && mode === 'correct' ? (
+            <p data-register-suggestion className="text-[12px] text-[#4A4A4A]">
+              Did you mean{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setTo(registerMatch);
+                  setRegisterMatch('');
+                  setSuggestion('');
+                  setError('');
+                }}
+                className="font-mono font-semibold text-[#1565A3] underline break-all hover:text-[#0F4C7D] focus:outline-none focus:ring-2 focus:ring-[#1565A3] rounded-sm"
+              >
+                {registerMatch}
+              </button>
+              ? <span className="text-gray-500">That number is on the register.</span>
+            </p>
+          ) : null}
+          {error && suggestion && suggestion !== registerMatch && mode === 'correct' ? (
+            <p data-number-suggestion className="text-[12px] text-[#4A4A4A]">
+              Did you mean{' '}
+              <button
+                type="button"
+                onClick={() => {
+                  setTo(suggestion);
+                  setSuggestion('');
+                  setError('');
+                }}
+                className="font-mono font-semibold text-[#1565A3] underline break-all hover:text-[#0F4C7D] focus:outline-none focus:ring-2 focus:ring-[#1565A3] rounded-sm"
+              >
+                {suggestion}
+              </button>
+              ?
             </p>
           ) : null}
         </div>

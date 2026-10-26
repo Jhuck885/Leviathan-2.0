@@ -6,7 +6,7 @@ export { ASSIGN_INVALID_MESSAGE };
 export const ASSIGN_FLUSH_MESSAGE =
   'Save Draft did not reach the server, so no number was assigned. Save Draft, then Assign number again.';
 
-export type AssignResult = { ok: true; ctx: Record<string, unknown> } | { ok: false; error: string };
+export type AssignResult = { ok: true; ctx: Record<string, unknown> } | { ok: false; error: string; suggestion?: string };
 
 /**
  * Give an unnumbered manual its document number. The open book is flushed to the server first
@@ -22,13 +22,15 @@ export async function assignDocumentNumber(opts: {
   fetchImpl?: typeof fetch;
   /** The manual's division code (manualDivision); the number must be for this division. */
   division?: string | null;
+  /** The manual's doc type; picks the code a missing-type suggestion inserts (OMM otherwise). */
+  docType?: string | null;
 }): Promise<AssignResult> {
   const to = opts.to.trim();
   if (!isPlaceholderDocNumber(opts.from)) return { ok: false, error: 'This book already has a number.' };
   // Same key is not an assignment; otherwise the shared rename-route check decides.
   if (to === opts.from.trim()) return { ok: false, error: ASSIGN_INVALID_MESSAGE };
-  const check = checkNumberTarget(opts.from, to, { division: opts.division });
-  if (!check.ok) return { ok: false, error: check.error };
+  const check = checkNumberTarget(opts.from, to, { division: opts.division, docType: opts.docType });
+  if (!check.ok) return check;
   let flushed = false;
   try {
     flushed = await opts.flush();
