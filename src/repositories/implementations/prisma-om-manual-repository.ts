@@ -76,6 +76,16 @@ function toRecord(row: {
   };
 }
 
+export type SummaryKind = 'books' | 'templates';
+
+// A template is a row saved with status "template" or under a TEMPLATE:: key (isTemplateNumber).
+function summaryWhere(kind: SummaryKind): Prisma.OmManualDraftWhereInput {
+  const template = [{ status: 'template' }, { documentNumber: { startsWith: 'TEMPLATE::' } }];
+  return kind === 'templates'
+    ? { OR: template }
+    : { AND: [{ status: { not: 'template' } }, { NOT: { documentNumber: { startsWith: 'TEMPLATE::' } } }] };
+}
+
 export class PrismaOmManualRepository implements OmManualRepository {
   async getByDocumentNumber(documentNumber: string) {
     if (!isDatabaseConfigured()) return null;
@@ -216,34 +226,43 @@ export class PrismaOmManualRepository implements OmManualRepository {
 
   /**
    * Moves a book to a new number in one transaction: refuses with BookExistsError when the
-   * target already has a row (or the insert hits the unique key), otherwise creates the target
-   * and deletes the source. Nothing is written when it refuses.
+   * target already has a row (or the write hits the unique key). The source row is renumbered in
+   * place, so its id, createdAt and createdBy stay; a book with no source row is created. Nothing
+   * is written when it refuses.
    */
   async moveFull(from: string, payload: OmDraftPayload): Promise<OmDraftRecord> {
     if (!isDatabaseConfigured()) {
       throw new Error('DATABASE_URL is not configured.');
     }
     const to = payload.documentNumber;
+    const data = {
+      documentNumber: to,
+      templateId: payload.templateId || 'flowtronex-ps-standard',
+      ctx: asJson(payload.ctx || {}),
+      fields: asJson(payload.fields || {}),
+      customSections: asJson(payload.customSections || {}),
+      mediaMap: asJson(payload.mediaMap || {}),
+      cover: asJson(payload.cover || {}),
+      revisionRows: asJson(payload.revisionRows || []),
+      status: payload.status || 'draft',
+    };
     try {
       return await prisma.$transaction(async (tx) => {
         const taken = await tx.omManualDraft.findUnique({ where: { documentNumber: to }, select: { id: true } });
         if (taken) throw new BookExistsError(to);
-        const row = await tx.omManualDraft.create({
-          data: {
-            documentNumber: to,
-            templateId: payload.templateId || 'flowtronex-ps-standard',
-            ctx: asJson(payload.ctx || {}),
-            fields: asJson(payload.fields || {}),
-            customSections: asJson(payload.customSections || {}),
-            mediaMap: asJson(payload.mediaMap || {}),
-            cover: asJson(payload.cover || {}),
-            revisionRows: asJson(payload.revisionRows || []),
-            status: payload.status || 'draft',
-            createdBy: payload.createdBy ?? null,
-            updatedBy: payload.updatedBy ?? payload.createdBy ?? null,
-          },
-        });
-        await tx.omManualDraft.deleteMany({ where: { documentNumber: from } });
+        const source = await tx.omManualDraft.findUnique({ where: { documentNumber: from }, select: { id: true } });
+        const row = source
+          ? await tx.omManualDraft.update({
+              where: { id: source.id },
+              data: { ...data, updatedBy: payload.updatedBy ?? null },
+            })
+          : await tx.omManualDraft.create({
+              data: {
+                ...data,
+                createdBy: payload.createdBy ?? null,
+                updatedBy: payload.updatedBy ?? payload.createdBy ?? null,
+              },
+            });
         return toRecord(row);
       });
     } catch (err) {
@@ -276,7 +295,17 @@ export class PrismaOmManualRepository implements OmManualRepository {
     return row ? toRecord(row) : null;
   }
 
-  async listSummaries(limit = 100): Promise<
+  /** How many rows of one kind exist, for "showing N of M" when a list is capped. */
+  async countSummaries(kind: SummaryKind): Promise<number> {
+    if (!isDatabaseConfigured()) return 0;
+    return prisma.omManualDraft.count({ where: summaryWhere(kind) });
+  }
+
+  /**
+   * Newest first. `kind` keeps books and templates apart in the query itself, so a cap on one
+   * never hides rows of the other; `limit: null` means no cap.
+   */
+  async listSummaries(limit: number | null = 100, kind?: SummaryKind): Promise<
     {
       id: string;
       documentNumber: string;
@@ -294,8 +323,9 @@ export class PrismaOmManualRepository implements OmManualRepository {
   > {
     if (!isDatabaseConfigured()) return [];
     const rows = await prisma.omManualDraft.findMany({
+      ...(kind ? { where: summaryWhere(kind) } : {}),
       orderBy: { updatedAt: 'desc' },
-      take: limit,
+      ...(limit == null ? {} : { take: limit }),
     });
     return rows.map((row) => {
       const ctx = (row.ctx as Record<string, unknown>) || {};

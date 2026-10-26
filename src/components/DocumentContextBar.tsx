@@ -230,7 +230,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             String(next.projectType ?? ctx.projectType);
           const kind = coverDocTypeCode(to, String(next.docType ?? ctx.docType));
           const numbered = { ...ctx };
-          if (unnumbered && !isPlaceholderDocNumber(to)) delete numbered.manualStatus;
+          if (unnumbered && !isPlaceholderDocNumber(to) && numbered.manualStatus !== 'Master') delete numbered.manualStatus;
           onCtxChange({
             ...numbered,
             documentNumber: to,

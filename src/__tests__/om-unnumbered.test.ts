@@ -42,8 +42,8 @@ describe('placeholder key', () => {
     expect(ctx.docType).toBe('OMM');
     expect(ctx.manualStatus).toBe('Master');
     expect(normalizeContext({ documentNumber: N })!.manualStatus).toBeUndefined();
-    // A numbered book never carries the label, even if a stale ctx has one.
-    expect(normalizeContext({ documentNumber: N, manualStatus: 'Master' })!.manualStatus).toBeUndefined();
+    // A master that was given a number stays the master; Working means nothing on a numbered book.
+    expect(normalizeContext({ documentNumber: N, manualStatus: 'Master' })!.manualStatus).toBe('Master');
     expect(normalizeContext({ documentNumber: N, manualStatus: 'Working' })!.manualStatus).toBeUndefined();
   });
 

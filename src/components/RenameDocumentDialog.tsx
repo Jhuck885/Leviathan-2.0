@@ -139,8 +139,8 @@ function rememberNumber(to: string, extra: Record<string, unknown>, updateUrl = 
     ctx = {};
   }
   const next: Record<string, unknown> = { ...ctx, ...extra, documentNumber: to, num: to };
-  // Master/Working is a label for unnumbered manuals only; drop it once the book has a number.
-  if (!isPlaceholderDocNumber(to)) delete next.manualStatus;
+  // A Master keeps its label when it gets a number; Working is dropped once the book has a number.
+  if (!isPlaceholderDocNumber(to) && next.manualStatus !== 'Master') delete next.manualStatus;
   localStorage.setItem('mci_om_context', JSON.stringify(next));
   localStorage.setItem('mci_om_load_from_server', to);
   // Only an open builder follows the book to its new number; the dashboard stays where it is.
@@ -654,8 +654,8 @@ export function RenameDocumentDialog({
               data-master-number-warning
               className="rounded border border-amber-200 bg-amber-50 px-2.5 py-2 text-[12px] text-amber-800"
             >
-              This book is a master. Assigning a number turns this master into a numbered manual, and it stops being the
-              master. To number a new manual, start a new book from the master instead.
+              This book is a master. Assigning a number moves the master to that number, and it stays the master. To
+              number a new manual, start a new book from the master instead.
             </p>
           ) : null}
 

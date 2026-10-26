@@ -20,6 +20,13 @@ function p2002() {
   return Object.assign(new Error('Unique constraint failed on the fields: (`documentNumber`)'), { code: 'P2002' });
 }
 
+// Only the two shapes listSummaries sends: templates are OR, books are AND.
+function matchesKind(r: Record<string, unknown>, where: unknown) {
+  if (!where) return true;
+  const template = r.status === 'template' || String(r.documentNumber).startsWith('TEMPLATE::');
+  return 'OR' in (where as object) ? template : !template;
+}
+
   const omManualDraft = {
   findUnique: async ({ where }: { where: { documentNumber: string } }) =>
     db.blindFind === where.documentNumber ? null : db.rows.get(where.documentNumber) ?? null,
@@ -38,7 +45,24 @@ function p2002() {
     db.rows.set(where.documentNumber, row);
     return row;
   },
-  findMany: async () => [...db.rows.values()],
+  // Renumber in place by id, like Prisma's update: id and createdAt stay.
+  update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+    const prev = [...db.rows.values()].find((r) => r.id === where.id);
+    if (!prev) throw new Error('Record to update not found.');
+    const n = String(data.documentNumber ?? prev.documentNumber);
+    if (n !== prev.documentNumber && db.rows.has(n)) throw p2002();
+    const row = { ...prev, ...data, documentNumber: n, updatedAt: new Date() } as Row;
+    db.rows.delete(prev.documentNumber);
+    db.rows.set(n, row);
+    return row;
+  },
+  // Honours the books/templates filter, newest-first order and take, like the real query.
+  findMany: async (args: { where?: unknown; take?: number } = {}) => {
+    const all = [...db.rows.values()].filter((r) => matchesKind(r, args.where));
+    all.sort((a, b) => +new Date(String(b.updatedAt)) - +new Date(String(a.updatedAt)));
+    return args.take == null ? all : all.slice(0, args.take);
+  },
+  count: async ({ where }: { where?: unknown } = {}) => [...db.rows.values()].filter((r) => matchesKind(r, where)).length,
   deleteMany: async ({ where }: { where: { documentNumber: string } }) => {
     const had = db.rows.delete(where.documentNumber);
     return { count: had ? 1 : 0 };
@@ -107,6 +131,7 @@ import { parseDocumentNumber } from '@/domain/document-number';
 import { NO_STORED_NUMBER_MESSAGE, PCN_SOURCE_MESSAGE, SOURCE_MISMATCH_MESSAGE } from '@/lib/om-number-target';
 import { CURRENT_NUMBER_MESSAGE, REGISTER_CHECK_MESSAGE } from '@/lib/draft-number-guard';
 import { GET as LIST } from '@/app/api/drafts/route';
+import { BOOK_LIST_LIMIT, listTemplateRecords } from '@/lib/draft-cabinet';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 
 const A = 'MCI-PS-9999997-E2E-OMM-REV0';
@@ -188,14 +213,14 @@ const copy = (from: string, to: string) =>
   );
 
 describe('unnumbered manual (placeholder key)', () => {
-  it('assigning a free MCI number moves the book, drops the label, and writes nothing to the register', async () => {
+  it('assigning a free MCI number moves the book, keeps the Master label, and writes nothing to the register', async () => {
     seedUnnumbered('u');
     const res = await rename(U, A, { client: 'C' });
     expect(res.status).toBe(200);
     expect(db.rows.has(U)).toBe(false);
     const row = db.rows.get(A)!;
     expect((row.fields as Record<string, string>).marker).toBe('u');
-    expect((row.ctx as Record<string, unknown>).manualStatus).toBeUndefined();
+    expect((row.ctx as Record<string, unknown>).manualStatus).toBe('Master');
     expect((row.ctx as Record<string, unknown>).documentNumber).toBe(A);
     expect(row.mediaMap).toEqual({ s4: { pdfs: [{ blob: { pathname: 'om-pdfs/u1.pdf' } }] } });
     expect(register.calls.every((c) => c === 'getByDocumentNumber')).toBe(true);
@@ -241,7 +266,7 @@ describe('unnumbered manual (placeholder key)', () => {
     expect(db.rows.has(U)).toBe(false);
     const row = db.rows.get('MCI-PS-9999997-OMM-REV0')!;
     expect(row.fields).toEqual({ marker: 'u' });
-    expect((row.ctx as Record<string, unknown>).manualStatus).toBeUndefined();
+    expect((row.ctx as Record<string, unknown>).manualStatus).toBe('Master');
     expect(register.calls.every((c) => c === 'getByDocumentNumber')).toBe(true);
   });
 
@@ -632,5 +657,91 @@ describe('rename with a differently spelled number, database only (as on prod)',
     expect(res.status).toBe(404);
     expect((await res.json()).error).toBe(`No saved book for ${N.toLowerCase()}. Save Draft once, then rename.`);
     expect(db.rows.size).toBe(0);
+  });
+});
+
+describe('assign and Change # keep the book (prod repro, flow audit F2/F5)', () => {
+  const PS1 = 'MCI\u2013PS-9999997\u2013E2E META\u2013PLANT\u2013OMM\u2013REV0.1';
+  const PS2 = 'MCI\u2013PS-9999997\u2013E2E META\u2013PLANT\u2013OMM\u2013REV0.2';
+  const ctxOf = (n: string) => db.rows.get(n)!.ctx as Record<string, unknown>;
+
+  it('assign on a master, then Change #: same row, created date and author; Master kept; client and REV filled', async () => {
+    seedUnnumbered('u');
+    const before = db.rows.get(U)!;
+    // As on prod: the dialog sent blank client and description.
+    const res = await rename(U, PS1, { projectNumber: '9999997', client: '', description: '' });
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.ctx).toMatchObject({ client: 'E2E META', description: 'PLANT', revision: '0.1', manualStatus: 'Master' });
+    const row = db.rows.get(PS1)!;
+    expect(db.rows.has(U)).toBe(false);
+    expect([row.id, row.createdAt, row.createdBy]).toEqual([before.id, before.createdAt, 'seed@motorcontrols.com']);
+    expect(row.updatedBy).toBe('writer@motorcontrols.com');
+    expect(ctxOf(PS1)).toMatchObject({ projectNumber: '9999997', client: 'E2E META', description: 'PLANT', revision: '0.1', revisionLabel: 'Draft 1 \u2013 IFR', manualStatus: 'Master' });
+
+    expect((await rename(PS1, PS2, { client: '', description: '' })).status).toBe(200);
+    const moved = db.rows.get(PS2)!;
+    expect([moved.id, moved.createdAt, moved.createdBy]).toEqual([before.id, before.createdAt, 'seed@motorcontrols.com']);
+    expect(ctxOf(PS2)).toMatchObject({ client: 'E2E META', description: 'PLANT', revision: '0.2', manualStatus: 'Master' });
+
+    const listed = (await (await LIST()).json()).drafts as Record<string, unknown>[];
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ documentNumber: PS2, client: 'E2E META', revision: '0.2', manualStatus: 'Master' });
+  });
+
+  it('a typed client wins over the number; a hyphen number that cannot be split keeps what the book had', async () => {
+    seed(A, 'a');
+    db.rows.get(A)!.ctx = { documentNumber: A, projectType: 'PS', client: 'KEEP CO', description: 'KEEP SITE', revision: '0' };
+    const typed = 'MCI-PS-9999997-ACME-PLANT-OMM-REV0.1';
+    expect((await rename(A, typed, { client: 'TYPED CO' })).status).toBe(200);
+    expect(ctxOf(typed)).toMatchObject({ client: 'TYPED CO', description: 'PLANT', revision: '0.1' });
+    const vague = 'MCI-PS-9999997-ONE-TWO-THREE-OMM-REV0.2';
+    expect((await rename(typed, vague, { client: '' })).status).toBe(200);
+    expect(ctxOf(vague)).toMatchObject({ client: 'TYPED CO', description: 'PLANT', revision: '0.2' });
+  });
+
+  it('a same-number save leaves client and revision as sent', async () => {
+    seed(A, 'a');
+    db.rows.get(A)!.ctx = { documentNumber: A, projectType: 'PS', client: 'OLD', revision: '0' };
+    expect((await rename(A, A, { client: 'NEW' })).status).toBe(200);
+    expect(ctxOf(A)).toMatchObject({ client: 'NEW', revision: '0' });
+  });
+
+  it('a Working manual still loses its label when numbered', async () => {
+    seedUnnumbered('u');
+    (db.rows.get(U)!.ctx as Record<string, unknown>).manualStatus = 'Working';
+    expect((await rename(U, PS1)).status).toBe(200);
+    expect(ctxOf(PS1).manualStatus).toBeUndefined();
+  });
+});
+
+describe('Drafts list and template picker past the old 200-row cap (flow audit F1)', () => {
+  function seedMany(n: number, prefix: string, startMs: number, template = false) {
+    for (let i = 0; i < n; i++) {
+      const num = template ? `TEMPLATE::user:${prefix}${i}` : `MCI-PS-${prefix}${String(i).padStart(4, '0')}-OMM-REV0`;
+      seed(num, 'm');
+      const r = db.rows.get(num)!;
+      r.updatedAt = new Date(startMs + i * 1000);
+      if (template) Object.assign(r, { status: 'template', ctx: { id: prefix + i, name: 'T ' + i } });
+    }
+  }
+
+  it('templates older than many books still reach the picker', async () => {
+    seedMany(3, 'old', Date.parse('2025-01-01T00:00:00Z'), true);
+    seedMany(250, '9', Date.parse('2026-01-01T00:00:00Z'));
+    const templates = await listTemplateRecords();
+    expect(templates.map((t) => t.name).sort()).toEqual(['T 0', 'T 1', 'T 2']);
+    const listed = await (await LIST()).json();
+    expect(listed.drafts).toHaveLength(250);
+    expect(listed.total).toBeUndefined();
+  });
+
+  it('past the cap the list says how many it is showing of how many', async () => {
+    seedMany(BOOK_LIST_LIMIT + 20, '8', Date.parse('2026-01-01T00:00:00Z'));
+    seedMany(5, 'tpl', Date.parse('2026-06-01T00:00:00Z'), true);
+    const listed = await (await LIST()).json();
+    expect(listed.drafts).toHaveLength(BOOK_LIST_LIMIT);
+    expect(listed.total).toBe(BOOK_LIST_LIMIT + 20);
+    expect(listed.drafts.some((d: { documentNumber: string }) => d.documentNumber.startsWith('TEMPLATE::'))).toBe(false);
   });
 });

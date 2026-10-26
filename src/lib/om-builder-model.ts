@@ -153,8 +153,9 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     psTemplateId: isWsp ? undefined : locked.psTemplateId,
     wspTemplateId: isWsp ? locked.wspTemplateId : undefined,
     blankDocument: locked.blank,
-    // Label only, and only for an unnumbered manual: a numbered book never carries Master/Working.
-    ...(isPlaceholderDocNumber(documentNumber) && (raw.manualStatus === 'Master' || raw.manualStatus === 'Working')
+    // Label only. An unnumbered manual is Master or Working; a numbered book keeps only Master
+    // (a master that was given a number).
+    ...(raw.manualStatus === 'Master' || (isPlaceholderDocNumber(documentNumber) && raw.manualStatus === 'Working')
       ? { manualStatus: raw.manualStatus }
       : {}),
   };
@@ -328,10 +329,12 @@ export function applyDraftToState(
     };
   }
 
-  // Unnumbered manual opened by key only: keep the saved Master/Working label (label only).
-  if (!ctx.manualStatus && isPlaceholderDocNumber(ctx.documentNumber)) {
+  // Opened by key only: keep the saved label (Master or Working unnumbered, Master numbered).
+  if (!ctx.manualStatus) {
     const saved = (draft?.ctx as { manualStatus?: unknown } | undefined)?.manualStatus;
-    if (saved === 'Master' || saved === 'Working') ctx = { ...ctx, manualStatus: saved };
+    if (saved === 'Master' || (saved === 'Working' && isPlaceholderDocNumber(ctx.documentNumber))) {
+      ctx = { ...ctx, manualStatus: saved };
+    }
   }
 
   setters.setCtx(ctx);
