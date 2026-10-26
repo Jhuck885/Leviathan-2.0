@@ -4,7 +4,7 @@ import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { omBuilderHref } from '@/lib/om-draft-boot';
-import { draftDeletePrompt, isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
+import { draftDeletePrompt, isPlaceholderDocNumber, uiDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 import { forgetDeletedBook } from '@/lib/om-open-context';
 
 type DraftSummary = {
@@ -402,7 +402,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                         type="checkbox"
                         checked={selected.has(d.documentNumber)}
                         onChange={() => toggleOne(d.documentNumber)}
-                        aria-label={`Select ${d.documentNumber}`}
+                        aria-label={`Select ${uiDocNumber(d.documentNumber)}`}
                       />
                     </td>
                     <td className="py-2.5 pr-2 align-top">

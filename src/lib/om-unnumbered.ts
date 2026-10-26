@@ -36,6 +36,12 @@ export function displayDocNumber(documentNumber: string | null | undefined): str
   return isPlaceholderDocNumber(n) ? '' : n;
 }
 
+/** The number to show on screen (header, prompts): "UNNUMBERED" for a placeholder, otherwise the number. */
+export function uiDocNumber(documentNumber: string | null | undefined): string {
+  const n = String(documentNumber || '').trim();
+  return isPlaceholderDocNumber(n) ? 'UNNUMBERED' : n;
+}
+
 /** Label only. Unnumbered manuals default to Working; numbered books have no label. */
 export function manualStatusOf(ctx: { documentNumber?: string; manualStatus?: unknown } | null | undefined): ManualStatus | null {
   const raw = ctx?.manualStatus;
