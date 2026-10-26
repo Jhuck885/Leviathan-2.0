@@ -7,7 +7,7 @@ import {
   writeLaunchContext,
 } from '@/lib/om-register-launch';
 import { LAUNCHED_HERE, isLaunchedHere, readBootContext } from '@/lib/om-open-context';
-import { DEFAULT_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
+import { DEFAULT_WET_TEMPLATE_ID, NEW_BOOK_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
 import { DEFAULT_PS_TEMPLATE_ID } from '@/lib/om-ps-templates';
 import { DEFAULT_CP_TEMPLATE_ID } from '@/lib/om-cp-templates';
 
@@ -70,7 +70,7 @@ describe('register O&M button', () => {
     const boot = readBootContext(entry.documentNumber, store);
     expect(boot?.launched).toBe(true);
     expect(boot?.ctx?.documentNumber).toBe(entry.documentNumber);
-    expect(boot?.ctx?.wetTemplateId).toBe(DEFAULT_WET_TEMPLATE_ID);
+    expect(boot?.ctx?.wetTemplateId).toBe(NEW_BOOK_WET_TEMPLATE_ID);
     expect(DEFAULT_WET_TEMPLATE_ID).toBe('plh-goby');
     expect(store.getItem('mci_om_server_known_' + entry.documentNumber)).toBe('0');
   });
@@ -85,7 +85,7 @@ describe('register O&M button', () => {
     const boot = readBootContext(entry.documentNumber, store);
     expect(boot?.launched).toBe(true);
     expect(boot?.ctx?.documentNumber).toBe(entry.documentNumber);
-    expect(boot?.ctx?.wetTemplateId).toBe('plh-goby');
+    expect(boot?.ctx?.wetTemplateId).toBe(NEW_BOOK_WET_TEMPLATE_ID);
     expect(store.getItem('filler')).toBe(filler);
   });
 
@@ -154,7 +154,7 @@ describe('register O&M button with a full browser storage', () => {
     const store = browserStore(size + 50, seed);
     const entry = row();
     expect(writeLaunchContext(entry.documentNumber, registerOmContext(entry), store)).toBe(true);
-    expect(readBootContext(entry.documentNumber, store)?.ctx?.wetTemplateId).toBe('plh-goby');
+    expect(readBootContext(entry.documentNumber, store)?.ctx?.wetTemplateId).toBe(NEW_BOOK_WET_TEMPLATE_ID);
     expect(store.getItem('mci_om_fields_' + doc)).toBeNull();
     expect(store.getItem('mci_om_draft_' + doc)).toBe(draft);
     expect(store.getItem('mci_om_fields_MCI-TRT-9999995-B-OMM-REV0.1')).toBe(changed);
@@ -206,7 +206,7 @@ describe('register O&M button on a number that already has a book', () => {
   it('starts a new book (404) on the RO Template, and keeps the default when the server gives no answer', async () => {
     const fresh = await fetchSavedBook('n', fakeFetch(404, { error: 'not found' }));
     expect(fresh.status).toBe('new');
-    expect(registerOmContext(row(), fresh).wetTemplateId).toBe('plh-goby');
+    expect(registerOmContext(row(), fresh).wetTemplateId).toBe(NEW_BOOK_WET_TEMPLATE_ID);
     const down = await fetchSavedBook('n', fakeFetch(503, {}));
     expect(down.status).toBe('unknown');
     expect(registerOmContext(row(), down).wetTemplateId).toBe('plh-goby');

@@ -1,6 +1,7 @@
 import type { DocumentRegisterEntry } from '@/domain/types';
 import { isEngineeringOmm, isPcnDoc } from '@/domain/config/taxonomies';
-import { DEFAULT_WET_TEMPLATE_ID } from './om-wet-templates';
+import { DEFAULT_WET_TEMPLATE_ID, NEW_BOOK_WET_TEMPLATE_ID, isRoTemplateId } from './om-wet-templates';
+import { seedRoTemplateDraft } from './om-ro-template';
 import { DEFAULT_PS_TEMPLATE_ID } from './om-ps-templates';
 import { DEFAULT_CP_TEMPLATE_ID } from './om-cp-templates';
 import { defaultWspTemplateId } from './om-wsp-templates';
@@ -172,12 +173,13 @@ export async function fetchSavedBook(
 const TEMPLATE_KEYS = ['wetTemplateId', 'psTemplateId', 'wspTemplateId'] as const;
 
 /**
- * The context a register row's O&M button opens the builder with. A new book (or one the server
- * gave no answer for) starts on its system's default template, e.g. the WET RO Template for TRT.
- * A book already saved under the number keeps the template in its saved context.
+ * The context a register row's O&M button opens the builder with. A new book starts on its
+ * system's new-book template (the WET RO Template for TRT); one the server gave no answer for
+ * starts on the system default (plh-goby for TRT). A book already saved under the number keeps
+ * the template in its saved context.
  */
 export function registerOmContext(entry: DocumentRegisterEntry, saved: SavedBook = { status: 'new' }): Record<string, string> {
-  const ctx = registerOmBaseContext(entry);
+  const ctx = registerOmBaseContext(entry, saved.status === 'new');
   if (saved.status !== 'exists') return ctx;
   for (const key of TEMPLATE_KEYS) {
     delete ctx[key];
@@ -187,7 +189,7 @@ export function registerOmContext(entry: DocumentRegisterEntry, saved: SavedBook
   return ctx;
 }
 
-function registerOmBaseContext(entry: DocumentRegisterEntry): Record<string, string> {
+function registerOmBaseContext(entry: DocumentRegisterEntry, isNew: boolean): Record<string, string> {
   const wspRow = isWspDocType(entry.docType);
   const engOmmRow = isEngineeringOmm(entry.category, entry.docType);
   const ctx: Record<string, string> = {
@@ -202,9 +204,25 @@ function registerOmBaseContext(entry: DocumentRegisterEntry): Record<string, str
     revisionLabel: entry.revisionLabel,
   };
   if (!wspRow && !engOmmRow && entry.projectType === 'PS') ctx.psTemplateId = DEFAULT_PS_TEMPLATE_ID;
-  if (!wspRow && !engOmmRow && entry.projectType === 'TRT') ctx.wetTemplateId = DEFAULT_WET_TEMPLATE_ID;
+  if (!wspRow && !engOmmRow && entry.projectType === 'TRT') ctx.wetTemplateId = isNew ? NEW_BOOK_WET_TEMPLATE_ID : DEFAULT_WET_TEMPLATE_ID;
   if (!wspRow && !engOmmRow && entry.projectType === 'CP') ctx.psTemplateId = DEFAULT_CP_TEMPLATE_ID;
   if (wspRow) ctx.wspTemplateId = defaultWspTemplateId(entry.projectType);
   if (engOmmRow) ctx.blankDocument = '1';
   return ctx;
+}
+
+/**
+ * A number with no book yet that opens on the RO Template is stored as an RO Template book first,
+ * as the generator's O&M button does. Saved books, and numbers the server gave no answer for, are
+ * never seeded.
+ */
+export async function seedRegisterLaunch(
+  documentNumber: string,
+  ctx: Record<string, string>,
+  saved: SavedBook,
+  post: (draft: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>
+): Promise<{ seeded: boolean; ok: boolean; error?: string }> {
+  if (saved.status !== 'new' || ctx.projectType !== 'TRT' || !isRoTemplateId(ctx.wetTemplateId)) return { seeded: false, ok: true };
+  const posted = await post(await seedRoTemplateDraft(documentNumber, ctx));
+  return { seeded: true, ...posted };
 }

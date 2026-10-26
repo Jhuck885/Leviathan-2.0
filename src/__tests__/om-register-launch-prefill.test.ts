@@ -4,7 +4,7 @@ import { registerOmContext, writeLaunchContext } from '@/lib/om-register-launch'
 import { readBootContext } from '@/lib/om-open-context';
 import { normalizeContext } from '@/lib/om-builder-model';
 import { isPlaceholderDocNumber, manualStatusOf } from '@/lib/om-unnumbered';
-import { DEFAULT_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
+import { NEW_BOOK_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
 
 const NUMBER = 'MCI\u2013TRT-9999997\u2013E2E CLIENT\u2013SITE RO\u2013OMM\u2013REV0.1';
 
@@ -74,7 +74,7 @@ describe('register O&M button fills the book from its row', () => {
     expect(ctx.manualStatus).toBeUndefined();
     expect(manualStatusOf(ctx)).not.toBe('Master');
     expect(ctx.projectType).toBe('TRT');
-    expect(ctx.wetTemplateId).toBe(DEFAULT_WET_TEMPLATE_ID);
+    expect(ctx.wetTemplateId).toBe(NEW_BOOK_WET_TEMPLATE_ID);
     expect(ctx.psTemplateId).toBeUndefined();
   });
 

@@ -55,6 +55,8 @@ beforeEach(async () => {
           release = r;
         });
       }
+      // A 404 lookup is a new TRT number, which is stored as an RO Template book first.
+      if (String(url) === '/api/drafts') return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) } as Response);
       return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
     })
   );
@@ -116,6 +118,7 @@ describe('register O&M button while the saved-book lookup is pending', () => {
     await act(async () => {
       release({ ok: false, status: 404, json: async () => ({}) } as Response);
     });
+    await vi.waitFor(() => expect(omButton().textContent).toBe('O&M'));
     expect(alertFn).toHaveBeenCalledTimes(1);
     expect(stateWhenAlerted).toEqual({ text: 'O&M', disabled: false });
     expect(omButton().disabled).toBe(false);
@@ -135,6 +138,7 @@ describe('register O&M button while the saved-book lookup is pending', () => {
     await act(async () => {
       release({ ok: false, status: 404, json: async () => ({}) } as Response);
     });
+    await vi.waitFor(() => expect(omButton().textContent).toBe('O&M'));
     expect(omButton().textContent).toBe('O&M');
     expect(omButton().disabled).toBe(false);
   });

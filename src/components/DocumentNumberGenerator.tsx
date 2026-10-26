@@ -67,6 +67,7 @@ import {
   LAUNCH_STORAGE_FULL_MESSAGE,
   fetchSavedBook,
   registerOmContext,
+  seedRegisterLaunch,
   registerRowOpensOm,
   writeLaunchContext,
 } from '@/lib/om-register-launch';
@@ -392,7 +393,12 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
 
   async function openOMFromRegister(entry: DocumentRegisterEntry): Promise<boolean> {
     if (!registerRowOpensOm(entry)) return false;
-    const ctx = registerOmContext(entry, await fetchSavedBook(entry.documentNumber));
+    const saved = await fetchSavedBook(entry.documentNumber);
+    const ctx = registerOmContext(entry, saved);
+    const seed = await seedRegisterLaunch(entry.documentNumber, ctx, saved, postIssuedDraft);
+    if (!seed.ok) {
+      alert('The RO Template is in the builder. Click Save Draft so this number keeps it. ' + (seed.error || ''));
+    }
     if (!writeLaunchContext(entry.documentNumber, ctx, localStorage)) {
       releaseLaunch();
       alert(LAUNCH_STORAGE_FULL_MESSAGE);
