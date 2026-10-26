@@ -23,6 +23,7 @@ import {
   brandingFromProjectType,
 } from '@/lib/brand-logos';
 import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
+import { brandProjectType } from '@/lib/om-brand-resolve';
 import { SectionMediaControls } from './SectionMediaControls';
 import { TablePrintContext } from './om-table-print-context';
 import { emptyMedia, type SectionTable } from '@/lib/om-media';
@@ -45,6 +46,8 @@ interface Props {
   onRevisionChange: (rows: RevisionRow[]) => void;
   documentNumber: string;
   projectType?: string;
+  /** The saved WET template, so the logo agrees with print for a WET book with no saved type. */
+  wetTemplateId?: string;
   projectNumber?: string;
   onDocumentNumberChange?: (next: string) => void;
 }
@@ -104,6 +107,7 @@ export function OmCoverPanel({
   revisionRows,
   documentNumber,
   projectType,
+  wetTemplateId,
   projectNumber,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -154,8 +158,9 @@ export function OmCoverPanel({
 
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
   const logoW = clampLogoWidth(cover.logoWidthPercent ?? DEFAULT_LOGO_WIDTH_PCT);
-  const logoSrc = brandLogoDataUrl(type);
-  const label = brandLabel(type);
+  const logoBrand = brandProjectType({ projectType, documentNumber, wetTemplateId });
+  const logoSrc = brandLogoDataUrl(logoBrand);
+  const label = brandLabel(logoBrand);
   const tableBlue = brandTableBlue(type);
 
   return (

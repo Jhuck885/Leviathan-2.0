@@ -10,6 +10,8 @@ import { PS_OM_TEMPLATES } from '@/lib/om-ps-templates';
 import { CP_OM_TEMPLATES } from '@/lib/om-cp-templates';
 import {
   DEFAULT_WET_TEMPLATE_ID,
+  NEW_BOOK_WET_TEMPLATE_ID,
+  RO_TEMPLATE_ID,
   WET_OM_TEMPLATES,
   WET_PICKER_OPTIONS,
   getWetTemplateMeta,
@@ -49,10 +51,11 @@ function render(projectType: string, wetTemplateId = '', psTemplateId = '') {
 }
 
 describe('WET system O&M template picker', () => {
-  it('offers exactly one template, the WET master template', () => {
+  it('offers exactly one template, the official RO Template', () => {
     const opts = render('TRT');
     expect(opts).toHaveLength(1);
-    expect(opts[0].value).toBe(DEFAULT_WET_TEMPLATE_ID);
+    expect(opts[0].value).toBe(RO_TEMPLATE_ID);
+    expect(NEW_BOOK_WET_TEMPLATE_ID).toBe(RO_TEMPLATE_ID);
   });
 
   it('labels that option exactly "RO Template"', () => {
@@ -74,8 +77,8 @@ describe('WET system O&M template picker', () => {
 
 describe('hidden WET templates still resolve for existing books', () => {
   it('keeps MNT and Blank in the template registry', () => {
-    expect(WET_OM_TEMPLATES.map((t) => t.id)).toEqual(['plh-goby', 'mmf-filter-maint', 'blank']);
-    for (const id of ['mmf-filter-maint', 'blank']) {
+    expect(WET_OM_TEMPLATES.map((t) => t.id)).toEqual(['ro-template', 'plh-goby', 'mmf-filter-maint', 'blank']);
+    for (const id of ['plh-goby', 'mmf-filter-maint', 'blank']) {
       expect(isWetTemplateId(id)).toBe(true);
       expect(getWetTemplateMeta(id)?.id).toBe(id);
     }
@@ -86,8 +89,14 @@ describe('hidden WET templates still resolve for existing books', () => {
 
   it('shows a hidden template as the selected value when one is already set', () => {
     const opts = render('TRT', 'mmf-filter-maint');
-    expect(opts.map((o) => o.value)).toEqual([DEFAULT_WET_TEMPLATE_ID, 'mmf-filter-maint']);
+    expect(opts.map((o) => o.value)).toEqual([RO_TEMPLATE_ID, 'mmf-filter-maint']);
     expect((host!.querySelector('select') as HTMLSelectElement).value).toBe('mmf-filter-maint');
+  });
+
+  it('an existing book on the old WET go-by keeps it selected', () => {
+    const opts = render('TRT', DEFAULT_WET_TEMPLATE_ID);
+    expect(opts.map((o) => o.value)).toEqual([RO_TEMPLATE_ID, DEFAULT_WET_TEMPLATE_ID]);
+    expect((host!.querySelector('select') as HTMLSelectElement).value).toBe(DEFAULT_WET_TEMPLATE_ID);
   });
 });
 

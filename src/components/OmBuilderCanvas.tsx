@@ -587,6 +587,7 @@ export function OmBuilderCanvas(props: {
             onRevisionChange={setRevisionRows}
             documentNumber={ctx.documentNumber}
             projectType={ctx.projectType}
+            wetTemplateId={ctx.wetTemplateId}
             projectNumber={ctx.projectNumber}
             onDocumentNumberChange={handleDocumentNumberChange}
           />

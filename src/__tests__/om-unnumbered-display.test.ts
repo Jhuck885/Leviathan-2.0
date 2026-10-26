@@ -113,4 +113,29 @@ describe('drafts list checkboxes', () => {
     }
     await act(async () => root.unmount());
   });
+  it('marks a numbered master and says "showing N of M" when the list is capped', async () => {
+    const master = { ...row('m', REAL, 'E2E META', 'PLANT'), manualStatus: 'Master' };
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      drafts: [master, row('b', PLACEHOLDER_2, 'B', 'Pump B')], total: 7,
+    }), { status: 200 })));
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(DraftsList)));
+    expect(host.querySelector('[data-drafts-capped]')?.textContent).toBe('Showing the 2 most recent of 7 books.');
+    const rows = [...host.querySelectorAll('tbody tr')].map((r) => r.textContent || '');
+    expect(rows.find((t) => t.includes('E2E META'))).toContain('Rev 0 · draft · Master');
+    await act(async () => root.unmount());
+  });
+
+  it('says nothing about a cap when every book is listed', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ drafts: [row('a', REAL, 'A', 'P')] }), { status: 200 })));
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const root = createRoot(host);
+    await act(async () => root.render(createElement(DraftsList)));
+    expect(host.querySelector('[data-drafts-capped]')).toBeNull();
+    expect(host.textContent).not.toContain('· Master');
+    await act(async () => root.unmount());
+  });
 });

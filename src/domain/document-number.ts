@@ -144,3 +144,39 @@ export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
     baseKey,
   };
 }
+
+/**
+ * Client, description and revision read back from a number, for a book that is moved onto it.
+ * The en-dash form (MCI–TRT-123–CLIENT–DESC–OMM–REV0.1) gives both middle parts; the hyphen form
+ * gives them only when the middle splits into exactly two parts, so nothing is guessed. Generator
+ * placeholders ([CLIENT], [DESCRIPTION]) count as empty.
+ */
+export function documentNumberJobFields(raw: string): {
+  projectNumber: string;
+  client: string;
+  description: string;
+  revision: string;
+} | null {
+  const parsed = parseDocumentNumber(raw);
+  if (!parsed) return null;
+  const s = (raw || '').trim();
+  let middle: string[] = [];
+  const parts = s.split(/[\u2013\u2014]/);
+  if (parts.length >= 4 && parts[0].toUpperCase() === 'MCI') {
+    if (parts.length === 6) middle = [parts[2], parts[3]];
+  } else {
+    const flat = s.match(HYPHEN_NUMBER_RE);
+    const mid = flat?.[3] ? flat[3].split('-') : [];
+    if (mid.length === 2) middle = mid;
+  }
+  const clean = (v: string | undefined) => {
+    const t = String(v || '').trim();
+    return /^\[(CLIENT|DESCRIPTION)\]$/i.test(t) ? '' : t;
+  };
+  return {
+    projectNumber: parsed.projectNumber,
+    client: clean(middle[0]),
+    description: clean(middle[1]),
+    revision: bareRevision(parsed.revision),
+  };
+}
