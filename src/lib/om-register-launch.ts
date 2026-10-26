@@ -123,8 +123,54 @@ export function registerRowOpensOm(entry: Pick<DocumentRegisterEntry, 'category'
   return opens && entry.status === 'Current';
 }
 
-/** The context a register row's O&M button starts its new book from. */
-export function registerOmContext(entry: DocumentRegisterEntry): Record<string, string> {
+/** What the server holds for a register row's number before its O&M button opens the builder. */
+export type SavedBook =
+  | { status: 'new' }
+  | { status: 'exists'; ctx: Record<string, unknown> }
+  | { status: 'unknown' };
+
+/** Looks up the book saved under documentNumber: 'new' on 404, 'unknown' when the server gives no answer. */
+export async function fetchSavedBook(
+  documentNumber: string,
+  fetchFn: typeof fetch = fetch,
+  timeoutMs = 8000
+): Promise<SavedBook> {
+  const ctrl = typeof AbortController === 'undefined' ? null : new AbortController();
+  const timer = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  try {
+    const res = await fetchFn('/api/drafts/' + encodeURIComponent(documentNumber), ctrl ? { signal: ctrl.signal } : undefined);
+    if (res.status === 404) return { status: 'new' };
+    if (!res.ok) return { status: 'unknown' };
+    const data = (await res.json()) as { draft?: { ctx?: unknown } | null };
+    if (!data?.draft) return { status: 'new' };
+    const ctx = data.draft.ctx && typeof data.draft.ctx === 'object' ? (data.draft.ctx as Record<string, unknown>) : {};
+    return { status: 'exists', ctx };
+  } catch {
+    return { status: 'unknown' };
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+const TEMPLATE_KEYS = ['wetTemplateId', 'psTemplateId', 'wspTemplateId'] as const;
+
+/**
+ * The context a register row's O&M button opens the builder with. A new book (or one the server
+ * gave no answer for) starts on its system's default template, e.g. the WET RO Template for TRT.
+ * A book already saved under the number keeps the template in its saved context.
+ */
+export function registerOmContext(entry: DocumentRegisterEntry, saved: SavedBook = { status: 'new' }): Record<string, string> {
+  const ctx = registerOmBaseContext(entry);
+  if (saved.status !== 'exists') return ctx;
+  for (const key of TEMPLATE_KEYS) {
+    delete ctx[key];
+    const v = saved.ctx[key];
+    if (typeof v === 'string' && v) ctx[key] = v;
+  }
+  return ctx;
+}
+
+function registerOmBaseContext(entry: DocumentRegisterEntry): Record<string, string> {
   const wspRow = isWspDocType(entry.docType);
   const engOmmRow = isEngineeringOmm(entry.category, entry.docType);
   const ctx: Record<string, string> = {

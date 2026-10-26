@@ -63,6 +63,7 @@ import { isWspDocType } from '@/lib/om-template-wsp';
 import { setBlankOmSession } from '@/lib/om-blank-flag';
 import {
   LAUNCH_STORAGE_FULL_MESSAGE,
+  fetchSavedBook,
   registerOmContext,
   registerRowOpensOm,
   writeLaunchContext,
@@ -348,9 +349,9 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     window.location.href = '/om-builder';
   }
 
-  function openOMFromRegister(entry: DocumentRegisterEntry) {
+  async function openOMFromRegister(entry: DocumentRegisterEntry) {
     if (!registerRowOpensOm(entry)) return;
-    const ctx = registerOmContext(entry);
+    const ctx = registerOmContext(entry, await fetchSavedBook(entry.documentNumber));
     if (!writeLaunchContext(entry.documentNumber, ctx, localStorage)) {
       alert(LAUNCH_STORAGE_FULL_MESSAGE);
       return;

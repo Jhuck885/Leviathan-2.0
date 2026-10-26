@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import type { DocumentRegisterEntry } from '@/domain/types';
 import {
+  fetchSavedBook,
   registerOmContext,
   registerRowOpensOm,
   writeLaunchContext,
@@ -170,5 +171,46 @@ describe('register O&M button with a full browser storage', () => {
     expect(writeLaunchContext(entry.documentNumber, registerOmContext(entry), store)).toBe(false);
     expect(store.getItem('mci_om_fields_' + doc)).toBe(other);
     expect(store.getItem('mci_om_context')).toBe('{}');
+  });
+});
+
+function fakeFetch(status: number, body: unknown): typeof fetch {
+  return (async (url: string) => {
+    fakeFetch.urls.push(String(url));
+    return { status, ok: status >= 200 && status < 300, json: async () => body } as Response;
+  }) as unknown as typeof fetch;
+}
+fakeFetch.urls = [] as string[];
+
+describe('register O&M button on a number that already has a book', () => {
+  it('keeps the template saved with the book instead of the RO Template', async () => {
+    const entry = row();
+    const saved = await fetchSavedBook(entry.documentNumber, fakeFetch(200, { draft: { ctx: { documentNumber: entry.documentNumber, wetTemplateId: 'mmf-filter-maint' } } }));
+    expect(saved.status).toBe('exists');
+    const ctx = registerOmContext(entry, saved);
+    expect(ctx.wetTemplateId).toBe('mmf-filter-maint');
+    expect(ctx.documentNumber).toBe(entry.documentNumber);
+    const store = quotaStore(1e6);
+    expect(writeLaunchContext(entry.documentNumber, ctx, store)).toBe(true);
+    expect(readBootContext(entry.documentNumber, store)?.ctx?.wetTemplateId).toBe('mmf-filter-maint');
+    expect(fakeFetch.urls.at(-1)).toBe('/api/drafts/' + encodeURIComponent(entry.documentNumber));
+  });
+
+  it('does not force a template on a saved book that has none', async () => {
+    const saved = await fetchSavedBook('n', fakeFetch(200, { draft: { ctx: { documentNumber: 'n' } } }));
+    expect(registerOmContext(row(), saved).wetTemplateId).toBeUndefined();
+    const ps = await fetchSavedBook('n', fakeFetch(200, { draft: { ctx: { psTemplateId: 'blank' } } }));
+    expect(registerOmContext(row({ projectType: 'PS' }), ps).psTemplateId).toBe('blank');
+  });
+
+  it('starts a new book (404) on the RO Template, and keeps the default when the server gives no answer', async () => {
+    const fresh = await fetchSavedBook('n', fakeFetch(404, { error: 'not found' }));
+    expect(fresh.status).toBe('new');
+    expect(registerOmContext(row(), fresh).wetTemplateId).toBe('plh-goby');
+    const down = await fetchSavedBook('n', fakeFetch(503, {}));
+    expect(down.status).toBe('unknown');
+    expect(registerOmContext(row(), down).wetTemplateId).toBe('plh-goby');
+    const thrown = await fetchSavedBook('n', (async () => { throw new Error('offline'); }) as unknown as typeof fetch);
+    expect(thrown.status).toBe('unknown');
   });
 });
