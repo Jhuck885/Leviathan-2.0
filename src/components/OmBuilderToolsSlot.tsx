@@ -11,6 +11,7 @@ import { useSaveClose } from './OmSaveCloseButton';
 import { startBlankOmSession } from '@/lib/om-start-blank';
 import { EXPORT_WORKING_COPY_LABEL, EXPORT_WORKING_COPY_TITLE } from '@/lib/om-official-snapshot';
 import { goToSearchHit, useSectionSearchEntries } from '@/lib/om-section-search';
+import { uiDocNumber } from '@/lib/om-unnumbered';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
@@ -199,7 +200,7 @@ export function OmBuilderToolsSlot({
               {docName}
             </span>
           ) : null}
-          <span className="font-mono min-w-0 max-md:[overflow-wrap:anywhere] md:truncate">{documentNumber}</span>
+          <span className="font-mono min-w-0 max-md:[overflow-wrap:anywhere] md:truncate">{uiDocNumber(documentNumber)}</span>
         </span>
         <span className="flex-1" />
         <OmDocToolsBar entries={entries} onJump={jumpSection} onJumpHit={jumpToHit} onExpandAll={expandAll} />

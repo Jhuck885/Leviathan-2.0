@@ -6,6 +6,7 @@ import { omBuilderHref } from '@/lib/om-draft-boot';
 import { resetJobDetailsForCopy } from '@/lib/om-copy-reset';
 import { requestSave } from '@/lib/om-open-book-save';
 import { copyActionFor } from '@/lib/om-save-command';
+import { uiDocNumber } from '@/lib/om-unnumbered';
 
 type Props = {
   documentNumber: string;
@@ -54,7 +55,7 @@ export function useCopyBook(documentNumber: string) {
   const onClick = async () => {
     const suggested = suggestCopyNumber(documentNumber);
     const to = window.prompt(
-      'New document number for the copy. ' + documentNumber + ' stays Current and is not renamed.',
+      'New document number for the copy. ' + uiDocNumber(documentNumber) + ' stays Current and is not renamed.',
       suggested
     );
     if (!to || !to.trim() || to.trim() === documentNumber) return;
