@@ -142,3 +142,18 @@ export async function clearRegister(): Promise<void> {
     
   }
 }
+
+/**
+ * The register number a typed one is probably meant to be, or null. Read-only; never throws, so a
+ * failed lookup just shows no suggestion.
+ */
+export async function findCloseRegisterNumber(number: string, signal?: AbortSignal): Promise<string | null> {
+  try {
+    const res = await fetch('/api/register/near?number=' + encodeURIComponent(number), { signal });
+    if (!res.ok) return null;
+    const data = await res.json().catch(() => ({}));
+    return typeof data?.suggestion === 'string' && data.suggestion ? data.suggestion : null;
+  } catch {
+    return null;
+  }
+}
