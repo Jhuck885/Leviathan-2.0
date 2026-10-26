@@ -4,6 +4,8 @@ import { FormEvent, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { AuthHeader } from '@/components/AuthHeader';
+import { PasswordRules } from '@/components/PasswordRules';
+import { validatePassword } from '@/lib/password-policy';
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -22,8 +24,8 @@ export default function RegisterPage() {
       setError('Passwords do not match.');
       return;
     }
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
+    if (!validatePassword(password).ok) {
+      setError('Password does not meet every rule yet.');
       return;
     }
 
@@ -97,9 +99,10 @@ export default function RegisterPage() {
             autoComplete="new-password"
             value={password}
             onChange={(e) => setPassword(e.target.value)}
-            minLength={8}
+            aria-describedby="password-rules"
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
           />
+          <PasswordRules id="password-rules" password={password} />
 
           <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
             Confirm password
@@ -110,7 +113,6 @@ export default function RegisterPage() {
             autoComplete="new-password"
             value={confirm}
             onChange={(e) => setConfirm(e.target.value)}
-            minLength={8}
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-mci-red/40 focus:border-mci-red"
           />
 
