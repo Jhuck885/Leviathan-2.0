@@ -81,4 +81,30 @@ describe('POST /api/register number gate', () => {
     expect((await post({ documentNumber: N, baseKey: KEY, revision: '0.1' })).status).toBe(409);
     expect(db.rows).toHaveLength(1);
   });
+  describe('PCN numbers (PCN- and the number, no revision in the number)', () => {
+    const pcn = { documentNumber: 'PCN-161', baseKey: 'ENG|161|PCN', projectType: 'ENG', projectNumber: '161', category: 'eng', docType: 'PCN', revision: '0.1' };
+
+    it('adds a PCN number the generator builds, keyed like the register keys PCN rows', async () => {
+      const r = await post(pcn);
+      expect(r.status).toBe(200);
+      expect(r.data.entry).toMatchObject({ documentNumber: 'PCN-161', baseKey: 'ENG|161|PCN', status: 'Current' });
+    });
+
+    it.each([
+      ['a baseKey for another notice', { baseKey: 'ENG|162|PCN' }],
+      ['a number that is not its project number', { documentNumber: 'PCN-999' }],
+      ['a number that is not PCN- and its number', { documentNumber: 'PCN 161' }],
+      ['an unknown project type', { projectType: 'XX', baseKey: 'XX|161|PCN' }],
+    ])('400 for a forged PCN body: %s', async (_name, forged) => {
+      const r = await post({ ...pcn, ...forged });
+      expect(r.status).toBe(400);
+      expect(db.rows).toHaveLength(0);
+    });
+
+    it('409 when that PCN is already Current', async () => {
+      expect((await post(pcn)).status).toBe(200);
+      expect((await post(pcn)).status).toBe(409);
+      expect(db.rows).toHaveLength(1);
+    });
+  });
 });
