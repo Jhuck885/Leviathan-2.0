@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
-  WET_OM_TEMPLATES,
+  WET_PICKER_OPTIONS,
   type WetTemplateId,
   getWetTemplateMeta,
 } from '@/lib/om-wet-templates';
@@ -37,11 +37,15 @@ export function WetOmTemplateSelect({ value, onChange, required = true }: Props)
         className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red bg-white"
       >
         <option value="">Select system template…</option>
-        {WET_OM_TEMPLATES.map((t) => (
+        {WET_PICKER_OPTIONS.map((t) => (
           <option key={t.id} value={t.id}>
             {t.label}
           </option>
         ))}
+        {meta && !WET_PICKER_OPTIONS.some((t) => t.id === meta.id) ? (
+          // A value set elsewhere to a template the picker no longer offers stays visible and selected.
+          <option value={meta.id}>{meta.label}</option>
+        ) : null}
         {mine.length ? (
           <optgroup label="My templates">
             {mine.map((t) => (
