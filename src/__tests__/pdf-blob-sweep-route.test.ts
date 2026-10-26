@@ -2,6 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 let sessionEmail: string | null = null;
 const del = vi.fn(async () => {});
+type AuditArgs = { where?: { id: string }; data: Record<string, unknown> };
+const auditCreate = vi.fn<(args: AuditArgs) => Promise<{ id: string }>>(async () => ({ id: 'audit-1' }));
+const auditUpdate = vi.fn<(args: AuditArgs) => Promise<object>>(async () => ({}));
 const OLD = new Date(Date.now() - 30 * 24 * 3600 * 1000);
 const keep = Array.from({ length: 8 }, (_, i) => ({ pathname: `om-pdfs/k${i}.pdf`, size: 1, uploadedAt: OLD }));
 
@@ -19,6 +22,10 @@ vi.mock('@/lib/prisma', () => ({
     omManualDraft: {
       findMany: async () =>
         keep.map((b, i) => ({ id: String(i), mediaMap: { s: { pdfs: [{ blob: { pathname: b.pathname } }] } } })),
+    },
+    sweepAudit: {
+      create: (args: AuditArgs) => auditCreate(args),
+      update: (args: AuditArgs) => auditUpdate(args),
     },
   },
 }));
@@ -41,6 +48,8 @@ beforeEach(() => {
   process.env.CRON_SECRET = 'test-secret';
   process.env.BLOB_READ_WRITE_TOKEN = 'x';
   del.mockClear();
+  auditCreate.mockClear();
+  auditUpdate.mockClear();
 });
 afterEach(() => {
   sessionEmail = null;
@@ -93,5 +102,38 @@ describe('sweep route', () => {
     const body = await (await GET(req('GET', { authorization: 'Bearer test-secret' }))).json();
     expect(body.dryRun).toBe(false);
     expect(body.deleted).toEqual(['om-pdfs/orphan.pdf']);
+  });
+
+  it('cron dry run writes an audit row', async () => {
+    const r = req('GET', { authorization: 'Bearer test-secret' });
+    (r as unknown as { nextUrl: URL }).nextUrl = new URL('http://localhost/api/pdf-blobs/sweep?dry=1');
+    expect((await GET(r)).status).toBe(200);
+    expect(auditCreate).toHaveBeenCalledTimes(1);
+    expect(auditCreate.mock.calls[0][0].data).toMatchObject({ mode: 'dry', orphanCount: 1, orphanSample: ['om-pdfs/orphan.pdf'] });
+    expect(JSON.stringify(auditCreate.mock.calls[0][0].data)).not.toContain('test-secret');
+  });
+
+  it('dry run still answers 200 when the audit table is missing', async () => {
+    auditCreate.mockRejectedValueOnce(new Error('The table `public.SweepAudit` does not exist in the current database.'));
+    sessionEmail = ADMIN;
+    const res = await GET(req('GET'));
+    expect(res.status).toBe(200);
+    expect((await res.json()).orphans).toHaveLength(1);
+  });
+
+  it('real run refuses (409) and deletes nothing when the audit write fails', async () => {
+    auditCreate.mockRejectedValueOnce(new Error('The table `public.SweepAudit` does not exist in the current database.'));
+    sessionEmail = ADMIN;
+    const res = await POST(req('POST', {}, { dry: false, confirm: 'SWEEP' }));
+    expect(res.status).toBe(409);
+    expect((await res.json()).deleted).toEqual([]);
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it('real run finishes its audit row with the deleted count', async () => {
+    sessionEmail = ADMIN;
+    await POST(req('POST', {}, { dry: false, confirm: 'SWEEP' }));
+    expect(auditUpdate).toHaveBeenCalledTimes(1);
+    expect(auditUpdate.mock.calls[0][0]).toMatchObject({ where: { id: 'audit-1' }, data: { mode: 'real', deletedCount: 1 } });
   });
 });

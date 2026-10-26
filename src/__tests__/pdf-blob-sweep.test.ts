@@ -5,7 +5,10 @@ import {
   cronAuthorized,
   runSweep,
   extractBlobPathnames,
+  redactAuditText,
+  SWEEP_AUDIT_SAMPLE,
   type ListedBlob,
+  type SweepAuditRecord,
   type SweepDeps,
 } from '@/lib/pdf-blob-sweep';
 import { PDF_BLOB_ORPHAN_GRACE_MS } from '@/lib/pdf-blob-config';
@@ -27,8 +30,18 @@ function deps(blobs: ListedBlob[], drafts: unknown[], pageSize = 1000) {
     const next = start + pageSize;
     return { blobs: page, cursor: next < blobs.length ? String(next) : undefined, hasMore: next < blobs.length };
   });
-  const d: SweepDeps = { listPage, loadDrafts: async () => drafts, del, now: () => NOW };
-  return { d, del, listPage };
+  const rows: SweepAuditRecord[] = [];
+  const audit = {
+    write: vi.fn(async (rec: SweepAuditRecord) => {
+      rows.push(rec);
+      return String(rows.length - 1);
+    }),
+    finish: vi.fn(async (id: string, rec: SweepAuditRecord) => {
+      rows[Number(id)] = rec;
+    }),
+  };
+  const d: SweepDeps = { listPage, loadDrafts: async () => drafts, del, audit, now: () => NOW };
+  return { d, del, listPage, audit, rows };
 }
 
 // Enough referenced blobs that one orphan stays under the 25% breaker.
@@ -187,6 +200,97 @@ describe('runSweep', () => {
     };
     await expect(runSweep(d, { dryRun: false, force: true })).rejects.toThrow();
     expect(del).not.toHaveBeenCalled();
+  });
+});
+
+describe('library/ is never a delete candidate', () => {
+  const lib = ['library/cutsheet.pdf', 'library/om-pdfs/a.pdf', 'library/x/om-pdfs/b.pdf'];
+  for (const dryRun of [true, false]) {
+    it(`old, unreferenced library/ blobs (dryRun ${dryRun}, forced)`, async () => {
+      const { d, del, rows } = deps([...filler.map((p) => blob(p)), ...lib.map((p) => blob(p)), blob('om-pdfs/o.pdf')], fillerDrafts);
+      const r = await runSweep(d, { dryRun, force: true });
+      expect(r.outsidePrefix).toBe(lib.length);
+      expect(r.orphans.map((o) => o.pathname)).toEqual(['om-pdfs/o.pdf']);
+      const candidates = [...r.orphans.map((o) => o.pathname), ...del.mock.calls.flat(2), ...rows.flatMap((x) => x.orphanSample)];
+      expect(candidates.some((p) => p.includes('library/'))).toBe(false);
+    });
+  }
+});
+
+describe('sweep audit record', () => {
+  it('dry run writes one finished row with totals, sample, mode and times', async () => {
+    const { d, audit, rows } = deps([...filler.map((p) => blob(p)), blob('om-pdfs/orphan.pdf'), blob('library/a.pdf')], fillerDrafts);
+    await runSweep(d, { dryRun: true });
+    expect(audit.write).toHaveBeenCalledTimes(1);
+    expect(audit.finish).not.toHaveBeenCalled();
+    expect(rows[0]).toEqual({
+      mode: 'dry',
+      forced: false,
+      startedAt: new Date(NOW),
+      endedAt: new Date(NOW),
+      scanned: 10,
+      referenced: 8,
+      tooNew: 0,
+      outsidePrefix: 1,
+      draftRows: 8,
+      orphanCount: 1,
+      orphanSample: ['om-pdfs/orphan.pdf'],
+      deletedCount: 0,
+      breaker: null,
+      errors: [],
+    });
+  });
+
+  it('caps the orphan sample but keeps the full count and the breaker', async () => {
+    const keep = Array.from({ length: 400 }, (_, i) => `om-pdfs/k${i}.pdf`);
+    const orphans = Array.from({ length: 70 }, (_, i) => blob(`om-pdfs/o${i}.pdf`));
+    const { d, rows } = deps([...keep.map((p) => blob(p)), ...orphans], keep.map(draft));
+    await runSweep(d, { dryRun: true });
+    expect(rows[0].orphanCount).toBe(70);
+    expect(rows[0].orphanSample).toHaveLength(SWEEP_AUDIT_SAMPLE);
+    expect(rows[0].breaker).toMatch(/70/);
+  });
+
+  it('dry run still returns its summary when the audit write fails', async () => {
+    const { d, audit } = deps([...filler.map((p) => blob(p)), blob('om-pdfs/orphan.pdf')], fillerDrafts);
+    const log = vi.fn();
+    d.log = log;
+    audit.write.mockRejectedValueOnce(new Error('relation "SweepAudit" does not exist'));
+    const r = await runSweep(d, { dryRun: true });
+    expect(r.aborted).toBeUndefined();
+    expect(r.orphans).toHaveLength(1);
+    expect(log.mock.calls.some((c) => /audit write failed/.test(c[0]))).toBe(true);
+  });
+
+  it('real mode deletes nothing when the audit write fails', async () => {
+    const { d, del, audit } = deps([...filler.map((p) => blob(p)), blob('om-pdfs/orphan.pdf')], fillerDrafts);
+    audit.write.mockRejectedValueOnce(new Error('db down'));
+    const r = await runSweep(d, { dryRun: false, force: true });
+    expect(r.aborted).toMatch(/audit record could not be written/);
+    expect(r.deleted).toEqual([]);
+    expect(del).not.toHaveBeenCalled();
+  });
+
+  it('real mode writes before deleting, then finishes the row with the outcome', async () => {
+    const order: string[] = [];
+    const { d, audit, rows } = deps([...filler.map((p) => blob(p)), blob('om-pdfs/orphan.pdf')], fillerDrafts);
+    audit.write.mockImplementationOnce(async (rec) => {
+      order.push('write');
+      rows.push(rec);
+      return '0';
+    });
+    d.del = async () => void order.push('del');
+    await runSweep(d, { dryRun: false });
+    expect(order).toEqual(['write', 'del']);
+    expect(audit.write.mock.calls[0][0]).toMatchObject({ mode: 'real', endedAt: null, deletedCount: 0 });
+    expect(rows[0]).toMatchObject({ mode: 'real', endedAt: new Date(NOW), deletedCount: 1, errors: [] });
+  });
+
+  it('stores errors without URLs or secrets', () => {
+    const msg = 'del failed for https://abc.private.blob.vercel-storage.com/om-pdfs/a.pdf?token=vercel_blob_rw_XYZ Bearer abc123';
+    const out = redactAuditText(msg);
+    expect(out).not.toMatch(/https?:|vercel_blob_rw|XYZ|abc123/);
+    expect(redactAuditText('x'.repeat(1000))).toHaveLength(300);
   });
 });
 

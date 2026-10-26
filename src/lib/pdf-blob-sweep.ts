@@ -93,12 +93,76 @@ export type SweepReport = {
   aborted?: string;
 };
 
+/** Orphan pathnames kept in an audit row; the full count is stored separately. */
+export const SWEEP_AUDIT_SAMPLE = 50;
+const SWEEP_AUDIT_MAX_ERRORS = 20;
+
+/** One persisted row per sweep run (see SweepAudit in prisma/schema.prisma). */
+export type SweepAuditRecord = {
+  mode: 'dry' | 'real';
+  forced: boolean;
+  startedAt: Date;
+  endedAt: Date | null;
+  scanned: number;
+  referenced: number;
+  tooNew: number;
+  outsidePrefix: number;
+  draftRows: number;
+  orphanCount: number;
+  orphanSample: string[];
+  deletedCount: number;
+  breaker: string | null;
+  errors: string[];
+};
+
+/** Error text for the audit row and log: one line, no URLs (they can carry tokens), capped length. */
+export function redactAuditText(text: string): string {
+  return text
+    .replace(/[a-z][a-z0-9+.-]*:\/\/[^\s"'<>]*/gi, '[url]')
+    .replace(/\b(token|secret|key|signature|authorization|bearer)\b\s*[=:]?\s*\S+/gi, '$1=[redacted]')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 300);
+}
+
+export function sweepAuditRecord(
+  report: SweepReport,
+  opts: { dryRun: boolean; force?: boolean },
+  startedAt: Date,
+  endedAt: Date | null
+): SweepAuditRecord {
+  return {
+    mode: opts.dryRun ? 'dry' : 'real',
+    forced: !!opts.force,
+    startedAt,
+    endedAt,
+    scanned: report.scanned,
+    referenced: report.referenced,
+    tooNew: report.tooNew,
+    outsidePrefix: report.outsidePrefix,
+    draftRows: report.draftRows,
+    orphanCount: report.orphans.length,
+    orphanSample: report.orphans.slice(0, SWEEP_AUDIT_SAMPLE).map((o) => o.pathname),
+    deletedCount: report.deleted.length,
+    breaker: report.aborted || null,
+    errors: report.errors.slice(0, SWEEP_AUDIT_MAX_ERRORS).map(redactAuditText),
+  };
+}
+
 export type SweepDeps = {
   /** One page of list({ prefix: 'om-pdfs/', cursor }). */
   listPage: (cursor?: string) => Promise<{ blobs: ListedBlob[]; cursor?: string; hasMore: boolean }>;
   /** All draft rows (every user and template), as JSON values to scan. */
   loadDrafts: () => Promise<unknown[]>;
   del: (pathnames: string[]) => Promise<void>;
+  /**
+   * Persists the run. write() returns the row id; real mode deletes nothing
+   * unless it succeeded. finish() records the delete outcome afterwards.
+   */
+  audit: {
+    write: (rec: SweepAuditRecord) => Promise<string>;
+    finish: (id: string, rec: SweepAuditRecord) => Promise<void>;
+  };
   now?: () => number;
   log?: (msg: string) => void;
 };
@@ -108,7 +172,9 @@ export async function runSweep(
   opts: { dryRun: boolean; force?: boolean; graceMs?: number }
 ): Promise<SweepReport> {
   const graceMs = Math.max(opts.graceMs ?? PDF_BLOB_ORPHAN_GRACE_MS, PDF_BLOB_DELETE_MAX_AGE_MS);
-  const now = (deps.now || Date.now)();
+  const clock = deps.now || Date.now;
+  const now = clock();
+  const startedAt = new Date(now);
 
   // List blobs before reading drafts, so a draft saved mid-run is still seen.
   const listed: ListedBlob[] = [];
@@ -165,6 +231,16 @@ export async function runSweep(
     }
   }
 
+  // Dry runs and refused runs are complete here; a real run is finished after the deletes.
+  const deleting = !opts.dryRun && !report.aborted;
+  let auditId: string | null = null;
+  try {
+    auditId = await deps.audit.write(sweepAuditRecord(report, opts, startedAt, deleting ? null : new Date(clock())));
+  } catch (err) {
+    deps.log?.('om-pdfs sweep audit write failed: ' + redactAuditText(err instanceof Error ? err.message : 'error'));
+  }
+  if (deleting && !auditId) report.aborted = 'audit record could not be written; nothing was deleted';
+
   if (!opts.dryRun && !report.aborted) {
     const batch: string[] = [];
     const flush = async () => {
@@ -184,6 +260,11 @@ export async function runSweep(
       if (batch.length >= 20) await flush();
     }
     await flush();
+    try {
+      await deps.audit.finish(auditId!, sweepAuditRecord(report, opts, startedAt, new Date(clock())));
+    } catch (err) {
+      deps.log?.('om-pdfs sweep audit finish failed: ' + redactAuditText(err instanceof Error ? err.message : 'error'));
+    }
   }
 
   deps.log?.(

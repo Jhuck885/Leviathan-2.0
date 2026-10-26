@@ -87,3 +87,26 @@ model PasswordResetToken {
 
   @@index([userId])
 }
+
+// One row per orphan-blob sweep run (dry or real): counts, a capped sample of
+// orphan pathnames, the breaker reason and redacted errors. No URLs or secrets.
+model SweepAudit {
+  id            String    @id @default(cuid())
+  mode          String
+  forced        Boolean   @default(false)
+  startedAt     DateTime
+  endedAt       DateTime?
+  scanned       Int
+  referenced    Int
+  tooNew        Int
+  outsidePrefix Int
+  draftRows     Int
+  orphanCount   Int
+  orphanSample  Json
+  deletedCount  Int
+  breaker       String?
+  errors        Json
+  createdAt     DateTime  @default(now())
+
+  @@index([startedAt])
+}
