@@ -36,7 +36,8 @@ import { REGISTER_REMOVE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
 import { OmTemplateSelects } from './OmTemplateSelects';
 import { WspTemplateSelect } from './WspTemplateSelect';
-import { type WetTemplateId, isWetTemplateId, DEFAULT_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
+import { type WetTemplateId, isWetTemplateId, isRoTemplateId, DEFAULT_WET_TEMPLATE_ID, NEW_BOOK_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
+import { seedRoTemplateDraft } from '@/lib/om-ro-template';
 import {
   isPsTemplateId,
   DEFAULT_PS_TEMPLATE_ID,
@@ -183,7 +184,7 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     } else if (projectType === 'CP') {
       setPsTemplateId(DEFAULT_CP_TEMPLATE_ID);
     } else if (projectType === 'TRT') {
-      setWetTemplateId(DEFAULT_WET_TEMPLATE_ID);
+      setWetTemplateId(NEW_BOOK_WET_TEMPLATE_ID);
     }
     if (cat !== 'eng') setWspTemplateId('');
   }
@@ -332,6 +333,11 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
       const posted = await postIssuedDraft(draft);
       if (!posted.ok) {
         alert('Blank is open on this number. Click Save Draft so it stays. ' + (posted.error || ''));
+      }
+    } else if (!hasBook && !openingWsp && projectType === 'TRT' && isRoTemplateId(ctx.wetTemplateId)) {
+      const posted = await postIssuedDraft(await seedRoTemplateDraft(fullNumber, ctx));
+      if (!posted.ok) {
+        alert('The RO Template is in the builder. Click Save Draft so this number keeps it. ' + (posted.error || ''));
       }
     }
 
