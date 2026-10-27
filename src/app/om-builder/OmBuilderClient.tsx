@@ -202,7 +202,7 @@ export default function OmBuilderClient() {
         </div>
       ) : null}
 
-      {booted ? <OmBuilder /> : (
+      {booted ? <OmBuilder unsaved={dirty} /> : (
         <div className="flex items-center justify-center py-24">
           <p className="text-sm text-gray-400">Loading draft…</p>
         </div>
