@@ -94,7 +94,7 @@ describe('focus after a column is removed', () => {
     await choose(colMenu(host, 1), 'Remove column');
     expect(state.media.tables[0].headers).toEqual(['One', 'Three']);
     expect(active().dataset.colMenu).toBe('tB:1');
-    expect(active().getAttribute('aria-label')).toBe('Column 2 options');
+    expect(active().getAttribute('aria-label')).toBe('Options for column Three');
     await choose(colMenu(host, 1), 'Remove column');
     expect(state.media.tables[0].headers).toEqual(['One']);
     expect(active().dataset.colMenu).toBe('tB:0');

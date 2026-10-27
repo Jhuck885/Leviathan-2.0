@@ -14,6 +14,11 @@ export function columnLabel(header: string, index: number): string {
   return visibleRichText(header || '').trim() || `Column ${index + 1}`;
 }
 
+/** Names a column's menu button (aria-label and tooltip): its header text, or its 1-based number when blank. */
+export function columnMenuLabel(header: string, index: number): string {
+  return `Options for column ${visibleRichText(header || '').trim() || index + 1}`;
+}
+
 export function OmTableColSliders({
   headers,
   colWidths,

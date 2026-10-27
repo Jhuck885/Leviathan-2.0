@@ -43,7 +43,7 @@ import { useSafetyLegend, useSetSafetyLegend } from './om-safety-legend-context'
 import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
-import { OmTableColSliders } from './OmTableColSliders';
+import { OmTableColSliders, columnMenuLabel } from './OmTableColSliders';
 import { TableMenu, type TableMenuItem } from './TableMenu';
 import { canMergeDown, mergeDown, mergesForRowDelete, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
@@ -851,7 +851,7 @@ export function SectionMediaControls({
           onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); }}
           renderColumnMenu={tbl.variant === 'info' ? undefined : (i) => (
             <TableMenu
-              label={`Column ${i + 1} options`}
+              label={columnMenuLabel(tbl.headers[i] || '', i)}
               colMenuKey={`${tbl.id}:${i}`}
               items={[
                 ...(['left', 'center', 'right'] as const).map((a) => ({

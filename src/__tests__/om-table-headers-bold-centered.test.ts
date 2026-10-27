@@ -276,7 +276,8 @@ describe('editor: header cells are bold and centered and have no controls', () =
     await mount(TABLES.merged, (m) => seen.push(m));
     const menu = host.querySelector('[data-col-menu="tm:0"]')!;
     expect(menu.closest('table')).toBeNull();
-    expect(menu.getAttribute('aria-label')).toBe('Column 1 options');
+    expect(menu.getAttribute('aria-label')).toBe('Options for column Tag');
+    expect(menu.getAttribute('title')).toBe('Options for column Tag');
     await act(async () => (menu as HTMLButtonElement).click());
     const items = [...document.querySelectorAll('[role="menuitem"],[role="menuitemcheckbox"]')];
     expect(items.map((b) => b.textContent?.trim())).toEqual(['Align column left', 'Align column center', 'Align column right', 'Remove column']);
@@ -288,5 +289,27 @@ describe('editor: header cells are bold and centered and have no controls', () =
     await mount(t);
     const doc = printDoc();
     headerCells(tableOf(doc, 'merged')!).forEach((c) => expect([c.style.fontWeight, c.style.textAlign]).toEqual(['700', 'center']));
+  });
+
+  it('aria-label and tooltip carry the header text without style markers, or the column number when blank', async () => {
+    await mount({ ...TABLES.merged, id: 'tn', headers: ['Tag', '{b}Description{/b}', '  '] });
+    const names = [0, 1, 2].map((i) => {
+      const b = host.querySelector(`[data-col-menu="tn:${i}"]`)!;
+      expect(b.getAttribute('title')).toBe(b.getAttribute('aria-label'));
+      return b.getAttribute('aria-label');
+    });
+    expect(names).toEqual(['Options for column Tag', 'Options for column Description', 'Options for column 3']);
+  });
+
+  it('info tables (no column header row): no column menu, but alignment and column removal are still reachable', async () => {
+    await mount(TABLES.info);
+    expect(host.querySelectorAll('[data-col-menu]').length).toBe(0);
+    // Remove column: the width slider row's Remove button, one per column.
+    const removes = [...host.querySelectorAll('button')].filter((b) => b.textContent?.trim() === 'Remove');
+    expect(removes.length).toBe(TABLES.info.headers.length);
+    // Alignment: every body cell's own menu.
+    const cellMenus = [...host.querySelectorAll('button[aria-label="Cell options"]')];
+    expect(cellMenus.length).toBeGreaterThan(0);
+    for (const b of cellMenus) expect((await openMenu(b)).map((l) => l.replace(/^✓/, ''))).toEqual(expect.arrayContaining(['Align left', 'Align center', 'Align right']));
   });
 });
