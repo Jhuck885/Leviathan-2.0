@@ -4,10 +4,42 @@ import type { Prisma } from '@prisma/client';
 import { NUMBER_EDITS_KEY } from '@/lib/admin-number-edit';
 import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
-import { normalizeEmail, NEON_DRAFT_OWNER_EMAIL } from '@/lib/neon-draft-policy';
 import { BookExistsError, isUniqueViolation } from '@/lib/draft-number-guard';
 import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
 import { keptManualStatus } from '@/lib/om-unnumbered';
+import { looseRegisterRows } from './prisma-document-register-repository';
+
+/** More than one book matches a number once case and dash kind are ignored; nothing is deleted. */
+export class BookMatchAmbiguousError extends Error {
+  constructor(documentNumber: string, readonly numbers: string[]) {
+    super(`More than one saved book matches ${documentNumber} (${numbers.join(', ')}). Nothing was deleted; delete the exact number instead.`);
+    this.name = 'BookMatchAmbiguousError';
+  }
+}
+
+/**
+ * Rows superseded by a number that is now gone: the newest one per document becomes Current again
+ * when that document has no Current row left. Returns the ids made Current.
+ */
+async function restoreSupersededBy(tx: Prisma.TransactionClient, key: string): Promise<string[]> {
+  if (!key) return [];
+  const preds = await tx.$queryRaw<{ id: string; baseKey: string }[]>`
+    SELECT "id", "baseKey" FROM "DocumentRegisterEntry"
+    WHERE "status" = 'Superseded' AND "supersededBy" IS NOT NULL
+      AND upper(translate("supersededBy", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
+    ORDER BY "updatedAt" DESC`;
+  const restored: string[] = [];
+  const seen = new Set<string>();
+  for (const p of preds) {
+    if (seen.has(p.baseKey)) continue;
+    seen.add(p.baseKey);
+    const current = await tx.documentRegisterEntry.count({ where: { baseKey: p.baseKey, status: 'Current' } });
+    if (current) continue;
+    await tx.documentRegisterEntry.update({ where: { id: p.id }, data: { status: 'Current', supersededBy: null } });
+    restored.push(p.id);
+  }
+  return restored;
+}
 
 
 export type OmDraftPayload = {
@@ -156,50 +188,42 @@ export class PrismaOmManualRepository implements OmManualRepository {
   }
 
   /**
-   * Deletes the book and every register row with exactly its number, in one transaction: both go
-   * or neither does. Without a book here, the rows go only when `withoutBook` is set (the book was
-   * kept in Drive and that copy is gone). Matching is by exact number only: the number is unique on
-   * both tables, so no other book's row can match.
+   * Deletes the book and every register row for its number, in one transaction: all go or none
+   * does. Book and rows match ignoring case and the kind of dash, like the gate and Drive. With no
+   * book here the rows still go (the book was kept only in Drive, or an earlier attempt removed it),
+   * and `rowId` is removed with them. When the deleted number had superseded an earlier revision,
+   * that revision is made Current again, unless its document already has a Current row.
    */
   async deleteWithRegisterRows(
     documentNumber: string,
-    opts: { withoutBook?: boolean } = {}
-  ): Promise<{ book: boolean; rowIds: string[] }> {
-    if (!isDatabaseConfigured()) return { book: false, rowIds: [] };
+    opts: { rowId?: string } = {}
+  ): Promise<{ book: string | null; rowIds: string[]; restored: string[] }> {
+    if (!isDatabaseConfigured()) return { book: null, rowIds: [], restored: [] };
+    const key = looseNumberKey(documentNumber);
     return prisma.$transaction(async (tx) => {
-      const book = await tx.omManualDraft.findUnique({ where: { documentNumber }, select: { id: true } });
-      const rows = await tx.documentRegisterEntry.findMany({
+      let book = await tx.omManualDraft.findUnique({
         where: { documentNumber },
-        select: { id: true },
+        select: { id: true, documentNumber: true },
       });
-      if (!book && !opts.withoutBook) return { book: false, rowIds: [] };
+      if (!book && key) {
+        const hits = await tx.$queryRaw<{ id: string; documentNumber: string }[]>`
+          SELECT "id", "documentNumber" FROM "OmManualDraft"
+          WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}`;
+        if (hits.length > 1) throw new BookMatchAmbiguousError(documentNumber, hits.map((h) => h.documentNumber));
+        book = hits[0] ?? null;
+      }
+      const rows = await looseRegisterRows(tx, documentNumber);
+      const rowIds = Array.from(new Set([...rows.map((r) => r.id), ...(opts.rowId ? [opts.rowId] : [])]));
       if (book) await tx.omManualDraft.deleteMany({ where: { id: book.id } });
-      const rowIds = rows.map((r) => r.id);
-      if (rowIds.length) await tx.documentRegisterEntry.deleteMany({ where: { id: { in: rowIds } } });
-      return { book: !!book, rowIds };
+      let removedRows: string[] = [];
+      if (rowIds.length) {
+        const existing = await tx.documentRegisterEntry.findMany({ where: { id: { in: rowIds } }, select: { id: true } });
+        removedRows = existing.map((r) => r.id);
+        if (removedRows.length) await tx.documentRegisterEntry.deleteMany({ where: { id: { in: removedRows } } });
+      }
+      const restored = book || removedRows.length ? await restoreSupersededBy(tx, key) : [];
+      return { book: book?.documentNumber ?? null, rowIds: removedRows, restored };
     });
-  }
-
-  
-  async purgeDraftsNotOwnedBy(ownerEmail: string = NEON_DRAFT_OWNER_EMAIL): Promise<number> {
-    if (!isDatabaseConfigured()) return 0;
-    const owner = normalizeEmail(ownerEmail);
-    const rows = await prisma.omManualDraft.findMany({
-      select: { id: true, createdBy: true, updatedBy: true },
-    });
-    const toDelete = rows
-      .filter((r) => {
-        const c = normalizeEmail(r.createdBy);
-        const u = normalizeEmail(r.updatedBy);
-        
-        return c !== owner && u !== owner;
-      })
-      .map((r) => r.id);
-    if (!toDelete.length) return 0;
-    const result = await prisma.omManualDraft.deleteMany({
-      where: { id: { in: toDelete } },
-    });
-    return result.count;
   }
 
   /**

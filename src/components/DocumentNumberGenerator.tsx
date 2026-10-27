@@ -30,7 +30,6 @@ import {
   addToRegister,
   removeFromRegister,
   RegisterRequestError,
-  clearRegister,
 } from '@/lib/register-api';
 import { registerCsvBlob } from '@/lib/register-csv';
 import { REGISTER_REMOVE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
@@ -81,7 +80,7 @@ const EM = '\u2013';
 /** Same classes for the × and its spacer, so rows keep one width whether or not the × is shown. */
 const REMOVE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400';
 
-export function DocumentNumberGenerator({ canClearRegister = false }: { canClearRegister?: boolean }) {
+export function DocumentNumberGenerator() {
   const [projectType, setProjectType] = useState<ProjectTypeCode | null>(null);
   const [projectNumber, setProjectNumber] = useState('');
   const [client, setClient] = useState('');
@@ -103,8 +102,11 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
   // pending every launch button is disabled, and the ref stops a second click before React re-renders.
   const [opening, setOpening] = useState<string | null>(null);
   const openingRef = useRef<string | null>(null);
-  // Only the owner can remove register rows (the server enforces it too).
+  // Only the owner can delete register rows (the server enforces it too).
   const canRemoveRows = isOwner(useContext(SessionEmailContext));
+  // Register rows ticked for Delete selected (owner only).
+  const [selected, setSelected] = useState<Set<string>>(() => new Set());
+  const [deletingSelected, setDeletingSelected] = useState(false);
 
   const loadRegister = useCallback(async () => {
     try {
@@ -447,7 +449,10 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     return true;
   }
 
-  async function removeEntry(id: string) {
+  async function deleteEntry(id: string) {
+    const entry = register.find((r) => r.id === id);
+    if (!entry) return;
+    if (!confirm(`Delete ${entry.documentNumber}?\nIts saved book is deleted too and the number can be used again. This cannot be undone.`)) return;
     try {
       await removeFromRegister(id);
       await loadRegister();
@@ -456,18 +461,47 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
         setRegisterNote(REGISTER_REMOVE_FORBIDDEN_MESSAGE);
         return;
       }
-      alert(err instanceof Error ? err.message : 'Failed to remove');
+      alert(err instanceof Error ? err.message : 'Failed to delete');
     }
   }
 
-  async function clearAll() {
-    const typed = prompt('This permanently clears every number in the shared register (admins only).\nType CLEAR to confirm.');
-    if (typed?.trim() !== 'CLEAR') return;
-    try {
-      await clearRegister();
-      await loadRegister();
-    } catch (err) {
-      alert(err instanceof Error ? err.message : 'Failed to clear');
+  function toggleSelected(id: string) {
+    setSelected((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  /**
+   * Deletes each ticked row the same way as its × button, one at a time. A failure on one row does
+   * not stop the others; the rows that failed stay ticked and are listed under the register.
+   */
+  async function deleteSelected() {
+    const rows = register.filter((r) => selected.has(r.id));
+    if (!rows.length || deletingSelected) return;
+    const n = rows.length;
+    const ok = confirm(
+      `Delete ${n} selected register ${n === 1 ? 'entry' : 'entries'}?\nEach one's saved book is deleted too and its number can be used again. This cannot be undone.`
+    );
+    if (!ok) return;
+    setDeletingSelected(true);
+    const failed: { id: string; documentNumber: string; message: string }[] = [];
+    for (const r of rows) {
+      try {
+        await removeFromRegister(r.id);
+      } catch (err) {
+        failed.push({ id: r.id, documentNumber: r.documentNumber, message: err instanceof Error ? err.message : 'Failed to delete' });
+      }
+    }
+    await loadRegister();
+    setSelected(new Set(failed.map((f) => f.id)));
+    setDeletingSelected(false);
+    if (failed.length) {
+      setRegisterNote(
+        `${n - failed.length} of ${n} deleted. Not deleted: ` + failed.map((f) => `${f.documentNumber} (${f.message})`).join('; ')
+      );
     }
   }
 
@@ -773,8 +807,8 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
             {register.length > 0 && (
               <div className="flex gap-1.5">
                 <button type="button" onClick={exportCSV} className="text-xs font-semibold px-3 py-1.5 rounded border border-mci-border bg-white">Export CSV</button>
-                {canClearRegister && (
-                  <button type="button" onClick={clearAll} className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-300 text-gray-500">Clear all</button>
+                {canRemoveRows && (
+                  <button type="button" onClick={deleteSelected} disabled={selected.size === 0 || deletingSelected} className="text-xs font-semibold px-3 py-1.5 rounded border border-gray-300 text-gray-500 disabled:opacity-40">{deletingSelected ? 'Deleting\u2026' : `Delete selected (${selected.size})`}</button>
                 )}
               </div>
             )}
@@ -790,6 +824,7 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
               <table className="w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b-2 border-gray-100">
+                    {canRemoveRows && <th className="py-1.5 px-2" aria-label="Select" />}
                     {['#', 'Document Number', 'Status', 'Client', 'Description', 'Type', ''].map((h) => (
                       <th key={h} className="text-[10px] font-bold text-gray-400 uppercase tracking-wider py-1.5 px-2 whitespace-nowrap">{h}</th>
                     ))}
@@ -798,6 +833,11 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
                 <tbody>
                   {register.map((r, idx) => (
                     <tr key={r.id} className={`border-b border-gray-50 ${r.status === 'Superseded' ? 'opacity-55' : ''}`}>
+                      {canRemoveRows && (
+                        <td className="px-2 py-2">
+                          <input type="checkbox" checked={selected.has(r.id)} disabled={deletingSelected} onChange={() => toggleSelected(r.id)} aria-label={`Select ${r.documentNumber}`} />
+                        </td>
+                      )}
                       <td className="text-[11px] text-gray-300 px-2 py-2">{idx + 1}</td>
                       <td className="px-2 py-2 font-mono text-[11px] font-bold text-mci-red">{r.documentNumber}</td>
                       <td className="px-2 py-2 text-[10px]">{r.status}</td>
@@ -815,9 +855,9 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
                           <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1 disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'WSP'}</button>
                         )}
                         {canRemoveRows ? (
-                          <button type="button" onClick={() => removeEntry(r.id)} aria-label={`Remove ${r.documentNumber}`} className={REMOVE_BUTTON_CLASS}>×</button>
+                          <button type="button" onClick={() => deleteEntry(r.id)} aria-label={`Delete ${r.documentNumber}`} title="Delete this entry and its saved book" className={REMOVE_BUTTON_CLASS}>Delete</button>
                         ) : (
-                          <span aria-hidden="true" data-remove-spacer="" className={`${REMOVE_BUTTON_CLASS} inline-block invisible`}>×</span>
+                          <span aria-hidden="true" data-remove-spacer="" className={`${REMOVE_BUTTON_CLASS} inline-block invisible`}>Delete</span>
                         )}
                       </td>
                     </tr>

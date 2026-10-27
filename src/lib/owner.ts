@@ -10,7 +10,7 @@ export function normalizeOwnerEmail(email: unknown): string {
   return typeof email === 'string' ? email.trim().toLowerCase() : '';
 }
 
-/** Shown when someone other than the owner tries to remove a register row. */
+/** Shown when someone other than the owner tries to delete a register row. */
 export const REGISTER_REMOVE_FORBIDDEN_MESSAGE = 'Only the owner can delete this entry. Ask them to delete it.';
 
 /** Shown when someone other than the owner tries to delete a saved book. */

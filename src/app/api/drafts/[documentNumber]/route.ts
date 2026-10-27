@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { deleteBook, loadBook } from '@/lib/draft-cabinet';
 import { BOOK_DELETE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
+import { BookMatchAmbiguousError } from '@/repositories/implementations/prisma-om-manual-repository';
 
 export const runtime = 'nodejs';
 
@@ -63,7 +64,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     console.error('DELETE /api/drafts/[id]', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to delete draft' },
-      { status: 500 }
+      { status: err instanceof BookMatchAmbiguousError ? 409 : 500 }
     );
   }
 }

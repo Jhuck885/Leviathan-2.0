@@ -432,45 +432,53 @@ export type DeleteBookOptions = {
    * to manage, so it is left alone here.
    */
   keepRegisterRow?: boolean;
+  /** A register row deleted along with the book (Delete on a register row). */
+  rowId?: string;
 };
 
 /**
- * Deleting a book removes it for good: the book and every register row with exactly its number go
- * in one transaction, so the number is free again. Who may delete is checked by the caller.
+ * Deleting a book removes it for good. The Drive copy goes first; if that fails nothing else is
+ * touched. Then the book and every register row for its number (ignoring case and dash kind) go
+ * in one transaction, so the number is free again, and a revision it had superseded is made
+ * Current again. With the book already gone, its leftover rows still go, so trying again finishes
+ * an earlier attempt. Who may delete is checked by the caller.
  */
 export async function deleteBook(documentNumber: string, opts: DeleteBookOptions = {}): Promise<boolean> {
-  const keepRow = !!opts.keepRegisterRow;
-  let removed = false;
-  let inDatabase = false;
-  let rowIds: string[] = [];
-  if (isDatabaseConfigured()) {
-    if (keepRow) {
-      const existing = await readServer(documentNumber);
-      if (existing) {
-        await getPrismaOmManualRepository().delete(documentNumber);
-        inDatabase = removed = true;
-      }
-    } else {
-      const out = await getPrismaOmManualRepository().deleteWithRegisterRows(documentNumber);
-      inDatabase = removed = out.book;
-      rowIds = out.rowIds;
-    }
-  }
+  if (opts.keepRegisterRow) return deleteBookKeepingRow(documentNumber);
   let inDrive = false;
   if (driveDraftsConfigured()) {
+    inDrive = await deleteDraftFromDrive(documentNumber);
+  }
+  let out: { book: string | null; rowIds: string[]; restored: string[] } = { book: null, rowIds: [], restored: [] };
+  if (isDatabaseConfigured()) {
+    out = await getPrismaOmManualRepository().deleteWithRegisterRows(documentNumber, { rowId: opts.rowId });
+  }
+  const removed = inDrive || !!out.book || out.rowIds.length > 0;
+  if (removed) {
+    console.info(
+      `book deleted: ${documentNumber}; register rows removed: ${out.rowIds.length}; revisions made current: ${out.restored.length}`
+    );
+  }
+  return removed;
+}
+
+/** Rollback of a just-written book: the book only, as before; the caller manages the register row. */
+async function deleteBookKeepingRow(documentNumber: string): Promise<boolean> {
+  let removed = false;
+  if (isDatabaseConfigured()) {
+    const existing = await readServer(documentNumber);
+    if (existing) {
+      await getPrismaOmManualRepository().delete(documentNumber);
+      removed = true;
+    }
+  }
+  if (driveDraftsConfigured()) {
     try {
-      if (await deleteDraftFromDrive(documentNumber)) inDrive = removed = true;
+      if (await deleteDraftFromDrive(documentNumber)) removed = true;
     } catch (err) {
       if (!removed) throw err;
       console.error('delete Drive draft', err);
     }
-  }
-  // A book kept only in Drive: its register rows go once that copy is gone.
-  if (!keepRow && inDrive && !inDatabase && isDatabaseConfigured()) {
-    rowIds = (await getPrismaOmManualRepository().deleteWithRegisterRows(documentNumber, { withoutBook: true })).rowIds;
-  }
-  if (removed && !keepRow) {
-    console.info(`book deleted: ${documentNumber}; register rows removed: ${rowIds.length}`);
   }
   return removed;
 }

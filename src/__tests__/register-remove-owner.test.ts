@@ -1,6 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const remove = vi.fn();
+const remove = vi.hoisted(() => vi.fn());
+const getById = vi.hoisted(() => vi.fn());
+const deleteBook = vi.hoisted(() => vi.fn());
 let sessionEmail: string | null = null;
 
 vi.mock('next-auth', () => ({
@@ -9,8 +11,10 @@ vi.mock('next-auth', () => ({
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/prisma', () => ({ prisma: {}, isDatabaseConfigured: () => true }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
-  getPrismaDocumentRegisterRepository: () => ({ remove }),
+  getPrismaDocumentRegisterRepository: () => ({ remove, getById }),
 }));
+vi.mock('@/lib/draft-cabinet', () => ({ deleteBook }));
+vi.mock('@/repositories/implementations/prisma-om-manual-repository', () => ({ BookMatchAmbiguousError: class extends Error {} }));
 
 import { DELETE } from '@/app/api/register/[id]/route';
 import { OWNER_EMAIL, REGISTER_REMOVE_FORBIDDEN_MESSAGE } from '@/lib/owner';
@@ -25,16 +29,20 @@ const call = (id = ROW_ID) =>
 beforeEach(() => {
   remove.mockReset();
   remove.mockResolvedValue(undefined);
+  getById.mockReset();
+  getById.mockImplementation(async (id: string) => ({ id, documentNumber: 'MCI-TRT-9999997-E2E-OMM-REV0' }));
+  deleteBook.mockReset();
+  deleteBook.mockResolvedValue({ removed: true });
   sessionEmail = null;
 });
 
 describe('DELETE /api/register/[id]', () => {
-  it('removes the row for the owner (200)', async () => {
+  it('deletes the row and its book for the owner (200)', async () => {
     sessionEmail = OWNER_EMAIL;
     const res = await call();
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
-    expect(remove).toHaveBeenCalledWith(ROW_ID);
+    expect(deleteBook).toHaveBeenCalledWith('MCI-TRT-9999997-E2E-OMM-REV0', { rowId: ROW_ID });
   });
 
   it('matches the owner email case-insensitively, like Edit number', async () => {
@@ -55,11 +63,14 @@ describe('DELETE /api/register/[id]', () => {
     await call();
     await call('another-row');
     expect(remove).not.toHaveBeenCalled();
+    expect(getById).not.toHaveBeenCalled();
+    expect(deleteBook).not.toHaveBeenCalled();
   });
 
   it('stays 401 when signed out', async () => {
     const res = await call();
     expect(res.status).toBe(401);
     expect(remove).not.toHaveBeenCalled();
+    expect(deleteBook).not.toHaveBeenCalled();
   });
 });

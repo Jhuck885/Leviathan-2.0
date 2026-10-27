@@ -92,7 +92,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
         setDatabase(data.database !== false);
         setMessage(data.source === 'drive' || data.source === 'both' ? 'drive' : 'server');
         if (typeof data.purged === 'number' && data.purged > 0) {
-          setPurgedNote(`Cleared ${data.purged} leftover file(s).`);
+          setPurgedNote(`Deleted ${data.purged} leftover file(s).`);
         }
         setSelected(new Set());
       }
