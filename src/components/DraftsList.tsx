@@ -4,7 +4,7 @@ import { useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { omBuilderHref } from '@/lib/om-draft-boot';
-import { draftDeletePrompt, draftsBulkDeletePrompt, isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
+import { draftDeletePrompt, draftsBulkDeletePrompt, isPlaceholderDocNumber, unnumberedDisplayName, unnumberedLabel } from '@/lib/om-unnumbered';
 import { forgetDeletedBook } from '@/lib/om-open-context';
 import { isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
@@ -423,7 +423,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                           onChange={() => toggleOne(d.documentNumber)}
                           aria-label={
                             isPlaceholderDocNumber(d.documentNumber)
-                              ? `Select UNNUMBERED ${d.client || unnumberedLabel(d)}, ${d.description || '\u2014'}, ${formatWhen(d.updatedAt)}`
+                              ? `Select ${unnumberedDisplayName(d.documentNumber) ?? `UNNUMBERED ${d.client || unnumberedLabel(d)}`}, ${d.description || '\u2014'}, ${formatWhen(d.updatedAt)}`
                               : `Select ${d.documentNumber}`
                           }
                         />
