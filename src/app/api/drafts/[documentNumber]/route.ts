@@ -5,14 +5,21 @@ import { deleteBook, loadBook } from '@/lib/draft-cabinet';
 import { deleteLinkedBook } from '@/lib/om-master-ops';
 import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { deleteDraftFromDrive, driveDraftsConfigured } from '@/lib/drive-drafts';
-import { BOOK_DELETE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
+import { BOOK_DELETE_FORBIDDEN_MESSAGE, isOwner, OWNER_EMAIL } from '@/lib/owner';
 import { bookAccess, MISSING_BOOK_BODY } from '@/lib/book-access';
+import { bookRole } from '@/lib/om-book-role';
+import { workingOf } from '@/lib/om-master-link';
+import { masterPublicView, needsMasterPublicView } from '@/lib/master-public-view';
 import { BookMatchAmbiguousError } from '@/repositories/implementations/prisma-om-manual-repository';
 
 export const runtime = 'nodejs';
 
 type Params = { params: Promise<{ documentNumber: string }> };
 
+function ownerDisplayName(): string {
+  const local = OWNER_EMAIL.split('@')[0] || 'the owner';
+  return local;
+}
 
 export async function GET(_req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
@@ -28,9 +35,31 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   try {
     const draft = await loadBook(documentNumber);
-    // A Working book is the owner's: anyone else gets the same answer as for a missing book.
+    // A Working book is the owner's: anyone else gets the same answer as for a missing book,
+    // plus workingUnavailable so the UI can offer Open Master (Designer #131 follow-up 3).
     if (!draft || !bookAccess(session.user.email, documentNumber, draft, 'read').ok) {
+      if (draft && bookRole(documentNumber, draft) === 'working') {
+        const ctx =
+          draft.ctx && typeof draft.ctx === 'object' ? (draft.ctx as Record<string, unknown>) : {};
+        const masterNumber = workingOf(ctx);
+        return NextResponse.json(
+          {
+            ...MISSING_BOOK_BODY,
+            workingUnavailable: {
+              owner: ownerDisplayName(),
+              ...(masterNumber ? { masterNumber } : {}),
+            },
+          },
+          { status: 404 }
+        );
+      }
       return NextResponse.json(MISSING_BOOK_BODY, { status: 404 });
+    }
+    if (needsMasterPublicView(session.user.email, documentNumber, draft as Record<string, unknown>)) {
+      return NextResponse.json({
+        draft: masterPublicView(draft as Record<string, unknown>),
+        database: true,
+      });
     }
     return NextResponse.json({ draft, database: true });
   } catch (err) {

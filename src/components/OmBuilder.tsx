@@ -104,7 +104,9 @@ import {
 import { useSignedInEmail } from '@/lib/om-signed-in';
 import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
-import { OmMissingManual } from './OmMissingManual';
+import { OmMissingManual, type WorkingUnavailable } from './OmMissingManual';
+import { MasterReadOnlyBar } from './MasterReadOnlyBar';
+import { publishedOnYmd } from '@/lib/master-public-view';
 import { SafetyLegendContext } from './om-safety-legend-context';
 import { TablePrintContext, captionLookup, type TablePrintContextValue } from './om-table-print-context';
 import {
@@ -148,6 +150,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // File > Blank document cleared this book here only: no AutoSave or owed save sends it until Save Draft.
   const blankPendingRef = useRef(false);
   const [missingDoc, setMissingDoc] = useState('');
+  const [workingUnavailable, setWorkingUnavailable] = useState<WorkingUnavailable | null>(null);
+  const [publishedOn, setPublishedOn] = useState('');
   // Opened without a definite answer from the server: AutoSave waits until the server confirms the book.
   const [serverHold, setServerHold] = useState<{ status: number | null; flagged: boolean } | null>(null);
   // The hold lifted, but the server copy was saved elsewhere after this tab's held save: stay, and say so.
@@ -889,6 +893,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         let openClock: ServerClock | null = null;
         const ctrl = new AbortController();
         const timer = window.setTimeout(() => ctrl.abort(), 12000);
+        let openWorkingUnavailable: WorkingUnavailable | null = null;
         try {
           const sentAt = Date.now();
           const res = await fetch('/api/drafts/' + encodeURIComponent(parsed.documentNumber), {
@@ -896,23 +901,31 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           });
           openClock = { serverDate: res.headers?.get('date'), sentAt, receivedAt: Date.now() };
           serverStatus = res.status;
-          if (res.ok) {
-            const data = await res.json();
-            if (data.draft) {
-              serverSavedAtRef.current = String(data.draft.updatedAt || data.draft.savedAt || '');
-              serverDraft = {
-                fields: data.draft.fields,
-                customSections: data.draft.customSections,
-                mediaMap: data.draft.mediaMap,
-                cover: data.draft.cover,
-                revisionRows: data.draft.revisionRows,
-                ctx: data.draft.ctx,
-                sectionOverrides: data.draft.sectionOverrides,
-                savedAt: data.draft.updatedAt || data.draft.savedAt,
-                updatedAt: data.draft.updatedAt,
-                createdAt: data.draft.createdAt,
-              };
-            }
+          const data = await res.json().catch(() => null);
+          if (res.ok && data?.draft) {
+            serverSavedAtRef.current = String(data.draft.updatedAt || data.draft.savedAt || '');
+            const pub = String(data.draft.publishedOn || '').trim() || publishedOnYmd(data.draft.updatedAt || data.draft.savedAt);
+            if (pub) setPublishedOn(pub);
+            serverDraft = {
+              ...(data.draft.role === 'master' ? { role: 'master' as const } : {}),
+              fields: data.draft.fields,
+              customSections: data.draft.customSections,
+              mediaMap: data.draft.mediaMap,
+              cover: data.draft.cover,
+              revisionRows: data.draft.revisionRows,
+              ctx: data.draft.role === 'master' ? { ...data.draft.ctx, role: 'master' } : data.draft.ctx,
+              sectionOverrides: data.draft.sectionOverrides,
+              savedAt: data.draft.updatedAt || data.draft.savedAt,
+              updatedAt: data.draft.updatedAt,
+              createdAt: data.draft.createdAt,
+            };
+          } else if (res.status === 404 && data?.workingUnavailable) {
+            openWorkingUnavailable = {
+              owner: String(data.workingUnavailable.owner || '').trim() || 'the owner',
+              ...(data.workingUnavailable.masterNumber
+                ? { masterNumber: String(data.workingUnavailable.masterNumber) }
+                : {}),
+            };
           }
         } catch {
           
@@ -935,6 +948,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             }
             missingDocRef.current = parsed.documentNumber;
             setMissingDoc(parsed.documentNumber);
+            setWorkingUnavailable(openWorkingUnavailable);
             setChecked(true);
           }
           return;
@@ -1359,7 +1373,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   }
 
   if (missingDoc) {
-    return <OmMissingManual documentNumber={missingDoc} live={snapshotRef.current} />;
+    return (
+      <OmMissingManual
+        documentNumber={missingDoc}
+        live={snapshotRef.current}
+        workingUnavailable={workingUnavailable}
+      />
+    );
   }
 
   if (!ctx) {
@@ -1420,6 +1440,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           Load the newer copy
         </button>
       </div>
+    ) : null}
+    {ctx && bookRole(ctx.documentNumber, ctx) === 'master' && !isOwner(emailRef.current) ? (
+      <MasterReadOnlyBar masterNumber={ctx.documentNumber} publishedOn={publishedOn} />
     ) : null}
     <OmBuilderCanvas
       checkPanel={

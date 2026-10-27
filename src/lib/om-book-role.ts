@@ -17,7 +17,7 @@ export function looksPlaceholder(documentNumber: unknown): boolean {
   return String(documentNumber ?? '').replace(/[^A-Za-z0-9]+/g, '').toUpperCase().startsWith('UNNUMBERED');
 }
 
-type BookLike = { documentNumber?: unknown; manualStatus?: unknown; ctx?: unknown } | null | undefined;
+type BookLike = { documentNumber?: unknown; manualStatus?: unknown; role?: unknown; ctx?: unknown } | null | undefined;
 
 function ctxOf(book: BookLike): Record<string, unknown> {
   const c = book?.ctx;
@@ -33,6 +33,8 @@ export function bookRole(documentNumber: unknown, book?: BookLike): BookRole {
   const ctx = ctxOf(book);
   const unnumbered = looksPlaceholder(documentNumber) || looksPlaceholder(book?.documentNumber) || looksPlaceholder(ctx.documentNumber);
   if (!unnumbered) return 'document';
+  // Redacted Master GET/list rows carry role after the label was stripped (PLAN §2c).
+  if (book?.role === 'master') return 'master';
   const status = book?.manualStatus ?? ctx.manualStatus;
   // A Master row may also be recognised by its back-pointer when the label is somehow missing.
   if (status === 'Master') return 'master';
