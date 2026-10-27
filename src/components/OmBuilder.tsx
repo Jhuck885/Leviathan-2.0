@@ -27,6 +27,8 @@ import {
 import { buildDocumentTableCaptions, buildOmDocumentHtml } from '@/lib/om-document-html';
 import { listXrefTargets, resolveXref, xrefFullPage, type XrefModel } from '@/lib/om-xref';
 import { jumpToXref, openCanvasMajor } from '@/lib/om-xref-jump';
+import { OmCheckPanel } from './OmCheckPanel';
+import { CANVAS_ROOT_ID } from './OmNavPane';
 import { XrefContext, type XrefContextValue } from './om-xref-context';
 import { exportOmPdf } from '@/lib/om-pdf-export';
 import { markPdfBlobsSaved } from '@/lib/pdf-blob-client';
@@ -133,7 +135,7 @@ function markServerKnown(documentNumber: string) {
   }
 }
 
-export function OmBuilder() {
+export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const [ctx, setCtx] = useState<OmBuilderContext | null>(null);
   const [checked, setChecked] = useState(false);
   // File > Blank document cleared this book here only: no AutoSave or owed save sends it until Save Draft.
@@ -196,6 +198,8 @@ export function OmBuilder() {
   const previewRef = useRef<HTMLDivElement>(null);
   const mediaMapRef = useRef<MediaMap>({});
   const lastServerStampRef = useRef('');
+  // The stored copy's stamp for the book on this page (from open or the last save), for Check.
+  const serverSavedAtRef = useRef('');
   const serverBusyRef = useRef(false);
   const serverHoldRef = useRef(false);
   // Set with missingDoc and never cleared while mounted: postDraft reads it so no save recreates the book.
@@ -346,7 +350,7 @@ export function OmBuilder() {
           };
         }
         const raw = await res.text();
-        let data: { ok?: boolean; error?: string; source?: string; code?: string } = {};
+        let data: { ok?: boolean; error?: string; source?: string; code?: string; savedAt?: string } = {};
         let needsAuth = false;
         try {
           data = raw ? JSON.parse(raw) : {};
@@ -428,6 +432,7 @@ export function OmBuilder() {
           if (res.ok && data.ok) {
             kept = true;
             lastServerStampRef.current = stamp;
+            serverSavedAtRef.current = String(data.savedAt || '');
             markServerKnown(ctx.documentNumber);
             paid();
             if (!silent) {
@@ -446,6 +451,7 @@ export function OmBuilder() {
         if (res.ok && data.ok) {
           kept = true;
           lastServerStampRef.current = stamp;
+          serverSavedAtRef.current = String(data.savedAt || '');
           markServerKnown(ctx.documentNumber);
           paid();
           setSupersededMsg('');
@@ -811,6 +817,7 @@ export function OmBuilder() {
           if (res.ok) {
             const data = await res.json();
             if (data.draft) {
+              serverSavedAtRef.current = String(data.draft.updatedAt || data.draft.savedAt || '');
               serverDraft = {
                 fields: data.draft.fields,
                 customSections: data.draft.customSections,
@@ -1333,6 +1340,23 @@ export function OmBuilder() {
       </div>
     ) : null}
     <OmBuilderCanvas
+      checkPanel={
+        <OmCheckPanel
+          key={ctx.documentNumber}
+          documentNumber={ctx.documentNumber}
+          savedAt={() => serverSavedAtRef.current}
+          unsaved={unsaved}
+          onJump={(target) => {
+            const pages: Record<string, string> = { context: CANVAS_ROOT_ID, cover: 'om-sec-cover', revision: 'om-sec-revision', toc: 'om-sec-toc' };
+            const page = pages[target];
+            if (page) {
+              (document.getElementById(page) || document.getElementById(CANVAS_ROOT_ID))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+              return;
+            }
+            xrefValue.jump?.(target);
+          }}
+        />
+      }
       ctx={ctx}
       fields={fields}
       setField={setField}

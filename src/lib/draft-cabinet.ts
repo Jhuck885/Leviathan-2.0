@@ -161,9 +161,9 @@ async function writeServer(
   body: Record<string, unknown>,
   email: string,
   status: 'draft' | 'template'
-): Promise<void> {
-  if (!isDatabaseConfigured()) return;
-  await getPrismaOmManualRepository().saveFull(serverPayload(documentNumber, body, email, status));
+): Promise<OmDraftRecord | null> {
+  if (!isDatabaseConfigured()) return null;
+  return getPrismaOmManualRepository().saveFull(serverPayload(documentNumber, body, email, status));
 }
 
 /**
@@ -304,8 +304,10 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   };
 
   let database = false;
+  // The server copy's stamp, so the reply can name the copy loadBook will open (see savedAt below).
+  let serverStamp: unknown = null;
   if (opts.createOnly && isDatabaseConfigured()) {
-    await getPrismaOmManualRepository().createFull(serverPayload(documentNumber, payload, email, 'draft'));
+    serverStamp = (await getPrismaOmManualRepository().createFull(serverPayload(documentNumber, payload, email, 'draft')))?.updatedAt ?? null;
     database = true;
   }
 
@@ -320,7 +322,7 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   }
 
   if (!database && isDatabaseConfigured()) {
-    await writeServer(documentNumber, payload, email, 'draft');
+    serverStamp = (await writeServer(documentNumber, payload, email, 'draft'))?.updatedAt ?? null;
     database = true;
   }
 
@@ -329,9 +331,17 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   }
 
   const source = drive && database ? 'both' : drive ? 'drive' : 'server';
+  // The stamp loadBook reports for the copy just stored (it prefers Drive on a tie), so Check can
+  // tell whether the page it is asked from is the one saved.
+  const driveStamp = drive ? payload.savedAt : null;
+  const savedAt =
+    driveStamp && stampOf({ savedAt: driveStamp }) >= stampOf({ savedAt: serverStamp })
+      ? driveStamp
+      : serverStamp || driveStamp;
   return {
     ok: true,
     source,
+    savedAt,
     drive,
     database,
     driveConfigured: driveDraftsConfigured(),

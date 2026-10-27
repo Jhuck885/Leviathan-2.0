@@ -310,6 +310,8 @@ export function OmBuilderCanvas(props: {
   pdfBusy: boolean;
   draftStatus: string;
   draftAlert?: string;
+  /** Check panel (builder-only; not in print). */
+  checkPanel?: ReactNode;
 }) {
   const {
     ctx, fields, setField, customSections, setCustomSections, mediaMap, onMediaChange,
@@ -318,7 +320,7 @@ export function OmBuilderCanvas(props: {
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
-    saveBusy, pdfBusy, draftStatus, draftAlert,
+    saveBusy, pdfBusy, draftStatus, draftAlert, checkPanel,
   } = props;
 
   // Portrait / Landscape of one section (and its subsections) in print and the text PDF.
@@ -577,6 +579,7 @@ export function OmBuilderCanvas(props: {
             : { maxWidth: OM_CANVAS_MAX_PX, marginLeft: 'var(--om-nav-ml, auto)' }
         }
       >
+        {checkPanel}
         <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
 
         <div className="mb-4">

@@ -245,6 +245,10 @@ type OmDocumentOpts = {
   legendCoverage?: Set<string>;
   /** Filled with the keys of sections that never print, so a legend flag there never prints (for example a parent intro whose number another section takes, or whose sections are all hidden). */
   legendDropped?: Set<string>;
+  /** Filled with each printed heading's number and the section ids it stands for (Check maps printed text back to its section). */
+  headingIds?: Map<string, string[]>;
+  /** Filled with the keys of sections whose text prints (Check reads their cross-references). */
+  printedIds?: Set<string>;
 };
 
 /** The template, healed numbering, overrides and custom sections exactly as print uses them. */
@@ -390,6 +394,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     if (landscapeAt !== null && !isSubsectionNum(num, landscapeAt)) closeLandscape();
     if (landscapeAt === null && ids.some((id) => isLandscape(id, overrides))) openLandscape(num);
     emittedNums.add(num);
+    opts.headingIds?.set(num, [...(opts.headingIds.get(num) || []), ...ids]);
     // Level 1 headings take the brand heading color (WET teal); links and the TOC keep majorColor.
     const color = level === 1 ? brandHeadingColor(ctx.projectType) : '#111111';
     const shown = displaySectionNum(num);
@@ -981,6 +986,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     });
   }
 
+  printsHere.forEach((key) => opts.printedIds?.add(key));
   html += `</div>`;
   return resolveXrefPlaceholders(html, xrefHeadings, majorColor);
 }
