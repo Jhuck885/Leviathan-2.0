@@ -388,12 +388,14 @@ export async function listBooks(): Promise<{
   };
 }
 
-export async function loadBook(documentNumber: string) {
+/** `failOnDriveError`: a Drive read that fails throws instead of reading as no Drive copy. */
+export async function loadBook(documentNumber: string, opts: { failOnDriveError?: boolean } = {}) {
   let driveRaw: Record<string, unknown> | null = null;
   if (driveDraftsConfigured()) {
     try {
       driveRaw = await loadDraftFromDrive(documentNumber);
     } catch (err) {
+      if (opts.failOnDriveError) throw err;
       console.error('load Drive draft', err);
     }
   }
@@ -743,25 +745,36 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
   return { ...saved, ctx: nextCtx, register: entry };
 }
 
+export const BOOK_CHECK_UNAVAILABLE_MESSAGE = 'Could not check whether this number already has a book, so nothing was stored. Try again.';
+
 /**
- * Register & Open on an official template: the new number's Current row and its book are stored
- * together, as Copy to new number does. A number that already has a book is refused (409), so
- * nothing stored is written over; if the book is not stored, its row is removed again.
+ * Register & Open: the new number's Current row and its book are stored together, as Copy to new
+ * number does. With `existingRow` (a register row's O&M button) the number's Current row must
+ * already be on the register and is kept as it is. A number that already has a book is refused
+ * (409), so nothing stored is written over; when that cannot be checked (Drive or the database
+ * does not answer) nothing is stored (503). If the book is not stored, a row added here is removed.
  */
-export async function storeNewNumberedBook(email: string, body: Record<string, unknown>) {
+export async function storeNewNumberedBook(email: string, body: Record<string, unknown>, opts: { existingRow?: boolean } = {}) {
   const documentNumber = String(body.documentNumber || '').trim();
   if (!documentNumber || isPlaceholderDocNumber(documentNumber)) {
     throw new RegisterGateError('A document number from the generator is required.', 400);
   }
   const ctx = body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
-  if (await loadBook(documentNumber)) {
+  let existing: unknown;
+  try {
+    existing = await loadBook(documentNumber, { failOnDriveError: true });
+  } catch (err) {
+    console.error(`book check before storing ${documentNumber}`, err);
+    throw new RegisterGateError(BOOK_CHECK_UNAVAILABLE_MESSAGE, 503, err);
+  }
+  if (existing) {
     throw new RegisterGateError(`${documentNumber} already has a book. Open it from its register row.`, 409);
   }
   const { result: saved, entry } = await storeWithRegisterRow({
     documentNumber,
     ctx,
     email,
-    mode: 'new',
+    mode: opts.existingRow ? 'existing' : 'new',
     // saveBook writes Drive before the database: if it fails, nothing of the book is left behind.
     store: async () => {
       try {

@@ -8,8 +8,8 @@ type Entry = { id: string; documentNumber: string; baseKey: string; status: stri
 
 const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), seq: 0, failWrite: false, failDelete: 0 }));
 const reg = vi.hoisted(() => ({ entries: [] as Entry[], seq: 0, down: false, addError: null as Error | null, failRemove: false }));
-const drive = vi.hoisted(() => ({ configured: false, save: vi.fn(), del: vi.fn() }));
-const auth = vi.hoisted(() => ({ email: 'writer@motorcontrols.com' }));
+const drive = vi.hoisted(() => ({ configured: false, save: vi.fn(), del: vi.fn(), load: vi.fn() }));
+const auth = vi.hoisted(() => ({ email: 'writer@motorcontrols.com' as string | null }));
 
 const { omManualDraft } = vi.hoisted(() => {
   const p2002 = () => Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
@@ -54,7 +54,7 @@ const { omManualDraft } = vi.hoisted(() => {
   return { omManualDraft };
 });
 
-vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: auth.email } }) }));
+vi.mock('next-auth', () => ({ getServerSession: async () => (auth.email ? { user: { email: auth.email } } : null) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/auth-users', () => ({ canRegisterOrSignIn: () => ({ ok: true }) }));
 vi.mock('@/lib/prisma', () => ({
@@ -78,7 +78,7 @@ vi.mock('@/lib/drive-drafts', () => ({
   saveDraftToDrive: (...a: unknown[]) => drive.save(...a),
   deleteDraftFromDrive: (...a: unknown[]) => drive.del(...a),
   findDraftFileId: async () => null,
-  loadDraftFromDrive: async () => null,
+  loadDraftFromDrive: (...a: unknown[]) => drive.load(...a),
   listDraftsFromDrive: async () => [],
 }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
@@ -152,6 +152,7 @@ beforeEach(() => {
   drive.configured = false;
   drive.save.mockReset().mockResolvedValue({ fileId: 'f1', name: 'x', folderId: 'd' });
   drive.del.mockReset().mockResolvedValue(true);
+  drive.load.mockReset().mockResolvedValue(null);
 });
 
 const CTX = {
@@ -167,6 +168,7 @@ const CTX = {
   psTemplateId: 'ps-go-by',
 };
 const openNew = (body: unknown = templateBookPayload(A, CTX)) => post(OPEN_NEW, '/api/drafts/open-new', body);
+const openRow = (body: unknown = templateBookPayload(A, CTX)) => post(OPEN_NEW, '/api/drafts/open-new?row=existing', body);
 const getBook = (n: string) =>
   GET_BOOK(new Request('http://localhost/api/drafts/' + encodeURIComponent(n)) as unknown as NextRequest, {
     params: Promise.resolve({ documentNumber: encodeURIComponent(n) }),
@@ -252,5 +254,85 @@ describe('Register & Open on an official template (PS Go-By): POST /api/drafts/o
     expect((await openNew({ ctx: CTX })).status).toBe(400);
     expect(reg.entries).toEqual([]);
     expect(db.rows.size).toBe(0);
+  });
+});
+
+describe('POST /api/drafts/open-new: Drive, sign-in, labels and errors', () => {
+  it('stores nothing and deletes nothing when Drive cannot be read (503)', async () => {
+    drive.configured = true;
+    drive.load.mockRejectedValue(new Error('Drive read failed'));
+    const res = await openNew();
+    expect(res.status).toBe(503);
+    expect((await res.json()).error).toMatch(/Could not check whether this number already has a book/);
+    expect(drive.del).not.toHaveBeenCalled();
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(reg.entries).toEqual([]);
+    expect(db.rows.has(A)).toBe(false);
+  });
+
+  it('refuses a number whose only book is on Drive, and leaves that book alone', async () => {
+    drive.configured = true;
+    drive.load.mockResolvedValue({ documentNumber: A, ctx: CTX, fields: { marker: 'drive' }, savedAt: '2026-01-01T00:00:00Z' });
+    expect((await openNew()).status).toBe(409);
+    expect(drive.del).not.toHaveBeenCalled();
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(reg.entries).toEqual([]);
+  });
+
+  it('answers 401 without a session, storing nothing', async () => {
+    auth.email = null;
+    expect((await openNew()).status).toBe(401);
+    expect(reg.entries).toEqual([]);
+    expect(db.rows.size).toBe(0);
+  });
+
+  it('does not let another account set Master on the new book', async () => {
+    const res = await openNew(templateBookPayload(A, { ...CTX, manualStatus: 'Master' }));
+    expect(res.status).toBe(200);
+    expect((db.rows.get(A)!.ctx as Record<string, unknown>).manualStatus).toBeUndefined();
+  });
+
+  it('answers a generic message on an unexpected error and logs the detail', async () => {
+    db.failWrite = true;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const res = await openNew();
+    expect(res.status).toBe(500);
+    expect((await res.json()).error).toBe('The book was not stored. Try again.');
+    expect(log.mock.calls.some((c) => String(c[1]).includes('database write failed'))).toBe(true);
+    log.mockRestore();
+  });
+});
+
+describe('POST /api/drafts/open-new?row=existing: opening a register row that has no book', () => {
+  const CURRENT = { id: 'reg0', documentNumber: A, baseKey: BASE, status: 'Current' };
+
+  it('stores the book on the Current row and adds no second row', async () => {
+    reg.entries.push({ ...CURRENT });
+    const res = await openRow();
+    expect(res.status).toBe(200);
+    expect(reg.entries).toEqual([CURRENT]);
+    expect(db.rows.get(A)).toMatchObject({ documentNumber: A, fields: {} });
+    expect((await getBook(A)).status).toBe(200);
+  });
+
+  it('refuses a number that is not on the register, storing nothing', async () => {
+    expect((await openRow()).status).toBe(409);
+    expect(reg.entries).toEqual([]);
+    expect(db.rows.has(A)).toBe(false);
+  });
+
+  it('keeps the existing row when the book is not stored', async () => {
+    reg.entries.push({ ...CURRENT });
+    db.failWrite = true;
+    expect((await openRow()).status).toBe(500);
+    expect(reg.entries).toEqual([CURRENT]);
+    expect(db.rows.has(A)).toBe(false);
+  });
+
+  it('refuses a row that already has a book, writing nothing over it', async () => {
+    reg.entries.push({ ...CURRENT });
+    seed(A);
+    expect((await openRow()).status).toBe(409);
+    expect(db.rows.get(A)!.fields).toEqual({ marker: A });
   });
 });
