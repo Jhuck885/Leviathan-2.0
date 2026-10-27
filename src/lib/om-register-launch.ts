@@ -2,8 +2,9 @@ import type { DocumentRegisterEntry } from '@/domain/types';
 import { isEngineeringOmm, isPcnDoc } from '@/domain/config/taxonomies';
 import { DEFAULT_WET_TEMPLATE_ID, NEW_BOOK_WET_TEMPLATE_ID, isRoTemplateId } from './om-wet-templates';
 import { seedRoTemplateDraft } from './om-ro-template';
-import { DEFAULT_PS_TEMPLATE_ID } from './om-ps-templates';
-import { DEFAULT_CP_TEMPLATE_ID } from './om-cp-templates';
+import { DEFAULT_PS_TEMPLATE_ID, normalizePsTemplateId } from './om-ps-templates';
+import { DEFAULT_CP_TEMPLATE_ID, normalizeCpTemplateId } from './om-cp-templates';
+import { isUserTemplateId } from './om-user-templates';
 import { defaultWspTemplateId } from './om-wsp-templates';
 import { isWspDocType } from './om-template-wsp';
 import { launchContext } from './om-open-context';
@@ -260,4 +261,66 @@ export async function seedRegisterLaunch(
   if (saved.status !== 'new' || ctx.projectType !== 'TRT' || !isRoTemplateId(ctx.wetTemplateId)) return { seeded: false, ok: true };
   const posted = await storeRoTemplateBook(documentNumber, ctx, post);
   return { seeded: true, ...posted };
+}
+
+/**
+ * Whether Register & Open stores the new number's Current row and its book in one request
+ * (POST /api/drafts/open-new): every official template the generator does not already store a
+ * book for after registering. User templates, Blank and the RO Template keep registering first and
+ * then storing their seeded book, as before.
+ */
+export function storesBookWithRow(s: {
+  projectType: string | null;
+  category: string | null;
+  docType: string;
+  wetTemplateId: string;
+  psTemplateId: string;
+  wspTemplateId: string;
+}): boolean {
+  if (isEngineeringOmm(s.category, s.docType)) return false;
+  if (!isWspDocType(s.docType) && !isPcnDoc(s.category, s.docType) && s.category !== 'om') return false;
+  if (isWspDocType(s.docType)) return !isUserTemplateId(s.wspTemplateId);
+  if (s.projectType === 'TRT') {
+    return !isUserTemplateId(s.wetTemplateId) && s.wetTemplateId !== 'blank' && !isRoTemplateId(s.wetTemplateId);
+  }
+  if (s.projectType === 'PS') return !isUserTemplateId(s.psTemplateId) && normalizePsTemplateId(s.psTemplateId) !== 'blank';
+  if (s.projectType === 'CP') return !isUserTemplateId(s.psTemplateId) && normalizeCpTemplateId(s.psTemplateId) !== 'blank';
+  return true;
+}
+
+/**
+ * The book an official template opens as: only its number and launch details, with nothing typed,
+ * so the builder starts it exactly as it starts a number with no book.
+ */
+export function templateBookPayload(documentNumber: string, ctx: Record<string, unknown>): Record<string, unknown> {
+  return {
+    documentNumber,
+    ctx,
+    fields: {},
+    customSections: {},
+    mediaMap: {},
+    cover: {},
+    revisionRows: [],
+    status: 'draft',
+    savedAt: new Date().toISOString(),
+  };
+}
+
+/** Adds the number's Current row and stores its template book together; neither is kept without the other. */
+export async function storeBookWithRow(
+  documentNumber: string,
+  ctx: Record<string, unknown>
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/drafts/open-new', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(templateBookPayload(documentNumber, ctx)),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) return { ok: true };
+    return { ok: false, error: data.error || 'The number was not registered.' };
+  } catch {
+    return { ok: false, error: 'The server did not answer. The number was not registered.' };
+  }
 }

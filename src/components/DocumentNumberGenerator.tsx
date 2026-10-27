@@ -69,6 +69,8 @@ import {
   seedFailedMessage,
   seedRegisterLaunch,
   storeRoTemplateBook,
+  storesBookWithRow,
+  storeBookWithRow,
   registerRowOpensOm,
   writeLaunchContext,
 } from '@/lib/om-register-launch';
@@ -275,15 +277,21 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     await registerNumber();
   }
 
-  /** Register & Open: the builder opens only on a number the register has just returned. */
+  /**
+   * Register & Open: the builder opens only on a number the register has just returned, or, on an
+   * official template, once the number's Current row and its book are stored together.
+   */
   async function registerAndOpen(): Promise<boolean> {
+    if (storesBookWithRow({ projectType, category, docType: currentDocType, wetTemplateId, psTemplateId, wspTemplateId })) {
+      return openCartaBuilder(null);
+    }
     const row = await registerNumber();
     if (!row) return false;
     return openCartaBuilder(row);
   }
 
-  async function openCartaBuilder(row: DocumentRegisterEntry): Promise<boolean> {
-    if (!fullNumber || row.documentNumber !== fullNumber) return false;
+  async function openCartaBuilder(row: DocumentRegisterEntry | null): Promise<boolean> {
+    if (!fullNumber || (row && row.documentNumber !== fullNumber)) return false;
     const openingWsp = isWspDocType(currentDocType);
     const openingEngOmm = isEngineeringOmm(category, currentDocType);
     const openingPcn = isPcnDoc(category, currentDocType);
@@ -364,7 +372,19 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
       hasBook = false;
     }
 
-    if (!hasBook && userTpl) {
+    if (!row) {
+      // Official template: the Current row and the book are stored together, so the number never has one without the other.
+      if (hasBook) {
+        if (!(await registerNumber())) return false;
+      } else {
+        const stored = await storeBookWithRow(fullNumber, ctx);
+        await loadRegister();
+        if (!stored.ok) {
+          setLaunchError({ key: 'generator', message: stored.error || 'The number was not registered.' });
+          return false;
+        }
+      }
+    } else if (!hasBook && userTpl) {
       const base = String(userTpl.baseTemplateId || '');
       if (userWsp) {
         ctx.wspTemplateId = isWspOfficialId(base) ? base : defaultWspTemplateId(projectType);

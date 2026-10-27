@@ -743,6 +743,42 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
   return { ...saved, ctx: nextCtx, register: entry };
 }
 
+/**
+ * Register & Open on an official template: the new number's Current row and its book are stored
+ * together, as Copy to new number does. A number that already has a book is refused (409), so
+ * nothing stored is written over; if the book is not stored, its row is removed again.
+ */
+export async function storeNewNumberedBook(email: string, body: Record<string, unknown>) {
+  const documentNumber = String(body.documentNumber || '').trim();
+  if (!documentNumber || isPlaceholderDocNumber(documentNumber)) {
+    throw new RegisterGateError('A document number from the generator is required.', 400);
+  }
+  const ctx = body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
+  if (await loadBook(documentNumber)) {
+    throw new RegisterGateError(`${documentNumber} already has a book. Open it from its register row.`, 409);
+  }
+  const { result: saved, entry } = await storeWithRegisterRow({
+    documentNumber,
+    ctx,
+    email,
+    mode: 'new',
+    // saveBook writes Drive before the database: if it fails, nothing of the book is left behind.
+    store: async () => {
+      try {
+        return await saveBook(email, { ...body, documentNumber });
+      } catch (err) {
+        try {
+          await deleteBook(documentNumber);
+        } catch (cleanupErr) {
+          console.error(`new book ${documentNumber} not stored; removing its partial book failed`, cleanupErr);
+        }
+        throw err;
+      }
+    },
+  });
+  return { ...saved, register: entry };
+}
+
 export function templateNumber(id: string): string {
   return 'TEMPLATE::' + String(id || '').trim();
 }
