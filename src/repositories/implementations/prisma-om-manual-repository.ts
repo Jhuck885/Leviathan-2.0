@@ -7,6 +7,7 @@ import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { BookExistsError, isUniqueViolation } from '@/lib/draft-number-guard';
 import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
 import { keptManualStatus } from '@/lib/om-unnumbered';
+import { revisionRank } from '@/lib/revision-order';
 import { looseRegisterRows } from './prisma-document-register-repository';
 
 /** More than one book matches a number once case and dash kind are ignored; nothing is deleted. */
@@ -17,30 +18,69 @@ export class BookMatchAmbiguousError extends Error {
   }
 }
 
+type DeletedRow = { documentNumber: string; supersededBy: string | null };
+
+/** Highest revision first (0, 0.1–0.5, A–E); revisions outside the scheme last, newest first among equals. */
+function byRevisionDesc(a: { revision: string; updatedAt: Date }, b: { revision: string; updatedAt: Date }): number {
+  const ra = revisionRank(a.revision);
+  const rb = revisionRank(b.revision);
+  if (ra !== rb) return (rb ?? -1) - (ra ?? -1);
+  return new Date(b.updatedAt).getTime() - new Date(a.updatedAt).getTime();
+}
+
 /**
- * Rows superseded by a number that is now gone: the newest one per document becomes Current again
- * when that document has no Current row left. Returns the ids made Current.
+ * Rows still Superseded by a number that is now gone never point at a missing number. Per
+ * document, in this order:
+ * 1. the deleted row was itself superseded by a number that still has a row (a middle revision):
+ *    they point at that number;
+ * 2. the document has a Current row: they point at it;
+ * 3. otherwise the highest revision among them becomes Current again and the others point at it.
+ * Returns the ids made Current.
  */
-async function restoreSupersededBy(tx: Prisma.TransactionClient, key: string): Promise<string[]> {
+async function restoreSupersededBy(tx: Prisma.TransactionClient, key: string, deleted: DeletedRow[] = []): Promise<string[]> {
   if (!key) return [];
-  const preds = await tx.$queryRaw<{ id: string; baseKey: string }[]>`
-    SELECT "id", "baseKey" FROM "DocumentRegisterEntry"
+  const preds = await tx.$queryRaw<{ id: string; baseKey: string; revision: string; updatedAt: Date }[]>`
+    SELECT "id", "baseKey", "revision", "updatedAt" FROM "DocumentRegisterEntry"
     WHERE "status" = 'Superseded' AND "supersededBy" IS NOT NULL
       AND upper(translate("supersededBy", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
     ORDER BY "updatedAt" DESC`;
+  if (!preds.length) return [];
+  // The deleted row's own successor, when it had one and that number still has a register row.
+  const deletedKeys = new Set(deleted.map((d) => looseNumberKey(d.documentNumber)));
+  let successor: string | null = null;
+  const own = deleted.find((d) => d.supersededBy && looseNumberKey(d.documentNumber) === key) || deleted.find((d) => d.supersededBy);
+  if (own?.supersededBy && !deletedKeys.has(looseNumberKey(own.supersededBy))) {
+    const hits = await looseRegisterRows(tx, own.supersededBy);
+    successor = hits[0]?.documentNumber ?? null;
+  }
+  const byBase = new Map<string, typeof preds>();
+  for (const p of preds) byBase.set(p.baseKey, [...(byBase.get(p.baseKey) || []), p]);
   const restored: string[] = [];
-  const seen = new Set<string>();
-  for (const p of preds) {
-    if (seen.has(p.baseKey)) continue;
-    seen.add(p.baseKey);
-    const current = await tx.documentRegisterEntry.count({ where: { baseKey: p.baseKey, status: 'Current' } });
-    if (current) continue;
-    await tx.documentRegisterEntry.update({ where: { id: p.id }, data: { status: 'Current', supersededBy: null } });
-    restored.push(p.id);
+  for (const [baseKey, group] of byBase) {
+    let target = successor;
+    if (!target) {
+      const current = await tx.documentRegisterEntry.findFirst({
+        where: { baseKey, status: 'Current' },
+        orderBy: { updatedAt: 'desc' },
+        select: { documentNumber: true },
+      });
+      target = current?.documentNumber ?? null;
+    }
+    let rest = group;
+    if (!target) {
+      const [pick, ...others] = [...group].sort(byRevisionDesc);
+      await tx.documentRegisterEntry.update({ where: { id: pick.id }, data: { status: 'Current', supersededBy: null } });
+      restored.push(pick.id);
+      const made = await tx.documentRegisterEntry.findUnique({ where: { id: pick.id }, select: { documentNumber: true } });
+      target = made?.documentNumber ?? null;
+      rest = others;
+    }
+    for (const p of rest) {
+      if (target) await tx.documentRegisterEntry.update({ where: { id: p.id }, data: { supersededBy: target } });
+    }
   }
   return restored;
 }
-
 
 export type OmDraftPayload = {
   documentNumber: string;
@@ -188,11 +228,29 @@ export class PrismaOmManualRepository implements OmManualRepository {
   }
 
   /**
+   * Throws BookMatchAmbiguousError when no book has this exact number and more than one matches it
+   * once case and dash kind are ignored. Run before anything is deleted (Drive included), so a
+   * refusal really deleted nothing. deleteWithRegisterRows checks again inside its transaction.
+   */
+  async assertSingleLooseBook(documentNumber: string): Promise<void> {
+    if (!isDatabaseConfigured()) return;
+    const exact = await prisma.omManualDraft.findUnique({ where: { documentNumber }, select: { id: true } });
+    if (exact) return;
+    const key = looseNumberKey(documentNumber);
+    if (!key) return;
+    const hits = await prisma.$queryRaw<{ id: string; documentNumber: string }[]>`
+      SELECT "id", "documentNumber" FROM "OmManualDraft"
+      WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}`;
+    if (hits.length > 1) throw new BookMatchAmbiguousError(documentNumber, hits.map((h) => h.documentNumber));
+  }
+
+  /**
    * Deletes the book and every register row for its number, in one transaction: all go or none
    * does. Book and rows match ignoring case and the kind of dash, like the gate and Drive. With no
    * book here the rows still go (the book was kept only in Drive, or an earlier attempt removed it),
-   * and `rowId` is removed with them. When the deleted number had superseded an earlier revision,
-   * that revision is made Current again, unless its document already has a Current row.
+   * and `rowId` is removed with them. Rows the deleted number had superseded never point at a
+   * missing number afterwards (see restoreSupersededBy): they move to the deleted row's successor,
+   * else the document's Current row, else the highest of them is made Current again.
    */
   async deleteWithRegisterRows(
     documentNumber: string,
@@ -216,12 +274,17 @@ export class PrismaOmManualRepository implements OmManualRepository {
       const rowIds = Array.from(new Set([...rows.map((r) => r.id), ...(opts.rowId ? [opts.rowId] : [])]));
       if (book) await tx.omManualDraft.deleteMany({ where: { id: book.id } });
       let removedRows: string[] = [];
+      let deletedRows: DeletedRow[] = [];
       if (rowIds.length) {
-        const existing = await tx.documentRegisterEntry.findMany({ where: { id: { in: rowIds } }, select: { id: true } });
+        const existing = await tx.documentRegisterEntry.findMany({
+          where: { id: { in: rowIds } },
+          select: { id: true, documentNumber: true, supersededBy: true },
+        });
         removedRows = existing.map((r) => r.id);
+        deletedRows = existing.map((r) => ({ documentNumber: r.documentNumber, supersededBy: r.supersededBy }));
         if (removedRows.length) await tx.documentRegisterEntry.deleteMany({ where: { id: { in: removedRows } } });
       }
-      const restored = book || removedRows.length ? await restoreSupersededBy(tx, key) : [];
+      const restored = book || removedRows.length ? await restoreSupersededBy(tx, key, deletedRows) : [];
       return { book: book?.documentNumber ?? null, rowIds: removedRows, restored };
     });
   }

@@ -53,15 +53,23 @@ const BOOM = num('0.1', '9999997-E');
 const SEL1 = num('0.1', '9999997-F');
 const SEL2 = num('0.1', '9999997-G');
 const KEEP = num('0.1', '9999997-H');
+// Middle revision: REV0.1 -> REVA -> REVB on job -I; two predecessors of one number on job -J; two loose books on -K.
+const M01 = num('0.1', '9999997-I');
+const MA = num('A', '9999997-I');
+const MB = num('B', '9999997-I');
+const T0 = num('0', '9999997-J');
+const T01 = num('0.1', '9999997-J');
+const TA = num('A', '9999997-J');
+const AMB = num('0.1', '9999997-K');
 
 const book = (n: string) =>
   prisma.omManualDraft.create({ data: { documentNumber: n, ctx: {}, fields: {}, customSections: {}, mediaMap: {}, cover: {}, revisionRows: [] } });
-const row = (n: string, baseKey: string, status = 'Current', supersededBy: string | null = null) =>
+const row = (n: string, baseKey: string, status = 'Current', supersededBy: string | null = null, revision = '0.1') =>
   prisma.documentRegisterEntry.create({
     data: {
       documentNumber: n, baseKey, projectType: 'TRT', projectTypeName: 'TRT', projectNumber: '9999997', client: 'E2E',
-      description: 'DELREG', category: 'om', docType: 'OMM', docTypeName: 'OMM', revision: '0.1', revisionType: 'IFC',
-      revisionLabel: 'Rev 0.1', status, supersededBy,
+      description: 'DELREG', category: 'om', docType: 'OMM', docTypeName: 'OMM', revision, revisionType: 'IFC',
+      revisionLabel: 'Rev ' + revision, status, supersededBy,
     },
   });
 const mine = { contains: TAG };
@@ -102,6 +110,14 @@ describe.skipIf(!pg.ok)('deleting against a real Postgres', () => {
     await row(SEL1, 'TRT|9999997-F|OMM');
     await row(SEL2, 'TRT|9999997-G|OMM');
     await row(KEEP, 'TRT|9999997-H|OMM');
+    for (const n of [M01, MA, MB, T0, T01, TA, AMB, AMB.toLowerCase()]) await book(n);
+    await row(M01, 'TRT|9999997-I|OMM', 'Superseded', MA, '0.1');
+    await row(MA, 'TRT|9999997-I|OMM', 'Superseded', MB, 'A');
+    await row(MB, 'TRT|9999997-I|OMM', 'Current', null, 'B');
+    await row(T01, 'TRT|9999997-J|OMM', 'Superseded', TA, '0.1');
+    // REV0 is touched last, so a newest-first pick would choose it.
+    await row(T0, 'TRT|9999997-J|OMM', 'Superseded', TA, '0');
+    await row(TA, 'TRT|9999997-J|OMM', 'Current', null, 'A');
     await log('seeded');
   });
   afterAll(async () => {
@@ -137,6 +153,39 @@ describe.skipIf(!pg.ok)('deleting against a real Postgres', () => {
     expect(s.rows).toContain(`${R01} Current`);
     expect(s.rows.some((r) => r.startsWith(RA))).toBe(false);
     await log('owner deleted REVA; REV0.1 Current again');
+  });
+
+  it('deleting a middle revision (0.1 -> A -> B, delete A) re-points 0.1 at B in the same transaction', async () => {
+    expect((await delBook(MA)).status).toBe(200);
+    const s = await state();
+    expect(s.books).not.toContain(MA);
+    expect(s.rows.some((r) => r.startsWith(MA))).toBe(false);
+    expect(s.rows).toContain(`${M01} Superseded by ${MB}`);
+    expect(s.rows).toContain(`${MB} Current`);
+    expect(s.rows.filter((r) => r.includes(`by ${MA}`))).toEqual([]);
+    await log('owner deleted middle REVA; REV0.1 now Superseded by REVB');
+  });
+
+  it('two rows superseded by the deleted number: the highest revision becomes Current, the other points at it', async () => {
+    expect((await delBook(TA)).status).toBe(200);
+    const s = await state();
+    expect(s.rows).toContain(`${T01} Current`);
+    expect(s.rows).toContain(`${T0} Superseded by ${T01}`);
+    await log('owner deleted REVA with two predecessors; REV0.1 Current, REV0 Superseded by REV0.1');
+  });
+
+  it('two books matching only loosely: 409 before Drive is touched; nothing deleted', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    drive.files.add(AMB);
+    const before = await state();
+    const res = await delBook(AMB.replace(/\u2013/g, '-'));
+    expect(res.status).toBe(409);
+    expect(String((await res.json()).error)).toMatch(/Nothing was deleted/);
+    expect(drive.calls).toBe(0);
+    expect(drive.files.has(AMB)).toBe(true);
+    expect(await state()).toEqual(before);
+    drive.files.delete(AMB);
+    await log('loose ambiguity refused before Drive; nothing deleted');
   });
 
   it('Delete on a register entry with a book deletes Drive copy, book and row; the number can be used again', async () => {

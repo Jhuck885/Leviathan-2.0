@@ -437,7 +437,8 @@ export type DeleteBookOptions = {
 };
 
 /**
- * Deleting a book removes it for good. The Drive copy goes first; if that fails nothing else is
+ * Deleting a book removes it for good. A number that matches two books only loosely is refused
+ * before anything is touched. The Drive copy goes first; if that fails nothing else is
  * touched. Then the book and every register row for its number (ignoring case and dash kind) go
  * in one transaction, so the number is free again, and a revision it had superseded is made
  * Current again. With the book already gone, its leftover rows still go, so trying again finishes
@@ -445,6 +446,8 @@ export type DeleteBookOptions = {
  */
 export async function deleteBook(documentNumber: string, opts: DeleteBookOptions = {}): Promise<boolean> {
   if (opts.keepRegisterRow) return deleteBookKeepingRow(documentNumber);
+  // Two books matching only loosely: refuse before Drive is touched, so the 409 is true.
+  if (isDatabaseConfigured()) await getPrismaOmManualRepository().assertSingleLooseBook(documentNumber);
   let inDrive = false;
   if (driveDraftsConfigured()) {
     inDrive = await deleteDraftFromDrive(documentNumber);

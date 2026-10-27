@@ -75,7 +75,7 @@ async function render(email: string | null) {
   expect(host.textContent).toContain(NUMBER);
 }
 const settle = () => act(async () => { await new Promise((r) => setTimeout(r, 0)); });
-const spacer = () => host!.querySelector('[data-remove-spacer]') as HTMLElement | null;
+const spacer = () => host!.querySelector('[data-delete-spacer]') as HTMLElement | null;
 const deleteButton = () => host!.querySelector(`button[aria-label="Delete ${NUMBER}"]`) as HTMLButtonElement | null;
 const deleteSelectedButton = () => [...host!.querySelectorAll('button')].find((b) => b.textContent?.startsWith('Delete selected')) ?? null;
 const checkbox = (n: string) => host!.querySelector(`input[type="checkbox"][aria-label="Select ${n}"]`) as HTMLInputElement | null;

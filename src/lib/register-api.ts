@@ -123,13 +123,13 @@ export class RegisterRequestError extends Error {
   }
 }
 
-export async function removeFromRegister(id: string): Promise<void> {
+export async function deleteRegisterEntry(id: string): Promise<void> {
   const res = await fetch('/api/register/' + encodeURIComponent(id), {
     method: 'DELETE',
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new RegisterRequestError(data.error || 'Failed to remove', res.status);
+    throw new RegisterRequestError(data.error || 'Failed to delete', res.status);
   }
 }
 

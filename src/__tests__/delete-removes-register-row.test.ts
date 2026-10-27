@@ -1,8 +1,10 @@
 // Deleting a book or a register entry removes it for good. The Drive copy goes first (if that fails
 // nothing else is touched), then the book and every register row for its number, matched ignoring
 // case and dash kind, in one transaction, so the number is free again. A revision the deleted
-// number had superseded is made Current again when its document has no Current row. Trying again
-// after a partial failure finishes the job. Deleting is the owner's: anyone else gets 403 before
+// number had superseded points at the deleted row's successor, else the document's Current row,
+// else the highest such revision is made Current again (the others point at it). Trying again
+// after a partial failure finishes the job. Two books matching only loosely are refused before
+// Drive is touched. Deleting is the owner's: anyone else gets 403 before
 // anything is written. Several entries are deleted one at a time through the same single delete.
 // Copy/revise rollbacks keep their behaviour.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -82,6 +84,10 @@ vi.mock('@/lib/prisma', () => {
     documentRegisterEntry: {
       findUnique: async ({ where }: { where: { id: string } }) => get().rows.find((r) => r.id === where.id) ?? null,
       findMany: async ({ where }: { where: { id: { in: string[] } } }) => get().rows.filter((r) => where.id.in.includes(r.id as string)),
+      findFirst: async ({ where }: { where: { baseKey: string; status: string } }) =>
+        get()
+          .rows.filter((r) => r.baseKey === where.baseKey && r.status === where.status)
+          .sort(byUpdated)[0] ?? null,
       count: async ({ where }: { where: { baseKey: string; status: string } }) =>
         get().rows.filter((r) => r.baseKey === where.baseKey && r.status === where.status).length,
       update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
@@ -199,8 +205,62 @@ describe('owner deletes a book', () => {
   it('leaves the earlier revision Superseded when its document already has another Current row', async () => {
     s().rows.push(row(num('B'), 'eB', BASE));
     await delBook(RA);
-    expect(rowOf('e01')).toMatchObject({ status: 'Superseded', supersededBy: RA });
+    // Still Superseded, but by a number that exists: the document's Current row.
+    expect(rowOf('e01')).toMatchObject({ status: 'Superseded', supersededBy: num('B') });
     expect(rowOf('eB')).toMatchObject({ status: 'Current' });
+  });
+
+  it('deleting a middle revision (0.1 -> A -> B, delete A) re-points 0.1 at B in the same transaction', async () => {
+    const RB = num('B');
+    rowOf('eA')!.status = 'Superseded';
+    rowOf('eA')!.supersededBy = RB;
+    s().rows.push(row(RB, 'eB', BASE));
+    s().books.set(RB, book(RB, 'bB'));
+    const res = await delBook(RA);
+    expect(res.status).toBe(200);
+    expect(rowOf('eA')).toBeUndefined();
+    expect(rowOf('e01')).toMatchObject({ status: 'Superseded', supersededBy: RB });
+    expect(rowOf('eB')).toMatchObject({ status: 'Current', supersededBy: null });
+    expect(db.txCalls).toBe(1);
+  });
+
+  it('a middle revision superseded by a number spelled with other dashes re-points at the stored spelling', async () => {
+    const RB = num('B');
+    rowOf('eA')!.status = 'Superseded';
+    rowOf('eA')!.supersededBy = RB.replace(/\u2013/g, '-').toLowerCase();
+    s().rows.push(row(RB, 'eB', BASE));
+    await delBook(RA);
+    expect(rowOf('e01')).toMatchObject({ status: 'Superseded', supersededBy: RB });
+  });
+
+  it("a middle revision with no supersededBy re-points its predecessors at the document's Current row", async () => {
+    const RB = num('B');
+    rowOf('eA')!.status = 'Superseded';
+    s().rows.push(row(RB, 'eB', BASE));
+    await delBook(RA);
+    expect(rowOf('e01')).toMatchObject({ status: 'Superseded', supersededBy: RB });
+  });
+
+  it('a middle revision whose successor row is gone falls back to restoring the highest predecessor', async () => {
+    rowOf('eA')!.status = 'Superseded';
+    rowOf('eA')!.supersededBy = num('E');
+    await delBook(RA);
+    expect(rowOf('e01')).toMatchObject({ status: 'Current', supersededBy: null });
+  });
+
+  it('two Superseded rows point at the deleted number: the highest revision becomes Current, the other points at it', async () => {
+    const R0 = num('0');
+    // REV0's row was touched last, so newest-first would have picked it.
+    const r0 = row(R0, 'e0', BASE, 'Superseded', RA);
+    r0.revision = '0';
+    r0.updatedAt = new Date(Date.UTC(2027, 0, 1));
+    s().rows.push(r0);
+    rowOf('e01')!.revision = '0.1';
+    const res = await delBook(RA);
+    expect(res.status).toBe(200);
+    expect(rowOf('e01')).toMatchObject({ status: 'Current', supersededBy: null });
+    expect(rowOf('e0')).toMatchObject({ status: 'Superseded', supersededBy: R01 });
+    expect(s().rows.filter((r) => r.baseKey === BASE && r.status === 'Current')).toHaveLength(1);
   });
 
   it('deletes rows spelled with other dashes or case along with the book', async () => {
@@ -281,6 +341,22 @@ describe('owner deletes a book', () => {
     s().books.set(a.toLowerCase(), book(a.toLowerCase(), 'bD2'));
     const res = await delBook(a.replace(/\u2013/g, '-'));
     expect(res.status).toBe(409);
+    expect(s().books.size).toBe(5);
+  });
+
+  it('refuses two loose book matches before Drive is touched, so the 409 is true', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    drive.configured = true;
+    const a = num('0.1', '9999997-D');
+    s().books.set(a, book(a, 'bD1'));
+    s().books.set(a.toLowerCase(), book(a.toLowerCase(), 'bD2'));
+    drive.files.add(a);
+    const res = await delBook(a.replace(/\u2013/g, '-'));
+    expect(res.status).toBe(409);
+    expect(String((await res.json()).error)).toMatch(/Nothing was deleted/);
+    expect(drive.calls).toBe(0);
+    expect(drive.files.has(a)).toBe(true);
+    expect(db.txCalls).toBe(0);
     expect(s().books.size).toBe(5);
   });
 

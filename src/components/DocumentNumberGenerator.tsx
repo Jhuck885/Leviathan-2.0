@@ -28,7 +28,7 @@ import {
 import {
   listRegister,
   addToRegister,
-  removeFromRegister,
+  deleteRegisterEntry,
   RegisterRequestError,
 } from '@/lib/register-api';
 import { registerCsvBlob } from '@/lib/register-csv';
@@ -78,7 +78,7 @@ import {
 const EM = '\u2013';
 
 /** Same classes for the × and its spacer, so rows keep one width whether or not the × is shown. */
-const REMOVE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400';
+const DELETE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400';
 
 export function DocumentNumberGenerator() {
   const [projectType, setProjectType] = useState<ProjectTypeCode | null>(null);
@@ -454,7 +454,7 @@ export function DocumentNumberGenerator() {
     if (!entry) return;
     if (!confirm(`Delete ${entry.documentNumber}?\nIts saved book is deleted too and the number can be used again. This cannot be undone.`)) return;
     try {
-      await removeFromRegister(id);
+      await deleteRegisterEntry(id);
       await loadRegister();
     } catch (err) {
       if (err instanceof RegisterRequestError && err.status === 403) {
@@ -490,7 +490,7 @@ export function DocumentNumberGenerator() {
     const failed: { id: string; documentNumber: string; message: string }[] = [];
     for (const r of rows) {
       try {
-        await removeFromRegister(r.id);
+        await deleteRegisterEntry(r.id);
       } catch (err) {
         failed.push({ id: r.id, documentNumber: r.documentNumber, message: err instanceof Error ? err.message : 'Failed to delete' });
       }
@@ -855,9 +855,9 @@ export function DocumentNumberGenerator() {
                           <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1 disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'WSP'}</button>
                         )}
                         {canRemoveRows ? (
-                          <button type="button" onClick={() => deleteEntry(r.id)} aria-label={`Delete ${r.documentNumber}`} title="Delete this entry and its saved book" className={REMOVE_BUTTON_CLASS}>Delete</button>
+                          <button type="button" onClick={() => deleteEntry(r.id)} aria-label={`Delete ${r.documentNumber}`} title="Delete this entry and its saved book" className={DELETE_BUTTON_CLASS}>Delete</button>
                         ) : (
-                          <span aria-hidden="true" data-remove-spacer="" className={`${REMOVE_BUTTON_CLASS} inline-block invisible`}>Delete</span>
+                          <span aria-hidden="true" data-delete-spacer="" className={`${DELETE_BUTTON_CLASS} inline-block invisible`}>Delete</span>
                         )}
                       </td>
                     </tr>
