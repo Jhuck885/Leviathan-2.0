@@ -266,10 +266,10 @@ describe('File > Blank document (F12)', () => {
 });
 
 describe('Dashboard bulk delete confirm (F11)', () => {
-  it('says the books are removed from Leviathan, not only Google Drive', () => {
+  it('says the books and their register entries are deleted, not only the Google Drive copy', () => {
     expect(draftsBulkDeletePrompt(5)).toBe(
-      'Delete 5 draft(s)?\n\nThe books are removed from Leviathan, with any Google Drive copy. ' +
-        'Their document numbers stay on the register. Cannot be undone.'
+      'Delete 5 draft(s)?\n\nThe books are deleted from Leviathan, with any Google Drive copy, and so are their register entries. ' +
+        'Their document numbers can be used again. Cannot be undone.'
     );
   });
 });

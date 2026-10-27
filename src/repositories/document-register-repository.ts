@@ -17,9 +17,6 @@ export interface DocumentRegisterRepository {
 
   
   remove(id: string): Promise<void>;
-
-  
-  clearAll(): Promise<void>;
 }
 
 
