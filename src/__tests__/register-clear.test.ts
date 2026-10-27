@@ -14,9 +14,12 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 
 import { DELETE } from '@/app/api/register/route';
 import { REGISTER_CLEAR_CONFIRM, checkRegisterClear } from '@/lib/register-admin';
+import { OWNER_EMAIL } from '@/lib/owner';
 import type { NextRequest } from 'next/server';
 
-const ADMIN = 'admin@motorcontrols.com';
+// Clearing needs both: the owner, listed as a register admin.
+const ADMIN = OWNER_EMAIL;
+const OTHER_ADMIN = 'admin@motorcontrols.com';
 const req = (body?: unknown) =>
   new Request('http://localhost/api/register', {
     method: 'DELETE',
@@ -25,7 +28,7 @@ const req = (body?: unknown) =>
   }) as unknown as NextRequest;
 
 beforeEach(() => {
-  process.env.LEVIATHAN_ADMIN_EMAILS = ADMIN;
+  process.env.LEVIATHAN_ADMIN_EMAILS = `${ADMIN},${OTHER_ADMIN}`;
   clearAll.mockReset();
 });
 afterEach(() => {
@@ -57,10 +60,17 @@ describe('register clear-all', () => {
   });
 
   it('clears for an admin with the confirm token', async () => {
-    sessionEmail = ' Admin@MotorControls.com ';
+    sessionEmail = ` ${ADMIN.toUpperCase()} `;
     const res = await DELETE(req({ confirm: REGISTER_CLEAR_CONFIRM }));
     expect(res.status).toBe(200);
     expect(clearAll).toHaveBeenCalledOnce();
+  });
+
+  it('rejects a listed admin who is not the owner with 403', async () => {
+    sessionEmail = OTHER_ADMIN;
+    const res = await DELETE(req({ confirm: REGISTER_CLEAR_CONFIRM }));
+    expect(res.status).toBe(403);
+    expect(clearAll).not.toHaveBeenCalled();
   });
 
   it('allows nobody when no admins are configured', () => {

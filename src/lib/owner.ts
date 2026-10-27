@@ -13,6 +13,9 @@ export function normalizeOwnerEmail(email: unknown): string {
 /** Shown when someone other than the owner tries to remove a register row. */
 export const REGISTER_REMOVE_FORBIDDEN_MESSAGE = 'Only the owner can delete this entry. Ask them to delete it.';
 
+/** Shown when someone other than the owner tries to delete a saved book. */
+export const BOOK_DELETE_FORBIDDEN_MESSAGE = 'Only the owner can delete a book. Ask them to delete it.';
+
 /**
  * True only for the owner's signed-in email. Sessions on this app carry no database user id
  * (auth.ts sets the id to the email and the session callback does not expose it), so the email

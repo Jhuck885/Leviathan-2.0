@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { deleteBook, loadBook } from '@/lib/draft-cabinet';
+import { BOOK_DELETE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 
 export const runtime = 'nodejs';
 
@@ -40,6 +41,10 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  // Deleting a book (and its register row) is owner-only, the same check as removing a register row.
+  if (!isOwner(session.user.email)) {
+    return NextResponse.json({ error: BOOK_DELETE_FORBIDDEN_MESSAGE }, { status: 403 });
   }
 
   const { documentNumber: raw } = await params;

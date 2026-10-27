@@ -15,6 +15,8 @@ vi.mock('next/navigation', () => ({ useRouter: () => ({ push: () => {}, refresh:
 
 import { OmBuilderToolsSlot } from '@/components/OmBuilderToolsSlot';
 import { DraftsList } from '@/components/DraftsList';
+import { SessionEmailContext } from '@/lib/session-email-context';
+import { OWNER_EMAIL } from '@/lib/owner';
 import { displayDocNumber, uiDocNumber } from '@/lib/om-unnumbered';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -102,7 +104,8 @@ describe('drafts list checkboxes', () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const root = createRoot(host);
-    await act(async () => root.render(createElement(DraftsList)));
+    // Selecting books is for deleting them, which only the owner does.
+    await act(async () => root.render(createElement(SessionEmailContext.Provider, { value: OWNER_EMAIL }, createElement(DraftsList))));
     const labels = [...host.querySelectorAll('tbody input[type="checkbox"]')].map((el) => el.getAttribute('aria-label') || '');
     expect(labels).toHaveLength(2);
     expect(new Set(labels).size).toBe(2);

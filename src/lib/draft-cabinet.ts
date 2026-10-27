@@ -426,22 +426,51 @@ export async function loadBook(documentNumber: string, opts: { failOnDriveError?
   return asBook(pick && serverRaw ? { ...pick, createdAt: serverRaw.createdAt } : pick);
 }
 
-export async function deleteBook(documentNumber: string): Promise<boolean> {
+export type DeleteBookOptions = {
+  /**
+   * Rollback of a book this request just wrote (copy, revise): the register row is the caller's
+   * to manage, so it is left alone here.
+   */
+  keepRegisterRow?: boolean;
+};
+
+/**
+ * Deleting a book removes it for good: the book and every register row with exactly its number go
+ * in one transaction, so the number is free again. Who may delete is checked by the caller.
+ */
+export async function deleteBook(documentNumber: string, opts: DeleteBookOptions = {}): Promise<boolean> {
+  const keepRow = !!opts.keepRegisterRow;
   let removed = false;
+  let inDatabase = false;
+  let rowIds: string[] = [];
   if (isDatabaseConfigured()) {
-    const existing = await readServer(documentNumber);
-    if (existing) {
-      await getPrismaOmManualRepository().delete(documentNumber);
-      removed = true;
+    if (keepRow) {
+      const existing = await readServer(documentNumber);
+      if (existing) {
+        await getPrismaOmManualRepository().delete(documentNumber);
+        inDatabase = removed = true;
+      }
+    } else {
+      const out = await getPrismaOmManualRepository().deleteWithRegisterRows(documentNumber);
+      inDatabase = removed = out.book;
+      rowIds = out.rowIds;
     }
   }
+  let inDrive = false;
   if (driveDraftsConfigured()) {
     try {
-      if (await deleteDraftFromDrive(documentNumber)) removed = true;
+      if (await deleteDraftFromDrive(documentNumber)) inDrive = removed = true;
     } catch (err) {
       if (!removed) throw err;
       console.error('delete Drive draft', err);
     }
+  }
+  // A book kept only in Drive: its register rows go once that copy is gone.
+  if (!keepRow && inDrive && !inDatabase && isDatabaseConfigured()) {
+    rowIds = (await getPrismaOmManualRepository().deleteWithRegisterRows(documentNumber, { withoutBook: true })).rowIds;
+  }
+  if (removed && !keepRow) {
+    console.info(`book deleted: ${documentNumber}; register rows removed: ${rowIds.length}`);
   }
   return removed;
 }
@@ -754,7 +783,7 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
         return await saveBook(opts.email, body);
       } catch (err) {
         try {
-          await deleteBook(to);
+          await deleteBook(to, { keepRegisterRow: true });
         } catch (cleanupErr) {
           console.error(`copy to ${to} not stored; removing its partial book failed`, cleanupErr);
         }

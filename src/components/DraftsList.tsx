@@ -1,11 +1,13 @@
 'use client';
 
-import { useEffect, useState, useCallback, useMemo } from 'react';
+import { useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { draftDeletePrompt, draftsBulkDeletePrompt, isPlaceholderDocNumber, unnumberedLabel } from '@/lib/om-unnumbered';
 import { forgetDeletedBook } from '@/lib/om-open-context';
+import { isOwner } from '@/lib/owner';
+import { SessionEmailContext } from '@/lib/session-email-context';
 
 type DraftSummary = {
   id: string;
@@ -57,6 +59,8 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   const [opening, setOpening] = useState<string | null>(null);
   const [deleting, setDeleting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
+  // Deleting a book is owner-only (the server refuses everyone else).
+  const canDelete = isOwner(useContext(SessionEmailContext));
   const [database, setDatabase] = useState<boolean | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -282,7 +286,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
       <div className="flex items-center justify-between mb-3 gap-2 flex-wrap">
         <h2 className="text-sm font-bold text-mci-charcoal uppercase tracking-wide">Saved drafts</h2>
         <div className="flex items-center gap-2">
-          {selected.size > 0 ? (
+          {canDelete && selected.size > 0 ? (
             <button
               type="button"
               disabled={deleting}
@@ -334,12 +338,14 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
             {drafts.map((d) => (
               <div key={d.id} className="border border-mci-border rounded-md p-3">
                 <label className="flex items-start gap-2">
-                  <input
-                    type="checkbox"
-                    className="mt-1"
-                    checked={selected.has(d.documentNumber)}
-                    onChange={() => toggleOne(d.documentNumber)}
-                  />
+                  {canDelete ? (
+                    <input
+                      type="checkbox"
+                      className="mt-1"
+                      checked={selected.has(d.documentNumber)}
+                      onChange={() => toggleOne(d.documentNumber)}
+                    />
+                  ) : null}
                   <div className="min-w-0 flex-1">
                     <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
                       {isPlaceholderDocNumber(d.documentNumber) ? unnumberedLabel(d) : d.documentNumber}
@@ -369,14 +375,16 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                   >
                     Change #
                   </button>
-                  <button
-                    type="button"
-                    disabled={deleting}
-                    onClick={() => removeDraft(d)}
-                    className="text-[12px] font-semibold text-red-600 px-3 py-2"
-                  >
-                    Delete
-                  </button>
+                  {canDelete ? (
+                    <button
+                      type="button"
+                      disabled={deleting}
+                      onClick={() => removeDraft(d)}
+                      className="text-[12px] font-semibold text-red-600 px-3 py-2"
+                    >
+                      Delete
+                    </button>
+                  ) : null}
                 </div>
               </div>
             ))}
@@ -386,9 +394,11 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
             <table className="w-full text-left text-[12px] border-collapse">
               <thead>
                 <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-400">
-                  <th className="py-2 pr-2 font-bold w-8">
-                    <input type="checkbox" checked={allSelected} onChange={toggleAll} title="Select all" aria-label="Select all drafts" />
-                  </th>
+                  {canDelete ? (
+                    <th className="py-2 pr-2 font-bold w-8">
+                      <input type="checkbox" checked={allSelected} onChange={toggleAll} title="Select all" aria-label="Select all drafts" />
+                    </th>
+                  ) : null}
                   <th className="py-2 pr-2 font-bold">Document</th>
                   <th className="py-2 pr-2 font-bold">Client / Description</th>
                   <th className="py-2 pr-2 font-bold">Size</th>
@@ -405,18 +415,20 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       (selected.has(d.documentNumber) ? ' bg-red-50/40' : '')
                     }
                   >
-                    <td className="py-2.5 pr-2 align-top">
-                      <input
-                        type="checkbox"
-                        checked={selected.has(d.documentNumber)}
-                        onChange={() => toggleOne(d.documentNumber)}
-                        aria-label={
-                          isPlaceholderDocNumber(d.documentNumber)
-                            ? `Select UNNUMBERED ${d.client || unnumberedLabel(d)}, ${d.description || '\u2014'}, ${formatWhen(d.updatedAt)}`
-                            : `Select ${d.documentNumber}`
-                        }
-                      />
-                    </td>
+                    {canDelete ? (
+                      <td className="py-2.5 pr-2 align-top">
+                        <input
+                          type="checkbox"
+                          checked={selected.has(d.documentNumber)}
+                          onChange={() => toggleOne(d.documentNumber)}
+                          aria-label={
+                            isPlaceholderDocNumber(d.documentNumber)
+                              ? `Select UNNUMBERED ${d.client || unnumberedLabel(d)}, ${d.description || '\u2014'}, ${formatWhen(d.updatedAt)}`
+                              : `Select ${d.documentNumber}`
+                          }
+                        />
+                      </td>
+                    ) : null}
                     <td className="py-2.5 pr-2 align-top">
                       <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
                         {isPlaceholderDocNumber(d.documentNumber) ? unnumberedLabel(d) : d.documentNumber}
@@ -455,14 +467,16 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       >
                         Change #
                       </button>
-                      <button
-                        type="button"
-                        disabled={deleting}
-                        onClick={() => removeDraft(d)}
-                        className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1 disabled:opacity-50"
-                      >
-                        Delete
-                      </button>
+                      {canDelete ? (
+                        <button
+                          type="button"
+                          disabled={deleting}
+                          onClick={() => removeDraft(d)}
+                          className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1 disabled:opacity-50"
+                        >
+                          Delete
+                        </button>
+                      ) : null}
                     </td>
                   </tr>
                 ))}

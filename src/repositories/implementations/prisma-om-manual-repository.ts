@@ -155,6 +155,31 @@ export class PrismaOmManualRepository implements OmManualRepository {
     await prisma.omManualDraft.deleteMany({ where: { documentNumber } });
   }
 
+  /**
+   * Deletes the book and every register row with exactly its number, in one transaction: both go
+   * or neither does. Without a book here, the rows go only when `withoutBook` is set (the book was
+   * kept in Drive and that copy is gone). Matching is by exact number only: the number is unique on
+   * both tables, so no other book's row can match.
+   */
+  async deleteWithRegisterRows(
+    documentNumber: string,
+    opts: { withoutBook?: boolean } = {}
+  ): Promise<{ book: boolean; rowIds: string[] }> {
+    if (!isDatabaseConfigured()) return { book: false, rowIds: [] };
+    return prisma.$transaction(async (tx) => {
+      const book = await tx.omManualDraft.findUnique({ where: { documentNumber }, select: { id: true } });
+      const rows = await tx.documentRegisterEntry.findMany({
+        where: { documentNumber },
+        select: { id: true },
+      });
+      if (!book && !opts.withoutBook) return { book: false, rowIds: [] };
+      if (book) await tx.omManualDraft.deleteMany({ where: { id: book.id } });
+      const rowIds = rows.map((r) => r.id);
+      if (rowIds.length) await tx.documentRegisterEntry.deleteMany({ where: { id: { in: rowIds } } });
+      return { book: !!book, rowIds };
+    });
+  }
+
   
   async purgeDraftsNotOwnedBy(ownerEmail: string = NEON_DRAFT_OWNER_EMAIL): Promise<number> {
     if (!isDatabaseConfigured()) return 0;
