@@ -955,7 +955,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         } catch {
           serverKnown = false;
         }
-        if (isMissingManual({ openedCtx, serverStatus, serverKnown, launched })) {
+        // Client-known Working + 404 also takes the missing path (Working-unavailable), even when
+        // the stored context was written as a launcher for this number (not openedFromManual).
+        if (isMissingManual({ openedCtx, serverStatus, serverKnown, launched }) || openWorkingUnavailable) {
           if (!cancelled) {
             try {
               localStorage.removeItem('mci_om_load_from_server');
