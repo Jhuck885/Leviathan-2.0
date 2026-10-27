@@ -16,6 +16,7 @@ import { OmBuilderToolsSlot } from '@/components/OmBuilderToolsSlot';
 import { DraftsList } from '@/components/DraftsList';
 import { DocumentContextBar, type DocCtx } from '@/components/DocumentContextBar';
 import { SessionEmailContext } from '@/lib/session-email-context';
+import { OWNER_EMAIL } from '@/lib/owner';
 import {
   displayDocNumber,
   draftDeletePrompt,
@@ -100,7 +101,8 @@ describe('screens', () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
       drafts: [row('m', WET_RO_MASTER), row('o1', OTHER_MASTERS[0]), row('o2', OTHER_MASTERS[1]), row('f', FAKE_9999997)],
     }), { status: 200 })));
-    const h = await mount(createElement(DraftsList));
+    // Select boxes render only for the owner (main bf8c342), so the list is mounted as the owner.
+    const h = await mount(createElement(SessionEmailContext.Provider, { value: OWNER_EMAIL }, createElement(DraftsList)));
     const rows = [...h.querySelectorAll('tbody tr')].map((r) => r.textContent || '');
     expect(rows.filter((t) => t.includes(NAME))).toHaveLength(1);
     expect(rows.filter((t) => t.includes('Unnumbered (Master)'))).toHaveLength(3);
