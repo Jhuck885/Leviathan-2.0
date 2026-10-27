@@ -107,6 +107,10 @@ describe('screens', () => {
     expect(h.textContent).not.toContain(WET_RO_MASTER);
     const boxes = [...h.querySelectorAll('tbody input[type="checkbox"]')].map((el) => el.getAttribute('aria-label') || '');
     expect(boxes.filter((l) => l.includes(NAME))).toHaveLength(1);
+    const masterBox = boxes.find((l) => l.includes(NAME))!;
+    expect(masterBox.startsWith(`Select ${NAME}, `)).toBe(true);
+    expect(masterBox).not.toContain('UNNUMBERED');
+    expect(boxes.filter((l) => l.startsWith('Select UNNUMBERED Unnumbered (Master), '))).toHaveLength(3);
   });
 
   it('builder header strip shows the name for the master and UNNUMBERED for the 9999997 copy', async () => {
