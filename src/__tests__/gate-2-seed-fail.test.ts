@@ -20,11 +20,15 @@ const ROW = {
   docTypeName: 'O&M Manual', revision: '0.1', revisionType: 'review', revisionLabel: 'Review', status: 'Current',
   createdAt: '2026-10-26T00:00:00.000Z',
 };
+// A reserved PS number (Add to Register) with no book yet.
+const PS_NUMBER = 'MCI\u2013PS-9999997\u2013PS CLIENT\u2013PS SITE\u2013OMM\u2013REV0.1';
+const PS_ROW = { ...ROW, id: 'row2', documentNumber: PS_NUMBER, projectType: 'PS', projectTypeName: 'Pump Station', client: 'PS CLIENT', description: 'PS SITE' };
 
 let root: Root;
 let host: HTMLDivElement;
 let seedReply: () => Promise<Response>;
 let seedPosts: string[];
+let seedBodies: Record<string, unknown>[];
 let navigations: string[];
 const realLocation = window.location;
 
@@ -37,15 +41,19 @@ function button(label: RegExp): HTMLButtonElement | undefined {
 beforeEach(async () => {
   localStorage.clear();
   seedPosts = [];
+  seedBodies = [];
   navigations = [];
   seedReply = async () => json(500, { error: 'Server error' });
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
       const u = String(url);
-      if (u === '/api/register') return Promise.resolve(json(200, { entries: [ROW] }));
-      if (u === '/api/drafts' && init?.method === 'POST') {
-        seedPosts.push(JSON.parse(String(init.body)).documentNumber);
+      if (u === '/api/register') return Promise.resolve(json(200, { entries: [ROW, PS_ROW] }));
+      // The row is already Current: its book is stored on it (POST /api/drafts/open-new?row=existing).
+      if (u === '/api/drafts/open-new?row=existing' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body));
+        seedPosts.push(body.documentNumber);
+        seedBodies.push(body);
         return seedReply();
       }
       if (u.startsWith('/api/drafts/')) return Promise.resolve(json(404, {}));
@@ -86,8 +94,8 @@ afterEach(() => {
 });
 
 /** The O&M button on the register row (the generator's own O&M category button comes first). */
-function rowOm(): HTMLButtonElement {
-  const row = [...host.querySelectorAll('tr')].find((tr) => (tr.textContent || '').includes('GATE CLIENT'))!;
+function rowOm(client = 'GATE CLIENT'): HTMLButtonElement {
+  const row = [...host.querySelectorAll('tr')].find((tr) => (tr.textContent || '').includes(client))!;
   return [...row.querySelectorAll('button')].find((b) => /^(O&M|Opening\u2026)$/.test((b.textContent || '').trim())) as HTMLButtonElement;
 }
 
@@ -120,6 +128,35 @@ describe('register row O&M: the RO Template seed fails', () => {
     await vi.waitFor(() => expect(navigations).toEqual(['/om-builder']));
     expect(host.querySelector('[role="alert"]')).toBeNull();
     expect(localStorage.getItem('mci_om_draft_' + NUMBER)).not.toBeNull();
+  });
+});
+
+describe('register row O&M on a reserved number with no book (PS)', () => {
+  it('stores the template book on the row, then opens the builder', async () => {
+    seedReply = async () => json(200, { ok: true });
+    await act(async () => {
+      rowOm('PS CLIENT').click();
+    });
+    await vi.waitFor(() => expect(navigations).toEqual(['/om-builder']));
+    expect(seedPosts).toEqual([PS_NUMBER]);
+    expect(seedBodies[0]).toMatchObject({
+      documentNumber: PS_NUMBER,
+      ctx: { documentNumber: PS_NUMBER, projectType: 'PS', psTemplateId: 'ps-go-by' },
+      fields: {},
+      customSections: {},
+      status: 'draft',
+    });
+  });
+
+  it('does not open when the book is not stored, and says why', async () => {
+    await act(async () => {
+      rowOm('PS CLIENT').click();
+    });
+    await vi.waitFor(() => expect(seedPosts).toEqual([PS_NUMBER]));
+    await vi.waitFor(() => expect(host.querySelector('[role="alert"]')?.textContent || '').toMatch(/could not be stored/));
+    expect(host.querySelector('[role="alert"]')!.textContent).toContain(PS_NUMBER);
+    expect(navigations).toEqual([]);
+    expect(rowOm('PS CLIENT').disabled).toBe(false);
   });
 });
 

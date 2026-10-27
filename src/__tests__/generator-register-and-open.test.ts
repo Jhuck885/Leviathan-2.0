@@ -15,6 +15,7 @@ let answerPost: (res: Response) => void;
 let posts: Record<string, unknown>[];
 let draftLookups: string[];
 
+const launched = (n: string) => !!localStorage.getItem('mci_om_server_known_' + n);
 const json = (status: number, body: unknown) => ({ ok: status < 300, status, json: async () => body }) as Response;
 
 function button(label: RegExp): HTMLButtonElement | undefined {
@@ -57,7 +58,8 @@ beforeEach(async () => {
     'fetch',
     vi.fn((url: string, init?: RequestInit) => {
       const u = String(url);
-      if (u === '/api/register' && init?.method === 'POST') {
+      // Register & Open stores the Current row and the book in one request.
+      if (u === '/api/drafts/open-new' && init?.method === 'POST') {
         posts.push(JSON.parse(String(init.body)));
         return new Promise<Response>((r) => {
           answerPost = r;
@@ -94,48 +96,52 @@ describe('Generator Register & Open', () => {
     expect(button(/Add to Register/)).toBeUndefined();
   });
 
-  it('stays disabled and busy until /api/register returns the row, and does not open before it', async () => {
+  it('stays disabled and busy until the row and book are stored, and does not open before it', async () => {
     await act(async () => {
       button(/^Register & Open$/)!.click();
     });
-    expect(posts).toHaveLength(1);
+    await vi.waitFor(() => expect(posts).toHaveLength(1));
     const busy = button(/^Opening\u2026$/)!;
     expect(busy.disabled).toBe(true);
     expect(busy.getAttribute('aria-busy')).toBe('true');
-    expect(draftLookups).toHaveLength(0);
+    expect(launched(String(posts[0].documentNumber))).toBe(false);
   });
 
-  it('opens once the register returns the row for this number', async () => {
+  it('opens once the row and book for this number are stored', async () => {
     await act(async () => {
       button(/^Register & Open$/)!.click();
     });
-    const sent = posts[0];
+    await vi.waitFor(() => expect(posts).toHaveLength(1));
+    const n = String(posts[0].documentNumber);
+    expect(draftLookups).toEqual(['/api/drafts/' + encodeURIComponent(n)]);
     await act(async () => {
-      answerPost(json(200, { entry: { id: 'r1', ...sent, status: 'Current' } }));
+      answerPost(json(200, { ok: true, documentNumber: n, register: { id: 'r1', documentNumber: n, status: 'Current' } }));
     });
-    await vi.waitFor(() => expect(draftLookups).toEqual(['/api/drafts/' + encodeURIComponent(String(sent.documentNumber))]));
+    await vi.waitFor(() => expect(launched(n)).toBe(true));
   });
 
   it('does not open when the register refuses (409), shows why, and re-enables the button', async () => {
     await act(async () => {
       button(/^Register & Open$/)!.click();
     });
+    await vi.waitFor(() => expect(posts).toHaveLength(1));
     await act(async () => {
       answerPost(json(409, { error: 'X is already Current in the register. Open it from its register row, or use Revise to issue a new revision.' }));
     });
     await vi.waitFor(() => expect(button(/^Register & Open$/)?.disabled).toBe(false));
-    expect(globalThis.alert).toHaveBeenCalledWith(expect.stringMatching(/use Revise/));
-    expect(draftLookups).toHaveLength(0);
+    expect(host.querySelector('[role="alert"]')?.textContent).toMatch(/use Revise/);
+    expect(launched(String(posts[0].documentNumber))).toBe(false);
   });
 
-  it('does not open when the response carries no row', async () => {
+  it('does not open when the response does not confirm the book was stored', async () => {
     await act(async () => {
       button(/^Register & Open$/)!.click();
     });
+    await vi.waitFor(() => expect(posts).toHaveLength(1));
     await act(async () => {
       answerPost(json(200, {}));
     });
     await vi.waitFor(() => expect(button(/^Register & Open$/)?.disabled).toBe(false));
-    expect(draftLookups).toHaveLength(0);
+    expect(launched(String(posts[0].documentNumber))).toBe(false);
   });
 });

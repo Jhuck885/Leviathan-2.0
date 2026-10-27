@@ -246,18 +246,86 @@ export async function storeRoTemplateBook(
   return posted;
 }
 
+/** Why the builder did not open: the new book could not be stored. */
+export function bookNotStoredMessage(documentNumber: string, why?: string): string {
+  return (
+    `The O&M Builder did not open. The book for ${documentNumber} could not be stored` +
+    (why ? ` (${why.replace(/\.$/, '')})` : '') +
+    '. Nothing was saved. Try again.'
+  );
+}
+
 /**
- * A number with no book yet that opens on the RO Template is stored as an RO Template book first,
- * as the generator's O&M button does. Saved books, and numbers the server gave no answer for, are
- * never seeded. When the seed fails (`ok` false) the caller must not open the builder.
+ * A number with no book yet is stored with its template book before the builder opens: the RO
+ * Template book for a number that opens on it, otherwise the template book the builder starts as
+ * on a number with no book. Saved books, and numbers the server gave no answer for, are never
+ * seeded. When the seed fails (`ok` false) the caller must not open the builder.
  */
 export async function seedRegisterLaunch(
   documentNumber: string,
   ctx: Record<string, string>,
   saved: SavedBook,
   post: (draft: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>
-): Promise<{ seeded: boolean; ok: boolean; error?: string }> {
-  if (saved.status !== 'new' || ctx.projectType !== 'TRT' || !isRoTemplateId(ctx.wetTemplateId)) return { seeded: false, ok: true };
-  const posted = await storeRoTemplateBook(documentNumber, ctx, post);
+): Promise<{ seeded: boolean; ro?: boolean; ok: boolean; error?: string }> {
+  if (saved.status !== 'new') return { seeded: false, ok: true };
+  if (ctx.projectType === 'TRT' && isRoTemplateId(ctx.wetTemplateId)) {
+    const posted = await storeRoTemplateBook(documentNumber, ctx, post);
+    return { seeded: true, ro: true, ...posted };
+  }
+  let posted: { ok: boolean; error?: string };
+  try {
+    posted = await post(templateBookPayload(documentNumber, ctx));
+  } catch {
+    posted = { ok: false, error: 'The server did not answer.' };
+  }
   return { seeded: true, ...posted };
+}
+
+/**
+ * Whether Register & Open stores the new number's Current row and its book in one request
+ * (POST /api/drafts/open-new): every document the builder opens (O&M, Engineering O&M, PCN, WSP),
+ * on any template. Other documents are only registered.
+ */
+export function storesBookWithRow(s: { category: string | null; docType: string }): boolean {
+  return isWspDocType(s.docType) || isEngineeringOmm(s.category, s.docType) || isPcnDoc(s.category, s.docType) || s.category === 'om';
+}
+
+/**
+ * The book an official template opens as: only its number and launch details, with nothing typed,
+ * so the builder starts it exactly as it starts a number with no book.
+ */
+export function templateBookPayload(documentNumber: string, ctx: Record<string, unknown>): Record<string, unknown> {
+  return {
+    documentNumber,
+    ctx,
+    fields: {},
+    customSections: {},
+    mediaMap: {},
+    cover: {},
+    revisionRows: [],
+    status: 'draft',
+    savedAt: new Date().toISOString(),
+  };
+}
+
+/**
+ * Stores a new number's book (`draft`) together with its Current row; neither is kept without the
+ * other. With `existingRow` the number's Current row is already on the register and is kept.
+ */
+export async function storeBookWithRow(
+  draft: Record<string, unknown>,
+  opts: { existingRow?: boolean } = {}
+): Promise<{ ok: boolean; error?: string }> {
+  try {
+    const res = await fetch('/api/drafts/open-new' + (opts.existingRow ? '?row=existing' : ''), {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(draft),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data.ok) return { ok: true };
+    return { ok: false, error: data.error || (opts.existingRow ? 'The book was not stored.' : 'The number was not registered.') };
+  } catch {
+    return { ok: false, error: opts.existingRow ? 'The server did not answer.' : 'The server did not answer. The number was not registered.' };
+  }
 }

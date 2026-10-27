@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { DocumentRegisterEntry } from '@/domain/types';
-import { registerOmContext, seedRegisterLaunch, type SavedBook } from '@/lib/om-register-launch';
+import { registerOmContext, seedRegisterLaunch, templateBookPayload, type SavedBook } from '@/lib/om-register-launch';
 import { RO_TEMPLATE_ID } from '@/lib/om-wet-templates';
 import { manualStatusOf } from '@/lib/om-unnumbered';
 
@@ -26,7 +26,7 @@ describe('register O&M button seeds a new WET book from the RO Template', () => 
   it('stores a fresh TRT number as an RO Template book with the row prefill, Working', async () => {
     const { ctx, res, posted } = await launch(row(), { status: 'new' });
     expect(ctx.wetTemplateId).toBe(RO_TEMPLATE_ID);
-    expect(res).toEqual({ seeded: true, ok: true });
+    expect(res).toEqual({ seeded: true, ro: true, ok: true });
     expect(posted).toHaveLength(1);
     const d = posted[0] as { documentNumber: string; ctx: Record<string, unknown>; fields: Record<string, string>; customSections: Record<string, { content?: string }[]> };
     expect(d.documentNumber).toBe(NUMBER);
@@ -50,10 +50,39 @@ describe('register O&M button seeds a new WET book from the RO Template', () => 
     expect(none.ctx.wetTemplateId).toBeUndefined();
   });
 
-  it('does not seed when the server gave no answer, or for PS/CP rows', async () => {
+  it('does not seed when the server gave no answer', async () => {
     const down = await launch(row(), { status: 'unknown' });
     expect(down.posted).toHaveLength(0);
     expect(down.ctx.wetTemplateId).toBe('plh-goby');
-    for (const projectType of ['PS', 'CP'] as const) expect((await launch(row({ projectType }), { status: 'new' })).posted).toHaveLength(0);
+    for (const projectType of ['PS', 'CP'] as const) expect((await launch(row({ projectType }), { status: 'unknown' })).posted).toHaveLength(0);
+  });
+});
+
+describe('register O&M button stores the template book for a row with no book, on every type', () => {
+  it.each([
+    ['PS O&M', { projectType: 'PS' }],
+    ['CP O&M', { projectType: 'CP' }],
+    ['FB O&M', { projectType: 'FB' }],
+    ['Engineering O&M', { projectType: 'PS', category: 'eng' }],
+    ['WSP', { projectType: 'PS', category: 'eng', docType: 'WSP', docTypeName: 'Written Specification' }],
+    ['PCN', { projectType: 'PS', category: 'eng', docType: 'PCN', docTypeName: 'Project Change Notification', documentNumber: 'PCN-9999997' }],
+  ] as [string, Partial<DocumentRegisterEntry>][])('%s', async (_name, over) => {
+    const entry = row(over);
+    const { ctx, res, posted } = await launch(entry, { status: 'new' });
+    expect(res).toEqual({ seeded: true, ok: true });
+    expect(posted).toHaveLength(1);
+    expect({ ...posted[0], savedAt: '' }).toEqual({ ...templateBookPayload(entry.documentNumber, ctx), savedAt: '' });
+    expect((await launch(entry, { status: 'exists', ctx: { documentNumber: entry.documentNumber } })).posted).toHaveLength(0);
+  });
+
+  it('reports a failed store so the builder does not open', async () => {
+    const entry = row({ projectType: 'PS' });
+    const ctx = registerOmContext(entry, { status: 'new' });
+    const res = await seedRegisterLaunch(entry.documentNumber, ctx, { status: 'new' }, async () => ({ ok: false, error: 'Drive is down.' }));
+    expect(res).toEqual({ seeded: true, ok: false, error: 'Drive is down.' });
+    const threw = await seedRegisterLaunch(entry.documentNumber, ctx, { status: 'new' }, async () => {
+      throw new Error('x');
+    });
+    expect(threw.ok).toBe(false);
   });
 });
