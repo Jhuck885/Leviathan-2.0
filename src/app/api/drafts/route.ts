@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { listBooks, saveBook } from '@/lib/draft-cabinet';
-import { SupersededBookError } from '@/lib/draft-number-guard';
+import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
 
 export const runtime = 'nodejs';
 
@@ -31,10 +31,10 @@ export async function POST(req: NextRequest) {
   }
   try {
     const body = await req.json();
-    const saved = await saveBook(session.user.email, body);
+    const saved = await saveBook(session.user.email, body, { requireRegisterRow: true });
     return NextResponse.json({ draft: body, ...saved });
   } catch (err) {
-    if (err instanceof SupersededBookError) {
+    if (err instanceof SupersededBookError || err instanceof UnregisteredBookError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }
     console.error('POST /api/drafts', err);

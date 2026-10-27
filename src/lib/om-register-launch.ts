@@ -211,10 +211,45 @@ function registerOmBaseContext(entry: DocumentRegisterEntry, isNew: boolean): Re
   return ctx;
 }
 
+/** Why the builder did not open: the new book could not be stored on the RO Template. */
+export function seedFailedMessage(documentNumber: string, why?: string): string {
+  return (
+    `The O&M Builder did not open. The book for ${documentNumber} could not be stored on the RO Template` +
+    (why ? ` (${why.replace(/\.$/, '')})` : '') +
+    '. Nothing was saved. Try again.'
+  );
+}
+
+/**
+ * Stores a new book on the RO Template on the server. On failure nothing is kept: the browser copy
+ * the seed wrote is removed, so the builder never opens a book the server does not have.
+ * Never rejects.
+ */
+export async function storeRoTemplateBook(
+  documentNumber: string,
+  ctx: Record<string, unknown>,
+  post: (draft: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>
+): Promise<{ ok: boolean; error?: string }> {
+  let posted: { ok: boolean; error?: string };
+  try {
+    posted = await post(await seedRoTemplateDraft(documentNumber, ctx));
+  } catch {
+    posted = { ok: false, error: 'The RO Template could not be loaded.' };
+  }
+  if (!posted.ok && typeof window !== 'undefined') {
+    try {
+      localStorage.removeItem('mci_om_draft_' + documentNumber);
+    } catch {
+      // No localStorage: the seed kept no browser copy either.
+    }
+  }
+  return posted;
+}
+
 /**
  * A number with no book yet that opens on the RO Template is stored as an RO Template book first,
  * as the generator's O&M button does. Saved books, and numbers the server gave no answer for, are
- * never seeded.
+ * never seeded. When the seed fails (`ok` false) the caller must not open the builder.
  */
 export async function seedRegisterLaunch(
   documentNumber: string,
@@ -223,6 +258,6 @@ export async function seedRegisterLaunch(
   post: (draft: Record<string, unknown>) => Promise<{ ok: boolean; error?: string }>
 ): Promise<{ seeded: boolean; ok: boolean; error?: string }> {
   if (saved.status !== 'new' || ctx.projectType !== 'TRT' || !isRoTemplateId(ctx.wetTemplateId)) return { seeded: false, ok: true };
-  const posted = await post(await seedRoTemplateDraft(documentNumber, ctx));
+  const posted = await storeRoTemplateBook(documentNumber, ctx, post);
   return { seeded: true, ...posted };
 }

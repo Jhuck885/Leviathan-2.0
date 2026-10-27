@@ -91,8 +91,9 @@ beforeEach(() => {
 
 /** 0.1 saved and registered, then revised to A and to B, as in the prod repro. */
 async function issueToB() {
-  expect((await save(num('0.1'), 'v01')).status).toBe(200);
+  // Register & Open order: the row first, then the book.
   reg.entries.push({ id: 'e0', documentNumber: num('0.1'), baseKey: BASE, revision: '0.1', status: 'Current', supersededBy: null });
+  expect((await save(num('0.1'), 'v01')).status).toBe(200);
   expect((await revise(num('0.1'), 'A')).status).toBe(200);
   expect((await revise(num('A'), 'B')).status).toBe(200);
   expect(statusOf(num('B'))).toBe('Current');
@@ -141,8 +142,8 @@ describe('prod repro: revise backwards, revise from Superseded, save into Supers
   });
 
   it('F7/F8: the current revision is found through the superseded-by chain when an old row has another base key', async () => {
-    expect((await save(num('0.1'), 'v01')).status).toBe(200);
     reg.entries.push({ id: 'e0', documentNumber: num('0.1'), baseKey: 'MCI-TRT-9999997-OMM', revision: '0.1', status: 'Current', supersededBy: null });
+    expect((await save(num('0.1'), 'v01')).status).toBe(200);
     expect((await revise(num('0.1'), 'A')).status).toBe(200);
     // issueNextRevision supersedes by base key; the hand-made row needs the same done by hand.
     Object.assign(reg.entries[0], { status: 'Superseded', supersededBy: num('A') });
@@ -175,15 +176,20 @@ describe('prod repro: revise backwards, revise from Superseded, save into Supers
 describe('what stays allowed', () => {
   it('saving the Current revision, a book not on the register, an unnumbered manual and a template', async () => {
     await issueToB();
-    for (const n of [num('B'), 'MCI-TRT-9999997-NOTREG-OMM-REV0.1', U, 'TEMPLATE::user:x']) {
+    // A book stored before its number was on the register (saved while the register could not be read).
+    const notReg = 'MCI-TRT-9999997-NOTREG-OMM-REV0.1';
+    reg.down = true;
+    expect((await save(notReg, 'old')).status).toBe(200);
+    reg.down = false;
+    for (const n of [num('B'), notReg, U, 'TEMPLATE::user:x']) {
       expect((await save(n, 'ok ' + n)).status).toBe(200);
       expect(marker(n)).toBe('ok ' + n);
     }
   });
 
   it('forward revisions keep working: 0.1 to 0.2 to A, and a skip ahead (0.2 to C)', async () => {
-    await save(num('0.1'), 'v01');
     reg.entries.push({ id: 'e0', documentNumber: num('0.1'), baseKey: BASE, revision: '0.1', status: 'Current', supersededBy: null });
+    expect((await save(num('0.1'), 'v01')).status).toBe(200);
     expect((await revise(num('0.1'), '0.2')).status).toBe(200);
     expect((await revise(num('0.2'), 'C')).status).toBe(200);
     expect(statusOf(num('C'))).toBe('Current');

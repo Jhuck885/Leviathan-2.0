@@ -17,6 +17,7 @@ import {
   NoSavedBookError,
   RegisterCheckError,
   SupersededBookError,
+  UnregisteredBookError,
 } from './draft-number-guard';
 import { bareRevision, parseDocumentNumber } from '@/domain/document-number';
 import type { DocumentRegisterEntry } from '@/domain/types';
@@ -30,7 +31,8 @@ import {
 } from './om-number-target';
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
-import { isPlaceholderDocNumber, renumberManualStatus, withoutManualStatus } from './om-unnumbered';
+import { isPlaceholderDocNumber, MASTER_NUMBER_KEY, renumberManualStatus, withoutManualStatus } from './om-unnumbered';
+import { isOwner } from './owner';
 import { savedTemplateDivision } from './om-unnumbered-start';
 import { documentNumberJobFields, getRevisionLabel } from '@/domain/document-number';
 import { NUMBER_EDITS_KEY } from './admin-number-edit';
@@ -181,27 +183,84 @@ export async function revisionAfter(entry: DocumentRegisterEntry): Promise<strin
 }
 
 /**
- * Refuses a save to a book whose register row is Superseded. Unnumbered manuals and templates
- * have no register row. A register that cannot be read does not block the save.
+ * Refuses a save to a book whose register row is Superseded, and returns what the register said:
+ * `checked` is false for unnumbered manuals and templates (they have no register row), with no
+ * database, and when the register cannot be read (that does not block the save).
  */
-async function refuseSupersededSave(documentNumber: string): Promise<void> {
-  if (!isDatabaseConfigured() || isPlaceholderDocNumber(documentNumber) || isTemplateNumber(documentNumber)) return;
+async function refuseSupersededSave(
+  documentNumber: string
+): Promise<{ checked: boolean; entry: DocumentRegisterEntry | null }> {
+  if (!isDatabaseConfigured() || isPlaceholderDocNumber(documentNumber) || isTemplateNumber(documentNumber)) {
+    return { checked: false, entry: null };
+  }
   let entry: DocumentRegisterEntry | null;
   try {
     entry = await getPrismaDocumentRegisterRepository().getByDocumentNumber(documentNumber);
-    if (entry?.status !== 'Superseded') return;
+    if (entry?.status !== 'Superseded') return { checked: true, entry };
     const current = await revisionAfter(entry);
     throw new SupersededBookError(current);
   } catch (err) {
     if (err instanceof SupersededBookError) throw err;
     console.error('register check before save', err);
+    return { checked: false, entry: null };
   }
 }
 
-export async function saveBook(email: string, body: Record<string, unknown>) {
+const LABEL_KEYS = ['manualStatus', MASTER_NUMBER_KEY] as const;
+
+/**
+ * Master is the owner's label. For anyone else the saved label stays what is stored: it cannot be
+ * set or cleared. A new book from anyone else cannot start as a Master (an unnumbered one is
+ * Working). Returns ctx itself when nothing changes.
+ */
+export function ownerOnlyLabel(
+  documentNumber: string,
+  ctx: Record<string, unknown>,
+  storedCtx: Record<string, unknown> | null
+): Record<string, unknown> {
+  if (storedCtx) {
+    if (LABEL_KEYS.every((k) => ctx[k] === storedCtx[k])) return ctx;
+    const out = { ...ctx };
+    for (const k of LABEL_KEYS) {
+      if (k in storedCtx) out[k] = storedCtx[k];
+      else delete out[k];
+    }
+    return out;
+  }
+  if (ctx.manualStatus !== 'Master') return ctx;
+  const out = { ...ctx };
+  delete out[MASTER_NUMBER_KEY];
+  if (isPlaceholderDocNumber(documentNumber)) out.manualStatus = 'Working';
+  else delete out.manualStatus;
+  return out;
+}
+
+function ctxOf(raw: unknown): Record<string, unknown> | null {
+  return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+}
+
+export type SaveBookOptions = {
+  /** Save Draft (POST /api/drafts): a new numbered book needs its register row first. */
+  requireRegisterRow?: boolean;
+};
+
+export async function saveBook(email: string, body: Record<string, unknown>, opts: SaveBookOptions = {}) {
   const documentNumber = String(body.documentNumber || '').trim();
   if (!documentNumber) throw new Error('documentNumber required');
-  await refuseSupersededSave(documentNumber);
+  const register = await refuseSupersededSave(documentNumber);
+  // The stored book, read at most once and only when a rule below needs it.
+  let stored: Record<string, unknown> | null | undefined;
+  const storedBook = async () => (stored === undefined ? (stored = await loadBook(documentNumber)) : stored);
+  if (opts.requireRegisterRow && register.checked && !register.entry && !(await storedBook())) {
+    throw new UnregisteredBookError(documentNumber);
+  }
+  if (!isOwner(email)) {
+    const ctxIn = ctxOf(body.ctx);
+    if (ctxIn) {
+      const ctx = ownerOnlyLabel(documentNumber, ctxIn, ctxOf((await storedBook())?.ctx) ?? (stored ? {} : null));
+      if (ctx !== ctxIn) body = { ...body, ctx };
+    }
+  }
   const payload: Record<string, unknown> = {
     ...body,
     documentNumber,
@@ -408,6 +467,8 @@ export async function renameBook(opts: {
   delete ctxPatch.projectType;
   // The owner's number edit history is written only by the number edit itself.
   delete ctxPatch[NUMBER_EDITS_KEY];
+  // Master is the owner's label: anyone else's patch keeps the stored label (see ownerOnlyLabel).
+  if (!isOwner(opts.email)) for (const k of LABEL_KEYS) delete ctxPatch[k];
   const nextCtx: Record<string, unknown> = {
     ...prevCtx,
     ...ctxPatch,

@@ -8,7 +8,9 @@ import {
   withoutManualStatus,
   type ManualStatus,
 } from '@/lib/om-unnumbered';
-import { useEffect, useState } from 'react';
+import { useContext, useEffect, useState } from 'react';
+import { isOwner } from '@/lib/owner';
+import { SessionEmailContext } from '@/lib/session-email-context';
 import { coverProjectNumberLine } from '@/lib/om-front-matter';
 import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
@@ -46,6 +48,8 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
   const [projectNumber, setProjectNumber] = useState(ctx.projectNumber || '');
   const [paramNote, setParamNote] = useState('');
   const [savingParams, setSavingParams] = useState(false);
+  // Master is the owner's label (the server keeps the stored label for anyone else).
+  const owner = isOwner(useContext(SessionEmailContext));
 
   useEffect(() => {
     const active = document.activeElement as HTMLElement | null;
@@ -131,16 +135,22 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           {unnumbered ? (
             <div className="flex flex-wrap items-center gap-2">
               <div className="text-[13px] font-medium">Unnumbered</div>
-              <select
-                value={manualStatusOf(ctx) || 'Working'}
-                onChange={(e) => onCtxChange({ ...ctx, manualStatus: e.target.value as ManualStatus })}
-                aria-label="Manual label"
-                className="text-[11px] px-1.5 py-0.5 rounded border border-gray-300"
-              >
-                {MANUAL_STATUSES.map((s) => (
-                  <option key={s} value={s}>{s}</option>
-                ))}
-              </select>
+              {owner ? (
+                <select
+                  value={manualStatusOf(ctx) || 'Working'}
+                  onChange={(e) => onCtxChange({ ...ctx, manualStatus: e.target.value as ManualStatus })}
+                  aria-label="Manual label"
+                  className="text-[11px] px-1.5 py-0.5 rounded border border-gray-300"
+                >
+                  {MANUAL_STATUSES.map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              ) : (
+                <span data-manual-label className="text-[11px] px-1.5 py-0.5 rounded border border-gray-200 text-gray-600">
+                  {manualStatusOf(ctx) || 'Working'}
+                </span>
+              )}
               <button
                 type="button"
                 onClick={() => setRenameOpen(true)}
@@ -150,7 +160,9 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
                 Assign number
               </button>
               <p className="w-full text-[10px] text-gray-400">
-                Master / Working is a label only. It does not issue, register or number the manual. Saved on the next Save Draft.
+                {owner
+                  ? 'Master / Working is a label only. It does not issue, register or number the manual. Saved on the next Save Draft.'
+                  : 'Master / Working is a label only. Only the owner can change it.'}
               </p>
             </div>
           ) : (
