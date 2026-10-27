@@ -32,15 +32,17 @@ afterEach(() => {
   host?.remove();
 });
 
-describe('Master / Working select', () => {
-  it('renders for the owner', async () => {
+describe('Master / Working badge (dropdown removed)', () => {
+  it('shows the Master badge for the owner (no select)', async () => {
     const h = await render(OWNER_EMAIL);
-    expect(h.querySelector('select[aria-label="Manual label"]')).not.toBeNull();
+    expect(h.querySelector('select[aria-label="Manual label"]')).toBeNull();
+    expect(h.querySelector('[data-manual-label]')?.getAttribute('data-manual-label') || h.querySelector('[data-manual-label]')?.textContent).toMatch(/Master/);
+    expect(h.querySelector('[data-manual-badge="master"]')).not.toBeNull();
   });
 
-  it.each(['writer@motorcontrols.com', null])('is not rendered for %s, who sees the label as text', async (email) => {
+  it.each(['writer@motorcontrols.com', null])('shows the Master badge for %s with no select', async (email) => {
     const h = await render(email);
     expect(h.querySelector('select[aria-label="Manual label"]')).toBeNull();
-    expect(h.querySelector('[data-manual-label]')?.textContent).toBe('Master');
+    expect(h.querySelector('[data-manual-label]')?.textContent).toMatch(/Master/);
   });
 });

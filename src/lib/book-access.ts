@@ -66,3 +66,17 @@ export class MasterKeepsKeyError extends Error {
     this.name = 'MasterKeepsKeyError';
   }
 }
+
+export const MASTER_STALE_MESSAGE =
+  'The Master changed since you opened it. Reload the page, then make your edits again.';
+export const MASTER_STALE_CODE = 'MASTER_STALE';
+
+/** Owner Save Draft on a Master whose row changed since the tab loaded. */
+export class MasterStaleError extends Error {
+  readonly code = MASTER_STALE_CODE;
+  constructor() {
+    super(MASTER_STALE_MESSAGE);
+    this.name = 'MasterStaleError';
+  }
+}
+

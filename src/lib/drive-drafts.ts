@@ -21,6 +21,10 @@ export type DriveDraftSummary = {
   sizeBytes?: number;
   /** Label only, for an unnumbered manual. */
   manualStatus?: string;
+  /** Owner-set Master picker name (ctx.masterName). */
+  masterName?: string;
+  /** Working → Master key (ctx.workingOf), for Saved Drafts labels. */
+  workingOf?: string;
 };
 
 export function driveDraftsConfigured(): boolean {
@@ -203,6 +207,12 @@ export async function listDraftsFromDrive(): Promise<DriveDraftSummary[]> {
       projectType: String(ctx.projectType || ''),
       revision: String(ctx.revision || ''),
       ...(keptManualStatus(ctx, documentNumber) ? { manualStatus: keptManualStatus(ctx, documentNumber) } : {}),
+      ...(typeof ctx.masterName === 'string' && ctx.masterName.trim()
+        ? { masterName: String(ctx.masterName).trim() }
+        : {}),
+      ...(typeof ctx.workingOf === 'string' && ctx.workingOf.trim()
+        ? { workingOf: String(ctx.workingOf).trim() }
+        : {}),
       status: String(raw?.status || 'draft'),
       updatedAt: String(raw?.savedAt || raw?.updatedAt || f.modifiedTime || ''),
       createdBy: raw?.savedBy ? String(raw.savedBy) : null,

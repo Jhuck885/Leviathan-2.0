@@ -7,6 +7,22 @@ import { writeWithRoom } from '@/lib/om-local-book-cache';
 export const OM_AUTOSAVE_KEY = 'mci_carta_autosave';
 export const OM_AUTOSAVE_EVENT = 'om-autosave-changed';
 
+/** While a Master is open, autosave is forced off (PLAN §2b / spec §7.1). Preference is unchanged. */
+let masterAutosaveLocked = false;
+
+export function isMasterAutosaveLocked(): boolean {
+  return masterAutosaveLocked;
+}
+
+/** Builder sets this when the open book is a Master; clears on leave. */
+export function setMasterAutosaveLocked(locked: boolean): void {
+  if (masterAutosaveLocked === locked) return;
+  masterAutosaveLocked = locked;
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OM_AUTOSAVE_EVENT, { detail: isOmAutosaveOn() }));
+  }
+}
+
 export type AutosavePayload = {
   documentNumber: string;
   ctx: Record<string, unknown>;
@@ -21,6 +37,7 @@ export type AutosavePayload = {
 };
 
 export function isOmAutosaveOn(): boolean {
+  if (masterAutosaveLocked) return false;
   if (typeof window === 'undefined') return true;
   try {
     const raw = localStorage.getItem(OM_AUTOSAVE_KEY);

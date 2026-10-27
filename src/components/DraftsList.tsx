@@ -4,9 +4,11 @@ import { useContext, useEffect, useState, useCallback, useMemo } from 'react';
 import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { omBuilderHref } from '@/lib/om-draft-boot';
-import { draftDeletePrompt, draftsBulkDeletePrompt, isPlaceholderDocNumber, unnumberedDisplayName, unnumberedLabel } from '@/lib/om-unnumbered';
+import { draftDeletePrompt, draftsBulkDeletePrompt, isPlaceholderDocNumber, masterDisplayTitle, publishedDateCentral, unnumberedDisplayName, unnumberedLabel } from '@/lib/om-unnumbered';
 import { forgetDeletedBook } from '@/lib/om-open-context';
 import { isOwner } from '@/lib/owner';
+import { bookRole } from '@/lib/om-book-role';
+import { ManualStatusBadge } from './ManualStatusBadge';
 import { SessionEmailContext } from '@/lib/session-email-context';
 
 type DraftSummary = {
@@ -22,6 +24,8 @@ type DraftSummary = {
   updatedBy: string | null;
   sizeBytes?: number;
   manualStatus?: string;
+  masterName?: string;
+  workingOf?: string;
 };
 
 function formatWhen(iso: string): string {
@@ -52,6 +56,30 @@ function shortEmail(email: string | null | undefined): string {
   return local;
 }
 
+
+function masterRowName(d: DraftSummary): string {
+  return masterDisplayTitle(d);
+}
+
+/** Working row title: "<Master name> · Working" when linked; else Unnumbered (Working). */
+function workingRowName(d: DraftSummary, byKey: Map<string, DraftSummary>): string {
+  const of = String(d.workingOf || '').trim();
+  if (of) {
+    const m = byKey.get(of.toUpperCase()) || byKey.get(of);
+    if (m) return `${masterRowName(m)} · Working`;
+    return 'Unnumbered (Working)';
+  }
+  return unnumberedLabel(d);
+}
+
+function draftRowTitle(d: DraftSummary, byKey: Map<string, DraftSummary>): string {
+  const role = bookRole(d.documentNumber, d);
+  if (role === 'master') return masterRowName(d);
+  if (role === 'working') return workingRowName(d, byKey);
+  if (isPlaceholderDocNumber(d.documentNumber)) return unnumberedLabel(d);
+  return d.documentNumber;
+}
+
 export function DraftsList({ compact = false }: { compact?: boolean }) {
   const router = useRouter();
   const [drafts, setDrafts] = useState<DraftSummary[]>([]);
@@ -61,6 +89,15 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   const [selected, setSelected] = useState<Set<string>>(new Set());
   // Deleting a book is owner-only (the server refuses everyone else).
   const canDelete = isOwner(useContext(SessionEmailContext));
+  const draftsByKey = useMemo(() => {
+    const m = new Map<string, DraftSummary>();
+    for (const d of drafts) {
+      m.set(d.documentNumber, d);
+      m.set(d.documentNumber.toUpperCase(), d);
+    }
+    return m;
+  }, [drafts]);
+
   const [database, setDatabase] = useState<boolean | null>(null);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
@@ -72,6 +109,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     projectType: string;
     manualStatus?: string;
   } | null>(null);
+  const [deleteConfirm, setDeleteConfirm] = useState<DraftSummary | null>(null);
 
   const [total, setTotal] = useState<number | null>(null);
 
@@ -223,25 +261,32 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
     return true;
   };
 
-  const removeDraft = async (d: DraftSummary) => {
+  const finishDelete = async (d: DraftSummary) => {
     const docNum = d.documentNumber;
-    if (!confirm(draftDeletePrompt(d))) {
-      return;
-    }
     setDeleting(true);
     try {
       await removeOne(docNum);
-      setDrafts((prev) => prev.filter((d) => d.documentNumber !== docNum));
+      setDrafts((prev) => prev.filter((x) => x.documentNumber !== docNum));
       setSelected((prev) => {
         const next = new Set(prev);
         next.delete(docNum);
         return next;
       });
+      setDeleteConfirm(null);
     } catch (e) {
       alert(e instanceof Error ? e.message : 'Delete failed');
     } finally {
       setDeleting(false);
     }
+  };
+
+  const removeDraft = async (d: DraftSummary) => {
+    if (bookRole(d.documentNumber, d) === 'master') {
+      setDeleteConfirm(d);
+      return;
+    }
+    if (!confirm(draftDeletePrompt(d))) return;
+    await finishDelete(d);
   };
 
   const removeSelected = async () => {
@@ -347,13 +392,28 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     />
                   ) : null}
                   <div className="min-w-0 flex-1">
-                    <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
-                      {isPlaceholderDocNumber(d.documentNumber) ? unnumberedLabel(d) : d.documentNumber}
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {bookRole(d.documentNumber, d) === 'master' || bookRole(d.documentNumber, d) === 'working' ? (
+                        <ManualStatusBadge
+                          kind={bookRole(d.documentNumber, d) === 'master' ? 'master' : 'working'}
+                          owner={canDelete}
+                        />
+                      ) : null}
+                      <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
+                        {draftRowTitle(d, draftsByKey)}
+                      </div>
                     </div>
+                    {bookRole(d.documentNumber, d) === 'master' && !String(d.masterName || '').trim() && canDelete ? (
+                      <div className="text-[10px] text-gray-400 mt-0.5">Name it to show it in the picker.</div>
+                    ) : null}
                     <div className="text-[12px] font-medium mt-1">{d.client || '\u2014'}</div>
                     <div className="text-[11px] text-gray-500">{d.description || '\u2014'}</div>
                     <div className="text-[10px] text-gray-400 mt-1">
-                      {formatSize(d.sizeBytes)} · {formatWhen(d.updatedAt)}
+                      {bookRole(d.documentNumber, d) === 'master'
+                        ? (publishedDateCentral(d.updatedAt)
+                            ? `Published ${publishedDateCentral(d.updatedAt)}`
+                            : formatWhen(d.updatedAt))
+                        : `${formatSize(d.sizeBytes)} · ${formatWhen(d.updatedAt)}`}
                     </div>
                   </div>
                 </label>
@@ -366,15 +426,17 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                   >
                     {opening === d.documentNumber ? 'Opening\u2026' : 'Open'}
                   </button>
-                  <button
-                    type="button"
-                    disabled={deleting || isPlaceholderDocNumber(d.documentNumber)}
-                    title={isPlaceholderDocNumber(d.documentNumber) ? 'Open the manual, then use Assign number' : undefined}
-                    onClick={() => startRename(d)}
-                    className="text-[12px] font-semibold text-gray-700 border border-gray-300 px-3 py-2 rounded disabled:opacity-40 disabled:cursor-not-allowed"
-                  >
-                    Change #
-                  </button>
+                  {bookRole(d.documentNumber, d) === 'document' ? (
+                    <button
+                      type="button"
+                      disabled={deleting || isPlaceholderDocNumber(d.documentNumber)}
+                      title={isPlaceholderDocNumber(d.documentNumber) ? 'Open the manual, then use Assign number' : undefined}
+                      onClick={() => startRename(d)}
+                      className="text-[12px] font-semibold text-gray-700 border border-gray-300 px-3 py-2 rounded disabled:opacity-40 disabled:cursor-not-allowed"
+                    >
+                      Change #
+                    </button>
+                  ) : null}
                   {canDelete ? (
                     <button
                       type="button"
@@ -430,12 +492,33 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       </td>
                     ) : null}
                     <td className="py-2.5 pr-2 align-top">
-                      <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
-                        {isPlaceholderDocNumber(d.documentNumber) ? unnumberedLabel(d) : d.documentNumber}
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {bookRole(d.documentNumber, d) === 'master' || bookRole(d.documentNumber, d) === 'working' ? (
+                          <ManualStatusBadge
+                            kind={bookRole(d.documentNumber, d) === 'master' ? 'master' : 'working'}
+                            owner={canDelete}
+                          />
+                        ) : null}
+                        <div className="font-mono text-[11px] font-semibold text-mci-charcoal break-all">
+                          {draftRowTitle(d, draftsByKey)}
+                        </div>
                       </div>
+                      {bookRole(d.documentNumber, d) === 'master' && !String(d.masterName || '').trim() && canDelete ? (
+                        <div className="text-[10px] text-gray-400 mt-0.5">Name it to show it in the picker.</div>
+                      ) : null}
                       <div className="text-[10px] text-gray-400 mt-0.5">
-                        {d.projectType || '\u2014'} · Rev {d.revision || '\u2014'} · draft
-                        {d.manualStatus === 'Master' && !isPlaceholderDocNumber(d.documentNumber) ? ' · Master' : ''}
+                        {bookRole(d.documentNumber, d) === 'master'
+                          ? (publishedDateCentral(d.updatedAt)
+                              ? `Published ${publishedDateCentral(d.updatedAt)}`
+                              : `${d.projectType || '\u2014'} · Rev ${d.revision || '\u2014'} · draft`)
+                          : (
+                            <>
+                              {d.projectType || '\u2014'} · Rev {d.revision || '\u2014'} · draft
+                              {bookRole(d.documentNumber, d) === 'document' && d.manualStatus === 'Master'
+                                ? ' · Master'
+                                : ''}
+                            </>
+                          )}
                       </div>
                     </td>
                     <td className="py-2.5 pr-2 align-top">
@@ -458,15 +541,17 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       >
                         {opening === d.documentNumber ? 'Opening\u2026' : 'Open'}
                       </button>
-                      <button
-                        type="button"
-                        disabled={deleting || isPlaceholderDocNumber(d.documentNumber)}
-                        title={isPlaceholderDocNumber(d.documentNumber) ? 'Open the manual, then use Assign number' : undefined}
-                        onClick={() => startRename(d)}
-                        className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1 disabled:opacity-40 disabled:cursor-not-allowed"
-                      >
-                        Change #
-                      </button>
+                      {bookRole(d.documentNumber, d) === 'document' ? (
+                        <button
+                          type="button"
+                          disabled={deleting || isPlaceholderDocNumber(d.documentNumber)}
+                          title={isPlaceholderDocNumber(d.documentNumber) ? 'Open the manual, then use Assign number' : undefined}
+                          onClick={() => startRename(d)}
+                          className="text-[11px] font-semibold text-gray-700 border border-gray-300 hover:border-mci-red hover:text-mci-red px-2 py-1 rounded mr-1 disabled:opacity-40 disabled:cursor-not-allowed"
+                        >
+                          Change #
+                        </button>
+                      ) : null}
                       {canDelete ? (
                         <button
                           type="button"
@@ -486,6 +571,47 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
         </>
       ) : null}
 
+
+      {deleteConfirm ? (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="delete-master-title"
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/40 p-4"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') setDeleteConfirm(null);
+          }}
+        >
+          <div className="w-full max-w-md rounded-md bg-white border border-[#E0E0E0] shadow-lg p-4">
+            <h2 id="delete-master-title" className="text-[16px] font-semibold text-[#1C1C1C] mb-2">
+              Delete this Master?
+            </h2>
+            <p className="text-[13px] text-[#4A4A4A] mb-4">
+              Everyone loses {masterRowName(deleteConfirm)} as a template. Documents made from it
+              aren&apos;t changed. Its Working copy stays, marked unlinked.
+            </p>
+            <div className="flex justify-end gap-2">
+              <button
+                type="button"
+                autoFocus
+                disabled={deleting}
+                onClick={() => setDeleteConfirm(null)}
+                className="h-8 px-3 rounded border border-gray-300 text-[12px] font-semibold text-[#1C1C1C]"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                disabled={deleting}
+                onClick={() => void finishDelete(deleteConfirm)}
+                className="h-8 px-3 rounded text-[12px] font-semibold text-white bg-[#C41230] hover:bg-[#A00E28]"
+              >
+                {deleting ? 'Deleting…' : 'Delete Master'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
       <RenameDocumentDialog
         open={!!renameFrom}
         from={renameFrom || ''}

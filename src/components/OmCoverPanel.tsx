@@ -1,6 +1,7 @@
 'use client';
 
 import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
+import { bookRole } from '@/lib/om-book-role';
 import { useRef } from 'react';
 import {
   type OmCoverData,
@@ -50,6 +51,8 @@ interface Props {
   wetTemplateId?: string;
   projectNumber?: string;
   onDocumentNumberChange?: (next: string) => void;
+  /** When Master, Document number hint explains Masters stay unnumbered. */
+  manualStatus?: unknown;
 }
 
 function brandLabel(projectType: string): string {
@@ -109,6 +112,7 @@ export function OmCoverPanel({
   projectType,
   wetTemplateId,
   projectNumber,
+  manualStatus,
 }: Props) {
   const fileRef = useRef<HTMLInputElement>(null);
   const type = resolveDivisionProjectType(projectType, documentNumber);
@@ -179,12 +183,20 @@ export function OmCoverPanel({
               value={displayDocNumber(documentNumber)}
               readOnly
               className="w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded bg-gray-50 text-gray-800"
-              placeholder={isPlaceholderDocNumber(documentNumber) ? 'Unnumbered. Use Assign number above when you have one.' : COVER_NUMBER_EXAMPLE}
+              placeholder={
+                bookRole(documentNumber, { manualStatus }) === 'master'
+                  ? 'Masters stay unnumbered'
+                  : isPlaceholderDocNumber(documentNumber)
+                    ? 'Unnumbered. Use Assign number above when you have one.'
+                    : COVER_NUMBER_EXAMPLE
+              }
             />
             <p className="text-[10px] text-gray-400 mt-1">
-              {isPlaceholderDocNumber(documentNumber)
-                ? 'Prints on the cover and in the header of every page once assigned. Use Assign number to give this manual its number.'
-                : 'Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.'}
+              {bookRole(documentNumber, { manualStatus }) === 'master'
+                ? 'Masters stay unnumbered. Each document made from it gets its own number.'
+                : isPlaceholderDocNumber(documentNumber)
+                  ? 'Prints on the cover and in the header of every page once assigned. Use Assign number to give this manual its number.'
+                  : 'Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.'}
             </p>
           </div>
 
