@@ -1,12 +1,12 @@
 // @vitest-environment jsdom
 // Print-output freeze for every builder and template combination (fixtures/builder-print-cases.ts),
-// taken on main b01ba4a before the shared-core refactor. Tests only: a change to any hash means the
-// printed book changed. Covers the print HTML (buildOmDocumentHtml), the print header and CSS, the
+// taken on main before the shared-core refactor (re-baselined on main 57d32f6 for #128's bold,
+// centred table headers). Tests only: a change to any hash means the printed book changed. Covers the print HTML (buildOmDocumentHtml), the print header and CSS, the
 // branded print DOM exportOmPdf writes into its window before print(), the Pages layout frame
 // (layoutPrintPages) and the text PDF fallback bytes. jsdom has no layout, so page measures read 0;
 // nothing here starts Chrome.
 import { createHash } from 'node:crypto';
-import { writeFileSync } from 'node:fs';
+import { mkdirSync, writeFileSync } from 'node:fs';
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const saved = vi.hoisted(() => ({ bytes: [] as Uint8Array[] }));
@@ -21,11 +21,22 @@ import { pageHeaderHtml } from '@/lib/om-front-matter';
 import { isMntFilterExport } from '@/lib/om-mnt-prune';
 import { buildPrintCss, exportOmPdf } from '@/lib/om-pdf-export';
 import { layoutPrintPages, printFilename, resolvePrintProjectType } from '@/lib/om-page-layout';
-import { atRevisionDate, REVISION_DATE } from './fixtures/revision-date';
+import { atRevisionDate } from './fixtures/revision-date';
 import { PRINT_CASES, printBook, type PrintBook } from './fixtures/builder-print-cases';
 import { FROZEN, type Frozen } from './fixtures/builder-print-frozen';
 
 const sha = (b: string | Uint8Array) => createHash('sha256').update(b).digest('hex');
+
+// PRINT_FREEZE_RAW=<dir>: also write what each hash is taken of to <dir>/<case>.<field>, so a
+// re-baseline can be diffed for what actually changed.
+const RAW = process.env.PRINT_FREEZE_RAW;
+function hashed(key: string, field: string, b: string | Uint8Array): string {
+  if (RAW) {
+    mkdirSync(RAW, { recursive: true });
+    writeFileSync(`${RAW}/${key}.${field}`, b);
+  }
+  return sha(b);
+}
 
 /**
  * jsdom never loads images, so the print passes would wait out their 12 s image timeout and 400 ms
@@ -104,17 +115,17 @@ async function freeze(key: string): Promise<Frozen> {
     printType: type,
     mntPrune: isMntFilterExport(filename, html),
     majors,
-    html: sha(html),
-    header: sha(pageHeaderHtml(book.ctx.projectType, docNumber, book.ctx.wetTemplateId)),
-    css: sha(buildPrintCss(brandTableBlue(type), type)),
-    printDom: sha(win.dom),
+    html: hashed(key, 'html', html),
+    header: hashed(key, 'header', pageHeaderHtml(book.ctx.projectType, docNumber, book.ctx.wetTemplateId)),
+    css: hashed(key, 'css', buildPrintCss(brandTableBlue(type), type)),
+    printDom: hashed(key, 'printDom', win.dom),
     printAlerts: win.alerts,
     packErrors: win.result.packErrors,
-    layoutDom: sha(layout.dom),
-    layoutCss: sha(layout.css),
+    layoutDom: hashed(key, 'layoutDom', layout.dom),
+    layoutCss: hashed(key, 'layoutCss', layout.css),
     footRule: layout.footRule,
     layoutPages: layout.pages,
-    textPdf: sha(pdf),
+    textPdf: hashed(key, 'textPdf', pdf),
   };
 }
 
@@ -122,7 +133,10 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   vi.useFakeTimers({ toFake: ['Date'] });
-  vi.setSystemTime(REVISION_DATE);
+  // A fixed instant, not REVISION_DATE (local noon), so the text PDF's CreationDate/ModDate (pdf-lib
+  // writes them in UTC) are the same in every time zone. It is noon CDT on 10.19.2026, when the
+  // hashes were taken; the HTML's printed dates still come from atRevisionDate.
+  vi.setSystemTime(new Date('2026-10-19T17:00:00Z'));
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -130,11 +144,12 @@ afterEach(() => {
 });
 
 // PRINT_FREEZE_DUMP=<file>: write what each case prints now to <file> as JSON instead of comparing
-// (for an intended re-baseline; copy the values into fixtures/builder-print-frozen.ts by hand).
+// (for an intended re-baseline; copy the values into fixtures/builder-print-frozen.ts).
 const DUMP = process.env.PRINT_FREEZE_DUMP;
 const dumped: Record<string, Frozen> = {};
+// Per case: generous, since one case (ps-wtp) once stalled past 120 s on a loaded box.
 
-describe('builder print freeze (main b01ba4a)', () => {
+describe('builder print freeze', () => {
   if (DUMP) afterAll(() => writeFileSync(DUMP, JSON.stringify(dumped, null, 2)));
 
   it.skipIf(!!DUMP)('freezes every case in the matrix, and only those', () => {
@@ -146,6 +161,6 @@ describe('builder print freeze (main b01ba4a)', () => {
       const now = await freeze(key);
       if (DUMP) dumped[key] = now;
       else expect(now).toEqual(FROZEN[key]);
-    }, 120_000);
+    }, 600_000);
   }
 });
