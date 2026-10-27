@@ -943,7 +943,7 @@ export function SectionMediaControls({
                 </th>
               ))}
               <th
-                className="text-white text-[10px] font-semibold px-1 py-1.5 w-[44px]"
+                className="text-white text-[10px] font-bold text-center px-1 py-1.5 w-[44px]"
                 style={{ backgroundColor: headerBlue }}
               >
                 {' '}
