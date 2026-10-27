@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { deleteBook, loadBook } from '@/lib/draft-cabinet';
 import { BOOK_DELETE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
+import { bookAccess, MISSING_BOOK_BODY } from '@/lib/book-access';
 import { BookMatchAmbiguousError } from '@/repositories/implementations/prisma-om-manual-repository';
 
 export const runtime = 'nodejs';
@@ -24,8 +25,9 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   try {
     const draft = await loadBook(documentNumber);
-    if (!draft) {
-      return NextResponse.json({ draft: null, database: true }, { status: 404 });
+    // A Working book is the owner's: anyone else gets the same answer as for a missing book.
+    if (!draft || !bookAccess(session.user.email, documentNumber, draft, 'read').ok) {
+      return NextResponse.json(MISSING_BOOK_BODY, { status: 404 });
     }
     return NextResponse.json({ draft, database: true });
   } catch (err) {

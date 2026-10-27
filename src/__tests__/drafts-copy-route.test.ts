@@ -74,7 +74,7 @@ function seed(n: string, projectType: string) {
     id: 'seed-' + n,
     documentNumber: n,
     templateId: 'plh-goby',
-    ctx: { documentNumber: n, projectType, projectNumber: '1234567', client: 'Old Client', description: 'Old Job', wetTemplateId: 'plh-goby', sectionOverrides: { hidden: ['s2_2_1'], titles: {}, numbers: {} } },
+    ctx: { documentNumber: n, ...(n === MASTER ? { manualStatus: 'Master' } : {}), projectType, projectNumber: '1234567', client: 'Old Client', description: 'Old Job', wetTemplateId: 'plh-goby', sectionOverrides: { hidden: ['s2_2_1'], titles: {}, numbers: {} } },
     fields: { s1_1: 'Master text' },
     customSections: { 12: [{ id: 'c1', title: 'Custom major' }] },
     mediaMap: { s1: { images: [{ id: 'i1', dataUrl: 'data:image/png;base64,AAAA' }], alerts: [], tables: [] } },

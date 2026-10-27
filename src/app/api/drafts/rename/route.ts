@@ -18,6 +18,7 @@ import {
 } from '@/lib/draft-number-guard';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 import { RegisterGateError } from '@/lib/register-new-book';
+import { BookAccessError, MasterKeepsKeyError } from '@/lib/book-access';
 
 export const runtime = 'nodejs';
 
@@ -67,6 +68,8 @@ export async function POST(req: NextRequest) {
     const saved = await renameBook({ from, to, ctxPatch, email: session.user.email });
     return NextResponse.json({ ...saved, from, to });
   } catch (err) {
+    if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
+    if (err instanceof MasterKeepsKeyError) return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     if (err instanceof NumberTargetError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }

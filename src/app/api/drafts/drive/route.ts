@@ -8,6 +8,8 @@ import { checkRegisterBeforeStore, loadBook, nonOwnerCtx } from '@/lib/draft-cab
 import { isOwner } from '@/lib/owner';
 import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
+import { assertBookAccess, BookAccessError } from '@/lib/book-access';
+import { looksPlaceholder } from '@/lib/om-book-role';
 
 export const runtime = 'nodejs';
 
@@ -46,11 +48,15 @@ export async function POST(req: NextRequest) {
     if (!documentNumber) {
       return NextResponse.json({ error: 'documentNumber required' }, { status: 400 });
     }
+    const owner = isOwner(session.user.email);
+    const stored = owner ? null : await loadBook(documentNumber);
+    // As in Save Draft: Working books are the owner's, Masters read-only, new unnumbered keys owner-only.
+    if (!owner && looksPlaceholder(documentNumber)) assertBookAccess(session.user.email, documentNumber, stored, 'write');
     // The same register rules as Save Draft: no book on a number that is not on the register.
     await checkRegisterBeforeStore(documentNumber);
     // Master is the owner's label, as in Save Draft: anyone else keeps the stored label.
     // Leaving ctx out, or sending one that is not an object, cannot clear a stored label either.
-    const ctx = isOwner(session.user.email) ? body.ctx : nonOwnerCtx(documentNumber, body.ctx, await loadBook(documentNumber));
+    const ctx = owner ? body.ctx : nonOwnerCtx(documentNumber, body.ctx, stored);
     const saved = await saveDraftToDrive({
       documentNumber,
       body: {
@@ -63,6 +69,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ok: true, configured: true, ...saved });
   } catch (err) {
+    if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
     if (err instanceof SupersededBookError || err instanceof UnregisteredBookError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }

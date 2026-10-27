@@ -69,6 +69,7 @@ import { POST as SAVE } from '@/app/api/drafts/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { POST as RENAME } from '@/app/api/drafts/rename/route';
 import { OWNER_EMAIL } from '@/lib/owner';
+import { MASTER_READ_ONLY_CODE, MASTER_READ_ONLY_MESSAGE, OWNER_ONLY_START_CODE, OWNER_ONLY_START_MESSAGE } from '@/lib/book-access';
 
 const num = (rev: string) => `MCI\u2013TRT-9999997\u2013E2E GATE2\u2013PLANT\u2013OMM\u2013REV${rev}`;
 const BASE = 'TRT|9999997|OMM';
@@ -118,7 +119,8 @@ describe('Save Draft needs a register row for a new numbered book', () => {
     expect(stored(num('0.1'))?.fields?.marker).toBe('new');
   });
 
-  it('unnumbered manuals and templates need no row', async () => {
+  it('unnumbered manuals (the owner) and templates need no row', async () => {
+    who.email = OWNER_EMAIL;
     for (const n of [U, 'TEMPLATE::user:x']) expect((await save(n)).status).toBe(200);
   });
 
@@ -131,9 +133,13 @@ describe('Save Draft needs a register row for a new numbered book', () => {
 });
 
 describe('Master is the owner\'s label', () => {
-  it('anyone else\'s new unnumbered manual sent as Master is stored as Working', async () => {
-    expect((await save(U, { manualStatus: 'Master' })).status).toBe(200);
-    expect(stored(U)?.ctx?.manualStatus).toBe('Working');
+  it('anyone else cannot start an unnumbered manual, as Master or not: 403 and nothing stored', async () => {
+    for (const status of ['Master', 'Working', undefined]) {
+      const res = await save(U, { manualStatus: status });
+      expect(res.status).toBe(403);
+      expect(await res.json()).toEqual({ error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE });
+    }
+    expect(stored(U)).toBeUndefined();
   });
 
   it('anyone else\'s new numbered book cannot start as a Master', async () => {
@@ -147,15 +153,21 @@ describe('Master is the owner\'s label', () => {
     who.email = OWNER_EMAIL;
     expect((await save(U, { manualStatus: 'Master' }, 'owner')).status).toBe(200);
     expect(stored(U)?.ctx?.manualStatus).toBe('Master');
-    who.email = WRITER;
-    expect((await save(U, { manualStatus: 'Working' }, 'writer')).status).toBe(200);
-    expect(stored(U)?.ctx?.manualStatus).toBe('Master');
-    expect(stored(U)?.fields?.marker).toBe('writer');
-
     const U2 = 'UNNUMBERED-zzzzzzzzzz0123456789';
-    expect((await save(U2, { manualStatus: 'Working' })).status).toBe(200);
-    expect((await save(U2, { manualStatus: 'Master' })).status).toBe(200);
+    expect((await save(U2, { manualStatus: 'Working' }, 'owner')).status).toBe(200);
+    who.email = WRITER;
+    // The Master is read-only for anyone else.
+    const master = await save(U, { manualStatus: 'Working' }, 'writer');
+    expect(master.status).toBe(403);
+    expect(await master.json()).toEqual({ error: MASTER_READ_ONLY_MESSAGE, code: MASTER_READ_ONLY_CODE });
+    expect(stored(U)?.ctx?.manualStatus).toBe('Master');
+    expect(stored(U)?.fields?.marker).toBe('owner');
+    // A Working book answers as a key with no book does (cannot start).
+    const working = await save(U2, { manualStatus: 'Master' }, 'writer');
+    expect(working.status).toBe(403);
+    expect(await working.json()).toEqual({ error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE });
     expect(stored(U2)?.ctx?.manualStatus).toBe('Working');
+    expect(stored(U2)?.fields?.marker).toBe('owner');
   });
 
   it('the owner sets and clears Master as before', async () => {
@@ -166,11 +178,20 @@ describe('Master is the owner\'s label', () => {
     expect(stored(U)?.ctx?.manualStatus).toBe('Working');
   });
 
-  it('anyone else\'s same-number rename cannot set Master', async () => {
+  it('anyone else\'s same-number rename cannot set Master or change the book', async () => {
+    who.email = OWNER_EMAIL;
     expect((await save(U, { manualStatus: 'Working' })).status).toBe(200);
+    who.email = WRITER;
     const res = await post(RENAME, '/api/drafts/rename', { from: U, to: U, ctx: { manualStatus: 'Master', client: 'NEW CLIENT' } });
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(404);
     expect(stored(U)?.ctx?.manualStatus).toBe('Working');
-    expect(stored(U)?.ctx?.client).toBe('NEW CLIENT');
+    expect(stored(U)?.ctx?.client).toBeUndefined();
+    who.email = OWNER_EMAIL;
+    expect((await save(U, { manualStatus: 'Master' })).status).toBe(200);
+    who.email = WRITER;
+    const onMaster = await post(RENAME, '/api/drafts/rename', { from: U, to: U, ctx: { client: 'NEW CLIENT' } });
+    expect(onMaster.status).toBe(403);
+    expect((await onMaster.json()).code).toBe(MASTER_READ_ONLY_CODE);
+    expect(stored(U)?.ctx?.client).toBeUndefined();
   });
 });

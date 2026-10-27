@@ -114,6 +114,8 @@ import { POST as SAVE } from '@/app/api/drafts/route';
 import { POST as DRIVE_SAVE } from '@/app/api/drafts/drive/route';
 import { POST as COPY } from '@/app/api/drafts/copy/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
+import { OWNER_EMAIL } from '@/lib/owner';
+import { OWNER_ONLY_START_CODE } from '@/lib/book-access';
 
 const U = 'UNNUMBERED-abcdefghij0123456789';
 const A = 'MCI\u2013TRT-9999997\u2013E2E GATE2\u2013PLANT\u2013OMM\u2013REV0.1';
@@ -161,6 +163,7 @@ beforeEach(() => {
 describe('Assign number and Correct number keep the book with its register row', () => {
   it('assigning a number not on the register moves the book and adds its Current row', async () => {
     seed(U);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     const res = await rename(U, A);
     expect(res.status).toBe(200);
     expect(db.rows.has(U)).toBe(false);
@@ -171,6 +174,7 @@ describe('Assign number and Correct number keep the book with its register row',
 
   it('a number already on the register: the book moves onto that row and no row is added', async () => {
     seed(U);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     reg.entries.push({ id: 'mine', documentNumber: A, baseKey: BASE, status: 'Current' });
     expect((await rename(U, A)).status).toBe(200);
     expect(db.rows.has(A)).toBe(true);
@@ -179,6 +183,7 @@ describe('Assign number and Correct number keep the book with its register row',
 
   it('a document with another Current number: 409, the book stays where it was, no row added', async () => {
     seed(U);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     const current = { id: 'cur', documentNumber: A.replace('REV0.1', 'REV0'), baseKey: BASE, status: 'Current' };
     reg.entries.push(current);
     const res = await rename(U, A);
@@ -199,6 +204,7 @@ describe('Assign number and Correct number keep the book with its register row',
 
   it('the move fails (a book already on the number): the new row is taken back', async () => {
     seed(U);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     seed(A);
     const res = await rename(U, A);
     expect(res.status).toBe(409);
@@ -209,6 +215,7 @@ describe('Assign number and Correct number keep the book with its register row',
 
   it('the register cannot be read: 503 and nothing moves', async () => {
     seed(U);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     reg.down = true;
     const res = await rename(U, A);
     expect(res.status).toBe(503);
@@ -230,6 +237,7 @@ describe('Assign number and Correct number keep the book with its register row',
 
   it('a same-number save and a move to an unnumbered key need no row', async () => {
     seed(U);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     expect((await rename(U, U, { client: 'C' })).status).toBe(200);
     expect(reg.entries).toEqual([]);
   });
@@ -268,6 +276,7 @@ describe('the Drive-only save follows Save Draft', () => {
     drive.configured = true;
     reg.entries.push({ id: 'mine', documentNumber: A, baseKey: BASE, status: 'Current' });
     expect((await driveSave(A)).status).toBe(200);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     expect((await driveSave(U)).status).toBe(200);
     expect(drive.save).toHaveBeenCalledTimes(2);
   });
@@ -300,8 +309,11 @@ describe('the Drive-only save keeps Master the owner\'s label', () => {
   it('another account cannot start a new book as Master', async () => {
     expect((await driveSave(A, { documentNumber: A, manualStatus: 'Master' })).status).toBe(200);
     expect(savedCtx()).not.toHaveProperty('manualStatus');
-    expect((await driveSave(U, { documentNumber: U, manualStatus: 'Master' })).status).toBe(200);
-    expect((drive.save.mock.calls[1][0] as { body: { ctx: Record<string, unknown> } }).body.ctx.manualStatus).toBe('Working');
+    // Nor start an unnumbered manual at all.
+    const res = await driveSave(U, { documentNumber: U, manualStatus: 'Master' });
+    expect(res.status).toBe(403);
+    expect((await res.json()).code).toBe(OWNER_ONLY_START_CODE);
+    expect(drive.save).toHaveBeenCalledTimes(1);
   });
 
   it('the owner can still set Master', async () => {
@@ -376,6 +388,7 @@ describe('a row and a book are never left one without the other', () => {
 
   it('the row cannot be taken back: the store error is still the one reported', async () => {
     seed(U);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     seed(A);
     reg.failRemove = true;
     const res = await rename(U, A);
@@ -385,6 +398,7 @@ describe('a row and a book are never left one without the other', () => {
 
   it('Assign or Correct number onto a Superseded row: 409, nothing moves', async () => {
     seed(U);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     reg.entries.push({ id: 'old', documentNumber: A, baseKey: BASE, status: 'Superseded' });
     const res = await rename(U, A);
     expect(res.status).toBe(409);
@@ -406,6 +420,7 @@ describe('a row and a book are never left one without the other', () => {
     drive.configured = true;
     seed(A, { projectNumber: '9999997' });
     seed(U);
+    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
     reg.addError = Object.assign(new Error('Unique constraint failed on the fields: (`documentNumber`)'), { code: 'P2002' });
     const c = await copy(A, C);
     expect(c.status).toBe(409);

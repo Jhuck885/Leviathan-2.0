@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { isTemplateNumber, loadBook } from '@/lib/draft-cabinet';
-import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
+import { looksPlaceholder } from '@/lib/om-book-role';
 import { SAVE_FIRST_CODE, SAVE_FIRST_MESSAGE, checkBook, checkPasses, sameSaveStamp } from '@/lib/om-issue-check';
 import { seededAbcPhrases } from '@/lib/om-template-placeholders';
 
@@ -22,7 +22,7 @@ export async function GET(req: NextRequest) {
   if (!documentNumber) {
     return NextResponse.json({ error: 'n required' }, { status: 400 });
   }
-  if (isPlaceholderDocNumber(documentNumber) || isTemplateNumber(documentNumber)) {
+  if (looksPlaceholder(documentNumber) || isTemplateNumber(documentNumber)) {
     return NextResponse.json(
       { error: 'Check runs on numbered books only. Give this book a document number first.' },
       { status: 400 }

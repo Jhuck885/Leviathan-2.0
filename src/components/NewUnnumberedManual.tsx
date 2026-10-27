@@ -1,6 +1,8 @@
 'use client';
 
-import { useState } from 'react';
+import { useContext, useState } from 'react';
+import { SessionEmailContext } from '@/lib/session-email-context';
+import { isOwner } from '@/lib/owner';
 import { openOmSession } from '@/lib/om-open-session';
 import { newPlaceholderDocNumber, UNNUMBERED_DIVISIONS as DIVISIONS } from '@/lib/om-unnumbered';
 import { unnumberedStartChoice } from '@/lib/om-unnumbered-start';
@@ -16,6 +18,11 @@ import { OmTemplateSelects } from './OmTemplateSelects';
  * assign the number later from the builder (Assign number).
  */
 export function NewUnnumberedManual() {
+  // Only the owner starts unnumbered manuals.
+  return isOwner(useContext(SessionEmailContext)) ? <NewUnnumberedManualCard /> : null;
+}
+
+function NewUnnumberedManualCard() {
   const [division, setDivision] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

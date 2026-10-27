@@ -5,6 +5,7 @@ import { parseDocumentNumber } from '@/domain/document-number';
 import { copyBookToNewNumber } from '@/lib/draft-cabinet';
 import { NumberTargetError } from '@/lib/om-number-target';
 import { RegisterGateError } from '@/lib/register-new-book';
+import { BookAccessError } from '@/lib/book-access';
 
 export const runtime = 'nodejs';
 
@@ -32,6 +33,7 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ...saved, from, to });
   } catch (err) {
+    if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
     if (err instanceof NumberTargetError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }

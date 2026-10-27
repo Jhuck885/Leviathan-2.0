@@ -60,7 +60,8 @@ function p2002() {
   return { omManualDraft };
 });
 
-vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'writer@motorcontrols.com' } }) }));
+const who = vi.hoisted(() => ({ email: 'writer@motorcontrols.com' }));
+vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: who.email } }) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/prisma', () => ({
   isDatabaseConfigured: () => true,
@@ -854,11 +855,14 @@ describe('PR #79 r6 M1: the book is open here when Change # or Assign number ask
     seed(U, 'u');
     markOwedServerSave(U, localStorage, 1, THEM);
     const stop = openBuilderHere(U, true);
+    // Unnumbered books are the owner's.
+    who.email = 'jhuckabee@motorcontrols.com';
     try {
       await openDialog(U, { projectType: 'PS' });
       await assignTo(A);
     } finally {
       stop();
+      who.email = 'writer@motorcontrols.com';
     }
     expect(shownError()).toBe('');
     expect(calls).toEqual(['/api/drafts/rename']);

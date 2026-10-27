@@ -37,6 +37,15 @@ describe('POST /api/register', () => {
     expect(repo.add).not.toHaveBeenCalled();
   });
 
+  it('rejects any spelling of a placeholder key the same way', async () => {
+    for (const n of ['unnumbered-abcdefghij0123456789', 'UNNUMBERED\u2013abcdefghij0123456789', ' Unnumbered_abcdefghij0123456789']) {
+      const res = await post(n);
+      expect(res.status).toBe(400);
+      expect((await res.json()).error).toMatch(/unnumbered manual cannot be added/);
+    }
+    expect(repo.add).not.toHaveBeenCalled();
+  });
+
   it('still adds a real document number', async () => {
     const res = await post('MCI-PS-9999997-E2E-OMM-REV0');
     expect(res.status).toBeLessThan(300);

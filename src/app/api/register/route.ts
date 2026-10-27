@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { isDatabaseConfigured } from '@/lib/prisma';
-import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
+import { looksPlaceholder } from '@/lib/om-book-role';
 import { bareRevision, buildBaseKey, buildDocumentNumber, parseDocumentNumber } from '@/domain/document-number';
 import { PROJECT_TYPES } from '@/domain/config/project-types';
 import type { ProjectTypeCode } from '@/domain/types';
@@ -99,7 +99,7 @@ export async function POST(req: NextRequest) {
     if (!documentNumber) {
       return NextResponse.json({ error: 'documentNumber required' }, { status: 400 });
     }
-    if (isPlaceholderDocNumber(documentNumber)) {
+    if (looksPlaceholder(documentNumber)) {
       return NextResponse.json(
         { error: 'An unnumbered manual cannot be added to the register. Assign a document number first.' },
         { status: 400 }

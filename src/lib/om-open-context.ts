@@ -9,6 +9,7 @@
  * details are, first from its local draft and then from the server copy once that loads.
  */
 import { owedServerSaveKey } from './om-save-command';
+import { looksPlaceholder } from './om-book-role';
 
 /** Set on a context built from the opened manual, so the builder knows to take the loaded book's details. */
 export const OPENED_FROM_MANUAL = 'openedFromManual';
@@ -204,7 +205,11 @@ export function readBootContext(bootDoc: string, store: Store): { ctx: Ctx | nul
   return { ctx, launched };
 }
 
+export const UNNUMBERED_NOT_AVAILABLE_MESSAGE = "This manual isn't available.";
+
 export function missingManualMessage(documentNumber: string): string {
+  // An unnumbered key says nothing about the book (or whether there is one).
+  if (looksPlaceholder(documentNumber)) return UNNUMBERED_NOT_AVAILABLE_MESSAGE;
   return (
     `There is no saved manual under ${documentNumber}. It may have been renamed or deleted. ` +
     'Open it from the Dashboard.'
