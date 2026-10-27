@@ -4,6 +4,7 @@ import {
   isPlaceholderDocNumber,
   manualStatusFields,
   manualStatusOf,
+  unnumberedDisplayName,
   MANUAL_STATUSES,
   withoutManualStatus,
   type ManualStatus,
@@ -134,7 +135,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           </label>
           {unnumbered ? (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="text-[13px] font-medium">Unnumbered</div>
+              <div className="text-[13px] font-medium">{unnumberedDisplayName(ctx.documentNumber) ?? 'Unnumbered'}</div>
               {owner ? (
                 <select
                   value={manualStatusOf(ctx) || 'Working'}

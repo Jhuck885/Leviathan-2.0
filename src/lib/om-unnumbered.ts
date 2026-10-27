@@ -36,10 +36,25 @@ export function displayDocNumber(documentNumber: string | null | undefined): str
   return isPlaceholderDocNumber(n) ? '' : n;
 }
 
-/** The number to show on screen (header, prompts): "UNNUMBERED" for a placeholder, otherwise the number. */
+/**
+ * On-screen names for specific unnumbered books, keyed by their placeholder key. Display only:
+ * the stored number, ctx and content are untouched, and print output still uses the stored fields.
+ * Keyed by number because the saved data has no marker that picks out the book on its own.
+ */
+export const UNNUMBERED_DISPLAY_NAMES: Readonly<Record<string, string>> = {
+  'UNNUMBERED-cnztfb3wvftg6ete7ccg': 'WET RO - Master',
+};
+
+/** The on-screen name of a listed unnumbered book, or null. */
+export function unnumberedDisplayName(documentNumber: unknown): string | null {
+  const n = String(documentNumber || '').trim();
+  return Object.prototype.hasOwnProperty.call(UNNUMBERED_DISPLAY_NAMES, n) ? UNNUMBERED_DISPLAY_NAMES[n] : null;
+}
+
+/** The number to show on screen (header, prompts): a listed name, "UNNUMBERED" for a placeholder, otherwise the number. */
 export function uiDocNumber(documentNumber: string | null | undefined): string {
   const n = String(documentNumber || '').trim();
-  return isPlaceholderDocNumber(n) ? 'UNNUMBERED' : n;
+  return unnumberedDisplayName(n) ?? (isPlaceholderDocNumber(n) ? 'UNNUMBERED' : n);
 }
 
 /** Label only. Unnumbered manuals default to Working; numbered books have no label. */
@@ -93,6 +108,8 @@ export function renumberManualStatus(ctx: Record<string, unknown>, from: string,
 }
 
 export function unnumberedLabel(ctx: { documentNumber?: string; manualStatus?: unknown }): string {
+  const name = unnumberedDisplayName(ctx.documentNumber);
+  if (name) return name;
   return `Unnumbered (${manualStatusOf(ctx) || 'Working'})`;
 }
 
@@ -146,6 +163,7 @@ export function draftDeletePrompt(d: {
   }
   return (
     'Delete this unnumbered manual?\n\n' +
+    (unnumberedDisplayName(d.documentNumber) ? `Name: ${unnumberedDisplayName(d.documentNumber)}\n` : '') +
     `Division: ${divisionName(d.projectType)}\n` +
     `Label: ${manualStatusOf(d) || 'Working'}\n` +
     `Saved: ${savedTimeCentral(d.updatedAt)}\n\n` +
