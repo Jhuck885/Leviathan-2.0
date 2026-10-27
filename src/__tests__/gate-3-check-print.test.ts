@@ -111,6 +111,8 @@ describe('Check: cross-references in intros', () => {
     const P = fieldIdFromSectionNum(parentNum);
     const f = await run(clean({ fields: { [A]: 'Flow is 120 GPM.', [P]: `Intro. See {xref:${B}}.` }, sectionOverrides: { hidden: [B] } }));
     expect(f).toEqual([expect.objectContaining({ kind: 'xref', target: P, blocking: true })]);
+    // Named by the heading it prints under, not by its field id.
+    expect(f[0].where).toMatch(new RegExp(`^Section [\\d.]+ ${tpl.parentHeadings[parentNum]}$`));
   });
 });
 

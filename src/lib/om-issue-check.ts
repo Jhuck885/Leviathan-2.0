@@ -12,6 +12,7 @@ import { extractOverrides, migrateCustoms, type LoadedDraft } from './om-builder
 import { isHidden, resolveSectionTitle } from './om-section-overrides';
 import { selectOmTemplate } from './om-template-select';
 import { resolveXref, type XrefModel } from './om-xref';
+import { parentSlotId } from './om-section-numbering';
 import { XREF_TOKEN } from './om-rich-text';
 import { sectionTextBoxes, type MediaMap, type SectionMedia } from './om-media';
 import { renderLoadedBook } from './drafts-import/open-render';
@@ -349,7 +350,9 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
   [...new Set([...Object.keys(fields), ...Object.keys(mediaMap)])].forEach((id) => {
     if (fixedIds.has(id) || customIds.has(id) || !printedIds.has(id) || isHidden(id, overrides)) return;
     const texts = [{ part: 'text', text: str(fields[id]) }, ...mediaTexts(mediaMap[id])].filter((t) => t.text);
-    const where = printed.find((p) => p.target === id)?.where || id;
+    // A parent intro prints under the heading that stands for its template number ('s1_3' → 'parent:1.3').
+    const heads = [id, parentSlotId(id.slice(1).replace(/_/g, '.'))];
+    const where = printed.find((p) => heads.includes(p.target))?.where || id;
     if (texts.length) xrefPlaces.push({ target: id, where, texts });
   });
   (Object.values(customSections).flat() as CustomSection[]).forEach((s) => {
