@@ -2,6 +2,9 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { deleteBook, loadBook } from '@/lib/draft-cabinet';
+import { deleteLinkedBook } from '@/lib/om-master-ops';
+import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
+import { deleteDraftFromDrive, driveDraftsConfigured } from '@/lib/drive-drafts';
 import { BOOK_DELETE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 import { bookAccess, MISSING_BOOK_BODY } from '@/lib/book-access';
 import { BookMatchAmbiguousError } from '@/repositories/implementations/prisma-om-manual-repository';
@@ -57,7 +60,21 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   }
 
   try {
-    const ok = await deleteBook(documentNumber);
+    // Placeholder Master/Working deletes take the Master advisory lock so they
+    // don't race Publish or Make Working copy. Drive mirror is cleared after.
+    let ok = false;
+    if (isPlaceholderDocNumber(documentNumber)) {
+      ok = await deleteLinkedBook(session.user.email, documentNumber);
+      if (ok && driveDraftsConfigured()) {
+        try {
+          await deleteDraftFromDrive(documentNumber);
+        } catch (err) {
+          console.error('DELETE Drive after linked book', err);
+        }
+      }
+    } else {
+      ok = await deleteBook(documentNumber);
+    }
     if (!ok) {
       return NextResponse.json({ error: `No saved book for ${documentNumber}` }, { status: 404 });
     }

@@ -8,7 +8,7 @@ import { checkRegisterBeforeStore, loadBook, nonOwnerCtx } from '@/lib/draft-cab
 import { isOwner } from '@/lib/owner';
 import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
-import { assertBookAccess, BookAccessError } from '@/lib/book-access';
+import { assertBookAccess, BookAccessError, MasterStaleError } from '@/lib/book-access';
 import { looksPlaceholder } from '@/lib/om-book-role';
 
 export const runtime = 'nodejs';
@@ -69,6 +69,9 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ok: true, configured: true, ...saved });
   } catch (err) {
+    if (err instanceof MasterStaleError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
+    }
     if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
     if (err instanceof SupersededBookError || err instanceof UnregisteredBookError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });

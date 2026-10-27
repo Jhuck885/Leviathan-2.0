@@ -1,5 +1,6 @@
 'use client';
 
+import { omBuilderHref } from '@/lib/om-draft-boot';
 import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { useEffect, useState, useCallback, useRef, useMemo } from 'react';
 import Link from 'next/link';
@@ -296,8 +297,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         persistLocalNow(true);
         return { kind: 'failed', reason: 'missing-on-server' };
       }
-      // A Master is read-only for everyone but the owner: AutoSave does not send it (the server would refuse).
-      if (silent && !isOwner(emailRef.current) && bookRole(ctx.documentNumber, ctx) === 'master') return { kind: 'none' };
+      // Autosave is off on Masters: each silent save would go live for everyone. Explicit Save Draft only.
+      if (silent && bookRole(ctx.documentNumber, ctx) === 'master') return { kind: 'none' };
       // When this save took its copy of the book: an owed save marked before it is paid once it lands.
       const copiedAt = Date.now();
       const liveMedia = mediaMapRef.current || mediaMap;
@@ -334,7 +335,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         sentCopy = null;
       }
       let serverMedia = await shrinkMediaMapForSave(liveMedia);
-      const serverPayload = {
+      const serverPayload: Record<string, unknown> = {
         documentNumber: ctx.documentNumber,
         ctx: { ...ctx, sectionOverrides },
         fields,
@@ -346,6 +347,10 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         status: 'draft' as const,
         savedAt,
       };
+      // Master saves carry the stamp they were loaded at so a stale tab cannot overwrite a republish.
+      if (bookRole(ctx.documentNumber, ctx) === 'master' && serverSavedAtRef.current) {
+        serverPayload.baseUpdatedAt = serverSavedAtRef.current;
+      }
       const withoutMedia = JSON.stringify({ ...serverPayload, mediaMap: {} }).length;
       serverMedia = dropOversizedDraftImages(serverMedia, Math.max(80_000, 3_200_000 - withoutMedia));
       serverPayload.mediaMap = serverMedia;
@@ -353,8 +358,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         serverPayload.cover = { ...coverOut, systemImageDataUrl: '' };
       }
       const allPicturesSent =
-        pictureCount(serverPayload.mediaMap) === pictureCount(liveMedia) &&
-        String(serverPayload.cover.systemImageDataUrl || '') === String(coverOut.systemImageDataUrl || '');
+        pictureCount(serverPayload.mediaMap as MediaMap) === pictureCount(liveMedia) &&
+        String((serverPayload.cover as OmCoverData).systemImageDataUrl || '') === String(coverOut.systemImageDataUrl || '');
       // Once a server save is attempted, uploaded PDFs may be referenced by a draft: stop auto-deleting them.
       markPdfBlobsSaved();
       const send = async (payload: typeof serverPayload) => {
@@ -372,7 +377,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           };
         }
         const raw = await res.text();
-        let data: { ok?: boolean; error?: string; source?: string; code?: string; savedAt?: string } = {};
+        let data: { ok?: boolean; error?: string; source?: string; code?: string; savedAt?: string; updatedAt?: string } = {};
         let needsAuth = false;
         try {
           data = raw ? JSON.parse(raw) : {};
@@ -441,8 +446,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         if (!res.ok && tooBig) {
           const textOnly = {
             ...serverPayload,
-            mediaMap: dropOversizedDraftImages(serverPayload.mediaMap, 1),
-            cover: { ...serverPayload.cover, systemImageDataUrl: '' },
+            mediaMap: dropOversizedDraftImages(serverPayload.mediaMap as MediaMap, 1),
+            cover: { ...(serverPayload.cover as OmCoverData), systemImageDataUrl: '' },
           };
           const retry = await send(textOnly);
           res = retry.res;
@@ -454,7 +459,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           if (res.ok && data.ok) {
             kept = true;
             lastServerStampRef.current = stamp;
-            serverSavedAtRef.current = String(data.savedAt || '');
+            serverSavedAtRef.current = String(data.updatedAt || data.savedAt || '');
             markServerKnown(ctx.documentNumber);
             paid();
             if (!silent) {
@@ -473,7 +478,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         if (res.ok && data.ok) {
           kept = true;
           lastServerStampRef.current = stamp;
-          serverSavedAtRef.current = String(data.savedAt || '');
+          serverSavedAtRef.current = String(data.updatedAt || data.savedAt || '');
           markServerKnown(ctx.documentNumber);
           paid();
           setSupersededMsg('');
@@ -487,14 +492,20 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             // No localStorage: nothing recorded.
           }
           const onDrive = data.source === 'drive' || data.source === 'both';
+          const masterLive =
+            !silent &&
+            isOwner(emailRef.current) &&
+            bookRole(ctx.documentNumber, ctx) === 'master';
           setDraftStatus(
-            onDrive
-              ? silent
-                ? 'AutoSaved to Google Drive'
-                : 'Draft saved to Google Drive.'
-              : silent
-                ? 'AutoSaved'
-                : 'Draft saved. Open this number again any time.'
+            masterLive
+              ? 'Saved: live for everyone.'
+              : onDrive
+                ? silent
+                  ? 'AutoSaved to Google Drive'
+                  : 'Draft saved to Google Drive.'
+                : silent
+                  ? 'AutoSaved'
+                  : 'Draft saved. Open this number again any time.'
           );
           clearDraftStatusLater(silent ? 4000 : 8000);
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
@@ -507,7 +518,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           return result;
         }
         // Superseded: the full message goes in the banner; the status line keeps it short.
-        const superseded = data.code === SUPERSEDED_CODE && !!data.error;
+        if (data.code === 'MASTER_STALE' && data.error) {
+          setDraftStatus(String(data.error));
+          clearDraftStatusLater(8000);
+          return resultFromServerReply({ ok: res.ok, status: res.status, data });
+        }
+                const superseded = data.code === SUPERSEDED_CODE && !!data.error;
         if (superseded) setSupersededMsg(data.error || '');
         // A failed save says so and stays (red) until the next save lands.
         setDraftStatus(
@@ -1456,6 +1472,20 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       draftStatus={draftStatus}
       draftTone={saveTone}
       draftAlert={supersededMsg}
+      dirty={unsaved}
+      savedAt={() => serverSavedAtRef.current}
+      onOpenedWorking={(n) => {
+        try {
+          localStorage.setItem('mci_om_load_from_server', n);
+          localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: n, num: n }));
+        } catch { /* ignore */ }
+        window.location.assign(omBuilderHref(n));
+      }}
+      onPublished={(n) => {
+        if (!n) return;
+        // Stay on Working; refresh link state via reload of link fetch only — toast already shown.
+        void n;
+      }}
     />
     <OmSaveOverlayHost
       store={saveOverlay}

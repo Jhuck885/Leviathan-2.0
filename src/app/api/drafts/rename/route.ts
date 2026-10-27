@@ -1,8 +1,9 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { renameBook } from '@/lib/draft-cabinet';
+import { loadBook, renameBook } from '@/lib/draft-cabinet';
 import { checkNumberTarget, NumberTargetError } from '@/lib/om-number-target';
+import { bookRole } from '@/lib/om-book-role';
 import {
   BOOK_EXISTS_CODE,
   BOOK_EXISTS_MESSAGE,
@@ -18,7 +19,7 @@ import {
 } from '@/lib/draft-number-guard';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 import { RegisterGateError } from '@/lib/register-new-book';
-import { BookAccessError, MasterKeepsKeyError } from '@/lib/book-access';
+import { assertBookAccess, BookAccessError, MasterKeepsKeyError, MasterStaleError } from '@/lib/book-access';
 
 export const runtime = 'nodejs';
 
@@ -41,6 +42,21 @@ export async function POST(req: NextRequest) {
         { error: 'Both "from" and "to" document numbers are required.' },
         { status: 400 }
       );
+    }
+    // Master keeps its key: decide before target-shape checks so the owner gets 409
+    // (MASTER_KEEPS_KEY), not a 400 about the destination spelling.
+    if (from !== to) {
+      const current = await loadBook(from);
+      if (current && bookRole(from, current) === 'master') {
+        try {
+          assertBookAccess(session.user.email, from, current, 'write');
+        } catch (err) {
+          if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
+          throw err;
+        }
+        const keep = new MasterKeepsKeyError();
+        return NextResponse.json({ error: keep.message, code: keep.code }, { status: 409 });
+      }
     }
     const target = checkNumberTarget(from, to);
     if (!target.ok) {
@@ -70,6 +86,7 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
     if (err instanceof MasterKeepsKeyError) return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
+    if (err instanceof MasterStaleError) return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     if (err instanceof NumberTargetError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
     }

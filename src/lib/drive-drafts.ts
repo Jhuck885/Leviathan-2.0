@@ -21,6 +21,8 @@ export type DriveDraftSummary = {
   sizeBytes?: number;
   /** Label only, for an unnumbered manual. */
   manualStatus?: string;
+  /** Owner-set Master picker name (ctx.masterName). */
+  masterName?: string;
 };
 
 export function driveDraftsConfigured(): boolean {

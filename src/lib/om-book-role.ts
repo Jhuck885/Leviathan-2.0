@@ -34,5 +34,8 @@ export function bookRole(documentNumber: unknown, book?: BookLike): BookRole {
   const unnumbered = looksPlaceholder(documentNumber) || looksPlaceholder(book?.documentNumber) || looksPlaceholder(ctx.documentNumber);
   if (!unnumbered) return 'document';
   const status = book?.manualStatus ?? ctx.manualStatus;
-  return status === 'Master' ? 'master' : 'working';
+  // A Master row may also be recognised by its back-pointer when the label is somehow missing.
+  if (status === 'Master') return 'master';
+  if (typeof ctx.masterOf === 'string' && ctx.masterOf.trim()) return 'master';
+  return 'working';
 }

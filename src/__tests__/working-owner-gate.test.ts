@@ -83,16 +83,31 @@ vi.mock('@/lib/prisma', () => ({
   prisma: {
     omManualDraft,
     // Stand-in for the loose book-number query: upper(translate(dashes -> '-')) = key.
-    $queryRaw: async (_s: TemplateStringsArray, ...values: unknown[]) => {
+    $queryRaw: async (...args: unknown[]) => {
+            const values = args.slice(1);
       const fold = (x: string) => x.replace(/[\u2010-\u2015\u2212]/g, '-').toUpperCase();
       const hit = [...db.rows.keys()].find((n) => fold(n) === String(values[2]));
       return hit ? [{ documentNumber: hit }] : [];
     },
     // Interactive transaction with rollback: restore the snapshot if the callback throws.
-    $transaction: async (fn: (tx: { omManualDraft: typeof omManualDraft }) => Promise<unknown>) => {
+    // Master writes also take an advisory lock + FOR UPDATE (PLAN §2).
+    $transaction: async (fn: (tx: {
+      omManualDraft: typeof omManualDraft;
+      $executeRaw: (...a: unknown[]) => Promise<unknown>;
+      $queryRaw: (...a: unknown[]) => Promise<unknown>;
+    }) => Promise<unknown>) => {
       const snapshot = new Map(db.rows);
       try {
-        return await fn({ omManualDraft });
+        return await fn({
+          omManualDraft,
+          $executeRaw: async () => undefined,
+          $queryRaw: async (...args: unknown[]) => {
+            const values = args.slice(1);
+            const n = String(values[0] ?? '');
+            const row = db.rows.get(n);
+            return row ? [{ id: row.id, updatedAt: row.updatedAt, ctx: row.ctx }] : [];
+          },
+        });
       } catch (err) {
         db.rows = snapshot;
         throw err;
@@ -198,8 +213,13 @@ function driveLooseCopies() {
     return null;
   });
 }
-const save = (n: string, ctx: Record<string, unknown> = {}) =>
-  SAVE(req('/api/drafts', { documentNumber: n, ctx: { documentNumber: n, projectType: 'PS', ...ctx }, fields: { marker: 'edit' } }));
+const save = (n: string, ctx: Record<string, unknown> = {}, marker = 'edit', baseUpdatedAt?: string) =>
+  SAVE(req('/api/drafts', {
+    documentNumber: n,
+    ctx: { documentNumber: n, projectType: 'PS', ...ctx },
+    fields: { marker },
+    ...(baseUpdatedAt ? { baseUpdatedAt } : {}),
+  }));
 const driveSave = (n: string) => DRIVE_SAVE(req('/api/drafts/drive', { documentNumber: n, ctx: { documentNumber: n }, fields: { marker: 'edit' } }));
 const rename = (from: string, to: string, ctx?: Record<string, unknown>) => RENAME(req('/api/drafts/rename', { from, to, ctx }));
 const copy = (from: string, to: string) => COPY(req('/api/drafts/copy', { from, to }));
@@ -340,7 +360,10 @@ describe('Save Draft', () => {
 
   it('the owner saves Working books, Masters and new unnumbered keys', async () => {
     who.email = OWNER_EMAIL;
-    for (const n of [WORKING, MASTER, NEW_KEY]) expect((await save(n)).status).toBe(200);
+    expect((await save(WORKING)).status).toBe(200);
+    const masterAt = (db.rows.get(MASTER)?.updatedAt as Date).toISOString();
+    expect((await save(MASTER, {}, 'edit', masterAt)).status).toBe(200);
+    expect((await save(NEW_KEY)).status).toBe(200);
     expect((db.rows.get(MASTER)?.fields as { marker?: string }).marker).toBe('edit');
     expect(db.rows.has(NEW_KEY)).toBe(true);
   });

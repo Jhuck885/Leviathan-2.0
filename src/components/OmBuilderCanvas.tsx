@@ -315,6 +315,10 @@ export function OmBuilderCanvas(props: {
   draftAlert?: string;
   /** Check panel (builder-only; not in print). */
   checkPanel?: ReactNode;
+  dirty?: boolean;
+  savedAt?: () => string;
+  onOpenedWorking?: (workingNumber: string) => void;
+  onPublished?: (masterNumber: string) => void;
 }) {
   const {
     ctx, fields, setField, customSections, setCustomSections, mediaMap, onMediaChange,
@@ -324,6 +328,7 @@ export function OmBuilderCanvas(props: {
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
     saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
+    dirty, savedAt, onOpenedWorking, onPublished,
   } = props;
 
   // Portrait / Landscape of one section (and its subsections) in print and the text PDF.
@@ -572,6 +577,11 @@ export function OmBuilderCanvas(props: {
         draftStatus={draftStatus}
         draftTone={draftTone}
         draftAlert={draftAlert}
+        docCtx={ctx}
+        dirty={!!dirty}
+        savedAt={savedAt}
+        onOpenedWorking={onOpenedWorking}
+        onPublished={onPublished}
       />
       {/* A docked navigation pane sets --om-nav-ml so the column centres beside it; unset, the margin stays auto. */}
       <div

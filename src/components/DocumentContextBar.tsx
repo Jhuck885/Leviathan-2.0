@@ -3,14 +3,14 @@
 import {
   isPlaceholderDocNumber,
   manualStatusFields,
-  manualStatusOf,
   unnumberedDisplayName,
-  MANUAL_STATUSES,
   withoutManualStatus,
   type ManualStatus,
 } from '@/lib/om-unnumbered';
 import { useContext, useEffect, useState } from 'react';
 import { isOwner } from '@/lib/owner';
+import { bookRole } from '@/lib/om-book-role';
+import { ManualStatusBadge, type BadgeKind } from './ManualStatusBadge';
 import { SessionEmailContext } from '@/lib/session-email-context';
 import { coverProjectNumberLine } from '@/lib/om-front-matter';
 import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
@@ -35,6 +35,9 @@ export type DocCtx = {
   manualStatus?: ManualStatus;
   /** A numbered Master: the number it was given. */
   masterNumber?: string;
+  /** Owner-set picker name for a Master (not a rename of the key). */
+  masterName?: string;
+  workingOf?: string;
 };
 
 type Props = {
@@ -135,36 +138,49 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           </label>
           {unnumbered ? (
             <div className="flex flex-wrap items-center gap-2">
-              <div className="text-[13px] font-medium">{unnumberedDisplayName(ctx.documentNumber) ?? 'Unnumbered'}</div>
-              {owner ? (
-                <select
-                  value={manualStatusOf(ctx) || 'Working'}
-                  onChange={(e) => onCtxChange({ ...ctx, manualStatus: e.target.value as ManualStatus })}
-                  aria-label="Manual label"
-                  className="text-[11px] px-1.5 py-0.5 rounded border border-gray-300"
+              <div className="text-[13px] font-medium">
+                {unnumberedDisplayName(ctx.documentNumber) ||
+                  (bookRole(ctx.documentNumber, ctx) === 'master'
+                    ? String(ctx.masterName || '').trim() ||
+                      `${String(ctx.projectType || 'PS').toUpperCase()} Master (unnamed)`
+                    : 'Unnumbered')}
+              </div>
+              <ManualStatusBadge
+                kind={((): BadgeKind => {
+                  const role = bookRole(ctx.documentNumber, ctx);
+                  if (role === 'master') return 'master';
+                  if (ctx.workingOf) return 'working';
+                  return 'working';
+                })()}
+                owner={owner}
+              />
+              {bookRole(ctx.documentNumber, ctx) !== 'master' ? (
+                <button
+                  type="button"
+                  onClick={() => setRenameOpen(true)}
+                  className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded border border-gray-300 text-gray-600 hover:border-mci-red hover:text-mci-red"
+                  title="Give this manual its document number"
                 >
-                  {MANUAL_STATUSES.map((s) => (
-                    <option key={s} value={s}>{s}</option>
-                  ))}
-                </select>
-              ) : (
-                <span data-manual-label className="text-[11px] px-1.5 py-0.5 rounded border border-gray-200 text-gray-600">
-                  {manualStatusOf(ctx) || 'Working'}
-                </span>
-              )}
-              <button
-                type="button"
-                onClick={() => setRenameOpen(true)}
-                className="text-[10px] font-semibold uppercase tracking-wide px-2 py-0.5 rounded border border-gray-300 text-gray-600 hover:border-mci-red hover:text-mci-red"
-                title="Give this manual its document number"
-              >
-                Assign number
-              </button>
-              <p className="w-full text-[10px] text-gray-400">
-                {owner
-                  ? 'Master / Working is a label only. It does not issue, register or number the manual. Saved on the next Save Draft.'
-                  : 'Master / Working is a label only. Only the owner can change it.'}
-              </p>
+                  Assign number
+                </button>
+              ) : null}
+              {owner && bookRole(ctx.documentNumber, ctx) === 'master' ? (
+                <div className="w-full mt-1">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
+                    Name
+                  </label>
+                  <input
+                    value={String(ctx.masterName || '')}
+                    onChange={(e) => onCtxChange({ ...ctx, masterName: e.target.value, manualStatus: 'Master' })}
+                    placeholder="Name it to show it in the picker"
+                    className="w-full max-w-md text-[13px] px-2 py-1 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1565A3]"
+                    aria-label="Master name"
+                  />
+                  <p className="text-[10px] text-gray-400 mt-0.5">
+                    Saving the name goes live for everyone. It does not change the key.
+                  </p>
+                </div>
+              ) : null}
             </div>
           ) : (
           <div className="flex flex-wrap items-center gap-2">

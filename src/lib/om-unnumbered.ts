@@ -91,11 +91,21 @@ export function manualStatusFields(
   return isPlaceholderDocNumber(documentNumber) ? { manualStatus: status } : { manualStatus: status, masterNumber: documentNumber.trim() };
 }
 
-/** A new book (copy, revision, seed) never starts as a Master: the label and its number go. */
+/** Link ctx keys on Master/Working rows. Stripped when a book is copied or given a number. */
+export const LINK_CTX_KEYS_COPY = [
+  'workingOf',
+  'masterOf',
+  'masterName',
+  'masterDivision',
+  'publishedAt',
+] as const;
+
+/** A new book (copy, revision, seed) never starts as a Master: the label, its number and link keys go. */
 export function withoutManualStatus<T extends Record<string, unknown>>(ctx: T): T {
   const out = { ...ctx };
   delete out.manualStatus;
   delete out[MASTER_NUMBER_KEY];
+  for (const k of LINK_CTX_KEYS_COPY) delete out[k];
   return out;
 }
 
@@ -157,13 +167,26 @@ export function draftDeletePrompt(d: {
   projectType?: string;
   manualStatus?: unknown;
   updatedAt?: string;
+  masterName?: string;
 }): string {
   if (!isPlaceholderDocNumber(d.documentNumber)) {
     return `Delete this draft?\n\n${d.documentNumber}\n\nThe book and its register entry are deleted. The document number can be used again.`;
   }
+  const name =
+    String(d.masterName || '').trim() ||
+    unnumberedDisplayName(d.documentNumber) ||
+    '';
+  if (manualStatusOf(d) === 'Master') {
+    return (
+      'Delete this Master?\n\n' +
+      (name ? `Everyone loses ${name} as a template. ` : '') +
+      "Documents made from it aren't changed. Its Working copy stays, marked unlinked.\n\n" +
+      'The Master is deleted.'
+    );
+  }
   return (
     'Delete this unnumbered manual?\n\n' +
-    (unnumberedDisplayName(d.documentNumber) ? `Name: ${unnumberedDisplayName(d.documentNumber)}\n` : '') +
+    (name ? `Name: ${name}\n` : '') +
     `Division: ${divisionName(d.projectType)}\n` +
     `Label: ${manualStatusOf(d) || 'Working'}\n` +
     `Saved: ${savedTimeCentral(d.updatedAt)}\n\n` +

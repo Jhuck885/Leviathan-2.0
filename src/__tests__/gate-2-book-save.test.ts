@@ -39,11 +39,51 @@ vi.mock('@/lib/prisma', () => {
       db.rows.set(where.documentNumber, row);
       return row;
     },
+    create: async ({ data }: { data: Record<string, unknown> }) => {
+      const now = new Date();
+      const n = String(data.documentNumber);
+      const row = { id: 'r' + ++db.seq, createdAt: now, updatedAt: now, ...data, documentNumber: n } as Row;
+      db.rows.set(n, row);
+      return row;
+    },
+    update: async ({ where, data }: { where: { id: string }; data: Record<string, unknown> }) => {
+      const prev = [...db.rows.values()].find((r) => r.id === where.id);
+      if (!prev) throw new Error('Record to update not found.');
+      const row = { ...prev, ...data, updatedAt: new Date() } as Row;
+      db.rows.set(prev.documentNumber, row);
+      return row;
+    },
     deleteMany: async ({ where }: { where: { documentNumber: string } }) => ({ count: db.rows.delete(where.documentNumber) ? 1 : 0 }),
   };
-  return {
+    return {
     isDatabaseConfigured: () => true,
-    prisma: { omManualDraft, $queryRaw: async () => [] },
+    prisma: {
+      omManualDraft,
+      $queryRaw: async () => [],
+      $executeRaw: async () => undefined,
+      $transaction: async (fn: (tx: {
+        omManualDraft: typeof omManualDraft;
+        $executeRaw: (...a: unknown[]) => Promise<unknown>;
+        $queryRaw: (...a: unknown[]) => Promise<unknown>;
+      }) => Promise<unknown>) => {
+        const snapshot = new Map(db.rows);
+        try {
+          return await fn({
+            omManualDraft,
+            $executeRaw: async () => undefined,
+            $queryRaw: async (...args: unknown[]) => {
+            const values = args.slice(1);
+              const n = String(values[0] ?? '');
+              const row = db.rows.get(n);
+              return row ? [{ id: row.id, updatedAt: row.updatedAt as Date, ctx: (row as { ctx?: unknown }).ctx }] : [];
+            },
+          });
+        } catch (err) {
+          db.rows = snapshot;
+          throw err;
+        }
+      },
+    },
   };
 });
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
@@ -170,12 +210,19 @@ describe('Master is the owner\'s label', () => {
     expect(stored(U2)?.fields?.marker).toBe('owner');
   });
 
-  it('the owner sets and clears Master as before', async () => {
+  it('the owner sets Master; the server keeps Master on later saves (cannot clear)', async () => {
     who.email = OWNER_EMAIL;
     expect((await save(U, { manualStatus: 'Master' })).status).toBe(200);
     expect(stored(U)?.ctx?.manualStatus).toBe('Master');
-    expect((await save(U, { manualStatus: 'Working' })).status).toBe(200);
-    expect(stored(U)?.ctx?.manualStatus).toBe('Working');
+    const base = (stored(U)?.updatedAt as Date).toISOString();
+    const res = await post(SAVE, '/api/drafts', {
+      documentNumber: U,
+      ctx: { documentNumber: U, projectType: 'TRT', manualStatus: 'Working' },
+      fields: { marker: 'm' },
+      baseUpdatedAt: base,
+    });
+    expect(res.status).toBe(200);
+    expect(stored(U)?.ctx?.manualStatus).toBe('Master');
   });
 
   it('anyone else\'s same-number rename cannot set Master or change the book', async () => {
