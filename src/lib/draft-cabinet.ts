@@ -922,6 +922,13 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
   const stored = String(current.documentNumber ?? '').trim() || String(prevCtx.documentNumber ?? '').trim();
   if (!stored) throw new NumberTargetError(NO_STORED_NUMBER_MESSAGE);
   if (!sameStoredNumber(stored, from)) throw new NumberTargetError(SOURCE_MISMATCH_MESSAGE);
+  // The copy keeps the stored manual's division: the new number must be for the same division.
+  // Master→numbered (Create-from-Master) uses the same gates — cross-division / no-division → 400.
+  const division = manualDivision(prevCtx.projectType, stored);
+  // Without a known division (an unnumbered manual with no valid projectType) any division would pass.
+  if (!division) throw new NumberTargetError(NO_DIVISION_MESSAGE);
+  const target = checkNumberTarget(stored, to, { division });
+  if (!target.ok) throw new NumberTargetError(target.error);
   // Create document from Master (PLAN §3 / G6): same open-new path, server loads the Master.
   if (bookRole(stored, current) === 'master' && !isPlaceholderDocNumber(to)) {
     return storeNewNumberedBook(opts.email, {
@@ -930,12 +937,6 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
       ctx: copyContext(prevCtx, to),
     });
   }
-  // The copy keeps the stored manual's division: the new number must be for the same division.
-  const division = manualDivision(prevCtx.projectType, stored);
-  // Without a known division (an unnumbered manual with no valid projectType) any division would pass.
-  if (!division) throw new NumberTargetError(NO_DIVISION_MESSAGE);
-  const target = checkNumberTarget(stored, to, { division });
-  if (!target.ok) throw new NumberTargetError(target.error);
   // A new job: client, description, project number, cover job lines and revision history are reset.
   const nextCtx = copyContext(prevCtx, to);
   // Copying an unnumbered manual to a real number: the Master/Working label stays with the source.
