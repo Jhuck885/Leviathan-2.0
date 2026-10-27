@@ -90,6 +90,9 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
   getPrismaDocumentRegisterRepository: () => ({
     getByDocumentNumber: async () => null,
     getCurrentByBaseKey: async () => null,
+    // A move to a new number adds its Current row.
+    add: async (e: Record<string, unknown>) => ({ id: 'reg-' + String(e.documentNumber), ...e }),
+    remove: async () => {},
     issueNextRevision: (x: { documentNumber: string }) => reg.issue(x),
   }),
 }));

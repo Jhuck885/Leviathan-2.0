@@ -84,7 +84,13 @@ vi.mock('@/lib/drive-drafts', () => ({
   listDraftsFromDrive: async () => [],
 }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
-  getPrismaDocumentRegisterRepository: () => ({ getByDocumentNumber: async () => null }),
+  // An empty register: a move to a new number adds its Current row.
+  getPrismaDocumentRegisterRepository: () => ({
+    getByDocumentNumber: async () => null,
+    getCurrentByBaseKey: async () => null,
+    add: async (e: Record<string, unknown>) => ({ id: 'reg-' + String(e.documentNumber), ...e }),
+    remove: async () => {},
+  }),
 }));
 
 import { POST } from '@/app/api/drafts/rename/route';

@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { parseDocumentNumber } from '@/domain/document-number';
 import { copyBookToNewNumber } from '@/lib/draft-cabinet';
 import { NumberTargetError } from '@/lib/om-number-target';
+import { RegisterGateError } from '@/lib/register-new-book';
 
 export const runtime = 'nodejs';
 
@@ -33,6 +34,10 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof NumberTargetError) {
       return NextResponse.json({ error: err.message }, { status: 400 });
+    }
+    // The new number could not get its register row: no copy was stored.
+    if (err instanceof RegisterGateError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error('POST /api/drafts/copy', err);
     const message = err instanceof Error ? err.message : 'Could not copy the book.';

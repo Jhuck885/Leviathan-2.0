@@ -605,7 +605,7 @@ export function RenameDocumentDialog({
           </h2>
           <p className="mt-1 text-[11px] text-gray-500">
             {unnumbered
-              ? 'The book is saved first, then moved to this number. No register entry is created; add the number to the register yourself if it is not there yet.'
+              ? 'The book is saved first, then moved to this number. A number not on the register yet is added to it as Current with the move.'
               : 'Correct a draft that was never issued, or issue the next revision and keep the old number.'}
           </p>
         </div>

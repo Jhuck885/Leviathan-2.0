@@ -176,11 +176,10 @@ describe('prod repro: revise backwards, revise from Superseded, save into Supers
 describe('what stays allowed', () => {
   it('saving the Current revision, a book not on the register, an unnumbered manual and a template', async () => {
     await issueToB();
-    // A book stored before its number was on the register (saved while the register could not be read).
+    // A book stored before Save Draft needed a register row.
     const notReg = 'MCI-TRT-9999997-NOTREG-OMM-REV0.1';
-    reg.down = true;
-    expect((await save(notReg, 'old')).status).toBe(200);
-    reg.down = false;
+    const t = new Date('2026-01-01T00:00:00Z');
+    db.rows.set(notReg, { id: 'old', documentNumber: notReg, ctx: { documentNumber: notReg }, fields: { marker: 'old' }, createdAt: t, updatedAt: t });
     for (const n of [num('B'), notReg, U, 'TEMPLATE::user:x']) {
       expect((await save(n, 'ok ' + n)).status).toBe(200);
       expect(marker(n)).toBe('ok ' + n);
@@ -195,8 +194,16 @@ describe('what stays allowed', () => {
     expect(statusOf(num('C'))).toBe('Current');
   });
 
-  it('a register that cannot be read does not block a save', async () => {
+  it('a register that cannot be read: a stored book keeps saving, a new numbered book is not stored (503)', async () => {
     reg.down = true;
+    const res = await save(num('0.1'), 'v');
+    expect(res.status).toBe(503);
+    expect(db.rows.has(num('0.1'))).toBe(false);
+    reg.down = false;
+    reg.entries.push({ id: 'e0', documentNumber: num('0.1'), baseKey: BASE, revision: '0.1', status: 'Current', supersededBy: null });
     expect((await save(num('0.1'), 'v')).status).toBe(200);
+    reg.down = true;
+    expect((await save(num('0.1'), 'v2')).status).toBe(200);
+    expect(marker(num('0.1'))).toBe('v2');
   });
 });

@@ -42,6 +42,7 @@ import {
   type OmDraftRecord,
 } from '@/repositories/implementations/prisma-om-manual-repository';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
+import { RegisterGateError, REGISTER_UNAVAILABLE_MESSAGE, storeWithRegisterRow } from './register-new-book';
 
 const NO_DIVISION_MESSAGE =
   'This manual has no division (PS, TRT, CP, FB or ENG), so it cannot be copied to a number. Open it and set its division first.';
@@ -185,24 +186,36 @@ export async function revisionAfter(entry: DocumentRegisterEntry): Promise<strin
 /**
  * Refuses a save to a book whose register row is Superseded, and returns what the register said:
  * `checked` is false for unnumbered manuals and templates (they have no register row), with no
- * database, and when the register cannot be read (that does not block the save).
+ * database, and when the register cannot be read (`failed`; that alone does not block the save).
  */
 async function refuseSupersededSave(
   documentNumber: string
-): Promise<{ checked: boolean; entry: DocumentRegisterEntry | null }> {
+): Promise<{ checked: boolean; failed: boolean; entry: DocumentRegisterEntry | null }> {
   if (!isDatabaseConfigured() || isPlaceholderDocNumber(documentNumber) || isTemplateNumber(documentNumber)) {
-    return { checked: false, entry: null };
+    return { checked: false, failed: false, entry: null };
   }
   let entry: DocumentRegisterEntry | null;
   try {
     entry = await getPrismaDocumentRegisterRepository().getByDocumentNumber(documentNumber);
-    if (entry?.status !== 'Superseded') return { checked: true, entry };
+    if (entry?.status !== 'Superseded') return { checked: true, failed: false, entry };
     const current = await revisionAfter(entry);
     throw new SupersededBookError(current);
   } catch (err) {
     if (err instanceof SupersededBookError) throw err;
     console.error('register check before save', err);
-    return { checked: false, entry: null };
+    return { checked: false, failed: true, entry: null };
+  }
+}
+
+/**
+ * Save Draft's register rules for a write that skips saveBook (the Drive-only save): a Superseded
+ * row refuses, and a numbered book not stored yet needs its register row.
+ */
+export async function checkRegisterBeforeStore(documentNumber: string): Promise<void> {
+  const register = await refuseSupersededSave(documentNumber);
+  if ((register.checked || register.failed) && !register.entry && !(await loadBook(documentNumber))) {
+    if (register.failed) throw new RegisterGateError(REGISTER_UNAVAILABLE_MESSAGE, 503);
+    throw new UnregisteredBookError(documentNumber);
   }
 }
 
@@ -251,7 +264,9 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   // The stored book, read at most once and only when a rule below needs it.
   let stored: Record<string, unknown> | null | undefined;
   const storedBook = async () => (stored === undefined ? (stored = await loadBook(documentNumber)) : stored);
-  if (opts.requireRegisterRow && register.checked && !register.entry && !(await storedBook())) {
+  // A new numbered book needs its row; when the register cannot be read, a new book is not stored either.
+  if (opts.requireRegisterRow && (register.checked || register.failed) && !register.entry && !(await storedBook())) {
+    if (register.failed) throw new RegisterGateError(REGISTER_UNAVAILABLE_MESSAGE, 503);
     throw new UnregisteredBookError(documentNumber);
   }
   if (!isOwner(email)) {
@@ -488,8 +503,19 @@ export async function renameBook(opts: {
     const saved = await saveBook(opts.email, body);
     return { ...saved, ctx: nextCtx };
   }
-  const saved = await moveBook(opts.email, src, body);
-  return { ...saved, ctx: nextCtx };
+  if (isPlaceholderDocNumber(dest)) {
+    const saved = await moveBook(opts.email, src, body);
+    return { ...saved, ctx: nextCtx };
+  }
+  // A numbered book always has its register row: the number's own row, or a Current one made with the move.
+  const { result: saved, entry } = await storeWithRegisterRow({
+    documentNumber: dest,
+    ctx: nextCtx,
+    email: opts.email,
+    mode: 'existing-ok',
+    store: () => moveBook(opts.email, src, body),
+  });
+  return { ...saved, ctx: nextCtx, register: entry };
 }
 
 /**
@@ -676,8 +702,19 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
     ...resetJobDetailsForCopy(current, to, nextCtx),
     status: 'draft',
   };
-  const saved = await saveBook(opts.email, body);
-  return { ...saved, ctx: nextCtx };
+  if (isPlaceholderDocNumber(to)) {
+    const saved = await saveBook(opts.email, body);
+    return { ...saved, ctx: nextCtx };
+  }
+  // Register & Open's gate for the new number; its Current row and the book are stored together.
+  const { result: saved, entry } = await storeWithRegisterRow({
+    documentNumber: to,
+    ctx: nextCtx,
+    email: opts.email,
+    mode: 'new',
+    store: () => saveBook(opts.email, body),
+  });
+  return { ...saved, ctx: nextCtx, register: entry };
 }
 
 export function templateNumber(id: string): string {

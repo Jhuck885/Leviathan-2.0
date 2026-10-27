@@ -118,6 +118,8 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
         if (name === 'getByDocumentNumber' && [...register.current].some((n) => fold(n) === fold(String(args[0])))) {
           return { status: 'Current' };
         }
+        // A move to a new number adds its Current row.
+        if (name === 'add') return { id: 'reg-' + String((args[0] as { documentNumber: string }).documentNumber), ...(args[0] as object) };
         return null;
       },
     }),
@@ -213,7 +215,7 @@ const copy = (from: string, to: string) =>
   );
 
 describe('unnumbered manual (placeholder key)', () => {
-  it('assigning a free MCI number moves the book, keeps the Master label, and writes nothing to the register', async () => {
+  it('assigning a free MCI number moves the book, keeps the Master label, and adds the number\'s Current row with the move', async () => {
     seedUnnumbered('u');
     const res = await rename(U, A, { client: 'C' });
     expect(res.status).toBe(200);
@@ -223,7 +225,8 @@ describe('unnumbered manual (placeholder key)', () => {
     expect((row.ctx as Record<string, unknown>).manualStatus).toBe('Master');
     expect((row.ctx as Record<string, unknown>).documentNumber).toBe(A);
     expect(row.mediaMap).toEqual({ s4: { pdfs: [{ blob: { pathname: 'om-pdfs/u1.pdf' } }] } });
-    expect(register.calls.every((c) => c === 'getByDocumentNumber')).toBe(true);
+    expect(register.calls.filter((c) => !['getByDocumentNumber', 'getCurrentByBaseKey'].includes(c))).toEqual(['add']);
+    expect(register.args.find(([n]) => n === 'add')?.[1][0]).toMatchObject({ documentNumber: A, status: 'Current' });
   });
 
   it('assigning a number that already has a saved book: 409 BOOK_EXISTS, both rows unchanged', async () => {
@@ -267,7 +270,8 @@ describe('unnumbered manual (placeholder key)', () => {
     const row = db.rows.get('MCI-PS-9999997-OMM-REV0')!;
     expect(row.fields).toEqual({ marker: 'u' });
     expect((row.ctx as Record<string, unknown>).manualStatus).toBe('Master');
-    expect(register.calls.every((c) => c === 'getByDocumentNumber')).toBe(true);
+    expect(register.calls.filter((c) => !['getByDocumentNumber', 'getCurrentByBaseKey'].includes(c))).toEqual(['add']);
+    expect(register.args.find(([n]) => n === 'add')?.[1][0]).toMatchObject({ documentNumber: 'MCI-PS-9999997-OMM-REV0', status: 'Current' });
   });
 
   it('assigning the short form onto a taken number still gives 409', async () => {
@@ -347,7 +351,7 @@ describe('unnumbered manual (placeholder key)', () => {
     expect(db.rows.has('PCN-77')).toBe(false);
 
     seed('PCN-12', 'p');
-    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' };
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN', revision: '0' };
     const ok = await rename('PCN-12', 'PCN-77');
     expect(ok.status).toBe(200);
     expect(db.rows.has('PCN-12')).toBe(false);
@@ -417,7 +421,7 @@ describe('unnumbered manual (placeholder key)', () => {
 
   it('PCN: a stored PCN key with an en dash can move to another PCN (200)', async () => {
     seed('PCN\u201312', 'p');
-    db.rows.get('PCN\u201312')!.ctx = { documentNumber: 'PCN\u201312', projectType: 'PS', docType: 'PCN' };
+    db.rows.get('PCN\u201312')!.ctx = { documentNumber: 'PCN\u201312', projectType: 'PS', docType: 'PCN', revision: '0' };
     const res = await rename('PCN\u201312', 'PCN-77');
     expect(res.status).toBe(200);
     expect(db.rows.get('PCN-77')?.fields).toEqual({ marker: 'p' });
@@ -425,7 +429,7 @@ describe('unnumbered manual (placeholder key)', () => {
 
   it('PCN: a PCN book cannot move to any MCI number, even one for its own division (400, nothing written)', async () => {
     seed('PCN-12', 'p');
-    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'TRT', docType: 'PCN' };
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'TRT', docType: 'PCN', revision: '0' };
     const before = snap('PCN-12');
     for (const to of ['MCI-PS-9999997-OMM-REV0', 'MCI-TRT-9999997-OMM-REV0', 'MCI\u2013TRT-9999997\u2013E2E\u2013TEST\u2013OMM\u2013REV0.1']) {
       const res = await rename('PCN-12', to);
@@ -449,7 +453,7 @@ describe('unnumbered manual (placeholder key)', () => {
     db.rows.get(A)!.ctx = { documentNumber: A, projectType: 'TRT' };
     expect((await rename(A, A, { client: 'C' })).status).toBe(200);
     seed('PCN-12', 'p');
-    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'TRT', docType: 'PCN' };
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'TRT', docType: 'PCN', revision: '0' };
     expect((await rename('PCN-12', 'PCN-78')).status).toBe(200);
   });
 
@@ -502,7 +506,7 @@ describe('rename judges the stored number, not the one the caller sent', () => {
   function pcnOnDrive() {
     const body = {
       documentNumber: 'PCN-12',
-      ctx: { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' },
+      ctx: { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN', revision: '0' },
       fields: { marker: 'p' },
       savedAt: '2026-01-01T00:00:00.000Z',
       status: 'draft',
@@ -526,7 +530,7 @@ describe('rename judges the stored number, not the one the caller sent', () => {
   it("a case-only mismatch that succeeds ('pcn-12' to PCN-13) moves the stored row and leaves exactly one", async () => {
     pcnOnDrive();
     seed('PCN-12', 'p');
-    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' };
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN', revision: '0' };
     const res = await rename('pcn-12', 'PCN-13');
     expect(res.status).toBe(200);
     expect([...db.rows.keys()]).toEqual(['PCN-13']);
@@ -537,7 +541,7 @@ describe('rename judges the stored number, not the one the caller sent', () => {
   it("a same-number save sent as 'pcn-12' keeps the stored PCN-12 and adds no row", async () => {
     pcnOnDrive();
     seed('PCN-12', 'p');
-    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' };
+    db.rows.get('PCN-12')!.ctx = { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN', revision: '0' };
     const res = await rename('pcn-12', 'pcn-12', { client: 'New client' });
     expect(res.status).toBe(200);
     expect([...db.rows.keys()]).toEqual(['PCN-12']);
@@ -548,7 +552,7 @@ describe('rename judges the stored number, not the one the caller sent', () => {
     files.list.push({ id: 'pcn12', name: 'PCN-12' });
     drive.load.mockImplementation(async (n: string) =>
       looseKey(n) === looseKey('PCN-12')
-        ? { ctx: { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN' }, fields: { marker: 'p' }, savedAt: '2026-01-01T00:00:00.000Z' }
+        ? { ctx: { documentNumber: 'PCN-12', projectType: 'PS', docType: 'PCN', revision: '0' }, fields: { marker: 'p' }, savedAt: '2026-01-01T00:00:00.000Z' }
         : null
     );
     const res = await rename('PCN 12', 'MCI-PS-9999997-OMM-REV0');

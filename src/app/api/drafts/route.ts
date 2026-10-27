@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { listBooks, saveBook } from '@/lib/draft-cabinet';
 import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
+import { RegisterGateError } from '@/lib/register-new-book';
 
 export const runtime = 'nodejs';
 
@@ -36,6 +37,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     if (err instanceof SupersededBookError || err instanceof UnregisteredBookError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
+    }
+    if (err instanceof RegisterGateError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error('POST /api/drafts', err);
     return NextResponse.json(

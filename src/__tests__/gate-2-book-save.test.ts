@@ -110,9 +110,9 @@ describe('Save Draft needs a register row for a new numbered book', () => {
   });
 
   it('a book already stored with no register row keeps saving', async () => {
-    reg.down = true;
-    expect((await save(num('0.1'), {}, 'old')).status).toBe(200);
-    reg.down = false;
+    // Stored before Save Draft needed a register row.
+    const t = new Date('2026-01-01T00:00:00Z');
+    db.rows.set(num('0.1'), { id: 'old', documentNumber: num('0.1'), ctx: { documentNumber: num('0.1') }, fields: { marker: 'old' }, createdAt: t, updatedAt: t });
     const res = await save(num('0.1'), {}, 'new');
     expect(res.status).toBe(200);
     expect(stored(num('0.1'))?.fields?.marker).toBe('new');

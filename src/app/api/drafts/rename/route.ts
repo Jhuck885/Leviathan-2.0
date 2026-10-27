@@ -17,6 +17,7 @@ import {
   RegisterCheckError,
 } from '@/lib/draft-number-guard';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
+import { RegisterGateError } from '@/lib/register-new-book';
 
 export const runtime = 'nodejs';
 
@@ -86,6 +87,10 @@ export async function POST(req: NextRequest) {
     }
     if (err instanceof SupersededBookError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
+    }
+    // The new number could not get its register row: the book was not moved.
+    if (err instanceof RegisterGateError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error('POST /api/drafts/rename', err);
     return NextResponse.json(
