@@ -136,11 +136,28 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ...saved, from, to, revision, register: entry });
   } catch (err) {
+    // The revision's register row was not written: take its book back (one retry), so no book
+    // is left without its row. If both tries fail, say which book is left.
     if (copied && to) {
-      try {
-        await deleteBook(to);
-      } catch (rollbackErr) {
-        console.error('POST /api/drafts/revise rollback', rollbackErr);
+      let removed = false;
+      for (let attempt = 1; attempt <= 2 && !removed; attempt++) {
+        try {
+          await deleteBook(to);
+          removed = true;
+        } catch (rollbackErr) {
+          console.error(`POST /api/drafts/revise rollback (try ${attempt})`, rollbackErr);
+        }
+      }
+      if (!removed) {
+        console.error('POST /api/drafts/revise', err);
+        return NextResponse.json(
+          {
+            error: `The revision was not issued, and its book ${to} could not be removed. Delete ${to} from the dashboard before trying again.`,
+            code: 'REVISION_LEFTOVER_BOOK',
+            leftover: to,
+          },
+          { status: 500 }
+        );
       }
     }
     if (err instanceof RegisterRevisionError) {

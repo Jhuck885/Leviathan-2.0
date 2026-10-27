@@ -122,7 +122,7 @@ export class RegisterGateError extends Error {
 export type RegisterMode =
   /** Copy to new number: the number must be new to the register, as Register & Open requires. */
   | 'new'
-  /** Assign or correct a number: a row already on the register for exactly this number is used as it is. */
+  /** Assign or correct a number: a Current row already on the register for exactly this number is used as it is. */
   | 'existing-ok';
 
 /**
@@ -150,7 +150,9 @@ export async function storeWithRegisterRow<T>(opts: {
   };
   const exact = await read(() => repo.getByDocumentNumber(n));
   if (exact) {
-    if (opts.mode === 'existing-ok') return { result: await opts.store(), entry: exact, created: false };
+    if (opts.mode === 'existing-ok' && exact.status === 'Current') {
+      return { result: await opts.store(), entry: exact, created: false };
+    }
     throw new RegisterGateError(
       exact.status === 'Current'
         ? registerCurrentConflictMessage(exact.documentNumber)
@@ -173,13 +175,22 @@ export async function storeWithRegisterRow<T>(opts: {
   } catch (err) {
     const message = err instanceof Error ? err.message : '';
     if (/already/i.test(message)) throw new RegisterGateError(message, 409, err);
+    // Another request added this number first (the register's unique documentNumber).
+    if ((err as { code?: unknown } | null)?.code === 'P2002') {
+      throw new RegisterGateError(`${n} is already in the register. Pick a different number.`, 409, err);
+    }
     console.error('register add before storing a book', err);
     throw new RegisterGateError(REGISTER_UNAVAILABLE_MESSAGE, 503, err);
   }
   try {
     return { result: await opts.store(), entry, created: true };
   } catch (err) {
-    await repo.remove(entry.id);
+    // The store's error is the one that surfaces; a failed take-back is logged.
+    try {
+      await repo.remove(entry.id);
+    } catch (removeErr) {
+      console.error(`register row ${entry.id} for ${n} not removed after the book was not stored`, removeErr);
+    }
     throw err;
   }
 }

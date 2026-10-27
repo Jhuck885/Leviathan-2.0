@@ -7,9 +7,10 @@ import type { NextRequest } from 'next/server';
 type Row = Record<string, unknown> & { id: string; documentNumber: string };
 type Entry = { id: string; documentNumber: string; baseKey: string; status: string } & Record<string, unknown>;
 
-const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), seq: 0 }));
-const reg = vi.hoisted(() => ({ entries: [] as Entry[], seq: 0, down: false }));
-const drive = vi.hoisted(() => ({ configured: false, save: vi.fn() }));
+const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), seq: 0, failWrite: false, failDelete: 0 }));
+const reg = vi.hoisted(() => ({ entries: [] as Entry[], seq: 0, down: false, addError: null as Error | null, failRemove: false }));
+const drive = vi.hoisted(() => ({ configured: false, save: vi.fn(), del: vi.fn() }));
+const auth = vi.hoisted(() => ({ email: 'writer@motorcontrols.com' }));
 
 const { omManualDraft } = vi.hoisted(() => {
   const p2002 = () => Object.assign(new Error('Unique constraint failed'), { code: 'P2002' });
@@ -18,6 +19,7 @@ const { omManualDraft } = vi.hoisted(() => {
     findFirst: async () => null,
     findMany: async () => [...db.rows.values()],
     create: async ({ data }: { data: Record<string, unknown> }) => {
+      if (db.failWrite) throw new Error('database write failed');
       const n = String(data.documentNumber);
       if (db.rows.has(n)) throw p2002();
       const now = new Date();
@@ -42,12 +44,18 @@ const { omManualDraft } = vi.hoisted(() => {
       db.rows.set(n, row);
       return row;
     },
-    deleteMany: async ({ where }: { where: { documentNumber: string } }) => ({ count: db.rows.delete(where.documentNumber) ? 1 : 0 }),
+    deleteMany: async ({ where }: { where: { documentNumber: string } }) => {
+      if (db.failDelete > 0) {
+        db.failDelete--;
+        throw new Error('database delete failed');
+      }
+      return { count: db.rows.delete(where.documentNumber) ? 1 : 0 };
+    },
   };
   return { omManualDraft };
 });
 
-vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'writer@motorcontrols.com' } }) }));
+vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: auth.email } }) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/auth-users', () => ({ canRegisterOrSignIn: () => ({ ok: true }) }));
 vi.mock('@/lib/prisma', () => ({
@@ -69,7 +77,7 @@ vi.mock('@/lib/prisma', () => ({
 vi.mock('@/lib/drive-drafts', () => ({
   driveDraftsConfigured: () => drive.configured,
   saveDraftToDrive: (...a: unknown[]) => drive.save(...a),
-  deleteDraftFromDrive: vi.fn(),
+  deleteDraftFromDrive: (...a: unknown[]) => drive.del(...a),
   findDraftFileId: async () => null,
   loadDraftFromDrive: async () => null,
   listDraftsFromDrive: async () => [],
@@ -86,12 +94,17 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
       return reg.entries.find((e) => e.baseKey === k && e.status === 'Current') ?? null;
     },
     add: async (e: Omit<Entry, 'id'>) => {
+      if (reg.addError) throw reg.addError;
       const row = { ...e, id: 'reg' + ++reg.seq } as Entry;
       reg.entries.push(row);
       return row;
     },
     remove: async (id: string) => {
+      if (reg.failRemove) throw new Error('register remove failed');
       reg.entries = reg.entries.filter((e) => e.id !== id);
+    },
+    issueNextRevision: async () => {
+      throw new Error('register write failed');
     },
   }),
 }));
@@ -99,6 +112,8 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 import { POST as RENAME } from '@/app/api/drafts/rename/route';
 import { POST as SAVE } from '@/app/api/drafts/route';
 import { POST as DRIVE_SAVE } from '@/app/api/drafts/drive/route';
+import { POST as COPY } from '@/app/api/drafts/copy/route';
+import { POST as REVISE } from '@/app/api/drafts/revise/route';
 
 const U = 'UNNUMBERED-abcdefghij0123456789';
 const A = 'MCI\u2013TRT-9999997\u2013E2E GATE2\u2013PLANT\u2013OMM\u2013REV0.1';
@@ -133,8 +148,14 @@ beforeEach(() => {
   reg.entries = [];
   reg.seq = 0;
   reg.down = false;
+  reg.addError = null;
+  reg.failRemove = false;
+  db.failWrite = false;
+  db.failDelete = 0;
+  auth.email = 'writer@motorcontrols.com';
   drive.configured = false;
   drive.save.mockReset().mockResolvedValue({ fileId: 'f1', name: 'x', folderId: 'd' });
+  drive.del.mockReset().mockResolvedValue(true);
 });
 
 describe('Assign number and Correct number keep the book with its register row', () => {
@@ -256,5 +277,117 @@ describe('the Drive-only save follows Save Draft', () => {
     reg.down = true;
     expect((await driveSave(A)).status).toBe(503);
     expect(drive.save).not.toHaveBeenCalled();
+  });
+});
+
+describe('the Drive-only save keeps Master the owner\'s label', () => {
+  const driveSave = (n: string, ctx: Record<string, unknown>) =>
+    post(DRIVE_SAVE, '/api/drafts/drive', { documentNumber: n, ctx, fields: {} });
+  const savedCtx = () => (drive.save.mock.calls[0][0] as { body: { ctx: Record<string, unknown> } }).body.ctx;
+
+  beforeEach(() => {
+    drive.configured = true;
+    reg.entries.push({ id: 'mine', documentNumber: A, baseKey: BASE, status: 'Current' });
+  });
+
+  it('another account cannot set Master on a stored book: the stored label is what reaches Drive', async () => {
+    seed(A, { manualStatus: 'Working' });
+    expect((await driveSave(A, { documentNumber: A, manualStatus: 'Master', masterNumber: 'X' })).status).toBe(200);
+    expect(savedCtx().manualStatus).toBe('Working');
+    expect(savedCtx()).not.toHaveProperty('masterNumber');
+  });
+
+  it('another account cannot start a new book as Master', async () => {
+    expect((await driveSave(A, { documentNumber: A, manualStatus: 'Master' })).status).toBe(200);
+    expect(savedCtx()).not.toHaveProperty('manualStatus');
+    expect((await driveSave(U, { documentNumber: U, manualStatus: 'Master' })).status).toBe(200);
+    expect((drive.save.mock.calls[1][0] as { body: { ctx: Record<string, unknown> } }).body.ctx.manualStatus).toBe('Working');
+  });
+
+  it('the owner can still set Master', async () => {
+    auth.email = 'jhuckabee@motorcontrols.com';
+    seed(A, { manualStatus: 'Working' });
+    expect((await driveSave(A, { documentNumber: A, manualStatus: 'Master' })).status).toBe(200);
+    expect(savedCtx().manualStatus).toBe('Master');
+  });
+});
+
+describe('a row and a book are never left one without the other', () => {
+  const C = A.replace('9999997', '9999996');
+  const copy = (from: string, to: string) => post(COPY, '/api/drafts/copy', { from, to });
+
+  it('copy: the database write fails after Drive was written; the Drive copy and the row are both taken back', async () => {
+    drive.configured = true;
+    seed(A, { projectNumber: '9999997' });
+    db.failWrite = true;
+    const res = await copy(A, C);
+    expect(res.status).toBe(500);
+    expect(drive.save).toHaveBeenCalledTimes(1);
+    expect(drive.del).toHaveBeenCalledWith(C);
+    expect(reg.entries).toEqual([]);
+    expect(db.rows.has(C)).toBe(false);
+  });
+
+  it('the row cannot be taken back: the store error is still the one reported', async () => {
+    seed(U);
+    seed(A);
+    reg.failRemove = true;
+    const res = await rename(U, A);
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('BOOK_EXISTS');
+  });
+
+  it('Assign or Correct number onto a Superseded row: 409, nothing moves', async () => {
+    seed(U);
+    reg.entries.push({ id: 'old', documentNumber: A, baseKey: BASE, status: 'Superseded' });
+    const res = await rename(U, A);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/Superseded/);
+    expect(db.rows.has(U)).toBe(true);
+    expect(db.rows.has(A)).toBe(false);
+    expect(reg.entries.map((e) => e.id)).toEqual(['old']);
+  });
+
+  it('a copy that loses the race for its number (unique documentNumber): 409, nothing stored', async () => {
+    seed(A, { projectNumber: '9999997' });
+    reg.addError = Object.assign(new Error('Unique constraint failed on the fields: (`documentNumber`)'), { code: 'P2002' });
+    const res = await copy(A, C);
+    expect(res.status).toBe(409);
+    expect(db.rows.has(C)).toBe(false);
+  });
+
+  describe('Revise: the row write fails', () => {
+    const NEXT = A.replace('REV0.1', 'REV0.2');
+    const revise = () => post(REVISE, '/api/drafts/revise', { from: A, revision: '0.2' });
+    beforeEach(() => {
+      seed(A);
+      reg.entries.push({ id: 'cur', documentNumber: A, baseKey: BASE, status: 'Current', revision: '0.1' });
+    });
+
+    it('the new book is taken back on the first try', async () => {
+      const res = await revise();
+      expect(res.status).toBe(500);
+      expect(db.rows.has(NEXT)).toBe(false);
+    });
+
+    it('the take-back fails once: it is retried and the book is gone', async () => {
+      db.failDelete = 1;
+      const res = await revise();
+      expect(res.status).toBe(500);
+      expect((await res.json()).error).toBe('register write failed');
+      expect(db.rows.has(NEXT)).toBe(false);
+    });
+
+    it('the take-back fails twice: 500 naming the book that is left', async () => {
+      db.failDelete = 2;
+      const res = await revise();
+      expect(res.status).toBe(500);
+      const body = await res.json();
+      expect(body.code).toBe('REVISION_LEFTOVER_BOOK');
+      expect(body.leftover).toBe(NEXT);
+      expect(body.error).toContain(NEXT);
+      expect(db.rows.has(NEXT)).toBe(true);
+      expect(reg.entries.map((e) => [e.id, e.status])).toEqual([['cur', 'Current']]);
+    });
   });
 });

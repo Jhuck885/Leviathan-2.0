@@ -712,7 +712,19 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
     ctx: nextCtx,
     email: opts.email,
     mode: 'new',
-    store: () => saveBook(opts.email, body),
+    // saveBook writes Drive before the database: if it fails, nothing of the copy is left behind.
+    store: async () => {
+      try {
+        return await saveBook(opts.email, body);
+      } catch (err) {
+        try {
+          await deleteBook(to);
+        } catch (cleanupErr) {
+          console.error(`copy to ${to} not stored; removing its partial book failed`, cleanupErr);
+        }
+        throw err;
+      }
+    },
   });
   return { ...saved, ctx: nextCtx, register: entry };
 }
