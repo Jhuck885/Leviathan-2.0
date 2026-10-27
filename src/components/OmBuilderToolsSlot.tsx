@@ -12,7 +12,7 @@ import { startBlankOmSession } from '@/lib/om-start-blank';
 import { EXPORT_WORKING_COPY_LABEL, EXPORT_WORKING_COPY_TITLE } from '@/lib/om-official-snapshot';
 import { goToSearchHit, useSectionSearchEntries } from '@/lib/om-section-search';
 import { uiDocNumber } from '@/lib/om-unnumbered';
-import { saveToneClass, type SaveTone } from '@/lib/om-save-status-tone';
+import type { SaveTone } from '@/lib/om-save-status-tone';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
@@ -42,13 +42,22 @@ type Props = {
   onSaveDraft?: () => void;
   saveBusy?: boolean;
   draftStatus?: string;
-  /** Save status colour: green ~3 s after a confirmed save, red after a failed one. */
+  /** Save status colour: green 2 s (then a 300 ms fade) after a confirmed save, red after a failed one. */
   draftTone?: SaveTone;
   /** A save refusal that must be read in full (superseded revision); shown under the strip, wrapping. */
   draftAlert?: string;
 };
 
 type Status = { src: string; text: string; failed: boolean } | null;
+
+/**
+ * Status-line class for the save tone; the colour change fades over 300 ms (instant with reduced
+ * motion). Kept in this file (a Tailwind content path) so its classes are generated.
+ */
+export function saveToneClass(tone: SaveTone, normal: string): string {
+  const colour = tone === 'ok' ? 'text-success' : tone === 'error' ? 'text-[#C41230]' : normal;
+  return `${colour} transition-colors duration-300 motion-reduce:transition-none`;
+}
 
 /** The newest message from one source; a source that clears its message clears the line if it is showing. */
 function useLatestStatus(src: string, text: string, failed: boolean, set: React.Dispatch<React.SetStateAction<Status>>) {

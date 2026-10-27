@@ -1180,6 +1180,23 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     expect(statusLine()!.className).toContain('text-success');
   });
 
+  it("an earlier save's clear timer does not wipe a newer \"Couldn't save.\"", async () => {
+    await open(X);
+    localStorage.setItem('mci_carta_autosave', '1');
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT)); // AutoSaved, cleared after 4 s
+    });
+    await until(() => posts.length === 1, 'the AutoSave post');
+    await flush(50);
+    expect(statusLine()!.textContent).toBe('AutoSaved');
+    localStorage.setItem('mci_carta_autosave', '0');
+    postReplies = [{ status: 500, body: { error: 'down' } }];
+    expect((await save()).kind).toBe('browser-only');
+    await flush(4500);
+    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. down");
+    expect(statusLine()!.className).toContain('text-[#C41230]');
+  }, 15000);
+
   it('a manual save opens the overlay after 300 ms and Saved follows the server; a plain save does not', async () => {
     await open(X);
     const d = deferred();

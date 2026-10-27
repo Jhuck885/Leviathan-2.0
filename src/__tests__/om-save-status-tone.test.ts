@@ -151,6 +151,22 @@ describe('wiring and contrast', () => {
     expect(src('src/components/OmBuilderToolsSlot.tsx')).toMatch(/className="om-doc-strip sticky z-40 bg-white/);
   });
 
+  it('the tone classes live in a Tailwind content path, so the built CSS has them', () => {
+    const tw = src('tailwind.config.ts');
+    expect(tw).toContain("'./src/components/**/*.{js,ts,jsx,tsx,mdx}'");
+    expect(tw).not.toContain('./src/lib/');
+    const slot = src('src/components/OmBuilderToolsSlot.tsx');
+    for (const c of ['text-success', "text-[#C41230]", 'transition-colors', 'duration-300', 'motion-reduce:transition-none']) expect(slot).toContain(c);
+    // No class names in src/lib (not scanned by Tailwind).
+    expect(src('src/lib/om-save-status-tone.ts')).not.toMatch(/text-success|transition-colors|duration-\d/);
+  });
+
+  it('one clear timer for the status line: a newer message is never wiped by an older save\'s timer', () => {
+    const b = src('src/components/OmBuilder.tsx');
+    expect(b).not.toMatch(/setTimeout\(\(\) => setDraftStatus\(''\)/);
+    expect(b).toMatch(/const setDraftStatus = useCallback\(\(text: string\) => \{\s*window\.clearTimeout\(draftStatusTimerRef\.current\);/);
+  });
+
   it('green, red and the normal grey all keep at least 4.5:1 on the white strip', () => {
     const lum = (hex: string) => {
       const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((v) => (v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4));

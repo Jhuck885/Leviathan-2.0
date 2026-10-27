@@ -197,7 +197,22 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const [showPreview, setShowPreview] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [draftStatus, setDraftStatus] = useState('');
+  const [draftStatus, setDraftStatusText] = useState('');
+  // One clear timer for the status line: a new status cancels the old one's clear, so an earlier
+  // save's timer never wipes a newer message (a failed save's "Couldn't save." stays until the next save).
+  const draftStatusTimerRef = useRef<number | undefined>(undefined);
+  const setDraftStatus = useCallback((text: string) => {
+    window.clearTimeout(draftStatusTimerRef.current);
+    draftStatusTimerRef.current = undefined;
+    setDraftStatusText(text);
+  }, []);
+  const clearDraftStatusLater = useCallback((ms: number) => {
+    window.clearTimeout(draftStatusTimerRef.current);
+    draftStatusTimerRef.current = window.setTimeout(() => {
+      draftStatusTimerRef.current = undefined;
+      setDraftStatusText('');
+    }, ms);
+  }, []);
   const previewRef = useRef<HTMLDivElement>(null);
   const mediaMapRef = useRef<MediaMap>({});
   const lastServerStampRef = useRef('');
@@ -447,7 +462,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
                 ? 'AutoSaved text. Pictures stayed in this browser.'
                 : 'Book text saved. Pictures were too large for one upload and stayed in this browser.'
             );
-            setTimeout(() => setDraftStatus(''), 8000);
+            clearDraftStatusLater(8000);
             return resultFromServerReply({ ok: res.ok, status: res.status, data, textOnly: true });
           }
         }
@@ -477,7 +492,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
                 ? 'AutoSaved'
                 : 'Draft saved. Open this number again any time.'
           );
-          setTimeout(() => setDraftStatus(''), silent ? 4000 : 8000);
+          clearDraftStatusLater(silent ? 4000 : 8000);
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
         // An HTTP-OK reply with data.ok false is not a server save either: browser-only.
@@ -491,7 +506,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             ? ''
             : SAVE_FAILED_STATUS + ' ' + (superseded ? 'Saved in this browser only.' : 'Saved in this browser only. ' + result.reason)
         );
-        if (result.kind !== 'browser-only') setTimeout(() => setDraftStatus(''), 8000);
+        if (result.kind !== 'browser-only') clearDraftStatusLater(8000);
         return result;
       } catch {
         setDraftStatus(SAVE_FAILED_STATUS + ' Saved in this browser only (server unreachable).');
@@ -502,7 +517,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
       }
     },
-    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried]
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater]
   );
 
   // Every server save (Save Draft, Ctrl/Cmd+S, AutoSave, the other saves) colours the status line:
@@ -556,7 +571,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     owedRunForRef.current = doc;
     // Through the save command, so the page hears the result (unsaved flag) and a new hold holds it again.
     void runSaveCommandRef.current();
-  }, [ctx, checked, serverHold, signedInEmail, newerElsewhere]);
+  }, [ctx, checked, serverHold, signedInEmail, newerElsewhere, setDraftStatus]);
 
   // Read by window listeners; set during render so it is current before any effect of this commit runs.
   serverHoldRef.current = !!serverHold;
@@ -613,7 +628,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       });
       if (result.kind === 'held') {
         setDraftStatus(HELD_SAVE_MESSAGE);
-        window.setTimeout(() => setDraftStatus(''), 8000);
+        clearDraftStatusLater(8000);
       }
       if (result.kind === 'saved' || result.kind === 'saved-text-only') setNewerElsewhere(false);
       return result;
@@ -647,11 +662,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       onHeld: () => {
         persistLocalRef.current(true);
         setDraftStatus(HELD_SAVE_MESSAGE);
-        window.setTimeout(() => setDraftStatus(''), 8000);
+        clearDraftStatusLater(8000);
       },
       onGaveUp: () => {
         setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
-        window.setTimeout(() => setDraftStatus(''), 8000);
+        clearDraftStatusLater(8000);
       },
       later,
     });
@@ -671,7 +686,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       saveNow.dispose();
     };
     // Both handlers read postDraftRef, so this runs once per mount and the cleanup means unmount.
-  }, []);
+  }, [setDraftStatus, clearDraftStatusLater]);
 
   // Tell a dashboard in another tab that this book is open here, so it does not rename it underneath us.
   const openDocNumber = ctx?.documentNumber || '';

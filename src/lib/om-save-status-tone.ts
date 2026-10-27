@@ -28,12 +28,6 @@ export function saveToneFor(r: SaveResult): SaveTone {
   }
 }
 
-/** Status-line class for the tone; the colour change fades over 300 ms (instant with reduced motion). */
-export function saveToneClass(tone: SaveTone, normal: string): string {
-  const colour = tone === 'ok' ? 'text-success' : tone === 'error' ? 'text-[#C41230]' : normal;
-  return `${colour} transition-colors duration-300 motion-reduce:transition-none`;
-}
-
 type Timers = {
   set: (fn: () => void, ms: number) => unknown;
   clear: (id: unknown) => void;

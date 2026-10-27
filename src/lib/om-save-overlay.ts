@@ -81,7 +81,7 @@ export function createSaveOverlayController(opts: {
     }, ms);
     pending.add(h);
   };
-  const clearAll = () => {
+  const clearTimers = () => {
     for (const h of pending) t.clear(h);
     pending = new Set();
   };
@@ -92,7 +92,7 @@ export function createSaveOverlayController(opts: {
     },
     /** A manual save started. From the error card (Retry) "Saving…" shows at once. */
     start() {
-      clearAll();
+      clearTimers();
       const id = ++attempt;
       if (view.phase === 'error' || view.phase === 'saving') {
         shownAt = t.now();
@@ -113,7 +113,7 @@ export function createSaveOverlayController(opts: {
     /** The save started by start() ended. */
     finish(outcome: SaveOverlayOutcome, id: number = attempt) {
       if (id !== attempt) return;
-      clearAll();
+      clearTimers();
       if (outcome === 'quiet') {
         emit(HIDDEN_VIEW);
         return;
@@ -151,12 +151,12 @@ export function createSaveOverlayController(opts: {
     /** Close on the error card: back to the editor, changes kept. */
     close() {
       attempt += 1;
-      clearAll();
+      clearTimers();
       emit(HIDDEN_VIEW);
     },
     dispose() {
       attempt += 1;
-      clearAll();
+      clearTimers();
     },
   };
 }
