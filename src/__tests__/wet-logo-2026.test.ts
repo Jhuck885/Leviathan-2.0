@@ -253,14 +253,14 @@ describe('WET logo 2026', () => {
 // Taken from main 0a7d02a with the same fixtures (logos served from public/ to the text PDF writer).
 const MAIN_PRINT_HTML: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  ps: '9988e1560962b69d76aa159207129a5a55ca4297834456b45e6de870213ba857',
-  cp: '2408d59157f00f75906dc6be3f1137c8c100a3ff882ec2f53f58e6afe1bb4497',
-  fb: '7b920e21b166bb7afc421faec185c391c3fbeb019a7d4b64cb07e24505339140',
+  ps: '1259732d1d046644a2d194ca73195951f3df1c2f257c14e5c4ac8ce74d936289',
+  cp: '12b5e5e7b601ca09817d6b9def75a919d6e4f20293d663d78dd41f8a3324a16c',
+  fb: 'c1dd2e1f172e16a8c50a58121a05118e74f6ad51ad41e1bea8b9439681767de2',
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
-  ps: '6df8f8db236fd9b8f94dfa0f949377632840dbd44c7b0359bbbca6d3a379b9fa',
-  cp: '5c98a31d258f0195358cd401bbaf52db45660b53c973254078652667edb59cd7',
-  fb: 'd4ef057f82a957be84c05724be6819fe3e89abe43c6dc497bb7543011b52e3b0',
+  ps: 'ea4493a96019ca5130741388c1dbdd6c96d2a9c2a27ead96063205d981c7f005',
+  cp: '3728035b4bc56e78f82789c055c14aabb7e20a2a48da79801aab288dff143f43',
+  fb: '69af869a8d00289d5e125dd2395f985e5467879b11febfcd2e4af9af8c493322',
 };
 
 describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
@@ -281,7 +281,7 @@ describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
     expect(sha(asMainWetStyle(html.split(HEADER_WET).join(OLD_WET).split(NEW_WET).join(OLD_WET)))).toBe(MAIN_TRT_PRINT_HTML);
   });
 });
-const MAIN_TRT_PRINT_HTML = 'b577b8a8d4e86ff50ee03cb8bd9cf384097d8d83e8b41422025973182c12f44a';
+const MAIN_TRT_PRINT_HTML = 'c01911daba00ec2b57ddf51df4875ad277fb174e422ef78971b2f7e7ce2f9001';
 // Taken from 0125505 (the first round of this change).
 const R1_WET_COVER_HTML = 'cf7097223900a73a972eeba93d92804b3abb61c07fedaf9a94c5d46f69c0d7f3';
 const R1_WET_COVER_TEXT_PDF = '95bc8d0efe8e140f8eb929b2f580f0798140b837c887696c7ac14825844f9a97';

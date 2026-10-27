@@ -97,11 +97,11 @@ export function OmTocPanel({
       <div className="max-h-[320px] overflow-auto">
         <table className="w-full text-[11px]">
           <thead className="sticky top-0 bg-white">
-            <tr className="text-left text-[10px] uppercase text-gray-400">
-              <th className="px-3 py-1 font-semibold">Section</th>
-              <th className="px-2 py-1 font-semibold">Counted</th>
-              <th className="px-2 py-1 font-semibold">Prints</th>
-              <th className="px-2 py-1 font-semibold w-[72px]">Page</th>
+            <tr className="text-center text-[10px] uppercase text-gray-400">
+              <th className="px-3 py-1 font-bold text-center">Section</th>
+              <th className="px-2 py-1 font-bold text-center">Counted</th>
+              <th className="px-2 py-1 font-bold text-center">Prints</th>
+              <th className="px-2 py-1 font-bold text-center w-[72px]">Page</th>
             </tr>
           </thead>
           <tbody>

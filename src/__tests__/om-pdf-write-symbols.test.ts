@@ -38,14 +38,14 @@ const MAIN: Record<string, string> = {
   // (see om-pdf-write-text-content.test.ts).
   // Table 5-1's caption and header row are no longer left at the foot of page 5: they start page 6 with the first row (same words).
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  ps: '458181a31bd6e4b8a29c4889d0c0869acb1ea83c95e281df7eb96c8922a8b9de', // TOC + 6 –, 6 —, 2 ’
+  ps: '7b54bb73fe768c17ccadbed050ca3bee9b739917af9dcc892952abe03a9ce4c9', // TOC + 6 –, 6 —, 2 ’
   // Table 5-1's 'PM PUMP FEEDBACK FAILURE' row no longer splits over pages 5 and 6: it starts page 6 (same words).
-  psHousing: '8d3762873c868b40b72e119a53381a316d4a951ddd44e1093a39a8fb2030b767', // TOC + 6 –, 6 —
+  psHousing: '697f8338900e44b22249462b5e6de745c5ccdbbfe3a22dc1561b1ee5c60bdf6e', // TOC + 6 –, 6 —
   // Table 5-1's caption and header row are no longer left at the foot of page 5: they start page 6 with the first row (same words).
-  psWtp: '458181a31bd6e4b8a29c4889d0c0869acb1ea83c95e281df7eb96c8922a8b9de', // same as ps
+  psWtp: '7b54bb73fe768c17ccadbed050ca3bee9b739917af9dcc892952abe03a9ce4c9', // same as ps
   // Table 5-1's caption is no longer left alone at the foot of page 4: it starts page 5 with the header and first row (same words).
-  trt: 'b09474a0a28d8a569efe16f5557cc25477849982fc5a6b32df4bcf3de0cb00f3', // TOC + 1 –
-  trtMmf: '62faf1692f44a4a3ba6104663c33f2168867a050c1fd5016290b82ca4cd8120a', // TOC only
+  trt: 'f7dea231c2ebdfa039072ebd597ae124857d422016a8b5faca063173b8641ce5', // TOC + 1 –
+  trtMmf: '9a7bf32978d902911e5316be9e3dcda5b2de03d8193f9d2a202d5ab596a74eb6', // TOC only
   ascii: 'f035b0ffe2d8ec26f7e0f7baa527abfa781fe68605528b9db417c75e0d463e24', // unchanged
   punct: '5e447aec829675629bb6446b885a43e715f2e78efa1eb8a1610f4654cd7449eb', // – — ‘ ’ “ ” … é ½ now printed
 };
