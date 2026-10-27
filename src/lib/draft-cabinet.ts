@@ -426,7 +426,47 @@ export async function loadBook(documentNumber: string, opts: { failOnDriveError?
   return asBook(pick && serverRaw ? { ...pick, createdAt: serverRaw.createdAt } : pick);
 }
 
-export async function deleteBook(documentNumber: string): Promise<boolean> {
+export type DeleteBookOptions = {
+  /**
+   * Rollback of a book this request just wrote (copy, revise): the register row is the caller's
+   * to manage, so it is left alone here.
+   */
+  keepRegisterRow?: boolean;
+  /** A register row deleted along with the book (Delete on a register row). */
+  rowId?: string;
+};
+
+/**
+ * Deleting a book removes it for good. A number that matches two books only loosely is refused
+ * before anything is touched. The Drive copy goes first; if that fails nothing else is
+ * touched. Then the book and every register row for its number (ignoring case and dash kind) go
+ * in one transaction, so the number is free again, and a revision it had superseded is made
+ * Current again. With the book already gone, its leftover rows still go, so trying again finishes
+ * an earlier attempt. Who may delete is checked by the caller.
+ */
+export async function deleteBook(documentNumber: string, opts: DeleteBookOptions = {}): Promise<boolean> {
+  if (opts.keepRegisterRow) return deleteBookKeepingRow(documentNumber);
+  // Two books matching only loosely: refuse before Drive is touched, so the 409 is true.
+  if (isDatabaseConfigured()) await getPrismaOmManualRepository().assertSingleLooseBook(documentNumber);
+  let inDrive = false;
+  if (driveDraftsConfigured()) {
+    inDrive = await deleteDraftFromDrive(documentNumber);
+  }
+  let out: { book: string | null; rowIds: string[]; restored: string[] } = { book: null, rowIds: [], restored: [] };
+  if (isDatabaseConfigured()) {
+    out = await getPrismaOmManualRepository().deleteWithRegisterRows(documentNumber, { rowId: opts.rowId });
+  }
+  const removed = inDrive || !!out.book || out.rowIds.length > 0;
+  if (removed) {
+    console.info(
+      `book deleted: ${documentNumber}; register rows removed: ${out.rowIds.length}; revisions made current: ${out.restored.length}`
+    );
+  }
+  return removed;
+}
+
+/** Rollback of a just-written book: the book only, as before; the caller manages the register row. */
+async function deleteBookKeepingRow(documentNumber: string): Promise<boolean> {
   let removed = false;
   if (isDatabaseConfigured()) {
     const existing = await readServer(documentNumber);
@@ -754,7 +794,7 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
         return await saveBook(opts.email, body);
       } catch (err) {
         try {
-          await deleteBook(to);
+          await deleteBook(to, { keepRegisterRow: true });
         } catch (cleanupErr) {
           console.error(`copy to ${to} not stored; removing its partial book failed`, cleanupErr);
         }

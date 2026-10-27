@@ -14,7 +14,7 @@ export { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, REVISION_FROM_MISS
 type Db = Prisma.TransactionClient | typeof prisma;
 
 /** Rows whose number matches ignoring case and the kind of dash. */
-async function looseRows(db: Db, documentNumber: string): Promise<{ id: string; documentNumber: string; status: string }[]> {
+export async function looseRegisterRows(db: Db, documentNumber: string): Promise<{ id: string; documentNumber: string; status: string }[]> {
   const key = looseNumberKey(documentNumber);
   if (!key) return [];
   return db.$queryRaw<{ id: string; documentNumber: string; status: string }[]>`
@@ -35,7 +35,7 @@ async function resolveFromRow(
 ): Promise<{ kind: 'row'; row: FromRow } | { kind: 'ambiguous'; numbers: string[] }> {
   const exact = await db.documentRegisterEntry.findUnique({ where: { documentNumber: fromNumber } });
   if (exact) return { kind: 'row', row: exact };
-  const hits = await looseRows(db, fromNumber);
+  const hits = await looseRegisterRows(db, fromNumber);
   if (!hits.length) return { kind: 'row', row: null };
   const current = hits.filter((h) => h.status === 'Current');
   const pick = current.length === 1 ? current[0] : current.length === 0 && hits.length === 1 ? hits[0] : null;
@@ -146,7 +146,7 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
       throw new Error(`${entry.documentNumber} is already in the register as Current.`);
     }
     // The same number spelled with other case or dashes counts too.
-    const looseCurrent = (await looseRows(prisma, entry.documentNumber)).find((r) => r.status === 'Current');
+    const looseCurrent = (await looseRegisterRows(prisma, entry.documentNumber)).find((r) => r.status === 'Current');
     if (looseCurrent) {
       throw new Error(`${looseCurrent.documentNumber} is already in the register as Current.`);
     }
@@ -223,7 +223,7 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
       if (toRow) {
         throw new Error(`${toNumber} is already in the register.`);
       }
-      const toLoose = await looseRows(tx, toNumber);
+      const toLoose = await looseRegisterRows(tx, toNumber);
       if (toLoose.length) {
         throw new Error(`${toLoose[0].documentNumber} is already in the register.`);
       }
@@ -308,9 +308,6 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
     });
   }
 
-  async clearAll(): Promise<void> {
-    await prisma.documentRegisterEntry.deleteMany({});
-  }
 }
 
 let singleton: PrismaDocumentRegisterRepository | null = null;

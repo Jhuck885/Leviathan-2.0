@@ -1,4 +1,3 @@
-import { REGISTER_CLEAR_CONFIRM } from './register-admin';
 
 
 import type { DocumentRegisterEntry } from '@/domain/types';
@@ -124,32 +123,16 @@ export class RegisterRequestError extends Error {
   }
 }
 
-export async function removeFromRegister(id: string): Promise<void> {
+export async function deleteRegisterEntry(id: string): Promise<void> {
   const res = await fetch('/api/register/' + encodeURIComponent(id), {
     method: 'DELETE',
   });
   if (!res.ok) {
     const data = await res.json().catch(() => ({}));
-    throw new RegisterRequestError(data.error || 'Failed to remove', res.status);
+    throw new RegisterRequestError(data.error || 'Failed to delete', res.status);
   }
 }
 
-export async function clearRegister(): Promise<void> {
-  const res = await fetch('/api/register', {
-    method: 'DELETE',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ confirm: REGISTER_CLEAR_CONFIRM }),
-  });
-  if (!res.ok) {
-    const data = await res.json().catch(() => ({}));
-    throw new Error(data.error || 'Failed to clear register');
-  }
-  try {
-    localStorage.removeItem(LOCAL_KEY);
-  } catch {
-    
-  }
-}
 
 /**
  * The register number a typed one is probably meant to be, or null. Read-only; never throws, so a
