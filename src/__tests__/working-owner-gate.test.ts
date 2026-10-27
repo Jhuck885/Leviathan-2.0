@@ -285,10 +285,19 @@ describe('list (dashboard, search, register)', () => {
     expect(await listNumbers()).toEqual(expect.arrayContaining([WORKING, MASTER, WET, NUMBERED]));
   });
 
-  it('anyone else sees Masters and numbered books, not Working books', async () => {
+  it('anyone else sees named Masters and numbered books, not Working or unnamed Masters', async () => {
     const list = await listNumbers();
-    expect(list).toEqual(expect.arrayContaining([MASTER, WET, NUMBERED]));
+    expect(list).toEqual(expect.arrayContaining([NUMBERED]));
     expect(list).not.toContain(WORKING);
+    // Unnamed Masters stay out of drafts View/Create for non-owners (spec-rev3 / #132).
+    expect(list).not.toContain(MASTER);
+    expect(list).not.toContain(WET);
+    const named = db.rows.get(MASTER)!;
+    named.ctx = { ...(named.ctx as object), masterName: 'Gate Named Master' };
+    db.rows.set(MASTER, named);
+    const list2 = await listNumbers();
+    expect(list2).toEqual(expect.arrayContaining([MASTER, NUMBERED]));
+    expect(list2).not.toContain(WORKING);
   });
 });
 

@@ -45,7 +45,8 @@ import {
 } from '@/repositories/implementations/prisma-om-manual-repository';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 import { RegisterGateError, REGISTER_UNAVAILABLE_MESSAGE, storeWithRegisterRow } from './register-new-book';
-import { preserveLinkCtx, masterLockLabel, WORKING_OF_KEY } from './om-master-link';
+import { preserveLinkCtx, masterLockLabel, withoutLinkCtx, WORKING_OF_KEY } from './om-master-link';
+import { masterPublicSummary, publishedOnYmd } from './master-public-view';
 import { prisma } from './prisma';
 
 const NO_DIVISION_MESSAGE =
@@ -518,9 +519,24 @@ export async function listBooks(email?: string): Promise<{
   }
 
   const owner = isOwner(email);
-  const drafts = [...byKey.values()].filter((d) => owner || bookRole(d.documentNumber, d) !== 'working').sort((a, b) =>
-    String(b.updatedAt).localeCompare(String(a.updatedAt))
-  );
+  const drafts = [...byKey.values()]
+    .filter((d) => {
+      const role = bookRole(d.documentNumber, d);
+      if (owner) return true;
+      // Non-owners never see Working books.
+      if (role === 'working') return false;
+      // Unnamed Masters stay out of the drafts View/Create list (spec-rev3).
+      if (role === 'master') {
+        return !!String(d.masterName || '').trim();
+      }
+      return true;
+    })
+    .map((d) =>
+      !owner && bookRole(d.documentNumber, d) === 'master'
+        ? (masterPublicSummary(d) as BookSummary)
+        : d
+    )
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   const source = sawDrive && sawServer ? 'both' : sawDrive ? 'drive' : sawServer ? 'server' : 'none';
   // Drive-only books are always all listed, so only server rows past the cap are missing.
   const hidden = Math.max(0, serverTotal - BOOK_LIST_LIMIT);
@@ -907,11 +923,20 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
   if (!stored) throw new NumberTargetError(NO_STORED_NUMBER_MESSAGE);
   if (!sameStoredNumber(stored, from)) throw new NumberTargetError(SOURCE_MISMATCH_MESSAGE);
   // The copy keeps the stored manual's division: the new number must be for the same division.
+  // Master→numbered (Create-from-Master) uses the same gates — cross-division / no-division → 400.
   const division = manualDivision(prevCtx.projectType, stored);
   // Without a known division (an unnumbered manual with no valid projectType) any division would pass.
   if (!division) throw new NumberTargetError(NO_DIVISION_MESSAGE);
   const target = checkNumberTarget(stored, to, { division });
   if (!target.ok) throw new NumberTargetError(target.error);
+  // Create document from Master (PLAN §3 / G6): same open-new path, server loads the Master.
+  if (bookRole(stored, current) === 'master' && !isPlaceholderDocNumber(to)) {
+    return storeNewNumberedBook(opts.email, {
+      documentNumber: to,
+      fromMaster: stored,
+      ctx: copyContext(prevCtx, to),
+    });
+  }
   // A new job: client, description, project number, cover job lines and revision history are reset.
   const nextCtx = copyContext(prevCtx, to);
   // Copying an unnumbered manual to a real number: the Master/Working label stays with the source.
@@ -961,7 +986,51 @@ export async function storeNewNumberedBook(email: string, body: Record<string, u
   if (!documentNumber || looksPlaceholder(documentNumber)) {
     throw new RegisterGateError('A document number from the generator is required.', 400);
   }
-  const ctx = body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
+  const fromMaster = String(body.fromMaster || '').trim();
+  let payload: Record<string, unknown> = { ...body, documentNumber };
+  if (fromMaster) {
+    // Server loads the Master; the client never sends Master content (PLAN §3).
+    const master = await loadBook(fromMaster);
+    if (!master || bookRole(fromMaster, master) !== 'master' || !bookAccess(email, fromMaster, master, 'read').ok) {
+      throw new RegisterGateError('That Master was not found.', 404);
+    }
+    const clientCtx =
+      body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
+    const nextCtx = withoutLinkCtx(copyContext(master.ctx, documentNumber));
+    for (const k of [
+      'client',
+      'description',
+      'projectType',
+      'projectTypeName',
+      'docType',
+      'docTypeName',
+      'wetTemplateId',
+      'psTemplateId',
+      'wspTemplateId',
+      'blankDocument',
+      'category',
+      'discipline',
+    ] as const) {
+      if (clientCtx[k] !== undefined && clientCtx[k] !== '') nextCtx[k] = clientCtx[k];
+    }
+    if (clientCtx.projectNumber) nextCtx.projectNumber = clientCtx.projectNumber;
+    if (clientCtx.revision) nextCtx.revision = clientCtx.revision;
+    if (clientCtx.revisionLabel) nextCtx.revisionLabel = clientCtx.revisionLabel;
+    const publishedOn = publishedOnYmd(master.updatedAt);
+    nextCtx.fromMaster = publishedOn ? `${fromMaster}@${publishedOn}` : fromMaster;
+    nextCtx.documentNumber = documentNumber;
+    nextCtx.num = documentNumber;
+    payload = {
+      ...resetJobDetailsForCopy(master as Record<string, unknown>, documentNumber, nextCtx),
+      status: 'draft',
+    };
+    delete payload.createdAt;
+    delete payload.updatedAt;
+    delete payload.savedAt;
+    delete payload.savedBy;
+    delete payload.fromMaster;
+  }
+  const ctx = payload.ctx && typeof payload.ctx === 'object' ? (payload.ctx as Record<string, unknown>) : {};
   let existing: unknown;
   try {
     existing = await loadBook(documentNumber, { failOnDriveError: true });
@@ -982,7 +1051,7 @@ export async function storeNewNumberedBook(email: string, body: Record<string, u
     // without touching the book the other stored. There is nothing of this request's to remove.
     store: async () => {
       try {
-        return await saveBook(email, { ...body, documentNumber }, { createOnly: true });
+        return await saveBook(email, { ...payload, documentNumber }, { createOnly: true });
       } catch (err) {
         throw err instanceof BookExistsError ? hasBook(err) : err;
       }

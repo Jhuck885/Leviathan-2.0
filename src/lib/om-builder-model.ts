@@ -46,6 +46,8 @@ export interface OmBuilderContext {
   manualStatus?: ManualStatus;
   /** A numbered Master: the number it was given (see keptManualStatus). */
   masterNumber?: string;
+  /** Redacted Master GET carries role after the label was stripped (PLAN §2c). */
+  role?: 'master' | 'working' | 'document';
 }
 
 export type FieldMap = Record<string, string>;
@@ -77,6 +79,7 @@ type StoredCustomSection = {
 };
 
 export type LoadedDraft = {
+  role?: 'master' | 'working' | 'document';
   fields?: Record<string, string>;
   customSections?: unknown;
   mediaMap?: MediaMap;
@@ -334,6 +337,13 @@ export function applyDraftToState(
   if (!ctx.manualStatus) {
     const saved = manualStatusFields(draft?.ctx as Record<string, unknown> | undefined, ctx.documentNumber);
     if (saved.manualStatus) ctx = { ...ctx, ...saved };
+  }
+  // Non-owner Master public view strips manualStatus; keep role so bookRole stays master.
+  const draftRole =
+    (draft as { role?: unknown } | null)?.role ??
+    (draft?.ctx as { role?: unknown } | undefined)?.role;
+  if (draftRole === 'master' && ctx.role !== 'master') {
+    ctx = { ...ctx, role: 'master' };
   }
 
   setters.setCtx(ctx);

@@ -25,6 +25,12 @@ export type DriveDraftSummary = {
   masterName?: string;
   /** Working → Master key (ctx.workingOf), for Saved Drafts labels. */
   workingOf?: string;
+  /** Redacted Master list/GET (PLAN §2c). */
+  role?: 'master' | 'working' | 'document';
+  publishedOn?: string;
+  name?: string;
+  division?: string;
+  kind?: string;
 };
 
 export function driveDraftsConfigured(): boolean {

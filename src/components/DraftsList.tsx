@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { RenameDocumentDialog } from './RenameDocumentDialog';
 import { omBuilderHref } from '@/lib/om-draft-boot';
 import { draftDeletePrompt, draftsBulkDeletePrompt, isPlaceholderDocNumber, masterDisplayTitle, publishedDateCentral, unnumberedDisplayName, unnumberedLabel } from '@/lib/om-unnumbered';
+import { formatPublishedOnYmd } from '@/lib/master-public-view';
 import { forgetDeletedBook } from '@/lib/om-open-context';
 import { isOwner } from '@/lib/owner';
 import { bookRole } from '@/lib/om-book-role';
@@ -26,6 +27,8 @@ type DraftSummary = {
   manualStatus?: string;
   masterName?: string;
   workingOf?: string;
+  role?: 'master' | 'working' | 'document';
+  publishedOn?: string;
 };
 
 function formatWhen(iso: string): string {
@@ -45,6 +48,8 @@ function formatWhen(iso: string): string {
 
 function formatSize(bytes: number | undefined): string {
   const n = typeof bytes === 'number' && bytes > 0 ? bytes : 0;
+  // Master public rows (and empty books) report 0 — show an em dash, not "0 B".
+  if (!n) return '—';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
@@ -54,6 +59,15 @@ function shortEmail(email: string | null | undefined): string {
   if (!email) return '\u2014';
   const local = email.split('@')[0] || email;
   return local;
+}
+
+function masterPublishedLabel(d: DraftSummary): string {
+  if (d.publishedOn) {
+    const s = formatPublishedOnYmd(d.publishedOn);
+    return s ? `Published ${s}` : '';
+  }
+  const s = publishedDateCentral(d.updatedAt);
+  return s ? `Published ${s}` : '';
 }
 
 
@@ -410,22 +424,41 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     <div className="text-[11px] text-gray-500">{d.description || '\u2014'}</div>
                     <div className="text-[10px] text-gray-400 mt-1">
                       {bookRole(d.documentNumber, d) === 'master'
-                        ? (publishedDateCentral(d.updatedAt)
-                            ? `Published ${publishedDateCentral(d.updatedAt)}`
-                            : formatWhen(d.updatedAt))
+                        ? (masterPublishedLabel(d) || formatWhen(d.updatedAt))
                         : `${formatSize(d.sizeBytes)} · ${formatWhen(d.updatedAt)}`}
                     </div>
                   </div>
                 </label>
                 <div className="flex flex-wrap gap-2 mt-3">
+                  {bookRole(d.documentNumber, d) === 'master' && !canDelete ? (
+                    <>
+                      <button
+                        type="button"
+                        disabled={opening === d.documentNumber || deleting}
+                        onClick={() => openDraft(d.documentNumber)}
+                        className="text-[12px] font-semibold text-mci-charcoal border border-gray-300 bg-white hover:bg-gray-50 px-3 py-2 rounded disabled:opacity-60"
+                      >
+                        {opening === d.documentNumber ? 'Opening\u2026' : 'View'}
+                      </button>
+                      {String(d.masterName || '').trim() ? (
+                        <a
+                          href={`/?fromMaster=${encodeURIComponent(d.documentNumber)}`}
+                          className="text-[12px] font-semibold text-white bg-[#1565A3] hover:bg-[#0F4F82] px-3 py-2 rounded"
+                        >
+                          Create document
+                        </a>
+                      ) : null}
+                    </>
+                  ) : (
                   <button
                     type="button"
                     disabled={opening === d.documentNumber || deleting}
                     onClick={() => openDraft(d.documentNumber)}
-                    className="text-[12px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-3 py-2 rounded disabled:opacity-60"
+                    className="text-[12px] font-semibold text-white bg-[#1565A3] hover:bg-[#0F4F82] px-3 py-2 rounded disabled:opacity-60"
                   >
                     {opening === d.documentNumber ? 'Opening\u2026' : 'Open'}
                   </button>
+                  )}
                   {bookRole(d.documentNumber, d) === 'document' ? (
                     <button
                       type="button"
@@ -508,9 +541,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       ) : null}
                       <div className="text-[10px] text-gray-400 mt-0.5">
                         {bookRole(d.documentNumber, d) === 'master'
-                          ? (publishedDateCentral(d.updatedAt)
-                              ? `Published ${publishedDateCentral(d.updatedAt)}`
-                              : `${d.projectType || '\u2014'} · Rev ${d.revision || '\u2014'} · draft`)
+                          ? (masterPublishedLabel(d) || `${d.projectType || '\u2014'} · Rev ${d.revision || '\u2014'} · draft`)
                           : (
                             <>
                               {d.projectType || '\u2014'} · Rev {d.revision || '\u2014'} · draft
@@ -529,18 +560,43 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       {formatSize(d.sizeBytes)}
                     </td>
                     <td className="py-2.5 pr-2 align-top whitespace-nowrap text-gray-500">
-                      {formatWhen(d.updatedAt)}
-                      <div className="text-[10px] text-gray-400">{shortEmail(d.updatedBy || d.createdBy)}</div>
+                      {bookRole(d.documentNumber, d) === 'master'
+                        ? (masterPublishedLabel(d) || formatWhen(d.updatedAt) || '\u2014')
+                        : formatWhen(d.updatedAt)}
+                      {bookRole(d.documentNumber, d) === 'master' && !d.updatedBy && !d.createdBy ? null : (
+                        <div className="text-[10px] text-gray-400">{shortEmail(d.updatedBy || d.createdBy)}</div>
+                      )}
                     </td>
                     <td className="py-2.5 align-top text-right whitespace-nowrap">
+                      {bookRole(d.documentNumber, d) === 'master' && !canDelete ? (
+                        <>
+                          <button
+                            type="button"
+                            disabled={opening === d.documentNumber || deleting}
+                            onClick={() => openDraft(d.documentNumber)}
+                            className="text-[11px] font-semibold text-mci-charcoal border border-gray-300 bg-white hover:bg-gray-50 px-2.5 py-1 rounded mr-1 disabled:opacity-60"
+                          >
+                            {opening === d.documentNumber ? 'Opening\u2026' : 'View'}
+                          </button>
+                          {String(d.masterName || '').trim() ? (
+                            <a
+                              href={`/?fromMaster=${encodeURIComponent(d.documentNumber)}`}
+                              className="text-[11px] font-semibold text-white bg-[#1565A3] hover:bg-[#0F4F82] px-2.5 py-1 rounded mr-1"
+                            >
+                              Create document
+                            </a>
+                          ) : null}
+                        </>
+                      ) : (
                       <button
                         type="button"
                         disabled={opening === d.documentNumber || deleting}
                         onClick={() => openDraft(d.documentNumber)}
-                        className="text-[11px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-2.5 py-1 rounded mr-1 disabled:opacity-60"
+                        className="text-[11px] font-semibold text-white bg-[#1565A3] hover:bg-[#0F4F82] px-2.5 py-1 rounded mr-1 disabled:opacity-60"
                       >
                         {opening === d.documentNumber ? 'Opening\u2026' : 'Open'}
                       </button>
+                      )}
                       {bookRole(d.documentNumber, d) === 'document' ? (
                         <button
                           type="button"

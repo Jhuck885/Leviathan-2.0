@@ -111,7 +111,7 @@ export const REGISTER_UNAVAILABLE_MESSAGE = 'Could not check the register, so no
 export class RegisterGateError extends Error {
   constructor(
     message: string,
-    readonly status: 400 | 409 | 503,
+    readonly status: 400 | 404 | 409 | 503,
     readonly cause?: unknown
   ) {
     super(message);

@@ -150,26 +150,42 @@ export function OmNavPaneToggle({ className }: { className?: string }) {
   );
 }
 
-/** Top under the sticky app header and the document strip; nothing sits below the canvas. */
+/** Top under sticky chrome (app header, unsaved strip, Master RO bar, document strip). */
 function useChromeOffsets(open: boolean): { top: number; bottom: number } {
   const [off, setOff] = useState({ top: 56, bottom: 0 });
   useLayoutEffect(() => {
     if (!open) return;
     const measure = () => {
-      const header = document.querySelector('header');
+      // Prefer the strip's bottom so bars stacked above it (RO bar, amber unsaved) are included.
       const strip = document.getElementById('om-doc-strip');
-      const top = (header ? header.getBoundingClientRect().height : 0) + (strip ? strip.getBoundingClientRect().height : 0);
+      const header = document.querySelector('header');
+      const top = strip
+        ? strip.getBoundingClientRect().bottom
+        : header
+          ? header.getBoundingClientRect().bottom
+          : 56;
       setOff((p) => (p.top === top ? p : { top, bottom: 0 }));
     };
     measure();
     const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(measure) : null;
-    ['header', '#om-doc-strip'].forEach((s) => {
-      const el = document.querySelector(s);
-      if (el && ro) ro.observe(el);
-    });
+    const watch = () => {
+      [
+        document.querySelector('header'),
+        document.getElementById('om-doc-strip'),
+        document.querySelector('[data-testid="master-readonly-bar"]'),
+        document.querySelector('[data-testid="om-unsaved-strip"]'),
+      ].forEach((el) => {
+        if (el && ro) ro.observe(el);
+      });
+      measure();
+    };
+    watch();
+    const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(watch) : null;
+    mo?.observe(document.body, { childList: true, subtree: true });
     window.addEventListener('resize', measure);
     return () => {
       ro?.disconnect();
+      mo?.disconnect();
       window.removeEventListener('resize', measure);
     };
   }, [open]);

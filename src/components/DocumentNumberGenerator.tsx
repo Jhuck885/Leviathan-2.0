@@ -98,6 +98,8 @@ export function DocumentNumberGenerator() {
   const [registerNote, setRegisterNote] = useState('');
   // Why the last launch did not open the builder, shown under the button that started it.
   const [launchError, setLaunchError] = useState<{ key: string; message: string } | null>(null);
+  const [fromMaster, setFromMaster] = useState('');
+  const [fromMasterLabel, setFromMasterLabel] = useState('');
   // Which launch button is opening the builder ('generator' or a register row id). While one is
   // pending every launch button is disabled, and the ref stops a second click before React re-renders.
   const [opening, setOpening] = useState<string | null>(null);
@@ -118,6 +120,49 @@ export function DocumentNumberGenerator() {
       setRegister([]);
       setRegisterNote(err instanceof Error ? err.message : 'Could not load register');
     }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      const q = new URLSearchParams(window.location.search).get('fromMaster') || '';
+      const key = q.trim();
+      if (!key) return;
+      setFromMaster(key);
+      void fetch('/api/drafts/' + encodeURIComponent(key))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (cancelled || !data?.draft) return;
+          const draft = data.draft as {
+            name?: string;
+            division?: string;
+            publishedOn?: string;
+            ctx?: { projectType?: string; masterName?: string };
+          };
+          const div = String(draft.division || draft.ctx?.projectType || '').trim().toUpperCase();
+          if (div === 'PS' || div === 'TRT' || div === 'CP' || div === 'FB' || div === 'ENG') {
+            setProjectType(div as ProjectTypeCode);
+          }
+          setCategory('om');
+          const named = String(draft.ctx?.masterName || '').trim();
+          const display = String(draft.name || '').trim();
+          // Prefer the owner-set name; never show the raw UNNUMBERED key or "(unnamed)".
+          const label =
+            named ||
+            (display &&
+            !/\(unnamed\)/i.test(display) &&
+            display.toUpperCase() !== key.toUpperCase()
+              ? display
+              : '');
+          setFromMasterLabel(label);
+        })
+        .catch(() => {});
+    } catch {
+      /* ignore */
+    }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -204,7 +249,9 @@ export function DocumentNumberGenerator() {
     !needsWspTemplate || isWspOfficialId(wspTemplateId) || isUserTemplateId(wspTemplateId);
   const canAdd = !!fullNumber;
   const canOpenOm =
-    !!fullNumber && category === 'om' && wetTemplateReady && psTemplateReady && cpTemplateReady;
+    !!fullNumber &&
+    category === 'om' &&
+    (!!fromMaster || (wetTemplateReady && psTemplateReady && cpTemplateReady));
   const canOpenWsp = !!fullNumber && isWsp && wspTemplateReady;
   const canOpenEngOmm = !!fullNumber && isEngOmm;
   const canOpenPcn = !!fullNumber && isPcn;
@@ -393,6 +440,14 @@ export function DocumentNumberGenerator() {
           if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
         }
         stored = await storeBookWithRow(seedDraftFromUserTemplate(fullNumber, ctx, userTpl));
+      } else if (fromMaster) {
+        // Create document from Master: server loads Master content (PLAN §3).
+        stored = await storeBookWithRow({
+          documentNumber: fullNumber,
+          ctx,
+          fromMaster,
+          status: 'draft',
+        });
       } else if (openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank') {
         const draft = blankBookPayload(fullNumber, ctx);
         try {
@@ -578,6 +633,22 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
       </header>
+      {fromMaster ? (
+        <div
+          data-testid="from-master-banner"
+          className="mx-4 mt-3 rounded border border-[#1565A3]/40 bg-[#EEF3F8] px-3 py-2 text-[13px] text-[#1C1C1C]"
+          style={{ borderLeft: '3px solid #1565A3' }}
+        >
+          Creating from Master
+          {fromMasterLabel ? (
+            <>
+              {' '}
+              <strong>{fromMasterLabel}</strong>
+            </>
+          ) : null}
+          . Pick the job details below, then Register &amp; Open.
+        </div>
+      ) : null}
 
       <div className="max-w-[980px] mx-auto p-3.5 space-y-3">
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
