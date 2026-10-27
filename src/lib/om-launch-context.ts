@@ -1,5 +1,5 @@
 /**
- * Which buttons the launcher handles itself. "Open O&M Builder" and the
+ * Which buttons the launcher handles itself. "Register & Open" and the
  * register "O&M" button are left to DocumentNumberGenerator, which has the
  * typed inputs and the full register entry.
  */

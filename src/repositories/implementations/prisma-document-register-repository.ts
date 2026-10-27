@@ -88,6 +88,11 @@ function mapRow(row: {
   };
 }
 
+/** Refusal when a document (baseKey) already has a Current row; the route answers it with 409. */
+export function registerCurrentConflictMessage(currentNumber: string): string {
+  return `${currentNumber} is already Current in the register. Open it from its register row, or use Revise to issue a new revision.`;
+}
+
 export class PrismaDocumentRegisterRepository implements DocumentRegisterRepository {
   async list(): Promise<DocumentRegisterEntry[]> {
     const rows = await prisma.documentRegisterEntry.findMany({
@@ -146,14 +151,14 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
       throw new Error(`${looseCurrent.documentNumber} is already in the register as Current.`);
     }
 
-    
-    await prisma.documentRegisterEntry.updateMany({
+    // A document has one Current row. A new revision goes through Revise (issueNextRevision), which
+    // supersedes the old row in the same transaction; add never supersedes on its own.
+    const currentForDocument = await prisma.documentRegisterEntry.findFirst({
       where: { baseKey: entry.baseKey, status: 'Current' },
-      data: {
-        status: 'Superseded',
-        supersededBy: entry.documentNumber,
-      },
     });
+    if (currentForDocument) {
+      throw new Error(registerCurrentConflictMessage(currentForDocument.documentNumber));
+    }
 
     const created = await prisma.documentRegisterEntry.create({
       data: {
