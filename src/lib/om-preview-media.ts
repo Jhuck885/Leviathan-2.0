@@ -111,7 +111,8 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
     const text = (row[0] || '').trim();
     if (titleRow) {
       const titleBorder = checklist ? `border:0;border-top:1px solid ${TABLE_LINE};` : `border:1px solid ${TABLE_LINE};`;
-      return `<tr${checklist ? ' class="om-tbl-group"' : ''}><td colspan="${colCount}" style="padding:${bannerPad};${titleBorder}text-align:${tbl.titleAlign === 'left' ? 'left' : 'center'};font-weight:700;color:#111;background:#fff;font-family:${OM_FONT_STACK};">${formatInlineMarks(text)}</td></tr>`;
+      // Title rows are header rows: always bold and centered (an old stored titleAlign is ignored).
+      return `<tr${checklist ? ' class="om-tbl-group"' : ''}><td class="om-tbl-title" colspan="${colCount}" style="padding:${bannerPad};${titleBorder}text-align:center;font-weight:700;color:#111;background:#fff;font-family:${OM_FONT_STACK};">${formatInlineMarks(text)}</td></tr>`;
     }
     return (
       `<tr><th class="om-proc-banner" colspan="${colCount}" scope="colgroup" style="` +
@@ -142,7 +143,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   if (tbl.variant !== 'info') {
     html += `<tr>`;
     tbl.headers.forEach((h) => {
-      html += `<th style="background:${blue};color:#fff;font-weight:600;padding:${checklist ? '2px 8px' : '6px 8px'};text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${formatInlineMarks(h)}</th>`;
+      html += `<th style="background:${blue};color:#fff;font-weight:700;padding:${checklist ? '2px 8px' : '6px 8px'};text-align:center;border:1px solid ${TABLE_LINE};font-family:${OM_FONT_STACK};">${formatInlineMarks(h)}</th>`;
     });
     html += `</tr>`;
   }

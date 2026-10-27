@@ -108,23 +108,23 @@ const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-head
 // sha256 of main 0a7d02a's output for the same inputs (print CSS, running header, document HTML, text PDF).
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: 'd8ba542da3c8f04c3e13df6cbed0a8cee58dc1f26a5cbe93fb7012ce1bcf79de',
+    css: 'e1090a93714e783d7f5f6f30ae489ac8f9d3c89fc2730cd298fb44ad506eafba',
     header: 'ebcee828acbcdcc686d3b5414367e43b403c4c3025c8fa09674946b003cc7f9b',
     // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-    html: '05df971125961b1d4e30dae197a6b58d00f217614016650e86498267fa4a419a',
-    pdf: '33b56f2e7f2b6b0f43cc811285e5ee0a11e68cf158d492a1829505264dec72b7',
+    html: 'ac9aa78daf39d0526dc51d962e1f55e2e57f2a2494f54bce2250931a91b98934',
+    pdf: 'e934c18bd346cba11c59ba53432f8a06ab81cd11461b18b00b85fa5bd761a8ee',
   },
   mci: {
-    css: '2bf0478db90a979eb6ac5dcc38c98eb1cb70b9021456aec78e3ede1ade1fc2f4',
+    css: 'a4c9d6e181b527b3f63a2f4d1a0132ac3b3e1fbf06a37126ff02f2848380ebce',
     header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
-    html: '2f2782872c04bedbdf4bf874361fb607869d4d8a914f796dc4010bd10f57e65b',
-    pdf: '037e89f66cc26b88d518a54e6fd1cbcbd312d449e1aa4ced955236f5ecd52286',
+    html: 'cd399cce64b8fc4d0bff59ef069516e34c8ab991b30f2c93863a5295d943a4d3',
+    pdf: 'a1a99c3cf2de244ec22fc7e3e657f9250c4ccc6eaab4754082ed6acee02ef778',
   },
   floboy: {
-    css: '2351c2eaeaf468ac1bf784cc2dbf1a84ab9f3c9744d7deb70f59f556b9b0e836',
+    css: '57ae15cc6b62dc2652ccb6105b357be9745efd2bec853f8b809b7a91cdd820c2',
     header: '6f53682fc22d325c9816ef216732409564e56df96007bdb9f958e420af3afc6d',
-    html: 'dd40fe46b59cbccc18e50e0adea56bc72a937e62012ab41d0ead010a9c26ded3',
-    pdf: '6a27d0d1b21d4cbaf0d6babb3922034ad28ec0f427eeabea6f5b2d19ad70c0c3',
+    html: 'bb987494d5885cbf17024cc6ebc834ebaee8c458af97ae2ea211fb25bcabe50e',
+    pdf: '74d420234887a3a150ab6cdacc7780d865dae6e1f6d474f1a4873f18df021064',
   },
 };
 

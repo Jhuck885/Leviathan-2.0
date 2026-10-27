@@ -102,7 +102,7 @@ const SCRIPT_RISE: Record<Exclude<Mark, ''>, number> = { sub: -0.15, sup: 0.35 }
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 
 type Block =
-  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; keep?: true; major?: true }
+  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; hdr?: true; keep?: true; major?: true }
   | { kind: 'img'; src: string }
   | { kind: 'gap'; pt?: number }
   /** Start of a landscape section (true) or the end of one (false). */
@@ -345,7 +345,9 @@ function blocksFromHtml(html: string, strip = false): Block[] {
           words.push(...cell);
         });
       const head = !!el.closest('thead') || Array.from(el.children).every((c) => c.tagName.toLowerCase() === 'th');
-      if (words.length) push({ kind: 'p', text: words.map((w) => w.text).join(' '), words, row: true, ...(head ? { head: true as const } : {}) });
+      // Header and title rows of a table are drawn bold and centred, as they print.
+      const hdr = head || Array.from(el.children).every((c) => c.classList.contains('om-tbl-title'));
+      if (words.length) push({ kind: 'p', text: words.map((w) => w.text).join(' '), words, row: true, ...(head ? { head: true as const } : {}), ...(hdr ? { hdr: true as const } : {}) });
       return;
     }
     Array.from(el.children).forEach((child) => walk(child));
@@ -842,7 +844,13 @@ async function renderPdf(
       if (blocks[bi + 1]?.kind !== 'title') y -= 4;
       continue;
     }
-    const lines = wrap(b.words, font, FONT_SIZE, maxW, fonts);
+    // Header rows: bold, centred, wrapped at the width each line is drawn at so it never meets the margins.
+    const hdrRow = (blk: Block) => blk.kind === 'p' && !!blk.hdr;
+    const rowLines = (blk: Block & { words: Word[] }) =>
+      hdrRow(blk)
+        ? wrap(blk.words, bold, FONT_SIZE, maxW, fonts, (line) => lineWidth(line, bold, FONT_SIZE))
+        : wrap(blk.words, font, FONT_SIZE, maxW, fonts);
+    const lines = rowLines(b);
     // A table row is kept on one page: one that does not fit at the foot starts the next page, unless it
     // is taller than a page. A caption and the header rows keep the rows under them, down to the first
     // data row whole, or only its first line when all of that is taller than a page.
@@ -852,12 +860,13 @@ async function renderPdf(
       const next = blocks[k + 1];
       if (next?.kind !== 'p' || !next.row) break;
       firstLine = under + LINE + 4;
-      under += wrap(next.words, font, FONT_SIZE, maxW, fonts).length * LINE + 4;
+      under += rowLines(next).length * LINE + 4;
     }
     const at = (lines.length - 1) * LINE + MARGIN + FONT_SIZE;
     const rest = at + (pageH - MARGIN >= at + under ? under : firstLine);
     if ((b.row || b.keep) && y < rest && pageH - MARGIN >= rest) newPage();
-    drawLines(lines, font, FONT_SIZE, LINE);
+    if (hdrRow(b)) drawLines(lines, bold, FONT_SIZE, LINE, undefined, true);
+    else drawLines(lines, font, FONT_SIZE, LINE);
     if (b.kind === 'p') y -= 4;
   }
 

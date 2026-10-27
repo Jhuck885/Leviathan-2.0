@@ -43,7 +43,7 @@ import { useSafetyLegend, useSetSafetyLegend } from './om-safety-legend-context'
 import { SafetyLegendEditor } from './SafetyLegendEditor';
 import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
-import { OmTableColSliders } from './OmTableColSliders';
+import { OmTableColSliders, columnMenuLabel } from './OmTableColSliders';
 import { TableMenu, type TableMenuItem } from './TableMenu';
 import { canMergeDown, mergeDown, mergesForRowDelete, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
@@ -745,12 +745,6 @@ export function SectionMediaControls({
               items={[
                 {
                   kind: 'check',
-                  label: 'Title rows left-aligned',
-                  checked: tbl.titleAlign === 'left',
-                  onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { titleAlign: tbl.titleAlign === 'left' ? undefined : 'left' })),
-                },
-                {
-                  kind: 'check',
                   label: 'Checklist style (compact, no inner lines)',
                   checked: tbl.tableStyle === 'checklist',
                   onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { tableStyle: tbl.tableStyle === 'checklist' ? undefined : 'checklist' })),
@@ -855,6 +849,27 @@ export function SectionMediaControls({
           onChange={(colWidths) => updateTable(tbl.id, { ...tbl, colWidths })}
           onTableWidth={(widthPct) => updateTable(tbl.id, { ...tbl, widthPct })}
           onRemoveColumn={isToc || tbl.headers.length <= 1 ? undefined : (i) => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); }}
+          renderColumnMenu={tbl.variant === 'info' ? undefined : (i) => (
+            <TableMenu
+              label={columnMenuLabel(tbl.headers[i] || '', i)}
+              colMenuKey={`${tbl.id}:${i}`}
+              items={[
+                ...(['left', 'center', 'right'] as const).map((a) => ({
+                  kind: 'check' as const,
+                  label: `Align column ${a}`,
+                  checked: tbl.rows.some((_, r) => kinds[r] !== 'header' && kinds[r] !== 'title') &&
+                    tbl.rows.every((_, r) => kinds[r] === 'header' || kinds[r] === 'title' || tableCellAlign(tbl, r, i) === a),
+                  onSelect: () => setColumnAlign(tbl.id, i, a),
+                })),
+                ...(!isToc && tbl.headers.length > 1
+                  ? [
+                      { kind: 'separator' as const },
+                      { label: 'Remove column', danger: true, onSelect: () => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); } },
+                    ]
+                  : []),
+              ]}
+            />
+          )}
         />
         <div className="flex justify-center bg-white">
         <table
@@ -889,8 +904,8 @@ export function SectionMediaControls({
                         wrapBoldIf(e.target.value, isWrappedBold((tbl.rows[0] || [])[0] || ''))
                       )
                     }
-                    placeholder={kinds[0] === 'title' ? (tbl.titleAlign === 'left' ? 'Title…' : 'Centered title…') : 'Procedure name…'}
-                    className={`w-full ${kinds[0] === 'title' && tbl.titleAlign === 'left' ? 'text-left' : 'text-center'} px-2 py-1.5 focus:outline-none ${
+                    placeholder={kinds[0] === 'title' ? 'Centered title…' : 'Procedure name…'}
+                    className={`w-full text-center font-bold px-2 py-1.5 focus:outline-none ${
                       kinds[0] === 'title' ? 'text-gray-900 bg-white' : 'bg-transparent text-white'
                     }`}
                   />
@@ -913,7 +928,7 @@ export function SectionMediaControls({
               {tbl.headers.map((h, i) => (
                 <th
                   key={i}
-                  className="text-white font-semibold px-2 py-1.5"
+                  className="text-white font-bold text-center px-2 py-1.5"
                   style={{ backgroundColor: headerBlue }}
                 >
                   <input
@@ -923,44 +938,12 @@ export function SectionMediaControls({
                       const headers = tbl.headers.map((x, xi) => (xi === i ? wrapBoldIf(e.target.value, isWrappedBold(h)) : x));
                       updateTable(tbl.id, { ...tbl, headers });
                     }}
-                    className={`w-full bg-transparent text-white text-center focus:outline-none ${isWrappedBold(h) ? 'font-bold' : 'font-semibold'}`}
+                    className="w-full bg-transparent text-white text-center font-bold focus:outline-none"
                   />
-                  <span className="mt-1 inline-flex">
-                    <TableMenu
-                      label={`Column ${i + 1} options`}
-                      colMenuKey={`${tbl.id}:${i}`}
-                      tone="dark"
-                      items={[
-                        {
-                          kind: 'check',
-                          label: 'Bold',
-                          checked: isWrappedBold(h),
-                          onSelect: () => {
-                            const headers = tbl.headers.map((x, xi) => (xi === i ? toggleWrappedBold(h) : x));
-                            updateTable(tbl.id, { ...tbl, headers });
-                          },
-                        },
-                        { kind: 'separator' },
-                        ...(['left', 'center', 'right'] as const).map((a) => ({
-                          kind: 'check' as const,
-                          label: `Align column ${a}`,
-                          checked: tbl.rows.some((_, r) => kinds[r] !== 'header' && kinds[r] !== 'title') &&
-                            tbl.rows.every((_, r) => kinds[r] === 'header' || kinds[r] === 'title' || tableCellAlign(tbl, r, i) === a),
-                          onSelect: () => setColumnAlign(tbl.id, i, a),
-                        })),
-                        ...(!isToc && tbl.headers.length > 1
-                          ? [
-                              { kind: 'separator' as const },
-                              { label: 'Remove column', danger: true, onSelect: () => { updateTable(tbl.id, dropTableColumn(tbl, i)); focusColumnMenu(tbl.id, i); } },
-                            ]
-                          : []),
-                      ]}
-                    />
-                  </span>
                 </th>
               ))}
               <th
-                className="text-white text-[10px] font-semibold px-1 py-1.5 w-[44px]"
+                className="text-white text-[10px] font-bold text-center px-1 py-1.5 w-[44px]"
                 style={{ backgroundColor: headerBlue }}
               >
                 {' '}
@@ -985,10 +968,8 @@ export function SectionMediaControls({
                         type="text"
                         value={unwrapBold(row[0] || '')}
                         onChange={(e) => updateHeaderLabel(tbl.id, ri, wrapBoldIf(e.target.value, isWrappedBold(row[0] || '')))}
-                        placeholder={titleRow ? (tbl.titleAlign === 'left' ? 'Title…' : 'Centered title…') : 'Procedure name…'}
-                        className={`w-full ${titleRow && tbl.titleAlign === 'left' ? 'text-left' : 'text-center'} px-2 py-1.5 focus:outline-none ${
-                          isWrappedBold(row[0] || '') ? 'font-bold' : 'font-semibold'
-                        } ${titleRow ? 'text-gray-900 bg-white' : 'bg-transparent text-white'}`}
+                        placeholder={titleRow ? 'Centered title…' : 'Procedure name…'}
+                        className={`w-full text-center font-bold px-2 py-1.5 focus:outline-none ${titleRow ? 'text-gray-900 bg-white' : 'bg-transparent text-white'}`}
                       />
                     </td>
                     <td
@@ -1009,15 +990,7 @@ export function SectionMediaControls({
                               }
                             : null,
                           ri < tbl.rows.length - 1 ? () => shiftTableRow(tbl.id, ri, 1) : null,
-                          titleRow ? 'Delete title row' : 'Delete header',
-                          [
-                            {
-                              kind: 'check',
-                              label: 'Bold',
-                              checked: isWrappedBold(row[0] || ''),
-                              onSelect: () => updateHeaderLabel(tbl.id, ri, toggleWrappedBold(row[0] || '')),
-                            },
-                          ]
+                          titleRow ? 'Delete title row' : 'Delete header'
                         )}
                       />
                     </td>

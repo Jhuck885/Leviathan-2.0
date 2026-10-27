@@ -381,7 +381,8 @@ describe('locked table with table options', () => {
     const view = host.querySelector('[data-testid="table-locked-print"]') as HTMLElement;
     expect(view.querySelector('table.om-tbl-checklist')).toBeTruthy();
     expect(view.querySelector('.om-table-keep')).toBeTruthy();
-    expect(view.querySelector('tr.om-tbl-group td')?.getAttribute('style')).toContain('text-align:left');
+    // A stored titleAlign left is ignored: title rows are header rows, bold and centered.
+    expect(view.querySelector('tr.om-tbl-group td')?.getAttribute('style')).toContain('text-align:center');
     expect(view.textContent).not.toMatch(/Table \d+-\d+/);
     // The title prints as the table's own title, without a number.
     expect(view.querySelector('.om-table-title')?.textContent).toBe('Cleaning log');

@@ -91,7 +91,8 @@ const captions = (html: string) =>
 
 // buildOmDocumentHtml(manual(checklistTable())) on main 7977044, before the table options existed.
 // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-const MAIN_HASH = '4525a83091a8d7b99b63986330e6b8de170cc96e19c623c1c68d30258268180f';
+// Table header cells print bold and centred (column headers at 700, title rows centred with om-tbl-title).
+const MAIN_HASH = '600a0270faf3c161432be4d6b38e6be91fcd075ca6b71633009a301d34c39793';
 
 describe('tables without the options', () => {
   it('print byte-identical to main', () => {
@@ -106,12 +107,14 @@ describe('tables without the options', () => {
   });
 });
 
-describe('titleAlign left', () => {
-  it('starts title rows at the left edge and leaves the rest centered', () => {
+describe('a stored titleAlign left (option removed)', () => {
+  it('is ignored: title rows still print bold and centered, body cells keep their alignment', () => {
     const doc = parse(manual(withTableOptions(checklistTable(), { titleAlign: 'left' })));
     const t = block(doc)!.querySelector('table')!;
     const titleCells = [...t.querySelectorAll('td[colspan]')] as HTMLElement[];
-    expect(titleCells.map((c) => c.style.textAlign)).toEqual(['left', 'left']);
+    expect(titleCells.map((c) => c.style.textAlign)).toEqual(['center', 'center']);
+    expect(titleCells.map((c) => c.style.fontWeight)).toEqual(['700', '700']);
+    expect(sha(manual(withTableOptions(checklistTable(), { titleAlign: 'left' })))).toBe(MAIN_HASH);
     expect((t.querySelector('th') as HTMLElement).style.textAlign).toBe('center');
     expect((block(doc, 't12')!.querySelector('td') as HTMLElement).style.textAlign).not.toBe('');
   });
@@ -347,7 +350,6 @@ describe('editor table options', () => {
   }
 
   it.each([
-    ['Title rows left-aligned', { titleAlign: 'left' }],
     ['Checklist style', { tableStyle: 'checklist' }],
     ['Keep on one page', { keepTogether: true }],
     ['Show table number', { numbered: false }],
@@ -361,11 +363,19 @@ describe('editor table options', () => {
     expect(seen[1].tables[0]).toEqual(checklistTable());
   });
 
-  it('shows left-aligned title rows and an unnumbered title placeholder', async () => {
+  it('has no title-row alignment option; a stored left still shows title rows bold and centered', async () => {
     await mount(withTableOptions(checklistTable(), { titleAlign: 'left', numbered: false }), () => {});
+    await act(async () => (host.querySelector('button[aria-label="Table options"]') as HTMLButtonElement).click());
+    const labels = [...document.querySelectorAll('[role="menuitemcheckbox"],[role="menuitem"]')].map((b) => b.textContent || '');
+    expect(labels.some((l) => /left-aligned|title rows/i.test(l))).toBe(false);
+    await act(async () => (host.querySelector('button[aria-label="Table options"]') as HTMLButtonElement).click());
     const titleInputs = [...host.querySelectorAll('input')].filter((i) => i.value === 'Pumps' || i.value === 'Valves');
     expect(titleInputs).toHaveLength(2);
-    titleInputs.forEach((i) => expect(i.className).toContain('text-left'));
+    titleInputs.forEach((i) => {
+      expect(i.className).toContain('text-center');
+      expect(i.className).toContain('font-bold');
+      expect(i.className).not.toContain('text-left');
+    });
     expect(host.querySelector('input[placeholder="Title (not numbered)"]')).not.toBeNull();
   });
 
