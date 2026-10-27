@@ -272,6 +272,11 @@ export function nonOwnerCtx(
 export type SaveBookOptions = {
   /** Save Draft (POST /api/drafts): a new numbered book needs its register row first. */
   requireRegisterRow?: boolean;
+  /**
+   * A new book (Register & Open): the database row is created before Drive is written, and a
+   * number that already has a row is refused with BookExistsError before anything is written.
+   */
+  createOnly?: boolean;
 };
 
 export async function saveBook(email: string, body: Record<string, unknown>, opts: SaveBookOptions = {}) {
@@ -298,6 +303,12 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     status: 'draft',
   };
 
+  let database = false;
+  if (opts.createOnly && isDatabaseConfigured()) {
+    await getPrismaOmManualRepository().createFull(serverPayload(documentNumber, payload, email, 'draft'));
+    database = true;
+  }
+
   let drive: { fileId: string; name: string; folderId: string } | null = null;
   let driveError = '';
   if (driveDraftsConfigured()) {
@@ -308,8 +319,7 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     }
   }
 
-  let database = false;
-  if (isDatabaseConfigured()) {
+  if (!database && isDatabaseConfigured()) {
     await writeServer(documentNumber, payload, email, 'draft');
     database = true;
   }
@@ -388,12 +398,14 @@ export async function listBooks(): Promise<{
   };
 }
 
-export async function loadBook(documentNumber: string) {
+/** `failOnDriveError`: a Drive read that fails throws instead of reading as no Drive copy. */
+export async function loadBook(documentNumber: string, opts: { failOnDriveError?: boolean } = {}) {
   let driveRaw: Record<string, unknown> | null = null;
   if (driveDraftsConfigured()) {
     try {
       driveRaw = await loadDraftFromDrive(documentNumber);
     } catch (err) {
+      if (opts.failOnDriveError) throw err;
       console.error('load Drive draft', err);
     }
   }
@@ -741,6 +753,50 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
     },
   });
   return { ...saved, ctx: nextCtx, register: entry };
+}
+
+export const BOOK_CHECK_UNAVAILABLE_MESSAGE = 'Could not check whether this number already has a book, so nothing was stored. Try again.';
+
+/**
+ * Register & Open: the new number's Current row and its book are stored together, as Copy to new
+ * number does. With `existingRow` (a register row's O&M button) the number's Current row must
+ * already be on the register and is kept as it is. A number that already has a book is refused
+ * (409), so nothing stored is written over; when that cannot be checked (Drive or the database
+ * does not answer) nothing is stored (503). If the book is not stored, a row added here is removed.
+ */
+export async function storeNewNumberedBook(email: string, body: Record<string, unknown>, opts: { existingRow?: boolean } = {}) {
+  const documentNumber = String(body.documentNumber || '').trim();
+  if (!documentNumber || isPlaceholderDocNumber(documentNumber)) {
+    throw new RegisterGateError('A document number from the generator is required.', 400);
+  }
+  const ctx = body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
+  let existing: unknown;
+  try {
+    existing = await loadBook(documentNumber, { failOnDriveError: true });
+  } catch (err) {
+    console.error(`book check before storing ${documentNumber}`, err);
+    throw new RegisterGateError(BOOK_CHECK_UNAVAILABLE_MESSAGE, 503, err);
+  }
+  const hasBook = (cause?: unknown) =>
+    new RegisterGateError(`${documentNumber} already has a book. Open it from its register row.`, 409, cause);
+  if (existing) throw hasBook();
+  const { result: saved, entry } = await storeWithRegisterRow({
+    documentNumber,
+    ctx,
+    email,
+    mode: opts.existingRow ? 'existing' : 'new',
+    // Create-only: the database row is created first, so a request that fails here has written
+    // nothing, and one that lost a race with another open of the same number is refused (409)
+    // without touching the book the other stored. There is nothing of this request's to remove.
+    store: async () => {
+      try {
+        return await saveBook(email, { ...body, documentNumber }, { createOnly: true });
+      } catch (err) {
+        throw err instanceof BookExistsError ? hasBook(err) : err;
+      }
+    },
+  });
+  return { ...saved, register: entry };
 }
 
 export function templateNumber(id: string): string {

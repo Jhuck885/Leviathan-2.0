@@ -123,7 +123,9 @@ export type RegisterMode =
   /** Copy to new number: the number must be new to the register, as Register & Open requires. */
   | 'new'
   /** Assign or correct a number: a Current row already on the register for exactly this number is used as it is. */
-  | 'existing-ok';
+  | 'existing-ok'
+  /** A register row's O&M button: the number's Current row must already be on the register; none is added. */
+  | 'existing';
 
 /**
  * Stores a book on a number together with its register row, so neither is left without the other.
@@ -150,7 +152,7 @@ export async function storeWithRegisterRow<T>(opts: {
   };
   const exact = await read(() => repo.getByDocumentNumber(n));
   if (exact) {
-    if (opts.mode === 'existing-ok' && exact.status === 'Current') {
+    if ((opts.mode === 'existing-ok' || opts.mode === 'existing') && exact.status === 'Current') {
       return { result: await opts.store(), entry: exact, created: false };
     }
     throw new RegisterGateError(
@@ -160,7 +162,7 @@ export async function storeWithRegisterRow<T>(opts: {
       409
     );
   }
-  const row = registerRowForNumber(n, opts.ctx, opts.email);
+  const row = opts.mode === 'existing' ? null : registerRowForNumber(n, opts.ctx, opts.email);
   if (!row) {
     throw new RegisterGateError(
       `${n} is not in the register. Register it with Register & Open in the Document Number Generator first.`,
