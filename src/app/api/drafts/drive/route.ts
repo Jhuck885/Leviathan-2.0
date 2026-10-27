@@ -4,7 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { canRegisterOrSignIn } from '@/lib/auth-users';
 import { DRIVE_DRAFTS_FOLDER_ID, draftFileName } from '@/lib/drive-cabinet';
 import { driveDraftsConfigured, saveDraftToDrive } from '@/lib/drive-drafts';
-import { checkRegisterBeforeStore, loadBook, ownerOnlyLabel } from '@/lib/draft-cabinet';
+import { checkRegisterBeforeStore, loadBook, nonOwnerCtx } from '@/lib/draft-cabinet';
 import { isOwner } from '@/lib/owner';
 import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
@@ -49,12 +49,8 @@ export async function POST(req: NextRequest) {
     // The same register rules as Save Draft: no book on a number that is not on the register.
     await checkRegisterBeforeStore(documentNumber);
     // Master is the owner's label, as in Save Draft: anyone else keeps the stored label.
-    let ctx = body.ctx;
-    if (!isOwner(session.user.email) && ctx && typeof ctx === 'object') {
-      const stored = await loadBook(documentNumber);
-      const storedCtx = stored?.ctx && typeof stored.ctx === 'object' ? (stored.ctx as Record<string, unknown>) : null;
-      ctx = ownerOnlyLabel(documentNumber, ctx as Record<string, unknown>, storedCtx ?? (stored ? {} : null));
-    }
+    // Leaving ctx out, or sending one that is not an object, cannot clear a stored label either.
+    const ctx = isOwner(session.user.email) ? body.ctx : nonOwnerCtx(documentNumber, body.ctx, await loadBook(documentNumber));
     const saved = await saveDraftToDrive({
       documentNumber,
       body: {

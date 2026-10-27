@@ -252,6 +252,23 @@ function ctxOf(raw: unknown): Record<string, unknown> | null {
   return raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
 }
 
+/**
+ * The ctx another account's save may store, given the stored book (null when there is none).
+ * A ctx object goes through ownerOnlyLabel. A missing or non-object ctx is read as {} when the
+ * stored book has a label, so leaving ctx out cannot clear that label. Otherwise it is returned as sent.
+ */
+export function nonOwnerCtx(
+  documentNumber: string,
+  raw: unknown,
+  stored: Record<string, unknown> | null
+): unknown {
+  const storedCtx = ctxOf(stored?.ctx);
+  const ctxIn = ctxOf(raw) && !Array.isArray(raw) ? (raw as Record<string, unknown>) : null;
+  if (ctxIn) return ownerOnlyLabel(documentNumber, ctxIn, storedCtx ?? (stored ? {} : null));
+  if (storedCtx && LABEL_KEYS.some((k) => k in storedCtx)) return ownerOnlyLabel(documentNumber, {}, storedCtx);
+  return raw;
+}
+
 export type SaveBookOptions = {
   /** Save Draft (POST /api/drafts): a new numbered book needs its register row first. */
   requireRegisterRow?: boolean;
@@ -270,11 +287,8 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     throw new UnregisteredBookError(documentNumber);
   }
   if (!isOwner(email)) {
-    const ctxIn = ctxOf(body.ctx);
-    if (ctxIn) {
-      const ctx = ownerOnlyLabel(documentNumber, ctxIn, ctxOf((await storedBook())?.ctx) ?? (stored ? {} : null));
-      if (ctx !== ctxIn) body = { ...body, ctx };
-    }
+    const ctx = nonOwnerCtx(documentNumber, body.ctx, await storedBook());
+    if (ctx !== body.ctx) body = { ...body, ctx };
   }
   const payload: Record<string, unknown> = {
     ...body,

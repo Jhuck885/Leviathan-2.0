@@ -312,6 +312,52 @@ describe('the Drive-only save keeps Master the owner\'s label', () => {
   });
 });
 
+describe('another account cannot clear a stored label by leaving ctx out', () => {
+  const MASTER = { manualStatus: 'Master', masterNumber: 'M-1' };
+  const bodies: [string, Record<string, unknown>][] = [
+    ['no ctx', { fields: {} }],
+    ['ctx null', { ctx: null, fields: {} }],
+    ['ctx a string', { ctx: 'x', fields: {} }],
+    ['ctx an array', { ctx: [], fields: {} }],
+  ];
+
+  beforeEach(() => {
+    reg.entries.push({ id: 'mine', documentNumber: A, baseKey: BASE, status: 'Current' });
+    seed(A, MASTER);
+  });
+
+  for (const [what, body] of bodies) {
+    it(`Save Draft, ${what}: the stored Master label is kept`, async () => {
+      expect((await post(SAVE, '/api/drafts', { documentNumber: A, ...body })).status).toBe(200);
+      const ctx = db.rows.get(A)?.ctx as Record<string, unknown>;
+      expect(ctx).toMatchObject(MASTER);
+    });
+
+    it(`Drive-only save, ${what}: the stored Master label is what reaches Drive`, async () => {
+      drive.configured = true;
+      expect((await post(DRIVE_SAVE, '/api/drafts/drive', { documentNumber: A, ...body })).status).toBe(200);
+      const sent = (drive.save.mock.calls[0][0] as { body: { ctx: Record<string, unknown> } }).body.ctx;
+      expect(sent).toMatchObject(MASTER);
+    });
+  }
+
+  it('the owner can still save without ctx (nothing is added)', async () => {
+    auth.email = 'jhuckabee@motorcontrols.com';
+    drive.configured = true;
+    expect((await post(DRIVE_SAVE, '/api/drafts/drive', { documentNumber: A, fields: {} })).status).toBe(200);
+    expect((drive.save.mock.calls[0][0] as { body: Record<string, unknown> }).body).not.toHaveProperty('ctx');
+  });
+
+  it('a stored book with no label: a save without ctx gets no label', async () => {
+    seed(A);
+    drive.configured = true;
+    expect((await post(DRIVE_SAVE, '/api/drafts/drive', { documentNumber: A, fields: {} })).status).toBe(200);
+    expect((drive.save.mock.calls[0][0] as { body: Record<string, unknown> }).body).not.toHaveProperty('ctx');
+    expect((await post(SAVE, '/api/drafts', { documentNumber: A, fields: {} })).status).toBe(200);
+    expect(db.rows.get(A)?.ctx).not.toHaveProperty('manualStatus');
+  });
+});
+
 describe('a row and a book are never left one without the other', () => {
   const C = A.replace('9999997', '9999996');
   const copy = (from: string, to: string) => post(COPY, '/api/drafts/copy', { from, to });
@@ -354,6 +400,23 @@ describe('a row and a book are never left one without the other', () => {
     const res = await copy(A, C);
     expect(res.status).toBe(409);
     expect(db.rows.has(C)).toBe(false);
+  });
+
+  it('copy and Assign number lose the race for the row (P2002 from add, which runs before the store): 409, no book, no Drive file', async () => {
+    drive.configured = true;
+    seed(A, { projectNumber: '9999997' });
+    seed(U);
+    reg.addError = Object.assign(new Error('Unique constraint failed on the fields: (`documentNumber`)'), { code: 'P2002' });
+    const c = await copy(A, C);
+    expect(c.status).toBe(409);
+    expect((await c.json()).error).toMatch(/already in the register/);
+    const r = await rename(U, C);
+    expect(r.status).toBe(409);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(db.rows.has(C)).toBe(false);
+    expect(db.rows.has(A)).toBe(true);
+    expect(db.rows.has(U)).toBe(true);
+    expect(reg.entries).toEqual([]);
   });
 
   describe('Revise: the row write fails', () => {
