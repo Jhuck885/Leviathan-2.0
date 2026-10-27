@@ -82,6 +82,7 @@ import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, requestSave } from '@/lib/om-open-book-save';
 import { createSaveOverlayStore, saveOverlayOutcome } from '@/lib/om-save-overlay';
+import { createSaveToneController, SAVE_FAILED_STATUS, type SaveTone } from '@/lib/om-save-status-tone';
 import { OmSaveOverlayHost } from './OmSaveOverlay';
 import {
   OM_SAVE_RESULT_EVENT,
@@ -269,7 +270,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     return () => window.removeEventListener(OM_SNAPSHOT_EVENT, onSnapshot);
   }, [persistLocalNow]);
 
-  const postDraft = useCallback(
+  const postDraftToServer = useCallback(
     async (silent: boolean): Promise<SaveResult> => {
       if (!ctx) return { kind: 'failed', reason: 'no-context' };
       if (serverBusyRef.current) return { kind: 'failed', reason: 'busy' };
@@ -484,14 +485,16 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // Superseded: the full message goes in the banner; the status line keeps it short.
         const superseded = data.code === SUPERSEDED_CODE && !!data.error;
         if (superseded) setSupersededMsg(data.error || '');
+        // A failed save says so and stays (red) until the next save lands.
         setDraftStatus(
-          result.kind !== 'browser-only' ? '' : superseded ? 'Saved in this browser only.' : 'Saved in this browser only. ' + result.reason
+          result.kind !== 'browser-only'
+            ? ''
+            : SAVE_FAILED_STATUS + ' ' + (superseded ? 'Saved in this browser only.' : 'Saved in this browser only. ' + result.reason)
         );
-        setTimeout(() => setDraftStatus(''), 8000);
+        if (result.kind !== 'browser-only') setTimeout(() => setDraftStatus(''), 8000);
         return result;
       } catch {
-        setDraftStatus('Saved in this browser only (server unreachable).');
-        setTimeout(() => setDraftStatus(''), 8000);
+        setDraftStatus(SAVE_FAILED_STATUS + ' Saved in this browser only (server unreachable).');
         return { kind: 'browser-only', reason: 'The server could not be reached.' };
       } finally {
         serverBusyRef.current = false;
@@ -500,6 +503,20 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       }
     },
     [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried]
+  );
+
+  // Every server save (Save Draft, Ctrl/Cmd+S, AutoSave, the other saves) colours the status line:
+  // green 2 s on a confirmed save (then a 300 ms fade), red after a failed one until the next save lands.
+  const [saveTone, setSaveTone] = useState<SaveTone>(null);
+  const [saveToneCtl] = useState(() => createSaveToneController({ onChange: setSaveTone }));
+  useEffect(() => () => saveToneCtl.dispose(), [saveToneCtl]);
+  const postDraft = useCallback(
+    async (silent: boolean): Promise<SaveResult> => {
+      const result = await postDraftToServer(silent);
+      saveToneCtl.report(result);
+      return result;
+    },
+    [postDraftToServer, saveToneCtl]
   );
 
   useEffect(() => {
@@ -1412,6 +1429,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       saveBusy={saveBusy}
       pdfBusy={pdfBusy}
       draftStatus={draftStatus}
+      draftTone={saveTone}
       draftAlert={supersededMsg}
     />
     <OmSaveOverlayHost

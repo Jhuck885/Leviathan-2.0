@@ -1116,7 +1116,7 @@ describe('real OmBuilder: a save refused because the revision is superseded (F8)
       expect(node.hidden).toBe(false);
     }
     // The ellipsized status line only says where the work is; the message itself is in the alert.
-    expect(statusLine()!.textContent).toBe('Saved in this browser only.');
+    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only.");
   });
 
   it('normal save statuses are unchanged and no alert shows', async () => {
@@ -1128,7 +1128,106 @@ describe('real OmBuilder: a save refused because the revision is superseded (F8)
     expect(banner()).toBeNull();
     await save();
     await flush(20);
-    expect(statusLine()!.textContent).toBe('Saved in this browser only. Server said 500.');
+    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. Server said 500.");
     expect(banner()).toBeNull();
+  });
+});
+
+describe('real OmBuilder: save status colour and the save overlay (spec rev1 + addendum)', () => {
+  const statusLine = () => document.querySelector<HTMLElement>('#om-doc-strip span[aria-live="polite"]');
+  const overlay = () => document.querySelector<HTMLElement>('[data-testid="om-save-overlay"]');
+
+  it('Save Draft that lands: status says saved in green, back to the normal colour after 2 s', async () => {
+    await open(X);
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    const tSaved = Date.now();
+    await flush(20);
+    expect(statusLine()!.textContent).toBe('Draft saved. Open this number again any time.');
+    expect(statusLine()!.className).toContain('text-success');
+    expect(statusLine()!.className).toContain('transition-colors duration-300 motion-reduce:transition-none');
+    await until(() => !statusLine()!.className.includes('text-success'), 'the colour to go back', 5000);
+    const held = Date.now() - tSaved;
+    expect(held).toBeGreaterThanOrEqual(1950);
+    expect(held).toBeLessThan(3500);
+    expect(statusLine()!.className).toContain('text-[#4A4A4A]');
+  });
+
+  it('AutoSave that lands: "AutoSaved" in green, and no save overlay', async () => {
+    await open(X);
+    localStorage.setItem('mci_carta_autosave', '1');
+    await act(async () => {
+      window.dispatchEvent(new Event(OM_AUTOSAVE_EVENT));
+    });
+    await until(() => posts.length === 1, 'the AutoSave post');
+    await flush(400);
+    expect(statusLine()!.textContent).toBe('AutoSaved');
+    expect(statusLine()!.className).toContain('text-success');
+    expect(overlay()).toBeNull();
+  });
+
+  it('a failed save: "Couldn\'t save." in red that stays (no clear after 8 s path); the next save that lands turns it green', async () => {
+    await open(X);
+    postReplies = [{ status: 409, body: { error: 'Conflict' } }];
+    expect((await save()).kind).toBe('browser-only');
+    await flush(20);
+    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. Conflict");
+    expect(statusLine()!.className).toContain('text-[#C41230]');
+    await flush(2500);
+    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. Conflict");
+    expect(statusLine()!.className).toContain('text-[#C41230]');
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    await flush(20);
+    expect(statusLine()!.className).toContain('text-success');
+  });
+
+  it('a manual save opens the overlay after 300 ms and Saved follows the server; a plain save does not', async () => {
+    await open(X);
+    const d = deferred();
+    postReplies = [d.promise];
+    let r: Promise<SaveResult> | null = null;
+    // When the card first appears, timed by a MutationObserver (this jsdom page can be slow under load).
+    let shownAt = 0;
+    const mo = new MutationObserver(() => {
+      if (!shownAt && overlay()) shownAt = Date.now();
+    });
+    mo.observe(document.body, { childList: true, subtree: true });
+    const t0 = Date.now();
+    await act(async () => {
+      r = requestSave({ manual: true });
+    });
+    await until(() => !!overlay(), 'the overlay', 3000);
+    mo.disconnect();
+    expect(shownAt - t0).toBeGreaterThanOrEqual(295);
+    expect(overlay()?.dataset.phase).toBe('saving');
+    expect(document.getElementById('om-canvas-root')?.getAttribute('aria-busy')).toBe('true');
+    d.resolve({ status: 200, body: { ok: true, source: 'db' } });
+    await act(async () => {
+      await r;
+    });
+    await flush(700);
+    expect(overlay()?.dataset.phase).toBe('saved');
+    await flush(1100);
+    expect(overlay()).toBeNull();
+    const d2 = deferred();
+    postReplies = [d2.promise];
+    await act(async () => {
+      r = requestSave();
+    });
+    await flush(500);
+    expect(overlay()).toBeNull();
+    d2.resolve({ status: 200, body: { ok: true, source: 'db' } });
+    await act(async () => {
+      await r;
+    });
+  });
+
+  it('a manual save that gets a 409 shows the error card', async () => {
+    await open(X);
+    postReplies = [{ status: 409, body: { error: 'Conflict' } }];
+    await act(async () => {
+      await requestSave({ manual: true });
+    });
+    await flush(20);
+    expect(overlay()?.dataset.phase).toBe('error');
   });
 });

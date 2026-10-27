@@ -1,5 +1,6 @@
 'use client';
 
+import type { SaveTone } from '@/lib/om-save-status-tone';
 import { psBannerLabel } from '@/lib/om-ps-banner';
 import { useCallback, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
@@ -309,6 +310,8 @@ export function OmBuilderCanvas(props: {
   saveBusy: boolean;
   pdfBusy: boolean;
   draftStatus: string;
+  /** Save status colour: green after a confirmed save, red after a failed one. */
+  draftTone?: SaveTone;
   draftAlert?: string;
   /** Check panel (builder-only; not in print). */
   checkPanel?: ReactNode;
@@ -320,7 +323,7 @@ export function OmBuilderCanvas(props: {
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
-    saveBusy, pdfBusy, draftStatus, draftAlert, checkPanel,
+    saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
   } = props;
 
   // Portrait / Landscape of one section (and its subsections) in print and the text PDF.
@@ -567,6 +570,7 @@ export function OmBuilderCanvas(props: {
         onSaveDraft={saveDraft}
         saveBusy={saveBusy}
         draftStatus={draftStatus}
+        draftTone={draftTone}
         draftAlert={draftAlert}
       />
       {/* A docked navigation pane sets --om-nav-ml so the column centres beside it; unset, the margin stays auto. */}

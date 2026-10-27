@@ -12,6 +12,7 @@ import { startBlankOmSession } from '@/lib/om-start-blank';
 import { EXPORT_WORKING_COPY_LABEL, EXPORT_WORKING_COPY_TITLE } from '@/lib/om-official-snapshot';
 import { goToSearchHit, useSectionSearchEntries } from '@/lib/om-section-search';
 import { uiDocNumber } from '@/lib/om-unnumbered';
+import { saveToneClass, type SaveTone } from '@/lib/om-save-status-tone';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
@@ -41,6 +42,8 @@ type Props = {
   onSaveDraft?: () => void;
   saveBusy?: boolean;
   draftStatus?: string;
+  /** Save status colour: green ~3 s after a confirmed save, red after a failed one. */
+  draftTone?: SaveTone;
   /** A save refusal that must be read in full (superseded revision); shown under the strip, wrapping. */
   draftAlert?: string;
 };
@@ -92,6 +95,7 @@ export function OmBuilderToolsSlot({
   onSaveDraft,
   saveBusy = false,
   draftStatus = '',
+  draftTone = null,
   draftAlert = '',
 }: Props) {
   const copy = useCopyBook(documentNumber || '');
@@ -165,7 +169,9 @@ export function OmBuilderToolsSlot({
     window.addEventListener(OM_DOC_PANEL_EVENT, on);
     return () => window.removeEventListener(OM_DOC_PANEL_EVENT, on);
   }, []);
-  const statusColor = status?.failed ? 'text-[#C41230]' : 'text-[#4A4A4A]';
+  const normalColor = status?.failed ? 'text-[#C41230]' : 'text-[#4A4A4A]';
+  // The save status takes the save tone; other messages keep their own colour.
+  const statusColor = saveToneClass(status?.src === 'draft' ? draftTone : null, normalColor);
   return (
     <div
       id={STRIP}
