@@ -284,18 +284,21 @@ export type SaveBookOptions = {
 export async function saveBook(email: string, body: Record<string, unknown>, opts: SaveBookOptions = {}) {
   const documentNumber = String(body.documentNumber || '').trim();
   if (!documentNumber) throw new Error('documentNumber required');
-  const register = await refuseSupersededSave(documentNumber);
   // The stored book, read at most once and only when a rule below needs it.
   let stored: Record<string, unknown> | null | undefined;
   const storedBook = async () => (stored === undefined ? (stored = await loadBook(documentNumber)) : stored);
+  // Working books are the owner's; Masters are read-only and new unnumbered keys owner-only.
+  // Checked before the register, as the Drive route does, so every spelling gets the same answer.
+  if (!isOwner(email) && looksPlaceholder(documentNumber)) {
+    assertBookAccess(email, documentNumber, await storedBook(), 'write');
+  }
+  const register = await refuseSupersededSave(documentNumber);
   // A new numbered book needs its row; when the register cannot be read, a new book is not stored either.
   if (opts.requireRegisterRow && (register.checked || register.failed) && !register.entry && !(await storedBook())) {
     if (register.failed) throw new RegisterGateError(REGISTER_UNAVAILABLE_MESSAGE, 503);
     throw new UnregisteredBookError(documentNumber);
   }
   if (!isOwner(email)) {
-    // Working books are the owner's; Masters are read-only and new unnumbered keys owner-only.
-    if (looksPlaceholder(documentNumber)) assertBookAccess(email, documentNumber, await storedBook(), 'write');
     const ctx = nonOwnerCtx(documentNumber, body.ctx, await storedBook());
     if (ctx !== body.ctx) body = { ...body, ctx };
   }

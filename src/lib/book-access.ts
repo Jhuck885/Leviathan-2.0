@@ -3,7 +3,7 @@ import { isOwner } from './owner';
 
 /**
  * Who may see and change an unnumbered book. The owner may do everything. Anyone else: a Working
- * book answers as if it did not exist; a Master can be read but not written; a new unnumbered key
+ * book answers as a key with no book does; a Master can be read but not written; a new unnumbered key
  * cannot be started. Numbered books are not affected.
  */
 
@@ -27,16 +27,18 @@ export type BookAccess =
 
 const OK: BookAccess = { ok: true };
 const NOT_FOUND: BookAccess = { ok: false, status: 404, body: MISSING_BOOK_BODY };
+const OWNER_ONLY_START: BookAccess = { ok: false, status: 403, body: { error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE } };
 
 /** `stored` is the book saved under documentNumber, or null when there is none. */
 export function bookAccess(email: unknown, documentNumber: string, stored: StoredBook, mode: BookAccessMode): BookAccess {
   if (isOwner(email)) return OK;
   if (!stored) {
     if (mode === 'read' || !looksPlaceholder(documentNumber)) return OK;
-    return { ok: false, status: 403, body: { error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE } };
+    return OWNER_ONLY_START;
   }
   const role = bookRole(documentNumber, stored);
-  if (role === 'working') return NOT_FOUND;
+  // A Working book gets the answers a key with no book gets: not found to read, cannot start to write.
+  if (role === 'working') return mode === 'write' ? OWNER_ONLY_START : NOT_FOUND;
   if (role === 'master' && mode === 'write') {
     return { ok: false, status: 403, body: { error: MASTER_READ_ONLY_MESSAGE, code: MASTER_READ_ONLY_CODE } };
   }

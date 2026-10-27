@@ -190,6 +190,14 @@ const req = (url: string, body?: unknown) =>
     body: JSON.stringify(body),
   }) as unknown as NextRequest;
 const getBook = (n: string) => GET_BOOK(req('/api/drafts/' + encodeURIComponent(n)), { params: Promise.resolve({ documentNumber: encodeURIComponent(n) }) });
+/** Drive's loose name match: any spelling of a stored key finds its copy. */
+function driveLooseCopies() {
+  drive.load.mockImplementation(async (n: unknown) => {
+    const key = typeof n === 'string' ? n : String((n as { documentNumber?: string })?.documentNumber ?? '');
+    for (const row of db.rows.values()) if (looseKey(row.documentNumber) === looseKey(key)) return { ...row, savedAt: '2026-02-01T00:00:00Z' };
+    return null;
+  });
+}
 const save = (n: string, ctx: Record<string, unknown> = {}) =>
   SAVE(req('/api/drafts', { documentNumber: n, ctx: { documentNumber: n, projectType: 'PS', ...ctx }, fields: { marker: 'edit' } }));
 const driveSave = (n: string) => DRIVE_SAVE(req('/api/drafts/drive', { documentNumber: n, ctx: { documentNumber: n }, fields: { marker: 'edit' } }));
@@ -294,29 +302,40 @@ describe('open by number (direct URL, print, PDF)', () => {
 });
 
 describe('Save Draft', () => {
-  it('anyone else: Working 404 (as missing), Master 403 read-only, a new unnumbered key 403; nothing written', async () => {
+  it('anyone else: a Working book and a key with no book get one answer (403, same body); a Master 403 read-only; nothing written', async () => {
     const before = snapshot();
     const w = await save(WORKING);
-    expect(w.status).toBe(404);
-    expect(await w.json()).toEqual(MISSING_BOOK_BODY);
+    const n = await save(NEW_KEY);
+    const answer = { status: n.status, body: await n.json() };
+    expect({ status: w.status, body: await w.json() }).toEqual(answer);
+    expect(answer).toEqual({ status: 403, body: { error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE } });
     const m = await save(MASTER);
     expect(m.status).toBe(403);
     expect(await m.json()).toEqual({ error: MASTER_READ_ONLY_MESSAGE, code: MASTER_READ_ONLY_CODE });
-    const n = await save(NEW_KEY);
-    expect(n.status).toBe(403);
-    expect(await n.json()).toEqual({ error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE });
     expect(snapshot()).toBe(before);
   });
 
-  it('a loose spelling of a placeholder key is refused the same way for a Working book, a Master and no book', async () => {
+  it('a loose spelling: a Working book with a Drive copy and a key with no book get one answer, before any register check', async () => {
+    // Drive finds a book by a loose name match, as the real cabinet does.
+    driveLooseCopies();
     const before = snapshot();
-    const answers = [];
-    for (const n of [WORKING, MASTER, 'UNNUMBERED-xxxxxxxxxxxxxxxxxxxx']) {
-      const res = await save(n.toLowerCase());
-      answers.push([res.status, (await res.json()).code]);
-    }
-    expect(answers).toEqual([[409, 'NOT_REGISTERED'], [409, 'NOT_REGISTERED'], [409, 'NOT_REGISTERED']]);
+    const w = await save(WORKING.toLowerCase());
+    const n = await save('UNNUMBERED-xxxxxxxxxxxxxxxxxxxx'.toLowerCase());
+    const answer = { status: n.status, body: await n.json() };
+    expect({ status: w.status, body: await w.json() }).toEqual(answer);
+    expect(answer).toEqual({ status: 403, body: { error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE } });
+    const m = await save(MASTER.toLowerCase());
+    expect(m.status).toBe(403);
+    expect((await m.json()).code).toBe(MASTER_READ_ONLY_CODE);
+    expect(drive.load).toHaveBeenCalled();
     expect(snapshot()).toBe(before);
+  });
+
+  it('the owner\'s loose spelling still needs a register row (409), as before', async () => {
+    who.email = OWNER_EMAIL;
+    const res = await save(WORKING.toLowerCase());
+    expect(res.status).toBe(409);
+    expect((await res.json()).code).toBe('NOT_REGISTERED');
   });
 
   it('the owner saves Working books, Masters and new unnumbered keys', async () => {
@@ -332,10 +351,24 @@ describe('Save Draft', () => {
 });
 
 describe('Drive save', () => {
-  it('anyone else: Working 404, Master 403, new unnumbered key 403; Drive untouched', async () => {
-    expect((await driveSave(WORKING)).status).toBe(404);
-    expect((await driveSave(MASTER)).status).toBe(403);
-    expect((await driveSave(NEW_KEY)).status).toBe(403);
+  it('anyone else: a Working book and a key with no book get one answer (403, same body); a Master 403; Drive untouched', async () => {
+    const w = await driveSave(WORKING);
+    const n = await driveSave(NEW_KEY);
+    const answer = { status: n.status, body: await n.json() };
+    expect({ status: w.status, body: await w.json() }).toEqual(answer);
+    expect(answer).toEqual({ status: 403, body: { error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE } });
+    const m = await driveSave(MASTER);
+    expect(m.status).toBe(403);
+    expect((await m.json()).code).toBe(MASTER_READ_ONLY_CODE);
+    expect(drive.save).not.toHaveBeenCalled();
+  });
+
+  it('a loose spelling with a Drive copy answers as a key with no book', async () => {
+    driveLooseCopies();
+    const w = await driveSave(WORKING.toLowerCase());
+    const n = await driveSave('UNNUMBERED-xxxxxxxxxxxxxxxxxxxx'.toLowerCase());
+    expect({ status: w.status, body: await w.json() }).toEqual({ status: n.status, body: await n.json() });
+    expect(w.status).toBe(403);
     expect(drive.save).not.toHaveBeenCalled();
   });
 
@@ -358,6 +391,24 @@ describe('Rename and Assign number', () => {
     expect(moved.status).toBe(403);
     expect((await moved.json()).code).toBe(MASTER_READ_ONLY_CODE);
     expect(snapshot()).toBe(before);
+  });
+
+  it('a Master with a Drive copy, any spelling: the owner gets 409 keeps-its-key, anyone else 403; nothing moves', async () => {
+    driveLooseCopies();
+    const before = snapshot();
+    for (const from of [MASTER, MASTER.toLowerCase()]) {
+      who.email = OWNER_EMAIL;
+      const o = await rename(from, 'MCI-PS-9999997-E2E2-OMM-REV0');
+      expect(o.status).toBe(409);
+      expect((await o.json()).code).toBe(MASTER_KEEPS_KEY_CODE);
+      who.email = WRITER;
+      const w = await rename(from, 'MCI-PS-9999997-E2E2-OMM-REV0');
+      expect(w.status).toBe(403);
+      expect((await w.json()).code).toBe(MASTER_READ_ONLY_CODE);
+    }
+    expect(snapshot()).toBe(before);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(drive.del).not.toHaveBeenCalled();
   });
 
   it('a Master keeps its key, for the owner too (409); its same-key save still works for the owner', async () => {
@@ -398,6 +449,36 @@ describe('Check, Revise and Register & Open on placeholder keys', () => {
     expect(res.status).not.toBe(200);
     expect(db.rows.has(WORKING.toLowerCase())).toBe(false);
   });
+});
+
+describe('every write path answers a Working book as a key with no book', () => {
+  const NONE = 'UNNUMBERED-xxxxxxxxxxxxxxxxxxxx';
+  const answer = async (res: Response, key: string) => ({ status: res.status, body: JSON.stringify(await res.json()).split(key).join('<key>') });
+  const paths: [string, (k: string) => Promise<Response>][] = [
+    ['Save Draft', (k) => save(k)],
+    ['Drive save', (k) => driveSave(k)],
+    ['same-key rename', (k) => rename(k, k, { client: 'X' })],
+    ['Assign number', (k) => rename(k, 'MCI-PS-9999997-E2E3-OMM-REV0')],
+    ['Copy', (k) => copy(k, 'MCI-PS-9999997-E2E-COPYX-OMM-REV0')],
+    ['Revise', (k) => REVISE(req('/api/drafts/revise', { from: k, revision: '1' }))],
+    ['Check', (k) => CHECK(req('/api/drafts/check?n=' + encodeURIComponent(k)))],
+    ['Register & Open', (k) => OPEN_NEW(req('/api/drafts/open-new', { documentNumber: k, ctx: {} }))],
+  ];
+  for (const [name, call] of paths) {
+    for (const loose of [false, true]) {
+      it(`${name}${loose ? ' (loose spelling, Drive copy present)' : ''}: same status and body`, async () => {
+        if (loose) driveLooseCopies();
+        const before = snapshot();
+        const k = (key: string) => (loose ? key.toLowerCase() : key);
+        const w = await answer(await call(k(WORKING)), k(WORKING));
+        const n = await answer(await call(k(NONE)), k(NONE));
+        expect(w).toEqual(n);
+        expect(w.status).not.toBe(200);
+        expect(snapshot()).toBe(before);
+        expect(drive.save).not.toHaveBeenCalled();
+      });
+    }
+  }
 });
 
 describe('the WET master is never written by these paths', () => {
