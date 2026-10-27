@@ -38,6 +38,8 @@ export type DocCtx = {
   /** Owner-set picker name for a Master (not a rename of the key). */
   masterName?: string;
   workingOf?: string;
+  /** Redacted Master GET carries role after the label was stripped. */
+  role?: 'master' | 'working' | 'document';
 };
 
 type Props = {
@@ -54,6 +56,10 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
   const [savingParams, setSavingParams] = useState(false);
   // Master is the owner's label (the server keeps the stored label for anyone else).
   const owner = isOwner(useContext(SessionEmailContext));
+  const master = bookRole(ctx.documentNumber, ctx) === 'master';
+  const readOnly = master && !owner;
+  const roField =
+    'w-full text-[13px] font-medium px-2 py-1 rounded border border-gray-200 bg-[#F5F5F5] text-[#4A4A4A]';
 
   useEffect(() => {
     const active = document.activeElement as HTMLElement | null;
@@ -100,6 +106,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
   });
 
   const saveParameters = async () => {
+    if (readOnly) return;
     const patch = {
       client: client.trim(),
       description: description.trim(),
@@ -214,7 +221,9 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             onChange={(e) => setClient(e.target.value)}
             onBlur={saveParameters}
             data-param-field="client"
-            className="w-full text-[13px] font-medium px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none"
+            readOnly={readOnly}
+            disabled={readOnly}
+            className={readOnly ? roField : 'w-full text-[13px] font-medium px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none'}
           />
         </div>
         <div>
@@ -227,7 +236,9 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             onChange={(e) => setDescription(e.target.value)}
             onBlur={saveParameters}
             data-param-field="description"
-            className="w-full text-[13px] font-medium px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none"
+            readOnly={readOnly}
+            disabled={readOnly}
+            className={readOnly ? roField : 'w-full text-[13px] font-medium px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none'}
           />
         </div>
         <div>
@@ -240,7 +251,9 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             onChange={(e) => setProjectNumber(e.target.value)}
             onBlur={saveParameters}
             data-param-field="project"
-            className="w-full text-[13px] font-medium font-mono px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none"
+            readOnly={readOnly}
+            disabled={readOnly}
+            className={readOnly ? roField + ' font-mono' : 'w-full text-[13px] font-medium font-mono px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none'}
           />
           <p className="mt-1 text-[10px] text-gray-400 font-mono">{projectNumberDisplay}</p>
         </div>

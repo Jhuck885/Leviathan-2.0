@@ -1,10 +1,12 @@
 'use client';
 
 import { bookRole } from '@/lib/om-book-role';
+import { isOwner } from '@/lib/owner';
+import { SessionEmailContext } from '@/lib/session-email-context';
 import { masterDisplayTitle } from '@/lib/om-unnumbered';
 import type { SaveTone } from '@/lib/om-save-status-tone';
 import { psBannerLabel } from '@/lib/om-ps-banner';
-import { useCallback, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
+import { useCallback, useContext, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
 import { OmSectionInsert, soloPagesOf, type CustomSection, type AddSectionPayload } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
 import { XREF_TOKEN, plainTitleReadsAsRich, richAllBold, visibleRichText } from '@/lib/om-rich-text';
@@ -332,6 +334,8 @@ export function OmBuilderCanvas(props: {
     saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
     dirty, savedAt, onOpenedWorking, onPublished,
   } = props;
+  const owner = isOwner(useContext(SessionEmailContext));
+  const masterReadOnly = bookRole(ctx.documentNumber, ctx) === 'master' && !owner;
 
   // Portrait / Landscape of one section (and its subsections) in print and the text PDF.
   const toggleLandscape = (id: string) => setSectionOverrides((prev) => withLandscape(prev, id, !isLandscape(id, prev)));
@@ -613,6 +617,8 @@ export function OmBuilderCanvas(props: {
             wetTemplateId={ctx.wetTemplateId}
             projectNumber={ctx.projectNumber}
             manualStatus={ctx.manualStatus}
+            role={ctx.role}
+            readOnly={masterReadOnly}
             onDocumentNumberChange={handleDocumentNumberChange}
           />
         </div>

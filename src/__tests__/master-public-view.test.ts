@@ -56,6 +56,15 @@ describe('masterPublicView', () => {
     expect((v as { updatedAt?: unknown }).updatedAt).toBeUndefined();
     expect(bookRole(MASTER, v)).toBe('master');
   });
+  it('does not invent masterName from the display title when the owner left it blank', () => {
+    const v = masterPublicView({
+      ...book,
+      ctx: { ...book.ctx, masterName: '' },
+    });
+    expect(v.ctx.masterName).toBe('');
+    expect(v.name).toMatch(/\(unnamed\)/);
+  });
+
 
   it('list summary hides Create-document name until owner sets masterName', () => {
     const unnamed = masterPublicSummary({

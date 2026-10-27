@@ -520,7 +520,17 @@ export async function listBooks(email?: string): Promise<{
 
   const owner = isOwner(email);
   const drafts = [...byKey.values()]
-    .filter((d) => owner || bookRole(d.documentNumber, d) !== 'working')
+    .filter((d) => {
+      const role = bookRole(d.documentNumber, d);
+      if (owner) return true;
+      // Non-owners never see Working books.
+      if (role === 'working') return false;
+      // Unnamed Masters stay out of the drafts View/Create list (spec-rev3).
+      if (role === 'master') {
+        return !!String(d.masterName || '').trim();
+      }
+      return true;
+    })
     .map((d) =>
       !owner && bookRole(d.documentNumber, d) === 'master'
         ? (masterPublicSummary(d) as BookSummary)

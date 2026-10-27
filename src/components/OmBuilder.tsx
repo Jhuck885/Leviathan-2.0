@@ -133,6 +133,8 @@ import {
 import { SUPERSEDED_CODE } from '@/lib/draft-number-guard';
 import { isOwner } from '@/lib/owner';
 import { bookRole, looksPlaceholder } from '@/lib/om-book-role';
+import { skipSilentMasterServerSave } from '@/lib/om-master-silent-save';
+import { workingOf } from '@/lib/om-master-link';
 
 export type { OmBuilderContext };
 
@@ -303,7 +305,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         return { kind: 'failed', reason: 'missing-on-server' };
       }
       // Autosave is off on Masters: each silent save would go live for everyone. Explicit Save Draft only.
-      if (silent && bookRole(ctx.documentNumber, ctx) === 'master') return { kind: 'none' };
+      if (skipSilentMasterServerSave(silent, ctx.documentNumber, ctx)) return { kind: 'none' };
       // When this save took its copy of the book: an owed save marked before it is paid once it lands.
       const copiedAt = Date.now();
       const liveMedia = mediaMapRef.current || mediaMap;
@@ -552,6 +554,18 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   // Every server save (Save Draft, Ctrl/Cmd+S, AutoSave, the other saves) colours the status line:
   // green 2 s on a confirmed save (then a 300 ms fade), red after a failed one until the next save lands.
+  // Surface the open book role for page chrome (amber unsaved strip skips Masters).
+  useEffect(() => {
+    if (!ctx) {
+      delete document.documentElement.dataset.omBookRole;
+      return;
+    }
+    document.documentElement.dataset.omBookRole = bookRole(ctx.documentNumber, ctx);
+    return () => {
+      delete document.documentElement.dataset.omBookRole;
+    };
+  }, [ctx]);
+
   // Masters: force autosave off (PLAN §2b / spec §7.1) and show muted Unsaved changes while dirty.
   useEffect(() => {
     const isMaster = !!(ctx && bookRole(ctx.documentNumber, ctx) === 'master');
@@ -919,13 +933,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
               updatedAt: data.draft.updatedAt,
               createdAt: data.draft.createdAt,
             };
-          } else if (res.status === 404 && data?.workingUnavailable) {
-            openWorkingUnavailable = {
-              owner: String(data.workingUnavailable.owner || '').trim() || 'the owner',
-              ...(data.workingUnavailable.masterNumber
-                ? { masterNumber: String(data.workingUnavailable.masterNumber) }
-                : {}),
-            };
+          } else if (res.status === 404) {
+            // Server never distinguishes Working from missing. Use this browser's own context only.
+            if (bookRole(parsed.documentNumber, openedCtx) === 'working') {
+              const masterNumber = workingOf(openedCtx) || String(openedCtx.masterNumber || '').trim();
+              openWorkingUnavailable = {
+                owner: 'the owner',
+                ...(masterNumber ? { masterNumber } : {}),
+              };
+            }
           }
         } catch {
           

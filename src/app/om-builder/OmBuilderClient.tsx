@@ -40,12 +40,23 @@ export default function OmBuilderClient() {
   // Why the Leave dialog's save did not let the page go (null: the plain question).
   const [leaveNotice, setLeaveNotice] = useState<{ message: string; offerExport: boolean } | null>(null);
   const [booted, setBooted] = useState(false);
+  const [masterOpen, setMasterOpen] = useState(false);
   const dirtyRef = useRef(false);
   const editRevRef = useRef(createEditRevision());
 
   useEffect(() => {
     dirtyRef.current = dirty;
   }, [dirty]);
+
+  useEffect(() => {
+    const sync = () => setMasterOpen(document.documentElement.dataset.omBookRole === 'master');
+    sync();
+    const mo = typeof MutationObserver !== 'undefined'
+      ? new MutationObserver(sync)
+      : null;
+    mo?.observe(document.documentElement, { attributes: true, attributeFilter: ['data-om-book-role'] });
+    return () => mo?.disconnect();
+  }, []);
 
   useEffect(() => {
     let owed = false;
@@ -196,8 +207,11 @@ export default function OmBuilderClient() {
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
       <AppNav />
-      {dirty ? (
-        <div className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1">
+      {dirty && !masterOpen ? (
+        <div
+          data-testid="om-unsaved-strip"
+          className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1"
+        >
           Unsaved changes — Ctrl+S or Save Draft. Do not save if the TOC looks wrong.
         </div>
       ) : null}

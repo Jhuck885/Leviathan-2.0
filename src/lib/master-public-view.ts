@@ -123,13 +123,18 @@ export type MasterPublicBook = {
 export function masterPublicView(book: Record<string, unknown>): MasterPublicBook {
   const documentNumber = String(book.documentNumber || '').trim();
   const ctx = asCtx(book.ctx);
+  const named = masterNameOf(ctx) || String(ctx.masterName || '').trim();
   const name = masterDisplayTitle({
     documentNumber,
-    masterName: masterNameOf(ctx) || ctx.masterName,
+    masterName: named,
     projectType: ctx.projectType,
   });
   const sectionOverrides =
     book.sectionOverrides ?? ctx.sectionOverrides ?? { hidden: [], titles: {}, numbers: {} };
+  // Keep the real owner-set name only — never invent "(unnamed)" into masterName.
+  const nextCtx: Record<string, unknown> = { ...ctx, documentNumber };
+  if (named) nextCtx.masterName = named;
+  else delete nextCtx.masterName;
   return {
     documentNumber,
     role: 'master',
@@ -143,7 +148,7 @@ export function masterPublicView(book: Record<string, unknown>): MasterPublicBoo
     cover: book.cover ?? {},
     revisionRows: Array.isArray(book.revisionRows) ? book.revisionRows : [],
     sectionOverrides,
-    ctx: publicCtx({ ...ctx, documentNumber, masterName: name }),
+    ctx: publicCtx(nextCtx),
   };
 }
 

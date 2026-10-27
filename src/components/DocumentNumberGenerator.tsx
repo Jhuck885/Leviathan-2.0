@@ -144,7 +144,17 @@ export function DocumentNumberGenerator() {
             setProjectType(div as ProjectTypeCode);
           }
           setCategory('om');
-          setFromMasterLabel(String(draft.name || draft.ctx?.masterName || key));
+          const named = String(draft.ctx?.masterName || '').trim();
+          const display = String(draft.name || '').trim();
+          // Prefer the owner-set name; never show the raw UNNUMBERED key or "(unnamed)".
+          const label =
+            named ||
+            (display &&
+            !/\(unnamed\)/i.test(display) &&
+            display.toUpperCase() !== key.toUpperCase()
+              ? display
+              : '');
+          setFromMasterLabel(label);
         })
         .catch(() => {});
     } catch {
@@ -629,9 +639,14 @@ export function DocumentNumberGenerator() {
           className="mx-4 mt-3 rounded border border-[#1565A3]/40 bg-[#EEF3F8] px-3 py-2 text-[13px] text-[#1C1C1C]"
           style={{ borderLeft: '3px solid #1565A3' }}
         >
-          <strong>Create document from Master</strong>
-          {fromMasterLabel ? <> — {fromMasterLabel}</> : null}.
-          Pick the job details below, then Register &amp; Open.
+          Creating from Master
+          {fromMasterLabel ? (
+            <>
+              {' '}
+              <strong>{fromMasterLabel}</strong>
+            </>
+          ) : null}
+          . Pick the job details below, then Register &amp; Open.
         </div>
       ) : null}
 

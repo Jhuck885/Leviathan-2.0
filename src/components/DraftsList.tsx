@@ -48,6 +48,8 @@ function formatWhen(iso: string): string {
 
 function formatSize(bytes: number | undefined): string {
   const n = typeof bytes === 'number' && bytes > 0 ? bytes : 0;
+  // Master public rows (and empty books) report 0 — show an em dash, not "0 B".
+  if (!n) return '—';
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / (1024 * 1024)).toFixed(2)} MB`;
@@ -452,7 +454,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                     type="button"
                     disabled={opening === d.documentNumber || deleting}
                     onClick={() => openDraft(d.documentNumber)}
-                    className="text-[12px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-3 py-2 rounded disabled:opacity-60"
+                    className="text-[12px] font-semibold text-white bg-[#1565A3] hover:bg-[#0F4F82] px-3 py-2 rounded disabled:opacity-60"
                   >
                     {opening === d.documentNumber ? 'Opening\u2026' : 'Open'}
                   </button>
@@ -590,7 +592,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                         type="button"
                         disabled={opening === d.documentNumber || deleting}
                         onClick={() => openDraft(d.documentNumber)}
-                        className="text-[11px] font-semibold text-white bg-mci-red hover:bg-mci-red-dark px-2.5 py-1 rounded mr-1 disabled:opacity-60"
+                        className="text-[11px] font-semibold text-white bg-[#1565A3] hover:bg-[#0F4F82] px-2.5 py-1 rounded mr-1 disabled:opacity-60"
                       >
                         {opening === d.documentNumber ? 'Opening\u2026' : 'Open'}
                       </button>

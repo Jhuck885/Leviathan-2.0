@@ -53,7 +53,7 @@ export function OmMissingManual({ documentNumber, live, workingUnavailable = nul
           className="bg-white border border-mci-border rounded-lg p-8 shadow-sm text-center"
           data-testid="om-working-unavailable"
         >
-          <h1 className="text-lg font-bold text-mci-charcoal mb-2">Working copy unavailable</h1>
+          <h1 className="text-lg font-semibold text-mci-charcoal mb-2" style={{ fontWeight: 600 }}>Working copy unavailable</h1>
           <p className="text-sm text-gray-600 mb-6">
             This Working copy belongs to {owner}. Open the Master instead.
           </p>

@@ -16,6 +16,7 @@ import {
 } from '@/lib/om-builder-autosave';
 import { OmAutosaveToggle } from '@/components/OmAutosaveToggle';
 import { bookRole } from '@/lib/om-book-role';
+import { skipSilentMasterServerSave } from '@/lib/om-master-silent-save';
 import { OPEN_BOOK_SAVE_EVENT, createSaveNowResponder, requestSave } from '@/lib/om-open-book-save';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,15 +72,21 @@ afterEach(() => {
 });
 
 /**
- * Same gates OmBuilder uses before a silent /api/drafts POST:
+ * Drive the same gates OmBuilder.postDraftToServer uses before a silent /api/drafts POST:
  * 1) Master lock forces isOmAutosaveOn() false (timer / toggle path).
- * 2) Explicit silent+Master early return (defense in depth).
+ * 2) skipSilentMasterServerSave — the real OmBuilder early return (defense in depth).
+ * `forcePost` bypasses both so we can prove the fetch spy would catch a leak.
  */
-async function runSilentMasterSaveAttempt(opts: { silent: boolean }): Promise<'skipped' | 'posted'> {
-  const locked = bookRole(MASTER, { ctx: masterCtx }) === 'master';
-  if (locked) setMasterAutosaveLocked(true);
-  if (opts.silent && !isOmAutosaveOn()) return 'skipped';
-  if (opts.silent && bookRole(MASTER, { ctx: masterCtx }) === 'master') return 'skipped';
+async function runSilentMasterSaveAttempt(opts: {
+  silent: boolean;
+  forcePost?: boolean;
+}): Promise<'skipped' | 'posted'> {
+  const isMaster = bookRole(MASTER, { ctx: masterCtx }) === 'master';
+  if (isMaster) setMasterAutosaveLocked(true);
+  if (!opts.forcePost) {
+    if (opts.silent && !isOmAutosaveOn()) return 'skipped';
+    if (skipSilentMasterServerSave(opts.silent, MASTER, masterCtx)) return 'skipped';
+  }
   await fetch('/api/drafts', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -116,6 +123,8 @@ describe('Master autosave lock', () => {
 
   it('silent Master save does not POST /api/drafts; explicit Save Draft still may', async () => {
     expect(bookRole(MASTER, { ctx: masterCtx })).toBe('master');
+    expect(skipSilentMasterServerSave(true, MASTER, masterCtx)).toBe(true);
+    expect(skipSilentMasterServerSave(false, MASTER, masterCtx)).toBe(false);
 
     // Preference ON, but Master open locks autosave — silent path never hits the network.
     setOmAutosaveOn(true);
@@ -127,6 +136,11 @@ describe('Master autosave lock', () => {
     expect(isOmAutosaveOn()).toBe(false);
     expect(await runSilentMasterSaveAttempt({ silent: true })).toBe('skipped');
     expect(posts).toHaveLength(0);
+
+    // Prove the assertion fails (posts non-empty) if a POST is forced past the OmBuilder gate.
+    expect(await runSilentMasterSaveAttempt({ silent: true, forcePost: true })).toBe('posted');
+    expect(posts.filter((u) => u === '/api/drafts').length).toBe(1);
+    posts = [];
 
     // Explicit Save Draft (manual) is allowed — that is how Masters go live.
     const responder = createSaveNowResponder(
