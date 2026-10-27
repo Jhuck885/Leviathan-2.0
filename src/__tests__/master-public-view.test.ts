@@ -61,7 +61,7 @@ describe('masterPublicView', () => {
       ...book,
       ctx: { ...book.ctx, masterName: '' },
     });
-    expect(v.ctx.masterName).toBe('');
+    expect(v.ctx.masterName).toBeUndefined();
     expect(v.name).toMatch(/\(unnamed\)/);
   });
 
