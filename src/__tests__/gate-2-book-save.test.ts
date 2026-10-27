@@ -162,10 +162,10 @@ describe('Master is the owner\'s label', () => {
     expect(await master.json()).toEqual({ error: MASTER_READ_ONLY_MESSAGE, code: MASTER_READ_ONLY_CODE });
     expect(stored(U)?.ctx?.manualStatus).toBe('Master');
     expect(stored(U)?.fields?.marker).toBe('owner');
-    // A Working book answers as a missing one.
+    // A Working book answers as a key with no book does (cannot start).
     const working = await save(U2, { manualStatus: 'Master' }, 'writer');
-    expect(working.status).toBe(404);
-    expect(await working.json()).toEqual({ draft: null, database: true });
+    expect(working.status).toBe(403);
+    expect(await working.json()).toEqual({ error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE });
     expect(stored(U2)?.ctx?.manualStatus).toBe('Working');
     expect(stored(U2)?.fields?.marker).toBe('owner');
   });
