@@ -49,14 +49,14 @@ beforeEach(async () => {
   vi.stubGlobal(
     'fetch',
     vi.fn((url: string) => {
+      // A 404 lookup is a new TRT number, which is stored on its row as an RO Template book first.
+      if (String(url) === '/api/drafts/open-new?row=existing') return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) } as Response);
       if (String(url).startsWith('/api/drafts/')) {
         draftCalls++;
         return new Promise<Response>((r) => {
           release = r;
         });
       }
-      // A 404 lookup is a new TRT number, which is stored as an RO Template book first.
-      if (String(url) === '/api/drafts') return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) } as Response);
       return Promise.resolve({ ok: true, status: 200, json: async () => ({}) } as Response);
     })
   );

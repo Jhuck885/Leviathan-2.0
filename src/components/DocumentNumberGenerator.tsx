@@ -55,7 +55,6 @@ import {
 import {
   getUserTemplate,
   isUserTemplateId,
-  postIssuedDraft,
   refreshUserTemplatesFromServer,
   seedDraftFromUserTemplate,
 } from '@/lib/om-user-templates';
@@ -71,6 +70,8 @@ import {
   storeRoTemplateBook,
   storesBookWithRow,
   storeBookWithRow,
+  templateBookPayload,
+  bookNotStoredMessage,
   registerRowOpensOm,
   writeLaunchContext,
 } from '@/lib/om-register-launch';
@@ -278,20 +279,17 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
   }
 
   /**
-   * Register & Open: the builder opens only on a number the register has just returned, or, on an
-   * official template, once the number's Current row and its book are stored together.
+   * Register & Open: for a document the builder opens, the number's Current row and its book are
+   * stored together before the builder opens, on every template; other documents are registered.
    */
   async function registerAndOpen(): Promise<boolean> {
-    if (storesBookWithRow({ projectType, category, docType: currentDocType, wetTemplateId, psTemplateId, wspTemplateId })) {
-      return openCartaBuilder(null);
-    }
-    const row = await registerNumber();
-    if (!row) return false;
-    return openCartaBuilder(row);
+    if (storesBookWithRow({ category, docType: currentDocType })) return openCartaBuilder();
+    await registerNumber();
+    return false;
   }
 
-  async function openCartaBuilder(row: DocumentRegisterEntry | null): Promise<boolean> {
-    if (!fullNumber || (row && row.documentNumber !== fullNumber)) return false;
+  async function openCartaBuilder(): Promise<boolean> {
+    if (!fullNumber) return false;
     const openingWsp = isWspDocType(currentDocType);
     const openingEngOmm = isEngineeringOmm(category, currentDocType);
     const openingPcn = isPcnDoc(category, currentDocType);
@@ -372,52 +370,49 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
       hasBook = false;
     }
 
-    if (!row) {
-      // Official template: the Current row and the book are stored together, so the number never has one without the other.
-      if (hasBook) {
-        if (!(await registerNumber())) return false;
-      } else {
-        const stored = await storeBookWithRow(fullNumber, ctx);
-        await loadRegister();
-        if (!stored.ok) {
-          setLaunchError({ key: 'generator', message: stored.error || 'The number was not registered.' });
-          return false;
+    if (hasBook) {
+      if (!(await registerNumber())) return false;
+    } else {
+      // The Current row and the book are stored together, so the number never has one without the other.
+      let stored: { ok: boolean; error?: string };
+      let failed = (why?: string) => why || 'The number was not registered.';
+      if (userTpl) {
+        const base = String(userTpl.baseTemplateId || '');
+        if (userWsp) {
+          ctx.wspTemplateId = isWspOfficialId(base) ? base : defaultWspTemplateId(projectType);
+        } else if (userWet) {
+          ctx.wetTemplateId = isWetTemplateId(base) ? base : DEFAULT_WET_TEMPLATE_ID;
+          if (ctx.wetTemplateId === 'blank') ctx.blankDocument = '1';
+        } else if (userCp) {
+          ctx.psTemplateId = isCpTemplateId(base) ? base : DEFAULT_CP_TEMPLATE_ID;
+          if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
+        } else if (userPs) {
+          ctx.psTemplateId = isPsTemplateId(base) ? base : DEFAULT_PS_TEMPLATE_ID;
+          if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
         }
+        stored = await storeBookWithRow(seedDraftFromUserTemplate(fullNumber, ctx, userTpl));
+      } else if (openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank') {
+        const draft = blankBookPayload(fullNumber, ctx);
+        try {
+          localStorage.setItem('mci_om_draft_' + fullNumber, JSON.stringify(draft));
+        } catch {
+          
+        }
+        stored = await storeBookWithRow(draft);
+      } else if (!openingWsp && projectType === 'TRT' && isRoTemplateId(ctx.wetTemplateId)) {
+        stored = await storeRoTemplateBook(fullNumber, ctx, (draft) => storeBookWithRow(draft));
+        failed = (why) => seedFailedMessage(fullNumber, why);
+      } else {
+        stored = await storeBookWithRow(templateBookPayload(fullNumber, ctx));
       }
-    } else if (!hasBook && userTpl) {
-      const base = String(userTpl.baseTemplateId || '');
-      if (userWsp) {
-        ctx.wspTemplateId = isWspOfficialId(base) ? base : defaultWspTemplateId(projectType);
-      } else if (userWet) {
-        ctx.wetTemplateId = isWetTemplateId(base) ? base : DEFAULT_WET_TEMPLATE_ID;
-        if (ctx.wetTemplateId === 'blank') ctx.blankDocument = '1';
-      } else if (userCp) {
-        ctx.psTemplateId = isCpTemplateId(base) ? base : DEFAULT_CP_TEMPLATE_ID;
-        if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
-      } else if (userPs) {
-        ctx.psTemplateId = isPsTemplateId(base) ? base : DEFAULT_PS_TEMPLATE_ID;
-        if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
-      }
-      const draft = seedDraftFromUserTemplate(fullNumber, ctx, userTpl);
-      const posted = await postIssuedDraft(draft);
-      if (!posted.ok) {
-        alert('The template is in the builder. Click Save Draft so this number keeps it. ' + (posted.error || ''));
-      }
-    } else if (!hasBook && (openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank')) {
-      const draft = blankBookPayload(fullNumber, ctx);
-      try {
-        localStorage.setItem('mci_om_draft_' + fullNumber, JSON.stringify(draft));
-      } catch {
-        
-      }
-      const posted = await postIssuedDraft(draft);
-      if (!posted.ok) {
-        alert('Blank is open on this number. Click Save Draft so it stays. ' + (posted.error || ''));
-      }
-    } else if (!hasBook && !openingWsp && projectType === 'TRT' && isRoTemplateId(ctx.wetTemplateId)) {
-      const posted = await storeRoTemplateBook(fullNumber, ctx, postIssuedDraft);
-      if (!posted.ok) {
-        setLaunchError({ key: 'generator', message: seedFailedMessage(fullNumber, posted.error) });
+      await loadRegister();
+      if (!stored.ok) {
+        try {
+          localStorage.removeItem('mci_om_draft_' + fullNumber);
+        } catch {
+          
+        }
+        setLaunchError({ key: 'generator', message: failed(stored.error) });
         return false;
       }
     }
@@ -436,9 +431,10 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     if (!registerRowOpensOm(entry)) return false;
     const saved = await fetchSavedBook(entry.documentNumber);
     const ctx = registerOmContext(entry, saved);
-    const seed = await seedRegisterLaunch(entry.documentNumber, ctx, saved, postIssuedDraft);
+    const seed = await seedRegisterLaunch(entry.documentNumber, ctx, saved, (draft) => storeBookWithRow(draft, { existingRow: true }));
     if (!seed.ok) {
-      setLaunchError({ key: entry.id, message: seedFailedMessage(entry.documentNumber, seed.error) });
+      const message = seed.ro ? seedFailedMessage(entry.documentNumber, seed.error) : bookNotStoredMessage(entry.documentNumber, seed.error);
+      setLaunchError({ key: entry.id, message });
       return false;
     }
     if (!writeLaunchContext(entry.documentNumber, ctx, localStorage)) {

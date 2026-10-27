@@ -1,11 +1,12 @@
-// Register & Open on an official template stores the new book with its Current row: the builder
-// opens it exactly as it opens a number with no book (same state, same printed document), and
-// which templates take this path (user templates, Blank and the RO Template do not).
+// Register & Open stores the new book with its Current row on every template the builder opens; an
+// official template's book opens exactly as a number with no book (same state, same printed
+// document). Opening a register row that has no book stores the same template book first.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { applyDraftToState, normalizeContext, type LoadedDraft } from '@/lib/om-builder-model';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
-import { storesBookWithRow, templateBookPayload } from '@/lib/om-register-launch';
+import { registerOmContext, storesBookWithRow, templateBookPayload } from '@/lib/om-register-launch';
+import type { DocumentRegisterEntry } from '@/domain/types';
 
 const base = { projectNumber: '9999997', client: 'E2E 9999997', description: 'GATE 2B', revision: '0.1', revisionLabel: 'Initial draft for review' };
 const omm = (projectType: string, extra: Record<string, string>) => ({
@@ -92,12 +93,8 @@ describe('official template book stored at Register & Open', () => {
     it(`${name}: Register & Open stores the book with its row`, () => {
       expect(
         storesBookWithRow({
-          projectType: ctx.projectType,
           category: ctx.docType === 'PCN' || ctx.docType === 'WSP' ? 'eng' : 'om',
           docType: ctx.docType,
-          wetTemplateId: ctx.wetTemplateId || '',
-          psTemplateId: ctx.docType === 'PCN' ? '' : ctx.psTemplateId || '',
-          wspTemplateId: ctx.wspTemplateId || '',
         })
       ).toBe(true);
     });
@@ -118,20 +115,56 @@ describe('official template book stored at Register & Open', () => {
   });
 });
 
-describe('templates that keep registering first, then storing their own seeded book', () => {
-  const s = { category: 'om', docType: 'OMM', wetTemplateId: '', psTemplateId: '', wspTemplateId: '' };
+describe('Register & Open stores the book with its row on every template the builder opens', () => {
   it.each([
-    ['TRT RO Template', { ...s, projectType: 'TRT', wetTemplateId: 'ro-template' }],
-    ['TRT Blank', { ...s, projectType: 'TRT', wetTemplateId: 'blank' }],
-    ['TRT user template', { ...s, projectType: 'TRT', wetTemplateId: 'user:abc' }],
-    ['PS Blank', { ...s, projectType: 'PS', psTemplateId: 'blank' }],
-    ['PS user template', { ...s, projectType: 'PS', psTemplateId: 'user:abc' }],
-    ['CP Blank', { ...s, projectType: 'CP', psTemplateId: 'blank' }],
-    ['CP user template', { ...s, projectType: 'CP', psTemplateId: 'user:abc' }],
-    ['WSP user template', { ...s, category: 'eng', docType: 'WSP', projectType: 'PS', wspTemplateId: 'user:abc' }],
-    ['Engineering O&M (Blank)', { ...s, category: 'eng', projectType: 'PS' }],
-    ['a document the builder does not open', { ...s, category: 'proc', docType: 'SOP', projectType: 'PS' }],
+    ['TRT RO Template', { category: 'om', docType: 'OMM' }],
+    ['Blank and user templates (O&M)', { category: 'om', docType: 'OMM' }],
+    ['WSP user template', { category: 'eng', docType: 'WSP' }],
+    ['Engineering O&M (Blank)', { category: 'eng', docType: 'OMM' }],
+    ['PCN', { category: 'eng', docType: 'PCN' }],
   ])('%s', (_name, state) => {
-    expect(storesBookWithRow(state)).toBe(false);
+    expect(storesBookWithRow(state)).toBe(true);
   });
+
+  it('a document the builder does not open is only registered', () => {
+    expect(storesBookWithRow({ category: 'proc', docType: 'SOP' })).toBe(false);
+  });
+});
+
+// Register rows with no book: the template book stored on open opens exactly as the row did before.
+const row = (over: Partial<DocumentRegisterEntry>): DocumentRegisterEntry =>
+  ({
+    id: 'row',
+    projectNumber: '9999997',
+    client: 'E2E 9999997',
+    description: 'GATE 2B',
+    category: 'om',
+    docType: 'OMM',
+    docTypeName: 'O&M Manual',
+    revision: '0.1',
+    revisionLabel: 'Initial draft for review',
+    status: 'Current',
+    ...over,
+  }) as DocumentRegisterEntry;
+const ROWS: Record<string, DocumentRegisterEntry> = {
+  'PS O&M': row({ projectType: 'PS', documentNumber: 'MCI\u2013PS-9999997\u2013E2E 9999997\u2013GATE 2B\u2013OMM\u2013REV0.1' }),
+  'CP O&M': row({ projectType: 'CP', documentNumber: 'MCI\u2013CP-9999997\u2013E2E 9999997\u2013GATE 2B\u2013OMM\u2013REV0.1' }),
+  'FB O&M': row({ projectType: 'FB', documentNumber: 'MCI\u2013FB-9999997\u2013E2E 9999997\u2013GATE 2B\u2013OMM\u2013REV0.1' }),
+  'Engineering O&M': row({ projectType: 'PS', category: 'eng', documentNumber: 'MCI\u2013PS-9999997\u2013E2E 9999997\u2013GATE 2B\u2013OMM\u2013REV0.1' }),
+  'PS WSP': row({ projectType: 'PS', category: 'eng', docType: 'WSP', docTypeName: 'Written Specification', documentNumber: 'MCI\u2013PS-9999997\u2013E2E 9999997\u2013GATE 2B\u2013WSP\u2013REV0.1' }),
+  'TRT WSP': row({ projectType: 'TRT', category: 'eng', docType: 'WSP', docTypeName: 'Written Specification', documentNumber: 'MCI\u2013TRT-9999997\u2013E2E 9999997\u2013GATE 2B\u2013WSP\u2013REV0.1' }),
+  PCN: row({ projectType: 'PS', category: 'eng', docType: 'PCN', docTypeName: 'Project Change Notification', documentNumber: 'PCN-9999997' }),
+};
+
+describe('register row with no book: the book stored on open', () => {
+  for (const [name, entry] of Object.entries(ROWS)) {
+    it(`${name}: opens exactly as the row opened with no book (state and printed document)`, () => {
+      const ctx = registerOmContext(entry, { status: 'new' });
+      const stored = { ...templateBookPayload(entry.documentNumber, ctx), createdAt: new Date().toISOString() } as LoadedDraft;
+      const fresh = opened(ctx, null);
+      const reopened = opened(ctx, JSON.parse(JSON.stringify(stored)));
+      expect(reopened.state).toEqual(fresh.state);
+      expect(reopened.html).toBe(fresh.html);
+    });
+  }
 });
