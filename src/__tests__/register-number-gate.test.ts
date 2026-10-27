@@ -31,7 +31,7 @@ const post = async (body: Record<string, unknown>) => {
     new Request('http://localhost/api/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ projectType: 'TRT', category: 'om', docType: 'OMM', ...body }),
+      body: JSON.stringify({ projectType: 'TRT', projectNumber: '9999997', category: 'om', docType: 'OMM', ...body }),
     }) as unknown as NextRequest
   );
   return { status: res.status, data: await res.json() };
@@ -81,6 +81,26 @@ describe('POST /api/register number gate', () => {
     expect((await post({ documentNumber: N, baseKey: KEY, revision: '0.1' })).status).toBe(409);
     expect(db.rows).toHaveLength(1);
   });
+  it.each([
+    ['project type', { projectType: 'PS' }],
+    ['project number', { projectNumber: '0000001' }],
+    ['document type', { docType: 'WSP' }],
+  ])('400 when the body %s is not the one the number spells', async (_name, other) => {
+    const r = await post({ documentNumber: N, baseKey: KEY, revision: '0.1', ...other });
+    expect(r.status).toBe(400);
+    expect(db.rows).toHaveLength(0);
+  });
+
+  it('a PCN type is only accepted in the PCN- form, so the PCN- number can still be registered', async () => {
+    const longForm = 'MCI\u2013ENG-161\u2013GATE CLIENT\u2013GATE SITE\u2013PCN\u2013REV0.1';
+    const asPcn = await post({ documentNumber: longForm, baseKey: 'ENG|161|PCN', projectType: 'ENG', projectNumber: '161', category: 'eng', docType: 'PCN', revision: '0.1' });
+    const asOther = await post({ documentNumber: longForm, baseKey: 'ENG|161|PCN', projectType: 'ENG', projectNumber: '161', category: 'eng', docType: 'OMM', revision: '0.1' });
+    expect([asPcn.status, asOther.status]).toEqual([400, 400]);
+    expect(db.rows).toHaveLength(0);
+    const pcn = await post({ documentNumber: 'PCN-161', baseKey: 'ENG|161|PCN', projectType: 'ENG', projectNumber: '161', category: 'eng', docType: 'PCN', revision: '0.1' });
+    expect(pcn.status).toBe(200);
+  });
+
   describe('PCN numbers (PCN- and the number, no revision in the number)', () => {
     const pcn = { documentNumber: 'PCN-161', baseKey: 'ENG|161|PCN', projectType: 'ENG', projectNumber: '161', category: 'eng', docType: 'PCN', revision: '0.1' };
 
@@ -95,6 +115,7 @@ describe('POST /api/register number gate', () => {
       ['a number that is not its project number', { documentNumber: 'PCN-999' }],
       ['a number that is not PCN- and its number', { documentNumber: 'PCN 161' }],
       ['an unknown project type', { projectType: 'XX', baseKey: 'XX|161|PCN' }],
+      ['a project number other than the one the number spells', { projectNumber: 'PCN-161' }],
     ])('400 for a forged PCN body: %s', async (_name, forged) => {
       const r = await post({ ...pcn, ...forged });
       expect(r.status).toBe(400);

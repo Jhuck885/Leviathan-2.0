@@ -22,7 +22,7 @@ const post = (documentNumber: string) =>
     new Request('http://localhost/api/register', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ documentNumber, baseKey: 'PS|9999997|OMM', projectType: 'PS', category: 'om', docType: 'OMM', revision: '0' }),
+      body: JSON.stringify({ documentNumber, baseKey: 'PS|9999997|OMM', projectType: 'PS', projectNumber: '9999997', category: 'om', docType: 'OMM', revision: '0' }),
     }) as unknown as NextRequest
   );
 

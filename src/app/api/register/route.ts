@@ -14,11 +14,21 @@ import {
 
 export const runtime = 'nodejs';
 
+interface Spelled {
+  baseKey: string;
+  projectType: string;
+  projectNumber: string;
+  docType: string;
+  /** null for a PCN, whose number carries no revision. */
+  revision: string | null;
+}
+
 /**
- * The base key (and revision, when the number carries one) that a number spells.
+ * What a number spells: its base key, project, type and (when the number carries one) revision.
  * A PCN number is PCN- and its number with no revision, so it is rebuilt the way the generator builds it.
+ * PCN is only ever spelled in that form.
  */
-function spelledBy(documentNumber: string, body: Record<string, unknown>): { baseKey: string; revision: string | null } | null {
+function spelledBy(documentNumber: string, body: Record<string, unknown>): Spelled | null {
   if (String(body.docType || '').toUpperCase() === 'PCN') {
     const projectType = String(body.projectType || '') as ProjectTypeCode;
     if (!PROJECT_TYPES.some((p) => p.code === projectType)) return null;
@@ -33,11 +43,13 @@ function spelledBy(documentNumber: string, body: Record<string, unknown>): { bas
       revisionType: 'review',
     });
     if (!built || built !== documentNumber) return null;
-    const baseKey = buildBaseKey(projectType, documentNumber.replace(/^PCN-/, ''), 'PCN');
-    return baseKey ? { baseKey, revision: null } : null;
+    const projectNumber = documentNumber.replace(/^PCN-/, '');
+    const baseKey = buildBaseKey(projectType, projectNumber, 'PCN');
+    return baseKey ? { baseKey, projectType, projectNumber, docType: 'PCN', revision: null } : null;
   }
   const parsed = parseDocumentNumber(documentNumber);
-  return parsed ? { baseKey: parsed.baseKey, revision: parsed.revision } : null;
+  if (!parsed || parsed.docType === 'PCN') return null;
+  return parsed;
 }
 
 
@@ -95,7 +107,7 @@ export async function POST(req: NextRequest) {
       );
     }
 
-    // The number is the record: the body's baseKey and revision must be the ones the number spells.
+    // The number is the record: the body's baseKey, project, type and revision must be the ones the number spells.
     const spelled = spelledBy(documentNumber, body);
     const baseKey = String(body.baseKey || '');
     const revision = String(body.revision || '');
@@ -104,6 +116,9 @@ export async function POST(req: NextRequest) {
     }
     if (
       spelled.baseKey !== baseKey ||
+      spelled.projectType !== String(body.projectType || '').toUpperCase() ||
+      spelled.projectNumber !== String(body.projectNumber || '').trim() ||
+      spelled.docType !== String(body.docType || '').trim().toUpperCase() ||
       (spelled.revision !== null && bareRevision(spelled.revision).toUpperCase() !== bareRevision(revision).toUpperCase())
     ) {
       return NextResponse.json(
