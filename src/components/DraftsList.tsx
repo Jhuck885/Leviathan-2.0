@@ -395,15 +395,15 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
               <thead>
                 <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-400">
                   {canDelete ? (
-                    <th className="py-2 pr-2 font-bold w-8">
+                    <th className="py-2 pr-2 font-bold text-center w-8">
                       <input type="checkbox" checked={allSelected} onChange={toggleAll} title="Select all" aria-label="Select all drafts" />
                     </th>
                   ) : null}
-                  <th className="py-2 pr-2 font-bold">Document</th>
-                  <th className="py-2 pr-2 font-bold">Client / Description</th>
-                  <th className="py-2 pr-2 font-bold">Size</th>
-                  <th className="py-2 pr-2 font-bold">Updated</th>
-                  <th className="py-2 font-bold text-right">Actions</th>
+                  <th className="py-2 pr-2 font-bold text-center">Document</th>
+                  <th className="py-2 pr-2 font-bold text-center">Client / Description</th>
+                  <th className="py-2 pr-2 font-bold text-center">Size</th>
+                  <th className="py-2 pr-2 font-bold text-center">Updated</th>
+                  <th className="py-2 font-bold text-center">Actions</th>
                 </tr>
               </thead>
               <tbody>
