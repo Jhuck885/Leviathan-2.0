@@ -21,6 +21,8 @@ const config: Config = {
           white: '#FFFFFF',
         },
         
+        // Success (save overlay rev1): #1B7A43, 5.4:1 on white.
+        success: '#1B7A43',
         flowtronex: {
           blue: '#003366', 
         },

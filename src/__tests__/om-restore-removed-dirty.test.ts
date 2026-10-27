@@ -91,7 +91,7 @@ describe('Restore all Undo: unsaved flag and lifetime', () => {
 
   it('the builder decides after the server answers: postDraft no longer drops the Undo before sending', () => {
     const src = readFileSync(join(process.cwd(), 'src/components/OmBuilder.tsx'), 'utf8');
-    const body = src.slice(src.indexOf('const postDraft = useCallback('), src.indexOf('const postDraftRef'));
+    const body = src.slice(src.indexOf('const postDraftToServer = useCallback('), src.indexOf('const postDraftRef'));
     const send = body.indexOf("await send(serverPayload)");
     expect(send).toBeGreaterThan(0);
     expect(body.slice(0, send)).not.toMatch(/setRestoreAllUndo\(null\)/);

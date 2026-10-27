@@ -12,6 +12,7 @@ import { startBlankOmSession } from '@/lib/om-start-blank';
 import { EXPORT_WORKING_COPY_LABEL, EXPORT_WORKING_COPY_TITLE } from '@/lib/om-official-snapshot';
 import { goToSearchHit, useSectionSearchEntries } from '@/lib/om-section-search';
 import { uiDocNumber } from '@/lib/om-unnumbered';
+import type { SaveTone } from '@/lib/om-save-status-tone';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
@@ -41,11 +42,24 @@ type Props = {
   onSaveDraft?: () => void;
   saveBusy?: boolean;
   draftStatus?: string;
+  /** Save status colour: green 2 s (then a 300 ms fade) after a confirmed save, red after a failed one. */
+  draftTone?: SaveTone;
   /** A save refusal that must be read in full (superseded revision); shown under the strip, wrapping. */
   draftAlert?: string;
 };
 
 type Status = { src: string; text: string; failed: boolean } | null;
+
+/**
+ * Status-line class for the save tone. Green and red come on at once (so the text is full #1B7A43
+ * for the whole 2 s); only the way back to the normal colour fades, over 300 ms (instant with
+ * reduced motion). Kept in this file (a Tailwind content path) so its classes are generated.
+ */
+export function saveToneClass(tone: SaveTone, normal: string): string {
+  if (tone === 'ok') return 'text-success transition-none';
+  if (tone === 'error') return 'text-[#C41230] transition-none';
+  return `${normal} transition-colors duration-300 motion-reduce:transition-none`;
+}
 
 /** The newest message from one source; a source that clears its message clears the line if it is showing. */
 function useLatestStatus(src: string, text: string, failed: boolean, set: React.Dispatch<React.SetStateAction<Status>>) {
@@ -92,6 +106,7 @@ export function OmBuilderToolsSlot({
   onSaveDraft,
   saveBusy = false,
   draftStatus = '',
+  draftTone = null,
   draftAlert = '',
 }: Props) {
   const copy = useCopyBook(documentNumber || '');
@@ -165,7 +180,9 @@ export function OmBuilderToolsSlot({
     window.addEventListener(OM_DOC_PANEL_EVENT, on);
     return () => window.removeEventListener(OM_DOC_PANEL_EVENT, on);
   }, []);
-  const statusColor = status?.failed ? 'text-[#C41230]' : 'text-[#4A4A4A]';
+  const normalColor = status?.failed ? 'text-[#C41230]' : 'text-[#4A4A4A]';
+  // The save status takes the save tone; other messages keep their own colour.
+  const statusColor = saveToneClass(status?.src === 'draft' ? draftTone : null, normalColor);
   return (
     <div
       id={STRIP}
@@ -210,7 +227,7 @@ export function OmBuilderToolsSlot({
         <span
           aria-live="polite"
           title={status?.text || undefined}
-          className={`hidden md:inline min-w-0 md:max-w-[360px] truncate text-right text-[12px] ${statusColor}`}
+          className={`hidden md:line-clamp-2 min-w-0 md:max-w-[360px] text-right text-[12px] leading-4 [overflow-wrap:anywhere] ${statusColor}`}
         >
           {status?.text}
         </span>

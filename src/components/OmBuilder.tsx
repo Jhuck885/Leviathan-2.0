@@ -81,6 +81,9 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, requestSave } from '@/lib/om-open-book-save';
+import { createSaveOverlayStore, saveOverlayOutcome } from '@/lib/om-save-overlay';
+import { createSaveToneController, SAVE_FAILED_STATUS, type SaveTone } from '@/lib/om-save-status-tone';
+import { OmSaveOverlayHost } from './OmSaveOverlay';
 import {
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
@@ -194,7 +197,22 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const [showPreview, setShowPreview] = useState(false);
   const [saveBusy, setSaveBusy] = useState(false);
   const [pdfBusy, setPdfBusy] = useState(false);
-  const [draftStatus, setDraftStatus] = useState('');
+  const [draftStatus, setDraftStatusText] = useState('');
+  // One clear timer for the status line: a new status cancels the old one's clear, so an earlier
+  // save's timer never wipes a newer message (a failed save's "Couldn't save." stays until the next save).
+  const draftStatusTimerRef = useRef<number | undefined>(undefined);
+  const setDraftStatus = useCallback((text: string) => {
+    window.clearTimeout(draftStatusTimerRef.current);
+    draftStatusTimerRef.current = undefined;
+    setDraftStatusText(text);
+  }, []);
+  const clearDraftStatusLater = useCallback((ms: number) => {
+    window.clearTimeout(draftStatusTimerRef.current);
+    draftStatusTimerRef.current = window.setTimeout(() => {
+      draftStatusTimerRef.current = undefined;
+      setDraftStatusText('');
+    }, ms);
+  }, []);
   const previewRef = useRef<HTMLDivElement>(null);
   const mediaMapRef = useRef<MediaMap>({});
   const lastServerStampRef = useRef('');
@@ -267,7 +285,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     return () => window.removeEventListener(OM_SNAPSHOT_EVENT, onSnapshot);
   }, [persistLocalNow]);
 
-  const postDraft = useCallback(
+  const postDraftToServer = useCallback(
     async (silent: boolean): Promise<SaveResult> => {
       if (!ctx) return { kind: 'failed', reason: 'no-context' };
       if (serverBusyRef.current) return { kind: 'failed', reason: 'busy' };
@@ -444,7 +462,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
                 ? 'AutoSaved text. Pictures stayed in this browser.'
                 : 'Book text saved. Pictures were too large for one upload and stayed in this browser.'
             );
-            setTimeout(() => setDraftStatus(''), 8000);
+            clearDraftStatusLater(8000);
             return resultFromServerReply({ ok: res.ok, status: res.status, data, textOnly: true });
           }
         }
@@ -474,7 +492,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
                 ? 'AutoSaved'
                 : 'Draft saved. Open this number again any time.'
           );
-          setTimeout(() => setDraftStatus(''), silent ? 4000 : 8000);
+          clearDraftStatusLater(silent ? 4000 : 8000);
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
         // An HTTP-OK reply with data.ok false is not a server save either: browser-only.
@@ -482,14 +500,16 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // Superseded: the full message goes in the banner; the status line keeps it short.
         const superseded = data.code === SUPERSEDED_CODE && !!data.error;
         if (superseded) setSupersededMsg(data.error || '');
+        // A failed save says so and stays (red) until the next save lands.
         setDraftStatus(
-          result.kind !== 'browser-only' ? '' : superseded ? 'Saved in this browser only.' : 'Saved in this browser only. ' + result.reason
+          result.kind !== 'browser-only'
+            ? ''
+            : SAVE_FAILED_STATUS + ' ' + (superseded ? 'Saved in this browser only.' : 'Saved in this browser only. ' + result.reason)
         );
-        setTimeout(() => setDraftStatus(''), 8000);
+        if (result.kind !== 'browser-only') clearDraftStatusLater(8000);
         return result;
       } catch {
-        setDraftStatus('Saved in this browser only (server unreachable).');
-        setTimeout(() => setDraftStatus(''), 8000);
+        setDraftStatus(SAVE_FAILED_STATUS + ' Saved in this browser only (server unreachable).');
         return { kind: 'browser-only', reason: 'The server could not be reached.' };
       } finally {
         serverBusyRef.current = false;
@@ -497,7 +517,21 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
       }
     },
-    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried]
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater]
+  );
+
+  // Every server save (Save Draft, Ctrl/Cmd+S, AutoSave, the other saves) colours the status line:
+  // green 2 s on a confirmed save (then a 300 ms fade), red after a failed one until the next save lands.
+  const [saveTone, setSaveTone] = useState<SaveTone>(null);
+  const [saveToneCtl] = useState(() => createSaveToneController({ onChange: setSaveTone }));
+  useEffect(() => () => saveToneCtl.dispose(), [saveToneCtl]);
+  const postDraft = useCallback(
+    async (silent: boolean): Promise<SaveResult> => {
+      const result = await postDraftToServer(silent);
+      saveToneCtl.report(result);
+      return result;
+    },
+    [postDraftToServer, saveToneCtl]
   );
 
   useEffect(() => {
@@ -537,7 +571,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     owedRunForRef.current = doc;
     // Through the save command, so the page hears the result (unsaved flag) and a new hold holds it again.
     void runSaveCommandRef.current();
-  }, [ctx, checked, serverHold, signedInEmail, newerElsewhere]);
+  }, [ctx, checked, serverHold, signedInEmail, newerElsewhere, setDraftStatus]);
 
   // Read by window listeners; set during render so it is current before any effect of this commit runs.
   serverHoldRef.current = !!serverHold;
@@ -554,11 +588,21 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const hasCtxRef = useRef(false);
   hasCtxRef.current = !!ctx;
   const saveRunningRef = useRef(false);
-  const runSaveCommandRef = useRef<() => Promise<SaveResult>>(async () => ({ kind: 'failed', reason: 'no-context' }));
-  runSaveCommandRef.current = async () => {
+  const runSaveCommandRef = useRef<(req?: { manual?: boolean }) => Promise<SaveResult>>(async () => ({ kind: 'failed', reason: 'no-context' }));
+  // The save overlay (spec rev1): only a save the user asked for opens it, never AutoSave.
+  const [saveOverlay] = useState(() =>
+    createSaveOverlayStore({
+      reducedMotion: () =>
+        typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+    })
+  );
+  useEffect(() => () => saveOverlay.controller.dispose(), [saveOverlay]);
+  runSaveCommandRef.current = async (req) => {
+    const overlayId = req?.manual ? saveOverlay.controller.start() : undefined;
     saveRunningRef.current = true;
     setSaveBusy(true);
     setDraftStatus('');
+    saveToneCtl.begin();
     window.dispatchEvent(new CustomEvent(OM_SAVE_START_EVENT));
     const doc = ctx?.documentNumber || '';
     let result: SaveResult = { kind: 'failed', reason: 'no-context' };
@@ -585,7 +629,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       });
       if (result.kind === 'held') {
         setDraftStatus(HELD_SAVE_MESSAGE);
-        window.setTimeout(() => setDraftStatus(''), 8000);
+        clearDraftStatusLater(8000);
       }
       if (result.kind === 'saved' || result.kind === 'saved-text-only') setNewerElsewhere(false);
       return result;
@@ -596,6 +640,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     } finally {
       saveRunningRef.current = false;
       setSaveBusy(false);
+      if (overlayId !== undefined) saveOverlay.controller.finish(saveOverlayOutcome(result), overlayId);
       window.dispatchEvent(new CustomEvent(OM_SAVE_RESULT_EVENT, { detail: result }));
     }
   };
@@ -618,17 +663,17 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       onHeld: () => {
         persistLocalRef.current(true);
         setDraftStatus(HELD_SAVE_MESSAGE);
-        window.setTimeout(() => setDraftStatus(''), 8000);
+        clearDraftStatusLater(8000);
       },
       onGaveUp: () => {
         setDraftStatus('Saved in this browser only. Another save was still running; click Save Draft.');
-        window.setTimeout(() => setDraftStatus(''), 8000);
+        clearDraftStatusLater(8000);
       },
       later,
     });
     const saveNow = createSaveNowResponder(
       () => serverBusyRef.current || saveRunningRef.current,
-      () => runSaveCommandRef.current(),
+      (req) => runSaveCommandRef.current(req),
       () => persistLocalRef.current(true)
     );
     window.addEventListener('mci-om-save-draft', onSave);
@@ -642,7 +687,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       saveNow.dispose();
     };
     // Both handlers read postDraftRef, so this runs once per mount and the cleanup means unmount.
-  }, []);
+  }, [setDraftStatus, clearDraftStatusLater]);
 
   // Tell a dashboard in another tab that this book is open here, so it does not rename it underneath us.
   const openDocNumber = ctx?.documentNumber || '';
@@ -1265,7 +1310,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   };
 
   const saveDraft = () => {
-    void requestSave();
+    void requestSave({ manual: true });
   };
 
   if (!checked) {
@@ -1400,7 +1445,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       saveBusy={saveBusy}
       pdfBusy={pdfBusy}
       draftStatus={draftStatus}
+      draftTone={saveTone}
       draftAlert={supersededMsg}
+    />
+    <OmSaveOverlayHost
+      store={saveOverlay}
+      onRetry={() => void requestSave({ manual: true })}
+      editorId={CANVAS_ROOT_ID}
     />
     </TablePrintContext.Provider>
     </SafetyLegendContext.Provider>
