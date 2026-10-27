@@ -1,3 +1,4 @@
+import type { ReactNode } from 'react';
 import { isWrappedBold, visibleRichText } from '@/lib/om-rich-text';
 import {
   COL_WIDTH_MIN,
@@ -20,6 +21,7 @@ export function OmTableColSliders({
   onChange,
   onTableWidth,
   onRemoveColumn,
+  renderColumnMenu,
 }: {
   headers: string[];
   colWidths?: number[];
@@ -27,6 +29,8 @@ export function OmTableColSliders({
   onChange: (next: number[]) => void;
   onTableWidth?: (next: number) => void;
   onRemoveColumn?: (index: number) => void;
+  /** Per-column menu (body-cell alignment, remove). Column headers carry no controls of their own. */
+  renderColumnMenu?: (index: number) => ReactNode;
 }) {
   const width = resolvedTableWidth(tableWidth);
   const widths = resolvedColWidths(headers, colWidths);
@@ -51,9 +55,9 @@ export function OmTableColSliders({
           <span className="w-10 text-right text-[10px] font-mono text-gray-700">{width}%</span>
         </div>
       ) : null}
-      {headers.length < 2 ? null : (
+      {headers.length < 2 && !(renderColumnMenu && headers.length === 1) ? null : (
         <>
-          <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">Column width</div>
+          <div className="text-[10px] font-bold uppercase tracking-wide text-gray-500">{headers.length < 2 ? 'Column' : 'Column width'}</div>
           {headers.map((h, i) => (
             <div key={i} className="flex items-center gap-2">
               <span
@@ -62,16 +66,23 @@ export function OmTableColSliders({
               >
                 {columnLabel(h, i)}
               </span>
-              <input
-                type="range"
-                min={COL_WIDTH_MIN}
-                max={maxOne}
-                step={1}
-                value={Math.round(widths[i])}
-                onChange={(e) => onChange(setColWidthAt(widths, i, Number(e.target.value)))}
-                className="flex-1 min-w-0 accent-[#00468B]"
-              />
-              <span className="w-10 text-right text-[10px] font-mono text-gray-700">{Math.round(widths[i])}%</span>
+              {headers.length < 2 ? (
+                <span className="flex-1" />
+              ) : (
+                <>
+                  <input
+                    type="range"
+                    min={COL_WIDTH_MIN}
+                    max={maxOne}
+                    step={1}
+                    value={Math.round(widths[i])}
+                    onChange={(e) => onChange(setColWidthAt(widths, i, Number(e.target.value)))}
+                    className="flex-1 min-w-0 accent-[#00468B]"
+                  />
+                  <span className="w-10 text-right text-[10px] font-mono text-gray-700">{Math.round(widths[i])}%</span>
+                </>
+              )}
+              {renderColumnMenu ? renderColumnMenu(i) : null}
               {onRemoveColumn ? (
                 <button
                   type="button"
