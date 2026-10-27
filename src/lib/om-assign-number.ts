@@ -15,7 +15,8 @@ export type AssignResult =
  * Give an unnumbered manual its document number. The open book is flushed to the server first
  * (Save Draft); if that fails nothing is renamed. Numbering reuses POST /api/drafts/rename, which
  * refuses a number that already has a saved book (409 BOOK_EXISTS) or is not an MCI number (400).
- * No register entry is created.
+ * A number not on the register yet gets its Current register row with the move (409 when the
+ * document already has a Current number).
  */
 export async function assignDocumentNumber(opts: {
   from: string;

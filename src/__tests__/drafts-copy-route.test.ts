@@ -2,13 +2,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
 type Row = Record<string, unknown> & { id: string; documentNumber: string };
-const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), seq: 0 }));
+const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), seq: 0, failWrite: false }));
+type Entry = { id: string; documentNumber: string; baseKey: string; status: string } & Record<string, unknown>;
+// The register: exact lookup, Current by base key, add and remove, like the repository.
+const reg = vi.hoisted(() => ({ entries: [] as Entry[], seq: 0, down: false }));
 
 const { omManualDraft } = vi.hoisted(() => {
   const omManualDraft = {
     findUnique: async ({ where }: { where: { documentNumber: string } }) => db.rows.get(where.documentNumber) ?? null,
     findMany: async () => [...db.rows.values()],
     create: async ({ data }: { data: Record<string, unknown> }) => {
+      if (db.failWrite) throw new Error('database write failed');
       const now = new Date();
       const row = { id: 'r' + ++db.seq, createdAt: now, updatedAt: now, ...data, documentNumber: String(data.documentNumber) } as Row;
       db.rows.set(String(data.documentNumber), row);
@@ -31,6 +35,24 @@ vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/prisma', () => ({
   isDatabaseConfigured: () => true,
   prisma: { omManualDraft, $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ omManualDraft }) },
+}));
+vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
+  registerCurrentConflictMessage: (n: string) => `${n} is already Current in the register.`,
+  getPrismaDocumentRegisterRepository: () => ({
+    getByDocumentNumber: async (n: string) => {
+      if (reg.down) throw new Error('register down');
+      return reg.entries.find((e) => e.documentNumber === n) ?? null;
+    },
+    getCurrentByBaseKey: async (k: string) => reg.entries.find((e) => e.baseKey === k && e.status === 'Current') ?? null,
+    add: async (e: Omit<Entry, 'id'>) => {
+      const row = { ...e, id: 'reg' + ++reg.seq } as Entry;
+      reg.entries.push(row);
+      return row;
+    },
+    remove: async (id: string) => {
+      reg.entries = reg.entries.filter((e) => e.id !== id);
+    },
+  }),
 }));
 vi.mock('@/lib/drive-drafts', () => ({
   driveDraftsConfigured: () => false,
@@ -78,6 +100,10 @@ const copy = (from: string, to: string) =>
 beforeEach(() => {
   db.rows = new Map();
   db.seq = 0;
+  db.failWrite = false;
+  reg.entries = [];
+  reg.seq = 0;
+  reg.down = false;
 });
 
 describe('POST /api/drafts/copy', () => {
@@ -156,5 +182,72 @@ describe('POST /api/drafts/copy', () => {
     const res = await copy(SRC, 'PCN-9999997');
     expect(res.status).toBe(400);
     expect(db.rows.size).toBe(1);
+  });
+});
+
+describe('Copy to new number stores the copy with its register row', () => {
+  const TO = 'MCI\u2013TRT-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0';
+  const BASE = 'TRT|9999997|OMM';
+
+  it('adds one Current row spelled by the new number, and the book', async () => {
+    seed(SRC, 'TRT');
+    const res = await copy(SRC, TO);
+    expect(res.status).toBe(200);
+    expect(db.rows.has(TO)).toBe(true);
+    expect(reg.entries).toHaveLength(1);
+    expect(reg.entries[0]).toMatchObject({
+      documentNumber: TO,
+      baseKey: BASE,
+      projectType: 'TRT',
+      projectNumber: '9999997',
+      docType: 'OMM',
+      revision: '0',
+      status: 'Current',
+      supersededBy: null,
+      createdBy: 'writer@motorcontrols.com',
+      client: 'NEWJOB',
+      description: 'WET',
+    });
+    expect((await res.json()).register?.id).toBe(reg.entries[0].id);
+  });
+
+  it('a document that already has a Current number: 409, no book, register unchanged', async () => {
+    seed(SRC, 'TRT');
+    const current = { id: 'cur', documentNumber: 'MCI\u2013TRT-9999997\u2013NEWJOB\u2013WET\u2013OMM\u2013REV0.1', baseKey: BASE, status: 'Current' };
+    reg.entries.push(current);
+    const res = await copy(SRC, TO);
+    expect(res.status).toBe(409);
+    expect((await res.json()).error).toMatch(/already Current in the register/);
+    expect(db.rows.has(TO)).toBe(false);
+    expect(reg.entries).toEqual([current]);
+  });
+
+  it('a number already on the register (Current or Superseded): 409 and no book', async () => {
+    seed(SRC, 'TRT');
+    for (const status of ['Current', 'Superseded']) {
+      reg.entries = [{ id: 'x', documentNumber: TO, baseKey: BASE, status }];
+      const res = await copy(SRC, TO);
+      expect(res.status).toBe(409);
+      expect(db.rows.has(TO)).toBe(false);
+      expect(reg.entries).toHaveLength(1);
+    }
+  });
+
+  it('the book cannot be stored: the new row is taken back, so neither is left', async () => {
+    seed(SRC, 'TRT');
+    db.failWrite = true;
+    const res = await copy(SRC, TO);
+    expect(res.status).toBe(500);
+    expect(db.rows.has(TO)).toBe(false);
+    expect(reg.entries).toEqual([]);
+  });
+
+  it('the register cannot be read: 503, nothing stored', async () => {
+    seed(SRC, 'TRT');
+    reg.down = true;
+    const res = await copy(SRC, TO);
+    expect(res.status).toBe(503);
+    expect(db.rows.has(TO)).toBe(false);
+    expect(reg.entries).toEqual([]);
   });
 });

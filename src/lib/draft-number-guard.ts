@@ -77,6 +77,21 @@ export function supersededMessage(currentRevision: string): string {
     : 'This revision is superseded. Open the current revision to edit.';
 }
 
+export const NOT_REGISTERED_CODE = 'NOT_REGISTERED';
+
+export function notRegisteredMessage(documentNumber: string): string {
+  return `${documentNumber} is not in the register, so this book was not stored. Use Register & Open in the Document Number Generator to register the number and open its book.`;
+}
+
+/** A new numbered book whose number has no register row: Register & Open creates the row first. */
+export class UnregisteredBookError extends Error {
+  readonly code = NOT_REGISTERED_CODE;
+  constructor(readonly documentNumber: string) {
+    super(notRegisteredMessage(documentNumber));
+    this.name = 'UnregisteredBookError';
+  }
+}
+
 /** The book's register row is Superseded, so saving it would edit an old revision. */
 export class SupersededBookError extends Error {
   readonly code = SUPERSEDED_CODE;

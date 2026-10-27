@@ -38,7 +38,6 @@ import { SessionEmailContext } from '@/lib/session-email-context';
 import { OmTemplateSelects } from './OmTemplateSelects';
 import { WspTemplateSelect } from './WspTemplateSelect';
 import { type WetTemplateId, isWetTemplateId, isRoTemplateId, DEFAULT_WET_TEMPLATE_ID, NEW_BOOK_WET_TEMPLATE_ID } from '@/lib/om-wet-templates';
-import { seedRoTemplateDraft } from '@/lib/om-ro-template';
 import {
   isPsTemplateId,
   DEFAULT_PS_TEMPLATE_ID,
@@ -67,7 +66,9 @@ import {
   LAUNCH_STORAGE_FULL_MESSAGE,
   fetchSavedBook,
   registerOmContext,
+  seedFailedMessage,
   seedRegisterLaunch,
+  storeRoTemplateBook,
   registerRowOpensOm,
   writeLaunchContext,
 } from '@/lib/om-register-launch';
@@ -93,6 +94,8 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
   const [register, setRegister] = useState<DocumentRegisterEntry[]>([]);
   const [copyToast, setCopyToast] = useState(false);
   const [registerNote, setRegisterNote] = useState('');
+  // Why the last launch did not open the builder, shown under the button that started it.
+  const [launchError, setLaunchError] = useState<{ key: string; message: string } | null>(null);
   // Which launch button is opening the builder ('generator' or a register row id). While one is
   // pending every launch button is disabled, and the ref stops a second click before React re-renders.
   const [opening, setOpening] = useState<string | null>(null);
@@ -136,6 +139,7 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     if (openingRef.current !== null) return;
     openingRef.current = key;
     setOpening(key);
+    setLaunchError(null);
     let navigated = false;
     try {
       navigated = await open();
@@ -391,9 +395,10 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
         alert('Blank is open on this number. Click Save Draft so it stays. ' + (posted.error || ''));
       }
     } else if (!hasBook && !openingWsp && projectType === 'TRT' && isRoTemplateId(ctx.wetTemplateId)) {
-      const posted = await postIssuedDraft(await seedRoTemplateDraft(fullNumber, ctx));
+      const posted = await storeRoTemplateBook(fullNumber, ctx, postIssuedDraft);
       if (!posted.ok) {
-        alert('The RO Template is in the builder. Click Save Draft so this number keeps it. ' + (posted.error || ''));
+        setLaunchError({ key: 'generator', message: seedFailedMessage(fullNumber, posted.error) });
+        return false;
       }
     }
 
@@ -413,7 +418,8 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
     const ctx = registerOmContext(entry, saved);
     const seed = await seedRegisterLaunch(entry.documentNumber, ctx, saved, postIssuedDraft);
     if (!seed.ok) {
-      alert('The RO Template is in the builder. Click Save Draft so this number keeps it. ' + (seed.error || ''));
+      setLaunchError({ key: entry.id, message: seedFailedMessage(entry.documentNumber, seed.error) });
+      return false;
     }
     if (!writeLaunchContext(entry.documentNumber, ctx, localStorage)) {
       releaseLaunch();
@@ -728,6 +734,9 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
             )}
             <button type="button" onClick={resetForm} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-transparent text-gray-500 border-gray-300 uppercase tracking-wide h-9 hover:bg-gray-50">Reset</button>
           </div>
+          {launchError?.key === 'generator' ? (
+            <p role="alert" className="text-[11px] text-mci-red mt-2">{launchError.message}</p>
+          ) : null}
           {needsWetTemplate && !wetTemplateReady && fullNumber ? (
             <p className="text-[11px] text-amber-700 mt-2">Select a <strong>WET System O&M Template</strong> before opening the builder.</p>
           ) : null}
@@ -755,6 +764,9 @@ export function DocumentNumberGenerator({ canClearRegister = false }: { canClear
             )}
           </div>
           {registerNote ? <p className="text-xs text-amber-700 mb-2">{registerNote}</p> : null}
+          {launchError && launchError.key !== 'generator' ? (
+            <p role="alert" className="text-xs text-mci-red mb-2">{launchError.message}</p>
+          ) : null}
           {register.length === 0 ? (
             <div className="py-8 text-center text-gray-300 text-sm">No documents in the shared register yet.</div>
           ) : (

@@ -4,6 +4,10 @@ import { authOptions } from '@/lib/auth';
 import { canRegisterOrSignIn } from '@/lib/auth-users';
 import { DRIVE_DRAFTS_FOLDER_ID, draftFileName } from '@/lib/drive-cabinet';
 import { driveDraftsConfigured, saveDraftToDrive } from '@/lib/drive-drafts';
+import { checkRegisterBeforeStore, loadBook, nonOwnerCtx } from '@/lib/draft-cabinet';
+import { isOwner } from '@/lib/owner';
+import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
+import { RegisterGateError } from '@/lib/register-new-book';
 
 export const runtime = 'nodejs';
 
@@ -42,10 +46,16 @@ export async function POST(req: NextRequest) {
     if (!documentNumber) {
       return NextResponse.json({ error: 'documentNumber required' }, { status: 400 });
     }
+    // The same register rules as Save Draft: no book on a number that is not on the register.
+    await checkRegisterBeforeStore(documentNumber);
+    // Master is the owner's label, as in Save Draft: anyone else keeps the stored label.
+    // Leaving ctx out, or sending one that is not an object, cannot clear a stored label either.
+    const ctx = isOwner(session.user.email) ? body.ctx : nonOwnerCtx(documentNumber, body.ctx, await loadBook(documentNumber));
     const saved = await saveDraftToDrive({
       documentNumber,
       body: {
         ...body,
+        ...(ctx === undefined ? {} : { ctx }),
         savedAt: new Date().toISOString(),
         savedBy: session.user.email,
         fileName: draftFileName(documentNumber),
@@ -53,6 +63,12 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ok: true, configured: true, ...saved });
   } catch (err) {
+    if (err instanceof SupersededBookError || err instanceof UnregisteredBookError) {
+      return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
+    }
+    if (err instanceof RegisterGateError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Drive save failed' },
       { status: 500 }

@@ -1,0 +1,176 @@
+// Save Draft needs the number on the register first (new numbered books only), and Master is the
+// owner's label: anyone else's save or same-number rename keeps the stored label.
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { NextRequest } from 'next/server';
+
+type Row = Record<string, unknown> & { id: string; documentNumber: string };
+type Entry = {
+  id: string;
+  documentNumber: string;
+  baseKey: string;
+  revision: string;
+  status: 'Current' | 'Superseded';
+  supersededBy: string | null;
+};
+
+const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), seq: 0 }));
+const reg = vi.hoisted(() => ({ entries: [] as Entry[], seq: 0, down: false }));
+
+const who = vi.hoisted(() => ({ email: 'writer@motorcontrols.com' }));
+vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: who.email } }) }));
+vi.mock('@/lib/auth', () => ({ authOptions: {} }));
+vi.mock('@/lib/drive-drafts', () => ({
+  driveDraftsConfigured: () => false,
+  saveDraftToDrive: vi.fn(),
+  deleteDraftFromDrive: vi.fn(),
+  findDraftFileId: vi.fn(),
+  loadDraftFromDrive: vi.fn(),
+  listDraftsFromDrive: async () => [],
+}));
+vi.mock('@/lib/prisma', () => {
+  const omManualDraft = {
+    findUnique: async ({ where }: { where: { documentNumber: string } }) => db.rows.get(where.documentNumber) ?? null,
+    upsert: async ({ where, create, update }: { where: { documentNumber: string }; create: Record<string, unknown>; update: Record<string, unknown> }) => {
+      const prev = db.rows.get(where.documentNumber);
+      const now = new Date();
+      const row = (prev
+        ? { ...prev, ...update, updatedAt: now }
+        : { id: 'r' + ++db.seq, createdAt: now, updatedAt: now, ...create }) as Row;
+      db.rows.set(where.documentNumber, row);
+      return row;
+    },
+    deleteMany: async ({ where }: { where: { documentNumber: string } }) => ({ count: db.rows.delete(where.documentNumber) ? 1 : 0 }),
+  };
+  return {
+    isDatabaseConfigured: () => true,
+    prisma: { omManualDraft, $queryRaw: async () => [] },
+  };
+});
+vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
+  getPrismaDocumentRegisterRepository: () => ({
+    getByDocumentNumber: async (n: string) => {
+      if (reg.down) throw new Error('register down');
+      return reg.entries.find((e) => e.documentNumber === n) ?? null;
+    },
+    getCurrentByBaseKey: async (k: string) => reg.entries.find((e) => e.baseKey === k && e.status === 'Current') ?? null,
+    // Like the repository: every Current row of the document is superseded by the new one.
+    issueNextRevision: async (i: { fromNumber: string; documentNumber: string; baseKey: string; revision: string }) => {
+      for (const e of reg.entries) {
+        if (e.baseKey === i.baseKey && e.status === 'Current') Object.assign(e, { status: 'Superseded', supersededBy: i.documentNumber });
+      }
+      const entry: Entry = { id: 'e' + ++reg.seq, documentNumber: i.documentNumber, baseKey: i.baseKey, revision: i.revision, status: 'Current', supersededBy: null };
+      reg.entries.push(entry);
+      return entry;
+    },
+  }),
+}));
+
+import { POST as SAVE } from '@/app/api/drafts/route';
+import { POST as REVISE } from '@/app/api/drafts/revise/route';
+import { POST as RENAME } from '@/app/api/drafts/rename/route';
+import { OWNER_EMAIL } from '@/lib/owner';
+
+const num = (rev: string) => `MCI\u2013TRT-9999997\u2013E2E GATE2\u2013PLANT\u2013OMM\u2013REV${rev}`;
+const BASE = 'TRT|9999997|OMM';
+const U = 'UNNUMBERED-abcdefghij0123456789';
+const WRITER = 'writer@motorcontrols.com';
+
+const post = (handler: (r: NextRequest) => Promise<Response>, url: string, body: unknown) =>
+  handler(new Request('http://localhost' + url, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }) as unknown as NextRequest);
+const save = (documentNumber: string, ctx: Record<string, unknown> = {}, marker = 'm') =>
+  post(SAVE, '/api/drafts', { documentNumber, ctx: { documentNumber, projectType: 'TRT', ...ctx }, fields: { marker } });
+const stored = (n: string) => db.rows.get(n) as (Row & { ctx?: Record<string, unknown>; fields?: { marker?: string } }) | undefined;
+const register = (n: string, revision = '0.1') =>
+  reg.entries.push({ id: 'e' + ++reg.seq, documentNumber: n, baseKey: BASE, revision, status: 'Current', supersededBy: null });
+
+beforeEach(() => {
+  db.rows = new Map();
+  db.seq = 0;
+  reg.entries = [];
+  reg.seq = 0;
+  reg.down = false;
+  who.email = WRITER;
+});
+
+describe('Save Draft needs a register row for a new numbered book', () => {
+  it('a new numbered book with no register row is refused (409) and nothing is stored', async () => {
+    const res = await save(num('0.1'));
+    expect(res.status).toBe(409);
+    const body = await res.json();
+    expect(body.code).toBe('NOT_REGISTERED');
+    expect(body.error).toContain(num('0.1'));
+    expect(body.error).toMatch(/Register & Open/);
+    expect(stored(num('0.1'))).toBeUndefined();
+  });
+
+  it('a registered number saves as before', async () => {
+    register(num('0.1'));
+    expect((await save(num('0.1'), {}, 'v1')).status).toBe(200);
+    expect(stored(num('0.1'))?.fields?.marker).toBe('v1');
+  });
+
+  it('a book already stored with no register row keeps saving', async () => {
+    // Stored before Save Draft needed a register row.
+    const t = new Date('2026-01-01T00:00:00Z');
+    db.rows.set(num('0.1'), { id: 'old', documentNumber: num('0.1'), ctx: { documentNumber: num('0.1') }, fields: { marker: 'old' }, createdAt: t, updatedAt: t });
+    const res = await save(num('0.1'), {}, 'new');
+    expect(res.status).toBe(200);
+    expect(stored(num('0.1'))?.fields?.marker).toBe('new');
+  });
+
+  it('unnumbered manuals and templates need no row', async () => {
+    for (const n of [U, 'TEMPLATE::user:x']) expect((await save(n)).status).toBe(200);
+  });
+
+  it('Revise still stores the next revision before its row exists', async () => {
+    register(num('0.1'));
+    expect((await save(num('0.1'))).status).toBe(200);
+    expect((await post(REVISE, '/api/drafts/revise', { from: num('0.1'), revision: '0.2', ctx: {} })).status).toBe(200);
+    expect(stored(num('0.2'))).toBeDefined();
+  });
+});
+
+describe('Master is the owner\'s label', () => {
+  it('anyone else\'s new unnumbered manual sent as Master is stored as Working', async () => {
+    expect((await save(U, { manualStatus: 'Master' })).status).toBe(200);
+    expect(stored(U)?.ctx?.manualStatus).toBe('Working');
+  });
+
+  it('anyone else\'s new numbered book cannot start as a Master', async () => {
+    register(num('0.1'));
+    expect((await save(num('0.1'), { manualStatus: 'Master', masterNumber: num('0.1') })).status).toBe(200);
+    expect(stored(num('0.1'))?.ctx).not.toHaveProperty('manualStatus');
+    expect(stored(num('0.1'))?.ctx).not.toHaveProperty('masterNumber');
+  });
+
+  it('anyone else\'s save keeps the owner\'s Master, and cannot turn Working into Master', async () => {
+    who.email = OWNER_EMAIL;
+    expect((await save(U, { manualStatus: 'Master' }, 'owner')).status).toBe(200);
+    expect(stored(U)?.ctx?.manualStatus).toBe('Master');
+    who.email = WRITER;
+    expect((await save(U, { manualStatus: 'Working' }, 'writer')).status).toBe(200);
+    expect(stored(U)?.ctx?.manualStatus).toBe('Master');
+    expect(stored(U)?.fields?.marker).toBe('writer');
+
+    const U2 = 'UNNUMBERED-zzzzzzzzzz0123456789';
+    expect((await save(U2, { manualStatus: 'Working' })).status).toBe(200);
+    expect((await save(U2, { manualStatus: 'Master' })).status).toBe(200);
+    expect(stored(U2)?.ctx?.manualStatus).toBe('Working');
+  });
+
+  it('the owner sets and clears Master as before', async () => {
+    who.email = OWNER_EMAIL;
+    expect((await save(U, { manualStatus: 'Master' })).status).toBe(200);
+    expect(stored(U)?.ctx?.manualStatus).toBe('Master');
+    expect((await save(U, { manualStatus: 'Working' })).status).toBe(200);
+    expect(stored(U)?.ctx?.manualStatus).toBe('Working');
+  });
+
+  it('anyone else\'s same-number rename cannot set Master', async () => {
+    expect((await save(U, { manualStatus: 'Working' })).status).toBe(200);
+    const res = await post(RENAME, '/api/drafts/rename', { from: U, to: U, ctx: { manualStatus: 'Master', client: 'NEW CLIENT' } });
+    expect(res.status).toBe(200);
+    expect(stored(U)?.ctx?.manualStatus).toBe('Working');
+    expect(stored(U)?.ctx?.client).toBe('NEW CLIENT');
+  });
+});

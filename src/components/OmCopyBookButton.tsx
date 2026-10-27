@@ -55,7 +55,7 @@ export function useCopyBook(documentNumber: string) {
   const onClick = async () => {
     const suggested = suggestCopyNumber(documentNumber);
     const to = window.prompt(
-      'New document number for the copy. ' + uiDocNumber(documentNumber) + ' stays Current and is not renamed.',
+      'New document number for the copy. ' + uiDocNumber(documentNumber) + ' stays Current and is not renamed. The new number is added to the register as Current with the copy.',
       suggested
     );
     if (!to || !to.trim() || to.trim() === documentNumber) return;

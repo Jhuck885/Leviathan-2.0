@@ -8,40 +8,14 @@ import {
   replaceRevisionSegment,
 } from '@/domain/document-number';
 import { getProjectType } from '@/domain/config/project-types';
-import type { DocumentCategory, RevisionType } from '@/domain/types';
 import { copyBookForward, deleteBook, loadBook, revisionAfter } from '@/lib/draft-cabinet';
 import { isLaterRevision } from '@/lib/revision-order';
 import { looseNumberKey } from '@/lib/loose-number';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, SUPERSEDED_CODE } from '@/lib/draft-number-guard';
-import { ENGINEERING_TYPES, OM_DOC_TYPES, PROCEDURE_TYPES } from '@/domain/config/taxonomies';
+import { categoryFor, nameForDocType, revisionKind } from '@/lib/register-new-book';
 
 export const runtime = 'nodejs';
-
-function categoryFor(docType: string, ctx: Record<string, unknown>): DocumentCategory {
-  const given = String(ctx.category || '');
-  if (given === 'eng' || given === 'proc' || given === 'om') return given;
-  const code = docType.toUpperCase();
-  if (code === 'WSP') return 'eng';
-  if (code === 'SOP' || code === 'MNT') return 'proc';
-  return 'om';
-}
-
-function nameForDocType(docType: string, fallback: string): string {
-  const code = docType.toUpperCase();
-  const lists = [
-    ...OM_DOC_TYPES,
-    ...PROCEDURE_TYPES,
-    ...Object.values(ENGINEERING_TYPES).flat(),
-  ];
-  const hit = lists.find(([c]) => c === code);
-  return hit ? hit[1] : fallback || code;
-}
-
-function revisionKind(bare: string): RevisionType {
-  return /^[A-E]$/i.test(bare) ? 'approval' : 'review';
-}
-
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -162,11 +136,28 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ ...saved, from, to, revision, register: entry });
   } catch (err) {
+    // The revision's register row was not written: take its book back (one retry), so no book
+    // is left without its row. If both tries fail, say which book is left.
     if (copied && to) {
-      try {
-        await deleteBook(to);
-      } catch (rollbackErr) {
-        console.error('POST /api/drafts/revise rollback', rollbackErr);
+      let removed = false;
+      for (let attempt = 1; attempt <= 2 && !removed; attempt++) {
+        try {
+          await deleteBook(to);
+          removed = true;
+        } catch (rollbackErr) {
+          console.error(`POST /api/drafts/revise rollback (try ${attempt})`, rollbackErr);
+        }
+      }
+      if (!removed) {
+        console.error('POST /api/drafts/revise', err);
+        return NextResponse.json(
+          {
+            error: `The revision was not issued, and its book ${to} could not be removed. Delete ${to} from the dashboard before trying again.`,
+            code: 'REVISION_LEFTOVER_BOOK',
+            leftover: to,
+          },
+          { status: 500 }
+        );
       }
     }
     if (err instanceof RegisterRevisionError) {
