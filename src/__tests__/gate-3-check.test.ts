@@ -29,7 +29,7 @@ describe('checkBook', () => {
     expect(checkBook(clean())).toEqual([]);
   });
 
-  it.each(['XX', 'XXX', 'XYZ', 'ABC', 'SET-LINK'])('finds the placeholder %s', (tok) => {
+  it.each(['XX', 'XXX', 'XYZ', 'SET-LINK'])('finds the placeholder %s', (tok) => {
     const f = checkBook(clean({ fields: { [A]: `Pump rated ${tok} units.` } }));
     expect(f).toHaveLength(1);
     expect(f[0]).toMatchObject({ kind: 'placeholder', target: A, token: tok, count: 1 });
@@ -42,7 +42,7 @@ describe('checkBook', () => {
       clean({
         customSections: { 2: [custom] },
         mediaMap: {
-          [A]: { tables: [{ title: 'Specs', headers: ['Item'], rows: [['XXX psi']] }], images: [{ caption: 'Tag ABC' }], alerts: [{ message: 'XYZ' }] },
+          [A]: { tables: [{ title: 'Specs', headers: ['Item'], rows: [['XXX psi']] }], images: [{ caption: 'Tag XX' }], alerts: [{ message: 'XYZ' }] },
         },
         cover: { bannerTitle: 'O&M', systemSpecs: 'XYZ GPM @ABC PSI' },
       })
@@ -50,8 +50,8 @@ describe('checkBook', () => {
     expect(f).toEqual(
       expect.arrayContaining([
         'placeholder:c1:XX', 'placeholder:c1:SET-LINK',
-        `placeholder:${A}:XXX`, `placeholder:${A}:ABC`, `placeholder:${A}:XYZ`,
-        'placeholder:cover:XYZ', 'placeholder:cover:ABC',
+        `placeholder:${A}:XXX`, `placeholder:${A}:XX`, `placeholder:${A}:XYZ`,
+        'placeholder:cover:XYZ',
       ])
     );
   });
@@ -69,9 +69,10 @@ describe('checkBook', () => {
     expect(kinds(book)).toEqual([`placeholder:${B}:XX`]);
   });
 
-  it('ignores a hidden custom section', () => {
+  it('reads a custom section listed as hidden, since print still prints it (only template sections hide)', () => {
     const custom = { id: 'c2', sectionNum: '2.9', title: 'XX', content: 'XXX', level: 3, insertAfter: A };
-    expect(checkBook(clean({ customSections: { 2: [custom] }, sectionOverrides: { hidden: ['c2'] } }))).toEqual([]);
+    const f = checkBook(clean({ customSections: { 2: [custom] }, sectionOverrides: { hidden: ['c2'] } }));
+    expect(f.filter((x) => x.target === 'c2').map((x) => x.token).sort()).toEqual(['XX', 'XXX']);
   });
 
   it.each([['client', 'Client'], ['description', 'Description'], ['projectNumber', 'Project number']])(

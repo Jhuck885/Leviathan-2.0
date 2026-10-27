@@ -2,8 +2,10 @@
 
 import { useEffect, useState } from 'react';
 import type { CheckFinding } from '@/lib/om-issue-check';
-import { SAVE_FIRST_MESSAGE } from '@/lib/om-issue-check';
+import { SAVE_FIRST_MESSAGE, checkPasses } from '@/lib/om-issue-check';
 import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
+
+const blockingCount = (findings: CheckFinding[]) => findings.filter((f) => f.blocking).length;
 
 export type CheckResult =
   | { kind: 'idle' }
@@ -88,19 +90,19 @@ export function OmCheckPanel(props: {
           {result.message}
         </p>
       ) : null}
-      {result.kind === 'done' && result.findings.length === 0 ? (
+      {result.kind === 'done' && checkPasses(result.findings) ? (
         <p role="status" data-testid="om-check-pass" className="mt-2 font-semibold text-green-800">
           Check passed. Nothing blocks this book.
         </p>
       ) : null}
-      {result.kind === 'done' && result.findings.length > 0 ? (
+      {result.kind === 'done' && !checkPasses(result.findings) ? (
         <div className="mt-2">
           <p role="status" data-testid="om-check-fail" className="font-semibold text-red-700">
-            {result.findings.length === 1 ? '1 item' : `${result.findings.length} items`} to fix before this book can be issued:
+            {blockingCount(result.findings) === 1 ? '1 item' : `${blockingCount(result.findings)} items`} to fix before this book can be issued:
           </p>
           <ul className="mt-1 max-h-64 overflow-y-auto space-y-1">
-            {result.findings.map((f, i) => (
-              <li key={i} data-testid="om-check-finding" data-kind={f.kind} data-target={f.target}>
+            {result.findings.filter((f) => f.blocking).map((f, i) => (
+              <li key={i} data-testid="om-check-finding" data-kind={f.kind} data-target={f.target} data-blocking="true">
                 <button type="button" className="underline text-[#00468B] mr-1" onClick={() => onJump(f.target)}>
                   {f.where}
                 </button>

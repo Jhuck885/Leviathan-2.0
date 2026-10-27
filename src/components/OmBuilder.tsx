@@ -1347,8 +1347,10 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           savedAt={() => serverSavedAtRef.current}
           unsaved={unsaved}
           onJump={(target) => {
-            if (target === 'context' || target === 'cover') {
-              document.getElementById(target === 'cover' ? 'om-sec-cover' : CANVAS_ROOT_ID)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            const pages: Record<string, string> = { context: CANVAS_ROOT_ID, cover: 'om-sec-cover', revision: 'om-sec-revision', toc: 'om-sec-toc' };
+            const page = pages[target];
+            if (page) {
+              (document.getElementById(page) || document.getElementById(CANVAS_ROOT_ID))?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               return;
             }
             xrefValue.jump?.(target);

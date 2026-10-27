@@ -1,9 +1,11 @@
 /**
- * Check (gate step 4): what a saved book still needs before it can be issued. Pure and shared, so
- * the server route and tests run the same rules. Zero findings = pass.
+ * Check (gate step 4): what a saved book still needs before it can be issued. Shared, so the server
+ * route and tests run the same rules. No blocking finding = pass.
  *
- * It reads only what prints: fixed sections that are not hidden, custom sections, the text in their
- * tables, captions, alerts, HMI plates and text boxes, and the cover.
+ * Placeholders are read from the book's own print HTML (the same render the builder's Preview and
+ * PDF use), so Check sees exactly what prints: the cover, the revision page, the table of contents,
+ * page headers, headings with their title overrides, standard text, tables, captions, alerts, HMI
+ * plates, text boxes and full pages. Hidden sections never print, so they are never read.
  */
 import { DEFAULT_COVER_BANNER, coverBannerText } from './om-cover-banner';
 import { extractOverrides, migrateCustoms, type LoadedDraft } from './om-builder-model';
@@ -12,10 +14,15 @@ import { selectOmTemplate } from './om-template-select';
 import { resolveXref, type XrefModel } from './om-xref';
 import { XREF_TOKEN } from './om-rich-text';
 import { sectionTextBoxes, type MediaMap, type SectionMedia } from './om-media';
+import { renderLoadedBook } from './drafts-import/open-render';
+import type { LoadedBook } from './drafts-import/open-check';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
-/** Placeholder text a template leaves for the author to replace. */
-export const PLACEHOLDER_TOKEN = /\bX{2,3}\b|XYZ|\bABC\b|SET-LINK/g;
+/**
+ * Placeholder words a template leaves for the author to replace. "ABC" is a real word too, so it is
+ * matched only inside the phrases the templates seed (seededAbcPhrases, passed in as abcPhrases).
+ */
+export const PLACEHOLDER_TOKEN = /\bX{2,3}\b|\bXYZ\b|\bSET-LINK\b/g;
 
 /** Job details every issued book needs (ctx key, label). */
 export const REQUIRED_CONTEXT: readonly (readonly [string, string])[] = [
@@ -28,6 +35,8 @@ export type CheckFindingKind = 'required' | 'banner' | 'placeholder' | 'xref';
 
 export type CheckFinding = {
   kind: CheckFindingKind;
+  /** A blocking finding fails Check; the book cannot be issued until it is fixed. */
+  blocking: boolean;
   /** Where the builder jumps: 'context', 'cover', or a section id (fixed or custom). */
   target: string;
   /** The place, as the author sees it ("Client", "Cover", "2.1 Overview"). */
@@ -49,6 +58,14 @@ export type CheckableBook = {
   mediaMap?: unknown;
   cover?: unknown;
   sectionOverrides?: unknown;
+  revisionRows?: unknown;
+  createdAt?: unknown;
+  documentNumber?: unknown;
+};
+
+export type CheckOptions = {
+  /** The ABC phrases the RO and WET templates seed (seededAbcPhrases). */
+  abcPhrases?: readonly string[];
 };
 
 /** Editor markers ({color:…}, {/color}, {size:…}, {align:…}, {xref:…}) are not printed words. */
@@ -93,36 +110,141 @@ function mediaTexts(m: SectionMedia | undefined): { part: string; text: string }
   return out.filter((t) => t.text);
 }
 
-/** Cover strings that print (pictures are skipped). */
-function coverTexts(cover: Record<string, unknown> | null | undefined): string[] {
-  const out: string[] = [];
-  const walk = (v: unknown, key: string) => {
-    if (typeof v === 'string') {
-      if (!/dataurl$/i.test(key) && !v.startsWith('data:')) out.push(v);
-    } else if (Array.isArray(v)) v.forEach((x) => walk(x, key));
-    else if (v && typeof v === 'object') Object.entries(v as Record<string, unknown>).forEach(([k, x]) => walk(x, k));
-  };
-  walk(cover || {}, '');
-  return out;
-}
-
 type Place = { target: string; where: string; texts: { part: string; text: string }[] };
 
-function addPlaceholders(findings: CheckFinding[], place: Place): void {
+const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
+
+function decodeEntities(text: string): string {
+  return text.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+    if (e[0] === '#') {
+      const code = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : m;
+    }
+    return ENTITIES[e.toLowerCase()] ?? m;
+  });
+}
+
+function attr(tag: string, name: string): string | null {
+  const m = tag.match(new RegExp(`\\s${name}="([^"]*)"`, 'i'));
+  return m ? decodeEntities(m[1]) : null;
+}
+
+/** The section a printed heading stands for, or its nearest printed parent's. */
+function headingTarget(num: string, headingIds: Map<string, string[]>): string {
+  for (let n = num; n; n = n.includes('.') ? n.slice(0, n.lastIndexOf('.')) : '') {
+    const ids = headingIds.get(n);
+    if (ids && ids.length) return ids[0];
+  }
+  return 'context';
+}
+
+/**
+ * The printed text of a book's print HTML, split into the places an author fixes it: the cover, the
+ * revision page, the table of contents, page headers, and each printed heading with what prints
+ * under it. Link targets count too (a SET-LINK address prints as a dead link).
+ */
+export function printedPlaces(html: string, headingIds: Map<string, string[]>): Place[] {
+  const places: Place[] = [];
+  const header: Place = { target: 'context', where: 'Page header', texts: [] };
+  let place: Place = { target: 'context', where: 'Before section 1', texts: [] };
+  places.push(header, place);
+  const open = (next: Place) => {
+    place = next;
+    places.push(next);
+  };
+  let inHeaderDepth = 0;
+  let divDepth = 0;
+  let heading: { tag: string; text: string } | null = null;
+  let cellDepth = 0;
+  let captionDepth = 0;
+  const TOKEN = /<!--[\s\S]*?-->|<(style|script)\b[\s\S]*?<\/\1\s*>|<\/?[a-z][^>]*>|[^<]+/gi;
+  for (const m of html.matchAll(TOKEN)) {
+    const tok = m[0];
+    if (tok.startsWith('<!--') || m[1]) continue;
+    if (tok[0] === '<') {
+      const close = tok[1] === '/';
+      const name = (tok.match(/^<\/?([a-z0-9]+)/i)?.[1] || '').toLowerCase();
+      if (name === 'div' && inHeaderDepth) {
+        if (close) {
+          divDepth -= 1;
+          if (divDepth < inHeaderDepth) inHeaderDepth = 0;
+        } else if (!tok.endsWith('/>')) divDepth += 1;
+        continue;
+      }
+      if (name === 'div' && !close && !tok.endsWith('/>')) divDepth += 1;
+      else if (name === 'div' && close) divDepth -= 1;
+      if (name === 'td' || name === 'th') cellDepth = Math.max(0, cellDepth + (close ? -1 : 1));
+      if (name === 'figcaption' || name === 'caption') captionDepth = Math.max(0, captionDepth + (close ? -1 : 1));
+      if (close) {
+        if (heading && name === heading.tag) {
+          place.where = heading.text.replace(/\s+/g, ' ').trim() || place.where;
+          heading = null;
+        }
+        continue;
+      }
+      const cls = attr(tok, 'class') || '';
+      if (name === 'div' && /\bom-page-header\b/.test(cls)) {
+        inHeaderDepth = divDepth;
+        continue;
+      }
+      if (/\bom-cover\b/.test(cls)) open({ target: 'cover', where: 'Cover', texts: [] });
+      else if (/\bom-revision\b/.test(cls)) open({ target: 'revision', where: 'Revision history', texts: [] });
+      else if (/\bom-toc\b/.test(cls)) open({ target: 'toc', where: 'Table of contents', texts: [] });
+      else if (/\bom-body\b/.test(cls)) open({ target: 'context', where: 'Before section 1', texts: [] });
+      const sec = /^h[1-6]$/.test(name) ? attr(tok, 'data-sec') : null;
+      if (sec !== null) {
+        open({ target: headingTarget(sec, headingIds), where: sec, texts: [] });
+        heading = { tag: name, text: '' };
+      }
+      const href = name === 'a' ? attr(tok, 'href') : null;
+      if (href && !href.startsWith('#')) place.texts.push({ part: 'link', text: href });
+      continue;
+    }
+    const text = decodeEntities(tok);
+    if (!text.trim()) continue;
+    if (inHeaderDepth) {
+      header.texts.push({ part: 'page header', text });
+      continue;
+    }
+    if (heading) heading.text += text;
+    const part = heading ? 'title' : place.target === 'toc' ? 'contents line' : cellDepth ? 'table' : captionDepth ? 'caption' : 'text';
+    place.texts.push({ part, text });
+  }
+  return places.filter((p) => p.texts.length);
+}
+
+/** A hit of a placeholder in a text: the placeholder word and where it starts. */
+type Hit = { token: string; index: number };
+
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+function placeholderHits(text: string, abcPhrases: readonly string[]): Hit[] {
+  const hits: Hit[] = [];
+  for (const m of text.matchAll(PLACEHOLDER_TOKEN)) hits.push({ token: m[0], index: m.index || 0 });
+  abcPhrases.forEach((phrase) => {
+    const re = new RegExp(`(?<!\\S)${escapeRe(phrase)}(?!\\w)`, 'g');
+    for (const m of text.matchAll(re)) hits.push({ token: 'ABC', index: (m.index || 0) + phrase.indexOf('ABC') });
+  });
+  return hits;
+}
+
+function addPlaceholders(findings: CheckFinding[], place: Place, abcPhrases: readonly string[]): void {
   const byToken = new Map<string, { count: number; parts: Set<string>; excerpt: string }>();
   place.texts.forEach(({ part, text }) => {
     const clean = plain(text);
-    for (const m of clean.matchAll(PLACEHOLDER_TOKEN)) {
-      const tok = m[0];
-      const hit = byToken.get(tok) || { count: 0, parts: new Set<string>(), excerpt: excerptAt(clean, m.index || 0, tok.length) };
+    placeholderHits(clean, abcPhrases).forEach(({ token, index }) => {
+      const hit = byToken.get(token) || { count: 0, parts: new Set<string>(), excerpt: excerptAt(clean, index, token.length) };
       hit.count += 1;
       hit.parts.add(part);
-      byToken.set(tok, hit);
-    }
+      byToken.set(token, hit);
+    });
   });
   byToken.forEach((hit, tok) => {
     findings.push({
       kind: 'placeholder',
+      blocking: true,
       target: place.target,
       where: place.where,
       token: tok,
@@ -144,6 +266,7 @@ function addXrefs(findings: CheckFinding[], place: Place, model: XrefModel): voi
       if (r.state === 'ok') continue;
       findings.push({
         kind: 'xref',
+        blocking: true,
         target: place.target,
         where: place.where,
         token: m[0],
@@ -156,8 +279,14 @@ function addXrefs(findings: CheckFinding[], place: Place, model: XrefModel): voi
   });
 }
 
-/** Every finding that blocks issuing the stored book; an empty list means it passes. */
-export function checkBook(stored: CheckableBook): CheckFinding[] {
+/** True when nothing blocks issuing the book. */
+export function checkPasses(findings: readonly CheckFinding[]): boolean {
+  return !findings.some((f) => f.blocking);
+}
+
+/** Every finding for the stored book; Check passes when none of them is blocking. */
+export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): CheckFinding[] {
+  const abcPhrases = opts.abcPhrases || [];
   const findings: CheckFinding[] = [];
   const ctx = (stored.ctx && typeof stored.ctx === 'object' ? stored.ctx : {}) as Record<string, unknown>;
   const fields = (stored.fields && typeof stored.fields === 'object' ? stored.fields : {}) as Record<string, unknown>;
@@ -177,7 +306,7 @@ export function checkBook(stored: CheckableBook): CheckFinding[] {
 
   REQUIRED_CONTEXT.forEach(([key, label]) => {
     if (!str(ctx[key]).trim()) {
-      findings.push({ kind: 'required', target: 'context', where: label, message: `${label} is empty. Fill it in, then Save Draft.` });
+      findings.push({ kind: 'required', blocking: true, target: 'context', where: label, message: `${label} is empty. Fill it in, then Save Draft.` });
     }
   });
 
@@ -185,6 +314,7 @@ export function checkBook(stored: CheckableBook): CheckFinding[] {
   if (banner.toUpperCase() === DEFAULT_COVER_BANNER) {
     findings.push({
       kind: 'banner',
+      blocking: true,
       target: 'cover',
       where: 'Cover',
       token: banner,
@@ -192,15 +322,25 @@ export function checkBook(stored: CheckableBook): CheckFinding[] {
     });
   }
 
-  const places: Place[] = [{ target: 'cover', where: 'Cover', texts: coverTexts(cover).map((text) => ({ part: 'cover', text })) }];
+  // Job details print on the cover, the table of contents and page headers (through the number).
+  REQUIRED_CONTEXT.forEach(([key, label]) => {
+    addPlaceholders(findings, { target: 'context', where: label, texts: [{ part: 'job details', text: str(ctx[key]) }] }, abcPhrases);
+  });
 
+  // Everything else that prints, read from the print HTML itself.
+  const headingIds = new Map<string, string[]>();
+  const documentNumber = str(stored.documentNumber) || str(ctx.documentNumber);
+  const html = renderLoadedBook({ ...(stored as NonNullable<LoadedBook>), ctx, documentNumber }, { headingIds });
+  printedPlaces(html, headingIds).forEach((p) => addPlaceholders(findings, p, abcPhrases));
+
+  // Cross-references are read from the saved text, where each still names the section it points to.
+  const xrefPlaces: Place[] = [];
   tpl.fixed.forEach(([id, , num, title]) => {
     if (isHidden(id, overrides)) return;
     const shown = (overrides.numbers?.[id] || '').trim() || num;
     const texts = [{ part: 'text', text: str(fields[id]) }, ...mediaTexts(mediaMap[id])].filter((t) => t.text);
-    if (texts.length) places.push({ target: id, where: `${shown} ${resolveSectionTitle(id, title, overrides)}`.trim(), texts });
+    if (texts.length) xrefPlaces.push({ target: id, where: `${shown} ${resolveSectionTitle(id, title, overrides)}`.trim(), texts });
   });
-
   (Object.values(customSections).flat() as CustomSection[]).forEach((s) => {
     if (isHidden(s.id, overrides)) return;
     const where = s.page
@@ -209,18 +349,13 @@ export function checkBook(stored: CheckableBook): CheckFinding[] {
         ? `Text box at ${str(s.insertAfter || s.sectionNum)}`
         : `${str(s.sectionNum)} ${str(s.title)}`.trim();
     const texts = [
-      { part: 'title', text: str(s.title) },
       { part: 'title', text: str((s as { titleRich?: unknown }).titleRich) },
       { part: 'text', text: str(s.content) },
       ...mediaTexts(mediaMap[s.id]),
     ].filter((t) => t.text);
-    if (texts.length) places.push({ target: s.id, where, texts });
+    if (texts.length) xrefPlaces.push({ target: s.id, where, texts });
   });
-
-  places.forEach((p) => {
-    addPlaceholders(findings, p);
-    addXrefs(findings, p, model);
-  });
+  xrefPlaces.forEach((p) => addXrefs(findings, p, model));
   return findings;
 }
 
