@@ -142,7 +142,8 @@ export async function POST(req: NextRequest) {
       let removed = false;
       for (let attempt = 1; attempt <= 2 && !removed; attempt++) {
         try {
-          await deleteBook(to);
+          // Rollback of the copy just written: the revision's register row was never added.
+          await deleteBook(to, { keepRegisterRow: true });
           removed = true;
         } catch (rollbackErr) {
           console.error(`POST /api/drafts/revise rollback (try ${attempt})`, rollbackErr);

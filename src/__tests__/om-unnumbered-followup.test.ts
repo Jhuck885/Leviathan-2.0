@@ -172,7 +172,7 @@ describe('Drafts list delete prompt', () => {
   it('names division, label and saved time (Central) for an unnumbered manual', () => {
     const p = draftDeletePrompt({ documentNumber: U, projectType: 'TRT', manualStatus: 'Master', updatedAt: '2026-10-19T18:16:39.804Z' });
     expect(p).toBe(
-      'Delete this unnumbered manual?\n\nDivision: TRT – WET water treatment\nLabel: Master\nSaved: Oct 19, 2026, 1:16 PM CT\n\nThe book is removed.'
+      'Delete this unnumbered manual?\n\nDivision: TRT – WET water treatment\nLabel: Master\nSaved: Oct 19, 2026, 1:16 PM CT\n\nThe book is deleted.'
     );
     expect(p).not.toContain('UNNUMBERED');
   });
@@ -191,7 +191,7 @@ describe('Drafts list delete prompt', () => {
 
   it('keeps the numbered prompt unchanged', () => {
     expect(draftDeletePrompt({ documentNumber: SHORT, projectType: 'PS', updatedAt: '2026-10-19T18:16:39Z' })).toBe(
-      `Delete this draft?\n\n${SHORT}\n\nThe document number stays on the register. The book is removed.`
+      `Delete this draft?\n\n${SHORT}\n\nThe book and its register entry are deleted. The document number can be used again.`
     );
   });
 });

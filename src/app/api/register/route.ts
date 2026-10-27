@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { isDatabaseConfigured } from '@/lib/prisma';
-import { checkRegisterClear } from '@/lib/register-admin';
 import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { bareRevision, buildBaseKey, buildDocumentNumber, parseDocumentNumber } from '@/domain/document-number';
 import { PROJECT_TYPES } from '@/domain/config/project-types';
@@ -160,31 +159,5 @@ export async function POST(req: NextRequest) {
     const status = msg.includes('already in the register') || msg.includes('use Revise to issue') ? 409 : 500;
     console.error('POST /api/register', err);
     return NextResponse.json({ error: msg }, { status });
-  }
-}
-
-
-export async function DELETE(req: NextRequest) {
-  const session = await getServerSession(authOptions);
-  const body = await req.json().catch(() => ({}));
-  const check = checkRegisterClear(session?.user?.email, body?.confirm);
-  if (!check.ok) {
-    return NextResponse.json({ error: check.error }, { status: check.status });
-  }
-
-  if (!isDatabaseConfigured()) {
-    return NextResponse.json({ error: 'DATABASE_URL not configured' }, { status: 503 });
-  }
-
-  try {
-    const repo = getPrismaDocumentRegisterRepository();
-    await repo.clearAll();
-    return NextResponse.json({ ok: true });
-  } catch (err) {
-    console.error('DELETE /api/register', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to clear' },
-      { status: 500 }
-    );
   }
 }

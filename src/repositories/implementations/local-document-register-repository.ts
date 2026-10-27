@@ -70,8 +70,4 @@ export class LocalDocumentRegisterRepository implements DocumentRegisterReposito
     const register = load().filter((r) => r.id !== id);
     save(register);
   }
-
-  async clearAll(): Promise<void> {
-    save([]);
-  }
 }
