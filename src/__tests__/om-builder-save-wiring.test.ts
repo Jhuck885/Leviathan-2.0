@@ -1230,4 +1230,25 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     await flush(20);
     expect(overlay()?.dataset.phase).toBe('error');
   });
+
+  it('with the #124 delete: a save of a book deleted from the register gets the error card; Retry re-runs the save', async () => {
+    await open(X);
+    const msg = X + ' is not in the register, so this book was not stored.';
+    postReplies = [{ status: 409, body: { error: msg, code: 'NOT_REGISTERED' } }];
+    await act(async () => {
+      await requestSave({ manual: true });
+    });
+    await flush(20);
+    expect(overlay()?.dataset.phase).toBe('error');
+    const retry = [...overlay()!.querySelectorAll('button')].find((b) => b.textContent === 'Retry')!;
+    expect(document.activeElement).toBe(retry);
+    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. " + msg);
+    expect(statusLine()!.className).toContain('text-[#C41230]');
+    await act(async () => {
+      retry.click();
+    });
+    await until(() => posts.length === 2, 'the retried post');
+    await until(() => overlay()?.dataset.phase === 'saved' || !overlay(), 'Saved', 3000);
+    expect(statusLine()!.className).toContain('text-success');
+  });
 });
