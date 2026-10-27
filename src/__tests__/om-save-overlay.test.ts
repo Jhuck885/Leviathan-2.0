@@ -7,10 +7,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { act, createElement, useEffect, useRef, useState } from 'react';
+import { act, createElement, useEffect, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import {
   createSaveOverlayController,
+  createSaveOverlayStore,
   HIDDEN_VIEW,
   saveOverlayOutcome,
   STILL_SAVING_SUBLINE,
@@ -18,7 +19,7 @@ import {
 } from '@/lib/om-save-overlay';
 import { resultFromServerReply, type SaveResult } from '@/lib/om-save-command';
 import { createSaveNowResponder, requestSave } from '@/lib/om-open-book-save';
-import { OmSaveOverlay } from '@/components/OmSaveOverlay';
+import { OmSaveOverlayHost } from '@/components/OmSaveOverlay';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -159,13 +160,12 @@ describe('outcome', () => {
 // starts the overlay, the result finishes it. `post` stands in for the real POST /api/drafts.
 let post: ReturnType<typeof vi.fn<() => Promise<SaveResult>>>;
 function Builder() {
-  const [view, setView] = useState<SaveOverlayView>(HIDDEN_VIEW);
-  const ctl = useRef(createSaveOverlayController({ onChange: setView, reducedMotion: () => reduced }));
+  const [store] = useState(() => createSaveOverlayStore({ reducedMotion: () => reduced }));
   useEffect(() => {
     const r = createSaveNowResponder(
       () => false,
       async ({ manual }) => {
-        const id = manual ? ctl.current.start() : undefined;
+        const id = manual ? store.controller.start() : undefined;
         let res: SaveResult = { kind: 'failed', reason: 'error' };
         try {
           res = await post();
@@ -173,23 +173,18 @@ function Builder() {
         } catch {
           return res;
         } finally {
-          if (id !== undefined) ctl.current.finish(saveOverlayOutcome(res), id);
+          if (id !== undefined) store.controller.finish(saveOverlayOutcome(res), id);
         }
       }
     );
     window.addEventListener('mci-om-save-draft-now', r.onSaveNow);
     return () => window.removeEventListener('mci-om-save-draft-now', r.onSaveNow);
-  }, []);
+  }, [store]);
   return createElement(
     'div',
     null,
     createElement('div', { id: 'om-canvas-root' }, createElement('input', { 'data-testid': 'field', defaultValue: 'my edit' })),
-    createElement(OmSaveOverlay, {
-      view,
-      onRetry: () => void requestSave({ manual: true }),
-      onClose: () => ctl.current.close(),
-      editorId: 'om-canvas-root',
-    })
+    createElement(OmSaveOverlayHost, { store, onRetry: () => void requestSave({ manual: true }), editorId: 'om-canvas-root' })
   );
 }
 
@@ -368,7 +363,7 @@ describe('wiring in the app', () => {
     const b = src('src/components/OmBuilder.tsx');
     expect(b).toMatch(/const saveDraft = \(\) => \{\s*void requestSave\(\{ manual: true \}\);/);
     expect(b).toMatch(/onRetry=\{\(\) => void requestSave\(\{ manual: true \}\)\}/);
-    expect(b).toMatch(/const overlayId = req\?\.manual \? saveOverlayRef\.current\?\.start\(\) : undefined;/);
+    expect(b).toMatch(/const overlayId = req\?\.manual \? saveOverlay\.controller\.start\(\) : undefined;/);
     expect(b).toMatch(/if \(!isOmAutosaveOn\(\)\) return;\s*const t = window\.setTimeout\(\(\) => \{\s*if \(blankPendingRef\.current\) return;\s*void postDraft\(true\);/);
     const client = src('src/app/om-builder/OmBuilderClient.tsx');
     expect(client).toMatch(/e\.key === 's' \|\| e\.key === 'S'\)\) \{\s*e\.preventDefault\(\);\s*void requestSave\(\{ manual: true \}\);/);

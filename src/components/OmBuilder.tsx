@@ -81,8 +81,8 @@ import { OM_SNAPSHOT_EVENT, type LiveCartaDraft } from '@/lib/om-official-snapsh
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
 import { answerOpenBookProbes, createSaveNowResponder, markBookOpenedHere, requestSave } from '@/lib/om-open-book-save';
-import { createSaveOverlayController, HIDDEN_VIEW, saveOverlayOutcome, type SaveOverlayView } from '@/lib/om-save-overlay';
-import { OmSaveOverlay } from './OmSaveOverlay';
+import { createSaveOverlayStore, saveOverlayOutcome } from '@/lib/om-save-overlay';
+import { OmSaveOverlayHost } from './OmSaveOverlay';
 import {
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
@@ -558,18 +558,15 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const saveRunningRef = useRef(false);
   const runSaveCommandRef = useRef<(req?: { manual?: boolean }) => Promise<SaveResult>>(async () => ({ kind: 'failed', reason: 'no-context' }));
   // The save overlay (spec rev1): only a save the user asked for opens it, never AutoSave.
-  const [saveOverlay, setSaveOverlay] = useState<SaveOverlayView>(HIDDEN_VIEW);
-  const saveOverlayRef = useRef<ReturnType<typeof createSaveOverlayController> | null>(null);
-  if (!saveOverlayRef.current) {
-    saveOverlayRef.current = createSaveOverlayController({
-      onChange: setSaveOverlay,
+  const [saveOverlay] = useState(() =>
+    createSaveOverlayStore({
       reducedMotion: () =>
         typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
-    });
-  }
-  useEffect(() => () => saveOverlayRef.current?.dispose(), []);
+    })
+  );
+  useEffect(() => () => saveOverlay.controller.dispose(), [saveOverlay]);
   runSaveCommandRef.current = async (req) => {
-    const overlayId = req?.manual ? saveOverlayRef.current?.start() : undefined;
+    const overlayId = req?.manual ? saveOverlay.controller.start() : undefined;
     saveRunningRef.current = true;
     setSaveBusy(true);
     setDraftStatus('');
@@ -610,7 +607,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     } finally {
       saveRunningRef.current = false;
       setSaveBusy(false);
-      if (overlayId !== undefined) saveOverlayRef.current?.finish(saveOverlayOutcome(result), overlayId);
+      if (overlayId !== undefined) saveOverlay.controller.finish(saveOverlayOutcome(result), overlayId);
       window.dispatchEvent(new CustomEvent(OM_SAVE_RESULT_EVENT, { detail: result }));
     }
   };
@@ -1417,10 +1414,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       draftStatus={draftStatus}
       draftAlert={supersededMsg}
     />
-    <OmSaveOverlay
-      view={saveOverlay}
+    <OmSaveOverlayHost
+      store={saveOverlay}
       onRetry={() => void requestSave({ manual: true })}
-      onClose={() => saveOverlayRef.current?.close()}
       editorId={CANVAS_ROOT_ID}
     />
     </TablePrintContext.Provider>

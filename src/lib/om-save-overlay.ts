@@ -160,3 +160,22 @@ export function createSaveOverlayController(opts: {
     },
   };
 }
+
+/**
+ * The controller as a small external store, so only the overlay re-renders when its view changes
+ * (not the whole builder) and each change is drawn at once, keeping the 300/600/800 ms timings true
+ * on screen.
+ */
+export function createSaveOverlayStore(opts: Omit<Parameters<typeof createSaveOverlayController>[0], 'onChange'> = {}) {
+  const listeners = new Set<() => void>();
+  const controller = createSaveOverlayController({ ...opts, onChange: () => listeners.forEach((l) => l()) });
+  return {
+    controller,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => void listeners.delete(listener);
+    },
+    getView: () => controller.view,
+  };
+}
+export type SaveOverlayStore = ReturnType<typeof createSaveOverlayStore>;

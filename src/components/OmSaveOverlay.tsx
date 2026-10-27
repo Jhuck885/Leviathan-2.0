@@ -5,13 +5,15 @@
  * Timing lives in om-save-overlay; this draws the view it is given and handles focus and keys.
  * Editor only: print and PDF output never include it.
  */
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useSyncExternalStore } from 'react';
 import {
+  HIDDEN_VIEW,
   SAVED_LABEL,
   SAVE_ERROR_LABEL,
   SAVE_ERROR_SUBLINE,
   SAVING_LABEL,
   STILL_SAVING_SUBLINE,
+  type SaveOverlayStore,
   type SaveOverlayView,
 } from '@/lib/om-save-overlay';
 
@@ -206,4 +208,18 @@ function ErrorIcon() {
       <circle cx="16" cy="24" r="2" fill="#FFFFFF" />
     </svg>
   );
+}
+
+/** The overlay bound to a save-overlay store: only this re-renders as the save moves along. */
+export function OmSaveOverlayHost({
+  store,
+  onRetry,
+  editorId,
+}: {
+  store: SaveOverlayStore;
+  onRetry: () => void;
+  editorId?: string;
+}) {
+  const view = useSyncExternalStore(store.subscribe, store.getView, () => HIDDEN_VIEW);
+  return <OmSaveOverlay view={view} onRetry={onRetry} onClose={store.controller.close} editorId={editorId} />;
 }
