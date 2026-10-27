@@ -6,7 +6,8 @@ import type { NextRequest } from 'next/server';
 
 type Row = Record<string, unknown> & { documentNumber: string };
 const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), register: [] as string[] }));
-vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'writer@motorcontrols.com' } }) }));
+// Only the owner starts unnumbered manuals.
+vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'jhuckabee@motorcontrols.com' } }) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/drive-drafts', () => ({
   driveDraftsConfigured: () => false,
@@ -51,6 +52,7 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 import { POST as SAVE } from '@/app/api/drafts/route';
 import { GET as LOAD } from '@/app/api/drafts/[documentNumber]/route';
 import { NewUnnumberedManual } from '@/components/NewUnnumberedManual';
+import { SessionEmailContext } from '@/lib/session-email-context';
 import { WET_PICKER_OPTIONS, NEW_BOOK_WET_TEMPLATE_ID, DEFAULT_WET_TEMPLATE_ID, isWetTemplateId } from '@/lib/om-wet-templates';
 import { getOmTemplate, ftxOmTemplate } from '@/lib/om-template';
 import { loadRoTemplate, roTemplateDraft } from '@/lib/om-ro-template';
@@ -140,7 +142,10 @@ describe('the RO Template preset', () => {
 
 describe('No number yet card', () => {
   it('has no Master choice and no Master/Working label text', () => {
-    const html = renderToStaticMarkup(createElement(NewUnnumberedManual));
+    const html = renderToStaticMarkup(
+      createElement(SessionEmailContext.Provider, { value: 'jhuckabee@motorcontrols.com' }, createElement(NewUnnumberedManual))
+    );
+    expect(html).toContain('Start');
     expect(html).not.toMatch(/Master/);
     expect(html).not.toContain('aria-label="Manual label"');
   });

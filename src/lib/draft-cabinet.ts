@@ -33,6 +33,8 @@ import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
 import { isPlaceholderDocNumber, MASTER_NUMBER_KEY, renumberManualStatus, withoutManualStatus } from './om-unnumbered';
 import { isOwner } from './owner';
+import { assertBookAccess, bookAccess, MasterKeepsKeyError } from './book-access';
+import { bookRole, looksPlaceholder } from './om-book-role';
 import { savedTemplateDivision } from './om-unnumbered-start';
 import { documentNumberJobFields, getRevisionLabel } from '@/domain/document-number';
 import { NUMBER_EDITS_KEY } from './admin-number-edit';
@@ -292,6 +294,8 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     throw new UnregisteredBookError(documentNumber);
   }
   if (!isOwner(email)) {
+    // Working books are the owner's; Masters are read-only and new unnumbered keys owner-only.
+    if (looksPlaceholder(documentNumber)) assertBookAccess(email, documentNumber, await storedBook(), 'write');
     const ctx = nonOwnerCtx(documentNumber, body.ctx, await storedBook());
     if (ctx !== body.ctx) body = { ...body, ctx };
   }
@@ -354,7 +358,8 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
 /** Most books the Drafts list loads in one go; past this it says "showing N of M". */
 export const BOOK_LIST_LIMIT = 500;
 
-export async function listBooks(): Promise<{
+/** `email`: the signed-in account; Working books are listed for the owner only. */
+export async function listBooks(email?: string): Promise<{
   drafts: BookSummary[];
   /** Books on the server; more than drafts.length only when the list hit BOOK_LIST_LIMIT. */
   total?: number;
@@ -393,7 +398,8 @@ export async function listBooks(): Promise<{
     }
   }
 
-  const drafts = [...byKey.values()].sort((a, b) =>
+  const owner = isOwner(email);
+  const drafts = [...byKey.values()].filter((d) => owner || bookRole(d.documentNumber, d) !== 'working').sort((a, b) =>
     String(b.updatedAt).localeCompare(String(a.updatedAt))
   );
   const source = sawDrive && sawServer ? 'both' : sawDrive ? 'drive' : sawServer ? 'server' : 'none';
@@ -532,12 +538,20 @@ export async function renameBook(opts: {
   // the move by the number the book is stored under, and refuse when the caller named another one.
   const stored = String(current.documentNumber ?? '').trim() || String(prevCtx.documentNumber ?? '').trim();
   if (!stored) throw new NumberTargetError(NO_STORED_NUMBER_MESSAGE);
+  // A Working book is the owner's: for anyone else it is not there.
+  if (!bookAccess(opts.email, from, current, 'read').ok) throw new NoSavedBookError(from);
   if (!sameStoredNumber(stored, from)) throw new NumberTargetError(SOURCE_MISMATCH_MESSAGE);
   // From here on only the stored number is used: database deletes match it exactly, so the
   // caller's spelling ('pcn-12' for PCN-12) would leave the old row behind.
   const src = stored;
   // A same-number save (caller sent from === to) keeps the stored number as it is.
   const dest = from === to ? src : to;
+  // A Master keeps its key, for everyone (a same-number save is a save, checked by saveBook).
+  // Anyone but the owner is told it is read-only first.
+  if (src !== dest && bookRole(src, current) === 'master') {
+    assertBookAccess(opts.email, src, current, 'write');
+    throw new MasterKeepsKeyError();
+  }
   // The stored manual's division decides; the caller's patch cannot change it.
   const target = checkNumberTarget(src, dest, { division: manualDivision(prevCtx.projectType, src) });
   if (!target.ok) throw new NumberTargetError(target.error);
@@ -750,7 +764,8 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
   if (from === to) throw new Error('The new number has to be different from the open book.');
 
   const current = await loadBook(from);
-  if (!current) {
+  // A Working book is the owner's: for anyone else it answers as a number with no book.
+  if (!current || !bookAccess(opts.email, from, current, 'read').ok) {
     throw new Error(`No saved book for ${from}. Save Draft once, then copy.`);
   }
   const already = await loadBook(to);
@@ -816,7 +831,7 @@ export const BOOK_CHECK_UNAVAILABLE_MESSAGE = 'Could not check whether this numb
  */
 export async function storeNewNumberedBook(email: string, body: Record<string, unknown>, opts: { existingRow?: boolean } = {}) {
   const documentNumber = String(body.documentNumber || '').trim();
-  if (!documentNumber || isPlaceholderDocNumber(documentNumber)) {
+  if (!documentNumber || looksPlaceholder(documentNumber)) {
     throw new RegisterGateError('A document number from the generator is required.', 400);
   }
   const ctx = body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};

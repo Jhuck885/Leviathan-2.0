@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { listBooks, saveBook } from '@/lib/draft-cabinet';
 import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
+import { BookAccessError } from '@/lib/book-access';
 
 export const runtime = 'nodejs';
 
@@ -14,7 +15,7 @@ export async function GET() {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {
-    const listed = await listBooks();
+    const listed = await listBooks(session.user.email);
     return NextResponse.json(listed);
   } catch (err) {
     console.error('GET /api/drafts', err);
@@ -35,6 +36,7 @@ export async function POST(req: NextRequest) {
     const saved = await saveBook(session.user.email, body, { requireRegisterRow: true });
     return NextResponse.json({ draft: body, ...saved });
   } catch (err) {
+    if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
     if (err instanceof SupersededBookError || err instanceof UnregisteredBookError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }

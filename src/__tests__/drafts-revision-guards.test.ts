@@ -16,7 +16,8 @@ type Entry = {
 const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), seq: 0 }));
 const reg = vi.hoisted(() => ({ entries: [] as Entry[], seq: 0, down: false }));
 
-vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'writer@motorcontrols.com' } }) }));
+const who = vi.hoisted(() => ({ email: 'writer@motorcontrols.com' }));
+vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: who.email } }) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/drive-drafts', () => ({
   driveDraftsConfigured: () => false,
@@ -181,6 +182,8 @@ describe('what stays allowed', () => {
     const t = new Date('2026-01-01T00:00:00Z');
     db.rows.set(notReg, { id: 'old', documentNumber: notReg, ctx: { documentNumber: notReg }, fields: { marker: 'old' }, createdAt: t, updatedAt: t });
     for (const n of [num('B'), notReg, U, 'TEMPLATE::user:x']) {
+      // Unnumbered books are the owner's.
+      who.email = n === U ? 'jhuckabee@motorcontrols.com' : 'writer@motorcontrols.com';
       expect((await save(n, 'ok ' + n)).status).toBe(200);
       expect(marker(n)).toBe('ok ' + n);
     }

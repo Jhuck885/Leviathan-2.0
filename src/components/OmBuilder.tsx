@@ -127,6 +127,8 @@ import {
   type ServerClock,
 } from '@/lib/om-held-save';
 import { SUPERSEDED_CODE } from '@/lib/draft-number-guard';
+import { isOwner } from '@/lib/owner';
+import { bookRole, looksPlaceholder } from '@/lib/om-book-role';
 
 export type { OmBuilderContext };
 
@@ -294,6 +296,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         persistLocalNow(true);
         return { kind: 'failed', reason: 'missing-on-server' };
       }
+      // A Master is read-only for everyone but the owner: AutoSave does not send it (the server would refuse).
+      if (silent && !isOwner(emailRef.current) && bookRole(ctx.documentNumber, ctx) === 'master') return { kind: 'none' };
       // When this save took its copy of the book: an owed save marked before it is paid once it lands.
       const copiedAt = Date.now();
       const liveMedia = mediaMapRef.current || mediaMap;
@@ -497,6 +501,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         }
         // An HTTP-OK reply with data.ok false is not a server save either: browser-only.
         const result = resultFromServerReply({ ok: res.ok, status: res.status, data });
+        // An unnumbered book this account cannot see: the same as a book gone from the server.
+        if (res.status === 404 && looksPlaceholder(ctx.documentNumber)) {
+          markMissingOnServer(ctx.documentNumber, { persistLocal: (force) => persistLocalNow(force), markMissing });
+          return result;
+        }
         // Superseded: the full message goes in the banner; the status line keeps it short.
         const superseded = data.code === SUPERSEDED_CODE && !!data.error;
         if (superseded) setSupersededMsg(data.error || '');
@@ -517,7 +526,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
       }
     },
-    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater]
+    [ctx, fields, customSections, mediaMap, cover, revisionRows, sectionOverrides, persistLocalNow, keepCarried, setDraftStatus, clearDraftStatusLater, markMissing]
   );
 
   // Every server save (Save Draft, Ctrl/Cmd+S, AutoSave, the other saves) colours the status line:

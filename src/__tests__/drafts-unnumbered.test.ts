@@ -71,7 +71,9 @@ function matchesKind(r: Record<string, unknown>, where: unknown) {
   return { omManualDraft };
 });
 
-vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'writer@motorcontrols.com' } }) }));
+// Unnumbered books are the owner's: these run as the owner unless a test says otherwise.
+const who = vi.hoisted(() => ({ email: '' }));
+vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: who.email } }) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/prisma', () => ({
   isDatabaseConfigured: () => true,
@@ -135,6 +137,8 @@ import { CURRENT_NUMBER_MESSAGE, REGISTER_CHECK_MESSAGE } from '@/lib/draft-numb
 import { GET as LIST } from '@/app/api/drafts/route';
 import { BOOK_LIST_LIMIT, listTemplateRecords } from '@/lib/draft-cabinet';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
+import { OWNER_EMAIL } from '@/lib/owner';
+import { MASTER_KEEPS_KEY_CODE, MASTER_READ_ONLY_CODE } from '@/lib/book-access';
 
 const A = 'MCI-PS-9999997-E2E-OMM-REV0';
 const U = 'UNNUMBERED-abcdefghij0123456789';
@@ -171,6 +175,7 @@ const rename = (from: string, to: string, ctx?: Record<string, unknown>) =>
 const snap = (n: string) => JSON.stringify(db.rows.get(n) ?? null);
 
 beforeEach(() => {
+  who.email = OWNER_EMAIL;
   register.calls = [];
   register.args = [];
   register.current = new Set();
@@ -198,10 +203,11 @@ beforeEach(() => {
 });
 
 
-function seedUnnumbered(marker: string) {
+/** An unnumbered book: Working (the owner's own copy) unless `status` says Master. */
+function seedUnnumbered(marker: string, status: 'Working' | 'Master' = 'Working') {
   seed(U, marker);
   const row = db.rows.get(U)!;
-  row.ctx = { documentNumber: U, projectType: 'PS', docType: 'OMM', manualStatus: 'Master' };
+  row.ctx = { documentNumber: U, projectType: 'PS', docType: 'OMM', manualStatus: status };
   row.mediaMap = { s4: { pdfs: [{ blob: { pathname: 'om-pdfs/u1.pdf' } }] } };
 }
 
@@ -215,18 +221,40 @@ const copy = (from: string, to: string) =>
   );
 
 describe('unnumbered manual (placeholder key)', () => {
-  it('assigning a free MCI number moves the book, keeps the Master label, and adds the number\'s Current row with the move', async () => {
+  it('assigning a free MCI number moves a Working book and adds the number\'s Current row with the move', async () => {
     seedUnnumbered('u');
     const res = await rename(U, A, { client: 'C' });
     expect(res.status).toBe(200);
     expect(db.rows.has(U)).toBe(false);
     const row = db.rows.get(A)!;
     expect((row.fields as Record<string, string>).marker).toBe('u');
-    expect((row.ctx as Record<string, unknown>).manualStatus).toBe('Master');
+    expect((row.ctx as Record<string, unknown>).manualStatus).toBeUndefined();
     expect((row.ctx as Record<string, unknown>).documentNumber).toBe(A);
     expect(row.mediaMap).toEqual({ s4: { pdfs: [{ blob: { pathname: 'om-pdfs/u1.pdf' } }] } });
     expect(register.calls.filter((c) => !['getByDocumentNumber', 'getCurrentByBaseKey'].includes(c))).toEqual(['add']);
     expect(register.args.find(([n]) => n === 'add')?.[1][0]).toMatchObject({ documentNumber: A, status: 'Current' });
+  });
+
+  it('a Master keeps its key: Assign number gives 409 for the owner, 403 read-only for anyone else, and nothing is written', async () => {
+    seedUnnumbered('u', 'Master');
+    const before = snap(U);
+    for (const email of [OWNER_EMAIL, 'writer@motorcontrols.com']) {
+      who.email = email;
+      for (const to of [A, 'MCI-PS-9999997-OMM-REV0']) {
+        const res = await rename(U, to);
+        if (email === OWNER_EMAIL) {
+          expect(res.status).toBe(409);
+          expect(await res.json()).toEqual({ error: 'A Master keeps its key. Use Create document from Master.', code: MASTER_KEEPS_KEY_CODE });
+        } else {
+          expect(res.status).toBe(403);
+          expect((await res.json()).code).toBe(MASTER_READ_ONLY_CODE);
+        }
+      }
+    }
+    expect(snap(U)).toBe(before);
+    expect(db.rows.size).toBe(1);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(register.calls.filter((c) => !['getByDocumentNumber', 'getCurrentByBaseKey'].includes(c))).toEqual([]);
   });
 
   it('assigning a number that already has a saved book: 409 BOOK_EXISTS, both rows unchanged', async () => {
@@ -269,7 +297,7 @@ describe('unnumbered manual (placeholder key)', () => {
     expect(db.rows.has(U)).toBe(false);
     const row = db.rows.get('MCI-PS-9999997-OMM-REV0')!;
     expect(row.fields).toEqual({ marker: 'u' });
-    expect((row.ctx as Record<string, unknown>).manualStatus).toBe('Master');
+    expect((row.ctx as Record<string, unknown>).manualStatus).toBeUndefined();
     expect(register.calls.filter((c) => !['getByDocumentNumber', 'getCurrentByBaseKey'].includes(c))).toEqual(['add']);
     expect(register.args.find(([n]) => n === 'add')?.[1][0]).toMatchObject({ documentNumber: 'MCI-PS-9999997-OMM-REV0', status: 'Current' });
   });
@@ -467,7 +495,7 @@ describe('unnumbered manual (placeholder key)', () => {
   });
 
   it('same-key save of fields on an unnumbered manual still works and keeps the label', async () => {
-    seedUnnumbered('u');
+    seedUnnumbered('u', 'Master');
     const res = await rename(U, U, { client: 'New client' });
     expect(res.status).toBe(200);
     const ctx = db.rows.get(U)!.ctx as Record<string, unknown>;
@@ -485,7 +513,7 @@ describe('unnumbered manual (placeholder key)', () => {
   });
 
   it('the Drafts list returns the placeholder row with its label', async () => {
-    seedUnnumbered('u');
+    seedUnnumbered('u', 'Master');
     seed(A, 'a');
     const res = await LIST();
     const data = await res.json();
@@ -496,7 +524,7 @@ describe('unnumbered manual (placeholder key)', () => {
   });
 
   it('the sweep reference scan still sees blobs in an unnumbered row', () => {
-    seedUnnumbered('u');
+    seedUnnumbered('u', 'Master');
     expect([...collectReferencedPathnames([db.rows.get(U)])]).toContain('om-pdfs/u1.pdf');
   });
 });
@@ -669,28 +697,28 @@ describe('assign and Change # keep the book (prod repro, flow audit F2/F5)', () 
   const PS2 = 'MCI\u2013PS-9999997\u2013E2E META\u2013PLANT\u2013OMM\u2013REV0.2';
   const ctxOf = (n: string) => db.rows.get(n)!.ctx as Record<string, unknown>;
 
-  it('assign on a master, then Change #: same row, created date and author; Master kept; client and REV filled', async () => {
+  it('assign on a Working book, then Change #: same row, created date and author; client and REV filled', async () => {
     seedUnnumbered('u');
     const before = db.rows.get(U)!;
     // As on prod: the dialog sent blank client and description.
     const res = await rename(U, PS1, { projectNumber: '9999997', client: '', description: '' });
     expect(res.status).toBe(200);
     const body = await res.json();
-    expect(body.ctx).toMatchObject({ client: 'E2E META', description: 'PLANT', revision: '0.1', manualStatus: 'Master' });
+    expect(body.ctx).toMatchObject({ client: 'E2E META', description: 'PLANT', revision: '0.1' });
     const row = db.rows.get(PS1)!;
     expect(db.rows.has(U)).toBe(false);
     expect([row.id, row.createdAt, row.createdBy]).toEqual([before.id, before.createdAt, 'seed@motorcontrols.com']);
-    expect(row.updatedBy).toBe('writer@motorcontrols.com');
-    expect(ctxOf(PS1)).toMatchObject({ projectNumber: '9999997', client: 'E2E META', description: 'PLANT', revision: '0.1', revisionLabel: 'Draft 1 \u2013 IFR', manualStatus: 'Master' });
+    expect(row.updatedBy).toBe(OWNER_EMAIL);
+    expect(ctxOf(PS1)).toMatchObject({ projectNumber: '9999997', client: 'E2E META', description: 'PLANT', revision: '0.1', revisionLabel: 'Draft 1 \u2013 IFR' });
 
     expect((await rename(PS1, PS2, { client: '', description: '' })).status).toBe(200);
     const moved = db.rows.get(PS2)!;
     expect([moved.id, moved.createdAt, moved.createdBy]).toEqual([before.id, before.createdAt, 'seed@motorcontrols.com']);
-    expect(ctxOf(PS2)).toMatchObject({ client: 'E2E META', description: 'PLANT', revision: '0.2', manualStatus: 'Master' });
+    expect(ctxOf(PS2)).toMatchObject({ client: 'E2E META', description: 'PLANT', revision: '0.2' });
 
     const listed = (await (await LIST()).json()).drafts as Record<string, unknown>[];
     expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({ documentNumber: PS2, client: 'E2E META', revision: '0.2', manualStatus: 'Master' });
+    expect(listed[0]).toMatchObject({ documentNumber: PS2, client: 'E2E META', revision: '0.2' });
   });
 
   it('a typed client wins over the number; a hyphen number that cannot be split keeps what the book had', async () => {
@@ -755,10 +783,10 @@ describe('only the renumber path keeps Master; copy and revision of a Master are
   const ctxOf = (n: string) => db.rows.get(n)!.ctx as Record<string, unknown>;
   const listed = async () => (await (await LIST()).json()).drafts as Record<string, unknown>[];
 
-  it('Assign and Change # keep Master marked with the number; Copy and Revise of that Master have no label', async () => {
-    seedUnnumbered('u');
-    expect((await rename(U, M)).status).toBe(200);
-    expect(ctxOf(M)).toMatchObject({ manualStatus: 'Master', masterNumber: M });
+  it('Change # keeps a numbered Master marked with the number; Copy and Revise of that Master have no label', async () => {
+    // A numbered Master (from before unnumbered Masters kept their key).
+    seed(M, 'u');
+    db.rows.get(M)!.ctx = { documentNumber: M, projectType: 'PS', docType: 'OMM', manualStatus: 'Master', masterNumber: M };
 
     const rev = await REVISE(
       new Request('http://localhost/api/drafts/revise', {
