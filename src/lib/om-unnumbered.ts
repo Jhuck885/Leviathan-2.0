@@ -137,6 +137,31 @@ function divisionName(code: unknown): string {
   return hit ? hit[1] : c;
 }
 
+/** Master title for the top bar and Saved Drafts (name, fixed display name, or "<Div> Master (unnamed)"). */
+export function masterDisplayTitle(ctx: {
+  documentNumber?: string;
+  masterName?: unknown;
+  projectType?: unknown;
+} | null | undefined): string {
+  const named = String(ctx?.masterName || '').trim();
+  if (named) return named;
+  const fixed = unnumberedDisplayName(ctx?.documentNumber);
+  if (fixed) return fixed;
+  const div = String(ctx?.projectType || 'PS').toUpperCase() || 'PS';
+  return `${div} Master (unnamed)`;
+}
+
+/** Published date only in America/Chicago, e.g. "Oct 27" (spec: never a time for this label). */
+export function publishedDateCentral(iso: unknown): string {
+  const t = Date.parse(String(iso || ''));
+  if (!Number.isFinite(t)) return '';
+  return new Intl.DateTimeFormat('en-US', {
+    timeZone: 'America/Chicago',
+    month: 'short',
+    day: 'numeric',
+  }).format(new Date(t));
+}
+
 /** Saved time in America/Chicago, e.g. "Oct 19, 2026, 1:31 PM CT". */
 export function savedTimeCentral(iso: unknown): string {
   const t = Date.parse(String(iso || ''));

@@ -75,6 +75,7 @@ import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-medi
 import {
   persistOmDraftLocal,
   isOmAutosaveOn,
+  setMasterAutosaveLocked,
   OM_AUTOSAVE_EVENT,
   applyLocalDraftSidecars,
 } from '@/lib/om-builder-autosave';
@@ -547,6 +548,17 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   // Every server save (Save Draft, Ctrl/Cmd+S, AutoSave, the other saves) colours the status line:
   // green 2 s on a confirmed save (then a 300 ms fade), red after a failed one until the next save lands.
+  // Masters: force autosave off (PLAN §2b / spec §7.1) and show muted Unsaved changes while dirty.
+  useEffect(() => {
+    const isMaster = !!(ctx && bookRole(ctx.documentNumber, ctx) === 'master');
+    setMasterAutosaveLocked(isMaster);
+    return () => setMasterAutosaveLocked(false);
+  }, [ctx]);
+  useEffect(() => {
+    if (!ctx || bookRole(ctx.documentNumber, ctx) !== 'master') return;
+    if (unsaved) setDraftStatus('Unsaved changes');
+  }, [unsaved, ctx, setDraftStatus]);
+
   const [saveTone, setSaveTone] = useState<SaveTone>(null);
   const [saveToneCtl] = useState(() => createSaveToneController({ onChange: setSaveTone }));
   useEffect(() => () => saveToneCtl.dispose(), [saveToneCtl]);
@@ -1414,6 +1426,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         <OmCheckPanel
           key={ctx.documentNumber}
           documentNumber={ctx.documentNumber}
+          role={bookRole(ctx.documentNumber, ctx)}
+          ctx={ctx}
           savedAt={() => serverSavedAtRef.current}
           unsaved={unsaved}
           onJump={(target) => {

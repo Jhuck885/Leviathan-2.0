@@ -400,6 +400,49 @@ describe('Drive save', () => {
     expect((await driveSave(WORKING)).status).toBe(200);
     expect(drive.save).toHaveBeenCalledTimes(1);
   });
+
+  it('owner Drive POST preserves link keys from the stored book (preserveLinkCtx)', async () => {
+    who.email = OWNER_EMAIL;
+    const M = 'UNNUMBERED-linkmasterxxxxxxxxxxxx';
+    const W = 'UNNUMBERED-linkworkingxxxxxxxxxxx';
+    seed(M, 'Master');
+    const row = db.rows.get(M)!;
+    row.ctx = { ...(row.ctx as object), masterName: 'Link Master', masterOf: W, publishedAt: '2026-01-01T00:00:00.000Z' };
+    seed(W, 'Working');
+    const wrow = db.rows.get(W)!;
+    wrow.ctx = { ...(wrow.ctx as object), workingOf: M };
+
+    drive.save.mockClear();
+    // Client omits workingOf and tries to clear the link.
+    const res = await DRIVE_SAVE(
+      req('/api/drafts/drive', {
+        documentNumber: W,
+        ctx: { documentNumber: W, projectType: 'PS', client: 'Forged' },
+        fields: { marker: 'drive-edit' },
+      })
+    );
+    expect(res.status).toBe(200);
+    expect(drive.save).toHaveBeenCalled();
+    const arg = drive.save.mock.calls[0][0] as { body: { ctx: Record<string, unknown> } };
+    expect(arg.body.ctx.workingOf).toBe(M);
+    expect(arg.body.ctx.client).toBe('Forged');
+
+    drive.save.mockClear();
+    // Client tries to demote a Master / inject workingOf — link keys stay server-owned.
+    const mres = await DRIVE_SAVE(
+      req('/api/drafts/drive', {
+        documentNumber: M,
+        ctx: { documentNumber: M, projectType: 'PS', manualStatus: 'Working', workingOf: W },
+        fields: { marker: 'drive-master' },
+      })
+    );
+    expect(mres.status).toBe(200);
+    const marg = drive.save.mock.calls[0][0] as { body: { ctx: Record<string, unknown> } };
+    expect(marg.body.ctx.manualStatus).toBe('Master');
+    expect(marg.body.ctx.workingOf).toBeUndefined();
+    expect(marg.body.ctx.masterOf).toBe(W);
+    expect(marg.body.ctx.masterName).toBe('Link Master');
+  });
 });
 
 describe('Rename and Assign number', () => {

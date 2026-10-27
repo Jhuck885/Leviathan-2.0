@@ -123,6 +123,7 @@ function summaryFromRecord(row: {
   sizeBytes: number;
   manualStatus?: string;
   masterName?: string;
+  workingOf?: string;
 }): BookSummary {
   return row;
 }

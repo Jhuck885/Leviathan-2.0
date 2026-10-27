@@ -439,6 +439,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
       sizeBytes: number;
       manualStatus?: string;
       masterName?: string;
+      workingOf?: string;
     }[]
   > {
     if (!isDatabaseConfigured()) return [];
@@ -466,6 +467,9 @@ export class PrismaOmManualRepository implements OmManualRepository {
         ...(keptManualStatus(ctx, row.documentNumber) ? { manualStatus: keptManualStatus(ctx, row.documentNumber) } : {}),
         ...(typeof ctx.masterName === 'string' && ctx.masterName.trim()
           ? { masterName: String(ctx.masterName).trim() }
+          : {}),
+        ...(typeof ctx.workingOf === 'string' && ctx.workingOf.trim()
+          ? { workingOf: String(ctx.workingOf).trim() }
           : {}),
         status: row.status,
         updatedAt: row.updatedAt.toISOString(),

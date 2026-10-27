@@ -4,7 +4,7 @@
  * Owner-only Publish to Master / Make Working copy / Open Working (Designer spec-rev3 §2, §6).
  * Sits in the top bar to the left of the status text.
  */
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { bookRole } from '@/lib/om-book-role';
 import { isOwner } from '@/lib/owner';
 import { MASTER_DIVISIONS, type MasterDivision } from '@/lib/om-master-link';
@@ -53,6 +53,14 @@ export function PublishMasterControls({
   const [division, setDivision] = useState<MasterDivision | ''>('');
   const [error, setError] = useState('');
   const [toast, setToast] = useState('');
+  const cancelRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!dialog) return;
+    // Spec: Cancel takes focus first (first publish and republish) with a visible ring.
+    const id = window.requestAnimationFrame(() => cancelRef.current?.focus());
+    return () => window.cancelAnimationFrame(id);
+  }, [dialog]);
 
   const refresh = useCallback(async () => {
     if (!owner || !documentNumber) return;
@@ -248,7 +256,6 @@ export function PublishMasterControls({
                   Name
                 </label>
                 <input
-                  autoFocus
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   className="w-full mb-3 px-2 py-1.5 border border-gray-300 rounded text-[13px] focus:outline-none focus:ring-2 focus:ring-[#1565A3]"
@@ -297,9 +304,9 @@ export function PublishMasterControls({
             <div className="flex justify-end gap-2">
               <button
                 type="button"
-                autoFocus={dialog !== 'first'}
+                ref={cancelRef}
                 onClick={() => setDialog(null)}
-                className="h-8 px-3 rounded border border-gray-300 text-[12px] font-semibold text-[#1C1C1C]"
+                className="h-8 px-3 rounded border border-gray-300 text-[12px] font-semibold text-[#1C1C1C] focus:outline-none focus:ring-2 focus:ring-[#1565A3]"
               >
                 Cancel
               </button>

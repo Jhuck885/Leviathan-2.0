@@ -1,5 +1,7 @@
 'use client';
 
+import { bookRole } from '@/lib/om-book-role';
+import { masterDisplayTitle } from '@/lib/om-unnumbered';
 import type { SaveTone } from '@/lib/om-save-status-tone';
 import { psBannerLabel } from '@/lib/om-ps-banner';
 import { useCallback, useLayoutEffect, useMemo, useState, type CSSProperties, type Dispatch, type ReactNode, type RefObject, type SetStateAction } from 'react';
@@ -566,7 +568,11 @@ export function OmBuilderCanvas(props: {
         cover={cover}
         revisionRows={revisionRows}
         documentNumber={ctx.documentNumber}
-        docName={ctx.client || ''}
+        docName={
+          bookRole(ctx.documentNumber, ctx) === 'master'
+            ? masterDisplayTitle(ctx)
+            : (ctx.client || '')
+        }
         setOpenMajors={setOpenMajors}
         setOpenSubs={setOpenSubs}
         onPreview={generatePreview}
@@ -606,6 +612,7 @@ export function OmBuilderCanvas(props: {
             projectType={ctx.projectType}
             wetTemplateId={ctx.wetTemplateId}
             projectNumber={ctx.projectNumber}
+            manualStatus={ctx.manualStatus}
             onDocumentNumberChange={handleDocumentNumberChange}
           />
         </div>
