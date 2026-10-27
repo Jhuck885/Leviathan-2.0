@@ -113,6 +113,12 @@ function mediaTexts(m: SectionMedia | undefined): { part: string; text: string }
 
 type Place = { target: string; where: string; texts: { part: string; text: string }[] };
 
+/**
+ * Formatting tags that do not break a line of print: text on either side reads as one run, so a
+ * placeholder split by formatting ("<strong>@ABC</strong> PSI") is still one placeholder.
+ */
+const INLINE_TAGS = new Set(['a', 'abbr', 'b', 'code', 'em', 'font', 'i', 'mark', 's', 'small', 'span', 'strike', 'strong', 'sub', 'sup', 'u']);
+
 const ENTITIES: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' };
 
 function decodeEntities(text: string): string {
@@ -149,9 +155,20 @@ export function printedPlaces(html: string, headingIds: Map<string, string[]>): 
   const header: Place = { target: 'context', where: 'Page header', texts: [] };
   let place: Place = { target: 'context', where: 'Before section 1', texts: [] };
   places.push(header, place);
+  // The text run the next piece of text joins, while only formatting tags come between them.
+  let run = null as { place: Place; index: number } | null;
+  const pushText = (into: Place, part: string, text: string) => {
+    const last = run && run.place === into ? into.texts[run.index] : null;
+    if (last && last.part === part) last.text += text;
+    else {
+      into.texts.push({ part, text });
+      run = { place: into, index: into.texts.length - 1 };
+    }
+  };
   const open = (next: Place) => {
     place = next;
     places.push(next);
+    run = null;
   };
   let inHeaderDepth = 0;
   let divDepth = 0;
@@ -165,6 +182,7 @@ export function printedPlaces(html: string, headingIds: Map<string, string[]>): 
     if (tok[0] === '<') {
       const close = tok[1] === '/';
       const name = (tok.match(/^<\/?([a-z0-9]+)/i)?.[1] || '').toLowerCase();
+      if (!INLINE_TAGS.has(name)) run = null;
       if (name === 'div' && inHeaderDepth) {
         if (close) {
           divDepth -= 1;
@@ -202,15 +220,17 @@ export function printedPlaces(html: string, headingIds: Map<string, string[]>): 
       continue;
     }
     const text = decodeEntities(tok);
-    if (!text.trim()) continue;
     if (inHeaderDepth) {
-      header.texts.push({ part: 'page header', text });
+      pushText(header, 'page header', text);
       continue;
     }
     if (heading) heading.text += text;
     const part = heading ? 'title' : place.target === 'toc' ? 'contents line' : cellDepth ? 'table' : captionDepth ? 'caption' : 'text';
-    place.texts.push({ part, text });
+    // Whitespace between formatting tags joins the run; on its own it is not text.
+    if (!text.trim() && !(run && run.place === place)) continue;
+    pushText(place, part, text);
   }
+  places.forEach((p) => (p.texts = p.texts.filter((t) => t.text.trim())));
   return places.filter((p) => p.texts.length);
 }
 
@@ -278,6 +298,24 @@ function addXrefs(findings: CheckFinding[], place: Place, model: XrefModel): voi
       });
     }
   });
+}
+
+/**
+ * How the author finds an intro: the printed heading it sits under (a parent intro 's1_3' prints
+ * under the heading for 'parent:1.3'), else its section number and title. Never the field id.
+ */
+export function introLabel(
+  id: string,
+  printed: readonly { target: string; where: string }[],
+  parentHeadings: Record<string, string>,
+  overrides: Parameters<typeof resolveSectionTitle>[2]
+): string {
+  const num = id.replace(/^s/, '').replace(/_/g, '.');
+  const heads = [id, parentSlotId(num)];
+  const shown = printed.find((p) => heads.includes(p.target))?.where;
+  if (shown) return shown;
+  const title = resolveSectionTitle(id, parentHeadings[num] || '', overrides).trim();
+  return `Section ${num}${title ? ` ${title}` : ' introduction'}`;
 }
 
 /** True when nothing blocks issuing the book. */
@@ -350,13 +388,10 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
   [...new Set([...Object.keys(fields), ...Object.keys(mediaMap)])].forEach((id) => {
     if (fixedIds.has(id) || customIds.has(id) || !printedIds.has(id) || isHidden(id, overrides)) return;
     const texts = [{ part: 'text', text: str(fields[id]) }, ...mediaTexts(mediaMap[id])].filter((t) => t.text);
-    // A parent intro prints under the heading that stands for its template number ('s1_3' → 'parent:1.3').
-    const heads = [id, parentSlotId(id.slice(1).replace(/_/g, '.'))];
-    const where = printed.find((p) => heads.includes(p.target))?.where || id;
-    if (texts.length) xrefPlaces.push({ target: id, where, texts });
+    if (texts.length) xrefPlaces.push({ target: id, where: introLabel(id, printed, tpl.parentHeadings, overrides), texts });
   });
+  // Every custom section prints, even one listed as hidden (only template sections hide).
   (Object.values(customSections).flat() as CustomSection[]).forEach((s) => {
-    if (isHidden(s.id, overrides)) return;
     const where = s.page
       ? `Full page "${str(s.title).trim() || 'Untitled'}"`
       : s.box

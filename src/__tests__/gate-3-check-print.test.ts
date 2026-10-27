@@ -44,7 +44,7 @@ describe('Check: ABC, XYZ and SET-LINK', () => {
     expect(phrases).toContain('@ABC PSI');
     const texts = await wetTemplateTexts();
     phrases.forEach((p) => expect(texts.some((t) => t.includes(p))).toBe(true));
-    expect(abcPhrasesIn(['Rated XYZ GPM @ABC PSI', 'ABC'])).toEqual(['@ABC PSI', 'ABC']);
+    expect(abcPhrasesIn(['Rated XYZ GPM @ABC PSI', 'ABC'])).toEqual(['@ABC PSI']);
   });
 
   it('flags XYZ and SET-LINK only as whole words', async () => {
@@ -113,6 +113,38 @@ describe('Check: cross-references in intros', () => {
     expect(f).toEqual([expect.objectContaining({ kind: 'xref', target: P, blocking: true })]);
     // Named by the heading it prints under, not by its field id.
     expect(f[0].where).toMatch(new RegExp(`^Section [\\d.]+ ${tpl.parentHeadings[parentNum]}$`));
+  });
+});
+
+describe('Check: what print prints, as print prints it', () => {
+  it('blocks on a cross-reference in a custom section listed as hidden, since it still prints', async () => {
+    const major = A.replace(/^s/, '').split('_')[0];
+    const custom = { id: 'c9', sectionNum: `${major}.9`, title: 'Extra', content: `See {xref:${B}}.`, level: 2, insertAfter: A };
+    const f = await run(clean({ customSections: { [major]: [custom] }, sectionOverrides: { hidden: [B, 'c9'] } }));
+    expect(f).toEqual([expect.objectContaining({ kind: 'xref', target: 'c9', blocking: true })]);
+  });
+
+  it('flags a placeholder split by formatting, as it reads on the page', async () => {
+    const f = await run(clean({ fields: { [A]: 'Flow is 120 GPM at **@ABC** PSI. Set to X**X** now.' } }));
+    expect(tokensAt(f, A)).toEqual(['ABC', 'XX']);
+  });
+
+  it('reads an image caption once: the alt text repeats it but does not print', async () => {
+    const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==';
+    const mediaMap = { [A]: { images: [{ id: 'img1', dataUrl: png, caption: 'Pump XX', widthPercent: 50 }] } };
+    const f = await run(clean({ mediaMap } as Partial<CheckableBook>));
+    expect(f).toEqual([expect.objectContaining({ kind: 'placeholder', target: A, token: 'XX', count: 1 })]);
+  });
+
+  it('names an intro by its section number and title when its heading is not found, never by its id', async () => {
+    const mod: Record<string, unknown> = await import('@/lib/om-issue-check');
+    const introLabel = mod.introLabel as (id: string, printed: { target: string; where: string }[], h: Record<string, string>, o: object) => string;
+    expect(typeof introLabel).toBe('function');
+    const parentNum = Object.keys(tpl.parentHeadings)[0];
+    const P = fieldIdFromSectionNum(parentNum);
+    expect(introLabel(P, [], tpl.parentHeadings, {})).toBe(`Section ${parentNum} ${tpl.parentHeadings[parentNum]}`);
+    expect(introLabel(P, [{ target: `parent:${parentNum}`, where: 'Section 9.9 Shown' }], tpl.parentHeadings, {})).toBe('Section 9.9 Shown');
+    expect(introLabel('s7', [], {}, {})).toBe('Section 7 introduction');
   });
 });
 

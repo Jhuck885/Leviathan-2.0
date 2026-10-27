@@ -39,7 +39,8 @@ export function abcPhrasesIn(texts: string[]): string[] {
       out.add(phrase.trim());
     }
   });
-  return [...out].sort();
+  // ABC on its own (or with only punctuation) is the real word too: never a phrase to flag.
+  return [...out].filter((p) => !/^[^\w@]*ABC[^\w@]*$/.test(p)).sort();
 }
 
 /** The strings the RO and WET templates seed into a new book. */
@@ -63,6 +64,13 @@ let cached: Promise<string[]> | null = null;
 
 /** The ABC phrases the RO and WET templates seed (read once per server process). */
 export function seededAbcPhrases(): Promise<string[]> {
-  if (!cached) cached = wetTemplateTexts().then(abcPhrasesIn);
+  if (!cached) {
+    const load = wetTemplateTexts().then(abcPhrasesIn);
+    cached = load;
+    // A failed load is not kept: the next Check reads the templates again.
+    load.catch(() => {
+      if (cached === load) cached = null;
+    });
+  }
   return cached;
 }
