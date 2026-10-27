@@ -6,7 +6,14 @@ import type { NextRequest } from 'next/server';
 type Row = Record<string, unknown> & { id: string; documentNumber: string };
 type Entry = { id: string; documentNumber: string; baseKey: string; status: string } & Record<string, unknown>;
 
-const db = vi.hoisted(() => ({ rows: new Map<string, Row>(), seq: 0, failWrite: false, failDelete: 0 }));
+const db = vi.hoisted(() => ({
+  rows: new Map<string, Row>(),
+  seq: 0,
+  failWrite: false,
+  failDelete: 0,
+  // Fails a save (upsert) while the predicate holds; a create is not affected.
+  failSaveIf: null as null | (() => boolean),
+}));
 const reg = vi.hoisted(() => ({ entries: [] as Entry[], seq: 0, down: false, addError: null as Error | null, failRemove: false }));
 const drive = vi.hoisted(() => ({ configured: false, save: vi.fn(), del: vi.fn(), load: vi.fn() }));
 const auth = vi.hoisted(() => ({ email: 'writer@motorcontrols.com' as string | null }));
@@ -27,6 +34,7 @@ const { omManualDraft } = vi.hoisted(() => {
       return row;
     },
     upsert: async ({ where, create, update }: { where: { documentNumber: string }; create: Record<string, unknown>; update: Record<string, unknown> }) => {
+      if (db.failSaveIf?.()) throw new Error('database write failed');
       const prev = db.rows.get(where.documentNumber);
       if (!prev) return omManualDraft.create({ data: create });
       const row = { ...prev, ...update, updatedAt: new Date() } as Row;
@@ -148,6 +156,7 @@ beforeEach(() => {
   reg.failRemove = false;
   db.failWrite = false;
   db.failDelete = 0;
+  db.failSaveIf = null;
   auth.email = 'writer@motorcontrols.com';
   drive.configured = false;
   drive.save.mockReset().mockResolvedValue({ fileId: 'f1', name: 'x', folderId: 'd' });
@@ -212,12 +221,13 @@ describe('Register & Open on an official template (PS Go-By): POST /api/drafts/o
     expect(db.rows.has(A)).toBe(false);
   });
 
-  it('removes a Drive copy written before the database failed', async () => {
+  it('writes no Drive copy when the database write fails, so there is nothing to remove', async () => {
     drive.configured = true;
     db.failWrite = true;
     expect((await openNew()).status).toBeGreaterThanOrEqual(500);
     expect(reg.entries).toEqual([]);
-    expect(drive.del).toHaveBeenCalled();
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(drive.del).not.toHaveBeenCalled();
   });
 
   it('refuses a number already Current in the register, and keeps its book as it was', async () => {
@@ -334,5 +344,33 @@ describe('POST /api/drafts/open-new?row=existing: opening a register row that ha
     seed(A);
     expect((await openRow()).status).toBe(409);
     expect(db.rows.get(A)!.fields).toEqual({ marker: A });
+  });
+
+  it('two quick opens of the same row store one book; the other is refused and deletes nothing', async () => {
+    reg.entries.push({ ...CURRENT });
+    drive.configured = true;
+    // Both requests finish their "no book yet" check before either stores.
+    let checks = 0;
+    let release = () => {};
+    const bothChecked = new Promise<void>((r) => (release = r));
+    drive.load.mockImplementation(async () => {
+      if (++checks <= 2) {
+        if (checks === 2) release();
+        await bothChecked;
+      }
+      return null;
+    });
+    // A database save over a book another request already stored fails.
+    db.failSaveIf = () => db.rows.has(A);
+    const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const statuses = (await Promise.all([openRow(), openRow()])).map((r) => r.status).sort();
+    log.mockRestore();
+    // The book the first request stored is still there, on the database and on Drive.
+    expect(db.rows.get(A)).toMatchObject({ documentNumber: A, fields: {} });
+    expect(drive.del).not.toHaveBeenCalled();
+    expect(statuses).toEqual([200, 409]);
+    expect(drive.save).toHaveBeenCalledTimes(1);
+    expect(reg.entries).toEqual([CURRENT]);
+    expect((await getBook(A)).status).toBe(200);
   });
 });

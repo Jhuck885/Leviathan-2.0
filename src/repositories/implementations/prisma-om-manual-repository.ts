@@ -198,19 +198,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
     const ctx = await this.keepNumberEdits(payload.documentNumber, payload.ctx || {});
     const row = await prisma.omManualDraft.upsert({
       where: { documentNumber: payload.documentNumber },
-      create: {
-        documentNumber: payload.documentNumber,
-        templateId: payload.templateId || 'flowtronex-ps-standard',
-        ctx: asJson(ctx),
-        fields: asJson(payload.fields || {}),
-        customSections: asJson(payload.customSections || {}),
-        mediaMap: asJson(payload.mediaMap || {}),
-        cover: asJson(payload.cover || {}),
-        revisionRows: asJson(payload.revisionRows || []),
-        status: payload.status || 'draft',
-        createdBy: payload.createdBy ?? null,
-        updatedBy: payload.updatedBy ?? payload.createdBy ?? null,
-      },
+      create: createData(payload, ctx),
       update: {
         ctx: asJson(ctx),
         fields: asJson(payload.fields || {}),
@@ -223,6 +211,24 @@ export class PrismaOmManualRepository implements OmManualRepository {
       },
     });
     return toRecord(row);
+  }
+
+  /**
+   * Stores a book only when its number has none: BookExistsError when it already has a row (the
+   * unique key), and nothing is written then.
+   */
+  async createFull(payload: OmDraftPayload): Promise<OmDraftRecord> {
+    if (!isDatabaseConfigured()) {
+      throw new Error('DATABASE_URL is not configured.');
+    }
+    const ctx = { ...(payload.ctx || {}) };
+    delete ctx[NUMBER_EDITS_KEY];
+    try {
+      return toRecord(await prisma.omManualDraft.create({ data: createData(payload, ctx) }));
+    } catch (err) {
+      if (isUniqueViolation(err)) throw new BookExistsError(payload.documentNumber);
+      throw err;
+    }
   }
 
   /**
@@ -356,6 +362,23 @@ export class PrismaOmManualRepository implements OmManualRepository {
 }
 
 let omRepo: PrismaOmManualRepository | null = null;
+
+/** The row a new book is created with. */
+function createData(payload: OmDraftPayload, ctx: Record<string, unknown>) {
+  return {
+    documentNumber: payload.documentNumber,
+    templateId: payload.templateId || 'flowtronex-ps-standard',
+    ctx: asJson(ctx),
+    fields: asJson(payload.fields || {}),
+    customSections: asJson(payload.customSections || {}),
+    mediaMap: asJson(payload.mediaMap || {}),
+    cover: asJson(payload.cover || {}),
+    revisionRows: asJson(payload.revisionRows || []),
+    status: payload.status || 'draft',
+    createdBy: payload.createdBy ?? null,
+    updatedBy: payload.updatedBy ?? payload.createdBy ?? null,
+  };
+}
 
 export function getPrismaOmManualRepository(): PrismaOmManualRepository {
   if (!omRepo) omRepo = new PrismaOmManualRepository();
