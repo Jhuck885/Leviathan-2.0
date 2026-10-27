@@ -51,12 +51,14 @@ type Props = {
 type Status = { src: string; text: string; failed: boolean } | null;
 
 /**
- * Status-line class for the save tone; the colour change fades over 300 ms (instant with reduced
- * motion). Kept in this file (a Tailwind content path) so its classes are generated.
+ * Status-line class for the save tone. Green and red come on at once (so the text is full #1B7A43
+ * for the whole 2 s); only the way back to the normal colour fades, over 300 ms (instant with
+ * reduced motion). Kept in this file (a Tailwind content path) so its classes are generated.
  */
 export function saveToneClass(tone: SaveTone, normal: string): string {
-  const colour = tone === 'ok' ? 'text-success' : tone === 'error' ? 'text-[#C41230]' : normal;
-  return `${colour} transition-colors duration-300 motion-reduce:transition-none`;
+  if (tone === 'ok') return 'text-success transition-none';
+  if (tone === 'error') return 'text-[#C41230] transition-none';
+  return `${normal} transition-colors duration-300 motion-reduce:transition-none`;
 }
 
 /** The newest message from one source; a source that clears its message clears the line if it is showing. */
@@ -225,7 +227,7 @@ export function OmBuilderToolsSlot({
         <span
           aria-live="polite"
           title={status?.text || undefined}
-          className={`hidden md:inline min-w-0 md:max-w-[360px] truncate text-right text-[12px] ${statusColor}`}
+          className={`hidden md:line-clamp-2 min-w-0 md:max-w-[360px] text-right text-[12px] leading-4 [overflow-wrap:anywhere] ${statusColor}`}
         >
           {status?.text}
         </span>

@@ -4,7 +4,10 @@
 // for 300 ms; once shown "Saving…" stays at least 600 ms; after 10 s a subline asks to keep the page
 // open; Saved holds 800 ms then fades 150 ms (none with reduced motion) and focus goes back;
 // any failure (a 409 or a network error included) is the error card with Retry (focused) and Close.
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import postcss from 'postcss';
+import tailwind from 'tailwindcss';
+import tailwindConfig from '../../tailwind.config';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { act, createElement, useEffect, useState } from 'react';
@@ -355,6 +358,69 @@ describe('the overlay in the builder', () => {
     expect(overlay()?.dataset.phase).toBe('saved');
     await tick(1);
     expect(overlay()).toBeNull();
+  });
+});
+
+describe('the Saved check once the cross-fade ends (styles from this build\'s Tailwind)', () => {
+  // The app's own Tailwind utilities for the overlay, so getComputedStyle sees the real classes.
+  beforeAll(async () => {
+    const css = (
+      await postcss([tailwind({ ...(tailwindConfig as object), content: [join(process.cwd(), 'src/components/OmSaveOverlay.tsx')] } as never)]).process(
+        '@tailwind utilities;',
+        { from: undefined }
+      )
+    ).css;
+    const st = document.createElement('style');
+    st.textContent = css;
+    document.head.appendChild(st);
+  });
+  beforeEach(async () => {
+    vi.useFakeTimers();
+    reduced = false;
+    post = vi.fn<() => Promise<SaveResult>>();
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    await act(async () => {
+      root = createRoot(host);
+      root.render(createElement(Builder));
+    });
+  });
+  afterEach(() => {
+    act(() => root?.unmount());
+    root = null;
+    host.remove();
+    vi.useRealTimers();
+  });
+  /** Opacity the element is painted with: its own times every ancestor's. */
+  const paintedOpacity = (el: Element | null) => {
+    let o = 1;
+    for (let e = el; e && e !== document.documentElement; e = e.parentElement) {
+      const v = getComputedStyle(e).opacity;
+      o *= v === '' ? 1 : Number(v);
+    }
+    return o;
+  };
+
+  it('after the 120 ms cross-fade the check is #1B7A43 at full opacity, on the white card (not under the scrim)', async () => {
+    const d = deferred();
+    post.mockReturnValueOnce(d.p);
+    await act(async () => void requestSave({ manual: true }));
+    await tick(300);
+    await act(async () => d.resolve({ kind: 'saved', drive: true }));
+    await tick(600);
+    expect(overlay()?.dataset.phase).toBe('saved');
+    await tick(120); // the spinner/check cross-fade is 120 ms
+    expect(overlay()?.dataset.phase).toBe('saved');
+    const circle = document.querySelector('[data-testid="om-save-check"] circle')!;
+    expect(getComputedStyle(circle).fill.toUpperCase()).toBe('#1B7A43');
+    expect(paintedOpacity(circle)).toBe(1);
+    expect(paintedOpacity(document.querySelector('[data-testid="om-save-spinner"]'))).toBe(0);
+    // The scrim is the backdrop behind the card; the card itself is opaque white.
+    expect(getComputedStyle(card()!).backgroundColor).toMatch(/^rgb\(255 255 255( \/ var\(--tw-bg-opacity, ?1\))?\)$/);
+    // Still full until the 800 ms hold ends (the fade-out starts at closing).
+    await tick(670);
+    expect(overlay()?.dataset.phase).toBe('saved');
+    expect(paintedOpacity(circle)).toBe(1);
   });
 });
 

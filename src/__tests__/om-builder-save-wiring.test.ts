@@ -1144,12 +1144,55 @@ describe('real OmBuilder: save status colour and the save overlay (spec rev1 + a
     await flush(20);
     expect(statusLine()!.textContent).toBe('Draft saved. Open this number again any time.');
     expect(statusLine()!.className).toContain('text-success');
-    expect(statusLine()!.className).toContain('transition-colors duration-300 motion-reduce:transition-none');
+    expect(statusLine()!.className).toContain('transition-none');
     await until(() => !statusLine()!.className.includes('text-success'), 'the colour to go back', 5000);
     const held = Date.now() - tSaved;
     expect(held).toBeGreaterThanOrEqual(1950);
     expect(held).toBeLessThan(3500);
     expect(statusLine()!.className).toContain('text-[#4A4A4A]');
+    expect(statusLine()!.className).toContain('transition-colors duration-300 motion-reduce:transition-none');
+  });
+
+  it('through the whole 2 s green window the status text is there AND green; a new save never leaves green on an empty line', async () => {
+    const SAVED = 'Draft saved. Open this number again any time.';
+    const textAndGreenFor2s = async () => {
+      const t0 = Date.now();
+      for (const at of [20, 700, 1400]) {
+        await flush(Math.max(0, at - (Date.now() - t0)));
+        expect(Date.now() - t0).toBeLessThan(1950); // still inside the 2 s window
+        expect(statusLine()!.textContent).toBe(SAVED);
+        expect(statusLine()!.className).toContain('text-success');
+      }
+    };
+    await open(X);
+    expect(await save()).toEqual({ kind: 'saved', drive: false });
+    await textAndGreenFor2s();
+    // A second save starts while the line is still green: the line empties while it runs, so it is not green then.
+    expect(statusLine()!.className).toContain('text-success');
+    const d = deferred();
+    postReplies = [d.promise];
+    let r: Promise<SaveResult> | null = null;
+    await act(async () => {
+      r = requestSave();
+    });
+    await flush(20);
+    expect(statusLine()!.textContent).toBe('');
+    expect(statusLine()!.className).not.toContain('text-success');
+    d.resolve({ status: 200, body: { ok: true, source: 'db' } });
+    await act(async () => {
+      await r;
+    });
+    await textAndGreenFor2s();
+  }, 15000);
+
+  it('a long failure reason wraps to two lines instead of being cut off', async () => {
+    await open(X);
+    postReplies = [{ status: 409, body: { error: 'Someone else saved this book. Reload to see their changes.' } }];
+    expect((await save()).kind).toBe('browser-only');
+    await flush(20);
+    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only. Someone else saved this book. Reload to see their changes.");
+    expect(statusLine()!.className).toContain('md:line-clamp-2');
+    expect(statusLine()!.className).not.toMatch(/(^|\s)truncate(\s|$)/);
   });
 
   it('AutoSave that lands: "AutoSaved" in green, and no save overlay', async () => {

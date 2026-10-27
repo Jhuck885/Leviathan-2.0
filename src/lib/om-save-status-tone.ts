@@ -54,6 +54,16 @@ export function createSaveToneController(opts: { onChange: (tone: SaveTone) => v
     get tone() {
       return tone;
     },
+    /**
+     * A save is starting: green belongs to the save the server confirmed, so it ends here (the status
+     * text is cleared at the start of a save; green must not sit on an empty or older line). Red stays
+     * until a save lands.
+     */
+    begin() {
+      if (tone !== 'ok') return;
+      clearFade();
+      emit(null);
+    },
     /** Report a finished save (manual or AutoSave). */
     report(r: SaveResult) {
       const next = saveToneFor(r);

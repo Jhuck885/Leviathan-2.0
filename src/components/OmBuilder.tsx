@@ -602,6 +602,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     saveRunningRef.current = true;
     setSaveBusy(true);
     setDraftStatus('');
+    saveToneCtl.begin();
     window.dispatchEvent(new CustomEvent(OM_SAVE_START_EVENT));
     const doc = ctx?.documentNumber || '';
     let result: SaveResult = { kind: 'failed', reason: 'no-context' };

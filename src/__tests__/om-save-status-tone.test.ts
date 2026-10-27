@@ -40,6 +40,7 @@ describe('saveToneFor', () => {
 // The strip as the builder drives it: each finished save sets the status text (as postDraft does)
 // and reports to the tone controller (as OmBuilder's postDraft wrapper does).
 let finish: (r: SaveResult, text: string) => void = () => {};
+let begin: () => void = () => {};
 function Strip() {
   const [text, setText] = useState('');
   const [tone, setTone] = useState<SaveTone>(null);
@@ -47,6 +48,11 @@ function Strip() {
   finish = (r, t) => {
     setText(t);
     ctl.report(r);
+  };
+  // A save starting, as OmBuilder's save command does: the line empties and green ends.
+  begin = () => {
+    setText('');
+    ctl.begin();
   };
   return createElement(OmBuilderToolsSlot, {
     fixed: [],
@@ -91,11 +97,14 @@ describe('the status line colour', () => {
     expect(status().textContent).toBe('Draft saved. Open this number again any time.');
     expect(status().className).toContain('text-success');
     expect(phoneStatus().className).toContain('text-success');
-    expect(status().className).toContain('transition-colors duration-300');
+    // Green comes on at once; only the way back fades.
+    expect(status().className).toContain('transition-none');
+    expect(status().className).not.toContain('transition-colors');
     act(() => void vi.advanceTimersByTime(SAVE_TONE_OK_MS - 1));
     expect(status().className).toContain('text-success');
     act(() => void vi.advanceTimersByTime(1));
     expect(status().className).not.toContain('text-success');
+    expect(status().className).toContain('transition-colors duration-300 motion-reduce:transition-none');
     expect(status().className).toContain('text-[#4A4A4A]');
     expect(status().textContent).toBe('Draft saved. Open this number again any time.');
   });
@@ -123,6 +132,30 @@ describe('the status line colour', () => {
     expect(status().className).toContain('text-[#4A4A4A]');
   });
 
+  it('green 2 s: the saved text is there AND green the whole window', () => {
+    run(SAVED, 'Draft saved. Open this number again any time.');
+    for (let at = 0; at < SAVE_TONE_OK_MS; at += 250) {
+      expect(status().textContent).toBe('Draft saved. Open this number again any time.');
+      expect(status().className).toContain('text-success');
+      act(() => void vi.advanceTimersByTime(250));
+    }
+    expect(status().className).toContain('text-[#4A4A4A]');
+  });
+
+  it('a save starting during the green 2 s ends the green; a held save after it is not green', () => {
+    run(SAVED, 'AutoSaved');
+    act(() => void vi.advanceTimersByTime(500));
+    act(() => begin());
+    expect(status().className).not.toContain('text-success');
+    run({ kind: 'held' }, 'Saved in this browser only. The server is busy; it will save when it is back.');
+    expect(status().className).toContain('text-[#4A4A4A]');
+    // Red is not ended by a save starting; only a save that lands turns it.
+    run({ kind: 'browser-only', reason: 'x' }, "Couldn't save. Saved in this browser only. x");
+    act(() => begin());
+    run({ kind: 'failed', reason: 'busy' }, "Couldn't save. Saved in this browser only. x");
+    expect(status().className).toContain('text-[#C41230]');
+  });
+
   it('a failure during the green 2 s turns it red and it stays red', () => {
     run(SAVED, 'AutoSaved');
     act(() => void vi.advanceTimersByTime(1000));
@@ -133,10 +166,12 @@ describe('the status line colour', () => {
 
   it('reduced motion: the colour changes at once (no ease); timing unchanged', () => {
     run(SAVED, 'AutoSaved');
-    expect(status().className).toContain('motion-reduce:transition-none');
-    expect(phoneStatus().className).toContain('motion-reduce:transition-none');
+    expect(status().className).toContain('transition-none');
+    expect(phoneStatus().className).toContain('transition-none');
     act(() => void vi.advanceTimersByTime(SAVE_TONE_OK_MS));
     expect(status().className).toContain('text-[#4A4A4A]');
+    expect(status().className).toContain('motion-reduce:transition-none');
+    expect(phoneStatus().className).toContain('motion-reduce:transition-none');
   });
 });
 
