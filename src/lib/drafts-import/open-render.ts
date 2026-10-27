@@ -63,8 +63,8 @@ export function builderStateForBook(book: NonNullable<LoadedBook>, documentNumbe
   };
 }
 
-/** OmBuilder buildPreviewHTML over that state. `walk` passes print's out-params (for example headingIds); it never changes the HTML. */
-export function renderLoadedBook(book: NonNullable<LoadedBook>, walk: Pick<Opts, 'headingIds'> = {}): string {
+/** OmBuilder buildPreviewHTML over that state. `walk` passes print's out-params (headingIds, printedIds); it never changes the HTML. */
+export function renderLoadedBook(book: NonNullable<LoadedBook>, walk: Pick<Opts, 'headingIds' | 'printedIds'> = {}): string {
   const documentNumber = String(book.documentNumber ?? (book.ctx as { documentNumber?: unknown })?.documentNumber ?? '');
   const st = builderStateForBook(book, documentNumber);
   const ctx = st.ctx;

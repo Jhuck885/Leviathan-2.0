@@ -5,6 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { checkBook, checkPasses, type CheckableBook } from '@/lib/om-issue-check';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { loadRoTemplate, roTemplateDraft } from '@/lib/om-ro-template';
+import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 
 const N = 'MCI\u2013TRT-9999997\u2013E2E GATE3P\u2013PLANT\u2013OMM\u2013REV0.1';
 const tpl = selectOmTemplate('TRT', {});
@@ -98,6 +99,18 @@ describe('Check: cross-references', () => {
     expect(f).toEqual([expect.objectContaining({ kind: 'xref', target: A, blocking: true })]);
     expect(checkPasses(f)).toBe(false);
     expect(checkPasses(await run(clean({ fields: { [A]: `See {xref:${B}}.` } })))).toBe(true);
+    // As the builder saves it: the overrides ride in ctx.
+    const saved = await run(clean({ ctx: { ...ctx, sectionOverrides: { hidden: [B] } }, sectionOverrides: undefined, fields: { [A]: `See {xref:${B}}.` } }));
+    expect(saved).toEqual([expect.objectContaining({ kind: 'xref', target: A, blocking: true })]);
+  });
+});
+
+describe('Check: cross-references in intros', () => {
+  it('blocks on a cross-reference to a hidden section in a parent section intro', async () => {
+    const parentNum = Object.keys(tpl.parentHeadings).find((n) => tpl.fixed.some(([id, , num]) => id !== B && num.startsWith(n + '.')))!;
+    const P = fieldIdFromSectionNum(parentNum);
+    const f = await run(clean({ fields: { [A]: 'Flow is 120 GPM.', [P]: `Intro. See {xref:${B}}.` }, sectionOverrides: { hidden: [B] } }));
+    expect(f).toEqual([expect.objectContaining({ kind: 'xref', target: P, blocking: true })]);
   });
 });
 

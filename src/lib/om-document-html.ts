@@ -247,6 +247,8 @@ type OmDocumentOpts = {
   legendDropped?: Set<string>;
   /** Filled with each printed heading's number and the section ids it stands for (Check maps printed text back to its section). */
   headingIds?: Map<string, string[]>;
+  /** Filled with the keys of sections whose text prints (Check reads their cross-references). */
+  printedIds?: Set<string>;
 };
 
 /** The template, healed numbering, overrides and custom sections exactly as print uses them. */
@@ -984,6 +986,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     });
   }
 
+  printsHere.forEach((key) => opts.printedIds?.add(key));
   html += `</div>`;
   return resolveXrefPlaceholders(html, xrefHeadings, majorColor);
 }

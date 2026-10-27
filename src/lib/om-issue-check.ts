@@ -330,8 +330,10 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
   // Everything else that prints, read from the print HTML itself.
   const headingIds = new Map<string, string[]>();
   const documentNumber = str(stored.documentNumber) || str(ctx.documentNumber);
-  const html = renderLoadedBook({ ...(stored as NonNullable<LoadedBook>), ctx, documentNumber }, { headingIds });
-  printedPlaces(html, headingIds).forEach((p) => addPlaceholders(findings, p, abcPhrases));
+  const printedIds = new Set<string>();
+  const html = renderLoadedBook({ ...(stored as NonNullable<LoadedBook>), ctx, documentNumber }, { headingIds, printedIds });
+  const printed = printedPlaces(html, headingIds);
+  printed.forEach((p) => addPlaceholders(findings, p, abcPhrases));
 
   // Cross-references are read from the saved text, where each still names the section it points to.
   const xrefPlaces: Place[] = [];
@@ -340,6 +342,15 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
     const shown = (overrides.numbers?.[id] || '').trim() || num;
     const texts = [{ part: 'text', text: str(fields[id]) }, ...mediaTexts(mediaMap[id])].filter((t) => t.text);
     if (texts.length) xrefPlaces.push({ target: id, where: `${shown} ${resolveSectionTitle(id, title, overrides)}`.trim(), texts });
+  });
+  // Other text that prints under a heading: parent and major intros.
+  const fixedIds = new Set(tpl.fixed.map(([id]) => id));
+  const customIds = new Set((Object.values(customSections).flat() as CustomSection[]).map((s) => s.id));
+  [...new Set([...Object.keys(fields), ...Object.keys(mediaMap)])].forEach((id) => {
+    if (fixedIds.has(id) || customIds.has(id) || !printedIds.has(id) || isHidden(id, overrides)) return;
+    const texts = [{ part: 'text', text: str(fields[id]) }, ...mediaTexts(mediaMap[id])].filter((t) => t.text);
+    const where = printed.find((p) => p.target === id)?.where || id;
+    if (texts.length) xrefPlaces.push({ target: id, where, texts });
   });
   (Object.values(customSections).flat() as CustomSection[]).forEach((s) => {
     if (isHidden(s.id, overrides)) return;
