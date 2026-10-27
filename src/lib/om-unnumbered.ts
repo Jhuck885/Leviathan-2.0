@@ -125,12 +125,12 @@ export function savedTimeCentral(iso: unknown): string {
   return `${s} CT`;
 }
 
-/** The Dashboard's bulk delete: the books go from Leviathan itself, not only from Google Drive. */
+/** The Dashboard's bulk delete: the books and their register entries go, not only the Drive copy. */
 export function draftsBulkDeletePrompt(count: number): string {
   return (
     `Delete ${count} draft(s)?\n\n` +
-    'The books are removed from Leviathan, with any Google Drive copy. ' +
-    'Their document numbers stay on the register. Cannot be undone.'
+    'The books are deleted from Leviathan, with any Google Drive copy, and so are their register entries. ' +
+    'Their document numbers can be used again. Cannot be undone.'
   );
 }
 
@@ -142,13 +142,13 @@ export function draftDeletePrompt(d: {
   updatedAt?: string;
 }): string {
   if (!isPlaceholderDocNumber(d.documentNumber)) {
-    return `Delete this draft?\n\n${d.documentNumber}\n\nThe document number stays on the register. The book is removed.`;
+    return `Delete this draft?\n\n${d.documentNumber}\n\nThe book and its register entry are deleted. The document number can be used again.`;
   }
   return (
     'Delete this unnumbered manual?\n\n' +
     `Division: ${divisionName(d.projectType)}\n` +
     `Label: ${manualStatusOf(d) || 'Working'}\n` +
     `Saved: ${savedTimeCentral(d.updatedAt)}\n\n` +
-    'The book is removed.'
+    'The book is deleted.'
   );
 }

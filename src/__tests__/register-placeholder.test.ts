@@ -6,7 +6,6 @@ const repo = vi.hoisted(() => ({ add: vi.fn(), getCurrentByBaseKey: vi.fn() }));
 vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'writer@motorcontrols.com' } }) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/prisma', () => ({ isDatabaseConfigured: () => true, prisma: {} }));
-vi.mock('@/lib/register-admin', () => ({ checkRegisterClear: async () => ({ ok: false }) }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
   getPrismaDocumentRegisterRepository: () => ({
     add: (...a: unknown[]) => repo.add(...a),
