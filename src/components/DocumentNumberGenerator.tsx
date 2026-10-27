@@ -826,7 +826,7 @@ export function DocumentNumberGenerator() {
                   <tr className="border-b-2 border-gray-100">
                     {canRemoveRows && <th className="py-1.5 px-2 font-bold text-center" aria-label="Select" />}
                     {['#', 'Document Number', 'Status', 'Client', 'Description', 'Type', ''].map((h) => (
-                      <th key={h} className="text-[10px] font-bold text-center text-gray-400 uppercase tracking-wider py-1.5 px-2 whitespace-nowrap">{h}</th>
+                      <th key={h} className="text-[10px] font-bold text-center text-mci-grey uppercase tracking-wider py-1.5 px-2 whitespace-nowrap">{h}</th>
                     ))}
                   </tr>
                 </thead>

@@ -393,7 +393,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
           <div className="overflow-x-auto hidden md:block nav-scroll">
             <table className="w-full text-left text-[12px] border-collapse">
               <thead>
-                <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-gray-400">
+                <tr className="border-b border-gray-200 text-[10px] uppercase tracking-wider text-mci-grey">
                   {canDelete ? (
                     <th className="py-2 pr-2 font-bold text-center w-8">
                       <input type="checkbox" checked={allSelected} onChange={toggleAll} title="Select all" aria-label="Select all drafts" />

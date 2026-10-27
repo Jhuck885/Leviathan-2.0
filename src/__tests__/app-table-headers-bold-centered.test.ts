@@ -48,6 +48,7 @@ async function headersOf(component: typeof DraftsList | typeof DocumentNumberGen
   const ths = [...host.querySelectorAll('th')].map((th) => ({
     text: (th.textContent || '').trim(),
     cls: th.className,
+    tone: `${th.closest('tr')?.className || ''} ${th.className}`,
     controls: [...th.querySelectorAll('button, select, [role="button"], input:not([type="checkbox"])')].length,
     boxes: [...th.querySelectorAll('input[type="checkbox"]')].map((b) => b.getAttribute('aria-label')),
     sort: th.getAttribute('aria-sort'),
@@ -76,6 +77,11 @@ describe('app table headers are bold and centered with no controls', () => {
         expect(t.cls, `${email} ${t.text}`).not.toMatch(/\btext-(left|right)\b|font-(semibold|medium|normal)/);
         expect(t.controls, `${email} ${t.text}`).toBe(0);
         expect(t.sort).toBeNull();
+        // Header text uses the muted #4A4A4A token (about 8.9:1 on white), not light grey.
+        if (t.text) {
+          expect(t.tone, `${email} ${t.text}`).toMatch(/\btext-mci-grey\b/);
+          expect(t.tone, `${email} ${t.text}`).not.toMatch(/\btext-gray-(300|400|500)\b/);
+        }
       }
       // The only control a header may hold: the owner's select-all box on the drafts list.
       const boxes = ths.flatMap((t) => t.boxes);
