@@ -26,8 +26,12 @@ export function openBookSaveError(r: SaveResult): string {
 
 const BACKSTOP_MS = 15000;
 
-/** The named result of the open builder's save (see SaveResult); 15 s backstop for every caller. */
-export function requestSave(opts: { target?: EventTarget; timeoutMs?: number } = {}): Promise<SaveResult> {
+/**
+ * The named result of the open builder's save (see SaveResult); 15 s backstop for every caller.
+ * `manual`: the user asked for this save (Save Draft, Ctrl/Cmd+S, Retry), so the builder shows the
+ * save overlay; every other caller leaves it off.
+ */
+export function requestSave(opts: { target?: EventTarget; timeoutMs?: number; manual?: boolean } = {}): Promise<SaveResult> {
   const target = opts.target ?? (typeof window === 'undefined' ? null : window);
   if (!target) return Promise.resolve({ kind: 'none' });
   return new Promise((resolve) => {
@@ -41,7 +45,7 @@ export function requestSave(opts: { target?: EventTarget; timeoutMs?: number } =
     };
     const event = new CustomEvent(OPEN_BOOK_SAVE_EVENT, {
       cancelable: true,
-      detail: { done: (r: SaveResult | boolean) => settle(toSaveResult(r)) },
+      detail: { done: (r: SaveResult | boolean) => settle(toSaveResult(r)), manual: !!opts.manual },
     });
     const claimed = !target.dispatchEvent(event);
     if (!claimed) {
@@ -106,14 +110,16 @@ export function whenIdle(
  */
 export function createSaveNowResponder(
   isBusy: () => boolean,
-  save: () => Promise<SaveResult | boolean>,
+  save: (req: { manual: boolean }) => Promise<SaveResult | boolean>,
   /** The wait for the other save ran out: keep the work in this browser. */
   onGaveUp?: () => void
 ) {
   const pending = new Set<() => void>();
   const onSaveNow = (event: Event) => {
     event.preventDefault(); // tells the caller an open book is answering this save request
-    const done = (event as CustomEvent<{ done?: (r: SaveResult | boolean) => void }>).detail?.done;
+    const detail = (event as CustomEvent<{ done?: (r: SaveResult | boolean) => void; manual?: boolean }>).detail;
+    const done = detail?.done;
+    const manual = !!detail?.manual;
     let cancel = () => {};
     const finish = (r: SaveResult) => {
       pending.delete(abort);
@@ -128,7 +134,7 @@ export function createSaveNowResponder(
       isBusy,
       () => {
         pending.delete(abort);
-        void save().then(
+        void save({ manual }).then(
           (r) => done?.(r),
           () => done?.({ kind: 'failed', reason: 'error' })
         );

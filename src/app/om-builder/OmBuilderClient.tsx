@@ -111,7 +111,7 @@ export default function OmBuilderClient() {
     const onKey = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.metaKey) && (e.key === 's' || e.key === 'S')) {
         e.preventDefault();
-        void requestSave();
+        void requestSave({ manual: true });
       }
     };
     window.addEventListener('keydown', onKey);
