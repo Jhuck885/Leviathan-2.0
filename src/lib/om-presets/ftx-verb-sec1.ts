@@ -33,13 +33,17 @@ export const FTX_VERB_SEC1: Record<string, string> = {
 
 export function resolvePurposeText(
   template: string,
-  opts: { description?: string; client?: string }
+  opts: { description?: string; client?: string; projectType?: string }
 ): string {
   let desc = (opts.description || '').trim();
   if (isStaleWetProjectPhrase(desc)) desc = '';
-  const project =
-    desc ||
-    (opts.client ? `${opts.client} Standard Turf Master Pump Control (MPC) system` : '') ||
-    'Standard Turf Master Pump Control (MPC) system';
+  const fb = (opts.projectType || '').toUpperCase() === 'FB';
+  const fallback = fb ? 'FloBoy system' : 'Standard Turf Master Pump Control (MPC) system';
+  const withClient = opts.client
+    ? fb
+      ? `${opts.client} FloBoy system`
+      : `${opts.client} Standard Turf Master Pump Control (MPC) system`
+    : '';
+  const project = desc || withClient || fallback;
   return template.replace(/\{PROJECT\}/g, project);
 }

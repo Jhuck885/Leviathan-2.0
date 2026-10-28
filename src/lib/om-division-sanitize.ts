@@ -123,6 +123,29 @@ export function sanitizePsFields(
   return next;
 }
 
+/** FloBoy department-name swap on PS go-by stock. Keeps Pump Station titles; Flowtronex → FloBoy only. */
+export function sanitizeFloboyBrandFields(
+  fields: Record<string, string>,
+  opts?: { description?: string; client?: string }
+): Record<string, string> {
+  const next: Record<string, string> = {};
+  for (const [id, raw] of Object.entries(fields)) {
+    let text = String(raw || '');
+    if (text) {
+      text = text.replace(/MCI Flowtronex/g, 'FloBoy').replace(/Flowtronex/g, 'FloBoy');
+    }
+    next[id] = text;
+  }
+  if (next.s1_1 && next.s1_1.includes('{PROJECT}')) {
+    next.s1_1 = resolvePurposeText(next.s1_1, {
+      description: opts?.description,
+      client: opts?.client,
+      projectType: 'FB',
+    });
+  }
+  return next;
+}
+
 
 export function pruneWetPaintFromPsDocument(doc: Document): void {
   const lines = Array.from(

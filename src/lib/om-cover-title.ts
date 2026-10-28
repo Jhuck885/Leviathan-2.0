@@ -28,6 +28,7 @@ export function coverJobTitle(opts: {
   }
 
   if (type === 'PS') return 'FTX Standard Turf MPC System';
+  if (type === 'FB') return 'FloBoy Standard Turf System';
   if (type === 'TRT') return 'Project';
   return 'Project';
 }
