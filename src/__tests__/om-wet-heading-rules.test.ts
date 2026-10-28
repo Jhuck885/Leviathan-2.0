@@ -123,8 +123,8 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
   floboy: {
     css: '57ae15cc6b62dc2652ccb6105b357be9745efd2bec853f8b809b7a91cdd820c2',
     header: '6f53682fc22d325c9816ef216732409564e56df96007bdb9f958e420af3afc6d',
-    html: 'bb987494d5885cbf17024cc6ebc834ebaee8c458af97ae2ea211fb25bcabe50e',
-    pdf: '74d420234887a3a150ab6cdacc7780d865dae6e1f6d474f1a4873f18df021064',
+    html: 'a729ab4432393077b79fde7bba18ff8d9e1e09989e11bfd5a77ca8453f1774bc',
+    pdf: '9d52fe3de7adf7aa3c69fbd1b71c123334db56372840da08aea8108fa7c6bbb1',
   },
 };
 

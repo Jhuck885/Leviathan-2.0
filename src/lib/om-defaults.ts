@@ -15,7 +15,7 @@ import { createWetPreventiveMaintenanceTable } from '@/lib/om-presets/wet-pm-tab
 import { type MediaMap, emptyMedia, getMedia } from '@/lib/om-media';
 import { isBlankOmSession } from '@/lib/om-blank-flag';
 import { tableLooksLikeWetIndex } from '@/lib/om-ftx-index-guard';
-import { sanitizePsFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
+import { sanitizePsFields, sanitizeFloboyBrandFields, stripForeignGoByFields } from '@/lib/om-division-sanitize';
 import { isPsHousingUnit, isPsWtp } from '@/lib/om-ps-templates';
 import { isWspDocType } from '@/lib/om-template-wsp';
 import { isPcnDocType } from '@/lib/om-template-pcn';
@@ -223,24 +223,30 @@ export function initialOmFields(
   fields = clearLegacyPackNotes(fields);
   fields = stripForeignGoByFields(fields, fieldType, locked.kind);
 
-  if (fieldType === 'PS') {
+  // FloBoy reuses the PS go-by stock path (shared FTX verbiage); brand swap runs after.
+  const seedAsPs = fieldType === 'PS' || fieldType === 'FB';
+  if (seedAsPs) {
     const housing = isPsHousingUnit(locked.psTemplateId);
     fields = housing ? applyHousingVerbiage(fields) : applyFtxStandardVerbiage(fields);
     fields = clearLegacyPackNotes(fields);
     fields = sanitizePsFields(fields, { description, client });
-    fields = stripForeignGoByFields(fields, 'PS', locked.kind);
+    fields = stripForeignGoByFields(fields, fieldType === 'FB' ? 'FB' : 'PS', locked.kind);
     if (!housing) {
+      const purposeOpts = { description, client, projectType: fieldType };
       if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
-        fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
+        fields.s1_1 = resolvePurposeText(fields.s1_1, purposeOpts);
       } else if (!String(fields.s1_1 || '').trim() && !(draftFields && 's1_1' in draftFields)) {
         fields.s1_1 = resolvePurposeText(
           applyFtxStandardVerbiage(tpl.emptyFieldMap()).s1_1 || '',
-          { description, client }
+          purposeOpts
         );
       }
     }
     if (isPsWtp(locked.psTemplateId) || /SOLEDAD/i.test(documentNumber)) {
       fields = applyWtpVerbiage(fields);
+    }
+    if (fieldType === 'FB') {
+      fields = sanitizeFloboyBrandFields(fields, { description, client });
     }
   }
 
@@ -267,10 +273,13 @@ export function initialOmFields(
     });
     fields = clearLegacyPackNotes(next);
     fields = stripForeignGoByFields(fields, fieldType, locked.kind);
-    if (fieldType === 'PS') fields = sanitizePsFields(fields, { description, client });
+    if (fieldType === 'PS' || fieldType === 'FB') {
+      fields = sanitizePsFields(fields, { description, client });
+      if (fieldType === 'FB') fields = sanitizeFloboyBrandFields(fields, { description, client });
+    }
   }
   if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
-    fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client });
+    fields.s1_1 = resolvePurposeText(fields.s1_1, { description, client, projectType: fieldType });
   }
 
   return fields;
@@ -322,7 +331,7 @@ export function initialOmMedia(
   }
 
   const type = lockDivision(projectType);
-  if (type !== 'PS' && type !== 'TRT') return stripRedundantTocTitles(map);
+  if (type !== 'PS' && type !== 'TRT' && type !== 'FB') return stripRedundantTocTitles(map);
   if (typeof window !== 'undefined') {
     try {
       const raw = JSON.parse(localStorage.getItem('mci_om_context') || '{}');
@@ -333,11 +342,11 @@ export function initialOmMedia(
       
     }
   }
-  const housing = type === 'PS' && isPsHousingUnit(psTemplateId);
+  const housing = (type === 'PS' || type === 'FB') && isPsHousingUnit(psTemplateId);
   // The RO Template brings its own tables and indexes; never add PS or WET stock tables to it.
   const roTemplate = type === 'TRT' && isRoTemplateId(wetTemplateId);
 
-  if (type === 'PS') {
+  if (type === 'PS' || type === 'FB') {
     map = stripWetIndexesFromPs(map);
     if (!housing) {
       const existing = getMedia(map, 's1_4');

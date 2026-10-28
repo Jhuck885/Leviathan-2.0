@@ -204,6 +204,7 @@ function registerOmBaseContext(entry: DocumentRegisterEntry, isNew: boolean): Re
     revisionLabel: entry.revisionLabel,
   };
   if (!wspRow && !engOmmRow && entry.projectType === 'PS') ctx.psTemplateId = DEFAULT_PS_TEMPLATE_ID;
+  if (!wspRow && !engOmmRow && entry.projectType === 'FB') ctx.psTemplateId = DEFAULT_PS_TEMPLATE_ID;
   if (!wspRow && !engOmmRow && entry.projectType === 'TRT') ctx.wetTemplateId = isNew ? NEW_BOOK_WET_TEMPLATE_ID : DEFAULT_WET_TEMPLATE_ID;
   if (!wspRow && !engOmmRow && entry.projectType === 'CP') ctx.psTemplateId = DEFAULT_CP_TEMPLATE_ID;
   if (wspRow) ctx.wspTemplateId = defaultWspTemplateId(entry.projectType);

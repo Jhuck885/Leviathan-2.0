@@ -57,6 +57,9 @@ export const WET_LOGO_PATH = '/branding/WET_Primary_Logo_2026.png';
 /** WET running header: the 2026 mark without the "A brand of Motor Controls Inc." line, which is unreadable at 34px. */
 export const WET_HEADER_LOGO_PATH = '/branding/WET_Primary_Logo_2026_header.png';
 
+/** Slot for the official FloBoy primary PNG once VERT/Designer supply it. Wordmark stays until then. */
+export const FLOBOY_LOGO_PATH = '/branding/MCI_FLOBOY_Primary_Logo.png';
+
 const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);
 
 export function brandingFromProjectType(projectType: string): BrandingKey {
