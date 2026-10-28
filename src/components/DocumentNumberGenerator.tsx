@@ -26,6 +26,11 @@ import {
   formatRevisionTag,
 } from '@/domain/document-number';
 import {
+  FLOBOY_STATIONS,
+  FLOBOY_BRAND_PREFIX,
+  floboyStationById,
+} from '@/domain/config/floboy-stations';
+import {
   listRegister,
   addToRegister,
   deleteRegisterEntry,
@@ -82,6 +87,8 @@ const DELETE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-
 
 export function DocumentNumberGenerator() {
   const [projectType, setProjectType] = useState<ProjectTypeCode | null>(null);
+  /** FloBoy station id from FLOBOY_STATIONS (e.g. cortex). Required when projectType is FB. */
+  const [floboyStationId, setFloboyStationId] = useState<string>('');
   const [projectNumber, setProjectNumber] = useState('');
   const [client, setClient] = useState('');
   const [description, setDescription] = useState('');
@@ -221,8 +228,9 @@ export function DocumentNumberGenerator() {
   const isEngOmm = isEngineeringOmm(category, currentDocType);
   const isPcn = isPcnDoc(category, currentDocType);
 
+  const floboyStation = projectType === 'FB' ? floboyStationById(floboyStationId) : undefined;
   const fullNumber =
-    projectType && projectNumber && currentDocType && revision
+    projectType && projectNumber && currentDocType && revision && (projectType !== 'FB' || !!floboyStation)
       ? buildDocumentNumber({
           projectType,
           projectNumber,
@@ -232,6 +240,7 @@ export function DocumentNumberGenerator() {
           docType: currentDocType,
           revision,
           revisionType: revisionType!,
+          floboyStationId: projectType === 'FB' ? floboyStationId : null,
         })
       : null;
 
@@ -267,6 +276,8 @@ export function DocumentNumberGenerator() {
 
   function selectProject(code: ProjectTypeCode) {
     setProjectType(code);
+    // FloBoy station numbers need a station; default the sole Cortex entry when FB is picked.
+    setFloboyStationId(code === 'FB' && FLOBOY_STATIONS.length === 1 ? FLOBOY_STATIONS[0].id : code === 'FB' ? '' : '');
     setCategory(null);
     setDiscipline('');
     setDocType('');
@@ -309,7 +320,12 @@ export function DocumentNumberGenerator() {
   /** Adds the generated number to the register; the saved row, or null after telling the user why not. */
   async function registerNumber(): Promise<DocumentRegisterEntry | null> {
     if (!fullNumber || !projectType || !category || !revision || !revisionType) return null;
-    const baseKey = buildBaseKey(projectType, projectNumber, currentDocType);
+    const baseKey = buildBaseKey(
+      projectType,
+      projectNumber,
+      currentDocType,
+      projectType === 'FB' ? floboyStation?.code : null
+    );
     if (!baseKey) return null;
     try {
       const row = await addToRegister({
@@ -602,6 +618,7 @@ export function DocumentNumberGenerator() {
 
   function resetForm() {
     setProjectType(null);
+    setFloboyStationId('');
     setProjectNumber('');
     setClient('');
     setDescription('');
@@ -631,15 +648,25 @@ export function DocumentNumberGenerator() {
         { label: 'PCN', value: 'PCN', filled: true },
         { label: 'NUMBER', value: projectNumber.replace(/^PCN[\s\-–—]*/i, '') || null, filled: !!projectNumber },
       ]
-    : [
-        { label: 'MCI', value: 'MCI', filled: true },
-        { label: 'TYPE', value: projectType, filled: !!projectType },
-        { label: 'PROJ NO.', value: projectNumber || null, filled: !!projectNumber },
-        { label: 'CLIENT', value: client || null, filled: !!client },
-        { label: 'DESCRIPTION', value: description || null, filled: !!description },
-        { label: 'DOC TYPE', value: currentDocType || null, filled: !!currentDocType },
-        { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
-      ];
+    : projectType === 'FB'
+      ? [
+          { label: FLOBOY_BRAND_PREFIX, value: FLOBOY_BRAND_PREFIX, filled: true },
+          { label: 'STATION', value: floboyStation?.code || null, filled: !!floboyStation },
+          { label: 'PROJ NO.', value: projectNumber || null, filled: !!projectNumber },
+          { label: 'DOC TYPE', value: currentDocType || null, filled: !!currentDocType },
+          { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
+        ]
+      : [
+          { label: 'MCI', value: 'MCI', filled: true },
+          { label: 'TYPE', value: projectType, filled: !!projectType },
+          { label: 'PROJ NO.', value: projectNumber || null, filled: !!projectNumber },
+          { label: 'CLIENT', value: client || null, filled: !!client },
+          { label: 'DESCRIPTION', value: description || null, filled: !!description },
+          { label: 'DOC TYPE', value: currentDocType || null, filled: !!currentDocType },
+          { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
+        ];
+  // FloBoy station numbers use hyphens throughout (FP-CTX-…); MCI uses an en-dash after the brand.
+  const formatSep = (i: number) => (projectType === 'FB' || isPcn ? '-' : i === 2 ? '-' : EM);
 
   return (
     <div className="bg-[#f5f5f5]">
@@ -654,7 +681,7 @@ export function DocumentNumberGenerator() {
           <div className="font-mono text-xs text-white font-semibold px-3.5 flex items-center flex-1 overflow-hidden whitespace-nowrap">
             {formatParts.map((p, i) => (
               <span key={p.label}>
-                {i > 0 && <span className="text-white/40 mx-0.5">{i === 2 ? '-' : EM}</span>}
+                {i > 0 && <span className="text-white/40 mx-0.5">{formatSep(i)}</span>}
                 {p.filled ? (
                   <span className="text-white font-bold">{p.value}</span>
                 ) : (
@@ -706,6 +733,31 @@ export function DocumentNumberGenerator() {
           <p className="text-[11px] text-gray-500 mt-3">
             <strong>PS</strong> → Flowtronex (PS Go-By) · <strong>TRT</strong> → WET · <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI · <strong>ENG</strong> → Engineering. A PCN number is PCN- and the number you enter.
           </p>
+          {projectType === 'FB' ? (
+            <div className="mt-3 pt-3 border-t border-gray-100" data-testid="floboy-station-picker">
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-2">
+                FloBoy station
+              </label>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                {FLOBOY_STATIONS.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => setFloboyStationId(st.id)}
+                    className={`flex flex-col items-center justify-center py-2.5 px-2 rounded-md border-2 cursor-pointer transition-all ${
+                      floboyStationId === st.id ? 'border-mci-red bg-mci-red-light' : 'border-mci-border bg-gray-50 hover:border-mci-red'
+                    }`}
+                  >
+                    <span className={`font-mono text-sm font-bold ${floboyStationId === st.id ? 'text-mci-red' : 'text-mci-charcoal'}`}>{st.code}</span>
+                    <span className={`text-[11px] font-medium ${floboyStationId === st.id ? 'text-mci-red-dark' : 'text-gray-500'}`}>{st.label}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-gray-500 mt-2">
+                Number form: <span className="font-mono">{FLOBOY_BRAND_PREFIX}-&lt;station&gt;-&lt;doc #&gt;-&lt;doc type&gt;-REV…</span> (e.g. FP-CTX-9999997-OMM-REV0.1).
+              </p>
+            </div>
+          ) : null}
         </div>
 
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">

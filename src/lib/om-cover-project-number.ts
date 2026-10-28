@@ -51,6 +51,16 @@ export function coverProjectNumberLine(ctx: {
   if (/^PCN[-–—]/i.test(doc)) return doc;
   const parts = tokens(doc);
 
+  // FloBoy station form: FP-CTX-<doc#>-OMM-REV… → cover line FP-CTX-<doc#>-OMM (no REV).
+  if (parts.length >= 3 && /^FP$/i.test(parts[0])) {
+    const station = parts[1];
+    const num = parts[2];
+    const kind = coverDocTypeCode(doc, ctx.docType);
+    if (station && num && !/^REV/i.test(num)) {
+      return `FP-${station}-${num}-${kind}`;
+    }
+  }
+
   let type = '';
   let num = '';
   if (parts.length >= 3 && /^MCI$/i.test(parts[0])) {

@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildBaseKey,
   buildDocumentNumber,
   formatRevisionTag,
   parseDocumentNumber,
   replaceRevisionSegment,
   type DocumentNumberParts,
 } from '@/domain/document-number';
+import { FLOBOY_BRAND_PREFIX, FLOBOY_STATIONS } from '@/domain/config/floboy-stations';
 
 const parts = {
   projectType: 'PS',
@@ -51,5 +53,51 @@ describe('document number', () => {
 
   it('builds PCN numbers', () => {
     expect(buildDocumentNumber({ ...parts, docType: 'PCN', projectNumber: 'PCN-77' })).toBe('PCN-77');
+  });
+});
+
+describe('FloBoy station document numbers (FP-CTX-…)', () => {
+  const cortex = FLOBOY_STATIONS.find((s) => s.id === 'cortex')!;
+  const fbParts = {
+    ...parts,
+    projectType: 'FB',
+    projectNumber: '9999997',
+    floboyStationId: cortex.id,
+    revision: '0.1',
+  } as DocumentNumberParts;
+
+  it('exposes Cortex as the first config-driven station', () => {
+    expect(FLOBOY_BRAND_PREFIX).toBe('FP');
+    expect(cortex.code).toBe('CTX');
+    expect(cortex.label).toBe('Cortex');
+  });
+
+  it('builds FP-CTX-<doc#>-OMM-REV… and parses back with station baseKey', () => {
+    const num = buildDocumentNumber(fbParts);
+    expect(num).toBe('FP-CTX-9999997-OMM-REV0.1');
+    expect(parseDocumentNumber(num!)).toEqual({
+      projectType: 'FB',
+      projectNumber: '9999997',
+      docType: 'OMM',
+      revision: '0.1',
+      baseKey: 'FB|CTX|9999997|OMM',
+      stationCode: 'CTX',
+    });
+    expect(buildBaseKey('FB', '9999997', 'OMM', 'CTX')).toBe('FB|CTX|9999997|OMM');
+  });
+
+  it('refuses FB without a known station id', () => {
+    expect(buildDocumentNumber({ ...fbParts, floboyStationId: null })).toBeNull();
+    expect(buildDocumentNumber({ ...fbParts, floboyStationId: 'nope' })).toBeNull();
+  });
+
+  it('still parses legacy MCI-FB-… numbers without a station', () => {
+    expect(parseDocumentNumber('MCI-FB-9999997-OMM-REV0')).toEqual({
+      projectType: 'FB',
+      projectNumber: '9999997',
+      docType: 'OMM',
+      revision: '0',
+      baseKey: 'FB|9999997|OMM',
+    });
   });
 });
