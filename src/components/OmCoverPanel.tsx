@@ -244,9 +244,11 @@ export function OmCoverPanel({
                   : 'w-full text-[15px] font-bold uppercase tracking-wide px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red'
               }
             />
+            {readOnly ? null : (
             <p className="text-[10px] text-gray-400 mt-1">
               You own this line. Backspace works. Empty field prints TITLE.
             </p>
+            )}
           </div>
 
           <div>
@@ -284,9 +286,11 @@ export function OmCoverPanel({
                 <span className="text-[11px] text-gray-500">%</span>
               </div>
             </div>
+            {readOnly ? null : (
             <p className="text-[10px] text-gray-400 mt-1">
               Official {label} logo. Enter width as percent of the page (20–90).
             </p>
+            )}
           </div>
 
           <div className="rounded border border-gray-200 bg-gray-50 px-3 py-3 space-y-2">

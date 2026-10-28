@@ -109,7 +109,11 @@ describe('other O&M pickers are unchanged', () => {
     expect(render('CP', '', 'cp-vms-omm')).toEqual(CP_OM_TEMPLATES.map((t) => ({ value: t.id, label: t.label })));
   });
 
-  it('non-WET project types show no template picker', () => {
-    expect(render('ENG')).toEqual([]);
+  it('ENG O&M picker offers Blank (Masters optgroup needs onFromMasterChange)', () => {
+    expect(render('ENG')).toEqual([{ value: 'blank', label: 'ENG · Blank' }]);
+  });
+
+  it('FB O&M picker lists the PS built-ins (FloBoy default bake)', () => {
+    expect(render('FB').map((o) => o.value)).toEqual(PS_OM_TEMPLATES.map((t) => t.id));
   });
 });

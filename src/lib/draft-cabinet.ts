@@ -31,7 +31,7 @@ import {
 } from './om-number-target';
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
-import { isPlaceholderDocNumber, LINK_CTX_KEYS_COPY, MASTER_NUMBER_KEY, renumberManualStatus, withoutManualStatus } from './om-unnumbered';
+import { isPlaceholderDocNumber, LINK_CTX_KEYS_COPY, MASTER_NUMBER_KEY, renumberManualStatus, withoutManualStatus, unnumberedDisplayName } from './om-unnumbered';
 import { isOwner } from './owner';
 import { assertBookAccess, bookAccess, MasterKeepsKeyError, MasterStaleError } from './book-access';
 import { bookRole, looksPlaceholder } from './om-book-role';
@@ -45,8 +45,9 @@ import {
 } from '@/repositories/implementations/prisma-om-manual-repository';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 import { RegisterGateError, REGISTER_UNAVAILABLE_MESSAGE, storeWithRegisterRow } from './register-new-book';
-import { preserveLinkCtx, masterLockLabel, withoutLinkCtx, WORKING_OF_KEY } from './om-master-link';
+import { preserveLinkCtx, masterLockLabel, withoutLinkCtx, WORKING_OF_KEY, MASTER_NAME_KEY, masterNameOf, publishedAtOf, masterDivisionOf } from './om-master-link';
 import { masterPublicSummary, publishedOnYmd } from './master-public-view';
+import { isWetBrandedMaster } from './om-brand-resolve';
 import { prisma } from './prisma';
 
 const NO_DIVISION_MESSAGE =
@@ -388,6 +389,11 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     if (role === 'master' || storedCtx?.manualStatus === 'Master') {
       nextCtx.manualStatus = 'Master';
       delete nextCtx[WORKING_OF_KEY];
+      // Owner Name field: masterName is a normal direct save (not a key rename). Link keys stay
+      // server-owned via preserveLinkCtx; the picker name is the one exception.
+      const incomingName = String(rawCtx[MASTER_NAME_KEY] ?? '').trim();
+      if (incomingName) nextCtx[MASTER_NAME_KEY] = incomingName;
+      else delete nextCtx[MASTER_NAME_KEY];
       // Stale-tab guard: a Master save must carry the updatedAt it was loaded at.
       const base = String(body.baseUpdatedAt ?? '').trim();
       const serverAt = prev?.updatedAt != null ? new Date(String(prev.updatedAt)).toISOString() : '';
@@ -547,6 +553,90 @@ export async function listBooks(email?: string): Promise<{
     database: sawServer || sawDrive,
     driveConfigured: driveDraftsConfigured(),
   };
+}
+
+/** Exact keys returned by GET /api/masters (picker). No person identity, no time-of-day. */
+export const MASTER_PICKER_KEYS = ['masterNumber', 'name', 'division', 'kind', 'publishedOn'] as const;
+
+export type MasterPickerRow = {
+  masterNumber: string;
+  name: string;
+  division: string;
+  kind: string;
+  publishedOn: string;
+};
+
+/**
+ * Named Masters for the unified template picker. Unnamed Masters (no masterName and no fixed
+ * display name) stay out. Never returns Working. Shape is the same for owner and non-owner:
+ * date-only publishedOn, never a person name or a time.
+ */
+export async function listMasters(_email: string): Promise<{ masters: MasterPickerRow[]; database: boolean }> {
+  const byKey = new Map<string, BookSummary>();
+  let sawServer = false;
+
+  if (isDatabaseConfigured()) {
+    const rows = await getPrismaOmManualRepository().listSummaries(BOOK_LIST_LIMIT, 'books');
+    sawServer = true;
+    rows.forEach((row) => {
+      if (isTemplateNumber(row.documentNumber) || row.status === 'template') return;
+      byKey.set(keyOf(row.documentNumber) || row.id, summaryFromRecord(row));
+    });
+  }
+
+  if (driveDraftsConfigured()) {
+    try {
+      const files = await listDraftsFromDrive();
+      files.forEach((row) => {
+        if (isTemplateNumber(row.documentNumber)) return;
+        const key = keyOf(row.documentNumber) || row.id;
+        const prev = byKey.get(key);
+        if (!prev || String(row.updatedAt) > String(prev.updatedAt)) byKey.set(key, row);
+      });
+    } catch (err) {
+      console.error('list Drive masters', err);
+    }
+  }
+
+  const masters: MasterPickerRow[] = [];
+  for (const d of byKey.values()) {
+    if (bookRole(d.documentNumber, d) !== 'master') continue;
+    const rawCtx = (d as { ctx?: unknown }).ctx;
+    const ctx: Record<string, unknown> =
+      rawCtx && typeof rawCtx === 'object' && !Array.isArray(rawCtx)
+        ? { ...(rawCtx as Record<string, unknown>) }
+        : {
+            projectType: d.projectType,
+            masterName: d.masterName,
+            manualStatus: d.manualStatus,
+          };
+    if (d.masterName && !ctx.masterName) ctx.masterName = d.masterName;
+    if (d.manualStatus && !ctx.manualStatus) ctx.manualStatus = d.manualStatus;
+    if (d.projectType && !ctx.projectType) ctx.projectType = d.projectType;
+    const named = masterNameOf(ctx) || String(d.masterName || '').trim();
+    const fixed = unnumberedDisplayName(d.documentNumber);
+    // Cheaky: unnamed Masters stay out of the picker (no "(unnamed)" fallback).
+    if (!named && !fixed) continue;
+    const name = named || String(fixed);
+    const division =
+      masterDivisionOf(ctx) ||
+      (isWetBrandedMaster(d.documentNumber) ? 'TRT' : '') ||
+      String(ctx.projectType || d.projectType || 'PS').trim().toUpperCase() ||
+      'PS';
+    const kind = String(ctx.docType || 'OMM').trim().toUpperCase() || 'OMM';
+    const publishedOn =
+      publishedOnYmd(publishedAtOf(ctx)) || publishedOnYmd(d.updatedAt) || '';
+    masters.push({
+      masterNumber: d.documentNumber,
+      name,
+      division,
+      kind,
+      publishedOn,
+    });
+  }
+
+  masters.sort((a, b) => a.name.localeCompare(b.name) || a.masterNumber.localeCompare(b.masterNumber));
+  return { masters, database: sawServer || driveDraftsConfigured() };
 }
 
 /** `failOnDriveError`: a Drive read that fails throws instead of reading as no Drive copy. */
