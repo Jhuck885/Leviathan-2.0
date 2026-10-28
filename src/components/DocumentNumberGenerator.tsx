@@ -883,16 +883,16 @@ export function DocumentNumberGenerator() {
               <button type="button" disabled={!canAdd} onClick={handleAddToRegister} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-mci-red text-white border-mci-red uppercase tracking-wide h-9 disabled:opacity-35 hover:bg-mci-red-dark">+ Add to Register</button>
             )}
             {category === 'om' && fullNumber && (
-              <button type="button" disabled={!canOpenOm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
+              <button type="button" disabled={!canOpenOm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-[#1565A3] text-white border-[#1565A3] uppercase tracking-wide h-9 hover:bg-[#0F4F82] disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
             )}
             {isEngOmm && fullNumber && (
-              <button type="button" disabled={!canOpenEngOmm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
+              <button type="button" disabled={!canOpenEngOmm || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-[#1565A3] text-white border-[#1565A3] uppercase tracking-wide h-9 hover:bg-[#0F4F82] disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
             )}
             {isWsp && fullNumber && (
-              <button type="button" disabled={!canOpenWsp || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
+              <button type="button" disabled={!canOpenWsp || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-[#1565A3] text-white border-[#1565A3] uppercase tracking-wide h-9 hover:bg-[#0F4F82] disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
             )}
             {isPcn && fullNumber && (
-              <button type="button" disabled={!canOpenPcn || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-indigo-900 text-white border-indigo-900 uppercase tracking-wide h-9 hover:bg-indigo-950 disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
+              <button type="button" disabled={!canOpenPcn || opening !== null} aria-busy={opening === 'generator'} onClick={() => launchOnce('generator', registerAndOpen)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-[#1565A3] text-white border-[#1565A3] uppercase tracking-wide h-9 hover:bg-[#0F4F82] disabled:opacity-35">{opening === 'generator' ? 'Opening\u2026' : 'Register & Open'}</button>
             )}
             <button type="button" onClick={resetForm} className="inline-flex items-center gap-1.5 text-xs font-semibold px-4 py-2 rounded border-[1.5px] bg-transparent text-gray-500 border-gray-300 uppercase tracking-wide h-9 hover:bg-gray-50">Reset</button>
           </div>
@@ -968,13 +968,13 @@ export function DocumentNumberGenerator() {
                       <td className="px-2 py-2 text-[10px]">{r.projectType}</td>
                       <td className="px-2 py-2 whitespace-nowrap">
                         {(r.category === 'om' || isEngineeringOmm(r.category, r.docType)) && r.status === 'Current' && (
-                          <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1 disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'O&M'}</button>
+                          <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white mr-1 hover:bg-[#0F4F82] disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'O&M'}</button>
                         )}
                         {isPcnDoc(r.category, r.docType) && r.status === 'Current' && (
-                          <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1 disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'PCN'}</button>
+                          <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white mr-1 hover:bg-[#0F4F82] disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'PCN'}</button>
                         )}
                         {isWspDocType(r.docType) && r.status === 'Current' && (
-                          <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-indigo-900 text-white mr-1 disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'WSP'}</button>
+                          <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white mr-1 hover:bg-[#0F4F82] disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'WSP'}</button>
                         )}
                         {canRemoveRows ? (
                           <button type="button" onClick={() => deleteEntry(r.id)} aria-label={`Delete ${r.documentNumber}`} title="Delete this entry and its saved book" className={DELETE_BUTTON_CLASS}>Delete</button>
