@@ -106,11 +106,9 @@ describe('FloBoy config seed (PR1)', () => {
     expect(fbTitles.some((t) => /Pump Station/i.test(t))).toBe(true);
   });
 
-  it('logo slot path is ready; runtime still uses wordmark until PNG lands', () => {
+  it('FB cover/header logo resolves to the FloBoy Cortex PNG path', () => {
     expect(FLOBOY_LOGO_PATH).toBe('/branding/MCI_FLOBOY_Primary_Logo.png');
-    const url = brandLogoDataUrl('FB');
-    expect(url.startsWith('data:image/svg+xml')).toBe(true);
-    expect(url).toContain('FloBoy');
+    expect(brandLogoDataUrl('FB')).toBe(FLOBOY_LOGO_PATH);
   });
 
   it('new FB book seeds FloBoy body text and keeps Pump Station titles', () => {

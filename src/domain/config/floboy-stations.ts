@@ -1,36 +1,58 @@
 /**
- * FloBoy station types for document numbers.
- * Brand prefix FP + station code (e.g. CTX) are config, not hard-coded in UI/parsers.
- * More stations may be added later; Cortex is first (VERT 2026-10-28).
+ * FloBoy packaged documents.
+ * Cortex is one fixed-name doc: FloBoy-Cortex-OMM-REV<XX> (VERT 2026-10-28 17:14 CT).
+ * No FP-CTX / per-project numbers. Only the REV segment changes.
  */
-export const FLOBOY_BRAND_PREFIX = 'FP' as const;
-
-export interface FloBoyStation {
+export interface FloBoyPackagedDoc {
   /** Stable id for form state / APIs. */
   id: string;
   /** Generator label. */
   label: string;
-  /** Station code in the number: FP-<code>-<doc#>-<docType>-REV… */
-  code: string;
+  /** Stored number without REV (cover line): FloBoy-Cortex-OMM */
+  documentBase: string;
+  /** Register baseKey; one Current row per baseKey. */
+  baseKey: string;
+  /** Synthetic projectNumber for parse / isDocumentNumber (letters only). */
+  projectNumber: string;
+  docType: string;
 }
 
-export const FLOBOY_STATIONS: readonly FloBoyStation[] = [
-  { id: 'cortex', label: 'Cortex', code: 'CTX' },
+export const FLOBOY_PACKAGED_DOCS: readonly FloBoyPackagedDoc[] = [
+  {
+    id: 'cortex',
+    label: 'Cortex',
+    documentBase: 'FloBoy-Cortex-OMM',
+    baseKey: 'FB|Cortex|OMM',
+    projectNumber: 'Cortex',
+    docType: 'OMM',
+  },
 ] as const;
 
-export function floboyStationById(id: string | null | undefined): FloBoyStation | undefined {
+/** @deprecated Alias — packaged docs replaced stations (no FP/CTX codes). */
+export const FLOBOY_STATIONS = FLOBOY_PACKAGED_DOCS;
+
+export function floboyPackagedById(id: string | null | undefined): FloBoyPackagedDoc | undefined {
   const key = String(id || '').trim().toLowerCase();
   if (!key) return undefined;
-  return FLOBOY_STATIONS.find((s) => s.id === key);
+  return FLOBOY_PACKAGED_DOCS.find((s) => s.id === key);
 }
 
-export function floboyStationByCode(code: string | null | undefined): FloBoyStation | undefined {
-  const key = String(code || '').trim().toUpperCase();
-  if (!key) return undefined;
-  return FLOBOY_STATIONS.find((s) => s.code.toUpperCase() === key);
+/** @deprecated Use floboyPackagedById. */
+export function floboyStationById(id: string | null | undefined): FloBoyPackagedDoc | undefined {
+  return floboyPackagedById(id);
 }
 
-/** Alternation of station codes for regex builders (e.g. CTX). */
-export function floboyStationCodesAlternation(): string {
-  return FLOBOY_STATIONS.map((s) => s.code.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|');
+export function floboyPackagedByDocumentBase(raw: string | null | undefined): FloBoyPackagedDoc | undefined {
+  const s = String(raw || '').trim();
+  if (!s) return undefined;
+  // Match documentBase or full number with REV…
+  const upper = s.replace(/-REV[0-9A-Za-z.]+$/i, '');
+  return FLOBOY_PACKAGED_DOCS.find(
+    (d) => d.documentBase.toLowerCase() === upper.toLowerCase() || d.documentBase.toLowerCase() === s.toLowerCase()
+  );
+}
+
+/** True when a Master / number is the FloBoy Cortex packaged doc (no Create-from-Master). */
+export function isFloboyPackagedDocumentNumber(raw: string | null | undefined): boolean {
+  return !!floboyPackagedByDocumentBase(raw);
 }

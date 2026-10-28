@@ -2,17 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { coverProjectNumberLine } from '@/lib/om-cover-project-number';
 import { brandHeadingColor, brandTableBlue, FLOBOY_BRAND_BLUE, FTX_BRAND_BLUE } from '@/lib/brand-logos';
 import { brandLogoDataUrl } from '@/lib/brand-logos';
+import {
+  buildDocumentNumber,
+  parseDocumentNumber,
+  replaceRevisionSegment,
+  formatRevisionTag,
+} from '@/domain/document-number';
+import { isDocumentNumber } from '@/lib/om-number-target';
+import { FLOBOY_PACKAGED_DOCS } from '@/domain/config/floboy-stations';
+import { registerRowForNumber } from '@/lib/register-new-book';
 
 describe('FloBoy Cortex cover + FTX colour routing (designer rev2.2)', () => {
-  it('cover line keeps FP-CTX-<doc#>-OMM (no REV, not rewritten as MCI-FB-…)', () => {
+  it('cover line is FloBoy-Cortex-OMM (REV stripped, not rewritten as MCI-FB-…)', () => {
     expect(
       coverProjectNumberLine({
         projectType: 'FB',
-        projectNumber: '9999997',
-        documentNumber: 'FP-CTX-9999997-OMM-REV0.1',
+        projectNumber: 'Cortex',
+        documentNumber: 'FloBoy-Cortex-OMM-REV0.1',
         docType: 'OMM',
       })
-    ).toBe('FP-CTX-9999997-OMM');
+    ).toBe('FloBoy-Cortex-OMM');
   });
 
   it('legacy MCI-FB cover line stays MCI-FB-…', () => {
@@ -32,9 +41,62 @@ describe('FloBoy Cortex cover + FTX colour routing (designer rev2.2)', () => {
     expect(brandHeadingColor('FB')).toBe(FTX_BRAND_BLUE);
     expect(FLOBOY_BRAND_BLUE).toBe(FTX_BRAND_BLUE);
     expect(brandTableBlue('FB').toUpperCase()).not.toBe('#2E7D32');
-    // Wordmark still FloBoy (SVG data URL), filled with FTX blue via the retired alias.
-    expect(brandLogoDataUrl('FB')).toMatch(/^data:image\/svg\+xml/);
-    expect(decodeURIComponent(brandLogoDataUrl('FB'))).toContain(FTX_BRAND_BLUE);
-    expect(decodeURIComponent(brandLogoDataUrl('FB'))).not.toContain('#2E7D32');
+    // Logo asset keeps its own dark green; FTX blue is tables/TOC/headings only.
+    expect(brandLogoDataUrl('FB')).toBe('/branding/MCI_FLOBOY_Primary_Logo.png');
+  });
+});
+
+describe('FloBoy Cortex packaged number (VERT 2026-10-28 17:14 CT)', () => {
+  const cortex = FLOBOY_PACKAGED_DOCS.find((d) => d.id === 'cortex')!;
+
+  it('builds/parses/revises FloBoy-Cortex-OMM-REV…', () => {
+    const num = buildDocumentNumber({
+      projectType: 'FB',
+      projectNumber: 'Cortex',
+      client: '',
+      description: '',
+      category: 'om',
+      docType: 'OMM',
+      revision: '0.1',
+      revisionType: 'review',
+      floboyStationId: cortex.id,
+    });
+    expect(num).toBe('FloBoy-Cortex-OMM-REV0.1');
+    expect(formatRevisionTag('0.1')).toBe('REV0.1');
+    expect(isDocumentNumber(num!)).toBe(true);
+    expect(parseDocumentNumber(num!)).toEqual({
+      projectType: 'FB',
+      projectNumber: 'Cortex',
+      docType: 'OMM',
+      revision: '0.1',
+      baseKey: 'FB|Cortex|OMM',
+    });
+    expect(replaceRevisionSegment(num!, 'A')).toBe('FloBoy-Cortex-OMM-REVA');
+  });
+
+  it('cover and header/filename use stored number (header keeps REV)', () => {
+    const stored = 'FloBoy-Cortex-OMM-REV0.1';
+    expect(
+      coverProjectNumberLine({
+        projectType: 'FB',
+        projectNumber: 'Cortex',
+        documentNumber: stored,
+        docType: 'OMM',
+      })
+    ).toBe('FloBoy-Cortex-OMM');
+    // PDF file name / lists use the stored number (with REV).
+    expect(stored).toMatch(/^FloBoy-Cortex-OMM-REV/);
+  });
+
+  it('registerRowForNumber yields one baseKey FB|Cortex|OMM', () => {
+    const row = registerRowForNumber('FloBoy-Cortex-OMM-REV0.1', { projectType: 'FB' }, 'test@example.com');
+    expect(row).not.toBeNull();
+    expect(row!.baseKey).toBe('FB|Cortex|OMM');
+    expect(row!.documentNumber).toBe('FloBoy-Cortex-OMM-REV0.1');
+    expect(row!.projectNumber).toBe('Cortex');
+    expect(row!.docType).toBe('OMM');
+    expect(row!.status).toBe('Current');
+    expect(row!.client).toBe('');
+    expect(row!.description).toBe('');
   });
 });

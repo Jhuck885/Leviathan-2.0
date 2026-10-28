@@ -51,14 +51,11 @@ export function coverProjectNumberLine(ctx: {
   if (/^PCN[-–—]/i.test(doc)) return doc;
   const parts = tokens(doc);
 
-  // FloBoy station form: FP-CTX-<doc#>-OMM-REV… → cover line FP-CTX-<doc#>-OMM (no REV).
-  if (parts.length >= 3 && /^FP$/i.test(parts[0])) {
-    const station = parts[1];
-    const num = parts[2];
-    const kind = coverDocTypeCode(doc, ctx.docType);
-    if (station && num && !/^REV/i.test(num)) {
-      return `FP-${station}-${num}-${kind}`;
-    }
+  // FloBoy packaged: FloBoy-Cortex-OMM-REV… → cover line FloBoy-Cortex-OMM (REV stripped).
+  if (/^FloBoy-/i.test(doc)) {
+    const withoutRev = doc.replace(/-REV[0-9A-Za-z.]+$/i, '');
+    if (withoutRev && withoutRev !== doc) return withoutRev;
+    if (/^FloBoy-.+-OMM$/i.test(doc)) return doc;
   }
 
   let type = '';

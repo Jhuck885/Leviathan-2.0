@@ -3,10 +3,9 @@
 import type { ProjectTypeCode, DocumentCategory, RevisionType } from './types';
 import { DOC_TYPE_NAMES, REVISION_LABELS } from './config/taxonomies';
 import {
-  FLOBOY_BRAND_PREFIX,
-  floboyStationByCode,
-  floboyStationById,
-  floboyStationCodesAlternation,
+  FLOBOY_PACKAGED_DOCS,
+  floboyPackagedByDocumentBase,
+  floboyPackagedById,
 } from './config/floboy-stations';
 
 const EM = '\u2013'; 
@@ -21,7 +20,7 @@ export interface DocumentNumberParts {
   docType: string;
   revision: string;
   revisionType: RevisionType;
-  /** FloBoy station id from FLOBOY_STATIONS (e.g. cortex). Required for FB station numbers. */
+  /** FloBoy packaged doc id (e.g. cortex). Required for FB packaged numbers. */
   floboyStationId?: string | null;
 }
 
@@ -36,24 +35,29 @@ export function formatRevisionTag(revision: string): string {
 
 export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
   const { projectType, projectNumber, client, description, docType, revision, floboyStationId } = parts;
-  if (!projectType || !projectNumber.trim() || !docType || !revision) return null;
+  if (!projectType || !docType || !revision) return null;
 
   if (docType.toUpperCase() === 'PCN') {
+    if (!projectNumber.trim()) return null;
     const n = projectNumber.trim().replace(/^PCN[\s\-–—]*/i, '');
     if (!n) return null;
     return `PCN-${n}`;
   }
 
   const revTag = formatRevisionTag(revision);
-  const num = projectNumber.trim();
+  if (!revTag) return null;
 
-  // FloBoy station form: FP-CTX-<doc#>-OMM-REV0.1 (VERT 2026-10-28). Doc type from the same
-  // generator field as other brands; REV via formatRevisionTag. No client/description middle.
+  // FloBoy packaged form: FloBoy-Cortex-OMM-REV0.1 (VERT 2026-10-28 17:14 CT).
+  // Fixed name; only REV changes. No FP-CTX / per-project numbers / client / description.
   if (projectType === 'FB') {
-    const station = floboyStationById(floboyStationId);
-    if (!station) return null;
-    return [FLOBOY_BRAND_PREFIX, HY, station.code, HY, num, HY, docType, HY, revTag].join('');
+    const pkg = floboyPackagedById(floboyStationId);
+    if (!pkg) return null;
+    if (docType.toUpperCase() !== pkg.docType.toUpperCase()) return null;
+    return `${pkg.documentBase}-${revTag}`;
   }
+
+  if (!projectNumber.trim()) return null;
+  const num = projectNumber.trim();
 
   return [
     'MCI',
@@ -92,8 +96,6 @@ export function getRevisionLabel(revision: string): string {
 }
 
 const PROJECT_TYPE_RE = 'PS|CP|TRT|FB|ENG';
-const FLOBOY_STATION_RE = floboyStationCodesAlternation() || 'CTX';
-
 /** Document type codes a number can end in: the codes docTypeNameFor knows (DOC_TYPE_NAMES). */
 export const KNOWN_DOC_TYPES: readonly string[] = Object.keys(DOC_TYPE_NAMES).map((code) => code.toUpperCase());
 const DOC_TYPE_RE = KNOWN_DOC_TYPES.join('|');
@@ -104,9 +106,9 @@ const HYPHEN_NUMBER_RE = new RegExp(
   `^MCI-(${PROJECT_TYPE_RE})-([^-]+)-(?:(.+)-([A-Za-z]{2,4})|(${DOC_TYPE_RE}))-REV[0-9A-Za-z.]+$`,
   'i'
 );
-// FloBoy station: FP-CTX-9999997-OMM-REV0.1 (optional middle before a known or 2-4 letter docType).
-const FLOBOY_STATION_NUMBER_RE = new RegExp(
-  `^${FLOBOY_BRAND_PREFIX}-(${FLOBOY_STATION_RE})-([^-]+)-(?:(.+)-([A-Za-z]{2,4})|(${DOC_TYPE_RE}))-REV[0-9A-Za-z.]+$`,
+// FloBoy packaged: FloBoy-Cortex-OMM-REV0.1 (documentBase from FLOBOY_PACKAGED_DOCS).
+const FLOBOY_PACKAGED_NUMBER_RE = new RegExp(
+  `^(${FLOBOY_PACKAGED_DOCS.map((d) => d.documentBase.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')).join('|')})-REV[0-9A-Za-z.]+$`,
   'i'
 );
 
@@ -116,7 +118,7 @@ export interface ParsedDocumentNumber {
   docType: string;
   revision: string;
   baseKey: string;
-  /** Station code when the number is FP-<station>-… (e.g. CTX). */
+  /** @deprecated FloBoy packaged docs no longer use station codes. */
   stationCode?: string;
 }
 
@@ -145,18 +147,23 @@ export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
   let projectType = '';
   let projectNumber = '';
   let docType = '';
-  let stationCode = '';
+  const stationCode = '';
 
-  // FloBoy station en-dash form (rare): FP–CTX-123–OMM–REV0.1
-  if (parts.length >= 3 && parts[0].toUpperCase() === FLOBOY_BRAND_PREFIX) {
-    const stProj = parts[1].match(new RegExp(`^(${FLOBOY_STATION_RE})-(.+)$`, 'i'));
-    if (!stProj || !floboyStationByCode(stProj[1])) return null;
-    stationCode = stProj[1].toUpperCase();
-    projectType = 'FB';
-    projectNumber = stProj[2].trim();
-    const last = parts[parts.length - 1].trim();
-    docType = (/^REV/i.test(last) ? parts[parts.length - 2] : last).trim().toUpperCase();
-  } else if (parts.length >= 4 && parts[0].toUpperCase() === 'MCI') {
+  // FloBoy packaged: FloBoy-Cortex-OMM-REV0.1
+  const floPkg = s.match(FLOBOY_PACKAGED_NUMBER_RE);
+  if (floPkg) {
+    const pkg = floboyPackagedByDocumentBase(floPkg[1]);
+    if (!pkg) return null;
+    return {
+      projectType: 'FB',
+      projectNumber: pkg.projectNumber,
+      docType: pkg.docType,
+      revision,
+      baseKey: pkg.baseKey,
+    };
+  }
+
+  if (parts.length >= 4 && parts[0].toUpperCase() === 'MCI') {
     const typeProj = parts[1].match(new RegExp(`^(${PROJECT_TYPE_RE})-(.+)$`, 'i'));
     if (!typeProj) return null;
     projectType = typeProj[1].toUpperCase();
@@ -164,19 +171,11 @@ export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
     const last = parts[parts.length - 1].trim();
     docType = (/^REV/i.test(last) ? parts[parts.length - 2] : last).trim().toUpperCase();
   } else {
-    const flo = s.match(FLOBOY_STATION_NUMBER_RE);
-    if (flo) {
-      stationCode = flo[1].toUpperCase();
-      projectType = 'FB';
-      projectNumber = flo[2].trim();
-      docType = (flo[4] || flo[5]).toUpperCase();
-    } else {
-      const flat = s.match(HYPHEN_NUMBER_RE);
-      if (!flat) return null;
-      projectType = flat[1].toUpperCase();
-      projectNumber = flat[2].trim();
-      docType = (flat[4] || flat[5]).toUpperCase();
-    }
+    const flat = s.match(HYPHEN_NUMBER_RE);
+    if (!flat) return null;
+    projectType = flat[1].toUpperCase();
+    projectNumber = flat[2].trim();
+    docType = (flat[4] || flat[5]).toUpperCase();
   }
 
   if (!projectType || !projectNumber || !docType) return null;
@@ -202,7 +201,7 @@ export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
  * Client, description and revision read back from a number, for a book that is moved onto it.
  * The en-dash form (MCI–TRT-123–CLIENT–DESC–OMM–REV0.1) gives both middle parts; the hyphen form
  * gives them only when the middle splits into exactly two parts, so nothing is guessed. Generator
- * placeholders ([CLIENT], [DESCRIPTION]) count as empty. FloBoy station numbers have no middle.
+ * placeholders ([CLIENT], [DESCRIPTION]) count as empty. FloBoy packaged numbers have no middle.
  */
 export function documentNumberJobFields(raw: string): {
   projectNumber: string;
@@ -215,12 +214,10 @@ export function documentNumberJobFields(raw: string): {
   const s = (raw || '').trim();
   let middle: string[] = [];
   const parts = s.split(/[\u2013\u2014]/);
-  if (parts.length >= 3 && parts[0].toUpperCase() === FLOBOY_BRAND_PREFIX) {
+  if (floboyPackagedByDocumentBase(s)) {
     middle = [];
   } else if (parts.length >= 4 && parts[0].toUpperCase() === 'MCI') {
     if (parts.length === 6) middle = [parts[2], parts[3]];
-  } else if (FLOBOY_STATION_NUMBER_RE.test(s)) {
-    middle = [];
   } else {
     const flat = s.match(HYPHEN_NUMBER_RE);
     const mid = flat?.[3] ? flat[3].split('-') : [];

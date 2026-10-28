@@ -121,11 +121,11 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
     pdf: 'a1a99c3cf2de244ec22fc7e3e657f9250c4ccc6eaab4754082ed6acee02ef778',
   },
   floboy: {
-    // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE (designer rev2.2 / VERT).
-    // css/header/html moved; text-PDF backup hash unchanged (greyscale body path).
+    // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE; primary PNG logo (VERT).
+    // css/pdf unchanged; header/html moved with logo path.
     css: 'e1090a93714e783d7f5f6f30ae489ac8f9d3c89fc2730cd298fb44ad506eafba',
-    header: '526a372ecb4d8e6cce0054a8966f363a577822eee1e40a9a3e527bb0d73943f5',
-    html: 'b91c4452eae80c9d9938b78bddf56a7a35afa4bbc6e4f14d32672ad191a18ee3',
+    header: '4171796624b14fea83435001602c094ce02309d6bb43366667469a8e929a938f',
+    html: 'b61e6a4e3ae69518393d7c59d35bae5c83fa9395869e1e36a722dcb92687b093',
     pdf: '9d52fe3de7adf7aa3c69fbd1b71c123334db56372840da08aea8108fa7c6bbb1',
   },
 };

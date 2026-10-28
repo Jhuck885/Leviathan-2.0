@@ -40,16 +40,6 @@ export const WET_PAGE_RULE = `1px solid ${WET_RULE_GRAY}`;
 /** @deprecated FloBoy print uses FTX_BRAND_BLUE (VERT 2026-10-28 / designer rev2.2). Kept as alias so older imports resolve. */
 export const FLOBOY_BRAND_BLUE = FTX_BRAND_BLUE;
 
-function wordmarkDataUrl(label: string, fill: string): string {
-  const text = label.replace(/[<>&"']/g, '');
-  const svg =
-    `<svg xmlns="http://www.w3.org/2000/svg" width="220" height="36" viewBox="0 0 220 36">` +
-    `<text x="0" y="26" font-family="Century Gothic,Arial,sans-serif" font-size="22" font-weight="700" fill="${fill}">${text}</text>` +
-    `</svg>`;
-  return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-}
-
-
 export const MCI_LOGO_PATH = '/branding/MCI_Primary_Red_Logo.png';
 
 
@@ -58,10 +48,8 @@ export const WET_LOGO_PATH = '/branding/WET_Primary_Logo_2026.png';
 /** WET running header: the 2026 mark without the "A brand of Motor Controls Inc." line, which is unreadable at 34px. */
 export const WET_HEADER_LOGO_PATH = '/branding/WET_Primary_Logo_2026_header.png';
 
-/** Slot for the official FloBoy primary PNG once VERT/Designer supply it. Wordmark stays until then. */
+/** Official FloBoy Cortex primary mark (VERT 2026-10-28). Own dark green; not recolored. */
 export const FLOBOY_LOGO_PATH = '/branding/MCI_FLOBOY_Primary_Logo.png';
-
-const FLOBOY_LOGO_DATA = wordmarkDataUrl('FloBoy', FLOBOY_BRAND_BLUE);
 
 export function brandingFromProjectType(projectType: string): BrandingKey {
   switch ((projectType || '').toUpperCase()) {
@@ -83,7 +71,7 @@ export function brandLogoDataUrl(projectType: string): string {
     case 'flowtronex':
       return FTX_LOGO_DATA;
     case 'floboy':
-      return FLOBOY_LOGO_DATA;
+      return FLOBOY_LOGO_PATH;
     case 'mci':
       return MCI_LOGO_PATH;
     case 'wet':
