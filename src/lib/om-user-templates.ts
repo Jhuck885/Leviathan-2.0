@@ -1,7 +1,7 @@
 import { withoutManualStatus } from './om-unnumbered';
 import { writeWithRoom } from './om-local-book-cache';
 
-export type UserTemplateDivision = 'PS' | 'TRT' | 'CP';
+export type UserTemplateDivision = 'PS' | 'TRT' | 'CP' | 'FB' | 'ENG';
 export type CartaDocKind = 'OMM' | 'WSP';
 
 export const USER_TEMPLATES_EVENT = 'mci-carta-user-templates';
@@ -43,10 +43,15 @@ export function userTemplatesStoreError(): string {
   return lastStoreError;
 }
 
-function asDivision(raw: unknown): UserTemplateDivision {
+/** Keep FB/ENG (and PS/TRT/CP); unknown values still fall back to PS. */
+export function coerceUserTemplateDivision(raw: unknown): UserTemplateDivision {
   const d = String(raw || '').toUpperCase();
-  if (d === 'TRT' || d === 'CP' || d === 'PS') return d;
+  if (d === 'TRT' || d === 'CP' || d === 'PS' || d === 'FB' || d === 'ENG') return d;
   return 'PS';
+}
+
+function asDivision(raw: unknown): UserTemplateDivision {
+  return coerceUserTemplateDivision(raw);
 }
 
 function asTemplate(row: Partial<UserTemplate> | Record<string, unknown>): UserTemplate | null {

@@ -128,6 +128,8 @@ export const UNNUMBERED_DIVISIONS = [
   ['PS', 'PS – FlowTronex pump stations'],
   ['TRT', 'TRT – WET water treatment'],
   ['CP', 'CP – Control panels'],
+  ['FB', 'FB – FloBoy'],
+  ['ENG', 'ENG – Engineering'],
 ] as const;
 
 function divisionName(code: unknown): string {

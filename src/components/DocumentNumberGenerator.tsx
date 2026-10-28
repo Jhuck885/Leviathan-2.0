@@ -238,6 +238,8 @@ export function DocumentNumberGenerator() {
   const needsWetTemplate = projectType === 'TRT' && category === 'om';
   const needsPsTemplate = projectType === 'PS' && category === 'om';
   const needsCpTemplate = projectType === 'CP' && category === 'om';
+  const needsFbTemplate = projectType === 'FB' && category === 'om';
+  const needsEngTemplate = projectType === 'ENG' && category === 'om';
   const needsWspTemplate = isWsp;
   const wetTemplateReady =
     !needsWetTemplate || isWetTemplateId(wetTemplateId) || isUserTemplateId(wetTemplateId);
@@ -245,13 +247,18 @@ export function DocumentNumberGenerator() {
     !needsPsTemplate || isPsTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
   const cpTemplateReady =
     !needsCpTemplate || isCpTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
+  const fbTemplateReady =
+    !needsFbTemplate || isPsTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
+  const engTemplateReady =
+    !needsEngTemplate || psTemplateId === 'blank' || isPsTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
   const wspTemplateReady =
     !needsWspTemplate || isWspOfficialId(wspTemplateId) || isUserTemplateId(wspTemplateId);
   const canAdd = !!fullNumber;
   const canOpenOm =
     !!fullNumber &&
     category === 'om' &&
-    (!!fromMaster || (wetTemplateReady && psTemplateReady && cpTemplateReady));
+    (!!fromMaster ||
+      (wetTemplateReady && psTemplateReady && cpTemplateReady && fbTemplateReady && engTemplateReady));
   const canOpenWsp = !!fullNumber && isWsp && wspTemplateReady;
   const canOpenEngOmm = !!fullNumber && isEngOmm;
   const canOpenPcn = !!fullNumber && isPcn;
@@ -268,6 +275,9 @@ export function DocumentNumberGenerator() {
     setWetTemplateId('');
     setPsTemplateId('');
     setWspTemplateId('');
+    // Switching division clears a Master pick that belonged to the previous one.
+    setFromMaster('');
+    setFromMasterLabel('');
   }
 
   function selectCategory(cat: DocumentCategory) {
@@ -283,6 +293,10 @@ export function DocumentNumberGenerator() {
       setPsTemplateId(DEFAULT_CP_TEMPLATE_ID);
     } else if (projectType === 'TRT') {
       setWetTemplateId(NEW_BOOK_WET_TEMPLATE_ID);
+    } else if (projectType === 'FB') {
+      setPsTemplateId(DEFAULT_PS_TEMPLATE_ID);
+    } else if (projectType === 'ENG') {
+      setPsTemplateId('blank');
     }
     if (cat !== 'eng') setWspTemplateId('');
   }
@@ -343,20 +357,30 @@ export function DocumentNumberGenerator() {
     const openingEngOmm = isEngineeringOmm(category, currentDocType);
     const openingPcn = isPcnDoc(category, currentDocType);
     if (!openingWsp && !openingEngOmm && !openingPcn && category !== 'om') return false;
-    const userWet = !openingWsp && !openingEngOmm && projectType === 'TRT' && isUserTemplateId(wetTemplateId);
-    const userPs = !openingWsp && !openingEngOmm && projectType === 'PS' && isUserTemplateId(psTemplateId);
-    const userCp = !openingWsp && !openingEngOmm && projectType === 'CP' && isUserTemplateId(psTemplateId);
+    const userWet = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'TRT' && isUserTemplateId(wetTemplateId);
+    const userPs = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'PS' && isUserTemplateId(psTemplateId);
+    const userCp = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'CP' && isUserTemplateId(psTemplateId);
+    const userFb = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'FB' && isUserTemplateId(psTemplateId);
+    const userEng = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'ENG' && isUserTemplateId(psTemplateId);
     const userWsp = openingWsp && isUserTemplateId(wspTemplateId);
-    if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'TRT' && !isWetTemplateId(wetTemplateId) && !userWet) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'TRT' && !isWetTemplateId(wetTemplateId) && !userWet) {
       alert('Select a WET System O&M Template before opening the builder.');
       return false;
     }
-    if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'PS' && !isPsTemplateId(psTemplateId) && !userPs) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'PS' && !isPsTemplateId(psTemplateId) && !userPs) {
       alert('Select PS Go-By before opening the builder.');
       return false;
     }
-    if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'CP' && !isCpTemplateId(psTemplateId) && !userCp) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'CP' && !isCpTemplateId(psTemplateId) && !userCp) {
       alert('Select a CP OMM template before opening the builder.');
+      return false;
+    }
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'FB' && !isPsTemplateId(psTemplateId) && !userFb) {
+      alert('Select a FloBoy O&M template before opening the builder.');
+      return false;
+    }
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'ENG' && psTemplateId !== 'blank' && !isPsTemplateId(psTemplateId) && !userEng) {
+      alert('Select an Engineering O&M template before opening the builder.');
       return false;
     }
     if (openingWsp && !wspTemplateReady) {
@@ -374,14 +398,22 @@ export function DocumentNumberGenerator() {
       revision: revision!,
       revisionLabel: getRevisionLabel(revision!),
     };
-    if (isWetTemplateId(wetTemplateId) && projectType === 'TRT' && !openingWsp && !userWet) {
+    if (!fromMaster && isWetTemplateId(wetTemplateId) && projectType === 'TRT' && !openingWsp && !userWet) {
       ctx.wetTemplateId = wetTemplateId;
     }
-    if (!openingWsp && !openingEngOmm && projectType === 'PS' && !userPs) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && projectType === 'PS' && !userPs) {
       ctx.psTemplateId = normalizePsTemplateId(psTemplateId);
     }
-    if (!openingWsp && !openingEngOmm && projectType === 'CP' && !userCp) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && projectType === 'CP' && !userCp) {
       ctx.psTemplateId = normalizeCpTemplateId(psTemplateId);
+      if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
+    }
+    if (!fromMaster && !openingWsp && !openingEngOmm && projectType === 'FB' && !userFb) {
+      ctx.psTemplateId = normalizePsTemplateId(psTemplateId || DEFAULT_PS_TEMPLATE_ID);
+      if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
+    }
+    if (!fromMaster && !openingWsp && !openingEngOmm && projectType === 'ENG' && !userEng) {
+      ctx.psTemplateId = psTemplateId === 'blank' ? 'blank' : normalizePsTemplateId(psTemplateId || 'blank');
       if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
     }
     if (openingWsp && !userWsp) ctx.wspTemplateId = wspTemplateId || defaultWspTemplateId(projectType);
@@ -395,7 +427,7 @@ export function DocumentNumberGenerator() {
       ? wspTemplateId
       : userWet
         ? wetTemplateId
-        : userPs || userCp
+        : userPs || userCp || userFb || userEng
           ? psTemplateId
           : '';
     let userTpl = userId ? getUserTemplate(userId) : null;
@@ -435,8 +467,8 @@ export function DocumentNumberGenerator() {
         } else if (userCp) {
           ctx.psTemplateId = isCpTemplateId(base) ? base : DEFAULT_CP_TEMPLATE_ID;
           if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
-        } else if (userPs) {
-          ctx.psTemplateId = isPsTemplateId(base) ? base : DEFAULT_PS_TEMPLATE_ID;
+        } else if (userPs || userFb || userEng) {
+          ctx.psTemplateId = isPsTemplateId(base) ? base : (userEng ? 'blank' : DEFAULT_PS_TEMPLATE_ID);
           if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
         }
         stored = await storeBookWithRow(seedDraftFromUserTemplate(fullNumber, ctx, userTpl));
@@ -792,6 +824,15 @@ export function DocumentNumberGenerator() {
                 onWetChange={setWetTemplateId}
                 psTemplateId={psTemplateId}
                 onPsChange={setPsTemplateId}
+                fromMaster={fromMaster}
+                onFromMasterChange={(key, label) => {
+                  setFromMaster(key);
+                  setFromMasterLabel(label || '');
+                  if (key) {
+                    setWetTemplateId('');
+                    setPsTemplateId('');
+                  }
+                }}
               />
             </div>
           )}
