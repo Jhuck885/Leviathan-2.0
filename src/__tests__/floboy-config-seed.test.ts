@@ -112,4 +112,57 @@ describe('FloBoy config seed (PR1)', () => {
     expect(url.startsWith('data:image/svg+xml')).toBe(true);
     expect(url).toContain('FloBoy');
   });
+
+  it('new FB book seeds FloBoy body text and keeps Pump Station titles', () => {
+    const fb = initialOmFields({
+      projectType: 'FB',
+      psTemplateId: DEFAULT_PS_TEMPLATE_ID,
+      description: '',
+      client: '',
+    });
+    expect(fb.s1_1).toContain('FloBoy');
+    expect(fb.s1_1).not.toContain('Flowtronex');
+    expect(fb.s1_2).toContain('FloBoy');
+    expect(fb.s1_2).not.toContain('Flowtronex');
+    const titles = selectOmTemplate('FB', { psTemplateId: DEFAULT_PS_TEMPLATE_ID }).fixed.map(([, , , title]) => title);
+    expect(titles.some((t) => /Pump Station/i.test(t))).toBe(true);
+  });
+
+  it('saved FB draft with Flowtronex reopens unchanged (brand swap is seed-only)', () => {
+    const intentional =
+      'Custom note referencing Flowtronex equipment for this site. MCI Flowtronex spare kits listed below.';
+    const reopened = initialOmFields(
+      {
+        projectType: 'FB',
+        psTemplateId: DEFAULT_PS_TEMPLATE_ID,
+        description: 'Saved Job',
+        client: 'Saved Client',
+      },
+      {
+        s1_1: intentional,
+        s1_2: 'Keep Flowtronex wording in the disclaimer field.',
+        s2_1: 'Install per Flowtronex guidance.',
+      }
+    );
+    expect(reopened.s1_1).toBe(intentional);
+    expect(reopened.s1_1).toContain('Flowtronex');
+    expect(reopened.s1_1).not.toContain('FloBoy');
+    expect(reopened.s1_2).toBe('Keep Flowtronex wording in the disclaimer field.');
+    expect(reopened.s1_2).toContain('Flowtronex');
+    expect(reopened.s2_1).toBe('Install per Flowtronex guidance.');
+  });
+
+  it('empty draft object still gets FloBoy stock seed (new book)', () => {
+    const fb = initialOmFields(
+      {
+        projectType: 'FB',
+        psTemplateId: DEFAULT_PS_TEMPLATE_ID,
+        description: '',
+        client: '',
+      },
+      {}
+    );
+    expect(fb.s1_1).toContain('FloBoy');
+    expect(fb.s1_1).not.toContain('Flowtronex');
+  });
 });

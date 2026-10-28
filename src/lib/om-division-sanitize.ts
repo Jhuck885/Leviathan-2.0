@@ -123,7 +123,10 @@ export function sanitizePsFields(
   return next;
 }
 
-/** FloBoy department-name swap on PS go-by stock. Keeps Pump Station titles; Flowtronex → FloBoy only. */
+/**
+ * FloBoy department-name swap on PS go-by *stock* only (new FB books via initialOmFields seed).
+ * Keeps Pump Station titles; Flowtronex → FloBoy. Never call on saved/draft field overlays.
+ */
 export function sanitizeFloboyBrandFields(
   fields: Record<string, string>,
   opts?: { description?: string; client?: string }
