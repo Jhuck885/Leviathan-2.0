@@ -123,14 +123,20 @@ export function checkRegisterRow(row: RegisterRow): RowCheck {
   if (!PROJECT_TYPE_NAMES.has(row.projectType)) add(invalid, 'unknown-project-type');
   if (!STATUSES.includes(row.status)) add(invalid, 'unknown-status');
 
-  const built = buildBaseKey(row.projectType as ProjectTypeCode, row.projectNumber, row.docType);
-  if (built !== row.baseKey) add(invalid, 'basekey-mismatch');
-
   const pcnNumber = isStoredPcnNumber(num);
   if ((docType === 'PCN') !== pcnNumber) add(invalid, 'malformed-pcn');
   if (pcnNumber && !/^PCN-/i.test(num)) add(warnings, 'pcn-legacy-dash');
 
+  // Parse first so FloBoy station codes (CTX, …) feed buildBaseKey the same way the app does.
   const parsed = parseDocumentNumber(num);
+  const built = buildBaseKey(
+    row.projectType as ProjectTypeCode,
+    row.projectNumber,
+    row.docType,
+    parsed?.stationCode ?? null
+  );
+  if (built !== row.baseKey) add(invalid, 'basekey-mismatch');
+
   if (parsed) {
     if (parsed.projectType !== type) add(invalid, 'division-mismatch');
     if (parsed.baseKey !== row.baseKey) add(invalid, 'basekey-mismatch');

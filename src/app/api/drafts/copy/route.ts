@@ -22,7 +22,7 @@ export async function POST(req: NextRequest) {
     const to = String(body.to || '').trim();
     if (!parseDocumentNumber(to)) {
       return NextResponse.json(
-        { error: 'Enter a full MCI document number for the copy.' },
+        { error: 'Enter a full document number for the copy.' },
         { status: 400 }
       );
     }

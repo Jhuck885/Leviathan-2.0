@@ -97,7 +97,7 @@ describe('Assign document number: missing doc type', () => {
     await render(UNNUMBERED, { projectType: 'TRT' });
     await type('not a number');
     await act(async () => button('Assign number')!.click());
-    expect(errorText()).toBe('Enter a full MCI document number, ending in its REV segment.');
+    expect(errorText()).toBe('Enter a full document number, ending in its REV segment.');
     expect(host.querySelector('[data-number-suggestion]')).toBeNull();
   });
 

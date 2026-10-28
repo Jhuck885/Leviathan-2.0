@@ -97,6 +97,25 @@ describe('row checker (Lev2 number functions)', () => {
     expect(checkRegisterRow(mk({ documentNumber: 'OLD-FORMAT-1' })).warnings).toContain('unrevisable-in-lev2');
   });
 
+  it('accepts a valid FP-CTX row and still flags a real baseKey mismatch', () => {
+    const fb = mk({
+      documentNumber: 'FP-CTX-9999997-OMM-REV0.1',
+      baseKey: 'FB|CTX|9999997|OMM',
+      projectType: 'FB',
+      projectTypeName: 'FloBoy',
+      projectNumber: '9999997',
+      client: '',
+      description: '',
+      revision: '0.1',
+      revisionLabel: 'Draft 1 – IFR',
+    });
+    expect(checkRegisterRow(fb).invalid).toEqual([]);
+    // Same number but baseKey rebuilt without the station (the old check bug).
+    expect(checkRegisterRow({ ...fb, baseKey: 'FB|9999997|OMM' }).invalid).toContain('basekey-mismatch');
+    // Wrong station in the stored baseKey.
+    expect(checkRegisterRow({ ...fb, baseKey: 'FB|ZZZ|9999997|OMM' }).invalid).toContain('basekey-mismatch');
+  });
+
   it('normalizeRow keeps exact values and turns Dates into ISO ms', () => {
     const r = normalizeRow({ ...mk(), createdAt: new Date('2026-08-01T12:00:00.123Z'), client: ' ACME ' });
     expect(r.createdAt).toBe('2026-08-01T12:00:00.123Z');

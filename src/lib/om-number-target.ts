@@ -2,12 +2,12 @@ import { KNOWN_DOC_TYPES, parseDocumentNumber } from '@/domain/document-number';
 import { PROJECT_TYPES } from '@/domain/config/project-types';
 import { isPlaceholderDocNumber, PLACEHOLDER_PREFIX } from './om-unnumbered';
 
-export const ASSIGN_INVALID_MESSAGE = 'Enter a full MCI document number, ending in its REV segment.';
-export const RENAME_INVALID_MESSAGE = 'Enter a full MCI document number, ending in its REV segment, or a PCN number.';
+export const ASSIGN_INVALID_MESSAGE = 'Enter a full document number, ending in its REV segment.';
+export const RENAME_INVALID_MESSAGE = 'Enter a full document number, ending in its REV segment, or a PCN number.';
 export const PLACEHOLDER_TARGET_MESSAGE = 'A book cannot be moved to an unnumbered key.';
 export const TEMPLATE_TARGET_MESSAGE = 'A book cannot be moved to a template key.';
 export const DASH_TARGET_MESSAGE = 'Use hyphens (-), not en dashes, in the new number.';
-export const PCN_TARGET_MESSAGE = 'Only a PCN book can take a PCN number. Use an MCI document number.';
+export const PCN_TARGET_MESSAGE = 'Only a PCN book can take a PCN number. Use a document number.';
 export const PCN_SOURCE_MESSAGE = 'A PCN manual can only take another PCN number.';
 export const NO_STORED_NUMBER_MESSAGE =
   'The saved book has no document number, so it cannot be renamed. Open it, Save Draft, then try again.';
@@ -61,7 +61,7 @@ const STORED_PCN_RE = /^PCN[-\u2013\u2014][0-9A-Za-z.]+$/i;
 const TARGET_PROJECT_NUMBER_RE = /^[0-9A-Za-z.]+$/;
 
 /**
- * True for an MCI document number a book may be moved to, never a placeholder key. Stricter than
+ * True for a document number a book may be moved to, never a placeholder key. Stricter than
  * parseDocumentNumber, which stays lenient so stored numbers keep reading: the docType must be a
  * known code (DOC_TYPE_NAMES) and the project number only letters, digits and dots.
  */
@@ -151,9 +151,9 @@ export function missingDocTypeHint(
  * and Assign number), renameBook, and both client dialogs.
  * - Same number: allowed (saves client, project number or description only).
  * - Template and unnumbered keys are never a target.
- * - An unnumbered manual can only be given an MCI document number.
+ * - An unnumbered manual can only be given a document number.
  * - A PCN manual can only move to another PCN number, never to an MCI number.
- * - Any other numbered book can move to an MCI document number; it can never take a PCN number.
+ * - Any other numbered book can move to a document number; it can never take a PCN number.
  * - When the manual's division is known, an MCI number must be for that division. PCN is exempt.
  */
 export function checkNumberTarget(
