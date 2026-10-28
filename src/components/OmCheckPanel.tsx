@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { CheckFinding } from '@/lib/om-issue-check';
 import { SAVE_FIRST_MESSAGE, checkPasses } from '@/lib/om-issue-check';
+import { bookRole } from '@/lib/om-book-role';
 import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 
 const blockingCount = (findings: CheckFinding[]) => findings.filter((f) => f.blocking).length;
@@ -44,6 +45,10 @@ export async function requestCheck(opts: {
  */
 export function OmCheckPanel(props: {
   documentNumber: string;
+  /** Master / Working / document — Masters hide Check entirely (spec §7 / Designer review). */
+  role?: 'master' | 'working' | 'document';
+  /** Optional ctx so role can be inferred when role prop is omitted. */
+  ctx?: { manualStatus?: unknown };
   /** The save this page holds (the stored copy's stamp), or '' when the page has none. */
   savedAt: () => string;
   /** The page has changes the saved copy does not. */
@@ -52,11 +57,15 @@ export function OmCheckPanel(props: {
   fetcher?: typeof fetch;
 }) {
   const { documentNumber, savedAt, unsaved, onJump } = props;
+  const role = props.role || bookRole(documentNumber, props.ctx);
   const [result, setResult] = useState<Result>({ kind: 'idle' });
   // An edit after a Check makes its result stale: it clears until the next Check.
   useEffect(() => {
     if (unsaved) setResult({ kind: 'idle' });
   }, [unsaved]);
+
+  // Masters: Check is not available; hide the numbered-only placeholder bar too.
+  if (role === 'master') return null;
 
   if (isPlaceholderDocNumber(documentNumber)) {
     return (

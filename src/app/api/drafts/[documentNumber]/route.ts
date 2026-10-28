@@ -2,14 +2,17 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { deleteBook, loadBook } from '@/lib/draft-cabinet';
+import { deleteLinkedBook } from '@/lib/om-master-ops';
+import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
+import { deleteDraftFromDrive, driveDraftsConfigured } from '@/lib/drive-drafts';
 import { BOOK_DELETE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 import { bookAccess, MISSING_BOOK_BODY } from '@/lib/book-access';
+import { masterPublicView, needsMasterPublicView } from '@/lib/master-public-view';
 import { BookMatchAmbiguousError } from '@/repositories/implementations/prisma-om-manual-repository';
 
 export const runtime = 'nodejs';
 
 type Params = { params: Promise<{ documentNumber: string }> };
-
 
 export async function GET(_req: NextRequest, { params }: Params) {
   const session = await getServerSession(authOptions);
@@ -25,9 +28,16 @@ export async function GET(_req: NextRequest, { params }: Params) {
 
   try {
     const draft = await loadBook(documentNumber);
-    // A Working book is the owner's: anyone else gets the same answer as for a missing book.
+    // Non-owner Working (and any other denied read) matches a missing book exactly — PLAN D1/G2.
+    // Working-unavailable UX is driven from the client's own context, never from this body.
     if (!draft || !bookAccess(session.user.email, documentNumber, draft, 'read').ok) {
       return NextResponse.json(MISSING_BOOK_BODY, { status: 404 });
+    }
+    if (needsMasterPublicView(session.user.email, documentNumber, draft as Record<string, unknown>)) {
+      return NextResponse.json({
+        draft: masterPublicView(draft as Record<string, unknown>),
+        database: true,
+      });
     }
     return NextResponse.json({ draft, database: true });
   } catch (err) {
@@ -57,7 +67,21 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
   }
 
   try {
-    const ok = await deleteBook(documentNumber);
+    // Placeholder Master/Working deletes take the Master advisory lock so they
+    // don't race Publish or Make Working copy. Drive mirror is cleared after.
+    let ok = false;
+    if (isPlaceholderDocNumber(documentNumber)) {
+      ok = await deleteLinkedBook(session.user.email, documentNumber);
+      if (ok && driveDraftsConfigured()) {
+        try {
+          await deleteDraftFromDrive(documentNumber);
+        } catch (err) {
+          console.error('DELETE Drive after linked book', err);
+        }
+      }
+    } else {
+      ok = await deleteBook(documentNumber);
+    }
     if (!ok) {
       return NextResponse.json({ error: `No saved book for ${documentNumber}` }, { status: 404 });
     }

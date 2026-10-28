@@ -1,6 +1,6 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useContext, useEffect, useState } from 'react';
 import { OmDocToolsBar, OM_DOC_PANEL_EVENT, toggleOmSpellCheck } from './OmDocToolsBar';
 import { TableMenu } from './TableMenu';
 import { OmNavPaneToggle } from './OmNavPane';
@@ -11,7 +11,12 @@ import { useSaveClose } from './OmSaveCloseButton';
 import { startBlankOmSession } from '@/lib/om-start-blank';
 import { EXPORT_WORKING_COPY_LABEL, EXPORT_WORKING_COPY_TITLE } from '@/lib/om-official-snapshot';
 import { goToSearchHit, useSectionSearchEntries } from '@/lib/om-section-search';
-import { uiDocNumber } from '@/lib/om-unnumbered';
+import { masterDisplayTitle, uiDocNumber } from '@/lib/om-unnumbered';
+import { bookRole } from '@/lib/om-book-role';
+import { isOwner } from '@/lib/owner';
+import { SessionEmailContext } from '@/lib/session-email-context';
+import { ManualStatusBadge, type BadgeKind } from './ManualStatusBadge';
+import { PublishMasterControls } from './PublishMasterControls';
 import type { SaveTone } from '@/lib/om-save-status-tone';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
@@ -46,6 +51,13 @@ type Props = {
   draftTone?: SaveTone;
   /** A save refusal that must be read in full (superseded revision); shown under the strip, wrapping. */
   draftAlert?: string;
+  /** Ctx for Working/Master badge and Publish controls. */
+  docCtx?: { manualStatus?: unknown; masterName?: unknown; projectType?: unknown; workingOf?: unknown; documentNumber?: string };
+  /** True when the builder has unsaved edits (disables Publish). */
+  dirty?: boolean;
+  savedAt?: () => string;
+  onOpenedWorking?: (workingNumber: string) => void;
+  onPublished?: (masterNumber: string) => void;
 };
 
 type Status = { src: string; text: string; failed: boolean } | null;
@@ -108,7 +120,14 @@ export function OmBuilderToolsSlot({
   draftStatus = '',
   draftTone = null,
   draftAlert = '',
+  docCtx,
+  dirty = false,
+  savedAt = () => '',
+  onOpenedWorking,
+  onPublished,
 }: Props) {
+  const email = useContext(SessionEmailContext);
+  const [badgeKind, setBadgeKind] = useState<BadgeKind | null>(null);
   const copy = useCopyBook(documentNumber || '');
   const exportCopy = useExportWorkingCopy();
   const saveClose = useSaveClose();
@@ -182,7 +201,10 @@ export function OmBuilderToolsSlot({
   }, []);
   const normalColor = status?.failed ? 'text-[#C41230]' : 'text-[#4A4A4A]';
   // The save status takes the save tone; other messages keep their own colour.
-  const statusColor = saveToneClass(status?.src === 'draft' ? draftTone : null, normalColor);
+  const statusColor =
+    status?.text === 'Unsaved changes'
+      ? 'text-gray-400 transition-colors duration-300 motion-reduce:transition-none'
+      : saveToneClass(status?.src === 'draft' ? draftTone : null, normalColor);
   return (
     <div
       id={STRIP}
@@ -215,15 +237,42 @@ export function OmBuilderToolsSlot({
           ]}
         />
         <span className="min-w-0 md:overflow-hidden flex items-baseline gap-2 text-[13px] text-[#4A4A4A]">
-          {docName ? (
+          {documentNumber && docCtx && bookRole(documentNumber, docCtx) === 'master' ? (
+            <span className="truncate hidden md:inline" title={masterDisplayTitle(docCtx)}>
+              {masterDisplayTitle({ ...docCtx, documentNumber })}
+            </span>
+          ) : docName ? (
             <span className="truncate hidden md:inline" title={docName}>
               {docName}
             </span>
           ) : null}
-          <span className="font-mono min-w-0 max-md:[overflow-wrap:anywhere] md:truncate">{uiDocNumber(documentNumber)}</span>
+          {documentNumber && docCtx && bookRole(documentNumber, docCtx) === 'master' ? null : (
+            <span className="font-mono min-w-0 max-md:[overflow-wrap:anywhere] md:truncate">{uiDocNumber(documentNumber)}</span>
+          )}
+          {documentNumber && docCtx && bookRole(documentNumber, docCtx) !== 'document' ? (
+            <ManualStatusBadge
+              kind={
+                badgeKind ||
+                (bookRole(documentNumber, docCtx) === 'master' ? 'master' : 'working')
+              }
+              owner={isOwner(email)}
+            />
+          ) : null}
         </span>
         <span className="flex-1" />
         <OmDocToolsBar entries={entries} onJump={jumpSection} onJumpHit={jumpToHit} onExpandAll={expandAll} />
+        {documentNumber && docCtx ? (
+          <PublishMasterControls
+            email={email}
+            documentNumber={documentNumber}
+            ctx={docCtx}
+            dirty={dirty}
+            savedAt={savedAt}
+            onOpenedWorking={onOpenedWorking}
+            onPublished={onPublished}
+            onBadgeKind={setBadgeKind}
+          />
+        ) : null}
         <span
           aria-live="polite"
           title={status?.text || undefined}

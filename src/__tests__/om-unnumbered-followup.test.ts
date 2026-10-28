@@ -169,11 +169,11 @@ describe('shared number check (rename route and Assign number)', () => {
 });
 
 describe('Drafts list delete prompt', () => {
-  it('names division, label and saved time (Central) for an unnumbered manual', () => {
+  it('names a Master delete in the new Master prompt', () => {
     const p = draftDeletePrompt({ documentNumber: U, projectType: 'TRT', manualStatus: 'Master', updatedAt: '2026-10-19T18:16:39.804Z' });
-    expect(p).toBe(
-      'Delete this unnumbered manual?\n\nDivision: TRT – WET water treatment\nLabel: Master\nSaved: Oct 19, 2026, 1:16 PM CT\n\nThe book is deleted.'
-    );
+    expect(p).toContain('Delete this Master?');
+    expect(p).toContain("Documents made from it aren't changed");
+    expect(p).toContain('Working copy stays, marked unlinked');
     expect(p).not.toContain('UNNUMBERED');
   });
 

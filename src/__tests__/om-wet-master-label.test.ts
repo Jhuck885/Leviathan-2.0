@@ -63,10 +63,11 @@ describe('display name', () => {
 
   it('names the book in the delete prompt only for the master', () => {
     const master = draftDeletePrompt({ documentNumber: WET_RO_MASTER, projectType: 'PS', manualStatus: 'Master', updatedAt: '2026-10-27T13:50:13Z' });
-    expect(master).toContain(`Name: ${NAME}\n`);
-    expect(master).toContain('Label: Master');
+    expect(master).toContain('Delete this Master?');
+    expect(master).toContain(`Everyone loses ${NAME} as a template`);
     const other = draftDeletePrompt({ documentNumber: OTHER_MASTERS[1], projectType: 'PS', manualStatus: 'Master', updatedAt: '2026-10-27T13:50:13Z' });
-    expect(other).not.toContain('Name:');
+    expect(other).toContain('Delete this Master?');
+    expect(other).not.toContain('Everyone loses');
   });
 
   it('does not change the printed number or the PDF file name', () => {
@@ -105,14 +106,16 @@ describe('screens', () => {
     const h = await mount(createElement(SessionEmailContext.Provider, { value: OWNER_EMAIL }, createElement(DraftsList)));
     const rows = [...h.querySelectorAll('tbody tr')].map((r) => r.textContent || '');
     expect(rows.filter((t) => t.includes(NAME))).toHaveLength(1);
-    expect(rows.filter((t) => t.includes('Unnumbered (Master)'))).toHaveLength(3);
+    expect(rows.filter((t) => t.includes('PS Master (unnamed)'))).toHaveLength(3);
     expect(h.textContent).not.toContain(WET_RO_MASTER);
     const boxes = [...h.querySelectorAll('tbody input[type="checkbox"]')].map((el) => el.getAttribute('aria-label') || '');
     expect(boxes.filter((l) => l.includes(NAME))).toHaveLength(1);
     const masterBox = boxes.find((l) => l.includes(NAME))!;
     expect(masterBox.startsWith(`Select ${NAME}, `)).toBe(true);
     expect(masterBox).not.toContain('UNNUMBERED');
-    expect(boxes.filter((l) => l.startsWith('Select UNNUMBERED Unnumbered (Master), '))).toHaveLength(3);
+    // Checkbox aria still uses unnumberedLabel / display name for the placeholder key.
+    expect(boxes.filter((l) => l.includes('Unnumbered (Master)'))).toHaveLength(3);
+    expect(boxes.filter((l) => l.includes(NAME))).toHaveLength(1);
   });
 
   it('builder header strip shows the name for the master and UNNUMBERED for the 9999997 copy', async () => {
@@ -139,11 +142,13 @@ describe('screens', () => {
       createElement(SessionEmailContext.Provider, { value: null }, createElement(DocumentContextBar, { ctx: ctx(documentNumber), onCtxChange: vi.fn() }));
     let h = await mount(bar(WET_RO_MASTER));
     expect(h.textContent).toContain(NAME);
-    expect(h.querySelector('[data-manual-label]')?.textContent).toBe('Master');
+    const label = h.querySelector('[data-manual-label]');
+    expect(label).not.toBeNull();
+    expect(label!.getAttribute('data-manual-label') || label!.textContent).toMatch(/Master/);
     await act(async () => root!.unmount());
     h.remove();
     h = await mount(bar(FAKE_9999997));
     expect(h.textContent).not.toContain(NAME);
-    expect(h.textContent).toContain('Unnumbered');
+    expect(h.textContent).toMatch(/Master \(unnamed\)|Unnumbered/);
   });
 });

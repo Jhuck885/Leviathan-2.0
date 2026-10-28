@@ -98,6 +98,8 @@ export function DocumentNumberGenerator() {
   const [registerNote, setRegisterNote] = useState('');
   // Why the last launch did not open the builder, shown under the button that started it.
   const [launchError, setLaunchError] = useState<{ key: string; message: string } | null>(null);
+  const [fromMaster, setFromMaster] = useState('');
+  const [fromMasterLabel, setFromMasterLabel] = useState('');
   // Which launch button is opening the builder ('generator' or a register row id). While one is
   // pending every launch button is disabled, and the ref stops a second click before React re-renders.
   const [opening, setOpening] = useState<string | null>(null);
@@ -118,6 +120,49 @@ export function DocumentNumberGenerator() {
       setRegister([]);
       setRegisterNote(err instanceof Error ? err.message : 'Could not load register');
     }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    try {
+      const q = new URLSearchParams(window.location.search).get('fromMaster') || '';
+      const key = q.trim();
+      if (!key) return;
+      setFromMaster(key);
+      void fetch('/api/drafts/' + encodeURIComponent(key))
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (cancelled || !data?.draft) return;
+          const draft = data.draft as {
+            name?: string;
+            division?: string;
+            publishedOn?: string;
+            ctx?: { projectType?: string; masterName?: string };
+          };
+          const div = String(draft.division || draft.ctx?.projectType || '').trim().toUpperCase();
+          if (div === 'PS' || div === 'TRT' || div === 'CP' || div === 'FB' || div === 'ENG') {
+            setProjectType(div as ProjectTypeCode);
+          }
+          setCategory('om');
+          const named = String(draft.ctx?.masterName || '').trim();
+          const display = String(draft.name || '').trim();
+          // Prefer the owner-set name; never show the raw UNNUMBERED key or "(unnamed)".
+          const label =
+            named ||
+            (display &&
+            !/\(unnamed\)/i.test(display) &&
+            display.toUpperCase() !== key.toUpperCase()
+              ? display
+              : '');
+          setFromMasterLabel(label);
+        })
+        .catch(() => {});
+    } catch {
+      /* ignore */
+    }
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   useEffect(() => {
@@ -193,6 +238,8 @@ export function DocumentNumberGenerator() {
   const needsWetTemplate = projectType === 'TRT' && category === 'om';
   const needsPsTemplate = projectType === 'PS' && category === 'om';
   const needsCpTemplate = projectType === 'CP' && category === 'om';
+  const needsFbTemplate = projectType === 'FB' && category === 'om';
+  const needsEngTemplate = projectType === 'ENG' && category === 'om';
   const needsWspTemplate = isWsp;
   const wetTemplateReady =
     !needsWetTemplate || isWetTemplateId(wetTemplateId) || isUserTemplateId(wetTemplateId);
@@ -200,11 +247,18 @@ export function DocumentNumberGenerator() {
     !needsPsTemplate || isPsTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
   const cpTemplateReady =
     !needsCpTemplate || isCpTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
+  const fbTemplateReady =
+    !needsFbTemplate || isPsTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
+  const engTemplateReady =
+    !needsEngTemplate || psTemplateId === 'blank' || isPsTemplateId(psTemplateId) || isUserTemplateId(psTemplateId);
   const wspTemplateReady =
     !needsWspTemplate || isWspOfficialId(wspTemplateId) || isUserTemplateId(wspTemplateId);
   const canAdd = !!fullNumber;
   const canOpenOm =
-    !!fullNumber && category === 'om' && wetTemplateReady && psTemplateReady && cpTemplateReady;
+    !!fullNumber &&
+    category === 'om' &&
+    (!!fromMaster ||
+      (wetTemplateReady && psTemplateReady && cpTemplateReady && fbTemplateReady && engTemplateReady));
   const canOpenWsp = !!fullNumber && isWsp && wspTemplateReady;
   const canOpenEngOmm = !!fullNumber && isEngOmm;
   const canOpenPcn = !!fullNumber && isPcn;
@@ -221,6 +275,9 @@ export function DocumentNumberGenerator() {
     setWetTemplateId('');
     setPsTemplateId('');
     setWspTemplateId('');
+    // Switching division clears a Master pick that belonged to the previous one.
+    setFromMaster('');
+    setFromMasterLabel('');
   }
 
   function selectCategory(cat: DocumentCategory) {
@@ -236,6 +293,10 @@ export function DocumentNumberGenerator() {
       setPsTemplateId(DEFAULT_CP_TEMPLATE_ID);
     } else if (projectType === 'TRT') {
       setWetTemplateId(NEW_BOOK_WET_TEMPLATE_ID);
+    } else if (projectType === 'FB') {
+      setPsTemplateId(DEFAULT_PS_TEMPLATE_ID);
+    } else if (projectType === 'ENG') {
+      setPsTemplateId('blank');
     }
     if (cat !== 'eng') setWspTemplateId('');
   }
@@ -296,20 +357,30 @@ export function DocumentNumberGenerator() {
     const openingEngOmm = isEngineeringOmm(category, currentDocType);
     const openingPcn = isPcnDoc(category, currentDocType);
     if (!openingWsp && !openingEngOmm && !openingPcn && category !== 'om') return false;
-    const userWet = !openingWsp && !openingEngOmm && projectType === 'TRT' && isUserTemplateId(wetTemplateId);
-    const userPs = !openingWsp && !openingEngOmm && projectType === 'PS' && isUserTemplateId(psTemplateId);
-    const userCp = !openingWsp && !openingEngOmm && projectType === 'CP' && isUserTemplateId(psTemplateId);
+    const userWet = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'TRT' && isUserTemplateId(wetTemplateId);
+    const userPs = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'PS' && isUserTemplateId(psTemplateId);
+    const userCp = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'CP' && isUserTemplateId(psTemplateId);
+    const userFb = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'FB' && isUserTemplateId(psTemplateId);
+    const userEng = !fromMaster && !openingWsp && !openingEngOmm && projectType === 'ENG' && isUserTemplateId(psTemplateId);
     const userWsp = openingWsp && isUserTemplateId(wspTemplateId);
-    if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'TRT' && !isWetTemplateId(wetTemplateId) && !userWet) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'TRT' && !isWetTemplateId(wetTemplateId) && !userWet) {
       alert('Select a WET System O&M Template before opening the builder.');
       return false;
     }
-    if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'PS' && !isPsTemplateId(psTemplateId) && !userPs) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'PS' && !isPsTemplateId(psTemplateId) && !userPs) {
       alert('Select PS Go-By before opening the builder.');
       return false;
     }
-    if (!openingWsp && !openingEngOmm && !openingPcn && projectType === 'CP' && !isCpTemplateId(psTemplateId) && !userCp) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'CP' && !isCpTemplateId(psTemplateId) && !userCp) {
       alert('Select a CP OMM template before opening the builder.');
+      return false;
+    }
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'FB' && !isPsTemplateId(psTemplateId) && !userFb) {
+      alert('Select a FloBoy O&M template before opening the builder.');
+      return false;
+    }
+    if (!fromMaster && !openingWsp && !openingEngOmm && !openingPcn && projectType === 'ENG' && psTemplateId !== 'blank' && !isPsTemplateId(psTemplateId) && !userEng) {
+      alert('Select an Engineering O&M template before opening the builder.');
       return false;
     }
     if (openingWsp && !wspTemplateReady) {
@@ -327,14 +398,22 @@ export function DocumentNumberGenerator() {
       revision: revision!,
       revisionLabel: getRevisionLabel(revision!),
     };
-    if (isWetTemplateId(wetTemplateId) && projectType === 'TRT' && !openingWsp && !userWet) {
+    if (!fromMaster && isWetTemplateId(wetTemplateId) && projectType === 'TRT' && !openingWsp && !userWet) {
       ctx.wetTemplateId = wetTemplateId;
     }
-    if (!openingWsp && !openingEngOmm && projectType === 'PS' && !userPs) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && projectType === 'PS' && !userPs) {
       ctx.psTemplateId = normalizePsTemplateId(psTemplateId);
     }
-    if (!openingWsp && !openingEngOmm && projectType === 'CP' && !userCp) {
+    if (!fromMaster && !openingWsp && !openingEngOmm && projectType === 'CP' && !userCp) {
       ctx.psTemplateId = normalizeCpTemplateId(psTemplateId);
+      if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
+    }
+    if (!fromMaster && !openingWsp && !openingEngOmm && projectType === 'FB' && !userFb) {
+      ctx.psTemplateId = normalizePsTemplateId(psTemplateId || DEFAULT_PS_TEMPLATE_ID);
+      if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
+    }
+    if (!fromMaster && !openingWsp && !openingEngOmm && projectType === 'ENG' && !userEng) {
+      ctx.psTemplateId = psTemplateId === 'blank' ? 'blank' : normalizePsTemplateId(psTemplateId || 'blank');
       if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
     }
     if (openingWsp && !userWsp) ctx.wspTemplateId = wspTemplateId || defaultWspTemplateId(projectType);
@@ -348,7 +427,7 @@ export function DocumentNumberGenerator() {
       ? wspTemplateId
       : userWet
         ? wetTemplateId
-        : userPs || userCp
+        : userPs || userCp || userFb || userEng
           ? psTemplateId
           : '';
     let userTpl = userId ? getUserTemplate(userId) : null;
@@ -388,11 +467,19 @@ export function DocumentNumberGenerator() {
         } else if (userCp) {
           ctx.psTemplateId = isCpTemplateId(base) ? base : DEFAULT_CP_TEMPLATE_ID;
           if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
-        } else if (userPs) {
-          ctx.psTemplateId = isPsTemplateId(base) ? base : DEFAULT_PS_TEMPLATE_ID;
+        } else if (userPs || userFb || userEng) {
+          ctx.psTemplateId = isPsTemplateId(base) ? base : (userEng ? 'blank' : DEFAULT_PS_TEMPLATE_ID);
           if (ctx.psTemplateId === 'blank') ctx.blankDocument = '1';
         }
         stored = await storeBookWithRow(seedDraftFromUserTemplate(fullNumber, ctx, userTpl));
+      } else if (fromMaster) {
+        // Create document from Master: server loads Master content (PLAN §3).
+        stored = await storeBookWithRow({
+          documentNumber: fullNumber,
+          ctx,
+          fromMaster,
+          status: 'draft',
+        });
       } else if (openingEngOmm || ctx.blankDocument === '1' || ctx.psTemplateId === 'blank' || ctx.wetTemplateId === 'blank') {
         const draft = blankBookPayload(fullNumber, ctx);
         try {
@@ -578,6 +665,22 @@ export function DocumentNumberGenerator() {
           </div>
         </div>
       </header>
+      {fromMaster ? (
+        <div
+          data-testid="from-master-banner"
+          className="mx-4 mt-3 rounded border border-[#1565A3]/40 bg-[#EEF3F8] px-3 py-2 text-[13px] text-[#1C1C1C]"
+          style={{ borderLeft: '3px solid #1565A3' }}
+        >
+          Creating from Master
+          {fromMasterLabel ? (
+            <>
+              {' '}
+              <strong>{fromMasterLabel}</strong>
+            </>
+          ) : null}
+          . Pick the job details below, then Register &amp; Open.
+        </div>
+      ) : null}
 
       <div className="max-w-[980px] mx-auto p-3.5 space-y-3">
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
@@ -721,6 +824,15 @@ export function DocumentNumberGenerator() {
                 onWetChange={setWetTemplateId}
                 psTemplateId={psTemplateId}
                 onPsChange={setPsTemplateId}
+                fromMaster={fromMaster}
+                onFromMasterChange={(key, label) => {
+                  setFromMaster(key);
+                  setFromMasterLabel(label || '');
+                  if (key) {
+                    setWetTemplateId('');
+                    setPsTemplateId('');
+                  }
+                }}
               />
             </div>
           )}
@@ -787,14 +899,24 @@ export function DocumentNumberGenerator() {
           {launchError?.key === 'generator' ? (
             <p role="alert" className="text-[11px] text-mci-red mt-2">{launchError.message}</p>
           ) : null}
-          {needsWetTemplate && !wetTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">Select a <strong>WET System O&M Template</strong> before opening the builder.</p>
+          {/* Hide once a template or Master is chosen — Master clears the built-in id. */}
+          {!fromMaster && needsWetTemplate && !wetTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select a <strong>WET System O&M Template</strong> before opening the builder.</p>
           ) : null}
-          {needsPsTemplate && !psTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">Select <strong>PS Go-By</strong> before opening the builder.</p>
+          {!fromMaster && needsPsTemplate && !psTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select <strong>PS Go-By</strong> before opening the builder.</p>
           ) : null}
-          {needsWspTemplate && !wspTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">Select a <strong>Written Specs template</strong> before opening the builder.</p>
+          {!fromMaster && needsCpTemplate && !cpTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select a <strong>CP OMM template</strong> before opening the builder.</p>
+          ) : null}
+          {!fromMaster && needsFbTemplate && !fbTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select a <strong>FloBoy O&M template</strong> before opening the builder.</p>
+          ) : null}
+          {!fromMaster && needsEngTemplate && !engTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select an <strong>Engineering O&M template</strong> before opening the builder.</p>
+          ) : null}
+          {!fromMaster && needsWspTemplate && !wspTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select a <strong>Written Specs template</strong> before opening the builder.</p>
           ) : null}
         </div>
 

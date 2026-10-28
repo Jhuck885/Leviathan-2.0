@@ -1,6 +1,7 @@
 'use client';
 
 import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
+import { bookRole } from '@/lib/om-book-role';
 import { useRef } from 'react';
 import {
   type OmCoverData,
@@ -50,6 +51,12 @@ interface Props {
   wetTemplateId?: string;
   projectNumber?: string;
   onDocumentNumberChange?: (next: string) => void;
+  /** When Master, Document number hint explains Masters stay unnumbered. */
+  manualStatus?: unknown;
+  /** Redacted Master GET carries role after the label was stripped. */
+  role?: unknown;
+  /** Non-owner Master: fields look disabled (#4A4A4A on #F5F5F5), no steppers. */
+  readOnly?: boolean;
 }
 
 function brandLabel(projectType: string): string {
@@ -69,12 +76,24 @@ function GapStepper({
   label,
   value,
   onChange,
+  readOnly = false,
 }: {
   label: string;
   value: number;
   onChange: (n: number) => void;
+  readOnly?: boolean;
 }) {
   const n = clampCoverGap(value);
+  if (readOnly) {
+    return (
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[11px] text-gray-600">{label}</span>
+        <span className="w-10 text-center text-[12px] font-mono font-semibold px-2 py-1 rounded border border-gray-200 bg-[#F5F5F5] text-[#4A4A4A]">
+          {n}
+        </span>
+      </div>
+    );
+  }
   return (
     <div className="flex items-center justify-between gap-2">
       <span className="text-[11px] text-gray-600">{label}</span>
@@ -101,6 +120,9 @@ function GapStepper({
   );
 }
 
+const RO_FIELD =
+  'w-full text-[13px] px-2.5 py-2 border border-gray-200 rounded bg-[#F5F5F5] text-[#4A4A4A]';
+
 export function OmCoverPanel({
   cover,
   onCoverChange,
@@ -109,7 +131,11 @@ export function OmCoverPanel({
   projectType,
   wetTemplateId,
   projectNumber,
+  manualStatus,
+  role,
+  readOnly = false,
 }: Props) {
+  const isMaster = bookRole(documentNumber, { manualStatus, role }) === 'master';
   const fileRef = useRef<HTMLInputElement>(null);
   const type = resolveDivisionProjectType(projectType, documentNumber);
   const autoNumber = coverProjectNumberLine({
@@ -178,13 +204,25 @@ export function OmCoverPanel({
               type="text"
               value={displayDocNumber(documentNumber)}
               readOnly
-              className="w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded bg-gray-50 text-gray-800"
-              placeholder={isPlaceholderDocNumber(documentNumber) ? 'Unnumbered. Use Assign number above when you have one.' : COVER_NUMBER_EXAMPLE}
+              className={
+                isMaster || readOnly
+                  ? 'w-full text-[13px] font-mono px-2.5 py-2 border border-gray-200 rounded bg-[#F5F5F5] text-[#4A4A4A]'
+                  : 'w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded bg-gray-50 text-gray-800'
+              }
+              placeholder={
+                isMaster
+                  ? 'Masters stay unnumbered'
+                  : isPlaceholderDocNumber(documentNumber)
+                    ? 'Unnumbered. Use Assign number above when you have one.'
+                    : COVER_NUMBER_EXAMPLE
+              }
             />
             <p className="text-[10px] text-gray-400 mt-1">
-              {isPlaceholderDocNumber(documentNumber)
-                ? 'Prints on the cover and in the header of every page once assigned. Use Assign number to give this manual its number.'
-                : 'Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.'}
+              {isMaster
+                ? 'Masters stay unnumbered. Each document made from it gets its own number.'
+                : isPlaceholderDocNumber(documentNumber)
+                  ? 'Prints on the cover and in the header of every page once assigned. Use Assign number to give this manual its number.'
+                  : 'Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.'}
             </p>
           </div>
 
@@ -198,11 +236,19 @@ export function OmCoverPanel({
               onChange={(e) => onCoverChange({ ...cover, bannerTitle: e.target.value })}
               placeholder={DEFAULT_COVER_BANNER}
               autoComplete="off"
-              className="w-full text-[15px] font-bold uppercase tracking-wide px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
+              readOnly={readOnly}
+              disabled={readOnly}
+              className={
+                readOnly
+                  ? 'w-full text-[15px] font-bold uppercase tracking-wide px-2.5 py-2 border border-gray-200 rounded bg-[#F5F5F5] text-[#4A4A4A]'
+                  : 'w-full text-[15px] font-bold uppercase tracking-wide px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red'
+              }
             />
+            {readOnly ? null : (
             <p className="text-[10px] text-gray-400 mt-1">
               You own this line. Backspace works. Empty field prints TITLE.
             </p>
+            )}
           </div>
 
           <div>
@@ -229,35 +275,48 @@ export function OmCoverPanel({
                       logoWidthPercent: clampLogoWidth(Number(e.target.value)),
                     })
                   }
-                  className="w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-300 rounded text-right"
+                  readOnly={readOnly}
+                  disabled={readOnly}
+                  className={
+                    readOnly
+                      ? 'w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-200 rounded text-right bg-[#F5F5F5] text-[#4A4A4A]'
+                      : 'w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-300 rounded text-right'
+                  }
                 />
                 <span className="text-[11px] text-gray-500">%</span>
               </div>
             </div>
+            {readOnly ? null : (
             <p className="text-[10px] text-gray-400 mt-1">
               Official {label} logo. Enter width as percent of the page (20–90).
             </p>
+            )}
           </div>
 
           <div className="rounded border border-gray-200 bg-gray-50 px-3 py-3 space-y-2">
             <p className="text-[11px] font-semibold text-gray-600">Cover spacing</p>
+            {readOnly ? null : (
             <p className="text-[10px] text-gray-400">
               Each click adds or removes one blank line. Cluster stays together.
             </p>
+            )}
             <GapStepper
               label="Above cover banner"
               value={cover.gapBeforeBanner ?? 1}
               onChange={(n) => onCoverChange({ ...cover, gapBeforeBanner: n })}
+              readOnly={readOnly}
             />
             <GapStepper
               label="Above system image"
               value={cover.gapBeforeImage ?? 1}
               onChange={(n) => onCoverChange({ ...cover, gapBeforeImage: n })}
+              readOnly={readOnly}
             />
             <GapStepper
               label="Above project / client block"
               value={cover.gapBeforeTitle ?? 1}
               onChange={(n) => onCoverChange({ ...cover, gapBeforeTitle: n })}
+              readOnly={readOnly}
             />
           </div>
 
@@ -270,7 +329,9 @@ export function OmCoverPanel({
               value={cover.projectTitle}
               onChange={(e) => onCoverChange({ ...cover, projectTitle: e.target.value })}
               placeholder="e.g. City of Manvel WRF Pump Station"
-              className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
+              readOnly={readOnly}
+              disabled={readOnly}
+              className={readOnly ? RO_FIELD : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red'}
             />
           </div>
 
@@ -283,7 +344,9 @@ export function OmCoverPanel({
               value={cover.systemSpecs}
               onChange={(e) => onCoverChange({ ...cover, systemSpecs: e.target.value })}
               placeholder="e.g. 340 GPM @ 85 PSI"
-              className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red"
+              readOnly={readOnly}
+              disabled={readOnly}
+              className={readOnly ? RO_FIELD : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red'}
             />
           </div>
 
@@ -300,7 +363,9 @@ export function OmCoverPanel({
                 onChange={(e) => onCoverChange({ ...cover, numberLineAbove: e.target.value })}
                 rows={2}
                 placeholder="Optional — prints above the auto project number"
-                className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white"
+                readOnly={readOnly}
+                disabled={readOnly}
+                className={readOnly ? RO_FIELD + ' bg-[#F5F5F5]' : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'}
               />
             </div>
             <div className="rounded border border-dashed border-gray-300 bg-white px-2.5 py-2">
@@ -318,7 +383,9 @@ export function OmCoverPanel({
                 onChange={(e) => onCoverChange({ ...cover, numberLineBelow: e.target.value })}
                 rows={2}
                 placeholder="Optional — prints below the auto project number"
-                className="w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white"
+                readOnly={readOnly}
+                disabled={readOnly}
+                className={readOnly ? RO_FIELD + ' bg-[#F5F5F5]' : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'}
               />
             </div>
           </div>
@@ -348,6 +415,7 @@ export function OmCoverPanel({
                   No image
                 </div>
               )}
+              {readOnly ? null : (
               <div className="flex flex-col gap-2">
                 <button
                   type="button"
@@ -373,6 +441,7 @@ export function OmCoverPanel({
                   onChange={onImagePick}
                 />
               </div>
+              )}
             </div>
             {cover.systemImageDataUrl && (
               <div className="mt-2 flex items-center gap-2">
@@ -388,7 +457,13 @@ export function OmCoverPanel({
                       systemImageWidthPercent: clampFigureWidth(Number(e.target.value)),
                     })
                   }
-                  className="w-16 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
+                  readOnly={readOnly}
+                  disabled={readOnly}
+                  className={
+                    readOnly
+                      ? 'w-16 text-[11px] font-mono px-1.5 py-0.5 border border-gray-200 rounded text-right bg-[#F5F5F5] text-[#4A4A4A]'
+                      : 'w-16 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right'
+                  }
                 />
                 <span className="text-[10px] text-gray-500">%</span>
               </div>

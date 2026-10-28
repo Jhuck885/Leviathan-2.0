@@ -31,9 +31,9 @@ import {
 } from './om-number-target';
 import { copyContext, resetJobDetailsForCopy } from './om-copy-reset';
 import { appendRevisionRows, revisionHistoryTable, withRevisionTable, type OmCoverData, type RevisionRow } from './om-front-matter';
-import { isPlaceholderDocNumber, MASTER_NUMBER_KEY, renumberManualStatus, withoutManualStatus } from './om-unnumbered';
+import { isPlaceholderDocNumber, LINK_CTX_KEYS_COPY, MASTER_NUMBER_KEY, renumberManualStatus, withoutManualStatus, unnumberedDisplayName } from './om-unnumbered';
 import { isOwner } from './owner';
-import { assertBookAccess, bookAccess, MasterKeepsKeyError } from './book-access';
+import { assertBookAccess, bookAccess, MasterKeepsKeyError, MasterStaleError } from './book-access';
 import { bookRole, looksPlaceholder } from './om-book-role';
 import { savedTemplateDivision } from './om-unnumbered-start';
 import { documentNumberJobFields, getRevisionLabel } from '@/domain/document-number';
@@ -45,6 +45,10 @@ import {
 } from '@/repositories/implementations/prisma-om-manual-repository';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 import { RegisterGateError, REGISTER_UNAVAILABLE_MESSAGE, storeWithRegisterRow } from './register-new-book';
+import { preserveLinkCtx, masterLockLabel, withoutLinkCtx, WORKING_OF_KEY, MASTER_NAME_KEY, masterNameOf, publishedAtOf, masterDivisionOf } from './om-master-link';
+import { masterPublicSummary, publishedOnYmd } from './master-public-view';
+import { isWetBrandedMaster } from './om-brand-resolve';
+import { prisma } from './prisma';
 
 const NO_DIVISION_MESSAGE =
   'This manual has no division (PS, TRT, CP, FB or ENG), so it cannot be copied to a number. Open it and set its division first.';
@@ -120,6 +124,8 @@ function summaryFromRecord(row: {
   updatedBy: string | null;
   sizeBytes: number;
   manualStatus?: string;
+  masterName?: string;
+  workingOf?: string;
 }): BookSummary {
   return row;
 }
@@ -156,6 +162,73 @@ function serverPayload(
     createdBy: email,
     updatedBy: email,
   };
+}
+
+
+async function writeMasterLocked(
+  documentNumber: string,
+  body: Record<string, unknown>,
+  email: string,
+  baseUpdatedAt: string
+): Promise<OmDraftRecord | null> {
+  if (!isDatabaseConfigured()) return null;
+  const payload = serverPayload(documentNumber, body, email, 'draft');
+  return prisma.$transaction(async (tx) => {
+    await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${masterLockLabel(documentNumber)}))`;
+    const rows = await tx.$queryRaw<{ id: string; updatedAt: Date; ctx: unknown }[]>`
+      SELECT "id", "updatedAt", "ctx" FROM "OmManualDraft" WHERE "documentNumber" = ${documentNumber} FOR UPDATE`;
+    const row = rows[0];
+    if (!row) {
+      const created = await tx.omManualDraft.create({
+        data: {
+          documentNumber: payload.documentNumber,
+          templateId: payload.templateId,
+          ctx: payload.ctx as object,
+          fields: payload.fields as object,
+          customSections: payload.customSections as object,
+          mediaMap: payload.mediaMap as object,
+          cover: payload.cover as object,
+          revisionRows: payload.revisionRows as object,
+          status: 'draft',
+          createdBy: email,
+          updatedBy: email,
+        },
+      });
+      return {
+        ...payload,
+        id: created.id,
+        createdAt: created.createdAt.toISOString(),
+        updatedAt: created.updatedAt.toISOString(),
+        createdBy: created.createdBy,
+        updatedBy: created.updatedBy,
+        status: 'draft' as const,
+      };
+    }
+    if (baseUpdatedAt && row.updatedAt.toISOString() !== baseUpdatedAt) throw new MasterStaleError();
+    const updated = await tx.omManualDraft.update({
+      where: { id: row.id },
+      data: {
+        templateId: payload.templateId,
+        ctx: payload.ctx as object,
+        fields: payload.fields as object,
+        customSections: payload.customSections as object,
+        mediaMap: payload.mediaMap as object,
+        cover: payload.cover as object,
+        revisionRows: payload.revisionRows as object,
+        status: 'draft',
+        updatedBy: email,
+      },
+    });
+    return {
+      ...payload,
+      id: updated.id,
+      createdAt: updated.createdAt.toISOString(),
+      updatedAt: updated.updatedAt.toISOString(),
+      createdBy: updated.createdBy,
+      updatedBy: updated.updatedBy,
+      status: 'draft' as const,
+    };
+  });
 }
 
 async function writeServer(
@@ -221,7 +294,7 @@ export async function checkRegisterBeforeStore(documentNumber: string): Promise<
   }
 }
 
-const LABEL_KEYS = ['manualStatus', MASTER_NUMBER_KEY] as const;
+const LABEL_KEYS = ['manualStatus', MASTER_NUMBER_KEY, ...LINK_CTX_KEYS_COPY] as const;
 
 /**
  * Master is the owner's label. For anyone else the saved label stays what is stored: it cannot be
@@ -301,6 +374,33 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   if (!isOwner(email)) {
     const ctx = nonOwnerCtx(documentNumber, body.ctx, await storedBook());
     if (ctx !== body.ctx) body = { ...body, ctx };
+  } else if (looksPlaceholder(documentNumber)) {
+    // Owner: link keys are server-owned (Publish / Make Working copy). Keep stored values.
+    // An existing Master stays Master even if the tab omitted the label.
+    const prev = await storedBook();
+    const role = bookRole(documentNumber, prev);
+    const rawCtx =
+      body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx)
+        ? { ...(body.ctx as Record<string, unknown>) }
+        : {};
+    const storedCtx =
+      prev?.ctx && typeof prev.ctx === 'object' ? (prev.ctx as Record<string, unknown>) : null;
+    const nextCtx = preserveLinkCtx(rawCtx, storedCtx);
+    if (role === 'master' || storedCtx?.manualStatus === 'Master') {
+      nextCtx.manualStatus = 'Master';
+      delete nextCtx[WORKING_OF_KEY];
+      // Owner Name field: masterName is a normal direct save (not a key rename). Link keys stay
+      // server-owned via preserveLinkCtx; the picker name is the one exception.
+      const incomingName = String(rawCtx[MASTER_NAME_KEY] ?? '').trim();
+      if (incomingName) nextCtx[MASTER_NAME_KEY] = incomingName;
+      else delete nextCtx[MASTER_NAME_KEY];
+      // Stale-tab guard: a Master save must carry the updatedAt it was loaded at.
+      const base = String(body.baseUpdatedAt ?? '').trim();
+      const serverAt = prev?.updatedAt != null ? new Date(String(prev.updatedAt)).toISOString() : '';
+      if (prev && serverAt && base && base !== serverAt) throw new MasterStaleError();
+      if (prev && serverAt && !base) throw new MasterStaleError();
+    }
+    body = { ...body, ctx: nextCtx };
   }
   const payload: Record<string, unknown> = {
     ...body,
@@ -313,6 +413,13 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   let database = false;
   // The server copy's stamp, so the reply can name the copy loadBook will open (see savedAt below).
   let serverStamp: unknown = null;
+  const ownerMasterSave =
+    isOwner(email) &&
+    looksPlaceholder(documentNumber) &&
+    bookRole(documentNumber, await storedBook()) === 'master' &&
+    isDatabaseConfigured() &&
+    !opts.createOnly;
+
   if (opts.createOnly && isDatabaseConfigured()) {
     serverStamp = (await getPrismaOmManualRepository().createFull(serverPayload(documentNumber, payload, email, 'draft')))?.updatedAt ?? null;
     database = true;
@@ -320,17 +427,30 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
 
   let drive: { fileId: string; name: string; folderId: string } | null = null;
   let driveError = '';
-  if (driveDraftsConfigured()) {
-    try {
-      drive = await saveDraftToDrive({ documentNumber, body: payload });
-    } catch (err) {
-      driveError = err instanceof Error ? err.message : 'Drive save failed';
-    }
-  }
-
-  if (!database && isDatabaseConfigured()) {
-    serverStamp = (await writeServer(documentNumber, payload, email, 'draft'))?.updatedAt ?? null;
+  // Master direct saves: database first under the advisory lock, then Drive (same order as publish).
+  if (ownerMasterSave) {
+    serverStamp = (await writeMasterLocked(documentNumber, payload, email, String(body.baseUpdatedAt || '')))?.updatedAt ?? null;
     database = true;
+    if (driveDraftsConfigured()) {
+      try {
+        drive = await saveDraftToDrive({ documentNumber, body: payload });
+      } catch (err) {
+        driveError = err instanceof Error ? err.message : 'Drive save failed';
+      }
+    }
+  } else {
+    if (driveDraftsConfigured()) {
+      try {
+        drive = await saveDraftToDrive({ documentNumber, body: payload });
+      } catch (err) {
+        driveError = err instanceof Error ? err.message : 'Drive save failed';
+      }
+    }
+
+    if (!database && isDatabaseConfigured()) {
+      serverStamp = (await writeServer(documentNumber, payload, email, 'draft'))?.updatedAt ?? null;
+      database = true;
+    }
   }
 
   if (!drive && !database) {
@@ -339,16 +459,19 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
 
   const source = drive && database ? 'both' : drive ? 'drive' : 'server';
   // The stamp loadBook reports for the copy just stored (it prefers Drive on a tie), so Check can
-  // tell whether the page it is asked from is the one saved.
+  // tell whether the page it is asked from is the one saved. Master saves always use the DB stamp
+  // (baseUpdatedAt on the next save must match the row).
   const driveStamp = drive ? payload.savedAt : null;
-  const savedAt =
-    driveStamp && stampOf({ savedAt: driveStamp }) >= stampOf({ savedAt: serverStamp })
+  const savedAt = ownerMasterSave
+    ? serverStamp || driveStamp
+    : driveStamp && stampOf({ savedAt: driveStamp }) >= stampOf({ savedAt: serverStamp })
       ? driveStamp
       : serverStamp || driveStamp;
   return {
     ok: true,
     source,
     savedAt,
+    updatedAt: serverStamp || savedAt,
     drive,
     database,
     driveConfigured: driveDraftsConfigured(),
@@ -402,9 +525,24 @@ export async function listBooks(email?: string): Promise<{
   }
 
   const owner = isOwner(email);
-  const drafts = [...byKey.values()].filter((d) => owner || bookRole(d.documentNumber, d) !== 'working').sort((a, b) =>
-    String(b.updatedAt).localeCompare(String(a.updatedAt))
-  );
+  const drafts = [...byKey.values()]
+    .filter((d) => {
+      const role = bookRole(d.documentNumber, d);
+      if (owner) return true;
+      // Non-owners never see Working books.
+      if (role === 'working') return false;
+      // Unnamed Masters stay out of the drafts View/Create list (spec-rev3).
+      if (role === 'master') {
+        return !!String(d.masterName || '').trim();
+      }
+      return true;
+    })
+    .map((d) =>
+      !owner && bookRole(d.documentNumber, d) === 'master'
+        ? (masterPublicSummary(d) as BookSummary)
+        : d
+    )
+    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
   const source = sawDrive && sawServer ? 'both' : sawDrive ? 'drive' : sawServer ? 'server' : 'none';
   // Drive-only books are always all listed, so only server rows past the cap are missing.
   const hidden = Math.max(0, serverTotal - BOOK_LIST_LIMIT);
@@ -415,6 +553,90 @@ export async function listBooks(email?: string): Promise<{
     database: sawServer || sawDrive,
     driveConfigured: driveDraftsConfigured(),
   };
+}
+
+/** Exact keys returned by GET /api/masters (picker). No person identity, no time-of-day. */
+export const MASTER_PICKER_KEYS = ['masterNumber', 'name', 'division', 'kind', 'publishedOn'] as const;
+
+export type MasterPickerRow = {
+  masterNumber: string;
+  name: string;
+  division: string;
+  kind: string;
+  publishedOn: string;
+};
+
+/**
+ * Named Masters for the unified template picker. Unnamed Masters (no masterName and no fixed
+ * display name) stay out. Never returns Working. Shape is the same for owner and non-owner:
+ * date-only publishedOn, never a person name or a time.
+ */
+export async function listMasters(_email: string): Promise<{ masters: MasterPickerRow[]; database: boolean }> {
+  const byKey = new Map<string, BookSummary>();
+  let sawServer = false;
+
+  if (isDatabaseConfigured()) {
+    const rows = await getPrismaOmManualRepository().listSummaries(BOOK_LIST_LIMIT, 'books');
+    sawServer = true;
+    rows.forEach((row) => {
+      if (isTemplateNumber(row.documentNumber) || row.status === 'template') return;
+      byKey.set(keyOf(row.documentNumber) || row.id, summaryFromRecord(row));
+    });
+  }
+
+  if (driveDraftsConfigured()) {
+    try {
+      const files = await listDraftsFromDrive();
+      files.forEach((row) => {
+        if (isTemplateNumber(row.documentNumber)) return;
+        const key = keyOf(row.documentNumber) || row.id;
+        const prev = byKey.get(key);
+        if (!prev || String(row.updatedAt) > String(prev.updatedAt)) byKey.set(key, row);
+      });
+    } catch (err) {
+      console.error('list Drive masters', err);
+    }
+  }
+
+  const masters: MasterPickerRow[] = [];
+  for (const d of byKey.values()) {
+    if (bookRole(d.documentNumber, d) !== 'master') continue;
+    const rawCtx = (d as { ctx?: unknown }).ctx;
+    const ctx: Record<string, unknown> =
+      rawCtx && typeof rawCtx === 'object' && !Array.isArray(rawCtx)
+        ? { ...(rawCtx as Record<string, unknown>) }
+        : {
+            projectType: d.projectType,
+            masterName: d.masterName,
+            manualStatus: d.manualStatus,
+          };
+    if (d.masterName && !ctx.masterName) ctx.masterName = d.masterName;
+    if (d.manualStatus && !ctx.manualStatus) ctx.manualStatus = d.manualStatus;
+    if (d.projectType && !ctx.projectType) ctx.projectType = d.projectType;
+    const named = masterNameOf(ctx) || String(d.masterName || '').trim();
+    const fixed = unnumberedDisplayName(d.documentNumber);
+    // Cheaky: unnamed Masters stay out of the picker (no "(unnamed)" fallback).
+    if (!named && !fixed) continue;
+    const name = named || String(fixed);
+    const division =
+      masterDivisionOf(ctx) ||
+      (isWetBrandedMaster(d.documentNumber) ? 'TRT' : '') ||
+      String(ctx.projectType || d.projectType || 'PS').trim().toUpperCase() ||
+      'PS';
+    const kind = String(ctx.docType || 'OMM').trim().toUpperCase() || 'OMM';
+    const publishedOn =
+      publishedOnYmd(publishedAtOf(ctx)) || publishedOnYmd(d.updatedAt) || '';
+    masters.push({
+      masterNumber: d.documentNumber,
+      name,
+      division,
+      kind,
+      publishedOn,
+    });
+  }
+
+  masters.sort((a, b) => a.name.localeCompare(b.name) || a.masterNumber.localeCompare(b.masterNumber));
+  return { masters, database: sawServer || driveDraftsConfigured() };
 }
 
 /** `failOnDriveError`: a Drive read that fails throws instead of reading as no Drive copy. */
@@ -593,7 +815,15 @@ export async function renameBook(opts: {
     status: 'draft',
   };
   if (src === dest) {
-    const saved = await saveBook(opts.email, body);
+    // Master same-key saves need the stale-tab stamp (PLAN §2b).
+    let saveBody = body;
+    if (bookRole(src, current) === 'master' && current.updatedAt) {
+      const at = current.updatedAt instanceof Date
+        ? current.updatedAt.toISOString()
+        : new Date(String(current.updatedAt)).toISOString();
+      saveBody = { ...body, baseUpdatedAt: at };
+    }
+    const saved = await saveBook(opts.email, saveBody);
     return { ...saved, ctx: nextCtx };
   }
   if (isPlaceholderDocNumber(dest)) {
@@ -783,11 +1013,20 @@ export async function copyBookToNewNumber(opts: { from: string; to: string; emai
   if (!stored) throw new NumberTargetError(NO_STORED_NUMBER_MESSAGE);
   if (!sameStoredNumber(stored, from)) throw new NumberTargetError(SOURCE_MISMATCH_MESSAGE);
   // The copy keeps the stored manual's division: the new number must be for the same division.
+  // Master→numbered (Create-from-Master) uses the same gates — cross-division / no-division → 400.
   const division = manualDivision(prevCtx.projectType, stored);
   // Without a known division (an unnumbered manual with no valid projectType) any division would pass.
   if (!division) throw new NumberTargetError(NO_DIVISION_MESSAGE);
   const target = checkNumberTarget(stored, to, { division });
   if (!target.ok) throw new NumberTargetError(target.error);
+  // Create document from Master (PLAN §3 / G6): same open-new path, server loads the Master.
+  if (bookRole(stored, current) === 'master' && !isPlaceholderDocNumber(to)) {
+    return storeNewNumberedBook(opts.email, {
+      documentNumber: to,
+      fromMaster: stored,
+      ctx: copyContext(prevCtx, to),
+    });
+  }
   // A new job: client, description, project number, cover job lines and revision history are reset.
   const nextCtx = copyContext(prevCtx, to);
   // Copying an unnumbered manual to a real number: the Master/Working label stays with the source.
@@ -837,7 +1076,51 @@ export async function storeNewNumberedBook(email: string, body: Record<string, u
   if (!documentNumber || looksPlaceholder(documentNumber)) {
     throw new RegisterGateError('A document number from the generator is required.', 400);
   }
-  const ctx = body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
+  const fromMaster = String(body.fromMaster || '').trim();
+  let payload: Record<string, unknown> = { ...body, documentNumber };
+  if (fromMaster) {
+    // Server loads the Master; the client never sends Master content (PLAN §3).
+    const master = await loadBook(fromMaster);
+    if (!master || bookRole(fromMaster, master) !== 'master' || !bookAccess(email, fromMaster, master, 'read').ok) {
+      throw new RegisterGateError('That Master was not found.', 404);
+    }
+    const clientCtx =
+      body.ctx && typeof body.ctx === 'object' ? (body.ctx as Record<string, unknown>) : {};
+    const nextCtx = withoutLinkCtx(copyContext(master.ctx, documentNumber));
+    for (const k of [
+      'client',
+      'description',
+      'projectType',
+      'projectTypeName',
+      'docType',
+      'docTypeName',
+      'wetTemplateId',
+      'psTemplateId',
+      'wspTemplateId',
+      'blankDocument',
+      'category',
+      'discipline',
+    ] as const) {
+      if (clientCtx[k] !== undefined && clientCtx[k] !== '') nextCtx[k] = clientCtx[k];
+    }
+    if (clientCtx.projectNumber) nextCtx.projectNumber = clientCtx.projectNumber;
+    if (clientCtx.revision) nextCtx.revision = clientCtx.revision;
+    if (clientCtx.revisionLabel) nextCtx.revisionLabel = clientCtx.revisionLabel;
+    const publishedOn = publishedOnYmd(master.updatedAt);
+    nextCtx.fromMaster = publishedOn ? `${fromMaster}@${publishedOn}` : fromMaster;
+    nextCtx.documentNumber = documentNumber;
+    nextCtx.num = documentNumber;
+    payload = {
+      ...resetJobDetailsForCopy(master as Record<string, unknown>, documentNumber, nextCtx),
+      status: 'draft',
+    };
+    delete payload.createdAt;
+    delete payload.updatedAt;
+    delete payload.savedAt;
+    delete payload.savedBy;
+    delete payload.fromMaster;
+  }
+  const ctx = payload.ctx && typeof payload.ctx === 'object' ? (payload.ctx as Record<string, unknown>) : {};
   let existing: unknown;
   try {
     existing = await loadBook(documentNumber, { failOnDriveError: true });
@@ -858,7 +1141,7 @@ export async function storeNewNumberedBook(email: string, body: Record<string, u
     // without touching the book the other stored. There is nothing of this request's to remove.
     store: async () => {
       try {
-        return await saveBook(email, { ...body, documentNumber }, { createOnly: true });
+        return await saveBook(email, { ...payload, documentNumber }, { createOnly: true });
       } catch (err) {
         throw err instanceof BookExistsError ? hasBook(err) : err;
       }
