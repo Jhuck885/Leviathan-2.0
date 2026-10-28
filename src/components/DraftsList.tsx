@@ -440,7 +440,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       >
                         {opening === d.documentNumber ? 'Opening\u2026' : 'View'}
                       </button>
-                      {String(d.masterName || '').trim() && String(d.projectType || '').toUpperCase() !== 'FB' ? (
+                      {String(d.masterName || '').trim() ? (
                         <a
                           href={`/?fromMaster=${encodeURIComponent(d.documentNumber)}`}
                           className="text-[12px] font-semibold text-white bg-[#1565A3] hover:bg-[#0F4F82] px-3 py-2 rounded"
@@ -578,7 +578,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                           >
                             {opening === d.documentNumber ? 'Opening\u2026' : 'View'}
                           </button>
-                          {String(d.masterName || '').trim() && String(d.projectType || '').toUpperCase() !== 'FB' ? (
+                          {String(d.masterName || '').trim() ? (
                             <a
                               href={`/?fromMaster=${encodeURIComponent(d.documentNumber)}`}
                               className="text-[11px] font-semibold text-white bg-[#1565A3] hover:bg-[#0F4F82] px-2.5 py-1 rounded mr-1"

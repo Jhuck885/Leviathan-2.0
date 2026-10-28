@@ -52,7 +52,7 @@ export function floboyPackagedByDocumentBase(raw: string | null | undefined): Fl
   );
 }
 
-/** True when a Master / number is the FloBoy Cortex packaged doc (no Create-from-Master). */
+/** True when a Master / number is the FloBoy Cortex packaged doc (Create-from-Master opens Current / first REV). */
 export function isFloboyPackagedDocumentNumber(raw: string | null | undefined): boolean {
   return !!floboyPackagedByDocumentBase(raw);
 }

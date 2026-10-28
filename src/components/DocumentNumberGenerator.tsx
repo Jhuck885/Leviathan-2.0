@@ -147,26 +147,6 @@ export function DocumentNumberGenerator() {
             ctx?: { projectType?: string; masterName?: string };
           };
           const div = String(draft.division || draft.ctx?.projectType || '').trim().toUpperCase();
-          // FB Cortex is one packaged doc — Create-from-Master must not mint a new number.
-          if (div === 'FB' || isFloboyPackagedDocumentNumber(key)) {
-            setFromMaster('');
-            setFromMasterLabel('');
-            setRegisterNote(
-              'FloBoy Cortex is one packaged doc. Open Current or Revise instead of Create document from Master.'
-            );
-            try {
-              const url = new URL(window.location.href);
-              url.searchParams.delete('fromMaster');
-              window.history.replaceState({}, '', url.pathname + url.search);
-            } catch {
-              /* ignore */
-            }
-            return;
-          }
-          if (div === 'PS' || div === 'TRT' || div === 'CP' || div === 'ENG') {
-            setProjectType(div as ProjectTypeCode);
-          }
-          setCategory('om');
           const named = String(draft.ctx?.masterName || '').trim();
           const display = String(draft.name || '').trim();
           // Prefer the owner-set name; never show the raw UNNUMBERED key or "(unnamed)".
@@ -177,6 +157,84 @@ export function DocumentNumberGenerator() {
             display.toUpperCase() !== key.toUpperCase()
               ? display
               : '');
+          // FB Cortex: Create-from-Master opens Current, or seeds the first FloBoy-Cortex-OMM-REV… (no new numbers).
+          if (div === 'FB' || isFloboyPackagedDocumentNumber(key)) {
+            const pkg = FLOBOY_PACKAGED_DOCS[0];
+            void listRegister()
+              .then(async (list) => {
+                if (cancelled) return;
+                setRegister(list);
+                const current =
+                  list.find((r) => r.baseKey === pkg.baseKey && r.status === 'Current') || null;
+                if (current) {
+                  setFromMaster('');
+                  setFromMasterLabel('');
+                  try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('fromMaster');
+                    window.history.replaceState({}, '', url.pathname + url.search);
+                  } catch {
+                    /* ignore */
+                  }
+                  setRegisterNote(
+                    `${current.documentNumber} is Current — opening it. Use Revise on that book to bump the REV.`
+                  );
+                  const saved = await fetchSavedBook(current.documentNumber);
+                  if (cancelled) return;
+                  const ctx = registerOmContext(current, saved);
+                  const seed = await seedRegisterLaunch(
+                    current.documentNumber,
+                    ctx,
+                    saved,
+                    (draftPayload) => storeBookWithRow(draftPayload, { existingRow: true })
+                  );
+                  if (cancelled) return;
+                  if (!seed.ok) {
+                    setProjectType('FB');
+                    setFloboyStationId(pkg.id);
+                    setProjectNumber(pkg.projectNumber);
+                    setClient('');
+                    setDescription('');
+                    setCategory('om');
+                    setRegisterNote(
+                      `${current.documentNumber} is Current. Open it from the register or use Revise — Create from Master does not mint a new number.`
+                    );
+                    return;
+                  }
+                  if (!writeLaunchContext(current.documentNumber, ctx, localStorage)) {
+                    alert(LAUNCH_STORAGE_FULL_MESSAGE);
+                    return;
+                  }
+                  window.location.href = '/om-builder';
+                  return;
+                }
+                // No Current yet: keep fromMaster for content; force packaged first REV.
+                setProjectType('FB');
+                setFloboyStationId(pkg.id);
+                setProjectNumber(pkg.projectNumber);
+                setClient('');
+                setDescription('');
+                setCategory('om');
+                setDocType('OMM');
+                setRevisionType('review');
+                setRevision('0.1');
+                setPsTemplateId(DEFAULT_PS_TEMPLATE_ID);
+                setFromMaster(key);
+                setFromMasterLabel(label);
+                setRegisterNote(
+                  'FloBoy Cortex is one packaged doc. Register & Open issues FloBoy-Cortex-OMM-REV0.1 from this Master — only the REV changes later.'
+                );
+              })
+              .catch(() => {
+                if (cancelled) return;
+                setRegisterNote('Could not load the register for FloBoy Cortex Create from Master.');
+              });
+            return;
+          }
+          if (div === 'PS' || div === 'TRT' || div === 'CP' || div === 'ENG') {
+            setProjectType(div as ProjectTypeCode);
+          }
+          setCategory('om');
           setFromMasterLabel(label);
         })
         .catch(() => {});
@@ -291,6 +349,7 @@ export function DocumentNumberGenerator() {
   const canOpenOm =
     !!fullNumber &&
     category === 'om' &&
+    !fbCurrentRow &&
     (!!fromMaster ||
       (wetTemplateReady && psTemplateReady && cpTemplateReady && fbTemplateReady && engTemplateReady));
   const canOpenWsp = !!fullNumber && isWsp && wspTemplateReady;
@@ -317,7 +376,6 @@ export function DocumentNumberGenerator() {
     setPsTemplateId('');
     setWspTemplateId('');
     // Switching division clears a Master pick that belonged to the previous one.
-    // FB Cortex never mints from Master.
     setFromMaster('');
     setFromMasterLabel('');
   }
@@ -792,9 +850,21 @@ export function DocumentNumberGenerator() {
                 One packaged doc: <span className="font-mono">FloBoy-Cortex-OMM-REV&lt;XX&gt;</span>. Only the REV changes. No project #, client, or description.
               </p>
               {fbCurrentRow ? (
-                <p className="text-[12px] mt-2 rounded border border-amber-300 bg-amber-50 px-2.5 py-2 text-amber-950" data-testid="floboy-current-steer">
-                  <strong>{fbCurrentRow.documentNumber}</strong> is already Current. Open that book or use Revise to bump the REV — do not register a second number.
-                </p>
+                <div className="text-[12px] mt-2 rounded border border-amber-300 bg-amber-50 px-2.5 py-2 text-amber-950" data-testid="floboy-current-steer">
+                  <p className="m-0">
+                    <strong>{fbCurrentRow.documentNumber}</strong> is already Current. Open that book or use Revise to bump the REV — do not register a second number.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={opening !== null}
+                    aria-busy={opening === fbCurrentRow.id}
+                    onClick={() => launchOnce(fbCurrentRow.id, () => openOMFromRegister(fbCurrentRow))}
+                    className="mt-2 text-[11px] font-semibold px-2.5 py-1 rounded bg-[#1565A3] text-white hover:bg-[#0F4F82] disabled:opacity-35"
+                    data-testid="floboy-open-current"
+                  >
+                    {opening === fbCurrentRow.id ? 'Opening…' : 'Open Current'}
+                  </button>
+                </div>
               ) : null}
             </div>
           ) : null}
