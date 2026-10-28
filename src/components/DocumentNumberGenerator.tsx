@@ -899,14 +899,24 @@ export function DocumentNumberGenerator() {
           {launchError?.key === 'generator' ? (
             <p role="alert" className="text-[11px] text-mci-red mt-2">{launchError.message}</p>
           ) : null}
-          {needsWetTemplate && !wetTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">Select a <strong>WET System O&M Template</strong> before opening the builder.</p>
+          {/* Hide once a template or Master is chosen — Master clears the built-in id. */}
+          {!fromMaster && needsWetTemplate && !wetTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select a <strong>WET System O&M Template</strong> before opening the builder.</p>
           ) : null}
-          {needsPsTemplate && !psTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">Select <strong>PS Go-By</strong> before opening the builder.</p>
+          {!fromMaster && needsPsTemplate && !psTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select <strong>PS Go-By</strong> before opening the builder.</p>
           ) : null}
-          {needsWspTemplate && !wspTemplateReady && fullNumber ? (
-            <p className="text-[11px] text-amber-700 mt-2">Select a <strong>Written Specs template</strong> before opening the builder.</p>
+          {!fromMaster && needsCpTemplate && !cpTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select a <strong>CP OMM template</strong> before opening the builder.</p>
+          ) : null}
+          {!fromMaster && needsFbTemplate && !fbTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select a <strong>FloBoy O&M template</strong> before opening the builder.</p>
+          ) : null}
+          {!fromMaster && needsEngTemplate && !engTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select an <strong>Engineering O&M template</strong> before opening the builder.</p>
+          ) : null}
+          {!fromMaster && needsWspTemplate && !wspTemplateReady && fullNumber ? (
+            <p className="text-[11px] text-amber-700 mt-2" data-testid="template-needed-hint">Select a <strong>Written Specs template</strong> before opening the builder.</p>
           ) : null}
         </div>
 

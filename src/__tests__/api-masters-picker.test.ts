@@ -213,3 +213,52 @@ describe('FB/ENG divisions + user-template fix', () => {
     expect(coerceUserTemplateDivision('xx')).toBe('PS');
   });
 });
+
+describe('writer cannot set masterName (403)', () => {
+  it('POST /api/drafts as a non-owner with masterName returns 403 and leaves the stored name', async () => {
+    const doc = 'UNNUMBERED-namedpsbbbbbbbbbbbbb';
+    seed(doc, {
+      manualStatus: 'Master',
+      masterName: 'Keep This Name',
+      masterDivision: 'PS',
+      projectType: 'PS',
+      publishedAt: '2026-10-27T18:30:00.000Z',
+    });
+    who.email = 'writer@motorcontrols.com';
+    const { POST } = await import('@/app/api/drafts/route');
+    const { NextRequest } = await import('next/server');
+    const before = structuredClone(db.rows.get(doc));
+    const res = await POST(
+      new NextRequest('http://localhost/api/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          documentNumber: doc,
+          ctx: {
+            manualStatus: 'Master',
+            masterName: 'Hacked By Writer',
+            masterDivision: 'PS',
+            projectType: 'PS',
+          },
+          fields: {},
+          customSections: {},
+          mediaMap: {},
+          cover: {},
+          revisionRows: [],
+          templateId: 'ps-go-by',
+          status: 'draft',
+          baseUpdatedAt: new Date(String(before!.updatedAt)).toISOString(),
+        }),
+      })
+    );
+    expect(res.status).toBe(403);
+    const body = await res.json();
+    expect(body).toEqual({
+      error: 'Masters are read-only. Use Create document from Master.',
+      code: 'MASTER_READ_ONLY',
+    });
+    const after = db.rows.get(doc)!;
+    expect((after.ctx as { masterName?: string }).masterName).toBe('Keep This Name');
+    expect(after.updatedAt).toEqual(before!.updatedAt);
+  });
+});
