@@ -245,7 +245,12 @@ export function initialOmFields(
     if (isPsWtp(locked.psTemplateId) || /SOLEDAD/i.test(documentNumber)) {
       fields = applyWtpVerbiage(fields);
     }
-    if (fieldType === 'FB') {
+    // FloBoy brand swap is seed-only: stock PS go-by text on a new book, never saved drafts.
+    const hasSavedFieldText =
+      !!draftFields &&
+      typeof draftFields === 'object' &&
+      Object.values(draftFields).some((v) => typeof v === 'string' && String(v).length > 0);
+    if (fieldType === 'FB' && !hasSavedFieldText) {
       fields = sanitizeFloboyBrandFields(fields, { description, client });
     }
   }
@@ -275,7 +280,7 @@ export function initialOmFields(
     fields = stripForeignGoByFields(fields, fieldType, locked.kind);
     if (fieldType === 'PS' || fieldType === 'FB') {
       fields = sanitizePsFields(fields, { description, client });
-      if (fieldType === 'FB') fields = sanitizeFloboyBrandFields(fields, { description, client });
+      // Do not re-run sanitizeFloboyBrandFields here — intentional Flowtronex in FB drafts must stick.
     }
   }
   if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {
