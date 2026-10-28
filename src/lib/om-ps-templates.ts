@@ -21,7 +21,7 @@ export const PS_OM_TEMPLATES: readonly PsTemplateMeta[] = [
   },
   {
     id: 'ps-wtp',
-    label: 'FTX Pump Station WTP OMM',
+    label: 'PS · Flowtronex · O&M · WTP',
     hint: 'Soledad WTP pump station book. Delete the sections this job does not use.',
   },
   {

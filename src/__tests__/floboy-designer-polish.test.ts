@@ -15,11 +15,13 @@ describe('FloBoy Designer polish (PR2)', () => {
     expect(masterPickerLabel(peers[2], peers)).toBe('Unique');
   });
 
-  it('skips date when publishedOn empty even if names collide', () => {
+  it('empty publishedOn among name collisions falls back to id when needed', () => {
     const peers = [
-      { name: 'X', publishedOn: '' },
-      { name: 'X', publishedOn: '2026-10-01' },
+      { name: 'X', publishedOn: '', id: 'peer-empty0' },
+      { name: 'X', publishedOn: '2026-10-01', id: 'peer-dated0' },
     ];
+    // empty base "X" collides with itself-only? only one empty → but base "X" vs "X · date"
+    // bases differ so dated keeps date; empty alone on base "X" → just "X" without id
     expect(masterPickerLabel(peers[0], peers)).toBe('X');
     expect(masterPickerLabel(peers[1], peers)).toBe('X · 2026-10-01');
   });
