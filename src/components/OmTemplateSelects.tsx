@@ -243,7 +243,14 @@ export function OmTemplateSelects(props: {
           <optgroup label="Masters">
             {divisionMasters.map((m) => (
               <option key={m.masterNumber} value={masterOptionValue(m.masterNumber)}>
-                {masterPickerLabel(m, divisionMasters)}
+                {masterPickerLabel(
+                  { name: m.name, publishedOn: m.publishedOn, id: m.masterNumber },
+                  divisionMasters.map((x) => ({
+                    name: x.name,
+                    publishedOn: x.publishedOn,
+                    id: x.masterNumber,
+                  })),
+                )}
               </option>
             ))}
           </optgroup>

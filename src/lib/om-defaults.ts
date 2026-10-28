@@ -245,12 +245,9 @@ export function initialOmFields(
     if (isPsWtp(locked.psTemplateId) || /SOLEDAD/i.test(documentNumber)) {
       fields = applyWtpVerbiage(fields);
     }
-    // FloBoy brand swap is seed-only: stock PS go-by text on a new book, never saved drafts.
-    const hasSavedFieldText =
-      !!draftFields &&
-      typeof draftFields === 'object' &&
-      Object.values(draftFields).some((v) => typeof v === 'string' && String(v).length > 0);
-    if (fieldType === 'FB' && !hasSavedFieldText) {
+    // FloBoy: sanitize stock (incl. keys omitted from a sparse draft). Explicit draft
+    // keys are restored below without re-sanitize so intentional Flowtronex sticks.
+    if (fieldType === 'FB') {
       fields = sanitizeFloboyBrandFields(fields, { description, client });
     }
   }
@@ -280,7 +277,7 @@ export function initialOmFields(
     fields = stripForeignGoByFields(fields, fieldType, locked.kind);
     if (fieldType === 'PS' || fieldType === 'FB') {
       fields = sanitizePsFields(fields, { description, client });
-      // Do not re-run sanitizeFloboyBrandFields here — intentional Flowtronex in FB drafts must stick.
+      // Restore draft overlay only — do not re-sanitize (preserves intentional Flowtronex).
     }
   }
   if (fields.s1_1 && fields.s1_1.includes('{PROJECT}')) {

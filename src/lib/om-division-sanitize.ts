@@ -124,8 +124,9 @@ export function sanitizePsFields(
 }
 
 /**
- * FloBoy department-name swap on PS go-by *stock* only (new FB books via initialOmFields seed).
- * Keeps Pump Station titles; Flowtronex → FloBoy. Never call on saved/draft field overlays.
+ * FloBoy department-name swap on PS go-by stock (Flowtronex → FloBoy).
+ * Keeps Pump Station titles. initialOmFields applies this to stock / omitted keys;
+ * explicitly saved draft keys are overlaid afterward and must not be re-sanitized.
  */
 export function sanitizeFloboyBrandFields(
   fields: Record<string, string>,

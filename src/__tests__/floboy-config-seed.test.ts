@@ -165,4 +165,49 @@ describe('FloBoy config seed (PR1)', () => {
     expect(fb.s1_1).toContain('FloBoy');
     expect(fb.s1_1).not.toContain('Flowtronex');
   });
+
+  it('sparse FB draft: omitted keys resolve to FloBoy-sanitized stock', () => {
+    const sparse = initialOmFields(
+      {
+        projectType: 'FB',
+        psTemplateId: DEFAULT_PS_TEMPLATE_ID,
+        description: 'Sparse Job',
+        client: 'Sparse Client',
+      },
+      {
+        // only one key saved — others come from stock
+        s2_1: 'Author note about Flowtronex spare parts on this job.',
+      }
+    );
+    expect(sparse.s2_1).toBe('Author note about Flowtronex spare parts on this job.');
+    expect(sparse.s2_1).toContain('Flowtronex');
+    expect(sparse.s2_1).not.toContain('FloBoy');
+    // omitted stock keys must be FloBoy, not leftover Flowtronex
+    expect(String(sparse.s1_1 || '').trim().length).toBeGreaterThan(40);
+    expect(sparse.s1_1).toContain('FloBoy');
+    expect(sparse.s1_1).not.toContain('Flowtronex');
+    expect(sparse.s1_2).toContain('FloBoy');
+    expect(sparse.s1_2).not.toContain('Flowtronex');
+  });
+
+  it("sparse FB draft: explicitly saved Flowtronex stays untouched", () => {
+    const intentional = 'Keep saying Flowtronex here on purpose.';
+    const sparse = initialOmFields(
+      {
+        projectType: 'FB',
+        psTemplateId: DEFAULT_PS_TEMPLATE_ID,
+        description: '',
+        client: '',
+      },
+      {
+        s1_1: intentional,
+      }
+    );
+    expect(sparse.s1_1).toBe(intentional);
+    expect(sparse.s1_1).toContain('Flowtronex');
+    expect(sparse.s1_1).not.toContain('FloBoy');
+    // sibling omitted key still FloBoy
+    expect(sparse.s1_2).toContain('FloBoy');
+    expect(sparse.s1_2).not.toContain('Flowtronex');
+  });
 });
