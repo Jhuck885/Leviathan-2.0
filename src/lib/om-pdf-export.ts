@@ -106,7 +106,16 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
     font-family: ${OM_PRINT_FONT} !important;
     white-space: nowrap !important;
   }
-  .om-cover { page-break-after: always !important; break-after: page !important; }
+  .om-cover {
+    page-break-after: always !important;
+    break-after: page !important;
+    page-break-inside: avoid !important;
+    break-inside: avoid !important;
+    /* Letter first page with 0.5in margins: keep the cover on one page even with long fields. */
+    max-height: 10in !important;
+    overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
   table.om-cover-frame {
     width: 100% !important; height: 9.15in !important; margin: 0 !important;
     border: none !important; border-collapse: collapse !important; table-layout: fixed !important;
@@ -249,7 +258,12 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
   }
   @media print {
     .om-acrobat-hint { display: none !important; }
-    .om-cover { page-break-after: always !important; }
+    .om-cover {
+      page-break-after: always !important;
+      page-break-inside: avoid !important;
+      max-height: 10in !important;
+      overflow: hidden !important;
+    }
     table.om-cover-frame { height: 9.15in !important; border: none !important; }
     table.om-cover-frame td { border: none !important; background: transparent !important; }
     .om-revision, .om-toc { page-break-before: always !important; }

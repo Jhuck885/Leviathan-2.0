@@ -1,6 +1,6 @@
 
 
-import { displayDocNumber } from './om-unnumbered';
+import { printedDocNumber } from './om-unnumbered';
 import { equalColWidths, OM_FONT_STACK, syncedRowKinds, tableHeaderBlue, type SectionTable } from './om-media';
 import {
   brandHeaderLogoDataUrl,
@@ -14,13 +14,12 @@ import { coverBannerText, DEFAULT_COVER_BANNER } from './om-cover-banner';
 import { OM_GRID_STYLE } from './om-print-table-css';
 import { renderPageTableHtml, renderStandaloneTableHtml } from './om-preview-media';
 import { resolvedTableWidth } from './om-table-col-widths';
-export { coverProjectNumberLine } from './om-cover-project-number';
-import { coverProjectNumberLine } from './om-cover-project-number';
 import { isWrappedBold, unwrapBold, wrapBoldIf } from './om-rich-text';
 import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
 
 export interface OmCoverData {
-  projectTitle: string;
+  /** null = cleared (print nothing). '' / omit = unset (template default). */
+  projectTitle: string | null;
   systemSpecs: string;
   systemImageDataUrl: string;
   systemImageWidthPercent: number;
@@ -280,7 +279,7 @@ export function pageFooterHtml(): string {
 export function pageHeaderHtml(projectType: string, documentNumber: string, wetTemplateId?: string | null): string {
   const logo = brandHeaderLogoDataUrl(brandProjectType({ projectType, documentNumber, wetTemplateId }));
   const h = HEADER_LOGO_HEIGHT;
-  const title = displayDocNumber(documentNumber) || 'O&M Manual';
+  const title = printedDocNumber(documentNumber);
   return (
     '<div class="om-page-header" style="' +
     'margin-bottom:14px;padding-bottom:8px;border-bottom:' +
@@ -327,7 +326,8 @@ export function renderCoverPageHtml(
   const specs = cover.systemSpecs.trim();
   const imgW = Math.min(100, Math.max(10, cover.systemImageWidthPercent || 70));
   const logoW = clampLogoWidth(cover.logoWidthPercent);
-  const coverNumber = coverProjectNumberLine(ctx);
+  // Same expression as pageHeaderHtml — never a separate cover formatter.
+  const coverNumber = printedDocNumber(ctx.documentNumber);
   const above = coverExtraLineHtml(cover.numberLineAbove);
   const below = coverExtraLineHtml(cover.numberLineBelow);
 

@@ -107,9 +107,13 @@ const HYPHEN_NUMBER_RE = new RegExp(
   `^MCI-(${PROJECT_TYPE_RE})-([^-]+)-(?:(.+)-([A-Za-z]{2,4})|(${DOC_TYPE_RE}))-REV[0-9A-Za-z.]+$`,
   'i'
 );
-// FloBoy packaged: FLOBOY-CORTEX-OMM-REV0.1 (documentBase from FLOBOY_PACKAGED_DOCS).
+// FloBoy packaged: FLOBOY-CORTEX-OMM-REV0.1 (+ legacy FB-CTX-OMM-REV… aliases).
+const FLOBOY_PACKAGED_BASES = FLOBOY_PACKAGED_DOCS.flatMap((d) => [
+  d.documentBase,
+  ...(d.legacyDocumentBases || []),
+]);
 const FLOBOY_PACKAGED_NUMBER_RE = new RegExp(
-  `^(${FLOBOY_PACKAGED_DOCS.map((d) => d.documentBase.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')).join('|')})-REV[0-9A-Za-z.]+$`,
+  `^(${FLOBOY_PACKAGED_BASES.map((b) => b.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')).join('|')})-REV[0-9A-Za-z.]+$`,
   'i'
 );
 

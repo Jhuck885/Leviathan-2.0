@@ -11,7 +11,6 @@ import {
   LOGO_WIDTH_MIN,
   LOGO_WIDTH_MAX,
   DEFAULT_LOGO_WIDTH_PCT,
-  coverProjectNumberLine,
   issueLegendTable,
   revisionHistoryTable,
   withRevisionTable,
@@ -24,6 +23,7 @@ import {
   brandingFromProjectType,
 } from '@/lib/brand-logos';
 import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
+import { defaultCoverJobTitleFor } from '@/domain/config/project-types';
 import { brandProjectType } from '@/lib/om-brand-resolve';
 import { SectionMediaControls } from './SectionMediaControls';
 import { TablePrintContext } from './om-table-print-context';
@@ -130,7 +130,6 @@ export function OmCoverPanel({
   documentNumber,
   projectType,
   wetTemplateId,
-  projectNumber,
   manualStatus,
   role,
   readOnly = false,
@@ -138,11 +137,11 @@ export function OmCoverPanel({
   const isMaster = bookRole(documentNumber, { manualStatus, role }) === 'master';
   const fileRef = useRef<HTMLInputElement>(null);
   const type = resolveDivisionProjectType(projectType, documentNumber);
-  const autoNumber = coverProjectNumberLine({
-    projectType: type,
-    projectNumber: projectNumber || '',
-    documentNumber,
-  });
+  const defaultJobTitle = defaultCoverJobTitleFor(
+    resolveDivisionProjectType(projectType, documentNumber)
+  );
+  const projectTitleValue =
+    cover.projectTitle === null ? '' : cover.projectTitle || defaultJobTitle;
 
   async function onImagePick(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -326,13 +325,23 @@ export function OmCoverPanel({
             </label>
             <input
               type="text"
-              value={cover.projectTitle}
-              onChange={(e) => onCoverChange({ ...cover, projectTitle: e.target.value })}
-              placeholder="e.g. City of Manvel WRF Pump Station"
+              value={projectTitleValue}
+              onChange={(e) =>
+                onCoverChange({
+                  ...cover,
+                  projectTitle: e.target.value === '' ? null : e.target.value,
+                })
+              }
+              placeholder={defaultJobTitle || 'e.g. City of Manvel WRF Pump Station'}
               readOnly={readOnly}
               disabled={readOnly}
               className={readOnly ? RO_FIELD : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red'}
             />
+            {readOnly ? null : (
+            <p className="text-[10px] text-gray-400 mt-1">
+              Template default shows when unset. Clear the field to print nothing on the cover.
+            </p>
+            )}
           </div>
 
           <div>
@@ -348,46 +357,6 @@ export function OmCoverPanel({
               disabled={readOnly}
               className={readOnly ? RO_FIELD : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red'}
             />
-          </div>
-
-          <div className="rounded border border-gray-200 bg-gray-50 px-3 py-3 space-y-2">
-            <p className="text-[11px] font-semibold text-gray-600">
-              Project number block (cover)
-            </p>
-            <div>
-              <label className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 block mb-1">
-                Line(s) above project number
-              </label>
-              <textarea
-                value={cover.numberLineAbove || ''}
-                onChange={(e) => onCoverChange({ ...cover, numberLineAbove: e.target.value })}
-                rows={2}
-                placeholder="Optional — prints above the auto project number"
-                readOnly={readOnly}
-                disabled={readOnly}
-                className={readOnly ? RO_FIELD + ' bg-[#F5F5F5]' : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'}
-              />
-            </div>
-            <div className="rounded border border-dashed border-gray-300 bg-white px-2.5 py-2">
-              <div className="text-[10px] font-semibold uppercase tracking-wide text-gray-400">
-                Project number (automatic)
-              </div>
-              <div className="text-[13px] font-bold text-mci-charcoal mt-0.5">{autoNumber}</div>
-            </div>
-            <div>
-              <label className="text-[10px] font-semibold uppercase tracking-wide text-gray-400 block mb-1">
-                Line(s) below project number
-              </label>
-              <textarea
-                value={cover.numberLineBelow || ''}
-                onChange={(e) => onCoverChange({ ...cover, numberLineBelow: e.target.value })}
-                rows={2}
-                placeholder="Optional — prints below the auto project number"
-                readOnly={readOnly}
-                disabled={readOnly}
-                className={readOnly ? RO_FIELD + ' bg-[#F5F5F5]' : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'}
-              />
-            </div>
           </div>
 
           <div>
