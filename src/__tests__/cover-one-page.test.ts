@@ -23,9 +23,9 @@ function longCoverHtml() {
     bannerTitle: 'OPERATIONS AND MAINTENANCE MANUAL FOR THE EXTENDED LONG BANNER TITLE LINE',
     systemImageDataUrl: TINY_PNG,
     systemImageWidthPercent: 92,
-    // numberLineAbove/Below intentionally empty — UI removed; print path retained for stored data only.
-    numberLineAbove: '',
-    numberLineBelow: '',
+    // numberLineAbove/Below: UI removed AND print path dropped; fields may still exist in JSON.
+    numberLineAbove: 'SHOULD-NOT-PRINT-ABOVE',
+    numberLineBelow: 'SHOULD-NOT-PRINT-BELOW',
   };
   const ctx = {
     documentNumber:
@@ -44,6 +44,9 @@ describe('cover always fits on one page', () => {
     const html = longCoverHtml();
     expect(html).toContain('om-cover');
     expect(html).toMatch(/MCI–TRT-9999997/);
+    // VERT: numberLineAbove/Below fields set in JSON must not appear on the printed cover.
+    expect(html).not.toContain('SHOULD-NOT-PRINT-ABOVE');
+    expect(html).not.toContain('SHOULD-NOT-PRINT-BELOW');
     const bytes = await writeOmPdfBytes(html, 'CoverOnePage', {
       loadSymbolFont: () => Promise.resolve(null),
     });
@@ -53,8 +56,11 @@ describe('cover always fits on one page', () => {
 
   it('print HTML CSS: .om-cover has max-height + overflow hidden (one-page clamp)', () => {
     const css = readFileSync(path.join(__dirname, '..', 'lib', 'om-pdf-export.ts'), 'utf8');
-    expect(css).toMatch(/\.om-cover\s*\{[\s\S]*?max-height:\s*10in/);
+    // Spec rev1.1: height/max-height come from COVER_SPACING.contentHeightIn (10in).
+    expect(css).toMatch(/\.om-cover\s*\{[\s\S]*?max-height:\s*\$\{cs\.contentHeightIn\}in/);
     expect(css).toMatch(/\.om-cover\s*\{[\s\S]*?overflow:\s*hidden/);
+    const spacing = readFileSync(path.join(__dirname, '..', 'lib', 'om-cover-spacing.ts'), 'utf8');
+    expect(spacing).toMatch(/contentHeightIn:\s*10\b/);
   });
 });
 

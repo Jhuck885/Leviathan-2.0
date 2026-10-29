@@ -19,6 +19,7 @@ import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
 import { PRINT_PAGE, printPageBox, releaseOverPageKeeps, releaseOversizedRows, type PrintPageBox } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
+import { COVER_SPACING } from './om-cover-spacing';
 
 
 const OM_PRINT_FONT = "'Century Gothic', sans-serif";
@@ -79,6 +80,7 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
   const logoH = HEADER_LOGO_HEIGHT;
   const rule = brandPageRule(projectType);
   const dataTable = 'table:not(.om-print-shell):not(.om-cover-frame)';
+  const cs = COVER_SPACING;
   return `
   @page { size: ${PRINT_PAGE.portrait.size}; margin: ${PRINT_PAGE.portrait.margin}; }
   @page :first { margin: 0.5in 0.5in 0.5in 0.5in; }
@@ -111,22 +113,53 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
     break-after: page !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
-    /* Letter first page with 0.5in margins: keep the cover on one page even with long fields. */
-    max-height: 10in !important;
+    /* Spec rev1.1: Letter + 0.5in margins → 10in content box; top-anchored flex stack. */
+    height: ${cs.contentHeightIn}in !important;
+    max-height: ${cs.contentHeightIn}in !important;
     overflow: hidden !important;
     box-sizing: border-box !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    text-align: center !important;
+    color: ${cs.ink} !important;
+    padding: 0 !important;
   }
+  .om-cover-logo {
+    flex: none !important;
+    max-height: ${cs.logoMaxHeightPt}pt !important;
+  }
+  .om-cover-logo img {
+    max-height: ${cs.logoMaxHeightPt}pt !important;
+    height: auto !important;
+  }
+  .om-cover-gap {
+    flex: none !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    line-height: 0 !important;
+    font-size: 0 !important;
+  }
+  .om-cover-top { flex: none !important; width: 100% !important; }
+  .om-cover-art {
+    width: 100% !important;
+    flex: 1 1 ${cs.artMaxHeightPt}pt !important;
+    min-height: ${cs.artMinHeightPt}pt !important;
+    max-height: ${cs.artMaxHeightPt}pt !important;
+    display: flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    overflow: hidden !important;
+  }
+  .om-cover-foot { flex: none !important; width: 100% !important; }
   table.om-cover-frame {
     width: 100% !important; height: 9.15in !important; margin: 0 !important;
     border: none !important; border-collapse: collapse !important; table-layout: fixed !important;
     page-break-inside: avoid !important;
   }
   table.om-cover-frame td { border: none !important; background: transparent !important; }
-  .om-cover-top { text-align: center !important; vertical-align: top !important; }
-  .om-cover-art { text-align: center !important; vertical-align: middle !important; }
-  .om-cover-art img { max-height: 5.15in !important; max-width: 92% !important; margin: 0 auto !important; }
-  .om-cover-foot { text-align: center !important; vertical-align: bottom !important; }
-  .om-cover-line, .om-cover-banner, .toc-page, .toc-title {
+      .om-cover-art img { max-height: 100% !important; max-width: 100% !important; object-fit: contain !important; margin: 0 auto !important; display: block !important; }
+    .om-cover-line, .om-cover-banner, .toc-page, .toc-title {
     -webkit-text-fill-color: unset !important;
     letter-spacing: 0 !important;
     word-spacing: 0 !important;
@@ -228,23 +261,45 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
   .om-indent, .om-hang { margin-top: 0 !important; margin-bottom: 2px !important; line-height: 1.2 !important; }
   p.om-body-p { margin: 0 !important; padding: 0 !important; line-height: 1.2 !important; }
   p.om-cover-banner {
-    font-size: 22px !important;
-    line-height: 1.15 !important;
+    font-size: ${cs.bannerPt}pt !important;
+    line-height: ${cs.bannerLineHeight} !important;
     margin: 0 !important;
     font-weight: 700 !important;
     letter-spacing: 0 !important;
     text-transform: uppercase !important;
     white-space: normal !important;
-    color: #111 !important;
+    color: ${cs.ink} !important;
     text-align: center !important;
+    flex: none !important;
+  }
+  .om-cover-title {
+    font-size: ${cs.titlePt}pt !important;
+    line-height: ${cs.titleLineHeight} !important;
+    font-weight: 700 !important;
+    margin: 0 !important;
+    color: ${cs.ink} !important;
+  }
+  .om-cover-specs {
+    font-size: ${cs.specsPt}pt !important;
+    line-height: ${cs.specsLineHeight} !important;
+    font-weight: 400 !important;
+    margin: 0 !important;
+    color: ${cs.ink} !important;
+  }
+  .om-cover-number {
+    font-size: ${cs.numberPt}pt !important;
+    line-height: ${cs.numberLineHeight} !important;
+    font-weight: 700 !important;
+    margin: 0 !important;
+    color: ${cs.ink} !important;
+    overflow-wrap: anywhere !important;
+    word-break: break-word !important;
   }
   .om-cover-foot p, .om-cover p.om-cover-line {
-    font-size: 14px !important;
-    line-height: 1.25 !important;
-    margin: 0 0 6px !important;
-    font-weight: 700 !important;
+    margin: 0 !important;
     text-align: center !important;
     white-space: normal !important;
+    color: ${cs.ink} !important;
   }
   a, a.om-link { color: ${blue}; text-decoration: underline; font-weight: 700; }
   u.om-u, .om-u {
@@ -261,7 +316,8 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
     .om-cover {
       page-break-after: always !important;
       page-break-inside: avoid !important;
-      max-height: 10in !important;
+      height: ${cs.contentHeightIn}in !important;
+      max-height: ${cs.contentHeightIn}in !important;
       overflow: hidden !important;
     }
     table.om-cover-frame { height: 9.15in !important; border: none !important; }
@@ -282,8 +338,9 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
     h3.om-sub-heading, .om-sub-heading { color: #111111 !important; }
     .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
     tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
-    p.om-cover-banner { font-size: 22px !important; line-height: 1.15 !important; white-space: normal !important; margin: 0 !important; }
-    .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 0 6px !important; white-space: normal !important; }
+    p.om-cover-banner { font-size: ${cs.bannerPt}pt !important; line-height: ${cs.bannerLineHeight} !important; white-space: normal !important; margin: 0 !important; }
+    .om-cover-foot p, .om-cover p.om-cover-line { margin: 0 !important; white-space: normal !important; }
+    .om-cover { height: ${cs.contentHeightIn}in !important; max-height: ${cs.contentHeightIn}in !important; }
   }
 ` + OM_PRINT_TABLE_BORDER_CSS + `
   h2.om-major-heading, .om-major-heading,

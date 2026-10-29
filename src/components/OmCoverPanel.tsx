@@ -16,6 +16,7 @@ import {
   withRevisionTable,
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
+import { SHOW_COVER_GAP_STEPPERS } from '@/lib/om-cover-spacing';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX, compressImageToDataUrl } from '@/lib/om-media';
 import {
   brandLogoDataUrl,
@@ -292,6 +293,8 @@ export function OmCoverPanel({
             )}
           </div>
 
+          {/* Gap steppers hidden (Designer rev1.1 / VERT). Flip SHOW_COVER_GAP_STEPPERS to restore. */}
+          {SHOW_COVER_GAP_STEPPERS ? (
           <div className="rounded border border-gray-200 bg-gray-50 px-3 py-3 space-y-2">
             <p className="text-[11px] font-semibold text-gray-600">Cover spacing</p>
             {readOnly ? null : (
@@ -318,6 +321,7 @@ export function OmCoverPanel({
               readOnly={readOnly}
             />
           </div>
+          ) : null}
 
           <div>
             <label className="text-[11px] font-semibold text-gray-600 block mb-1">

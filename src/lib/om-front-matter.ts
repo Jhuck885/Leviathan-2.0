@@ -11,6 +11,7 @@ import {
 import { coverJobTitle } from './om-cover-title';
 import { brandProjectType } from './om-brand-resolve';
 import { coverBannerText, DEFAULT_COVER_BANNER } from './om-cover-banner';
+import { COVER_SPACING } from './om-cover-spacing';
 import { OM_GRID_STYLE } from './om-print-table-css';
 import { renderPageTableHtml, renderStandaloneTableHtml } from './om-preview-media';
 import { resolvedTableWidth } from './om-table-col-widths';
@@ -128,9 +129,6 @@ export const COVER_GAP_MAX = 12;
 /** Blank lines above the banner, the system image and the project block on a new or blank cover. */
 export const COVER_GAP_DEFAULT = 5;
 
-const COVER_BODY_PX = 14;
-const COVER_BANNER_PX = COVER_BODY_PX * 2;
-const COVER_SPACER_PX = 16;
 
 export function clampLogoWidth(pct: number | undefined): number {
   const n = typeof pct === 'number' && !Number.isNaN(pct) ? pct : DEFAULT_LOGO_WIDTH_PCT;
@@ -236,39 +234,22 @@ function esc(s: string): string {
     .replace(/"/g, '&' + 'quot;');
 }
 
-function coverStackLine(text: string): string {
-  return `<p class="om-cover-line" style="font-size:13px;font-weight:700;margin:0 0 8px !important;color:#111;line-height:1.25;">${esc(text)}</p>`;
-}
-
-function coverExtraLineHtml(raw: string | undefined): string {
-  return String(raw || '')
-    .split(/\r?\n/)
-    .map((line) => line.trim())
-    .filter(Boolean)
-    .map((line) => coverStackLine(line))
-    .join('');
-}
-
-function coverBlankLines(count: number | undefined): string {
-  const n = clampCoverGap(count);
-  if (n <= 0) return '';
-  let html = '';
-  for (let i = 0; i < n; i += 1) {
-    html +=
-      `<p class="om-cover-spacer" style="margin:0 !important;padding:0 !important;` +
-      `line-height:${COVER_SPACER_PX}px;font-size:${COVER_SPACER_PX}px;` +
-      `height:${COVER_SPACER_PX}px;">&nbsp;</p>`;
-  }
-  return html;
+/** Fixed gap for print HTML + text PDF (data-pdf-gap). Stored stepper values are ignored. */
+function coverGapHtml(pt: number): string {
+  return (
+    `<div class="om-cover-gap om-pdf-gap" data-pdf-gap="${pt}" style="` +
+    `height:${pt}pt;min-height:${pt}pt;margin:0;padding:0;line-height:0;font-size:0;flex:none;"></div>`
+  );
 }
 
 function coverBannerHtml(cover: OmCoverData): string {
+  const s = COVER_SPACING;
   const text = coverBannerText({ bannerTitle: cover.bannerTitle });
   return (
     `<p class="om-cover-banner" style="` +
-    `font-size:${COVER_BANNER_PX}px !important;line-height:1.1;font-weight:700;` +
-    `margin:0 !important;padding:0;color:#111;letter-spacing:0;text-transform:uppercase;` +
-    `white-space:nowrap;">${esc(text)}</p>`
+    `font-size:${s.bannerPt}pt !important;line-height:${s.bannerLineHeight};font-weight:700;` +
+    `margin:0 !important;padding:0;color:${s.ink};letter-spacing:0;text-transform:uppercase;` +
+    `white-space:normal;max-width:100%;flex:none;">${esc(text)}</p>`
   );
 }
 
@@ -303,6 +284,11 @@ export function pageHeaderHtml(projectType: string, documentNumber: string, wetT
   );
 }
 
+/**
+ * Cover page HTML — Designer's spec rev1.1 fixed tokens.
+ * Ignores stored gapBefore* (steppers hidden). numberLineAbove/Below not printed.
+ * Document number is always the last block; no revision table or footer on the cover.
+ */
 export function renderCoverPageHtml(
   ctx: {
     documentNumber: string;
@@ -328,42 +314,80 @@ export function renderCoverPageHtml(
   const logoW = clampLogoWidth(cover.logoWidthPercent);
   // Same expression as pageHeaderHtml — never a separate cover formatter.
   const coverNumber = printedDocNumber(ctx.documentNumber);
-  const above = coverExtraLineHtml(cover.numberLineAbove);
-  const below = coverExtraLineHtml(cover.numberLineBelow);
+  const s = COVER_SPACING;
+  const g = s.gapPt;
 
   let html =
     `<div class="om-page om-cover" style="` +
     `page-break-after:always;break-after:page;` +
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
-    `padding:8px 20px 20px;color:#111;background:#fff;text-align:center;` +
+    `height:${s.contentHeightIn}in;max-height:${s.contentHeightIn}in;overflow:hidden;` +
+    `display:flex;flex-direction:column;align-items:center;` +
+    `padding:0;color:${s.ink};background:#fff;text-align:center;` +
     `">`;
 
-  html += `<div class="om-cover-logo" style="margin:0;">`;
-  html += `<img src="${logo}" alt="Logo" crossorigin="anonymous" style="width:${logoW}%;max-width:100%;height:auto;display:inline-block;" />`;
+  // 1. Logo — width from logo-size %, height capped at logoMaxHeightPt.
+  html += `<div class="om-cover-logo" style="margin:0;flex:none;max-height:${s.logoMaxHeightPt}pt;">`;
+  html += (
+    `<img src="${logo}" alt="Logo" crossorigin="anonymous" style="` +
+    `width:${logoW}%;max-width:100%;max-height:${s.logoMaxHeightPt}pt;height:auto;display:inline-block;" />`
+  );
   html += `</div>`;
 
-  html += coverBlankLines(cover.gapBeforeBanner);
-  html += `<div class="om-cover-top" style="margin:0;">${coverBannerHtml(cover)}</div>`;
+  // 2. Banner (fixed 24pt above). Stored gapBeforeBanner ignored.
+  html += coverGapHtml(g);
+  html += `<div class="om-cover-top" style="margin:0;flex:none;">${coverBannerHtml(cover)}</div>`;
 
-  html += coverBlankLines(cover.gapBeforeImage);
-  html += `<div class="om-cover-art" style="margin:0;">`;
+  // 3. System image — only flexible block (180–324pt).
+  html += coverGapHtml(g);
+  html += (
+    `<div class="om-cover-art" style="` +
+    `margin:0;width:100%;flex:1 1 ${s.artMaxHeightPt}pt;` +
+    `min-height:${s.artMinHeightPt}pt;max-height:${s.artMaxHeightPt}pt;` +
+    `display:flex;align-items:center;justify-content:center;overflow:hidden;` +
+    `">`
+  );
   const systemImage = checkImageSrc(cover.systemImageDataUrl);
   if (systemImage.ok) {
-    html += `<img src="${imageSrcAttr(systemImage.src)}" alt="System" style="width:${imgW}%;max-width:90%;max-height:5.1in !important;height:auto;display:inline-block;" />`;
+    html += (
+      `<img src="${imageSrcAttr(systemImage.src)}" alt="System" style="` +
+      `width:${imgW}%;max-width:100%;max-height:100%;height:auto;object-fit:contain;display:block;margin:0 auto;" />`
+    );
   } else if (cover.systemImageDataUrl) {
     html += imageUnavailableHtml(`width:65%;max-width:380px;margin:0 auto;font-family:${OM_FONT_STACK};`);
   } else {
-    html += `<div style="width:65%;max-width:380px;height:140px;border:1px dashed #bbb;margin:0 auto;line-height:140px;color:#999;font-size:12px;font-weight:700;">System image</div>`;
+    html += (
+      `<div style="width:65%;max-width:380px;min-height:${s.artMinHeightPt}pt;border:1px dashed #bbb;margin:0 auto;` +
+      `display:flex;align-items:center;justify-content:center;color:#999;font-size:12px;font-weight:700;">System image</div>`
+    );
   }
   html += `</div>`;
 
-  html += coverBlankLines(cover.gapBeforeTitle);
-  html += `<div class="om-cover-foot">`;
-  html += `<p class="om-cover-line" style="font-size:${COVER_BODY_PX}px;font-weight:700;margin:0 0 8px !important;color:#111;line-height:1.25;">${esc(title)}</p>`;
-  if (specs) html += coverStackLine(specs);
-  html += above;
-  html += coverStackLine(coverNumber);
-  html += below;
+  // 4–6. Title / specs / number. Blank fields removed with their gaps. Number always last.
+  // Stored gapBeforeTitle ignored. Spec: 24 before title; 8 title→specs; 24 if title blank before specs; 24 before number.
+  html += `<div class="om-cover-foot" style="margin:0;flex:none;width:100%;">`;
+  if (title) {
+    html += coverGapHtml(g);
+    html += (
+      `<p class="om-cover-line om-cover-title" style="` +
+      `font-size:${s.titlePt}pt;font-weight:700;margin:0 !important;padding:0;` +
+      `color:${s.ink};line-height:${s.titleLineHeight};">${esc(title)}</p>`
+    );
+  }
+  if (specs) {
+    html += coverGapHtml(title ? s.titleToSpecsGapPt : g);
+    html += (
+      `<p class="om-cover-line om-cover-specs" style="` +
+      `font-size:${s.specsPt}pt;font-weight:400;margin:0 !important;padding:0;` +
+      `color:${s.ink};line-height:${s.specsLineHeight};">${esc(specs)}</p>`
+    );
+  }
+  html += coverGapHtml(g);
+  html += (
+    `<p class="om-cover-line om-cover-number" style="` +
+    `font-size:${s.numberPt}pt;font-weight:700;margin:0 !important;padding:0;` +
+    `color:${s.ink};line-height:${s.numberLineHeight};overflow-wrap:anywhere;word-break:break-word;">${esc(coverNumber)}</p>`
+  );
   html += `</div>`;
 
   html += `</div>`;

@@ -250,6 +250,11 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     const tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style') return;
     if (el.classList?.contains('om-page-header')) return;
+    // Front-matter pages (cover / revision / TOC) each start a new page, matching print
+    // page-break-after on .om-page. Skip the first so the cover still opens page 1.
+    if (el.classList?.contains('om-page') && out.length) {
+      out.push({ kind: 'break' });
+    }
     if (el.classList?.contains('om-landscape')) {
       out.push({ kind: 'orient', landscape: true });
       Array.from(el.children).forEach((child) => walk(child));
