@@ -666,11 +666,11 @@ export function OmBuilderCanvas(props: {
           pdfBefore={pdfBefore}
           pdfOn={pdfBySec}
           pages={sectionOverrides.pages || {}}
-          onPage={(num, value) =>
+          onPage={(sectionId, value) =>
             setSectionOverrides((prev) => {
               const pages = { ...(prev.pages || {}) };
-              if (value) pages[num] = value;
-              else delete pages[num];
+              if (value) pages[sectionId] = value;
+              else delete pages[sectionId];
               return { ...prev, pages };
             })
           }

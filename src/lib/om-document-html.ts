@@ -32,6 +32,7 @@ import {
   applyFixedOverrides,
   buildEffectiveToc,
   resolveSectionTitle,
+  resolveTocPage,
   isHidden,
   isLandscape,
   isSubsectionNum,
@@ -227,7 +228,7 @@ function renderEffectiveToc(
 ): string {
   let html = '';
   for (const entry of entries) {
-    const override = (pages?.[entry.num] || '').trim();
+    const override = resolveTocPage(pages, entry);
     const pdfBefore = pdfPagesInsertedBefore(entry.num, pdfBySec);
     html += tocLine(entry.level, entry.num, entry.title, level1Color, override, pdfBefore);
   }
