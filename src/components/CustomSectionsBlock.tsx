@@ -42,6 +42,12 @@ interface Props {
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
+  previewFrom?: {
+    fixed: FixedSection[];
+    customs: CustomSection[];
+    numberOverrides: Record<string, string>;
+    hiddenIds?: string[];
+  };
   /** Pages placed after / before a section: its number, and its id (a page stores the id once the number changed). */
   afterSection?: (sectionNum: string, id: string) => ReactNode;
   beforeSection?: (sectionNum: string, id: string) => ReactNode;
@@ -69,6 +75,7 @@ export function CustomSectionsBlock({
   onMediaChange,
   projectType,
   onAddSection,
+  previewFrom,
   afterSection,
   beforeSection,
   templateLegendIds,
@@ -424,6 +431,7 @@ export function CustomSectionsBlock({
                   contextNum={s.sectionNum}
                   fixedNums={fixedNums}
                   existing={sections}
+                  previewFrom={previewFrom}
                   onAdd={onAddSection}
                 />
               </div>

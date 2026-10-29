@@ -1,6 +1,5 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
-import { nextVisibleMajor, readHiddenSectionIds } from './om-visible-majors';
 import { isSoloPage } from './om-solo-page';
 
 export function parseSectionNum(s: string): number[] {
@@ -184,7 +183,7 @@ function collectSiblings(
   });
 
   customs.forEach((s) => {
-    if (s.box) return;
+    if (s.box || s.page || isSoloPage(s)) return;
     if (s.id === 'c_gap_5_11') return;
     if (isParentBodyDuplicate(s, parentTitles)) return;
     if (seen.has('c:' + s.id)) return;
@@ -240,11 +239,11 @@ function resequenceSiblings(
     }
   });
 
-  if (depth === 2) {
+  if (depth === 1 || depth === 2) {
     fixed.forEach(([fid, , templateNum]) => {
       const current = (prevOverrides[fid] || '').trim() || templateNum;
       const parts = parseSectionNum(current);
-      for (let len = parts.length - 1; len >= 2; len--) {
+      for (let len = parts.length - 1; len >= depth; len--) {
         const oldParent = formatSectionNum(parts.slice(0, len));
         const moved = oldToNew[oldParent];
         if (!moved || moved === oldParent) continue;
@@ -265,8 +264,8 @@ function resequenceSiblings(
     if (customNumMap[s.id]) {
       return { ...s, sectionNum: customNumMap[s.id] };
     }
-    if (depth === 2 || depth === 3) {
-      // Sections under a moved sibling move with it (2.2.1 under 2.2, 2.2.1.1 under 2.2.1 or 2.2).
+    if (depth === 1 || depth === 2 || depth === 3) {
+      // Sections under a moved sibling move with it (2→3 for L1, 2.2.1 under 2.2, …).
       const parts = parseSectionNum(s.sectionNum);
       const p = formatSectionNum(parts.slice(0, depth));
       if (parts.length > depth && oldToNew[p] && oldToNew[p] !== p) {
@@ -429,25 +428,9 @@ export function moveCustomSibling(opts: {
   if (!target) return null;
   const reserved = resolveReserved(opts.fixed, opts.reservedParents);
 
-  if (target.level === 1 || depthOf(target.sectionNum) === 1) {
-    const majors = opts.customs
-      .filter((s) => s.level === 1 || depthOf(s.sectionNum) === 1)
-      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
-    const idx = majors.findIndex((s) => s.id === opts.id);
-    const j = idx + opts.dir;
-    if (idx < 0 || j < 0 || j >= majors.length) return null;
-    const numA = majors[idx].sectionNum;
-    const numB = majors[j].sectionNum;
-    const customs = opts.customs.map((s) => {
-      if (s.id === majors[idx].id) return { ...s, sectionNum: numB };
-      if (s.id === majors[j].id) return { ...s, sectionNum: numA };
-      return s;
-    });
-    return { customs, numberOverrides: opts.numberOverrides };
-  }
-
   const depth = depthOf(target.sectionNum) || target.level;
-  const parent = parentOf(target.sectionNum);
+  // Majors have no parent digit string; parentOf("5") returns "5", which is wrong for collectSiblings.
+  const parent = depth <= 1 ? '' : parentOf(target.sectionNum);
   const siblings = collectSiblings(
     parent,
     depth,
@@ -511,38 +494,14 @@ export function insertCustomAfter(opts: {
   const refused = insertLevelRefusal(level, contextNum);
   if (refused) return { customs, numberOverrides: prevOverrides, newSectionNum: '', refused };
 
-  if (level === 1) {
-    const extra: number[] = [];
-    customs.forEach((s) => {
-      if (s.level === 1 || depthOf(s.sectionNum) === 1) {
-        const p = parseSectionNum(s.sectionNum);
-        if (p.length === 1) extra.push(p[0]);
-      }
-    });
-    const hidden = opts.hiddenIds || readHiddenSectionIds();
-    const base = parseSectionNum(contextNum)[0] || major;
-    const next = nextVisibleMajor(fixed, hidden, extra, base);
-    const newSectionNum = String(next);
-    const newId = 'c' + Date.now() + Math.floor(Math.random() * 1000);
-    const newSection: CustomSection = {
-      id: newId,
-      sectionNum: newSectionNum,
-      title: title.trim() || 'Untitled',
-      content: content || '',
-      level: 1,
-      insertAfter: contextNum,
-    };
-    const nextCustoms = [...customs, newSection].sort((a, b) =>
-      compareSectionNums(a.sectionNum, b.sectionNum)
-    );
-    return { customs: nextCustoms, numberOverrides: prevOverrides, newSectionNum };
-  }
-
   const ctxParts = parseSectionNum(contextNum);
   let parent: string;
   const depth = level;
 
-  if (level === 4) {
+  if (level === 1) {
+    // Intercalate among visible majors (template + custom), then resequence — same path as L2/L3.
+    parent = '';
+  } else if (level === 4) {
     // insertLevelRefusal: the context is a level-3 or level-4 section.
     parent = formatSectionNum(ctxParts.slice(0, 3));
   } else if (level === 3) {
@@ -616,6 +575,22 @@ export function insertCustomAfter(opts: {
     numberOverrides: healed.numberOverrides,
     newSectionNum: healedNum,
   };
+}
+
+/** Section number insertCustomAfter would assign. Preview and insert share this planner. */
+export function previewInsertSectionNum(opts: {
+  major: number;
+  contextNum: string;
+  level: SectionLevel;
+  fixed: FixedSection[];
+  customs: CustomSection[];
+  numberOverrides: NumberOverrides;
+  reservedParents?: string[];
+  hiddenIds?: string[];
+}): string | null {
+  const r = insertCustomAfter({ ...opts, title: '\u0000preview', content: '' });
+  if (r.refused) return null;
+  return r.newSectionNum;
 }
 
 export function renumberCustomSections(

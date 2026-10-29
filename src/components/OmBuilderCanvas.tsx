@@ -444,6 +444,16 @@ export function OmBuilderCanvas(props: {
     () => Object.values(customSections).flat().map((s) => ({ id: s.id, sectionNum: s.sectionNum })),
     [customSections]
   );
+  /** Same planner insertCustomAfter uses — OmSectionInsert preview slot must call this. */
+  const insertPreviewFrom = useMemo(
+    () => ({
+      fixed: tpl.fixed,
+      customs: Object.values(customSections).flat(),
+      numberOverrides: sectionOverrides.numbers || {},
+      hiddenIds: sectionOverrides.hidden || [],
+    }),
+    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
+  );
   // Subsections of a landscape section print landscape with it; their toggle shows that (inherited).
   const landscapeNums = useMemo(
     () =>
@@ -733,6 +743,7 @@ export function OmBuilderCanvas(props: {
                     onMediaChange={onMediaChange}
                     projectType={ctx.projectType}
                     onAddSection={(data) => handleAddSection(major, data)}
+                    previewFrom={insertPreviewFrom}
                     afterSection={pagesAt}
                     beforeSection={pagesBefore}
                   />
@@ -741,6 +752,7 @@ export function OmBuilderCanvas(props: {
                     contextNum={String(major)}
                     fixedNums={[]}
                     existing={customSections[major] || []}
+                    previewFrom={insertPreviewFrom}
                     onAdd={(data) => handleAddSection(major, data)}
                   />
                 </div>
@@ -818,6 +830,7 @@ export function OmBuilderCanvas(props: {
                 onMediaChange={onMediaChange}
                 projectType={ctx.projectType}
                 onAddSection={(data) => handleAddSection(major, data)}
+                previewFrom={insertPreviewFrom}
                 afterSection={pagesAt}
                     beforeSection={pagesBefore}
               />
@@ -847,6 +860,7 @@ export function OmBuilderCanvas(props: {
                   fixedNums={tpl.fixedNumsForMajor(major)}
                   existingCustoms={customSections[major] || []}
                   onAddSection={(data) => handleAddSection(major, data)}
+                  previewFrom={insertPreviewFrom}
                   projectDescription={ctx.description}
                   client={ctx.client}
                   isFixed
@@ -928,6 +942,7 @@ export function OmBuilderCanvas(props: {
                         fixedNums={tpl.fixedNumsForMajor(major)}
                         existingCustoms={customSections[major] || []}
                         onAddSection={(data) => handleAddSection(major, data)}
+                        previewFrom={insertPreviewFrom}
                         projectDescription={ctx.description}
                         client={ctx.client}
                         isFixed
@@ -963,6 +978,7 @@ export function OmBuilderCanvas(props: {
                             onMediaChange={onMediaChange}
                             projectType={ctx.projectType}
                             onAddSection={(data) => handleAddSection(major, data)}
+                            previewFrom={insertPreviewFrom}
                             afterSection={pagesAt}
                     beforeSection={pagesBefore}
                           />
@@ -1054,6 +1070,7 @@ export function OmBuilderCanvas(props: {
                 contextNum={lastFieldNum}
                 fixedNums={tpl.fixedNumsForMajor(major)}
                 existing={customSections[major] || []}
+                previewFrom={insertPreviewFrom}
                 onAdd={(data) => handleAddSection(major, data)}
               />
             </div>

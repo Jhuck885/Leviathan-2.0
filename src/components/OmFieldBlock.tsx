@@ -43,6 +43,12 @@ interface Props {
   fixedNums: string[];
   existingCustoms: CustomSection[];
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
+  previewFrom?: {
+    fixed: import('@/lib/om-template').FixedSection[];
+    customs: CustomSection[];
+    numberOverrides: Record<string, string>;
+    hiddenIds?: string[];
+  };
   projectDescription?: string;
   client?: string;
   sectionTitle?: string;
@@ -140,6 +146,7 @@ export function OmFieldBlock({
   fixedNums,
   existingCustoms,
   onAddSection,
+  previewFrom,
   projectDescription,
   client,
   sectionTitle,
@@ -409,6 +416,7 @@ export function OmFieldBlock({
           contextNum={sectionNum}
           fixedNums={fixedNums}
           existing={existingCustoms}
+          previewFrom={previewFrom}
           onAdd={(data) => {
             if (data.box) {
               addTextBox(data.border !== false);
