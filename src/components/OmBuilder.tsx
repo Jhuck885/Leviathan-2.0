@@ -104,6 +104,7 @@ import {
 import { useSignedInEmail } from '@/lib/om-signed-in';
 import { forgetRemovedCustoms, recordRemoved, recordRemovedUnder, removedItems, restoreRemoved, restoredEdit, restoreUndoAfterSave, restoreUndoStillValid, withRemovedAfter, withRemovedUnder, type RestoreUndoMark } from '@/lib/om-restore-removed';
 import { markBuilderEdited } from '@/lib/om-builder-edited';
+import { persistableDraftFingerprint } from '@/lib/om-persist-baseline';
 import { OmMissingManual, type WorkingUnavailable } from './OmMissingManual';
 import { MasterReadOnlyBar } from './MasterReadOnlyBar';
 import { publishedOnYmd } from '@/lib/master-public-view';
@@ -232,6 +233,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   const serverHoldRef = useRef(false);
   // Set with missingDoc and never cleared while mounted: postDraft reads it so no save recreates the book.
   const missingDocRef = useRef('');
+  /** Persistable fingerprint after last pure open (or successful save). AutoSave skips when equal. */
+  const loadedBaselineRef = useRef<string | null>(null);
   const markMissing = useCallback((documentNumber: string) => {
     missingDocRef.current = documentNumber;
     setMissingDoc(documentNumber);
@@ -546,6 +549,23 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       } finally {
         serverBusyRef.current = false;
         // `customSections` / `sectionOverrides` here are the ones this save sent (this call's render).
+        loadedBaselineRef.current = persistableDraftFingerprint({
+          fields,
+          customSections,
+          sectionOverrides,
+          cover: coverOut,
+          revisionRows,
+          mediaMap: liveMedia,
+          ctxPersist: {
+            documentNumber: ctx.documentNumber,
+            projectType: ctx.projectType,
+            docType: ctx.docType,
+            wetTemplateId: ctx.wetTemplateId,
+            psTemplateId: ctx.psTemplateId,
+            wspTemplateId: ctx.wspTemplateId,
+            blankDocument: ctx.blankDocument,
+          },
+        });
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
       }
     },
@@ -757,6 +777,29 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     if (!isOmAutosaveOn()) return;
     const t = window.setTimeout(() => {
       if (blankPendingRef.current) return;
+      // Structural gate: AutoSave only when persistable state differs from the loaded snapshot.
+      // Open-time setters that leave stored bytes intact never POST; user edits do.
+      const baseline = loadedBaselineRef.current;
+      if (baseline != null) {
+        const now = persistableDraftFingerprint({
+          fields,
+          customSections,
+          sectionOverrides,
+          cover,
+          revisionRows,
+          mediaMap: mediaMapRef.current || mediaMap,
+          ctxPersist: {
+            documentNumber: ctx.documentNumber,
+            projectType: ctx.projectType,
+            docType: ctx.docType,
+            wetTemplateId: ctx.wetTemplateId,
+            psTemplateId: ctx.psTemplateId,
+            wspTemplateId: ctx.wspTemplateId,
+            blankDocument: ctx.blankDocument,
+          },
+        });
+        if (now === baseline) return;
+      }
       void postDraft(true);
     }, 10000);
     return () => window.clearTimeout(t);
@@ -871,7 +914,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           };
         }
         const paint = (draft: LoadedDraft | null) => {
-          applyDraftToState(parsed, draft, {
+          const opened = applyDraftToState(parsed, draft, {
             setFields,
             setMediaMap,
             setCustomSections,
@@ -880,6 +923,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             setCtx,
             setSectionOverrides,
           });
+          loadedBaselineRef.current = persistableDraftFingerprint(opened);
           setCreatedAt(draft?.createdAt);
           const dctx = (draft?.ctx || {}) as {
             projectType?: string;
@@ -1236,6 +1280,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         window.alert(e.refused);
         return;
       }
+      markBuilderEdited();
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers }));
     },
@@ -1255,6 +1300,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       }
       const kids = customSubsections(target, all);
       if (!window.confirm(levelChangeConfirmText(target, level, kids.length))) return;
+      markBuilderEdited();
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       // The user's level wins: a restore no longer takes this section (or its subsections) back.
       setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: e.numbers }, [id, ...kids.map((s) => s.id)]));
@@ -1278,6 +1324,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         return;
       }
       const e = deleteCustomEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), { major, id });
+      markBuilderEdited();
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers }));
     },
@@ -1291,6 +1338,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       const all = Object.values(customSections).flat();
       const target = all.find((s) => s.id === id);
       const moved = target ? [id, ...customSubsections(target, all).map((s) => s.id)] : [id];
+      markBuilderEdited();
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       // Where the user moved it wins: a restore no longer takes this section (or its subsections) back.
       setSectionOverrides((prev) => forgetRemovedCustoms({ ...prev, numbers: e.numbers }, moved));
