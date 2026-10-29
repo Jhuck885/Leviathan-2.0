@@ -207,7 +207,7 @@ describe('gapped RO densify-first L1: canvas ≡ TOC ≡ print', () => {
     const html = buildOmDocumentHtml({
       ctx: ctx as never,
       cover: emptyCover(),
-      revisionRows: defaultRevisionRows(),
+      revisionRows: defaultRevisionRows(ctx as never),
       fields: {},
       fixed: tpl.fixed,
       customSections: reloaded.customs,
