@@ -35,7 +35,16 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const saved = await saveBook(session.user.email, body, { requireRegisterRow: true });
-    return NextResponse.json({ draft: body, ...saved });
+    // draft mirrors the key saveBook wrote (stored spelling after loose resolve).
+    const draft: Record<string, unknown> = { ...body, documentNumber: saved.documentNumber };
+    if (draft.ctx && typeof draft.ctx === 'object' && !Array.isArray(draft.ctx)) {
+      draft.ctx = {
+        ...(draft.ctx as Record<string, unknown>),
+        documentNumber: saved.documentNumber,
+        num: saved.documentNumber,
+      };
+    }
+    return NextResponse.json({ draft, ...saved });
   } catch (err) {
     const ambiguous = bookMatchAmbiguousResponse(err);
     if (ambiguous) return ambiguous;

@@ -359,11 +359,25 @@ export type SaveBookOptions = {
 };
 
 export async function saveBook(email: string, body: Record<string, unknown>, opts: SaveBookOptions = {}) {
-  const documentNumber = String(body.documentNumber || '').trim();
+  let documentNumber = String(body.documentNumber || '').trim();
   if (!documentNumber) throw new Error('documentNumber required');
   // The stored book, read at most once and only when a rule below needs it.
   let stored: Record<string, unknown> | null | undefined;
   const storedBook = async () => (stored === undefined ? (stored = await loadBook(documentNumber)) : stored);
+  // Loose getFull/findStoredNumber may find a differently spelled row. Write under that stored
+  // number so a case/dash-only request cannot fork a twin. Ambiguous (>1) already throws 409.
+  {
+    const prior = await storedBook();
+    const canonical = String(prior?.documentNumber ?? '').trim();
+    if (canonical && canonical !== documentNumber) {
+      documentNumber = canonical;
+      const ctxIn =
+        body.ctx && typeof body.ctx === 'object' && !Array.isArray(body.ctx)
+          ? { ...(body.ctx as Record<string, unknown>), documentNumber: canonical, num: canonical }
+          : body.ctx;
+      body = { ...body, documentNumber: canonical, ...(ctxIn !== undefined ? { ctx: ctxIn } : {}) };
+    }
+  }
   // Working books are the owner's; Masters are read-only and new unnumbered keys owner-only.
   // Checked before the register, as the Drive route does, so every spelling gets the same answer.
   if (!isOwner(email) && looksPlaceholder(documentNumber)) {

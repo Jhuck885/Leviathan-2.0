@@ -149,4 +149,37 @@ describe('POST /api/drafts ambiguous twins', () => {
     expect(db.rows.get(TWIN)?.fields).toEqual(before.get(TWIN)?.fields);
     expect(db.rows.has(ASKED)).toBe(false);
   });
+
+  it('owner-equivalent: lowercase spelling of a numbered book saves under the stored number; no twin row', async () => {
+    const STORED = 'MCI-PS-9999997-E2E-OMM-REV0.1';
+    seed(STORED, 'before', '2026-01-01T00:00:00Z');
+    // Numbered books need a register row for requireRegisterRow; mock returns null so we seed as
+    // already stored (storedBook short-circuits the unregistered gate).
+    const before = db.rows.size;
+    const asked = STORED.toLowerCase();
+    const res = await POST(
+      new Request('http://localhost/api/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          documentNumber: asked,
+          ctx: { documentNumber: asked, projectType: 'PS' },
+          fields: { marker: 'after' },
+          customSections: {},
+          mediaMap: {},
+          cover: {},
+          revisionRows: [],
+          status: 'draft',
+        }),
+      }) as unknown as NextRequest
+    );
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.documentNumber).toBe(STORED);
+    expect(body.draft?.documentNumber).toBe(STORED);
+    expect(db.rows.has(STORED)).toBe(true);
+    expect(db.rows.has(asked)).toBe(false);
+    expect(db.rows.size).toBe(before);
+    expect((db.rows.get(STORED)?.fields as { marker?: string }).marker).toBe('after');
+  });
 });

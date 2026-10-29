@@ -360,13 +360,16 @@ describe('Save Draft', () => {
     expect(snapshot()).toBe(before);
   });
 
-  it("the owner's loose spelling of an existing Working book saves (200), not NOT_REGISTERED", async () => {
+  it("the owner's loose spelling of an existing Working book saves under the stored number (200), no twin", async () => {
     who.email = OWNER_EMAIL;
-    // getFull loose-matches the seeded Working row, so requireRegisterRow does not 409.
-    // (saveBook still writes under the request spelling; twin-avoidance for placeholders is separate.)
+    const before = db.rows.size;
     const res = await save(WORKING.toLowerCase());
     expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.documentNumber).toBe(WORKING);
     expect(db.rows.has(WORKING)).toBe(true);
+    expect(db.rows.has(WORKING.toLowerCase())).toBe(false);
+    expect(db.rows.size).toBe(before);
   });
 
   it('the owner saves Working books, Masters and new unnumbered keys', async () => {

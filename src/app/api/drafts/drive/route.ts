@@ -46,12 +46,14 @@ export async function POST(req: NextRequest) {
   }
   try {
     const body = await req.json();
-    const documentNumber = String(body.documentNumber || '').trim();
-    if (!documentNumber) {
+    const asked = String(body.documentNumber || '').trim();
+    if (!asked) {
       return NextResponse.json({ error: 'documentNumber required' }, { status: 400 });
     }
     const owner = isOwner(session.user.email);
-    const stored = await loadBook(documentNumber);
+    const stored = await loadBook(asked);
+    // Write under the stored spelling when loose match found one row (same rule as saveBook).
+    const documentNumber = String(stored?.documentNumber ?? '').trim() || asked;
     // As in Save Draft: Working books are the owner's, Masters read-only, new unnumbered keys owner-only.
     if (!owner && looksPlaceholder(documentNumber)) assertBookAccess(session.user.email, documentNumber, stored, 'write');
     // The same register rules as Save Draft: no book on a number that is not on the register.
@@ -76,17 +78,26 @@ export async function POST(req: NextRequest) {
       }
       ctx = nextCtx;
     }
+    const driveBody = {
+      ...body,
+      documentNumber,
+      ...(ctx === undefined
+        ? {}
+        : {
+            ctx:
+              ctx && typeof ctx === 'object' && !Array.isArray(ctx)
+                ? { ...(ctx as Record<string, unknown>), documentNumber, num: documentNumber }
+                : ctx,
+          }),
+      savedAt: new Date().toISOString(),
+      savedBy: session.user.email,
+      fileName: draftFileName(documentNumber),
+    };
     const saved = await saveDraftToDrive({
       documentNumber,
-      body: {
-        ...body,
-        ...(ctx === undefined ? {} : { ctx }),
-        savedAt: new Date().toISOString(),
-        savedBy: session.user.email,
-        fileName: draftFileName(documentNumber),
-      },
+      body: driveBody,
     });
-    return NextResponse.json({ ok: true, configured: true, ...saved });
+    return NextResponse.json({ ok: true, configured: true, documentNumber, ...saved });
   } catch (err) {
     const ambiguous = bookMatchAmbiguousResponse(err);
     if (ambiguous) return ambiguous;

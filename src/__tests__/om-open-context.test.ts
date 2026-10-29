@@ -97,6 +97,15 @@ describe('builder context for the opened manual', () => {
     expect(savedFieldsOf(ctx)).toEqual(savedFieldsOf(ctxB));
   });
 
+
+  it('stored spelling wins over URL casing when the same number matches loosely', () => {
+    const asked = B.toLowerCase();
+    const first = contextForOpenedManual(asked, null, null);
+    expect(first.documentNumber).toBe(asked);
+    const loaded = contextAfterLoad(first, { ...ctxB, documentNumber: B });
+    expect(loaded.documentNumber).toBe(B);
+  });
+
   it('a launcher (Generator / Dashboard / Copy) context for the same number is used as is', () => {
     const launched = { ...ctxB, client: 'Typed in Generator' };
     const ctx = contextForOpenedManual(B, launched, null);
