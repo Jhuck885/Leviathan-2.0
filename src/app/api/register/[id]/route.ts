@@ -4,7 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { REGISTER_REMOVE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 import { isDatabaseConfigured } from '@/lib/prisma';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
-import { BookMatchAmbiguousError } from '@/repositories/implementations/prisma-om-manual-repository';
+import { bookMatchAmbiguousResponse } from '@/lib/book-match-ambiguous';
 import { deleteBook } from '@/lib/draft-cabinet';
 
 export const runtime = 'nodejs';
@@ -39,11 +39,12 @@ export async function DELETE(_req: NextRequest, context: Ctx) {
     await deleteBook(row.documentNumber, { rowId: row.id });
     return NextResponse.json({ ok: true });
   } catch (err) {
+    const ambiguous = bookMatchAmbiguousResponse(err);
+    if (ambiguous) return ambiguous;
     console.error('DELETE /api/register/[id]', err);
-    const status = err instanceof BookMatchAmbiguousError ? 409 : 500;
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to delete' },
-      { status }
+      { status: 500 }
     );
   }
 }
