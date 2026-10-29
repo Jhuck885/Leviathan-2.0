@@ -102,7 +102,7 @@ export async function POST(req: NextRequest) {
     const label = getRevisionLabel(revision);
     const fromBare = bareRevision(identity.revision);
     const saved = await copyBookForward({
-      from,
+      from: base,
       to,
       revision,
       revisionLabel: label,
@@ -113,7 +113,7 @@ export async function POST(req: NextRequest) {
 
     const project = getProjectType(identity.projectType);
     const entry = await repo.issueNextRevision({
-      fromNumber: from,
+      fromNumber: base,
       documentNumber: to,
       baseKey: identity.baseKey,
       projectType: identity.projectType,

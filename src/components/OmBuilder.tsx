@@ -391,7 +391,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           };
         }
         const raw = await res.text();
-        let data: { ok?: boolean; error?: string; source?: string; code?: string; savedAt?: string; updatedAt?: string; currentDocumentNumber?: string; currentRevision?: string } = {};
+        let data: { ok?: boolean; error?: string; source?: string; code?: string; savedAt?: string; updatedAt?: string; documentNumber?: string; currentDocumentNumber?: string; currentRevision?: string } = {};
         let needsAuth = false;
         try {
           data = raw ? JSON.parse(raw) : {};
@@ -405,6 +405,21 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           };
         }
         return { res, data, needsAuth };
+      };
+      const adoptCanonical = (data: { documentNumber?: string }) => {
+        const returned = String(data.documentNumber || '').trim();
+        if (!returned || returned === ctx.documentNumber) return;
+        setCtx((prev) => {
+          if (!prev) return prev;
+          const next = { ...prev, documentNumber: returned };
+          try {
+            localStorage.setItem('mci_om_context', JSON.stringify(next));
+            window.history.replaceState({}, '', omBuilderHref(returned));
+          } catch {
+            // No localStorage/history.
+          }
+          return next;
+        });
       };
       const paid = () => {
         try {
@@ -474,7 +489,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             kept = true;
             lastServerStampRef.current = stamp;
             serverSavedAtRef.current = String(data.updatedAt || data.savedAt || '');
-            markServerKnown(ctx.documentNumber);
+            adoptCanonical(data);
+            markServerKnown(String(data.documentNumber || ctx.documentNumber));
             paid();
             if (!silent) {
               blankPendingRef.current = false;
@@ -493,7 +509,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           kept = true;
           lastServerStampRef.current = stamp;
           serverSavedAtRef.current = String(data.updatedAt || data.savedAt || '');
-          markServerKnown(ctx.documentNumber);
+          adoptCanonical(data);
+          markServerKnown(String(data.documentNumber || ctx.documentNumber));
           paid();
           setSupersededMsg('');
           try {
@@ -955,7 +972,22 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             // do not fork a twin row under the typed casing.
             const storedNum = String(data.draft.documentNumber || '').trim();
             if (storedNum && storedNum !== parsed.documentNumber) {
+              const asked = parsed.documentNumber;
               parsed = { ...parsed, documentNumber: storedNum };
+              try {
+                window.history.replaceState({}, '', omBuilderHref(storedNum));
+                localStorage.setItem('mci_om_context', JSON.stringify(parsed));
+                // Move this browser's media mirror under the stored key when present.
+                const oldKey = 'mci_om_media_' + asked;
+                const newKey = 'mci_om_media_' + storedNum;
+                const mirror = localStorage.getItem(oldKey);
+                if (mirror && !localStorage.getItem(newKey)) {
+                  localStorage.setItem(newKey, mirror);
+                  localStorage.removeItem(oldKey);
+                }
+              } catch {
+                // No history/localStorage: in-memory ctx still holds the stored number.
+              }
             }
             serverDraft = {
               ...(data.draft.role === 'master' ? { role: 'master' as const } : {}),

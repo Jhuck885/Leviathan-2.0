@@ -10,6 +10,7 @@
  */
 import { owedServerSaveKey } from './om-save-command';
 import { looksPlaceholder } from './om-book-role';
+import { sameStoredNumber } from './om-number-target';
 
 /** Set on a context built from the opened manual, so the builder knows to take the loaded book's details. */
 export const OPENED_FROM_MANUAL = 'openedFromManual';
@@ -73,9 +74,14 @@ export function isOpenedFromManual(ctx: Ctx | null | undefined): boolean {
 export function contextAfterLoad(current: Ctx, loadedCtx: unknown): Ctx {
   if (!isOpenedFromManual(current)) return current;
   if (!loadedCtx || typeof loadedCtx !== 'object') return current;
-  const doc = docOf(current);
+  const asked = docOf(current);
   const saved = { ...(loadedCtx as Ctx) };
   delete saved[OPENED_FROM_MANUAL];
+  // Prefer the stored spelling when it is the same number (case/dash only), so AutoSave cannot
+  // fork a twin under the URL's request spelling.
+  const storedDoc = docOf(saved);
+  const doc =
+    storedDoc && asked && sameStoredNumber(storedDoc, asked) ? storedDoc : asked || storedDoc;
   return { ...saved, documentNumber: doc, num: doc, [OPENED_FROM_MANUAL]: true };
 }
 
