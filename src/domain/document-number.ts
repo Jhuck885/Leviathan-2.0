@@ -2,6 +2,11 @@
 
 import type { ProjectTypeCode, DocumentCategory, RevisionType } from './types';
 import { DOC_TYPE_NAMES, REVISION_LABELS } from './config/taxonomies';
+import {
+  FLOBOY_PACKAGED_DOCS,
+  floboyPackagedByDocumentBase,
+  floboyPackagedById,
+} from './config/floboy-stations';
 
 const EM = '\u2013'; 
 const HY = '-';
@@ -15,6 +20,8 @@ export interface DocumentNumberParts {
   docType: string;
   revision: string;
   revisionType: RevisionType;
+  /** FloBoy packaged doc id (e.g. cortex). Required for FB packaged numbers. */
+  floboyStationId?: string | null;
 }
 
 
@@ -27,23 +34,37 @@ export function formatRevisionTag(revision: string): string {
 
 
 export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
-  const { projectType, projectNumber, client, description, docType, revision } = parts;
-  if (!projectType || !projectNumber.trim() || !docType || !revision) return null;
+  const { projectType, projectNumber, client, description, docType, revision, floboyStationId } = parts;
+  if (!projectType || !docType || !revision) return null;
 
   if (docType.toUpperCase() === 'PCN') {
+    if (!projectNumber.trim()) return null;
     const n = projectNumber.trim().replace(/^PCN[\s\-–—]*/i, '');
     if (!n) return null;
     return `PCN-${n}`;
   }
 
   const revTag = formatRevisionTag(revision);
+  if (!revTag) return null;
+
+  // FloBoy packaged form: FloBoy-Cortex-OMM-REV0.1 (VERT 2026-10-28 17:14 CT).
+  // Fixed name; only REV changes. No FP-CTX / per-project numbers / client / description.
+  if (projectType === 'FB') {
+    const pkg = floboyPackagedById(floboyStationId);
+    if (!pkg) return null;
+    if (docType.toUpperCase() !== pkg.docType.toUpperCase()) return null;
+    return `${pkg.documentBase}-${revTag}`;
+  }
+
+  if (!projectNumber.trim()) return null;
+  const num = projectNumber.trim();
 
   return [
     'MCI',
     EM,
     projectType,
     HY,
-    projectNumber.trim(),
+    num,
     EM,
     client.trim() || '[CLIENT]',
     EM,
@@ -59,9 +80,12 @@ export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
 export function buildBaseKey(
   projectType: ProjectTypeCode,
   projectNumber: string,
-  docType: string
+  docType: string,
+  stationCode?: string | null
 ): string | null {
   if (!projectType || !projectNumber.trim() || !docType) return null;
+  const code = String(stationCode || '').trim().toUpperCase();
+  if (code) return `${projectType}|${code}|${projectNumber.trim()}|${docType}`;
   return `${projectType}|${projectNumber.trim()}|${docType}`;
 }
 
@@ -72,7 +96,6 @@ export function getRevisionLabel(revision: string): string {
 }
 
 const PROJECT_TYPE_RE = 'PS|CP|TRT|FB|ENG';
-
 /** Document type codes a number can end in: the codes docTypeNameFor knows (DOC_TYPE_NAMES). */
 export const KNOWN_DOC_TYPES: readonly string[] = Object.keys(DOC_TYPE_NAMES).map((code) => code.toUpperCase());
 const DOC_TYPE_RE = KNOWN_DOC_TYPES.join('|');
@@ -83,6 +106,11 @@ const HYPHEN_NUMBER_RE = new RegExp(
   `^MCI-(${PROJECT_TYPE_RE})-([^-]+)-(?:(.+)-([A-Za-z]{2,4})|(${DOC_TYPE_RE}))-REV[0-9A-Za-z.]+$`,
   'i'
 );
+// FloBoy packaged: FloBoy-Cortex-OMM-REV0.1 (documentBase from FLOBOY_PACKAGED_DOCS).
+const FLOBOY_PACKAGED_NUMBER_RE = new RegExp(
+  `^(${FLOBOY_PACKAGED_DOCS.map((d) => d.documentBase.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')).join('|')})-REV[0-9A-Za-z.]+$`,
+  'i'
+);
 
 export interface ParsedDocumentNumber {
   projectType: ProjectTypeCode;
@@ -90,6 +118,8 @@ export interface ParsedDocumentNumber {
   docType: string;
   revision: string;
   baseKey: string;
+  /** @deprecated FloBoy packaged docs no longer use station codes. */
+  stationCode?: string;
 }
 
 
@@ -117,6 +147,21 @@ export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
   let projectType = '';
   let projectNumber = '';
   let docType = '';
+  const stationCode = '';
+
+  // FloBoy packaged: FloBoy-Cortex-OMM-REV0.1
+  const floPkg = s.match(FLOBOY_PACKAGED_NUMBER_RE);
+  if (floPkg) {
+    const pkg = floboyPackagedByDocumentBase(floPkg[1]);
+    if (!pkg) return null;
+    return {
+      projectType: 'FB',
+      projectNumber: pkg.projectNumber,
+      docType: pkg.docType,
+      revision,
+      baseKey: pkg.baseKey,
+    };
+  }
 
   if (parts.length >= 4 && parts[0].toUpperCase() === 'MCI') {
     const typeProj = parts[1].match(new RegExp(`^(${PROJECT_TYPE_RE})-(.+)$`, 'i'));
@@ -134,22 +179,29 @@ export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
   }
 
   if (!projectType || !projectNumber || !docType) return null;
-  const baseKey = buildBaseKey(projectType as ProjectTypeCode, projectNumber, docType);
+  const baseKey = buildBaseKey(
+    projectType as ProjectTypeCode,
+    projectNumber,
+    docType,
+    stationCode || null
+  );
   if (!baseKey) return null;
-  return {
+  const out: ParsedDocumentNumber = {
     projectType: projectType as ProjectTypeCode,
     projectNumber,
     docType,
     revision,
     baseKey,
   };
+  if (stationCode) out.stationCode = stationCode;
+  return out;
 }
 
 /**
  * Client, description and revision read back from a number, for a book that is moved onto it.
  * The en-dash form (MCI–TRT-123–CLIENT–DESC–OMM–REV0.1) gives both middle parts; the hyphen form
  * gives them only when the middle splits into exactly two parts, so nothing is guessed. Generator
- * placeholders ([CLIENT], [DESCRIPTION]) count as empty.
+ * placeholders ([CLIENT], [DESCRIPTION]) count as empty. FloBoy packaged numbers have no middle.
  */
 export function documentNumberJobFields(raw: string): {
   projectNumber: string;
@@ -162,7 +214,9 @@ export function documentNumberJobFields(raw: string): {
   const s = (raw || '').trim();
   let middle: string[] = [];
   const parts = s.split(/[\u2013\u2014]/);
-  if (parts.length >= 4 && parts[0].toUpperCase() === 'MCI') {
+  if (floboyPackagedByDocumentBase(s)) {
+    middle = [];
+  } else if (parts.length >= 4 && parts[0].toUpperCase() === 'MCI') {
     if (parts.length === 6) middle = [parts[2], parts[3]];
   } else {
     const flat = s.match(HYPHEN_NUMBER_RE);

@@ -255,12 +255,12 @@ const MAIN_PRINT_HTML: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
   ps: '1259732d1d046644a2d194ca73195951f3df1c2f257c14e5c4ac8ce74d936289',
   cp: '12b5e5e7b601ca09817d6b9def75a919d6e4f20293d663d78dd41f8a3324a16c',
-  fb: '412f083a7ae0e66de1187a6f56ec83221dea569ae7b9d63770758ee364c15185',
+  fb: 'a42bfe556bdd6ec4067910ed64bcd55c961f20c26cc9c8d4d683a77966bd276a',
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
   ps: 'ea4493a96019ca5130741388c1dbdd6c96d2a9c2a27ead96063205d981c7f005',
   cp: '3728035b4bc56e78f82789c055c14aabb7e20a2a48da79801aab288dff143f43',
-  fb: '685509b5a829b7a828b6e38bc0a1fd889d3188d6701ef69d5e91dd4d9ff84833',
+  fb: '405588c5dcf3610b4ca90f85c20f8b0574b78c39e3bb0dd476373dda68d09db8',
 };
 
 describe('Flowtronex, MCI and FloBoy output is unchanged', () => {

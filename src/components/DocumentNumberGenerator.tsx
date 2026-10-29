@@ -26,6 +26,11 @@ import {
   formatRevisionTag,
 } from '@/domain/document-number';
 import {
+  FLOBOY_PACKAGED_DOCS,
+  floboyPackagedById,
+  isFloboyPackagedDocumentNumber,
+} from '@/domain/config/floboy-stations';
+import {
   listRegister,
   addToRegister,
   deleteRegisterEntry,
@@ -82,6 +87,8 @@ const DELETE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-
 
 export function DocumentNumberGenerator() {
   const [projectType, setProjectType] = useState<ProjectTypeCode | null>(null);
+  /** FloBoy packaged doc id (e.g. cortex). Required when projectType is FB. */
+  const [floboyStationId, setFloboyStationId] = useState<string>('');
   const [projectNumber, setProjectNumber] = useState('');
   const [client, setClient] = useState('');
   const [description, setDescription] = useState('');
@@ -140,10 +147,6 @@ export function DocumentNumberGenerator() {
             ctx?: { projectType?: string; masterName?: string };
           };
           const div = String(draft.division || draft.ctx?.projectType || '').trim().toUpperCase();
-          if (div === 'PS' || div === 'TRT' || div === 'CP' || div === 'FB' || div === 'ENG') {
-            setProjectType(div as ProjectTypeCode);
-          }
-          setCategory('om');
           const named = String(draft.ctx?.masterName || '').trim();
           const display = String(draft.name || '').trim();
           // Prefer the owner-set name; never show the raw UNNUMBERED key or "(unnamed)".
@@ -154,6 +157,84 @@ export function DocumentNumberGenerator() {
             display.toUpperCase() !== key.toUpperCase()
               ? display
               : '');
+          // FB Cortex: Create-from-Master opens Current, or seeds the first FloBoy-Cortex-OMM-REV… (no new numbers).
+          if (div === 'FB' || isFloboyPackagedDocumentNumber(key)) {
+            const pkg = FLOBOY_PACKAGED_DOCS[0];
+            void listRegister()
+              .then(async (list) => {
+                if (cancelled) return;
+                setRegister(list);
+                const current =
+                  list.find((r) => r.baseKey === pkg.baseKey && r.status === 'Current') || null;
+                if (current) {
+                  setFromMaster('');
+                  setFromMasterLabel('');
+                  try {
+                    const url = new URL(window.location.href);
+                    url.searchParams.delete('fromMaster');
+                    window.history.replaceState({}, '', url.pathname + url.search);
+                  } catch {
+                    /* ignore */
+                  }
+                  setRegisterNote(
+                    `${current.documentNumber} is Current — opening it. Use Revise on that book to bump the REV.`
+                  );
+                  const saved = await fetchSavedBook(current.documentNumber);
+                  if (cancelled) return;
+                  const ctx = registerOmContext(current, saved);
+                  const seed = await seedRegisterLaunch(
+                    current.documentNumber,
+                    ctx,
+                    saved,
+                    (draftPayload) => storeBookWithRow(draftPayload, { existingRow: true })
+                  );
+                  if (cancelled) return;
+                  if (!seed.ok) {
+                    setProjectType('FB');
+                    setFloboyStationId(pkg.id);
+                    setProjectNumber(pkg.projectNumber);
+                    setClient('');
+                    setDescription('');
+                    setCategory('om');
+                    setRegisterNote(
+                      `${current.documentNumber} is Current. Open it from the register or use Revise — Create from Master does not mint a new number.`
+                    );
+                    return;
+                  }
+                  if (!writeLaunchContext(current.documentNumber, ctx, localStorage)) {
+                    alert(LAUNCH_STORAGE_FULL_MESSAGE);
+                    return;
+                  }
+                  window.location.href = '/om-builder';
+                  return;
+                }
+                // No Current yet: keep fromMaster for content; force packaged first REV.
+                setProjectType('FB');
+                setFloboyStationId(pkg.id);
+                setProjectNumber(pkg.projectNumber);
+                setClient('');
+                setDescription('');
+                setCategory('om');
+                setDocType('OMM');
+                setRevisionType('review');
+                setRevision('0.1');
+                setPsTemplateId(DEFAULT_PS_TEMPLATE_ID);
+                setFromMaster(key);
+                setFromMasterLabel(label);
+                setRegisterNote(
+                  'FloBoy Cortex is one packaged doc. Register & Open issues FloBoy-Cortex-OMM-REV0.1 from this Master — only the REV changes later.'
+                );
+              })
+              .catch(() => {
+                if (cancelled) return;
+                setRegisterNote('Could not load the register for FloBoy Cortex Create from Master.');
+              });
+            return;
+          }
+          if (div === 'PS' || div === 'TRT' || div === 'CP' || div === 'ENG') {
+            setProjectType(div as ProjectTypeCode);
+          }
+          setCategory('om');
           setFromMasterLabel(label);
         })
         .catch(() => {});
@@ -221,18 +302,29 @@ export function DocumentNumberGenerator() {
   const isEngOmm = isEngineeringOmm(category, currentDocType);
   const isPcn = isPcnDoc(category, currentDocType);
 
+  const floboyPkg = projectType === 'FB' ? floboyPackagedById(floboyStationId) : undefined;
+  const fbProjectNumber = floboyPkg?.projectNumber || projectNumber;
   const fullNumber =
-    projectType && projectNumber && currentDocType && revision
+    projectType &&
+    currentDocType &&
+    revision &&
+    (projectType === 'FB' ? !!floboyPkg : !!projectNumber)
       ? buildDocumentNumber({
           projectType,
-          projectNumber,
-          client,
-          description,
+          projectNumber: projectType === 'FB' ? fbProjectNumber : projectNumber,
+          client: projectType === 'FB' ? '' : client,
+          description: projectType === 'FB' ? '' : description,
           category: category!,
           docType: currentDocType,
           revision,
           revisionType: revisionType!,
+          floboyStationId: projectType === 'FB' ? floboyStationId : null,
         })
+      : null;
+  // One Current row per Cortex baseKey — steer to Open/Revise when it already exists.
+  const fbCurrentRow =
+    projectType === 'FB' && floboyPkg
+      ? register.find((r) => r.baseKey === floboyPkg.baseKey && r.status === 'Current') || null
       : null;
 
   const needsWetTemplate = projectType === 'TRT' && category === 'om';
@@ -257,6 +349,7 @@ export function DocumentNumberGenerator() {
   const canOpenOm =
     !!fullNumber &&
     category === 'om' &&
+    !fbCurrentRow &&
     (!!fromMaster ||
       (wetTemplateReady && psTemplateReady && cpTemplateReady && fbTemplateReady && engTemplateReady));
   const canOpenWsp = !!fullNumber && isWsp && wspTemplateReady;
@@ -267,6 +360,13 @@ export function DocumentNumberGenerator() {
 
   function selectProject(code: ProjectTypeCode) {
     setProjectType(code);
+    // FloBoy packaged doc: default the sole Cortex entry when FB is picked.
+    const fbId = code === 'FB' && FLOBOY_PACKAGED_DOCS.length === 1 ? FLOBOY_PACKAGED_DOCS[0].id : code === 'FB' ? '' : '';
+    setFloboyStationId(fbId);
+    const pkg = floboyPackagedById(fbId);
+    setProjectNumber(pkg ? pkg.projectNumber : '');
+    setClient('');
+    setDescription('');
     setCategory(null);
     setDiscipline('');
     setDocType('');
@@ -309,7 +409,10 @@ export function DocumentNumberGenerator() {
   /** Adds the generated number to the register; the saved row, or null after telling the user why not. */
   async function registerNumber(): Promise<DocumentRegisterEntry | null> {
     if (!fullNumber || !projectType || !category || !revision || !revisionType) return null;
-    const baseKey = buildBaseKey(projectType, projectNumber, currentDocType);
+    const baseKey =
+      projectType === 'FB' && floboyPkg
+        ? floboyPkg.baseKey
+        : buildBaseKey(projectType, projectNumber, currentDocType);
     if (!baseKey) return null;
     try {
       const row = await addToRegister({
@@ -317,9 +420,9 @@ export function DocumentNumberGenerator() {
         baseKey,
         projectType,
         projectTypeName: getProjectType(projectType).name,
-        projectNumber: projectNumber.trim(),
-        client: client.trim(),
-        description: description.trim(),
+        projectNumber: (projectType === 'FB' ? fbProjectNumber : projectNumber).trim(),
+        client: projectType === 'FB' ? '' : client.trim(),
+        description: projectType === 'FB' ? '' : description.trim(),
         category,
         docType: currentDocType,
         docTypeName,
@@ -602,6 +705,7 @@ export function DocumentNumberGenerator() {
 
   function resetForm() {
     setProjectType(null);
+    setFloboyStationId('');
     setProjectNumber('');
     setClient('');
     setDescription('');
@@ -631,15 +735,26 @@ export function DocumentNumberGenerator() {
         { label: 'PCN', value: 'PCN', filled: true },
         { label: 'NUMBER', value: projectNumber.replace(/^PCN[\s\-–—]*/i, '') || null, filled: !!projectNumber },
       ]
-    : [
-        { label: 'MCI', value: 'MCI', filled: true },
-        { label: 'TYPE', value: projectType, filled: !!projectType },
-        { label: 'PROJ NO.', value: projectNumber || null, filled: !!projectNumber },
-        { label: 'CLIENT', value: client || null, filled: !!client },
-        { label: 'DESCRIPTION', value: description || null, filled: !!description },
-        { label: 'DOC TYPE', value: currentDocType || null, filled: !!currentDocType },
-        { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
-      ];
+    : projectType === 'FB'
+      ? [
+          {
+            label: 'DOC',
+            value: floboyPkg ? floboyPkg.documentBase : null,
+            filled: !!floboyPkg,
+          },
+          { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
+        ]
+      : [
+          { label: 'MCI', value: 'MCI', filled: true },
+          { label: 'TYPE', value: projectType, filled: !!projectType },
+          { label: 'PROJ NO.', value: projectNumber || null, filled: !!projectNumber },
+          { label: 'CLIENT', value: client || null, filled: !!client },
+          { label: 'DESCRIPTION', value: description || null, filled: !!description },
+          { label: 'DOC TYPE', value: currentDocType || null, filled: !!currentDocType },
+          { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
+        ];
+  // FloBoy packaged numbers use hyphens (FloBoy-Cortex-OMM-REV…); MCI uses an en-dash after the brand.
+  const formatSep = (i: number) => (projectType === 'FB' || isPcn ? '-' : i === 2 ? '-' : EM);
 
   return (
     <div className="bg-[#f5f5f5]">
@@ -654,7 +769,7 @@ export function DocumentNumberGenerator() {
           <div className="font-mono text-xs text-white font-semibold px-3.5 flex items-center flex-1 overflow-hidden whitespace-nowrap">
             {formatParts.map((p, i) => (
               <span key={p.label}>
-                {i > 0 && <span className="text-white/40 mx-0.5">{i === 2 ? '-' : EM}</span>}
+                {i > 0 && <span className="text-white/40 mx-0.5">{formatSep(i)}</span>}
                 {p.filled ? (
                   <span className="text-white font-bold">{p.value}</span>
                 ) : (
@@ -706,8 +821,56 @@ export function DocumentNumberGenerator() {
           <p className="text-[11px] text-gray-500 mt-3">
             <strong>PS</strong> → Flowtronex (PS Go-By) · <strong>TRT</strong> → WET · <strong>FB</strong> → FloBoy · <strong>CP</strong> → MCI · <strong>ENG</strong> → Engineering. A PCN number is PCN- and the number you enter.
           </p>
+          {projectType === 'FB' ? (
+            <div className="mt-3 pt-3 border-t border-gray-100" data-testid="floboy-packaged-picker">
+              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-2">
+                FloBoy document
+              </label>
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-2">
+                {FLOBOY_PACKAGED_DOCS.map((st) => (
+                  <button
+                    key={st.id}
+                    type="button"
+                    onClick={() => {
+                      setFloboyStationId(st.id);
+                      setProjectNumber(st.projectNumber);
+                      setClient('');
+                      setDescription('');
+                    }}
+                    className={`flex flex-col items-center justify-center py-2.5 px-2 rounded-md border-2 cursor-pointer transition-all ${
+                      floboyStationId === st.id ? 'border-mci-red bg-mci-red-light' : 'border-mci-border bg-gray-50 hover:border-mci-red'
+                    }`}
+                  >
+                    <span className={`font-mono text-sm font-bold ${floboyStationId === st.id ? 'text-mci-red' : 'text-mci-charcoal'}`}>{st.label}</span>
+                    <span className={`text-[10px] font-medium font-mono ${floboyStationId === st.id ? 'text-mci-red-dark' : 'text-gray-500'}`}>{st.documentBase}</span>
+                  </button>
+                ))}
+              </div>
+              <p className="text-[11px] text-gray-500 mt-2">
+                One packaged doc: <span className="font-mono">FloBoy-Cortex-OMM-REV&lt;XX&gt;</span>. Only the REV changes. No project #, client, or description.
+              </p>
+              {fbCurrentRow ? (
+                <div className="text-[12px] mt-2 rounded border border-amber-300 bg-amber-50 px-2.5 py-2 text-amber-950" data-testid="floboy-current-steer">
+                  <p className="m-0">
+                    <strong>{fbCurrentRow.documentNumber}</strong> is already Current. Open that book or use Revise to bump the REV — do not register a second number.
+                  </p>
+                  <button
+                    type="button"
+                    disabled={opening !== null}
+                    aria-busy={opening === fbCurrentRow.id}
+                    onClick={() => launchOnce(fbCurrentRow.id, () => openOMFromRegister(fbCurrentRow))}
+                    className="mt-2 text-[11px] font-semibold px-2.5 py-1 rounded bg-[#1565A3] text-white hover:bg-[#0F4F82] disabled:opacity-35"
+                    data-testid="floboy-open-current"
+                  >
+                    {opening === fbCurrentRow.id ? 'Opening…' : 'Open Current'}
+                  </button>
+                </div>
+              ) : null}
+            </div>
+          ) : null}
         </div>
 
+        {projectType === 'FB' ? null : (
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">2</div>
@@ -741,7 +904,9 @@ export function DocumentNumberGenerator() {
             )}
           </div>
         </div>
+        )}
 
+        {projectType === 'FB' ? null : (
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
             <div className="w-[22px] h-[22px] rounded-full bg-mci-red text-white text-[11px] font-bold flex items-center justify-center shrink-0">3</div>
@@ -758,6 +923,7 @@ export function DocumentNumberGenerator() {
             </div>
           </div>
         </div>
+        )}
 
         <div className="bg-white border border-mci-border rounded-md p-4 shadow-sm">
           <div className="flex items-center gap-2 mb-3.5 pb-2.5 border-b border-gray-100">
