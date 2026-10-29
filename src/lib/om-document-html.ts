@@ -36,13 +36,12 @@ import {
   isLandscape,
   isSubsectionNum,
 } from './om-section-overrides';
-import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId } from './om-section-numbering';
+import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers } from './om-section-numbering';
+import { majorEmitStepsFromState } from './om-major-headings';
 import { headingMark, resolveXrefPlaceholders, templateParentForDisplay, xrefPlaceholder } from './om-xref';
 import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginate';
 import { resolvedTableWidth } from './om-table-col-widths';
 import {
-  builderExtraMajors,
-  canvasMajors,
   customsForCustomOnlyStep,
   isStandaloneMajorCustom,
   isSoloPage,
@@ -268,17 +267,30 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
     wspTemplateId: ctx.wspTemplateId,
   });
   const baseFixed = isCp ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
-  // Body + TOC share stored numbers — never densify/heal on print.
-  const overrides = opts.sectionOverrides || emptySectionOverrides();
+  // Display densify (same reflow as om-major-headings). Stored maps stay untouched on load.
+  const overridesIn = opts.sectionOverrides || emptySectionOverrides();
+  const healedNumbers = reflowSectionNumbers(
+    baseFixed,
+    Object.values(opts.customSections || {}).flat() as CustomSec[],
+    overridesIn.numbers || {},
+    overridesIn.hidden || [],
+    tpl.parentHeadings
+  );
+  const overrides = { ...overridesIn, numbers: healedNumbers.numberOverrides };
   const safetyLegend = overrides.safetyLegend;
-  const keptCustoms: Record<number, CustomSec[]> = {};
+  const home = new Map<string, number>();
   Object.entries(opts.customSections || {}).forEach(([k, list]) => {
-    const major = parseInt(k, 10) || 0;
-    (list || []).forEach((s) => {
-      if (isParentBodyDuplicate(s, tpl.parentHeadings)) return;
-      if (!keptCustoms[major]) keptCustoms[major] = [];
-      keptCustoms[major].push(s as CustomSec);
-    });
+    const bucket = parseInt(k, 10) || 0;
+    (list || []).forEach((s) => home.set(s.id, bucket));
+  });
+  const keptCustoms: Record<number, CustomSec[]> = {};
+  healedNumbers.customs.forEach((s) => {
+    if (isParentBodyDuplicate(s, tpl.parentHeadings)) return;
+    const major = home.has(s.id)
+      ? (home.get(s.id) as number)
+      : parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
+    if (!keptCustoms[major]) keptCustoms[major] = [];
+    keptCustoms[major].push(s as CustomSec);
   });
   const fixed = applyFixedOverrides(baseFixed, overrides);
   const fixedIds = fixed.map(([id]) => id);
@@ -972,28 +984,24 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     emitPagesAt(anchorNum, heading?.id);
   };
 
-  // Same major layout as canvas (canvasMajors) — body and TOC cannot disagree on order.
-  const groupMajors = tpl.sectionGroups.map((g) => g.major);
-  const isHiddenMajor = (m: number) => isHidden(majorBodyFieldId(m), overrides);
-  const extraMajors = builderExtraMajors(customSections, tpl, overrides.hidden || []);
-  const layoutSteps = canvasMajors(groupMajors, isHiddenMajor, extraMajors, {
-    numberOverrides: overrides.numbers,
-    customSections,
+  // Emit steps from om-major-headings (display densify + WSP dual-shown + SECTION 4.0).
+  const emitSteps = majorEmitStepsFromState({
+    tpl,
+    customSections: (opts.customSections || {}) as Record<number, CustomSec[]>,
+    sectionOverrides: opts.sectionOverrides || emptySectionOverrides(),
   });
   const emittedCustomL1 = new Set<string>();
-  layoutSteps.forEach((step) => {
-    if (!step.customOnly) {
-      if (emitTemplateMajor(step.major)) return;
-      if (!renderedMajors.has(step.major)) emitExtraMajor(step.major);
+  emitSteps.forEach((step) => {
+    if (step.kind === 'template') {
+      if (emitTemplateMajor(step.templateMajor)) return;
+      if (!renderedMajors.has(step.templateMajor)) emitExtraMajor(step.templateMajor);
       return;
     }
-    // Intercalated / custom-only: always emit for this shown major (do not skip when
-    // the shared template bucket was already rendered — that was the SECTION 4.0 skip).
-    const list = customsForCustomOnlyStep(customSections[step.major] || [], step.shown);
+    const list = customsForCustomOnlyStep(customSections[step.bucket] || [], step.shown);
     const l1 = list.find((s) => s.level === 1 && !s.box && !s.page);
     if (l1 && emittedCustomL1.has(l1.id)) return;
     if (l1) emittedCustomL1.add(l1.id);
-    emitExtraMajor(step.major, step.shown);
+    if (l1 || !renderedMajors.has(step.bucket)) emitExtraMajor(step.bucket, step.shown);
   });
 
   closeLandscape();
