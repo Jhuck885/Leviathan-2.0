@@ -20,6 +20,8 @@ import {
   type SectionTextBox,
 } from '@/lib/om-media';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { buildPrintCss, installTheadRunningHeader } from '@/lib/om-pdf-export';
+import { brandTableBlue } from '@/lib/brand-logos';
 import { TextBoxEditor } from '@/components/OmFieldBlock';
 import { SectionMediaControls } from '@/components/SectionMediaControls';
 import { atRevisionDate } from './fixtures/revision-date';
@@ -289,5 +291,133 @@ describe('text PDF: flagged items start a page without blank pages', () => {
     expect(alphaBody).toBeGreaterThanOrEqual(0);
     expect(betaBody).toBeGreaterThanOrEqual(0);
     expect(betaBody).toBeGreaterThan(alphaBody);
+  });
+});
+
+
+describe('print HTML: no om-start-page after solo / mid Page-after', () => {
+  it('does not put om-start-page on the next flagged L2 after a mid Page-after', () => {
+    // Mid page after Alpha (insertAfter 1.1 → om-solo-page-mid with break-after).
+    // Beta is flagged startOnNewPage but is already at the top of the next page.
+    const html = build({
+      customs: {
+        1: [
+          { id: 'c11', sectionNum: '1.1', title: 'Alpha', content: 'Alpha body.', level: 2 },
+          {
+            id: 'pgm',
+            sectionNum: '0',
+            title: 'MID NOTE',
+            content: 'Mid page body.',
+            level: 1,
+            page: true,
+            insertAfter: '1.1',
+          },
+          { id: 'c12', sectionNum: '1.2', title: 'Beta', content: 'Beta body.', level: 2, insertAfter: '1.1' },
+        ],
+      },
+      startOnNewPage: ['c12'],
+    });
+    expect(html).toMatch(/om-solo-page-mid/);
+    expect(html).toMatch(/MID NOTE/);
+    // Beta heading must NOT carry om-start-page (double break suppressed).
+    expect(html).toMatch(/om-sub-heading"(?![^>]*om-start-page)[^>]*>[\s\S]*?1\.2[\s\S]*?Beta/);
+    expect(html).not.toMatch(/om-sub-heading om-start-page[^>]*>[\s\S]*?1\.2[\s\S]*?Beta/);
+  });
+
+  it('does not put om-start-page on flagged tables/boxes inside a solo page', () => {
+    const tbl = withTableOptions(grid('tSolo', 'Solo table'), { startOnNewPage: true });
+    const box: SectionTextBox = {
+      id: 'bxSolo',
+      content: 'Solo box.',
+      align: 'left',
+      border: true,
+      startOnNewPage: true,
+    };
+    const html = build({
+      customs: {
+        0: [
+          {
+            id: 'pgn',
+            sectionNum: '0',
+            title: 'IMPORTANT NOTICE',
+            content: 'Notice body.',
+            level: 1,
+            page: true,
+            insertAfter: 'front',
+          },
+        ],
+        1: [{ id: 'c11', sectionNum: '1.1', title: 'Alpha', content: 'Alpha body.', level: 2 }],
+      },
+      mediaMap: {
+        pgn: {
+          images: [],
+          alerts: [],
+          tables: [tbl],
+          textBoxes: [box],
+          blockOrder: [
+            { kind: 'table', id: 'tSolo' },
+            { kind: 'box', id: 'bxSolo' },
+          ],
+        },
+      },
+    });
+    expect(html).toMatch(/om-solo-page/);
+    expect(html).toContain('Solo table');
+    expect(html).toContain('Solo box.');
+    // Solo interior forces takeStartPage false / () => false — no om-start-page inside.
+    const solo = html.match(/<div class="om-solo-page[^"]*"[^>]*>[\s\S]*?<\/div>/);
+    expect(solo).toBeTruthy();
+    expect(solo![0]).not.toMatch(/om-start-page/);
+  });
+});
+
+describe('print shell: start-on-new-page rows', () => {
+  it('marks L2, table, and text box shell rows with om-major-break; first L1 does not', () => {
+    const boxStart: SectionTextBox = {
+      id: 'bx1',
+      content: 'Start box.',
+      align: 'left',
+      border: true,
+      startOnNewPage: true,
+    };
+    const tbl = withTableOptions(grid('t1', 'Sample table'), { startOnNewPage: true });
+    const html = build({
+      startOnNewPage: ['c12'],
+      mediaMap: {
+        c12: {
+          images: [],
+          alerts: [],
+          tables: [tbl],
+          textBoxes: [boxStart],
+          blockOrder: [
+            { kind: 'table', id: 't1' },
+            { kind: 'box', id: 'bx1' },
+          ],
+        },
+      },
+    });
+    const css = buildPrintCss(brandTableBlue('TRT'), 'TRT');
+    expect(css).toMatch(/\.om-table-block\.om-start-page\s*\{[^}]*page-break-before:\s*always/);
+    const doc = new DOMParser().parseFromString(
+      `<!DOCTYPE html><html><head><style>${css}</style></head><body><div id="om-root">${html}</div></body></html>`,
+      'text/html'
+    );
+    installTheadRunningHeader(doc);
+    const rows = [...doc.querySelectorAll('table.om-print-shell > tbody > tr')];
+    const rowText = (r: Element) => (r.textContent || '').replace(/\s+/g, ' ');
+    const intro = rows.find(
+      (r) => r.querySelector('h2.om-major-heading') && /Introduction/.test(rowText(r))
+    );
+    const beta = rows.find((r) => r.querySelector('h3') && /1\.2.*Beta/.test(rowText(r)));
+    const table = rows.find((r) => r.querySelector('.om-table-block') && /Sample table/.test(rowText(r)));
+    const box = rows.find((r) => r.querySelector('.om-text-box') && /Start box/.test(rowText(r)));
+    expect(intro).toBeTruthy();
+    expect(beta).toBeTruthy();
+    expect(table).toBeTruthy();
+    expect(box).toBeTruthy();
+    expect(intro!.classList.contains('om-major-break')).toBe(false);
+    expect(beta!.classList.contains('om-major-break')).toBe(true);
+    expect(table!.classList.contains('om-major-break')).toBe(true);
+    expect(box!.classList.contains('om-major-break')).toBe(true);
   });
 });

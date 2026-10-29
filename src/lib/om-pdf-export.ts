@@ -196,6 +196,7 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
   }
   ${dataTable} td { color: #111 !important; padding: 5px 8px !important; border: 1px solid #111 !important; background: #fff !important; }
   .om-table-block { page-break-inside: auto !important; break-inside: auto !important; page-break-before: auto !important; }
+  .om-table-block.om-start-page { page-break-before: always !important; break-before: page !important; }
   tr.om-shell-flow .om-table-block { page-break-inside: auto !important; break-inside: auto !important; }
   .om-figure, .hmi-plate, .hmi-note-with-image, .om-safety-alert, .om-safety-legend { page-break-inside: avoid !important; break-inside: avoid !important; }
   img { max-width: 100%; height: auto; display: block; }
