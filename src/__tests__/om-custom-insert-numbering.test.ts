@@ -9,7 +9,8 @@ import { emptyCover } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { reflowSectionNumbers, insertCustomAfter, compareSectionNums } from '@/lib/om-section-numbering';
-import { builderExtraMajors, canvasMajors, zipCustomSections } from '@/lib/om-custom-buckets';
+import { zipCustomSections } from '@/lib/om-custom-buckets';
+import { canvasStepsFromState } from '@/lib/om-major-headings';
 import { idsForMajor, mergeHidden } from '@/lib/om-hide-sections';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
@@ -35,11 +36,13 @@ function hide(tpl: Tpl, st: St, major: number): St {
   return { hidden, numbers: flowed.numberOverrides, customs };
 }
 // The template major a shown number sits under (the bucket the builder passes as major).
+// Resolve against display-densified numbers so WSP gaps match print/TOC (load stays pure).
 function templateMajorOf(tpl: Tpl, st: St, contextNum: string): number {
   const want = contextNum.split('.')[0];
+  const numbers = reflowSectionNumbers(tpl.fixed, flat(st.customs), st.numbers, st.hidden, tpl.parentHeadings).numberOverrides;
   for (const [id, lvl, num] of tpl.fixed) {
     if (lvl !== 1 || st.hidden.includes(id) || !/^s\d+$/.test(id)) continue;
-    if (((st.numbers[id] || '').trim() || num) === want) return parseInt(id.slice(1), 10);
+    if (((numbers[id] || '').trim() || num) === want) return parseInt(id.slice(1), 10);
   }
   return parseInt(want, 10);
 }
@@ -204,7 +207,11 @@ describe('custom major in a template number gap', () => {
   // The builder canvas paints the visible template groups plus OmBuilder's extraMajors; every custom
   // must sit in a painted bucket, the major ahead of its child.
   const painted = (st: St) =>
-    canvasMajors(tpl.sectionGroups.map((g) => g.major), (m) => st.hidden.includes('s' + m), builderExtraMajors(st.customs, tpl, st.hidden));
+    canvasStepsFromState({
+      tpl,
+      customSections: st.customs,
+      sectionOverrides: { ...emptySectionOverrides(), numbers: st.numbers || {}, hidden: st.hidden || [] },
+    });
   function expectCanvasShows(st: St) {
     for (const s of [st, reopen(WSP, st)]) {
       const order = painted(s).flatMap(({ major }) =>

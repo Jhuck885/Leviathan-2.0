@@ -1,12 +1,15 @@
 'use client';
 
 import { displaySectionNum } from '@/lib/om-section-numbering';
+import { resolveTocPage } from '@/lib/om-section-overrides';
 import type { SectionLevel } from '@/lib/om-template';
 
 export type TocPanelEntry = {
   num: string;
   title: string;
   level: SectionLevel;
+  /** Section id for page overrides (stable across renumber). */
+  id?: string;
 };
 
 function countedPage(map: Record<string, number> | null, num: string): number | null {
@@ -24,7 +27,7 @@ type Props = {
   pdfBefore: Record<string, number>;
   pdfOn: Record<string, number>;
   pages: Record<string, string>;
-  onPage: (num: string, value: string) => void;
+  onPage: (sectionId: string, value: string) => void;
   onClear: () => void;
   onUpdate: () => void;
   counting: boolean;
@@ -109,7 +112,8 @@ export function OmTocPanel({
               const raw = countedPage(counted, entry.num);
               const before = pdfBefore[entry.num] || 0;
               const own = pdfOn[entry.num] || 0;
-              const manual = (pages[entry.num] || '').trim();
+              const pageKey = entry.id || entry.num;
+              const manual = resolveTocPage(pages, entry);
               const prints = /^\d+$/.test(manual)
                 ? manual
                 : raw
@@ -117,7 +121,7 @@ export function OmTocPanel({
                   : '—';
               const pad = entry.level === 1 ? 0 : entry.level === 2 ? 12 : entry.level === 3 ? 24 : 36;
               return (
-                <tr key={entry.num} className="border-t border-gray-100">
+                <tr key={pageKey} className="border-t border-gray-100">
                   <td className="px-3 py-1" style={{ paddingLeft: 12 + pad }}>
                     <span className={entry.level === 1 ? 'font-bold text-[#1565A3]' : 'text-gray-800'}>
                       {displaySectionNum(entry.num)} {entry.title}
@@ -134,7 +138,7 @@ export function OmTocPanel({
                       inputMode="numeric"
                       value={manual}
                       placeholder="auto"
-                      onChange={(e) => onPage(entry.num, e.target.value.replace(/[^\d]/g, ''))}
+                      onChange={(e) => onPage(pageKey, e.target.value.replace(/[^\d]/g, ''))}
                       className="w-14 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
                     />
                   </td>

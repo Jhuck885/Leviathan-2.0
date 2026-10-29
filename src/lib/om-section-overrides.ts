@@ -31,6 +31,26 @@ export function emptySectionOverrides(): SectionOverrides {
   return { titles: {}, hidden: [], numbers: {}, pages: {} };
 }
 
+/**
+ * Manual TOC page override for an entry. Looked up by section id (like hidden),
+ * with legacy fallback to shown number so older drafts still resolve after renumber.
+ */
+export function resolveTocPage(
+  pages: Record<string, string> | undefined,
+  entry: { id?: string; num: string }
+): string {
+  if (!pages) return '';
+  if (entry.id) {
+    const byId = (pages[entry.id] || '').trim();
+    if (byId) return byId;
+  }
+  const byNum = (pages[entry.num] || '').trim();
+  if (byNum) return byNum;
+  const bare = String(entry.num).replace(/\.0$/, '');
+  return (pages[bare] || pages[bare + '.0'] || '').trim();
+}
+
+
 export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
   if (!raw || typeof raw !== 'object') return emptySectionOverrides();
   const o = raw as Record<string, unknown>;
@@ -199,12 +219,12 @@ export function buildEffectiveToc(
   overrides: SectionOverrides,
   customSections: Record<
     number,
-    { sectionNum: string; title: string; level: SectionLevel; box?: boolean; page?: boolean }[]
+    { id?: string; sectionNum: string; title: string; level: SectionLevel; box?: boolean; page?: boolean }[]
   >
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
 
-  type Row = TocEntry & { major: number; source: 'fixed' | 'custom' | 'parent' };
+  type Row = TocEntry & { major: number; source: 'fixed' | 'custom' | 'parent'; id: string };
   const rows: Row[] = [];
 
   const fixedByTemplateNum = numToFixedId(fixed);
@@ -237,6 +257,7 @@ export function buildEffectiveToc(
       page: 0,
       major,
       source: id ? 'fixed' : 'parent',
+      id: id || parentSlotId(entry.num),
     });
   }
 
@@ -257,6 +278,7 @@ export function buildEffectiveToc(
         page: 0,
         major: maj,
         source: 'custom',
+        id: s.id || `custom:${s.sectionNum}`,
       });
     });
   });
@@ -279,7 +301,7 @@ export function buildEffectiveToc(
     deduped.push(row);
   }
 
-  const mapped = deduped.map(({ num, title, level, page }) => ({ num, title, level, page }));
+  const mapped = deduped.map(({ num, title, level, page, id }) => ({ num, title, level, page, id }));
   return mapped;
 }
 
