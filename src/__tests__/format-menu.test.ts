@@ -200,4 +200,32 @@ describe('FormatMenu', () => {
     await key(document.activeElement!, 'Tab');
     expect(menu()).toBeNull();
   });
+
+  it('uses • for Lists and Bullet; Align glyphs are line-style SVGs (no ⬅☰➡≡ mix)', async () => {
+    await act(async () => trigger().click());
+    const listsBtn = menu()!.querySelector('button[data-submenu="lists"]') as HTMLButtonElement;
+    expect(listsBtn.textContent || '').toContain('•');
+    await act(async () => {
+      listsBtn.focus();
+    });
+    await key(listsBtn, 'ArrowRight');
+    const listsFly = flyout('lists')!;
+    const bulletRow = [...listsFly.querySelectorAll('button')].find((b) =>
+      (b.textContent || '').includes('Bullet')
+    )!;
+    expect(bulletRow.textContent || '').toContain('•');
+    expect(bulletRow.textContent || '').not.toContain('·');
+    // Close lists, open align
+    await key(document.activeElement!, 'ArrowLeft');
+    const alignBtn = menu()!.querySelector('button[data-submenu="align"]') as HTMLButtonElement;
+    await act(async () => {
+      alignBtn.focus();
+    });
+    await key(alignBtn, 'ArrowRight');
+    const alignFly = flyout('align')!;
+    expect(alignFly.querySelectorAll('svg').length).toBeGreaterThanOrEqual(4);
+    const txt = alignFly.textContent || '';
+    expect(txt).not.toMatch(/[⬅➡☰]/);
+  });
+
 });

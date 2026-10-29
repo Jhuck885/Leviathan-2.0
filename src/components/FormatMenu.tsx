@@ -2,6 +2,11 @@
 
 import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BULLET_OPTIONS } from '@/lib/om-rich-text';
+import {
+  placeFormatFlyout,
+  placeFormatMenu,
+  stickyChromeCeiling,
+} from '@/lib/format-menu-placement';
 
 export type FormatAlign = 'left' | 'center' | 'right' | 'justify';
 
@@ -43,12 +48,47 @@ type Row =
       submenu?: 'lists' | 'align';
     };
 
-const ALIGN_OPTIONS: { id: FormatAlign; label: string; glyph: string }[] = [
-  { id: 'left', label: 'Left', glyph: '⬅' },
-  { id: 'center', label: 'Center', glyph: '☰' },
-  { id: 'right', label: 'Right', glyph: '➡' },
-  { id: 'justify', label: 'Justify', glyph: '≡' },
+const ALIGN_OPTIONS: { id: FormatAlign; label: string }[] = [
+  { id: 'left', label: 'Left' },
+  { id: 'center', label: 'Center' },
+  { id: 'right', label: 'Right' },
+  { id: 'justify', label: 'Justify' },
 ];
+
+/** One consistent line-style set for Align (no emoji/arrow mix). */
+function AlignGlyph({ align }: { align: FormatAlign }) {
+  const lines: [number, number][] =
+    align === 'left'
+      ? [
+          [2, 12],
+          [2, 8],
+          [2, 10],
+        ]
+      : align === 'center'
+        ? [
+            [2, 12],
+            [4, 8],
+            [3, 10],
+          ]
+        : align === 'right'
+          ? [
+              [2, 12],
+              [6, 8],
+              [4, 10],
+            ]
+          : [
+              [2, 12],
+              [2, 12],
+              [2, 12],
+            ];
+  return (
+    <svg aria-hidden width="14" height="14" viewBox="0 0 16 16" className="text-[#1C1C1C]">
+      {lines.map(([x, w], i) => (
+        <rect key={i} x={x} y={3 + i * 4} width={w} height="1.75" rx="0.5" fill="currentColor" />
+      ))}
+    </svg>
+  );
+}
 
 function LinkGlyph() {
   return (
@@ -126,7 +166,7 @@ function buildRows(active: FormatActive): Row[] {
     },
     { kind: 'action', id: 'unlink', label: 'Remove link', glyph: '' },
     { kind: 'sep' },
-    { kind: 'submenu', id: 'lists', label: 'Lists', glyph: '•', submenu: 'lists' },
+    { kind: 'submenu', id: 'lists', label: 'Lists', glyph: '\u2022', submenu: 'lists' },
     { kind: 'sep' },
     { kind: 'header', label: 'Indent' },
     { kind: 'action', id: 'indent', label: 'Indent', glyph: '⇥', shortcut: 'Tab' },
@@ -136,8 +176,15 @@ function buildRows(active: FormatActive): Row[] {
     { kind: 'action', id: 'smaller', label: 'Smaller', glyph: 'A−' },
     { kind: 'action', id: 'larger', label: 'Larger', glyph: 'A+' },
     { kind: 'sep' },
-    { kind: 'submenu', id: 'align', label: 'Align', glyph: '≡', submenu: 'align' },
+    { kind: 'submenu', id: 'align', label: 'Align', glyph: <AlignGlyph align="justify" />, submenu: 'align' },
   ];
+}
+
+function focusRow(el: HTMLElement | null | undefined) {
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  // jsdom has no scrollIntoView; real browsers scroll the focused row into a capped menu.
+  if (typeof el.scrollIntoView === 'function') el.scrollIntoView({ block: 'nearest' });
 }
 
 /**
@@ -157,7 +204,15 @@ export function FormatMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [flyout, setFlyout] = useState<'lists' | 'align' | null>(null);
-  const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
+  const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number; side: 'below' | 'above' } | null>(
+    null
+  );
+  const [flyPos, setFlyPos] = useState<{
+    top: number;
+    left: number;
+    maxHeight: number;
+    side: 'right' | 'left';
+  } | null>(null);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const flyRef = useRef<HTMLDivElement>(null);
@@ -169,6 +224,8 @@ export function FormatMenu({
   const close = (refocusBtn: boolean) => {
     setFlyout(null);
     setOpen(false);
+    setPos(null);
+    setFlyPos(null);
     if (refocusBtn) btnRef.current?.focus();
   };
 
@@ -180,13 +237,19 @@ export function FormatMenu({
   useLayoutEffect(() => {
     if (!open || !btnRef.current || !menuRef.current) return;
     const b = btnRef.current.getBoundingClientRect();
-    const m = menuRef.current.getBoundingClientRect();
-    const left = Math.max(4, Math.min(b.left, window.innerWidth - m.width - 4));
-    const below = b.bottom + 2;
-    const top = below + m.height > window.innerHeight - 4 ? Math.max(4, b.top - m.height - 2) : below;
-    setPos({ top, left });
+    menuRef.current.style.maxHeight = 'none';
+    const natural = menuRef.current.scrollHeight;
+    const width = menuRef.current.offsetWidth || 268;
+    const placed = placeFormatMenu({
+      trigger: { top: b.top, bottom: b.bottom, left: b.left, width: b.width },
+      menuSize: { width, height: natural },
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      ceiling: stickyChromeCeiling(),
+    });
+    setPos(placed);
+    menuRef.current.style.maxHeight = `${placed.maxHeight}px`;
     const first = menuRef.current.querySelector<HTMLButtonElement>('button:not([disabled])');
-    first?.focus({ preventScroll: true });
+    focusRow(first);
   }, [open]);
 
   useEffect(() => {
@@ -208,9 +271,12 @@ export function FormatMenu({
     };
   }, [open]);
 
-  useEffect(() => () => {
-    if (hoverTimer.current) clearTimeout(hoverTimer.current);
-  }, []);
+  useEffect(
+    () => () => {
+      if (hoverTimer.current) clearTimeout(hoverTimer.current);
+    },
+    []
+  );
 
   const focusableMain = () =>
     [...(menuRef.current?.querySelectorAll<HTMLButtonElement>('button[data-format-row]') || [])];
@@ -219,9 +285,8 @@ export function FormatMenu({
     focusFirstRef.current = focusFirst;
     setFlyout((prev) => {
       if (prev === which && focusFirst) {
-        // Already open — focus now (layout effect won't re-fire).
         queueMicrotask(() => {
-          flyRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
+          focusRow(flyRef.current?.querySelector<HTMLButtonElement>('button'));
           focusFirstRef.current = false;
         });
       }
@@ -230,10 +295,29 @@ export function FormatMenu({
   };
 
   useLayoutEffect(() => {
-    if (!flyout || !focusFirstRef.current) return;
-    focusFirstRef.current = false;
-    flyRef.current?.querySelector<HTMLButtonElement>('button')?.focus({ preventScroll: true });
-  }, [flyout]);
+    if (!flyout || !open || !flyRef.current || !menuRef.current) {
+      setFlyPos(null);
+      return;
+    }
+    const anchor = menuRef.current.querySelector<HTMLElement>(`button[data-submenu="${flyout}"]`);
+    if (!anchor) return;
+    flyRef.current.style.maxHeight = 'none';
+    const natural = flyRef.current.scrollHeight;
+    const width = flyRef.current.offsetWidth || 200;
+    const ar = anchor.getBoundingClientRect();
+    const placed = placeFormatFlyout({
+      anchor: { top: ar.top, bottom: ar.bottom, left: ar.left, right: ar.right },
+      menuSize: { width, height: natural },
+      viewport: { width: window.innerWidth, height: window.innerHeight },
+      ceiling: stickyChromeCeiling(),
+    });
+    setFlyPos(placed);
+    flyRef.current.style.maxHeight = `${placed.maxHeight}px`;
+    if (focusFirstRef.current) {
+      focusFirstRef.current = false;
+      focusRow(flyRef.current.querySelector<HTMLButtonElement>('button'));
+    }
+  }, [flyout, open]);
 
   const onMenuKey = (e: KeyboardEvent) => {
     const inFly = flyRef.current?.contains(document.activeElement);
@@ -245,7 +329,7 @@ export function FormatMenu({
         const parent = menuRef.current?.querySelector<HTMLButtonElement>(
           `button[data-submenu="${flyout}"]`
         );
-        parent?.focus({ preventScroll: true });
+        focusRow(parent);
       } else {
         close(true);
       }
@@ -254,9 +338,9 @@ export function FormatMenu({
     if (e.key === 'ArrowLeft' && flyout) {
       e.preventDefault();
       setFlyout(null);
-      menuRef.current
-        ?.querySelector<HTMLButtonElement>(`button[data-submenu="${flyout}"]`)
-        ?.focus({ preventScroll: true });
+      focusRow(
+        menuRef.current?.querySelector<HTMLButtonElement>(`button[data-submenu="${flyout}"]`)
+      );
       return;
     }
     if (e.key === 'Tab') {
@@ -269,10 +353,11 @@ export function FormatMenu({
       if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
         e.preventDefault();
         const n = list.length;
-        if (n) list[(i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n]?.focus();
+        if (!n) return;
+        focusRow(list[(i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n]);
       } else if (e.key === 'Home' || e.key === 'End') {
         e.preventDefault();
-        list[e.key === 'Home' ? 0 : list.length - 1]?.focus();
+        focusRow(list[e.key === 'Home' ? 0 : list.length - 1]);
       }
       return;
     }
@@ -286,7 +371,7 @@ export function FormatMenu({
     const sub = cur?.dataset.submenu as 'lists' | 'align' | undefined;
     if (e.key === 'ArrowRight' && sub) {
       e.preventDefault();
-      if (cur && document.activeElement !== cur) cur.focus({ preventScroll: true });
+      if (cur && document.activeElement !== cur) focusRow(cur);
       openFlyout(sub, true);
       return;
     }
@@ -294,13 +379,11 @@ export function FormatMenu({
       e.preventDefault();
       const n = list.length;
       if (!n) return;
-      const next = list[(i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n];
-      next?.focus();
-      // Arrow keys alone do not open flyouts (Cheaky: hover + ArrowRight only).
+      focusRow(list[(i + (e.key === 'ArrowDown' ? 1 : -1) + n) % n]);
       if (flyout) setFlyout(null);
     } else if (e.key === 'Home' || e.key === 'End') {
       e.preventDefault();
-      list[e.key === 'Home' ? 0 : list.length - 1]?.focus();
+      focusRow(list[e.key === 'Home' ? 0 : list.length - 1]);
       if (flyout) setFlyout(null);
     }
   };
@@ -311,24 +394,20 @@ export function FormatMenu({
 
   const renderFlyout = () => {
     if (!flyout || !open) return null;
-    const anchor = menuRef.current?.querySelector<HTMLElement>(`button[data-submenu="${flyout}"]`);
-    const ar = anchor?.getBoundingClientRect();
-    const mr = menuRef.current?.getBoundingClientRect();
-    const top = ar?.top ?? pos?.top ?? 0;
-    const left = (mr?.right ?? 0) + 2;
     const items =
       flyout === 'lists'
         ? BULLET_OPTIONS.map((opt) => ({
             key: opt.mark,
             label: opt.label,
-            glyph: opt.mark,
+            // Designer: Bullet glyph is • (U+2022).
+            glyph: (opt.label === 'Bullet' ? '\u2022' : opt.mark) as ReactNode,
             checked: active.listMark === opt.mark,
             onSelect: () => run({ bullet: opt.mark }),
           }))
         : ALIGN_OPTIONS.map((opt) => ({
             key: opt.id,
             label: opt.label,
-            glyph: opt.glyph,
+            glyph: (<AlignGlyph align={opt.id} />) as ReactNode,
             checked: active.align === opt.id,
             onSelect: () => run(opt.id),
           }));
@@ -338,8 +417,13 @@ export function FormatMenu({
         role="menu"
         aria-label={flyout === 'lists' ? 'Lists' : 'Align'}
         data-testid={`format-${flyout}-flyout`}
-        className="fixed z-[80] min-w-[200px] rounded-md border border-gray-200 bg-white py-1 shadow-lg"
-        style={{ top, left }}
+        data-placement={flyPos?.side}
+        className="fixed z-[80] min-w-[200px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+        style={{
+          top: flyPos?.top ?? -9999,
+          left: flyPos?.left ?? -9999,
+          maxHeight: flyPos?.maxHeight,
+        }}
         onKeyDown={onMenuKey}
         onMouseEnter={() => {
           if (hoverTimer.current) clearTimeout(hoverTimer.current);
@@ -419,9 +503,10 @@ export function FormatMenu({
           role="menu"
           aria-label="Format"
           data-testid="format-menu"
+          data-placement={pos?.side}
           onKeyDown={onMenuKey}
-          className="fixed z-[70] w-[268px] rounded-md border border-gray-200 bg-white py-1 shadow-lg text-[12px] text-[#1C1C1C]"
-          style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999 }}
+          className="fixed z-[70] w-[268px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg text-[12px] text-[#1C1C1C]"
+          style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.maxHeight }}
         >
           {rows.map((row, k) => {
             if (row.kind === 'header') {
