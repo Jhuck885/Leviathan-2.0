@@ -5,8 +5,6 @@
  * and persistence stay pure (stored maps are never written on open).
  */
 import {
-  builderExtraMajors,
-  canvasMajors,
   customsForCustomOnlyStep,
   majorOfSectionNum,
 } from '@/lib/om-custom-buckets';
@@ -33,7 +31,7 @@ export type MajorHeading = {
   /** Template major index, or custom bucket for customOnly steps. */
   major: number;
   customOnly: boolean;
-  /** Shown major digit after densify (canvasMajors `shown`). */
+  /** Shown major digit after densify (emit step sort/shown). */
   shown: number;
 };
 
@@ -160,61 +158,66 @@ export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep
 }
 
 /**
- * Ordered major headings as canvas/print paint them, using display-densified numbers.
- * TOC major rows must match this list (same function → cannot disagree).
+ * Canvas paint steps — same ordered emit path as print (majorEmitStepsFromState).
+ * Replaces the deleted parallel canvasMajors logic.
+ */
+export type CanvasStep = { major: number; customOnly: boolean; shown: number };
+
+export function canvasStepsFromState(input: MajorHeadingInput): CanvasStep[] {
+  return majorEmitStepsFromState(input).map((s) =>
+    s.kind === 'template'
+      ? { major: s.templateMajor, customOnly: false, shown: s.sort }
+      : { major: s.bucket, customOnly: true, shown: s.shown }
+  );
+}
+
+/**
+ * Ordered major headings as canvas/print paint them, driven by majorEmitStepsFromState
+ * so canvas, TOC, and print cannot disagree on the outline.
  */
 export function majorHeadingsFromState(input: MajorHeadingInput): MajorHeading[] {
   const densified = displayDensifiedFromState(input);
   const { tpl, sectionOverrides } = input;
   const numbers = densified.numbers;
   const customSections = densified.customSections;
-  const hidden = sectionOverrides.hidden || [];
-  const isHiddenMajor = (m: number) => hidden.includes(majorBodyFieldId(m));
-  // 1..majorSectionCount keeps WSP phantom empty slots for freeze; builderExtraMajors
-  // still intercalates gap customs. Phantom+custom double-print is handled in emit steps.
-  const groupMajors = Array.from({ length: tpl.majorSectionCount }, (_, i) => i + 1);
-  const extra = builderExtraMajors(customSections, tpl, hidden);
-  const steps = canvasMajors(groupMajors, isHiddenMajor, extra, {
-    numberOverrides: numbers,
-    customSections,
-  });
   const out: MajorHeading[] = [];
-  for (const step of steps) {
-    if (step.customOnly) {
-      const list = customsForCustomOnlyStep(customSections[step.major] || [], step.shown);
+  for (const step of majorEmitStepsFromState(input)) {
+    if (step.kind === 'custom') {
+      const list = customsForCustomOnlyStep(customSections[step.bucket] || [], step.shown);
       const l1 =
         list.find((s) => s.level === 1 && !s.box && !s.page) ||
         list.find((s) => s.level === 1);
       // Keep the step even with no L1 — print emitExtraMajor still paints "Section N".
-      const shown = (l1?.sectionNum || String(step.shown || step.major)).replace(/\.0$/, '');
+      const shown = (l1?.sectionNum || String(step.shown || step.bucket)).replace(/\.0$/, '');
       out.push({
         num: displaySectionNum(shown),
         title: String(l1?.title || `Section ${shown}`),
-        major: step.major,
+        major: step.bucket,
         customOnly: true,
-        shown: step.shown ?? (parseInt(shown, 10) || step.major),
+        shown: step.shown,
       });
       continue;
     }
-    const majorId = majorBodyFieldId(step.major);
-    const raw = (numbers[majorId] || '').trim() || String(step.major);
+    const major = step.templateMajor;
+    const majorId = majorBodyFieldId(major);
+    const raw = (numbers[majorId] || '').trim() || String(major);
     const title = resolveSectionTitle(
       majorId,
-      tpl.majorTitles[step.major] || `Section ${step.major}`,
+      tpl.majorTitles[major] || `Section ${major}`,
       { ...sectionOverrides, numbers }
     );
-    const tShown = parseInt(raw.replace(/\.0$/, '').split('.')[0], 10) || step.major;
-    const absorbed = (customSections[step.major] || []).find((s) => {
+    const tShown = parseInt(raw.replace(/\.0$/, '').split('.')[0], 10) || major;
+    const absorbed = (customSections[major] || []).find((s) => {
       if (s.level !== 1 || s.box || s.page) return false;
       const customMaj = parseInt(String(s.sectionNum).replace(/\.0$/, '').split('.')[0], 10) || 0;
-      return customMaj === tShown || (customMaj === step.major && tShown <= step.major);
+      return customMaj === tShown || (customMaj === major && tShown <= major);
     });
     out.push({
       num: displaySectionNum(raw),
       title: absorbed ? String(absorbed.title || title) : title,
-      major: step.major,
+      major,
       customOnly: false,
-      shown: step.shown ?? tShown,
+      shown: step.sort,
     });
   }
   return out;

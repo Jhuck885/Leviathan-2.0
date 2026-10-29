@@ -9,7 +9,8 @@ import { emptyCover } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { reflowSectionNumbers, insertCustomAfter, compareSectionNums } from '@/lib/om-section-numbering';
-import { builderExtraMajors, canvasMajors, zipCustomSections } from '@/lib/om-custom-buckets';
+import { zipCustomSections } from '@/lib/om-custom-buckets';
+import { canvasStepsFromState } from '@/lib/om-major-headings';
 import { idsForMajor, mergeHidden } from '@/lib/om-hide-sections';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
@@ -206,7 +207,11 @@ describe('custom major in a template number gap', () => {
   // The builder canvas paints the visible template groups plus OmBuilder's extraMajors; every custom
   // must sit in a painted bucket, the major ahead of its child.
   const painted = (st: St) =>
-    canvasMajors(tpl.sectionGroups.map((g) => g.major), (m) => st.hidden.includes('s' + m), builderExtraMajors(st.customs, tpl, st.hidden));
+    canvasStepsFromState({
+      tpl,
+      customSections: st.customs,
+      sectionOverrides: { ...emptySectionOverrides(), numbers: st.numbers || {}, hidden: st.hidden || [] },
+    });
   function expectCanvasShows(st: St) {
     for (const s of [st, reopen(WSP, st)]) {
       const order = painted(s).flatMap(({ major }) =>

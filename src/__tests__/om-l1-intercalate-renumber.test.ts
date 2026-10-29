@@ -26,12 +26,11 @@ import {
 import { applyDraftToState, type LoadedDraft } from '@/lib/om-builder-model';
 import {
   zipCustomSections,
-  builderExtraMajors,
-  canvasMajors,
   customsForCustomOnlyStep,
   levelOneReplacementsForTemplate,
   underTemplateMajorCustoms,
 } from '@/lib/om-custom-buckets';
+import { canvasStepsFromState } from '@/lib/om-major-headings';
 import {
   listXrefTargets,
   resolveXref,
@@ -370,13 +369,11 @@ describe('L1 intercalate: canvas paints inserted L1 before shifted template majo
   for (const b of BUILDERS) {
     it(`${b.name}: canvas order 1 → custom 2 → template-home-2 as shown 3`, () => {
       const { tpl, buckets, overrides, r } = intercalateAfter1(b);
-      const extra = builderExtraMajors(buckets, tpl, []);
-      const steps = canvasMajors(
-        tpl.sectionGroups.map((g) => g.major),
-        () => false,
-        extra,
-        { numberOverrides: overrides.numbers, customSections: buckets }
-      );
+      const steps = canvasStepsFromState({
+        tpl,
+        customSections: buckets,
+        sectionOverrides: overrides,
+      });
       const first = steps.slice(0, 3);
       expect(first[0], b.name).toMatchObject({ major: 1, customOnly: false });
       // Intercalated custom at shown 2

@@ -49,7 +49,7 @@ import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { displaySectionNum } from '@/lib/om-section-numbering';
-import { displayDensifiedFromState } from '@/lib/om-major-headings';
+import { displayDensifiedFromState, canvasStepsFromState } from '@/lib/om-major-headings';
 import {
   type SectionOverrides,
   buildEffectiveToc,
@@ -64,7 +64,6 @@ import {
 import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
 import {
-  canvasMajors,
   customsForCustomOnlyStep,
   levelOneReplacementsForTemplate,
   rebucketCustomSections,
@@ -723,15 +722,11 @@ export function OmBuilderCanvas(props: {
 
         {(() => {
           const groupSubs = new Map(tpl.sectionGroups.map((g) => [g.major, g.subs]));
-          const ordered = canvasMajors(
-            tpl.sectionGroups.map((g) => g.major),
-            (major) => isHidden(majorBodyFieldId(major), sectionOverrides),
-            extraMajors,
-            {
-              numberOverrides: displayNumbers,
-              customSections,
-            }
-          ).map(({ major, customOnly, shown }) => ({
+          const ordered = canvasStepsFromState({
+            tpl,
+            customSections,
+            sectionOverrides,
+          }).map(({ major, customOnly, shown }) => ({
             major,
             shown,
             subs: customOnly ? [] : groupSubs.get(major) || [],
