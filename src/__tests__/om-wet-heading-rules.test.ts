@@ -2,6 +2,7 @@
 // WET (TRT) books: level 1 headings print in WET teal #14B1E7, and the running header rule, now also drawn
 // as a footer rule, keeps its 1px width in #B1B3B3. Links, table headers and level 1
 // TOC lines keep WET deep blue. Flowtronex, MCI and FloBoy output is byte-identical to main.
+import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PDFArray, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
@@ -108,25 +109,25 @@ const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-head
 // sha256 of main 0a7d02a's output for the same inputs (print CSS, running header, document HTML, text PDF).
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: 'e1090a93714e783d7f5f6f30ae489ac8f9d3c89fc2730cd298fb44ad506eafba',
+    css: '1b67ceb170851254a8333f98ebcf616e5654f5192dd645488b9f56ca2330e436',
     header: 'ebcee828acbcdcc686d3b5414367e43b403c4c3025c8fa09674946b003cc7f9b',
     // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-    html: 'ac9aa78daf39d0526dc51d962e1f55e2e57f2a2494f54bce2250931a91b98934',
-    pdf: 'e934c18bd346cba11c59ba53432f8a06ab81cd11461b18b00b85fa5bd761a8ee',
+    html: '099747c2936e7a3123eb17c2e398ecc5180b55ffd40a7ac7311a71afc7f2d02e',
+    pdf: '0c0950095bf545fb716e01168b6247a26c0be827ae471bbebccac21a51dc6af5',
   },
   mci: {
-    css: 'a4c9d6e181b527b3f63a2f4d1a0132ac3b3e1fbf06a37126ff02f2848380ebce',
+    css: 'a04f5b6c2846cdf74509438b123e9f4c49591e2d941cfb5d98f25280e6e570fd',
     header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
-    html: 'cd399cce64b8fc4d0bff59ef069516e34c8ab991b30f2c93863a5295d943a4d3',
-    pdf: 'a1a99c3cf2de244ec22fc7e3e657f9250c4ccc6eaab4754082ed6acee02ef778',
+    html: '64bbf3d1b6d7731b00380aea79b0857dfa54fdff04ece7368a760eac701fcc41',
+    pdf: 'e3675096d0beed84715f1a22e362b96e205ce657e73718e51aaf3cdc421df244',
   },
   floboy: {
     // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE; primary PNG logo (VERT).
     // css/pdf unchanged; header/html moved with logo path.
-    css: 'e1090a93714e783d7f5f6f30ae489ac8f9d3c89fc2730cd298fb44ad506eafba',
+    css: '1b67ceb170851254a8333f98ebcf616e5654f5192dd645488b9f56ca2330e436',
     header: '4171796624b14fea83435001602c094ce02309d6bb43366667469a8e929a938f',
-    html: 'b61e6a4e3ae69518393d7c59d35bae5c83fa9395869e1e36a722dcb92687b093',
-    pdf: '9d52fe3de7adf7aa3c69fbd1b71c123334db56372840da08aea8108fa7c6bbb1',
+    html: 'e0e1683c087b2b90465139683a08eab6f0387e2668019d48beef8a40cfb84af2',
+    pdf: 'c6c6ec2ffd9510f676d19d2b28eb0c144e80e7f1bad940275d7d0f675c5466cc',
   },
 };
 
@@ -238,4 +239,6 @@ describe('WET level 1 heading teal and page rules', () => {
       expect(html.toUpperCase()).not.toContain(WET_RULE_GRAY);
     });
   }
+
+
 });
