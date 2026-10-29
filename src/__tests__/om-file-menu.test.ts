@@ -31,6 +31,8 @@ vi.mock('@/lib/om-start-blank', () => ({ startBlankOmSession: () => calls.push('
 
 import { OmBuilderToolsSlot } from '@/components/OmBuilderToolsSlot';
 import { NAV_TOGGLE_ID } from '@/lib/om-nav-pane-state';
+import { SessionEmailContext } from '@/lib/session-email-context';
+import { OWNER_EMAIL } from '@/lib/owner';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -49,27 +51,45 @@ const ORDER = [
 ];
 
 async function render(extra: Record<string, unknown> = {}) {
+  const { email, docCtx, ...rest } = extra as {
+    email?: string | null;
+    docCtx?: Record<string, unknown>;
+  } & Record<string, unknown>;
+  const slot = createElement(OmBuilderToolsSlot, {
+    fixed: [],
+    fields: {},
+    customSections: {},
+    sectionOverrides: {} as never,
+    sectionGroups: [],
+    extraMajors: [],
+    documentNumber: 'MCI-TRT-9999997-TEST-OMM-REV0',
+    docName: 'Test client',
+    setOpenMajors: () => {},
+    setOpenSubs: () => {},
+    onPreview: () => calls.push('preview'),
+    onGeneratePdf: () => calls.push('pdf'),
+    onSaveDraft: () => calls.push('saveDraft'),
+    docCtx: docCtx ?? { projectType: 'TRT', manualStatus: 'Current' },
+    ...rest,
+  });
   await act(async () => {
     root.render(
-      createElement(OmBuilderToolsSlot, {
-        fixed: [],
-        fields: {},
-        customSections: {},
-        sectionOverrides: {} as never,
-        sectionGroups: [],
-        extraMajors: [],
-        documentNumber: 'MCI-TRT-9999997-TEST-OMM-REV0',
-        docName: 'Test client',
-        setOpenMajors: () => {},
-        setOpenSubs: () => {},
-        onPreview: () => calls.push('preview'),
-        onGeneratePdf: () => calls.push('pdf'),
-        onSaveDraft: () => calls.push('saveDraft'),
-        ...extra,
-      })
+      createElement(SessionEmailContext.Provider, { value: email === undefined ? null : email }, slot)
     );
   });
 }
+
+const ORDER_OWNER = [
+  'Save draft',
+  'Save & close',
+  'Preview document',
+  'Generate PDF',
+  'Spell check',
+  'Copy to new number…',
+  'Export working copy (.json)',
+  'Save copy as Master…',
+  'Blank document…',
+];
 const trigger = () => host.querySelector('button[aria-haspopup="menu"]') as HTMLButtonElement;
 const menu = () => document.querySelector('[role="menu"]') as HTMLDivElement | null;
 const items = () => [...(menu()?.querySelectorAll<HTMLButtonElement>('[role="menuitem"],[role="menuitemcheckbox"]') || [])];
@@ -228,6 +248,62 @@ describe('File menu keyboard', () => {
     expect(focused()).toBe('Save draft');
     await key(menu()!, 'Tab');
     expect(menu()).toBeNull();
+  });
+});
+
+
+describe('Save copy as Master File menu (owner-only)', () => {
+  it('hides the item for non-owners and when unsigned', async () => {
+    await render({ email: null });
+    await act(async () => trigger().click());
+    expect(items().map(label)).toEqual(ORDER);
+    expect(items().map(label)).not.toContain('Save copy as Master…');
+    await key(menu()!, 'Escape');
+
+    await render({ email: 'mwwriter@motorcontrols.com' });
+    await act(async () => trigger().click());
+    expect(items().map(label)).toEqual(ORDER);
+    expect(items().map(label)).not.toContain('Save copy as Master…');
+  });
+
+  it('shows the item for the owner on a numbered document, after Export and before Blank', async () => {
+    await render({ email: OWNER_EMAIL, docCtx: { projectType: 'FB', manualStatus: 'Current' } });
+    await act(async () => trigger().click());
+    expect(items().map(label)).toEqual(ORDER_OWNER);
+    expect(items()[8].className).toContain('text-[#C41230]'); // Blank still last and red
+  });
+
+  it('hides the item on Working and Master books even for the owner', async () => {
+    await render({
+      email: OWNER_EMAIL,
+      documentNumber: 'UNNUMBERED-aaaaaaaaaaaaaaaaaaaa',
+      docCtx: { manualStatus: 'Working', projectType: 'FB' },
+    });
+    await act(async () => trigger().click());
+    expect(items().map(label)).not.toContain('Save copy as Master…');
+
+    await render({
+      email: OWNER_EMAIL,
+      documentNumber: 'UNNUMBERED-bbbbbbbbbbbbbbbbbbbb',
+      docCtx: { manualStatus: 'Master', projectType: 'FB', masterName: 'X' },
+    });
+    await act(async () => trigger().click());
+    expect(items().map(label)).not.toContain('Save copy as Master…');
+  });
+
+  it('opens the name dialog when the owner chooses the item', async () => {
+    await render({ email: OWNER_EMAIL, docCtx: { projectType: 'FB', manualStatus: 'Current' } });
+    await act(async () => trigger().click());
+    const item = items().find((b) => label(b) === 'Save copy as Master…')!;
+    await act(async () => item.click());
+    expect(menu()).toBeNull();
+    const dialog = document.querySelector('[role="dialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog!.textContent).toMatch(/Save copy as Master/);
+    const nameInput = document.getElementById('save-copy-master-name') as HTMLInputElement;
+    expect(nameInput.value).toBe('Test client Master');
+    const div = document.getElementById('save-copy-master-division') as HTMLSelectElement;
+    expect(div.value).toBe('FB');
   });
 });
 

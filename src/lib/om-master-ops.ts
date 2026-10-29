@@ -1,12 +1,21 @@
 /**
- * Owner-only Publish to Master and Make Working copy. Both run in one interactive transaction:
- * advisory lock on the Master key, then FOR UPDATE on the rows touched. Drive mirror follows commit.
+ * Owner-only Publish to Master, Make Working copy, and Save copy as Master.
+ * Publish / Working copy run in one interactive transaction: advisory lock on the Master key,
+ * then FOR UPDATE on the rows touched. Drive mirror follows commit.
+ * Save copy as Master snapshots a NUMBERED document into a new independent UNNUMBERED Master
+ * (no masterOf / workingOf link to the source; source draft and register row untouched).
  */
 import { Prisma } from '@prisma/client';
 import { prisma, isDatabaseConfigured } from './prisma';
 import { isOwner } from './owner';
 import { newPlaceholderDocNumber, isPlaceholderDocNumber } from './om-unnumbered';
 import { driveDraftsConfigured, saveDraftToDrive } from './drive-drafts';
+import {
+  bestEffortDeletePdfBlobs,
+  duplicateReferencedPdfBlobs,
+  PdfBlobDuplicateError,
+  type BlobCopyDeps,
+} from './pdf-blob-duplicate';
 import {
   LINK_CTX_KEYS,
   MASTER_DIVISION_KEY,
@@ -416,6 +425,154 @@ export async function makeWorkingCopy(input: WorkingCopyInput): Promise<WorkingC
     masterNumber: inner.masterNumber,
   };
   return driveError ? { ...result, driveError } : result;
+}
+
+
+export type SaveCopyAsMasterInput = {
+  email: string;
+  sourceNumber: string;
+  name: string;
+  /** Optional; defaults from the source ctx.projectType when it is a Master division. */
+  division?: string;
+};
+
+export type SaveCopyAsMasterResult = {
+  ok: true;
+  masterNumber: string;
+  sourceNumber: string;
+  publishedAt: string;
+  name: string;
+  division: MasterDivision;
+  driveError?: string;
+};
+
+/**
+ * Snapshot a NUMBERED document into a brand-new UNNUMBERED Master.
+ * The Master is fully independent of the source: no masterOf/workingOf link, no register write,
+ * and content (including mediaMap dataUrls) is deep-copied into the new row. Attached PDFs under
+ * om-pdfs/ are duplicated to new pathnames (uploads already use a random suffix) so the Master
+ * and source share no blobs. Images live as dataUrls inside mediaMap JSON. No schema change.
+ * Blob copies run BEFORE the DB transaction so network I/O never holds a connection or hits the
+ * interactive ~5s timeout; the short transaction only inserts the Master.
+ * `blobDeps` is for tests (mock store); production uses the private Blob store.
+ */
+export async function saveCopyAsMaster(
+  input: SaveCopyAsMasterInput,
+  blobDeps?: BlobCopyDeps
+): Promise<SaveCopyAsMasterResult> {
+  assertOwner(input.email);
+  if (!isDatabaseConfigured()) throw new MasterLinkError(503, 'NO_DATABASE', 'Database is not configured.');
+  const sourceNumber = String(input.sourceNumber || '').trim();
+  if (!sourceNumber) {
+    throw new MasterLinkError(400, 'NOT_FOUND', 'Document not found.');
+  }
+  if (isPlaceholderDocNumber(sourceNumber)) {
+    throw new MasterLinkError(
+      400,
+      'NOT_NUMBERED',
+      'Save copy as Master needs a numbered document. Use Publish to Master for a Working book.'
+    );
+  }
+  const name = String(input.name ?? '').trim();
+  if (!name) {
+    throw new MasterLinkError(400, PUBLISH_NAME_REQUIRED_CODE, PUBLISH_NAME_REQUIRED_MESSAGE);
+  }
+
+  // Owner check + source lookup before any blob I/O or transaction.
+  const sourceRow = await prisma.omManualDraft.findUnique({ where: { documentNumber: sourceNumber } });
+  if (!sourceRow) throw new MasterLinkError(404, 'NOT_FOUND', 'Document not found.');
+  const source = sourceRow as DraftRow;
+  const sCtx = asObject(source.ctx);
+  if (isMasterStatus(sCtx)) {
+    throw new MasterLinkError(400, 'NOT_NUMBERED', 'Save copy as Master needs a numbered document.');
+  }
+
+  const division = parseDivision(input.division) || parseDivision(sCtx.projectType);
+  if (!division) {
+    throw new MasterLinkError(400, PUBLISH_NAME_REQUIRED_CODE, PUBLISH_NAME_REQUIRED_MESSAGE);
+  }
+
+  // Deep-copy so the Master's JSON is independent of the source row's in-memory objects.
+  // mediaMap may hold dataUrl image bytes and om-pdfs/ pathnames; PDFs are duplicated to new
+  // pathnames BEFORE the DB transaction so books share no blobs and the txn stays short.
+  const rawContent = JSON.parse(JSON.stringify(contentFrom(source))) as ReturnType<typeof contentFrom>;
+  let createdBlobs: string[] = [];
+  try {
+    let content = rawContent;
+    try {
+      const dup = await duplicateReferencedPdfBlobs(rawContent, blobDeps);
+      content = dup.content;
+      createdBlobs = dup.created;
+    } catch (err) {
+      if (err instanceof PdfBlobDuplicateError) {
+        throw new MasterLinkError(503, 'PDF_COPY_FAILED', err.message);
+      }
+      throw err;
+    }
+
+    const masterKey = newPlaceholderDocNumber();
+    const T = new Date();
+    const publishedAt = T.toISOString();
+    // Fresh Master ctx: copy source job fields, strip every link key, never set masterOf.
+    const masterCtx: Record<string, unknown> = JSON.parse(JSON.stringify(sCtx));
+    for (const k of LINK_CTX_KEYS) delete masterCtx[k];
+    masterCtx.documentNumber = masterKey;
+    masterCtx.manualStatus = 'Master';
+    masterCtx[MASTER_NAME_KEY] = name;
+    masterCtx[MASTER_DIVISION_KEY] = division;
+    masterCtx[PUBLISHED_AT_KEY] = publishedAt;
+    masterCtx.projectType = division;
+    // Explicit: no back-pointer to the numbered source (full independence).
+    delete masterCtx[MASTER_OF_KEY];
+    delete masterCtx[WORKING_OF_KEY];
+
+    // Short transaction: insert the Master only (no blob I/O, no source write).
+    const inner = await prisma.$transaction(async (tx) => {
+      await lockMaster(tx, masterKey);
+      const masterRow = await tx.omManualDraft.create({
+        data: {
+          documentNumber: masterKey,
+          templateId: content.templateId,
+          ctx: masterCtx as Prisma.InputJsonValue,
+          fields: content.fields as Prisma.InputJsonValue,
+          customSections: content.customSections as Prisma.InputJsonValue,
+          mediaMap: content.mediaMap as Prisma.InputJsonValue,
+          cover: content.cover as Prisma.InputJsonValue,
+          revisionRows: content.revisionRows as Prisma.InputJsonValue,
+          status: 'draft',
+          createdBy: input.email,
+          updatedBy: input.email,
+          createdAt: T,
+          updatedAt: T,
+        },
+      });
+
+      return {
+        ok: true as const,
+        masterNumber: masterKey,
+        sourceNumber,
+        publishedAt,
+        name,
+        division: division as MasterDivision,
+        masterRow,
+      };
+    });
+
+    const driveError = await mirrorDrive(inner.masterNumber, inner.masterRow, input.email);
+    const result: SaveCopyAsMasterResult = {
+      ok: true,
+      masterNumber: inner.masterNumber,
+      sourceNumber: inner.sourceNumber,
+      publishedAt: inner.publishedAt,
+      name: inner.name,
+      division: inner.division,
+    };
+    return driveError ? { ...result, driveError } : result;
+  } catch (err) {
+    // Duplication or insert failed: drop only the NEW pathnames we created (never source).
+    await bestEffortDeletePdfBlobs(createdBlobs, blobDeps);
+    throw err;
+  }
 }
 
 /** Owner delete of a Master or Working under the Master advisory lock. Returns whether a row went. */

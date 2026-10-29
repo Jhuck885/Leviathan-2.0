@@ -46,6 +46,8 @@ export interface OmBuilderContext {
   manualStatus?: ManualStatus;
   /** A numbered Master: the number it was given (see keptManualStatus). */
   masterNumber?: string;
+  /** Owner-set picker name for a Master (ctx.masterName; same key publishToMaster writes). */
+  masterName?: string;
   /** Redacted Master GET carries role after the label was stripped (PLAN §2c). */
   role?: 'master' | 'working' | 'document';
 }
@@ -161,6 +163,11 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     // Label only. An unnumbered manual is Master or Working; a numbered book is a Master only on the
     // number it was given, so a context copied from a Master onto a new number is not one.
     ...manualStatusFields(raw, documentNumber),
+    // Owner-set Master picker name (publishToMaster / saveCopyAsMaster write ctx.masterName).
+    // Must survive normalizeContext so the builder header and NAME field show it after open.
+    ...(typeof raw.masterName === 'string' && raw.masterName.trim()
+      ? { masterName: raw.masterName.trim() }
+      : {}),
   };
 }
 
@@ -337,6 +344,12 @@ export function applyDraftToState(
   if (!ctx.manualStatus) {
     const saved = manualStatusFields(draft?.ctx as Record<string, unknown> | undefined, ctx.documentNumber);
     if (saved.manualStatus) ctx = { ...ctx, ...saved };
+  }
+  // Same for the Master picker name: boot/normalize can omit it when the launcher only had the key.
+  // draft.ctx.masterName is what publishToMaster / saveCopyAsMaster persist.
+  if (!String(ctx.masterName || '').trim()) {
+    const fromDraft = String((draft?.ctx as { masterName?: unknown } | undefined)?.masterName || '').trim();
+    if (fromDraft) ctx = { ...ctx, masterName: fromDraft };
   }
   // Non-owner Master public view strips manualStatus; keep role so bookRole stays master.
   const draftRole =
