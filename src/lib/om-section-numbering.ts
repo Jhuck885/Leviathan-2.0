@@ -538,7 +538,38 @@ export function insertCustomAfter(opts: {
       }
     }
   }
-  const place = insertAt + 1;
+  let place = insertAt + 1;
+  // L1 into a hide-compression gap: the next template major may already show as the
+  // number we would take (s6 shown as 5 while s5 is removed). Keep that major before
+  // the new custom so restore can put the removed section back in template order and
+  // the custom lands after it (same as the pre-intercalate nextVisibleMajor append).
+  if (level === 1) {
+    // Hide-compression only: e.g. s5 removed → s6 shows as 5 (home 6 > shown 5).
+    // Keep that compressed major before the new custom so restore matches template order.
+    // Do NOT skip for a template hole (WSP has no s7; reflow may show s8 as 7 with no
+    // hidden major at 7) — intercalate into that shown slot so the custom is 7 and s8
+    // returns to 8.
+    const gapTarget = place + 1;
+    const hiddenHomes = new Set(
+      fixed
+        .filter(
+          ([id, lvl, num]) =>
+            lvl === 1 &&
+            (opts.hiddenIds || []).includes(id) &&
+            /^s\d+$/.test(id)
+        )
+        .map(([, , num]) => parseSectionNum(String(num))[0] || 0)
+    );
+    while (place < siblings.length) {
+      const next = siblings[place];
+      if (next.kind !== 'fixed') break;
+      const shown = parseSectionNum(next.num)[0] || 0;
+      const homeNum = (fixed.find(([id]) => id === next.id)?.[2] as string) || next.num;
+      const home = parseSectionNum(homeNum)[0] || shown;
+      if (shown === gapTarget && home > shown && hiddenHomes.has(shown)) place += 1;
+      else break;
+    }
+  }
 
   const newId = 'c' + Date.now() + Math.floor(Math.random() * 1000);
   const newSection: CustomSection = {

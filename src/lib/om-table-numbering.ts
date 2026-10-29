@@ -65,16 +65,31 @@ export function nextTableCaption(major: number, map: MediaMap, keys: string[]): 
   return formatTableNumber(major, countGridTables(map, keys) + 1);
 }
 
+/** Shown major for a media key after renumber (overrides), not the template id digit. */
 export function majorFromMediaKey(
   key: string,
-  customByMajor: Record<number, { id: string }[]>
+  customByMajor: Record<number, { id: string }[]>,
+  numberOverrides?: Record<string, string>
 ): number | null {
-  const m = /^s(\d+)(?:_|$)/.exec(key);
-  if (m) return parseInt(m[1], 10);
   for (const [maj, list] of Object.entries(customByMajor)) {
-    if ((list || []).some((s) => s.id === key)) return parseInt(maj, 10);
+    const hit = (list || []).find((s) => s.id === key) as { id: string; sectionNum?: string } | undefined;
+    if (!hit) continue;
+    const fromNum = parseInt(String(hit.sectionNum || '').split('.')[0], 10);
+    if (Number.isFinite(fromNum) && fromNum > 0) return fromNum;
+    return parseInt(maj, 10);
   }
-  return null;
+  const m = /^s(\d+)(?:_|$)/.exec(key);
+  if (!m) return null;
+  const templateMajor = parseInt(m[1], 10);
+  const majorId = 's' + templateMajor;
+  const raw =
+    (numberOverrides?.[key] || '').trim() ||
+    (numberOverrides?.[majorId] || '').trim();
+  if (raw) {
+    const shown = parseInt(raw.split('.')[0], 10);
+    if (Number.isFinite(shown) && shown > 0) return shown;
+  }
+  return templateMajor;
 }
 
 export function nextTableCaptionForMajor(
@@ -95,12 +110,13 @@ export function nextTableCaptionForMajor(
 export function buildTableCaptionMap(
   mediaMap: MediaMap,
   orderedKeys: string[],
-  customByMajor: Record<number, { id: string }[]>
+  customByMajor: Record<number, { id: string }[]>,
+  numberOverrides?: Record<string, string>
 ): Map<string, string> {
   const counters = new Map<number, number>();
   const out = new Map<string, string>();
   orderedKeys.forEach((sectionKey) => {
-    const major = majorFromMediaKey(sectionKey, customByMajor);
+    const major = majorFromMediaKey(sectionKey, customByMajor, numberOverrides);
     if (!major) return;
     (getMedia(mediaMap, sectionKey).tables || []).forEach((tbl) => {
       if (!isNumberedTable(tbl)) return;

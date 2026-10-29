@@ -1,0 +1,423 @@
+/**
+ * L1 intercalate (insert after 1 → custom is 2; former major 2 becomes 3):
+ * - Table M-N (and figure order) keys off the SHOWN major, not template id s2→2
+ * - Xref targets/display and TOC rows follow the renumber
+ * Across PS, FB, WET/TRT, CP, ENG, WSP.
+ *
+ * @vitest-environment jsdom
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'fs';
+import { PDFDocument, PDFName, PDFArray, decodePDFRawStream, type PDFRawStream } from 'pdf-lib';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import {
+  buildEffectiveToc,
+  emptySectionOverrides,
+  type SectionOverrides,
+} from '@/lib/om-section-overrides';
+import { getOmTemplate } from '@/lib/om-template';
+import { insertCustomAfter, reflowSectionNumbers } from '@/lib/om-section-numbering';
+import { zipCustomSections } from '@/lib/om-custom-buckets';
+import {
+  listXrefTargets,
+  resolveXref,
+  xrefAnchorId,
+  type XrefModel,
+} from '@/lib/om-xref';
+import { writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { buildFigureMap, buildPrintTableCaptionMap } from '@/lib/om-preview-media';
+import type { CustomSection } from '@/components/OmSectionInsert';
+import type { MediaMap } from '@/lib/om-media';
+
+type Opts = Parameters<typeof buildOmDocumentHtml>[0];
+type Ctx = Opts['ctx'];
+
+type Builder = {
+  name: string;
+  ctx: Ctx;
+  opts: Parameters<typeof getOmTemplate>[1];
+};
+
+const BUILDERS: Builder[] = [
+  {
+    name: 'PS',
+    ctx: {
+      documentNumber: 'MCI-PS-9999997-OMM-REV0',
+      projectType: 'PS',
+      projectNumber: '9999997',
+      docType: 'OMM',
+      psTemplateId: 'ps-go-by',
+    } as Ctx,
+    opts: { psTemplateId: 'ps-go-by', documentNumber: 'MCI-PS-9999997-OMM-REV0', docType: 'OMM' },
+  },
+  {
+    name: 'FB',
+    ctx: {
+      documentNumber: 'MCI-FB-9999997-OMM-REV0',
+      projectType: 'FB',
+      projectNumber: '9999997',
+      docType: 'OMM',
+    } as Ctx,
+    opts: { documentNumber: 'MCI-FB-9999997-OMM-REV0', docType: 'OMM' },
+  },
+  {
+    name: 'WET/TRT',
+    ctx: {
+      documentNumber: 'MCI-TRT-9999997-OMM-REV0',
+      projectType: 'TRT',
+      projectNumber: '9999997',
+      docType: 'OMM',
+      wetTemplateId: 'plh-goby',
+    } as Ctx,
+    opts: { wetTemplateId: 'plh-goby', documentNumber: 'MCI-TRT-9999997-OMM-REV0', docType: 'OMM' },
+  },
+  {
+    name: 'CP',
+    ctx: {
+      documentNumber: 'MCI-CP-9999997-OMM-REV0',
+      projectType: 'CP',
+      projectNumber: '9999997',
+      docType: 'OMM',
+      psTemplateId: 'cp-vms-omm',
+    } as Ctx,
+    opts: { psTemplateId: 'cp-vms-omm', documentNumber: 'MCI-CP-9999997-OMM-REV0', docType: 'OMM' },
+  },
+  {
+    name: 'ENG',
+    ctx: {
+      documentNumber: 'MCI-ENG-9999997-OMM-REV0',
+      projectType: 'ENG',
+      projectNumber: '9999997',
+      docType: 'OMM',
+    } as Ctx,
+    opts: { documentNumber: 'MCI-ENG-9999997-OMM-REV0', docType: 'OMM' },
+  },
+  {
+    name: 'WSP',
+    ctx: {
+      documentNumber: 'MCI-PS-9999997-WSP-REV0',
+      projectType: 'PS',
+      projectNumber: '9999997',
+      docType: 'WSP',
+      wspTemplateId: 'wsp-endurance',
+    } as Ctx,
+    opts: {
+      wspTemplateId: 'wsp-endurance',
+      documentNumber: 'MCI-PS-9999997-WSP-REV0',
+      docType: 'WSP',
+    },
+  },
+];
+
+function tplOf(b: Builder) {
+  return getOmTemplate(b.ctx.projectType, b.opts);
+}
+
+/** Insert a custom L1 after major 1; zip into buckets the way OmBuilder does. */
+function intercalateAfter1(b: Builder, title = 'INSERTED') {
+  const tpl = tplOf(b);
+  const r = insertCustomAfter({
+    major: 1,
+    contextNum: '1',
+    level: 1,
+    title,
+    content: 'Body of inserted L1.',
+    fixed: tpl.fixed,
+    customs: [],
+    numberOverrides: {},
+    hiddenIds: [],
+  });
+  expect(r.newSectionNum, b.name).toBe('2');
+  const buckets = zipCustomSections({}, r.customs, {
+    fixed: tpl.fixed,
+    numberOverrides: r.numberOverrides,
+    hiddenIds: [],
+  });
+  const overrides: SectionOverrides = {
+    ...emptySectionOverrides(),
+    numbers: r.numberOverrides,
+  };
+  return { tpl, r, buckets, overrides };
+}
+
+function exportHtml(
+  b: Builder,
+  fields: Record<string, string>,
+  customSections: Record<number, CustomSection[]>,
+  overrides: SectionOverrides,
+  mediaMap: MediaMap = {}
+): string {
+  const tpl = tplOf(b);
+  return buildOmDocumentHtml({
+    ctx: b.ctx,
+    cover: emptyCover(),
+    revisionRows: defaultRevisionRows(b.ctx),
+    fields,
+    fixed: tpl.fixed,
+    customSections,
+    mediaMap,
+    sectionOverrides: overrides,
+  });
+}
+
+function modelOf(
+  b: Builder,
+  customSections: Record<number, CustomSection[]>,
+  overrides: SectionOverrides
+): XrefModel {
+  const tpl = tplOf(b);
+  return {
+    fixed: tpl.fixed,
+    customSections,
+    overrides,
+    parentHeadings: tpl.parentHeadings,
+  };
+}
+
+function tocNums(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return [...doc.querySelectorAll('.toc-line')]
+    .map((l) => (l.querySelector('.toc-num')?.textContent || '').trim().replace(/\.0$/, ''))
+    .filter(Boolean);
+}
+
+function bodyMajorHeadings(html: string): string[] {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return [...doc.querySelectorAll('.om-body h2')]
+    .map((h) => ((h.textContent || '').trim().match(/^Section (\S+)/) || [])[1] || '')
+    .filter(Boolean);
+}
+
+function xrefLinks(html: string) {
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  return [...doc.querySelectorAll('a.om-xref')].map((a) => ({
+    href: a.getAttribute('href') || '',
+    text: a.textContent || '',
+  }));
+}
+
+const TINY_PNG =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+function probeMedia(): MediaMap {
+  return {
+    s2: {
+      images: [{ id: 'probe-fig', dataUrl: TINY_PNG, caption: 'Probe fig under s2' }],
+      tables: [
+        {
+          id: 'probe-t',
+          title: 'Probe table under s2',
+          headers: ['A', 'B'],
+          colWidths: [50, 50],
+          rows: [['1', '2']],
+          variant: 'grid',
+        },
+      ],
+      alerts: [],
+      pdfs: [],
+      hmiPlates: [],
+    },
+  };
+}
+
+async function pdfDrawnText(html: string): Promise<string> {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-21T12:00:00Z'));
+  try {
+    const bytes = await writeOmPdfBytes(html, 'T', {
+      loadSymbolFont: () => Promise.resolve(null),
+    });
+    const pdf = await PDFDocument.load(bytes);
+    let text = '';
+    pdf.getPages().forEach((page) => {
+      const c = page.node.Contents();
+      const refs = c instanceof PDFArray ? c.asArray() : [page.node.get(PDFName.of('Contents'))];
+      refs.forEach((r) => {
+        const ops = Buffer.from(
+          decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()
+        ).toString('latin1');
+        for (const m of ops.matchAll(/<([0-9A-Fa-f]*)> Tj/g)) {
+          text += Buffer.from(m[1], 'hex').toString('latin1');
+        }
+        text += '\n';
+      });
+    });
+    return text;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe('L1 intercalate: Table M-N keys off shown major (not template id)', () => {
+  it('PS: insert L1 after 1 → table under old major 2 (s2) prints Table 3-1 in HTML and text PDF', async () => {
+    const b = BUILDERS.find((x) => x.name === 'PS')!;
+    const { buckets, overrides } = intercalateAfter1(b);
+    const mediaMap = probeMedia();
+    expect(overrides.numbers['s2']?.replace(/\.0$/, '') || '2').toBe('3');
+
+    const captions = buildPrintTableCaptionMap(
+      mediaMap,
+      tplOf(b).fixed.map(([id]) => id),
+      buckets,
+      overrides.numbers
+    );
+    expect(captions.get('s2::probe-t')).toMatch(/^Table 3-1\b/);
+
+    const html = exportHtml(
+      b,
+      { s1: 'Intro', s2: 'Installation body under shifted major.' },
+      buckets,
+      overrides,
+      mediaMap
+    );
+    expect(html).toMatch(/Table 3-1/);
+    expect(html).not.toMatch(/Table 2-1/);
+    // Body majors: 1, 2 (inserted), 3 (former s2)
+    const majors = bodyMajorHeadings(html);
+    expect(majors.slice(0, 3)).toEqual(['1.0', '2.0', '3.0']);
+    expect(html).toMatch(/Section 2\.0\s+INSERTED/);
+    expect(html).toMatch(/Section 3\.0/);
+
+    const pdfText = await pdfDrawnText(html);
+    expect(pdfText).toMatch(/Table 3-1/);
+    expect(pdfText).not.toMatch(/Table 2-1/);
+  }, 60000);
+
+  it('PS: figure under old s2 follows shown-major order (after intercalated L1 at 2)', () => {
+    const b = BUILDERS.find((x) => x.name === 'PS')!;
+    const { buckets, overrides } = intercalateAfter1(b);
+    const mediaMap: MediaMap = {
+      ...probeMedia(),
+      [Object.values(buckets).flat().find((s) => s.level === 1)!.id]: {
+        images: [{ id: 'ins-fig', dataUrl: TINY_PNG, caption: 'On inserted L1' }],
+        tables: [],
+        alerts: [],
+        pdfs: [],
+        hmiPlates: [],
+      },
+    };
+    const figs = buildFigureMap(
+      mediaMap,
+      tplOf(b).fixed.map(([id]) => id),
+      buckets,
+      overrides.numbers
+    );
+    const insId = Object.values(buckets).flat().find((s) => s.level === 1)!.id;
+    const nIns = figs.get(`${insId}::ins-fig`);
+    const nS2 = figs.get('s2::probe-fig');
+    expect(nIns).toBeGreaterThan(0);
+    expect(nS2).toBeGreaterThan(0);
+    // Inserted L1 is shown major 2; s2 is shown major 3 → intercalated figure comes first.
+    expect(nIns!).toBeLessThan(nS2!);
+  });
+});
+
+describe('L1 intercalate: xref targets, display text, and TOC follow renumber', () => {
+  for (const b of BUILDERS) {
+    it(`${b.name}: after L1 after 1, xref to s2 → Section 3.0; TOC has 2=INSERTED then 3=former s2`, () => {
+      const { tpl, buckets, overrides } = intercalateAfter1(b, 'INSERTED');
+      const s2 = tpl.fixed.find(([id]) => id === 's2');
+      // Some outlines (blank ENG/WSP variants) may not have s2 — skip soft if missing.
+      if (!s2) {
+        // Still require intercalate produced 2 and TOC lists it.
+        const html = exportHtml(b, { s1: 'Body {xref:c_missing}' }, buckets, overrides);
+        const toc = tocNums(html);
+        expect(toc).toContain('2');
+        return;
+      }
+
+      const m = modelOf(b, buckets, overrides);
+      const resolved = resolveXref('s2', m);
+      expect(resolved.state, b.name).toBe('ok');
+      expect(resolved.num?.replace(/\.0$/, ''), b.name).toBe('3');
+      expect(resolved.label, b.name).toBe('Section 3.0');
+      expect(listXrefTargets(m).find((t) => t.id === 's2')?.num?.replace(/\.0$/, ''), b.name).toBe(
+        '3'
+      );
+
+      // Display text + href in print HTML
+      const html = exportHtml(
+        b,
+        { s1: 'See {xref:s2}.', s2: 'Former major 2 body.' },
+        buckets,
+        overrides
+      );
+      expect(xrefLinks(html)).toEqual(
+        expect.arrayContaining([{ href: '#' + xrefAnchorId('s2'), text: 'Section 3.0' }])
+      );
+
+      // TOC: custom 2 then template former-2 as 3
+      const toc = buildEffectiveToc(tpl.officialToc, tpl.fixed, overrides, buckets);
+      // Prefer .toc-line from HTML (what print shows)
+      const tocHtml = tocNums(html);
+      const i2 = tocHtml.indexOf('2');
+      const i3 = tocHtml.indexOf('3');
+      expect(i2, `${b.name} TOC has 2`).toBeGreaterThanOrEqual(0);
+      expect(i3, `${b.name} TOC has 3`).toBeGreaterThan(i2);
+      // Title on TOC row for 2 is the inserted section
+      const tocDoc = new DOMParser().parseFromString(html, 'text/html');
+      const line2 = [...tocDoc.querySelectorAll('.toc-line')].find(
+        (l) => (l.querySelector('.toc-num')?.textContent || '').trim().replace(/\.0$/, '') === '2'
+      );
+      expect(line2?.textContent || '', b.name).toMatch(/INSERTED/i);
+
+      // Effective TOC agrees former major 2 is shown as 3
+      const nums = toc.map((e) => String(e.num).replace(/\.0$/, ''));
+      expect(nums, b.name).toContain('3');
+      const row3 = toc.find((e) => String(e.num).replace(/\.0$/, '') === '3' && (e.level === 1 || !String(e.num).includes('.')));
+      expect(row3, b.name).toBeTruthy();
+    });
+  }
+});
+
+describe('existing-book safety: appended custom L1 (e.g. 12.0) on reopen', () => {
+  it('PS: saved custom L1 at 12 stays 12 after reflow (does not silently move mid-book)', () => {
+    const b = BUILDERS.find((x) => x.name === 'PS')!;
+    const tpl = tplOf(b);
+    const lastMajor = Math.max(
+      ...tpl.fixed
+        .filter(([id, l]) => l === 1 && /^s\d+$/.test(id))
+        .map(([, , n]) => parseInt(n, 10))
+    );
+    const r = insertCustomAfter({
+      major: lastMajor,
+      contextNum: String(lastMajor),
+      level: 1,
+      title: 'APPENDED AT END',
+      content: 'tail',
+      fixed: tpl.fixed,
+      customs: [],
+      numberOverrides: {},
+      hiddenIds: [],
+    });
+    expect(r.newSectionNum).toBe(String(lastMajor + 1));
+    const buckets = zipCustomSections({}, r.customs, {
+      fixed: tpl.fixed,
+      numberOverrides: r.numberOverrides,
+      hiddenIds: [],
+    });
+    // applyDraftToState path: reflowSectionNumbers then keep home bucket
+    const flat = Object.values(buckets).flat();
+    const flowed = reflowSectionNumbers(
+      tpl.fixed,
+      flat,
+      r.numberOverrides,
+      [],
+      tpl.parentHeadings
+    );
+    const custom = flowed.customs.find((c) => c.level === 1)!;
+    expect(custom.sectionNum).toBe(String(lastMajor + 1));
+    const home = new Map<string, number>();
+    Object.entries(buckets).forEach(([k, list]) => {
+      const bucket = parseInt(k, 10) || 0;
+      (list || []).forEach((s) => home.set(s.id, bucket));
+    });
+    const reopenBucket = home.get(custom.id);
+    expect(reopenBucket).toBe(lastMajor + 1);
+    expect(Object.keys(buckets).map(Number)).toEqual([lastMajor + 1]);
+  });
+});
+
+// Silence unused FONT import path if pdf-lib path needs font file presence
+void readFileSync;
