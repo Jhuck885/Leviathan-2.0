@@ -575,6 +575,7 @@ export type MasterPickerRow = {
  * display name) stay out. Never returns Working. Shape is the same for owner and non-owner:
  * date-only publishedOn, never a person name or a time.
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- signature kept for callers (api/masters, tests)
 export async function listMasters(_email: string): Promise<{ masters: MasterPickerRow[]; database: boolean }> {
   const byKey = new Map<string, BookSummary>();
   let sawServer = false;
