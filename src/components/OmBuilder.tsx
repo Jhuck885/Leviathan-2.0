@@ -1314,7 +1314,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   const extraMajors = useMemo(
     () => builderExtraMajors(customSections, tpl, sectionOverrides.hidden),
-    [customSections, tpl.majorSectionCount, sectionOverrides.hidden]
+    [customSections, tpl, sectionOverrides.hidden]
   );
 
   const xrefValue = useMemo<XrefContextValue>(() => {
