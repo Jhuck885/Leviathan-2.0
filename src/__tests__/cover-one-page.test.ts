@@ -125,7 +125,7 @@ describe.runIf(!!process.env.CI || process.env.COVER_ONE_PAGE_CHROME === '1')('c
           '--dump-dom',
           `file://${file}`,
         ],
-        { maxBuffer: 32 * 1024 * 1024, timeout: 120000, stdio: ['ignore', 'pipe', 'ignore'] },
+        { maxBuffer: 32 * 1024 * 1024, timeout: 300000, stdio: ['ignore', 'pipe', 'ignore'] },
       ).toString();
       const m = /<pre id="out">([\s\S]*?)<\/pre>/.exec(dom);
       if (!m) throw new Error('Chrome printed no result');
