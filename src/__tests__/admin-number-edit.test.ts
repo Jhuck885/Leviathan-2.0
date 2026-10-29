@@ -289,4 +289,73 @@ describe('dialog', () => {
     expect(input.hasAttribute('aria-describedby')).toBe(false);
     expect(input.className).not.toContain('border-[#C41230]');
   });
+  it('owner Correct this draft on Current FB-CTX → FLOBOY same REV uses number-edit (not rename)', async () => {
+    const legacy = 'FB-CTX-OMM-REV0.1';
+    const target = 'FLOBOY-CORTEX-OMM-REV0.1';
+    fetchSpy.mockImplementation(async (url: string, init?: RequestInit) => {
+      if (String(url).startsWith('/api/drafts/number-edit')) {
+        const body = JSON.parse(String(init?.body));
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            from: legacy,
+            to: body.to,
+            dryRun: body.dryRun,
+            warnings: [],
+            registerRows: 1,
+            supersededLinks: 0,
+            textMentions: 0,
+            ctx: { documentNumber: body.to, projectType: 'FB', projectNumber: 'Cortex', docType: 'OMM', revision: '0.1' },
+          }),
+          { status: 200 }
+        );
+      }
+      if (String(url).startsWith('/api/drafts/rename')) {
+        return new Response(JSON.stringify({ error: 'rename must not run for owner Correct on Current' }), { status: 500 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+    const onRenamed = vi.fn();
+    const value = {
+      data: { user: { email: OWNER_EMAIL }, expires: '2099-01-01T00:00:00.000Z' },
+      status: 'authenticated' as const,
+      update: async () => null,
+    };
+    await act(async () => {
+      root.render(
+        createElement(
+          SessionContext.Provider,
+          { value },
+          createElement(
+            SessionEmailBridge,
+            null,
+            createElement(RenameDocumentDialog, {
+              open: true,
+              from: legacy,
+              initialCtx: { projectType: 'FB', projectNumber: 'Cortex', client: '', description: '', revision: '0.1', docType: 'OMM' },
+              onRenamed,
+              onClose: vi.fn(),
+            })
+          )
+        )
+      );
+    });
+    await act(async () => button('Correct this draft')!.click());
+    const input = host.querySelector('input[type=text]') as HTMLInputElement;
+    const setter = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!;
+    await act(async () => {
+      setter.call(input, target);
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act(async () => button('Save corrected number')!.click());
+    const editCalls = fetchSpy.mock.calls.filter(([u]) => String(u).startsWith('/api/drafts/number-edit'));
+    expect(editCalls.length).toBeGreaterThanOrEqual(1);
+    const body = JSON.parse(String(editCalls[editCalls.length - 1][1].body));
+    expect(body).toEqual({ from: legacy, to: target, dryRun: false });
+    const renameCalls = fetchSpy.mock.calls.filter(([u]) => String(u).startsWith('/api/drafts/rename'));
+    expect(renameCalls).toHaveLength(0);
+    expect(onRenamed).toHaveBeenCalledWith(
+      expect.objectContaining({ to: target, ctx: expect.objectContaining({ documentNumber: target }) })
+    );
+  });
 });

@@ -125,7 +125,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
       description: patch.description,
       projectNumber: patch.projectNumber,
     });
-    setParamNote('Saved. The document number did not change.');
+    setParamNote('Saved client, description, and project number.');
   };
 
   return (

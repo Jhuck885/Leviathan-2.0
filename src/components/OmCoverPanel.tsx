@@ -7,7 +7,6 @@ import {
   type OmCoverData,
   type RevisionRow,
   clampLogoWidth,
-  clampCoverGap,
   LOGO_WIDTH_MIN,
   LOGO_WIDTH_MAX,
   DEFAULT_LOGO_WIDTH_PCT,
@@ -16,7 +15,6 @@ import {
   withRevisionTable,
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
-import { SHOW_COVER_GAP_STEPPERS } from '@/lib/om-cover-spacing';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX, compressImageToDataUrl } from '@/lib/om-media';
 import {
   brandLogoDataUrl,
@@ -71,54 +69,6 @@ function brandLabel(projectType: string): string {
     default:
       return 'MCI';
   }
-}
-
-function GapStepper({
-  label,
-  value,
-  onChange,
-  readOnly = false,
-}: {
-  label: string;
-  value: number;
-  onChange: (n: number) => void;
-  readOnly?: boolean;
-}) {
-  const n = clampCoverGap(value);
-  if (readOnly) {
-    return (
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-[11px] text-gray-600">{label}</span>
-        <span className="w-10 text-center text-[12px] font-mono font-semibold px-2 py-1 rounded border border-gray-200 bg-[#F5F5F5] text-[#4A4A4A]">
-          {n}
-        </span>
-      </div>
-    );
-  }
-  return (
-    <div className="flex items-center justify-between gap-2">
-      <span className="text-[11px] text-gray-600">{label}</span>
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={() => onChange(clampCoverGap(n - 1))}
-          className="w-6 h-6 text-[13px] font-bold border border-gray-300 rounded bg-white hover:border-mci-red"
-          aria-label={`Remove blank line ${label}`}
-        >
-          −
-        </button>
-        <span className="w-6 text-center text-[12px] font-mono font-semibold">{n}</span>
-        <button
-          type="button"
-          onClick={() => onChange(clampCoverGap(n + 1))}
-          className="w-6 h-6 text-[13px] font-bold border border-gray-300 rounded bg-white hover:border-mci-red"
-          aria-label={`Add blank line ${label}`}
-        >
-          +
-        </button>
-      </div>
-    </div>
-  );
 }
 
 const RO_FIELD =
@@ -293,35 +243,6 @@ export function OmCoverPanel({
             )}
           </div>
 
-          {/* Gap steppers hidden (Designer rev1.1 / VERT). Flip SHOW_COVER_GAP_STEPPERS to restore. */}
-          {SHOW_COVER_GAP_STEPPERS ? (
-          <div className="rounded border border-gray-200 bg-gray-50 px-3 py-3 space-y-2">
-            <p className="text-[11px] font-semibold text-gray-600">Cover spacing</p>
-            {readOnly ? null : (
-            <p className="text-[10px] text-gray-400">
-              Each click adds or removes one blank line. Cluster stays together.
-            </p>
-            )}
-            <GapStepper
-              label="Above cover banner"
-              value={cover.gapBeforeBanner ?? 1}
-              onChange={(n) => onCoverChange({ ...cover, gapBeforeBanner: n })}
-              readOnly={readOnly}
-            />
-            <GapStepper
-              label="Above system image"
-              value={cover.gapBeforeImage ?? 1}
-              onChange={(n) => onCoverChange({ ...cover, gapBeforeImage: n })}
-              readOnly={readOnly}
-            />
-            <GapStepper
-              label="Above project / client block"
-              value={cover.gapBeforeTitle ?? 1}
-              onChange={(n) => onCoverChange({ ...cover, gapBeforeTitle: n })}
-              readOnly={readOnly}
-            />
-          </div>
-          ) : null}
 
           <div>
             <label className="text-[11px] font-semibold text-gray-600 block mb-1">

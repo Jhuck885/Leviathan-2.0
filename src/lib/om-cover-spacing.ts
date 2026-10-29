@@ -4,7 +4,8 @@
  *
  * ONE shared set for print HTML (om-front-matter) and print CSS / text PDF
  * (om-pdf-export + om-pdf-write via data-pdf-gap). No per-division values.
- * Gap steppers are hidden; stored gap* fields are ignored on print.
+ * Gap steppers deleted (VERT 2026-10-29: fixed spacing, no gap controls).
+ * Stored gapBefore* JSON fields are left untouched but ignored on print.
  *
  * Units are print points (pt). Designer drops new numbers here as one-line changes.
  */
@@ -38,9 +39,3 @@ export const COVER_SPACING = {
 
 export type CoverSpacing = typeof COVER_SPACING;
 
-/**
- * When false, Cover spacing GapSteppers are hidden in every builder.
- * Stored gapBefore* values are still kept in JSON but ignored on print.
- * Flip to true to restore the steppers without hunting call sites (VERT's open question).
- */
-export const SHOW_COVER_GAP_STEPPERS = false;

@@ -286,7 +286,7 @@ export function pageHeaderHtml(projectType: string, documentNumber: string, wetT
 
 /**
  * Cover page HTML — Designer's spec rev1.1 fixed tokens.
- * Ignores stored gapBefore* (steppers hidden). numberLineAbove/Below not printed.
+ * Ignores stored gapBefore* (GapSteppers deleted; JSON left). numberLineAbove/Below not printed.
  * Document number is always the last block; no revision table or footer on the cover.
  */
 export function renderCoverPageHtml(
@@ -334,7 +334,7 @@ export function renderCoverPageHtml(
   );
   html += `</div>`;
 
-  // 2. Banner (fixed 24pt above). Stored gapBeforeBanner ignored.
+  // 2. Banner (fixed 24pt above). Stored gapBeforeBanner ignored (steppers deleted).
   html += coverGapHtml(g);
   html += `<div class="om-cover-top" style="margin:0;flex:none;">${coverBannerHtml(cover)}</div>`;
 
