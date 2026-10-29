@@ -69,7 +69,7 @@ import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
 import { inertFragment } from '@/lib/om-inert-html';
-import { BuilderReadOnlyContext } from './om-builder-readonly-context';
+import { BuilderReadOnlyContext, openCurrentRevLabel } from './om-builder-readonly-context';
 
 type FieldMap = Record<string, string>;
 
@@ -628,6 +628,9 @@ export function OmBuilderCanvas(props: {
             manualStatus={ctx.manualStatus}
             role={ctx.role}
             readOnly={readOnly}
+            openRevHint={
+              draftAlert ? `${openCurrentRevLabel(draftAlert)} to edit.` : undefined
+            }
             onDocumentNumberChange={handleDocumentNumberChange}
           />
         </div>

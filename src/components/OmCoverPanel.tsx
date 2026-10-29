@@ -58,6 +58,8 @@ interface Props {
   role?: unknown;
   /** Non-owner Master or Superseded: fields look read-only (#1C1C1C on #F5F6F7), no steppers. */
   readOnly?: boolean;
+  /** Superseded: replace the Change number helper with "Open REV N.M to edit." */
+  openRevHint?: string;
 }
 
 function brandLabel(projectType: string): string {
@@ -134,6 +136,7 @@ export function OmCoverPanel({
   manualStatus,
   role,
   readOnly = false,
+  openRevHint,
 }: Props) {
   const isMaster = bookRole(documentNumber, { manualStatus, role }) === 'master';
   const fileRef = useRef<HTMLInputElement>(null);
@@ -217,12 +220,14 @@ export function OmCoverPanel({
                     : COVER_NUMBER_EXAMPLE
               }
             />
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-gray-400 mt-1" data-testid="om-cover-doc-hint">
               {isMaster
                 ? 'Masters stay unnumbered. Each document made from it gets its own number.'
-                : isPlaceholderDocNumber(documentNumber)
-                  ? 'Prints on the cover and in the header of every page once assigned. Use Assign number to give this manual its number.'
-                  : 'Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.'}
+                : readOnly && openRevHint
+                  ? openRevHint
+                  : isPlaceholderDocNumber(documentNumber)
+                    ? 'Prints on the cover and in the header of every page once assigned. Use Assign number to give this manual its number.'
+                    : 'Prints on the cover and in the header of every page. Use Change number to correct a draft or issue the next revision.'}
             </p>
           </div>
 
