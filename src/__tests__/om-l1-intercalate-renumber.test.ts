@@ -17,7 +17,13 @@ import {
   type SectionOverrides,
 } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
-import { insertCustomAfter, reflowSectionNumbers } from '@/lib/om-section-numbering';
+import {
+  insertCustomAfter,
+  reflowSectionNumbers,
+  numberOverridesAreIdentity,
+  stableNumberOverridesJson,
+} from '@/lib/om-section-numbering';
+import { applyDraftToState, type LoadedDraft } from '@/lib/om-builder-model';
 import {
   zipCustomSections,
   builderExtraMajors,
@@ -509,6 +515,77 @@ describe('existing-book safety: appended custom L1 (e.g. 12.0) on reopen', () =>
     const reopenBucket = home.get(custom.id);
     expect(reopenBucket).toBe(lastMajor + 1);
     expect(Object.keys(buckets).map(Number)).toEqual([lastMajor + 1]);
+  });
+});
+
+
+describe('Should 1: open-time densify vs AutoSave persistence', () => {
+  /**
+   * Answer: Yes — applyDraftToState runs reflowSectionNumbers and would densify
+   * sectionOverrides.numbers into client state, which AutoSave would POST. For a
+   * legacy book with numbers:{} and no renumber, densify is pure identity; we keep
+   * {} so opening with no edits writes nothing for numbers (same empty bytes, no
+   * updatedAt churn from a densify migration). When numbers are already densified
+   * (shifted or identity map), reopen yields the same stable JSON (idempotent).
+   */
+  function openNumbers(
+    b: Builder,
+    draftNumbers: Record<string, string>,
+    customs: Record<number, CustomSection[]> = {}
+  ): Record<string, string> {
+    let got: Record<string, string> = {};
+    const draft: LoadedDraft = {
+      fields: { s1: 'x' },
+      customSections: JSON.parse(JSON.stringify(customs)),
+      sectionOverrides: { ...emptySectionOverrides(), numbers: { ...draftNumbers } },
+      ctx: { ...b.ctx },
+    };
+    applyDraftToState(
+      { ...b.ctx, client: 'E2E', description: 'densify' } as never,
+      draft,
+      {
+        setFields: () => {},
+        setMediaMap: () => {},
+        setCover: () => {},
+        setRevisionRows: () => {},
+        setCtx: () => {},
+        setCustomSections: () => {},
+        setSectionOverrides: (v) => {
+          got = { ...(v.numbers || {}) };
+        },
+      }
+    );
+    return got;
+  }
+
+  it('PS: legacy empty numbers stay empty on open (no densify migration write)', () => {
+    const b = BUILDERS.find((x) => x.name === 'PS')!;
+    const tpl = tplOf(b);
+    const densified = reflowSectionNumbers(tpl.fixed, [], {}, [], tpl.parentHeadings).numberOverrides;
+    expect(Object.keys(densified).length).toBeGreaterThan(0);
+    expect(numberOverridesAreIdentity(tpl.fixed, densified)).toBe(true);
+    const opened = openNumbers(b, {});
+    expect(opened).toEqual({});
+    // What AutoSave would write for numbers === what the server already had.
+    expect(stableNumberOverridesJson(opened)).toBe(stableNumberOverridesJson({}));
+  });
+
+  it('PS: densified shifted map round-trips to identical bytes (idempotent)', () => {
+    const b = BUILDERS.find((x) => x.name === 'PS')!;
+    const { r } = intercalateAfter1(b);
+    expect(numberOverridesAreIdentity(tplOf(b).fixed, r.numberOverrides)).toBe(false);
+    const first = openNumbers(b, r.numberOverrides, zipCustomSections({}, r.customs, {
+      fixed: tplOf(b).fixed,
+      numberOverrides: r.numberOverrides,
+      hiddenIds: [],
+    }));
+    expect(stableNumberOverridesJson(first)).toBe(stableNumberOverridesJson(r.numberOverrides));
+    const second = openNumbers(b, first, zipCustomSections({}, r.customs, {
+      fixed: tplOf(b).fixed,
+      numberOverrides: first,
+      hiddenIds: [],
+    }));
+    expect(stableNumberOverridesJson(second)).toBe(stableNumberOverridesJson(first));
   });
 });
 

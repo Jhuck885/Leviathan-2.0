@@ -81,6 +81,40 @@ export function isDirectChildOf(num: string, parent: string): boolean {
 
 export type NumberOverrides = Record<string, string>;
 
+/** Strip trailing .0 so "2" and "2.0" compare as the same major. */
+function templateNumKey(n: string): string {
+  return String(n || '').replace(/\.0$/, '');
+}
+
+/**
+ * True when every densified fixed/parent override matches its template number (no renumber).
+ * Open-time densify of a pristine book is identity; callers can keep empty numbers so AutoSave
+ * does not persist a densified identity map.
+ */
+export function numberOverridesAreIdentity(
+  fixed: FixedSection[],
+  densified: NumberOverrides
+): boolean {
+  for (const [id, , templateNum] of fixed) {
+    const n = densified[id];
+    if (n == null || n === '') continue;
+    if (templateNumKey(n) !== templateNumKey(templateNum)) return false;
+  }
+  for (const [id, n] of Object.entries(densified)) {
+    if (!id.startsWith('parent:')) continue;
+    const t = id.slice('parent:'.length);
+    if (templateNumKey(n) !== templateNumKey(t)) return false;
+  }
+  return true;
+}
+
+/** Sorted JSON of number overrides — equal iff the key→value maps match. */
+export function stableNumberOverridesJson(numbers: NumberOverrides): string {
+  return JSON.stringify(
+    Object.fromEntries(Object.entries(numbers).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+  );
+}
+
 export type InsertResult = {
   customs: CustomSection[];
   numberOverrides: NumberOverrides;
