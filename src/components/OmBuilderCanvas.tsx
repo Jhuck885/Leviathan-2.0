@@ -62,7 +62,13 @@ import {
 } from '@/lib/om-section-overrides';
 import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
-import { canvasMajors, rebucketCustomSections } from '@/lib/om-custom-buckets';
+import {
+  canvasMajors,
+  customsForCustomOnlyStep,
+  levelOneReplacementsForTemplate,
+  rebucketCustomSections,
+  underTemplateMajorCustoms,
+} from '@/lib/om-custom-buckets';
 import { isOrphanPage, pageAnchorKeys, pageAnchorNum, pageIsAt } from '@/lib/om-page-anchors';
 import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
@@ -710,31 +716,38 @@ export function OmBuilderCanvas(props: {
           const ordered = canvasMajors(
             tpl.sectionGroups.map((g) => g.major),
             (major) => isHidden(majorBodyFieldId(major), sectionOverrides),
-            extraMajors
-          ).map(({ major, customOnly }) => ({
+            extraMajors,
+            {
+              numberOverrides: sectionOverrides.numbers || {},
+              customSections,
+            }
+          ).map(({ major, customOnly, shown }) => ({
             major,
+            shown,
             subs: customOnly ? [] : groupSubs.get(major) || [],
             customOnly,
           }));
 
-          return ordered.map(({ major, subs, customOnly: onlyCustom }) => {
+          return ordered.map(({ major, shown, subs, customOnly: onlyCustom }) => {
             if (onlyCustom) {
+              const onlySections = customsForCustomOnlyStep(
+                customSections[major] || [],
+                shown
+              );
               return (
-                <div key={'extra-' + major}>
+                <div key={'extra-' + major + '-' + (shown ?? 'x')}>
                   <CustomSectionsBlock
                     templateLegendIds={templateLegendIds}
                     legendDroppedIds={legendDroppedIds}
-                    major={major}
+                    major={shown && shown > 0 ? shown : major}
                     fixedNums={[]}
                     fixed={tpl.fixed}
                     hiddenIds={sectionOverrides.hidden}
                     landscapeIds={sectionOverrides.landscape}
                     onToggleLandscape={toggleLandscape}
                     landscapeFrom={landscapeFrom}
-                    sections={customSections[major] || []}
-                    onChange={(next) =>
-                      setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
-                    }
+                    sections={onlySections}
+                    onChange={(next) => patchSlice(major, onlySections, next)}
                     onDeleteCustom={(id) => handleDeleteCustom(major, id)}
                     onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
                     onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
@@ -748,10 +761,10 @@ export function OmBuilderCanvas(props: {
                     beforeSection={pagesBefore}
                   />
                   <OmSectionInsert
-                    major={major}
-                    contextNum={String(major)}
+                    major={shown && shown > 0 ? shown : major}
+                    contextNum={String(shown && shown > 0 ? shown : major)}
                     fixedNums={[]}
-                    existing={customSections[major] || []}
+                    existing={onlySections}
                     previewFrom={insertPreviewFrom}
                     onAdd={(data) => handleAddSection(major, data)}
                   />
@@ -772,7 +785,11 @@ export function OmBuilderCanvas(props: {
             }))
             .filter((sub) => sub.fields.length > 0 || groupNeedsParentBody(sub.key, [], tpl.fixed));
 
-          const majorCustoms = (customSections[major] || []).filter((s) => s.level !== 1 && !s.box);
+          const majorCustoms = underTemplateMajorCustoms(
+            customSections[major] || [],
+            major,
+            sectionOverrides.numbers || {}
+          );
           const orderedFields: { id: string; num: string }[] = [];
           const seenParent = new Set<string>();
           const renderedParent = new Set<string>();
@@ -955,7 +972,11 @@ export function OmBuilderCanvas(props: {
                       />
                       {pagesAt(String(major))}
                       {(() => {
-                        const levelOne = (customSections[major] || []).filter((s) => s.level === 1);
+                        const levelOne = levelOneReplacementsForTemplate(
+                          customSections[major] || [],
+                          major,
+                          sectionOverrides.numbers || {}
+                        );
                         if (!levelOne.length) return null;
                         return (
                           <CustomSectionsBlock

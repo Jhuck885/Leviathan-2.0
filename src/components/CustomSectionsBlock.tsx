@@ -365,7 +365,13 @@ export function CustomSectionsBlock({
               <SectionMediaControls
                 media={{ ...media, images: [] }}
                 headerBlue={headerBlue}
-                nextTableTitle={nextTableCaptionForMajor(major, mediaMap, sections || [], s.id)}
+                nextTableTitle={nextTableCaptionForMajor(
+                  major,
+                  mediaMap,
+                  sections || [],
+                  s.id,
+                  parseInt(String(s.sectionNum || '').split('.')[0], 10) || major
+                )}
                 templateLegend={!!templateLegendIds?.has(s.id)}
                 legendDropped={!!legendDroppedIds?.has(s.id)}
                 renderTextBox={(box) => renderBoxEditor(s.id, media, box)}

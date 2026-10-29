@@ -96,7 +96,9 @@ export function nextTableCaptionForMajor(
   major: number,
   mediaMap: MediaMap,
   customSections: { id: string }[],
-  fieldId?: string
+  fieldId?: string,
+  /** Shown major after renumber; caption uses this while keys still use template/bucket major. */
+  shownMajor?: number
 ): string {
   const keys = mediaKeysForMajor(
     major,
@@ -104,7 +106,8 @@ export function nextTableCaptionForMajor(
     { [major]: customSections },
     fieldId ? [fieldId] : []
   );
-  return nextTableCaption(major, mediaMap, keys);
+  const captionMajor = shownMajor && shownMajor > 0 ? shownMajor : major;
+  return nextTableCaption(captionMajor, mediaMap, keys);
 }
 
 export function buildTableCaptionMap(

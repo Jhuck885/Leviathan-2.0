@@ -18,7 +18,14 @@ import {
 } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { insertCustomAfter, reflowSectionNumbers } from '@/lib/om-section-numbering';
-import { zipCustomSections } from '@/lib/om-custom-buckets';
+import {
+  zipCustomSections,
+  builderExtraMajors,
+  canvasMajors,
+  customsForCustomOnlyStep,
+  levelOneReplacementsForTemplate,
+  underTemplateMajorCustoms,
+} from '@/lib/om-custom-buckets';
 import {
   listXrefTargets,
   resolveXref,
@@ -313,6 +320,92 @@ describe('L1 intercalate: Table M-N keys off shown major (not template id)', () 
   });
 });
 
+
+describe('L1 intercalate: Table M-N + figures follow shown major (every builder)', () => {
+  for (const b of BUILDERS) {
+    it(`${b.name}: table under old s2 → Table 3-1; figure order intercalated-before-s2`, () => {
+      const tpl = tplOf(b);
+      const s2 = tpl.fixed.find(([id]) => id === 's2');
+      if (!s2) return; // blank outlines without s2
+      const { buckets, overrides } = intercalateAfter1(b);
+      expect((overrides.numbers['s2'] || '').replace(/\.0$/, '') || '2').toBe('3');
+      const mediaMap = probeMedia();
+      const captions = buildPrintTableCaptionMap(
+        mediaMap,
+        tpl.fixed.map(([id]) => id),
+        buckets,
+        overrides.numbers
+      );
+      expect(captions.get('s2::probe-t'), b.name).toMatch(/^Table 3-1\b/);
+      const figs = buildFigureMap(
+        mediaMap,
+        tpl.fixed.map(([id]) => id),
+        buckets,
+        overrides.numbers
+      );
+      const insId = Object.values(buckets).flat().find((s) => s.level === 1)!.id;
+      // No figure on inserted yet — only s2 figure; still keys off shown order vs a synthetic insert fig
+      const withIns: MediaMap = {
+        ...mediaMap,
+        [insId]: {
+          images: [{ id: 'ins-fig', dataUrl: TINY_PNG, caption: 'On inserted' }],
+          tables: [],
+          alerts: [],
+          pdfs: [],
+          hmiPlates: [],
+        },
+      };
+      const figs2 = buildFigureMap(
+        withIns,
+        tpl.fixed.map(([id]) => id),
+        buckets,
+        overrides.numbers
+      );
+      expect(figs2.get(`${insId}::ins-fig`)!, b.name).toBeLessThan(figs2.get('s2::probe-fig')!);
+    });
+  }
+});
+
+describe('L1 intercalate: canvas paints inserted L1 before shifted template major', () => {
+  for (const b of BUILDERS) {
+    it(`${b.name}: canvas order 1 → custom 2 → template-home-2 as shown 3`, () => {
+      const { tpl, buckets, overrides, r } = intercalateAfter1(b);
+      const extra = builderExtraMajors(buckets, tpl, []);
+      const steps = canvasMajors(
+        tpl.sectionGroups.map((g) => g.major),
+        (m) => false,
+        extra,
+        { numberOverrides: overrides.numbers, customSections: buckets }
+      );
+      const first = steps.slice(0, 3);
+      expect(first[0], b.name).toMatchObject({ major: 1, customOnly: false });
+      // Intercalated custom at shown 2
+      expect(first[1]?.customOnly, b.name).toBe(true);
+      expect(first[1]?.shown, b.name).toBe(2);
+      // Former template s2 (home 2) shown as 3
+      const s2home = tpl.fixed.find(([id, l, n]) => l === 1 && n === '2' && /^s\d+$/.test(id));
+      if (s2home) {
+        expect(first[2]?.customOnly, b.name).toBe(false);
+        expect(first[2]?.major, b.name).toBe(2);
+        expect(first[2]?.shown, b.name).toBe(3);
+        // Template card does not nest the intercalated L1
+        expect(
+          levelOneReplacementsForTemplate(buckets[2] || [], 2, overrides.numbers),
+          b.name
+        ).toEqual([]);
+        // Under-template customs (if any L2s) use shown 3
+        const under = underTemplateMajorCustoms(buckets[2] || [], 2, overrides.numbers);
+        under.forEach((s) => {
+          expect(String(s.sectionNum).split('.')[0], b.name).toBe('3');
+        });
+        const only = customsForCustomOnlyStep(buckets[first[1].major] || [], first[1].shown);
+        expect(only.some((s) => s.level === 1 && String(s.sectionNum) === '2'), b.name).toBe(true);
+      }
+      void r;
+    });
+  }
+});
+
 describe('L1 intercalate: xref targets, display text, and TOC follow renumber', () => {
   for (const b of BUILDERS) {
     it(`${b.name}: after L1 after 1, xref to s2 → Section 3.0; TOC has 2=INSERTED then 3=former s2`, () => {
@@ -372,6 +465,12 @@ describe('L1 intercalate: xref targets, display text, and TOC follow renumber', 
 });
 
 describe('existing-book safety: appended custom L1 (e.g. 12.0) on reopen', () => {
+  /**
+   * Answer: a previously appended custom L1 (legacy nextVisibleMajor append, e.g. SECTION 12.0
+   * after template 1..11) stays at 12 on reopen. applyDraftToState → reflowSectionNumbers keeps
+   * its sectionNum and home bucket; it does NOT silently intercalate mid-book. New inserts after
+   * this fix intercalate; old append-at-end books are unchanged until the user moves them.
+   */
   it('PS: saved custom L1 at 12 stays 12 after reflow (does not silently move mid-book)', () => {
     const b = BUILDERS.find((x) => x.name === 'PS')!;
     const tpl = tplOf(b);

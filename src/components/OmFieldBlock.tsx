@@ -202,7 +202,14 @@ export function OmFieldBlock({
   const [addSectionOpen, setAddSectionOpen] = useState(false);
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(sectionTitle || '');
-  const nextTableTitle = nextTableCaptionForMajor(major, mediaMap, existingCustoms || [], id);
+  const shownMajor = parseInt(String(sectionNum || '').split('.')[0], 10) || major;
+  const nextTableTitle = nextTableCaptionForMajor(
+    major,
+    mediaMap,
+    existingCustoms || [],
+    id,
+    shownMajor
+  );
 
   useEffect(() => {
     setTitleDraft(sectionTitle || '');
