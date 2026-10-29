@@ -7,12 +7,31 @@ import { PrismaClient } from '@prisma/client';
 import { saveCopyAsMaster } from '@/lib/om-master-ops';
 import { deleteBook } from '@/lib/draft-cabinet';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
+import type { BlobCopyDeps } from '@/lib/pdf-blob-duplicate';
 
 const OWNER = 'jhuckabee@motorcontrols.com';
 const SRC = 'MCI-FB-9999997-INDEP-DEL-OMM-REV0.1';
 const OLD = 'MCI-FB-9999997-INDEP-DEL-OMM-REV0';
 const PDF = 'om-pdfs/9999997/indep-section.pdf';
 const MASTER_NAME = 'Indep Del Master';
+
+/** Local PG has no BLOB_READ_WRITE_TOKEN; mock the private store so Save copy can duplicate pathnames. */
+function mockBlobDeps(): BlobCopyDeps {
+  const blobs = new Map<string, Uint8Array>([[PDF, new Uint8Array([1])]]);
+  let seq = 0;
+  return {
+    configured: () => true,
+    copyBlob: async (from, toBase) => {
+      if (!blobs.has(from)) throw new Error('source missing: ' + from);
+      const pathname = toBase.replace(/\.pdf$/i, '') + '-rnd' + ++seq + '.pdf';
+      blobs.set(pathname, blobs.get(from)!);
+      return { pathname };
+    },
+    deleteBlob: async (pathname) => {
+      blobs.delete(pathname);
+    },
+  };
+}
 
 const run = process.env.DATABASE_URL?.includes('127.0.0.1') || process.env.DATABASE_URL?.includes('localhost');
 
@@ -124,12 +143,16 @@ describe.skipIf(!run)('saveCopyAsMaster independence on local PG', () => {
   });
 
   it('Master survives deleteBook of source, register, and older revision', async () => {
-    const result = await saveCopyAsMaster({
-      email: OWNER,
-      sourceNumber: SRC,
-      name: MASTER_NAME,
-      division: 'FB',
-    });
+    const blobDeps = mockBlobDeps();
+    const result = await saveCopyAsMaster(
+      {
+        email: OWNER,
+        sourceNumber: SRC,
+        name: MASTER_NAME,
+        division: 'FB',
+      },
+      blobDeps
+    );
     masterNumber = result.masterNumber;
     expect(masterNumber.startsWith('UNNUMBERED-')).toBe(true);
 
@@ -168,7 +191,10 @@ describe.skipIf(!run)('saveCopyAsMaster independence on local PG', () => {
       sectionPdf?: { pathname?: string };
     };
     expect(media.photo1?.dataUrl?.startsWith('data:image')).toBe(true);
-    expect(media.sectionPdf?.pathname).toBe(PDF);
+    // Save copy duplicates attached PDFs to new pathnames (no shared om-pdfs/ blobs).
+    expect(media.sectionPdf?.pathname).toBeTruthy();
+    expect(media.sectionPdf?.pathname).not.toBe(PDF);
+    expect(media.sectionPdf?.pathname?.startsWith('om-pdfs/')).toBe(true);
 
     const drafts = await prisma.omManualDraft.findMany({
       select: {
@@ -183,8 +209,9 @@ describe.skipIf(!run)('saveCopyAsMaster independence on local PG', () => {
     const refs = collectReferencedPathnames(
       drafts.flatMap((d) => [d.ctx, d.fields, d.customSections, d.mediaMap, d.cover, d.revisionRows])
     );
-    // Orphan sweep would not flag the Master's PDF while this row references it
-    // (pdf-blob-sweep.ts:62-78 collectReferencedPathnames).
-    expect(refs.has(PDF)).toBe(true);
+    // Orphan sweep keeps the Master's duplicated pathname while this row references it.
+    expect(refs.has(media.sectionPdf!.pathname!)).toBe(true);
+    // Source was deleted; its original pathname is no longer referenced by any draft.
+    expect(refs.has(PDF)).toBe(false);
   });
 });

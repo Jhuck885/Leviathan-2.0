@@ -138,6 +138,7 @@ vi.mock('@/lib/drive-drafts', () => ({
 
 import { makeWorkingCopy, publishToMaster, saveCopyAsMaster } from '@/lib/om-master-ops';
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
+import type { BlobCopyDeps } from '@/lib/pdf-blob-duplicate';
 import { MasterLinkError } from '@/lib/om-master-link';
 import { createHash } from 'crypto';
 import { contextAfterLoad, contextForOpenedManual } from '@/lib/om-open-context';
@@ -290,6 +291,32 @@ describe('saveCopyAsMaster', () => {
   const SRC = 'MCI-FB-9999997-CORTEX-OMM-REV0';
   const PDF_PATH = 'om-pdfs/9999997/section-a.pdf';
 
+  /** In-memory private blob store; mirrors production copy→new pathname behavior. */
+  function mockBlobDeps(opts?: { failOn?: string }): {
+    deps: BlobCopyDeps;
+    blobs: Map<string, Uint8Array>;
+    deleted: string[];
+  } {
+    const blobs = new Map<string, Uint8Array>([[PDF_PATH, new Uint8Array([1, 2, 3])]]);
+    const deleted: string[] = [];
+    let seq = 0;
+    const deps: BlobCopyDeps = {
+      configured: () => true,
+      copyBlob: async (from, toBase) => {
+        if (opts?.failOn && from === opts.failOn) throw new Error('simulated copy failure');
+        if (!blobs.has(from)) throw new Error('source missing: ' + from);
+        const pathname = toBase.replace(/\.pdf$/i, '') + '-rnd' + ++seq + '.pdf';
+        blobs.set(pathname, blobs.get(from)!);
+        return { pathname };
+      },
+      deleteBlob: async (pathname) => {
+        deleted.push(pathname);
+        blobs.delete(pathname);
+      },
+    };
+    return { deps, blobs, deleted };
+  }
+
   function putNumbered(extra: Partial<Row> = {}) {
     return put(
       SRC,
@@ -339,13 +366,12 @@ describe('saveCopyAsMaster', () => {
     const source = putNumbered();
     const before = md5(source);
     const registerSnapshot = { id: 'reg-1', documentNumber: SRC, status: 'Current' };
+    const { deps, blobs } = mockBlobDeps();
 
-    const result = await saveCopyAsMaster({
-      email: OWNER,
-      sourceNumber: SRC,
-      name: 'Cortex Master',
-      division: 'FB',
-    });
+    const result = await saveCopyAsMaster(
+      { email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' },
+      deps
+    );
     expect(result.ok).toBe(true);
     expect(result.masterNumber.startsWith('UNNUMBERED-')).toBe(true);
     expect(result.division).toBe('FB');
@@ -367,25 +393,44 @@ describe('saveCopyAsMaster', () => {
     expect(master.ctx.masterOf).toBeUndefined();
     expect(master.ctx.workingOf).toBeUndefined();
     expect(master.fields).toEqual({ body: 'cortex-body', img: 'see-media' });
-    expect(master.mediaMap).toEqual(source.mediaMap);
     expect(master.cover).toEqual({ projectTitle: 'Cortex O&M' });
     expect(master.revisionRows).toEqual([{ rev: '0', note: 'initial' }]);
+
+    // (a) Master PDF pathnames are disjoint from the source's.
+    const srcPdf = (source.mediaMap as { sectionPdf: { pathname: string } }).sectionPdf.pathname;
+    const masterPdf = (master.mediaMap as { sectionPdf: { pathname: string } }).sectionPdf.pathname;
+    expect(srcPdf).toBe(PDF_PATH);
+    expect(masterPdf).not.toBe(PDF_PATH);
+    expect(masterPdf.startsWith('om-pdfs/')).toBe(true);
+    expect(blobs.has(PDF_PATH)).toBe(true);
+    expect(blobs.has(masterPdf)).toBe(true);
+    // Image dataUrl still deep-copied.
+    expect((master.mediaMap as { photo1: { dataUrl: string } }).photo1.dataUrl).toBe(
+      'data:image/png;base64,AAA'
+    );
 
     // Mutating the source mediaMap must not change the Master's copy (deep copy).
     (source.mediaMap as { photo1: { dataUrl: string } }).photo1.dataUrl = 'data:image/png;base64,MUTATED';
     expect((master.mediaMap as { photo1: { dataUrl: string } }).photo1.dataUrl).toBe('data:image/png;base64,AAA');
   });
 
-  it('survives deleting the source draft: Master still opens with identical content and PDF refs', async () => {
+  it('survives deleting the source draft: Master still opens with identical content and its own PDF refs', async () => {
     putNumbered();
-    const result = await saveCopyAsMaster({
-      email: OWNER,
-      sourceNumber: SRC,
-      name: 'Cortex Master',
-      division: 'FB',
-    });
+    const { deps, blobs } = mockBlobDeps();
+    const result = await saveCopyAsMaster(
+      { email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' },
+      deps
+    );
     const masterKey = result.masterNumber;
     const masterBefore = structuredClone(db.rows.get(masterKey)!);
+    const masterPdf = (masterBefore.mediaMap as { sectionPdf: { pathname: string } }).sectionPdf
+      .pathname;
+    expect(masterPdf).not.toBe(PDF_PATH);
+
+    // (b) Deleting the source's PDF blob leaves the Master's blob intact.
+    await deps.deleteBlob(PDF_PATH);
+    expect(blobs.has(PDF_PATH)).toBe(false);
+    expect(blobs.has(masterPdf)).toBe(true);
 
     // Real delete path for an unlinked numbered draft: remove the OmManualDraft row
     // (deleteBook → repository.delete / deleteWithRegisterRows). Register row and older
@@ -407,19 +452,37 @@ describe('saveCopyAsMaster', () => {
     expect(master.ctx.manualStatus).toBe('Master');
     expect(master.ctx.masterOf).toBeUndefined();
 
-    // Orphan sweep: with only the Master left, its PDF pathname stays referenced
-    // (pdf-blob-sweep.ts collectReferencedPathnames walks every draft JSON).
+    // Orphan sweep: with only the Master left, its (new) PDF pathname stays referenced.
     const refs = collectReferencedPathnames([...db.rows.values()]);
-    expect(refs.has(PDF_PATH)).toBe(true);
+    expect(refs.has(masterPdf)).toBe(true);
+    expect(refs.has(PDF_PATH)).toBe(false);
+
+    // (b) vice versa: deleting the Master's blob does not remove a re-seeded source blob.
+    blobs.set(PDF_PATH, new Uint8Array([1, 2, 3]));
+    await deps.deleteBlob(masterPdf);
+    expect(blobs.has(masterPdf)).toBe(false);
+    expect(blobs.has(PDF_PATH)).toBe(true);
   });
 
   it('double intentional call yields two Masters (idempotency is the UI busy gate)', async () => {
     putNumbered();
-    const a = await saveCopyAsMaster({ email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' });
-    const b = await saveCopyAsMaster({ email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' });
+    const { deps } = mockBlobDeps();
+    const a = await saveCopyAsMaster(
+      { email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' },
+      deps
+    );
+    const b = await saveCopyAsMaster(
+      { email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' },
+      deps
+    );
     expect(a.masterNumber).not.toBe(b.masterNumber);
     const masters = [...db.rows.values()].filter((r) => r.ctx.manualStatus === 'Master');
     expect(masters).toHaveLength(2);
+    const paths = masters.map(
+      (m) => (m.mediaMap as { sectionPdf: { pathname: string } }).sectionPdf.pathname
+    );
+    expect(new Set(paths).size).toBe(2);
+    expect(paths.every((p) => p !== PDF_PATH)).toBe(true);
   });
 
   it('allows a superseded numbered document (read-only snapshot)', async () => {
@@ -435,14 +498,35 @@ describe('saveCopyAsMaster', () => {
     expect(db.rows.get(result.masterNumber)!.ctx.masterDivision).toBe('TRT');
   });
 
+  it('(c) a PDF copy failure creates no Master and cleans copied blobs', async () => {
+    putNumbered();
+    const { deps, blobs, deleted } = mockBlobDeps({ failOn: PDF_PATH });
+    const beforeKeys = [...db.rows.keys()];
+    await expect(
+      saveCopyAsMaster(
+        { email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' },
+        deps
+      )
+    ).rejects.toMatchObject({ status: 503, code: 'PDF_COPY_FAILED' });
+    expect([...db.rows.keys()]).toEqual(beforeKeys);
+    expect([...db.rows.values()].filter((r) => r.ctx.manualStatus === 'Master')).toHaveLength(0);
+    // Only the original source blob remains (no half-copied leftovers).
+    expect([...blobs.keys()]).toEqual([PDF_PATH]);
+    expect(deleted.length).toBe(0); // failure was on the first (only) copy
+  });
+
   it('builder open path keeps the typed Master name in header/NAME ctx', async () => {
     putNumbered();
-    const result = await saveCopyAsMaster({
-      email: OWNER,
-      sourceNumber: SRC,
-      name: 'Cortex SaveCopy Master',
-      division: 'FB',
-    });
+    const { deps } = mockBlobDeps();
+    const result = await saveCopyAsMaster(
+      {
+        email: OWNER,
+        sourceNumber: SRC,
+        name: 'Cortex SaveCopy Master',
+        division: 'FB',
+      },
+      deps
+    );
     const master = db.rows.get(result.masterNumber)!;
     expect(master.ctx.masterName).toBe('Cortex SaveCopy Master');
 
