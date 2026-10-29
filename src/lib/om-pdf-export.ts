@@ -128,6 +128,7 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
   .om-solo-page { page-break-before: always !important; break-before: page !important; }
   .om-solo-page-mid { page-break-after: always !important; break-after: page !important; }
   .om-pack-break { page-break-before: always !important; break-before: page !important; }
+  .om-start-page { page-break-before: always !important; break-before: page !important; }
   table.om-print-shell { width: 100% !important; border-collapse: collapse !important; border: none !important; margin: 0 !important; table-layout: fixed !important; }
   table.om-print-shell > thead { display: table-header-group !important; }
   table.om-print-shell > tbody { display: table-row-group !important; }
@@ -479,6 +480,8 @@ function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], m
       else if (isKeepTogether(el)) row.className = 'om-shell-keep';
       const isMajor =
         el.matches('h2.om-major-heading') || !!el.querySelector('h2.om-major-heading');
+      const isStartPage =
+        el.classList?.contains('om-start-page') || !!el.querySelector?.('.om-start-page');
       // The first section follows the contents, which end their page, unless a page before the
       // sections stands between them: then it starts a page of its own after that page too.
       const prev = bodyBlocks[i - 1] as Element | undefined;
@@ -486,6 +489,8 @@ function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], m
       if (isMajor) {
         if (majorBreaks > 0 || afterSoloPage) row.classList.add('om-major-break');
         majorBreaks += 1;
+      } else if (isStartPage) {
+        row.classList.add('om-major-break');
       }
     }
     td.appendChild(node);

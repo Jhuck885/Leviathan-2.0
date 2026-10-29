@@ -250,6 +250,7 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     const tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style') return;
     if (el.classList?.contains('om-page-header')) return;
+    if (el.classList?.contains('om-start-page')) out.push({ kind: 'break' });
     if (el.classList?.contains('om-landscape')) {
       out.push({ kind: 'orient', landscape: true });
       Array.from(el.children).forEach((child) => walk(child));

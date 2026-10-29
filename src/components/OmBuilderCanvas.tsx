@@ -54,9 +54,11 @@ import {
   buildEffectiveToc,
   isHidden,
   isLandscape,
+  isStartOnNewPage,
   landscapeParentNum,
   landscapeSectionNums,
   withLandscape,
+  withStartOnNewPage,
   resolveSectionTitle,
   resolveSectionNum,
 } from '@/lib/om-section-overrides';
@@ -339,6 +341,8 @@ export function OmBuilderCanvas(props: {
 
   // Portrait / Landscape of one section (and its subsections) in print and the text PDF.
   const toggleLandscape = (id: string) => setSectionOverrides((prev) => withLandscape(prev, id, !isLandscape(id, prev)));
+  const toggleStartOnNewPage = (id: string) =>
+    setSectionOverrides((prev) => withStartOnNewPage(prev, id, !isStartOnNewPage(id, prev)));
 
   const [counted, setCounted] = useState<Record<string, number> | null>(null);
   const [counting, setCounting] = useState(false);
@@ -721,6 +725,8 @@ export function OmBuilderCanvas(props: {
                     landscapeIds={sectionOverrides.landscape}
                     onToggleLandscape={toggleLandscape}
                     landscapeFrom={landscapeFrom}
+                    startOnNewPageIds={sectionOverrides.startOnNewPage}
+                    onToggleStartOnNewPage={toggleStartOnNewPage}
                     sections={customSections[major] || []}
                     onChange={(next) =>
                       setCustomSections((prev) => rebucketCustomSections({ ...prev, [major]: next }))
@@ -808,6 +814,8 @@ export function OmBuilderCanvas(props: {
                 landscapeIds={sectionOverrides.landscape}
                 onToggleLandscape={toggleLandscape}
                 landscapeFrom={landscapeFrom}
+                startOnNewPageIds={sectionOverrides.startOnNewPage}
+                onToggleStartOnNewPage={toggleStartOnNewPage}
                 sections={slice}
                 onChange={(next) => patchSlice(major, slice, next)}
                 onDeleteCustom={(id) => handleDeleteCustom(major, id)}
@@ -859,6 +867,8 @@ export function OmBuilderCanvas(props: {
                   landscape={isLandscape(id, sectionOverrides)}
                   onToggleLandscape={() => toggleLandscape(id)}
                   landscapeFrom={landscapeFrom(num)}
+                  startOnNewPage={isStartOnNewPage(id, sectionOverrides)}
+                  onToggleStartOnNewPage={() => toggleStartOnNewPage(id)}
                 />
                 {pagesAt(num)}
                 {renderSlice(num, nextNum)}
@@ -937,6 +947,9 @@ export function OmBuilderCanvas(props: {
                         landscape={isLandscape(majorId, sectionOverrides)}
                         onToggleLandscape={() => toggleLandscape(majorId)}
                         landscapeFrom={landscapeFrom((sectionOverrides.numbers?.[majorId] || '').trim() || String(major))}
+                        startOnNewPage
+                        startOnNewPageLocked
+                        onToggleStartOnNewPage={() => {}}
                       />
                       {pagesAt(String(major))}
                       {(() => {
@@ -953,6 +966,8 @@ export function OmBuilderCanvas(props: {
                             landscapeIds={sectionOverrides.landscape}
                             onToggleLandscape={toggleLandscape}
                             landscapeFrom={landscapeFrom}
+                            startOnNewPageIds={sectionOverrides.startOnNewPage}
+                            onToggleStartOnNewPage={toggleStartOnNewPage}
                             sections={levelOne}
                             onChange={(next) => patchSlice(major, levelOne, next)}
                             onDeleteCustom={(id) => handleDeleteCustom(major, id)}

@@ -21,6 +21,8 @@ export type SectionOverrides = {
   safetyLegend?: SafetyLegendOverrides;
   /** Sections (and their subsections) printed on landscape pages; absent when every section is portrait. */
   landscape?: string[];
+  /** Section ids (L2+ / customs / parent slots) that start on a new page; absent when none. */
+  startOnNewPage?: string[];
   /** Removed section id -> the row printed just before it when it was removed; absent when none. Editor-only (Restore removed). */
   removedAfter?: Record<string, string>;
   /** Removed section id -> custom section ids that sat under it when it was removed; absent when none. Editor-only (Restore removed). */
@@ -61,6 +63,10 @@ export function normalizeSectionOverrides(raw: unknown): SectionOverrides {
   if (safetyLegend) out.safetyLegend = safetyLegend;
   const landscape = Array.isArray(o.landscape) ? [...new Set(o.landscape.filter((x): x is string => typeof x === 'string' && !!x))] : [];
   if (landscape.length) out.landscape = landscape;
+  const startOnNewPage = Array.isArray(o.startOnNewPage)
+    ? [...new Set(o.startOnNewPage.filter((x): x is string => typeof x === 'string' && !!x))]
+    : [];
+  if (startOnNewPage.length) out.startOnNewPage = startOnNewPage;
   if (o.removedAfter && typeof o.removedAfter === 'object' && !Array.isArray(o.removedAfter)) {
     const removedAfter: Record<string, string> = {};
     Object.entries(o.removedAfter as Record<string, unknown>).forEach(([k, v]) => {
@@ -129,6 +135,24 @@ export function withLandscape(overrides: SectionOverrides, id: string, on: boole
   const out = { ...overrides };
   if (next.length) out.landscape = next;
   else delete out.landscape;
+  return out;
+}
+
+/** True when the section is set to start on a new page (a parent heading by its slot or canvas key). */
+export function isStartOnNewPage(id: string, overrides?: SectionOverrides | null): boolean {
+  const list = overrides?.startOnNewPage;
+  if (!Array.isArray(list) || !list.length) return false;
+  if (list.includes(id)) return true;
+  return id.startsWith('parent:') && list.includes('s' + id.slice(7).replace(/\./g, '_'));
+}
+
+/** Turns start-on-new-page on or off for one section; the field is dropped when none are set. */
+export function withStartOnNewPage(overrides: SectionOverrides, id: string, on: boolean): SectionOverrides {
+  const rest = (overrides.startOnNewPage || []).filter((x) => x !== id);
+  const next = on ? [...rest, id] : rest;
+  const out = { ...overrides };
+  if (next.length) out.startOnNewPage = next;
+  else delete out.startOnNewPage;
   return out;
 }
 

@@ -45,6 +45,7 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders, columnMenuLabel } from './OmTableColSliders';
 import { TableMenu, type TableMenuItem } from './TableMenu';
+import { OmPageBreakMarker } from './OmPageBreakMarker';
 import { canMergeDown, mergeDown, mergesForRowDelete, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import {
@@ -636,7 +637,13 @@ export function SectionMediaControls({
       ? renderPageTableHtml(tbl, headerBlue)
       : renderSectionTableHtml(tbl, headerBlue, tablePrint?.captionFor?.(tbl.id));
     return (
-      <div key={tbl.id} data-table-locked={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
+      <div key={tbl.id}>
+        {tbl.startOnNewPage === true ? (
+          <OmPageBreakMarker
+            onClear={() => updateTable(tbl.id, withTableOptions(tbl, { startOnNewPage: undefined }))}
+          />
+        ) : null}
+      <div data-table-locked={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
         <div className="flex items-center justify-end gap-2 px-2 py-1.5 bg-gray-100 border-b">
           <span
             data-testid="table-locked-chip"
@@ -662,6 +669,7 @@ export function SectionMediaControls({
           <p className="px-2 py-1.5 text-[11px] text-gray-500 italic">Nothing prints for this table yet.</p>
         )}
       </div>
+      </div>
     );
   }
 
@@ -674,7 +682,13 @@ export function SectionMediaControls({
     const lift = Boolean(tbl.bannerAbove && (kinds[0] === 'header' || kinds[0] === 'title'));
     const merged = tableMergeLayout(tbl);
     return (
-      <div key={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
+      <div key={tbl.id}>
+        {tbl.startOnNewPage === true ? (
+          <OmPageBreakMarker
+            onClear={() => updateTable(tbl.id, withTableOptions(tbl, { startOnNewPage: undefined }))}
+          />
+        ) : null}
+      <div className="border border-gray-300 rounded overflow-x-auto">
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
           <MoveButtons index={index} />
           <input
@@ -754,6 +768,16 @@ export function SectionMediaControls({
                   label: 'Keep on one page',
                   checked: tbl.keepTogether === true,
                   onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { keepTogether: tbl.keepTogether === true ? undefined : true })),
+                },
+                {
+                  kind: 'check',
+                  label: 'Start on new page',
+                  checked: tbl.startOnNewPage === true,
+                  onSelect: () =>
+                    updateTable(
+                      tbl.id,
+                      withTableOptions(tbl, { startOnNewPage: tbl.startOnNewPage === true ? undefined : true })
+                    ),
                 },
                 ...(tbl.variant !== 'info' && !tablesOnly
                   ? [
@@ -1097,6 +1121,7 @@ export function SectionMediaControls({
           </tbody>
         </table>
         </div>
+      </div>
       </div>
     );
   }

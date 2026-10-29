@@ -8,7 +8,7 @@ export type TableMenuItem =
    * title, and does nothing when chosen; without one it is a plain disabled button.
    */
   | { kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string; reason?: string; hint?: string }
-  | { kind: 'check'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean }
+  | { kind: 'check'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean; reason?: string }
   | { kind: 'separator' }
   /** A group label: not an item, never focused; the items after it (to the next header) are its group. */
   | { kind: 'header'; label: string };
@@ -121,7 +121,7 @@ export function TableMenu({
   };
 
   const renderItem = (it: ChoiceItem, k: number) => {
-    const reason = it.kind !== 'check' && it.disabled ? it.reason : undefined;
+    const reason = it.disabled && 'reason' in it ? it.reason : undefined;
     return (
       <button
         key={k}
@@ -150,16 +150,23 @@ export function TableMenu({
             : ''
         }`}
       >
-        {text || bar ? null : (
+        {text || bar || reason ? null : (
           <span aria-hidden className="w-3 text-[#1565A3]">
             {it.kind === 'check' && it.checked ? '✓' : ''}
           </span>
         )}
         {reason ? (
-          <span className="flex flex-col">
-            {it.label}
-            <span className="text-[10px] leading-tight text-gray-500">{reason}</span>
-          </span>
+          <>
+            {text || bar ? null : (
+              <span aria-hidden className="w-3 text-[#1565A3]">
+                {it.kind === 'check' && it.checked ? '✓' : ''}
+              </span>
+            )}
+            <span className="flex flex-col">
+              {it.label}
+              <span className="text-[10px] leading-tight text-gray-500">{reason}</span>
+            </span>
+          </>
         ) : bar && it.kind === 'check' ? (
           <>
             <span className="flex-1">{it.label}</span>

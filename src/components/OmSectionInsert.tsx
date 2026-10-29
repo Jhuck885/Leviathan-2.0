@@ -19,6 +19,8 @@ export interface CustomSection {
   insertBefore?: string;
   
   box?: boolean;
+  /** Always start this custom section (or box card) on a new page (absent: off). */
+  startOnNewPage?: boolean;
   
   page?: boolean;
   align?: 'left' | 'center' | 'right' | 'justify';

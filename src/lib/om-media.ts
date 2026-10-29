@@ -77,13 +77,15 @@ export interface SectionTable {
   tableStyle?: 'checklist';
   /** Start the table, with its heading, on a new page when it does not fit (absent: flows across pages). */
   keepTogether?: boolean;
+  /** Always start the table on a new page (absent: off). Orthogonal to keepTogether. */
+  startOnNewPage?: boolean;
   /** false: no "Table M-N" caption and no number used; later tables close up (absent: numbered). */
   numbered?: boolean;
   /** Locked in the builder: shown as a plain fixed table, no editing controls. Print is not affected. */
   locked?: boolean;
 }
 
-export type TableOptions = Pick<SectionTable, 'titleAlign' | 'tableStyle' | 'keepTogether' | 'numbered'>;
+export type TableOptions = Pick<SectionTable, 'titleAlign' | 'tableStyle' | 'keepTogether' | 'numbered' | 'startOnNewPage'>;
 
 /** Sets table options; an option set to undefined is removed so the table prints as it did without it. */
 export function withTableOptions(tbl: SectionTable, patch: TableOptions): SectionTable {
@@ -236,6 +238,8 @@ export interface SectionTextBox {
   border: boolean;
   
   widthPct?: number;
+  /** Always start the text box on a new page (absent: off). */
+  startOnNewPage?: boolean;
 }
 
 export function sectionTextBoxes(m: { textBoxes?: SectionTextBox[]; textBox?: SectionTextBox } | undefined): SectionTextBox[] {
@@ -249,7 +253,16 @@ export function sectionTextBoxes(m: { textBoxes?: SectionTextBox[]; textBox?: Se
     ...(typeof box.widthPct === 'number' && !Number.isNaN(box.widthPct)
       ? { widthPct: Math.min(100, Math.max(40, Math.round(box.widthPct))) }
       : {}),
+    ...(box.startOnNewPage === true ? { startOnNewPage: true as const } : {}),
   }));
+}
+
+/** Turns start-on-new-page on or off for a text box; the flag is dropped when off. */
+export function withTextBoxStartOnNewPage(box: SectionTextBox, on: boolean): SectionTextBox {
+  const next = { ...box };
+  if (on) next.startOnNewPage = true;
+  else delete next.startOnNewPage;
+  return next;
 }
 
 export interface SectionMedia {
