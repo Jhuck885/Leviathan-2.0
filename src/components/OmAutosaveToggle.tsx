@@ -39,7 +39,7 @@ export function OmAutosaveToggle() {
       title={
         locked
           ? isSupersededAutosaveLocked()
-            ? 'Autosave is off — this revision is superseded. Open the current revision to edit.'
+            ? 'Superseded revisions are read-only'
             : 'Autosave is off on Masters — only Save Draft writes (goes live for everyone)'
           : shownOn
             ? 'AutoSave on — this browser as you type, Google Drive ~10 seconds after you pause'

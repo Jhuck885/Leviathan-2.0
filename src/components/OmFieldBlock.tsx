@@ -25,6 +25,7 @@ import { isFlowtronexFamily } from '@/lib/om-presets/hmi-touchscreen';
 import { isWetBoilerplate } from '@/lib/om-replace-wet-leak';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { isPackMajor } from '@/lib/om-template';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 interface Props {
   id: string;
@@ -69,9 +70,11 @@ export function TextBoxEditor({
   box: SectionTextBox;
   onChange: (next: SectionTextBox | undefined) => void;
 }) {
+  const builderReadOnly = useBuilderReadOnly();
   const width = resolvedTableWidth(box.widthPct);
   return (
     <div className="mt-2" style={{ width: `${width}%`, marginLeft: 'auto', marginRight: 'auto' }}>
+      {builderReadOnly ? null : (
       <div className="flex flex-wrap items-center gap-1 mb-1">
         <button
           type="button"
@@ -90,6 +93,8 @@ export function TextBoxEditor({
           Remove box
         </button>
       </div>
+      )}
+      {builderReadOnly ? null : (
       <div className="flex items-center gap-2 mb-1">
         <span className="w-16 shrink-0 text-[10px] font-bold uppercase tracking-wide text-gray-500">Width</span>
         <input
@@ -103,6 +108,7 @@ export function TextBoxEditor({
         />
         <span className="w-10 text-right text-[10px] font-mono text-gray-700">{width}%</span>
       </div>
+      )}
       <div
         style={{
           border: box.border === false ? undefined : '1px solid #111',
@@ -153,6 +159,7 @@ export function OmFieldBlock({
   legendDropped = false,
   legendSlot,
 }: Props) {
+  const builderReadOnly = useBuilderReadOnly();
   const media = getMedia(mediaMap, id);
   // Prints on landscape pages: framed and as wide as that page on the canvas (not again inside a widened card).
   // The frame (1px border + 13px padding) sits in the 14px padding beside the section, so it takes no text width.
@@ -276,7 +283,7 @@ export function OmFieldBlock({
           <label className="text-[11px] font-semibold text-gray-600 block flex-1 min-w-0">{displayLabel}</label>
         )}
         {(landscape || landscapeFrom) && !editingTitle && <OmLandscapeBadge from={landscape ? null : landscapeFrom} />}
-        {isFixed && (
+        {isFixed && !builderReadOnly && (
           <div className="flex items-center gap-1 shrink-0">
             {onToggleLandscape && !editingTitle && (
               <button

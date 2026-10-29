@@ -53,6 +53,8 @@ type Props = {
   draftAlert?: string;
   /** Clear action on the superseded banner (open the current revision). */
   draftAlertAction?: { label: string; onClick: () => void } | null;
+  /** Superseded / non-owner Master: Save draft disabled with the rest of the page. */
+  builderReadOnly?: boolean;
   /** Ctx for Working/Master badge and Publish controls. */
   docCtx?: { manualStatus?: unknown; masterName?: unknown; projectType?: unknown; workingOf?: unknown; documentNumber?: string };
   /** True when the builder has unsaved edits (disables Publish). */
@@ -123,6 +125,7 @@ export function OmBuilderToolsSlot({
   draftTone = null,
   draftAlert = '',
   draftAlertAction = null,
+  builderReadOnly = false,
   docCtx,
   dirty = false,
   savedAt = () => '',
@@ -225,8 +228,8 @@ export function OmBuilderToolsSlot({
             below: stripBottom,
           }}
           items={[
-            { label: 'Save draft', hint: isMac() ? '\u2318S' : 'Ctrl+S', onSelect: () => onSaveDraft?.(), disabled: saveBusy },
-            { label: 'Save & close', onSelect: () => void saveClose.run(), disabled: saveClose.busy },
+            { label: 'Save draft', hint: isMac() ? '\u2318S' : 'Ctrl+S', onSelect: () => onSaveDraft?.(), disabled: saveBusy || builderReadOnly, title: builderReadOnly ? 'Superseded revisions are read-only' : undefined },
+            { label: 'Save & close', onSelect: () => void saveClose.run(), disabled: saveClose.busy || builderReadOnly, title: builderReadOnly ? 'Superseded revisions are read-only' : undefined },
             { kind: 'separator' },
             { label: 'Preview document', onSelect: () => onPreview?.() },
             { label: 'Generate PDF', onSelect: () => onGeneratePdf?.(), disabled: pdfBusy },

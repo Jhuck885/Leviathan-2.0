@@ -30,6 +30,7 @@ import { TablePrintContext } from './om-table-print-context';
 import { emptyMedia, type SectionTable } from '@/lib/om-media';
 import { COVER_NUMBER_EXAMPLE } from '@/lib/om-number-target';
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
+import { RO_FIELD_CLASS } from './om-builder-readonly-context';
 
 /** Extra tables on the revision page print without a caption. */
 const REVISION_TABLE_PRINT = { page: true } as const;
@@ -55,7 +56,7 @@ interface Props {
   manualStatus?: unknown;
   /** Redacted Master GET carries role after the label was stripped. */
   role?: unknown;
-  /** Non-owner Master: fields look disabled (#4A4A4A on #F5F5F5), no steppers. */
+  /** Non-owner Master or Superseded: fields look read-only (#1C1C1C on #F5F6F7), no steppers. */
   readOnly?: boolean;
 }
 
@@ -88,7 +89,7 @@ function GapStepper({
     return (
       <div className="flex items-center justify-between gap-2">
         <span className="text-[11px] text-gray-600">{label}</span>
-        <span className="w-10 text-center text-[12px] font-mono font-semibold px-2 py-1 rounded border border-gray-200 bg-[#F5F5F5] text-[#4A4A4A]">
+        <span className="w-10 text-center text-[12px] font-mono font-semibold px-2 py-1 rounded border border-gray-200 bg-[#F5F6F7] text-[#1C1C1C]">
           {n}
         </span>
       </div>
@@ -120,8 +121,7 @@ function GapStepper({
   );
 }
 
-const RO_FIELD =
-  'w-full text-[13px] px-2.5 py-2 border border-gray-200 rounded bg-[#F5F5F5] text-[#4A4A4A]';
+const RO_FIELD = RO_FIELD_CLASS;
 
 export function OmCoverPanel({
   cover,
@@ -206,7 +206,7 @@ export function OmCoverPanel({
               readOnly
               className={
                 isMaster || readOnly
-                  ? 'w-full text-[13px] font-mono px-2.5 py-2 border border-gray-200 rounded bg-[#F5F5F5] text-[#4A4A4A]'
+                  ? 'w-full text-[13px] font-mono px-2.5 py-2 border border-gray-200 rounded bg-[#F5F6F7] text-[#1C1C1C]'
                   : 'w-full text-[13px] font-mono px-2.5 py-2 border border-mci-border rounded bg-gray-50 text-gray-800'
               }
               placeholder={
@@ -240,7 +240,7 @@ export function OmCoverPanel({
               disabled={readOnly}
               className={
                 readOnly
-                  ? 'w-full text-[15px] font-bold uppercase tracking-wide px-2.5 py-2 border border-gray-200 rounded bg-[#F5F5F5] text-[#4A4A4A]'
+                  ? 'w-full text-[15px] font-bold uppercase tracking-wide px-2.5 py-2 border border-gray-200 rounded bg-[#F5F6F7] text-[#1C1C1C]'
                   : 'w-full text-[15px] font-bold uppercase tracking-wide px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red'
               }
             />
@@ -263,6 +263,11 @@ export function OmCoverPanel({
                 className="object-contain border border-gray-200 bg-white rounded p-1"
                 style={{ width: Math.min(180, logoW * 2.4), height: 'auto', maxHeight: 52 }}
               />
+              {readOnly ? (
+                <span className="w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-200 rounded text-right bg-[#F5F6F7] text-[#1C1C1C]">
+                  {logoW}%
+                </span>
+              ) : (
               <div className="flex items-center gap-2">
                 <input
                   type="number"
@@ -275,16 +280,11 @@ export function OmCoverPanel({
                       logoWidthPercent: clampLogoWidth(Number(e.target.value)),
                     })
                   }
-                  readOnly={readOnly}
-                  disabled={readOnly}
-                  className={
-                    readOnly
-                      ? 'w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-200 rounded text-right bg-[#F5F5F5] text-[#4A4A4A]'
-                      : 'w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-300 rounded text-right'
-                  }
+                  className="w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-300 rounded text-right"
                 />
                 <span className="text-[11px] text-gray-500">%</span>
               </div>
+              )}
             </div>
             {readOnly ? null : (
             <p className="text-[10px] text-gray-400 mt-1">
@@ -461,7 +461,7 @@ export function OmCoverPanel({
                   disabled={readOnly}
                   className={
                     readOnly
-                      ? 'w-16 text-[11px] font-mono px-1.5 py-0.5 border border-gray-200 rounded text-right bg-[#F5F5F5] text-[#4A4A4A]'
+                      ? 'w-16 text-[11px] font-mono px-1.5 py-0.5 border border-gray-200 rounded text-right bg-[#F5F6F7] text-[#1C1C1C]'
                       : 'w-16 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right'
                   }
                 />

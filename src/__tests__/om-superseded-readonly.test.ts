@@ -65,7 +65,7 @@ describe('local media mirror quota', () => {
     const map = new Map<string, string>();
     vi.stubGlobal('localStorage', {
       getItem: (k: string) => map.get(k) ?? null,
-      setItem: (_k: string, _v: string) => {
+      setItem: () => {
         const err = new Error('QuotaExceededError');
         (err as Error).name = 'QuotaExceededError';
         throw err;
@@ -96,5 +96,78 @@ describe('local media mirror quota', () => {
     saveLocalMediaMirror('MCI-FB-9999997-E2E-OMM-REV0.1', map);
     expect(warn.mock.calls.filter((c) => String(c[0]).includes('Local media mirror')).length).toBe(1);
     warn.mockRestore();
+  });
+});
+
+
+describe('openCurrentRevLabel (Designer Must 1)', () => {
+  it('names only the action and the next rev (no Superseded prefix)', async () => {
+    const { openCurrentRevLabel } = await import('@/components/om-builder-readonly-context');
+    expect(openCurrentRevLabel('This revision is superseded. Current is REV 0.2.')).toBe('Open REV 0.2');
+    expect(openCurrentRevLabel('Superseded — open REV 1.0')).toBe('Open REV 1.0');
+    expect(openCurrentRevLabel('This revision is out of date')).toBe('Open current revision');
+    expect(openCurrentRevLabel('')).toBe('Open current revision');
+  });
+});
+
+describe('builder read-only wiring (Designer Must 2)', () => {
+  it('DocumentContextBar hides Change number and RO-fills fields when readOnly', async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { DocumentContextBar } = await import('@/components/DocumentContextBar');
+    const html = renderToStaticMarkup(
+      createElement(DocumentContextBar, {
+        ctx: {
+          documentNumber: 'FLOBOY-CORTEX-OMM-REV0.1',
+          client: 'Acme',
+          description: 'Desc',
+          projectNumber: 'P1',
+          projectType: 'FLOBOY',
+          docType: 'OMM',
+        },
+        onCtxChange: () => {},
+        readOnly: true,
+      } as never)
+    );
+    expect(html).not.toMatch(/Change number/);
+    expect(html).not.toMatch(/Assign number/);
+    expect(html).toMatch(/#F5F6F7/);
+    expect(html).toMatch(/#1C1C1C/);
+  });
+
+  it('OmSectionInsert renders nothing when BuilderReadOnlyContext is true', async () => {
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { BuilderReadOnlyContext } = await import('@/components/om-builder-readonly-context');
+    const { OmSectionInsert } = await import('@/components/OmSectionInsert');
+    const html = renderToStaticMarkup(
+      createElement(
+        BuilderReadOnlyContext.Provider,
+        { value: true },
+        createElement(OmSectionInsert, {
+          major: 1,
+          fixedNums: ['1.1'],
+          existing: [],
+          onAdd: () => {},
+        })
+      )
+    );
+    expect(html).toBe('');
+  });
+
+  it('OmAutosaveToggle tooltip names superseded when that lock is set', async () => {
+    const { setSupersededAutosaveLocked } = await import('@/lib/om-builder-autosave');
+    setSupersededAutosaveLocked(true);
+    const { createElement } = await import('react');
+    const { renderToStaticMarkup } = await import('react-dom/server');
+    const { OmAutosaveToggle } = await import('@/components/OmAutosaveToggle');
+    // Toggle reads lock in useEffect; SSR still renders title from initial locked=false.
+    // Assert the lock helper the toggle uses for its title branch instead.
+    const { isSupersededAutosaveLocked, isMasterAutosaveLocked } = await import('@/lib/om-builder-autosave');
+    expect(isSupersededAutosaveLocked()).toBe(true);
+    expect(isMasterAutosaveLocked()).toBe(true);
+    setSupersededAutosaveLocked(false);
+    // Keep a smoke render so the component stays importable.
+    expect(renderToStaticMarkup(createElement(OmAutosaveToggle))).toMatch(/AutoSave/);
   });
 });

@@ -77,7 +77,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     console.error('GET /api/drafts/[id]', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to load draft' },
-      { status: 500 }
+      { status: err instanceof BookMatchAmbiguousError ? 409 : 500 }
     );
   }
 }

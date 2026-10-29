@@ -133,6 +133,7 @@ import {
 } from '@/lib/om-held-save';
 import { SUPERSEDED_CODE } from '@/lib/draft-number-guard';
 import { isOwner } from '@/lib/owner';
+import { openCurrentRevLabel } from './om-builder-readonly-context';
 import { bookRole, looksPlaceholder } from '@/lib/om-book-role';
 import { skipSilentMasterServerSave } from '@/lib/om-master-silent-save';
 import { workingOf } from '@/lib/om-master-link';
@@ -1360,7 +1361,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   const extraMajors = useMemo(
     () => builderExtraMajors(customSections, tpl, sectionOverrides.hidden),
-    [customSections, tpl.majorSectionCount, sectionOverrides.hidden]
+    [customSections, tpl, sectionOverrides.hidden]
   );
 
   const xrefValue = useMemo<XrefContextValue>(() => {
@@ -1574,13 +1575,11 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       draftStatus={draftStatus}
       draftTone={saveTone}
       draftAlert={supersededMsg}
+      builderReadOnly={!!supersededMsg}
       draftAlertAction={
         supersededMsg && supersededCurrentDoc
           ? {
-              label: (() => {
-                const m = supersededMsg.match(/REV\s+([A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)/i);
-                return m ? `Superseded, open REV ${m[1]}` : 'Superseded, open current revision';
-              })(),
+              label: openCurrentRevLabel(supersededMsg),
               onClick: () => {
                 const n = supersededCurrentDoc;
                 try {

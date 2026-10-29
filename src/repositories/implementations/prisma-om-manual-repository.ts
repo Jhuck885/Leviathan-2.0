@@ -393,6 +393,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
   /**
    * The stored spelling of a book number, matching case and dash kind loosely, or null. Used when
    * the exact number has no book, so 'mci-ps-…' or an en-dash spelling still finds MCI-PS-….
+   * Throws BookMatchAmbiguousError when more than one row matches the loose key (same as DELETE).
    */
   async findStoredNumber(documentNumber: string): Promise<string | null> {
     if (!isDatabaseConfigured()) return null;
@@ -401,8 +402,8 @@ export class PrismaOmManualRepository implements OmManualRepository {
     const hits = await prisma.$queryRaw<{ documentNumber: string }[]>`
       SELECT "documentNumber" FROM "OmManualDraft"
       WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
-      ORDER BY "updatedAt" DESC
-      LIMIT 1`;
+      ORDER BY "updatedAt" DESC`;
+    if (hits.length > 1) throw new BookMatchAmbiguousError(documentNumber, hits.map((h) => h.documentNumber));
     return hits[0]?.documentNumber ?? null;
   }
 
