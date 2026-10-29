@@ -589,5 +589,111 @@ describe('Should 1: open-time densify vs AutoSave persistence', () => {
   });
 });
 
+describe('Should 2: legacy custom 12.0 + mid-book intercalate', () => {
+  it('PS: append 12.0 then intercalate after 1 → no duplicate majors; xrefs/TOC correct', () => {
+    const b = BUILDERS.find((x) => x.name === 'PS')!;
+    const tpl = tplOf(b);
+    const lastMajor = Math.max(
+      ...tpl.fixed
+        .filter(([id, l]) => l === 1 && /^s\d+$/.test(id))
+        .map(([, , n]) => parseInt(n, 10))
+    );
+    // Legacy append at end (empty numberOverrides, custom sectionNum = last+1 ≈ 12)
+    const appended = insertCustomAfter({
+      major: lastMajor,
+      contextNum: String(lastMajor),
+      level: 1,
+      title: 'LEGACY TWELVE',
+      content: 'tail custom',
+      fixed: tpl.fixed,
+      customs: [],
+      numberOverrides: {},
+      hiddenIds: [],
+    });
+    expect(appended.newSectionNum).toBe(String(lastMajor + 1));
+    // Mid-book intercalate after 1 on top of the legacy custom
+    const mid = insertCustomAfter({
+      major: 1,
+      contextNum: '1',
+      level: 1,
+      title: 'INSERTED MID',
+      content: 'mid',
+      fixed: tpl.fixed,
+      customs: appended.customs,
+      numberOverrides: appended.numberOverrides,
+      hiddenIds: [],
+    });
+    expect(mid.newSectionNum).toBe('2');
+    const buckets = zipCustomSections({}, mid.customs, {
+      fixed: tpl.fixed,
+      numberOverrides: mid.numberOverrides,
+      hiddenIds: [],
+    });
+    const overrides: SectionOverrides = {
+      ...emptySectionOverrides(),
+      numbers: mid.numberOverrides,
+    };
+    const l1Customs = Object.values(buckets)
+      .flat()
+      .filter((s) => s.level === 1 && !s.box && !s.page);
+    const customNums = l1Customs.map((s) => String(s.sectionNum).replace(/\.0$/, ''));
+    expect(customNums).toContain('2');
+    expect(customNums).toContain(String(lastMajor + 2)); // former 12 → 13
+    // No duplicate shown majors among L1 customs + densified fixed majors
+    const shownMajors = new Set<string>();
+    const dups: string[] = [];
+    for (const s of l1Customs) {
+      const m = String(s.sectionNum).replace(/\.0$/, '').split('.')[0];
+      if (shownMajors.has(m)) dups.push(m);
+      shownMajors.add(m);
+    }
+    for (const [id, level] of tpl.fixed) {
+      if (level !== 1 || !/^s\d+$/.test(id)) continue;
+      const m = (mid.numberOverrides[id] || '').replace(/\.0$/, '') || id.replace(/^s/, '');
+      if (shownMajors.has(m)) dups.push(m);
+      shownMajors.add(m);
+    }
+    expect(dups, `duplicate majors: ${dups.join(',')}`).toEqual([]);
+
+    // Xref: former s2 → Section 3.0; former 12 custom → Section (last+2).0
+    const m = modelOf(b, buckets, overrides);
+    const s2 = resolveXref('s2', m);
+    expect(s2.state).toBe('ok');
+    expect(s2.num?.replace(/\.0$/, '')).toBe('3');
+    const twelve = l1Customs.find((s) => /LEGACY TWELVE/i.test(s.title))!;
+    const xTwelve = resolveXref(twelve.id, m);
+    expect(xTwelve.state).toBe('ok');
+    expect(xTwelve.num?.replace(/\.0$/, '')).toBe(String(lastMajor + 2));
+
+    const html = exportHtml(
+      b,
+      { s1: 'See {xref:s2}.', s2: 'Body.' },
+      buckets,
+      overrides
+    );
+    expect(xrefLinks(html)).toEqual(
+      expect.arrayContaining([{ href: '#' + xrefAnchorId('s2'), text: 'Section 3.0' }])
+    );
+    const toc = tocNums(html);
+    expect(toc).toContain('2');
+    expect(toc).toContain('3');
+    expect(toc).toContain(String(lastMajor + 2));
+    // Unique TOC major rows for 2 and for the shifted twelve
+    expect(toc.filter((n) => n === '2').length).toBe(1);
+    expect(toc.filter((n) => n === String(lastMajor + 2)).length).toBe(1);
+    const tocDoc = new DOMParser().parseFromString(html, 'text/html');
+    const line2 = [...tocDoc.querySelectorAll('.toc-line')].find(
+      (l) => (l.querySelector('.toc-num')?.textContent || '').trim().replace(/\.0$/, '') === '2'
+    );
+    expect(line2?.textContent || '').toMatch(/INSERTED MID/i);
+    const lineTail = [...tocDoc.querySelectorAll('.toc-line')].find(
+      (l) =>
+        (l.querySelector('.toc-num')?.textContent || '').trim().replace(/\.0$/, '') ===
+        String(lastMajor + 2)
+    );
+    expect(lineTail?.textContent || '').toMatch(/LEGACY TWELVE/i);
+  });
+});
+
 // Silence unused FONT import path if pdf-lib path needs font file presence
 void readFileSync;
