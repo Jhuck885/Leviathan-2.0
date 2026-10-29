@@ -337,12 +337,6 @@ describe('L1 intercalate: Table M-N + figures follow shown major (every builder)
         overrides.numbers
       );
       expect(captions.get('s2::probe-t'), b.name).toMatch(/^Table 3-1\b/);
-      const figs = buildFigureMap(
-        mediaMap,
-        tpl.fixed.map(([id]) => id),
-        buckets,
-        overrides.numbers
-      );
       const insId = Object.values(buckets).flat().find((s) => s.level === 1)!.id;
       // No figure on inserted yet — only s2 figure; still keys off shown order vs a synthetic insert fig
       const withIns: MediaMap = {
@@ -373,7 +367,7 @@ describe('L1 intercalate: canvas paints inserted L1 before shifted template majo
       const extra = builderExtraMajors(buckets, tpl, []);
       const steps = canvasMajors(
         tpl.sectionGroups.map((g) => g.major),
-        (m) => false,
+        () => false,
         extra,
         { numberOverrides: overrides.numbers, customSections: buckets }
       );

@@ -553,7 +553,7 @@ export function insertCustomAfter(opts: {
     const hiddenHomes = new Set(
       fixed
         .filter(
-          ([id, lvl, num]) =>
+          ([id, lvl]) =>
             lvl === 1 &&
             (opts.hiddenIds || []).includes(id) &&
             /^s\d+$/.test(id)
