@@ -201,7 +201,7 @@ describe('WET logo 2026', () => {
 
   it('cover keeps its sizing and the full 2026 lockup; the running header keeps 34px and uses the header file', () => {
     expect(renderCoverPageHtml({ documentNumber: 'X', projectType: 'TRT', projectNumber: '', client: '', description: '' }, emptyCover())).toContain(
-      `src="${NEW_WET}" alt="Logo" crossorigin="anonymous" style="width:48%;max-width:100%;height:auto;`
+      `src="${NEW_WET}" alt="Logo" crossorigin="anonymous" style="width:48%;max-width:100%;max-height:72pt;height:auto;display:inline-block;"`
     );
     expect(brandHeaderLogoDataUrl('TRT')).toBe(HEADER_WET);
     expect(pageHeaderHtml('TRT', 'MCI-TRT-9999998-OMM-REV0')).toContain(`src="${HEADER_WET}" alt="Logo" crossorigin="anonymous" style="height:34px;width:auto;`);
