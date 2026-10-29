@@ -141,8 +141,8 @@ export function TableMenu({
         }` : `flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
           reason ? 'cursor-not-allowed text-gray-400' : ''
         } ${it.kind !== 'check' && it.danger ? 'text-red-600' : ''} ${
-          // the section menu has no check items: no check column, and a clear keyboard focus mark:
-          // blue bar and tint on an item that works, a gray bar and no tint on one that is off
+          // Labeled text menus (Section / Text box options): blue focus bar when enabled,
+          // gray bar when aria-disabled with a reason (e.g. L1 locked start-on-new-page).
           text
             ? reason
               ? 'focus-visible:shadow-[inset_3px_0_0_#9CA3AF]'
@@ -150,23 +150,18 @@ export function TableMenu({
             : ''
         }`}
       >
-        {text || bar || reason ? null : (
-          <span aria-hidden className="w-3 text-[#1565A3]">
+        {/* ✓ gutter for check items (and unlabeled action menus). Labeled text menus
+            (Section / Text box options) still need the gutter so checked state is visible. */}
+        {bar ? null : text && it.kind !== 'check' ? null : (
+          <span aria-hidden className="w-3 shrink-0 text-[#1565A3]">
             {it.kind === 'check' && it.checked ? '✓' : ''}
           </span>
         )}
         {reason ? (
-          <>
-            {text || bar ? null : (
-              <span aria-hidden className="w-3 text-[#1565A3]">
-                {it.kind === 'check' && it.checked ? '✓' : ''}
-              </span>
-            )}
-            <span className="flex flex-col">
-              {it.label}
-              <span className="text-[10px] leading-tight text-gray-500">{reason}</span>
-            </span>
-          </>
+          <span className="flex flex-col">
+            {it.label}
+            <span className="text-[10px] leading-tight text-gray-500">{reason}</span>
+          </span>
         ) : bar && it.kind === 'check' ? (
           <>
             <span className="flex-1">{it.label}</span>
