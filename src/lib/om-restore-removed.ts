@@ -260,7 +260,12 @@ export function restoreRemoved(
     const anchor = resolveAnchor(record[row.id]);
     if (anchor === '') return pastEarlier(row, 0, true);
     const at = anchor ? order.findIndex((r) => r.id === anchor) : -1;
-    return at >= 0 ? pastEarlier(row, at + 1) : -1;
+    if (at < 0) return -1;
+    // L1 intercalate can promote the pin custom to a major while this section is still
+    // removed. That major is no longer a valid "after" pin — use template order instead.
+    const arow = order[at];
+    if (row.kind !== 'custom' && arow.kind === 'custom' && arow.depth === 1) return -1;
+    return pastEarlier(row, at + 1);
   };
 
   /**

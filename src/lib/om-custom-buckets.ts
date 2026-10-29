@@ -199,16 +199,118 @@ export function builderExtraMajors(
   return standaloneCustomMajors(customSections, tpl.majorSectionCount, hiddenIds, tpl.sectionGroups.map((g) => g.major));
 }
 
-/** The majors the builder canvas paints, in order: visible template groups and custom-only majors. */
+/** True when a custom L1 replaces its home template major (not an intercalated peer). */
+export function isAbsorbedMajorCustom(
+  sectionNum: string,
+  bucket: number,
+  templateShown: number
+): boolean {
+  const shown = majorOfSectionNum(sectionNum, bucket);
+  return shown === templateShown || (shown === bucket && templateShown <= bucket);
+}
+
+export type CanvasMajorLayout = {
+  numberOverrides?: Record<string, string>;
+  customSections?: Record<
+    number,
+    { level: number; sectionNum: string; box?: boolean; page?: boolean }[]
+  >;
+};
+
+export type CanvasMajorStep = {
+  major: number;
+  customOnly: boolean;
+  /** Shown major this step paints at (set when layout is provided). */
+  shown?: number;
+};
+
+/**
+ * The majors the builder canvas paints, in order.
+ * Without layout: visible template groups + custom-only extras, sorted by bucket index.
+ * With layout: order by SHOWN major so an intercalated L1 (e.g. at 2) paints before the
+ * template major that was shifted (template s2 shown as 3). Intercalated L1s in a visible
+ * template bucket get their own customOnly step.
+ */
 export function canvasMajors(
   groupMajors: number[],
   isHiddenMajor: (major: number) => boolean,
-  extraMajors: number[]
-): { major: number; customOnly: boolean }[] {
+  extraMajors: number[],
+  layout?: CanvasMajorLayout
+): CanvasMajorStep[] {
   const visible = groupMajors.filter((m) => !isHiddenMajor(m));
   const visibleSet = new Set(visible);
-  return [
-    ...visible.map((major) => ({ major, customOnly: false })),
-    ...extraMajors.filter((m) => !visibleSet.has(m)).map((major) => ({ major, customOnly: true })),
-  ].sort((a, b) => a.major - b.major);
+  if (!layout) {
+    return [
+      ...visible.map((major) => ({ major, customOnly: false })),
+      ...extraMajors.filter((m) => !visibleSet.has(m)).map((major) => ({ major, customOnly: true })),
+    ].sort((a, b) => a.major - b.major);
+  }
+  const numbers = layout.numberOverrides || {};
+  const customs = layout.customSections || {};
+  const shownOfTemplate = (n: number) =>
+    majorOfSectionNum((numbers['s' + n] || '').trim() || String(n), n);
+  type Step = { sort: number; tie: number; major: number; customOnly: boolean };
+  const steps: Step[] = [];
+  visible.forEach((n) => {
+    steps.push({ sort: shownOfTemplate(n), tie: n * 2, major: n, customOnly: false });
+  });
+  extraMajors
+    .filter((m) => !visibleSet.has(m))
+    .forEach((m) => {
+      const list = customs[m] || [];
+      const l1 = list.find((s) => s.level === 1 && !s.box && !s.page);
+      const shown = l1 ? majorOfSectionNum(l1.sectionNum, m) : m;
+      steps.push({ sort: shown || m, tie: m * 2 + 1, major: m, customOnly: true });
+    });
+  visible.forEach((bucket) => {
+    const tShown = shownOfTemplate(bucket);
+    (customs[bucket] || []).forEach((s) => {
+      if (s.level !== 1 || s.box || s.page) return;
+      if (isAbsorbedMajorCustom(s.sectionNum, bucket, tShown)) return;
+      const shown = majorOfSectionNum(s.sectionNum, bucket);
+      if (shown < 1) return;
+      if (steps.some((x) => x.customOnly && x.major === bucket && x.sort === shown)) return;
+      steps.push({ sort: shown, tie: bucket * 2 + 1, major: bucket, customOnly: true });
+    });
+  });
+  return steps
+    .sort((a, b) => a.sort - b.sort || a.tie - b.tie)
+    .map(({ major, customOnly, sort }) => ({ major, customOnly, shown: sort }));
 }
+
+/** Sections for a customOnly canvas step. When `shown` is set (intercalate), keep only that major. */
+export function customsForCustomOnlyStep<
+  T extends { level: number; sectionNum: string; box?: boolean; page?: boolean },
+>(sections: T[], shown?: number): T[] {
+  const base = sections.filter((s) => !s.box && !s.page);
+  if (shown == null || shown < 1) return base;
+  return base.filter((s) => majorOfSectionNum(s.sectionNum, shown) === shown);
+}
+
+/** L1 customs absorbed as a title replacement on a template major card. */
+export function levelOneReplacementsForTemplate<
+  T extends { level: number; sectionNum: string; box?: boolean; page?: boolean },
+>(sections: T[], bucket: number, numberOverrides?: Record<string, string>): T[] {
+  const tShown = majorOfSectionNum(
+    (numberOverrides?.['s' + bucket] || '').trim() || String(bucket),
+    bucket
+  );
+  return sections.filter(
+    (s) => s.level === 1 && !s.box && !s.page && isAbsorbedMajorCustom(s.sectionNum, bucket, tShown)
+  );
+}
+
+/** Non-L1 customs that print under a template major's shown number. */
+export function underTemplateMajorCustoms<
+  T extends { level: number; sectionNum: string; box?: boolean },
+>(sections: T[], bucket: number, numberOverrides?: Record<string, string>): T[] {
+  const tShown = majorOfSectionNum(
+    (numberOverrides?.['s' + bucket] || '').trim() || String(bucket),
+    bucket
+  );
+  return sections.filter((s) => {
+    if (s.level === 1 || s.box) return false;
+    return majorOfSectionNum(s.sectionNum, bucket) === tShown;
+  });
+}
+

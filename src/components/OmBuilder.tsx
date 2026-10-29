@@ -1299,12 +1299,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   );
 
   const canMove = useCallback(
-    (major: number, id: string, dir: -1 | 1) =>
+    (_major: number, id: string, dir: -1 | 1) =>
       canMoveCustomSibling({
         id,
         dir,
         fixed: tpl.fixed,
-        customs: customSections[major] || [],
+        // All customs (not the bucket alone): L1 ↑/↓ walks past template majors too.
+        customs: Object.values(customSections).flat(),
         numberOverrides: sectionOverrides.numbers || {},
         hiddenIds: sectionOverrides.hidden || [],
       }),
@@ -1313,7 +1314,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   const extraMajors = useMemo(
     () => builderExtraMajors(customSections, tpl, sectionOverrides.hidden),
-    [customSections, tpl.majorSectionCount, sectionOverrides.hidden]
+    [customSections, tpl, sectionOverrides.hidden]
   );
 
   const xrefValue = useMemo<XrefContextValue>(() => {

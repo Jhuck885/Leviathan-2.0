@@ -17,7 +17,7 @@ import {
   normalizeSectionOverrides,
 } from '@/lib/om-section-overrides';
 import { rebucketCustomSections, refileCustomBuckets, isSoloPage } from '@/lib/om-custom-buckets';
-import { isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers } from '@/lib/om-section-numbering';
+import { isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers, numberOverridesAreIdentity, stableNumberOverridesJson } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
@@ -433,8 +433,25 @@ export function applyDraftToState(
     if (!flowedCustoms[major]) flowedCustoms[major] = [];
     flowedCustoms[major].push(s);
   });
+  // Open-time densify: reflow always writes a full numbers map. For a legacy book with empty
+  // numbers and no renumber, that map is pure identity — keep {} so AutoSave does not migrate
+  // densified bytes (no write / no updatedAt churn for numbers). When stored numbers already
+  // match densify, reuse the stored object (same bytes). Otherwise persist the densified map.
+  const densifiedNumbers = firstOpenBlank ? {} : flowed.numberOverrides;
+  const rawNumbers = rawOverrides.numbers || {};
+  let nextNumbers = densifiedNumbers;
+  if (!firstOpenBlank) {
+    if (
+      Object.keys(rawNumbers).length === 0 &&
+      numberOverridesAreIdentity(tplForNumbers.fixed, densifiedNumbers)
+    ) {
+      nextNumbers = rawNumbers;
+    } else if (stableNumberOverridesJson(rawNumbers) === stableNumberOverridesJson(densifiedNumbers)) {
+      nextNumbers = rawNumbers;
+    }
+  }
   setters.setSectionOverrides(
-    firstOpenBlank ? emptySectionOverrides() : { ...rawOverrides, numbers: flowed.numberOverrides }
+    firstOpenBlank ? emptySectionOverrides() : { ...rawOverrides, numbers: nextNumbers }
   );
   const openedFields = initialOmFields(
     {
