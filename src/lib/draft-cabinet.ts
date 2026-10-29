@@ -39,6 +39,7 @@ import { savedTemplateDivision } from './om-unnumbered-start';
 import { documentNumberJobFields, getRevisionLabel } from '@/domain/document-number';
 import { NUMBER_EDITS_KEY } from './admin-number-edit';
 import {
+  BookMatchAmbiguousError,
   getPrismaOmManualRepository,
   type OmDraftPayload,
   type OmDraftRecord,
@@ -274,7 +275,10 @@ async function refuseSupersededSave(
     entry = await getPrismaDocumentRegisterRepository().getByDocumentNumber(documentNumber);
     if (entry?.status !== 'Superseded') return { checked: true, failed: false, entry };
     const current = await revisionAfter(entry);
-    throw new SupersededBookError(current);
+    const currentRow = entry.baseKey
+      ? await getPrismaDocumentRegisterRepository().getCurrentByBaseKey(entry.baseKey)
+      : null;
+    throw new SupersededBookError(current, currentRow?.documentNumber || entry.supersededBy || '');
   } catch (err) {
     if (err instanceof SupersededBookError) throw err;
     console.error('register check before save', err);
@@ -571,6 +575,7 @@ export type MasterPickerRow = {
  * display name) stay out. Never returns Working. Shape is the same for owner and non-owner:
  * date-only publishedOn, never a person name or a time.
  */
+// eslint-disable-next-line @typescript-eslint/no-unused-vars -- signature kept for callers (api/masters, tests)
 export async function listMasters(_email: string): Promise<{ masters: MasterPickerRow[]; database: boolean }> {
   const byKey = new Map<string, BookSummary>();
   let sawServer = false;
@@ -1125,6 +1130,8 @@ export async function storeNewNumberedBook(email: string, body: Record<string, u
   try {
     existing = await loadBook(documentNumber, { failOnDriveError: true });
   } catch (err) {
+    // Twins matching loosely: refuse with 409 (not a retryable 503).
+    if (err instanceof BookMatchAmbiguousError) throw err;
     console.error(`book check before storing ${documentNumber}`, err);
     throw new RegisterGateError(BOOK_CHECK_UNAVAILABLE_MESSAGE, 503, err);
   }

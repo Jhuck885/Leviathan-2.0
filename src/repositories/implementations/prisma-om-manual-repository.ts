@@ -393,6 +393,7 @@ export class PrismaOmManualRepository implements OmManualRepository {
   /**
    * The stored spelling of a book number, matching case and dash kind loosely, or null. Used when
    * the exact number has no book, so 'mci-ps-…' or an en-dash spelling still finds MCI-PS-….
+   * Throws BookMatchAmbiguousError when more than one row matches the loose key (same as DELETE).
    */
   async findStoredNumber(documentNumber: string): Promise<string | null> {
     if (!isDatabaseConfigured()) return null;
@@ -401,8 +402,8 @@ export class PrismaOmManualRepository implements OmManualRepository {
     const hits = await prisma.$queryRaw<{ documentNumber: string }[]>`
       SELECT "documentNumber" FROM "OmManualDraft"
       WHERE upper(translate("documentNumber", ${LOOSE_DASHES}, ${LOOSE_HYPHENS})) = ${key}
-      ORDER BY "updatedAt" DESC
-      LIMIT 1`;
+      ORDER BY "updatedAt" DESC`;
+    if (hits.length > 1) throw new BookMatchAmbiguousError(documentNumber, hits.map((h) => h.documentNumber));
     return hits[0]?.documentNumber ?? null;
   }
 
@@ -411,7 +412,13 @@ export class PrismaOmManualRepository implements OmManualRepository {
     const row = await prisma.omManualDraft.findUnique({
       where: { documentNumber },
     });
-    return row ? toRecord(row) : null;
+    if (row) return toRecord(row);
+    // Same number ignoring case / dash kind (register already does this). Caps rename vs a
+    // mixed-case stored row must still open the book, not 404 and fork a twin on Save.
+    const stored = await this.findStoredNumber(documentNumber);
+    if (!stored || stored === documentNumber) return null;
+    const loose = await prisma.omManualDraft.findUnique({ where: { documentNumber: stored } });
+    return loose ? toRecord(loose) : null;
   }
 
   /** How many rows of one kind exist, for "showing N of M" when a list is capped. */

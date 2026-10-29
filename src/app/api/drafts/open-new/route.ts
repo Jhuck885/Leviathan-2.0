@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { storeNewNumberedBook } from '@/lib/draft-cabinet';
 import { SupersededBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
+import { bookMatchAmbiguousResponse } from '@/lib/book-match-ambiguous';
 
 export const runtime = 'nodejs';
 
@@ -22,6 +23,8 @@ export async function POST(req: NextRequest) {
     const saved = await storeNewNumberedBook(session.user.email, body && typeof body === 'object' ? body : {}, { existingRow });
     return NextResponse.json(saved);
   } catch (err) {
+    const ambiguous = bookMatchAmbiguousResponse(err);
+    if (ambiguous) return ambiguous;
     if (err instanceof RegisterGateError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

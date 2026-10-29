@@ -41,3 +41,9 @@ export function bookRole(documentNumber: unknown, book?: BookLike): BookRole {
   if (typeof ctx.masterOf === 'string' && ctx.masterOf.trim()) return 'master';
   return 'working';
 }
+
+/** /api/masters/link only accepts Working or Master numbers (placeholders). */
+export function mastersLinkApplies(role: BookRole): boolean {
+  return role === 'working' || role === 'master';
+}
+

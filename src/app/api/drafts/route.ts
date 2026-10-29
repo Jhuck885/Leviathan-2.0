@@ -5,6 +5,7 @@ import { listBooks, saveBook } from '@/lib/draft-cabinet';
 import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
 import { BookAccessError, MasterStaleError } from '@/lib/book-access';
+import { bookMatchAmbiguousResponse } from '@/lib/book-match-ambiguous';
 
 export const runtime = 'nodejs';
 
@@ -36,11 +37,24 @@ export async function POST(req: NextRequest) {
     const saved = await saveBook(session.user.email, body, { requireRegisterRow: true });
     return NextResponse.json({ draft: body, ...saved });
   } catch (err) {
+    const ambiguous = bookMatchAmbiguousResponse(err);
+    if (ambiguous) return ambiguous;
     if (err instanceof MasterStaleError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }
     if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
-    if (err instanceof SupersededBookError || err instanceof UnregisteredBookError) {
+    if (err instanceof SupersededBookError) {
+      return NextResponse.json(
+        {
+          error: err.message,
+          code: err.code,
+          currentRevision: err.currentRevision,
+          ...(err.currentDocumentNumber ? { currentDocumentNumber: err.currentDocumentNumber } : {}),
+        },
+        { status: 409 }
+      );
+    }
+    if (err instanceof UnregisteredBookError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }
     if (err instanceof RegisterGateError) {

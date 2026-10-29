@@ -5,6 +5,7 @@ import {
   isOmAutosaveOn,
   setOmAutosaveOn,
   isMasterAutosaveLocked,
+  isSupersededAutosaveLocked,
   OM_AUTOSAVE_EVENT,
 } from '@/lib/om-builder-autosave';
 
@@ -26,6 +27,13 @@ export function OmAutosaveToggle() {
 
   const locked = masterLocked;
   const shownOn = locked ? false : on;
+  const tip = locked
+    ? isSupersededAutosaveLocked()
+      ? 'Superseded revisions are read-only'
+      : 'Autosave is off on Masters — only Save Draft writes (goes live for everyone)'
+    : shownOn
+      ? 'AutoSave on — this browser as you type, Google Drive ~10 seconds after you pause'
+      : 'AutoSave off — only Save Draft writes';
 
   return (
     <button
@@ -35,19 +43,13 @@ export function OmAutosaveToggle() {
       aria-disabled={locked || undefined}
       disabled={locked}
       aria-label={shownOn ? 'AutoSave on' : 'AutoSave off'}
-      title={
-        locked
-          ? 'Autosave is off on Masters — only Save Draft writes (goes live for everyone)'
-          : shownOn
-            ? 'AutoSave on — this browser as you type, Google Drive ~10 seconds after you pause'
-            : 'AutoSave off — only Save Draft writes'
-      }
+      title={tip}
       onClick={() => {
         if (locked) return;
         setOmAutosaveOn(!shownOn);
       }}
       className={
-        'flex items-center gap-1.5 shrink-0 px-1 py-0.5 rounded ' +
+        'group relative flex items-center gap-1.5 shrink-0 px-1 py-0.5 rounded ' +
         (locked ? 'opacity-60 cursor-not-allowed' : 'hover:bg-white/10')
       }
     >
@@ -66,6 +68,13 @@ export function OmAutosaveToggle() {
             (shownOn ? 'left-4' : 'left-0.5')
           }
         />
+      </span>
+      <span
+        role="tooltip"
+        data-testid="om-autosave-tooltip"
+        className="pointer-events-none absolute left-1/2 top-full z-50 mt-1 hidden -translate-x-1/2 whitespace-nowrap rounded bg-[#1C1C1C] px-2 py-1 text-[10px] font-medium text-white shadow group-hover:block group-focus-visible:block"
+      >
+        {tip}
       </span>
     </button>
   );

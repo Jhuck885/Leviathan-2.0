@@ -9,6 +9,7 @@ import { isOwner } from '@/lib/owner';
 import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
 import { assertBookAccess, BookAccessError, MasterStaleError } from '@/lib/book-access';
+import { bookMatchAmbiguousResponse } from '@/lib/book-match-ambiguous';
 import { bookRole, looksPlaceholder } from '@/lib/om-book-role';
 import { preserveLinkCtx, WORKING_OF_KEY } from '@/lib/om-master-link';
 
@@ -87,6 +88,8 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ok: true, configured: true, ...saved });
   } catch (err) {
+    const ambiguous = bookMatchAmbiguousResponse(err);
+    if (ambiguous) return ambiguous;
     if (err instanceof MasterStaleError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }

@@ -44,6 +44,7 @@ import { xrefJumpHint } from '@/lib/om-xref-jump';
 import { useXrefContext, type XrefContextValue } from './om-xref-context';
 import { ScriptGlyph } from './OmScriptButtons';
 import { OM_TOGGLE_PRESSED } from './om-toggle-style';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 
@@ -469,6 +470,7 @@ export function RichTextArea({
   toolbarSlot,
   xrefButton = true,
 }: Props) {
+  const builderReadOnly = useBuilderReadOnly();
   const rootRef = useRef<HTMLDivElement>(null);
   const focusedRef = useRef(false);
   const lastRef = useRef(value);
@@ -1307,16 +1309,17 @@ export function RichTextArea({
 
   return (
     <div className="w-full">
-      {toolbarSlot ? (toolbarSlot.el && toolbarSlot.shown ? createPortal(toolbar, toolbarSlot.el) : null) : toolbar}
+      {builderReadOnly ? null : toolbarSlot ? (toolbarSlot.el && toolbarSlot.shown ? createPortal(toolbar, toolbarSlot.el) : null) : toolbar}
       <div
         ref={rootRef}
-        contentEditable
+        contentEditable={!builderReadOnly}
         suppressContentEditableWarning
         role="textbox"
         aria-multiline="true"
+        aria-readonly={builderReadOnly || undefined}
         spellCheck
         lang="en"
-        data-placeholder={placeholder || ''}
+        data-placeholder={builderReadOnly ? undefined : (placeholder || '')}
         onFocus={() => {
           focusedRef.current = true;
           syncBold();
@@ -1440,8 +1443,12 @@ export function RichTextArea({
         }}
         style={{ minHeight: Math.max(70, rows * 22) }}
         className={
-          className ||
-          'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'
+          builderReadOnly
+            ? (className
+                ? `${className} bg-[#F5F6F7] text-[#1C1C1C] border-gray-200`
+                : 'w-full text-[13px] py-2 pr-2.5 border border-gray-200 rounded bg-[#F5F6F7] text-[#1C1C1C]')
+            : className ||
+              'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'
         }
       />
     </div>

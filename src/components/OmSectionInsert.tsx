@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { isSoloPage } from '@/lib/om-custom-buckets';
 import type { SectionLevel } from '@/lib/om-template';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 export interface CustomSection {
   id: string;
@@ -112,6 +113,7 @@ export function OmSectionInsert({
   open: openProp,
   onOpenChange,
 }: Props) {
+  const builderReadOnly = useBuilderReadOnly();
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
   const setOpen = (v: boolean) => (openProp === undefined ? setOwnOpen(v) : onOpenChange?.(v));
@@ -140,6 +142,8 @@ export function OmSectionInsert({
     () => previewLevel4(contextNum, major),
     [contextNum, major]
   );
+
+  if (builderReadOnly) return null;
 
   function handleAdd() {
     const name = title.trim() || 'Untitled';
