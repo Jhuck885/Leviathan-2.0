@@ -10,7 +10,6 @@ import {
   normalizeHex,
   displayLineHtml,
   serializeLineEl,
-  BULLET_OPTIONS,
   listMarkOf,
   withListMark,
   canonicalizeRichText,
@@ -44,6 +43,7 @@ import { xrefJumpHint } from '@/lib/om-xref-jump';
 import { useXrefContext, type XrefContextValue } from './om-xref-context';
 import { ScriptGlyph } from './OmScriptButtons';
 import { OM_TOGGLE_PRESSED } from './om-toggle-style';
+import { FormatMenu, type FormatAction, type FormatActive, type FormatAlign } from './FormatMenu';
 
 const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
 
@@ -435,6 +435,54 @@ function scriptAtSelection(root: HTMLElement): RichScript | null {
   return found;
 }
 
+
+/** True when the caret is in, or every non-empty selected character has, the mark matching `sel`. */
+function selectionHasMark(root: HTMLElement, sel: string): boolean {
+  const selection = window.getSelection();
+  if (!selection || !selection.rangeCount) return false;
+  const range = selection.getRangeAt(0);
+  if (!root.contains(range.startContainer)) return false;
+  const markAt = (node: Node) =>
+    !!(node.nodeType === 1 ? (node as Element) : node.parentElement)?.closest(sel);
+  if (range.collapsed) return markAt(range.startContainer);
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  let any = false;
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+    if (!(n.nodeValue || '').trim() || !range.intersectsNode(n)) continue;
+    any = true;
+    if (!markAt(n)) return false;
+  }
+  return any;
+}
+
+function readFormatActive(root: HTMLElement | null, script: RichScript | null, boldPressed: boolean, boldDefault?: boolean): FormatActive {
+  const align: FormatAlign = (() => {
+    if (!root) return 'left';
+    const sel = window.getSelection();
+    const node = sel && sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
+    const line = node ? closestLine(node) : lineEls(root)[0];
+    const a = (line?.dataset.align as FormatAlign | undefined) || 'left';
+    return a === 'center' || a === 'right' || a === 'justify' ? a : 'left';
+  })();
+  const listMark = (() => {
+    if (!root) return null;
+    const sel = window.getSelection();
+    const node = sel && sel.rangeCount ? sel.getRangeAt(0).startContainer : null;
+    const line = node ? closestLine(node) : null;
+    if (!line) return null;
+    return listMarkOf(serializeLineEl(line));
+  })();
+  return {
+    bold: boldDefault !== undefined ? boldPressed : !!(root && selectionHasMark(root, 'strong.om-b, .om-b')),
+    italic: !!(root && selectionHasMark(root, 'em.om-i, .om-i')),
+    underline: !!(root && selectionHasMark(root, 'u.om-u, .om-u')),
+    sub: script === 'sub',
+    sup: script === 'sup',
+    listMark,
+    align,
+  };
+}
+
 function refreshLine(el: HTMLElement) {
   const indent = parseInt(el.dataset.indent || '0', 10) || 0;
   const text = serializeLineEl(el);
@@ -482,9 +530,11 @@ export function RichTextArea({
   const [xrefQuery, setXrefQuery] = useState('');
   // Lights the x₂ or x² button while the caret or selection is in that kind of text.
   const [script, setScript] = useState<RichScript | null>(null);
+  const [, setSelTick] = useState(0);
   const readScript = () => {
     const root = rootRef.current;
     setScript(root ? scriptAtSelection(root) : null);
+    setSelTick((n) => n + 1);
   };
   const [boldPressed, setBoldPressed] = useState(true);
 
@@ -1104,56 +1154,40 @@ export function RichTextArea({
           rememberRange();
         }}
       >
-        <select
-          defaultValue=""
-          aria-label="Format"
-          onMouseDown={() => {
-            rememberRange();
+        <FormatMenu
+          compact={compact}
+          active={readFormatActive(rootRef.current, script, boldPressed, boldDefault)}
+          onRemember={() => {
+            const sel = window.getSelection();
+            const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+            if (range && !range.collapsed && String(range).length) rememberRange();
+            else rememberCaret();
           }}
-          onChange={(e) => {
-            const picked = e.currentTarget.value;
-            e.currentTarget.value = '';
-            if (!picked) return;
-            if (picked === 'smaller') applySize(-1);
-            else if (picked === 'larger') applySize(1);
-            else if (picked === 'bold') applyWrap('bold');
-            else if (picked === 'italic') applyWrap('italic');
-            else if (picked === 'underline') applyWrap('underline');
-            else if (picked === 'sub' || picked === 'sup') applyScript(picked);
-            else if (picked === 'link') applyLink();
-            else if (picked === 'unlink') removeLink();
-            else if (picked === 'indent') applyIndent(false);
-            else if (picked === 'outdent') applyIndent(true);
-            else if (picked === 'left' || picked === 'center' || picked === 'right' || picked === 'justify') applyLineAlign(picked);
-            else if (picked.startsWith('bullet:')) {
-              const opt = BULLET_OPTIONS[Number(picked.slice(7))];
-              if (opt) applyBullet(opt.mark);
+          onDismiss={() => {
+            rootRef.current?.focus({ preventScroll: true });
+            restoreSaved();
+          }}
+          onAction={(action: FormatAction) => {
+            rootRef.current?.focus({ preventScroll: true });
+            if (typeof action === 'object' && 'bullet' in action) {
+              applyBullet(action.bullet);
+              return;
+            }
+            if (action === 'smaller') applySize(-1);
+            else if (action === 'larger') applySize(1);
+            else if (action === 'bold') applyWrap('bold');
+            else if (action === 'italic') applyWrap('italic');
+            else if (action === 'underline') applyWrap('underline');
+            else if (action === 'sub' || action === 'sup') applyScript(action);
+            else if (action === 'link') applyLink();
+            else if (action === 'unlink') removeLink();
+            else if (action === 'indent') applyIndent(false);
+            else if (action === 'outdent') applyIndent(true);
+            else if (action === 'left' || action === 'center' || action === 'right' || action === 'justify') {
+              applyLineAlign(action);
             }
           }}
-          className="text-[11px] h-7 px-2 rounded border border-gray-300 bg-white text-gray-800"
-        >
-          <option value="">Format</option>
-          <option value="smaller">Smaller</option>
-          <option value="larger">Larger</option>
-          <option value="bold">{boldDefault !== undefined && boldPressed ? 'Bold \u2713' : 'Bold'}</option>
-          <option value="italic">Italic</option>
-          <option value="underline">Underline</option>
-          <option value="sub">Subscript</option>
-          <option value="sup">Superscript</option>
-          {BULLET_OPTIONS.map((opt, index) => (
-            <option key={opt.mark} value={`bullet:${index}`}>
-              {opt.label}
-            </option>
-          ))}
-          <option value="link">Link (add or edit)</option>
-          <option value="unlink">Remove link</option>
-          <option value="indent">Indent</option>
-          <option value="outdent">Outdent</option>
-          <option value="left">Left</option>
-          <option value="center">Center</option>
-          <option value="right">Right</option>
-          <option value="justify">Justify</option>
-        </select>
+        />
         {boldDefault !== undefined ? (
           <button
             type="button"
