@@ -89,7 +89,14 @@ function renderTocTable(tbl: SectionTable): string {
   return html;
 }
 
-function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string): string {
+function renderGridTable(
+  tbl: SectionTable,
+  blue: string,
+  assignedTitle?: string,
+  claimStartPage?: () => boolean
+): string {
+  const startPage =
+    tbl.startOnNewPage === true && (claimStartPage ? claimStartPage() : true);
   const widths =
     tbl.colWidths && tbl.colWidths.length === tbl.headers.length
       ? tbl.colWidths
@@ -124,7 +131,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
 
   const tableWidth = resolvedTableWidth(tbl.widthPct);
   const widthCss = tableWidth >= 100 ? 'calc(100% - 2px)' : `${tableWidth}%`;
-  let html = `<div class="om-table-block${tbl.keepTogether === true ? ' om-table-keep' : ''}" style="margin:12px 0 18px;overflow:visible;">`;
+  let html = `<div class="om-table-block${tbl.keepTogether === true ? ' om-table-keep' : ''}${startPage ? ' om-start-page' : ''}" style="margin:12px 0 18px;overflow:visible;">`;
 
   // An unnumbered table prints its own title (any old number taken off) and no "Table M-N".
   const ownTitle = tbl.numbered === false ? stripTableNumberPrefix(tbl.title || '') : tbl.title;
@@ -171,20 +178,29 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
 }
 
 
-export function renderStandaloneTableHtml(tbl: SectionTable, projectType: string): string {
-  return renderGridTable(tbl, tableHeaderBlue(projectType));
+export function renderStandaloneTableHtml(
+  tbl: SectionTable,
+  projectType: string,
+  claimStartPage?: () => boolean
+): string {
+  return renderGridTable(tbl, tableHeaderBlue(projectType), undefined, claimStartPage);
 }
 
 /** One table as it prints in a section body (Attachment Index, info table, or grid table with its caption). */
-export function renderSectionTableHtml(tbl: SectionTable, blue: string, caption?: string): string {
+export function renderSectionTableHtml(
+  tbl: SectionTable,
+  blue: string,
+  caption?: string,
+  claimStartPage?: () => boolean
+): string {
   if (tbl.variant === 'toc') return renderTocTable(tbl);
-  if (tbl.variant === 'info') return renderGridTable(tbl, blue);
-  return renderGridTable(tbl, blue, caption);
+  if (tbl.variant === 'info') return renderGridTable(tbl, blue, undefined, claimStartPage);
+  return renderGridTable(tbl, blue, caption, claimStartPage);
 }
 
 /** One table as it prints on a full page or the revision page (no caption). */
-export function renderPageTableHtml(tbl: SectionTable, blue: string): string {
-  return renderGridTable(tbl, blue);
+export function renderPageTableHtml(tbl: SectionTable, blue: string, claimStartPage?: () => boolean): string {
+  return renderGridTable(tbl, blue, undefined, claimStartPage);
 }
 
 let lastTableCaptions: Map<string, string> = new Map();
@@ -196,7 +212,10 @@ export function renderMediaHtml(
   projectType: string,
   tableCaptions?: Map<string, string>,
   safetyLegend?: unknown,
-  renderTextBox?: (box: SectionTextBox) => string
+  renderTextBox?: (box: SectionTextBox) => string,
+  claimStartPage?: () => boolean,
+  /** Clear lastForcedBreak after a contentful media item so the next sibling can claim startOnNewPage. */
+  markPageContent?: () => void
 ): string {
   const captions = tableCaptions || lastTableCaptions;
   const media = getMedia(mediaMap, sectionKey);
@@ -217,7 +236,10 @@ export function renderMediaHtml(
   order.forEach((ref, i) => {
     if (ref.kind === 'alert') {
       const al = media.alerts.find((a) => a.id === ref.id);
-      if (al) html += renderSafetyAlertHtml(al, blue, safetyLegend);
+      if (al) {
+        html += renderSafetyAlertHtml(al, blue, safetyLegend);
+        markPageContent?.();
+      }
       return;
     }
     if (ref.kind === 'image') return;
@@ -229,7 +251,9 @@ export function renderMediaHtml(
     }
     const tbl = media.tables.find((t) => t.id === ref.id);
     if (!tbl) return;
-    html += renderSectionTableHtml(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`));
+    html += renderSectionTableHtml(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`), claimStartPage);
+    // Table HTML is content on the page (whether or not it claimed a break).
+    markPageContent?.();
   });
 
   return html;
