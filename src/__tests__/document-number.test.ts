@@ -56,7 +56,7 @@ describe('document number', () => {
   });
 });
 
-describe('FloBoy Cortex packaged document numbers (FloBoy-Cortex-OMM-REV…)', () => {
+describe('FloBoy Cortex packaged document numbers (FLOBOY-CORTEX-OMM-REV…)', () => {
   const cortex = FLOBOY_STATIONS.find((s) => s.id === 'cortex')!;
   const fbParts = {
     ...parts,
@@ -67,14 +67,14 @@ describe('FloBoy Cortex packaged document numbers (FloBoy-Cortex-OMM-REV…)', (
   } as DocumentNumberParts;
 
   it('exposes Cortex as the packaged doc with fixed documentBase', () => {
-    expect(cortex.documentBase).toBe('FloBoy-Cortex-OMM');
+    expect(cortex.documentBase).toBe('FLOBOY-CORTEX-OMM');
     expect(cortex.baseKey).toBe('FB|Cortex|OMM');
     expect(cortex.label).toBe('Cortex');
   });
 
-  it('builds FloBoy-Cortex-OMM-REV… and parses back with fixed baseKey', () => {
+  it('builds FLOBOY-CORTEX-OMM-REV… and parses back with fixed baseKey', () => {
     const num = buildDocumentNumber(fbParts);
-    expect(num).toBe('FloBoy-Cortex-OMM-REV0.1');
+    expect(num).toBe('FLOBOY-CORTEX-OMM-REV0.1');
     expect(parseDocumentNumber(num!)).toEqual({
       projectType: 'FB',
       projectNumber: 'Cortex',
@@ -87,7 +87,7 @@ describe('FloBoy Cortex packaged document numbers (FloBoy-Cortex-OMM-REV…)', (
 
   it('revises only the REV segment', () => {
     const num = buildDocumentNumber({ ...fbParts, revision: '0.1' })!;
-    expect(replaceRevisionSegment(num, '0.2')).toBe('FloBoy-Cortex-OMM-REV0.2');
+    expect(replaceRevisionSegment(num, '0.2')).toBe('FLOBOY-CORTEX-OMM-REV0.2');
   });
 
   it('refuses FB without a known packaged doc id', () => {
@@ -103,5 +103,16 @@ describe('FloBoy Cortex packaged document numbers (FloBoy-Cortex-OMM-REV…)', (
       revision: '0',
       baseKey: 'FB|9999997|OMM',
     });
+  });
+
+  it('legacy mixed-case FloBoy-Cortex-OMM-REV… parses to the same baseKey', () => {
+    expect(parseDocumentNumber('FloBoy-Cortex-OMM-REV0.1')).toEqual({
+      projectType: 'FB',
+      projectNumber: 'Cortex',
+      docType: 'OMM',
+      revision: '0.1',
+      baseKey: 'FB|Cortex|OMM',
+    });
+    expect(replaceRevisionSegment('FloBoy-Cortex-OMM-REV0.1', '0.2')).toBe('FLOBOY-CORTEX-OMM-REV0.2');
   });
 });

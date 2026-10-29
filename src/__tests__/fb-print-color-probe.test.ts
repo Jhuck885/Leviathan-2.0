@@ -17,7 +17,7 @@ import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
 const OUT = '/workspace/lev2-floboy/shots/cortex';
 const BOOK = {
-  documentNumber: 'FloBoy-Cortex-OMM-REV0.1',
+  documentNumber: 'FLOBOY-CORTEX-OMM-REV0.1',
   projectType: 'FB',
   projectNumber: 'Cortex',
   docType: 'OMM',
@@ -75,7 +75,7 @@ describe('FB print colour probe (designer rev2.2)', () => {
           cssHasFtx: css.includes(FTX_BRAND_BLUE),
           htmlHasFtx: html.toUpperCase().includes('00468B'),
           anyGreen: /#2E7D32/i.test(css + header + cover + html),
-          coverLine: /FloBoy-Cortex-OMM/.test(cover),
+          coverLine: /FLOBOY-CORTEX-OMM/.test(cover),
         },
         null,
         2
@@ -85,7 +85,7 @@ describe('FB print colour probe (designer rev2.2)', () => {
     expect(css).toContain(FTX_BRAND_BLUE);
     expect(html.toUpperCase()).toContain('00468B');
     expect(css + header + cover + html).not.toMatch(/#2E7D32/i);
-    expect(cover).toMatch(/FloBoy-Cortex-OMM/);
+    expect(cover).toMatch(/FLOBOY-CORTEX-OMM/);
     expect(brandLogoDataUrl('FB')).toBe('/branding/MCI_FLOBOY_Primary_Logo.png');
   });
 });

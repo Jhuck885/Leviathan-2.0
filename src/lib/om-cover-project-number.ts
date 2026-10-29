@@ -1,4 +1,5 @@
 import { isPlaceholderDocNumber } from './om-unnumbered';
+import { floboyPackagedByDocumentBase } from '@/domain/config/floboy-stations';
 
 
 const SEP = /[\u2013\u2014-]/;
@@ -51,12 +52,9 @@ export function coverProjectNumberLine(ctx: {
   if (/^PCN[-–—]/i.test(doc)) return doc;
   const parts = tokens(doc);
 
-  // FloBoy packaged: FloBoy-Cortex-OMM-REV… → cover line FloBoy-Cortex-OMM (REV stripped).
-  if (/^FloBoy-/i.test(doc)) {
-    const withoutRev = doc.replace(/-REV[0-9A-Za-z.]+$/i, '');
-    if (withoutRev && withoutRev !== doc) return withoutRev;
-    if (/^FloBoy-.+-OMM$/i.test(doc)) return doc;
-  }
+  // FloBoy packaged: …-REV… → cover line FLOBOY-CORTEX-OMM (canonical; legacy case folded).
+  const floPkg = floboyPackagedByDocumentBase(doc);
+  if (floPkg) return floPkg.documentBase;
 
   let type = '';
   let num = '';

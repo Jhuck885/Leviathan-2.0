@@ -13,7 +13,7 @@ type Props = {
 
 /**
  * Non-owner Master info bar (Designer spec-rev3 §5): under the strip, Create document from Master.
- * FloBoy Cortex: same button; generator opens Current or registers FloBoy-Cortex-OMM-REV… (no new numbers).
+ * FloBoy Cortex: same button; generator opens Current or registers FLOBOY-CORTEX-OMM-REV… (no new numbers).
  */
 export function MasterReadOnlyBar({ masterNumber, publishedOn = '', projectType = '' }: Props) {
   const dateLabel = formatPublishedOnYmd(publishedOn);
