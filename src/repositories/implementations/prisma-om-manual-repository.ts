@@ -411,7 +411,13 @@ export class PrismaOmManualRepository implements OmManualRepository {
     const row = await prisma.omManualDraft.findUnique({
       where: { documentNumber },
     });
-    return row ? toRecord(row) : null;
+    if (row) return toRecord(row);
+    // Same number ignoring case / dash kind (register already does this). Caps rename vs a
+    // mixed-case stored row must still open the book, not 404 and fork a twin on Save.
+    const stored = await this.findStoredNumber(documentNumber);
+    if (!stored || stored === documentNumber) return null;
+    const loose = await prisma.omManualDraft.findUnique({ where: { documentNumber: stored } });
+    return loose ? toRecord(loose) : null;
   }
 
   /** How many rows of one kind exist, for "showing N of M" when a list is capped. */

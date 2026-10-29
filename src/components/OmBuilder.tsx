@@ -76,6 +76,7 @@ import {
   persistOmDraftLocal,
   isOmAutosaveOn,
   setMasterAutosaveLocked,
+  setSupersededAutosaveLocked,
   OM_AUTOSAVE_EVENT,
   applyLocalDraftSidecars,
 } from '@/lib/om-builder-autosave';
@@ -162,6 +163,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   newerElsewhereRef.current = newerElsewhere;
   // The server refused the save because this revision is superseded: its message, shown in full.
   const [supersededMsg, setSupersededMsg] = useState('');
+  // Current revision's document number (Open action). Empty when unknown.
+  const [supersededCurrentDoc, setSupersededCurrentDoc] = useState('');
+  const supersededRef = useRef(false);
   // When this tab first kept a save in this browser during the hold (0: none).
   const heldSinceRef = useRef(0);
   const skipLocalOnLeaveRef = useRef(false);
@@ -306,6 +310,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       }
       // Autosave is off on Masters: each silent save would go live for everyone. Explicit Save Draft only.
       if (skipSilentMasterServerSave(silent, ctx.documentNumber, ctx)) return { kind: 'none' };
+      // Superseded revision: read-only. No server save attempts (no connection-error modal).
+      if (supersededRef.current) return { kind: 'none' };
       // When this save took its copy of the book: an owed save marked before it is paid once it lands.
       const copiedAt = Date.now();
       const liveMedia = mediaMapRef.current || mediaMap;
@@ -384,7 +390,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           };
         }
         const raw = await res.text();
-        let data: { ok?: boolean; error?: string; source?: string; code?: string; savedAt?: string; updatedAt?: string } = {};
+        let data: { ok?: boolean; error?: string; source?: string; code?: string; savedAt?: string; updatedAt?: string; currentDocumentNumber?: string; currentRevision?: string } = {};
         let needsAuth = false;
         try {
           data = raw ? JSON.parse(raw) : {};
@@ -530,13 +536,23 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           clearDraftStatusLater(8000);
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
-                const superseded = data.code === SUPERSEDED_CODE && !!data.error;
-        if (superseded) setSupersededMsg(data.error || '');
+        const superseded = data.code === SUPERSEDED_CODE && !!data.error;
+        if (superseded) {
+          const msg = String(data.error || '');
+          const currentDoc = String(data.currentDocumentNumber || '').trim();
+          supersededRef.current = true;
+          setSupersededAutosaveLocked(true);
+          setSupersededMsg(msg);
+          if (currentDoc) setSupersededCurrentDoc(currentDoc);
+          // Quiet: no "Couldn't save" status, no connection-error overlay.
+          setDraftStatus('');
+          return { kind: 'none' };
+        }
         // A failed save says so and stays (red) until the next save lands.
         setDraftStatus(
           result.kind !== 'browser-only'
             ? ''
-            : SAVE_FAILED_STATUS + ' ' + (superseded ? 'Saved in this browser only.' : 'Saved in this browser only. ' + result.reason)
+            : SAVE_FAILED_STATUS + ' Saved in this browser only. ' + result.reason
         );
         if (result.kind !== 'browser-only') clearDraftStatusLater(8000);
         return result;
@@ -572,6 +588,17 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     setMasterAutosaveLocked(isMaster);
     return () => setMasterAutosaveLocked(false);
   }, [ctx]);
+  // Superseded: keep AutoSave locked for the open session; clear on leave.
+  useEffect(() => {
+    if (supersededMsg) {
+      supersededRef.current = true;
+      setSupersededAutosaveLocked(true);
+    }
+    return () => {
+      supersededRef.current = false;
+      setSupersededAutosaveLocked(false);
+    };
+  }, [supersededMsg]);
   useEffect(() => {
     if (!ctx || bookRole(ctx.documentNumber, ctx) !== 'master') return;
     if (unsaved) setDraftStatus('Unsaved changes');
@@ -920,6 +947,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             serverSavedAtRef.current = String(data.draft.updatedAt || data.draft.savedAt || '');
             const pub = String(data.draft.publishedOn || '').trim() || publishedOnYmd(data.draft.updatedAt || data.draft.savedAt);
             if (pub) setPublishedOn(pub);
+            // Loose getFull may return a different stored spelling (caps rename). Adopt it so saves
+            // do not fork a twin row under the typed casing.
+            const storedNum = String(data.draft.documentNumber || '').trim();
+            if (storedNum && storedNum !== parsed.documentNumber) {
+              parsed = { ...parsed, documentNumber: storedNum };
+            }
             serverDraft = {
               ...(data.draft.role === 'master' ? { role: 'master' as const } : {}),
               fields: data.draft.fields,
@@ -933,6 +966,20 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
               updatedAt: data.draft.updatedAt,
               createdAt: data.draft.createdAt,
             };
+            // Open-time superseded: lock read-only before any AutoSave fires.
+            if (data.register?.status === 'Superseded') {
+              const msg = String(
+                data.register.message ||
+                  (data.register.currentRevision
+                    ? `This revision is superseded by REV ${data.register.currentRevision}. Open REV ${data.register.currentRevision} to edit.`
+                    : 'This revision is superseded. Open the current revision to edit.')
+              );
+              const currentDoc = String(data.register.currentDocumentNumber || '').trim();
+              supersededRef.current = true;
+              setSupersededAutosaveLocked(true);
+              setSupersededMsg(msg);
+              if (currentDoc) setSupersededCurrentDoc(currentDoc);
+            }
           } else if (res.status === 404) {
             // Server never distinguishes Working from missing. Use this browser's own context only.
             if (bookRole(parsed.documentNumber, openedCtx) === 'working') {
@@ -1527,6 +1574,26 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       draftStatus={draftStatus}
       draftTone={saveTone}
       draftAlert={supersededMsg}
+      draftAlertAction={
+        supersededMsg && supersededCurrentDoc
+          ? {
+              label: (() => {
+                const m = supersededMsg.match(/REV\s+([A-Za-z0-9]+(?:\.[A-Za-z0-9]+)*)/i);
+                return m ? `Superseded, open REV ${m[1]}` : 'Superseded, open current revision';
+              })(),
+              onClick: () => {
+                const n = supersededCurrentDoc;
+                try {
+                  localStorage.setItem('mci_om_load_from_server', n);
+                  localStorage.setItem('mci_om_context', JSON.stringify({ documentNumber: n, num: n }));
+                } catch {
+                  /* ignore */
+                }
+                window.location.assign(omBuilderHref(n));
+              },
+            }
+          : null
+      }
       dirty={unsaved}
       savedAt={() => serverSavedAtRef.current}
       onOpenedWorking={(n) => {

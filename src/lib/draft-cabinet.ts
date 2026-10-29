@@ -274,7 +274,10 @@ async function refuseSupersededSave(
     entry = await getPrismaDocumentRegisterRepository().getByDocumentNumber(documentNumber);
     if (entry?.status !== 'Superseded') return { checked: true, failed: false, entry };
     const current = await revisionAfter(entry);
-    throw new SupersededBookError(current);
+    const currentRow = entry.baseKey
+      ? await getPrismaDocumentRegisterRepository().getCurrentByBaseKey(entry.baseKey)
+      : null;
+    throw new SupersededBookError(current, currentRow?.documentNumber || entry.supersededBy || '');
   } catch (err) {
     if (err instanceof SupersededBookError) throw err;
     console.error('register check before save', err);

@@ -21,6 +21,14 @@ export function loadLocalMediaMirror(documentNumber: string): MediaMap | null {
   }
 }
 
+/** Quota / write failures: warn once per page load, never spam the console on every keystroke. */
+let mediaMirrorQuotaWarned = false;
+
+/** Test helper: reset the once-warn flag. */
+export function resetLocalMediaMirrorQuotaWarn(): void {
+  mediaMirrorQuotaWarned = false;
+}
+
 export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): void {
   if (typeof window === 'undefined' || !documentNumber) return;
   const json = JSON.stringify(map || {});
@@ -30,7 +38,10 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
       throw new Error('Local storage is full');
     }
   } catch (err) {
-    console.warn('Local media mirror save failed (quota?):', err);
+    if (!mediaMirrorQuotaWarned) {
+      mediaMirrorQuotaWarned = true;
+      console.warn('Local media mirror save failed (quota?):', err);
+    }
     try {
       const slim: MediaMap = {};
       Object.keys(map || {}).forEach((k) => {
@@ -47,7 +58,10 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
           (m.bodyAlign && m.bodyAlign !== 'left');
         if (has) slim[k] = m;
       });
-      localStorage.setItem(mediaKey(documentNumber), JSON.stringify(slim));
+      // Slim write also goes through room pruning so a full store does not throw again.
+      writeWithRoom(localStorage, () => localStorage.setItem(mediaKey(documentNumber), JSON.stringify(slim)), {
+        openDoc: documentNumber,
+      });
     } catch {
       
     }

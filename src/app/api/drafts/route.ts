@@ -40,7 +40,18 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }
     if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
-    if (err instanceof SupersededBookError || err instanceof UnregisteredBookError) {
+    if (err instanceof SupersededBookError) {
+      return NextResponse.json(
+        {
+          error: err.message,
+          code: err.code,
+          currentRevision: err.currentRevision,
+          ...(err.currentDocumentNumber ? { currentDocumentNumber: err.currentDocumentNumber } : {}),
+        },
+        { status: 409 }
+      );
+    }
+    if (err instanceof UnregisteredBookError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }
     if (err instanceof RegisterGateError) {

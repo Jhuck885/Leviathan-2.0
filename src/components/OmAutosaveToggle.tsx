@@ -5,6 +5,7 @@ import {
   isOmAutosaveOn,
   setOmAutosaveOn,
   isMasterAutosaveLocked,
+  isSupersededAutosaveLocked,
   OM_AUTOSAVE_EVENT,
 } from '@/lib/om-builder-autosave';
 
@@ -37,7 +38,9 @@ export function OmAutosaveToggle() {
       aria-label={shownOn ? 'AutoSave on' : 'AutoSave off'}
       title={
         locked
-          ? 'Autosave is off on Masters — only Save Draft writes (goes live for everyone)'
+          ? isSupersededAutosaveLocked()
+            ? 'Autosave is off — this revision is superseded. Open the current revision to edit.'
+            : 'Autosave is off on Masters — only Save Draft writes (goes live for everyone)'
           : shownOn
             ? 'AutoSave on — this browser as you type, Google Drive ~10 seconds after you pause'
             : 'AutoSave off — only Save Draft writes'

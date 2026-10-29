@@ -317,6 +317,7 @@ export function OmBuilderCanvas(props: {
   /** Save status colour: green after a confirmed save, red after a failed one. */
   draftTone?: SaveTone;
   draftAlert?: string;
+  draftAlertAction?: { label: string; onClick: () => void } | null;
   /** Check panel (builder-only; not in print). */
   checkPanel?: ReactNode;
   dirty?: boolean;
@@ -331,7 +332,7 @@ export function OmBuilderCanvas(props: {
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
-    saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
+    saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, draftAlertAction, checkPanel,
     dirty, savedAt, onOpenedWorking, onPublished,
   } = props;
   const owner = isOwner(useContext(SessionEmailContext));
@@ -587,6 +588,7 @@ export function OmBuilderCanvas(props: {
         draftStatus={draftStatus}
         draftTone={draftTone}
         draftAlert={draftAlert}
+        draftAlertAction={draftAlertAction}
         docCtx={ctx}
         dirty={!!dirty}
         savedAt={savedAt}

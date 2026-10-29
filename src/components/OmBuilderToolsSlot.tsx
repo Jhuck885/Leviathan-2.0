@@ -51,6 +51,8 @@ type Props = {
   draftTone?: SaveTone;
   /** A save refusal that must be read in full (superseded revision); shown under the strip, wrapping. */
   draftAlert?: string;
+  /** Clear action on the superseded banner (open the current revision). */
+  draftAlertAction?: { label: string; onClick: () => void } | null;
   /** Ctx for Working/Master badge and Publish controls. */
   docCtx?: { manualStatus?: unknown; masterName?: unknown; projectType?: unknown; workingOf?: unknown; documentNumber?: string };
   /** True when the builder has unsaved edits (disables Publish). */
@@ -120,6 +122,7 @@ export function OmBuilderToolsSlot({
   draftStatus = '',
   draftTone = null,
   draftAlert = '',
+  draftAlertAction = null,
   docCtx,
   dirty = false,
   savedAt = () => '',
@@ -294,9 +297,19 @@ export function OmBuilderToolsSlot({
           <div
             role="alert"
             data-testid="om-superseded"
-            className="max-w-5xl mx-auto px-4 py-2 rounded border border-amber-400 bg-amber-50 text-sm text-amber-900"
+            className="max-w-5xl mx-auto px-4 py-2 rounded border border-amber-400 bg-amber-50 text-sm text-amber-900 flex flex-wrap items-center gap-3"
           >
-            {draftAlert}
+            <p className="m-0 min-w-0 flex-1">{draftAlert}</p>
+            {draftAlertAction ? (
+              <button
+                type="button"
+                data-testid="om-superseded-open-current"
+                onClick={draftAlertAction.onClick}
+                className="inline-flex items-center text-[12px] font-semibold px-3 py-1.5 rounded bg-[#1565A3] text-white hover:bg-[#0F4F82] shrink-0"
+              >
+                {draftAlertAction.label}
+              </button>
+            ) : null}
           </div>
         </div>
       ) : null}
