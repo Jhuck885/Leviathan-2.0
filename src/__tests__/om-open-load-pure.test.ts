@@ -62,7 +62,7 @@ function openDraft(
     fields: { s1: 'synthetic body' },
     customSections: JSON.parse(JSON.stringify(customs)),
     sectionOverrides: { ...emptySectionOverrides(), numbers: { ...numbers } },
-    cover: { systemName: 'synthetic' },
+    cover: emptyCover(),
     revisionRows: [],
     mediaMap: {},
     ctx: { ...ctx },
