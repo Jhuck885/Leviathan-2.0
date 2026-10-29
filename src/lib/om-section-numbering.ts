@@ -521,12 +521,22 @@ export function insertCustomAfter(opts: {
   reservedParents?: string[];
   hiddenIds?: string[];
 }): InsertResult {
-  const { major, level, title, content, fixed, customs } = opts;
+  const { major, level, title, content, fixed } = opts;
   const contextNum = (opts.contextNum || String(major)).trim();
-  const prevOverrides = opts.numberOverrides || {};
+  const storedOverrides = opts.numberOverrides || {};
+  // Plan in display-densified shown-number space (same map print/TOC use). Load stays
+  // pure: this runs only on user insert, and the returned overrides are the edit result.
+  const densified = reflowSectionNumbers(
+    fixed,
+    opts.customs,
+    storedOverrides,
+    opts.hiddenIds || []
+  );
+  const customs = densified.customs;
+  const prevOverrides = densified.numberOverrides;
   const reserved = resolveReserved(fixed, opts.reservedParents);
   const refused = insertLevelRefusal(level, contextNum);
-  if (refused) return { customs, numberOverrides: prevOverrides, newSectionNum: '', refused };
+  if (refused) return { customs: opts.customs, numberOverrides: storedOverrides, newSectionNum: '', refused };
 
   const ctxParts = parseSectionNum(contextNum);
   let parent: string;

@@ -49,6 +49,7 @@ import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { displaySectionNum } from '@/lib/om-section-numbering';
+import { displayDensifiedFromState } from '@/lib/om-major-headings';
 import {
   type SectionOverrides,
   buildEffectiveToc,
@@ -450,32 +451,41 @@ export function OmBuilderCanvas(props: {
     () => Object.values(customSections).flat().map((s) => ({ id: s.id, sectionNum: s.sectionNum })),
     [customSections]
   );
+  // Display densify for shown numbers (print/TOC/canvas share this map). Stored overrides stay pure.
+  const displayNumbers = useMemo(
+    () => displayDensifiedFromState({ tpl, customSections, sectionOverrides }).numbers,
+    [tpl, customSections, sectionOverrides]
+  );
+  const displayOverrides = useMemo(
+    () => ({ ...sectionOverrides, numbers: displayNumbers }),
+    [sectionOverrides, displayNumbers]
+  );
   /** Same planner insertCustomAfter uses — OmSectionInsert preview slot must call this. */
   const insertPreviewFrom = useMemo(
     () => ({
       fixed: tpl.fixed,
       customs: Object.values(customSections).flat(),
-      numberOverrides: sectionOverrides.numbers || {},
+      numberOverrides: displayNumbers,
       hiddenIds: sectionOverrides.hidden || [],
     }),
-    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
+    [tpl.fixed, customSections, displayNumbers, sectionOverrides.hidden]
   );
   // Subsections of a landscape section print landscape with it; their toggle shows that (inherited).
   const landscapeNums = useMemo(
     () =>
-      landscapeSectionNums(sectionOverrides, (id) => {
+      landscapeSectionNums(displayOverrides, (id) => {
         const f = tpl.fixed.find(([fid]) => fid === id);
-        if (f) return resolveSectionNum(id, f[2], sectionOverrides);
+        if (f) return resolveSectionNum(id, f[2], displayOverrides);
         const m = /^s(\d+)$/.exec(id);
-        if (m) return resolveSectionNum(id, m[1], sectionOverrides);
+        if (m) return resolveSectionNum(id, m[1], displayOverrides);
         return customsFlat.find((c) => c.id === id)?.sectionNum ?? null;
       }),
-    [sectionOverrides, tpl, customsFlat]
+    [displayOverrides, tpl, customsFlat]
   );
   const landscapeFrom = useCallback((num: string) => landscapeParentNum(num, landscapeNums), [landscapeNums]);
   const tocEntries = useMemo(
-    () => buildEffectiveToc(tpl.officialToc, tpl.fixed, sectionOverrides, customSections),
-    [tpl, sectionOverrides, customSections]
+    () => buildEffectiveToc(tpl.officialToc, tpl.fixed, displayOverrides, customSections),
+    [tpl, displayOverrides, customSections]
   );
   const pdfBySec = useMemo(
     () => pdfPageCountsBySection(mediaMap, tpl.fixed, customsFlat, sectionOverrides),
@@ -538,7 +548,7 @@ export function OmBuilderCanvas(props: {
 
   // A page placed at a section that is not shown (or never was), or after a parent-only heading,
   // shows in the Standalone pages list (print puts it at the end) and nowhere else.
-  const anchorKeys = pageAnchorKeys(tpl.fixed, Object.values(customSections).flat(), sectionOverrides.numbers || {}, sectionOverrides.hidden || []);
+  const anchorKeys = pageAnchorKeys(tpl.fixed, Object.values(customSections).flat(), displayNumbers, sectionOverrides.hidden || []);
 
   // id: a custom section, whose pages store its id once its number changed.
   const pagesAt = (anchor: string, id?: string) =>
@@ -718,7 +728,7 @@ export function OmBuilderCanvas(props: {
             (major) => isHidden(majorBodyFieldId(major), sectionOverrides),
             extraMajors,
             {
-              numberOverrides: sectionOverrides.numbers || {},
+              numberOverrides: displayNumbers,
               customSections,
             }
           ).map(({ major, customOnly, shown }) => ({
@@ -788,13 +798,13 @@ export function OmBuilderCanvas(props: {
           const majorCustoms = underTemplateMajorCustoms(
             customSections[major] || [],
             major,
-            sectionOverrides.numbers || {}
+            displayNumbers
           );
           const orderedFields: { id: string; num: string }[] = [];
           const seenParent = new Set<string>();
           const renderedParent = new Set<string>();
           const parentDisplay = (templateNum: string) =>
-            resolveSectionNum(parentSlotId(templateNum), templateNum, sectionOverrides);
+            resolveSectionNum(parentSlotId(templateNum), templateNum, displayOverrides);
           const pushParent = (templateNum: string) => {
             const pid = fieldIdFromSectionNum(templateNum);
             if (seenParent.has(pid)) return;
@@ -811,7 +821,7 @@ export function OmBuilderCanvas(props: {
               if (implied) pushParent(implied);
               orderedFields.push({
                 id,
-                num: resolveSectionNum(id, templateNum, sectionOverrides),
+                num: resolveSectionNum(id, templateNum, displayOverrides),
               });
             });
           });
@@ -921,7 +931,7 @@ export function OmBuilderCanvas(props: {
                   onClick={() => toggleMajor(major)}
                 >
                   <h2 className="text-[13px] font-bold tracking-wide uppercase">
-                    Section {displaySectionNum((sectionOverrides.numbers?.[majorId] || '').trim() || String(major))} — {majorTitle}
+                    Section {displaySectionNum((displayNumbers[majorId] || '').trim() || String(major))} — {majorTitle}
                   </h2>
                   {isLandscape(majorId, sectionOverrides) && !isHidden(majorId, sectionOverrides) ? (
                     <span className="ml-2 mr-auto">
@@ -954,7 +964,7 @@ export function OmBuilderCanvas(props: {
                         onMediaChange={onMediaChange}
                         projectType={ctx.projectType}
                         major={major}
-                        sectionNum={(sectionOverrides.numbers?.[majorId] || '').trim() || String(major)}
+                        sectionNum={(displayNumbers[majorId] || '').trim() || String(major)}
                         pageAnchor={String(major)}
                         fixedNums={tpl.fixedNumsForMajor(major)}
                         existingCustoms={customSections[major] || []}
@@ -968,14 +978,14 @@ export function OmBuilderCanvas(props: {
                         onDelete={() => hideIds(idsForMajor(tpl.fixed, major))}
                         landscape={isLandscape(majorId, sectionOverrides)}
                         onToggleLandscape={() => toggleLandscape(majorId)}
-                        landscapeFrom={landscapeFrom((sectionOverrides.numbers?.[majorId] || '').trim() || String(major))}
+                        landscapeFrom={landscapeFrom((displayNumbers[majorId] || '').trim() || String(major))}
                       />
                       {pagesAt(String(major))}
                       {(() => {
                         const levelOne = levelOneReplacementsForTemplate(
                           customSections[major] || [],
                           major,
-                          sectionOverrides.numbers || {}
+                          displayNumbers
                         );
                         if (!levelOne.length) return null;
                         return (
@@ -1058,7 +1068,7 @@ export function OmBuilderCanvas(props: {
                             );
                           }
                         }
-                        const num = resolveSectionNum(id, templateNum, sectionOverrides);
+                        const num = resolveSectionNum(id, templateNum, displayOverrides);
                         const defTitle = fixedTitleById[id] || label;
                         const title = resolveSectionTitle(id, defTitle, sectionOverrides);
                         rows.push(renderField(id, num, title));

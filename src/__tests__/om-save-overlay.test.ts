@@ -430,7 +430,13 @@ describe('wiring in the app', () => {
     expect(b).toMatch(/const saveDraft = \(\) => \{\s*void requestSave\(\{ manual: true \}\);/);
     expect(b).toMatch(/onRetry=\{\(\) => void requestSave\(\{ manual: true \}\)\}/);
     expect(b).toMatch(/const overlayId = req\?\.manual \? saveOverlay\.controller\.start\(\) : undefined;/);
-    expect(b).toMatch(/if \(!isOmAutosaveOn\(\)\) return;\s*const t = window\.setTimeout\(\(\) => \{\s*if \(blankPendingRef\.current\) return;\s*void postDraft\(true\);/);
+    // AutoSave: preference gate, then structural baseline vs open snapshot, then silent post.
+    // Saves on real edits (fingerprint differs); open-time identity never POSTs.
+    expect(b).toMatch(/if \(!isOmAutosaveOn\(\)\) return;/);
+    expect(b).toMatch(/const baseline = loadedBaselineRef\.current;/);
+    expect(b).toMatch(/persistableDraftFingerprint\(/);
+    expect(b).toMatch(/if \(now === baseline\) return;/);
+    expect(b).toMatch(/void postDraft\(true\);/);
     const client = src('src/app/om-builder/OmBuilderClient.tsx');
     expect(client).toMatch(/e\.key === 's' \|\| e\.key === 'S'\)\) \{\s*e\.preventDefault\(\);\s*void requestSave\(\{ manual: true \}\);/);
     // The Leave dialog's Save keeps its own flow (no overlay).

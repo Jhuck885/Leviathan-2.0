@@ -35,11 +35,13 @@ function hide(tpl: Tpl, st: St, major: number): St {
   return { hidden, numbers: flowed.numberOverrides, customs };
 }
 // The template major a shown number sits under (the bucket the builder passes as major).
+// Resolve against display-densified numbers so WSP gaps match print/TOC (load stays pure).
 function templateMajorOf(tpl: Tpl, st: St, contextNum: string): number {
   const want = contextNum.split('.')[0];
+  const numbers = reflowSectionNumbers(tpl.fixed, flat(st.customs), st.numbers, st.hidden, tpl.parentHeadings).numberOverrides;
   for (const [id, lvl, num] of tpl.fixed) {
     if (lvl !== 1 || st.hidden.includes(id) || !/^s\d+$/.test(id)) continue;
-    if (((st.numbers[id] || '').trim() || num) === want) return parseInt(id.slice(1), 10);
+    if (((numbers[id] || '').trim() || num) === want) return parseInt(id.slice(1), 10);
   }
   return parseInt(want, 10);
 }

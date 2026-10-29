@@ -101,11 +101,14 @@ function hideMajor(ctx: Ctx, st: St, m: number): St {
   return { hidden, numbers: flowed.numberOverrides, customs };
 }
 /** The canvas group a section shown as contextNum sits in (template major shown as its major). */
+/** Resolve against display-densified numbers so WSP gaps match print/TOC (load stays pure). */
 function groupFor(ctx: Ctx, st: St, contextNum: string): number {
   const want = contextNum.split('.')[0];
-  for (const [id, lvl, num] of tplOf(ctx).fixed) {
+  const tpl = tplOf(ctx);
+  const numbers = reflowSectionNumbers(tpl.fixed, flat(st.customs), st.numbers, st.hidden, tpl.parentHeadings).numberOverrides;
+  for (const [id, lvl, num] of tpl.fixed) {
     if (lvl !== 1 || st.hidden.includes(id) || !/^s\d+$/.test(id)) continue;
-    if (((st.numbers[id] || '').trim() || num) === want) return parseInt(id.slice(1), 10);
+    if (((numbers[id] || '').trim() || num) === want) return parseInt(id.slice(1), 10);
   }
   return parseInt(want, 10);
 }
