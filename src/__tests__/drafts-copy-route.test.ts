@@ -34,7 +34,18 @@ vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'w
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@/lib/prisma', () => ({
   isDatabaseConfigured: () => true,
-  prisma: { omManualDraft, $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ omManualDraft }) },
+  prisma: {
+    omManualDraft,
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({ omManualDraft }),
+    $queryRaw: async (_strings: TemplateStringsArray, ...values: unknown[]) => {
+      const key = String(values[values.length - 1] || '');
+      const norm = (s: string) => s.replace(/[\u2010-\u2015\u2212-]/g, '-').toUpperCase();
+      const hits = [...db.rows.values()]
+        .filter((r) => norm(String(r.documentNumber)) === key)
+        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      return hits.map((r) => ({ documentNumber: r.documentNumber, id: r.id }));
+    },
+  },
 }));
 vi.mock('@/repositories/implementations/prisma-document-register-repository', () => ({
   registerCurrentConflictMessage: (n: string) => `${n} is already Current in the register.`,

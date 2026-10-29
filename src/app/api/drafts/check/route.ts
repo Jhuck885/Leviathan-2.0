@@ -5,6 +5,7 @@ import { isTemplateNumber, loadBook } from '@/lib/draft-cabinet';
 import { looksPlaceholder } from '@/lib/om-book-role';
 import { SAVE_FIRST_CODE, SAVE_FIRST_MESSAGE, checkBook, checkPasses, sameSaveStamp } from '@/lib/om-issue-check';
 import { seededAbcPhrases } from '@/lib/om-template-placeholders';
+import { bookMatchAmbiguousResponse } from '@/lib/book-match-ambiguous';
 
 export const runtime = 'nodejs';
 
@@ -40,6 +41,8 @@ export async function GET(req: NextRequest) {
     const findings = checkBook({ ...book, documentNumber }, { abcPhrases: await seededAbcPhrases() });
     return NextResponse.json({ ok: checkPasses(findings), findings, savedAt: book.savedAt });
   } catch (err) {
+    const ambiguous = bookMatchAmbiguousResponse(err);
+    if (ambiguous) return ambiguous;
     console.error('GET /api/drafts/check', err);
     return NextResponse.json({ error: 'Check failed. Try again.' }, { status: 500 });
   }

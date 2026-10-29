@@ -95,7 +95,10 @@ export class UnregisteredBookError extends Error {
 /** The book's register row is Superseded, so saving it would edit an old revision. */
 export class SupersededBookError extends Error {
   readonly code = SUPERSEDED_CODE;
-  constructor(readonly currentRevision: string) {
+  constructor(
+    readonly currentRevision: string,
+    readonly currentDocumentNumber: string = ''
+  ) {
     super(supersededMessage(currentRevision));
     this.name = 'SupersededBookError';
   }

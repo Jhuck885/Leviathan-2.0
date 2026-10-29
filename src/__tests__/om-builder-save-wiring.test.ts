@@ -1104,7 +1104,8 @@ describe('real OmBuilder: a save refused because the revision is superseded (F8)
   it('shows the whole message in a wrapping alert, not cut off in the status line', async () => {
     await open(X);
     postReplies = [{ status: 409, body: { error: MSG, code: 'SUPERSEDED' } }];
-    expect(await save()).toEqual({ kind: 'browser-only', reason: MSG });
+    // Superseded locks read-only: quiet result (no browser-only / connection modal).
+    expect(await save()).toEqual({ kind: 'none' });
     await flush(20);
     const el = banner();
     expect(el).not.toBeNull();
@@ -1115,8 +1116,8 @@ describe('real OmBuilder: a save refused because the revision is superseded (F8)
       expect(node.className).not.toMatch(/\b(truncate|line-clamp-\d|whitespace-nowrap|hidden|sr-only|overflow-hidden)\b/);
       expect(node.hidden).toBe(false);
     }
-    // The ellipsized status line only says where the work is; the message itself is in the alert.
-    expect(statusLine()!.textContent).toBe("Couldn't save. Saved in this browser only.");
+    // Quiet status: the full message is in the alert only (no "Couldn't save" line).
+    expect(statusLine()!.textContent || '').not.toMatch(/Couldn't save/);
   });
 
   it('normal save statuses are unchanged and no alert shows', async () => {

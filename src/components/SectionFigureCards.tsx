@@ -20,6 +20,7 @@ import {
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 import { stripScriptMarks } from '@/lib/om-rich-text';
 import { ScriptTextInput } from './OmScriptButtons';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 function FigureSizeControl({
   value,
@@ -112,7 +113,10 @@ type Props = {
   hideMove?: boolean;
 };
 
-export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: Props) {
+export function SectionFigureCards({
+ media, side, onChange, onlyId, hideMove }: Props) {
+  const builderReadOnly = useBuilderReadOnly();
+  const moveHidden = hideMove || builderReadOnly;
   const images = (onlyId
     ? (media.images || []).filter((img) => img.id === onlyId)
     : figuresOn(media.images, side)
@@ -225,7 +229,7 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
                     </span>
                   </div>
                   <div className="flex flex-col shrink-0">
-                    {hideMove ? null : (
+                    {moveHidden ? null : (
                       <>
                     <button
                       type="button"
@@ -249,6 +253,11 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
                     )}
                   </div>
                 </div>
+                {builderReadOnly ? (
+                  <div className="flex-1 min-w-0 text-xs px-2 py-1 border border-gray-200 rounded bg-[#F5F6F7] text-[#1C1C1C]">
+                    {img.caption || '—'}
+                  </div>
+                ) : (
                 <ScriptTextInput
                   value={img.caption}
                   onChange={(caption) => {
@@ -258,6 +267,8 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
                   placeholder="e.g. Personal Protective Equipment"
                   className="flex-1 min-w-0 text-xs px-2 py-1 border border-gray-300 rounded"
                 />
+                )}
+                {builderReadOnly ? null : (
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
                   <button
                     type="button"
@@ -282,9 +293,12 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
                     Remove
                   </button>
                 </div>
+                )}
               </div>
             </div>
+            {builderReadOnly ? null : (
             <FigureSizeControl value={w} onChange={(pct) => update(img.id, { widthPercent: pct })} />
+            )}
           </div>
         );
       })}

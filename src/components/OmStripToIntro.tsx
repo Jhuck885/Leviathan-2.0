@@ -3,6 +3,7 @@
 import { useEffect, type ReactNode } from 'react';
 import { OmRemovedDrawer } from './OmRemovedDrawer';
 import { setHiddenSectionIds } from '@/lib/om-visible-majors';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 export function OmStripToIntro(props: {
   hiddenCount: number;
@@ -16,7 +17,10 @@ export function OmStripToIntro(props: {
   /** After Restore all: 'Restored N sections · Undo' in the status line until the next change. */
   restoredAll?: { count: number; onUndo: () => void };
 }) {
+  const builderReadOnly = useBuilderReadOnly();
+
   useEffect(() => {
+    if (builderReadOnly) return;
     document.querySelectorAll('.border-amber-300.bg-amber-50').forEach((el) => {
       (el as HTMLElement).style.display = 'none';
     });
@@ -28,6 +32,8 @@ export function OmStripToIntro(props: {
       setHiddenSectionIds(ids.filter((id) => !guessed.includes(id)));
     }
   });
+
+  if (builderReadOnly) return null;
 
   return (
     <div className="mb-3">

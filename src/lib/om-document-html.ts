@@ -34,6 +34,7 @@ import {
   resolveSectionTitle,
   isHidden,
   isLandscape,
+  isStartOnNewPage,
   isSubsectionNum,
 } from './om-section-overrides';
 import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers } from './om-section-numbering';
@@ -76,6 +77,7 @@ export interface CustomSec {
   insertAfter?: string;
   insertBefore?: string;
   box?: boolean;
+  startOnNewPage?: boolean;
   page?: boolean;
   align?: 'left' | 'center' | 'right' | 'justify';
   border?: boolean;
@@ -384,10 +386,22 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   };
   // A full page inside a landscape section prints on its own portrait page; the section's
   // landscape pages resume after it.
+  // True when the next startOnNewPage would double a break already in force (L1, solo, prior flag).
+  let lastForcedBreak = false;
+  const takeStartPage = (): boolean => {
+    if (lastForcedBreak) return false;
+    lastForcedBreak = true;
+    return true;
+  };
+  const markPageContent = () => {
+    lastForcedBreak = false;
+  };
   const soloPage = (s: CustomSec) => {
     const resume = landscapeAt;
     closeLandscape();
     html += soloPageHtml(s);
+    // Content after a solo page (or mid break-after) is already at the top of a new page.
+    lastForcedBreak = true;
     if (resume !== null) openLandscape(resume);
   };
   const addHeading = (level: number, num: string, title: string, ids: string[] = []) => {
@@ -403,6 +417,12 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       label = headingMark(xrefHeadings.length) + label;
       xrefHeadings.push({ ids, num });
     }
+    // L1 already breaks via .om-major-section; never double-apply startOnNewPage there.
+    const wantsStart =
+      level > 1 && ids.some((id) => isStartOnNewPage(id, overrides));
+    const startCls = wantsStart && takeStartPage() ? ' om-start-page' : '';
+    // Heading text is content on this page; clear so the next sibling can claim a break.
+    markPageContent();
     if (level === 1) {
       html +=
         `<h2 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-major-heading" style="` +
@@ -411,20 +431,20 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
         `">${label}</h2>`;
     } else if (level === 2) {
       html +=
-        `<h3 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading" style="` +
+        `<h3 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading${startCls}" style="` +
         `color:#111111;font-weight:700;font-size:13px;line-height:1.25;` +
         `margin:8px 0 2px 0;padding:0;` +
         `">${label}</h3>`;
     } else if (level === 4) {
       // One step below level 3; an h4 like level 3, so heading and keep-with-next rules apply.
       html +=
-        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading om-sub-heading-4" style="` +
+        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading om-sub-heading-4${startCls}" style="` +
         `color:#111111;font-weight:700;font-size:11px;line-height:1.25;` +
         `margin:6px 0 2px 0;padding:0;` +
         `">${label}</h4>`;
     } else {
       html +=
-        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading" style="` +
+        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading${startCls}" style="` +
         `color:#111111;font-weight:700;font-size:12px;line-height:1.25;` +
         `margin:6px 0 2px 0;padding:0;` +
         `">${label}</h4>`;
@@ -448,8 +468,11 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     if (!(box.content || '').trim()) return '';
     const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
     const width = resolvedTableWidth(box.widthPct);
+    const wants = box.startOnNewPage === true;
+    const startCls = wants && takeStartPage() ? ' om-start-page' : '';
+    markPageContent();
     return (
-      `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:${box.border === false ? '8px 0' : '8px 10px'};box-sizing:border-box;${border}">` +
+      `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}${startCls}" style="width:${width}%;margin:8px auto;padding:${box.border === false ? '8px 0' : '8px 10px'};box-sizing:border-box;${border}">` +
       bodyPara(box.content) +
       `</div>`
     );
@@ -504,7 +527,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     printsHere.add(pid);
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'before');
     const pval = getVal(pid);
-    if (pval) html += bodyPara(pval, undefined, bodyAlignOf(pid));
+    if (pval) { html += bodyPara(pval, undefined, bodyAlignOf(pid)); markPageContent(); }
     emitTextBox(pid);
     const extra = (opts.customSections
       ? Object.values(opts.customSections).flat()
@@ -515,12 +538,12 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       noteCovered(s.id);
       printsHere.add(s.id);
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
-      if ((s.content || '').trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
+      if ((s.content || '').trim()) { html += bodyPara(s.content, undefined, bodyAlignOf(s.id)); markPageContent(); }
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
-      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
+      { const _m = renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, takeStartPage, markPageContent); if (_m) markPageContent(); html += _m; }
     });
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'after');
-    html += renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
+    { const _m = renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, takeStartPage, markPageContent); if (_m) markPageContent(); html += _m; }
     html += renderPdfPackNote(pid, mediaMap, majorColor, accentColor);
   };
 
@@ -537,14 +560,14 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
     addHeading(lvl, num, title, [id]);
     html += renderFiguresHtml(id, mediaMap, figureNums, 'before');
-    if (val) html += bodyPara(val, undefined, bodyAlignOf(id));
+    if (val) { html += bodyPara(val, undefined, bodyAlignOf(id)); markPageContent(); }
     emitTextBox(id);
     html += renderFiguresHtml(id, mediaMap, figureNums, 'after');
     if (isHmi || trtHmi) {
       const plates = getMedia(mediaMap, id).hmiPlates || [];
       html += renderHmiPlatesHtml(plates, safetyLegend);
     }
-    html += renderMediaHtml(id, afterMedia(id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
+    { const _m = renderMediaHtml(id, afterMedia(id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, takeStartPage, markPageContent); if (_m) markPageContent(); html += _m; }
     html += renderPdfPackNote(id, mediaMap, majorColor, accentColor);
   };
 
@@ -554,10 +577,10 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     printsHere.add(s.id);
     if (!skipHeading) addHeading(s.level, s.sectionNum, s.title, [s.id]);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before');
-    if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
+    if (s.content.trim()) { html += bodyPara(s.content, undefined, bodyAlignOf(s.id)); markPageContent(); }
     emitTextBox(s.id);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after');
-    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
+    { const _m = renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, takeStartPage, markPageContent); if (_m) markPageContent(); html += _m; }
     html += renderPdfPackNote(s.id, mediaMap, majorColor, accentColor);
   };
 
@@ -588,6 +611,9 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     } else if (title) {
       inner += `<p style="text-align:center;font-weight:700;font-size:14px;margin:0 0 12px;color:#111;">${esc(title)}</p>`;
     }
+    // Inside a solo page everything is already on a fresh page — suppress startOnNewPage.
+    const savedBreak = lastForcedBreak;
+    lastForcedBreak = true;
     const flow = pageFlowOf(getMedia(mediaMap, s.id));
     const flowImageIds = new Set(flow.filter((item) => item.kind === 'image').map((item) => item.id));
     flow.forEach((item) => {
@@ -597,17 +623,11 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       }
       if (item.kind === 'box') {
         const box = sectionTextBoxes(getMedia(mediaMap, s.id)).find((row) => row.id === item.id);
-        if (!box || !(box.content || '').trim()) return;
-        const border = box.border === false ? 'border:none;' : 'border:1px solid #111;';
-        const width = resolvedTableWidth(box.widthPct);
-        inner +=
-          `<div class="om-text-box${box.border === false ? ' om-text-box-plain' : ''}" style="width:${width}%;margin:8px auto;padding:${box.border === false ? '8px 0' : '8px 10px'};box-sizing:border-box;${border}">` +
-          bodyPara(box.content) +
-          `</div>`;
+        if (box) inner += oneTextBoxHtml(box);
         return;
       }
       const table = (getMedia(mediaMap, s.id).tables || []).find((row) => row.id === item.id);
-      if (item.kind === 'table' && table) inner += renderStandaloneTableHtml(table, ctx.projectType);
+      if (item.kind === 'table' && table) inner += renderStandaloneTableHtml(table, ctx.projectType, () => false);
       if (item.kind === 'image') {
         const img = (getMedia(mediaMap, s.id).images || []).find((row) => row.id === item.id);
         if (img) inner += renderOneFigureHtml(s.id, img, figureNums);
@@ -618,7 +638,8 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       ...mediaMap,
       [s.id]: { ...getMedia(mediaMap, s.id), tables: [] },
     };
-    inner += renderMediaHtml(s.id, alertsOnly, figureNums, ctx.projectType, undefined, safetyLegend);
+    inner += renderMediaHtml(s.id, alertsOnly, figureNums, ctx.projectType, undefined, safetyLegend, undefined, () => false);
+    lastForcedBreak = savedBreak;
     return (
       `<div class="om-solo-page${mid ? ' om-solo-page-mid' : ''}" style="page-break-before:always;break-before:page;` +
       `${mid ? 'page-break-after:always;break-after:page;' : ''}">${inner || '<p>&nbsp;</p>'}</div>`
@@ -713,6 +734,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const shownMajor = (overrides.numbers?.[majorId] || '').trim() || String(n);
     emitPagesBefore(String(n), majorCustom?.id);
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
+    lastForcedBreak = true;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
     addHeading(1, shownMajor, majorTitle, majorCustom ? [majorId, majorCustom.id] : [majorId]);
     renderedMajors.add(n);
@@ -721,10 +743,10 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const majorVal = getVal(majorId);
     if (majorVal || sectionHasMedia(mediaMap, majorId)) {
       html += renderFiguresHtml(majorId, mediaMap, figureNums, 'before');
-      if (majorVal) html += bodyPara(majorVal, undefined, bodyAlignOf(majorId));
+      if (majorVal) { html += bodyPara(majorVal, undefined, bodyAlignOf(majorId)); markPageContent(); }
       emitTextBox(majorId);
       html += renderFiguresHtml(majorId, mediaMap, figureNums, 'after');
-      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
+      { const _m = renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, takeStartPage, markPageContent); if (_m) markPageContent(); html += _m; }
       html += renderPdfPackNote(majorId, mediaMap, majorColor, accentColor);
     }
 
@@ -738,7 +760,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       } else if (sectionHasMedia(mediaMap, majorCustom.id)) {
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'before');
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'after');
-        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
+        { const _m = renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, takeStartPage, markPageContent); if (_m) markPageContent(); html += _m; }
       }
     }
 
@@ -799,7 +821,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       };
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'before');
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'after');
-      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
+      { const _m = renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, takeStartPage, markPageContent); if (_m) markPageContent(); html += _m; }
     };
 
     const emittedParents = new Set<string>();
@@ -932,6 +954,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
     emitPagesBefore(String(n), heading?.id);
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
+    lastForcedBreak = true;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
     if (heading) {
       emitPagesBefore(heading.sectionNum);

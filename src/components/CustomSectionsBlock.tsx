@@ -7,6 +7,8 @@ import { SectionFigureCards } from './SectionFigureCards';
 import { RichTextArea } from './RichTextArea';
 import { TextBoxEditor } from './OmFieldBlock';
 import { LandscapeCanvasContext, OmLandscapeBadge, landscapeCanvasStyle, landscapeToggleTitle } from './OmLandscapeBadge';
+import { TableMenu } from './TableMenu';
+import { OmPageBreakMarker } from './OmPageBreakMarker';
 import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
 import { changeCustomLevel, customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
 import { customHeadingBar } from '@/lib/om-heading-color';
@@ -21,6 +23,7 @@ import {
   tableHeaderBlue,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 interface Props {
   major: number;
@@ -38,6 +41,9 @@ interface Props {
   onToggleLandscape?: (id: string) => void;
   /** The landscape section a section number prints landscape with (a parent's setting), or null. */
   landscapeFrom?: (sectionNum: string) => string | null;
+  /** Sections that start on a new page (sectionOverrides.startOnNewPage). */
+  startOnNewPageIds?: string[];
+  onToggleStartOnNewPage?: (id: string) => void;
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
@@ -65,6 +71,8 @@ export function CustomSectionsBlock({
   landscapeIds,
   onToggleLandscape,
   landscapeFrom,
+  startOnNewPageIds,
+  onToggleStartOnNewPage,
   mediaMap,
   onMediaChange,
   projectType,
@@ -74,6 +82,7 @@ export function CustomSectionsBlock({
   templateLegendIds,
   legendDroppedIds,
 }: Props) {
+  const builderReadOnly = useBuilderReadOnly();
   const headerBlue = tableHeaderBlue(projectType);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addSectionFor, setAddSectionFor] = useState<string | null>(null);
@@ -167,9 +176,27 @@ export function CustomSectionsBlock({
         const barBg = s.box ? '#5c6b7a' : customHeadingBar(s.level);
         const isEditing = editingId === s.id;
         const media = getMedia(mediaMap, s.id);
+        const ownStart =
+          s.box
+            ? s.startOnNewPage === true
+            : s.level > 1 && !!(startOnNewPageIds || []).includes(s.id);
+        const clearStart = () => {
+          if (s.box) {
+            onChange(
+              sections.map((row) => {
+                if (row.id !== s.id) return row;
+                const rest = { ...row }; delete (rest as { startOnNewPage?: unknown }).startOnNewPage;
+                return rest;
+              })
+            );
+          } else {
+            onToggleStartOnNewPage?.(s.id);
+          }
+        };
         return (
+          <div key={s.id}>
+            {ownStart ? <OmPageBreakMarker onClear={clearStart} /> : null}
           <div
-            key={s.id}
             id={`om-sec-${s.id}`}
             data-om-section={s.id}
             data-om-landscape-canvas={wide ? '' : undefined}
@@ -220,6 +247,7 @@ export function CustomSectionsBlock({
                 )}
                 {!isEditing && (ownLandscape || parentLandscape) ? <OmLandscapeBadge dark from={parentLandscape} /> : null}
               </h2>
+              {builderReadOnly ? null : (
               <div className="flex items-center gap-1 shrink-0">
                 {onMoveCustom && !s.box ? (
                   <>
@@ -244,21 +272,60 @@ export function CustomSectionsBlock({
                   </>
                 ) : null}
                 {s.box ? (
-                  <button
-                    type="button"
-                    onClick={() =>
-                      onChange(
-                        sections.map((row) =>
-                          row.id === s.id ? { ...row, border: row.border === false } : row
-                        )
-                      )
-                    }
-                    className={`text-[10px] font-bold px-1.5 py-0.5 rounded border ${
-                      s.border === false ? 'border-white/30 hover:bg-white/10' : 'bg-white text-gray-900 border-white'
-                    }`}
-                  >
-                    Border
-                  </button>
+                  <TableMenu
+                    label="Text box options"
+                    text="Text box options"
+                    tone="dark"
+                    items={[
+                      {
+                        kind: 'check',
+                        label: 'Border',
+                        checked: s.border !== false,
+                        onSelect: () =>
+                          onChange(
+                            sections.map((row) =>
+                              row.id === s.id ? { ...row, border: row.border === false } : row
+                            )
+                          ),
+                      },
+                      {
+                        kind: 'check',
+                        label: 'Start on new page',
+                        checked: s.startOnNewPage === true,
+                        onSelect: () =>
+                          onChange(
+                            sections.map((row) => {
+                              if (row.id !== s.id) return row;
+                              if (row.startOnNewPage === true) {
+                                const rest = { ...row }; delete (rest as { startOnNewPage?: unknown }).startOnNewPage;
+                                return rest;
+                              }
+                              return { ...row, startOnNewPage: true as const };
+                            })
+                          ),
+                      },
+                    ]}
+                  />
+                ) : null}
+                {!s.box && onToggleStartOnNewPage ? (
+                  <TableMenu
+                    label="Section options"
+                    text="Section options"
+                    tone="dark"
+                    items={[
+                      {
+                        kind: 'check',
+                        label: 'Start on new page',
+                        checked: s.level === 1 ? true : !!(startOnNewPageIds || []).includes(s.id),
+                        onSelect: () => {
+                          if (s.level !== 1) onToggleStartOnNewPage(s.id);
+                        },
+                        disabled: s.level === 1,
+                        reason:
+                          s.level === 1 ? 'Level 1 sections always start on a new page.' : undefined,
+                      },
+                    ]}
+                  />
                 ) : null}
                 {!s.box && onToggleLandscape ? (
                   <button
@@ -318,6 +385,7 @@ export function CustomSectionsBlock({
                   Delete
                 </button>
               </div>
+              )}
             </div>
             <div className="px-3.5 py-3">
               <label className="text-[11px] font-semibold text-gray-600 block mb-1">
@@ -430,6 +498,7 @@ export function CustomSectionsBlock({
               ) : null}
             </div>
             <LandscapeCanvasContext.Provider value={inWide || wide}>{afterSection?.(s.sectionNum, s.id)}</LandscapeCanvasContext.Provider>
+          </div>
           </div>
         );
       })}

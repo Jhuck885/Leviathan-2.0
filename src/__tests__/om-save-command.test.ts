@@ -2,8 +2,7 @@
 // Leave dialog, Save & Close and Copy to new number all go through it; Rename / Revise keep the
 // three-way type (saved / failed / none), and a held or browser-only save now counts as failed.
 import { describe, expect, it, vi } from 'vitest';
-import {
-  closeActionFor,
+import {closeActionFor,
   copyActionFor,
   clearsDirty,
   createEditRevision,
@@ -19,6 +18,7 @@ import {
   runSaveCommand,
   saveResultReason,
   type SaveResult,
+  stampAfterDraftsConflict,
 } from '@/lib/om-save-command';
 import {
   createSaveNowResponder,
@@ -552,5 +552,18 @@ describe('owed save messages ask only for what can be done (PR #79 r7)', () => {
     expect(m.OWED_SAVE_OPEN_HERE_MESSAGE).toBe('This book still has a save waiting for the server. Click Save Draft, then try again.');
     expect(m.OWED_SAVE_OPEN_HERE_MESSAGE).not.toMatch(/sign in|someone else|Open it/i);
     expect(m.OWED_SAVE_WAITING_MESSAGE).toBe('This book has a save waiting for the server. Open it and click Save Draft so it saves first.');
+  });
+});
+
+
+describe('stampAfterDraftsConflict (AutoSave must not retry 409)', () => {
+  it('adopts the stamp on 409 so silent AutoSave skips the same payload', () => {
+    expect(stampAfterDraftsConflict(409, 'stamp-a', '')).toBe('stamp-a');
+    expect(stampAfterDraftsConflict(409, 'stamp-a', 'older')).toBe('stamp-a');
+  });
+  it('leaves the previous stamp alone on non-409 (5xx stays retryable)', () => {
+    expect(stampAfterDraftsConflict(500, 'stamp-a', 'prev')).toBe('prev');
+    expect(stampAfterDraftsConflict(503, 'stamp-a', '')).toBe('');
+    expect(stampAfterDraftsConflict(200, 'stamp-a', 'prev')).toBe('prev');
   });
 });
