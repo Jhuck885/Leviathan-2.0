@@ -39,6 +39,7 @@ import { savedTemplateDivision } from './om-unnumbered-start';
 import { documentNumberJobFields, getRevisionLabel } from '@/domain/document-number';
 import { NUMBER_EDITS_KEY } from './admin-number-edit';
 import {
+  BookMatchAmbiguousError,
   getPrismaOmManualRepository,
   type OmDraftPayload,
   type OmDraftRecord,
@@ -1128,6 +1129,8 @@ export async function storeNewNumberedBook(email: string, body: Record<string, u
   try {
     existing = await loadBook(documentNumber, { failOnDriveError: true });
   } catch (err) {
+    // Twins matching loosely: refuse with 409 (not a retryable 503).
+    if (err instanceof BookMatchAmbiguousError) throw err;
     console.error(`book check before storing ${documentNumber}`, err);
     throw new RegisterGateError(BOOK_CHECK_UNAVAILABLE_MESSAGE, 503, err);
   }

@@ -98,7 +98,7 @@ import {
   owedCarriedByLocalCopy,
   owedServerSaveKey,
   recordOwedCarried,
-  resultFromServerReply,
+  resultFromServerReply, stampAfterDraftsConflict,
   runSaveCommand,
   type SaveResult,
 } from '@/lib/om-save-command';
@@ -533,6 +533,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         }
         // Superseded: the full message goes in the banner; the status line keeps it short.
         if (data.code === 'MASTER_STALE' && data.error) {
+          lastServerStampRef.current = stampAfterDraftsConflict(409, stamp, lastServerStampRef.current);
           setDraftStatus(String(data.error));
           clearDraftStatusLater(8000);
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
@@ -549,6 +550,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           setDraftStatus('');
           return { kind: 'none' };
         }
+        // 409 (ambiguous twins, unregistered, register gate, …): not retryable for AutoSave.
+        lastServerStampRef.current = stampAfterDraftsConflict(res.status, stamp, lastServerStampRef.current);
         // A failed save says so and stays (red) until the next save lands.
         setDraftStatus(
           result.kind !== 'browser-only'
