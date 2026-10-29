@@ -452,6 +452,8 @@ export type SaveCopyAsMasterResult = {
  * and content (including mediaMap dataUrls) is deep-copied into the new row. Attached PDFs under
  * om-pdfs/ are duplicated to new pathnames (uploads already use a random suffix) so the Master
  * and source share no blobs. Images live as dataUrls inside mediaMap JSON. No schema change.
+ * Blob copies run BEFORE the DB transaction so network I/O never holds a connection or hits the
+ * interactive ~5s timeout; the short transaction only inserts the Master.
  * `blobDeps` is for tests (mock store); production uses the private Blob store.
  */
 export async function saveCopyAsMaster(
@@ -476,55 +478,57 @@ export async function saveCopyAsMaster(
     throw new MasterLinkError(400, PUBLISH_NAME_REQUIRED_CODE, PUBLISH_NAME_REQUIRED_MESSAGE);
   }
 
-  // Pathnames created for this Master; deleted on any failure before the Master row commits.
+  // Owner check + source lookup before any blob I/O or transaction.
+  const sourceRow = await prisma.omManualDraft.findUnique({ where: { documentNumber: sourceNumber } });
+  if (!sourceRow) throw new MasterLinkError(404, 'NOT_FOUND', 'Document not found.');
+  const source = sourceRow as DraftRow;
+  const sCtx = asObject(source.ctx);
+  if (isMasterStatus(sCtx)) {
+    throw new MasterLinkError(400, 'NOT_NUMBERED', 'Save copy as Master needs a numbered document.');
+  }
+
+  const division = parseDivision(input.division) || parseDivision(sCtx.projectType);
+  if (!division) {
+    throw new MasterLinkError(400, PUBLISH_NAME_REQUIRED_CODE, PUBLISH_NAME_REQUIRED_MESSAGE);
+  }
+
+  // Deep-copy so the Master's JSON is independent of the source row's in-memory objects.
+  // mediaMap may hold dataUrl image bytes and om-pdfs/ pathnames; PDFs are duplicated to new
+  // pathnames BEFORE the DB transaction so books share no blobs and the txn stays short.
+  const rawContent = JSON.parse(JSON.stringify(contentFrom(source))) as ReturnType<typeof contentFrom>;
   let createdBlobs: string[] = [];
   try {
+    let content = rawContent;
+    try {
+      const dup = await duplicateReferencedPdfBlobs(rawContent, blobDeps);
+      content = dup.content;
+      createdBlobs = dup.created;
+    } catch (err) {
+      if (err instanceof PdfBlobDuplicateError) {
+        throw new MasterLinkError(503, 'PDF_COPY_FAILED', err.message);
+      }
+      throw err;
+    }
+
+    const masterKey = newPlaceholderDocNumber();
+    const T = new Date();
+    const publishedAt = T.toISOString();
+    // Fresh Master ctx: copy source job fields, strip every link key, never set masterOf.
+    const masterCtx: Record<string, unknown> = JSON.parse(JSON.stringify(sCtx));
+    for (const k of LINK_CTX_KEYS) delete masterCtx[k];
+    masterCtx.documentNumber = masterKey;
+    masterCtx.manualStatus = 'Master';
+    masterCtx[MASTER_NAME_KEY] = name;
+    masterCtx[MASTER_DIVISION_KEY] = division;
+    masterCtx[PUBLISHED_AT_KEY] = publishedAt;
+    masterCtx.projectType = division;
+    // Explicit: no back-pointer to the numbered source (full independence).
+    delete masterCtx[MASTER_OF_KEY];
+    delete masterCtx[WORKING_OF_KEY];
+
+    // Short transaction: insert the Master only (no blob I/O, no source write).
     const inner = await prisma.$transaction(async (tx) => {
-      const source = await loadForUpdate(tx, sourceNumber);
-      if (!source) throw new MasterLinkError(404, 'NOT_FOUND', 'Document not found.');
-      const sCtx = asObject(source.ctx);
-      if (isMasterStatus(sCtx)) {
-        throw new MasterLinkError(400, 'NOT_NUMBERED', 'Save copy as Master needs a numbered document.');
-      }
-
-      const division = parseDivision(input.division) || parseDivision(sCtx.projectType);
-      if (!division) {
-        throw new MasterLinkError(400, PUBLISH_NAME_REQUIRED_CODE, PUBLISH_NAME_REQUIRED_MESSAGE);
-      }
-
-      const masterKey = newPlaceholderDocNumber();
       await lockMaster(tx, masterKey);
-
-      const T = new Date();
-      const publishedAt = T.toISOString();
-      // Deep-copy so the Master's JSON is independent of the source row's in-memory objects.
-      // mediaMap may hold dataUrl image bytes and om-pdfs/ pathnames; PDFs are then duplicated
-      // to new pathnames so the books share no blobs (pdf-blob-duplicate.ts).
-      const rawContent = JSON.parse(JSON.stringify(contentFrom(source))) as ReturnType<typeof contentFrom>;
-      let content = rawContent;
-      try {
-        const dup = await duplicateReferencedPdfBlobs(rawContent, blobDeps);
-        content = dup.content;
-        createdBlobs = dup.created;
-      } catch (err) {
-        if (err instanceof PdfBlobDuplicateError) {
-          throw new MasterLinkError(503, 'PDF_COPY_FAILED', err.message);
-        }
-        throw err;
-      }
-      // Fresh Master ctx: copy source job fields, strip every link key, never set masterOf.
-      const masterCtx: Record<string, unknown> = JSON.parse(JSON.stringify(sCtx));
-      for (const k of LINK_CTX_KEYS) delete masterCtx[k];
-      masterCtx.documentNumber = masterKey;
-      masterCtx.manualStatus = 'Master';
-      masterCtx[MASTER_NAME_KEY] = name;
-      masterCtx[MASTER_DIVISION_KEY] = division;
-      masterCtx[PUBLISHED_AT_KEY] = publishedAt;
-      masterCtx.projectType = division;
-      // Explicit: no back-pointer to the numbered source (full independence).
-      delete masterCtx[MASTER_OF_KEY];
-      delete masterCtx[WORKING_OF_KEY];
-
       const masterRow = await tx.omManualDraft.create({
         data: {
           documentNumber: masterKey,
@@ -542,12 +546,6 @@ export async function saveCopyAsMaster(
           updatedAt: T,
         },
       });
-
-      // Source row must remain byte-identical (no write). Re-read for the caller.
-      const still = await loadForUpdate(tx, sourceNumber);
-      if (!still || still.updatedAt.getTime() !== source.updatedAt.getTime()) {
-        throw new MasterLinkError(409, PUBLISH_SAVE_FIRST_CODE, PUBLISH_SAVE_FIRST_MESSAGE);
-      }
 
       return {
         ok: true as const,
@@ -571,7 +569,7 @@ export async function saveCopyAsMaster(
     };
     return driveError ? { ...result, driveError } : result;
   } catch (err) {
-    // Master row did not commit (or never started): drop any blobs we already copied.
+    // Duplication or insert failed: drop only the NEW pathnames we created (never source).
     await bestEffortDeletePdfBlobs(createdBlobs, blobDeps);
     throw err;
   }

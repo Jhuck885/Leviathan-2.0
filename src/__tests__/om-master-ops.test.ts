@@ -20,6 +20,9 @@ type Row = {
 const db = vi.hoisted(() => ({
   rows: new Map<string, Row>(),
   seq: 0,
+  /** Call-order log for save-copy blob-before-txn assertions. */
+  order: [] as string[],
+  failNextCreate: false,
 }));
 
 const OWNER = 'jhuckabee@motorcontrols.com';
@@ -29,6 +32,11 @@ vi.mock('@/lib/prisma', () => {
   const omManualDraft = {
     findUnique: async ({ where }: { where: { documentNumber: string } }) => db.rows.get(where.documentNumber) ?? null,
     create: async ({ data }: { data: Record<string, unknown> }) => {
+      db.order.push('create');
+      if (db.failNextCreate) {
+        db.failNextCreate = false;
+        throw new Error('simulated insert failure');
+      }
       const n = String(data.documentNumber);
       if (db.rows.has(n)) throw Object.assign(new Error('P2002'), { code: 'P2002' });
       const now = new Date();
@@ -106,13 +114,14 @@ vi.mock('@/lib/prisma', () => {
   // the same way pg_advisory_xact_lock would on a real DB.
   let chain: Promise<unknown> = Promise.resolve();
   const runTx = (fn: (tx: unknown) => Promise<unknown>) => {
-    const run = chain.then(() =>
-      fn({
+    const run = chain.then(() => {
+      db.order.push('tx-start');
+      return fn({
         omManualDraft,
         $executeRaw: runRaw,
         $queryRaw: runRaw,
-      })
-    );
+      });
+    });
     chain = run.then(
       () => undefined,
       () => undefined
@@ -188,6 +197,8 @@ function md5(row: Row): string {
 beforeEach(() => {
   db.rows.clear();
   db.seq = 0;
+  db.order = [];
+  db.failNextCreate = false;
 });
 
 describe('publishToMaster / makeWorkingCopy', () => {
@@ -510,9 +521,54 @@ describe('saveCopyAsMaster', () => {
     ).rejects.toMatchObject({ status: 503, code: 'PDF_COPY_FAILED' });
     expect([...db.rows.keys()]).toEqual(beforeKeys);
     expect([...db.rows.values()].filter((r) => r.ctx.manualStatus === 'Master')).toHaveLength(0);
-    // Only the original source blob remains (no half-copied leftovers).
+    // Blob failure: create never runs; only the original source blob remains.
+    expect(db.order.filter((x) => x === 'create')).toEqual([]);
     expect([...blobs.keys()]).toEqual([PDF_PATH]);
     expect(deleted.length).toBe(0); // failure was on the first (only) copy
+  });
+
+  it('duplicates blobs before $transaction; txn body makes no blob calls', async () => {
+    putNumbered();
+    const { deps } = mockBlobDeps();
+    const origCopy = deps.copyBlob;
+    deps.copyBlob = async (from, toBase) => {
+      db.order.push('blob-copy');
+      return origCopy(from, toBase);
+    };
+    const result = await saveCopyAsMaster(
+      { email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' },
+      deps
+    );
+    expect(result.ok).toBe(true);
+    const copyIdx = db.order.indexOf('blob-copy');
+    const txIdx = db.order.indexOf('tx-start');
+    const createIdx = db.order.indexOf('create');
+    expect(copyIdx).toBeGreaterThanOrEqual(0);
+    expect(txIdx).toBeGreaterThan(copyIdx);
+    expect(createIdx).toBeGreaterThan(txIdx);
+    // No blob-copy after the transaction starts.
+    expect(db.order.lastIndexOf('blob-copy')).toBeLessThan(txIdx);
+  });
+
+  it('insert failure deletes newly copied pathnames and leaves no Master', async () => {
+    putNumbered();
+    const { deps, blobs, deleted } = mockBlobDeps();
+    db.failNextCreate = true;
+    const beforeKeys = [...db.rows.keys()];
+    await expect(
+      saveCopyAsMaster(
+        { email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' },
+        deps
+      )
+    ).rejects.toThrow(/simulated insert failure/);
+    expect([...db.rows.keys()]).toEqual(beforeKeys);
+    expect([...db.rows.values()].filter((r) => r.ctx.manualStatus === 'Master')).toHaveLength(0);
+    // New pathnames were created then best-effort deleted; source untouched.
+    expect(deleted.length).toBeGreaterThanOrEqual(1);
+    expect(deleted.every((p) => p.startsWith('om-pdfs/') && p !== PDF_PATH)).toBe(true);
+    expect(blobs.has(PDF_PATH)).toBe(true);
+    const leftovers = [...blobs.keys()].filter((k) => k !== PDF_PATH);
+    expect(leftovers).toEqual([]);
   });
 
   it('builder open path keeps the typed Master name in header/NAME ctx', async () => {

@@ -6,6 +6,7 @@ import { MasterLinkError } from '@/lib/om-master-link';
 import { isOwner } from '@/lib/owner';
 
 export const runtime = 'nodejs';
+export const maxDuration = 60;
 
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
