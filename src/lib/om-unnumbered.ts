@@ -1,3 +1,4 @@
+import { canonicalFloboyDocumentNumber } from '@/domain/config/floboy-stations';
 /**
  * Manuals saved before they have a document number.
  *
@@ -33,7 +34,8 @@ export function newPlaceholderDocNumber(): string {
 /** The number to print or show: empty for a placeholder, otherwise the number itself. */
 export function displayDocNumber(documentNumber: string | null | undefined): string {
   const n = String(documentNumber || '').trim();
-  return isPlaceholderDocNumber(n) ? '' : n;
+  if (isPlaceholderDocNumber(n)) return '';
+  return canonicalFloboyDocumentNumber(n) || n;
 }
 
 /**
@@ -54,7 +56,7 @@ export function unnumberedDisplayName(documentNumber: unknown): string | null {
 /** The number to show on screen (header, prompts): a listed name, "UNNUMBERED" for a placeholder, otherwise the number. */
 export function uiDocNumber(documentNumber: string | null | undefined): string {
   const n = String(documentNumber || '').trim();
-  return unnumberedDisplayName(n) ?? (isPlaceholderDocNumber(n) ? 'UNNUMBERED' : n);
+  return unnumberedDisplayName(n) ?? (isPlaceholderDocNumber(n) ? 'UNNUMBERED' : (canonicalFloboyDocumentNumber(n) || n));
 }
 
 /** Label only. Unnumbered manuals default to Working; numbered books have no label. */

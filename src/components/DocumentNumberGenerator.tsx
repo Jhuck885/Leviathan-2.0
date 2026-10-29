@@ -157,7 +157,7 @@ export function DocumentNumberGenerator() {
             display.toUpperCase() !== key.toUpperCase()
               ? display
               : '');
-          // FB Cortex: Create-from-Master opens Current, or seeds the first FloBoy-Cortex-OMM-REV… (no new numbers).
+          // FB Cortex: Create-from-Master opens Current, or seeds the first FLOBOY-CORTEX-OMM-REV… (no new numbers).
           if (div === 'FB' || isFloboyPackagedDocumentNumber(key)) {
             const pkg = FLOBOY_PACKAGED_DOCS[0];
             void listRegister()
@@ -222,7 +222,7 @@ export function DocumentNumberGenerator() {
                 setFromMaster(key);
                 setFromMasterLabel(label);
                 setRegisterNote(
-                  'FloBoy Cortex is one packaged doc. Register & Open issues FloBoy-Cortex-OMM-REV0.1 from this Master — only the REV changes later.'
+                  'FloBoy Cortex is one packaged doc. Register & Open issues FLOBOY-CORTEX-OMM-REV0.1 from this Master — only the REV changes later.'
                 );
               })
               .catch(() => {
@@ -753,7 +753,7 @@ export function DocumentNumberGenerator() {
           { label: 'DOC TYPE', value: currentDocType || null, filled: !!currentDocType },
           { label: 'REVISION', value: revision ? formatRevisionTag(revision) : null, filled: !!revision },
         ];
-  // FloBoy packaged numbers use hyphens (FloBoy-Cortex-OMM-REV…); MCI uses an en-dash after the brand.
+  // FloBoy packaged numbers use hyphens (FLOBOY-CORTEX-OMM-REV…); MCI uses an en-dash after the brand.
   const formatSep = (i: number) => (projectType === 'FB' || isPcn ? '-' : i === 2 ? '-' : EM);
 
   return (
@@ -847,7 +847,7 @@ export function DocumentNumberGenerator() {
                 ))}
               </div>
               <p className="text-[11px] text-gray-500 mt-2">
-                One packaged doc: <span className="font-mono">FloBoy-Cortex-OMM-REV&lt;XX&gt;</span>. Only the REV changes. No project #, client, or description.
+                One packaged doc: <span className="font-mono">FLOBOY-CORTEX-OMM-REV&lt;XX&gt;</span>. Only the REV changes. No project #, client, or description.
               </p>
               {fbCurrentRow ? (
                 <div className="text-[12px] mt-2 rounded border border-amber-300 bg-amber-50 px-2.5 py-2 text-amber-950" data-testid="floboy-current-steer">

@@ -4,6 +4,7 @@ import type { ProjectTypeCode, DocumentCategory, RevisionType } from './types';
 import { DOC_TYPE_NAMES, REVISION_LABELS } from './config/taxonomies';
 import {
   FLOBOY_PACKAGED_DOCS,
+  canonicalFloboyDocumentNumber,
   floboyPackagedByDocumentBase,
   floboyPackagedById,
 } from './config/floboy-stations';
@@ -47,7 +48,7 @@ export function buildDocumentNumber(parts: DocumentNumberParts): string | null {
   const revTag = formatRevisionTag(revision);
   if (!revTag) return null;
 
-  // FloBoy packaged form: FloBoy-Cortex-OMM-REV0.1 (VERT 2026-10-28 17:14 CT).
+  // FloBoy packaged form: FLOBOY-CORTEX-OMM-REV0.1 (VERT 2026-10-28 20:26 CT all-caps).
   // Fixed name; only REV changes. No FP-CTX / per-project numbers / client / description.
   if (projectType === 'FB') {
     const pkg = floboyPackagedById(floboyStationId);
@@ -106,7 +107,7 @@ const HYPHEN_NUMBER_RE = new RegExp(
   `^MCI-(${PROJECT_TYPE_RE})-([^-]+)-(?:(.+)-([A-Za-z]{2,4})|(${DOC_TYPE_RE}))-REV[0-9A-Za-z.]+$`,
   'i'
 );
-// FloBoy packaged: FloBoy-Cortex-OMM-REV0.1 (documentBase from FLOBOY_PACKAGED_DOCS).
+// FloBoy packaged: FLOBOY-CORTEX-OMM-REV0.1 (documentBase from FLOBOY_PACKAGED_DOCS).
 const FLOBOY_PACKAGED_NUMBER_RE = new RegExp(
   `^(${FLOBOY_PACKAGED_DOCS.map((d) => d.documentBase.replace(/[.*+?^\${}()|[\]\\]/g, '\\$&')).join('|')})-REV[0-9A-Za-z.]+$`,
   'i'
@@ -133,6 +134,10 @@ export function replaceRevisionSegment(documentNumber: string, revision: string)
   const revTag = formatRevisionTag(revision);
   if (!current || !revTag) return null;
   if (!/REV[0-9A-Za-z.]+$/i.test(current)) return null;
+  // FloBoy packaged: always emit the canonical ALL-CAPS base so a legacy mixed-case
+  // Current revises to FLOBOY-CORTEX-OMM-REV… (same baseKey; no chain split).
+  const floCanon = canonicalFloboyDocumentNumber(current.replace(/REV[0-9A-Za-z.]+$/i, revTag));
+  if (floCanon) return floCanon;
   return current.replace(/REV[0-9A-Za-z.]+$/i, revTag);
 }
 
@@ -149,7 +154,7 @@ export function parseDocumentNumber(raw: string): ParsedDocumentNumber | null {
   let docType = '';
   const stationCode = '';
 
-  // FloBoy packaged: FloBoy-Cortex-OMM-REV0.1
+  // FloBoy packaged: FLOBOY-CORTEX-OMM-REV0.1
   const floPkg = s.match(FLOBOY_PACKAGED_NUMBER_RE);
   if (floPkg) {
     const pkg = floboyPackagedByDocumentBase(floPkg[1]);

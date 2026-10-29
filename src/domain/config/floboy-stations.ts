@@ -1,6 +1,6 @@
 /**
  * FloBoy packaged documents.
- * Cortex is one fixed-name doc: FloBoy-Cortex-OMM-REV<XX> (VERT 2026-10-28 17:14 CT).
+ * Cortex is one fixed-name doc: FLOBOY-CORTEX-OMM-REV<XX> (VERT 2026-10-28 20:26 CT all-caps).
  * No FP-CTX / per-project numbers. Only the REV segment changes.
  */
 export interface FloBoyPackagedDoc {
@@ -8,7 +8,7 @@ export interface FloBoyPackagedDoc {
   id: string;
   /** Generator label. */
   label: string;
-  /** Stored number without REV (cover line): FloBoy-Cortex-OMM */
+  /** Stored number without REV (cover line): FLOBOY-CORTEX-OMM */
   documentBase: string;
   /** Register baseKey; one Current row per baseKey. */
   baseKey: string;
@@ -21,7 +21,7 @@ export const FLOBOY_PACKAGED_DOCS: readonly FloBoyPackagedDoc[] = [
   {
     id: 'cortex',
     label: 'Cortex',
-    documentBase: 'FloBoy-Cortex-OMM',
+    documentBase: 'FLOBOY-CORTEX-OMM',
     baseKey: 'FB|Cortex|OMM',
     projectNumber: 'Cortex',
     docType: 'OMM',
@@ -50,6 +50,16 @@ export function floboyPackagedByDocumentBase(raw: string | null | undefined): Fl
   return FLOBOY_PACKAGED_DOCS.find(
     (d) => d.documentBase.toLowerCase() === upper.toLowerCase() || d.documentBase.toLowerCase() === s.toLowerCase()
   );
+}
+
+/** Canonical stored/display number for a FloBoy packaged doc (ALL CAPS base + REV). Legacy mixed-case still matches. */
+export function canonicalFloboyDocumentNumber(raw: string | null | undefined): string | null {
+  const s = String(raw || '').trim();
+  if (!s) return null;
+  const pkg = floboyPackagedByDocumentBase(s);
+  if (!pkg) return null;
+  const rev = s.match(/-REV([0-9A-Za-z.]+)$/i);
+  return rev ? `${pkg.documentBase}-REV${rev[1]}` : pkg.documentBase;
 }
 
 /** True when a Master / number is the FloBoy Cortex packaged doc (Create-from-Master opens Current / first REV). */
