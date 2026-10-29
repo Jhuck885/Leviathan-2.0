@@ -73,6 +73,7 @@ type StoredCustomSection = {
   box?: boolean;
   align?: unknown;
   border?: boolean;
+  startOnNewPage?: boolean;
   page?: boolean;
   titleRich?: unknown;
   titleBoldMarks?: unknown;
@@ -203,6 +204,7 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
         insertAfter: before ? undefined : badBefore ? 'front' : anchor || (solo ? 'front' : undefined),
         ...(before ? { insertBefore: before } : {}),
         ...(isBox ? { box: true as const, align, border: item.border !== false } : {}),
+        ...(item.startOnNewPage === true ? { startOnNewPage: true as const } : {}),
         ...(solo ? { page: true as const } : {}),
         ...(solo && typeof item.titleRich === 'string' ? { titleRich: item.titleRich } : {}),
         ...(solo && typeof item.titleRich === 'string' && item.titleBoldMarks === true ? { titleBoldMarks: true } : {}),
@@ -380,7 +382,7 @@ export function applyDraftToState(
       );
   const fieldPatches: Record<string, string> = {};
   const mediaMoves: { from: string; to: string }[] = [];
-  const boxMoves: { pid: string; content: string; align: 'left' | 'center' | 'right' | 'justify'; border: boolean }[] = [];
+  const boxMoves: { pid: string; content: string; align: 'left' | 'center' | 'right' | 'justify'; border: boolean; startOnNewPage?: boolean }[] = [];
   const home = new Map<string, number>();
   Object.entries(openedCustoms).forEach(([k, list]) => {
     const bucket = parseInt(k, 10) || 0;
@@ -403,6 +405,7 @@ export function applyDraftToState(
           content: s.content || '',
           align: textAlignOf(s.align),
           border: s.border !== false,
+          ...(s.startOnNewPage === true ? { startOnNewPage: true as const } : {}),
         });
       }
       return;
@@ -468,7 +471,13 @@ export function applyDraftToState(
       ...rest,
       textBoxes: [
         ...boxes,
-        { id: 'tb' + box.pid + boxes.length, content: box.content, align: box.align, border: box.border },
+        {
+          id: 'tb' + box.pid + boxes.length,
+          content: box.content,
+          align: box.align,
+          border: box.border,
+          ...(box.startOnNewPage === true ? { startOnNewPage: true as const } : {}),
+        },
       ],
     };
   });

@@ -8,6 +8,8 @@ import { HmiPlateEditor, appendEmptyHmiPlate } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
 import { LandscapeCanvasContext, OmLandscapeBadge, landscapeCanvasStyle, landscapeToggleTitle } from './OmLandscapeBadge';
+import { TableMenu } from './TableMenu';
+import { OmPageBreakMarker } from './OmPageBreakMarker';
 import {
   type MediaMap,
   type SectionMedia,
@@ -16,6 +18,7 @@ import {
   orderedTextBoxIds,
   sectionTextBoxes,
   tableHeaderBlue,
+  withTextBoxStartOnNewPage,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
 import { resolvedTableWidth, TABLE_WIDTH_MAX, TABLE_WIDTH_MIN } from '@/lib/om-table-col-widths';
@@ -53,6 +56,11 @@ interface Props {
   onToggleLandscape?: () => void;
   /** Number of the landscape section this one prints landscape with (a parent's setting), or null. */
   landscapeFrom?: string | null;
+  /** Force this section to begin a printed page (sectionOverrides.startOnNewPage). */
+  startOnNewPage?: boolean;
+  onToggleStartOnNewPage?: () => void;
+  /** Level 1 sections always break; menu item is locked. */
+  startOnNewPageLocked?: boolean;
   isFixed?: boolean;
   /** The template already prints the safety legend in this section. */
   templateLegend?: boolean;
@@ -72,16 +80,28 @@ export function TextBoxEditor({
   const width = resolvedTableWidth(box.widthPct);
   return (
     <div className="mt-2" style={{ width: `${width}%`, marginLeft: 'auto', marginRight: 'auto' }}>
+      {box.startOnNewPage === true ? (
+        <OmPageBreakMarker onClear={() => onChange(withTextBoxStartOnNewPage(box, false))} />
+      ) : null}
       <div className="flex flex-wrap items-center gap-1 mb-1">
-        <button
-          type="button"
-          onClick={() => onChange({ ...box, border: box.border === false })}
-          className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${
-            box.border === false ? 'border-gray-300 text-gray-600' : 'bg-[#1565A3] text-white border-[#1565A3]'
-          }`}
-        >
-          Border
-        </button>
+        <TableMenu
+          label="Text box options"
+          text="Text box options"
+          items={[
+            {
+              kind: 'check',
+              label: 'Border',
+              checked: box.border !== false,
+              onSelect: () => onChange({ ...box, border: box.border === false }),
+            },
+            {
+              kind: 'check',
+              label: 'Start on new page',
+              checked: box.startOnNewPage === true,
+              onSelect: () => onChange(withTextBoxStartOnNewPage(box, box.startOnNewPage !== true)),
+            },
+          ]}
+        />
         <button
           type="button"
           onClick={() => onChange(undefined)}
@@ -149,6 +169,9 @@ export function OmFieldBlock({
   landscape = false,
   onToggleLandscape,
   landscapeFrom = null,
+  startOnNewPage,
+  onToggleStartOnNewPage,
+  startOnNewPageLocked,
   templateLegend = false,
   legendDropped = false,
   legendSlot,
@@ -249,6 +272,9 @@ export function OmFieldBlock({
       className={wide ? 'rounded-md border border-blue-300 bg-white px-[13px] py-3' : undefined}
       style={wide ? landscapeCanvasStyle(LANDSCAPE_FRAME_PX) : undefined}
     >
+      {startOnNewPage && !startOnNewPageLocked && onToggleStartOnNewPage ? (
+        <OmPageBreakMarker onClear={onToggleStartOnNewPage} />
+      ) : null}
       <div className="flex flex-wrap items-center gap-2 mb-1">
         {isFixed && onRename && editingTitle ? (
           <div className="flex items-center gap-1.5 flex-1 min-w-0">
@@ -278,6 +304,26 @@ export function OmFieldBlock({
         {(landscape || landscapeFrom) && !editingTitle && <OmLandscapeBadge from={landscape ? null : landscapeFrom} />}
         {isFixed && (
           <div className="flex items-center gap-1 shrink-0">
+            {onToggleStartOnNewPage && !editingTitle && (
+              <TableMenu
+                label="Section options"
+                text="Section options"
+                items={[
+                  {
+                    kind: 'check',
+                    label: 'Start on new page',
+                    checked: startOnNewPageLocked ? true : !!startOnNewPage,
+                    onSelect: () => {
+                      if (!startOnNewPageLocked) onToggleStartOnNewPage();
+                    },
+                    disabled: !!startOnNewPageLocked,
+                    reason: startOnNewPageLocked
+                      ? 'Level 1 sections always start on a new page.'
+                      : undefined,
+                  },
+                ]}
+              />
+            )}
             {onToggleLandscape && !editingTitle && (
               <button
                 type="button"

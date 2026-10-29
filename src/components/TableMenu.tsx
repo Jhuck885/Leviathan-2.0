@@ -8,7 +8,7 @@ export type TableMenuItem =
    * title, and does nothing when chosen; without one it is a plain disabled button.
    */
   | { kind?: 'action'; label: string; onSelect: () => void; disabled?: boolean; danger?: boolean; title?: string; reason?: string; hint?: string }
-  | { kind: 'check'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean }
+  | { kind: 'check'; label: string; checked: boolean; onSelect: () => void; disabled?: boolean; reason?: string }
   | { kind: 'separator' }
   /** A group label: not an item, never focused; the items after it (to the next header) are its group. */
   | { kind: 'header'; label: string };
@@ -121,7 +121,7 @@ export function TableMenu({
   };
 
   const renderItem = (it: ChoiceItem, k: number) => {
-    const reason = it.kind !== 'check' && it.disabled ? it.reason : undefined;
+    const reason = it.disabled && 'reason' in it ? it.reason : undefined;
     return (
       <button
         key={k}
@@ -141,8 +141,8 @@ export function TableMenu({
         }` : `flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
           reason ? 'cursor-not-allowed text-gray-400' : ''
         } ${it.kind !== 'check' && it.danger ? 'text-red-600' : ''} ${
-          // the section menu has no check items: no check column, and a clear keyboard focus mark:
-          // blue bar and tint on an item that works, a gray bar and no tint on one that is off
+          // Labeled text menus (Section / Text box options): blue focus bar when enabled,
+          // gray bar when aria-disabled with a reason (e.g. L1 locked start-on-new-page).
           text
             ? reason
               ? 'focus-visible:shadow-[inset_3px_0_0_#9CA3AF]'
@@ -150,8 +150,10 @@ export function TableMenu({
             : ''
         }`}
       >
-        {text || bar ? null : (
-          <span aria-hidden className="w-3 text-[#1565A3]">
+        {/* ✓ gutter for check items (and unlabeled action menus). Labeled text menus
+            (Section / Text box options) still need the gutter so checked state is visible. */}
+        {bar ? null : text && it.kind !== 'check' ? null : (
+          <span aria-hidden className="w-3 shrink-0 text-[#1565A3]">
             {it.kind === 'check' && it.checked ? '✓' : ''}
           </span>
         )}
