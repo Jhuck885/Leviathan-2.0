@@ -1,6 +1,9 @@
 /**
- * Owner-only Publish to Master and Make Working copy. Both run in one interactive transaction:
- * advisory lock on the Master key, then FOR UPDATE on the rows touched. Drive mirror follows commit.
+ * Owner-only Publish to Master, Make Working copy, and Save copy as Master.
+ * Publish / Working copy run in one interactive transaction: advisory lock on the Master key,
+ * then FOR UPDATE on the rows touched. Drive mirror follows commit.
+ * Save copy as Master snapshots a NUMBERED document into a new independent UNNUMBERED Master
+ * (no masterOf / workingOf link to the source; source draft and register row untouched).
  */
 import { Prisma } from '@prisma/client';
 import { prisma, isDatabaseConfigured } from './prisma';
@@ -414,6 +417,135 @@ export async function makeWorkingCopy(input: WorkingCopyInput): Promise<WorkingC
     ok: true,
     workingNumber: inner.workingNumber,
     masterNumber: inner.masterNumber,
+  };
+  return driveError ? { ...result, driveError } : result;
+}
+
+
+export type SaveCopyAsMasterInput = {
+  email: string;
+  sourceNumber: string;
+  name: string;
+  /** Optional; defaults from the source ctx.projectType when it is a Master division. */
+  division?: string;
+};
+
+export type SaveCopyAsMasterResult = {
+  ok: true;
+  masterNumber: string;
+  sourceNumber: string;
+  publishedAt: string;
+  name: string;
+  division: MasterDivision;
+  driveError?: string;
+};
+
+/**
+ * Snapshot a NUMBERED document into a brand-new UNNUMBERED Master.
+ * The Master is fully independent of the source: no masterOf/workingOf link, no register write,
+ * and content (including mediaMap dataUrls and PDF blob pathnames) is deep-copied into the new row.
+ * PDF blobs under om-pdfs/ are content-addressed pathnames; the orphan sweep keeps any pathname
+ * still referenced by any draft JSON (pdf-blob-sweep.ts collectReferencedPathnames), so the
+ * Master's copied refs keep those blobs alive after the source is deleted. Images live as
+ * dataUrls inside mediaMap JSON, so the copy carries its own bytes. No schema change.
+ */
+export async function saveCopyAsMaster(input: SaveCopyAsMasterInput): Promise<SaveCopyAsMasterResult> {
+  assertOwner(input.email);
+  if (!isDatabaseConfigured()) throw new MasterLinkError(503, 'NO_DATABASE', 'Database is not configured.');
+  const sourceNumber = String(input.sourceNumber || '').trim();
+  if (!sourceNumber) {
+    throw new MasterLinkError(400, 'NOT_FOUND', 'Document not found.');
+  }
+  if (isPlaceholderDocNumber(sourceNumber)) {
+    throw new MasterLinkError(
+      400,
+      'NOT_NUMBERED',
+      'Save copy as Master needs a numbered document. Use Publish to Master for a Working book.'
+    );
+  }
+  const name = String(input.name ?? '').trim();
+  if (!name) {
+    throw new MasterLinkError(400, PUBLISH_NAME_REQUIRED_CODE, PUBLISH_NAME_REQUIRED_MESSAGE);
+  }
+
+  const inner = await prisma.$transaction(async (tx) => {
+    const source = await loadForUpdate(tx, sourceNumber);
+    if (!source) throw new MasterLinkError(404, 'NOT_FOUND', 'Document not found.');
+    const sCtx = asObject(source.ctx);
+    if (isMasterStatus(sCtx)) {
+      throw new MasterLinkError(400, 'NOT_NUMBERED', 'Save copy as Master needs a numbered document.');
+    }
+
+    const division = parseDivision(input.division) || parseDivision(sCtx.projectType);
+    if (!division) {
+      throw new MasterLinkError(400, PUBLISH_NAME_REQUIRED_CODE, PUBLISH_NAME_REQUIRED_MESSAGE);
+    }
+
+    const masterKey = newPlaceholderDocNumber();
+    await lockMaster(tx, masterKey);
+
+    const T = new Date();
+    const publishedAt = T.toISOString();
+    // Deep-copy so the Master's JSON is independent of the source row's in-memory objects.
+    // mediaMap may hold dataUrl image bytes and om-pdfs/ pathnames; both travel with the copy.
+    // PDF blobs stay alive while any draft references them (pdf-blob-sweep.ts:62-78).
+    const content = JSON.parse(JSON.stringify(contentFrom(source))) as ReturnType<typeof contentFrom>;
+    // Fresh Master ctx: copy source job fields, strip every link key, never set masterOf.
+    const masterCtx: Record<string, unknown> = JSON.parse(JSON.stringify(sCtx));
+    for (const k of LINK_CTX_KEYS) delete masterCtx[k];
+    masterCtx.documentNumber = masterKey;
+    masterCtx.manualStatus = 'Master';
+    masterCtx[MASTER_NAME_KEY] = name;
+    masterCtx[MASTER_DIVISION_KEY] = division;
+    masterCtx[PUBLISHED_AT_KEY] = publishedAt;
+    masterCtx.projectType = division;
+    // Explicit: no back-pointer to the numbered source (full independence).
+    delete masterCtx[MASTER_OF_KEY];
+    delete masterCtx[WORKING_OF_KEY];
+
+    const masterRow = await tx.omManualDraft.create({
+      data: {
+        documentNumber: masterKey,
+        templateId: content.templateId,
+        ctx: masterCtx as Prisma.InputJsonValue,
+        fields: content.fields as Prisma.InputJsonValue,
+        customSections: content.customSections as Prisma.InputJsonValue,
+        mediaMap: content.mediaMap as Prisma.InputJsonValue,
+        cover: content.cover as Prisma.InputJsonValue,
+        revisionRows: content.revisionRows as Prisma.InputJsonValue,
+        status: 'draft',
+        createdBy: input.email,
+        updatedBy: input.email,
+        createdAt: T,
+        updatedAt: T,
+      },
+    });
+
+    // Source row must remain byte-identical (no write). Re-read for the caller.
+    const still = await loadForUpdate(tx, sourceNumber);
+    if (!still || still.updatedAt.getTime() !== source.updatedAt.getTime()) {
+      throw new MasterLinkError(409, PUBLISH_SAVE_FIRST_CODE, PUBLISH_SAVE_FIRST_MESSAGE);
+    }
+
+    return {
+      ok: true as const,
+      masterNumber: masterKey,
+      sourceNumber,
+      publishedAt,
+      name,
+      division: division as MasterDivision,
+      masterRow,
+    };
+  });
+
+  const driveError = await mirrorDrive(inner.masterNumber, inner.masterRow, input.email);
+  const result: SaveCopyAsMasterResult = {
+    ok: true,
+    masterNumber: inner.masterNumber,
+    sourceNumber: inner.sourceNumber,
+    publishedAt: inner.publishedAt,
+    name: inner.name,
+    division: inner.division,
   };
   return driveError ? { ...result, driveError } : result;
 }

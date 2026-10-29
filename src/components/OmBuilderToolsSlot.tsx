@@ -2,7 +2,7 @@
 
 import { useCallback, useContext, useEffect, useState } from 'react';
 import { OmDocToolsBar, OM_DOC_PANEL_EVENT, toggleOmSpellCheck } from './OmDocToolsBar';
-import { TableMenu } from './TableMenu';
+import { TableMenu, type TableMenuItem } from './TableMenu';
 import { OmNavPaneToggle } from './OmNavPane';
 import { useNavPaneFlag } from '@/lib/om-nav-pane-state';
 import { useExportWorkingCopy } from './OmDownloadSnapshotButton';
@@ -17,6 +17,8 @@ import { isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
 import { ManualStatusBadge, type BadgeKind } from './ManualStatusBadge';
 import { PublishMasterControls } from './PublishMasterControls';
+import { SaveCopyAsMasterDialog } from './SaveCopyAsMasterDialog';
+import { MASTER_DIVISIONS, type MasterDivision } from '@/lib/om-master-link';
 import type { SaveTone } from '@/lib/om-save-status-tone';
 import type { CustomSection } from './OmSectionInsert';
 import type { FixedSection } from '@/lib/om-template';
@@ -128,6 +130,21 @@ export function OmBuilderToolsSlot({
 }: Props) {
   const email = useContext(SessionEmailContext);
   const [badgeKind, setBadgeKind] = useState<BadgeKind | null>(null);
+  const [saveCopyOpen, setSaveCopyOpen] = useState(false);
+  const [saveCopyToast, setSaveCopyToast] = useState('');
+  useEffect(() => {
+    if (!saveCopyToast) return;
+    const t = window.setTimeout(() => setSaveCopyToast(''), 2500);
+    return () => window.clearTimeout(t);
+  }, [saveCopyToast]);
+  const owner = isOwner(email);
+  const role = documentNumber && docCtx ? bookRole(documentNumber, docCtx) : null;
+  const showSaveCopyAsMaster = owner && role === 'document' && !!documentNumber;
+  const defaultMasterName = `${(docName || 'Document').trim()} Master`;
+  const projectType = String(docCtx?.projectType ?? '').trim().toUpperCase();
+  const defaultDivision: MasterDivision | '' = (MASTER_DIVISIONS as readonly string[]).includes(projectType)
+    ? (projectType as MasterDivision)
+    : '';
   const copy = useCopyBook(documentNumber || '');
   const exportCopy = useExportWorkingCopy();
   const saveClose = useSaveClose();
@@ -232,6 +249,9 @@ export function OmBuilderToolsSlot({
             { kind: 'separator' },
             { label: 'Copy to new number\u2026', onSelect: () => void copy.run(), disabled: copy.busy },
             { label: EXPORT_WORKING_COPY_LABEL, title: EXPORT_WORKING_COPY_TITLE, onSelect: exportCopy.run, disabled: exportCopy.busy },
+            ...(showSaveCopyAsMaster
+              ? ([{ label: 'Save copy as Master\u2026', onSelect: () => setSaveCopyOpen(true) }] satisfies TableMenuItem[])
+              : []),
             { kind: 'separator' },
             { label: 'Blank document\u2026', danger: true, onSelect: () => void startBlankOmSession() },
           ]}
@@ -298,6 +318,27 @@ export function OmBuilderToolsSlot({
           >
             {draftAlert}
           </div>
+        </div>
+      ) : null}
+      {showSaveCopyAsMaster ? (
+        <SaveCopyAsMasterDialog
+          open={saveCopyOpen}
+          defaultName={defaultMasterName}
+          defaultDivision={defaultDivision}
+          sourceNumber={documentNumber!}
+          onClose={() => setSaveCopyOpen(false)}
+          onSaved={(masterNumber) => {
+            setSaveCopyToast('Saved as Master.');
+            if (masterNumber) onPublished?.(masterNumber);
+          }}
+        />
+      ) : null}
+      {saveCopyToast ? (
+        <div
+          role="status"
+          className="fixed bottom-4 right-4 z-[90] rounded bg-[#1C1C1C] px-3 py-2 text-sm text-white shadow print:hidden"
+        >
+          {saveCopyToast}
         </div>
       ) : null}
     </div>

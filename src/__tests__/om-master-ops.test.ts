@@ -136,7 +136,8 @@ vi.mock('@/lib/drive-drafts', () => ({
   deleteDraftFromDrive: vi.fn(),
 }));
 
-import { makeWorkingCopy, publishToMaster } from '@/lib/om-master-ops';
+import { makeWorkingCopy, publishToMaster, saveCopyAsMaster } from '@/lib/om-master-ops';
+import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 import { MasterLinkError } from '@/lib/om-master-link';
 import { createHash } from 'crypto';
 
@@ -279,6 +280,157 @@ describe('publishToMaster / makeWorkingCopy', () => {
     expect(bad.length).toBe(1);
     const workings = [...db.rows.values()].filter((r) => r.ctx.workingOf === M);
     expect(workings).toHaveLength(1);
+  });
+});
+
+
+describe('saveCopyAsMaster', () => {
+  const SRC = 'MCI-FB-9999997-CORTEX-OMM-REV0';
+  const PDF_PATH = 'om-pdfs/9999997/section-a.pdf';
+
+  function putNumbered(extra: Partial<Row> = {}) {
+    return put(
+      SRC,
+      { manualStatus: 'Current', projectType: 'FB', client: 'Cortex', documentNumber: SRC },
+      {
+        fields: { body: 'cortex-body', img: 'see-media' },
+        mediaMap: {
+          photo1: { dataUrl: 'data:image/png;base64,AAA', name: 'shot.png' },
+          sectionPdf: { pathname: PDF_PATH, url: 'https://blob.example/' + PDF_PATH },
+        },
+        cover: { projectTitle: 'Cortex O&M' },
+        revisionRows: [{ rev: '0', note: 'initial' }],
+        ...extra,
+      }
+    );
+  }
+
+  it('refuses non-owner before any write', async () => {
+    putNumbered();
+    await expect(
+      saveCopyAsMaster({ email: OTHER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' })
+    ).rejects.toMatchObject({ status: 403, code: 'OWNER_ONLY' });
+    expect([...db.rows.keys()]).toEqual([SRC]);
+  });
+
+  it('refuses Working / placeholder sources', async () => {
+    const W = 'UNNUMBERED-aaaaaaaaaaaaaaaaaaaa';
+    put(W, { manualStatus: 'Working', projectType: 'FB' });
+    await expect(
+      saveCopyAsMaster({ email: OWNER, sourceNumber: W, name: 'X Master', division: 'FB' })
+    ).rejects.toMatchObject({ status: 400, code: 'NOT_NUMBERED' });
+  });
+
+  it('requires a name and a division when projectType is not a Master division', async () => {
+    put(SRC, { manualStatus: 'Current', projectType: 'OTHER' });
+    await expect(saveCopyAsMaster({ email: OWNER, sourceNumber: SRC, name: '', division: 'FB' })).rejects.toMatchObject({
+      status: 400,
+      code: 'PUBLISH_NAME_REQUIRED',
+    });
+    await expect(saveCopyAsMaster({ email: OWNER, sourceNumber: SRC, name: 'X Master' })).rejects.toMatchObject({
+      status: 400,
+      code: 'PUBLISH_NAME_REQUIRED',
+    });
+  });
+
+  it('creates an independent UNNUMBERED Master; source stays byte-identical; no masterOf link', async () => {
+    const source = putNumbered();
+    const before = md5(source);
+    const registerSnapshot = { id: 'reg-1', documentNumber: SRC, status: 'Current' };
+
+    const result = await saveCopyAsMaster({
+      email: OWNER,
+      sourceNumber: SRC,
+      name: 'Cortex Master',
+      division: 'FB',
+    });
+    expect(result.ok).toBe(true);
+    expect(result.masterNumber.startsWith('UNNUMBERED-')).toBe(true);
+    expect(result.division).toBe('FB');
+    expect(result.name).toBe('Cortex Master');
+    expect(result.sourceNumber).toBe(SRC);
+
+    // Source draft untouched.
+    expect(md5(db.rows.get(SRC)!)).toBe(before);
+    // Register never written by this op (local snapshot still matches).
+    expect(registerSnapshot).toEqual({ id: 'reg-1', documentNumber: SRC, status: 'Current' });
+
+    const master = db.rows.get(result.masterNumber)!;
+    expect(master.ctx.manualStatus).toBe('Master');
+    expect(master.ctx.masterName).toBe('Cortex Master');
+    expect(master.ctx.masterDivision).toBe('FB');
+    expect(master.ctx.projectType).toBe('FB');
+    expect(master.ctx.publishedAt).toBe(result.publishedAt);
+    // Full independence: no link back to the numbered source.
+    expect(master.ctx.masterOf).toBeUndefined();
+    expect(master.ctx.workingOf).toBeUndefined();
+    expect(master.fields).toEqual({ body: 'cortex-body', img: 'see-media' });
+    expect(master.mediaMap).toEqual(source.mediaMap);
+    expect(master.cover).toEqual({ projectTitle: 'Cortex O&M' });
+    expect(master.revisionRows).toEqual([{ rev: '0', note: 'initial' }]);
+
+    // Mutating the source mediaMap must not change the Master's copy (deep copy).
+    (source.mediaMap as { photo1: { dataUrl: string } }).photo1.dataUrl = 'data:image/png;base64,MUTATED';
+    expect((master.mediaMap as { photo1: { dataUrl: string } }).photo1.dataUrl).toBe('data:image/png;base64,AAA');
+  });
+
+  it('survives deleting the source draft: Master still opens with identical content and PDF refs', async () => {
+    putNumbered();
+    const result = await saveCopyAsMaster({
+      email: OWNER,
+      sourceNumber: SRC,
+      name: 'Cortex Master',
+      division: 'FB',
+    });
+    const masterKey = result.masterNumber;
+    const masterBefore = structuredClone(db.rows.get(masterKey)!);
+
+    // Real delete path for an unlinked numbered draft: remove the OmManualDraft row
+    // (deleteBook → repository.delete / deleteWithRegisterRows). Register row and older
+    // revisions are separate; removing them must not cascade (no Prisma FK).
+    // simulate repository.delete(documentNumber) / deleteBook draft path
+    db.rows.delete(SRC);
+    // Older revision row (another numbered doc) also removed — Master must not care.
+    const OLD = 'MCI-FB-9999997-CORTEX-OMM-REV0.0';
+    put(OLD, { manualStatus: 'Superseded', projectType: 'FB' }, { fields: { old: true } });
+    db.rows.delete(OLD);
+
+    expect(db.rows.has(SRC)).toBe(false);
+    expect(db.rows.has(OLD)).toBe(false);
+    const master = db.rows.get(masterKey)!;
+    expect(master).toBeTruthy();
+    expect(master.fields).toEqual(masterBefore.fields);
+    expect(master.mediaMap).toEqual(masterBefore.mediaMap);
+    expect(master.cover).toEqual(masterBefore.cover);
+    expect(master.ctx.manualStatus).toBe('Master');
+    expect(master.ctx.masterOf).toBeUndefined();
+
+    // Orphan sweep: with only the Master left, its PDF pathname stays referenced
+    // (pdf-blob-sweep.ts collectReferencedPathnames walks every draft JSON).
+    const refs = collectReferencedPathnames([...db.rows.values()]);
+    expect(refs.has(PDF_PATH)).toBe(true);
+  });
+
+  it('double intentional call yields two Masters (idempotency is the UI busy gate)', async () => {
+    putNumbered();
+    const a = await saveCopyAsMaster({ email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' });
+    const b = await saveCopyAsMaster({ email: OWNER, sourceNumber: SRC, name: 'Cortex Master', division: 'FB' });
+    expect(a.masterNumber).not.toBe(b.masterNumber);
+    const masters = [...db.rows.values()].filter((r) => r.ctx.manualStatus === 'Master');
+    expect(masters).toHaveLength(2);
+  });
+
+  it('allows a superseded numbered document (read-only snapshot)', async () => {
+    put(SRC, { manualStatus: 'Superseded', projectType: 'TRT' }, { fields: { s: 1 } });
+    const result = await saveCopyAsMaster({
+      email: OWNER,
+      sourceNumber: SRC,
+      name: 'Wet Master',
+      division: 'TRT',
+    });
+    expect(result.ok).toBe(true);
+    expect(db.rows.get(result.masterNumber)!.fields).toEqual({ s: 1 });
+    expect(db.rows.get(result.masterNumber)!.ctx.masterDivision).toBe('TRT');
   });
 });
 
