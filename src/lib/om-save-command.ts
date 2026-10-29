@@ -84,6 +84,16 @@ export function resultFromServerReply(reply: {
 }
 
 /** A builder may still report a plain boolean (older wiring); anything else is taken as a result. */
+
+/**
+ * After POST /api/drafts returns 409 (ambiguous twins, superseded already handled elsewhere,
+ * unregistered, register gate, master stale), AutoSave must not keep POSTing the same stamp.
+ * Returns the stamp to store in lastServerStampRef.
+ */
+export function stampAfterDraftsConflict(status: number, stamp: string, previousStamp: string): string {
+  return status === 409 ? stamp : previousStamp;
+}
+
 export function toSaveResult(v: SaveResult | boolean | undefined | null): SaveResult {
   if (v === true) return { kind: 'saved', drive: false };
   if (!v) return { kind: 'failed', reason: 'busy' };

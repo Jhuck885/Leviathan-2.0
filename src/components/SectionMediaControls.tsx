@@ -64,6 +64,7 @@ import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src'
 import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
 import { renderPageTableHtml, renderSectionTableHtml } from '@/lib/om-preview-media';
 import { useTablePrintContext } from './om-table-print-context';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 function GrowingCell({
   value,
@@ -192,6 +193,7 @@ export function SectionMediaControls({
   legendDropped = false,
   renderTextBox,
 }: Props) {
+  const builderReadOnly = useBuilderReadOnly();
   const media = normalizeMedia(rawMedia);
   const tablePrint = useTablePrintContext();
   const attachmentIndexLocked =
@@ -301,6 +303,7 @@ export function SectionMediaControls({
   }
 
   function MoveButtons({ index }: { index: number }) {
+    if (builderReadOnly) return null;
     return (
       <span className="inline-flex items-center gap-0.5 shrink-0">
         <button
@@ -583,13 +586,20 @@ export function SectionMediaControls({
         key={al.id}
         alert={al}
         leading={<MoveButtons index={index} />}
-        onChange={(patch) =>
-          emit({
-            ...media,
-            alerts: media.alerts.map((a) => (a.id === al.id ? { ...a, ...patch } : a)),
-          })
+        onChange={
+          builderReadOnly
+            ? undefined
+            : (patch) =>
+                emit({
+                  ...media,
+                  alerts: media.alerts.map((a) => (a.id === al.id ? { ...a, ...patch } : a)),
+                })
         }
-        onRemove={() => emit({ ...media, alerts: media.alerts.filter((a) => a.id !== al.id) })}
+        onRemove={
+          builderReadOnly
+            ? undefined
+            : () => emit({ ...media, alerts: media.alerts.filter((a) => a.id !== al.id) })
+        }
       />
     );
   }
@@ -602,6 +612,11 @@ export function SectionMediaControls({
           <span className="text-[10px] font-semibold text-gray-500 uppercase">Image</span>
         </div>
         <span className="block mb-1">
+          {builderReadOnly ? (
+            <div className="flex-1 min-w-0 text-xs px-2 py-1 border border-gray-200 rounded bg-[#F5F6F7] text-[#1C1C1C]">
+              {img.caption || '—'}
+            </div>
+          ) : (
           <ScriptTextInput
             value={img.caption}
             onChange={(caption) =>
@@ -612,7 +627,9 @@ export function SectionMediaControls({
             }
             className="flex-1 min-w-0 text-xs px-2 py-1 border border-gray-300 rounded"
           />
+          )}
         </span>
+        {builderReadOnly ? null : (
         <button
           type="button"
           className="text-red-600"
@@ -620,6 +637,7 @@ export function SectionMediaControls({
         >
           Remove image
         </button>
+        )}
       </div>
     );
   }
@@ -637,6 +655,7 @@ export function SectionMediaControls({
       : renderSectionTableHtml(tbl, headerBlue, tablePrint?.captionFor?.(tbl.id));
     return (
       <div key={tbl.id} data-table-locked={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
+        {builderReadOnly ? null : (
         <div className="flex items-center justify-end gap-2 px-2 py-1.5 bg-gray-100 border-b">
           <span
             data-testid="table-locked-chip"
@@ -656,6 +675,7 @@ export function SectionMediaControls({
             </button>
           </span>
         </div>
+        )}
         {html ? (
           <div data-testid="table-locked-print" className="bg-white px-2" dangerouslySetInnerHTML={{ __html: html }} />
         ) : (
@@ -666,7 +686,7 @@ export function SectionMediaControls({
   }
 
   function renderTable(tbl: SectionTable, index: number) {
-    if (isTableLocked(tbl)) return renderLockedTable(tbl);
+    if (builderReadOnly || isTableLocked(tbl)) return renderLockedTable(tbl);
     const isToc = tbl.variant === 'toc';
     const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
     const kinds = syncedRowKinds(tbl);
@@ -1186,7 +1206,7 @@ export function SectionMediaControls({
         return tbl ? renderTable(tbl, index) : null;
       })}
 
-      {showTableEditor && (
+      {!builderReadOnly && showTableEditor && (
         <div className="border border-[#1565A3] rounded p-3 bg-blue-50 space-y-2">
           <div className="text-[11px] font-bold uppercase text-[#1565A3]">
             {tableDraft.variant === 'info' ? 'New info table' : 'New data table'}
@@ -1228,7 +1248,7 @@ export function SectionMediaControls({
         </div>
       )}
 
-      {showAlertEditor && (
+      {!builderReadOnly && showAlertEditor && (
         <div className="border border-gray-800 rounded p-3 bg-gray-50 space-y-2">
           <div className="grid grid-cols-1 gap-1">
             {SAFETY_ALERT_TYPES.map((t) => (
@@ -1277,7 +1297,7 @@ export function SectionMediaControls({
         </div>
       )}
 
-      {!editorOnly && (!busy || !tablesOnly) && (
+      {!builderReadOnly && !editorOnly && (!busy || !tablesOnly) && (
         <div className="flex flex-wrap gap-2">
           {tablesOnly ? (
             <button

@@ -69,6 +69,7 @@ import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
 import { inertFragment } from '@/lib/om-inert-html';
+import { BuilderReadOnlyContext, openCurrentRevLabel } from './om-builder-readonly-context';
 
 type FieldMap = Record<string, string>;
 
@@ -317,6 +318,9 @@ export function OmBuilderCanvas(props: {
   /** Save status colour: green after a confirmed save, red after a failed one. */
   draftTone?: SaveTone;
   draftAlert?: string;
+  /** Superseded (or other view-only): whole builder page is non-editable. */
+  builderReadOnly?: boolean;
+  draftAlertAction?: { label: string; onClick: () => void } | null;
   /** Check panel (builder-only; not in print). */
   checkPanel?: ReactNode;
   dirty?: boolean;
@@ -331,11 +335,12 @@ export function OmBuilderCanvas(props: {
     canMove, extraMajors, openMajors, openSubs, setOpenMajors, setOpenSubs,
     toggleMajor, toggleSub, hideIds, renameSection, deleteSection, removedItems, restoreSections, restoredAll,
     showPreview, previewRef, buildPreviewHTML, generatePreview, generatePdf, saveDraft,
-    saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, checkPanel,
+    saveBusy, pdfBusy, draftStatus, draftTone, draftAlert, draftAlertAction, builderReadOnly = false, checkPanel,
     dirty, savedAt, onOpenedWorking, onPublished,
   } = props;
   const owner = isOwner(useContext(SessionEmailContext));
   const masterReadOnly = bookRole(ctx.documentNumber, ctx) === 'master' && !owner;
+  const readOnly = masterReadOnly || builderReadOnly;
 
   // Portrait / Landscape of one section (and its subsections) in print and the text PDF.
   const toggleLandscape = (id: string) => setSectionOverrides((prev) => withLandscape(prev, id, !isLandscape(id, prev)));
@@ -543,6 +548,7 @@ export function OmBuilderCanvas(props: {
     });
 
   return (
+    <BuilderReadOnlyContext.Provider value={readOnly}>
     <SetSafetyLegendContext.Provider value={setSafetyLegend}>
       {navPane ? (
         <OmNavPane
@@ -587,6 +593,8 @@ export function OmBuilderCanvas(props: {
         draftStatus={draftStatus}
         draftTone={draftTone}
         draftAlert={draftAlert}
+        draftAlertAction={draftAlertAction}
+        builderReadOnly={readOnly}
         docCtx={ctx}
         dirty={!!dirty}
         savedAt={savedAt}
@@ -596,6 +604,7 @@ export function OmBuilderCanvas(props: {
       {/* A docked navigation pane sets --om-nav-ml so the column centres beside it; unset, the margin stays auto. */}
       <div
         id={CANVAS_ROOT_ID}
+        data-builder-readonly={readOnly ? '1' : undefined}
         className="mx-auto px-3.5 py-4"
         style={
           isTrt
@@ -604,7 +613,7 @@ export function OmBuilderCanvas(props: {
         }
       >
         {checkPanel}
-        <DocumentContextBar ctx={ctx} onCtxChange={setCtx} />
+        <DocumentContextBar ctx={ctx} onCtxChange={setCtx} readOnly={readOnly} />
 
         <div className="mb-4">
           <OmCoverPanel
@@ -618,7 +627,10 @@ export function OmBuilderCanvas(props: {
             projectNumber={ctx.projectNumber}
             manualStatus={ctx.manualStatus}
             role={ctx.role}
-            readOnly={masterReadOnly}
+            readOnly={readOnly}
+            openRevHint={
+              draftAlert ? `${openCurrentRevLabel(draftAlert)} to edit.` : undefined
+            }
             onDocumentNumberChange={handleDocumentNumberChange}
           />
         </div>
@@ -670,6 +682,7 @@ export function OmBuilderCanvas(props: {
         <div className="mb-3 rounded border border-[#1565A3]/40 bg-white p-3">
           <div className="flex items-center justify-between gap-2">
             <p className="text-[11px] font-bold uppercase tracking-wider text-[#1565A3]">Standalone pages</p>
+            {readOnly ? null : (
             <button
               type="button"
               onClick={() =>
@@ -685,6 +698,7 @@ export function OmBuilderCanvas(props: {
             >
               + Page before sections
             </button>
+            )}
           </div>
           <p className="text-[10px] text-gray-500 mt-1 mb-2">
             Pages before the sections. + Page before and + Page after add another page in that spot. Not numbered.
@@ -1072,5 +1086,6 @@ export function OmBuilderCanvas(props: {
       </div>
 
     </SetSafetyLegendContext.Provider>
+    </BuilderReadOnlyContext.Provider>
   );
 }

@@ -14,6 +14,7 @@ import { FLOWTRONEX_HMI_BLUE } from '@/lib/om-presets/hmi-touchscreen';
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 import { SAFETY_LABEL_COL_PX, effectiveAlertLabel, effectiveAlertText, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 interface Props {
   plates: HmiPlate[];
@@ -23,6 +24,8 @@ interface Props {
 }
 
 export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Props) {
+  const builderReadOnly = useBuilderReadOnly();
+  const addHidden = hideAddButton || builderReadOnly;
   const fileRefs = useRef<Record<string, HTMLInputElement | null>>({});
   const [alertDraftFor, setAlertDraftFor] = useState<string | null>(null);
   const [alertType, setAlertType] = useState<SafetyAlertType>('NOTE');
@@ -310,7 +313,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                   </button>
                 </div>
               </div>
-            ) : (
+            ) : builderReadOnly ? null : (
               <button
                 type="button"
                 onClick={() => {
@@ -324,6 +327,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
               </button>
             )}
 
+            {builderReadOnly ? null : (
             <div className="flex items-center justify-between">
               <div className="flex gap-1">
                 <button
@@ -351,11 +355,12 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                 Delete plate
               </button>
             </div>
+            )}
           </div>
         </div>
       ))}
 
-      {!hideAddButton && (
+      {!addHidden && (
         <button
           type="button"
           onClick={addPlate}

@@ -67,11 +67,33 @@ vi.mock('@/lib/prisma', () => ({
   isDatabaseConfigured: () => true,
   prisma: {
     omManualDraft,
+    // Stand-in for the loose book-number query (same shape as drafts-post-ambiguous).
+    $queryRaw: async (...args: unknown[]) => {
+      const values = args.slice(1);
+      const key = String(values[values.length - 1] || '');
+      const norm = (s: string) => s.replace(/[\u2010-\u2015\u2212-]/g, '-').toUpperCase();
+      const hits = [...db.rows.values()]
+        .filter((r) => norm(String(r.documentNumber)) === key)
+        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      return hits.map((r) => ({ documentNumber: r.documentNumber, id: r.id }));
+    },
     // Interactive transaction with rollback: restore the snapshot if the callback throws.
-    $transaction: async (fn: (tx: { omManualDraft: typeof omManualDraft }) => Promise<unknown>) => {
+    $transaction: async (fn: (tx: {
+      omManualDraft: typeof omManualDraft;
+      $queryRaw: (...a: unknown[]) => Promise<unknown>;
+    }) => Promise<unknown>) => {
       const snapshot = new Map(db.rows);
+      const queryRaw = async (...args: unknown[]) => {
+        const values = args.slice(1);
+        const key = String(values[values.length - 1] || '');
+        const norm = (s: string) => s.replace(/[\u2010-\u2015\u2212-]/g, '-').toUpperCase();
+        const hits = [...db.rows.values()]
+          .filter((r) => norm(String(r.documentNumber)) === key)
+          .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+        return hits.map((r) => ({ documentNumber: r.documentNumber, id: r.id }));
+      };
       try {
-        return await fn({ omManualDraft });
+        return await fn({ omManualDraft, $queryRaw: queryRaw });
       } catch (err) {
         db.rows = snapshot;
         throw err;

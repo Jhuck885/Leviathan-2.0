@@ -9,18 +9,35 @@ export const OM_AUTOSAVE_EVENT = 'om-autosave-changed';
 
 /** While a Master is open, autosave is forced off (PLAN §2b / spec §7.1). Preference is unchanged. */
 let masterAutosaveLocked = false;
+/** Superseded revision open: AutoSave off, no server save attempts (same force-off as Master). */
+let supersededAutosaveLocked = false;
 
 export function isMasterAutosaveLocked(): boolean {
-  return masterAutosaveLocked;
+  return masterAutosaveLocked || supersededAutosaveLocked;
+}
+
+export function isSupersededAutosaveLocked(): boolean {
+  return supersededAutosaveLocked;
+}
+
+function emitAutosave(): void {
+  if (typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent(OM_AUTOSAVE_EVENT, { detail: isOmAutosaveOn() }));
+  }
 }
 
 /** Builder sets this when the open book is a Master; clears on leave. */
 export function setMasterAutosaveLocked(locked: boolean): void {
   if (masterAutosaveLocked === locked) return;
   masterAutosaveLocked = locked;
-  if (typeof window !== 'undefined') {
-    window.dispatchEvent(new CustomEvent(OM_AUTOSAVE_EVENT, { detail: isOmAutosaveOn() }));
-  }
+  emitAutosave();
+}
+
+/** Builder sets this when the open book is a Superseded register revision; clears on leave. */
+export function setSupersededAutosaveLocked(locked: boolean): void {
+  if (supersededAutosaveLocked === locked) return;
+  supersededAutosaveLocked = locked;
+  emitAutosave();
 }
 
 export type AutosavePayload = {
@@ -37,7 +54,7 @@ export type AutosavePayload = {
 };
 
 export function isOmAutosaveOn(): boolean {
-  if (masterAutosaveLocked) return false;
+  if (masterAutosaveLocked || supersededAutosaveLocked) return false;
   if (typeof window === 'undefined') return true;
   try {
     const raw = localStorage.getItem(OM_AUTOSAVE_KEY);

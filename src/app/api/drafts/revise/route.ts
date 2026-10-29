@@ -9,6 +9,7 @@ import {
 } from '@/domain/document-number';
 import { getProjectType } from '@/domain/config/project-types';
 import { copyBookForward, deleteBook, loadBook, revisionAfter } from '@/lib/draft-cabinet';
+import { bookMatchAmbiguousResponse } from '@/lib/book-match-ambiguous';
 import { isLaterRevision } from '@/lib/revision-order';
 import { looseNumberKey } from '@/lib/loose-number';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
@@ -167,6 +168,8 @@ export async function POST(req: NextRequest) {
         { status: err.code === REVISION_FROM_AMBIGUOUS_CODE ? 409 : 404 }
       );
     }
+    const ambiguous = bookMatchAmbiguousResponse(err);
+    if (ambiguous) return ambiguous;
     console.error('POST /api/drafts/revise', err);
     const message = err instanceof Error ? err.message : 'Could not issue the revision.';
     const status = /already/i.test(message) ? 409 : 500;

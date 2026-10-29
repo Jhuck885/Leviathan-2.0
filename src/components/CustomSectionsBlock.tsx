@@ -21,6 +21,7 @@ import {
   tableHeaderBlue,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 interface Props {
   major: number;
@@ -74,6 +75,7 @@ export function CustomSectionsBlock({
   templateLegendIds,
   legendDroppedIds,
 }: Props) {
+  const builderReadOnly = useBuilderReadOnly();
   const headerBlue = tableHeaderBlue(projectType);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addSectionFor, setAddSectionFor] = useState<string | null>(null);
@@ -220,6 +222,7 @@ export function CustomSectionsBlock({
                 )}
                 {!isEditing && (ownLandscape || parentLandscape) ? <OmLandscapeBadge dark from={parentLandscape} /> : null}
               </h2>
+              {builderReadOnly ? null : (
               <div className="flex items-center gap-1 shrink-0">
                 {onMoveCustom && !s.box ? (
                   <>
@@ -318,6 +321,7 @@ export function CustomSectionsBlock({
                   Delete
                 </button>
               </div>
+              )}
             </div>
             <div className="px-3.5 py-3">
               <label className="text-[11px] font-semibold text-gray-600 block mb-1">

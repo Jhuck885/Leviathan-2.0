@@ -1,14 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
-import { deleteBook, loadBook } from '@/lib/draft-cabinet';
+import { deleteBook, isTemplateNumber, loadBook, revisionAfter } from '@/lib/draft-cabinet';
 import { deleteLinkedBook } from '@/lib/om-master-ops';
 import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { deleteDraftFromDrive, driveDraftsConfigured } from '@/lib/drive-drafts';
 import { BOOK_DELETE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 import { bookAccess, MISSING_BOOK_BODY } from '@/lib/book-access';
 import { masterPublicView, needsMasterPublicView } from '@/lib/master-public-view';
-import { BookMatchAmbiguousError } from '@/repositories/implementations/prisma-om-manual-repository';
+import { bookMatchAmbiguousResponse } from '@/lib/book-match-ambiguous';
+import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
+import { isDatabaseConfigured } from '@/lib/prisma';
+import { supersededMessage } from '@/lib/draft-number-guard';
 
 export const runtime = 'nodejs';
 
@@ -33,14 +36,46 @@ export async function GET(_req: NextRequest, { params }: Params) {
     if (!draft || !bookAccess(session.user.email, documentNumber, draft, 'read').ok) {
       return NextResponse.json(MISSING_BOOK_BODY, { status: 404 });
     }
+    // Numbered books: tell the builder when the register row is Superseded so it can open
+    // read-only (AutoSave off, no save attempts) before any POST fires.
+    let register: { status: string; currentRevision?: string; currentDocumentNumber?: string; message?: string } | null =
+      null;
+    if (
+      isDatabaseConfigured() &&
+      !isPlaceholderDocNumber(documentNumber) &&
+      !isTemplateNumber(documentNumber)
+    ) {
+      try {
+        const entry = await getPrismaDocumentRegisterRepository().getByDocumentNumber(documentNumber);
+        if (entry?.status === 'Superseded') {
+          const currentRevision = await revisionAfter(entry);
+          const current = entry.baseKey
+            ? await getPrismaDocumentRegisterRepository().getCurrentByBaseKey(entry.baseKey)
+            : null;
+          register = {
+            status: 'Superseded',
+            currentRevision: currentRevision || undefined,
+            currentDocumentNumber: current?.documentNumber || entry.supersededBy || undefined,
+            message: supersededMessage(currentRevision),
+          };
+        } else if (entry) {
+          register = { status: entry.status };
+        }
+      } catch (err) {
+        console.error('GET /api/drafts/[id] register', err);
+      }
+    }
     if (needsMasterPublicView(session.user.email, documentNumber, draft as Record<string, unknown>)) {
       return NextResponse.json({
         draft: masterPublicView(draft as Record<string, unknown>),
         database: true,
+        ...(register ? { register } : {}),
       });
     }
-    return NextResponse.json({ draft, database: true });
+    return NextResponse.json({ draft, database: true, ...(register ? { register } : {}) });
   } catch (err) {
+    const ambiguous = bookMatchAmbiguousResponse(err);
+    if (ambiguous) return ambiguous;
     console.error('GET /api/drafts/[id]', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to load draft' },
@@ -87,10 +122,12 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     }
     return NextResponse.json({ ok: true });
   } catch (err) {
+    const ambiguous = bookMatchAmbiguousResponse(err);
+    if (ambiguous) return ambiguous;
     console.error('DELETE /api/drafts/[id]', err);
     return NextResponse.json(
       { error: err instanceof Error ? err.message : 'Failed to delete draft' },
-      { status: err instanceof BookMatchAmbiguousError ? 409 : 500 }
+      { status: 500 }
     );
   }
 }

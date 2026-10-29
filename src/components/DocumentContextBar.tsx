@@ -12,6 +12,7 @@ import { isOwner } from '@/lib/owner';
 import { bookRole } from '@/lib/om-book-role';
 import { ManualStatusBadge, type BadgeKind } from './ManualStatusBadge';
 import { SessionEmailContext } from '@/lib/session-email-context';
+import { RO_FIELD_COMPACT_CLASS } from './om-builder-readonly-context';
 import { coverProjectNumberLine } from '@/lib/om-front-matter';
 import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
@@ -45,9 +46,11 @@ export type DocCtx = {
 type Props = {
   ctx: DocCtx;
   onCtxChange: (next: DocCtx) => void;
+  /** Master non-owner or Superseded: fields look read-only; Change number hidden. */
+  readOnly?: boolean;
 };
 
-export function DocumentContextBar({ ctx, onCtxChange }: Props) {
+export function DocumentContextBar({ ctx, onCtxChange, readOnly: readOnlyProp = false }: Props) {
   const [renameOpen, setRenameOpen] = useState(false);
   const [client, setClient] = useState(ctx.client || '');
   const [description, setDescription] = useState(ctx.description || '');
@@ -57,9 +60,8 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
   // Master is the owner's label (the server keeps the stored label for anyone else).
   const owner = isOwner(useContext(SessionEmailContext));
   const master = bookRole(ctx.documentNumber, ctx) === 'master';
-  const readOnly = master && !owner;
-  const roField =
-    'w-full text-[13px] font-medium px-2 py-1 rounded border border-gray-200 bg-[#F5F5F5] text-[#4A4A4A]';
+  const readOnly = readOnlyProp || (master && !owner);
+  const roField = RO_FIELD_COMPACT_CLASS;
 
   useEffect(() => {
     const active = document.activeElement as HTMLElement | null;
@@ -161,7 +163,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
                 })()}
                 owner={owner}
               />
-              {bookRole(ctx.documentNumber, ctx) !== 'master' ? (
+              {!readOnly && bookRole(ctx.documentNumber, ctx) !== 'master' ? (
                 <button
                   type="button"
                   onClick={() => setRenameOpen(true)}
@@ -192,6 +194,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           ) : (
           <div className="flex flex-wrap items-center gap-2">
             <div className="text-[13px] font-medium font-mono break-all">{ctx.documentNumber}</div>
+            {readOnly ? null : (
             <button
               type="button"
               onClick={() => setRenameOpen(true)}
@@ -200,6 +203,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             >
               Change number
             </button>
+            )}
           </div>
           )}
         </div>

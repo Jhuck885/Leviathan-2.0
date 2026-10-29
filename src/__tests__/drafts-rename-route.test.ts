@@ -73,6 +73,15 @@ vi.mock('@/lib/prisma', () => ({
         throw err;
       }
     },
+    // findStoredNumber / assertSingleLooseBook: loose key is the last bound string.
+    $queryRaw: async (strings: TemplateStringsArray, ...values: unknown[]) => {
+      const key = String(values[values.length - 1] || '');
+      const norm = (s: string) => s.replace(/[\u2010-\u2015\u2212-]/g, '-').toUpperCase();
+      const hits = [...db.rows.values()]
+        .filter((r) => norm(String(r.documentNumber)) === key)
+        .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+      return hits.map((r) => ({ documentNumber: r.documentNumber, id: r.id }));
+    },
   },
 }));
 vi.mock('@/lib/drive-drafts', () => ({
@@ -249,4 +258,27 @@ describe('POST /api/drafts/rename', () => {
     expect((row?.ctx as Record<string, unknown>).client).toBe('New client');
     expect(drive.del).not.toHaveBeenCalled();
   });
+
+  it('twin case-only rows: rename returns 409, not 500; nothing written', async () => {
+    const STORED = 'FloBoy-Cortex-OMM-REV0.1';
+    const TWIN = 'FloBoy-CORTEX-OMM-REV0.1';
+    const ASKED = 'FLOBOY-CORTEX-OMM-REV0.1';
+    const DEST = 'MCI-PS-9999995-E2E-OMM-REV0';
+    seed(STORED, 'a');
+    seed(TWIN, 'b');
+    // Bump twin updatedAt so both exist as distinct loose hits
+    const twin = db.rows.get(TWIN)!;
+    twin.updatedAt = new Date('2026-01-02T00:00:00Z');
+    const before = [snap(STORED), snap(TWIN)];
+    const res = await rename(ASKED, DEST);
+    expect(res.status).toBe(409);
+    expect(res.status).not.toBe(500);
+    const body = await res.json();
+    expect(body.error).toMatch(/more than one saved book matches/i);
+    expect([snap(STORED), snap(TWIN)]).toEqual(before);
+    expect(db.rows.has(DEST)).toBe(false);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(drive.del).not.toHaveBeenCalled();
+  });
+
 });

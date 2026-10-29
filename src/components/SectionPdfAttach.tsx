@@ -13,6 +13,7 @@ import {
   pdfIsAvailable,
 } from '@/lib/om-media';
 import { PdfInvalidError, deleteUnsavedPdfBlob, uploadPdfAndScheduleSave } from '@/lib/pdf-blob-client';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 
 const ATTACH_PDF_ENABLED = true;
@@ -24,6 +25,7 @@ interface Props {
 }
 
 export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
+  const builderReadOnly = useBuilderReadOnly();
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const pdfs = media.pdfs || [];
@@ -177,6 +179,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
                 </div>
               )}
             </div>
+            {builderReadOnly ? null : (
             <button
               type="button"
               onClick={() => remove(p.id)}
@@ -184,10 +187,12 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
             >
               Remove
             </button>
+            )}
           </div>
         );
       })}
 
+      {builderReadOnly ? null : (
       <div className="flex flex-wrap gap-2 items-center">
         <button
           type="button"
@@ -218,6 +223,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
           onChange={onFile}
         />
       </div>
+      )}
     </div>
   );
 }

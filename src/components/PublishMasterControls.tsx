@@ -5,7 +5,7 @@
  * Sits in the top bar to the left of the status text.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { bookRole } from '@/lib/om-book-role';
+import { bookRole, mastersLinkApplies } from '@/lib/om-book-role';
 import { isOwner } from '@/lib/owner';
 import { MASTER_DIVISIONS, type MasterDivision } from '@/lib/om-master-link';
 import { savedTimeCentral, unnumberedDisplayName } from '@/lib/om-unnumbered';
@@ -64,6 +64,8 @@ export function PublishMasterControls({
 
   const refresh = useCallback(async () => {
     if (!owner || !documentNumber) return;
+    // Numbered document books are neither Working nor Master; /api/masters/link rejects them (400).
+    if (!mastersLinkApplies(role)) return;
     const q =
       role === 'working'
         ? 'workingNumber=' + encodeURIComponent(documentNumber)
@@ -97,7 +99,7 @@ export function PublishMasterControls({
     return () => window.clearTimeout(t);
   }, [toast]);
 
-  if (!owner || (role !== 'working' && role !== 'master')) return null;
+  if (!owner || !mastersLinkApplies(role)) return null;
 
   const duplicate = link?.state?.kind === 'duplicate';
   const unlinked = link?.state?.kind === 'unlinked';

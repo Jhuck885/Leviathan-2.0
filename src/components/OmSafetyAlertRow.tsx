@@ -6,6 +6,7 @@ import { SAFETY_ALERT_TYPES } from '@/lib/om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { SAFETY_LABEL_COL_PX, effectiveAlertLabel, effectiveAlertText, normalizeSafetyAlertMessage, safeAlertType } from '@/lib/om-safety';
 import { FollowsLegendHint, useSafetyLegend } from './om-safety-legend-context';
+import { useBuilderReadOnly } from './om-builder-readonly-context';
 
 export function OmSafetyAlertRow({
   alert,
@@ -14,10 +15,11 @@ export function OmSafetyAlertRow({
   leading,
 }: {
   alert: SectionSafetyAlert;
-  onRemove: () => void;
+  onRemove?: () => void;
   onChange?: (patch: Partial<Pick<SectionSafetyAlert, 'type' | 'message'>>) => void;
   leading?: ReactNode;
 }) {
+  const builderReadOnly = useBuilderReadOnly();
   const type = safeAlertType(alert.type);
   const src = SAFETY_ICON_DATA[type];
   const s = SAFETY_ICON_SIZE_PX;
@@ -46,8 +48,13 @@ export function OmSafetyAlertRow({
           <select
             aria-label="Safety alert type"
             value={type}
+            disabled={builderReadOnly || !onChange}
             onChange={(e) => onChange?.({ type: e.target.value as SafetyAlertType })}
-            className="w-full bg-transparent font-bold tracking-wide text-[11px] border-0 focus:outline-none cursor-pointer"
+            className={
+              builderReadOnly
+                ? 'w-full bg-[#F5F6F7] text-[#1C1C1C] font-bold tracking-wide text-[11px] border-0 focus:outline-none'
+                : 'w-full bg-transparent font-bold tracking-wide text-[11px] border-0 focus:outline-none cursor-pointer'
+            }
           >
             {SAFETY_ALERT_TYPES.map((t) => (
               <option key={t} value={t}>
