@@ -17,7 +17,7 @@ import {
   normalizeSectionOverrides,
 } from '@/lib/om-section-overrides';
 import { rebucketCustomSections, refileCustomBuckets, isSoloPage } from '@/lib/om-custom-buckets';
-import { isParentBodyDuplicate, parentNumForTitle, reflowSectionNumbers, numberOverridesAreIdentity, stableNumberOverridesJson } from '@/lib/om-section-numbering';
+import { isParentBodyDuplicate, parentNumForTitle } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
@@ -26,6 +26,7 @@ import { DEFAULT_CP_TEMPLATE_ID, isCpVmsTemplate } from '@/lib/om-cp-templates';
 import { lockSession } from '@/lib/om-division-lock';
 import { manualStatusFields, type ManualStatus } from '@/lib/om-unnumbered';
 import { isPsWtp } from '@/lib/om-ps-templates';
+import type { PersistableDraftSlice } from '@/lib/om-persist-baseline';
 import { WTP_HIDDEN, WTP_TITLES } from '@/lib/om-presets/ftx-wtp-verbiage';
 
 export interface OmBuilderContext {
@@ -293,7 +294,7 @@ export function applyDraftToState(
     setCtx: (v: OmBuilderContext) => void;
     setSectionOverrides: (v: SectionOverrides) => void;
   }
-) {
+): PersistableDraftSlice {
   const incomingWsp = looksLikeWrittenSpec({
     docType: parsed.docType,
     documentNumber: parsed.documentNumber,
@@ -382,77 +383,51 @@ export function applyDraftToState(
     documentNumber: ctx.documentNumber,
     wspTemplateId: ctx.wspTemplateId,
   });
-  const flowed = firstOpenBlank
-    ? { customs: [] as CustomSection[], numberOverrides: {} }
-    : reflowSectionNumbers(
-        tplForNumbers.fixed,
-        Object.values(openedCustoms).flat(),
-        rawOverrides.numbers || {},
-        rawOverrides.hidden || [],
-        tplForNumbers.parentHeadings
-      );
+  // Load is pure: persisted numbers stay byte-identical to the stored draft.
+  // Reflow densify is never written on open — only user actions (insert/delete/move/
+  // renumber/level) persist reflowed numbers as that action's result. Display
+  // consumers read stored maps as-is (gapped or not).
+  const nextOverrides: SectionOverrides = firstOpenBlank
+    ? emptySectionOverrides()
+    : { ...rawOverrides, numbers: { ...(rawOverrides.numbers || {}) } };
+  setters.setSectionOverrides(nextOverrides);
   const fieldPatches: Record<string, string> = {};
   const mediaMoves: { from: string; to: string }[] = [];
   const boxMoves: { pid: string; content: string; align: 'left' | 'center' | 'right' | 'justify'; border: boolean }[] = [];
-  const home = new Map<string, number>();
+  const keptCustoms: Record<number, CustomSection[]> = {};
   Object.entries(openedCustoms).forEach(([k, list]) => {
     const bucket = parseInt(k, 10) || 0;
-    (list || []).forEach((s) => home.set(s.id, bucket));
-  });
-  const flowedCustoms: Record<number, CustomSection[]> = {};
-  (firstOpenBlank ? [] : flowed.customs).forEach((s) => {
-    if (isSoloPage(s)) {
-      if (!flowedCustoms[0]) flowedCustoms[0] = [];
-      flowedCustoms[0].push({ ...s, page: true, sectionNum: '0', level: 1 });
-      return;
-    }
-    if (s.box) {
-      const anchor = String(s.insertAfter || s.sectionNum || '').replace(/\.0$/, '');
-      const majorN = parseInt(anchor.split('.')[0], 10) || 0;
-      const pid = !anchor || !anchor.includes('.') ? majorBodyFieldId(majorN) : fieldIdFromSectionNum(anchor);
-      if (pid) {
-        boxMoves.push({
-          pid,
-          content: s.content || '',
-          align: textAlignOf(s.align),
-          border: s.border !== false,
-        });
+    (list || []).forEach((s) => {
+      if (isSoloPage(s)) {
+        if (!keptCustoms[0]) keptCustoms[0] = [];
+        keptCustoms[0].push({ ...s, page: true, sectionNum: '0', level: 1 });
+        return;
       }
-      return;
-    }
-    if (isParentBodyDuplicate(s, tplForNumbers.parentHeadings)) {
-      const parentNum = parentNumForTitle(s.title || '', tplForNumbers.parentHeadings);
-      const pid = parentNum ? fieldIdFromSectionNum(parentNum) : '';
-      if (pid && (s.content || '').trim()) fieldPatches[pid] = s.content;
-      if (pid) mediaMoves.push({ from: s.id, to: pid });
-      return;
-    }
-    const major = home.has(s.id)
-      ? home.get(s.id) || 0
-      : parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
-    if (!flowedCustoms[major]) flowedCustoms[major] = [];
-    flowedCustoms[major].push(s);
+      if (s.box) {
+        const anchor = String(s.insertAfter || s.sectionNum || '').replace(/\.0$/, '');
+        const majorN = parseInt(anchor.split('.')[0], 10) || 0;
+        const pid = !anchor || !anchor.includes('.') ? majorBodyFieldId(majorN) : fieldIdFromSectionNum(anchor);
+        if (pid) {
+          boxMoves.push({
+            pid,
+            content: s.content || '',
+            align: textAlignOf(s.align),
+            border: s.border !== false,
+          });
+        }
+        return;
+      }
+      if (isParentBodyDuplicate(s, tplForNumbers.parentHeadings)) {
+        const parentNum = parentNumForTitle(s.title || '', tplForNumbers.parentHeadings);
+        const pid = parentNum ? fieldIdFromSectionNum(parentNum) : '';
+        if (pid && (s.content || '').trim()) fieldPatches[pid] = s.content;
+        if (pid) mediaMoves.push({ from: s.id, to: pid });
+        return;
+      }
+      if (!keptCustoms[bucket]) keptCustoms[bucket] = [];
+      keptCustoms[bucket].push(s);
+    });
   });
-  // Open-time densify: reflow always writes a full numbers map. For a legacy book with empty
-  // numbers and no renumber, that map is pure identity — keep {} so AutoSave does not migrate
-  // densified bytes (no write / no updatedAt churn for numbers). When stored numbers already
-  // match densify, reuse the stored object (same bytes). Otherwise persist the densified map.
-  const densifiedNumbers = firstOpenBlank ? {} : flowed.numberOverrides;
-  const rawNumbers = rawOverrides.numbers || {};
-  let nextNumbers = densifiedNumbers;
-  if (!firstOpenBlank) {
-    if (
-      Object.keys(rawNumbers).length === 0 &&
-      numberOverridesAreIdentity(tplForNumbers.fixed, densifiedNumbers)
-    ) {
-      nextNumbers = rawNumbers;
-    } else if (stableNumberOverridesJson(rawNumbers) === stableNumberOverridesJson(densifiedNumbers)) {
-      nextNumbers = rawNumbers;
-    }
-  }
-  setters.setSectionOverrides(
-    firstOpenBlank ? emptySectionOverrides() : { ...rawOverrides, numbers: nextNumbers }
-  );
   const openedFields = initialOmFields(
     {
       projectType: ctx.projectType,
@@ -502,37 +477,51 @@ export function applyDraftToState(
       ],
     };
   });
-  setters.setMediaMap(
-    initialOmMedia(
-      ctx.projectType,
-      mergedMedia,
-      firstOpenBlank,
-      ctx.psTemplateId,
-      ctx.wetTemplateId,
-      ctx.docType,
-      ctx.documentNumber
-    )
+  const nextMediaEarly = initialOmMedia(
+    ctx.projectType,
+    mergedMedia,
+    firstOpenBlank,
+    ctx.psTemplateId,
+    ctx.wetTemplateId,
+    ctx.docType,
+    ctx.documentNumber
   );
-  if (!firstOpenBlank && draft?.customSections) {
-    setters.setCustomSections(
-      refileCustomBuckets(rebucketCustomSections(flowedCustoms), {
-        fixed: tplForNumbers.fixed,
-        numberOverrides: flowed.numberOverrides,
-        hiddenIds: rawOverrides.hidden,
-      })
-    );
-  } else {
-    setters.setCustomSections({});
-  }
-  if (!firstOpenBlank && draft?.cover && typeof draft.cover === 'object' && Object.keys(draft.cover).length) {
-    setters.setCover({ ...emptyCover(), ...draft.cover });
-  } else {
-    // A new book (no cover saved from the builder yet: none, or {}) or Blank Doc.
-    setters.setCover(newCover());
-  }
-  if (!firstOpenBlank && Array.isArray(draft?.revisionRows) && draft.revisionRows.length) {
-    setters.setRevisionRows(draft.revisionRows);
-  } else {
-    setters.setRevisionRows(defaultRevisionRows(ctx, firstOpenBlank ? undefined : draft?.createdAt));
-  }
+  setters.setMediaMap(nextMediaEarly);
+  const nextCustoms: Record<number, CustomSection[]> =
+    !firstOpenBlank && draft?.customSections
+      ? refileCustomBuckets(rebucketCustomSections(keptCustoms), {
+          fixed: tplForNumbers.fixed,
+          numberOverrides: rawOverrides.numbers || {},
+          hiddenIds: rawOverrides.hidden,
+        })
+      : {};
+  setters.setCustomSections(nextCustoms);
+  const nextCover: OmCoverData =
+    !firstOpenBlank && draft?.cover && typeof draft.cover === 'object' && Object.keys(draft.cover).length
+      ? { ...emptyCover(), ...draft.cover }
+      : newCover();
+  setters.setCover(nextCover);
+  const nextRevisions: RevisionRow[] =
+    !firstOpenBlank && Array.isArray(draft?.revisionRows) && draft.revisionRows.length
+      ? draft.revisionRows
+      : defaultRevisionRows(ctx, firstOpenBlank ? undefined : draft?.createdAt);
+  setters.setRevisionRows(nextRevisions);
+  // openedFields + nextMediaEarly already set above; return the persistable open snapshot for AutoSave baseline.
+  return {
+    fields: openedFields,
+    customSections: nextCustoms,
+    sectionOverrides: nextOverrides,
+    cover: nextCover,
+    revisionRows: nextRevisions,
+    mediaMap: nextMediaEarly,
+    ctxPersist: {
+      documentNumber: ctx.documentNumber,
+      projectType: ctx.projectType,
+      docType: ctx.docType,
+      wetTemplateId: ctx.wetTemplateId,
+      psTemplateId: ctx.psTemplateId,
+      wspTemplateId: ctx.wspTemplateId,
+      blankDocument: ctx.blankDocument,
+    },
+  };
 }
