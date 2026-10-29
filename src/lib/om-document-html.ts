@@ -36,11 +36,14 @@ import {
   isLandscape,
   isSubsectionNum,
 } from './om-section-overrides';
-import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers } from './om-section-numbering';
+import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId } from './om-section-numbering';
 import { headingMark, resolveXrefPlaceholders, templateParentForDisplay, xrefPlaceholder } from './om-xref';
 import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginate';
 import { resolvedTableWidth } from './om-table-col-widths';
 import {
+  builderExtraMajors,
+  canvasMajors,
+  customsForCustomOnlyStep,
   isStandaloneMajorCustom,
   isSoloPage,
   majorOfSectionNum,
@@ -251,7 +254,7 @@ type OmDocumentOpts = {
   printedIds?: Set<string>;
 };
 
-/** The template, healed numbering, overrides and custom sections exactly as print uses them. */
+/** Template, stored numbering, overrides and customs exactly as print/canvas show them (no open densify). */
 function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'customSections' | 'mediaMap' | 'sectionOverrides'>) {
   const { ctx, fields, mediaMap } = opts;
   const wsp = sessionIsWsp(ctx);
@@ -265,29 +268,17 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
     wspTemplateId: ctx.wspTemplateId,
   });
   const baseFixed = isCp ? tpl.fixed : opts.fixed?.length ? opts.fixed : tpl.fixed;
-  const overridesIn = opts.sectionOverrides || emptySectionOverrides();
-  const healedNumbers = reflowSectionNumbers(
-    baseFixed,
-    Object.values(opts.customSections || {}).flat() as CustomSec[],
-    overridesIn.numbers || {},
-    overridesIn.hidden || [],
-    tpl.parentHeadings
-  );
-  const overrides = { ...overridesIn, numbers: healedNumbers.numberOverrides };
+  // Body + TOC share stored numbers — never densify/heal on print.
+  const overrides = opts.sectionOverrides || emptySectionOverrides();
   const safetyLegend = overrides.safetyLegend;
-  const home = new Map<string, number>();
+  const keptCustoms: Record<number, CustomSec[]> = {};
   Object.entries(opts.customSections || {}).forEach(([k, list]) => {
-    const bucket = parseInt(k, 10) || 0;
-    (list || []).forEach((s) => home.set(s.id, bucket));
-  });
-  const healedCustoms: Record<number, CustomSec[]> = {};
-  healedNumbers.customs.forEach((s) => {
-    if (isParentBodyDuplicate(s, tpl.parentHeadings)) return;
-    const major = home.has(s.id)
-      ? (home.get(s.id) as number)
-      : parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
-    if (!healedCustoms[major]) healedCustoms[major] = [];
-    healedCustoms[major].push(s as CustomSec);
+    const major = parseInt(k, 10) || 0;
+    (list || []).forEach((s) => {
+      if (isParentBodyDuplicate(s, tpl.parentHeadings)) return;
+      if (!keptCustoms[major]) keptCustoms[major] = [];
+      keptCustoms[major].push(s as CustomSec);
+    });
   });
   const fixed = applyFixedOverrides(baseFixed, overrides);
   const fixedIds = fixed.map(([id]) => id);
@@ -298,7 +289,7 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
   const accentColor = brandAccentColor(ctx.projectType);
 
   // Saved buckets can hold a custom under its shown major or a since-hidden major.
-  const filedCustoms = refileCustomBuckets(healedCustoms, {
+  const filedCustoms = refileCustomBuckets(keptCustoms, {
     fixed: baseFixed,
     numberOverrides: overrides.numbers,
     hiddenIds: overrides.hidden,
@@ -942,27 +933,34 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     return true;
   };
 
-  /** Emits a custom-only major n. */
-  const emitExtraMajor = (n: number) => {
-    const list = (customSections[n] || [])
-      .filter((s) => !isSoloPage(s))
+  /**
+   * Emits a custom-only major (canvas customOnly step). When `shown` is set, keep only
+   * that shown major so an intercalated L1 in a shared template bucket still prints
+   * (SECTION 4.0) even after the template bucket was already rendered.
+   */
+  const emitExtraMajor = (n: number, shown?: number) => {
+    const list = customsForCustomOnlyStep(
+      (customSections[n] || []).filter((s) => !isSoloPage(s)),
+      shown
+    )
       .slice()
       .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
     if (!list.length) return;
     renderedMajors.add(n);
     const heading =
       list.find((s) => s.level === 1) ||
-      list.find((s) => String(s.sectionNum) === String(n));
+      list.find((s) => String(s.sectionNum) === String(shown ?? n));
     const rest = list.filter((s) => !heading || s.id !== heading.id);
 
-    emitPagesBefore(String(n), heading?.id);
+    const anchorNum = heading?.sectionNum || String(shown ?? n);
+    emitPagesBefore(anchorNum, heading?.id);
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
     html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
     if (heading) {
       emitPagesBefore(heading.sectionNum);
       renderCustom(heading);
     } else {
-      addHeading(1, String(n), `Section ${n}`);
+      addHeading(1, String(shown ?? n), `Section ${shown ?? n}`);
     }
     rest.forEach((s) => {
       emitPagesBefore(s.sectionNum, s.id);
@@ -971,82 +969,32 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     });
     closeLandscape();
     html += `</div>`;
-    emitPagesAt(String(n), heading?.id);
+    emitPagesAt(anchorNum, heading?.id);
   };
 
-  // Emit by SHOWN major so an intercalated custom L1 (e.g. at 2) prints before the
-  // template major that was shifted (template s2 shown as 3). Template majors that
-  // share a shown number (WSP gap compression: s7 and s8 both print as 7) each keep
-  // their own step — do not collapse by shown. A custom L1 whose shown number matches
-  // its home template's shown number is absorbed as majorCustom; otherwise it is its
-  // own step (intercalate / gap / legacy bucket≠sectionNum).
-  const visibleTemplateMajors: number[] = [];
-  for (let n = 1; n <= tpl.majorSectionCount; n++) {
-    if (!isHidden(majorBodyFieldId(n), overrides)) visibleTemplateMajors.push(n);
-  }
-  const shownOfTemplate = (n: number) =>
-    majorOfSectionNum((overrides.numbers?.[majorBodyFieldId(n)] || '').trim() || String(n), n);
-  type EmitStep =
-    | { sort: number; tie: number; kind: 'template'; templateMajor: number }
-    | { sort: number; tie: number; kind: 'custom'; bucket: number };
-  const steps: EmitStep[] = [];
-  const visibleSet = new Set(visibleTemplateMajors);
-  visibleTemplateMajors.forEach((n) => {
-    steps.push({ sort: shownOfTemplate(n), tie: n * 2, kind: 'template', templateMajor: n });
+  // Same major layout as canvas (canvasMajors) — body and TOC cannot disagree on order.
+  const groupMajors = tpl.sectionGroups.map((g) => g.major);
+  const isHiddenMajor = (m: number) => isHidden(majorBodyFieldId(m), overrides);
+  const extraMajors = builderExtraMajors(customSections, tpl, overrides.hidden || []);
+  const layoutSteps = canvasMajors(groupMajors, isHiddenMajor, extraMajors, {
+    numberOverrides: overrides.numbers,
+    customSections,
   });
-  const absorbedBuckets = new Set<number>();
-  Object.entries(customSections).forEach(([k, list]) => {
-    const bucket = parseInt(k, 10) || 0;
-    if (bucket < 1) return;
-    const l1s = (list || []).filter((s) => !isSoloPage(s) && !s.box && s.level === 1);
-    if (!l1s.length) {
-      // Non-L1 / content-only custom bucket: original emitExtra fallback when template
-      // does not render this index.
-      if (!visibleSet.has(bucket) || !(list || []).some((s) => !isSoloPage(s))) return;
-      // Defer to template path's emitExtra fallback after a failed emitTemplateMajor.
+  const emittedCustomL1 = new Set<string>();
+  layoutSteps.forEach((step) => {
+    if (!step.customOnly) {
+      if (emitTemplateMajor(step.major)) return;
+      if (!renderedMajors.has(step.major)) emitExtraMajor(step.major);
       return;
     }
-    l1s.forEach((s) => {
-      const shown = majorOfSectionNum(s.sectionNum, bucket);
-      if (shown < 1) return;
-      const tShown = shownOfTemplate(bucket);
-      // Same rules as majorCustom in emitTemplateMajor: absorb replacements, not intercalates.
-      if (
-        visibleSet.has(bucket) &&
-        (shown === tShown || (shown === bucket && tShown <= bucket))
-      ) {
-        absorbedBuckets.add(bucket);
-        return;
-      }
-      steps.push({ sort: shown, tie: bucket * 2 + 1, kind: 'custom', bucket });
-    });
+    // Intercalated / custom-only: always emit for this shown major (do not skip when
+    // the shared template bucket was already rendered — that was the SECTION 4.0 skip).
+    const list = customsForCustomOnlyStep(customSections[step.major] || [], step.shown);
+    const l1 = list.find((s) => s.level === 1 && !s.box && !s.page);
+    if (l1 && emittedCustomL1.has(l1.id)) return;
+    if (l1) emittedCustomL1.add(l1.id);
+    emitExtraMajor(step.major, step.shown);
   });
-  // Custom-only buckets with no L1 (or only non-absorbed content) that are not a
-  // visible template index still need emitExtraMajor — same as orderedMajors ∪ customMajors.
-  Object.keys(customSections)
-    .map((k) => parseInt(k, 10))
-    .filter((n) => Number.isFinite(n) && n > 0 && !visibleSet.has(n))
-    .forEach((bucket) => {
-      if (steps.some((s) => s.kind === 'custom' && s.bucket === bucket)) return;
-      const list = customSections[bucket] || [];
-      if (!list.some((s) => !isSoloPage(s))) return;
-      const shown =
-        majorOfSectionNum(
-          list.find((s) => s.level === 1 && !isSoloPage(s))?.sectionNum || String(bucket),
-          bucket
-        ) || bucket;
-      steps.push({ sort: shown, tie: bucket * 2 + 1, kind: 'custom', bucket });
-    });
-  steps
-    .sort((a, b) => compareSectionNums(String(a.sort), String(b.sort)) || a.tie - b.tie)
-    .forEach((step) => {
-      if (step.kind === 'template') {
-        if (emitTemplateMajor(step.templateMajor)) return;
-        if (!renderedMajors.has(step.templateMajor)) emitExtraMajor(step.templateMajor);
-        return;
-      }
-      if (!renderedMajors.has(step.bucket)) emitExtraMajor(step.bucket);
-    });
 
   closeLandscape();
   // A page whose section did not print (or that is placed after a parent-only heading) prints at the end, as before.
