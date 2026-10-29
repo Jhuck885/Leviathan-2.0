@@ -67,9 +67,6 @@ describe('placeFormatMenu', () => {
   });
 
   it('never places the menu above the sticky header ceiling when flipping up', () => {
-    // Tiny space below, large menu; flip up but ceiling clamps the top.
-    const trigger = { top: 130, bottom: 158, left: 40, width: 72 };
-    // spaceAbove = 130 - 2 - 96 = 32; spaceBelow = 900 - 4 - 160 = 736 → below wins
     // Force above by putting trigger very low with a high ceiling relative to above room:
     const low = { top: 860, bottom: 888, left: 40, width: 72 };
     const highCeiling = 500;
@@ -82,6 +79,29 @@ describe('placeFormatMenu', () => {
     expect(p.side).toBe('above');
     expect(p.top).toBeGreaterThanOrEqual(highCeiling);
     expect(p.top + p.maxHeight).toBeLessThanOrEqual(low.top);
+  });
+
+
+  it('keeps below with a sensible min height when below is negative and above is 0', () => {
+    // spaceBelow < 0, spaceAbove === 0 → old logic flipped up with maxHeight 0.
+    // floor = max(96,4)=96; trigger.top - gap - floor = 0 → top = 98, gap = 2
+    const trigger = { top: 98, bottom: 910, left: 320, width: 72 }; // bottom past viewport
+    const spaceBelow = VP.height - 4 - (trigger.bottom + 2); // negative
+    const spaceAbove = trigger.top - 2 - Math.max(CEILING, 4); // 0
+    expect(spaceBelow).toBeLessThan(0);
+    expect(spaceAbove).toBe(0);
+
+    const p = placeFormatMenu({
+      trigger,
+      menuSize: MENU,
+      viewport: VP,
+      ceiling: CEILING,
+    });
+    expect(p.side).toBe('below');
+    expect(p.top).toBe(trigger.bottom + 2);
+    expect(p.maxHeight).toBeGreaterThan(0);
+    expect(p.maxHeight).toBeGreaterThanOrEqual(120);
+    expect(p.maxHeight).toBeLessThanOrEqual(MENU.height);
   });
 
   it('when above and below are equal, prefers below', () => {

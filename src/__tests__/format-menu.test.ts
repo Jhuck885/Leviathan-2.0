@@ -10,6 +10,7 @@ let root: Root;
 let host: HTMLDivElement;
 const actions: FormatAction[] = [];
 let remembered = 0;
+let dismissed = 0;
 
 const baseActive = (): FormatActive => ({
   bold: false,
@@ -31,6 +32,9 @@ const render = async (active: FormatActive = baseActive()) => {
         },
         onAction: (a: FormatAction) => {
           actions.push(a);
+        },
+        onDismiss: () => {
+          dismissed += 1;
         },
       })
     );
@@ -59,6 +63,7 @@ const key = async (target: Element, k: string) => {
 beforeEach(async () => {
   actions.length = 0;
   remembered = 0;
+  dismissed = 0;
   host = document.createElement('div');
   document.body.appendChild(host);
   root = createRoot(host);
@@ -199,6 +204,62 @@ describe('FormatMenu', () => {
     await act(async () => trigger().click());
     await key(document.activeElement!, 'Tab');
     expect(menu()).toBeNull();
+  });
+
+
+  it('outside click on non-focusable returns focus via onDismiss', async () => {
+    await act(async () => trigger().click());
+    expect(menu()).not.toBeNull();
+    const pad = document.createElement('div');
+    pad.dataset.testid = 'outside-pad';
+    document.body.appendChild(pad);
+    await act(async () => {
+      pad.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    expect(menu()).toBeNull();
+    expect(dismissed).toBe(1);
+    pad.remove();
+  });
+
+  it('outside click on another focusable does not call onDismiss', async () => {
+    await act(async () => trigger().click());
+    expect(menu()).not.toBeNull();
+    const other = document.createElement('button');
+    other.type = 'button';
+    other.textContent = 'Other';
+    document.body.appendChild(other);
+    await act(async () => {
+      other.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    expect(menu()).toBeNull();
+    expect(dismissed).toBe(0);
+    other.remove();
+  });
+
+  it('nested overflow scroll (capture on document) closes the menu; menu-internal scroll does not', async () => {
+    await act(async () => trigger().click());
+    expect(menu()).not.toBeNull();
+    const nest = document.createElement('div');
+    nest.style.overflow = 'auto';
+    nest.style.height = '40px';
+    document.body.appendChild(nest);
+    await act(async () => {
+      nest.dispatchEvent(new Event('scroll', { bubbles: false }));
+    });
+    // Capture listener on document still sees non-bubbling scroll from the target phase... 
+    // In jsdom, dispatching scroll on nest does not auto-run document capture listeners
+    // unless we manually... actually addEventListener capture on document DOES receive
+    // events dispatched on descendants during capture/target. Event path includes ancestors.
+    expect(menu()).toBeNull();
+    nest.remove();
+
+    await act(async () => trigger().click());
+    const m = menu()!;
+    expect(m).not.toBeNull();
+    await act(async () => {
+      m.dispatchEvent(new Event('scroll', { bubbles: false }));
+    });
+    expect(menu()).not.toBeNull();
   });
 
   it('uses • for Lists and Bullet; Align glyphs are line-style SVGs (no ⬅☰➡≡ mix)', async () => {

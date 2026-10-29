@@ -191,15 +191,26 @@ function focusRow(el: HTMLElement | null | undefined) {
  * Format ▾ — TableMenu-style panel that replaces the native Format `<select>`.
  * Lists and Align open as flyouts on hover and ArrowRight; ArrowLeft / Escape close one level.
  */
+function isFocusableControl(node: EventTarget | null): boolean {
+  const el = node instanceof Element ? node : node instanceof Node ? node.parentElement : null;
+  if (!el) return false;
+  return !!el.closest(
+    'a[href], button, input, select, textarea, summary, [tabindex]:not([tabindex="-1"]), [contenteditable="true"]'
+  );
+}
+
 export function FormatMenu({
   active,
   onRemember,
   onAction,
+  onDismiss,
   compact = false,
 }: {
   active: FormatActive;
   onRemember: () => void;
   onAction: (action: FormatAction) => void;
+  /** Outside-click dismiss: return focus to the editor unless the click hit another focusable. */
+  onDismiss?: () => void;
   compact?: boolean;
 }) {
   const [open, setOpen] = useState(false);
@@ -213,6 +224,7 @@ export function FormatMenu({
     maxHeight: number;
     side: 'right' | 'left';
   } | null>(null);
+  const [capped, setCapped] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const flyRef = useRef<HTMLDivElement>(null);
@@ -226,6 +238,7 @@ export function FormatMenu({
     setOpen(false);
     setPos(null);
     setFlyPos(null);
+    setCapped(false);
     if (refocusBtn) btnRef.current?.focus();
   };
 
@@ -247,6 +260,7 @@ export function FormatMenu({
       ceiling: stickyChromeCeiling(),
     });
     setPos(placed);
+    setCapped(natural > placed.maxHeight);
     menuRef.current.style.maxHeight = `${placed.maxHeight}px`;
     const first = menuRef.current.querySelector<HTMLButtonElement>('button:not([disabled])');
     focusRow(first);
@@ -256,20 +270,32 @@ export function FormatMenu({
     if (!open) return;
     const onDown = (e: MouseEvent) => {
       const t = e.target as Node;
-      if (!menuRef.current?.contains(t) && !btnRef.current?.contains(t) && !flyRef.current?.contains(t)) {
-        close(false);
+      if (menuRef.current?.contains(t) || btnRef.current?.contains(t) || flyRef.current?.contains(t)) {
+        return;
       }
+      const hitFocusable = isFocusableControl(e.target);
+      close(false);
+      // Outside click: return focus to the editor unless the click landed on another focusable.
+      if (!hitFocusable) onDismiss?.();
     };
-    const onMove = () => close(false);
+    const onResize = () => close(false);
+    // Scroll events do not bubble; capture on document so nested overflow ancestors close us.
+    // Ignore scrolls inside the menu / flyout themselves (capped menu must stay open while scrolling).
+    const onScroll = (e: Event) => {
+      const t = e.target;
+      if (t === menuRef.current || t === flyRef.current) return;
+      if (t instanceof Node && (menuRef.current?.contains(t) || flyRef.current?.contains(t))) return;
+      close(false);
+    };
     document.addEventListener('mousedown', onDown);
-    window.addEventListener('resize', onMove);
-    window.addEventListener('scroll', onMove, true);
+    window.addEventListener('resize', onResize);
+    document.addEventListener('scroll', onScroll, true);
     return () => {
       document.removeEventListener('mousedown', onDown);
-      window.removeEventListener('resize', onMove);
-      window.removeEventListener('scroll', onMove, true);
+      window.removeEventListener('resize', onResize);
+      document.removeEventListener('scroll', onScroll, true);
     };
-  }, [open]);
+  }, [open, onDismiss]);
 
   useEffect(
     () => () => {
@@ -505,7 +531,8 @@ export function FormatMenu({
           data-testid="format-menu"
           data-placement={pos?.side}
           onKeyDown={onMenuKey}
-          className="fixed z-[70] w-[268px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg text-[12px] text-[#1C1C1C]"
+          data-capped={capped ? 'true' : undefined}
+          className="fixed z-[70] w-[268px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg text-[12px] text-[#1C1C1C] [scrollbar-width:thin]"
           style={{ top: pos?.top ?? -9999, left: pos?.left ?? -9999, maxHeight: pos?.maxHeight }}
         >
           {rows.map((row, k) => {
@@ -588,6 +615,13 @@ export function FormatMenu({
               </button>
             );
           })}
+          {capped ? (
+            <div
+              aria-hidden
+              data-testid="format-menu-scroll-hint"
+              className="pointer-events-none sticky bottom-0 -mb-1 h-6 bg-gradient-to-t from-white via-white/90 to-transparent"
+            />
+          ) : null}
         </div>
       ) : null}
       {renderFlyout()}

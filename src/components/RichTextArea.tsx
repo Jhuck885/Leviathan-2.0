@@ -1163,6 +1163,10 @@ export function RichTextArea({
             if (range && !range.collapsed && String(range).length) rememberRange();
             else rememberCaret();
           }}
+          onDismiss={() => {
+            rootRef.current?.focus({ preventScroll: true });
+            restoreSaved();
+          }}
           onAction={(action: FormatAction) => {
             rootRef.current?.focus({ preventScroll: true });
             if (typeof action === 'object' && 'bullet' in action) {

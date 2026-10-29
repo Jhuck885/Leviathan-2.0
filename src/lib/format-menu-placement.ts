@@ -1,6 +1,6 @@
 /**
  * Attached Format menu / flyout placement.
- * Below by default; flip only when the other side has more room.
+ * Below by default; flip up only when there is strictly more *positive* room above.
  * Never above the sticky chrome ceiling; never cover the trigger.
  * When the chosen side is short, cap max-height and scroll inside.
  */
@@ -26,6 +26,8 @@ export type FlyoutPlacement = {
 
 const DEFAULT_GAP = 2;
 const DEFAULT_MARGIN = 4;
+/** Floor for a usable capped menu when the chosen side would otherwise be 0px. */
+export const FORMAT_MENU_MIN_HEIGHT = 120;
 
 /** Bottom edge of the sticky app header + File strip (viewport coords). */
 export function stickyChromeCeiling(
@@ -47,6 +49,7 @@ export function placeFormatMenu({
   ceiling,
   gap = DEFAULT_GAP,
   margin = DEFAULT_MARGIN,
+  minHeight = FORMAT_MENU_MIN_HEIGHT,
 }: {
   trigger: TriggerBox;
   menuSize: Size;
@@ -54,20 +57,28 @@ export function placeFormatMenu({
   ceiling: number;
   gap?: number;
   margin?: number;
+  minHeight?: number;
 }): MenuPlacement {
   const floor = Math.max(ceiling, margin);
   const spaceBelow = viewport.height - margin - (trigger.bottom + gap);
   const spaceAbove = trigger.top - gap - floor;
-  // Below by default; flip up only when there is strictly more room above.
-  const side: 'below' | 'above' = spaceAbove > spaceBelow ? 'above' : 'below';
-  const available = Math.max(0, side === 'below' ? spaceBelow : spaceAbove);
+  // Below by default. Flip up only when above has strictly more *positive* room
+  // (zero-room / negative-below must not flip to a 0-height above menu).
+  const side: 'below' | 'above' =
+    spaceAbove > spaceBelow && spaceAbove > 0 ? 'above' : 'below';
+  const raw = side === 'below' ? spaceBelow : spaceAbove;
+  let available = Math.max(0, raw);
+  // Below can grow past the viewport bottom without covering the trigger; use a
+  // sensible minimum so a zero-room (or tiny) below placement stays usable.
+  if (side === 'below' && available < minHeight && menuSize.height > 0) {
+    available = Math.min(menuSize.height, Math.max(available, minHeight));
+  }
   const maxHeight = Math.max(0, Math.min(menuSize.height, available));
 
   let top: number;
   if (side === 'below') {
     top = trigger.bottom + gap;
   } else {
-    // Bottom edge of the menu sits just above the trigger — never covers it.
     top = trigger.top - gap - maxHeight;
     if (top < floor) top = floor;
   }
@@ -104,12 +115,9 @@ export function placeFormatFlyout({
     side === 'right' ? anchor.right + gap : anchor.left - gap - menuSize.width;
   left = Math.max(margin, Math.min(left, viewport.width - menuSize.width - margin));
 
-  // Vertical: prefer aligned with the anchor row; flip/shift using the same
-  // "more room" rule relative to the sticky ceiling and viewport floor.
   const spaceBelow = viewport.height - margin - anchor.top;
-  const spaceAbove = anchor.bottom - floor; // room if we grow upward from anchor bottom
-  // Prefer growing downward from anchor.top; flip the block up when more room above.
-  const growUp = spaceAbove > spaceBelow;
+  const spaceAbove = anchor.bottom - floor;
+  const growUp = spaceAbove > spaceBelow && spaceAbove > 0;
   const available = Math.max(0, growUp ? anchor.bottom - gap - floor : spaceBelow);
   const maxHeight = Math.max(0, Math.min(menuSize.height, available));
 
@@ -120,7 +128,6 @@ export function placeFormatFlyout({
   } else {
     top = anchor.top;
     if (top < floor) top = floor;
-    // Keep the block from spilling past the viewport bottom when uncapped height was used.
     if (top + maxHeight > viewport.height - margin) {
       top = Math.max(floor, viewport.height - margin - maxHeight);
     }
