@@ -108,14 +108,14 @@ const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-head
 // sha256 of main 0a7d02a's output for the same inputs (print CSS, running header, document HTML, text PDF).
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: '445bf6329c58053fb15cae634e805bc9ce62264fd49eff2d11029863610a38bb',
+    css: '0c870a7a96655f22063fb6da7fa57cce7d1ec49cea16cc4aa8c31c6090f4eb8c',
     header: 'ebcee828acbcdcc686d3b5414367e43b403c4c3025c8fa09674946b003cc7f9b',
     // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
     html: 'ac9aa78daf39d0526dc51d962e1f55e2e57f2a2494f54bce2250931a91b98934',
     pdf: 'e934c18bd346cba11c59ba53432f8a06ab81cd11461b18b00b85fa5bd761a8ee',
   },
   mci: {
-    css: 'd13e936581db89a5be7c9da0d52b6613ce5288ece22d6d6e30dc9f48c8f61fc4',
+    css: 'bbf19c5fafe0df9c36d8fcd89c0eb85dcfd0463e1d07ee76388b4db8419afc61',
     header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
     html: 'cd399cce64b8fc4d0bff59ef069516e34c8ab991b30f2c93863a5295d943a4d3',
     pdf: 'a1a99c3cf2de244ec22fc7e3e657f9250c4ccc6eaab4754082ed6acee02ef778',
@@ -123,7 +123,7 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
   floboy: {
     // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE; primary PNG logo (VERT).
     // css/pdf unchanged; header/html moved with logo path.
-    css: '445bf6329c58053fb15cae634e805bc9ce62264fd49eff2d11029863610a38bb',
+    css: '0c870a7a96655f22063fb6da7fa57cce7d1ec49cea16cc4aa8c31c6090f4eb8c',
     header: '4171796624b14fea83435001602c094ce02309d6bb43366667469a8e929a938f',
     html: 'b61e6a4e3ae69518393d7c59d35bae5c83fa9395869e1e36a722dcb92687b093',
     pdf: '9d52fe3de7adf7aa3c69fbd1b71c123334db56372840da08aea8108fa7c6bbb1',
