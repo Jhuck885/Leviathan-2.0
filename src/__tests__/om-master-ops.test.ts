@@ -140,6 +140,8 @@ import { makeWorkingCopy, publishToMaster, saveCopyAsMaster } from '@/lib/om-mas
 import { collectReferencedPathnames } from '@/lib/pdf-blob-sweep';
 import { MasterLinkError } from '@/lib/om-master-link';
 import { createHash } from 'crypto';
+import { contextAfterLoad, contextForOpenedManual } from '@/lib/om-open-context';
+import { applyDraftToState, normalizeContext, type OmBuilderContext } from '@/lib/om-builder-model';
 
 function put(n: string, ctx: Record<string, unknown>, extra: Partial<Row> = {}): Row {
   const now = new Date('2026-10-27T17:00:00.000Z');
@@ -431,6 +433,42 @@ describe('saveCopyAsMaster', () => {
     expect(result.ok).toBe(true);
     expect(db.rows.get(result.masterNumber)!.fields).toEqual({ s: 1 });
     expect(db.rows.get(result.masterNumber)!.ctx.masterDivision).toBe('TRT');
+  });
+
+  it('builder open path keeps the typed Master name in header/NAME ctx', async () => {
+    putNumbered();
+    const result = await saveCopyAsMaster({
+      email: OWNER,
+      sourceNumber: SRC,
+      name: 'Cortex SaveCopy Master',
+      division: 'FB',
+    });
+    const master = db.rows.get(result.masterNumber)!;
+    expect(master.ctx.masterName).toBe('Cortex SaveCopy Master');
+
+    // OmBuilder boot for ?doc= with no launcher / no prior own copy: openedFromManual,
+    // then contextAfterLoad adopts draft.ctx, then normalizeContext paints the builder.
+    const opened = contextForOpenedManual(result.masterNumber, null, null);
+    const loaded = contextAfterLoad(opened, master.ctx);
+    const parsed = normalizeContext(loaded);
+    expect(parsed).toBeTruthy();
+    expect(parsed!.masterName).toBe('Cortex SaveCopy Master');
+    expect(parsed!.manualStatus).toBe('Master');
+
+    let painted: OmBuilderContext | null = null;
+    applyDraftToState(parsed!, { ctx: master.ctx, fields: master.fields as Record<string, string> }, {
+      setFields: () => {},
+      setMediaMap: () => {},
+      setCustomSections: () => {},
+      setCover: () => {},
+      setRevisionRows: () => {},
+      setCtx: (v) => {
+        painted = v;
+      },
+      setSectionOverrides: () => {},
+    });
+    expect(painted).toBeTruthy();
+    expect(painted!.masterName).toBe('Cortex SaveCopy Master');
   });
 });
 
