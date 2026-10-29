@@ -71,7 +71,7 @@ describe('TOC pages keyed by section id', () => {
     const after = {
       ...before,
       numbers: r.numberOverrides,
-      pages: { s2: '77' }, // still keyed by id, not the new shown "3"
+      pages: { s2: '77' } as Record<string, string>, // still keyed by id, not the new shown "3"
     };
     const dens1 = displayDensifiedFromState({
       tpl,
