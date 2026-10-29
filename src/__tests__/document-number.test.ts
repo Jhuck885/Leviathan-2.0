@@ -1,11 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildBaseKey,
   buildDocumentNumber,
   formatRevisionTag,
   parseDocumentNumber,
   replaceRevisionSegment,
   type DocumentNumberParts,
 } from '@/domain/document-number';
+import { FLOBOY_STATIONS } from '@/domain/config/floboy-stations';
 
 const parts = {
   projectType: 'PS',
@@ -51,5 +53,55 @@ describe('document number', () => {
 
   it('builds PCN numbers', () => {
     expect(buildDocumentNumber({ ...parts, docType: 'PCN', projectNumber: 'PCN-77' })).toBe('PCN-77');
+  });
+});
+
+describe('FloBoy Cortex packaged document numbers (FloBoy-Cortex-OMM-REV…)', () => {
+  const cortex = FLOBOY_STATIONS.find((s) => s.id === 'cortex')!;
+  const fbParts = {
+    ...parts,
+    projectType: 'FB',
+    projectNumber: 'Cortex',
+    floboyStationId: cortex.id,
+    revision: '0.1',
+  } as DocumentNumberParts;
+
+  it('exposes Cortex as the packaged doc with fixed documentBase', () => {
+    expect(cortex.documentBase).toBe('FloBoy-Cortex-OMM');
+    expect(cortex.baseKey).toBe('FB|Cortex|OMM');
+    expect(cortex.label).toBe('Cortex');
+  });
+
+  it('builds FloBoy-Cortex-OMM-REV… and parses back with fixed baseKey', () => {
+    const num = buildDocumentNumber(fbParts);
+    expect(num).toBe('FloBoy-Cortex-OMM-REV0.1');
+    expect(parseDocumentNumber(num!)).toEqual({
+      projectType: 'FB',
+      projectNumber: 'Cortex',
+      docType: 'OMM',
+      revision: '0.1',
+      baseKey: 'FB|Cortex|OMM',
+    });
+    expect(buildBaseKey('FB', 'Cortex', 'OMM')).toBe('FB|Cortex|OMM');
+  });
+
+  it('revises only the REV segment', () => {
+    const num = buildDocumentNumber({ ...fbParts, revision: '0.1' })!;
+    expect(replaceRevisionSegment(num, '0.2')).toBe('FloBoy-Cortex-OMM-REV0.2');
+  });
+
+  it('refuses FB without a known packaged doc id', () => {
+    expect(buildDocumentNumber({ ...fbParts, floboyStationId: null })).toBeNull();
+    expect(buildDocumentNumber({ ...fbParts, floboyStationId: 'nope' })).toBeNull();
+  });
+
+  it('still parses legacy MCI-FB-… numbers without a packaged id', () => {
+    expect(parseDocumentNumber('MCI-FB-9999997-OMM-REV0')).toEqual({
+      projectType: 'FB',
+      projectNumber: '9999997',
+      docType: 'OMM',
+      revision: '0',
+      baseKey: 'FB|9999997|OMM',
+    });
   });
 });

@@ -51,6 +51,13 @@ export function coverProjectNumberLine(ctx: {
   if (/^PCN[-–—]/i.test(doc)) return doc;
   const parts = tokens(doc);
 
+  // FloBoy packaged: FloBoy-Cortex-OMM-REV… → cover line FloBoy-Cortex-OMM (REV stripped).
+  if (/^FloBoy-/i.test(doc)) {
+    const withoutRev = doc.replace(/-REV[0-9A-Za-z.]+$/i, '');
+    if (withoutRev && withoutRev !== doc) return withoutRev;
+    if (/^FloBoy-.+-OMM$/i.test(doc)) return doc;
+  }
+
   let type = '';
   let num = '';
   if (parts.length >= 3 && /^MCI$/i.test(parts[0])) {

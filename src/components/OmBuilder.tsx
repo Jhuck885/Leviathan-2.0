@@ -1460,7 +1460,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       </div>
     ) : null}
     {ctx && bookRole(ctx.documentNumber, ctx) === 'master' && !isOwner(emailRef.current) ? (
-      <MasterReadOnlyBar masterNumber={ctx.documentNumber} publishedOn={publishedOn} />
+      <MasterReadOnlyBar masterNumber={ctx.documentNumber} publishedOn={publishedOn} projectType={ctx.projectType} />
     ) : null}
     <OmBuilderCanvas
       checkPanel={

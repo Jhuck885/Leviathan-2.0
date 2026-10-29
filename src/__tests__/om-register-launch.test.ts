@@ -111,6 +111,7 @@ describe('register O&M button', () => {
 
   it('keeps the other systems and Engineering O&M as before', () => {
     expect(registerOmContext(row({ projectType: 'PS' })).psTemplateId).toBe(DEFAULT_PS_TEMPLATE_ID);
+    expect(registerOmContext(row({ projectType: 'FB' })).psTemplateId).toBe(DEFAULT_PS_TEMPLATE_ID);
     expect(registerOmContext(row({ projectType: 'CP' })).psTemplateId).toBe(DEFAULT_CP_TEMPLATE_ID);
     expect(registerOmContext(row({ projectType: 'PS' })).wetTemplateId).toBeUndefined();
     const eng = registerOmContext(row({ category: 'eng', docType: 'OMM' } as Partial<DocumentRegisterEntry>));

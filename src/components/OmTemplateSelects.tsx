@@ -10,6 +10,7 @@ import {
 import { PS_OM_TEMPLATES, getPsTemplateMeta } from '@/lib/om-ps-templates';
 import { CP_OM_TEMPLATES } from '@/lib/om-cp-templates';
 import { listUserTemplates, subscribeUserTemplates, type UserTemplateDivision } from '@/lib/om-user-templates';
+import { masterPickerLabel } from '@/lib/om-master-picker-label';
 
 export const MASTER_OPTION_PREFIX = 'master:';
 
@@ -28,6 +29,7 @@ function masterOptionValue(masterNumber: string): string {
 export function parseMasterOption(value: string): string {
   return value.startsWith(MASTER_OPTION_PREFIX) ? value.slice(MASTER_OPTION_PREFIX.length) : '';
 }
+
 
 function labelForDivision(projectType: string | null): string {
   switch (projectType) {
@@ -199,7 +201,7 @@ export function OmTemplateSelects(props: {
           : props.projectType === 'CP'
             ? 'Official bake is Internal VMS OMM (IFM VVB306). Pick Blank only for a new empty book.'
             : props.projectType === 'FB'
-              ? 'FloBoy uses the PS go-by bake by default, or pick a Master.'
+              ? 'Uses PS template — FloBoy body is the PS go-by with FloBoy branding, or pick a Master.'
               : props.projectType === 'ENG'
                 ? 'Engineering O&M opens blank, or pick a Master.'
                 : props.projectType === 'PS'
@@ -221,17 +223,34 @@ export function OmTemplateSelects(props: {
         aria-label={labelForDivision(props.projectType)}
       >
         <option value="">Select template…</option>
-        {builtIns.map((t) => (
-          <option key={t.id} value={t.id}>
-            {t.label}
-          </option>
-        ))}
+        {props.projectType === 'FB' && builtIns.length ? (
+          <optgroup label="Uses PS template">
+            {builtIns.map((t) => (
+              <option key={t.id} value={t.id}>
+                {t.label}
+              </option>
+            ))}
+          </optgroup>
+        ) : (
+          builtIns.map((t) => (
+            <option key={t.id} value={t.id}>
+              {t.label}
+            </option>
+          ))
+        )}
         {showHiddenWet && wetMeta ? <option value={wetMeta.id}>{wetMeta.label}</option> : null}
         {divisionMasters.length ? (
           <optgroup label="Masters">
             {divisionMasters.map((m) => (
               <option key={m.masterNumber} value={masterOptionValue(m.masterNumber)}>
-                {m.name}
+                {masterPickerLabel(
+                  { name: m.name, publishedOn: m.publishedOn, id: m.masterNumber },
+                  divisionMasters.map((x) => ({
+                    name: x.name,
+                    publishedOn: x.publishedOn,
+                    id: x.masterNumber,
+                  })),
+                )}
               </option>
             ))}
           </optgroup>
