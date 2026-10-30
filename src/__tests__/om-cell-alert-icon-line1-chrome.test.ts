@@ -1,9 +1,11 @@
 /**
- * Bare in-cell alert: icon top-aligned to line 1 (VERT Filter Fans), not vertically
- * centered on a multi-line body. Shared bare path only — section alerts unchanged.
+ * Bare in-cell alert: icon ~one line tall beside line 1 (VERT Filter Fans), not a
+ * ~2-line-tall block that looks centered on a multi-line body. Shared bare path only.
  *
- * Real Chrome CDP (--headless=new + remote-debugging-pipe) measures getBoundingClientRect
- * of the icon vs the WARNING: label for a wrapping 2-line body.
+ * Chrome CDP measures:
+ *   - icon bottom <= first text line bottom + 2px
+ *   - wrapped line 2 left == WARNING: label left (hanging indent)
+ * This fails on main a4fd963 (26px icon) and passes after the 1.2em bare sizing.
  */
 /** @vitest-environment node */
 import { spawn } from 'node:child_process';
@@ -24,7 +26,7 @@ const TWO_LINE_MSG =
   'Risk of injury from rotating fan blades. Remove all power to the fans before opening the fan grill and wait until all motion stops.';
 
 describe('bare alert icon beside line 1 (Chrome)', () => {
-  it('icon top is within a few px of the WARNING: label top for a 2-line body', async () => {
+  it('icon fits in line 1 (bottom ≤ line-1 bottom + 2px) and line 2 hangs under WARNING:', async () => {
     if (!CHROME) {
       if (process.env.CI) throw new Error('No Chrome found (set CHROME_BIN)');
       return;
@@ -36,8 +38,8 @@ describe('bare alert icon beside line 1 (Chrome)', () => {
       undefined,
       { bare: true },
     );
+    expect(alert).toMatch(/height:\s*1\.2em/);
     expect(alert).toMatch(/align-items:\s*flex-start\s*!important/);
-    expect(alert).toMatch(/align-self:\s*flex-start/);
 
     const css = buildPrintCss('#17B0E6', 'FB');
     const html =
@@ -111,30 +113,56 @@ describe('bare alert icon beside line 1 (Chrome)', () => {
             if (!icon || !label || !text) return { ok: false, why: 'missing nodes' };
             const ir = icon.getBoundingClientRect();
             const lr = label.getBoundingClientRect();
-            const tr = text.getBoundingClientRect();
-            const cs = getComputedStyle(document.querySelector('.om-safety-alert--bare'));
+            // Line boxes of the hanging text block (label + message).
+            const range = document.createRange();
+            range.selectNodeContents(text);
+            const lineRects = [...range.getClientRects()].filter((r) => r.width > 2 && r.height > 2);
+            if (lineRects.length < 2) {
+              return { ok: false, why: 'expected >=2 line boxes', lineCount: lineRects.length, textH: text.getBoundingClientRect().height };
+            }
+            const line1 = lineRects[0];
+            const line2 = lineRects[1];
             return {
               ok: true,
-              delta: ir.top - lr.top,
-              iconTop: ir.top,
-              labelTop: lr.top,
-              textH: tr.height,
-              labelH: lr.height,
-              alignItems: cs.alignItems,
+              iconH: ir.height,
+              iconBottom: ir.bottom,
+              line1Bottom: line1.bottom,
+              overshoot: ir.bottom - line1.bottom,
+              labelLeft: lr.left,
+              line2Left: line2.left,
+              lineCount: lineRects.length,
             };
           })()`,
           returnByValue: true,
         },
         sessionId,
-      )) as { result: { value: { ok: boolean; why?: string; delta?: number; textH?: number; labelH?: number; alignItems?: string } } };
+      )) as {
+        result: {
+          value: {
+            ok: boolean;
+            why?: string;
+            iconH?: number;
+            iconBottom?: number;
+            line1Bottom?: number;
+            overshoot?: number;
+            labelLeft?: number;
+            line2Left?: number;
+            lineCount?: number;
+            textH?: number;
+          };
+        };
+      };
 
       const v = result.value;
       expect(v.ok, v.why || 'measure failed').toBe(true);
-      expect(v.alignItems).toBe('flex-start');
-      // 2-line body: text taller than one label line
-      expect(v.textH!, 'body should wrap to >1 line').toBeGreaterThan((v.labelH || 12) * 1.5);
-      // Icon top within a few px of the label (line 1) top — not mid-body
-      expect(Math.abs(v.delta!), `iconTop-labelTop delta=${v.delta}`).toBeLessThanOrEqual(4);
+      expect(v.lineCount!, 'body should wrap to ≥2 lines').toBeGreaterThanOrEqual(2);
+      // Icon ~one line: must not extend past line 1 by more than 2px (fails on 26px main icon).
+      expect(
+        v.overshoot!,
+        `iconBottom(${v.iconBottom}) - line1Bottom(${v.line1Bottom}) = ${v.overshoot}; iconH=${v.iconH}`,
+      ).toBeLessThanOrEqual(2);
+      // Hanging wrap: line 2 starts under WARNING: (label left), not under the icon.
+      expect(Math.abs(v.line2Left! - v.labelLeft!), `line2Left=${v.line2Left} labelLeft=${v.labelLeft}`).toBeLessThanOrEqual(2);
     } finally {
       if (chrome.exitCode === null && chrome.signalCode === null) {
         chrome.kill('SIGKILL');

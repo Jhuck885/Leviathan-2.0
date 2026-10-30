@@ -167,9 +167,14 @@ describe('bare in-cell HTML', () => {
     const box = parse(html).querySelector('.om-safety-alert')!;
     expect(box.classList.contains('om-safety-alert--bare')).toBe(true);
     expect(box.getAttribute('style')).toMatch(/border:\s*none\s*!important/);
-    // Icon beside line 1 (VERT Filter Fans): top-aligned, not vertically centered on multi-line body.
+    // Icon beside line 1 (VERT Filter Fans): ~1.2em (one line), top-aligned — not a 26px block spanning 2 lines.
     expect(box.getAttribute('style')).toMatch(/align-items:\s*flex-start\s*!important/);
     expect(box.querySelector('.om-safety-icon')!.getAttribute('style')).toMatch(/align-self:\s*flex-start/);
+    const img = box.querySelector('.om-safety-icon img')!;
+    expect(img.getAttribute('style')).toMatch(/height:\s*1\.2em/);
+    expect(img.getAttribute('style')).toMatch(/width:\s*auto/);
+    expect(img.getAttribute('width')).toBeNull();
+    expect(img.getAttribute('height')).toBeNull();
     expect(box.getAttribute('style')).not.toMatch(/page-break-inside:\s*avoid(?!\s*!important)/);
     expect(box.getAttribute('style')).toMatch(/page-break-inside:\s*auto\s*!important/);
     expect(box.querySelector('.om-safety-icon img')?.getAttribute('alt')).toBe('WARNING');

@@ -103,7 +103,7 @@ type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 
 type Block =
   | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; hdr?: true; keep?: true; major?: true }
-  | { kind: 'img'; src: string }
+  | { kind: 'img'; src: string; /** Bare in-cell alert icon: draw at ~one text line, not figure size. */ lineIcon?: true }
   | { kind: 'gap'; pt?: number }
   /** Start of a landscape section (true) or the end of one (false). */
   | { kind: 'orient'; landscape: boolean }
@@ -267,7 +267,10 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     }
     if (tag === 'img') {
       const src = el.getAttribute('src') || '';
-      if (src) out.push({ kind: 'img', src });
+      if (src) {
+        const bare = typeof el.closest === 'function' && el.closest('.om-safety-alert--bare');
+        out.push(bare ? { kind: 'img', src, lineIcon: true } : { kind: 'img', src });
+      }
       return;
     }
     if (el.classList?.contains('toc-line') || el.classList?.contains('om-attach-line')) {
@@ -829,12 +832,15 @@ async function renderPdf(
         continue;
       }
       afterImage = true;
-      const maxH = 280;
+      // Bare in-cell alert icons: ~one text line (same em ratio as HTML BARE_ALERT_ICON_EM).
+      // Other images keep the figure cap. Left-align line icons; figures stay centred.
+      const maxH = b.lineIcon ? FONT_SIZE * 1.2 : 280;
       const scale = Math.min(maxW / img.width, maxH / img.height, 1);
       const w = img.width * scale;
       const h = img.height * scale;
       if (y - h < MARGIN) newPage();
-      page.drawImage(img, { x: MARGIN + (maxW - w) / 2, y: y - h, width: w, height: h });
+      const x = b.lineIcon ? MARGIN : MARGIN + (maxW - w) / 2;
+      page.drawImage(img, { x, y: y - h, width: w, height: h });
       y -= h + 10;
       continue;
     }
