@@ -436,7 +436,7 @@ describe('first emit and first figure move keep print order', () => {
   it('legacy RO image refs in blockOrder stay on figure-after (Fig before Table) until a move', async () => {
     // Main's wet-ro-template stores [table, image] on Cap sections; main ignored
     // kind:image for print. Head must match until the user moves.
-    const { loadRoTemplate, roTemplateDraft } = await import('@/lib/om-ro-template');
+    const { loadRoTemplate } = await import('@/lib/om-ro-template');
     const { PRINT_CASES, printBook } = await import('./fixtures/builder-print-cases');
     const { atRevisionDate } = await import('./fixtures/revision-date');
     const book = await printBook(PRINT_CASES['trt-ro-preset']);
