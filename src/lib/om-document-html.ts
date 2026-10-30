@@ -155,7 +155,7 @@ function sectionHasMedia(mediaMap: MediaMap, key: string, ignoreLegend = false):
     (m.pdfs && m.pdfs.length) ||
     (m.hmiPlates && m.hmiPlates.length) ||
     (!ignoreLegend && m.safetyLegend === true) ||
-    (sectionTextBoxes(m).some((box) => (box.content || '').trim()))
+    sectionTextBoxes(m).some((box) => (box.content || '').trim())
   );
 }
 
@@ -531,13 +531,11 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     noteCovered(id);
     if (isHidden(id, overrides)) return;
-    // A flag alone passes the empty-section check below, so the section prints once flagged.
+    // Always emit the heading (empty fixed sections still print). Hidden already returned.
     printsHere.add(id);
     const val = getVal(id);
-    const hasMedia = sectionHasMedia(mediaMap, id, skipSectionLegend);
     const isHmi = useHmi && id === HMI_SECTION_ID;
     const trtHmi = isTrt && id === 's4_1_2' && (getMedia(mediaMap, id).hmiPlates || []).length > 0;
-    if (!val && !hasMedia && !isHmi && !trtHmi) return;
 
     addHeading(lvl, num, title, [id]);
     html += renderFiguresHtml(id, mediaMap, figureNums, 'before');

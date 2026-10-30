@@ -483,7 +483,8 @@ export function OmBuilderCanvas(props: {
   );
   const landscapeFrom = useCallback((num: string) => landscapeParentNum(num, landscapeNums), [landscapeNums]);
   const tocEntries = useMemo(
-    () => buildEffectiveToc(tpl.officialToc, tpl.fixed, displayOverrides, customSections),
+    () =>
+      buildEffectiveToc(tpl.officialToc, tpl.fixed, displayOverrides, customSections),
     [tpl, displayOverrides, customSections]
   );
   const pdfBySec = useMemo(

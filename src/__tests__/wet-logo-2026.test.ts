@@ -254,13 +254,13 @@ describe('WET logo 2026', () => {
 const MAIN_PRINT_HTML: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
   ps: 'f8cead934f63e96746af09cb2c7c2f7acefd8bf5b095f90428f79a9fa65de543',
-  cp: '37cdd5b4f259111e9944441e52756ab8757745380dd44f24de4d3d249fb642e0',
-  fb: 'e723a8d3f325cf116b9f4c5d0f8b7568ecd8009b754e7138ee78b94e488682da',
+  cp: '4cfc09907a15bce3398c2e8c8e772294f2c2529127834a8bbe06bf25bd8e0753', // always-emit empty fixed headings
+  fb: 'c863286716c1eb5060242235cfa84cdd21f673113e197c06bc209cefdb290d8b',
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
   ps: 'f043937cbcbd3b16cdf6897285e94f0e49747a19706d63b364c51e9cae4e72e2',
-  cp: '6e2a9b1026dd53d7b83faa8b187094bb1d037edad863cd07bade661cedf7a52a',
-  fb: '966514ecf9791045cd56c8f5dc0c032a5045b803c3f79d16b8ca8917302515c3',
+  cp: '2babaa352c93c547756211e4719b64b23899c2cbab6dbefd1e0e9e36bfb6ea6f', // always-emit empty fixed headings
+  fb: 'cb5b1d5640ae67c02e6fc556db335bd5a5efe6d509ac26e1e0932c100910eda7',
 };
 
 describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
