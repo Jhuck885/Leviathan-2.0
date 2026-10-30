@@ -20,6 +20,7 @@ import {
   DEFAULT_FIGURE_WIDTH_PCT,
   compressImageToDataUrl,
   ensureBlockOrder,
+  joinAfterImagesForOrder,
   sectionTextBoxes,
   moveMediaBlock,
   syncedRowKinds,
@@ -59,7 +60,7 @@ import {
   wrapBoldIf,
   type RichScript,
 } from '@/lib/om-rich-text';
-import { SCRIPT_CELL_HINT, ScriptGlyph, ScriptTextInput, typeIntoField } from './OmScriptButtons';
+import { SCRIPT_CELL_HINT, ScriptGlyph, typeIntoField } from './OmScriptButtons';
 import { OM_DISABLED_TIP, OM_TOGGLE_IDLE, OM_TOGGLE_PRESSED } from './om-toggle-style';
 import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
@@ -146,8 +147,8 @@ interface Props {
   templateLegend?: boolean;
   /** This section never prints (another section has its number, or every section under it is hidden), so a legend here never prints. */
   legendDropped?: boolean;
-  /** Editor for a text box this section places in its block order (shown at that place, with move buttons). */
-  renderTextBox?: (box: SectionTextBox) => ReactNode;
+  /** Editor for a text box this section places in its block order (shown at that place; pass MoveButtons as leading). */
+  renderTextBox?: (box: SectionTextBox, leading?: ReactNode) => ReactNode;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
@@ -163,7 +164,16 @@ function normalizeMedia(m: SectionMedia): SectionMedia {
 }
 
 function withSyncedOrder(next: SectionMedia): SectionMedia {
-  return { ...next, blockOrder: ensureBlockOrder(next) };
+  // Do not auto-append after-figures into blockOrder on an unrelated emit — that
+  // would flip Cap→Note→Table print to Note→Table→Cap for sections that already
+  // store a non-image order. Images join only via moveBlock / joinAfterImagesForOrder.
+  const hadImages =
+    Array.isArray(next.blockOrder) && next.blockOrder.some((ref) => ref && ref.kind === 'image');
+  const order = ensureBlockOrder(next);
+  return {
+    ...next,
+    blockOrder: hadImages ? order : order.filter((ref) => ref.kind !== 'image'),
+  };
 }
 
 const moveBtnClass =
@@ -291,14 +301,21 @@ export function SectionMediaControls({
   const safetyLegend = useSafetyLegend();
   const setSafetyLegend = useSetSafetyLegend();
 
-  const blockOrder = ensureBlockOrder(media);
+  const ordersImages =
+    Array.isArray(media.blockOrder) && media.blockOrder.some((ref) => ref && ref.kind === 'image');
+  // Until the user moves a figure, show after-figures at the print-native slot
+  // (before alerts/tables) without persisting image refs into blockOrder.
+  const blockOrder = ordersImages ? ensureBlockOrder(media) : joinAfterImagesForOrder(media);
 
   function emit(next: SectionMedia) {
     onChange(withSyncedOrder(next));
   }
 
   function moveBlock(index: number, dir: -1 | 1) {
-    onChange({ ...media, blockOrder: moveMediaBlock(blockOrder, index, dir) });
+    // First move joins after-figures at print-native order, then swaps only the
+    // one block — current print order stays intact aside from that move.
+    const base = ordersImages ? ensureBlockOrder(media) : joinAfterImagesForOrder(media);
+    onChange({ ...media, blockOrder: moveMediaBlock(base, index, dir) });
   }
 
   function MoveButtons({ index }: { index: number }) {
@@ -596,21 +613,17 @@ export function SectionMediaControls({
   }
 
   function renderImage(img: SectionImage, index: number) {
-    // Same figure card as SectionFigureCards; MoveButtons own order (hideMove).
+    // Same figure card as SectionFigureCards; MoveButtons inside the dashed card (hideMove).
     return (
-      <div key={img.id} className="flex items-start gap-2">
-        <div className="pt-2 shrink-0">
-          <MoveButtons index={index} />
-        </div>
-        <div className="flex-1 min-w-0">
-          <SectionFigureCards
-            media={media}
-            side={img.placement === 'before' ? 'before' : 'after'}
-            onlyId={img.id}
-            hideMove
-            onChange={(next) => emit({ ...media, images: next.images })}
-          />
-        </div>
+      <div key={img.id} data-testid="ordered-figure" data-figure-id={img.id}>
+        <SectionFigureCards
+          media={media}
+          side={img.placement === 'before' ? 'before' : 'after'}
+          onlyId={img.id}
+          hideMove
+          leading={<MoveButtons index={index} />}
+          onChange={(next) => emit({ ...media, images: next.images })}
+        />
       </div>
     );
   }
@@ -1158,18 +1171,16 @@ export function SectionMediaControls({
           return (
             <Fragment key={`box-${box.id}`}>
               <div data-testid="ordered-text-box">
-                <div className="flex items-center gap-2 mb-1">
-                  <MoveButtons index={index} />
-                </div>
-                <div className="min-w-0">
-                  {renderTextBox ? (
-                    renderTextBox(box)
-                  ) : (
+                {renderTextBox ? (
+                  renderTextBox(box, <MoveButtons index={index} />)
+                ) : (
+                  <div className="flex items-center gap-2 mb-1 min-w-0">
+                    <MoveButtons index={index} />
                     <div className="text-[11px] text-gray-600 border border-dashed border-gray-300 rounded px-2 py-1 truncate">
                       Text box: {box.content || '(empty)'}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
               {index === legendAfterBox ? legendCard : null}
             </Fragment>

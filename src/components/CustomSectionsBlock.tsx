@@ -87,10 +87,11 @@ export function CustomSectionsBlock({
   const [addSectionFor, setAddSectionFor] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
 
-  const renderBoxEditor = (id: string, media: SectionMedia, box: SectionTextBox) => (
+  const renderBoxEditor = (id: string, media: SectionMedia, box: SectionTextBox, leading?: ReactNode) => (
     <TextBoxEditor
       key={box.id}
       box={box}
+      leading={leading}
       onChange={(next) => {
         const boxes = sectionTextBoxes(media);
         onMediaChange(id, {
@@ -370,7 +371,7 @@ export function CustomSectionsBlock({
                 )}
                 templateLegend={!!templateLegendIds?.has(s.id)}
                 legendDropped={!!legendDroppedIds?.has(s.id)}
-                renderTextBox={(box) => renderBoxEditor(s.id, media, box)}
+                renderTextBox={(box, leading) => renderBoxEditor(s.id, media, box, leading)}
                 sectionItems={[
                   {
                     label: 'Page before',

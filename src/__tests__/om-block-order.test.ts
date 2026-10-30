@@ -13,13 +13,17 @@ import {
   appendOrderedTextBox,
   ensureBlockOrder,
   getMedia,
+  joinAfterImagesForOrder,
   mediaMapForDraftSave,
+  moveMediaBlock,
   orderedImageIds,
   orderedTextBoxIds,
   sectionTextBoxes,
   type MediaMap,
   type SectionMedia,
 } from '@/lib/om-media';
+import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
+import { persistableDraftFingerprint, persistableDraftsEqual } from '@/lib/om-persist-baseline';
 import { mergeMediaMaps } from '@/lib/om-draft-merge';
 import { SectionMediaControls } from '@/components/SectionMediaControls';
 import { CustomSectionsBlock } from '@/components/CustomSectionsBlock';
@@ -196,7 +200,7 @@ describe('editor canvas', () => {
         createElement(SectionMediaControls, {
           media: interleaved(),
           onChange: (m: SectionMedia) => seen.push(m),
-          renderTextBox: (box) => createElement('div', { 'data-box': box.id }, box.content),
+          renderTextBox: (box, leading) => createElement('div', { 'data-box': box.id }, leading, box.content),
         })
       )
     );
@@ -211,6 +215,41 @@ describe('editor canvas', () => {
       { kind: 'box', id: 'b2' },
     ]);
     expect(seen[0].textBoxes).toEqual(interleaved().textBoxes);
+  });
+
+
+  it('shows ordered after-figures among the blocks and moves them', async () => {
+    const seen: SectionMedia[] = [];
+    const media: SectionMedia = {
+      images: [
+        { id: 'im1', dataUrl: 'data:image/png;base64,xx', caption: 'Fig A', placement: 'after', widthPercent: 40 },
+      ],
+      tables: [{ id: 't1', title: 'PARTCELL', headers: ['A'], rows: [['PARTCELL']], colWidths: [100], variant: 'grid' }],
+      alerts: [],
+      blockOrder: [
+        { kind: 'image', id: 'im1' },
+        { kind: 'table', id: 't1' },
+      ],
+    };
+    await act(async () =>
+      root.render(
+        createElement(SectionMediaControls, {
+          media,
+          onChange: (m: SectionMedia) => seen.push(m),
+        })
+      )
+    );
+    const fig = host.querySelector('[data-testid="ordered-figure"]')!;
+    expect(fig).toBeTruthy();
+    const down = fig.querySelector('button[title="Move down"]') as HTMLButtonElement;
+    expect(down).toBeTruthy();
+    expect(down.disabled).toBe(false);
+    await act(async () => down.click());
+    expect(seen[0].blockOrder).toEqual([
+      { kind: 'table', id: 't1' },
+      { kind: 'image', id: 'im1' },
+    ]);
+    expect(seen[0].images).toEqual(media.images);
   });
 
   it('adding an alert keeps the text boxes and their order', async () => {
@@ -328,7 +367,8 @@ describe('open without moves writes nothing', () => {
     };
     const snapshot = JSON.stringify(media);
     const inMemory = ensureBlockOrder(media);
-    expect(inMemory.map((r) => r.kind)).toEqual(['image', 'alert', 'table']);
+    expect(inMemory.map((r) => r.kind)).toEqual(['alert', 'table']);
+    expect(joinAfterImagesForOrder(media).map((r) => r.kind)).toEqual(['image', 'alert', 'table']);
     expect(JSON.stringify(media)).toBe(snapshot);
     expect(orderedImageIds(media).size).toBe(0);
     expect(orderedTextBoxIds(media).size).toBe(0);
@@ -341,5 +381,113 @@ describe('open without moves writes nothing', () => {
     expect(at(htmlOpen, 'Cap')).toBeLessThan(at(htmlOpen, 'Note'));
     expect(at(htmlOpen, 'Note')).toBeLessThan(at(htmlOpen, 'UniqueTableTitleZ'));
     expect(at(htmlOpen, 'Lead text')).toBeLessThan(at(htmlOpen, 'UniqueBoxContentZ'));
+  });
+});
+
+
+describe('first emit and first figure move keep print order', () => {
+  it('does not append after-figures onto an existing non-image blockOrder', () => {
+    const media: SectionMedia = {
+      images: [
+        { id: 'im1', dataUrl: 'data:image/png;base64,aa', caption: 'Cap', placement: 'after', widthPercent: 40 },
+      ],
+      alerts: [{ id: 'a1', type: 'NOTE', message: 'Note' }],
+      tables: [{ id: 't1', title: 'Tbl', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' }],
+      blockOrder: [
+        { kind: 'alert', id: 'a1' },
+        { kind: 'table', id: 't1' },
+      ],
+    };
+    expect(ensureBlockOrder(media).map((r) => `${r.kind}:${r.id}`)).toEqual(['alert:a1', 'table:t1']);
+    expect(orderedImageIds(media).size).toBe(0);
+    // Simulated withSyncedOrder on an unrelated edit: no image refs added.
+    const syncedOrder = ensureBlockOrder(media).filter((r) => r.kind !== 'image');
+    expect(syncedOrder.map((r) => r.kind)).toEqual(['alert', 'table']);
+    const html = blankManual({ c11: { ...media, blockOrder: syncedOrder } });
+    expect(at(html, 'Cap')).toBeLessThan(at(html, 'Note'));
+    expect(at(html, 'Note')).toBeLessThan(at(html, 'Tbl'));
+  });
+
+  it('first figure move joins at print-native order then swaps only that block', () => {
+    const media: SectionMedia = {
+      images: [
+        { id: 'im1', dataUrl: 'data:image/png;base64,aa', caption: 'Cap', placement: 'after', widthPercent: 40 },
+      ],
+      alerts: [{ id: 'a1', type: 'NOTE', message: 'Note' }],
+      tables: [{ id: 't1', title: 'Tbl', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' }],
+      blockOrder: [
+        { kind: 'alert', id: 'a1' },
+        { kind: 'table', id: 't1' },
+      ],
+    };
+    const joined = joinAfterImagesForOrder(media);
+    expect(joined.map((r) => `${r.kind}:${r.id}`)).toEqual(['image:im1', 'alert:a1', 'table:t1']);
+    const moved = moveMediaBlock(joined, 0, 1);
+    expect(moved.map((r) => `${r.kind}:${r.id}`)).toEqual(['alert:a1', 'image:im1', 'table:t1']);
+    // Only the figure moved past the alert; table stayed after both.
+    const html = blankManual({ c11: { ...media, blockOrder: moved } });
+    expect(at(html, 'Note')).toBeLessThan(at(html, 'Cap'));
+    expect(at(html, 'Cap')).toBeLessThan(at(html, 'Tbl'));
+  });
+});
+
+describe('applyDraftToState open does not dirty or write media order', () => {
+  it('opening a book with after-figures leaves save fingerprint identical to the open baseline', () => {
+    const ctx = {
+      documentNumber: 'MCI-TRT-9999997-OMM-REV0',
+      projectType: 'TRT',
+      docType: 'OMM',
+      wetTemplateId: 'blank',
+      blankDocument: true,
+      client: 'E2E',
+      description: 'open-clean',
+    } as OmBuilderContext;
+    const sectionMedia: SectionMedia = {
+      images: [
+        { id: 'im1', dataUrl: 'data:image/png;base64,aa', caption: 'Cap', placement: 'after', widthPercent: 40 },
+      ],
+      alerts: [{ id: 'a1', type: 'NOTE', message: 'Note' }],
+      tables: [{ id: 't1', title: 'Tbl', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' }],
+      blockOrder: [
+        { kind: 'alert', id: 'a1' },
+        { kind: 'table', id: 't1' },
+      ],
+    };
+    let mediaMap: MediaMap = {};
+    const slice = applyDraftToState(
+      ctx,
+      {
+        fields: { s1: 'x' },
+        customSections: {},
+        mediaMap: { c11: sectionMedia },
+        cover: emptyCover(),
+        revisionRows: defaultRevisionRows(ctx as never),
+        ctx,
+      } as unknown as LoadedDraft,
+      {
+        setFields: () => {},
+        setMediaMap: (v) => {
+          mediaMap = v;
+        },
+        setCustomSections: () => {},
+        setCover: () => {},
+        setRevisionRows: () => {},
+        setCtx: () => {},
+        setSectionOverrides: () => {},
+      }
+    );
+    // Open baseline equals current persistable state → AutoSave would not POST.
+    expect(persistableDraftsEqual(slice, { ...slice, mediaMap })).toBe(true);
+    expect(persistableDraftFingerprint(slice)).toBe(
+      persistableDraftFingerprint({ ...slice, mediaMap: slice.mediaMap })
+    );
+    const saved = mediaMapForDraftSave(slice.mediaMap || {});
+    const opened = getMedia(mediaMap, 'c11');
+    // Stored non-image order preserved; no synthesized image refs; print stays figure-after.
+    if (opened.blockOrder) {
+      expect(opened.blockOrder.some((r) => r.kind === 'image')).toBe(false);
+    }
+    expect(orderedImageIds(opened).size).toBe(0);
+    expect(saved.c11?.blockOrder?.some((r) => r.kind === 'image') ?? false).toBe(false);
   });
 });

@@ -325,12 +325,9 @@ export function emptyMedia(): SectionMedia {
 
 export function defaultBlockOrder(m: SectionMedia): MediaBlockRef[] {
   const order: MediaBlockRef[] = [];
-  // After-body figures first so a freshly synced order matches today's print
-  // (after-figures, then alerts, then tables). Before-body figures stay on the
-  // figure-placement path and are not auto-listed here.
-  (m.images || [])
-    .filter((img) => img.placement !== 'before')
-    .forEach((img) => order.push({ kind: 'image', id: img.id }));
+  // Alerts then tables only. After-body figures stay on the figure-after print
+  // slot until the user moves one (joinAfterImagesForOrder); auto-listing them
+  // here would append them after an existing non-image blockOrder and flip print.
   (m.alerts || []).forEach((a) => order.push({ kind: 'alert', id: a.id }));
   (m.tables || []).forEach((t) => order.push({ kind: 'table', id: t.id }));
   return order;
@@ -363,9 +360,17 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
   }
 
   // Once a section orders any text box, every text box takes a place in the order (new ones at the end).
+  // Same for after-body figures: only fill missing image refs when images are already ordered
+  // (user joined via move). Never auto-append images onto a non-image-only blockOrder.
   const ordersBoxes = out.some((ref) => ref.kind === 'box');
+  const ordersImages = out.some((ref) => ref.kind === 'image');
   const missing = [
     ...defaultBlockOrder(m),
+    ...(ordersImages
+      ? (m.images || [])
+          .filter((img) => img.placement !== 'before')
+          .map((img): MediaBlockRef => ({ kind: 'image', id: img.id }))
+      : []),
     ...(ordersBoxes ? boxes.map((box): MediaBlockRef => ({ kind: 'box', id: box.id })) : []),
   ];
   for (const ref of missing) {
@@ -376,6 +381,23 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
   }
 
   return out;
+}
+
+/**
+ * Print-native after-body order: after-figures, then alerts/tables/boxes from the
+ * stored non-image blockOrder. Used to show MoveButtons before a figure has joined
+ * blockOrder, and as the base for the first figure (or block) move.
+ */
+export function joinAfterImagesForOrder(m: SectionMedia): MediaBlockRef[] {
+  const withoutImages: SectionMedia = {
+    ...m,
+    blockOrder: (m.blockOrder || []).filter((ref) => ref && ref.kind !== 'image'),
+  };
+  const rest = ensureBlockOrder(withoutImages);
+  const afterImgs = (m.images || [])
+    .filter((img) => img.placement !== 'before')
+    .map((img): MediaBlockRef => ({ kind: 'image', id: img.id }));
+  return [...afterImgs, ...rest];
 }
 
 /** Text boxes this section prints in its block order rather than after its body text. */

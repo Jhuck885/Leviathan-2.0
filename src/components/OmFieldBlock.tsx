@@ -72,14 +72,18 @@ interface Props {
 export function TextBoxEditor({
   box,
   onChange,
+  leading,
 }: {
   box: SectionTextBox;
   onChange: (next: SectionTextBox | undefined) => void;
+  /** MoveButtons (or similar) rendered inline at the left of Border / Remove box. */
+  leading?: ReactNode;
 }) {
   const width = resolvedTableWidth(box.widthPct);
   return (
     <div className="mt-2" style={{ width: `${width}%`, marginLeft: 'auto', marginRight: 'auto' }}>
       <div className="flex flex-wrap items-center gap-1 mb-1">
+        {leading}
         <button
           type="button"
           onClick={() => onChange({ ...box, border: box.border === false })}
@@ -168,10 +172,11 @@ export function OmFieldBlock({
   const wide = !inWide && (landscape || !!landscapeFrom);
   const boxes = sectionTextBoxes(media);
   const orderedBoxes = orderedTextBoxIds(media);
-  const renderBoxEditor = (box: SectionTextBox) => (
+  const renderBoxEditor = (box: SectionTextBox, leading?: ReactNode) => (
     <TextBoxEditor
       key={box.id}
       box={box}
+      leading={leading}
       onChange={(next) =>
         onMediaChange(id, {
           ...media,
@@ -348,7 +353,7 @@ export function OmFieldBlock({
             : placeholder
         }
       />
-      {boxes.filter((box) => !orderedBoxes.has(box.id)).map(renderBoxEditor)}
+      {boxes.filter((box) => !orderedBoxes.has(box.id)).map((box) => renderBoxEditor(box))}
       {isHmiSection && (
         <HmiPlateEditor
           plates={media.hmiPlates || []}

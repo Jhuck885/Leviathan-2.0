@@ -19,15 +19,15 @@
   "s1_3": "This section defines the safety alerts used throughout this Operation & Maintenance Manual and explains the severity of the information associated with each alert. All personnel who install, operate, or maintain the RO system must read and understand these alerts before proceeding.\n\nThe following safety alerts appear throughout this document. Strict adherence to the instructions associated with each alert is required to protect personnel and equipment.",
   "s1_4": "The MCI pump station is a complete pumping system designed to maintain constant discharge pressure while providing a variable flow rate to match the water demand of the system. The system minimizes power consumption by combining a variable speed pump with constant speed pumps. The MCI pump station utilizes a state-of-the-art microprocessor Controller and a color touch screen display to efficiently manage pump operation over a wide range of pressure and flow applications.\n\nMCI Variable and Fixed Speed Pumping stations are self-contained, preassembled pump stations. MCI utilizes state of the art manufacturing equipment, yet employs a straightforward design that makes installation, operation, and maintenance an easy task for station operators.\n\nThis Manual may contain certain information that is not present on your pump station. Similarly, this Manual may not contain certain information that is present on your pump station. Specific component sizes have not been marked but component descriptions, operation and relevant maintenance instructions have been provided.\n\nThis manual serves as a guide to understanding the features of MCI Pumping Systems and provides a quick and clear reference for answers to most questions pertaining to its service. Every attempt has been made to explain the features of the system operation and maintenance. However, should you have specific questions not addressed in this manual, you are encouraged to contact MCI customer service for additional help.",
   "s1_5": "Upon receipt of the pump station, thoroughly examine the entire system looking for any possible damage. If damage is noticed, write a description of the damage on the bill of lading, and have the driver sign for the damage. This action will make the processing of any freight claim much easier. If the unit is damaged, DO NOT refuse the shipment. This will only delay your receipt of the equipment and may cause the equipment to be lost by the freight line.\n\nThis pump station is shipped f.o.b. factory. This means that when the freight company accepts the pump station responsibility for care and handling pass out of the hands of MCI and into the hands of the purchaser. MCI will assist the purchaser in the filing of any freight claims, if they are notified that a problem exists as soon as the problem is noticed.\n\nHandling small systems is easiest by forklift. Systems which are too large or too heavy for handling by fork lift must be handled by a crane with a spreader bar and cables attached to the lifting points on the pump station platform. If the system is lifted from the top with chains or slings, care must be taken not to damage any equipment, especially the control cabinet, conduit, and tubing. If there are any questions concerning the lifting of the system, contact the factory for information.",
-  "s1_6": "1. Should the system need to be stored before installation, it should be stored indoors in a clean dry area protected from external weather.\n2. The station has been shipped dry. However, as a safety precaution, do not allow the system to freeze below 0°C (32°F) or to be exposed to temperatures above 40°C (104°F).\n3. Do not wrap the motors in plastic sheeting, this can cause condensation inside the motor and possibly damage the windings.\n4. If the system is to be stored for more than 30 days, then every 30 days the motors must be rotated several revolutions by hand to assure grease distribution on the bearings and to prevent flat spots occurring within the bearings.",
+  "s1_6": "1. Should the system need to be stored before installation, it should be stored indoors in a clean dry area protected from external weather.\n2. The station has been shipped dry. However, as a safety precaution, do not allow the system to freeze below 0\u00b0C (32\u00b0F) or to be exposed to temperatures above 40\u00b0C (104\u00b0F).\n3. Do not wrap the motors in plastic sheeting, this can cause condensation inside the motor and possibly damage the windings.\n4. If the system is to be stored for more than 30 days, then every 30 days the motors must be rotated several revolutions by hand to assure grease distribution on the bearings and to prevent flat spots occurring within the bearings.",
   "s2_1": "These instructions apply to all Pump Stations except as noted. Only qualified personnel shall perform the Pump Station installation. Ensure that all local, state and OSHA regulations are followed when installing, operating, repairing, or maintaining the Pump Station. Locate the pump station in a clean, well ventilated, and properly drained location. The installation location shall be clear to allow crane and or fork lift access. For Vertical Turbine Pump Station, measure each pump from the bottom of the head to the end of the pump and record for each pump. Confirm wet well probe measurements. Measure the distance from the bottom of the wet well to the top of the skid to ensure that pumps were ordered with the correct length. Preferred length is 12 inches above the bottom of the wet well.\n\nWhen placing the pump station over a wet well, take precautions to safely place and locate the station according to installation requirements.",
   "s2_2": "The Pump Station should be installed on a suitable concrete pad with a finished floor. The concrete pad should weigh at least 2.5 times the weight of the Pump Station (check drawing or shipping documents for station weight) and of sufficient thickness to allow for anchor bolt installation.\n\nDo not work under any suspended object unless there is positive support and safeguards should a hoist or sling fail. Failure to follow these instructions could result in serious personal injury, death or property damage.",
   "s2_3": "After setting the Pump Station, ensure that the station is level. If required place metal shims on each side of the anchor bolt locations until the Station is Level. Secure the Pump Station with appropriately sized anchor bolts.",
   "s2_4": "With the Pump Station in its final location and properly secured, proceed with the pump installation. The following procedure describes a Vertical Turbine installation.\n\nDo not lift the Pump Station by the eye bolts on any component. Failure to follow these instructions could result in serious personal injury, death or property damage.",
   "s2_5": "After the cable sling is attached to the lifting lugs on the pump head, raise the pump to a vertical position. While in this position, install the strainer basket with bolts and clips. Position the pump over its access hole in the skid. Slowly lower the pump through its access hole in the skid. When the pump is properly installed, it should not touch the side of the wet well. Premature bearing failure or destruction of the bowl assembly can result from improper installation. Ensure that the pump discharge does not hit the manifold spooling when lowering. Position the pump so that the pump discharge mates with the manifold valve. Attach the pump discharge to the mating spool with the provided Victaulic clamp. After the pump is secured to the discharge manifold, secure the pump head to the skid with the bolts provided. With the pump now installed, the hollow shaft electric motor can be installed on top of the pump head. Lift the motor with the eye bolts provided on the motor. Connect the Pump Station discharge manifold to the customer piping using the gasket and bolts provided.",
   "s2_6": "Only qualified and trained electrical technicians should perform electrical connections on this station. Failure to follow these instructions could result in serious personal injury, death or property damage.\n\nEnsure that incoming electrical power is of the proper voltage, phase, frequency and power level to power the Pump Station. Ensure that site electrical wiring has been disconnected from its source before routing to the Pump Station. See electrical schematics provided with this station.\n\nInstall station grounding rod per NEC requirements. Ground resistance from Control Panel ground to grounding rod must have a total resistance of 25 ohms or less. If required, install two grounding rods.\n\nRoute site electrical wiring to the Pump Station Control Enclosure. Measure and confirm that the main electrical voltage, phase, frequency and current ratings of the wiring are compatible with the station requirements. On the Electrical Control Panel, turn the Main Power Disconnect Switch to OFF. Open the Control Panel door and connect wiring according to the applicable wiring schematics provided with this station.",
-  "s3_1": "Below are the recommended procedures for starting or restarting the Pump Station with empty manifolds.\n\nIt is necessary to limit the flow rate throughout the Start-Up procedure to prevent damage to the system.\n\nUse Table 3-1 – MPC Start Up Operations.",
-  "s3_2": "Door-mounted switches and indicators control power, pump enable, system mode, safety interlocks, VFD bypass, lake fill, and filter flush. Use Table 3-2 – Door Switch Operation Description. Always disconnect the Main Disconnect Switch before opening the enclosure door.",
+  "s3_1": "Below are the recommended procedures for starting or restarting the Pump Station with empty manifolds.\n\nIt is necessary to limit the flow rate throughout the Start-Up procedure to prevent damage to the system.\n\nUse Table 3-1 \u2013 MPC Start Up Operations.",
+  "s3_2": "Door-mounted switches and indicators control power, pump enable, system mode, safety interlocks, VFD bypass, lake fill, and filter flush. Use Table 3-2 \u2013 Door Switch Operation Description. Always disconnect the Main Disconnect Switch before opening the enclosure door.",
   "s3_3": "1. Low Inlet Pressure Alarms:\nA. Pressure switch sends a contact closure to the PLC when inlet pressure is low.\nB. When PLC senses inlet pressure has remained below the low inlet pressure set point for an adjustable time, the PLC stops all pumps.\nC. Alarm light on the control panel is illuminated, and the condition is displayed at the HMI.\nD. When inlet pressure rises for an adjustable period of time, the PLC may restart the pumping system automatically.\n\n2. Phase Failure Alarm:\nA. Phase monitor senses condition of incoming power and opens a dry contact if power is not acceptable.\nB. When PLC senses improper incoming power, the PLC stops all pumps.\nC. Alarm light on the control panel is illuminated, and the condition is displayed at the HMI.\nD. When power available has been restored for an adjustable period of time, the PLC may restart the pumping system automatically.\n\n3. Low Discharge Pressure Alarm:\nA. Pressure transducer sends a continuous signal to the PLC.\nB. When PLC senses discharge pressure has remained below the low discharge pressure set point for an adjustable time, the PLC stops all pumps.\nC. Alarm light on the control panel is illuminated, and the condition is displayed at the HMI.\nD. Pumping system discharge must be re-pressurized and the system restarted manually.\n\n4. High Discharge Pressure Alarm:\nA. Pressure transducer sends a continuous signal to the PLC.\nB. When PLC senses discharge pressure has remained above the high discharge pressure set point for an adjustable time, the PLC stops all pumps.\nC. Alarm light on the control panel is illuminated, and the condition is displayed at the HMI.\nD. When discharge pressure falls to an acceptable value for an adjustable period of time, the PLC may restart the pumping system automatically.\n\n5. Overload Relay:\nA. On sensing too high a current or severely imbalanced current at the load side of the motor starter or VFD, the overload relay shifts its contacts.\nB. The motor starter or VFD is dropped out and the motor stops.\nC. The condition is displayed on the HMI.\nD. Overload relay must be reset manually.",
   "s3_4": "A. PM Pump starts when discharge manifold pressure reaches low pressure set point.\nB. If pressure continues to drop.\nC. If lead pump cannot maintain discharge pressure for an adjustable time (factory default at 15 seconds), the lag pump is started; both pumps run together.\nD. When flow is reduced excessively of the lead pump's capacity and remains there for a time, the lag pump is retired.\nE. When flow drops to near zero for an extended period, and pressure is maintained, the lead pump retires.",
   "s3_5": "",
@@ -35,10 +35,10 @@
   "s4_2": "Lubricate motors per the motor manufacturer instructions and nameplate data. Do not over-grease. Record lubrication dates in the maintenance log. Refer to Section 6 motor cutsheets for grease type and interval.",
   "s4_3": "Inspect packing glands and mechanical seals for leakage. Adjust packing per manufacturer instructions; a slight controlled leak is often required for packing. Replace seals when leakage becomes excessive or as scheduled in the maintenance plan. Refer to Section 6 pump cutsheets.",
   "s4_4": "During operation, listen for unusual noise and observe vibration, leaks, and temperature. Investigate abnormal conditions promptly. Record observations in the maintenance log.",
-  "s4_5": "Winterizing protects the station from freeze damage. Drain water from pumps, piping, filters, and instrumentation that can freeze. Follow project-specific winterization steps and the component manufacturer instructions. Do not leave standing water in the system where freezing is possible.\n\nUse Table 4-1 – Maintenance Schedule and Table 4-2 – Maintenance Type Definitions.",
+  "s4_5": "Winterizing protects the station from freeze damage. Drain water from pumps, piping, filters, and instrumentation that can freeze. Follow project-specific winterization steps and the component manufacturer instructions. Do not leave standing water in the system where freezing is possible.\n\nUse Table 4-1 \u2013 Maintenance Schedule and Table 4-2 \u2013 Maintenance Type Definitions.",
   "s4_6": "Automatic filter backwash is controlled by the PLC based on differential pressure and/or timed intervals. Verify that backwash valves operate correctly and that drain piping is clear. Refer to the HMI Station Filters screens for setpoints and status.",
   "s4_7": "Manual filter backwash may be initiated from the HMI or local Filter Switch when automatic backwash is disabled or for maintenance. Ensure discharge is routed to an approved location. Return the filter system to automatic mode after manual cleaning is complete.",
-  "s5_1": "Only qualified electrical and mechanical technicians should install, adjust, or service this equipment. Servicing energized industrial control equipment can be hazardous. The equipment may contain high-pressure fluids. Always vent high pressure in a safe manner before performing service. Do not work alone on energized equipment.\n\nBefore servicing, review electrical schematics and be familiar with HMI and VFD operation.\n\nUse Table 5-1 – Troubleshooting Common Faults. For each fault: (1) identify the indication on the HMI or panel, (2) correct the root cause, (3) reset the fault only after the cause is cleared. Refer to component manuals in Sections 6–9 for device-specific procedures.",
+  "s5_1": "Only qualified electrical and mechanical technicians should install, adjust, or service this equipment. Servicing energized industrial control equipment can be hazardous. The equipment may contain high-pressure fluids. Always vent high pressure in a safe manner before performing service. Do not work alone on energized equipment.\n\nBefore servicing, review electrical schematics and be familiar with HMI and VFD operation.\n\nUse Table 5-1 \u2013 Troubleshooting Common Faults. For each fault: (1) identify the indication on the HMI or panel, (2) correct the root cause, (3) reset the fault only after the cause is cleared. Refer to component manuals in Sections 6\u20139 for device-specific procedures.",
   "s1_3_1": "Ensure that you wear the following safety apparel:\n1. Insulated work gloves when handling hot bearings or using a bearing heater.\n2. Heavy work gloves when handling parts with sharp edges, especially impellers.\n3. Safety glasses (with side shields) for eye protection, especially in machine shop areas.\n4. Steel-toed shoes for foot protection when handling parts, heavy tools, and so forth.\n5. Other personal protective equipment to protect against hazardous or toxic fluids.",
   "s1_3_2": "Ensure that you consider the following:\n1. Never operate a pump without a coupling guard properly installed.\n2. Never force piping to make a connection with a pump.\n3. Use only fasteners of the proper size and material.\n4. Ensure there are no missing fasteners.\n5. Beware of corroded or loose fasteners.",
   "s1_3_3": "Do not operate below minimum rated flow or with suction/discharge valves closed.\n\nDo not open vent or drain valves or remove plugs while system is pressurized.",
@@ -55,7 +55,7 @@
     "page": true,
     "level": 1,
     "title": "IMPORTANT NOTICE: DOCUMENTATION SCOPE & SYSTEM CONFIGURATION",
-    "content": "{b}PLEASE READ CAREFULLY BEFORE OPERATING, SERVICING, OR COMMISSIONING THE EQUIPMENT{/b}\nThis Operations & Maintenance (O&M) Manual is a master technical reference guide developed for our standardized industrial water process configurations, modular skid designs, and auxiliary subsystems.\nNot all chapters, engineering schematics, P&IDs (Piping and Instrumentation Diagrams), or component data sheets contained within this document are included, provided, or applicable to your delivered system.\n\nYour equipment has been custom-engineered and skidded based strictly on your project’s specific water chemistry profile, flow-rate requirements, and contract specifications. Consequently, please note the following conditions:\n  • Skid & Component Variations: This manual may contain sections detailing optional equipment (e.g., specific chemical dosing pumps, variable frequency drives (VFDs), clean-in-place (CIP) units, or advanced analytical sensors) that were not selected for your build.\n  • Proprietary PLC & Software Architecture: Access to full programmable logic controller (PLC) ladder logic, restricted human-machine interface (HMI) developer screens, and advanced telemetry protocols may be omitted or require distinct engineering clearance or separate software licensing.\n  • Consumables & Membranes: Standard element specifications (such as specific brackish vs. seawater RO membrane models or micron-rated pre-filter cartridges) outlined in text examples may vary from the actual elements loaded into your pressure vessels or filter housings.\n\nPrior to commissioning, executing any routine maintenance, or ordering replacement consumables, cross-reference the physical tag numbers on your skid components directly with your project-specific As-Built Drawing Package and Bill of Materials (BOM).\n\n{b}Engineering & Technical Support{/b}\nIf you identify discrepancies between this manual and your physical asset, require missing component documentation, or need to request project-specific as-built drawings, please contact our engineering team:\n  {b}• Email:{/b} [Support@motorcontrols.com](mailto:Support@motorcontrols.com)\n  {b}• Phone:{/b} 972.247.4440",
+    "content": "{b}PLEASE READ CAREFULLY BEFORE OPERATING, SERVICING, OR COMMISSIONING THE EQUIPMENT{/b}\nThis Operations & Maintenance (O&M) Manual is a master technical reference guide developed for our standardized industrial water process configurations, modular skid designs, and auxiliary subsystems.\nNot all chapters, engineering schematics, P&IDs (Piping and Instrumentation Diagrams), or component data sheets contained within this document are included, provided, or applicable to your delivered system.\n\nYour equipment has been custom-engineered and skidded based strictly on your project\u2019s specific water chemistry profile, flow-rate requirements, and contract specifications. Consequently, please note the following conditions:\n  \u2022 Skid & Component Variations: This manual may contain sections detailing optional equipment (e.g., specific chemical dosing pumps, variable frequency drives (VFDs), clean-in-place (CIP) units, or advanced analytical sensors) that were not selected for your build.\n  \u2022 Proprietary PLC & Software Architecture: Access to full programmable logic controller (PLC) ladder logic, restricted human-machine interface (HMI) developer screens, and advanced telemetry protocols may be omitted or require distinct engineering clearance or separate software licensing.\n  \u2022 Consumables & Membranes: Standard element specifications (such as specific brackish vs. seawater RO membrane models or micron-rated pre-filter cartridges) outlined in text examples may vary from the actual elements loaded into your pressure vessels or filter housings.\n\nPrior to commissioning, executing any routine maintenance, or ordering replacement consumables, cross-reference the physical tag numbers on your skid components directly with your project-specific As-Built Drawing Package and Bill of Materials (BOM).\n\n{b}Engineering & Technical Support{/b}\nIf you identify discrepancies between this manual and your physical asset, require missing component documentation, or need to request project-specific as-built drawings, please contact our engineering team:\n  {b}\u2022 Email:{/b} [Support@motorcontrols.com](mailto:Support@motorcontrols.com)\n  {b}\u2022 Phone:{/b} 972.247.4440",
     "titleRich": "IMPORTANT NOTICE: DOCUMENTATION SCOPE & SYSTEM CONFIGURATION",
     "sectionNum": "0",
     "insertAfter": "front"
@@ -74,7 +74,7 @@
     "id": "c17925181726510002",
     "level": 2,
     "title": "Disclaimer and Limitations",
-    "content": "This Operation & Maintenance Manual contains proprietary information developed by Water Equipment Technologies (WET), a division of Motor Controls, Inc. (MCI). It is provided solely for the purpose of installing, operating, and maintaining the specified WET Reverse Osmosis (RO) systems and may not be reproduced, distributed, or used for any other purpose without prior written consent from MCI WET.\n\nMCI WET recommends that all personnel thoroughly read and understand this manual before installing, operating, or maintaining the RO system. Failure to correctly follow the instructions contained herein may void the equipment warranty.\n\nWhile every effort has been made to ensure accuracy, this manual may not address every possible variation in equipment configuration, site conditions, or operational practices. MCI WET reserves the right to make enhancements or changes to the equipment or this documentation without prior notice. The information is subject to change and is provided for informational purposes only.\n\nThis manual is believed to be complete and accurate at the time of publication. However, MCI WET assumes no responsibility for the technical content of component manufacturer literature or other vendor-supplied documentation. Due to the inability to independently verify all third-party materials, MCI WET assumes no responsibility for any errors or omissions and shall not be liable for damages arising from the use of this manual. MCI WET is committed to continuous improvement and welcomes your comments and feedback. \n\n{b}For technical support, parts, or service, please contact:{/b}\n  • Technical Support: [Support@motorcontrols.com](mailto:Support@motorcontrols.com)\n  • Aftermarket / Parts: [PartsRFQ@motorcontrols.com](mailto:PartsRFQ@motorcontrols.com)",
+    "content": "This Operation & Maintenance Manual contains proprietary information developed by Water Equipment Technologies (WET), a division of Motor Controls, Inc. (MCI). It is provided solely for the purpose of installing, operating, and maintaining the specified WET Reverse Osmosis (RO) systems and may not be reproduced, distributed, or used for any other purpose without prior written consent from MCI WET.\n\nMCI WET recommends that all personnel thoroughly read and understand this manual before installing, operating, or maintaining the RO system. Failure to correctly follow the instructions contained herein may void the equipment warranty.\n\nWhile every effort has been made to ensure accuracy, this manual may not address every possible variation in equipment configuration, site conditions, or operational practices. MCI WET reserves the right to make enhancements or changes to the equipment or this documentation without prior notice. The information is subject to change and is provided for informational purposes only.\n\nThis manual is believed to be complete and accurate at the time of publication. However, MCI WET assumes no responsibility for the technical content of component manufacturer literature or other vendor-supplied documentation. Due to the inability to independently verify all third-party materials, MCI WET assumes no responsibility for any errors or omissions and shall not be liable for damages arising from the use of this manual. MCI WET is committed to continuous improvement and welcomes your comments and feedback. \n\n{b}For technical support, parts, or service, please contact:{/b}\n  \u2022 Technical Support: [Support@motorcontrols.com](mailto:Support@motorcontrols.com)\n  \u2022 Aftermarket / Parts: [PartsRFQ@motorcontrols.com](mailto:PartsRFQ@motorcontrols.com)",
     "sectionNum": "1.4",
     "insertAfter": "1.1"
    },
@@ -90,7 +90,7 @@
     "id": "c17925181726510005",
     "level": 3,
     "title": "Required Safety Apparel",
-    "content": "All personnel performing installation, operation, maintenance, or chemical handling on the RO system shall wear appropriate personal protective equipment (PPE) as required by the specific task, the Safety Data Sheets (SDS) for the chemicals in use, and applicable site and OSHA requirements.\n\n{b}Minimum PPE includes:{/b}\n  • Safety glasses with side shields (or chemical splash goggles when handling liquids)\n  • Chemical-resistant gloves appropriate for the chemicals being handled (antiscalant, sodium metabisulfite, clean-in-place (CIP) cleaners, etc.)\n  • Chemical-resistant apron or protective clothing when handling concentrated chemicals or performing CIP\n  • Steel-toed safety shoes\n  • Hearing protection when working near operating high-pressure pumps\n  • Hard hat when working in areas where overhead hazards exist\n  • Arc-rated clothing, face shield, and insulating gloves when performing electrical work on energized 480V equipment (per site arc-flash analysis)",
+    "content": "All personnel performing installation, operation, maintenance, or chemical handling on the RO system shall wear appropriate personal protective equipment (PPE) as required by the specific task, the Safety Data Sheets (SDS) for the chemicals in use, and applicable site and OSHA requirements.\n\n{b}Minimum PPE includes:{/b}\n  \u2022 Safety glasses with side shields (or chemical splash goggles when handling liquids)\n  \u2022 Chemical-resistant gloves appropriate for the chemicals being handled (antiscalant, sodium metabisulfite, clean-in-place (CIP) cleaners, etc.)\n  \u2022 Chemical-resistant apron or protective clothing when handling concentrated chemicals or performing CIP\n  \u2022 Steel-toed safety shoes\n  \u2022 Hearing protection when working near operating high-pressure pumps\n  \u2022 Hard hat when working in areas where overhead hazards exist\n  \u2022 Arc-rated clothing, face shield, and insulating gloves when performing electrical work on energized 480V equipment (per site arc-flash analysis)",
     "sectionNum": "1.5.4",
     "insertAfter": "1.3.1"
    },
@@ -98,7 +98,7 @@
     "id": "c17925181726510006",
     "level": 3,
     "title": "Coupling Guards and Rotating Equipment Precautions",
-    "content": "The RO high-pressure pumps and the RO CIP pump contain rotating components. \n\n{b}The following precautions shall be observed at all times:{/b}\n  • Never operate any pump unless its coupling guard is properly installed and secured.\n  • Never force piping or fittings to make a connection with a pump. Misalignment or external loads can damage the pump, seals, or coupling and create a safety hazard.\n  • Use only fasteners of the correct size, grade, and material as specified by the manufacturer or shown on the equipment drawings.\n  • Verify that all fasteners are present and properly tightened before returning a pump to service.\n  • Inspect coupling guards and fasteners regularly. Replace any corroded, damaged, or missing fasteners before operating the equipment.\n  • Apply Lock-Out/Tag-Out (LOTO) and verify zero energy before removing a coupling guard or performing any maintenance on rotating equipment.",
+    "content": "The RO high-pressure pumps and the RO CIP pump contain rotating components. \n\n{b}The following precautions shall be observed at all times:{/b}\n  \u2022 Never operate any pump unless its coupling guard is properly installed and secured.\n  \u2022 Never force piping or fittings to make a connection with a pump. Misalignment or external loads can damage the pump, seals, or coupling and create a safety hazard.\n  \u2022 Use only fasteners of the correct size, grade, and material as specified by the manufacturer or shown on the equipment drawings.\n  \u2022 Verify that all fasteners are present and properly tightened before returning a pump to service.\n  \u2022 Inspect coupling guards and fasteners regularly. Replace any corroded, damaged, or missing fasteners before operating the equipment.\n  \u2022 Apply Lock-Out/Tag-Out (LOTO) and verify zero energy before removing a coupling guard or performing any maintenance on rotating equipment.",
     "sectionNum": "1.5.6",
     "insertAfter": "1.3.2"
    },
@@ -106,7 +106,7 @@
     "id": "c17925181726510007",
     "level": 3,
     "title": "Maintenance Safety",
-    "content": "All maintenance on the RO system, RO CIP system, and associated chemical injection equipment shall be performed in accordance with the following requirements:\n  • Apply LOTO of all energy sources before beginning any maintenance. Verify zero energy before proceeding.\n  • Isolate the equipment from the process and fully relieve pressure before opening any piping, removing plugs, or disassembling pumps, vessels, or other pressure-containing components.\n  • Use properly rated lifting and support equipment when handling pumps, motors, pressure vessels, or other heavy components. Never work under a suspended load.\n  • Follow proper decontamination and flushing procedures before opening equipment that has been in contact with process chemicals or CIP solutions. Consult the applicable Safety Data Sheets (SDS).\n  • Observe all site safety rules, OSHA requirements, and the precautions contained in the component manufacturer manuals.\n  • Never apply heat to remove an impeller, coupling, or other close-tolerance component unless specifically authorized by the manufacturer and performed with appropriate controls.\n  • Reinstall all guards, covers, and fasteners before returning equipment to service.",
+    "content": "All maintenance on the RO system, RO CIP system, and associated chemical injection equipment shall be performed in accordance with the following requirements:\n  \u2022 Apply LOTO of all energy sources before beginning any maintenance. Verify zero energy before proceeding.\n  \u2022 Isolate the equipment from the process and fully relieve pressure before opening any piping, removing plugs, or disassembling pumps, vessels, or other pressure-containing components.\n  \u2022 Use properly rated lifting and support equipment when handling pumps, motors, pressure vessels, or other heavy components. Never work under a suspended load.\n  \u2022 Follow proper decontamination and flushing procedures before opening equipment that has been in contact with process chemicals or CIP solutions. Consult the applicable Safety Data Sheets (SDS).\n  \u2022 Observe all site safety rules, OSHA requirements, and the precautions contained in the component manufacturer manuals.\n  \u2022 Never apply heat to remove an impeller, coupling, or other close-tolerance component unless specifically authorized by the manufacturer and performed with appropriate controls.\n  \u2022 Reinstall all guards, covers, and fasteners before returning equipment to service.",
     "sectionNum": "1.5.8",
     "insertAfter": "1.3.3"
    },
@@ -114,7 +114,7 @@
     "id": "c17925181726510008",
     "level": 3,
     "title": "Pressure Safety",
-    "content": "The RO trains operate at elevated pressures. Feed pressures of approximately XXX–XXX psig are required to produce the design permeate flow from the high total dissolved solids (TDS) brackish feed water. Even small leaks at these pressures can create a safety hazard and can rapidly erode or damage components.\n\n{b}Operators and maintenance personnel shall:{/b}\n  • Visually inspect all high-pressure piping, fittings, vessels, and connections for leaks during routine rounds and after any maintenance.\n  • Verify that all pressure vessels, piping, and valves are rated for the maximum operating pressure of the system before returning equipment to service.\n  • Relieve pressure through the designated vents or valves before opening any component.\n  • Never exceed the maximum allowable operating pressure of the pressure vessels or the membrane manufacturer’s limits.\n  • Investigate and correct the cause of any leak before returning the train to normal operation.",
+    "content": "The RO trains operate at elevated pressures. Feed pressures of approximately XXX\u2013XXX psig are required to produce the design permeate flow from the high total dissolved solids (TDS) brackish feed water. Even small leaks at these pressures can create a safety hazard and can rapidly erode or damage components.\n\n{b}Operators and maintenance personnel shall:{/b}\n  \u2022 Visually inspect all high-pressure piping, fittings, vessels, and connections for leaks during routine rounds and after any maintenance.\n  \u2022 Verify that all pressure vessels, piping, and valves are rated for the maximum operating pressure of the system before returning equipment to service.\n  \u2022 Relieve pressure through the designated vents or valves before opening any component.\n  \u2022 Never exceed the maximum allowable operating pressure of the pressure vessels or the membrane manufacturer\u2019s limits.\n  \u2022 Investigate and correct the cause of any leak before returning the train to normal operation.",
     "sectionNum": "1.5.10",
     "insertAfter": "1.3.4"
    },
@@ -122,7 +122,7 @@
     "id": "c17925181726510009",
     "level": 3,
     "title": "Electrical Safety",
-    "content": "The RO system reject stream is a concentrated saline solution with high electrical conductivity. Contact between this water and electrical equipment can create a serious shock or arc-flash hazard. Although the supplied panels and electrical components are designed to resist water intrusion, site conditions, leaks, and improper modifications can compromise this protection.\n\n{b}The following requirements shall be observed:{/b}\n  • Apply LOTO and verify zero energy before performing any electrical maintenance.\n  • Keep all electrical equipment, panels, motors, and junction boxes free of water, chemical spills, and moisture. Immediately clean any spills and correct the source of the leak.\n  • Do not drill holes or make penetrations in the top surface of any electrical enclosure. All conduit and cable entries shall be made through the sides or bottom and shall be properly sealed.\n  • Inspect panel seals, conduit fittings, and cable glands regularly. Replace any damaged or deteriorated seals before returning equipment to service.\n  • Maintain the integrity of the equipment grounding system. Ground resistance shall meet the requirements of the National Electrical Code and the project electrical drawings.\n  • Only qualified personnel shall open energized panels or perform work on 480 V equipment. Arc-flash PPE appropriate to the incident energy of the equipment shall be worn when required.",
+    "content": "The RO system reject stream is a concentrated saline solution with high electrical conductivity. Contact between this water and electrical equipment can create a serious shock or arc-flash hazard. Although the supplied panels and electrical components are designed to resist water intrusion, site conditions, leaks, and improper modifications can compromise this protection.\n\n{b}The following requirements shall be observed:{/b}\n  \u2022 Apply LOTO and verify zero energy before performing any electrical maintenance.\n  \u2022 Keep all electrical equipment, panels, motors, and junction boxes free of water, chemical spills, and moisture. Immediately clean any spills and correct the source of the leak.\n  \u2022 Do not drill holes or make penetrations in the top surface of any electrical enclosure. All conduit and cable entries shall be made through the sides or bottom and shall be properly sealed.\n  \u2022 Inspect panel seals, conduit fittings, and cable glands regularly. Replace any damaged or deteriorated seals before returning equipment to service.\n  \u2022 Maintain the integrity of the equipment grounding system. Ground resistance shall meet the requirements of the National Electrical Code and the project electrical drawings.\n  \u2022 Only qualified personnel shall open energized panels or perform work on 480 V equipment. Arc-flash PPE appropriate to the incident energy of the equipment shall be worn when required.",
     "sectionNum": "1.5.12",
     "insertAfter": "1.3.5"
    },
@@ -130,7 +130,7 @@
     "id": "c17925181726510010",
     "level": 3,
     "title": "Chemical Safety",
-    "content": "Exposure to the highly concentrated reject water, especially under pressure, can cause injury or permanent damage to the eyes, skin, and mucous membranes. Exposure to antiscalant, sodium metabisulfite, CIP cleaners, or membrane preservation chemicals can also cause serious injury. Always consult the applicable Safety Data Sheet (SDS) before handling any chemical.\n\n{b}The following requirements shall be observed:{/b}\n  • Wear appropriate personal protective equipment (chemical-resistant gloves, splash goggles or face shield, and chemical-resistant apron) whenever handling chemicals, reject water, or CIP solutions.\n  • Test all hoses, fittings, and connections for integrity before circulating any cleaning or preservation solution.\n  • Do not use worn, damaged, or deteriorated hoses or fittings.\n  • Avoid breathing chemical fumes or vapors. Provide adequate ventilation or use appropriate respiratory protection as required by the SDS.\n  • Immediately clean any chemical spills and neutralize or contain them in accordance with the SDS and site procedures.\n  • Never mix incompatible chemicals (for example, do not mix acid and alkaline CIP cleaners).\n  • Store chemicals in properly labeled containers with secondary containment and in accordance with the SDS.",
+    "content": "Exposure to the highly concentrated reject water, especially under pressure, can cause injury or permanent damage to the eyes, skin, and mucous membranes. Exposure to antiscalant, sodium metabisulfite, CIP cleaners, or membrane preservation chemicals can also cause serious injury. Always consult the applicable Safety Data Sheet (SDS) before handling any chemical.\n\n{b}The following requirements shall be observed:{/b}\n  \u2022 Wear appropriate personal protective equipment (chemical-resistant gloves, splash goggles or face shield, and chemical-resistant apron) whenever handling chemicals, reject water, or CIP solutions.\n  \u2022 Test all hoses, fittings, and connections for integrity before circulating any cleaning or preservation solution.\n  \u2022 Do not use worn, damaged, or deteriorated hoses or fittings.\n  \u2022 Avoid breathing chemical fumes or vapors. Provide adequate ventilation or use appropriate respiratory protection as required by the SDS.\n  \u2022 Immediately clean any chemical spills and neutralize or contain them in accordance with the SDS and site procedures.\n  \u2022 Never mix incompatible chemicals (for example, do not mix acid and alkaline CIP cleaners).\n  \u2022 Store chemicals in properly labeled containers with secondary containment and in accordance with the SDS.",
     "sectionNum": "1.5.13",
     "insertAfter": "1.3.6"
    }
@@ -140,7 +140,7 @@
     "id": "c17925181726510011",
     "level": 1,
     "title": "System Description",
-    "content": "This WET RO system provides up to{color:#FF0505} XX,XXX {/color}GPD of total permeate water. This system design is based on a maximum feed water supply of {color:#FF0505}XX,XXX {/color}mg/L total dissolved solids (TDS) and a silt density index (SDI) of < {color:#FF0505}X{/color} over an operating temperature of {color:#FF0505}XX°F{/color}. The nominal system design recovery rate is {color:#FF0505}XX{/color}%.\n\nWe used conservative standards to design this robust system for versatility when feed water quality or temperature varies. The system design incorporates a {color:#FF0505}XX{/color}% allowable fouling or flux decline for the membranes without loss of system product water capacity. A post-cycle product water membrane flush is usually incorporated into the system design to minimize membrane fouling and piping corrosion during shutdown periods. This function can also be programed to account for site conditions. This system can operate manually or automatically.\n\nThe following specifications are based on computer generated projections. These projections are determined by feed water chemistry, temperature, predicted capacity and anticipated 3-year flows.",
+    "content": "This WET RO system provides up to{color:#FF0505} XX,XXX {/color}GPD of total permeate water. This system design is based on a maximum feed water supply of {color:#FF0505}XX,XXX {/color}mg/L total dissolved solids (TDS) and a silt density index (SDI) of < {color:#FF0505}X{/color} over an operating temperature of {color:#FF0505}XX\u00b0F{/color}. The nominal system design recovery rate is {color:#FF0505}XX{/color}%.\n\nWe used conservative standards to design this robust system for versatility when feed water quality or temperature varies. The system design incorporates a {color:#FF0505}XX{/color}% allowable fouling or flux decline for the membranes without loss of system product water capacity. A post-cycle product water membrane flush is usually incorporated into the system design to minimize membrane fouling and piping corrosion during shutdown periods. This function can also be programed to account for site conditions. This system can operate manually or automatically.\n\nThe following specifications are based on computer generated projections. These projections are determined by feed water chemistry, temperature, predicted capacity and anticipated 3-year flows.",
     "sectionNum": "3",
     "insertAfter": "1.3.7"
    },
@@ -148,7 +148,7 @@
     "id": "c17925181726510012",
     "level": 2,
     "title": "System Components",
-    "content": "The RO system is skid-mounted, preassembled, and prewired. Quality control procedures were conducted at the factory prior to shipment. \n\n{b}This RO system contains the following system components:{/b}\n• Structural fabrication\n• Piping and valves\n{color:#FF0000}• Multimedia Filtratio{/color}{color:#FF0505}n (MMF) System{/color}\n{color:#FF0505}• Ultrafiltration (UF) System{/color}\n{color:#FF0505}• Nanofiltration (NF) System{/color}\n• Pre-filtration System\n• Reverse Osmosis\n• {color:#FF0505}Pressure Exchanger (PE) with Booster Pump {/color}\n• {color:#FF0505}Chemical Injection{/color}\n• System Control Center: Power Panel and Control Panel\n  • Programmable Logic Controller (PLC)\n  • Operator interface, transmitters, safety devices, and other related electrical equipment",
+    "content": "The RO system is skid-mounted, preassembled, and prewired. Quality control procedures were conducted at the factory prior to shipment. \n\n{b}This RO system contains the following system components:{/b}\n\u2022 Structural fabrication\n\u2022 Piping and valves\n{color:#FF0000}\u2022 Multimedia Filtratio{/color}{color:#FF0505}n (MMF) System{/color}\n{color:#FF0505}\u2022 Ultrafiltration (UF) System{/color}\n{color:#FF0505}\u2022 Nanofiltration (NF) System{/color}\n\u2022 Pre-filtration System\n\u2022 Reverse Osmosis\n\u2022 {color:#FF0505}Pressure Exchanger (PE) with Booster Pump {/color}\n\u2022 {color:#FF0505}Chemical Injection{/color}\n\u2022 System Control Center: Power Panel and Control Panel\n  \u2022 Programmable Logic Controller (PLC)\n  \u2022 Operator interface, transmitters, safety devices, and other related electrical equipment",
     "sectionNum": "3.2",
     "insertAfter": "2"
    },
@@ -180,7 +180,7 @@
     "id": "c17925181726510016",
     "level": 3,
     "title": "Prefiltration Cartridge Filters",
-    "content": "5-micron pre-filtration is the standard minimum pre-filtration requirement for WET membrane systems.\n\n{color:#F60404}A stainless steel pre-filter housing system with 5-micron pre-filter cartridges are included in this system design configuration. The housing is constructed with stainless steel materials and is suitable for industrial environments and operating conditions. The pre-filtration stage of the system can handle a maximum flow rate of 4 GPM per 2.5\" × 10\" equivalent. The pre-filter housing is compatible with a feed water pH range of 2-8 without adversely affecting the materials of construction and is designed to operate at up to 150 PSIG. The pre-filter housing is provided with ethylene propylene diene monomer (EPDM) gaskets. The housing provides a knife edge seal for positive seating of provided Double Open Ended (DOE) cartridges. The pre-filter housing has separate drain connections for the clean and dirty chambers of the housing.{/color}\n\n{color:#F60404}A Polypropylene filter housing with 5-micron pre-filter cartridges is included in this system design configuration. The filter housing for this unit is polypropylene and can handle a maximum flow rate of about 8 GPM per 4.5\" × 10\" equivalent. The pre-filter housing is compatible with a feed water pH range of 2-8 without adversely affecting the materials of construction and is designed to operate at up to 90 PSIG.{/color}",
+    "content": "5-micron pre-filtration is the standard minimum pre-filtration requirement for WET membrane systems.\n\n{color:#F60404}A stainless steel pre-filter housing system with 5-micron pre-filter cartridges are included in this system design configuration. The housing is constructed with stainless steel materials and is suitable for industrial environments and operating conditions. The pre-filtration stage of the system can handle a maximum flow rate of 4 GPM per 2.5\" \u00d7 10\" equivalent. The pre-filter housing is compatible with a feed water pH range of 2-8 without adversely affecting the materials of construction and is designed to operate at up to 150 PSIG. The pre-filter housing is provided with ethylene propylene diene monomer (EPDM) gaskets. The housing provides a knife edge seal for positive seating of provided Double Open Ended (DOE) cartridges. The pre-filter housing has separate drain connections for the clean and dirty chambers of the housing.{/color}\n\n{color:#F60404}A Polypropylene filter housing with 5-micron pre-filter cartridges is included in this system design configuration. The filter housing for this unit is polypropylene and can handle a maximum flow rate of about 8 GPM per 4.5\" \u00d7 10\" equivalent. The pre-filter housing is compatible with a feed water pH range of 2-8 without adversely affecting the materials of construction and is designed to operate at up to 90 PSIG.{/color}",
     "sectionNum": "3.2.4",
     "insertAfter": "2.1.3"
    },
@@ -188,7 +188,7 @@
     "id": "c17925181726510017",
     "level": 3,
     "title": "Reverse Osmosis Membranes",
-    "content": "Ensure that the membrane differential pressure does not exceed the manufacturer's recommended maximum pressure. Exceeding this pressure may cause membrane failure.\n\nThe RO membranes for this application are spiral wound thin-film composite membranes. These membranes are optimal for most industrial water applications. The maximum design flux rate (the ratio of water produced per ft² area of membrane) for surface seawater intakes is {color:#F90606}8{/color} GFD and well seawater is {color:#F90606}12{/color} GFD. This low flux rate allows for normal membrane fouling and can optimize the performance and longevity of the membranes. These spiral membranes are much easier to clean than the hollow-fiber types and are less susceptible to fouling from colloidal and scale solids. The materials in the spiral membranes are not subject to bacterial attack or hydrolysis at high or low pH. This thin-film composite membrane offers a higher productivity and less compaction, as well as better salt rejection with lower applied pressure.",
+    "content": "Ensure that the membrane differential pressure does not exceed the manufacturer's recommended maximum pressure. Exceeding this pressure may cause membrane failure.\n\nThe RO membranes for this application are spiral wound thin-film composite membranes. These membranes are optimal for most industrial water applications. The maximum design flux rate (the ratio of water produced per ft\u00b2 area of membrane) for surface seawater intakes is {color:#F90606}8{/color} GFD and well seawater is {color:#F90606}12{/color} GFD. This low flux rate allows for normal membrane fouling and can optimize the performance and longevity of the membranes. These spiral membranes are much easier to clean than the hollow-fiber types and are less susceptible to fouling from colloidal and scale solids. The materials in the spiral membranes are not subject to bacterial attack or hydrolysis at high or low pH. This thin-film composite membrane offers a higher productivity and less compaction, as well as better salt rejection with lower applied pressure.",
     "sectionNum": "3.2.5",
     "insertAfter": "2.1.4"
    },
@@ -220,7 +220,7 @@
     "id": "c17925181726510021",
     "level": 3,
     "title": "Chemical Injection System",
-    "content": "The chemical injection feed system(s) consist of individual chemical solution tanks and chemical feed pumps. An injector quill is provided for field installation on the customer's permeate line according to site requirement. Tubing and requisite installation materials are also provided. According to the injection location and RO system's flow rate, the PLC turns the chemical feed system on or off. For chemical injection feed system location, refer to the P&ID in {xref:c17925181726510081}.\n\n{b}The following chemicals are injected into this system:{/b}\n  • Antiscalant is injected into the feed water to decrease membrane fouling potential.\n  • Antifoulant is injected into the RO inlet to prevent fouling on the surface of the membrane.\n  • Sodium metabisulfite (SMBS NA₂S₂O₅) is injected into the RO inlet to prevent chlorine damage to membranes.\n  • Sodium hypochlorite (NaOCl) or chlorine is injected into permeate water to disinfect and maintain a disinfection residual.\n  • Sodium hydroxide (NaOH) is injected into product line to adjust pH.\n  • Corrosion inhibitor is injected into the product line for corrosion control.",
+    "content": "The chemical injection feed system(s) consist of individual chemical solution tanks and chemical feed pumps. An injector quill is provided for field installation on the customer's permeate line according to site requirement. Tubing and requisite installation materials are also provided. According to the injection location and RO system's flow rate, the PLC turns the chemical feed system on or off. For chemical injection feed system location, refer to the P&ID in {xref:c17925181726510081}.\n\n{b}The following chemicals are injected into this system:{/b}\n  \u2022 Antiscalant is injected into the feed water to decrease membrane fouling potential.\n  \u2022 Antifoulant is injected into the RO inlet to prevent fouling on the surface of the membrane.\n  \u2022 Sodium metabisulfite (SMBS NA\u2082S\u2082O\u2085) is injected into the RO inlet to prevent chlorine damage to membranes.\n  \u2022 Sodium hypochlorite (NaOCl) or chlorine is injected into permeate water to disinfect and maintain a disinfection residual.\n  \u2022 Sodium hydroxide (NaOH) is injected into product line to adjust pH.\n  \u2022 Corrosion inhibitor is injected into the product line for corrosion control.",
     "sectionNum": "3.2.9",
     "insertAfter": "2.1.8"
    },
@@ -236,7 +236,7 @@
     "id": "c17925181726510023",
     "level": 2,
     "title": "Auxiliary Components",
-    "content": "{b}This RO system also contains the following auxiliary system components:{/b}\n• Multimedia filters\n  • Media filtration tank\n  • Isolation valves\n  • Filtration media\n• Nanofiltration system\n• Ultrafiltration system\n• Flush / CIP system\n  • Flush/Clean pump\n  • Isolation valves\n  • CIP tank\n• UV purifier system",
+    "content": "{b}This RO system also contains the following auxiliary system components:{/b}\n\u2022 Multimedia filters\n  \u2022 Media filtration tank\n  \u2022 Isolation valves\n  \u2022 Filtration media\n\u2022 Nanofiltration system\n\u2022 Ultrafiltration system\n\u2022 Flush / CIP system\n  \u2022 Flush/Clean pump\n  \u2022 Isolation valves\n  \u2022 CIP tank\n\u2022 UV purifier system",
     "sectionNum": "3.4",
     "insertAfter": "2.1.10"
    },
@@ -260,7 +260,7 @@
     "id": "c17925181726510026",
     "level": 3,
     "title": "Nanofiltration System Description",
-    "content": "WET has provided a NF-XX GPD skid to polish a cut of pretreated seawater and blend that product into the seawater reverse osmosis SWRO product header. The skid is built for coastal seawater duty and is sized to {color:#F00F0F}XX gpm feed, XX gpm product, and XX gpm {/color}reject.\n\nIn service, MMF filtrate enters the skid through a pressure-reducing valve. Flow then passes the bag filters, receives antiscalant injection at XX ppm from the day tank, and passes the 5µm cartridge filters before the NF array.\n\n{color:#F00F0F}This skid does not backwash. When differential on the bags or cartridges is high, isolate the housing and change the element. Membranes are cleaned from the CIP system when salt rejection or feed pressure says they need it, not on an automatic wash cycle.{/color}",
+    "content": "WET has provided a NF-XX GPD skid to polish a cut of pretreated seawater and blend that product into the seawater reverse osmosis SWRO product header. The skid is built for coastal seawater duty and is sized to {color:#F00F0F}XX gpm feed, XX gpm product, and XX gpm {/color}reject.\n\nIn service, MMF filtrate enters the skid through a pressure-reducing valve. Flow then passes the bag filters, receives antiscalant injection at XX ppm from the day tank, and passes the 5\u00b5m cartridge filters before the NF array.\n\n{color:#F00F0F}This skid does not backwash. When differential on the bags or cartridges is high, isolate the housing and change the element. Membranes are cleaned from the CIP system when salt rejection or feed pressure says they need it, not on an automatic wash cycle.{/color}",
     "sectionNum": "3.4.2",
     "insertAfter": "2.2.1.1"
    },
@@ -276,7 +276,7 @@
     "id": "c17925181726510028",
     "level": 4,
     "title": "UF System Components",
-    "content": "The Ultrafiltration (UF) system is skid-mounted, preassembled, and pre-wired at the factory. All quality control procedures were completed prior to shipment. The system is designed for automatic operation with minimal operator intervention.\n\n{b}This UF system contains the following major components:{/b}\n1. UF Membrane Trains — XX parallel UF trains, each containing {color:#FC0303}XX XXX {/color}hollow fiber membrane modules ({color:#FC0303}XX{/color} modules total). Each train is equipped with automated control valves for filtration, backwash, and maintenance clean cycles.\n2. Piping and Valves — Schedule {color:#FC0303}80 PVC process{/color} piping with automated pneumatic control valves, isolation valves, and check valves arranged to allow individual train operation and backwashing without interrupting overall permeate production.\n3. Instrumentation — Pressure transmitters, differential pressure transmitters, flow meters, and temperature transmitters to monitor system performance and membrane condition. Key instruments include feed pressure, permeate pressure, and transmembrane differential pressure across each train.\n{color:#FC0303}4. Air Scour System (if equipped) - Blower and distribution piping to provide air scour during backwash cycles for enhanced solids removal from the membrane surface.{/color}\n{color:#FC0303}5. System Control Center — Local control panel with PLC for automatic sequencing of filtration, backwash, and cleaning cycles. The panel interfaces with the Feed Pump Skid and the Master Control Panel for coordinated plant operation.{/color}",
+    "content": "The Ultrafiltration (UF) system is skid-mounted, preassembled, and pre-wired at the factory. All quality control procedures were completed prior to shipment. The system is designed for automatic operation with minimal operator intervention.\n\n{b}This UF system contains the following major components:{/b}\n1. UF Membrane Trains \u2014 XX parallel UF trains, each containing {color:#FC0303}XX XXX {/color}hollow fiber membrane modules ({color:#FC0303}XX{/color} modules total). Each train is equipped with automated control valves for filtration, backwash, and maintenance clean cycles.\n2. Piping and Valves \u2014 Schedule {color:#FC0303}80 PVC process{/color} piping with automated pneumatic control valves, isolation valves, and check valves arranged to allow individual train operation and backwashing without interrupting overall permeate production.\n3. Instrumentation \u2014 Pressure transmitters, differential pressure transmitters, flow meters, and temperature transmitters to monitor system performance and membrane condition. Key instruments include feed pressure, permeate pressure, and transmembrane differential pressure across each train.\n{color:#FC0303}4. Air Scour System (if equipped) - Blower and distribution piping to provide air scour during backwash cycles for enhanced solids removal from the membrane surface.{/color}\n{color:#FC0303}5. System Control Center \u2014 Local control panel with PLC for automatic sequencing of filtration, backwash, and cleaning cycles. The panel interfaces with the Feed Pump Skid and the Master Control Panel for coordinated plant operation.{/color}",
     "sectionNum": "3.4.3.1",
     "insertAfter": "2.2.3"
    },
@@ -318,7 +318,7 @@
     "id": "c17925181726510033",
     "level": 2,
     "title": "Temporary Storage",
-    "content": "If you must store the system before installation, then store the system indoors in a clean dry area protected from dust, dirt, insects, vermin, and vandalism. The station is shipped dry. However, as a safety precaution, do not allow the system to freeze below 0°C (32°F) or be exposed to temperatures above 104°F.",
+    "content": "If you must store the system before installation, then store the system indoors in a clean dry area protected from dust, dirt, insects, vermin, and vandalism. The station is shipped dry. However, as a safety precaution, do not allow the system to freeze below 0\u00b0C (32\u00b0F) or be exposed to temperatures above 104\u00b0F.",
     "sectionNum": "5.4",
     "insertAfter": "3.1"
    },
@@ -358,7 +358,7 @@
     "id": "c17925181726510038",
     "level": 3,
     "title": "Sanitation and De-Sanitation Procedures",
-    "content": "After you install all mechanical piping and load all the elements in the cartridge filters, it is best practice to sanitize the RO housing with a concentration of 25 ppm chlorine. \n\n{b}To sanitize the RO housing, you will need the following:{/b}\n  • 55 US gallon drum\n  • Clean cloth and plastic pipe\n  • Clean water\n  • Household bleach (6 % chlorine)\n  • Drum pump\n  • Portable mixer\n  • Chlorine test kit\n\n{b}To properly sanitize the RO housing, complete the following steps:{/b}\n1. Use a portable mixer to mix the drum with a concentration of 25 ppm chlorine water (always add chemical to water).\n2. Use the chlorine test kit to verify that the chlorine residual is 25 ppm.\n3. Remove the heads from the 8\" pressure vessels and place them in the drum.\n4. Use the drum pump to flush the RO housing with the chlorine water.\n5. Place the rag in the drum and use a heavy plastic pipe to push the rag inside the pressure vessels. Ensure that you cover all the areas inside the vessel.\n6. Repeat steps 1 through 5 for each pressure vessel.\n7. To ensure complete sanitation, dry the inside of the housing with a clean cloth.",
+    "content": "After you install all mechanical piping and load all the elements in the cartridge filters, it is best practice to sanitize the RO housing with a concentration of 25 ppm chlorine. \n\n{b}To sanitize the RO housing, you will need the following:{/b}\n  \u2022 55 US gallon drum\n  \u2022 Clean cloth and plastic pipe\n  \u2022 Clean water\n  \u2022 Household bleach (6 % chlorine)\n  \u2022 Drum pump\n  \u2022 Portable mixer\n  \u2022 Chlorine test kit\n\n{b}To properly sanitize the RO housing, complete the following steps:{/b}\n1. Use a portable mixer to mix the drum with a concentration of 25 ppm chlorine water (always add chemical to water).\n2. Use the chlorine test kit to verify that the chlorine residual is 25 ppm.\n3. Remove the heads from the 8\" pressure vessels and place them in the drum.\n4. Use the drum pump to flush the RO housing with the chlorine water.\n5. Place the rag in the drum and use a heavy plastic pipe to push the rag inside the pressure vessels. Ensure that you cover all the areas inside the vessel.\n6. Repeat steps 1 through 5 for each pressure vessel.\n7. To ensure complete sanitation, dry the inside of the housing with a clean cloth.",
     "sectionNum": "5.11.1",
     "insertAfter": "3.6"
    },
@@ -366,7 +366,7 @@
     "id": "c17925181726510039",
     "level": 3,
     "title": "Loading the RO Membranes",
-    "content": "{b}To properly load the membranes, you will need the following:{/b}\n  • RO membranes\n  • Interconnectors\n  • End adapters\n  • Glycerin as needed\n  • Gloves and clean cloth\n  \nBefore you load the RO membranes, record the serial numbers and the positions of each membrane in each vessel as it is being loaded. \n\n{b}To properly load the RO membranes, complete the following steps:{/b}\n1. Identify the feed side and reject side of the pressure vessel and remove the ends.\n2. Remove the membranes from their boxes and ensure each box contains a membrane interconnector.\n3. Locate the U-cup brine seal on the end of each membrane.\n4. Apply glycerin to the brine seal.\n5. Locate the O-Rings on each interconnector and end adapter.\n6. Apply glycerin to the O-Rings.\n7. Use the interconnectors to connect membrane to membrane and the end adapters to connect only the first and last membrane to the RO housing head.\n8. Insert the membranes as shown in figure below \"Membrane Installation\".",
+    "content": "{b}To properly load the membranes, you will need the following:{/b}\n  \u2022 RO membranes\n  \u2022 Interconnectors\n  \u2022 End adapters\n  \u2022 Glycerin as needed\n  \u2022 Gloves and clean cloth\n  \nBefore you load the RO membranes, record the serial numbers and the positions of each membrane in each vessel as it is being loaded. \n\n{b}To properly load the RO membranes, complete the following steps:{/b}\n1. Identify the feed side and reject side of the pressure vessel and remove the ends.\n2. Remove the membranes from their boxes and ensure each box contains a membrane interconnector.\n3. Locate the U-cup brine seal on the end of each membrane.\n4. Apply glycerin to the brine seal.\n5. Locate the O-Rings on each interconnector and end adapter.\n6. Apply glycerin to the O-Rings.\n7. Use the interconnectors to connect membrane to membrane and the end adapters to connect only the first and last membrane to the RO housing head.\n8. Insert the membranes as shown in figure below \"Membrane Installation\".",
     "sectionNum": "5.11.2",
     "insertAfter": "3.6.1"
    },
@@ -416,7 +416,7 @@
     "id": "c17925181726510044",
     "level": 3,
     "title": "System M/H-O-A Switch",
-    "content": "{b}The System M/H-O-A Switch has the following positions:{/b}\n  • MANUAL/HAND: starts the manual start-up sequence of the RO system.\n  • OFF: turns off the RO system regardless of any other switch position.\n  • AUTO: allows the PLC program and SCADA inputs (if present) to automatically start the RO system.",
+    "content": "{b}The System M/H-O-A Switch has the following positions:{/b}\n  \u2022 MANUAL/HAND: starts the manual start-up sequence of the RO system.\n  \u2022 OFF: turns off the RO system regardless of any other switch position.\n  \u2022 AUTO: allows the PLC program and SCADA inputs (if present) to automatically start the RO system.",
     "sectionNum": "7.2.3",
     "insertAfter": "4.1.2"
    },
@@ -432,7 +432,7 @@
     "id": "c17925181726510046",
     "level": 3,
     "title": "Flush/Clean Pump M/H-O-A Switch",
-    "content": "The Flush/Clean Pump M/H-O-A switch has the following positions:\n\n• MANUAL/HAND: allows you to manually run the FLUSH/CLEAN pump.\n• OFF: turns off the RO system regardless of any other switch position.\n• AUTO: allows the PLC program to automatically start and stop the FLUSH/CLEAN Pump system. For more information, refer to the Electrical Drawings in {xref:c17925181726510081}.",
+    "content": "The Flush/Clean Pump M/H-O-A switch has the following positions:\n\n\u2022 MANUAL/HAND: allows you to manually run the FLUSH/CLEAN pump.\n\u2022 OFF: turns off the RO system regardless of any other switch position.\n\u2022 AUTO: allows the PLC program to automatically start and stop the FLUSH/CLEAN Pump system. For more information, refer to the Electrical Drawings in {xref:c17925181726510081}.",
     "sectionNum": "7.2.5",
     "insertAfter": "4.1.4"
    },
@@ -448,7 +448,7 @@
     "id": "c17925181726510048",
     "level": 3,
     "title": "Safety Devices",
-    "content": "{b}The RO control panel contains the following safety devices:{/b}\n  • A low-pressure safety switch on the suction side of the pump, which protects the pump from low suction conditions.\n  • A high-pressure safety switch that protects the pump from high discharge pressure.\n  • Overload protection devices for all pump motors.\n  • Devices to protect the system from a pretreatment fault condition.",
+    "content": "{b}The RO control panel contains the following safety devices:{/b}\n  \u2022 A low-pressure safety switch on the suction side of the pump, which protects the pump from low suction conditions.\n  \u2022 A high-pressure safety switch that protects the pump from high discharge pressure.\n  \u2022 Overload protection devices for all pump motors.\n  \u2022 Devices to protect the system from a pretreatment fault condition.",
     "sectionNum": "7.2.7",
     "insertAfter": "4.1.6"
    },
@@ -456,7 +456,7 @@
     "id": "c17925181726510049",
     "level": 3,
     "title": "Automation",
-    "content": "The system control will operate automatically through the PLC. For normal automatic RO system operation, use a product water tank level switch. As the water level in the storage tank drops, the system turns on. As water level increases, the unit shuts down. \n\n{b}The RO control panel provides the following automation features:{/b}\n  • Automatic on/off operation through a storage tank level sensor, located in the permeate water storage tank.\n  • System start/stop, which can be either manual or automatic.\n  • System shutdown, which occurs during backwash and regeneration of any ancillary equipment.\n  • All standard automatic shutdowns from the input of the safety devices.",
+    "content": "The system control will operate automatically through the PLC. For normal automatic RO system operation, use a product water tank level switch. As the water level in the storage tank drops, the system turns on. As water level increases, the unit shuts down. \n\n{b}The RO control panel provides the following automation features:{/b}\n  \u2022 Automatic on/off operation through a storage tank level sensor, located in the permeate water storage tank.\n  \u2022 System start/stop, which can be either manual or automatic.\n  \u2022 System shutdown, which occurs during backwash and regeneration of any ancillary equipment.\n  \u2022 All standard automatic shutdowns from the input of the safety devices.",
     "sectionNum": "7.2.8",
     "insertAfter": "4.1.7"
    },
@@ -472,7 +472,7 @@
     "id": "c17925181726510051",
     "level": 3,
     "title": "Modes of Operation",
-    "content": "{b}This RO control panel has the following modes:{/b}\n  • MANUAL: for manual mode, place the System M/H-O-A Switch in the HAND position.\n  • AUTOMATIC: for automatic mode, place the System M/H-O-A Switch in the AUTO position.",
+    "content": "{b}This RO control panel has the following modes:{/b}\n  \u2022 MANUAL: for manual mode, place the System M/H-O-A Switch in the HAND position.\n  \u2022 AUTOMATIC: for automatic mode, place the System M/H-O-A Switch in the AUTO position.",
     "sectionNum": "7.4.1",
     "insertAfter": "4.2"
    },
@@ -512,7 +512,7 @@
     "id": "c17925181726510056",
     "level": 2,
     "title": "The RO System PLC Alarms",
-    "content": "After the operator enters the set points for alarms and delay times into the HMI, the PLC monitors the system for alarm conditions. If any values for the set points are out of range, then the PLC creates a fault and shuts down the RO system. The PLC monitors alarm conditions in both AUTOMATIC and MANUAL mode.\n\n{b}The PLC provides the following alarms through the HMI:{/b}\n  {color:#F00505}• Low RO pump suction pressure{/color}\n  {color:#F00505}• High RO pump discharge pressure{/color}\n  {color:#F00505}• Low reject flow{/color}\n  {color:#F00505}• High permeate flow{/color}\n  {color:#F00505}• High conductivity{/color}\n  {color:#F00505}• RO pump fault{/color}\n  {color:#F00505}• No or low chemical condition{/color}\n\n{b}The HMI provides screens for the following:{/b}\n  • System Overview\n  • User Adjustable Set Points\n  • Real-time operating parameters\n  • Alarm indication\n  • Alarm history\n  • Totalized flows",
+    "content": "After the operator enters the set points for alarms and delay times into the HMI, the PLC monitors the system for alarm conditions. If any values for the set points are out of range, then the PLC creates a fault and shuts down the RO system. The PLC monitors alarm conditions in both AUTOMATIC and MANUAL mode.\n\n{b}The PLC provides the following alarms through the HMI:{/b}\n  {color:#F00505}\u2022 Low RO pump suction pressure{/color}\n  {color:#F00505}\u2022 High RO pump discharge pressure{/color}\n  {color:#F00505}\u2022 Low reject flow{/color}\n  {color:#F00505}\u2022 High permeate flow{/color}\n  {color:#F00505}\u2022 High conductivity{/color}\n  {color:#F00505}\u2022 RO pump fault{/color}\n  {color:#F00505}\u2022 No or low chemical condition{/color}\n\n{b}The HMI provides screens for the following:{/b}\n  \u2022 System Overview\n  \u2022 User Adjustable Set Points\n  \u2022 Real-time operating parameters\n  \u2022 Alarm indication\n  \u2022 Alarm history\n  \u2022 Totalized flows",
     "sectionNum": "7.6",
     "insertAfter": "4.2.5"
    },
@@ -586,7 +586,7 @@
     "id": "c17925181726510065",
     "level": 2,
     "title": "Cleaning RO Membranes",
-    "content": "Over time it is expected to observe reduced water quality or water production.\n\n{b}Check for the following issues before you clean the RO membranes:{/b}\n  • Temperature change — For each degree that the water temperature changes, the water production will change approximately 2%. For example, if the water temperature is 20°C, then the amount of water produced will be 10% less than it was at 25°C. Lower water temperatures cause less water to pass through the membranes and higher water temperatures cause more water to pass through the membranes.\n  • High Total Dissolved Solids (TDS) level — As the TDS level increases, the amount of water passing through the membrane decreases. If the TDS level has increased since the time of installation, then the unit will produce less water. Check the TDS level of the feed water and compare it with the TDS level at the time of installation. If the TDS levels have increased, then you must increase the rejection rate to reduce the TDS level build-up within the membrane. Membranes lose efficiency with age and small changes are expected over time.\n  • Plugged pre-filters — A dirty pre-filter can reduce the amount of water and pressure going to the RO unit. If the filter cartridge appears dirty, then clean it. Check the condition of the pre-filter when you clean it. Immediately replace the pre-filter if you notice signs of wear. (A larger pre-filter is required for extremely dirty feed water.)\n  • Flow rates or water pressure changes — Check the product water and reject water flow rates to determine any change from normal conditions. When necessary, adjust the flow and pressure to maintain the proper settings.",
+    "content": "Over time it is expected to observe reduced water quality or water production.\n\n{b}Check for the following issues before you clean the RO membranes:{/b}\n  \u2022 Temperature change \u2014 For each degree that the water temperature changes, the water production will change approximately 2%. For example, if the water temperature is 20\u00b0C, then the amount of water produced will be 10% less than it was at 25\u00b0C. Lower water temperatures cause less water to pass through the membranes and higher water temperatures cause more water to pass through the membranes.\n  \u2022 High Total Dissolved Solids (TDS) level \u2014 As the TDS level increases, the amount of water passing through the membrane decreases. If the TDS level has increased since the time of installation, then the unit will produce less water. Check the TDS level of the feed water and compare it with the TDS level at the time of installation. If the TDS levels have increased, then you must increase the rejection rate to reduce the TDS level build-up within the membrane. Membranes lose efficiency with age and small changes are expected over time.\n  \u2022 Plugged pre-filters \u2014 A dirty pre-filter can reduce the amount of water and pressure going to the RO unit. If the filter cartridge appears dirty, then clean it. Check the condition of the pre-filter when you clean it. Immediately replace the pre-filter if you notice signs of wear. (A larger pre-filter is required for extremely dirty feed water.)\n  \u2022 Flow rates or water pressure changes \u2014 Check the product water and reject water flow rates to determine any change from normal conditions. When necessary, adjust the flow and pressure to maintain the proper settings.",
     "sectionNum": "9.8",
     "insertAfter": "5.6"
    },
@@ -626,7 +626,7 @@
     "id": "c17925181726510070",
     "level": 3,
     "title": "Clean-In-Place (CIP)",
-    "content": "After you start the system and the RO provides consistent flow, you must perform a full-blown analysis to obtain a baseline for the performance of new RO membranes. After continued use, the performance begins to decline and a program normalizes the actual values for permeate conductivity, differential pressure, fouling, temperature changes, and so forth.\n\n{b}You must perform CIP when the following occurs:{/b}\n  • When normalized permeate flow decreases less than 10%.\n  • When normalized permeate quality decreases less than 10%.\n  • When normalized pressure drop between the feed and concentrate headers increases more than 15%.\n\nOver time, membranes are subject to fouling due to the presence of suspended or sparingly soluble materials that may be present in the feed water. Fouling causes normalized conductivity or high pressure drop across the membranes as the restrictions increase. Usually, the increase is gradual and affects all membranes or either the lead element membrane or last stage membrane. Seawater systems, however, have only one stage, so fouling will occur mostly within the first membranes or the last membranes instead of 1st stage and last stage.\n\n{b}Common examples of foulants are as follows:{/b}\n  • Calcium carbonate scale\n  • All sulfate scales: calcium, barium, and strontium\n  • Metal oxides (iron and manganese)\n  • Polymerized silica scale\n  • Inorganic colloidal deposits\n  • Mixed inorganic and organic colloidal deposits\n  • Natural organic material (NOM)\n  • Manufactured organic material (antiscalants, dispersants, or cationic polyelectrolytes)\n  • Biological (bacterial bio slime, algae, mold, or fungi)\n  \nThe following table shows the possible types of foulants in brackish water systems that may affect certain membranes depending on their location and their effect on Normalized DP, salt passage, or permeate flow.  For more information, see the membrane OEM datasheet in {xref:c17925181726510078}.",
+    "content": "After you start the system and the RO provides consistent flow, you must perform a full-blown analysis to obtain a baseline for the performance of new RO membranes. After continued use, the performance begins to decline and a program normalizes the actual values for permeate conductivity, differential pressure, fouling, temperature changes, and so forth.\n\n{b}You must perform CIP when the following occurs:{/b}\n  \u2022 When normalized permeate flow decreases less than 10%.\n  \u2022 When normalized permeate quality decreases less than 10%.\n  \u2022 When normalized pressure drop between the feed and concentrate headers increases more than 15%.\n\nOver time, membranes are subject to fouling due to the presence of suspended or sparingly soluble materials that may be present in the feed water. Fouling causes normalized conductivity or high pressure drop across the membranes as the restrictions increase. Usually, the increase is gradual and affects all membranes or either the lead element membrane or last stage membrane. Seawater systems, however, have only one stage, so fouling will occur mostly within the first membranes or the last membranes instead of 1st stage and last stage.\n\n{b}Common examples of foulants are as follows:{/b}\n  \u2022 Calcium carbonate scale\n  \u2022 All sulfate scales: calcium, barium, and strontium\n  \u2022 Metal oxides (iron and manganese)\n  \u2022 Polymerized silica scale\n  \u2022 Inorganic colloidal deposits\n  \u2022 Mixed inorganic and organic colloidal deposits\n  \u2022 Natural organic material (NOM)\n  \u2022 Manufactured organic material (antiscalants, dispersants, or cationic polyelectrolytes)\n  \u2022 Biological (bacterial bio slime, algae, mold, or fungi)\n  \nThe following table shows the possible types of foulants in brackish water systems that may affect certain membranes depending on their location and their effect on Normalized DP, salt passage, or permeate flow.  For more information, see the membrane OEM datasheet in {xref:c17925181726510078}.",
     "sectionNum": "9.11.2",
     "insertAfter": "5.10.1"
    },
@@ -1254,7 +1254,7 @@
       ],
       [
        "Horizontal End Suction",
-       "5–15 HP",
+       "5\u201315 HP",
        "1 (drive end)",
        "Not installed",
        "1",
@@ -1270,7 +1270,7 @@
       ],
       [
        "Horizontal Multi-Stage",
-       "5–15 HP",
+       "5\u201315 HP",
        "1 (drive end)",
        "2 (drive + non-drive end)",
        "3",
@@ -1286,7 +1286,7 @@
       ],
       [
        "Vertical Turbine/Multi-Stage / Positive Displacement",
-       "5–15 HP",
+       "5\u201315 HP",
        "1 (drive end)",
        "1 (side housing)",
        "2",
@@ -1540,7 +1540,7 @@
       ],
       [
        "Design temperature",
-       "XX°C"
+       "XX\u00b0C"
       ],
       [
        "Raw water quality",
@@ -1578,10 +1578,6 @@
     {
      "id": "tbl_17925181726510084",
      "kind": "table"
-    },
-    {
-     "id": "img_1792688344659_axwc4",
-     "kind": "image"
     }
    ]
   },
@@ -1640,7 +1636,7 @@
       ],
       [
        "Cartridge size",
-       "XX\" diameter × XX\" length"
+       "XX\" diameter \u00d7 XX\" length"
       ],
       [
        "Pore Size",
@@ -2497,7 +2493,7 @@
       ],
       [
        "Tank size",
-       "XX\" diameter × XX\" tall"
+       "XX\" diameter \u00d7 XX\" tall"
       ],
       [
        "Tank Material",
@@ -2758,10 +2754,6 @@
     {
      "id": "tbl_17925181726510113",
      "kind": "table"
-    },
-    {
-     "id": "img_1792688537733_xpnk9",
-     "kind": "image"
     }
    ]
   },
@@ -2779,7 +2771,7 @@
       ],
       [
        "Tank Size",
-       "XX\" (filter area = XXXX IN²)"
+       "XX\" (filter area = XXXX IN\u00b2)"
       ],
       [
        "Tank Material",
@@ -2787,7 +2779,7 @@
       ],
       [
        "Pore Size",
-       "XXX µm"
+       "XXX \u00b5m"
       ],
       [
        "Manufacturer",
@@ -2866,10 +2858,6 @@
     {
      "id": "tbl_17925181726510115",
      "kind": "table"
-    },
-    {
-     "id": "img_1792688708714_vd5rs",
-     "kind": "image"
     }
    ]
   },
@@ -3001,10 +2989,6 @@
     {
      "id": "tbl_17925181726510117",
      "kind": "table"
-    },
-    {
-     "id": "img_1792688801434_26cl7",
-     "kind": "image"
     }
    ]
   },
@@ -3162,7 +3146,7 @@
      "id": "tbx_17925181726510129",
      "align": "left",
      "border": false,
-     "content": "It is important to also de-sanitize the housing before you start the system. \n\n{b}To de-sanitize the RO housing, you will need the following:{/b}\n  • Bucket\n  • Sodium bisulfite\n  • Clean cloth, plastic pipe, and soccer ball\n  • Gloves and eye goggles\n\n{b}To de-sanitize the RO housing, complete the following steps:{/b}\n1. Wear protective equipment – at a minimum, wear long sleeve gloves, and eye goggles.\n2. Prepare a solution of sodium bisulfite in a bucket.\n3. Soak a clean cloth in the solution.\n4. Wrap the soaked cloth around the soccer ball and use the plastic pipe to push the ball through the pressure vessels."
+     "content": "It is important to also de-sanitize the housing before you start the system. \n\n{b}To de-sanitize the RO housing, you will need the following:{/b}\n  \u2022 Bucket\n  \u2022 Sodium bisulfite\n  \u2022 Clean cloth, plastic pipe, and soccer ball\n  \u2022 Gloves and eye goggles\n\n{b}To de-sanitize the RO housing, complete the following steps:{/b}\n1. Wear protective equipment \u2013 at a minimum, wear long sleeve gloves, and eye goggles.\n2. Prepare a solution of sodium bisulfite in a bucket.\n3. Soak a clean cloth in the solution.\n4. Wrap the soaked cloth around the soccer ball and use the plastic pipe to push the ball through the pressure vessels."
     }
    ],
    "blockOrder": [
@@ -3315,7 +3299,7 @@
      "rows": [
       [
        "{b}RO Membranes{/b}",
-       "Check if the membranes feed pressure increases by 20 PSI.\nCheck if salt content increases in the product water.\nCheck if the differential pressure (ΔP) increases by 10 PSI.",
+       "Check if the membranes feed pressure increases by 20 PSI.\nCheck if salt content increases in the product water.\nCheck if the differential pressure (\u0394P) increases by 10 PSI.",
        "Clean or replace the RO membranes. For more information, For more information, see Section 5.4. For OEM information, refer to Section 8."
       ],
       [
@@ -3421,7 +3405,7 @@
      "id": "tbx_17925181726510138",
      "align": "left",
      "border": false,
-     "content": "{b}To minimize unplanned downtime, follow these basic guidelines:{/b}\n  • Regularly add RO system data to log sheets. (For example, record the flow rate and differential pressure during the first 24-48 hours of operation as reference conditions.)\n  • Review the data periodically. Look for unusual readings and trends.\n  • Be familiar with your equipment. Periodically inspect all components.\n  • Use sight, sound, smell, and touch to discover unusual conditions.\n\nThe following table outlines preventive maintenance for each component in this system:"
+     "content": "{b}To minimize unplanned downtime, follow these basic guidelines:{/b}\n  \u2022 Regularly add RO system data to log sheets. (For example, record the flow rate and differential pressure during the first 24-48 hours of operation as reference conditions.)\n  \u2022 Review the data periodically. Look for unusual readings and trends.\n  \u2022 Be familiar with your equipment. Periodically inspect all components.\n  \u2022 Use sight, sound, smell, and touch to discover unusual conditions.\n\nThe following table outlines preventive maintenance for each component in this system:"
     }
    ],
    "blockOrder": [
@@ -3461,13 +3445,13 @@
      "id": "tbx_17925181726510141",
      "align": "left",
      "border": false,
-     "content": "In normal operation, mineral scale, biological matter, colloidal particles, and insoluble organic constituents will foul the membranes in one or more RO system pressure vessels. Deposits that build up on the membrane surfaces can cause loss of water output, loss of salt rejection, or both.\n\nBe sure to clean the RO membranes when the following occurs:\n\n• Normalized water output rate drops by 10%.\n• Salt content in the product water rises noticeably (by 10%).\n• The membrane feed pressure increases by 20 PSI or the differential pressure (dP) increases by 10 PSI compared to the established flow rate and dP at initial startup."
+     "content": "In normal operation, mineral scale, biological matter, colloidal particles, and insoluble organic constituents will foul the membranes in one or more RO system pressure vessels. Deposits that build up on the membrane surfaces can cause loss of water output, loss of salt rejection, or both.\n\nBe sure to clean the RO membranes when the following occurs:\n\n\u2022 Normalized water output rate drops by 10%.\n\u2022 Salt content in the product water rises noticeably (by 10%).\n\u2022 The membrane feed pressure increases by 20 PSI or the differential pressure (dP) increases by 10 PSI compared to the established flow rate and dP at initial startup."
     },
     {
      "id": "tbx_17925181726510143",
      "align": "left",
      "border": false,
-     "content": "Acid and alkaline cleaners are standard cleaning chemicals. Use acid cleaners to remove inorganic precipitates such as iron. Use alkaline cleaners to remove organic fouling such as biological matter. To mix cleaning solutions, only use reverse osmosis permeate water or clean, chlorine-free water. Also, ensure that you thoroughly rinse out the RO system of one chemical before you introduce another.\n\nWhen working with chemicals, follow the accepted safety practices. The chemicals that MCI WET supplies are generally mixed with 1 pound of powdered cleaner per 15 US gallons of clean water. For severe fouling, you can increase the concentration to as much as 1 pound per 10 US gallons of water. However, you must avoid higher concentration because it can reduce the lifespan of the membranes.\n\nThe pH levels for acid and alkaline cleaning depend on the water temperature. Because of the very slow chemical kinetics at low temperatures, it is not recommended to use a cleaning solution at a temperature below 15°C. When difficult organic fouling problems exist, alkaline cleaning procedures are more effective when performed at elevated temperatures. It is recommended to maintain 10 pH cleaning solutions at a maximum of 45 to 50°C, 11 pH cleaning solutions at a maximum of 35°C, and 12 pH cleaning solutions at a maximum of 30°C."
+     "content": "Acid and alkaline cleaners are standard cleaning chemicals. Use acid cleaners to remove inorganic precipitates such as iron. Use alkaline cleaners to remove organic fouling such as biological matter. To mix cleaning solutions, only use reverse osmosis permeate water or clean, chlorine-free water. Also, ensure that you thoroughly rinse out the RO system of one chemical before you introduce another.\n\nWhen working with chemicals, follow the accepted safety practices. The chemicals that MCI WET supplies are generally mixed with 1 pound of powdered cleaner per 15 US gallons of clean water. For severe fouling, you can increase the concentration to as much as 1 pound per 10 US gallons of water. However, you must avoid higher concentration because it can reduce the lifespan of the membranes.\n\nThe pH levels for acid and alkaline cleaning depend on the water temperature. Because of the very slow chemical kinetics at low temperatures, it is not recommended to use a cleaning solution at a temperature below 15\u00b0C. When difficult organic fouling problems exist, alkaline cleaning procedures are more effective when performed at elevated temperatures. It is recommended to maintain 10 pH cleaning solutions at a maximum of 45 to 50\u00b0C, 11 pH cleaning solutions at a maximum of 35\u00b0C, and 12 pH cleaning solutions at a maximum of 30\u00b0C."
     }
    ],
    "blockOrder": [
@@ -3572,13 +3556,13 @@
      "id": "tbx_17925181726510151",
      "align": "left",
      "border": false,
-     "content": "To optimize biocidal results and prolong the membranes lifetime, it is recommended to apply a hydrogen peroxide solution of 3 pH. If no acid is added to the hydrogen peroxide solution, then the chemical attack on the membrane will be much faster. It is usually not required to adjust the pH if you use hydrogen peroxide/peracetic acid mixture.\n\nBecause temperature and iron greatly influence the rate of hydrogen peroxide attack on the membrane, ensure that the disinfecting solution does not exceed 77°F and iron or other transition metals are not present.\n\nIf you choose to disinfect the RO unit with hydrogen peroxide solution, then complete the following steps:\n1. Remove any type of deposit on the membrane or other parts of the system with an alkaline cleaner before disinfecting.\n2. Clean the RO system with acid to remove iron from the membrane and then flush with RO permeate."
+     "content": "To optimize biocidal results and prolong the membranes lifetime, it is recommended to apply a hydrogen peroxide solution of 3 pH. If no acid is added to the hydrogen peroxide solution, then the chemical attack on the membrane will be much faster. It is usually not required to adjust the pH if you use hydrogen peroxide/peracetic acid mixture.\n\nBecause temperature and iron greatly influence the rate of hydrogen peroxide attack on the membrane, ensure that the disinfecting solution does not exceed 77\u00b0F and iron or other transition metals are not present.\n\nIf you choose to disinfect the RO unit with hydrogen peroxide solution, then complete the following steps:\n1. Remove any type of deposit on the membrane or other parts of the system with an alkaline cleaner before disinfecting.\n2. Clean the RO system with acid to remove iron from the membrane and then flush with RO permeate."
     },
     {
      "id": "tbx_17925181726510153",
      "align": "left",
      "border": false,
-     "content": "3. Circulate a solution of 0.2% hydrogen peroxide or hydrogen peroxide/peracetic acid that is diluted with permeate water for 20 minutes. Ensure that you adjust the solution to 3 pH and keep the HCl at a temperature below 25°C.\n4. Soak the elements for 2 hours.\n5. Flush out the disinfecting solution and rinse the system.\n6. Replace the pre-filter cartridges."
+     "content": "3. Circulate a solution of 0.2% hydrogen peroxide or hydrogen peroxide/peracetic acid that is diluted with permeate water for 20 minutes. Ensure that you adjust the solution to 3 pH and keep the HCl at a temperature below 25\u00b0C.\n4. Soak the elements for 2 hours.\n5. Flush out the disinfecting solution and rinse the system.\n6. Replace the pre-filter cartridges."
     }
    ],
    "blockOrder": [
@@ -4076,7 +4060,7 @@
       ],
       [
        "",
-       "Pump Oil Level¹",
+       "Pump Oil Level\u00b9",
        "X",
        "",
        "",
@@ -4167,7 +4151,7 @@
       ],
       [
        "",
-       "Media Filter D P ¹",
+       "Media Filter D P \u00b9",
        "X",
        "",
        "",
@@ -4245,7 +4229,7 @@
       ],
       [
        "",
-       "(RO Recirc Flow) ¹",
+       "(RO Recirc Flow) \u00b9",
        "X",
        "",
        "",
@@ -4410,7 +4394,7 @@
        "",
        "Check for leaks, excessive vibration, heat, and run time",
        "range",
-       "Seal kit, lubrication ²"
+       "Seal kit, lubrication \u00b2"
       ],
       [
        "",
@@ -4423,11 +4407,11 @@
        "X",
        "Leaks, excessive vibration, heat, run time, lubrication?",
        "range",
-       "Seal kit, lubrication, change oil ²"
+       "Seal kit, lubrication, change oil \u00b2"
       ],
       [
        "",
-       "Pump (flush) ¹",
+       "Pump (flush) \u00b9",
        "",
        "",
        "X",
@@ -4462,11 +4446,11 @@
        "X",
        "Check for heat, runtime hours",
        "range",
-       "Check or Replace grease ²"
+       "Check or Replace grease \u00b2"
       ],
       [
        "",
-       "Coolant ¹",
+       "Coolant \u00b9",
        "",
        "",
        "X",
@@ -4479,7 +4463,7 @@
       ],
       [
        "",
-       "Fuel ¹",
+       "Fuel \u00b9",
        "X",
        "",
        "",
@@ -4492,7 +4476,7 @@
       ],
       [
        "",
-       "Filters ¹",
+       "Filters \u00b9",
        "",
        "X",
        "",
@@ -4505,7 +4489,7 @@
       ],
       [
        "",
-       "Pressure Relief Valve ¹",
+       "Pressure Relief Valve \u00b9",
        "",
        "X",
        "",
@@ -4518,7 +4502,7 @@
       ],
       [
        "",
-       "Chem Pump(s) ¹",
+       "Chem Pump(s) \u00b9",
        "",
        "",
        "",
@@ -4530,7 +4514,7 @@
        ""
       ],
       [
-       "X = Minimum recommendations and will vary widely. ¹ May not apply to all units ² Dependent on service conditions and environment. Frequent initial checks will determine actual needed schedule.",
+       "X = Minimum recommendations and will vary widely. \u00b9 May not apply to all units \u00b2 Dependent on service conditions and environment. Frequent initial checks will determine actual needed schedule.",
        "",
        "",
        "",
@@ -5610,7 +5594,7 @@
       ],
       [
        "",
-       "Water temperature is lower than normal. Production drops 2% for every degree below 77°F.",
+       "Water temperature is lower than normal. Production drops 2% for every degree below 77\u00b0F.",
        "Control the water temperature to stay within RO unit design limits."
       ],
       [
@@ -5825,73 +5809,73 @@
      "id": "tbl_17925181726510167",
      "rows": [
       [
-       "↑",
-       "↗",
-       "→",
+       "\u2191",
+       "\u2197",
+       "\u2192",
        "Oxidation Damage",
-       "Free Chlorine, Ozone, KMnO₄",
+       "Free Chlorine, Ozone, KMnO\u2084",
        "Replace Element"
       ],
       [
-       "↑",
-       "↗",
-       "→",
+       "\u2191",
+       "\u2197",
+       "\u2192",
        "Membrane Leak",
        "Permeate Back pressure: Abrasion",
        "Replace Element, Improve cartridge filtration"
       ],
       [
-       "↑",
-       "↗",
-       "→",
+       "\u2191",
+       "\u2197",
+       "\u2192",
        "O-Ring Leak",
        "Improper Installation",
        "Replace O-Ring"
       ],
       [
-       "↑",
-       "↗",
-       "→",
+       "\u2191",
+       "\u2197",
+       "\u2192",
        "Leaking Product Tube",
        "Damaged during Element Loading",
        "Replace Element"
       ],
       [
-       "↘",
-       "↑",
-       "↑",
+       "\u2198",
+       "\u2191",
+       "\u2191",
        "Scaling",
        "Insufficient Scale Control",
        "Cleaning, Scale control"
       ],
       [
-       "↘",
-       "↑",
-       "↑",
+       "\u2198",
+       "\u2191",
+       "\u2191",
        "Colloidal Fouling",
        "Insufficient Pre-treatment",
        "Cleaning, Improve Pre-treatment"
       ],
       [
-       "↓",
-       "→",
-       "↗",
+       "\u2193",
+       "\u2192",
+       "\u2197",
        "Biofouling",
        "Contaminated Raw Water Insufficient Pre-treatment",
        "Cleaning, Disinfection Improve Pre-treatment"
       ],
       [
-       "↘",
-       "→",
-       "→",
+       "\u2198",
+       "\u2192",
+       "\u2192",
        "Organic Fouling",
        "Oil, Cationic Polyelectrolytes",
        "Cleaning, Improve Pre-treatment"
       ],
       [
-       "↘",
-       "↓",
-       "→",
+       "\u2198",
+       "\u2193",
+       "\u2192",
        "Compaction",
        "Water Hammer",
        "Replace element Add Elements"
@@ -6008,11 +5992,11 @@
      "title": "Legend",
      "locked": true,
      "headers": [
-      "{b}↑ Increasing{/b}",
-      "{b}↗ Main Symptom Increasing{/b}",
-      "{b}↘ Main Symptom Decreasing{/b}",
-      "{b}↓ Decreasing{/b}",
-      "{b}→ Not Changing{/b}"
+      "{b}\u2191 Increasing{/b}",
+      "{b}\u2197 Main Symptom Increasing{/b}",
+      "{b}\u2198 Main Symptom Decreasing{/b}",
+      "{b}\u2193 Decreasing{/b}",
+      "{b}\u2192 Not Changing{/b}"
      ],
      "variant": "grid",
      "rowKinds": [],
