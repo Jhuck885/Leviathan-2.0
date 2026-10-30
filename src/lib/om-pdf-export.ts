@@ -413,7 +413,7 @@ function absolutizeAssetUrls(html: string): string {
 }
 
 const KEEP_TOGETHER_SELECTOR =
-  '.om-safety-alert, .om-safety-legend, .hmi-plate, .hmi-note-with-image';
+  '.om-safety-alert:not(.om-safety-alert--bare), .om-safety-legend, .hmi-plate, .hmi-note-with-image';
 
 function isKeepTogether(el: Element): boolean {
   if (el.classList && el.classList.contains('om-keep-head')) return false;

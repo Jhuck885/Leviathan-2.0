@@ -353,18 +353,48 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       return;
     }
     if (tag === 'tr') {
-      const words: Word[] = [];
-      Array.from(el.querySelectorAll('th,td'))
-        .map((c) => wordsOf(c, strip))
-        .filter((w) => w.length)
-        .forEach((cell, i) => {
-          if (i) words.push({ text: '|', href: null });
-          words.push(...cell);
-        });
+      const cells = Array.from(el.querySelectorAll(':scope > th, :scope > td'));
       const head = !!el.closest('thead') || Array.from(el.children).every((c) => c.tagName.toLowerCase() === 'th');
       // Header and title rows of a table are drawn bold and centred, as they print.
       const hdr = head || Array.from(el.children).every((c) => c.classList.contains('om-tbl-title'));
-      if (words.length) push({ kind: 'p', text: words.map((w) => w.text).join(' '), words, row: true, ...(head ? { head: true as const } : {}), ...(hdr ? { hdr: true as const } : {}) });
+      const rowFlags = {
+        row: true as const,
+        ...(head ? { head: true as const } : {}),
+        ...(hdr ? { hdr: true as const } : {}),
+      };
+      const hasInCellAlert = cells.some((c) => c.querySelector('.om-safety-alert'));
+      if (!hasInCellAlert) {
+        const words: Word[] = [];
+        cells
+          .map((c) => wordsOf(c, strip))
+          .filter((w) => w.length)
+          .forEach((cell, i) => {
+            if (i) words.push({ text: '|', href: null });
+            words.push(...cell);
+          });
+        if (words.length) push({ kind: 'p', text: words.map((w) => w.text).join(' '), words, ...rowFlags });
+        return;
+      }
+      // In-cell alerts: walk each cell so icon (img), label, and message are not dropped by flatten.
+      cells.forEach((cell, i) => {
+        if (i) push({ kind: 'p', text: '|', words: [{ text: '|', href: null }], ...rowFlags });
+        if (!cell.querySelector('.om-safety-alert')) {
+          const w = wordsOf(cell, strip);
+          if (w.length) push({ kind: 'p', text: w.map((x) => x.text).join(' '), words: w, ...rowFlags });
+          return;
+        }
+        Array.from(cell.childNodes).forEach((node) => {
+          if (node.nodeType === 1) {
+            walk(node as Element);
+            return;
+          }
+          if (node.nodeType === 3) {
+            const t = winAnsi((node.textContent || '').replace(/\s+/g, ' ')).trim();
+            const text = strip ? withoutSymbolFontChars(t) : t;
+            if (text) push({ kind: 'p', text, words: plainWords(text), ...rowFlags });
+          }
+        });
+      });
       return;
     }
     Array.from(el.children).forEach((child) => walk(child));
