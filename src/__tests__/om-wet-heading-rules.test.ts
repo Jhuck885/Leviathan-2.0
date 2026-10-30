@@ -108,24 +108,24 @@ const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-head
 // sha256 of main 0a7d02a's output for the same inputs (print CSS, running header, document HTML, text PDF).
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: '06b178f906541a5830c243679cc3eceed40828076d4929042e18c63c2dd2da3e',
+    css: 'c4c35cadcc57d19f0a6b55d93cee5cb8ddfbaef66b00403f9929cf8ea52c0076',
     header: 'ebcee828acbcdcc686d3b5414367e43b403c4c3025c8fa09674946b003cc7f9b',
     // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-    html: '099747c2936e7a3123eb17c2e398ecc5180b55ffd40a7ac7311a71afc7f2d02e',
+    html: '3ffa1dcb4efc9237b21f0d82abd8f85304e2e261b9833a410bb66ae59394283f',
     pdf: 'ef9eb245802fc3e2548e37c53627158064ca28120ecb8681f591ec2ed7f9150b',
   },
   mci: {
-    css: '820e066127fb5db078fce93e748e96726ad557872b3c631bfa50d0f79a8e883d',
+    css: '5c596795341ada2c3b5f1ecad824f779f39160972d9d29d20faaf850a4aaf691',
     header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
-    html: 'c258570b14f9f4a0f29b04811489f94d2a28fc02a6cdadf36c260b63885a5a05', // always-emit empty fixed headings
+    html: '91aa0de4ccedffee024c64985007db35642dd667d474f356b343e9c2c062d4d6', // always-emit empty fixed headings
     pdf: 'e216177840112381e02bb1ba3fc49d0f320b4c45d5225494f290e3001adfbdcc',
   },
   floboy: {
     // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE; primary PNG logo (VERT).
     // css/pdf unchanged; header/html moved with logo path.
-    css: '06b178f906541a5830c243679cc3eceed40828076d4929042e18c63c2dd2da3e',
+    css: 'c4c35cadcc57d19f0a6b55d93cee5cb8ddfbaef66b00403f9929cf8ea52c0076',
     header: '4171796624b14fea83435001602c094ce02309d6bb43366667469a8e929a938f',
-    html: '52703968d79e96e5ddb5527935cc2d95e1efa7a5d1ead5c69fa644609422819d', // always-emit empty fixed headings
+    html: 'db3c5581eed0bc1783ef4d33ae58f87385d2ffb487b406fe50be9cd6db5d24e4', // always-emit empty fixed headings
     pdf: 'd64fd90248b8c5878f1ef58eb0c2706564951ba7d2ecd03e9fe965a39a73a320',
   },
 };

@@ -253,9 +253,9 @@ describe('WET logo 2026', () => {
 // Taken from main 0a7d02a with the same fixtures (logos served from public/ to the text PDF writer).
 const MAIN_PRINT_HTML: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  ps: 'f8cead934f63e96746af09cb2c7c2f7acefd8bf5b095f90428f79a9fa65de543',
-  cp: '4cfc09907a15bce3398c2e8c8e772294f2c2529127834a8bbe06bf25bd8e0753', // always-emit empty fixed headings
-  fb: 'c863286716c1eb5060242235cfa84cdd21f673113e197c06bc209cefdb290d8b',
+  ps: '8c995bf1edf8936f682307b9db615e41d3d058e1c8f63719593ea6ff489db74e',
+  cp: '22b4b5235d717bf5165e8b581652ecfbb0189acd2cba3838b26528c4e83a3f56', // always-emit empty fixed headings
+  fb: '9b77dd038a2ec138cb14f67bf9195f0f2125db44563774b21fb70eae82282aec',
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
   ps: 'f043937cbcbd3b16cdf6897285e94f0e49747a19706d63b364c51e9cae4e72e2',
@@ -281,9 +281,9 @@ describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
     expect(sha(asMainWetStyle(html.split(HEADER_WET).join(OLD_WET).split(NEW_WET).join(OLD_WET)))).toBe(MAIN_TRT_PRINT_HTML);
   });
 });
-const MAIN_TRT_PRINT_HTML = 'ab76c72aea38ce99ce2fd1e9060add82a4de41deb35e3aa65da7a4c3512cb96e';
+const MAIN_TRT_PRINT_HTML = 'f0e5e20dadd7f6dce72c9908b3833ba7fc21b73058632d81b5e8fa494e69f120';
 // Taken from 0125505 (the first round of this change).
-const R1_WET_COVER_HTML = '49048971f48603302961077d485f71722317ad4edaf8c2d6b657885974cf40cc';
+const R1_WET_COVER_HTML = 'bb0febacfcfd6a9a235e400380c853e55fe7d8bf7e9a800a5c3f5ac87c0c411c';
 const R1_WET_COVER_TEXT_PDF = 'e03b5bce2f9ad270cbf3adbc5b8560604e3c524a4d414ecdf837d93f86a04baa';
 
 

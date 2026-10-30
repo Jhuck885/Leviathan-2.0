@@ -317,10 +317,17 @@ export function renderCoverPageHtml(
   const s = COVER_SPACING;
   const g = s.gapPt;
 
+  // Hard page break lives on the outer .om-page (no overflow). Clamp/overflow sit on the
+  // inner .om-cover-clamp so Chromium print fragmentation is not swallowed by overflow:hidden.
   let html =
     `<div class="om-page om-cover" style="` +
     `page-break-after:always;break-after:page;` +
+    `page-break-inside:avoid;break-inside:avoid;` +
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
+    `padding:0;color:${s.ink};background:#fff;text-align:center;` +
+    `">` +
+    `<div class="om-cover-clamp" style="` +
+    `width:100%;box-sizing:border-box;` +
     `height:${s.contentHeightIn}in;max-height:${s.contentHeightIn}in;overflow:hidden;` +
     `display:flex;flex-direction:column;align-items:center;` +
     `padding:0;color:${s.ink};background:#fff;text-align:center;` +
@@ -388,9 +395,10 @@ export function renderCoverPageHtml(
     `font-size:${s.numberPt}pt;font-weight:700;margin:0 !important;padding:0;` +
     `color:${s.ink};line-height:${s.numberLineHeight};overflow-wrap:anywhere;word-break:break-word;">${esc(coverNumber)}</p>`
   );
-  html += `</div>`;
+  html += `</div>`; // .om-cover-foot
 
-  html += `</div>`;
+  html += `</div>`; // .om-cover-clamp (overflow / one-page height)
+  html += `</div>`; // .om-page.om-cover (hard break-after)
   return html;
 }
 
