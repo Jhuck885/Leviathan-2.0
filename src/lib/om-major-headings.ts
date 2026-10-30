@@ -90,11 +90,11 @@ export type MajorEmitStep =
   | { kind: 'custom'; bucket: number; shown: number; sort: number; tie: number };
 
 /**
- * Ordered emit steps after display densify. Uses 1..majorSectionCount so WSP gap
- * compression can print empty phantom slots (e.g. TRT blank "Section 7") next to
- * densified neighbors (s8→7). Phantom slots not in sectionGroups are skipped when
- * an L1 custom already occupies that bucket — otherwise gap customs double-print.
- * Intercalated custom L1s always get their own step (SECTION 4.0).
+ * Ordered emit steps after display densify. Uses 1..majorSectionCount.
+ * Only real template majors (in sectionGroups) emit — phantoms with no fixed L1 are
+ * not existing sections (VERT: deleted/non-existing never print). Customs that fill a
+ * gap bucket still get their own intercalated step below. Intercalated custom L1s
+ * always get their own step (SECTION 4.0).
  */
 export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep[] {
   const densified = displayDensifiedFromState(input);
@@ -103,13 +103,11 @@ export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep
   const customSections = densified.customSections;
   const overrides = { ...sectionOverrides, numbers };
   const realTemplateMajors = new Set(tpl.sectionGroups.map((g) => g.major));
-  const hasL1Custom = (bucket: number) =>
-    (customSections[bucket] || []).some((s) => !isSoloPage(s) && !s.box && s.level === 1);
   const visibleTemplateMajors: number[] = [];
   for (let n = 1; n <= tpl.majorSectionCount; n++) {
     if (isHidden(majorBodyFieldId(n), overrides)) continue;
-    // Phantom (no fixed L1): keep for freeze empty slots; drop when a custom fills the gap.
-    if (!realTemplateMajors.has(n) && hasL1Custom(n)) continue;
+    // Phantom gap (not in sectionGroups): not an existing section — skip.
+    if (!realTemplateMajors.has(n)) continue;
     visibleTemplateMajors.push(n);
   }
   const shownOfTemplate = (n: number) =>

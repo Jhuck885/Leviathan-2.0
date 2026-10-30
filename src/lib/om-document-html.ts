@@ -671,26 +671,14 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
   const renderedMajors = new Set<number>();
 
-  /** Emits template major n; false when it has nothing to show (same skip rules as before). */
+  /** Emits template major n; false when the template has no fixed L1 for n (phantom or custom-only). */
   const emitTemplateMajor = (n: number): boolean => {
-    // A custom major filed under a number the template has no major for (WSP Endurance has no 7)
-    // prints through emitExtraMajor, with its own heading and text.
-    if (
-      !fixed.some(([id, lvl]) => lvl === 1 && id === majorBodyFieldId(n)) &&
-      (customSections[n] || []).some((s) => s.level === 1 && !isSoloPage(s) && !s.box)
-    ) {
+    // No fixed L1: custom majors under this bucket print via emitExtraMajor; phantoms are not
+    // existing sections (VERT: only existing sections emit headings).
+    if (!fixed.some(([id, lvl]) => lvl === 1 && id === majorBodyFieldId(n))) {
       return false;
     }
     const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
-    const majorFields = fixed.filter(
-      ([id, lvl]) => (lvl === 1 ? id === 's' + n : id.startsWith('s' + n + '_') || id === 's' + n)
-    );
-    const hasContent = majorFields.some(
-      ([id]) =>
-        getVal(id) ||
-        sectionHasMedia(mediaMap, id) ||
-        (useHmi && id === HMI_SECTION_ID)
-    );
     const majorIdEarly = majorBodyFieldId(n);
     const templateShownNum = majorOfSectionNum(
       (overrides.numbers?.[majorIdEarly] || '').trim() || String(n),
@@ -722,15 +710,6 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const underThisMajor = customs.filter(
       (s) => s.level !== 1 && majorOfSectionNum(s.sectionNum, templateShownNum) === templateShownNum
     );
-    const customMajorHasMedia = !!(majorCustom && sectionHasMedia(mediaMap, majorCustom.id));
-    const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
-    if (!hasContent && !underThisMajor.length && !alwaysShow && !majorCustom && !customMajorHasMedia) {
-      // A flag on any shown section here counts as content, so the major prints once flagged.
-      majorFields.forEach(([id]) => {
-        if (!isHidden(id, overrides)) printsHere.add(id);
-      });
-      return false;
-    }
 
     const majorId = majorBodyFieldId(n);
     const rawMajorTitle = majorCustom

@@ -342,4 +342,75 @@ describe('outline inclusion parity', () => {
     expect(normOutlineNum(resolved.num)).toBe(normOutlineNum(String(printH!.num)));
   });
 
+  /** Stock CP VMS with every fixed field empty — empty majors 4 / 7 / 7.1 / 8 must still print. */
+  function emptyCpAllFieldsSetup(hidden: string[] = []) {
+    const ctx = {
+      documentNumber: 'MCI-CP-9999997-OMM-REV0',
+      projectType: 'CP',
+      docType: 'OMM',
+      psTemplateId: 'cp-vms-omm',
+    };
+    const tpl = getOmTemplate('CP', ctx as never);
+    const overrides: SectionOverrides = {
+      ...emptySectionOverrides(),
+      hidden: [...hidden],
+    };
+    const fields: Record<string, string> = {};
+    tpl.fixed.forEach(([id]) => {
+      fields[id] = '';
+    });
+    const mediaMap: MediaMap = {};
+    const toc = buildEffectiveToc(tpl.officialToc, tpl.fixed, overrides, {});
+    const nav = listXrefTargets({
+      fixed: tpl.fixed,
+      customSections: {},
+      overrides,
+      parentHeadings: tpl.parentHeadings,
+    });
+    const html = buildOmDocumentHtml({
+      ctx: ctx as never,
+      cover: emptyCover(),
+      revisionRows: [],
+      fields,
+      fixed: tpl.fixed,
+      customSections: {},
+      mediaMap,
+      sectionOverrides: overrides,
+    } as never);
+    return { tpl, toc, nav, print: printHeadings(html), html };
+  }
+
+  it('CP empty book: TOC, nav, and print heading counts match; empty majors 4/7/8 emit', () => {
+    const { toc, nav, print } = emptyCpAllFieldsSetup();
+    const tocNums = toc.map((e) => normOutlineNum(String(e.num))).sort();
+    const navNums = nav.map((t) => normOutlineNum(String(t.num))).sort();
+    const printNums = print.map((h) => normOutlineNum(String(h.num))).sort();
+    expect(tocNums.length, 'TOC count').toBe(navNums.length);
+    expect(navNums.length, 'nav=print count').toBe(printNums.length);
+    expect(tocNums).toEqual(navNums);
+    expect(navNums).toEqual(printNums);
+    for (const n of ['4.0', '7.0', '7.1', '8.0']) {
+      expect(hasOutlineNum(tocNums, n), `TOC ${n}`).toBe(true);
+      expect(hasOutlineNum(navNums, n), `nav ${n}`).toBe(true);
+      expect(hasOutlineNum(printNums, n), `print ${n}`).toBe(true);
+    }
+  });
+
+  it('CP: deleted section stays absent from TOC, nav, and print (counts still match)', () => {
+    const { toc, nav, print } = emptyCpAllFieldsSetup(['s7_1']);
+    const tocNums = toc.map((e) => normOutlineNum(String(e.num))).sort();
+    const navNums = nav.map((t) => normOutlineNum(String(t.num))).sort();
+    const printNums = print.map((h) => normOutlineNum(String(h.num))).sort();
+    expect(tocNums).toEqual(navNums);
+    expect(navNums).toEqual(printNums);
+    expect(hasOutlineNum(tocNums, '7.1')).toBe(false);
+    expect(hasOutlineNum(navNums, '7.1')).toBe(false);
+    expect(hasOutlineNum(printNums, '7.1')).toBe(false);
+    // Sibling empty majors still present
+    for (const n of ['4.0', '7.0', '8.0']) {
+      expect(hasOutlineNum(printNums, n), n).toBe(true);
+    }
+    expect(nav.some((t) => t.id === 's7_1')).toBe(false);
+  });
+
 });
