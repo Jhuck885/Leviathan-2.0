@@ -67,6 +67,8 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
     // and so OM_GRID_STYLE / OM_PRINT_TABLE_BORDER_CSS stay byte-identical for freeze.
     // Hanging layout (VERT ref): icon column | ONE text block with signal word + body inline so
     // wrapped lines align under WARNING: (not under the body start). Same class hooks for text-PDF.
+    // Icon beside line 1 (VERT Filter Fans): flex-start !important so print CSS cannot vertically
+    // center the icon on a multi-line body; align-self on the icon column pins the same.
     const s = SAFETY_ICON_SIZE_PX;
     const bareIcon = icon.replace(
       /style="[^"]*"/,
@@ -74,13 +76,13 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
     );
     return (
       `<div class="om-safety-alert om-safety-alert--bare" style="` +
-      `display:flex;align-items:flex-start;gap:6px;` +
+      `display:flex;align-items:flex-start !important;gap:6px;` +
       `width:auto;max-width:100%;box-sizing:border-box;` +
       `border:none !important;margin:6px 0 8px;padding:0;` +
       `font-family:${OM_FONT_STACK};font-size:11px;background:transparent;` +
       `page-break-inside:auto !important;break-inside:auto !important;` +
       `">` +
-      `<div class="om-safety-icon" style="padding:0;border:none !important;flex-shrink:0;line-height:0;">${bareIcon}</div>` +
+      `<div class="om-safety-icon" style="padding:0;border:none !important;flex-shrink:0;align-self:flex-start;line-height:0;">${bareIcon}</div>` +
       `<div class="om-safety-text" style="` +
       `flex:1;min-width:0;padding:0;border:none !important;margin:0;line-height:1.35;` +
       `">` +
