@@ -36,6 +36,17 @@ describe('subgroupTitleOnly / titleFromTemplateLabel', () => {
   it('handles major-only labels', () => {
     expect(subgroupTitleOnly('7 Pump and Motors', '7')).toBe('Pump and Motors');
   });
+
+  it('leaves hyphenated titles that are not section numbers alone (3-Phase…)', () => {
+    expect(titleFromTemplateLabel('3-Phase Power Connection')).toBe('3-Phase Power Connection');
+    expect(titleFromTemplateLabel('3-Phase Power Connection', '3')).toBe('3-Phase Power Connection');
+    expect(subgroupTitleOnly('3-Phase Power Connection', '3')).toBe('3-Phase Power Connection');
+  });
+
+  it('number-only label with trailing space keeps the number (empty strip is falsy)', () => {
+    expect(titleFromTemplateLabel('1.7 ', '1.7')).toBe('1.7');
+    expect(subgroupTitleOnly('1.7 ', '1.7')).toBe('1.7');
+  });
 });
 
 describe('displaySubGroupLabel', () => {
