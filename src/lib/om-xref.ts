@@ -15,10 +15,6 @@ import { isSoloPage } from './om-custom-buckets';
 import { fieldIdFromSectionNum } from './om-parent-body';
 import { pageAnchorNum } from './om-page-anchors';
 import type { CustomSection } from '@/components/OmSectionInsert';
-import {
-  type OutlineInclusion,
-  includeFixedInOutline,
-} from './om-section-inclusion';
 
 export const XREF_MISSING_TEXT = '[missing section reference]';
 
@@ -31,8 +27,6 @@ export type XrefModel = {
   customSections: Record<number, CustomSection[]>;
   overrides: SectionOverrides;
   parentHeadings: Record<string, string>;
-  /** When set, fixed empty sections match print's skip rule (nav/TOC parity). */
-  inclusion?: OutlineInclusion | null;
 };
 
 /** Link text for a target number, as the heading prints it ("Section 3.1", "Section 11.0"). */
@@ -162,11 +156,7 @@ export function xrefFullPage(id: string, model: XrefModel): { title: string } | 
 
 /** Visible sections a reference can point at, in section order (one per number; a custom section wins). */
 export function listXrefTargets(model: XrefModel): XrefTarget[] {
-  const rows = collectRows(model).filter((r) => {
-    if (r.hidden) return false;
-    if (r.source === 'fixed' && !includeFixedInOutline(r.id, model.inclusion)) return false;
-    return true;
-  });
+  const rows = collectRows(model).filter((r) => !r.hidden);
   const byNum = new Map<string, Row>();
   rows.forEach((r) => {
     const prev = byNum.get(r.num);

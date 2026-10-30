@@ -22,11 +22,6 @@ import {
 } from './om-template';
 import { renderSafetyLegendHtml, templatePrintsLegendAt } from './om-safety';
 import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
-import {
-  type OutlineInclusion,
-  fixedSectionEmitsHeading,
-  sectionHasOutlineMedia,
-} from './om-section-inclusion';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
 import { brandAccentColor, brandHeadingColor, brandTableBlue } from './brand-logos';
@@ -152,7 +147,16 @@ function dropRepeatedCustoms(
 }
 
 function sectionHasMedia(mediaMap: MediaMap, key: string, ignoreLegend = false): boolean {
-  return sectionHasOutlineMedia(mediaMap, key, ignoreLegend);
+  const m = getMedia(mediaMap, key);
+  return !!(
+    m.images.length ||
+    m.tables.length ||
+    m.alerts.length ||
+    (m.pdfs && m.pdfs.length) ||
+    (m.hmiPlates && m.hmiPlates.length) ||
+    (!ignoreLegend && m.safetyLegend === true) ||
+    sectionTextBoxes(m).some((box) => (box.content || '').trim())
+  );
 }
 
 function stripLeadingNum(num: string, title: string): string {
@@ -341,19 +345,11 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
   const figureNums = buildFigureMap(mediaMap, fixedIds, customSections, overrides.numbers);
 
-  const outlineInclusion: OutlineInclusion = {
-    fields,
-    mediaMap,
-    projectType: ctx.projectType,
-    documentNumber: ctx.documentNumber,
-    docType: ctx.docType,
-  };
   const effectiveToc = buildEffectiveToc(
     tpl.officialToc,
     baseFixed,
     overrides,
-    customSections,
-    outlineInclusion
+    customSections
   );
   const pdfBySec = pdfPageCountsBySection(
     mediaMap,
@@ -535,12 +531,11 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     noteCovered(id);
     if (isHidden(id, overrides)) return;
+    // Always emit the heading (empty fixed sections still print). Hidden already returned.
     printsHere.add(id);
     const val = getVal(id);
     const isHmi = useHmi && id === HMI_SECTION_ID;
     const trtHmi = isTrt && id === 's4_1_2' && (getMedia(mediaMap, id).hmiPlates || []).length > 0;
-    // Shared inclusion: every fixed section emits its heading (empty or not).
-    if (!fixedSectionEmitsHeading(id, outlineInclusion, { ignoreLegend: skipSectionLegend })) return;
 
     addHeading(lvl, num, title, [id]);
     html += renderFiguresHtml(id, mediaMap, figureNums, 'before');

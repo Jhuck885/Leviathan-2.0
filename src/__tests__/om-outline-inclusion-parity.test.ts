@@ -21,7 +21,7 @@ import {
 } from '@/lib/om-section-overrides';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover } from '@/lib/om-front-matter';
-import { listXrefTargets, type XrefModel } from '@/lib/om-xref';
+import { listXrefTargets, resolveXref, type XrefModel } from '@/lib/om-xref';
 import { displayDensifiedFromState } from '@/lib/om-major-headings';
 import { HMI_SECTION_ID } from '@/lib/om-presets/hmi-touchscreen';
 import type { CustomSection } from '@/components/OmSectionInsert';
@@ -133,20 +133,12 @@ function emptyHmiSetup(b: Builder) {
     fields[id] = id === HMI_SECTION_ID ? '' : 'Body ' + id;
   });
   const mediaMap: MediaMap = {};
-  const inclusion = {
-    fields,
-    mediaMap,
-    projectType: String(b.ctx.projectType || 'PS'),
-    documentNumber: String(b.ctx.documentNumber || ''),
-    docType: String(b.ctx.docType || 'OMM'),
-  };
-  const toc = buildEffectiveToc(tpl.officialToc, tpl.fixed, overrides, {}, inclusion);
+  const toc = buildEffectiveToc(tpl.officialToc, tpl.fixed, overrides, {});
   const nav = listXrefTargets({
     fixed: tpl.fixed,
     customSections: {},
     overrides,
     parentHeadings: tpl.parentHeadings,
-    inclusion,
   });
   const html = buildOmDocumentHtml({
     ctx: b.ctx as never,
@@ -158,7 +150,7 @@ function emptyHmiSetup(b: Builder) {
     mediaMap,
     sectionOverrides: overrides,
   } as never);
-  return { tpl, toc, nav, print: printHeadings(html), html, inclusion };
+  return { tpl, toc, nav, print: printHeadings(html), html };
 }
 
 /** Cortex-shaped FB book: gapped map, empty HMI as 4.5, Tech Specs at 2. */
@@ -186,26 +178,17 @@ function cortexFbSetup() {
     sectionOverrides: overrides,
   });
   const densOverrides = { ...overrides, numbers: densified.numbers };
-  const inclusion = {
-    fields,
-    mediaMap,
-    projectType: 'FB',
-    documentNumber: String(ctx.documentNumber),
-    docType: 'OMM',
-  };
   const toc = buildEffectiveToc(
     tpl.officialToc,
     tpl.fixed,
     densOverrides,
-    densified.customSections,
-    inclusion
+    densified.customSections
   );
   const nav = listXrefTargets({
     fixed: tpl.fixed,
     customSections: densified.customSections,
     overrides: densOverrides,
     parentHeadings: tpl.parentHeadings,
-    inclusion,
   } as XrefModel);
   const html = buildOmDocumentHtml({
     ctx: ctx as never,
@@ -314,4 +297,49 @@ describe('outline inclusion parity', () => {
       /data-sec="4\.5"[\s\S]*?<\/h3><\/div><div class="om-major-section"/
     );
   });
+
+  it('Cortex-shaped FB: xref to empty fixed 4.5 HMI resolves to the same number as TOC, nav, and print', () => {
+    const { toc, nav, print } = cortexFbSetup();
+    const ctx = {
+      documentNumber: 'MCI-FB-9999997-OMM-REV0',
+      projectType: 'FB',
+      docType: 'OMM',
+    };
+    const tpl = selectOmTemplate(ctx as never);
+    const customs = customsRecord();
+    const overrides: SectionOverrides = {
+      ...emptySectionOverrides(),
+      numbers: { ...FIXTURE.numbers },
+      hidden: [...(FIXTURE.hidden || [])],
+    };
+    const densified = displayDensifiedFromState({
+      tpl,
+      customSections: customs,
+      sectionOverrides: overrides,
+    });
+    const densOverrides = { ...overrides, numbers: densified.numbers };
+    const model: XrefModel = {
+      fixed: tpl.fixed,
+      customSections: densified.customSections,
+      overrides: densOverrides,
+      parentHeadings: tpl.parentHeadings,
+    };
+    // HMI_SECTION_ID is s3_5 on stock FB; Cortex map puts it at 4.5 — used to be empty-hidden.
+    const resolved = resolveXref(HMI_SECTION_ID, model);
+    expect(resolved.state, 'xref to empty fixed HMI must resolve').toBe('ok');
+    expect(normOutlineNum(resolved.num)).toBe('4.5');
+    const tocH = toc.find((e) => e.id === HMI_SECTION_ID || /HMI Touch Screen Interface/i.test(e.title));
+    const navH = nav.find((t) => t.id === HMI_SECTION_ID || /HMI Touch Screen Interface/i.test(t.title));
+    const printH = print.find((h) => /HMI Touch Screen Interface/i.test(h.title));
+    expect(tocH).toBeTruthy();
+    expect(navH).toBeTruthy();
+    expect(printH).toBeTruthy();
+    expect(normOutlineNum(String(tocH!.num))).toBe('4.5');
+    expect(normOutlineNum(String(navH!.num))).toBe('4.5');
+    expect(normOutlineNum(String(printH!.num))).toBe('4.5');
+    expect(normOutlineNum(resolved.num)).toBe(normOutlineNum(String(tocH!.num)));
+    expect(normOutlineNum(resolved.num)).toBe(normOutlineNum(String(navH!.num)));
+    expect(normOutlineNum(resolved.num)).toBe(normOutlineNum(String(printH!.num)));
+  });
+
 });

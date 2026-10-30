@@ -148,27 +148,17 @@ const densified = displayDensifiedFromState({
   sectionOverrides: overrides,
 });
 const densOverrides = { ...overrides, numbers: densified.numbers };
-const inclusion = {
-  fields,
-  mediaMap: {},
-  projectType: 'FB',
-  documentNumber: String(ctx.documentNumber),
-  docType: 'OMM',
-};
-
 const toc = buildEffectiveToc(
   tpl.officialToc,
   tpl.fixed,
   densOverrides,
-  densified.customSections,
-  inclusion
+  densified.customSections
 );
 const nav = listXrefTargets({
   fixed: tpl.fixed,
   customSections: densified.customSections,
   overrides: densOverrides,
   parentHeadings: tpl.parentHeadings,
-  inclusion,
 } as XrefModel);
 
 const bodyHtml = buildOmDocumentHtml({
@@ -234,7 +224,7 @@ for (let n = 1; n <= pages; n++) {
       tocPages.push(n);
     }
   }
-  if (/4\.5/.test(t) && /HMI/i.test(t) && (/5\.0/.test(t) || /\b5\b/.test(t)) && /Body s3_4|4\.4/.test(t)) {
+  if (/4\.5/.test(t) && /HMI/i.test(t) && /Body s3_/.test(t)) {
     body45Pages.push(n);
   }
 }
@@ -278,7 +268,18 @@ if (tocPages.length === 0) {
 
 const bodyOut: string[] = [];
 for (let i = 0; i < body45Pages.length; i++) {
-  bodyOut.push(copyPage(body45Pages[i], `fb-9999997-body-4.4-4.5-5.0${body45Pages.length > 1 ? `-p${i + 1}` : ''}.png`));
+  const name =
+    body45Pages.length === 1
+      ? 'fb-9999997-body-4.4-4.5-print.png'
+      : `fb-9999997-body-4.4-4.5-print-p${i + 1}.png`;
+  bodyOut.push(copyPage(body45Pages[i], name));
+}
+// Also keep a 5.0-adjacent print page when present after HMI page
+for (const n of body45Pages) {
+  if (producedByPage.has(n + 1)) {
+    bodyOut.push(copyPage(n + 1, 'fb-9999997-body-5.0-print.png'));
+    break;
+  }
 }
 if (body45Pages.length === 0) {
   // dump middle pages for inspection
@@ -308,6 +309,62 @@ writeFileSync(
     2
   )
 );
+
+
+// Contiguous 4.4→4.5→5.0 body shot (strip print page-breaks) for spacing evidence
+const contigBody = bodyHtml
+  .replace(/page-break-before\s*:\s*always\s*;?/gi, 'page-break-before:auto;')
+  .replace(/break-before\s*:\s*page\s*;?/gi, 'break-before:auto;')
+  .replace(/page-break-after\s*:\s*always\s*;?/gi, 'page-break-after:auto;')
+  .replace(/break-after\s*:\s*page\s*;?/gi, 'break-after:auto;');
+const contigCss =
+  buildPrintCss(brandTableBlue('FB'), 'FB') +
+  `
+  @page { size: letter; margin: 0.5in; }
+  .om-major-section, tr.om-major-break, .om-solo-page, .om-revision, .om-toc, .om-pack-break {
+    page-break-before: auto !important; break-before: auto !important;
+    page-break-after: auto !important; break-after: auto !important;
+  }
+`;
+function letterHtmlContig(body: string) {
+  return `<!doctype html><html><head><meta charset="utf-8"><style>${contigCss}</style></head><body>${body}</body></html>`;
+}
+const contigHtmlPath = path.join(work, 'contig.html');
+const contigDoc = letterHtmlContig(contigBody);
+writeFileSync(contigHtmlPath, contigDoc);
+writeFileSync(path.join(OUT, 'fb-9999997-body-4.4-4.5-5.0.html'), contigDoc);
+const contigPdf = path.join(work, 'contig.pdf');
+chromePrintToPdf(contigHtmlPath, contigPdf);
+const contigPrefix = path.join(work, 'contig');
+execFileSync('/usr/bin/pdftoppm', ['-png', '-r', '150', contigPdf, contigPrefix], {
+  stdio: ['ignore', 'pipe', 'pipe'],
+});
+let contigHit: string | null = null;
+for (const f of readdirSync(work).filter((x) => x.startsWith('contig-') && x.endsWith('.png')).sort()) {
+  const n = Number((f.match(/contig-0*([0-9]+)/) || [])[1]);
+  if (!n) continue;
+  let txt = '';
+  try {
+    txt = execFileSync('/usr/bin/pdftotext', ['-f', String(n), '-l', String(n), contigPdf, '-'], {
+      encoding: 'utf8',
+    });
+  } catch {
+    /* */
+  }
+  if (/4\.5/.test(txt) && /HMI/i.test(txt) && /Body s3_/.test(txt) && /4\.4/.test(txt) && (/5\.0/.test(txt) || /Maintenance/i.test(txt))) {
+    contigHit = path.join(work, f);
+    break;
+  }
+}
+if (contigHit) {
+  writeFileSync(path.join(OUT, 'fb-9999997-body-4.4-4.5-5.0.png'), readFileSync(contigHit));
+  console.log('OK  fb-9999997-body-4.4-4.5-5.0.png (contiguous)');
+} else {
+  console.warn('WARN: contiguous body page not found; dumping contig pages');
+  for (const f of readdirSync(work).filter((x) => x.startsWith('contig-') && x.endsWith('.png'))) {
+    console.warn(' ', f);
+  }
+}
 
 // Also write a nav-list HTML for Chrome screenshot of the outline (not the builder chrome, but numbers)
 const navHtml = `<!doctype html><html><head><meta charset="utf-8"><title>Headings nav — ${LABEL}</title>
