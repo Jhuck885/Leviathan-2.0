@@ -112,20 +112,20 @@ describe.runIf(!!process.env.CI || process.env.COVER_ONE_PAGE_CHROME === '1')('c
         `<!doctype html><html><head><style>${css}</style></head><body><div id="om-root"></div>` +
           `<script>${lib.outputFiles[0].text}</script><script>${run}</script></body></html>`,
       );
+      // headless=new + user-data-dir hangs on this box; old + no-sandbox dump-dom is reliable.
       const dom = execFileSync(
         CHROME,
         [
-          '--headless=new',
+          '--headless=old',
           '--no-sandbox',
           '--disable-gpu',
           '--hide-scrollbars',
           '--disable-dev-shm-usage',
           '--window-size=1280,720',
-          `--user-data-dir=${path.join(dir, 'profile')}`,
           '--dump-dom',
           `file://${file}`,
         ],
-        { maxBuffer: 32 * 1024 * 1024, timeout: 300000, stdio: ['ignore', 'pipe', 'ignore'] },
+        { maxBuffer: 32 * 1024 * 1024, timeout: 60000, stdio: ['ignore', 'pipe', 'ignore'] },
       ).toString();
       const m = /<pre id="out">([\s\S]*?)<\/pre>/.exec(dom);
       if (!m) throw new Error('Chrome printed no result');
