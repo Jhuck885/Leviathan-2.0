@@ -76,6 +76,7 @@ export function richSectionMedia(): MediaMap[string] {
       { kind: 'image', id: 'im2' },
       { kind: 'table', id: 't3' },
     ],
+    imagesJoined: true,
     textBoxes: [
       { id: 'tb1', content: 'Boxed text', align: 'left', border: true },
       { id: 'tb2', content: 'Plain text', align: 'center', border: false, widthPct: 80 },

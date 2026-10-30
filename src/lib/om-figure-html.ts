@@ -3,6 +3,7 @@ import {
   getMedia,
   clampFigureWidth,
   OM_FONT_STACK,
+  orderedImageIds,
 } from './om-media';
 import { escHtml, formatScriptMarks, stripScriptMarks } from './om-rich-text';
 import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
@@ -14,7 +15,13 @@ export function renderFiguresHtml(
   figureNums: Map<string, number>,
   side: FigurePlacement
 ): string {
-  const images = figuresOn(getMedia(mediaMap, sectionKey).images, side);
+  const media = getMedia(mediaMap, sectionKey);
+  let images = figuresOn(media.images, side);
+  // After-body figures that joined blockOrder print from renderMediaHtml instead.
+  if (side === 'after') {
+    const ordered = orderedImageIds(media);
+    if (ordered.size) images = images.filter((img) => !ordered.has(img.id));
+  }
   if (!images.length) return '';
   let html = '';
   images.forEach((img) => {

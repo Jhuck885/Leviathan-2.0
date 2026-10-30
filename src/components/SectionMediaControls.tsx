@@ -20,6 +20,7 @@ import {
   DEFAULT_FIGURE_WIDTH_PCT,
   compressImageToDataUrl,
   ensureBlockOrder,
+  joinAfterImagesForOrder,
   sectionTextBoxes,
   moveMediaBlock,
   syncedRowKinds,
@@ -37,6 +38,7 @@ import {
   withTableLocked,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
+import { SectionFigureCards } from './SectionFigureCards';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
 import { effectiveAlertLabel } from '@/lib/om-safety';
 import { useSafetyLegend, useSetSafetyLegend } from './om-safety-legend-context';
@@ -58,7 +60,7 @@ import {
   wrapBoldIf,
   type RichScript,
 } from '@/lib/om-rich-text';
-import { SCRIPT_CELL_HINT, ScriptGlyph, ScriptTextInput, typeIntoField } from './OmScriptButtons';
+import { SCRIPT_CELL_HINT, ScriptGlyph, typeIntoField } from './OmScriptButtons';
 import { OM_DISABLED_TIP, OM_TOGGLE_IDLE, OM_TOGGLE_PRESSED } from './om-toggle-style';
 import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
@@ -145,8 +147,8 @@ interface Props {
   templateLegend?: boolean;
   /** This section never prints (another section has its number, or every section under it is hidden), so a legend here never prints. */
   legendDropped?: boolean;
-  /** Editor for a text box this section places in its block order (shown at that place, with move buttons). */
-  renderTextBox?: (box: SectionTextBox) => ReactNode;
+  /** Editor for a text box this section places in its block order (shown at that place; pass MoveButtons as leading). */
+  renderTextBox?: (box: SectionTextBox, leading?: ReactNode) => ReactNode;
 }
 
 function normalizeMedia(m: SectionMedia): SectionMedia {
@@ -162,7 +164,25 @@ function normalizeMedia(m: SectionMedia): SectionMedia {
 }
 
 function withSyncedOrder(next: SectionMedia): SectionMedia {
-  return { ...next, blockOrder: ensureBlockOrder(next) };
+  // Images join only via moveBlock (imagesJoined). Unrelated emits must not
+  // append after-figures, and must not strip legacy inert image refs either
+  // (open-clean / RO preset). Print ignores those refs until imagesJoined.
+  if (next.imagesJoined === true) {
+    return { ...next, imagesJoined: true, blockOrder: ensureBlockOrder(next) };
+  }
+  const prev = Array.isArray(next.blockOrder) ? next.blockOrder : [];
+  const legacyImages = prev
+    .map((ref, i) => ({ ref, i }))
+    .filter((x) => x.ref && x.ref.kind === 'image');
+  const synced = ensureBlockOrder({
+    ...next,
+    blockOrder: prev.filter((ref) => ref && ref.kind !== 'image'),
+  }).filter((ref) => ref.kind !== 'image');
+  const out = [...synced];
+  for (const { ref, i } of legacyImages) {
+    out.splice(Math.min(i, out.length), 0, ref);
+  }
+  return { ...next, blockOrder: out };
 }
 
 const moveBtnClass =
@@ -290,14 +310,25 @@ export function SectionMediaControls({
   const safetyLegend = useSafetyLegend();
   const setSafetyLegend = useSetSafetyLegend();
 
-  const blockOrder = ensureBlockOrder(media);
+  // Legacy image refs do not count — only a real move sets imagesJoined.
+  const ordersImages = media.imagesJoined === true;
+  // Until the user moves a figure, show after-figures at the print-native slot
+  // (before alerts/tables) without treating stored image refs as joined.
+  const blockOrder = ordersImages ? ensureBlockOrder(media) : joinAfterImagesForOrder(media);
 
   function emit(next: SectionMedia) {
     onChange(withSyncedOrder(next));
   }
 
   function moveBlock(index: number, dir: -1 | 1) {
-    onChange({ ...media, blockOrder: moveMediaBlock(blockOrder, index, dir) });
+    // First move joins after-figures at print-native order, then swaps only the
+    // one block — current print order stays intact aside from that move.
+    const base = ordersImages ? ensureBlockOrder(media) : joinAfterImagesForOrder(media);
+    onChange({
+      ...media,
+      imagesJoined: true,
+      blockOrder: moveMediaBlock(base, index, dir),
+    });
   }
 
   function MoveButtons({ index }: { index: number }) {
@@ -595,31 +626,17 @@ export function SectionMediaControls({
   }
 
   function renderImage(img: SectionImage, index: number) {
+    // Same figure card as SectionFigureCards; MoveButtons inside the dashed card (hideMove).
     return (
-      <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 text-[11px]">
-        <div className="flex items-center gap-2 mb-1">
-          <MoveButtons index={index} />
-          <span className="text-[10px] font-semibold text-gray-500 uppercase">Image</span>
-        </div>
-        <span className="block mb-1">
-          <ScriptTextInput
-            value={img.caption}
-            onChange={(caption) =>
-              emit({
-                ...media,
-                images: media.images.map((i) => (i.id === img.id ? { ...i, caption } : i)),
-              })
-            }
-            className="flex-1 min-w-0 text-xs px-2 py-1 border border-gray-300 rounded"
-          />
-        </span>
-        <button
-          type="button"
-          className="text-red-600"
-          onClick={() => emit({ ...media, images: media.images.filter((i) => i.id !== img.id) })}
-        >
-          Remove image
-        </button>
+      <div key={img.id} data-testid="ordered-figure" data-figure-id={img.id}>
+        <SectionFigureCards
+          media={media}
+          side={img.placement === 'before' ? 'before' : 'after'}
+          onlyId={img.id}
+          hideMove
+          leading={<MoveButtons index={index} />}
+          onChange={(next) => emit({ ...media, images: next.images })}
+        />
       </div>
     );
   }
@@ -630,14 +647,16 @@ export function SectionMediaControls({
     updateTable(tbl.id, withTableLocked(tbl, on));
   }
 
-  /** A locked table: drawn by the same renderer print uses, with only the Locked chip and its Unlock. */
-  function renderLockedTable(tbl: SectionTable) {
+  /** A locked table: same print renderer; MoveButtons still reorder (lock only blocks edits). */
+  function renderLockedTable(tbl: SectionTable, index: number) {
     const html = tablePrint?.page
       ? renderPageTableHtml(tbl, headerBlue)
       : renderSectionTableHtml(tbl, headerBlue, tablePrint?.captionFor?.(tbl.id));
     return (
       <div key={tbl.id} data-table-locked={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
-        <div className="flex items-center justify-end gap-2 px-2 py-1.5 bg-gray-100 border-b">
+        <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
+          <MoveButtons index={index} />
+          <div className="flex-1" />
           <span
             data-testid="table-locked-chip"
             className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-400 bg-white text-gray-700"
@@ -666,7 +685,7 @@ export function SectionMediaControls({
   }
 
   function renderTable(tbl: SectionTable, index: number) {
-    if (isTableLocked(tbl)) return renderLockedTable(tbl);
+    if (isTableLocked(tbl)) return renderLockedTable(tbl, index);
     const isToc = tbl.variant === 'toc';
     const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
     const kinds = syncedRowKinds(tbl);
@@ -1165,18 +1184,16 @@ export function SectionMediaControls({
           return (
             <Fragment key={`box-${box.id}`}>
               <div data-testid="ordered-text-box">
-                <div className="flex items-center gap-2 mb-1">
-                  <MoveButtons index={index} />
-                </div>
-                <div className="min-w-0">
-                  {renderTextBox ? (
-                    renderTextBox(box)
-                  ) : (
+                {renderTextBox ? (
+                  renderTextBox(box, <MoveButtons index={index} />)
+                ) : (
+                  <div className="flex items-center gap-2 mb-1 min-w-0">
+                    <MoveButtons index={index} />
                     <div className="text-[11px] text-gray-600 border border-dashed border-gray-300 rounded px-2 py-1 truncate">
                       Text box: {box.content || '(empty)'}
                     </div>
-                  )}
-                </div>
+                  </div>
+                )}
               </div>
               {index === legendAfterBox ? legendCard : null}
             </Fragment>
