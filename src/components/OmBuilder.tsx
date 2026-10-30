@@ -1371,13 +1371,20 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       customSections,
       overrides: sectionOverrides,
       parentHeadings: tpl.parentHeadings,
+      inclusion: {
+        fields,
+        mediaMap,
+        projectType: ctx?.projectType || 'PS',
+        documentNumber: ctx?.documentNumber,
+        docType: ctx?.docType,
+      },
     };
     const openMajor = (major: number) => openCanvasMajor(major, tpl.sectionGroups, setOpenMajors, setOpenSubs);
     const jump = (id: string, opts?: { outline?: boolean; bar?: boolean }) =>
       jumpToXref(id, model, { openMajor, notice: (m) => window.alert(m), outline: opts?.outline, bar: opts?.bar });
     const fullPage = (id: string) => xrefFullPage(id, model);
     return { targets: listXrefTargets(model), resolve: (id: string) => resolveXref(id, model), jump, fullPage };
-  }, [tpl.fixed, tpl.parentHeadings, tpl.sectionGroups, customSections, sectionOverrides]);
+  }, [tpl.fixed, tpl.parentHeadings, tpl.sectionGroups, customSections, sectionOverrides, fields, mediaMap, ctx?.projectType, ctx?.documentNumber, ctx?.docType]);
 
   // Locked tables show their print view, so they need the caption print gives them. Only built when a table is locked.
   const anyTableLocked = useMemo(

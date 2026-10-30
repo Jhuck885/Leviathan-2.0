@@ -1,0 +1,102 @@
+{
+  "label": "cortex-shaped-empty-hmi",
+  "projectType": "FB",
+  "templateId": "ps-go-by",
+  "numbers": {
+    "s1": "1",
+    "s2": "3",
+    "s3": "4",
+    "s4": "5",
+    "s5": "6",
+    "s6": "7",
+    "s7": "8",
+    "s8": "9",
+    "s9": "10",
+    "s10": "11",
+    "s11": "12",
+    "s1_1": "1.1",
+    "s1_2": "1.2",
+    "s1_4": "1.4",
+    "s1_5": "1.6",
+    "s1_6": "1.7",
+    "s2_1": "3.1",
+    "s2_2": "3.2",
+    "s2_3": "3.3",
+    "s2_4": "3.4",
+    "s2_5": "3.5",
+    "s2_6": "3.6",
+    "s3_1": "4.1",
+    "s3_2": "4.2",
+    "s3_3": "4.3",
+    "s3_4": "4.4",
+    "s3_5": "4.5",
+    "s4_1": "5.1",
+    "s4_2": "5.2",
+    "s4_3": "5.3",
+    "s4_4": "5.4",
+    "s4_5": "5.5",
+    "s4_6": "5.6",
+    "s4_7": "5.7",
+    "s5_1": "6.1",
+    "s1_3_1": "1.3.1",
+    "s1_3_2": "1.3.2",
+    "s1_3_3": "1.3.3",
+    "s1_3_4": "1.3.4",
+    "s1_3_5": "1.3.5",
+    "s1_3_6": "1.3.6",
+    "s1_7_1": "1.8.1",
+    "s1_7_2": "1.8.2",
+    "parent:1.3": "1.3",
+    "parent:1.7": "1.8"
+  },
+  "hidden": [],
+  "customs": {
+    "1": [
+      {
+        "id": "c1793289343234643",
+        "level": 2,
+        "sectionNum": "1.5",
+        "title": "Component Specification",
+        "content": "",
+        "insertAfter": "1.4"
+      }
+    ],
+    "12": [
+      {
+        "id": "c1793300736391158",
+        "level": 1,
+        "sectionNum": "2",
+        "title": "Technical Specifications",
+        "content": "Tech L1",
+        "insertAfter": "1.8.2"
+      },
+      {
+        "id": "c1793300781344652",
+        "level": 2,
+        "sectionNum": "2.1",
+        "title": "System Description",
+        "content": "Custom body",
+        "insertAfter": "12"
+      },
+      {
+        "id": "c1793300838480910",
+        "level": 2,
+        "sectionNum": "2.2",
+        "title": "Theory of Operation",
+        "content": "Custom body",
+        "insertAfter": "12.1"
+      },
+      {
+        "id": "c1793306038979856",
+        "level": 2,
+        "sectionNum": "2.3",
+        "title": "Additional Automation Features",
+        "content": "Custom body",
+        "insertAfter": "12.2"
+      }
+    ]
+  },
+  "emptyFieldIds": [
+    "s3_5"
+  ]
+}

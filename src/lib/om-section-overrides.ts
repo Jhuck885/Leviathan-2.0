@@ -8,6 +8,10 @@ import {
 } from './om-section-numbering';
 import { isSoloPage } from './om-custom-buckets';
 import { normalizeSafetyLegend, type SafetyLegendOverrides } from './om-safety-legend';
+import {
+  type OutlineInclusion,
+  includeFixedInOutline,
+} from './om-section-inclusion';
 
 export type SectionOverrides = {
   titles: Record<string, string>;
@@ -220,7 +224,8 @@ export function buildEffectiveToc(
   customSections: Record<
     number,
     { id?: string; sectionNum: string; title: string; level: SectionLevel; box?: boolean; page?: boolean }[]
-  >
+  >,
+  inclusion?: OutlineInclusion | null
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
 
@@ -233,6 +238,8 @@ export function buildEffectiveToc(
     const id = fixedByTemplateNum[entry.num];
 
     if (id && isHidden(id, safe)) continue;
+    // Same empty-section gate as print body / nav.
+    if (id && !includeFixedInOutline(id, inclusion)) continue;
 
     if (!id && entry.level === 2) {
       const prefix = entry.num + '.';
@@ -240,6 +247,13 @@ export function buildEffectiveToc(
         .filter(([, , num]) => num.startsWith(prefix))
         .map(([cid]) => cid);
       if (childIds.length && childIds.every((cid) => isHidden(cid, safe))) {
+        continue;
+      }
+      // Parent with no included children after the empty gate — drop like print.
+      if (
+        childIds.length &&
+        childIds.every((cid) => isHidden(cid, safe) || !includeFixedInOutline(cid, inclusion))
+      ) {
         continue;
       }
     }

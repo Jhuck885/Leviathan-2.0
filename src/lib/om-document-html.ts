@@ -22,6 +22,11 @@ import {
 } from './om-template';
 import { renderSafetyLegendHtml, templatePrintsLegendAt } from './om-safety';
 import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
+import {
+  type OutlineInclusion,
+  fixedSectionEmitsHeading,
+  sectionHasOutlineMedia,
+} from './om-section-inclusion';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
 import { brandAccentColor, brandHeadingColor, brandTableBlue } from './brand-logos';
@@ -147,16 +152,7 @@ function dropRepeatedCustoms(
 }
 
 function sectionHasMedia(mediaMap: MediaMap, key: string, ignoreLegend = false): boolean {
-  const m = getMedia(mediaMap, key);
-  return !!(
-    m.images.length ||
-    m.tables.length ||
-    m.alerts.length ||
-    (m.pdfs && m.pdfs.length) ||
-    (m.hmiPlates && m.hmiPlates.length) ||
-    (!ignoreLegend && m.safetyLegend === true) ||
-    (sectionTextBoxes(m).some((box) => (box.content || '').trim()))
-  );
+  return sectionHasOutlineMedia(mediaMap, key, ignoreLegend);
 }
 
 function stripLeadingNum(num: string, title: string): string {
@@ -345,11 +341,19 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
   const figureNums = buildFigureMap(mediaMap, fixedIds, customSections, overrides.numbers);
 
+  const outlineInclusion: OutlineInclusion = {
+    fields,
+    mediaMap,
+    projectType: ctx.projectType,
+    documentNumber: ctx.documentNumber,
+    docType: ctx.docType,
+  };
   const effectiveToc = buildEffectiveToc(
     tpl.officialToc,
     baseFixed,
     overrides,
-    customSections
+    customSections,
+    outlineInclusion
   );
   const pdfBySec = pdfPageCountsBySection(
     mediaMap,
@@ -534,10 +538,12 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     // A flag alone passes the empty-section check below, so the section prints once flagged.
     printsHere.add(id);
     const val = getVal(id);
-    const hasMedia = sectionHasMedia(mediaMap, id, skipSectionLegend);
     const isHmi = useHmi && id === HMI_SECTION_ID;
     const trtHmi = isTrt && id === 's4_1_2' && (getMedia(mediaMap, id).hmiPlates || []).length > 0;
-    if (!val && !hasMedia && !isHmi && !trtHmi) return;
+    // One empty-section rule shared with TOC/nav (om-section-inclusion).
+    if (!fixedSectionEmitsHeading(id, outlineInclusion, { ignoreLegend: skipSectionLegend }) && !isHmi && !trtHmi) {
+      return;
+    }
 
     addHeading(lvl, num, title, [id]);
     html += renderFiguresHtml(id, mediaMap, figureNums, 'before');

@@ -254,13 +254,13 @@ describe('WET logo 2026', () => {
 const MAIN_PRINT_HTML: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
   ps: '1259732d1d046644a2d194ca73195951f3df1c2f257c14e5c4ac8ce74d936289',
-  cp: '12b5e5e7b601ca09817d6b9def75a919d6e4f20293d663d78dd41f8a3324a16c',
-  fb: 'a42bfe556bdd6ec4067910ed64bcd55c961f20c26cc9c8d4d683a77966bd276a',
+  cp: 'a2edfe3be39589f558e8808eec00d153d590a2004ae01e851355327165bef26c',  // TOC empty-section inclusion
+  fb: '3b26f51bd0735937763a899c1a865dcadbde21c164ef5ead078c2d104d074694',  // TOC empty-section inclusion
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
   ps: 'ea4493a96019ca5130741388c1dbdd6c96d2a9c2a27ead96063205d981c7f005',
-  cp: '3728035b4bc56e78f82789c055c14aabb7e20a2a48da79801aab288dff143f43',
-  fb: '405588c5dcf3610b4ca90f85c20f8b0574b78c39e3bb0dd476373dda68d09db8',
+  cp: 'b1d9818e2bc59e70ce5648df3c07454f2e04498863386e4db974fbe654768b64',  // TOC empty-section inclusion
+  fb: '229789ce2b52e3d0adf0ba49a2b6f419e7a5b2ca05c8bfe2d9e9e21934e18770',  // TOC empty-section inclusion
 };
 
 describe('Flowtronex, MCI and FloBoy output is unchanged', () => {

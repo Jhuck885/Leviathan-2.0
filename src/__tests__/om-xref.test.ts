@@ -44,7 +44,8 @@ const MAIN_HASHES: Record<string, string> = {
   psRich: '47b98782ecc6a2e912e7ae3fe01bc92d0635e5532acfaafcaa9d1f2cf766804e',
   trtStock: 'de738d5ca2fa10490846c82d79fc5a861dc224a09898dd180bfc134871f2e843',
   trtCustom11OverHidden11: '6e0bef9ffc3a065c6535764b968d4d8548e6f43b20a482fafb907d684ca222f1',
-  wsp: '21bcd6eed0abfacb57a005584148306e227c2b9cbc1013552d59036c4d927604',
+  // TOC omits empty fixed sections (shared inclusion with print); body headings unchanged.
+  wsp: '4d40721789d70cd11eb789d7dd2da0a1ebc5e725043e4d88706f29a86e3199e8',
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
 };

@@ -117,16 +117,18 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
   mci: {
     css: 'a4c9d6e181b527b3f63a2f4d1a0132ac3b3e1fbf06a37126ff02f2848380ebce',
     header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
-    html: 'cd399cce64b8fc4d0bff59ef069516e34c8ab991b30f2c93863a5295d943a4d3',
-    pdf: 'a1a99c3cf2de244ec22fc7e3e657f9250c4ccc6eaab4754082ed6acee02ef778',
+    // TOC omits empty fixed sections (shared inclusion with print).
+    html: '3829b851665d841f2b778be6c2223fa530ab31e902fbceb4f53893359adaf24c',
+    pdf: 'f4b8430ae9cb1d43e7d49e9438ebc96ce3d6194919eee6a36d51020b87b955ed',
   },
   floboy: {
     // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE; primary PNG logo (VERT).
     // css/pdf unchanged; header/html moved with logo path.
     css: 'e1090a93714e783d7f5f6f30ae489ac8f9d3c89fc2730cd298fb44ad506eafba',
     header: '4171796624b14fea83435001602c094ce02309d6bb43366667469a8e929a938f',
-    html: 'b61e6a4e3ae69518393d7c59d35bae5c83fa9395869e1e36a722dcb92687b093',
-    pdf: '9d52fe3de7adf7aa3c69fbd1b71c123334db56372840da08aea8108fa7c6bbb1',
+    // TOC omits empty fixed sections (shared inclusion with print).
+    html: '584333afe09e1b1c7d87f73d77b99721d6ca02d296ce5c34079162289787fc15',
+    pdf: 'bd8fa308566245bfc7c82ed90d08a5d96572cd83f70e1bdfab79e6dd0b7a53a0',
   },
 };
 
