@@ -1,4 +1,7 @@
-import { canonicalFloboyDocumentNumber } from '@/domain/config/floboy-stations';
+import {
+  canonicalFloboyDocumentNumber,
+  isLegacyFloboyDocumentNumber,
+} from '@/domain/config/floboy-stations';
 /**
  * Manuals saved before they have a document number.
  *
@@ -35,7 +38,18 @@ export function newPlaceholderDocNumber(): string {
 export function displayDocNumber(documentNumber: string | null | undefined): string {
   const n = String(documentNumber || '').trim();
   if (isPlaceholderDocNumber(n)) return '';
+  // Legacy FB-CTX-… stays verbatim until Change Number / Revise rewrites the stored value.
+  // Current FLOBOY-… forms still get ALL-CAPS case normalize.
+  if (isLegacyFloboyDocumentNumber(n)) return n;
   return canonicalFloboyDocumentNumber(n) || n;
+}
+
+/**
+ * Running header / cover document-number line: one expression for both so they can never differ.
+ * Placeholder / empty → "O&M Manual" (same fallback the header has always used).
+ */
+export function printedDocNumber(documentNumber: string | null | undefined): string {
+  return displayDocNumber(documentNumber) || 'O&M Manual';
 }
 
 /**

@@ -12,7 +12,6 @@ import { isOwner } from '@/lib/owner';
 import { bookRole } from '@/lib/om-book-role';
 import { ManualStatusBadge, type BadgeKind } from './ManualStatusBadge';
 import { SessionEmailContext } from '@/lib/session-email-context';
-import { coverProjectNumberLine } from '@/lib/om-front-matter';
 import { projectTypeFromDocumentNumber } from '@/lib/om-cover-panel-brand';
 import { coverDocTypeCode } from '@/lib/om-cover-project-number';
 import { docTypeNameFor } from '@/lib/om-wsp-detect';
@@ -98,13 +97,6 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
   const shownType = coverDocTypeCode(ctx.documentNumber, ctx.docType) || ctx.docType;
   const shownName = docTypeNameFor(shownType) || ctx.docTypeName;
 
-  const projectNumberDisplay = coverProjectNumberLine({
-    projectType: ctx.projectType,
-    projectNumber: ctx.projectNumber,
-    documentNumber: ctx.documentNumber,
-    docType: shownType,
-  });
-
   const saveParameters = async () => {
     if (readOnly) return;
     const patch = {
@@ -133,7 +125,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
       description: patch.description,
       projectNumber: patch.projectNumber,
     });
-    setParamNote('Saved. The document number did not change.');
+    setParamNote('Saved client, description, and project number.');
   };
 
   return (
@@ -255,7 +247,6 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             disabled={readOnly}
             className={readOnly ? roField + ' font-mono' : 'w-full text-[13px] font-medium font-mono px-2 py-1 rounded border border-gray-200 focus:border-mci-red focus:outline-none'}
           />
-          <p className="mt-1 text-[10px] text-gray-400 font-mono">{projectNumberDisplay}</p>
         </div>
       </div>
       {paramNote ? <p className="text-[11px] text-gray-500 -mt-3 mb-4">{savingParams ? 'Saving…' : paramNote}</p> : null}

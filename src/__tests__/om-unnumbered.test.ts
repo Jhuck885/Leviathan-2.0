@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   displayDocNumber,
+  printedDocNumber,
   isPlaceholderDocNumber,
   manualStatusOf,
   newPlaceholderDocNumber,
@@ -8,7 +9,7 @@ import {
 } from '@/lib/om-unnumbered';
 import { assignDocumentNumber, ASSIGN_FLUSH_MESSAGE, ASSIGN_INVALID_MESSAGE } from '@/lib/om-assign-number';
 import { normalizeContext } from '@/lib/om-builder-model';
-import { coverProjectNumberLine, pageHeaderHtml, emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { pageHeaderHtml, emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
@@ -50,7 +51,8 @@ describe('placeholder key', () => {
   });
 
   it('print output never shows the placeholder', () => {
-    expect(coverProjectNumberLine({ projectType: 'PS', projectNumber: '', documentNumber: U })).toBe('');
+    expect(printedDocNumber(U)).toBe('O&M Manual');
+    expect(printedDocNumber(N)).toBe(N);
     expect(pageHeaderHtml('PS', U)).not.toContain('UNNUMBERED');
     expect(pageHeaderHtml('PS', U)).toContain('O&amp;M Manual');
     expect(pageHeaderHtml('PS', N)).toContain(N);

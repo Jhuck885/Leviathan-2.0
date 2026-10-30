@@ -167,6 +167,68 @@ describe.skipIf(!local)('owner number edit (real Postgres)', () => {
     expect((await row(PREV))?.supersededBy).toBe(OLD);
   });
 
+  it('Correct Current: legacy FB-CTX-OMM-REV0.1 → FLOBOY-CORTEX-OMM-REV0.1 same REV moves register, draft, body, blobs together', async () => {
+    const legacy = 'FB-CTX-OMM-REV0.1';
+    const target = 'FLOBOY-CORTEX-OMM-REV0.1';
+    // Replace the default PS fixture with a Current FloBoy Cortex legacy book.
+    await pg.omManualDraft.deleteMany({ where: { documentNumber: { in: [OLD, NEW, PREV, legacy, target] } } });
+    await pg.documentRegisterEntry.deleteMany({ where: { documentNumber: { in: [OLD, NEW, PREV, legacy, target] } } });
+    await pg.omManualDraft.create({
+      data: {
+        documentNumber: legacy,
+        status: 'issued',
+        ctx: { documentNumber: legacy, projectType: 'FB', projectNumber: 'Cortex', docType: 'OMM', revision: '0.1' },
+        fields: { s1_2: `Manual ${legacy}.` },
+        customSections: {},
+        mediaMap: {},
+        cover: { documentNumber: legacy, numberLineAbove: '', numberLineBelow: '' },
+        revisionRows: [],
+        createdBy: 'writer@example.com',
+        updatedBy: 'writer@example.com',
+      },
+    });
+    await pg.documentRegisterEntry.create({
+      data: {
+        documentNumber: legacy,
+        baseKey: 'FB|Cortex|OMM',
+        projectType: 'FB',
+        projectTypeName: 'FloBoy',
+        projectNumber: 'Cortex',
+        client: '',
+        description: '',
+        category: 'om',
+        docType: 'OMM',
+        docTypeName: 'O&M Manual',
+        revision: '0.1',
+        revisionType: 'review',
+        revisionLabel: '0.1',
+        status: 'Current',
+        createdBy: 'writer@example.com',
+      },
+    });
+    const before = await pg.documentRegisterEntry.findUnique({ where: { documentNumber: legacy } });
+    const r = await editBookNumber({ from: legacy, to: target, email: OWNER, dryRun: false });
+    expect(r.dryRun).toBe(false);
+    expect(r.registerRows).toBe(1);
+    expect(await pg.omManualDraft.findUnique({ where: { documentNumber: legacy } })).toBeNull();
+    const b = await pg.omManualDraft.findUnique({ where: { documentNumber: target } });
+    expect(b).toBeTruthy();
+    const ctx = b!.ctx as Record<string, unknown>;
+    expect(ctx.documentNumber).toBe(target);
+    expect(ctx.revision).toBe('0.1');
+    expect((b!.cover as Record<string, unknown>).documentNumber).toBe(target);
+    expect(b!.fields).toEqual({ s1_2: `Manual ${legacy}.` });
+    expect(await pg.documentRegisterEntry.findUnique({ where: { documentNumber: legacy } })).toBeNull();
+    const after = await pg.documentRegisterEntry.findUnique({ where: { documentNumber: target } });
+    expect(after).toMatchObject({
+      id: before!.id,
+      baseKey: 'FB|Cortex|OMM',
+      projectNumber: 'Cortex',
+      revision: '0.1',
+      status: 'Current',
+    });
+  });
+
   it('a book with no register row moves alone', async () => {
     await pg.documentRegisterEntry.delete({ where: { documentNumber: OLD } });
     const r = await editBookNumber({ from: OLD, to: NEW, email: OWNER, dryRun: false });

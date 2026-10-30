@@ -65,6 +65,8 @@ export interface ProjectTypeConfig {
   name: string;
   division: Division;
   branding: BrandingKey;
+  /** Cover job-title line when the field is unset. Template/branding only; print reads this, no per-type ifs. */
+  defaultCoverJobTitle: string;
 }
 
 export interface OmSectionDefinition {

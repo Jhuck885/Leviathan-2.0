@@ -138,3 +138,48 @@ describe('revise builds the new number from the stored spelling', () => {
     expect(db.reg.filter((r) => r.status === 'Current').map((r) => r.documentNumber)).toEqual([U1]);
   });
 });
+
+const FB_LEGACY = 'FB-CTX-OMM-REV0.1';
+const FB_NEXT = 'FLOBOY-CORTEX-OMM-REV0.2';
+
+function saveFbBook(n: string) {
+  const now = new Date('2026-01-01T00:00:00Z');
+  books.set(n, {
+    id: 'b' + n, documentNumber: n, templateId: 'fb-omm', ctx: { documentNumber: n, projectType: 'FB' },
+    fields: {}, customSections: {}, mediaMap: {}, cover: {}, revisionRows: [], status: 'draft',
+    createdBy: 't', updatedBy: 't', createdAt: now, updatedAt: now,
+  });
+}
+function registerFb(n: string, status: string, revision: string) {
+  const now = new Date('2026-01-01T00:00:00Z');
+  db.reg.push({
+    id: 'seed-' + n, documentNumber: n, status, baseKey: 'FB|Cortex|OMM', projectType: 'FB', projectTypeName: 'FB',
+    projectNumber: 'Cortex', client: '', description: '', category: 'om', docType: 'OMM', docTypeName: 'O&M',
+    revision, revisionType: 'review', revisionLabel: 'Rev ' + revision, supersededBy: null, createdBy: 't', createdAt: now, updatedAt: now,
+  });
+}
+const reviseFb = (from: string, revision = '0.2') =>
+  REVISE(
+    new Request('http://localhost/api/drafts/revise', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ from, revision, ctx: {} }),
+    }) as unknown as NextRequest
+  );
+
+describe('revise migrates legacy FB-CTX Current → FLOBOY-CORTEX', () => {
+  it('Change Number → Revise on FB-CTX-OMM-REV0.1 Current emits FLOBOY-CORTEX-OMM-REV0.2', async () => {
+    saveFbBook(FB_LEGACY);
+    registerFb(FB_LEGACY, 'Current', '0.1');
+    const res = await reviseFb(FB_LEGACY, '0.2');
+    expect(res.status).toBe(200);
+    const body = await res.json();
+    expect(body.to).toBe(FB_NEXT);
+    expect(db.reg.filter((r) => r.status === 'Current').map((r) => r.documentNumber)).toEqual([FB_NEXT]);
+    expect(db.reg.map((r) => [r.documentNumber, r.status])).toEqual([
+      [FB_LEGACY, 'Superseded'],
+      [FB_NEXT, 'Current'],
+    ]);
+    expect(books.has(FB_NEXT)).toBe(true);
+  });
+});
