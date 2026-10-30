@@ -1,26 +1,34 @@
-# Section-number single-source shots (9999997)
+# Print TOC section-list shots (9999997)
 
-Mutations applied in-memory only (no book write): hide template 1.5 + 1.6, add a custom L2 under §1, delete that custom.
+Real Chrome `--print-to-pdf` for every template. Before = main `12b7cd0` libs;
+after = this branch (shared TOC section list for print parents).
 
-## FB (`fb-9999997-surfaces.html`)
+Each case: `*-full.pdf` (Chrome print), `*-print.html`, `*-toc-nums.json`,
+`*-print-nums.json`, `*-sec1-chain.json`.
 
-| Surface | Warranty shown |
-|---------|----------------|
-| Header bar | **1.5 Warranty and Limitations** |
-| TOC | **1.5 Warranty and Limitations** |
-| Nav / xref | **1.5 Warranty and Limitations** |
-| Print | **1.5 Warranty and Limitations** |
+## Summary
 
-Match: YES. Baked template `1.7` never appears.
+| Case | Before TOC⊆print | After TOC⊆print | Before §1 has Warranty parent | After §1 has Warranty parent |
+|------|------------------|-----------------|-------------------------------|------------------------------|
+| `wet` | YES | YES | 1.5 | 1.5 |
+| `fb` | YES | YES | 1.5 | 1.5 |
+| `ps` | YES | YES | 1.5 | 1.5 |
+| `trt` | YES | YES | n/a | n/a |
+| `trt-ro` | YES | YES | 1.5 | 1.5 |
+| `cp` | YES | YES | n/a | n/a |
+| `pcn` | YES | YES | 1.5 | 1.5 |
+| `wsp` | YES | YES | 1.5 | 1.5 |
+| `mismatch-trt-ftx` | NO (48 missing) | YES | MISSING (kids 1.5.1,1.5.2) | 1.5 |
 
-## TRT / plh-goby (`trt-9999997-surfaces.html`)
+## Must1 (mismatch-trt-ftx)
 
-| Surface | Warranty shown |
-|---------|----------------|
-| Header bar | **1.5 Warranty and Limitations** |
-| TOC | **1.5 Warranty and Limitations** |
-| Nav / xref | **1.5 Warranty and Limitations** |
-| Print | (no Warranty parent heading in WET print body for this fixture; header/TOC/nav still densify to 1.5) |
+FTX fixed under TRT `plh-goby` + hide stock 1.5/1.6. On main, print body is
+`1.4 → 1.5.1 → 1.5.2` (no Warranty parent) while TOC still lists wet-outline
+ghosts. After: TOC and print both densify to `1.4 → 1.5 → 1.5.1 → 1.5.2`.
 
-Root fix: `displaySubGroupLabel` in `src/lib/om-subgroup-label.ts`; OmBuilderCanvas gray bars use it. TOC/print numbering untouched (freeze 31/31).
+PDFs: `before/mismatch-trt-ftx-9999997-full.pdf`, `after/mismatch-trt-ftx-9999997-full.pdf`.
 
+## Also from main (#155 densified numbers)
+
+Surface cross-checks: `fb-9999997-surfaces.html`, `trt-9999997-surfaces.html`.
+Real Chrome shots for gray-bar 1.7→1.5: see `shots/real/MANIFEST.md`.
