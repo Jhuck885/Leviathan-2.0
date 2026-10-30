@@ -19,7 +19,7 @@ import { renderSectionTableHtml } from '../src/lib/om-preview-media.ts';
 import { serializeCellAlert, type SectionTable } from '../src/lib/om-media.ts';
 
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
-const OUT = '/workspace/lev2-alert-in-cell/shots';
+const OUT = path.join(ROOT, 'shots', 'alert-in-cell');
 const CHROME = [process.env.CHROME_BIN, '/usr/bin/google-chrome', '/usr/bin/google-chrome-stable'].find(
   (p): p is string => !!p && existsSync(p),
 )!;
@@ -218,7 +218,8 @@ function printToPdf(htmlPath: string, pdfPath: string) {
     }, 60000);
     p.on('exit', (code) => {
       clearTimeout(timer);
-      code === 0 ? resolve() : reject(new Error('print-to-pdf exit ' + code));
+      if (code === 0) resolve();
+      else reject(new Error('print-to-pdf exit ' + code));
     });
   });
 }
@@ -291,7 +292,7 @@ async function shotPrint(book: 'FB' | 'TRT') {
   await withChrome(900, file, async (run, send, sessionId) => {
     await run(`(() => { const el = document.querySelector('.om-safety-alert--bare'); if (el) el.scrollIntoView({ block: 'center' }); })()`);
     await run('new Promise((r) => setTimeout(r, 100))');
-    const clip = await run<any>(`(() => {
+    const clip = await run<{ x: number; y: number; width: number; height: number }>(`(() => {
       const alert = document.querySelector('.om-safety-alert--bare');
       const table = document.querySelector('table.om-grid');
       const el = table || alert;
@@ -319,14 +320,90 @@ async function ensureTextPdf(book: 'FB' | 'TRT') {
     console.log('keep text-pdf', book);
     return;
   }
+  void book;
+  console.log('text-pdf missing for', book, '- leaving for vitest regen if needed');
+}
+
+
+/** Designer #158 Must re-gate: Chrome print crop of cell where body wraps 2+ lines under WARNING:. */
+async function shotWrapPrint(book: 'FB' | 'TRT') {
   const blue = brandTableBlue(book);
-  const tableHtml = renderSectionTableHtml(filterFansTable(), blue);
+  // Narrow Maintenance column so the stock Filter Fans WARNING wraps to 2+ lines.
+  const table: SectionTable = {
+    ...filterFansTable(),
+    colWidths: [28, 72],
+  };
+  const tableHtml = renderSectionTableHtml(table, blue);
   const css = buildPrintCss(blue, book);
   const fullHtml =
-    `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head>` +
-    `<body><div id="om-root"><h3>5.1 Filter Fans</h3>${tableHtml}</div></body></html>`;
-  // Prefer DOMParser path: use linkedom-free approach via vitest later; here just keep existing.
-  console.log('text-pdf missing for', book, '- leaving for vitest regen if needed');
+    `<!doctype html><html><head><meta charset="utf-8"><style>${css}
+      /* Letter content width ≈ print body; force wrap for Designer crop */
+      #om-root { max-width: 540px; margin: 24px; }
+      table.om-grid { width: 100%; }
+    </style></head>` +
+    `<body><div id="om-root"><h3 data-sec="5.1">5.1 Filter Fans</h3>${tableHtml}</div></body></html>`;
+
+  const htmlPath = path.join(OUT, `${book.toLowerCase()}-wrap-print.html`);
+  writeFileSync(htmlPath, fullHtml);
+  const pdfPath = path.join(OUT, `${book.toLowerCase()}-wrap-print.pdf`);
+  await printToPdf(htmlPath, pdfPath);
+
+  // CDP crop of the bare alert after loading the same print HTML (real Chrome).
+  const dir = mkdtempSync(path.join(tmpdir(), 'om-alert-wrap-'));
+  const file = path.join(dir, 'wrap.html');
+  writeFileSync(file, fullHtml.replace(/page-break-[^;]+;/g, ''));
+  await withChrome(720, file, async (run, send, sessionId) => {
+    await run(`(() => { const el = document.querySelector('.om-safety-alert--bare'); if (el) el.scrollIntoView({ block: 'center' }); })()`);
+    await run('new Promise((r) => setTimeout(r, 120))');
+    const meta = await run<{
+      clip: { x: number; y: number; width: number; height: number };
+      lines: number;
+      labelX: number;
+      line2X: number | null;
+    } | null>(`(() => {
+      const alert = document.querySelector('.om-safety-alert--bare');
+      const text = document.querySelector('.om-safety-text');
+      const label = document.querySelector('.om-safety-label');
+      const msg = document.querySelector('.om-safety-msg');
+      const cell = alert?.closest('td') || alert;
+      if (!alert || !text || !label || !msg || !cell) return null;
+      const cr = cell.getBoundingClientRect();
+      const ar = alert.getBoundingClientRect();
+      const lr = label.getBoundingClientRect();
+      // Client rects of message text — second rect is wrapped line 2 when present
+      const range = document.createRange();
+      range.selectNodeContents(msg);
+      const rects = Array.from(range.getClientRects()).filter((r) => r.width > 2 && r.height > 2);
+      const line2 = rects.length > 1 ? rects[1] : null;
+      return {
+        clip: {
+          x: Math.max(0, cr.left - 8),
+          y: Math.max(0, Math.min(cr.top, ar.top) - 8),
+          width: Math.min(window.innerWidth - 8, Math.max(cr.width, ar.width) + 16),
+          height: Math.min(window.innerHeight - 8, Math.max(cr.height, ar.bottom - Math.min(cr.top, ar.top)) + 16),
+        },
+        lines: rects.length,
+        labelX: lr.left,
+        line2X: line2 ? line2.left : null,
+      };
+    })()`);
+    if (!meta) throw new Error('wrap crop: missing alert DOM for ' + book);
+    if (meta.lines < 2) throw new Error('wrap crop: message did not wrap to 2+ lines for ' + book + ' (lines=' + meta.lines + ')');
+    // Line 2 should hang near WARNING: (label), not indented to body start (~label+70px).
+    if (meta.line2X != null && Math.abs(meta.line2X - meta.labelX) > 8) {
+      throw new Error(
+        'wrap crop: line2 x=' + meta.line2X + ' not under label x=' + meta.labelX + ' for ' + book,
+      );
+    }
+    const shot = (await send(
+      'Page.captureScreenshot',
+      { format: 'png', clip: { ...meta.clip, scale: 2 }, fromSurface: true },
+      sessionId,
+    )) as { data: string };
+    writeFileSync(path.join(OUT, `wrap-${book.toLowerCase()}.png`), Buffer.from(shot.data, 'base64'));
+    console.log('wrap', book, { lines: meta.lines, labelX: meta.labelX, line2X: meta.line2X });
+  });
+  rmSync(dir, { recursive: true, force: true });
 }
 
 const { js, css } = await bundleEditor();
@@ -335,6 +412,8 @@ for (const book of ['FB', 'TRT'] as const) {
   await shotEditor(book, { js, css });
   console.log('print', book);
   await shotPrint(book);
+  console.log('wrap', book);
+  await shotWrapPrint(book);
   await ensureTextPdf(book);
 }
 console.log('DONE shots →', OUT);

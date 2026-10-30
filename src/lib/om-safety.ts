@@ -65,7 +65,8 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
   if (opts?.bare) {
     // Inline !important so print CSS (.om-safety-alert { border… !important }) does not re-box,
     // and so OM_GRID_STYLE / OM_PRINT_TABLE_BORDER_CSS stay byte-identical for freeze.
-    // Hanging layout: icon | bold signal word | body (same class hooks as section alerts for text-PDF).
+    // Hanging layout (VERT ref): icon column | ONE text block with signal word + body inline so
+    // wrapped lines align under WARNING: (not under the body start). Same class hooks for text-PDF.
     const s = SAFETY_ICON_SIZE_PX;
     const bareIcon = icon.replace(
       /style="[^"]*"/,
@@ -80,13 +81,12 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
       `page-break-inside:auto !important;break-inside:auto !important;` +
       `">` +
       `<div class="om-safety-icon" style="padding:0;border:none !important;flex-shrink:0;line-height:0;">${bareIcon}</div>` +
-      `<div class="om-safety-label" style="` +
-      `font-weight:700;letter-spacing:0.03em;border:none !important;padding:0;margin:0;` +
-      `flex-shrink:0;line-height:1.35;` +
-      `">${label}:</div>` +
-      `<div class="om-safety-msg" style="` +
-      `flex:1;min-width:0;padding:0;border:none !important;display:block;line-height:1.35;` +
-      `">${bodyHtml}</div>` +
+      `<div class="om-safety-text" style="` +
+      `flex:1;min-width:0;padding:0;border:none !important;margin:0;line-height:1.35;` +
+      `">` +
+      `<strong class="om-safety-label" style="font-weight:700;letter-spacing:0.03em;">${label}:</strong>` +
+      ` <span class="om-safety-msg">${bodyHtml}</span>` +
+      `</div>` +
       `</div>`
     );
   }

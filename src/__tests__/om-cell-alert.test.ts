@@ -108,6 +108,16 @@ describe('bare in-cell HTML', () => {
     expect(box.querySelector('.om-safety-icon img')?.getAttribute('alt')).toBe('WARNING');
     expect(box.querySelector('.om-safety-label')!.textContent).toBe('WARNING:');
     expect(box.querySelector('.om-safety-msg')!.textContent).toContain('Remove all power');
+    // Wrap alignment (Designer #158 Must): label + message share ONE text container beside the icon
+    // so line 2 hangs under WARNING:, not under the body start. Not a 3-col flex of icon|label|msg.
+    const label = box.querySelector('.om-safety-label')!;
+    const msg = box.querySelector('.om-safety-msg')!;
+    expect(label.parentElement).toBe(msg.parentElement);
+    expect(label.parentElement!.classList.contains('om-safety-text')).toBe(true);
+    expect(label.parentElement!.parentElement).toBe(box);
+    expect(box.querySelectorAll(':scope > .om-safety-icon, :scope > .om-safety-text')).toHaveLength(2);
+    expect(box.querySelector(':scope > .om-safety-label')).toBeNull();
+    expect(box.querySelector(':scope > .om-safety-msg')).toBeNull();
     // Not the 3-col bordered grid
     expect(box.getAttribute('style')).not.toContain('grid-template-columns:48px');
   });
