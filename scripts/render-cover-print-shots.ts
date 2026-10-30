@@ -135,27 +135,21 @@ ${css}
 }
 
 function chromePrintToPdf(htmlPath: string, pdfPath: string) {
-  // headless=new + default zygote hangs under box load; old + no-sandbox is reliable here.
-  const profile = mkdtempSync(path.join(tmpdir(), 'chrome-print-'));
-  try {
-    execFileSync(
-      CHROME!,
-      [
-        '--headless=old',
-        '--no-sandbox',
-        '--disable-gpu',
-        '--disable-dev-shm-usage',
-        `--user-data-dir=${profile}`,
-        '--no-pdf-header-footer',
-        '--no-margins',
-        `--print-to-pdf=${pdfPath}`,
-        `file://${htmlPath}`,
-      ],
-      { stdio: ['ignore', 'pipe', 'pipe'], timeout: 180_000 }
-    );
-  } finally {
-    rmSync(profile, { recursive: true, force: true });
-  }
+  // On this box: --user-data-dir hangs; headless=old + no-sandbox alone is reliable (~0.5s).
+  execFileSync(
+    CHROME!,
+    [
+      '--headless=old',
+      '--no-sandbox',
+      '--disable-gpu',
+      '--disable-dev-shm-usage',
+      '--no-pdf-header-footer',
+      '--no-margins',
+      `--print-to-pdf=${pdfPath}`,
+      `file://${htmlPath}`,
+    ],
+    { stdio: ['ignore', 'pipe', 'pipe'], timeout: 60_000 }
+  );
 }
 
 function pdfPageCount(pdfPath: string): number {
