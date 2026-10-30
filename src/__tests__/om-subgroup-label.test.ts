@@ -66,6 +66,22 @@ describe('displaySubGroupLabel', () => {
     expect(label).not.toMatch(/1\.7/);
   });
 
+
+  it('densifies a leaf subgroup key from displayForTemplateKey (1.6 Temporary Storage → 1.5)', () => {
+    // Prod finding after #155: parentSlotId("1.6") is empty so a parentSlot-only
+    // resolver fell back to template "1.6" while TOC densified s1_6 → 1.5.
+    const label = displaySubGroupLabel({
+      key: '1.6',
+      label: '1.6 Temporary Storage',
+      visibleFields: [{ id: 's1_6', templateNum: '1.6' }],
+      displayForTemplateKey: (k) => (k === '1.6' ? '1.5' : k),
+      displayForField: (id, tn) => (id === 's1_6' ? '1.5' : tn),
+      parentHeadings: {},
+    });
+    expect(label).toBe('1.5 Temporary Storage');
+    expect(label).not.toMatch(/^1\.6\b/);
+  });
+
   it('rewrites a range from visible densified first–last (hidden 2.5 → 2.1 – 2.5)', () => {
     const densify: Record<string, string> = {
       '2.1': '2.1',

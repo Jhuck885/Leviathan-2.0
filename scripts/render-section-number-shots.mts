@@ -10,6 +10,7 @@ import {
   emptySectionOverrides,
   buildEffectiveToc,
   resolveSectionNum,
+  resolveParentNum,
   isHidden,
   type SectionOverrides,
 } from '../src/lib/om-section-overrides.ts';
@@ -18,7 +19,7 @@ import { emptyCover } from '../src/lib/om-front-matter.ts';
 import { listXrefTargets, type XrefModel } from '../src/lib/om-xref.ts';
 import { displayDensifiedFromState } from '../src/lib/om-major-headings.ts';
 import { displaySubGroupLabel, titleFromTemplateLabel } from '../src/lib/om-subgroup-label.ts';
-import { parentSlotId, displaySectionNum } from '../src/lib/om-section-numbering.ts';
+import { displaySectionNum } from '../src/lib/om-section-numbering.ts';
 import {
   builderEditState,
   hideSectionsEdit,
@@ -110,8 +111,7 @@ function run(name: string, ctx: Record<string, unknown>) {
 
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
-  const parentDisplay = (tn: string) =>
-    resolveSectionNum(parentSlotId(tn), tn, densOverrides);
+  const parentDisplay = (tn: string) => resolveParentNum(tn, tpl.fixed, densOverrides);
 
   const headers: { key: string; label: string }[] = [];
   const inlines: { id: string; label: string }[] = [];
@@ -149,7 +149,6 @@ function run(name: string, ctx: Record<string, unknown>) {
   const warrantyToc = toc.find((e) => /Warranty/i.test(e.title) && String(e.num).split('.').length === 2);
   const warrantyNav = nav.find((t) => /Warranty/i.test(t.title) && String(t.num).split('.').length === 2);
   const warrantyPrint = print.find((p) => /Warranty/i.test(p.title) && String(p.num).split('.').length === 2);
-  const warrantyInline = inlines.find((i) => /Warranty/i.test(i.label) && !/\.\d+\s/.test(i.label.split(' ')[0] + ' '));
 
   const esc = (s: string) =>
     s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');

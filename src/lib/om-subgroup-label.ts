@@ -71,7 +71,11 @@ export type DisplaySubGroupLabelInput = {
   label: string;
   /** Visible (non-hidden) fields in document order, with their template numbers. */
   visibleFields: readonly { id: string; templateNum: string }[];
-  /** Densified display number for a template section key (e.g. parent '1.7' → '1.5'). */
+  /**
+   * Densified display number for a subgroup key (leaf '1.6' → '1.5', parent '1.7' → '1.5').
+   * Must be resolveParentNum (or equivalent over the densified map) — never raw template /
+   * parentSlotId-only fallback, which leaves leaf bars stale after mid-section delete.
+   */
   displayForTemplateKey: (templateNum: string) => string;
   /** Densified display number for a fixed field id. */
   displayForField: (id: string, templateNum: string) => string;

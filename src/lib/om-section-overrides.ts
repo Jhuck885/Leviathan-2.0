@@ -184,7 +184,8 @@ export function numToFixedId(fixed: FixedSection[]): Record<string, string> {
   return m;
 }
 
-function resolveParentNum(
+/** Densified number for a subgroup/parent template key (leaf field or reserved parent). Same map TOC uses. */
+export function resolveParentNum(
   templateNum: string,
   fixed: FixedSection[],
   overrides: SectionOverrides
