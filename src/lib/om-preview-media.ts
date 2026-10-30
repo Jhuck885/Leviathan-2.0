@@ -14,6 +14,8 @@ import {
   syncedRowKinds,
   tableCellAlign,
   parseCellChoices,
+  parseCellBody,
+  cellHasAlertMarker,
 } from './om-media';
 import { renderOneFigureHtml } from './om-figure-html';
 import { MAJOR_SECTION_COUNT } from './om-template';
@@ -33,12 +35,52 @@ function choiceBox(on: boolean): string {
   return `<span style="display:inline-block;width:11px;height:11px;min-width:11px;border:1px solid #111;text-align:center;line-height:9px;font-size:9px;margin-right:4px;vertical-align:middle;font-family:${OM_FONT_STACK};">${on ? '✓' : ''}</span>`;
 }
 
-function cellHtml(s: string, linkColor: string, align: 'left' | 'center' | 'right' = 'left'): string {
+function cellBodyHtml(
+  rest: string,
+  linkColor: string,
+  align: 'left' | 'center' | 'right',
+  legend?: unknown
+): string {
+  // No marker: identical to the pre-alert path (freeze byte-identity).
+  if (!cellHasAlertMarker(rest)) {
+    return rest.trim()
+      ? formatRichText(rest, { linkColor, ...(align === 'left' ? {} : { align }) })
+      : '';
+  }
+  const parts = parseCellBody(rest);
+  let html = '';
+  parts.forEach((part) => {
+    if (part.kind === 'text') {
+      const t = part.text;
+      if (!t.trim()) return;
+      html += formatRichText(t, { linkColor, ...(align === 'left' ? {} : { align }) });
+      return;
+    }
+    html += renderSafetyAlertHtml(
+      { id: 'cell-alert', type: part.type, message: part.message },
+      linkColor,
+      legend,
+      { bare: true }
+    );
+  });
+  return html;
+}
+
+function cellHtml(
+  s: string,
+  linkColor: string,
+  align: 'left' | 'center' | 'right' = 'left',
+  legend?: unknown
+): string {
   const { choices, rest } = parseCellChoices(s);
-  const body = rest.trim()
-    ? formatRichText(rest, { linkColor, ...(align === 'left' ? {} : { align }) })
-    : '';
-  if (!choices.length) return body || formatRichText(s, { linkColor, ...(align === 'left' ? {} : { align }) });
+  const body = cellBodyHtml(rest, linkColor, align, legend);
+  if (!choices.length) {
+    // Match prior fallback when rest is empty after trim and there are no choices.
+    if (!cellHasAlertMarker(rest) && !body) {
+      return formatRichText(s, { linkColor, ...(align === 'left' ? {} : { align }) });
+    }
+    return body;
+  }
   let html = body;
   html += `<div style="display:grid;grid-template-columns:1fr 1fr;gap:3px 14px;${body ? 'margin-top:4px;' : ''}">`;
   choices.forEach((choice) => {
@@ -91,7 +133,7 @@ function renderTocTable(tbl: SectionTable): string {
   return html;
 }
 
-function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string): string {
+function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string, legend?: unknown): string {
   const widths =
     tbl.colWidths && tbl.colWidths.length === tbl.headers.length
       ? tbl.colWidths
@@ -163,7 +205,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
       if (merged?.covered.has(`${ri}:${ci}`)) return;
       const span = merged?.span.get(`${ri}:${ci}`);
       const align = tableCellAlign(tbl, ri, ci);
-      html += `<td${span ? ` class="om-merged" rowspan="${span}"` : ''} style="${cellCss}text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${cellHtml(cell, blue, align)}</td>`;
+      html += `<td${span ? ` class="om-merged" rowspan="${span}"` : ''} style="${cellCss}text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${cellHtml(cell, blue, align, legend)}</td>`;
     });
     html += `</tr>`;
   });
@@ -178,10 +220,10 @@ export function renderStandaloneTableHtml(tbl: SectionTable, projectType: string
 }
 
 /** One table as it prints in a section body (Attachment Index, info table, or grid table with its caption). */
-export function renderSectionTableHtml(tbl: SectionTable, blue: string, caption?: string): string {
+export function renderSectionTableHtml(tbl: SectionTable, blue: string, caption?: string, legend?: unknown): string {
   if (tbl.variant === 'toc') return renderTocTable(tbl);
-  if (tbl.variant === 'info') return renderGridTable(tbl, blue);
-  return renderGridTable(tbl, blue, caption);
+  if (tbl.variant === 'info') return renderGridTable(tbl, blue, undefined, legend);
+  return renderGridTable(tbl, blue, caption, legend);
 }
 
 /** One table as it prints on a full page or the revision page (no caption). */
@@ -240,7 +282,7 @@ export function renderMediaHtml(
     }
     const tbl = media.tables.find((t) => t.id === ref.id);
     if (!tbl) return;
-    html += renderSectionTableHtml(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`));
+    html += renderSectionTableHtml(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`), safetyLegend);
   });
 
   return html;

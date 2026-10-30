@@ -8,7 +8,7 @@ import {
   OM_FONT_STACK,
 } from './om-media';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
-import { escHtml, formatRichText } from './om-rich-text';
+import { escHtml, formatInlineMarks, formatRichText } from './om-rich-text';
 import { legendOverrideFor, resolveSafetyLegend } from './om-safety-legend';
 
 const LINE = '#111';
@@ -53,7 +53,43 @@ function iconHtml(type: SafetyAlertType): string {
  */
 export const SAFETY_LABEL_COL_PX = 96;
 
-function alertBoxHtml(icon: string, label: string, bodyHtml: string): string {
+export type AlertBoxOptions = {
+  /**
+   * In-cell alerts only: no box or column borders, no page-break-inside:avoid.
+   * Hanging icon + bold signal word + body (VERT reference). Section alerts omit this.
+   */
+  bare?: boolean;
+};
+
+function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: AlertBoxOptions): string {
+  if (opts?.bare) {
+    // Inline !important so print CSS (.om-safety-alert { border… !important }) does not re-box,
+    // and so OM_GRID_STYLE / OM_PRINT_TABLE_BORDER_CSS stay byte-identical for freeze.
+    // Hanging layout (VERT ref): icon column | ONE text block with signal word + body inline so
+    // wrapped lines align under WARNING: (not under the body start). Same class hooks for text-PDF.
+    const s = SAFETY_ICON_SIZE_PX;
+    const bareIcon = icon.replace(
+      /style="[^"]*"/,
+      `style="width:${s}px;height:${s}px;max-width:${s}px;max-height:${s}px;display:block;flex-shrink:0;"`
+    );
+    return (
+      `<div class="om-safety-alert om-safety-alert--bare" style="` +
+      `display:flex;align-items:flex-start;gap:6px;` +
+      `width:auto;max-width:100%;box-sizing:border-box;` +
+      `border:none !important;margin:6px 0 8px;padding:0;` +
+      `font-family:${OM_FONT_STACK};font-size:11px;background:transparent;` +
+      `page-break-inside:auto !important;break-inside:auto !important;` +
+      `">` +
+      `<div class="om-safety-icon" style="padding:0;border:none !important;flex-shrink:0;line-height:0;">${bareIcon}</div>` +
+      `<div class="om-safety-text" style="` +
+      `flex:1;min-width:0;padding:0;border:none !important;margin:0;line-height:1.35;` +
+      `">` +
+      `<strong class="om-safety-label" style="font-weight:700;letter-spacing:0.03em;">${label}:</strong>` +
+      ` <span class="om-safety-msg">${bodyHtml}</span>` +
+      `</div>` +
+      `</div>`
+    );
+  }
   return (
     `<div class="om-safety-alert" style="` +
     `display:grid;grid-template-columns:48px ${SAFETY_LABEL_COL_PX}px 1fr;` +
@@ -168,13 +204,16 @@ export function effectiveAlertLabel(type: SafetyAlertType, legend?: unknown): st
 export function renderSafetyAlertHtml(
   alert: SectionSafetyAlert,
   linkColor = '#00468B',
-  legend?: unknown
+  legend?: unknown,
+  opts?: AlertBoxOptions
 ): string {
   const eff = effectiveAlertText(alert, legend);
   const body = eff.definitionFromLegend
     ? legendDefinitionHtml(eff.message)
-    : formatRichText(eff.message || '\u2014', { linkColor });
-  return alertBoxHtml(iconHtml(safeAlertType(alert.type)), escHtml(eff.label), body);
+    : opts?.bare && !/\r|\n/.test(eff.message || '')
+      ? formatInlineMarks(eff.message || '\u2014')
+      : formatRichText(eff.message || '\u2014', { linkColor });
+  return alertBoxHtml(iconHtml(safeAlertType(alert.type)), escHtml(eff.label), body, opts);
 }
 
 export function renderSafetyAlertsHtml(

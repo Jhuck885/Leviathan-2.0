@@ -507,6 +507,93 @@ export function serializeCell(rest: string, choices: CellChoice[]): string {
   return `${body}\n${lines.join('\n')}`;
 }
 
+/** One in-cell safety alert stored as `{alert:TYPE}message{/alert}` inside the cell string. */
+export interface CellAlert {
+  type: SafetyAlertType;
+  message: string;
+}
+
+/** Ordered pieces of a cell body: plain/rich text and in-cell alerts. */
+export type CellBodyPart =
+  | { kind: 'text'; text: string }
+  | { kind: 'alert'; type: SafetyAlertType; message: string };
+
+function knownCellAlertType(raw: string): SafetyAlertType | null {
+  return (SAFETY_ALERT_TYPES as readonly string[]).includes(raw) ? (raw as SafetyAlertType) : null;
+}
+
+/** Serialize one in-cell alert marker. */
+export function serializeCellAlert(type: SafetyAlertType, message: string): string {
+  return `{alert:${type}}${String(message || '')}{/alert}`;
+}
+
+/** True when the cell string holds at least one known-level in-cell alert marker. */
+export function cellHasAlertMarker(text: string): boolean {
+  return parseCellBody(String(text || '')).some((p) => p.kind === 'alert');
+}
+
+/**
+ * Split a cell body (the `rest` from parseCellChoices) into text and alert parts in order.
+ * Cells with no marker yield a single text part (or nothing when empty).
+ */
+export function parseCellBody(rest: string): CellBodyPart[] {
+  const raw = String(rest || '');
+  if (!raw) return [];
+  const parts: CellBodyPart[] = [];
+  let last = 0;
+  const re = /\{alert:([A-Za-z0-9_]+)\}([\s\S]*?)\{\/alert\}/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(raw))) {
+    if (m.index > last) parts.push({ kind: 'text', text: raw.slice(last, m.index) });
+    const type = knownCellAlertType(m[1]);
+    if (type) {
+      parts.push({ kind: 'alert', type, message: m[2] });
+    } else {
+      // Unknown LEVEL: leave the wire text as-is (do not coerce to NOTE).
+      parts.push({ kind: 'text', text: m[0] });
+    }
+    last = m.index + m[0].length;
+  }
+  if (last < raw.length) parts.push({ kind: 'text', text: raw.slice(last) });
+  if (!parts.length) parts.push({ kind: 'text', text: raw });
+  return parts;
+}
+
+/**
+ * Plain text of a table cell for search / spell / issue-check corpora.
+ * Runs parseCellChoices then parseCellBody so `{alert:…}` / `{check:…}` wire never
+ * appears — only plain segments, alert messages, and choice labels.
+ */
+export function cellIndexText(cell: string): string {
+  const { choices, rest } = parseCellChoices(String(cell ?? ''));
+  let body = '';
+  for (const p of parseCellBody(rest)) {
+    body += p.kind === 'text' ? p.text : p.message;
+  }
+  const labels = choices.map((c) => c.label).filter((l) => String(l || '').trim());
+  if (!labels.length) return body;
+  if (!body.trim()) return labels.join('\n');
+  return `${body.replace(/\n+$/g, '')}\n${labels.join('\n')}`;
+}
+
+/** Join text and alert parts back into a cell body string. */
+export function serializeCellBody(parts: CellBodyPart[]): string {
+  return parts
+    .map((p) => (p.kind === 'text' ? p.text : serializeCellAlert(p.type, p.message)))
+    .join('');
+}
+
+/**
+ * Apply a text transform to each plain/rich segment only. Alert markers are never passed
+ * through the transform, so bold wrap (and similar) cannot swallow a marker.
+ */
+export function mapCellBodyText(rest: string, mapText: (text: string) => string): string {
+  const parts = parseCellBody(rest);
+  if (!parts.some((p) => p.kind === 'alert')) return mapText(rest);
+  return serializeCellBody(
+    parts.map((p) => (p.kind === 'text' ? { kind: 'text' as const, text: mapText(p.text) } : p))
+  );
+}
 export function headerRowCells(colCount: number, label = ''): string[] {
   const cols = Math.max(colCount, 1);
   return Array.from({ length: cols }, (_, i) => (i === 0 ? label : ''));

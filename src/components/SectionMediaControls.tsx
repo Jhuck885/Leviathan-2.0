@@ -34,12 +34,17 @@ import {
   dropTableColumn,
   parseCellChoices,
   serializeCell,
+  parseCellBody,
+  serializeCellBody,
+  serializeCellAlert,
+  mapCellBodyText,
   isTableLocked,
   withTableLocked,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { SectionFigureCards } from './SectionFigureCards';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
+import { OmCellSafetyAlert } from './OmCellSafetyAlert';
 import { effectiveAlertLabel } from '@/lib/om-safety';
 import { useSafetyLegend, useSetSafetyLegend } from './om-safety-legend-context';
 import { SafetyLegendEditor } from './SafetyLegendEditor';
@@ -119,6 +124,19 @@ function GrowingCell({
       style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none', textAlign: style?.textAlign }}
     />
   );
+}
+
+
+function insertCellAlert(rest: string, type: SafetyAlertType): string {
+  const marker = serializeCellAlert(type, SAFETY_ALERT_DEFS[type].definition);
+  const body = String(rest || '').replace(/\n+$/g, '');
+  return body ? `${body}\n${marker}` : marker;
+}
+
+function cellRestIsBold(rest: string): boolean {
+  const texts = parseCellBody(rest).filter((p) => p.kind === 'text' && p.text.trim());
+  if (!texts.length) return false;
+  return texts.every((p) => p.kind === 'text' && isWrappedBold(p.text));
 }
 
 interface Props {
@@ -1028,14 +1046,63 @@ export function SectionMediaControls({
                     }
                     return (
                     <td key={ci} rowSpan={span} className="border border-gray-200 p-0 align-top">
-                      {(parsed.rest.trim() || !parsed.choices.length) && (
-                        <GrowingCell
-                          value={parsed.rest}
-                          onChange={(next) => writeCell(next, parsed.choices)}
-                          className="w-full px-2 py-1 text-[11px] block"
-                          style={{ textAlign: align }}
-                        />
-                      )}
+                      {(() => {
+                        const bodyParts = parseCellBody(parsed.rest);
+                        const hasAlert = bodyParts.some((p) => p.kind === 'alert');
+                        const writeParts = (parts: typeof bodyParts) =>
+                          writeCell(serializeCellBody(parts), parsed.choices);
+                        if (!hasAlert) {
+                          return (parsed.rest.trim() || !parsed.choices.length) ? (
+                            <GrowingCell
+                              value={parsed.rest}
+                              onChange={(next) => writeCell(next, parsed.choices)}
+                              className="w-full px-2 py-1 text-[11px] block"
+                              style={{ textAlign: align }}
+                            />
+                          ) : null;
+                        }
+                        return bodyParts.map((part, pi) => {
+                          if (part.kind === 'text') {
+                            if (!part.text.trim() && bodyParts.length > 1) return null;
+                            return (
+                              <GrowingCell
+                                key={`t${pi}`}
+                                value={part.text}
+                                onChange={(next) =>
+                                  writeParts(
+                                    bodyParts.map((p, i) =>
+                                      i === pi ? { kind: 'text' as const, text: next } : p
+                                    )
+                                  )
+                                }
+                                className="w-full px-2 py-1 text-[11px] block"
+                                style={{ textAlign: align }}
+                              />
+                            );
+                          }
+                          return (
+                            <OmCellSafetyAlert
+                              key={`a${pi}`}
+                              type={part.type}
+                              message={part.message}
+                              onChange={(patch) =>
+                                writeParts(
+                                  bodyParts.map((p, i) =>
+                                    i === pi && p.kind === 'alert'
+                                      ? {
+                                          kind: 'alert' as const,
+                                          type: patch.type ?? p.type,
+                                          message: patch.message ?? p.message,
+                                        }
+                                      : p
+                                  )
+                                )
+                              }
+                              onRemove={() => writeParts(bodyParts.filter((_, i) => i !== pi))}
+                            />
+                          );
+                        });
+                      })()}
                       {parsed.choices.map((choice, n) => (
                         <span key={n} className="flex items-center gap-1 px-1 py-0.5">
                           <input
@@ -1080,10 +1147,22 @@ export function SectionMediaControls({
                           items={[
                             { label: 'Add choice', onSelect: () => writeCell(parsed.rest, [...parsed.choices, { on: false, label: '' }]) },
                             { kind: 'separator' },
+                            { kind: 'header', label: 'Insert safety alert' },
+                            ...SAFETY_ALERT_TYPES.map((t) => ({
+                              label: effectiveAlertLabel(t, safetyLegend),
+                              onSelect: () => writeCell(insertCellAlert(parsed.rest, t), parsed.choices),
+                            })),
+                            { kind: 'separator' },
                             { label: 'Merge with cell below', disabled: !canMergeDown(tbl, ri, ci), onSelect: () => updateTable(tbl.id, mergeDown(tbl, ri, ci)) },
                             ...(span ? [{ label: 'Unmerge', onSelect: () => updateTable(tbl.id, unmergeCell(tbl, ri, ci)) }] : []),
                             { kind: 'separator' },
-                            { kind: 'check', label: 'Bold', checked: isWrappedBold(parsed.rest), onSelect: () => writeCell(toggleWrappedBold(parsed.rest), parsed.choices) },
+                            {
+                              kind: 'check',
+                              label: 'Bold',
+                              checked: cellRestIsBold(parsed.rest),
+                              onSelect: () =>
+                                writeCell(mapCellBodyText(parsed.rest, toggleWrappedBold), parsed.choices),
+                            },
                             { kind: 'separator' },
                             ...(['left', 'center', 'right'] as const).map((a) => ({
                               kind: 'check' as const,
