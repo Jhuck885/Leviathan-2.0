@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { act, createElement } from 'react';
+import { act, createElement, type ReactNode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
@@ -79,12 +79,21 @@ describe('ordered text box on the canvas', () => {
   });
 
   it('puts the move buttons above the box, not in a column beside it', async () => {
+    // Mirror TextBoxEditor: MoveButtons arrive as `leading` and sit in the toolbar
+    // row above the box body (Designer Must 2 — inline with Border/Remove), not in a
+    // flex column beside the box. The mock must accept leading or the buttons vanish.
     await act(async () =>
       root.render(
         createElement(SectionMediaControls, {
           media: media(boxes('ordered'), true),
           onChange: () => {},
-          renderTextBox: (box: SectionTextBox) => createElement('div', { 'data-box': box.id }, box.content),
+          renderTextBox: (box: SectionTextBox, leading?: ReactNode) =>
+            createElement(
+              'div',
+              null,
+              createElement('div', { 'data-toolbar': true }, leading),
+              createElement('div', { 'data-box': box.id, className: 'min-w-0' }, box.content)
+            ),
         })
       )
     );
@@ -93,9 +102,10 @@ describe('ordered text box on the canvas', () => {
     for (const row of rows) {
       // Stacked: the row is not a flex row, the buttons come first, and the box column holds no buttons.
       expect(row.className.split(/\s+/)).not.toContain('flex');
-      const [controls, body] = [...row.children];
+      const wrap = row.children[0] as HTMLElement;
+      const [controls, body] = [...wrap.children];
       expect(controls.querySelector('button[title="Move up"]')).not.toBeNull();
-      expect(body.querySelector('[data-box]')).not.toBeNull();
+      expect(body.querySelector('[data-box]') || (body as HTMLElement).getAttribute('data-box')).toBeTruthy();
       expect(body.querySelector('button[title="Move up"]')).toBeNull();
       expect(body.className.split(/\s+/)).not.toContain('flex-1');
     }

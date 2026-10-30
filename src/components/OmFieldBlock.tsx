@@ -13,6 +13,7 @@ import {
   type SectionMedia,
   type SectionTextBox,
   getMedia,
+  appendOrderedTextBox,
   orderedTextBoxIds,
   sectionTextBoxes,
   tableHeaderBlue,
@@ -71,14 +72,18 @@ interface Props {
 export function TextBoxEditor({
   box,
   onChange,
+  leading,
 }: {
   box: SectionTextBox;
   onChange: (next: SectionTextBox | undefined) => void;
+  /** MoveButtons (or similar) rendered inline at the left of Border / Remove box. */
+  leading?: ReactNode;
 }) {
   const width = resolvedTableWidth(box.widthPct);
   return (
     <div className="mt-2" style={{ width: `${width}%`, marginLeft: 'auto', marginRight: 'auto' }}>
       <div className="flex flex-wrap items-center gap-1 mb-1">
+        {leading}
         <button
           type="button"
           onClick={() => onChange({ ...box, border: box.border === false })}
@@ -167,10 +172,11 @@ export function OmFieldBlock({
   const wide = !inWide && (landscape || !!landscapeFrom);
   const boxes = sectionTextBoxes(media);
   const orderedBoxes = orderedTextBoxIds(media);
-  const renderBoxEditor = (box: SectionTextBox) => (
+  const renderBoxEditor = (box: SectionTextBox, leading?: ReactNode) => (
     <TextBoxEditor
       key={box.id}
       box={box}
+      leading={leading}
       onChange={(next) =>
         onMediaChange(id, {
           ...media,
@@ -184,19 +190,13 @@ export function OmFieldBlock({
   );
 
   const addTextBox = (border = true) => {
-    onMediaChange(id, {
-      ...media,
-      textBox: undefined,
-      textBoxes: [
-        ...boxes,
-        {
-          id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
-          content: '',
-          align: 'left',
-          border,
-        },
-      ],
-    });
+    const box = {
+      id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
+      content: '',
+      align: 'left' as const,
+      border,
+    };
+    onMediaChange(id, appendOrderedTextBox(media, box));
   };
   const isHmiSection = id === 's3_5' && isFlowtronexFamily(projectType);
   const [addSectionOpen, setAddSectionOpen] = useState(false);
@@ -353,7 +353,7 @@ export function OmFieldBlock({
             : placeholder
         }
       />
-      {boxes.filter((box) => !orderedBoxes.has(box.id)).map(renderBoxEditor)}
+      {boxes.filter((box) => !orderedBoxes.has(box.id)).map((box) => renderBoxEditor(box))}
       {isHmiSection && (
         <HmiPlateEditor
           plates={media.hmiPlates || []}
@@ -361,17 +361,13 @@ export function OmFieldBlock({
           onChange={(hmiPlates) => onMediaChange(id, { ...media, hmiPlates })}
         />
       )}
-      <SectionFigureCards media={media} side="after" onChange={(m) => onMediaChange(id, m)} />
+      {/* After-body figures use MoveButtons in SectionMediaControls (blockOrder); hide the
+          duplicate figure-card ↑↓ so one control owns order. Before-body figures stay here. */}
       <SectionMediaControls
-        media={{ ...media, images: [] }}
+        media={media}
         headerBlue={tableHeaderBlue(projectType)}
         nextTableTitle={nextTableTitle}
-        onChange={(m) =>
-          onMediaChange(id, {
-            ...m,
-            images: [...media.images, ...(m.images || [])],
-          })
-        }
+        onChange={(m) => onMediaChange(id, m)}
         renderTextBox={renderBoxEditor}
         sectionItems={[
           {

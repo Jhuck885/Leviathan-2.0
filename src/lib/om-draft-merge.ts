@@ -84,6 +84,7 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
         const order = out[key] ? b.blockOrder : f.blockOrder;
         return Array.isArray(order) ? { blockOrder: order } : {};
       })(),
+      ...((out[key] ? b.imagesJoined : f.imagesJoined) === true ? { imagesJoined: true } : {}),
     };
   });
   return out;

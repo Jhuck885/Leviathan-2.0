@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 
 import {
   type SectionImage,
@@ -110,9 +110,11 @@ type Props = {
   onlyId?: string;
   
   hideMove?: boolean;
+  /** MoveButtons (block order) rendered inside the dashed card, top-left. */
+  leading?: ReactNode;
 };
 
-export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: Props) {
+export function SectionFigureCards({ media, side, onChange, onlyId, hideMove, leading }: Props) {
   const images = (onlyId
     ? (media.images || []).filter((img) => img.id === onlyId)
     : figuresOn(media.images, side)
@@ -193,6 +195,7 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove }: 
         return (
           <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50 space-y-2">
             <div className="flex items-start gap-2">
+              {leading ? <div className="shrink-0 pt-0.5">{leading}</div> : null}
               {missing ? (
                 <div
                   className="flex items-center justify-center border border-dashed border-amber-400 bg-amber-50 text-[10px] text-amber-800 px-2 py-4 text-center"

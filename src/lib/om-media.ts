@@ -270,6 +270,12 @@ export interface SectionMedia {
   pageFlow?: PageBlock[];
   /** Print the manual's safety legend at the top of this section's blocks (after its body text). */
   safetyLegend?: boolean;
+  /**
+   * After-body figures in blockOrder print in that order only after a real move
+   * joins them (MoveButtons). Legacy books/presets may store image refs that main
+   * ignored for print; those stay on the figure-after slot until this is true.
+   */
+  imagesJoined?: boolean;
 }
 
 export type PageBlock = { kind: 'body' | 'box' | 'table' | 'image'; id: string };
@@ -325,8 +331,10 @@ export function emptyMedia(): SectionMedia {
 
 export function defaultBlockOrder(m: SectionMedia): MediaBlockRef[] {
   const order: MediaBlockRef[] = [];
+  // Alerts then tables only. After-body figures stay on the figure-after print
+  // slot until the user moves one (joinAfterImagesForOrder); auto-listing them
+  // here would append them after an existing non-image blockOrder and flip print.
   (m.alerts || []).forEach((a) => order.push({ kind: 'alert', id: a.id }));
-  (m.images || []).forEach((img) => order.push({ kind: 'image', id: img.id }));
   (m.tables || []).forEach((t) => order.push({ kind: 'table', id: t.id }));
   return order;
 }
@@ -343,9 +351,14 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
   const seen = new Set<string>();
   const out: MediaBlockRef[] = [];
 
+  const beforeImageIds = new Set(
+    (m.images || []).filter((img) => img.placement === 'before').map((img) => img.id)
+  );
   for (const ref of m.blockOrder || []) {
     if (!ref || (ref.kind !== 'alert' && ref.kind !== 'image' && ref.kind !== 'table' && ref.kind !== 'box')) continue;
     if (!ref.id || !valid[ref.kind].has(ref.id)) continue;
+    // Before-body figures stay on the figure-placement path; do not list them here.
+    if (ref.kind === 'image' && beforeImageIds.has(ref.id)) continue;
     const key = `${ref.kind}:${ref.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -353,9 +366,17 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
   }
 
   // Once a section orders any text box, every text box takes a place in the order (new ones at the end).
+  // Same for after-body figures: only fill missing image refs when images are already ordered
+  // (user joined via move). Never auto-append images onto a non-image-only blockOrder.
   const ordersBoxes = out.some((ref) => ref.kind === 'box');
+  const ordersImages = out.some((ref) => ref.kind === 'image');
   const missing = [
     ...defaultBlockOrder(m),
+    ...(ordersImages
+      ? (m.images || [])
+          .filter((img) => img.placement !== 'before')
+          .map((img): MediaBlockRef => ({ kind: 'image', id: img.id }))
+      : []),
     ...(ordersBoxes ? boxes.map((box): MediaBlockRef => ({ kind: 'box', id: box.id })) : []),
   ];
   for (const ref of missing) {
@@ -368,10 +389,63 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
   return out;
 }
 
+/**
+ * Print-native after-body order: after-figures, then alerts/tables/boxes from the
+ * stored non-image blockOrder. Used to show MoveButtons before a figure has joined
+ * blockOrder, and as the base for the first figure (or block) move.
+ */
+export function joinAfterImagesForOrder(m: SectionMedia): MediaBlockRef[] {
+  const withoutImages: SectionMedia = {
+    ...m,
+    blockOrder: (m.blockOrder || []).filter((ref) => ref && ref.kind !== 'image'),
+  };
+  const rest = ensureBlockOrder(withoutImages);
+  const afterImgs = (m.images || [])
+    .filter((img) => img.placement !== 'before')
+    .map((img): MediaBlockRef => ({ kind: 'image', id: img.id }));
+  return [...afterImgs, ...rest];
+}
+
 /** Text boxes this section prints in its block order rather than after its body text. */
 export function orderedTextBoxIds(m: SectionMedia | undefined): Set<string> {
   if (!m || !(m.blockOrder || []).some((ref) => ref && ref.kind === 'box')) return new Set();
   return new Set(ensureBlockOrder(m).filter((ref) => ref.kind === 'box').map((ref) => ref.id));
+}
+
+/** After-body figures this section prints from blockOrder rather than the figure-after slot. */
+export function orderedImageIds(m: SectionMedia | undefined): Set<string> {
+  // Legacy image refs in blockOrder (RO preset, older books) are ignored until a
+  // move sets imagesJoined — same print as main's figure-after slot.
+  if (!m || m.imagesJoined !== true) return new Set();
+  if (!(m.blockOrder || []).some((ref) => ref && ref.kind === 'image')) return new Set();
+  const afterIds = new Set(
+    (m.images || []).filter((img) => img.placement !== 'before').map((img) => img.id)
+  );
+  return new Set(
+    ensureBlockOrder(m)
+      .filter((ref) => ref.kind === 'image' && afterIds.has(ref.id))
+      .map((ref) => ref.id)
+  );
+}
+
+/** Add a text box and put it (and any existing boxes, on first join) into blockOrder. */
+export function appendOrderedTextBox(m: SectionMedia, box: SectionTextBox): SectionMedia {
+  const existing = sectionTextBoxes(m);
+  const textBoxes = [...existing, box];
+  const prev = Array.isArray(m.blockOrder) ? m.blockOrder.filter((ref) => ref && ref.kind) : [];
+  const hasBox = prev.some((ref) => ref.kind === 'box');
+  // Keep alerts/images/tables where they are; on first box join, append every existing
+  // box then the new one so orderedTextBoxIds engages for the whole set.
+  const mediaOrder = ensureBlockOrder({ ...m, textBoxes: existing }).filter((ref) => ref.kind !== 'box');
+  const blockOrder: MediaBlockRef[] = hasBox
+    ? [...prev, { kind: 'box', id: box.id }]
+    : [
+        ...mediaOrder,
+        ...existing.map((row): MediaBlockRef => ({ kind: 'box', id: row.id })),
+        { kind: 'box', id: box.id },
+      ];
+  const withNew: SectionMedia = { ...m, textBox: undefined, textBoxes, blockOrder };
+  return { ...withNew, blockOrder: ensureBlockOrder(withNew) };
 }
 
 
@@ -535,6 +609,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
     ...(Array.isArray(m.pageFlow) ? { pageFlow: m.pageFlow } : {}),
     ...(m.safetyLegend === true ? { safetyLegend: true } : {}),
+    ...(m.imagesJoined === true ? { imagesJoined: true } : {}),
   };
 }
 
@@ -643,6 +718,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         ...(p.blob?.pathname ? { blob: { pathname: p.blob.pathname, size: p.blob.size } } : {}),
       })),
       ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
+      ...(m.imagesJoined === true ? { imagesJoined: true } : {}),
       ...(sectionTextBoxes(m).length
         ? {
             textBoxes: sectionTextBoxes(m).map((box) => ({

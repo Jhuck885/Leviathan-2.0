@@ -16,6 +16,7 @@ import {
   type SectionMedia,
   type SectionTextBox,
   getMedia,
+  appendOrderedTextBox,
   orderedTextBoxIds,
   sectionTextBoxes,
   tableHeaderBlue,
@@ -86,10 +87,11 @@ export function CustomSectionsBlock({
   const [addSectionFor, setAddSectionFor] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');
 
-  const renderBoxEditor = (id: string, media: SectionMedia, box: SectionTextBox) => (
+  const renderBoxEditor = (id: string, media: SectionMedia, box: SectionTextBox, leading?: ReactNode) => (
     <TextBoxEditor
       key={box.id}
       box={box}
+      leading={leading}
       onChange={(next) => {
         const boxes = sectionTextBoxes(media);
         onMediaChange(id, {
@@ -357,13 +359,8 @@ export function CustomSectionsBlock({
               {sectionTextBoxes(media)
                 .filter((box) => !orderedTextBoxIds(media).has(box.id))
                 .map((box) => renderBoxEditor(s.id, media, box))}
-              <SectionFigureCards
-                media={media}
-                side="after"
-                onChange={(m) => onMediaChange(s.id, m)}
-              />
               <SectionMediaControls
-                media={{ ...media, images: [] }}
+                media={media}
                 headerBlue={headerBlue}
                 nextTableTitle={nextTableCaptionForMajor(
                   major,
@@ -374,7 +371,7 @@ export function CustomSectionsBlock({
                 )}
                 templateLegend={!!templateLegendIds?.has(s.id)}
                 legendDropped={!!legendDroppedIds?.has(s.id)}
-                renderTextBox={(box) => renderBoxEditor(s.id, media, box)}
+                renderTextBox={(box, leading) => renderBoxEditor(s.id, media, box, leading)}
                 sectionItems={[
                   {
                     label: 'Page before',
@@ -391,20 +388,13 @@ export function CustomSectionsBlock({
                   {
                     label: 'Text box',
                     onSelect: () => {
-                      const boxes = sectionTextBoxes(media);
-                      onMediaChange(s.id, {
-                        ...media,
-                        textBox: undefined,
-                        textBoxes: [
-                          ...boxes,
-                          {
-                            id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
-                            content: '',
-                            align: 'left',
-                            border: true,
-                          },
-                        ],
-                      });
+                      const box = {
+                        id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
+                        content: '',
+                        align: 'left' as const,
+                        border: true,
+                      };
+                      onMediaChange(s.id, appendOrderedTextBox(media, box));
                     },
                   },
                   {
@@ -420,12 +410,7 @@ export function CustomSectionsBlock({
                   },
                   { label: 'Add section', onSelect: () => setAddSectionFor(s.id) },
                 ]}
-                onChange={(m) =>
-                  onMediaChange(s.id, {
-                    ...m,
-                    images: [...media.images, ...(m.images || [])],
-                  })
-                }
+                onChange={(m) => onMediaChange(s.id, m)}
               />
               {addSectionFor === s.id ? (
               <div className="mt-1.5 flex flex-wrap gap-2">

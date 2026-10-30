@@ -9,11 +9,13 @@ import {
   OM_FONT_STACK,
   ensureBlockOrder,
   orderedTextBoxIds,
+  orderedImageIds,
   sectionTextBoxes,
   syncedRowKinds,
   tableCellAlign,
   parseCellChoices,
 } from './om-media';
+import { renderOneFigureHtml } from './om-figure-html';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
 import { escHtml, visibleRichText, formatRichText, formatInlineMarks, formatScriptMarks } from './om-rich-text';
@@ -202,6 +204,7 @@ export function renderMediaHtml(
   const media = getMedia(mediaMap, sectionKey);
   const legendHere = media.safetyLegend === true;
   const ordered = renderTextBox ? orderedTextBoxIds(media) : new Set<string>();
+  const orderedImages = orderedImageIds(media);
   if (!media.images.length && !media.tables.length && !media.alerts.length && !legendHere && !ordered.size) return '';
 
   const blue = tableHeaderBlue(projectType);
@@ -220,7 +223,15 @@ export function renderMediaHtml(
       if (al) html += renderSafetyAlertHtml(al, blue, safetyLegend);
       return;
     }
-    if (ref.kind === 'image') return;
+    if (ref.kind === 'image') {
+      // Only after-body figures that joined blockOrder print here; before-body
+      // figures stay on the figure-before slot, and unordered after-figures stay
+      // on the figure-after slot (freeze parity for books with no image moves).
+      if (!orderedImages.has(ref.id)) return;
+      const img = media.images.find((row) => row.id === ref.id);
+      if (img) html += renderOneFigureHtml(sectionKey, img, figureNums);
+      return;
+    }
     if (ref.kind === 'box') {
       const box = ordered.has(ref.id) ? sectionTextBoxes(media).find((row) => row.id === ref.id) : undefined;
       if (box && renderTextBox) html += renderTextBox(box);
