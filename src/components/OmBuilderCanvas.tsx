@@ -60,6 +60,7 @@ import {
   withLandscape,
   resolveSectionTitle,
   resolveSectionNum,
+  resolveParentNum,
 } from '@/lib/om-section-overrides';
 import { idsForMajor, idsExceptIntroduction, idsForAllSections } from '@/lib/om-hide-sections';
 import { getWetTemplateMeta } from '@/lib/om-wet-templates';
@@ -70,7 +71,7 @@ import {
   underTemplateMajorCustoms,
 } from '@/lib/om-custom-buckets';
 import { isOrphanPage, pageAnchorKeys, pageAnchorNum, pageIsAt } from '@/lib/om-page-anchors';
-import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
+import { customsBetween } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import { displaySubGroupLabel, subgroupTitleOnly, titleFromTemplateLabel } from '@/lib/om-subgroup-label';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
@@ -800,8 +801,9 @@ export function OmBuilderCanvas(props: {
           const orderedFields: { id: string; num: string }[] = [];
           const seenParent = new Set<string>();
           const renderedParent = new Set<string>();
+          // Shared densify path (same as TOC): leaf field id or reserved parent slot — never raw template num.
           const parentDisplay = (templateNum: string) =>
-            resolveSectionNum(parentSlotId(templateNum), templateNum, displayOverrides);
+            resolveParentNum(templateNum, tpl.fixed, displayOverrides);
           const pushParent = (templateNum: string) => {
             const pid = fieldIdFromSectionNum(templateNum);
             if (seenParent.has(pid)) return;
