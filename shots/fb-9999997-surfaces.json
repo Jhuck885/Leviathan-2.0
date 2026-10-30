@@ -1,0 +1,17 @@
+{
+  "name": "FB",
+  "hidden": [
+    "s1_5",
+    "s1_6"
+  ],
+  "warranty": {
+    "header": "1.5 Warranty and Limitations",
+    "toc": "1.5 Warranty and Limitations",
+    "nav": "1.5 Warranty and Limitations",
+    "print": "1.5 Warranty and Limitations",
+    "match": true,
+    "cross_match": true,
+    "print_note": "1.5 Warranty and Limitations"
+  },
+  "file": "/workspace/lev2-section-number/shots/fb-9999997-surfaces.html"
+}

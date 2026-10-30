@@ -72,6 +72,7 @@ import {
 import { isOrphanPage, pageAnchorKeys, pageAnchorNum, pageIsAt } from '@/lib/om-page-anchors';
 import { customsBetween, parentSlotId } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
+import { displaySubGroupLabel, subgroupTitleOnly, titleFromTemplateLabel } from '@/lib/om-subgroup-label';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
 import { inertFragment } from '@/lib/om-inert-html';
@@ -1020,10 +1021,11 @@ export function OmBuilderCanvas(props: {
                         sub.fields.map(([id]) => id),
                         tpl.fixed
                       );
-                      const parentTitle =
-                        tpl.parentHeadings[sub.key] ||
-                        sub.label.replace(new RegExp('^' + sub.key + '\\s*'), '') ||
-                        sub.label;
+                      const parentTitle = subgroupTitleOnly(
+                        sub.label,
+                        sub.key,
+                        tpl.parentHeadings
+                      );
                       const rows: ReturnType<typeof renderField>[] = [];
                       // The 1.3 legend editor, and the legend itself where print puts it: under the 1.3 heading,
                       // before the 1.3 text (the print walk marks 1.3 as covered only when it prints the legend).
@@ -1065,17 +1067,29 @@ export function OmBuilderCanvas(props: {
                           }
                         }
                         const num = resolveSectionNum(id, templateNum, displayOverrides);
-                        const defTitle = fixedTitleById[id] || label;
+                        const defTitle = fixedTitleById[id] || titleFromTemplateLabel(label, templateNum);
                         const title = resolveSectionTitle(id, defTitle, sectionOverrides);
                         rows.push(renderField(id, num, title));
                       });
                       return (
                         <div key={sub.key} className="border-b border-gray-100 last:border-0">
                           <div
+                            data-om-sub-bar={sub.key}
                             className="px-3.5 py-2.5 bg-gray-50 flex items-center justify-between cursor-pointer text-xs font-semibold text-gray-800 hover:bg-gray-100"
                             onClick={() => toggleSub(sub.key)}
                           >
-                            {sub.label}
+                            {displaySubGroupLabel({
+                              key: sub.key,
+                              label: sub.label,
+                              visibleFields: sub.fields.map(([id]) => ({
+                                id,
+                                templateNum: fixedNumById[id] || sub.key,
+                              })),
+                              displayForTemplateKey: parentDisplay,
+                              displayForField: (id, templateNum) =>
+                                resolveSectionNum(id, templateNum, displayOverrides),
+                              parentHeadings: tpl.parentHeadings,
+                            })}
                             <span className="text-gray-400">{openSubs[sub.key] ? '\u25be' : '\u25b8'}</span>
                           </div>
                           {openSubs[sub.key] && (
