@@ -186,12 +186,12 @@ describe('print: the section after a page before the sections', () => {
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  trt: 'bfdb71de3a80872aed3c4a5ea92547cebe3c1640b56fbaa2585c0d40a5410bbe',
-  ps: '6a72db344cdeeb8a4bc803dee1d36c720ec474dcac087b277acee17c625583e5',
+  trt: '4b557785f9ef1441b6dddfb92156e7acaee63e003bb6ed9557d77c68c2253557',
+  ps: '09bc1e3e77ee0785ec3cf51845da088d4a5e17878f98d23a35326416ab1cb147',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
-  trt: 'aae77ecc8ae34b210da8f62cd77482a0df2bba25b7432a1113a137ad3b89e93d',
-  ps: '4d13c3b5e6959889d68e77c837750f75c50e642f012d7a6af19624fb6f953568',
+  trt: '508a7db011151e1ba67ee4c8769705dce35369e68fb16064fda3eb571b021a4c',
+  ps: '76d53250f0ad03a426c2d44575b4b354d2ecdc9be2d5d96159a0175922bd1e87',
 };
 describe('books without pages of their own print as on main', () => {
   for (const [brand, ctx] of Object.entries(CTX)) {
@@ -205,6 +205,8 @@ describe('books without pages of their own print as on main', () => {
       expect(sha(asMainWetStyle(d.documentElement.outerHTML))).toBe(MAIN_PRINT_SHELL[brand]);
     });
   }
+
+
 });
 
 // A wrapped title is drawn without kerning (each Tj advances by the glyph widths), so it is wrapped at that width:

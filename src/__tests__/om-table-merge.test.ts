@@ -147,7 +147,7 @@ const bodyRows = (doc: Document) =>
 
 // buildOmDocumentHtml(manual(trouble())) on main 135b0e4, before merged cells existed.
 // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-const MAIN_HASH = '4ea14c419ead9cd4080ef80dc3993bd4012018a82339d8f7ce067a2fc4fb8d24';
+const MAIN_HASH = 'dceaa8b7af3b9d041beed8763016b9c33ebaf2582c9b586eb600c737cf543d9c';
 
 describe('tables without merges', () => {
   it('print byte-identical to main', () => {

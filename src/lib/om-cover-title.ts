@@ -1,17 +1,29 @@
 import { isStaleWetProjectPhrase } from './om-replace-wet-leak';
 import { projectTypeFromDocumentNumber } from './om-cover-panel-brand';
+import { defaultCoverJobTitleFor } from '@/domain/config/project-types';
 
 const WET_ONLY = /^(WET|WATER EQUIPMENT TECHNOLOGIES|MCI[\s–-]*WET)$/i;
 const MANUAL_TYPE =
   /^(PLANT\s+MAINTENANCE\s+PROCEDURE|FILTER\s+MAINTENANCE\s+MANUAL|OPERATION AND MAINTENANCE MANUAL|OPERATIONS?\s*&\s*MAINTENANCE\s+MANUAL|O\s*&\s*M\s+MANUAL)$/i;
 
+/**
+ * Cover job-title line under the product image.
+ *
+ * - `projectTitle === null` → explicitly cleared; print nothing.
+ * - `projectTitle` unset / `''` (legacy emptyCover) → try description/client, else the
+ *   template/project-type default (byte-identical with the old hardcoded fallbacks).
+ * - non-empty string → print that (after the WET/manual filters).
+ */
 export function coverJobTitle(opts: {
   projectType?: string;
   documentNumber?: string;
-  projectTitle?: string;
+  /** `null` = cleared (print nothing). `undefined` / `''` = unset (use default). */
+  projectTitle?: string | null;
   description?: string;
   client?: string;
 }): string {
+  if (opts.projectTitle === null) return '';
+
   const type =
     projectTypeFromDocumentNumber(opts.documentNumber || '') ||
     (opts.projectType || '').toUpperCase();
@@ -27,8 +39,5 @@ export function coverJobTitle(opts: {
     return c;
   }
 
-  if (type === 'PS') return 'FTX Standard Turf MPC System';
-  if (type === 'FB') return 'FloBoy Standard Turf System';
-  if (type === 'TRT') return 'Project';
-  return 'Project';
+  return defaultCoverJobTitleFor(type);
 }

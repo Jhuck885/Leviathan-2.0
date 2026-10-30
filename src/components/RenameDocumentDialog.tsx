@@ -415,6 +415,52 @@ export function RenameDocumentDialog({
         return;
       }
       const { saved } = prep;
+
+      // Owner correcting the number in place (including a Current book): use number-edit,
+      // not rename. Rename still blocks Current for everyone else.
+      if (owner && next !== from) {
+        const check = checkNumberEdit(from, next);
+        if (!check.ok) {
+          setNumberError(check.error);
+          setBusy(false);
+          return;
+        }
+        const editRes = await postNumberEdit(next, false);
+        const editData = await editRes.json().catch(() => ({}));
+        if (!editRes.ok) {
+          if (editData.code === NUMBER_EDIT_DUPLICATE_CODE || editData.code === BOOK_EXISTS_CODE) {
+            setNumberError(editData.error || BOOK_EXISTS_MESSAGE);
+          } else {
+            setError(editData.error || `Could not correct the number (${editRes.status})`);
+          }
+          setBusy(false);
+          return;
+        }
+        let ctx: Record<string, unknown> = {
+          ...numberEditCtx(editData.ctx),
+          documentNumber: next,
+          ...patch,
+        };
+        const paramChanged =
+          patch.projectNumber !== (initialCtx?.projectNumber || '').trim() ||
+          patch.client !== (initialCtx?.client || '').trim() ||
+          patch.description !== (initialCtx?.description || '').trim();
+        if (paramChanged) {
+          // Number already moved; apply client/project/description on the new key (from === to).
+          const patchRes = await fetch('/api/drafts/rename', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ from: next, to: next, ctx: patch }),
+          });
+          const patchData = await patchRes.json().catch(() => ({}));
+          if (patchRes.ok && patchData.ctx) {
+            ctx = { ...(patchData.ctx as Record<string, unknown>), documentNumber: next };
+          }
+        }
+        finish(next, ctx, 'move', saved !== 'none');
+        return;
+      }
+
       const res = await fetch('/api/drafts/rename', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
@@ -873,7 +919,9 @@ export function RenameDocumentDialog({
                 ) : null}
                 <p className="mt-1 text-[10px] text-gray-400">
                   Change the client, project number, or description without touching the document number.
-                  Change the number only if this draft was never issued. A Current number has to be revised, not renamed.
+                  {owner
+                    ? ' As owner you can also correct the document number in place on a Current book (same revision; audited).'
+                    : ' Change the number only if this draft was never issued. A Current number has to be revised, not renamed.'}
                 </p>
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">

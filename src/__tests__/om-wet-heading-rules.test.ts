@@ -108,25 +108,25 @@ const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-head
 // sha256 of main 0a7d02a's output for the same inputs (print CSS, running header, document HTML, text PDF).
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: 'e1090a93714e783d7f5f6f30ae489ac8f9d3c89fc2730cd298fb44ad506eafba',
+    css: '06b178f906541a5830c243679cc3eceed40828076d4929042e18c63c2dd2da3e',
     header: 'ebcee828acbcdcc686d3b5414367e43b403c4c3025c8fa09674946b003cc7f9b',
     // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-    html: 'ac9aa78daf39d0526dc51d962e1f55e2e57f2a2494f54bce2250931a91b98934',
-    pdf: 'e934c18bd346cba11c59ba53432f8a06ab81cd11461b18b00b85fa5bd761a8ee',
+    html: '099747c2936e7a3123eb17c2e398ecc5180b55ffd40a7ac7311a71afc7f2d02e',
+    pdf: 'ef9eb245802fc3e2548e37c53627158064ca28120ecb8681f591ec2ed7f9150b',
   },
   mci: {
-    css: 'a4c9d6e181b527b3f63a2f4d1a0132ac3b3e1fbf06a37126ff02f2848380ebce',
+    css: '820e066127fb5db078fce93e748e96726ad557872b3c631bfa50d0f79a8e883d',
     header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
-    html: 'cd399cce64b8fc4d0bff59ef069516e34c8ab991b30f2c93863a5295d943a4d3',
-    pdf: 'a1a99c3cf2de244ec22fc7e3e657f9250c4ccc6eaab4754082ed6acee02ef778',
+    html: '64bbf3d1b6d7731b00380aea79b0857dfa54fdff04ece7368a760eac701fcc41',
+    pdf: '7f9f7a383c4c59f2617a8598412147a3929fcbc55853ea23406f0152f92834ad',
   },
   floboy: {
     // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE; primary PNG logo (VERT).
     // css/pdf unchanged; header/html moved with logo path.
-    css: 'e1090a93714e783d7f5f6f30ae489ac8f9d3c89fc2730cd298fb44ad506eafba',
+    css: '06b178f906541a5830c243679cc3eceed40828076d4929042e18c63c2dd2da3e',
     header: '4171796624b14fea83435001602c094ce02309d6bb43366667469a8e929a938f',
-    html: 'b61e6a4e3ae69518393d7c59d35bae5c83fa9395869e1e36a722dcb92687b093',
-    pdf: '9d52fe3de7adf7aa3c69fbd1b71c123334db56372840da08aea8108fa7c6bbb1',
+    html: 'e0e1683c087b2b90465139683a08eab6f0387e2668019d48beef8a40cfb84af2',
+    pdf: '5d243ef2ad47708b97749f55ec634b552764f3e35a0fc86495aeb3194ddca22d',
   },
 };
 
@@ -238,4 +238,6 @@ describe('WET level 1 heading teal and page rules', () => {
       expect(html.toUpperCase()).not.toContain(WET_RULE_GRAY);
     });
   }
+
+
 });

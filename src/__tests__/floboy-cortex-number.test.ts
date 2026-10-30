@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { coverProjectNumberLine } from '@/lib/om-cover-project-number';
+import { printedDocNumber } from '@/lib/om-unnumbered';
+import { pageHeaderHtml } from '@/lib/om-front-matter';
 import { brandHeadingColor, brandTableBlue, FLOBOY_BRAND_BLUE, FTX_BRAND_BLUE } from '@/lib/brand-logos';
 import { brandLogoDataUrl } from '@/lib/brand-logos';
 import {
@@ -13,26 +14,16 @@ import { FLOBOY_PACKAGED_DOCS } from '@/domain/config/floboy-stations';
 import { registerRowForNumber } from '@/lib/register-new-book';
 
 describe('FloBoy Cortex cover + FTX colour routing (designer rev2.2)', () => {
-  it('cover line is FLOBOY-CORTEX-OMM (REV stripped, not rewritten as MCI-FB-…)', () => {
-    expect(
-      coverProjectNumberLine({
-        projectType: 'FB',
-        projectNumber: 'Cortex',
-        documentNumber: 'FLOBOY-CORTEX-OMM-REV0.1',
-        docType: 'OMM',
-      })
-    ).toBe('FLOBOY-CORTEX-OMM');
+  it('cover number equals header number (full FLOBOY-CORTEX-OMM-REV0.1, never doubled)', () => {
+    const stored = 'FLOBOY-CORTEX-OMM-REV0.1';
+    expect(printedDocNumber(stored)).toBe(stored);
+    expect(printedDocNumber(stored)).not.toMatch(/REV.*REV/i);
+    expect(pageHeaderHtml('FB', stored)).toContain(stored);
   });
 
-  it('legacy MCI-FB cover line stays MCI-FB-…', () => {
-    expect(
-      coverProjectNumberLine({
-        projectType: 'FB',
-        projectNumber: '9999997',
-        documentNumber: 'MCI-FB-9999997-TEST-OMM-REV0',
-        docType: 'OMM',
-      })
-    ).toBe('MCI-FB-9999997-OMM');
+  it('legacy MCI-FB cover number equals header (full stored number)', () => {
+    const stored = 'MCI-FB-9999997-TEST-OMM-REV0';
+    expect(printedDocNumber(stored)).toBe(stored);
   });
 
   it('brandTableBlue/heading for FB resolve to FTX_BRAND_BLUE; no #2E7D32', () => {
@@ -74,17 +65,10 @@ describe('FloBoy Cortex packaged number (VERT 2026-10-28 17:14 CT)', () => {
     expect(replaceRevisionSegment(num!, 'A')).toBe('FLOBOY-CORTEX-OMM-REVA');
   });
 
-  it('cover and header/filename use stored number (header keeps REV)', () => {
+  it('cover and header use the same printedDocNumber (with REV)', () => {
     const stored = 'FLOBOY-CORTEX-OMM-REV0.1';
-    expect(
-      coverProjectNumberLine({
-        projectType: 'FB',
-        projectNumber: 'Cortex',
-        documentNumber: stored,
-        docType: 'OMM',
-      })
-    ).toBe('FLOBOY-CORTEX-OMM');
-    // PDF file name / lists use the stored number (with REV).
+    expect(printedDocNumber(stored)).toBe(stored);
+    expect(pageHeaderHtml('FB', stored)).toContain(stored);
     expect(stored).toMatch(/^FLOBOY-CORTEX-OMM-REV/);
   });
 
@@ -115,14 +99,7 @@ describe('FloBoy Cortex packaged number (VERT 2026-10-28 17:14 CT)', () => {
     expect(replaceRevisionSegment('FloBoy-Cortex-OMM-REV0.1', '0.2')).toBe('FLOBOY-CORTEX-OMM-REV0.2');
   });
 
-  it('cover/header canonicalize legacy mixed-case to ALL CAPS', () => {
-    expect(
-      coverProjectNumberLine({
-        projectType: 'FB',
-        projectNumber: 'Cortex',
-        documentNumber: 'FloBoy-Cortex-OMM-REV0.1',
-        docType: 'OMM',
-      })
-    ).toBe('FLOBOY-CORTEX-OMM');
+  it('cover/header canonicalize legacy mixed-case to ALL CAPS with REV', () => {
+    expect(printedDocNumber('FloBoy-Cortex-OMM-REV0.1')).toBe('FLOBOY-CORTEX-OMM-REV0.1');
   });
 });

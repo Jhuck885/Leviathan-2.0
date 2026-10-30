@@ -1,6 +1,3 @@
-import { isPlaceholderDocNumber } from './om-unnumbered';
-import { floboyPackagedByDocumentBase } from '@/domain/config/floboy-stations';
-
 
 const SEP = /[\u2013\u2014-]/;
 
@@ -38,45 +35,4 @@ export function coverDocTypeCode(
     .match(/(?:-|\u2013|\u2014)(OMM|MNT|WSP|SOP)(?:-|\u2013|\u2014|$)/);
   if (hit) return hit[1];
   return 'OMM';
-}
-
-export function coverProjectNumberLine(ctx: {
-  projectType: string;
-  projectNumber: string;
-  documentNumber: string;
-  docType?: string;
-}): string {
-  // An unnumbered manual prints no number line.
-  if (isPlaceholderDocNumber(ctx.documentNumber)) return '';
-  const doc = (ctx.documentNumber || '').trim();
-  if (/^PCN[-–—]/i.test(doc)) return doc;
-  const parts = tokens(doc);
-
-  // FloBoy packaged: …-REV… → cover line FLOBOY-CORTEX-OMM (canonical; legacy case folded).
-  const floPkg = floboyPackagedByDocumentBase(doc);
-  if (floPkg) return floPkg.documentBase;
-
-  let type = '';
-  let num = '';
-  if (parts.length >= 3 && /^MCI$/i.test(parts[0])) {
-    type = parts[1].replace(/^MCI$/i, '').trim() || parts[1];
-    num = parts[2];
-    if (/^MCI$/i.test(num)) num = '';
-  }
-
-  if (!type || !num) {
-    type = (ctx.projectType || '').trim().replace(/^MCI[\u2013\u2014-]*/i, '');
-    num = (ctx.projectNumber || '')
-      .trim()
-      .replace(/^MCI[\u2013\u2014-]*/i, '')
-      .replace(new RegExp(`^${type}[\\u2013\\u2014-]*`, 'i'), '')
-      .trim();
-  }
-
-  const kind = coverDocTypeCode(doc, ctx.docType);
-  if (type && num && !/^MCI$/i.test(num)) {
-    return `MCI-${type}-${num}-${kind}`;
-  }
-  if (doc) return doc;
-  return 'MCI';
 }
