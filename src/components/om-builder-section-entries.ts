@@ -5,6 +5,7 @@ import {
   isHidden,
   resolveSectionTitle,
   resolveSectionNum,
+  resolveParentNum,
 } from '@/lib/om-section-overrides';
 import type { SectionTextEntry } from '@/lib/om-section-text';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
@@ -86,10 +87,12 @@ export function buildSectionTextEntries(opts: {
 
   Object.entries(opts.parentHeadings || {}).forEach(([num, title]) => {
     const id = fieldIdFromSectionNum(num);
+    // Same densify map as TOC/gray bars — never paint the raw template parent key.
+    const resolvedNum = resolveParentNum(num, fixed, sectionOverrides);
     push({
       key: id,
-      major: majorOf(num),
-      sectionNum: num,
+      major: majorOf(resolvedNum),
+      sectionNum: resolvedNum,
       title,
       level: 2,
       body: fields[id] || '',
@@ -98,13 +101,15 @@ export function buildSectionTextEntries(opts: {
 
   Object.entries(fields).forEach(([id, body]) => {
     if (!String(body || '').trim()) return;
-    const num = id.startsWith('s') ? id.slice(1).replace(/_/g, '.') : id;
-    const dots = (num.match(/\./g) || []).length;
+    const templateNum = id.startsWith('s') ? id.slice(1).replace(/_/g, '.') : id;
+    // Id-encoding (s1_6→1.6) is only the template fallback — densify via the shared map.
+    const resolvedNum = resolveSectionNum(id, templateNum, sectionOverrides);
+    const dots = (resolvedNum.match(/\./g) || []).length;
     push({
       key: id,
-      major: majorOf(num),
-      sectionNum: num,
-      title: num,
+      major: majorOf(resolvedNum),
+      sectionNum: resolvedNum,
+      title: resolvedNum,
       level: levelOf(dots + 1),
       body,
     });
@@ -132,12 +137,13 @@ export function buildSectionTextEntries(opts: {
         hit.body = hit.body ? hit.body + '\n' + extra : extra;
         return;
       }
-      const num = id.startsWith('s') ? id.slice(1).replace(/_/g, '.') : id;
+      const templateNum = id.startsWith('s') ? id.slice(1).replace(/_/g, '.') : id;
+      const resolvedNum = resolveSectionNum(id, templateNum, sectionOverrides);
       push({
         key: id,
-        major: majorOf(num),
-        sectionNum: num,
-        title: num,
+        major: majorOf(resolvedNum),
+        sectionNum: resolvedNum,
+        title: resolvedNum,
         level: 2,
         body: extra,
       });
