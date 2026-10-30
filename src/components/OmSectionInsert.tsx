@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from 'react';
 import { isSoloPage } from '@/lib/om-custom-buckets';
-import type { SectionLevel } from '@/lib/om-template';
+import { previewInsertSectionNum } from '@/lib/om-section-numbering';
+import type { FixedSection, SectionLevel } from '@/lib/om-template';
 
 export interface CustomSection {
   id: string;
@@ -53,6 +54,16 @@ interface Props {
    */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * Live numbering state so the preview slot is computed by the same planner as insertCustomAfter.
+   * When omitted, naive local previews are shown (tests / stray call sites).
+   */
+  previewFrom?: {
+    fixed: FixedSection[];
+    customs: CustomSection[];
+    numberOverrides: Record<string, string>;
+    hiddenIds?: string[];
+  };
 }
 
 function parseNum(s: string): number[] {
@@ -109,6 +120,7 @@ export function OmSectionInsert({
   variant = 'block',
   open: openProp,
   onOpenChange,
+  previewFrom,
 }: Props) {
   const [ownOpen, setOwnOpen] = useState(false);
   const open = openProp ?? ownOpen;
@@ -122,21 +134,41 @@ export function OmSectionInsert({
   const [customNum, setCustomNum] = useState('');
   const [boxBorder, setBoxBorder] = useState(true);
 
+  const after = (contextNum || String(major)).trim();
+  const planned = (level: SectionLevel, fallback: string) => {
+    if (!previewFrom) return fallback;
+    return (
+      previewInsertSectionNum({
+        major,
+        contextNum: after,
+        level,
+        fixed: previewFrom.fixed,
+        customs: previewFrom.customs,
+        numberOverrides: previewFrom.numberOverrides,
+        hiddenIds: previewFrom.hiddenIds || [],
+      }) || fallback
+    );
+  };
   const level1Preview = useMemo(
-    () => previewLevel1(contextNum, major),
-    [contextNum, major]
+    () => planned(1, previewLevel1(contextNum, major)),
+    // previewFrom identity changes with builder state; listed fields keep the slot honest.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contextNum, major, previewFrom]
   );
   const level2Preview = useMemo(
-    () => previewLevel2(contextNum, major),
-    [contextNum, major]
+    () => planned(2, previewLevel2(contextNum, major)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contextNum, major, previewFrom]
   );
   const level3Preview = useMemo(
-    () => previewLevel3(contextNum, major),
-    [contextNum, major]
+    () => planned(3, previewLevel3(contextNum, major)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contextNum, major, previewFrom]
   );
   const level4Preview = useMemo(
-    () => previewLevel4(contextNum, major),
-    [contextNum, major]
+    () => planned(4, previewLevel4(contextNum, major)),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [contextNum, major, previewFrom]
   );
 
   function handleAdd() {

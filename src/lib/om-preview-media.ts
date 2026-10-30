@@ -278,25 +278,62 @@ function includeStoredFigureKeys(keys: string[], mediaMap: MediaMap): string[] {
 
 export function orderedMediaKeys(
   fixedIds: string[],
-  customByMajor: Record<number, { id: string }[]>
+  customByMajor: Record<number, { id: string }[]>,
+  numberOverrides?: Record<string, string>
 ): string[] {
   const keys: string[] = [];
+  const pushKey = (id: string) => {
+    if (!id || keys.includes(id)) return;
+    const parts = id.split('_');
+    if (parts.length > 2 && parts[0] === 's') {
+      const parent = parts.slice(0, -1).join('_');
+      if (!keys.includes(parent)) keys.push(parent);
+    }
+    keys.push(id);
+  };
   const customMajors = Object.keys(customByMajor)
     .map((k) => parseInt(k, 10))
     .filter((n) => Number.isFinite(n) && n > 0);
-  const maxMajor = Math.max(MAJOR_SECTION_COUNT, ...customMajors, 1);
-  for (let major = 1; major <= maxMajor; major++) {
-    fixedIds
-      .filter((id) => id === 's' + major || id.startsWith('s' + major + '_'))
-      .forEach((id) => {
-        const parts = id.split('_');
-        if (parts.length > 2 && parts[0] === 's') {
-          const parent = parts.slice(0, -1).join('_');
-          if (!keys.includes(parent)) keys.push(parent);
-        }
-        if (!keys.includes(id)) keys.push(id);
+  const shownOfFixed = (id: string): number => {
+    const m = /^s(\d+)(?:_|$)/.exec(id);
+    if (!m) return 0;
+    const templateMajor = parseInt(m[1], 10);
+    const majorId = 's' + templateMajor;
+    const raw =
+      (numberOverrides?.[id] || '').trim() ||
+      (numberOverrides?.[majorId] || '').trim();
+    if (raw) {
+      const shown = parseInt(raw.split('.')[0], 10);
+      if (Number.isFinite(shown) && shown > 0) return shown;
+    }
+    return templateMajor;
+  };
+  const shownMajors = new Set<number>(customMajors);
+  fixedIds.forEach((id) => {
+    const s = shownOfFixed(id);
+    if (s > 0) shownMajors.add(s);
+  });
+  const customShown = (s: { id: string; sectionNum?: string }, bucket: number): number => {
+    const fromNum = parseInt(String(s.sectionNum || '').split('.')[0], 10);
+    if (Number.isFinite(fromNum) && fromNum > 0) return fromNum;
+    return bucket;
+  };
+  Object.entries(customByMajor).forEach(([k, list]) => {
+    const bucket = parseInt(k, 10) || 0;
+    (list || []).forEach((s) => {
+      const shown = customShown(s as { id: string; sectionNum?: string }, bucket);
+      if (shown > 0) shownMajors.add(shown);
+    });
+  });
+  const maxShown = Math.max(MAJOR_SECTION_COUNT, ...shownMajors, 1);
+  for (let shown = 1; shown <= maxShown; shown++) {
+    fixedIds.filter((id) => shownOfFixed(id) === shown).forEach(pushKey);
+    Object.entries(customByMajor).forEach(([k, list]) => {
+      const bucket = parseInt(k, 10) || 0;
+      (list || []).forEach((s) => {
+        if (customShown(s as { id: string; sectionNum?: string }, bucket) === shown) pushKey(s.id);
       });
-    (customByMajor[major] || []).forEach((s) => keys.push(s.id));
+    });
   }
   return keys;
 }
@@ -304,10 +341,11 @@ export function orderedMediaKeys(
 export function buildFigureMap(
   mediaMap: MediaMap,
   fixedIds: string[],
-  customByMajor: Record<number, { id: string }[]>
+  customByMajor: Record<number, { id: string }[]>,
+  numberOverrides?: Record<string, string>
 ): Map<string, number> {
-  const keys = includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor), mediaMap);
-  lastTableCaptions = buildPrintTableCaptionMap(mediaMap, fixedIds, customByMajor);
+  const keys = includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor, numberOverrides), mediaMap);
+  lastTableCaptions = buildPrintTableCaptionMap(mediaMap, fixedIds, customByMajor, numberOverrides);
   return assignFigureNumbers(keys, mediaMap);
 }
 
@@ -315,17 +353,24 @@ export function buildFigureMap(
 export function buildPrintTableCaptionMap(
   mediaMap: MediaMap,
   fixedIds: string[],
-  customByMajor: Record<number, { id: string }[]>
+  customByMajor: Record<number, { id: string }[]>,
+  numberOverrides?: Record<string, string>
 ): Map<string, string> {
-  return buildTableCaptionMap(mediaMap, includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor), mediaMap), customByMajor);
+  return buildTableCaptionMap(
+    mediaMap,
+    includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor, numberOverrides), mediaMap),
+    customByMajor,
+    numberOverrides
+  );
 }
 
 export function buildTableMap(
   mediaMap: MediaMap,
   fixedIds: string[],
-  customByMajor: Record<number, { id: string }[]>
+  customByMajor: Record<number, { id: string }[]>,
+  numberOverrides?: Record<string, string>
 ): Map<string, string> {
-  return buildTableCaptionMap(mediaMap, orderedMediaKeys(fixedIds, customByMajor), customByMajor);
+  return buildTableCaptionMap(mediaMap, orderedMediaKeys(fixedIds, customByMajor, numberOverrides), customByMajor, numberOverrides);
 }
 
 export type { MediaMap };

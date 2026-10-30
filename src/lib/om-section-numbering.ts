@@ -1,6 +1,5 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
-import { nextVisibleMajor, readHiddenSectionIds } from './om-visible-majors';
 import { isSoloPage } from './om-solo-page';
 
 export function parseSectionNum(s: string): number[] {
@@ -81,6 +80,40 @@ export function isDirectChildOf(num: string, parent: string): boolean {
 }
 
 export type NumberOverrides = Record<string, string>;
+
+/** Strip trailing .0 so "2" and "2.0" compare as the same major. */
+function templateNumKey(n: string): string {
+  return String(n || '').replace(/\.0$/, '');
+}
+
+/**
+ * True when every densified fixed/parent override matches its template number (no renumber).
+ * Open-time densify of a pristine book is identity; callers can keep empty numbers so AutoSave
+ * does not persist a densified identity map.
+ */
+export function numberOverridesAreIdentity(
+  fixed: FixedSection[],
+  densified: NumberOverrides
+): boolean {
+  for (const [id, , templateNum] of fixed) {
+    const n = densified[id];
+    if (n == null || n === '') continue;
+    if (templateNumKey(n) !== templateNumKey(templateNum)) return false;
+  }
+  for (const [id, n] of Object.entries(densified)) {
+    if (!id.startsWith('parent:')) continue;
+    const t = id.slice('parent:'.length);
+    if (templateNumKey(n) !== templateNumKey(t)) return false;
+  }
+  return true;
+}
+
+/** Sorted JSON of number overrides — equal iff the key→value maps match. */
+export function stableNumberOverridesJson(numbers: NumberOverrides): string {
+  return JSON.stringify(
+    Object.fromEntries(Object.entries(numbers).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
+  );
+}
 
 export type InsertResult = {
   customs: CustomSection[];
@@ -184,7 +217,7 @@ function collectSiblings(
   });
 
   customs.forEach((s) => {
-    if (s.box) return;
+    if (s.box || s.page || isSoloPage(s)) return;
     if (s.id === 'c_gap_5_11') return;
     if (isParentBodyDuplicate(s, parentTitles)) return;
     if (seen.has('c:' + s.id)) return;
@@ -240,11 +273,11 @@ function resequenceSiblings(
     }
   });
 
-  if (depth === 2) {
+  if (depth === 1 || depth === 2) {
     fixed.forEach(([fid, , templateNum]) => {
       const current = (prevOverrides[fid] || '').trim() || templateNum;
       const parts = parseSectionNum(current);
-      for (let len = parts.length - 1; len >= 2; len--) {
+      for (let len = parts.length - 1; len >= depth; len--) {
         const oldParent = formatSectionNum(parts.slice(0, len));
         const moved = oldToNew[oldParent];
         if (!moved || moved === oldParent) continue;
@@ -265,8 +298,8 @@ function resequenceSiblings(
     if (customNumMap[s.id]) {
       return { ...s, sectionNum: customNumMap[s.id] };
     }
-    if (depth === 2 || depth === 3) {
-      // Sections under a moved sibling move with it (2.2.1 under 2.2, 2.2.1.1 under 2.2.1 or 2.2).
+    if (depth === 1 || depth === 2 || depth === 3) {
+      // Sections under a moved sibling move with it (2→3 for L1, 2.2.1 under 2.2, …).
       const parts = parseSectionNum(s.sectionNum);
       const p = formatSectionNum(parts.slice(0, depth));
       if (parts.length > depth && oldToNew[p] && oldToNew[p] !== p) {
@@ -429,25 +462,9 @@ export function moveCustomSibling(opts: {
   if (!target) return null;
   const reserved = resolveReserved(opts.fixed, opts.reservedParents);
 
-  if (target.level === 1 || depthOf(target.sectionNum) === 1) {
-    const majors = opts.customs
-      .filter((s) => s.level === 1 || depthOf(s.sectionNum) === 1)
-      .sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
-    const idx = majors.findIndex((s) => s.id === opts.id);
-    const j = idx + opts.dir;
-    if (idx < 0 || j < 0 || j >= majors.length) return null;
-    const numA = majors[idx].sectionNum;
-    const numB = majors[j].sectionNum;
-    const customs = opts.customs.map((s) => {
-      if (s.id === majors[idx].id) return { ...s, sectionNum: numB };
-      if (s.id === majors[j].id) return { ...s, sectionNum: numA };
-      return s;
-    });
-    return { customs, numberOverrides: opts.numberOverrides };
-  }
-
   const depth = depthOf(target.sectionNum) || target.level;
-  const parent = parentOf(target.sectionNum);
+  // Majors have no parent digit string; parentOf("5") returns "5", which is wrong for collectSiblings.
+  const parent = depth <= 1 ? '' : parentOf(target.sectionNum);
   const siblings = collectSiblings(
     parent,
     depth,
@@ -504,45 +521,31 @@ export function insertCustomAfter(opts: {
   reservedParents?: string[];
   hiddenIds?: string[];
 }): InsertResult {
-  const { major, level, title, content, fixed, customs } = opts;
+  const { major, level, title, content, fixed } = opts;
   const contextNum = (opts.contextNum || String(major)).trim();
-  const prevOverrides = opts.numberOverrides || {};
+  const storedOverrides = opts.numberOverrides || {};
+  // Plan in display-densified shown-number space (same map print/TOC use). Load stays
+  // pure: this runs only on user insert, and the returned overrides are the edit result.
+  const densified = reflowSectionNumbers(
+    fixed,
+    opts.customs,
+    storedOverrides,
+    opts.hiddenIds || []
+  );
+  const customs = densified.customs;
+  const prevOverrides = densified.numberOverrides;
   const reserved = resolveReserved(fixed, opts.reservedParents);
   const refused = insertLevelRefusal(level, contextNum);
-  if (refused) return { customs, numberOverrides: prevOverrides, newSectionNum: '', refused };
-
-  if (level === 1) {
-    const extra: number[] = [];
-    customs.forEach((s) => {
-      if (s.level === 1 || depthOf(s.sectionNum) === 1) {
-        const p = parseSectionNum(s.sectionNum);
-        if (p.length === 1) extra.push(p[0]);
-      }
-    });
-    const hidden = opts.hiddenIds || readHiddenSectionIds();
-    const base = parseSectionNum(contextNum)[0] || major;
-    const next = nextVisibleMajor(fixed, hidden, extra, base);
-    const newSectionNum = String(next);
-    const newId = 'c' + Date.now() + Math.floor(Math.random() * 1000);
-    const newSection: CustomSection = {
-      id: newId,
-      sectionNum: newSectionNum,
-      title: title.trim() || 'Untitled',
-      content: content || '',
-      level: 1,
-      insertAfter: contextNum,
-    };
-    const nextCustoms = [...customs, newSection].sort((a, b) =>
-      compareSectionNums(a.sectionNum, b.sectionNum)
-    );
-    return { customs: nextCustoms, numberOverrides: prevOverrides, newSectionNum };
-  }
+  if (refused) return { customs: opts.customs, numberOverrides: storedOverrides, newSectionNum: '', refused };
 
   const ctxParts = parseSectionNum(contextNum);
   let parent: string;
   const depth = level;
 
-  if (level === 4) {
+  if (level === 1) {
+    // Intercalate among visible majors (template + custom), then resequence — same path as L2/L3.
+    parent = '';
+  } else if (level === 4) {
     // insertLevelRefusal: the context is a level-3 or level-4 section.
     parent = formatSectionNum(ctxParts.slice(0, 3));
   } else if (level === 3) {
@@ -579,7 +582,38 @@ export function insertCustomAfter(opts: {
       }
     }
   }
-  const place = insertAt + 1;
+  let place = insertAt + 1;
+  // L1 into a hide-compression gap: the next template major may already show as the
+  // number we would take (s6 shown as 5 while s5 is removed). Keep that major before
+  // the new custom so restore can put the removed section back in template order and
+  // the custom lands after it (same as the pre-intercalate nextVisibleMajor append).
+  if (level === 1) {
+    // Hide-compression only: e.g. s5 removed → s6 shows as 5 (home 6 > shown 5).
+    // Keep that compressed major before the new custom so restore matches template order.
+    // Do NOT skip for a template hole (WSP has no s7; reflow may show s8 as 7 with no
+    // hidden major at 7) — intercalate into that shown slot so the custom is 7 and s8
+    // returns to 8.
+    const gapTarget = place + 1;
+    const hiddenHomes = new Set(
+      fixed
+        .filter(
+          ([id, lvl]) =>
+            lvl === 1 &&
+            (opts.hiddenIds || []).includes(id) &&
+            /^s\d+$/.test(id)
+        )
+        .map(([, , num]) => parseSectionNum(String(num))[0] || 0)
+    );
+    while (place < siblings.length) {
+      const next = siblings[place];
+      if (next.kind !== 'fixed') break;
+      const shown = parseSectionNum(next.num)[0] || 0;
+      const homeNum = (fixed.find(([id]) => id === next.id)?.[2] as string) || next.num;
+      const home = parseSectionNum(homeNum)[0] || shown;
+      if (shown === gapTarget && home > shown && hiddenHomes.has(shown)) place += 1;
+      else break;
+    }
+  }
 
   const newId = 'c' + Date.now() + Math.floor(Math.random() * 1000);
   const newSection: CustomSection = {
@@ -616,6 +650,22 @@ export function insertCustomAfter(opts: {
     numberOverrides: healed.numberOverrides,
     newSectionNum: healedNum,
   };
+}
+
+/** Section number insertCustomAfter would assign. Preview and insert share this planner. */
+export function previewInsertSectionNum(opts: {
+  major: number;
+  contextNum: string;
+  level: SectionLevel;
+  fixed: FixedSection[];
+  customs: CustomSection[];
+  numberOverrides: NumberOverrides;
+  reservedParents?: string[];
+  hiddenIds?: string[];
+}): string | null {
+  const r = insertCustomAfter({ ...opts, title: '\u0000preview', content: '' });
+  if (r.refused) return null;
+  return r.newSectionNum;
 }
 
 export function renumberCustomSections(
