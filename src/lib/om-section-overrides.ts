@@ -1,6 +1,6 @@
 
 
-import type { FixedSection, SectionLevel, TocEntry } from './om-template';
+import { PARENT_HEADINGS, type FixedSection, type SectionLevel, type TocEntry } from './om-template';
 import {
   compareSectionNums,
   parentOf,
@@ -220,7 +220,9 @@ export function buildEffectiveToc(
   customSections: Record<
     number,
     { id?: string; sectionNum: string; title: string; level: SectionLevel; box?: boolean; page?: boolean }[]
-  >
+  >,
+  /** Template parent titles; when the stored fixed list is from another bundle, still label synthetic parents. */
+  parentHeadings?: Record<string, string>
 ): TocEntry[] {
   const safe = normalizeSectionOverrides(overrides);
 
@@ -228,19 +230,33 @@ export function buildEffectiveToc(
   const rows: Row[] = [];
 
   const fixedByTemplateNum = numToFixedId(fixed);
+  const tocTitleByTemplateNum = new Map(officialToc.map((e) => [e.num, e.title]));
+
+  /** Title for a template parent num: caller map, then officialToc, then the shared FTX vocabulary. */
+  const parentTitle = (templateParent: string): string => {
+    const fromTpl = (parentHeadings?.[templateParent] || '').trim();
+    if (fromTpl) return fromTpl;
+    const fromToc = (tocTitleByTemplateNum.get(templateParent) || '').trim();
+    if (fromToc) return fromToc;
+    // Shared outline vocabulary (FTX/PS parent slots) — not a projectType branch.
+    return (PARENT_HEADINGS[templateParent] || '').trim();
+  };
 
   for (const entry of officialToc) {
     const id = fixedByTemplateNum[entry.num];
 
     if (id && isHidden(id, safe)) continue;
 
-    if (!id && entry.level === 2) {
-      const prefix = entry.num + '.';
-      const childIds = fixed
-        .filter(([, , num]) => num.startsWith(prefix))
-        .map(([cid]) => cid);
-      if (childIds.length && childIds.every((cid) => isHidden(cid, safe))) {
-        continue;
+    if (!id) {
+      // Outline fidelity: skip officialToc ghosts that are not in this fixed list.
+      if (entry.level >= 3) continue;
+      if (entry.level === 2) {
+        const prefix = entry.num + '.';
+        const childIds = fixed
+          .filter(([, , num]) => num.startsWith(prefix))
+          .map(([cid]) => cid);
+        if (!childIds.length) continue;
+        if (childIds.every((cid) => isHidden(cid, safe))) continue;
       }
     }
 
@@ -259,6 +275,50 @@ export function buildEffectiveToc(
       source: id ? 'fixed' : 'parent',
       id: id || parentSlotId(entry.num),
     });
+  }
+
+  // Fixed sections not in officialToc (mismatched outline) still belong on the shared list.
+  for (const [id, level, templateNum, title] of fixed) {
+    if (isHidden(id, safe)) continue;
+    const num = resolveSectionNum(id, templateNum, safe);
+    if (rows.some((r) => r.id === id || r.num === num)) continue;
+    const major = parseInt(num.split('.')[0], 10) || parseInt(templateNum.split('.')[0], 10);
+    const lvl = (level === 1 || level === 3 || level === 4 ? level : 2) as SectionLevel;
+    rows.push({
+      num,
+      title: resolveSectionTitle(id, title, safe),
+      level: lvl,
+      page: 0,
+      major,
+      source: 'fixed',
+      id,
+    });
+  }
+
+  // Synthetic parents for L3+ groups so TOC lists the same parents print emits.
+  const seenParents = new Set(rows.filter((r) => r.source === 'parent').map((r) => r.num));
+  for (const [id, , templateNum] of fixed) {
+    if (isHidden(id, safe)) continue;
+    const parts = templateNum.split('.');
+    if (parts.length < 3) continue;
+    const templateParent = parts.slice(0, 2).join('.');
+    const displayParent = resolveParentNum(templateParent, fixed, safe);
+    if (seenParents.has(displayParent) || rows.some((r) => r.num === displayParent)) continue;
+    const prefix = templateParent + '.';
+    const kids = fixed.filter(([, , n]) => n.startsWith(prefix));
+    if (!kids.length || kids.every(([kidId]) => isHidden(kidId, safe))) continue;
+    const title = parentTitle(templateParent) || displayParent;
+    const major = parseInt(displayParent.split('.')[0], 10) || parseInt(templateParent.split('.')[0], 10);
+    rows.push({
+      num: displayParent,
+      title,
+      level: 2,
+      page: 0,
+      major,
+      source: 'parent',
+      id: parentSlotId(templateParent),
+    });
+    seenParents.add(displayParent);
   }
 
   Object.entries(customSections || {}).forEach(([majStr, list]) => {
