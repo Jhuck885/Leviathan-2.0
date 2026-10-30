@@ -230,7 +230,8 @@ export function majorTocHeadingsFromState(input: MajorHeadingInput): { num: stri
     input.tpl.officialToc,
     input.tpl.fixed,
     { ...input.sectionOverrides, numbers: densified.numbers },
-    densified.customSections
+    densified.customSections,
+    input.tpl.parentHeadings
   );
   return toc
     .filter((e) => e.level === 1)

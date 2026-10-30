@@ -16,6 +16,7 @@ import {
 import {
   getOmTemplate,
   majorBodyFieldId,
+  PARENT_HEADINGS,
   type FixedSection,
   type SectionLevel,
   type TocEntry,
@@ -349,7 +350,8 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     tpl.officialToc,
     baseFixed,
     overrides,
-    customSections
+    customSections,
+    tpl.parentHeadings
   );
   const pdfBySec = pdfPageCountsBySection(
     mediaMap,
@@ -839,12 +841,18 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
         if (templateParts.length >= 3) {
           const templateParent = templateParts.slice(0, 2).join('.');
           const displayParent = num.split('.').slice(0, 2).join('.');
-          const parentTitle = tpl.parentHeadings[templateParent];
-          if (parentTitle && !emittedParents.has(templateParent)) {
+          // Same title source as buildEffectiveToc (TOC section list) — not parentHeadings alone.
+          const tocParent = effectiveToc.find((e) => e.num === displayParent);
+          const parentTitle =
+            (tpl.parentHeadings[templateParent] || '').trim() ||
+            (tocParent?.title || '').trim() ||
+            (PARENT_HEADINGS[templateParent] || '').trim();
+          if (!emittedParents.has(templateParent) && (parentTitle || tocParent)) {
             const prefix = templateParent + '.';
             const kids = baseFixed.filter(([, , n2]) => n2.startsWith(prefix));
             const allHidden =
               kids.length > 0 && kids.every(([kidId]) => isHidden(kidId, overrides));
+            const resolvedTitle = parentTitle || displayParent;
             if (!allHidden && !emittedNums.has(displayParent)) {
               emittedParents.add(templateParent);
               emitParentHeading(
@@ -854,7 +862,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
                   addHeading(
                     2,
                     displayParent,
-                    resolveSectionTitle(fieldIdFromSectionNum(templateParent), parentTitle, overrides),
+                    resolveSectionTitle(fieldIdFromSectionNum(templateParent), resolvedTitle, overrides),
                     [parentSlotId(templateParent)]
                   ),
                 () => {
@@ -885,8 +893,15 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
           const templateParent = templateParentForDisplay(parentNum, baseFixed, overrides, tpl.parentHeadings);
           // The display number names a parent only through its template number, which carries
           // the title, the legend and the parent body. Unrenumbered, the two are the same.
+          // Title from the same TOC section list when parentHeadings lacks the key (mismatched outline).
           if (templateParent && templateParent.split('.')[0] === String(n) && !emittedParents.has(templateParent)) {
             emittedParents.add(templateParent);
+            const tocParent = effectiveToc.find((e) => e.num === parentNum);
+            const customParentTitle =
+              (tpl.parentHeadings[templateParent] || '').trim() ||
+              (tocParent?.title || '').trim() ||
+              (PARENT_HEADINGS[templateParent] || '').trim() ||
+              parentNum;
             // When another section already took this number, the parent body is skipped and is
             // not marked as printing, so legendPlacement reports its legend flag as dropped.
             if (!emittedNums.has(parentNum)) {
@@ -897,7 +912,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
                   addHeading(
                     2,
                     parentNum,
-                    resolveSectionTitle(fieldIdFromSectionNum(templateParent), tpl.parentHeadings[templateParent], overrides),
+                    resolveSectionTitle(fieldIdFromSectionNum(templateParent), customParentTitle, overrides),
                     [parentSlotId(templateParent)]
                   ),
                 () => {
