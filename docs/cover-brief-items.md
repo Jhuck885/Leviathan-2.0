@@ -1,6 +1,6 @@
 # PR #149 remaining brief items (America/Chicago)
 
-Queried / verified 2026-10-29 evening CT on `lev2-cover-editable`.
+Queried / verified 2026-10-29 ~20:40 CT on `lev2-cover-editable` (post-merge d0d4b7f).
 
 ## 1. Change Number in-place (same REV) + message
 
@@ -64,3 +64,16 @@ JSON fields left for copy-reset.
 - Three GapSteppers + `SHOW_COVER_GAP_STEPPERS` deleted (VERT 12:57 CT).
 - `gapBefore*` JSON left, ignored on print (`COVER_SPACING` rev1.1 tokens).
 - `OmCoverPanel` has no stepper controls (`rg GapStepper src/` → comment only).
+
+
+## Gates (branch vs d0d4b7f)
+
+- `tsc --noEmit`: clean
+- `eslint .`: 0 errors / 6 warnings (unused vars in tests)
+- `next build`: clean
+- `vitest run`: 16 failed / 2615 passed — **same 16 failures on d0d4b7f** (toolbar + Chrome ETIMEDOUT under box load); counted pre-existing
+- `COVER_ONE_PAGE_CHROME=1` cover-one-page: pass (3/3) after headless=old dump-dom
+
+## Chrome print shots (local 9999997)
+
+OUT=`/workspace/lev2-cover-hardcoded/shots` at 2026-10-29 20:18 CT. Matrix FB/PS/WET/CP × typical/blank/worst all pages=1; plus pages1-3 p1/p2/p3 per division.
