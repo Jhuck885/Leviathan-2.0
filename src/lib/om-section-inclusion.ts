@@ -94,10 +94,13 @@ export function printableFieldText(id: string, inclusion: OutlineInclusion): str
  * Hidden is handled by callers via isHidden. No projectType empty-gate.
  */
 export function fixedSectionEmitsHeading(
-  _id: string,
-  _inclusion: OutlineInclusion,
-  _opts?: { ignoreLegend?: boolean }
+  id: string,
+  inclusion: OutlineInclusion,
+  opts?: { ignoreLegend?: boolean }
 ): boolean {
+  void id;
+  void inclusion;
+  void opts;
   return true;
 }
 

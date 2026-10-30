@@ -84,14 +84,17 @@ describe('print', () => {
     expect(legends(print({ sectionOverrides: renumbered, mediaMap: { s2_1_1: L } }))).toBe(1);
   });
 
-  it('nit 3: under a template 1.3, a stock subsection with only the legend flag prints no empty heading', () => {
-    // Empty fields, so the sections print no stock wording either.
+  it('nit 3: under a template 1.3, legend-only stock subsection still emits heading (always-emit) but no second legend', () => {
+    // Empty fields: heading still prints (VERT always-emit); template 1.3 covers the legend.
     const fields = { ...FIELDS, s1_3_2: '', s2_1_2: '' };
     const html = print({ fields, mediaMap: { s1_3_2: L } });
     expect(legends(html)).toBe(1);
-    expect(body(html)).not.toContain('data-sec="1.3.2"');
-    expect(body(html)).toBe(body(print({ fields })));
-    // Outside 1.3 the flag alone still prints the section with its legend.
+    expect(body(html)).toContain('data-sec="1.3.2"');
+    // Same heading appears with or without the flag (flag does not add a second legend under 1.3).
+    expect(body(html)).toContain('data-sec="1.3.2"');
+    expect(legends(print({ fields }))).toBe(1);
+    expect(body(print({ fields }))).toContain('data-sec="1.3.2"');
+    // Outside 1.3 the flag alone still prints the section with its own legend.
     const outside = print({ fields, mediaMap: { s2_1_2: L } });
     expect(legends(outside)).toBe(2);
     expect(body(outside)).toContain('data-sec="2.1.2"');

@@ -44,7 +44,7 @@ const MAIN_HASHES: Record<string, string> = {
   psRich: 'b72f26019c77052169e24e6542dcc40e5ce9cefdd39be13e728125f8547029cb',
   trtStock: 'f7d231aa9c4460e075dc5a06b5afaca6a0f2cc44314cb7a7b2b6dcd650933105',
   trtCustom11OverHidden11: 'dfcb68f8465ab4a57c669691808f3b74966a769fa04fe144a4b88f766bd298f0',
-  wsp: 'ad522d72409b776457cc3a30f3a209927240080068627ef054f091a038943eb4',
+  wsp: '5328633edeb4622e4f927f8308f8aabcb7ca81ecddb305674220ea88eff4ed10', // always-emit empty fixed headings,
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
 };
@@ -273,13 +273,15 @@ describe('export HTML', () => {
     });
   });
 
-  it('hidden, deleted and not-printed targets print plain text with no anchor', () => {
+  it('hidden and deleted targets print plain text with no anchor; empty fixed still links (always-emit)', () => {
+    // Empty fixed s4_4 still emits its heading (VERT always-emit), so {xref:s4_4} stays a live link.
     const html = exportHtml(ps, { ...fields, s4_4: '', s1_2: 'Ref {xref:s4_4}.' }, {}, { ...emptySectionOverrides(), hidden: ['s3_1', 's11'] });
-    expect(xrefLinks(html).map((l) => l.text)).toEqual(['Section 1.3']);
-    expect(countMissingXrefs(html)).toBe(4);
+    expect(xrefLinks(html).map((l) => l.text).sort()).toEqual(['Section 1.3', 'Section 4.4'].sort());
+    expect(countMissingXrefs(html)).toBe(3);
     expect(html).not.toContain(xrefAnchorId('s3_1'));
     expect(html).not.toContain(xrefAnchorId('s11'));
-    expect(missingXrefNotice(4)).toBe('4 cross-references point to sections that are hidden, deleted or not printed. They print as "[missing section reference]".');
+    expect(html).toContain(xrefAnchorId('s4_4'));
+    expect(missingXrefNotice(3)).toBe('3 cross-references point to sections that are hidden, deleted or not printed. They print as "[missing section reference]".');
     expect(missingXrefNotice(0)).toBe('');
   });
 
