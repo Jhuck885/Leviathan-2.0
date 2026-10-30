@@ -33,3 +33,14 @@ FB prints the parent via the shared L3→parent path, not the PS-only force bloc
 
 ## Smallest shared-path fix (for a later PR if Cheaky wants)
 When emitting a parent for an L3 whose `templateParent` is absent from `tpl.parentHeadings`, derive the title from the same source the builder uses (e.g. `officialToc` / fixed titles / `parentSlotId` title), **or** ensure callers never pass a `fixed` list from a different bundle than `getOmTemplate`. Do not special-case `projectType === 'TRT'`.
+
+## Cheaky ruling (2026-10-30)
+Check TRT print on main `12b7cd0` (#154). If predates #155, leave print untouched in #155; follow-up PR: print uses same section list as TOC + test every TOC entry prints.
+
+### Re-check (correct API)
+| SHA | FB parent1.5 | TRT-ro parent1.5 | TRT-plh+FTXfixed (mismatch) |
+|-----|--------------|------------------|-----------------------------|
+| main `12b7cd0` | true · `1.4 → 1.5 → 1.5.1 → 1.5.2` | true · same | false · `1.4 → 1.5.1 → 1.5.2` |
+| PR `ad9606c` | true · same | true · same | false · same |
+
+**#155 did not cause the drop.** Matching-template TRT-ro/FB print the Warranty parent on main and on this PR. Leave print untouched. Latent mismatch / TOC↔print parity is the follow-up Cheaky described.
