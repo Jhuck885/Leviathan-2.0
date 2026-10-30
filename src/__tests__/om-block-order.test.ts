@@ -245,6 +245,7 @@ describe('editor canvas', () => {
     expect(down).toBeTruthy();
     expect(down.disabled).toBe(false);
     await act(async () => down.click());
+    expect(seen[0].imagesJoined).toBe(true);
     expect(seen[0].blockOrder).toEqual([
       { kind: 'table', id: 't1' },
       { kind: 'image', id: 'im1' },
@@ -335,6 +336,7 @@ describe('appendOrderedTextBox and image order', () => {
       ],
       alerts: [{ id: 'a1', type: 'WARNING', message: 'Warn mid' }],
       tables: [{ id: 't1', title: 'Grid', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' }],
+      imagesJoined: true,
       blockOrder: [
         { kind: 'alert', id: 'a1' },
         { kind: 'image', id: 'im2' },
@@ -425,9 +427,35 @@ describe('first emit and first figure move keep print order', () => {
     const moved = moveMediaBlock(joined, 0, 1);
     expect(moved.map((r) => `${r.kind}:${r.id}`)).toEqual(['alert:a1', 'image:im1', 'table:t1']);
     // Only the figure moved past the alert; table stayed after both.
-    const html = blankManual({ c11: { ...media, blockOrder: moved } });
+    // imagesJoined is what moveBlock persists so print honors the new order.
+    const html = blankManual({ c11: { ...media, imagesJoined: true, blockOrder: moved } });
     expect(at(html, 'Note')).toBeLessThan(at(html, 'Cap'));
     expect(at(html, 'Cap')).toBeLessThan(at(html, 'Tbl'));
+  });
+
+  it('legacy RO image refs in blockOrder stay on figure-after (Fig before Table) until a move', async () => {
+    // Main's wet-ro-template stores [table, image] on Cap sections; main ignored
+    // kind:image for print. Head must match until the user moves.
+    const { loadRoTemplate, roTemplateDraft } = await import('@/lib/om-ro-template');
+    const { PRINT_CASES, printBook } = await import('./fixtures/builder-print-cases');
+    const { atRevisionDate } = await import('./fixtures/revision-date');
+    const book = await printBook(PRINT_CASES['trt-ro-preset']);
+    // Prove the shipping fixture still has the legacy image refs.
+    const snap = await loadRoTemplate();
+    const withImg = Object.values(snap.mediaMap || {}).map((m) => m as SectionMedia).filter(
+      (m) => Array.isArray(m.blockOrder) && m.blockOrder!.some((r) => r && r.kind === 'image')
+    );
+    expect(withImg.length).toBeGreaterThanOrEqual(3);
+    for (const m of withImg) {
+      expect(m.imagesJoined).not.toBe(true);
+      expect(orderedImageIds(m).size).toBe(0);
+    }
+    const html = atRevisionDate(() => buildOmDocumentHtml(book));
+    const fig2 = html.indexOf('Figure – 2');
+    const table21 = html.indexOf('Table 2-1');
+    expect(fig2).toBeGreaterThan(0);
+    expect(table21).toBeGreaterThan(0);
+    expect(fig2).toBeLessThan(table21);
   });
 });
 

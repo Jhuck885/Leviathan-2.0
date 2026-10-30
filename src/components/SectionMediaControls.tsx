@@ -164,16 +164,25 @@ function normalizeMedia(m: SectionMedia): SectionMedia {
 }
 
 function withSyncedOrder(next: SectionMedia): SectionMedia {
-  // Do not auto-append after-figures into blockOrder on an unrelated emit — that
-  // would flip Cap→Note→Table print to Note→Table→Cap for sections that already
-  // store a non-image order. Images join only via moveBlock / joinAfterImagesForOrder.
-  const hadImages =
-    Array.isArray(next.blockOrder) && next.blockOrder.some((ref) => ref && ref.kind === 'image');
-  const order = ensureBlockOrder(next);
-  return {
+  // Images join only via moveBlock (imagesJoined). Unrelated emits must not
+  // append after-figures, and must not strip legacy inert image refs either
+  // (open-clean / RO preset). Print ignores those refs until imagesJoined.
+  if (next.imagesJoined === true) {
+    return { ...next, imagesJoined: true, blockOrder: ensureBlockOrder(next) };
+  }
+  const prev = Array.isArray(next.blockOrder) ? next.blockOrder : [];
+  const legacyImages = prev
+    .map((ref, i) => ({ ref, i }))
+    .filter((x) => x.ref && x.ref.kind === 'image');
+  const synced = ensureBlockOrder({
     ...next,
-    blockOrder: hadImages ? order : order.filter((ref) => ref.kind !== 'image'),
-  };
+    blockOrder: prev.filter((ref) => ref && ref.kind !== 'image'),
+  }).filter((ref) => ref.kind !== 'image');
+  const out = [...synced];
+  for (const { ref, i } of legacyImages) {
+    out.splice(Math.min(i, out.length), 0, ref);
+  }
+  return { ...next, blockOrder: out };
 }
 
 const moveBtnClass =
@@ -301,10 +310,10 @@ export function SectionMediaControls({
   const safetyLegend = useSafetyLegend();
   const setSafetyLegend = useSetSafetyLegend();
 
-  const ordersImages =
-    Array.isArray(media.blockOrder) && media.blockOrder.some((ref) => ref && ref.kind === 'image');
+  // Legacy image refs do not count — only a real move sets imagesJoined.
+  const ordersImages = media.imagesJoined === true;
   // Until the user moves a figure, show after-figures at the print-native slot
-  // (before alerts/tables) without persisting image refs into blockOrder.
+  // (before alerts/tables) without treating stored image refs as joined.
   const blockOrder = ordersImages ? ensureBlockOrder(media) : joinAfterImagesForOrder(media);
 
   function emit(next: SectionMedia) {
@@ -315,7 +324,11 @@ export function SectionMediaControls({
     // First move joins after-figures at print-native order, then swaps only the
     // one block — current print order stays intact aside from that move.
     const base = ordersImages ? ensureBlockOrder(media) : joinAfterImagesForOrder(media);
-    onChange({ ...media, blockOrder: moveMediaBlock(base, index, dir) });
+    onChange({
+      ...media,
+      imagesJoined: true,
+      blockOrder: moveMediaBlock(base, index, dir),
+    });
   }
 
   function MoveButtons({ index }: { index: number }) {

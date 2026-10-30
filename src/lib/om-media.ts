@@ -270,6 +270,12 @@ export interface SectionMedia {
   pageFlow?: PageBlock[];
   /** Print the manual's safety legend at the top of this section's blocks (after its body text). */
   safetyLegend?: boolean;
+  /**
+   * After-body figures in blockOrder print in that order only after a real move
+   * joins them (MoveButtons). Legacy books/presets may store image refs that main
+   * ignored for print; those stay on the figure-after slot until this is true.
+   */
+  imagesJoined?: boolean;
 }
 
 export type PageBlock = { kind: 'body' | 'box' | 'table' | 'image'; id: string };
@@ -408,7 +414,10 @@ export function orderedTextBoxIds(m: SectionMedia | undefined): Set<string> {
 
 /** After-body figures this section prints from blockOrder rather than the figure-after slot. */
 export function orderedImageIds(m: SectionMedia | undefined): Set<string> {
-  if (!m || !(m.blockOrder || []).some((ref) => ref && ref.kind === 'image')) return new Set();
+  // Legacy image refs in blockOrder (RO preset, older books) are ignored until a
+  // move sets imagesJoined — same print as main's figure-after slot.
+  if (!m || m.imagesJoined !== true) return new Set();
+  if (!(m.blockOrder || []).some((ref) => ref && ref.kind === 'image')) return new Set();
   const afterIds = new Set(
     (m.images || []).filter((img) => img.placement !== 'before').map((img) => img.id)
   );
@@ -600,6 +609,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
     ...(Array.isArray(m.pageFlow) ? { pageFlow: m.pageFlow } : {}),
     ...(m.safetyLegend === true ? { safetyLegend: true } : {}),
+    ...(m.imagesJoined === true ? { imagesJoined: true } : {}),
   };
 }
 
@@ -708,6 +718,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         ...(p.blob?.pathname ? { blob: { pathname: p.blob.pathname, size: p.blob.size } } : {}),
       })),
       ...(Array.isArray(m.blockOrder) ? { blockOrder: m.blockOrder } : {}),
+      ...(m.imagesJoined === true ? { imagesJoined: true } : {}),
       ...(sectionTextBoxes(m).length
         ? {
             textBoxes: sectionTextBoxes(m).map((box) => ({
