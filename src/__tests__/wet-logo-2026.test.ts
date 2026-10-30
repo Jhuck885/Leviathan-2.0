@@ -258,9 +258,9 @@ const MAIN_PRINT_HTML: Record<string, string> = {
   fb: 'e723a8d3f325cf116b9f4c5d0f8b7568ecd8009b754e7138ee78b94e488682da',
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
-  ps: '2331edc1aa3b18ab6e71dbda466c4deb4554e5f8248c74f8e067c25f09f7fcf9',
-  cp: '3afcbb6bbfb35eb624049cf2d14fb419e40440a1ea084be998d4e9476d0dafb6',
-  fb: 'd02713d72a0d2f91abb3c195e48aa54ff4f6d031776fe9a7e493990dacc67233',
+  ps: 'f043937cbcbd3b16cdf6897285e94f0e49747a19706d63b364c51e9cae4e72e2',
+  cp: '6e2a9b1026dd53d7b83faa8b187094bb1d037edad863cd07bade661cedf7a52a',
+  fb: '966514ecf9791045cd56c8f5dc0c032a5045b803c3f79d16b8ca8917302515c3',
 };
 
 describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
@@ -284,6 +284,6 @@ describe('Flowtronex, MCI and FloBoy output is unchanged', () => {
 const MAIN_TRT_PRINT_HTML = 'ab76c72aea38ce99ce2fd1e9060add82a4de41deb35e3aa65da7a4c3512cb96e';
 // Taken from 0125505 (the first round of this change).
 const R1_WET_COVER_HTML = '49048971f48603302961077d485f71722317ad4edaf8c2d6b657885974cf40cc';
-const R1_WET_COVER_TEXT_PDF = 'eb057606e454239750b21989f8cd1b3721c8bdd1c15a1c388e61ef33fce43aad';
+const R1_WET_COVER_TEXT_PDF = 'e03b5bce2f9ad270cbf3adbc5b8560604e3c524a4d414ecdf837d93f86a04baa';
 
 

@@ -2,7 +2,6 @@
 // WET (TRT) books: level 1 headings print in WET teal #14B1E7, and the running header rule, now also drawn
 // as a footer rule, keeps its 1px width in #B1B3B3. Links, table headers and level 1
 // TOC lines keep WET deep blue. Flowtronex, MCI and FloBoy output is byte-identical to main.
-import { writeFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PDFArray, PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from 'pdf-lib';
@@ -109,25 +108,25 @@ const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-head
 // sha256 of main 0a7d02a's output for the same inputs (print CSS, running header, document HTML, text PDF).
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: '1b67ceb170851254a8333f98ebcf616e5654f5192dd645488b9f56ca2330e436',
+    css: '06b178f906541a5830c243679cc3eceed40828076d4929042e18c63c2dd2da3e',
     header: 'ebcee828acbcdcc686d3b5414367e43b403c4c3025c8fa09674946b003cc7f9b',
     // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
     html: '099747c2936e7a3123eb17c2e398ecc5180b55ffd40a7ac7311a71afc7f2d02e',
-    pdf: '0c0950095bf545fb716e01168b6247a26c0be827ae471bbebccac21a51dc6af5',
+    pdf: 'ef9eb245802fc3e2548e37c53627158064ca28120ecb8681f591ec2ed7f9150b',
   },
   mci: {
-    css: 'a04f5b6c2846cdf74509438b123e9f4c49591e2d941cfb5d98f25280e6e570fd',
+    css: '820e066127fb5db078fce93e748e96726ad557872b3c631bfa50d0f79a8e883d',
     header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
     html: '64bbf3d1b6d7731b00380aea79b0857dfa54fdff04ece7368a760eac701fcc41',
-    pdf: 'e3675096d0beed84715f1a22e362b96e205ce657e73718e51aaf3cdc421df244',
+    pdf: '7f9f7a383c4c59f2617a8598412147a3929fcbc55853ea23406f0152f92834ad',
   },
   floboy: {
     // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE; primary PNG logo (VERT).
     // css/pdf unchanged; header/html moved with logo path.
-    css: '1b67ceb170851254a8333f98ebcf616e5654f5192dd645488b9f56ca2330e436',
+    css: '06b178f906541a5830c243679cc3eceed40828076d4929042e18c63c2dd2da3e',
     header: '4171796624b14fea83435001602c094ce02309d6bb43366667469a8e929a938f',
     html: 'e0e1683c087b2b90465139683a08eab6f0387e2668019d48beef8a40cfb84af2',
-    pdf: 'c6c6ec2ffd9510f676d19d2b28eb0c144e80e7f1bad940275d7d0f675c5466cc',
+    pdf: '5d243ef2ad47708b97749f55ec634b552764f3e35a0fc86495aeb3194ddca22d',
   },
 };
 

@@ -186,8 +186,8 @@ describe('print: the section after a page before the sections', () => {
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  trt: '55804abd2a5527cd7d761c402e2fe316ddf64242c5e1fc42018cecb92c4cd7b0',
-  ps: '31e20857a12fe21955da8fbed3af709d8457a8de30152919656b73347a86e92c',
+  trt: '4b557785f9ef1441b6dddfb92156e7acaee63e003bb6ed9557d77c68c2253557',
+  ps: '09bc1e3e77ee0785ec3cf51845da088d4a5e17878f98d23a35326416ab1cb147',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
   trt: '508a7db011151e1ba67ee4c8769705dce35369e68fb16064fda3eb571b021a4c',

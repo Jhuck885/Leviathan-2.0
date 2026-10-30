@@ -55,6 +55,8 @@ type Div = 'FB' | 'PS' | 'WET' | 'CP';
 type Case = 'typical' | 'blank' | 'worst';
 
 const DIVS: Div[] = ['FB', 'PS', 'WET', 'CP'];
+/** Doc-number / projectType code: WET books use TRT. */
+const brandCode = (div: Div) => (div === 'WET' ? 'TRT' : div);
 const CASES: Case[] = ['typical', 'blank', 'worst'];
 
 /** Tiny 1×1 PNG so worst/typical still have a system image without a huge payload. */
@@ -62,11 +64,12 @@ const TINY_PNG =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
 
 function ctxFor(div: Div, kind: Case) {
-  const projectType = div === 'WET' ? 'WET' : div;
+  // WET books brand as TRT (brandingFromProjectType); 'WET' falls through to MCI.
+  const projectType = div === 'WET' ? 'TRT' : div;
   if (kind === 'worst') {
     return {
       documentNumber:
-        `MCI–${div}-9999997–VERY-LONG-CLIENT-NAME-INDUSTRIES–VERY-LONG-DESCRIPTION-OF-THE-JOB-SITE–OMM–REV0.1`,
+        `MCI-${brandCode(div)}-9999997-VERY-LONG-CLIENT-NAME-INDUSTRIES-VERY-LONG-DESCRIPTION-OF-THE-JOB-SITE-OMM-REV0.1`,
       projectType,
       projectNumber: '9999997',
       client: 'VERY-LONG-CLIENT-NAME-INDUSTRIES',
@@ -77,7 +80,7 @@ function ctxFor(div: Div, kind: Case) {
   }
   // typical + blank: long-ish but normal 2-segment-looking number still using REV0.1
   return {
-    documentNumber: `MCI-${div}-9999997-ACME-WATER-WORKS-MAIN-PLANT-OMM-REV0.1`,
+    documentNumber: `MCI-${brandCode(div)}-9999997-ACME-WATER-WORKS-MAIN-PLANT-OMM-REV0.1`,
     projectType,
     projectNumber: '9999997',
     client: 'ACME WATER WORKS',
@@ -125,13 +128,32 @@ function coverFor(kind: Case): OmCoverData {
   };
 }
 
+
+/** Embed /branding/... as data: URLs so Chrome print-to-pdf loads real logos (file:// is blocked). */
+function absolutizeBranding(html: string): string {
+  const brandingDir = path.resolve(process.cwd(), 'public', 'branding');
+  const cache = new Map<string, string>();
+  return html.replace(/(src=["'])(\/branding\/[^"']+)(["'])/g, (_m, a, rel, b) => {
+    let data = cache.get(rel);
+    if (!data) {
+      const abs = path.join(brandingDir, path.basename(rel));
+      if (!existsSync(abs)) throw new Error(`branding asset missing: ${abs}`);
+      const ext = path.extname(abs).toLowerCase();
+      const mime = ext === '.svg' ? 'image/svg+xml' : ext === '.jpg' || ext === '.jpeg' ? 'image/jpeg' : 'image/png';
+      data = `data:${mime};base64,${readFileSync(abs).toString('base64')}`;
+      cache.set(rel, data);
+    }
+    return `${a}${data}${b}`;
+  });
+}
+
 function letterHtml(coverHtml: string, projectType: string): string {
   const css = buildPrintCss(brandTableBlue(projectType), projectType);
   return `<!doctype html><html><head><meta charset="utf-8"/>
 <title>cover-print-shot</title>
 <style>
 ${css}
-</style></head><body><div id="om-root">${coverHtml}</div></body></html>`;
+</style></head><body><div id="om-root">${absolutizeBranding(coverHtml)}</div></body></html>`;
 }
 
 function chromePrintToPdf(htmlPath: string, pdfPath: string) {
@@ -165,7 +187,7 @@ const results: { name: string; pages: number; png: string }[] = [];
 function fullDocCtx(div: Div) {
   const projectType = div === 'WET' ? 'TRT' : div;
   const ctx: Record<string, unknown> = {
-    documentNumber: `MCI-${div}-9999997-ACME-WATER-WORKS-MAIN-PLANT-OMM-REV0.1`,
+    documentNumber: `MCI-${brandCode(div)}-9999997-ACME-WATER-WORKS-MAIN-PLANT-OMM-REV0.1`,
     projectType,
     projectNumber: '9999997',
     client: 'ACME WATER WORKS',

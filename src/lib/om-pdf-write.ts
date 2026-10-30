@@ -209,6 +209,10 @@ function textBlock(kind: TextKind, words: Word[], keep = false): Block | null {
   return { kind, text: words.map((w) => w.text).join(' '), words, ...(keep ? { keep: true as const } : {}) };
 }
 
+export function blocksFromHtmlForTests(html: string, strip = false): Block[] {
+  return blocksFromHtml(html, strip);
+}
+
 function blocksFromHtml(html: string, strip = false): Block[] {
   if (typeof DOMParser === 'undefined') {
     const ascii = winAnsi(html.replace(/<[^>]+>/g, ' '));
@@ -309,6 +313,14 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       };
       Array.from(el.childNodes).forEach((n) => (n.nodeName.toLowerCase() === 'br' ? flushTitle() : part.appendChild(n.cloneNode(true))));
       flushTitle();
+      return;
+    }
+    // Cover title (16pt bold) and document number (12pt bold): text PDF has no pt scale for
+    // cover, but both must draw Helvetica-Bold like print (hdr → bold + centred).
+    if (el.classList?.contains('om-cover-title') || el.classList?.contains('om-cover-number')) {
+      const block = textBlock('p', wordsOf(el, strip));
+      if (block && 'words' in block) block.hdr = true;
+      push(block);
       return;
     }
     if (tag === 'p' || tag === 'li' || el.classList?.contains('om-cover-line')) {
