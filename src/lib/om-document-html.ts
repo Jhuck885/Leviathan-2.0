@@ -535,15 +535,12 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const renderFieldBlock = (id: string, lvl: number, num: string, title: string, useHmi: boolean) => {
     noteCovered(id);
     if (isHidden(id, overrides)) return;
-    // A flag alone passes the empty-section check below, so the section prints once flagged.
     printsHere.add(id);
     const val = getVal(id);
     const isHmi = useHmi && id === HMI_SECTION_ID;
     const trtHmi = isTrt && id === 's4_1_2' && (getMedia(mediaMap, id).hmiPlates || []).length > 0;
-    // One empty-section rule shared with TOC/nav (om-section-inclusion).
-    if (!fixedSectionEmitsHeading(id, outlineInclusion, { ignoreLegend: skipSectionLegend }) && !isHmi && !trtHmi) {
-      return;
-    }
+    // Shared inclusion: every fixed section emits its heading (empty or not).
+    if (!fixedSectionEmitsHeading(id, outlineInclusion, { ignoreLegend: skipSectionLegend })) return;
 
     addHeading(lvl, num, title, [id]);
     html += renderFiguresHtml(id, mediaMap, figureNums, 'before');

@@ -1,9 +1,10 @@
 /**
- * Outline inclusion parity: TOC, nav, and print share one empty-section rule.
- * Print (renderFieldBlock) is authoritative — TOC/nav must match it, not the reverse.
+ * Outline inclusion parity: canvas TOC, nav, print TOC, and print body share one rule.
+ * VERT: every section heading shows in the body — an empty fixed section still emits
+ * its heading (normal style/spacing). TOC/nav list the same numbers.
  * Also pins: nav never shows the same section number twice (pre-#150 dup 1.7 regression).
  *
- * Cortex-shaped fixture: gapped numbers (no s1_7), empty s3_5 HMI, customs bucket 12→2.
+ * Cortex-shaped fixture: gapped numbers (no s1_7), empty s3_5 HMI as 4.5, customs bucket 12→2.
  *
  * @vitest-environment node
  */
@@ -12,6 +13,7 @@ import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
 import { selectOmTemplate } from '@/lib/om-template-select';
+import { getOmTemplate } from '@/lib/om-template';
 import {
   emptySectionOverrides,
   buildEffectiveToc,
@@ -104,9 +106,27 @@ function customsRecord(): Record<number, CustomSection[]> {
   return out;
 }
 
+
+function normOutlineNum(n: string): string {
+  const s = String(n).trim();
+  // Majors: TOC/nav store "5"; print label shows "5.0" via displaySectionNum.
+  if (/^\d+$/.test(s)) return s + '.0';
+  return s;
+}
+
+function hasOutlineNum(nums: string[], want: string): boolean {
+  const w = normOutlineNum(want);
+  return nums.some((n) => normOutlineNum(n) === w);
+}
+
+function hmiTitle(t: string) {
+  return /HMI Touch Screen Interface/i.test(t);
+}
+
 /** Empty-HMI book on stock template (no Cortex renumber) — isolates inclusion. */
 function emptyHmiSetup(b: Builder) {
-  const tpl = selectOmTemplate(b.ctx as never);
+  // Same template print uses (getOmTemplate). selectOmTemplate can differ for CP/ENG.
+  const tpl = getOmTemplate(String(b.ctx.projectType || 'PS'), b.ctx as never);
   const overrides = emptySectionOverrides();
   const fields: Record<string, string> = {};
   tpl.fixed.forEach(([id]) => {
@@ -138,10 +158,10 @@ function emptyHmiSetup(b: Builder) {
     mediaMap,
     sectionOverrides: overrides,
   } as never);
-  return { tpl, toc, nav, print: printHeadings(html), inclusion };
+  return { tpl, toc, nav, print: printHeadings(html), html, inclusion };
 }
 
-/** Cortex-shaped FB book: gapped map, empty HMI, Tech Specs at 2. */
+/** Cortex-shaped FB book: gapped map, empty HMI as 4.5, Tech Specs at 2. */
 function cortexFbSetup() {
   const ctx = {
     documentNumber: 'MCI-FB-9999997-OMM-REV0',
@@ -197,7 +217,7 @@ function cortexFbSetup() {
     mediaMap,
     sectionOverrides: overrides,
   } as never);
-  return { toc, nav, print: printHeadings(html), densified };
+  return { toc, nav, print: printHeadings(html), html, densified };
 }
 
 describe('outline inclusion parity', () => {
@@ -214,36 +234,36 @@ describe('outline inclusion parity', () => {
       expect(dups, JSON.stringify(dups)).toEqual([]);
     });
 
-    it(`${b.name}: empty HMI in TOC/nav matches print`, () => {
+    it(`${b.name}: empty HMI has the same number in TOC, nav, and print`, () => {
       const { toc, nav, print, tpl } = emptyHmiSetup(b);
-      if (!tpl.fixed.some(([id]) => id === HMI_SECTION_ID)) return;
-      const pred = (t: string) => /HMI Touch Screen Interface/i.test(t);
-      const printHas = print.some((h) => pred(h.title));
-      expect(toc.some((e) => pred(e.title) || e.id === HMI_SECTION_ID)).toBe(printHas);
-      expect(nav.some((t) => pred(t.title) || t.id === HMI_SECTION_ID)).toBe(printHas);
+      const hmiRow = tpl.fixed.find(([id]) => id === HMI_SECTION_ID);
+      if (!hmiRow || !hmiTitle(hmiRow[3] || '')) return;
+      const tocH = toc.find((e) => hmiTitle(e.title) || e.id === HMI_SECTION_ID);
+      const navH = nav.find((t) => hmiTitle(t.title) || t.id === HMI_SECTION_ID);
+      const printH = print.find((h) => hmiTitle(h.title));
+      expect(tocH, 'TOC lists empty HMI').toBeTruthy();
+      expect(navH, 'nav lists empty HMI').toBeTruthy();
+      expect(printH, 'print emits empty HMI heading').toBeTruthy();
+      const num = normOutlineNum(String(tocH!.num));
+      expect(normOutlineNum(String(navH!.num))).toBe(num);
+      expect(normOutlineNum(String(printH!.num))).toBe(num);
     });
   }
 
-  it('PS prints empty HMI (Flowtronex); TOC and nav keep it', () => {
-    const { toc, nav, print } = emptyHmiSetup(BUILDERS.find((x) => x.name === 'PS')!);
-    expect(print.some((h) => /HMI Touch Screen Interface/i.test(h.title))).toBe(true);
-    expect(toc.some((e) => /HMI Touch Screen Interface/i.test(e.title))).toBe(true);
-    expect(nav.some((t) => /HMI Touch Screen Interface/i.test(t.title))).toBe(true);
+  it('builders whose template has HMI print the empty HMI heading (shared default, no projectType gate)', () => {
+    let checked = 0;
+    for (const b of BUILDERS) {
+      const { tpl, print } = emptyHmiSetup(b);
+      const hmiRow = tpl.fixed.find(([id]) => id === HMI_SECTION_ID);
+      if (!hmiRow || !hmiTitle(hmiRow[3] || '')) continue;
+      checked += 1;
+      expect(print.some((h) => hmiTitle(h.title)), b.name).toBe(true);
+    }
+    expect(checked, 'expected FB/PS (at least) to carry HMI').toBeGreaterThanOrEqual(2);
   });
 
-  it('FB omits empty HMI from print, TOC and nav', () => {
-    const { toc, nav, print } = emptyHmiSetup(BUILDERS.find((x) => x.name === 'FB')!);
-    expect(print.some((h) => /HMI Touch Screen Interface/i.test(h.title))).toBe(false);
-    expect(toc.some((e) => /HMI Touch Screen Interface/i.test(e.title) || e.id === HMI_SECTION_ID)).toBe(
-      false
-    );
-    expect(nav.some((t) => /HMI Touch Screen Interface/i.test(t.title) || t.id === HMI_SECTION_ID)).toBe(
-      false
-    );
-  });
-
-  it('Cortex-shaped FB: gapped map has no dup nums; empty 4.5 HMI omitted everywhere', () => {
-    const { toc, nav, print } = cortexFbSetup();
+  it('Cortex-shaped FB: 4.4 / 4.5 HMI / 5.0 in TOC, nav, and print; no renumber; no nav dups', () => {
+    const { toc, nav, print, html } = cortexFbSetup();
     expect(FIXTURE.numbers.s1_7).toBeUndefined();
     expect(FIXTURE.numbers.s1_6).toBe('1.7');
     expect(FIXTURE.numbers['parent:1.7']).toBe('1.8');
@@ -256,9 +276,42 @@ describe('outline inclusion parity', () => {
     }
     expect([...counts.entries()].filter(([, c]) => c > 1)).toEqual([]);
 
-    const hmi = (title: string) => /HMI Touch Screen Interface/i.test(title);
-    expect(print.filter((h) => hmi(h.title))).toEqual([]);
-    expect(toc.filter((e) => hmi(e.title) || e.id === HMI_SECTION_ID)).toEqual([]);
-    expect(nav.filter((t) => hmi(t.title) || t.id === HMI_SECTION_ID)).toEqual([]);
+    const tocNums = toc.map((e) => String(e.num));
+    const navNums = nav.map((t) => String(t.num));
+    // printHeadings strips trailing .0 from the regex capture; restore major display as 5.0
+    const printNums = print.map((h) => normOutlineNum(String(h.num)));
+
+    expect(tocNums).toContain('4.4');
+    expect(tocNums).toContain('4.5');
+    expect(hasOutlineNum(tocNums, '5.0')).toBe(true);
+    expect(navNums).toContain('4.4');
+    expect(navNums).toContain('4.5');
+    expect(hasOutlineNum(navNums, '5.0')).toBe(true);
+    expect(printNums).toContain('4.4');
+    expect(printNums).toContain('4.5');
+    expect(printNums).toContain('5.0');
+    // Print body label must show Section 5.0 (displaySectionNum)
+    expect(html).toMatch(/Section\s+5\.0\s+Maintenance/i);
+
+    const i44 = printNums.indexOf('4.4');
+    const i45 = printNums.indexOf('4.5');
+    const i50 = printNums.indexOf('5.0');
+    expect(i45).toBe(i44 + 1);
+    expect(i50).toBe(i45 + 1);
+    expect(print[i45].title).toMatch(/HMI Touch Screen Interface/i);
+
+    // Empty 4.5: same heading style as 4.4; closes then major 5 follows (no body para / stacked gap).
+    const style44 = html.match(/data-sec="4\.4"[^>]*style="([^"]+)"/)?.[1];
+    const style45 = html.match(/data-sec="4\.5"[^>]*style="([^"]+)"/)?.[1];
+    expect(style45, '4.5 heading style').toBeTruthy();
+    expect(style45).toBe(style44);
+    const after45 = html.match(
+      /data-sec="4\.5"[^>]*>[\s\S]*?HMI Touch Screen Interface[\s\S]*?<\/h3>([\s\S]{0,120})/
+    );
+    expect(after45, '4.5 heading closes').toBeTruthy();
+    expect(after45![1]).not.toMatch(/om-indent|om-body|<p\b/);
+    expect(html).toMatch(
+      /data-sec="4\.5"[\s\S]*?<\/h3><\/div><div class="om-major-section"/
+    );
   });
 });

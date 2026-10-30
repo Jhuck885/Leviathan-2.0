@@ -238,7 +238,7 @@ export function buildEffectiveToc(
     const id = fixedByTemplateNum[entry.num];
 
     if (id && isHidden(id, safe)) continue;
-    // Same empty-section gate as print body / nav.
+    // Shared inclusion with print body / nav (default: emit heading even when empty).
     if (id && !includeFixedInOutline(id, inclusion)) continue;
 
     if (!id && entry.level === 2) {
@@ -249,7 +249,7 @@ export function buildEffectiveToc(
       if (childIds.length && childIds.every((cid) => isHidden(cid, safe))) {
         continue;
       }
-      // Parent with no included children after the empty gate — drop like print.
+      // Parent with no included children (shared inclusion) — drop.
       if (
         childIds.length &&
         childIds.every((cid) => isHidden(cid, safe) || !includeFixedInOutline(cid, inclusion))

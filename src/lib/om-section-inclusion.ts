@@ -1,13 +1,15 @@
 /**
- * One empty-section / inclusion rule for canvas TOC, nav, print TOC, and print body.
+ * One outline / inclusion rule for canvas TOC, nav, print TOC, and print body.
  *
- * Print body (renderFieldBlock) is authoritative: TOC and nav omit a fixed section
- * exactly when print would skip its heading. Editor canvas fields still render empty
- * OmFieldBlock rows so authors can fill them.
+ * VERT standing rule: every section heading shows in the body. An empty fixed
+ * section still emits its heading (normal style and spacing); TOC and nav list
+ * the same numbers. Hidden overrides still suppress a section everywhere.
+ *
+ * If a template ever needs to differ, that is a template setting with this
+ * shared default — never a projectType check in the inclusion path.
  */
 import { type MediaMap, getMedia, sectionTextBoxes } from './om-media';
 import { keepFieldText } from './om-rich-text';
-import { isFlowtronexFamily, HMI_SECTION_ID } from './om-presets/hmi-touchscreen';
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
 import { isWspDocType } from './om-template-wsp';
@@ -44,7 +46,7 @@ function sessionIsCp(inclusion: OutlineInclusion): boolean {
   return /MCI[-\u2013\u2014]CP[-\u2013\u2014]/i.test(String(inclusion.documentNumber || ''));
 }
 
-/** Same media check print uses before emitting a section heading. */
+/** Media that would accompany a section in print (figures, tables, plates, text boxes). */
 export function sectionHasOutlineMedia(
   mediaMap: MediaMap,
   key: string,
@@ -88,45 +90,33 @@ export function printableFieldText(id: string, inclusion: OutlineInclusion): str
 }
 
 /**
- * True when print would emit a heading for this fixed section id
- * (renderFieldBlock empty-section gate).
+ * Shared default: every fixed section emits its heading in print / TOC / nav.
+ * Hidden is handled by callers via isHidden. No projectType empty-gate.
  */
 export function fixedSectionEmitsHeading(
-  id: string,
-  inclusion: OutlineInclusion,
-  opts?: { ignoreLegend?: boolean }
+  _id: string,
+  _inclusion: OutlineInclusion,
+  _opts?: { ignoreLegend?: boolean }
 ): boolean {
-  const val = printableFieldText(id, inclusion);
-  const hasMedia = sectionHasOutlineMedia(
-    inclusion.mediaMap || {},
-    id,
-    opts?.ignoreLegend === true
-  );
-  const type = String(inclusion.projectType || '').toUpperCase();
-  const isHmi = isFlowtronexFamily(inclusion.projectType) && id === HMI_SECTION_ID;
-  const trtHmi =
-    type === 'TRT' &&
-    id === 's4_1_2' &&
-    (getMedia(inclusion.mediaMap || {}, id).hmiPlates || []).length > 0;
-  return !!(val || hasMedia || isHmi || trtHmi);
+  return true;
 }
 
-/** Major body ids (s1, s2, …) always keep a TOC/nav row when the major emits; do not apply the empty-field gate. */
+/** Major body ids (s1, s2, …) are outline rows like any other fixed id. */
 export function isMajorBodyFieldId(id: string): boolean {
   return /^s\d+$/.test(id);
 }
 
 /**
- * Whether a fixed outline row (TOC/nav) should be listed given inclusion.
- * Parents/customs are not passed here. When inclusion is omitted, keep the row
- * (legacy callers without fields/media).
+ * Whether a fixed outline row (TOC/nav) should be listed.
+ * Shared default matches print: emit unless the caller already filtered hidden.
+ * When inclusion is omitted, keep the row (legacy callers).
  */
 export function includeFixedInOutline(
   id: string | undefined,
   inclusion: OutlineInclusion | undefined | null
 ): boolean {
-  if (!inclusion || !id) return true;
+  if (!id) return true;
   if (id.startsWith('parent:')) return true;
-  if (isMajorBodyFieldId(id)) return true;
+  if (!inclusion) return true;
   return fixedSectionEmitsHeading(id, inclusion);
 }
