@@ -180,8 +180,8 @@ describe('M2: the section a page is placed at is removed', () => {
     const st = withPages(hide(tpl, base0(), idsForMajor(tpl.fixed, 7)), [page('pg7', 'PB7', { insertBefore: '7' })]);
     expect(around(TRT, st, 'PB7').next).toBe('(end)');
   });
-  it('a page placed at a shown section that prints nothing (PS major 2 left empty) prints at the end, after every section', () => {
-    // Major 2 is a known anchor (not an orphan) but an empty PS major 2 does not print: the page is a leftover.
+  it('a page placed before an empty PS major 2 prints right before that major heading', () => {
+    // Empty majors still print their heading (TOC/body parity); a page-before follows the heading.
     const PS = { projectType: 'PS', docType: 'OMM', psTemplateId: 'ps-go-by', documentNumber: 'MCI-PS-9999997-OMM-REV0' } as Ctx;
     const ptpl = tplOf(PS);
     const fields = Object.fromEntries(ptpl.fixed.map(([id]) => [id, id === 's2' || id.startsWith('s2_') ? '' : 'Body ' + id]));
@@ -191,10 +191,12 @@ describe('M2: the section a page is placed at is removed', () => {
     const i = b.indexOf('>PLEFT<');
     expect(i).toBeGreaterThan(0);
     expect(b.indexOf('>PFRONT<')).toBeLessThan(i);
-    // no section heading after it, and every printed major heading comes before it
-    expect([...b.slice(i).matchAll(/<h2\b/g)]).toHaveLength(0);
-    expect([...b.slice(0, i).matchAll(/<h2\b/g)].length).toBeGreaterThan(3);
+    // Page sits immediately before the empty major 2 heading (not at the end).
     expect(b.slice(0, i)).not.toContain('Section 2.0 ');
+    expect(b.slice(i)).toContain('Section 2.0 ');
+    const afterPage = b.slice(i);
+    const h2After = [...afterPage.matchAll(/<h2\b/g)];
+    expect(h2After.length).toBeGreaterThan(0);
   });
 });
 

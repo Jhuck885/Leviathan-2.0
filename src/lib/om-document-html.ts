@@ -671,12 +671,34 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
   const renderedMajors = new Set<number>();
 
-  /** Emits template major n; false when the template has no fixed L1 for n (phantom or custom-only). */
+  /** Emits template major n; false when a custom L1 owns the bucket (emitExtraMajor). */
   const emitTemplateMajor = (n: number): boolean => {
-    // No fixed L1: custom majors under this bucket print via emitExtraMajor; phantoms are not
-    // existing sections (VERT: only existing sections emit headings).
-    if (!fixed.some(([id, lvl]) => lvl === 1 && id === majorBodyFieldId(n))) {
+    const hasFixedL1 = fixed.some(([id, lvl]) => lvl === 1 && id === majorBodyFieldId(n));
+    const hasCustomL1 = (customSections[n] || []).some(
+      (s) => s.level === 1 && !isSoloPage(s) && !s.box
+    );
+    // Custom L1 in a bucket with no fixed L1 → emitExtraMajor (intercalate / gap fill).
+    if (!hasFixedL1 && hasCustomL1) {
       return false;
+    }
+    // No fixed L1 and no custom: still print the major heading. Caller only schedules
+    // template steps for sectionGroups majors (WSP phantoms never reach here). Mismatched
+    // outlines (TRT toc + FTX fixed) keep TOC and body agreed on empty pack majors.
+    if (!hasFixedL1) {
+      const majorId = majorBodyFieldId(n);
+      const rawMajorTitle = resolveSectionTitle(majorId, tpl.majorTitles[n] || `Section ${n}`, overrides);
+      const majorTitle = stripLeadingNum(String(n), rawMajorTitle);
+      const shownMajor = (overrides.numbers?.[majorId] || '').trim() || String(n);
+      emitPagesBefore(String(n));
+      html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
+      html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
+      addHeading(1, shownMajor, majorTitle, [majorId]);
+      renderedMajors.add(n);
+      printsHere.add(majorId);
+      closeLandscape();
+      html += `</div>`;
+      emitPagesAt(String(n));
+      return true;
     }
     const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
     const majorIdEarly = majorBodyFieldId(n);

@@ -182,16 +182,19 @@ describe('legend placement follows what prints', () => {
     }
   });
 
-  it('marks the sections that print: stock, custom, major intro, and a major that prints once flagged', () => {
+  it('marks the sections that print: stock, custom, major intro, and empty majors that still print', () => {
     const p = placement({ customSections: custom13, mediaMap: { c13: L } });
     expect(p.dropped.has('c13')).toBe(false);
     expect(p.dropped.has('s1')).toBe(false);
     expect(p.dropped.has('s1_3_1')).toBe(false);
-    // PS: a major with only empty sections does not print, but a flag there counts as content.
+    // PS: empty majors (and their empty fixed kids) still print headings — TOC/body parity.
+    // A flag on a shown section still adds a legend.
     const m2 = psTpl.fixed.filter(([id]) => id === 's2' || id.startsWith('s2_')).map(([id]) => id);
     const target = m2.find((id) => id !== 's2') as string;
     const emptyM2 = Object.fromEntries(m2.map((id) => [id, '']));
-    expect(print({ ctx: psCtx, fields: emptyM2 })).not.toContain('data-sec="' + psTpl.fixed.find(([id]) => id === target)?.[2] + '"');
+    const targetNum = psTpl.fixed.find(([id]) => id === target)?.[2];
+    expect(print({ ctx: psCtx, fields: emptyM2 })).toContain('data-sec="' + targetNum + '"');
+    expect(print({ ctx: psCtx, fields: emptyM2 })).toContain('Section 2.0 ');
     expect(legends(print({ ctx: psCtx, fields: emptyM2, mediaMap: { [target]: L } }))).toBe(legends(print({ ctx: psCtx, fields: emptyM2 })) + 1);
     expect(placement({ ctx: psCtx, fields: emptyM2 }).dropped.has(target)).toBe(false);
   });

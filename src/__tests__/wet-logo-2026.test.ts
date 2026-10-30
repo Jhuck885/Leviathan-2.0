@@ -254,12 +254,12 @@ describe('WET logo 2026', () => {
 const MAIN_PRINT_HTML: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
   ps: '8c995bf1edf8936f682307b9db615e41d3d058e1c8f63719593ea6ff489db74e',
-  cp: '22b4b5235d717bf5165e8b581652ecfbb0189acd2cba3838b26528c4e83a3f56', // always-emit empty fixed headings
+  cp: 'c56240964575f9ecf3b9d8c1e20e9499b4735cc6598122e3482520131e494574', // empty major headings now print
   fb: '9b77dd038a2ec138cb14f67bf9195f0f2125db44563774b21fb70eae82282aec',
 };
 const MAIN_TEXT_PDF: Record<string, string> = {
   ps: 'f043937cbcbd3b16cdf6897285e94f0e49747a19706d63b364c51e9cae4e72e2',
-  cp: '2babaa352c93c547756211e4719b64b23899c2cbab6dbefd1e0e9e36bfb6ea6f', // always-emit empty fixed headings
+  cp: '3ce6d4e2a5ceea26345644eaec1747ce6893631467c1ef49562df0293066ed58', // empty major headings now print
   fb: 'cb5b1d5640ae67c02e6fc556db335bd5a5efe6d509ac26e1e0932c100910eda7',
 };
 
