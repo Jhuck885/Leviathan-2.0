@@ -325,8 +325,13 @@ export function emptyMedia(): SectionMedia {
 
 export function defaultBlockOrder(m: SectionMedia): MediaBlockRef[] {
   const order: MediaBlockRef[] = [];
+  // After-body figures first so a freshly synced order matches today's print
+  // (after-figures, then alerts, then tables). Before-body figures stay on the
+  // figure-placement path and are not auto-listed here.
+  (m.images || [])
+    .filter((img) => img.placement !== 'before')
+    .forEach((img) => order.push({ kind: 'image', id: img.id }));
   (m.alerts || []).forEach((a) => order.push({ kind: 'alert', id: a.id }));
-  (m.images || []).forEach((img) => order.push({ kind: 'image', id: img.id }));
   (m.tables || []).forEach((t) => order.push({ kind: 'table', id: t.id }));
   return order;
 }
@@ -343,9 +348,14 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
   const seen = new Set<string>();
   const out: MediaBlockRef[] = [];
 
+  const beforeImageIds = new Set(
+    (m.images || []).filter((img) => img.placement === 'before').map((img) => img.id)
+  );
   for (const ref of m.blockOrder || []) {
     if (!ref || (ref.kind !== 'alert' && ref.kind !== 'image' && ref.kind !== 'table' && ref.kind !== 'box')) continue;
     if (!ref.id || !valid[ref.kind].has(ref.id)) continue;
+    // Before-body figures stay on the figure-placement path; do not list them here.
+    if (ref.kind === 'image' && beforeImageIds.has(ref.id)) continue;
     const key = `${ref.kind}:${ref.id}`;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -372,6 +382,39 @@ export function ensureBlockOrder(m: SectionMedia): MediaBlockRef[] {
 export function orderedTextBoxIds(m: SectionMedia | undefined): Set<string> {
   if (!m || !(m.blockOrder || []).some((ref) => ref && ref.kind === 'box')) return new Set();
   return new Set(ensureBlockOrder(m).filter((ref) => ref.kind === 'box').map((ref) => ref.id));
+}
+
+/** After-body figures this section prints from blockOrder rather than the figure-after slot. */
+export function orderedImageIds(m: SectionMedia | undefined): Set<string> {
+  if (!m || !(m.blockOrder || []).some((ref) => ref && ref.kind === 'image')) return new Set();
+  const afterIds = new Set(
+    (m.images || []).filter((img) => img.placement !== 'before').map((img) => img.id)
+  );
+  return new Set(
+    ensureBlockOrder(m)
+      .filter((ref) => ref.kind === 'image' && afterIds.has(ref.id))
+      .map((ref) => ref.id)
+  );
+}
+
+/** Add a text box and put it (and any existing boxes, on first join) into blockOrder. */
+export function appendOrderedTextBox(m: SectionMedia, box: SectionTextBox): SectionMedia {
+  const existing = sectionTextBoxes(m);
+  const textBoxes = [...existing, box];
+  const prev = Array.isArray(m.blockOrder) ? m.blockOrder.filter((ref) => ref && ref.kind) : [];
+  const hasBox = prev.some((ref) => ref.kind === 'box');
+  // Keep alerts/images/tables where they are; on first box join, append every existing
+  // box then the new one so orderedTextBoxIds engages for the whole set.
+  const mediaOrder = ensureBlockOrder({ ...m, textBoxes: existing }).filter((ref) => ref.kind !== 'box');
+  const blockOrder: MediaBlockRef[] = hasBox
+    ? [...prev, { kind: 'box', id: box.id }]
+    : [
+        ...mediaOrder,
+        ...existing.map((row): MediaBlockRef => ({ kind: 'box', id: row.id })),
+        { kind: 'box', id: box.id },
+      ];
+  const withNew: SectionMedia = { ...m, textBox: undefined, textBoxes, blockOrder };
+  return { ...withNew, blockOrder: ensureBlockOrder(withNew) };
 }
 
 

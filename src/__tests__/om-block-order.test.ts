@@ -10,9 +10,11 @@ import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import {
+  appendOrderedTextBox,
   ensureBlockOrder,
   getMedia,
   mediaMapForDraftSave,
+  orderedImageIds,
   orderedTextBoxIds,
   sectionTextBoxes,
   type MediaMap,
@@ -41,8 +43,9 @@ const MAIN_HASHES: Record<string, string> = {
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
-  trtGoByMedia: 'f3aa5233ff6bf4980cc9523dcd32252db77045017507b33c93dfd173baa24115',
-  trtBlankMedia: '3ee6d11b86349d5d81fa3653d9f08eb554ba1bf177774b0db25d998a542a6a7b', // same Border-off box padding change
+  // After-body figures listed in blockOrder now print in that slot (was: always figure-after, ignore image refs).
+  trtGoByMedia: '1f48e699e20becede817f2070219c14867ffdb4d966c06c3f9fd8022fbbd332a',
+  trtBlankMedia: '3ca709311039f5b11d847a8b6dd4de766379b6b2aaa77c84b9c4600b82552830',
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];
@@ -261,5 +264,82 @@ describe('editor canvas', () => {
     await render();
     expect(ensureBlockOrder(getMedia(mediaMap, 'c11')).map((r) => r.kind)).toEqual(['alert', 'table', 'box', 'box']);
     expect(sectionTextBoxes(getMedia(mediaMap, 'c11')).map((b) => b.id)[0]).toBe('b2');
+  });
+});
+
+
+describe('appendOrderedTextBox and image order', () => {
+  it('puts a new text box in blockOrder and seeds existing boxes on first join', () => {
+    const base: SectionMedia = {
+      images: [],
+      alerts: [{ id: 'a1', type: 'WARNING', message: 'W' }],
+      tables: [],
+      textBoxes: [{ id: 'old', content: 'Old', align: 'left', border: true }],
+    };
+    const next = appendOrderedTextBox(base, { id: 'new', content: '', align: 'left', border: true });
+    expect(next.blockOrder).toEqual([
+      { kind: 'alert', id: 'a1' },
+      { kind: 'box', id: 'old' },
+      { kind: 'box', id: 'new' },
+    ]);
+    expect(sectionTextBoxes(next).map((b) => b.id)).toEqual(['old', 'new']);
+    // Second add only appends the new id.
+    const again = appendOrderedTextBox(next, { id: 'third', content: '', align: 'left', border: false });
+    expect(again.blockOrder!.filter((r) => r.kind === 'box').map((r) => r.id)).toEqual(['old', 'new', 'third']);
+  });
+
+  it('prints after-body figures from blockOrder and keeps before-body figures above the text', () => {
+    const m: SectionMedia = {
+      images: [
+        { id: 'im1', dataUrl: 'data:image/png;base64,aa', caption: 'Before figure', placement: 'before', widthPercent: 50 },
+        { id: 'im2', dataUrl: 'data:image/png;base64,aa', caption: 'After figure', placement: 'after', widthPercent: 40 },
+      ],
+      alerts: [{ id: 'a1', type: 'WARNING', message: 'Warn mid' }],
+      tables: [{ id: 't1', title: 'Grid', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' }],
+      blockOrder: [
+        { kind: 'alert', id: 'a1' },
+        { kind: 'image', id: 'im2' },
+        { kind: 'table', id: 't1' },
+        { kind: 'image', id: 'im1' },
+      ],
+    };
+    expect([...orderedImageIds(m)]).toEqual(['im2']);
+    expect(ensureBlockOrder(m).map((r) => `${r.kind}:${r.id}`)).toEqual(['alert:a1', 'image:im2', 'table:t1']);
+    const html = blankManual({ c11: m });
+    expect(at(html, 'Before figure')).toBeLessThan(at(html, 'Lead text'));
+    expect(at(html, 'Lead text')).toBeLessThan(at(html, 'Warn mid'));
+    expect(at(html, 'Warn mid')).toBeLessThan(at(html, 'After figure'));
+    expect(at(html, 'After figure')).toBeLessThan(at(html, 'Grid'));
+    // Caption also appears in the img alt, so each figure string occurs twice per render.
+    expect(html.split('After figure').length).toBe(3);
+    expect(html.split('Before figure').length).toBe(3);
+  });
+});
+
+describe('open without moves writes nothing', () => {
+  it('leaves media unchanged, saves no synthesized blockOrder, and prints identically', () => {
+    const media: SectionMedia = {
+      images: [
+        { id: 'im1', dataUrl: 'data:image/png;base64,aa', caption: 'Cap', placement: 'after', widthPercent: 40 },
+      ],
+      alerts: [{ id: 'a1', type: 'NOTE', message: 'Note' }],
+      tables: [{ id: 't1', title: 'UniqueTableTitleZ', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' }],
+      textBoxes: [{ id: 'b1', content: 'UniqueBoxContentZ', align: 'left', border: true }],
+    };
+    const snapshot = JSON.stringify(media);
+    const inMemory = ensureBlockOrder(media);
+    expect(inMemory.map((r) => r.kind)).toEqual(['image', 'alert', 'table']);
+    expect(JSON.stringify(media)).toBe(snapshot);
+    expect(orderedImageIds(media).size).toBe(0);
+    expect(orderedTextBoxIds(media).size).toBe(0);
+    const saved = mediaMapForDraftSave({ c11: media });
+    expect(saved.c11.blockOrder).toBeUndefined();
+    const htmlOpen = blankManual({ c11: media });
+    const htmlAgain = blankManual({ c11: JSON.parse(snapshot) as SectionMedia });
+    expect(htmlOpen).toBe(htmlAgain);
+    // Unordered after-figure, then alerts, then tables (figure-after slot + media list).
+    expect(at(htmlOpen, 'Cap')).toBeLessThan(at(htmlOpen, 'Note'));
+    expect(at(htmlOpen, 'Note')).toBeLessThan(at(htmlOpen, 'UniqueTableTitleZ'));
+    expect(at(htmlOpen, 'Lead text')).toBeLessThan(at(htmlOpen, 'UniqueBoxContentZ'));
   });
 });

@@ -13,6 +13,7 @@ import {
   type SectionMedia,
   type SectionTextBox,
   getMedia,
+  appendOrderedTextBox,
   orderedTextBoxIds,
   sectionTextBoxes,
   tableHeaderBlue,
@@ -184,19 +185,13 @@ export function OmFieldBlock({
   );
 
   const addTextBox = (border = true) => {
-    onMediaChange(id, {
-      ...media,
-      textBox: undefined,
-      textBoxes: [
-        ...boxes,
-        {
-          id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
-          content: '',
-          align: 'left',
-          border,
-        },
-      ],
-    });
+    const box = {
+      id: 'tb' + Date.now() + Math.floor(Math.random() * 1000),
+      content: '',
+      align: 'left' as const,
+      border,
+    };
+    onMediaChange(id, appendOrderedTextBox(media, box));
   };
   const isHmiSection = id === 's3_5' && isFlowtronexFamily(projectType);
   const [addSectionOpen, setAddSectionOpen] = useState(false);
@@ -361,17 +356,13 @@ export function OmFieldBlock({
           onChange={(hmiPlates) => onMediaChange(id, { ...media, hmiPlates })}
         />
       )}
-      <SectionFigureCards media={media} side="after" onChange={(m) => onMediaChange(id, m)} />
+      {/* After-body figures use MoveButtons in SectionMediaControls (blockOrder); hide the
+          duplicate figure-card ↑↓ so one control owns order. Before-body figures stay here. */}
       <SectionMediaControls
-        media={{ ...media, images: [] }}
+        media={media}
         headerBlue={tableHeaderBlue(projectType)}
         nextTableTitle={nextTableTitle}
-        onChange={(m) =>
-          onMediaChange(id, {
-            ...m,
-            images: [...media.images, ...(m.images || [])],
-          })
-        }
+        onChange={(m) => onMediaChange(id, m)}
         renderTextBox={renderBoxEditor}
         sectionItems={[
           {

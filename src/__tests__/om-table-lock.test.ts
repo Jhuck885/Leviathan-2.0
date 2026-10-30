@@ -82,10 +82,11 @@ async function click(el: Element | null | undefined) {
   });
 }
 const byText = (host: Element, text: string) => [...host.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === text);
-const EDIT_BUTTONS = ['+ Row', '+ Column', '+ Header', '+ Title row', 'Remove count', 'Delete table', 'Lock table', '↑', '↓'];
+const EDIT_BUTTONS = ['+ Row', '+ Column', '+ Header', '+ Title row', 'Remove count', 'Delete table', 'Lock table'];
+const MOVE_BUTTONS = ['↑', '↓'];
 function expectEditor(host: Element) {
   const shown = buttons(host);
-  EDIT_BUTTONS.forEach((b) => expect(shown, b).toContain(b));
+  [...EDIT_BUTTONS, ...MOVE_BUTTONS].forEach((b) => expect(shown, b).toContain(b));
   expect(host.querySelector('select[aria-label="Symbol"]')).toBeTruthy();
   expect(host.querySelectorAll('input[type="range"]').length).toBeGreaterThan(0);
   expect(host.querySelectorAll('button[aria-label="Cell options"]').length).toBeGreaterThan(0);
@@ -103,7 +104,8 @@ function expectLocked(host: Element) {
   expect(host.querySelectorAll('textarea, input, select').length).toBe(0);
   const chip = host.querySelector('[data-testid="table-locked-chip"]');
   expect(chip?.textContent).toContain('Locked');
-  expect(shown).toEqual(['Unlock']);
+  // MoveButtons stay: lock blocks content edits, not reordering among section blocks.
+  expect(shown).toEqual([...MOVE_BUTTONS, 'Unlock']);
 }
 
 describe('flag', () => {
@@ -386,6 +388,6 @@ describe('locked table with table options', () => {
     expect(view.textContent).not.toMatch(/Table \d+-\d+/);
     // The title prints as the table's own title, without a number.
     expect(view.querySelector('.om-table-title')?.textContent).toBe('Cleaning log');
-    expect(buttons(host)).toEqual(['Unlock']);
+    expect(buttons(host)).toEqual([...MOVE_BUTTONS, 'Unlock']);
   });
 });

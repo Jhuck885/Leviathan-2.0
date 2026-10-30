@@ -37,6 +37,7 @@ import {
   withTableLocked,
 } from '@/lib/om-media';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
+import { SectionFigureCards } from './SectionFigureCards';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
 import { effectiveAlertLabel } from '@/lib/om-safety';
 import { useSafetyLegend, useSetSafetyLegend } from './om-safety-legend-context';
@@ -595,31 +596,21 @@ export function SectionMediaControls({
   }
 
   function renderImage(img: SectionImage, index: number) {
+    // Same figure card as SectionFigureCards; MoveButtons own order (hideMove).
     return (
-      <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 text-[11px]">
-        <div className="flex items-center gap-2 mb-1">
+      <div key={img.id} className="flex items-start gap-2">
+        <div className="pt-2 shrink-0">
           <MoveButtons index={index} />
-          <span className="text-[10px] font-semibold text-gray-500 uppercase">Image</span>
         </div>
-        <span className="block mb-1">
-          <ScriptTextInput
-            value={img.caption}
-            onChange={(caption) =>
-              emit({
-                ...media,
-                images: media.images.map((i) => (i.id === img.id ? { ...i, caption } : i)),
-              })
-            }
-            className="flex-1 min-w-0 text-xs px-2 py-1 border border-gray-300 rounded"
+        <div className="flex-1 min-w-0">
+          <SectionFigureCards
+            media={media}
+            side={img.placement === 'before' ? 'before' : 'after'}
+            onlyId={img.id}
+            hideMove
+            onChange={(next) => emit({ ...media, images: next.images })}
           />
-        </span>
-        <button
-          type="button"
-          className="text-red-600"
-          onClick={() => emit({ ...media, images: media.images.filter((i) => i.id !== img.id) })}
-        >
-          Remove image
-        </button>
+        </div>
       </div>
     );
   }
@@ -630,14 +621,16 @@ export function SectionMediaControls({
     updateTable(tbl.id, withTableLocked(tbl, on));
   }
 
-  /** A locked table: drawn by the same renderer print uses, with only the Locked chip and its Unlock. */
-  function renderLockedTable(tbl: SectionTable) {
+  /** A locked table: same print renderer; MoveButtons still reorder (lock only blocks edits). */
+  function renderLockedTable(tbl: SectionTable, index: number) {
     const html = tablePrint?.page
       ? renderPageTableHtml(tbl, headerBlue)
       : renderSectionTableHtml(tbl, headerBlue, tablePrint?.captionFor?.(tbl.id));
     return (
       <div key={tbl.id} data-table-locked={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
-        <div className="flex items-center justify-end gap-2 px-2 py-1.5 bg-gray-100 border-b">
+        <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
+          <MoveButtons index={index} />
+          <div className="flex-1" />
           <span
             data-testid="table-locked-chip"
             className="inline-flex items-center gap-1 text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-400 bg-white text-gray-700"
@@ -666,7 +659,7 @@ export function SectionMediaControls({
   }
 
   function renderTable(tbl: SectionTable, index: number) {
-    if (isTableLocked(tbl)) return renderLockedTable(tbl);
+    if (isTableLocked(tbl)) return renderLockedTable(tbl, index);
     const isToc = tbl.variant === 'toc';
     const widths = resolvedColWidths(tbl.headers, tbl.colWidths);
     const kinds = syncedRowKinds(tbl);
