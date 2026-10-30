@@ -14,7 +14,7 @@ import { selectOmTemplate } from './om-template-select';
 import { resolveXref, type XrefModel } from './om-xref';
 import { parentSlotId } from './om-section-numbering';
 import { XREF_TOKEN } from './om-rich-text';
-import { sectionTextBoxes, type MediaMap, type SectionMedia } from './om-media';
+import { cellIndexText, sectionTextBoxes, type MediaMap, type SectionMedia } from './om-media';
 import { renderLoadedBook } from './drafts-import/open-render';
 import type { LoadedBook } from './drafts-import/open-check';
 import type { CustomSection } from '@/components/OmSectionInsert';
@@ -96,7 +96,10 @@ function mediaTexts(m: SectionMedia | undefined): { part: string; text: string }
     out.push({ part: 'table', text: str(t.title) });
     (Array.isArray(t.headers) ? t.headers : []).forEach((h) => out.push({ part: 'table', text: str(h) }));
     (Array.isArray(t.rows) ? t.rows : []).forEach((row) =>
-      (Array.isArray(row) ? row : []).forEach((c) => out.push({ part: 'table', text: str(c) }))
+      (Array.isArray(row) ? row : []).forEach((c) => {
+        const indexed = cellIndexText(str(c));
+        if (indexed.trim()) out.push({ part: 'table', text: indexed });
+      })
     );
   });
   (Array.isArray(m.images) ? m.images : []).forEach((img) => out.push({ part: 'caption', text: str(img?.caption) }));

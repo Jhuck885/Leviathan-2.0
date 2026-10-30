@@ -9,7 +9,7 @@ import {
 } from '@/lib/om-section-overrides';
 import type { SectionTextEntry } from '@/lib/om-section-text';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
-import type { MediaMap, SectionMedia } from '@/lib/om-media';
+import { cellIndexText, type MediaMap, type SectionMedia } from '@/lib/om-media';
 import { revisionHistoryTable, type OmCoverData, type RevisionRow } from '@/lib/om-front-matter';
 
 function levelOf(level: number): SectionLevel {
@@ -32,7 +32,12 @@ function mediaText(media: SectionMedia | undefined): string {
   (media.tables || []).forEach((t) => {
     if (t.title) parts.push(t.title);
     (t.headers || []).forEach((h) => parts.push(h));
-    (t.rows || []).forEach((row) => row.forEach((cell) => parts.push(cell)));
+    (t.rows || []).forEach((row) =>
+      row.forEach((cell) => {
+        const indexed = cellIndexText(String(cell || ''));
+        if (indexed.trim()) parts.push(indexed);
+      })
+    );
   });
   (media.alerts || []).forEach((a) => {
     if (a.message) parts.push(a.message);

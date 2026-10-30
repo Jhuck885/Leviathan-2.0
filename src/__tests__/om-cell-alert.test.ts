@@ -20,7 +20,11 @@ import {
   serializeCellBody,
   mapCellBodyText,
   cellHasAlertMarker,
+  cellIndexText,
 } from '@/lib/om-media';
+import { buildSectionTextEntries } from '@/components/om-builder-section-entries';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { renderSafetyAlertHtml } from '@/lib/om-safety';
 import { renderSectionTableHtml } from '@/lib/om-preview-media';
 import { blocksFromHtmlForTests, writeOmPdfBytes } from '@/lib/om-pdf-write';
@@ -59,16 +63,19 @@ describe('in-cell alert marker parse / serialize', () => {
     }
   });
 
-  it('keeps text and alerts in document order, and unknown types fall back to NOTE', () => {
+  it('keeps text and alerts in document order; unknown LEVEL stays raw text (not coerced to NOTE)', () => {
     const rest = 'Before\n{alert:WARNING}W{/alert}\nMid\n{alert:NOT_A_REAL_TYPE}x{/alert}\nAfter';
     expect(parseCellBody(rest)).toEqual([
       { kind: 'text', text: 'Before\n' },
       { kind: 'alert', type: 'WARNING', message: 'W' },
       { kind: 'text', text: '\nMid\n' },
-      { kind: 'alert', type: 'NOTE', message: 'x' },
+      { kind: 'text', text: '{alert:NOT_A_REAL_TYPE}x{/alert}' },
       { kind: 'text', text: '\nAfter' },
     ]);
-    expect(serializeCellBody(parseCellBody(rest))).toContain('{alert:NOTE}x{/alert}');
+    expect(serializeCellBody(parseCellBody(rest))).toContain('{alert:NOT_A_REAL_TYPE}x{/alert}');
+    expect(serializeCellBody(parseCellBody(rest))).not.toContain('{alert:NOTE}x{/alert}');
+    expect(cellHasAlertMarker(rest)).toBe(true); // known WARNING still counts
+    expect(cellHasAlertMarker('{alert:NOT_A_REAL_TYPE}x{/alert}')).toBe(false);
   });
 
   it('bold wrap never swallows a marker', () => {
@@ -89,6 +96,63 @@ describe('in-cell alert marker parse / serialize', () => {
     const parsed = parseCellChoices(cell);
     expect(parsed.choices).toEqual([{ on: true, label: 'Done' }]);
     expect(parseCellBody(parsed.rest)).toEqual([{ kind: 'alert', type: 'NOTE', message: 'Check valves' }]);
+  });
+});
+
+describe('search / spell corpora strip alert wire', () => {
+  const markerCell = 'Filter Fans\n{alert:WARNING}Remove all power{/alert}';
+
+  it('cellIndexText emits plain text + alert message, never braces', () => {
+    const indexed = cellIndexText(markerCell);
+    expect(indexed).not.toContain('{alert');
+    expect(indexed).not.toContain('{/alert}');
+    expect(indexed).toContain('Filter Fans');
+    expect(indexed).toContain('Remove all power');
+    // Choice labels, not check wire
+    const withCheck = serializeCell(markerCell, [{ on: true, label: 'Verified' }]);
+    const indexed2 = cellIndexText(withCheck);
+    expect(indexed2).not.toContain('{check');
+    expect(indexed2).toContain('Verified');
+    expect(indexed2).toContain('Remove all power');
+  });
+
+  it('a marker cell yields no {alert in search or spell corpora; message stays findable', () => {
+    const media = {
+      tables: [
+        {
+          id: 't1',
+          title: '',
+          headers: ['Item'],
+          rows: [[markerCell]],
+          variant: 'info' as const,
+        },
+      ],
+    };
+    // Search corpus (mediaText → buildSectionTextEntries)
+    const entries = buildSectionTextEntries({
+      fixed: [['s1_1', 3, '1.1', 'Fans']],
+      fields: { s1_1: 'body' },
+      customSections: {},
+      sectionOverrides: { titles: {}, hidden: [], numbers: {}, pages: {} },
+      mediaMap: { s1_1: media as never },
+    });
+    const searchCorpus = entries.map((e) => `${e.title}\n${e.body}`).join('\n');
+    expect(searchCorpus).not.toContain('{alert');
+    expect(searchCorpus).toContain('Remove all power');
+    expect(searchCorpus).toContain('Filter Fans');
+
+    // Spell / issue-check corpus (mediaTexts → cellIndexText per cell)
+    const spellCorpus = cellIndexText(markerCell);
+    expect(spellCorpus).not.toContain('{alert');
+    expect(spellCorpus).toContain('Remove all power');
+    expect(spellCorpus).toContain('Filter Fans');
+
+    // Both call sites share the helper (cannot drift).
+    const root = join(__dirname, '..');
+    const entriesSrc = readFileSync(join(root, 'components/om-builder-section-entries.ts'), 'utf8');
+    const issueSrc = readFileSync(join(root, 'lib/om-issue-check.ts'), 'utf8');
+    expect(entriesSrc).toMatch(/cellIndexText\s*\(/);
+    expect(issueSrc).toMatch(/cellIndexText\s*\(/);
   });
 });
 
@@ -188,7 +252,7 @@ describe('shared alert-level list (no hardcoding)', () => {
   });
 
   it('a new level on the shared list is parsed and rendered without cell-local type lists', () => {
-    // SAFETY_ALERT_TYPES is the only allow-list (cellAlertType); prove the wire accepts each member.
+    // SAFETY_ALERT_TYPES is the only allow-list (knownCellAlertType); prove the wire accepts each member.
     const invented = SAFETY_ALERT_TYPES[SAFETY_ALERT_TYPES.length - 1];
     const cell = `Note\n${serializeCellAlert(invented, 'Auto-picked from shared list')}`;
     const html = renderSectionTableHtml(gridTable([[cell, '']]), '#00468B');
