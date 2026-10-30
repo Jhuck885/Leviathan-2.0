@@ -109,11 +109,19 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
     white-space: nowrap !important;
   }
   .om-cover {
+    /* Hard break on the page wrapper — never pair with overflow:hidden (Chromium). */
     page-break-after: always !important;
     break-after: page !important;
     page-break-inside: avoid !important;
     break-inside: avoid !important;
+    box-sizing: border-box !important;
+    padding: 0 !important;
+    text-align: center !important;
+    color: ${cs.ink} !important;
+  }
+  .om-cover-clamp {
     /* Spec rev1.1: Letter + 0.5in margins → 10in content box; top-anchored flex stack. */
+    width: 100% !important;
     height: ${cs.contentHeightIn}in !important;
     max-height: ${cs.contentHeightIn}in !important;
     overflow: hidden !important;
@@ -315,16 +323,29 @@ export function buildPrintCss(brandBlue: string, projectType = ''): string {
     .om-acrobat-hint { display: none !important; }
     .om-cover {
       page-break-after: always !important;
+      break-after: page !important;
       page-break-inside: avoid !important;
+      break-inside: avoid !important;
+    }
+    .om-cover-clamp {
       height: ${cs.contentHeightIn}in !important;
       max-height: ${cs.contentHeightIn}in !important;
       overflow: hidden !important;
     }
     table.om-cover-frame { height: 9.15in !important; border: none !important; }
     table.om-cover-frame td { border: none !important; background: transparent !important; }
-    .om-revision, .om-toc { page-break-before: always !important; }
-    .om-revision { page-break-after: always !important; }
-    .om-toc { page-break-after: always !important; }
+    .om-revision, .om-toc {
+      page-break-before: always !important;
+      break-before: page !important;
+    }
+    .om-revision {
+      page-break-after: always !important;
+      break-after: page !important;
+    }
+    .om-toc {
+      page-break-after: always !important;
+      break-after: page !important;
+    }
     .om-page-header { display: none !important; }
     .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; }
     ${dataTable} { border: 1px solid #111 !important; outline: none !important; }

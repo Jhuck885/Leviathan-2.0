@@ -54,11 +54,13 @@ describe('cover always fits on one page', () => {
     expect(pdf.getPageCount()).toBe(1);
   });
 
-  it('print HTML CSS: .om-cover has max-height + overflow hidden (one-page clamp)', () => {
+  it('print HTML CSS: .om-cover-clamp has max-height + overflow hidden (one-page clamp)', () => {
     const css = readFileSync(path.join(__dirname, '..', 'lib', 'om-pdf-export.ts'), 'utf8');
     // Spec rev1.1: height/max-height come from COVER_SPACING.contentHeightIn (10in).
-    expect(css).toMatch(/\.om-cover\s*\{[\s\S]*?max-height:\s*\$\{cs\.contentHeightIn\}in/);
-    expect(css).toMatch(/\.om-cover\s*\{[\s\S]*?overflow:\s*hidden/);
+    // Clamp is on .om-cover-clamp so .om-cover can keep a hard break-after without overflow:hidden.
+    expect(css).toMatch(/\.om-cover-clamp\s*\{[\s\S]*?max-height:\s*\$\{cs\.contentHeightIn\}in/);
+    expect(css).toMatch(/\.om-cover-clamp\s*\{[\s\S]*?overflow:\s*hidden/);
+    expect(css).toMatch(/\.om-cover\s*\{[\s\S]*?break-after:\s*page/);
     const spacing = readFileSync(path.join(__dirname, '..', 'lib', 'om-cover-spacing.ts'), 'utf8');
     expect(spacing).toMatch(/contentHeightIn:\s*10\b/);
   });
@@ -93,7 +95,8 @@ describe.runIf(!!process.env.CI || process.env.COVER_ONE_PAGE_CHROME === '1')('c
       '@page { size: Letter; margin: 0.5in; }' +
       '@page :first { margin: 0.5in; }' +
       '.om-cover { page-break-after: always !important; break-after: page !important;' +
-      'page-break-inside: avoid !important; max-height: 10in !important; overflow: hidden !important;' +
+      'page-break-inside: avoid !important; box-sizing: border-box !important; }' +
+      '.om-cover-clamp { max-height: 10in !important; overflow: hidden !important;' +
       'box-sizing: border-box !important; }' +
       '.om-cover-art img { max-height: 5.15in !important; max-width: 92% !important; }';
     const run = `

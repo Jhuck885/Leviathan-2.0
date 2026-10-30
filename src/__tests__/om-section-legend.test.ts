@@ -25,16 +25,16 @@ const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetC
 const MAIN_HASHES: Record<string, string> = {
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  psStock: 'f1c08ae5265982dc61563e6bcaf820f30d12a0c741ab7e155d08cc2970204eda',
-  psRich: 'b72f26019c77052169e24e6542dcc40e5ce9cefdd39be13e728125f8547029cb',
-  trtStock: 'f7d231aa9c4460e075dc5a06b5afaca6a0f2cc44314cb7a7b2b6dcd650933105',
-  trtCustom11OverHidden11: 'dfcb68f8465ab4a57c669691808f3b74966a769fa04fe144a4b88f766bd298f0',
-  wsp: '5328633edeb4622e4f927f8308f8aabcb7ca81ecddb305674220ea88eff4ed10', // always-emit empty fixed headings,
+  psStock: '9228cf7662b7b830fa3b349da3b9f48d6a47a4e79d47017e06e25bbff55a3bdd',
+  psRich: '29b60f9ffadfb770094552c4d9ea3e0f9373bd748327a4176d346b72384aaff1',
+  trtStock: '8553c561c7edfac629c8620cb2363198b953e3566b9c333a4d0ede3c800d0ef7',
+  trtCustom11OverHidden11: '5e34bddb12e2762e306d92939038b8eca84acb8419c6d457d393bee2b33111ee',
+  wsp: 'fdc428976681ca8dd11165c102d30a48975c911c187fb8298b00a05f858da2de', // always-emit empty fixed headings,
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
-  trtGoByMedia: '391d27507cd652dbd21b632a15064c3e2a3c61b38b885f936f9626b2f45fbbd2',
-  trtBlankMedia: '74e409ece13d747cec12a9daba9ad5b372237b4d11900c998370f047217a7628', // same Border-off box padding change
+  trtGoByMedia: 'f3aa5233ff6bf4980cc9523dcd32252db77045017507b33c93dfd173baa24115',
+  trtBlankMedia: '3ee6d11b86349d5d81fa3653d9f08eb554ba1bf177774b0db25d998a542a6a7b', // same Border-off box padding change
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];

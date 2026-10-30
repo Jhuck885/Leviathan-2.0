@@ -79,11 +79,11 @@ describe('stock manuals in the print window', () => {
   const MAIN: Record<string, { sha: string; symbols: string }> = {
     // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
     // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-    ps: { sha: 'dec54d8d32ea6e92359144a32fe09c7ba97826b192caaa25f39e31a9bc2057fb', symbols: '\u00B0' },
-    psHousing: { sha: '9f37ad4c2de833f9e51c1a14ff89dd343b58de451094ba1d376ca007b85542ea', symbols: '' },
-    psWtp: { sha: '62c516f2c72108ef2d662e64b468b1969a053ebf8f7cd0b9231a0e0b9e64f03e', symbols: '\u00B0' },
-    trt: { sha: '4a135d0d99eb0aeb308748fb320efaf14e2cb68f208da57529a2c6c7e57f42b4', symbols: '\u00B0' },
-    trtMmf: { sha: '3754bd2c7877cb6f3bc6696b9832c4d9401a135df77f011d75127377010e32ac', symbols: '' },
+    ps: { sha: '2071a6461019c060255027b71458d3f41e470a63c400a5d8cf209d13a6d00bef', symbols: '\u00B0' },
+    psHousing: { sha: '8219f93531746c688bb54c60735c0cbe826f0edf2078cb005dd9b81aeb3bb760', symbols: '' },
+    psWtp: { sha: '7b479a9ac7b10bd5034bc68ecec787ce4adb0e0754812976823a7b26fc744eed', symbols: '\u00B0' },
+    trt: { sha: '726049c09c39a617c3fae5ad646c6cbf32172ab80854a10cc8f8bc3347e943c5', symbols: '\u00B0' },
+    trtMmf: { sha: '7e172d48227938d50b3122fd85fca4b882b5bae13952d4308f5a242ad8fff3fd', symbols: '' },
   };
   type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
   const ctxs: Record<string, Ctx> = {
