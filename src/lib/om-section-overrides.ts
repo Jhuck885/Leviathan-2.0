@@ -231,6 +231,13 @@ export function buildEffectiveToc(
 
   const fixedByTemplateNum = numToFixedId(fixed);
   const tocTitleByTemplateNum = new Map(officialToc.map((e) => [e.num, e.title]));
+  // Body print uses applyFixedOverrides → resolveSectionTitle(id, fixedTitle).
+  // TOC must use the same default for non-L1 fixed rows so titles match the heading
+  // the reader lands on. L1 majors keep officialToc / majorTitles (applyFixedOverrides
+  // uses majorTitles for L1). User renames still win via resolveSectionTitle.
+  const fixedMetaById = new Map(
+    fixed.map(([fid, level, , title]) => [fid, { level, title }]),
+  );
 
   /** Title for a template parent num: caller map, then officialToc, then the shared FTX vocabulary. */
   const parentTitle = (templateParent: string): string => {
@@ -263,7 +270,10 @@ export function buildEffectiveToc(
     const num = id
       ? resolveSectionNum(id, entry.num, safe)
       : resolveParentNum(entry.num, fixed, safe);
-    const title = id ? resolveSectionTitle(id, entry.title, safe) : entry.title;
+    const meta = id ? fixedMetaById.get(id) : undefined;
+    const defaultTitle =
+      meta && meta.level !== 1 ? meta.title : entry.title;
+    const title = id ? resolveSectionTitle(id, defaultTitle, safe) : entry.title;
     const major = parseInt(num.split('.')[0], 10) || parseInt(entry.num.split('.')[0], 10);
 
     rows.push({

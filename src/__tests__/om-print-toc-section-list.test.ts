@@ -1,11 +1,13 @@
 /**
  * Print body walks the same section list as the TOC: every TOC entry appears as a
- * printed heading, in order. Hidden sections stay out of both. Covers every template
- * (WET, FB, PS, TRT, CP, PCN, WSP) plus a mismatched-outline case (FTX fixed under
- * TRT plh-goby) that drops the Warranty parent on main.
+ * printed heading, in order, with the same title. Hidden sections stay out of both.
+ * Covers every template (WET, FB, PS, TRT, CP, PCN, WSP) plus a mismatched-outline
+ * case (FTX fixed under TRT plh-goby) that drops the Warranty parent on main and,
+ * before the title fix, listed WET outline titles in the TOC while the body printed
+ * FTX titles.
  *
- * TOC nums are read from the printed TOC page (data-toc-sec) — the same list
- * buildOmDocumentHtml built — not a second unhealed buildEffectiveToc call.
+ * TOC nums/titles are read from the printed TOC page (data-toc-sec / toc-title) —
+ * the same list buildOmDocumentHtml built — not a second unhealed buildEffectiveToc call.
  *
  * @vitest-environment node
  */
@@ -130,6 +132,23 @@ function printHeadingNums(html: string): string[] {
   return [...html.matchAll(/data-sec="([^"]+)"/g)].map((m) => m[1]);
 }
 
+type NumTitle = { num: string; title: string };
+
+function tocEntriesFromHtml(html: string): NumTitle[] {
+  return [...html.matchAll(/data-toc-sec="([^"]+)"[\s\S]*?<span class="toc-title"[^>]*>([^<]*)<\/span>/g)].map(
+    (m) => ({ num: m[1], title: m[2].trim() })
+  );
+}
+
+function printHeadingsFromHtml(html: string): NumTitle[] {
+  return [...html.matchAll(/data-sec="([^"]+)"[^>]*>([\s\S]*?)<\/h[1-6]>/g)].map((m) => {
+    let text = m[2].replace(/<[^>]+>/g, '').trim();
+    text = text.replace(/^Section\s+/i, '');
+    text = text.replace(/^[\d.]+\s+/, '').trim();
+    return { num: m[1], title: text };
+  });
+}
+
 function norm(n: string): string {
   const s = String(n).trim();
   if (/^\d+$/.test(s)) return s;
@@ -184,8 +203,8 @@ function setup(c: Case) {
 
 describe('print TOC section-list parity', () => {
   for (const c of TEMPLATES) {
-    it(`${c.name}: every TOC entry appears as a printed heading, in order`, () => {
-      const { toc, print } = setup(c);
+    it(`${c.name}: every TOC entry appears as a printed heading, in order, with the same title`, () => {
+      const { toc, print, html } = setup(c);
       expect(toc.length, 'printed TOC must not be empty').toBeGreaterThan(0);
       const printNorm = print.map(norm);
       let pi = 0;
@@ -199,6 +218,20 @@ describe('print TOC section-list parity', () => {
         ).toBeGreaterThanOrEqual(0);
         pi = found + 1;
       }
+      const tocEntries = tocEntriesFromHtml(html);
+      const bodyByNum = new Map(printHeadingsFromHtml(html).map((e) => [norm(e.num), e.title]));
+      const titleMismatches = tocEntries
+        .map((e) => {
+          const bodyTitle = bodyByNum.get(norm(e.num));
+          return bodyTitle != null && bodyTitle !== e.title
+            ? `${e.num}: TOC=${JSON.stringify(e.title)} BODY=${JSON.stringify(bodyTitle)}`
+            : null;
+        })
+        .filter((x): x is string => Boolean(x));
+      expect(
+        titleMismatches,
+        `${c.name}: TOC titles must match print body titles\n` + titleMismatches.join('\n')
+      ).toEqual([]);
     });
   }
 
@@ -210,6 +243,20 @@ describe('print TOC section-list parity', () => {
     const i = print.indexOf('1.5');
     expect(print[i + 1]).toBe('1.5.1');
     expect(print[i + 2]).toBe('1.5.2');
+  });
+
+  it('mismatch-TRT-plh+FTXfixed: TOC titles match FTX body titles (not WET outline ghosts)', () => {
+    const c = TEMPLATES.find((t) => t.name === 'mismatch-TRT-plh+FTXfixed')!;
+    const { html } = setup(c);
+    const tocEntries = tocEntriesFromHtml(html);
+    const byNum = new Map(tocEntries.map((e) => [e.num, e.title]));
+    // Spot-check Designer's Must1 examples — body/FTX titles must win in the TOC.
+    expect(byNum.get('1.3.1')).toBe('Safety Apparel');
+    expect(byNum.get('2.1')).toBe('Location');
+    expect(byNum.get('3.1')).toBe('Start-Up');
+    expect(byNum.get('1.3.1')).not.toBe('Safety Instructions');
+    expect(byNum.get('2.1')).not.toBe('System Components');
+    expect(byNum.get('3.1')).not.toBe('Receiving the RO System');
   });
 
   it('hidden sections stay out of both TOC and print (FB hide 1.5+1.6)', () => {
