@@ -254,7 +254,7 @@ describe('builder fixture parity: canvas ≡ TOC ≡ print after L1 intercalate'
       const { emit, heads, canvas, toc } = shownNums(input);
       expect(heads, b.name).toEqual(emit);
       expect(canvas, b.name).toEqual(emit);
-      // TOC may omit empty phantom slots that print still emits (WSP); compare shared L1 titles path
+      // TOC L1s vs emit (phantoms no longer emit); compare shared L1 titles path
       const dens = displayDensifiedFromState(input);
       const tocFull = buildEffectiveToc(
         tpl.officialToc,

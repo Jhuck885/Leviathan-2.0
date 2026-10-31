@@ -117,8 +117,8 @@ const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 
   mci: {
     css: '5c596795341ada2c3b5f1ecad824f779f39160972d9d29d20faaf850a4aaf691',
     header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
-    html: '91aa0de4ccedffee024c64985007db35642dd667d474f356b343e9c2c062d4d6', // always-emit empty fixed headings
-    pdf: 'e216177840112381e02bb1ba3fc49d0f320b4c45d5225494f290e3001adfbdcc',
+    html: 'da056e27cb934f94f170190d12ca54132026d25601697bbb105eeb61625e7b40', // empty major headings now print
+    pdf: '36d16da3babad37ca49bb3b68b8c996ea8b8c1acf9e5b3b3c1f15f8abd9d6b4a',
   },
   floboy: {
     // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE; primary PNG logo (VERT).

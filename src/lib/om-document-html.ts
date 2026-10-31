@@ -673,10 +673,11 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
   /** Emits template major n; false when it has nothing to show (same skip rules as before). */
   const emitTemplateMajor = (n: number): boolean => {
+    const hasFixedL1 = fixed.some(([id, lvl]) => lvl === 1 && id === majorBodyFieldId(n));
     // A custom major filed under a number the template has no major for (WSP Endurance has no 7)
     // prints through emitExtraMajor, with its own heading and text.
     if (
-      !fixed.some(([id, lvl]) => lvl === 1 && id === majorBodyFieldId(n)) &&
+      !hasFixedL1 &&
       (customSections[n] || []).some((s) => s.level === 1 && !isSoloPage(s) && !s.box)
     ) {
       return false;
@@ -724,7 +725,16 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     );
     const customMajorHasMedia = !!(majorCustom && sectionHasMedia(mediaMap, majorCustom.id));
     const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
-    if (!hasContent && !underThisMajor.length && !alwaysShow && !majorCustom && !customMajorHasMedia) {
+    // Non-TOC gap majors (!hasFixedL1): main's emit gate byte-identical (incl. isTrt).
+    // Real TOC/outline majors (hasFixedL1) always print when empty — TOC/body parity.
+    if (
+      !hasFixedL1 &&
+      !hasContent &&
+      !underThisMajor.length &&
+      !alwaysShow &&
+      !majorCustom &&
+      !customMajorHasMedia
+    ) {
       // A flag on any shown section here counts as content, so the major prints once flagged.
       majorFields.forEach(([id]) => {
         if (!isHidden(id, overrides)) printsHere.add(id);
