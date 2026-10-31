@@ -681,9 +681,9 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     if (!hasFixedL1 && hasCustomL1) {
       return false;
     }
-    // No fixed L1 and no custom: still print the major heading. Caller only schedules
-    // template steps for sectionGroups majors (WSP phantoms never reach here). Mismatched
-    // outlines (TRT toc + FTX fixed) keep TOC and body agreed on empty pack majors.
+    // No fixed L1 and no custom L1: shared empty/phantom major path. Heading always
+    // prints when scheduled; any body content on the major id (fields/media/blockOrder)
+    // prints too so contentful outline gaps are never dropped.
     if (!hasFixedL1) {
       const majorId = majorBodyFieldId(n);
       const rawMajorTitle = resolveSectionTitle(majorId, tpl.majorTitles[n] || `Section ${n}`, overrides);
@@ -695,6 +695,15 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       addHeading(1, shownMajor, majorTitle, [majorId]);
       renderedMajors.add(n);
       printsHere.add(majorId);
+      const majorVal = getVal(majorId);
+      if (majorVal || sectionHasMedia(mediaMap, majorId)) {
+        html += renderFiguresHtml(majorId, mediaMap, figureNums, 'before');
+        if (majorVal) html += bodyPara(majorVal, undefined, bodyAlignOf(majorId));
+        emitTextBox(majorId);
+        html += renderFiguresHtml(majorId, mediaMap, figureNums, 'after');
+        html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
+        html += renderPdfPackNote(majorId, mediaMap, majorColor, accentColor);
+      }
       closeLandscape();
       html += `</div>`;
       emitPagesAt(String(n));
@@ -1004,6 +1013,8 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     tpl,
     customSections: (opts.customSections || {}) as Record<number, CustomSec[]>,
     sectionOverrides: opts.sectionOverrides || emptySectionOverrides(),
+    fields: opts.fields,
+    mediaMap,
   });
   const emittedCustomL1 = new Set<string>();
   emitSteps.forEach((step) => {

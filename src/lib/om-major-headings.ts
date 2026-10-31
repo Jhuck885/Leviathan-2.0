@@ -23,6 +23,11 @@ import {
 import type { CustomSection } from '@/components/OmSectionInsert';
 import { compareSectionNums } from '@/lib/om-section-numbering';
 import { isSoloPage } from '@/lib/om-custom-buckets';
+import {
+  sectionTextBoxes,
+  type MediaMap,
+  type SectionMedia,
+} from '@/lib/om-media';
 
 export type MajorHeading = {
   /** Display number with .0 for majors (e.g. "4.0"). */
@@ -42,6 +47,10 @@ export type MajorHeadingInput = {
   >;
   customSections: Record<number, CustomSection[]>;
   sectionOverrides: SectionOverrides;
+  /** Body text keyed by field id — used to keep contentful outline gaps on the emit path. */
+  fields?: Record<string, string>;
+  /** Media keyed by field id — tables/images/alerts/blockOrder count as outline content. */
+  mediaMap?: MediaMap;
 };
 
 export type DisplayDensified = {
@@ -84,6 +93,53 @@ export function displayDensifiedFromState(input: MajorHeadingInput): DisplayDens
   };
 }
 
+
+function sectionMediaHasContent(m: SectionMedia | undefined): boolean {
+  if (!m) return false;
+  if ((m.images || []).length || (m.tables || []).length || (m.alerts || []).length) return true;
+  if ((m.pdfs || []).length || (m.hmiPlates || []).length) return true;
+  if ((m.blockOrder || []).length) return true;
+  if (sectionTextBoxes(m).some((box) => (box.content || '').trim())) return true;
+  if (m.safetyLegend === true) return true;
+  return false;
+}
+
+/**
+ * True when outline major n carries any printable content (fields, media/blockOrder, customs).
+ * Shared by emit scheduling so contentful phantom gaps are never dropped.
+ */
+export function outlineMajorHasContent(
+  n: number,
+  input: Pick<MajorHeadingInput, 'fields' | 'mediaMap' | 'customSections'>
+): boolean {
+  const id = majorBodyFieldId(n);
+  const childPrefix = `s${n}_`;
+  const fields = input.fields || {};
+  if (String(fields[id] || '').trim()) return true;
+  for (const [k, v] of Object.entries(fields)) {
+    if (k.startsWith(childPrefix) && String(v || '').trim()) return true;
+  }
+  const mediaMap = input.mediaMap || {};
+  if (sectionMediaHasContent(mediaMap[id])) return true;
+  for (const [k, m] of Object.entries(mediaMap)) {
+    if (k.startsWith(childPrefix) && sectionMediaHasContent(m)) return true;
+  }
+  const customs = input.customSections?.[n] || [];
+  if (customs.some((s) => !isSoloPage(s))) return true;
+  return false;
+}
+
+function officialTocListsMajor(
+  officialToc: OmTemplateBundle['officialToc'] | undefined,
+  n: number
+): boolean {
+  const want = String(n);
+  return (officialToc || []).some((e) => {
+    if (e.level !== 1) return false;
+    return String(e.num).replace(/\.0$/, '').split('.')[0] === want;
+  });
+}
+
 /** Print/canvas emit step: template major or intercalated custom-only bucket. */
 export type MajorEmitStep =
   | { kind: 'template'; templateMajor: number; sort: number; tie: number }
@@ -91,10 +147,12 @@ export type MajorEmitStep =
 
 /**
  * Ordered emit steps after display densify. Uses 1..majorSectionCount.
- * Only real template majors (in sectionGroups) emit — phantoms with no fixed L1 are
- * not existing sections (VERT: deleted/non-existing never print). Customs that fill a
- * gap bucket still get their own intercalated step below. Intercalated custom L1s
- * always get their own step (SECTION 4.0).
+ * Real template majors (in sectionGroups) always emit — empty existing majors keep
+ * TOC/body parity. Phantom gaps (not in sectionGroups) emit only when they carry
+ * content (fields/media/customs/blockOrder) or the official TOC lists that major;
+ * an empty phantom with no TOC match is skipped so it cannot appear as a blank
+ * heading. Contentful phantoms stay on this shared path (never silently dropped).
+ * Customs that fill a gap bucket still get their own intercalated step below.
  */
 export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep[] {
   const densified = displayDensifiedFromState(input);
@@ -103,11 +161,23 @@ export function majorEmitStepsFromState(input: MajorHeadingInput): MajorEmitStep
   const customSections = densified.customSections;
   const overrides = { ...sectionOverrides, numbers };
   const realTemplateMajors = new Set(tpl.sectionGroups.map((g) => g.major));
+  const hasL1Custom = (bucket: number) =>
+    (customSections[bucket] || []).some((s) => !isSoloPage(s) && !s.box && s.level === 1);
   const visibleTemplateMajors: number[] = [];
   for (let n = 1; n <= tpl.majorSectionCount; n++) {
     if (isHidden(majorBodyFieldId(n), overrides)) continue;
-    // Phantom gap (not in sectionGroups): not an existing section — skip.
-    if (!realTemplateMajors.has(n)) continue;
+    if (!realTemplateMajors.has(n)) {
+      // Gap filled by a custom L1 → custom step owns the bucket.
+      if (hasL1Custom(n)) continue;
+      const hasContent = outlineMajorHasContent(n, {
+        fields: input.fields,
+        mediaMap: input.mediaMap,
+        customSections,
+      });
+      const inToc = officialTocListsMajor(tpl.officialToc, n);
+      // Only skip when NO content and NO matching TOC entry.
+      if (!hasContent && !inToc) continue;
+    }
     visibleTemplateMajors.push(n);
   }
   const shownOfTemplate = (n: number) =>
