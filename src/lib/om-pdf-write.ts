@@ -677,9 +677,14 @@ async function renderPdf(
     }
   };
 
-  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false, baseInk?: Ink, indent = 0) => {
+  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false, baseInk?: Ink, indent = 0, beside: { img: PDFImage; w: number; h: number } | null = null) => {
     lines.forEach((line, n) => {
-      if (y < MARGIN + size) newPage();
+      // Parked lineIcon: break on max(icon, line) then draw after the break so icon stays with line 1.
+      const need = n === 0 && beside ? Math.max(size, beside.h) : size;
+      if (y < MARGIN + need) newPage();
+      if (n === 0 && beside) {
+        page.drawImage(beside.img, { x: MARGIN, y: y - beside.h, width: beside.w, height: beside.h });
+      }
       left = center ? centred(lineWidth(line, used, size)) : MARGIN + indent;
       if (!n) anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
       const text = line.map((w) => w.text).join(' ');
@@ -759,13 +764,18 @@ async function renderPdf(
   // A title with words or letters set regular: Helvetica for those, Helvetica-Bold for the rest, each piece
   // drawn after the one before it; sub/superscript pieces at their smaller size and own baseline; a linked
   // word in the link colour with its own link area. Lines are wrapped at these drawn widths.
-  const drawWeightedLines = (lines: Word[][], size: number, gap: number, center: boolean, indent = 0) => {
+  const drawWeightedLines = (lines: Word[][], size: number, gap: number, center: boolean, indent = 0, beside: { img: PDFImage; w: number; h: number } | null = null) => {
     const color = rgb(0.07, 0.07, 0.07);
     type TitlePiece = { text: string; regular: boolean; mark: Mark };
     const runsIn = (pc: TitlePiece) => (fonts.symbol && SYMBOL_FONT_RE.test(pc.text) ? runsOf(pc.text) : [{ text: pc.text, symbol: false }]);
     const sizeOf = (pc: TitlePiece) => (pc.mark ? size * SCRIPT_SCALE : size);
-    lines.forEach((line) => {
-      if (y < MARGIN + size) newPage();
+    lines.forEach((line, n) => {
+      // Parked lineIcon: break on max(icon, line) then draw after the break so icon stays with line 1.
+      const need = n === 0 && beside ? Math.max(size, beside.h) : size;
+      if (y < MARGIN + need) newPage();
+      if (n === 0 && beside) {
+        page.drawImage(beside.img, { x: MARGIN, y: y - beside.h, width: beside.w, height: beside.h });
+      }
       let x = center ? centred(weightedWidth(line, size)) : MARGIN + indent;
       line.forEach((w, k) => {
         const ink = w.href && linkInk ? linkInk : color;
@@ -839,17 +849,12 @@ async function renderPdf(
     page.drawImage(icon.img, { x: MARGIN, y: y - icon.h, width: icon.w, height: icon.h });
     y -= icon.h + 10;
   };
-  /** Take a parked lineIcon: indent for the text column; draw() after any page break so icon stays with the text. */
-  const peekLineIcon = (): { indent: number; draw: () => void } => {
-    if (!pendingLineIcon) return { indent: 0, draw: () => {} };
+  /** Take a parked lineIcon: indent for the text column; pass beside into drawLines/drawWeightedLines so the icon is drawn after any page break with line 1. */
+  const peekLineIcon = (): { indent: number; beside: PendingLineIcon | null } => {
+    if (!pendingLineIcon) return { indent: 0, beside: null };
     const icon = pendingLineIcon;
     pendingLineIcon = null;
-    return {
-      indent: icon.w + LINE_ICON_GAP,
-      draw: () => {
-        page.drawImage(icon.img, { x: MARGIN, y: y - icon.h, width: icon.w, height: icon.h });
-      },
-    };
+    return { indent: icon.w + LINE_ICON_GAP, beside: icon };
   };
   for (let bi = 0; bi < blocks.length; bi += 1) {
     const b = blocks[bi];
@@ -909,8 +914,8 @@ async function renderPdf(
       const lines = wrap(b.words, bold, FONT_SIZE, maxW - side.indent, fonts);
       const next = blocks.slice(bi + 1).find((n) => n.kind !== 'gap' && n.kind !== 'img');
       if (next && next.kind !== 'label' && y - lines.length * LINE < MARGIN + FONT_SIZE) newPage();
-      side.draw();
-      drawLines(lines, bold, FONT_SIZE, LINE, undefined, false, undefined, side.indent);
+      if (side.beside && y < MARGIN + Math.max(side.beside.h, FONT_SIZE)) newPage();
+      drawLines(lines, bold, FONT_SIZE, LINE, undefined, false, undefined, side.indent, side.beside);
       continue;
     }
     if (b.kind === 'h1') {
@@ -974,10 +979,11 @@ async function renderPdf(
     const at = (lines.length - 1) * LINE + MARGIN + FONT_SIZE;
     const rest = at + (pageH - MARGIN >= at + under ? under : firstLine);
     if ((b.row || b.keep) && y < rest && pageH - MARGIN >= rest) newPage();
-    side.draw();
-    if (mixed) drawWeightedLines(lines, FONT_SIZE, LINE, false, side.indent);
-    else if (hdrRow(b)) drawLines(lines, bold, FONT_SIZE, LINE, undefined, true, undefined, side.indent);
-    else drawLines(lines, font, FONT_SIZE, LINE, undefined, false, undefined, side.indent);
+    // Bare `line` blocks from the in-cell walk lose row/keep; still keep icon + first line together.
+    if (side.beside && y < MARGIN + Math.max(side.beside.h, FONT_SIZE)) newPage();
+    if (mixed) drawWeightedLines(lines, FONT_SIZE, LINE, false, side.indent, side.beside);
+    else if (hdrRow(b)) drawLines(lines, bold, FONT_SIZE, LINE, undefined, true, undefined, side.indent, side.beside);
+    else drawLines(lines, font, FONT_SIZE, LINE, undefined, false, undefined, side.indent, side.beside);
     if (b.kind === 'p') y -= 4;
   }
   flushPendingLineIcon();

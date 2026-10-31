@@ -433,6 +433,83 @@ describe('text-PDF cell alert geometry (hanging indent like print)', () => {
     expect(warn!.x).toBeGreaterThan(54 + 10); // past icon column
   });
 
+  /**
+   * Fails on 11cc214 (icon drawn before drawLines newPage): icon/`Do` on page N, WARNING: at
+   * hanging-x on page N+1 with no icon. Passes when the parked lineIcon is drawn after the break
+   * with line 1.
+   */
+  /**
+   * Fails on 11cc214 (icon drawn before drawLines newPage): icon/`Do` on page N, WARNING: at
+   * hanging-x on page N+1 with no icon. Passes when the parked lineIcon is drawn after the break
+   * with line 1.
+   */
+  it('keeps parked lineIcon on the same page as WARNING: after a forced page break', async () => {
+    const pads = Array.from({ length: 40 }, (_, i) => `<p>Pad ${i + 1}</p>`).join('');
+    const alert = renderSafetyAlertHtml(
+      { id: 'c', type: 'WARNING', message: 'Risk of injury from rotating fan blades. Remove all power.' },
+      '#00468B',
+      undefined,
+      { bare: true }
+    );
+    const html = `<div>${pads}${alert}</div>`;
+    const bytes = await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null) });
+    const pdf = await PDFDocument.load(bytes);
+    expect(pdf.getPageCount()).toBeGreaterThan(1);
+
+    const fromHex = (hex: string) => [...Buffer.from(hex, 'hex')].map((b) => String.fromCharCode(b)).join('');
+    const pageOps = (pi: number) => {
+      const page = pdf.getPages()[pi];
+      const contents = page.node.get(PDFName.of('Contents'));
+      const refs =
+        contents instanceof PDFRef
+          ? [contents]
+          : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
+      return refs
+        .map((r) => Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1'))
+        .join('\n');
+    };
+    const parsePage = (ops: string) => {
+      const texts: { x: number; y: number; text: string }[] = [];
+      for (const m of ops.matchAll(/1 0 0 1 ([\d.-]+) ([\d.-]+) Tm\s*<([0-9A-Fa-f]*)> Tj/g)) {
+        texts.push({ x: +m[1], y: +m[2], text: fromHex(m[3]) });
+      }
+      // pdf-lib image draw: translate `1 0 0 1 x y cm` then scale `w 0 0 h 0 0 cm` before Do.
+      const cms = [...ops.matchAll(/([\d.-]+) 0 0 ([\d.-]+) ([\d.-]+) ([\d.-]+) cm/g)].map((m) => ({
+        a: +m[1],
+        b: +m[2],
+        x: +m[3],
+        y: +m[4],
+      }));
+      let icon: { x: number; y: number; w: number } | null = null;
+      for (let i = 0; i < cms.length; i += 1) {
+        const c = cms[i];
+        if (Math.abs(c.a - 12) > 0.5 || Math.abs(c.b - 12) > 0.5) continue;
+        for (let j = i - 1; j >= 0; j -= 1) {
+          if (Math.abs(cms[j].a - 1) < 0.01 && Math.abs(cms[j].b - 1) < 0.01 && cms[j].x >= 50) {
+            icon = { x: cms[j].x, y: cms[j].y, w: c.a };
+            break;
+          }
+        }
+        break;
+      }
+      return { texts, icon };
+    };
+
+    let found: { page: number; warn: { x: number; y: number }; icon: { x: number; y: number; w: number } } | null =
+      null;
+    for (let pi = 0; pi < pdf.getPageCount(); pi += 1) {
+      const { texts, icon } = parsePage(pageOps(pi));
+      const warn = texts.find((t) => t.text.startsWith('WARNING'));
+      if (!warn) continue;
+      expect(icon, `expected ~12pt lineIcon on same page as WARNING (page ${pi})`).toBeTruthy();
+      found = { page: pi, warn, icon: icon! };
+      break;
+    }
+    expect(found, 'WARNING: run missing across pages').toBeTruthy();
+    // Label x = icon x + iconW + 6pt (LINE_ICON_GAP), same hanging column as a non-broken alert.
+    expect(Math.abs(found!.warn.x - (found!.icon.x + found!.icon.w + 6))).toBeLessThan(0.5);
+  });
+
   it('no-alert table text-PDF stays byte-identical to main under a fixed clock', async () => {
     const RealDate = Date;
     const fixed = new RealDate('2026-10-19T12:00:00Z');
