@@ -1296,7 +1296,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       setCustomSections((prev) => zipBuilderEdit(prev, e, tpl.fixed));
       setSectionOverrides((prev) => ({ ...prev, numbers: e.numbers }));
     },
-    [tpl.fixed, customSections, sectionOverrides.numbers, sectionOverrides.hidden]
+    [tpl, customSections, sectionOverrides]
   );
 
   const handleChangeLevel = useCallback(
