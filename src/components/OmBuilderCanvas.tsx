@@ -729,8 +729,6 @@ export function OmBuilderCanvas(props: {
             tpl,
             customSections,
             sectionOverrides,
-            fields,
-            mediaMap,
           }).map(({ major, customOnly, shown }) => ({
             major,
             shown,

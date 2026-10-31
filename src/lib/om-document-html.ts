@@ -671,45 +671,27 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
   const renderedMajors = new Set<number>();
 
-  /** Emits template major n; false when a custom L1 owns the bucket (emitExtraMajor). */
+  /** Emits template major n; false when it has nothing to show (same skip rules as before). */
   const emitTemplateMajor = (n: number): boolean => {
     const hasFixedL1 = fixed.some(([id, lvl]) => lvl === 1 && id === majorBodyFieldId(n));
-    const hasCustomL1 = (customSections[n] || []).some(
-      (s) => s.level === 1 && !isSoloPage(s) && !s.box
-    );
-    // Custom L1 in a bucket with no fixed L1 → emitExtraMajor (intercalate / gap fill).
-    if (!hasFixedL1 && hasCustomL1) {
+    // A custom major filed under a number the template has no major for (WSP Endurance has no 7)
+    // prints through emitExtraMajor, with its own heading and text.
+    if (
+      !hasFixedL1 &&
+      (customSections[n] || []).some((s) => s.level === 1 && !isSoloPage(s) && !s.box)
+    ) {
       return false;
     }
-    // No fixed L1 and no custom L1: shared empty/phantom major path. Heading always
-    // prints when scheduled; any body content on the major id (fields/media/blockOrder)
-    // prints too so contentful outline gaps are never dropped.
-    if (!hasFixedL1) {
-      const majorId = majorBodyFieldId(n);
-      const rawMajorTitle = resolveSectionTitle(majorId, tpl.majorTitles[n] || `Section ${n}`, overrides);
-      const majorTitle = stripLeadingNum(String(n), rawMajorTitle);
-      const shownMajor = (overrides.numbers?.[majorId] || '').trim() || String(n);
-      emitPagesBefore(String(n));
-      html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
-      html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
-      addHeading(1, shownMajor, majorTitle, [majorId]);
-      renderedMajors.add(n);
-      printsHere.add(majorId);
-      const majorVal = getVal(majorId);
-      if (majorVal || sectionHasMedia(mediaMap, majorId)) {
-        html += renderFiguresHtml(majorId, mediaMap, figureNums, 'before');
-        if (majorVal) html += bodyPara(majorVal, undefined, bodyAlignOf(majorId));
-        emitTextBox(majorId);
-        html += renderFiguresHtml(majorId, mediaMap, figureNums, 'after');
-        html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml);
-        html += renderPdfPackNote(majorId, mediaMap, majorColor, accentColor);
-      }
-      closeLandscape();
-      html += `</div>`;
-      emitPagesAt(String(n));
-      return true;
-    }
     const useHmi = n === 3 && isFlowtronexFamily(ctx.projectType);
+    const majorFields = fixed.filter(
+      ([id, lvl]) => (lvl === 1 ? id === 's' + n : id.startsWith('s' + n + '_') || id === 's' + n)
+    );
+    const hasContent = majorFields.some(
+      ([id]) =>
+        getVal(id) ||
+        sectionHasMedia(mediaMap, id) ||
+        (useHmi && id === HMI_SECTION_ID)
+    );
     const majorIdEarly = majorBodyFieldId(n);
     const templateShownNum = majorOfSectionNum(
       (overrides.numbers?.[majorIdEarly] || '').trim() || String(n),
@@ -741,6 +723,24 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const underThisMajor = customs.filter(
       (s) => s.level !== 1 && majorOfSectionNum(s.sectionNum, templateShownNum) === templateShownNum
     );
+    const customMajorHasMedia = !!(majorCustom && sectionHasMedia(mediaMap, majorCustom.id));
+    const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
+    // Non-TOC gap majors (!hasFixedL1): main's emit gate byte-identical (incl. isTrt).
+    // Real TOC/outline majors (hasFixedL1) always print when empty — TOC/body parity.
+    if (
+      !hasFixedL1 &&
+      !hasContent &&
+      !underThisMajor.length &&
+      !alwaysShow &&
+      !majorCustom &&
+      !customMajorHasMedia
+    ) {
+      // A flag on any shown section here counts as content, so the major prints once flagged.
+      majorFields.forEach(([id]) => {
+        if (!isHidden(id, overrides)) printsHere.add(id);
+      });
+      return false;
+    }
 
     const majorId = majorBodyFieldId(n);
     const rawMajorTitle = majorCustom
@@ -1013,8 +1013,6 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     tpl,
     customSections: (opts.customSections || {}) as Record<number, CustomSec[]>,
     sectionOverrides: opts.sectionOverrides || emptySectionOverrides(),
-    fields: opts.fields,
-    mediaMap,
   });
   const emittedCustomL1 = new Set<string>();
   emitSteps.forEach((step) => {
