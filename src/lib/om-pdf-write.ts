@@ -346,6 +346,12 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       if (out.length && pt > 0) out.push({ kind: 'gap', pt });
       return;
     }
+    // Bare hanging text column: bold signal word + body as one wrapped run (print layout).
+    // Section alerts keep a separate .om-safety-label sibling and do not use this class.
+    if (el.classList?.contains('om-safety-text')) {
+      push(textBlock('line', weightedWordsOf(el, strip)));
+      return;
+    }
     if (el.classList?.contains('om-safety-label')) {
       push(textBlock('label', wordsOf(el, strip)));
       return;
@@ -671,10 +677,15 @@ async function renderPdf(
     }
   };
 
-  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false, baseInk?: Ink) => {
+  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false, baseInk?: Ink, indent = 0, beside: { img: PDFImage; w: number; h: number } | null = null) => {
     lines.forEach((line, n) => {
-      if (y < MARGIN + size) newPage();
-      left = center ? centred(lineWidth(line, used, size)) : MARGIN;
+      // Parked lineIcon: break on max(icon, line) then draw after the break so icon stays with line 1.
+      const need = n === 0 && beside ? Math.max(size, beside.h) : size;
+      if (y < MARGIN + need) newPage();
+      if (n === 0 && beside) {
+        page.drawImage(beside.img, { x: MARGIN, y: y - beside.h, width: beside.w, height: beside.h });
+      }
+      left = center ? centred(lineWidth(line, used, size)) : MARGIN + indent;
       if (!n) anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
       const text = line.map((w) => w.text).join(' ');
       const color = baseInk || rgb(0.07, 0.07, 0.07);
@@ -753,14 +764,19 @@ async function renderPdf(
   // A title with words or letters set regular: Helvetica for those, Helvetica-Bold for the rest, each piece
   // drawn after the one before it; sub/superscript pieces at their smaller size and own baseline; a linked
   // word in the link colour with its own link area. Lines are wrapped at these drawn widths.
-  const drawWeightedLines = (lines: Word[][], size: number, gap: number, center: boolean) => {
+  const drawWeightedLines = (lines: Word[][], size: number, gap: number, center: boolean, indent = 0, beside: { img: PDFImage; w: number; h: number } | null = null) => {
     const color = rgb(0.07, 0.07, 0.07);
     type TitlePiece = { text: string; regular: boolean; mark: Mark };
     const runsIn = (pc: TitlePiece) => (fonts.symbol && SYMBOL_FONT_RE.test(pc.text) ? runsOf(pc.text) : [{ text: pc.text, symbol: false }]);
     const sizeOf = (pc: TitlePiece) => (pc.mark ? size * SCRIPT_SCALE : size);
-    lines.forEach((line) => {
-      if (y < MARGIN + size) newPage();
-      let x = center ? centred(weightedWidth(line, size)) : MARGIN;
+    lines.forEach((line, n) => {
+      // Parked lineIcon: break on max(icon, line) then draw after the break so icon stays with line 1.
+      const need = n === 0 && beside ? Math.max(size, beside.h) : size;
+      if (y < MARGIN + need) newPage();
+      if (n === 0 && beside) {
+        page.drawImage(beside.img, { x: MARGIN, y: y - beside.h, width: beside.w, height: beside.h });
+      }
+      let x = center ? centred(weightedWidth(line, size)) : MARGIN + indent;
       line.forEach((w, k) => {
         const ink = w.href && linkInk ? linkInk : color;
         const start = x;
@@ -820,6 +836,26 @@ async function renderPdf(
 
   // True right after an image was drawn (it already leaves 10pt below itself).
   let afterImage: boolean = false;
+  // lineIcon parked beside the next text run (hanging text column), matching print flex layout.
+  // Gap matches HTML bare alert gap:6px (~6pt).
+  const LINE_ICON_GAP = 6;
+  type PendingLineIcon = { img: PDFImage; w: number; h: number };
+  let pendingLineIcon: PendingLineIcon | null = null;
+  const flushPendingLineIcon = () => {
+    if (!pendingLineIcon) return;
+    const icon = pendingLineIcon;
+    pendingLineIcon = null;
+    if (y - icon.h < MARGIN) newPage();
+    page.drawImage(icon.img, { x: MARGIN, y: y - icon.h, width: icon.w, height: icon.h });
+    y -= icon.h + 10;
+  };
+  /** Take a parked lineIcon: indent for the text column; pass beside into drawLines/drawWeightedLines so the icon is drawn after any page break with line 1. */
+  const peekLineIcon = (): { indent: number; beside: PendingLineIcon | null } => {
+    if (!pendingLineIcon) return { indent: 0, beside: null };
+    const icon = pendingLineIcon;
+    pendingLineIcon = null;
+    return { indent: icon.w + LINE_ICON_GAP, beside: icon };
+  };
   for (let bi = 0; bi < blocks.length; bi += 1) {
     const b = blocks[bi];
     const prevImage: boolean = afterImage;
@@ -833,27 +869,38 @@ async function renderPdf(
       }
       afterImage = true;
       // Bare in-cell alert icons: ~one text line (same em ratio as HTML BARE_ALERT_ICON_EM).
-      // Other images keep the figure cap. Left-align line icons; figures stay centred.
-      const maxH = b.lineIcon ? FONT_SIZE * 1.2 : 280;
-      const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+      // Park beside the next text run instead of stacking above it (print hanging column).
+      if (b.lineIcon) {
+        flushPendingLineIcon();
+        const maxH = FONT_SIZE * 1.2;
+        const scale = Math.min(maxW / img.width, maxH / img.height, 1);
+        pendingLineIcon = { img, w: img.width * scale, h: img.height * scale };
+        continue;
+      }
+      flushPendingLineIcon();
+      // Other images keep the figure cap and stay centred.
+      const scale = Math.min(maxW / img.width, 280 / img.height, 1);
       const w = img.width * scale;
       const h = img.height * scale;
       if (y - h < MARGIN) newPage();
-      const x = b.lineIcon ? MARGIN : MARGIN + (maxW - w) / 2;
+      const x = MARGIN + (maxW - w) / 2;
       page.drawImage(img, { x, y: y - h, width: w, height: h });
       y -= h + 10;
       continue;
     }
     if (b.kind === 'gap') {
+      flushPendingLineIcon();
       y -= b.pt ?? 4;
       continue;
     }
     if (b.kind === 'break') {
+      flushPendingLineIcon();
       // A page already empty is not turned again (two pages of their own back to back), nor is one at the end.
       if (y !== pageH - MARGIN && blocks.slice(bi + 1).some((n) => n.kind !== 'break' && n.kind !== 'gap')) newPage();
       continue;
     }
     if (b.kind === 'orient') {
+      flushPendingLineIcon();
       // Nothing follows a change at the very end. Back-to-back sections (landscape, back to portrait,
       // landscape) leave no empty page: the still-empty portrait page is turned instead.
       if (bi < blocks.length - 1) turnPage(b.landscape);
@@ -863,30 +910,36 @@ async function renderPdf(
       // 4pt above the label, which stands where the alert's undrawn icon was, and the label stays on
       // the page of the first line of its message.
       if (!prevImage) y -= 4;
-      const lines = wrap(b.words, bold, FONT_SIZE, maxW, fonts);
+      const side = peekLineIcon();
+      const lines = wrap(b.words, bold, FONT_SIZE, maxW - side.indent, fonts);
       const next = blocks.slice(bi + 1).find((n) => n.kind !== 'gap' && n.kind !== 'img');
       if (next && next.kind !== 'label' && y - lines.length * LINE < MARGIN + FONT_SIZE) newPage();
-      drawLines(lines, bold, FONT_SIZE, LINE);
+      if (side.beside && y < MARGIN + Math.max(side.beside.h, FONT_SIZE)) newPage();
+      drawLines(lines, bold, FONT_SIZE, LINE, undefined, false, undefined, side.indent, side.beside);
       continue;
     }
     if (b.kind === 'h1') {
+      flushPendingLineIcon();
       y -= 8;
       drawLines(wrap(b.words, bold, TITLE_SIZE, maxW, fonts), bold, TITLE_SIZE, TITLE_SIZE + 6);
       y -= 6;
       continue;
     }
     if (b.kind === 'h2') {
+      flushPendingLineIcon();
       y -= 10;
       drawLines(wrap(b.words, bold, 12, maxW, fonts), bold, 12, 16, b.anchors, false, (b.major && headingInk) || undefined);
       y -= 2;
       continue;
     }
     if (b.kind === 'h3') {
+      flushPendingLineIcon();
       y -= 6;
       drawLines(wrap(b.words, bold, 11, maxW, fonts), bold, 11, 15, b.anchors);
       continue;
     }
     if (b.kind === 'title') {
+      flushPendingLineIcon();
       // Wrapped at the width each line is drawn at (no kerning), so a centred line never meets the margins.
       const weighted = b.words.some((w) => w.regular?.some(Boolean));
       const drawnAt = (line: Word[]) => (weighted ? weightedWidth(line, SOLO_TITLE_SIZE) : lineWidth(line, bold, SOLO_TITLE_SIZE));
@@ -898,11 +951,19 @@ async function renderPdf(
       continue;
     }
     // Header rows: bold, centred, wrapped at the width each line is drawn at so it never meets the margins.
+    // Mixed-weight runs (bare alert text column) wrap/draw with Helvetica + Helvetica-Bold.
+    const side = peekLineIcon();
+    const avail = maxW - side.indent;
+    const mixed = b.words.some((w) => w.regular?.some(Boolean));
     const hdrRow = (blk: Block) => blk.kind === 'p' && !!blk.hdr;
-    const rowLines = (blk: Block & { words: Word[] }) =>
-      hdrRow(blk)
-        ? wrap(blk.words, bold, FONT_SIZE, maxW, fonts, (line) => lineWidth(line, bold, FONT_SIZE))
-        : wrap(blk.words, font, FONT_SIZE, maxW, fonts);
+    const rowLines = (blk: Block & { words: Word[] }) => {
+      if (blk.words.some((w) => w.regular?.some(Boolean))) {
+        return wrap(blk.words, bold, FONT_SIZE, avail, fonts, (line) => weightedWidth(line, FONT_SIZE));
+      }
+      return hdrRow(blk)
+        ? wrap(blk.words, bold, FONT_SIZE, avail, fonts, (line) => lineWidth(line, bold, FONT_SIZE))
+        : wrap(blk.words, font, FONT_SIZE, avail, fonts);
+    };
     const lines = rowLines(b);
     // A table row is kept on one page: one that does not fit at the foot starts the next page, unless it
     // is taller than a page. A caption and the header rows keep the rows under them, down to the first
@@ -918,10 +979,14 @@ async function renderPdf(
     const at = (lines.length - 1) * LINE + MARGIN + FONT_SIZE;
     const rest = at + (pageH - MARGIN >= at + under ? under : firstLine);
     if ((b.row || b.keep) && y < rest && pageH - MARGIN >= rest) newPage();
-    if (hdrRow(b)) drawLines(lines, bold, FONT_SIZE, LINE, undefined, true);
-    else drawLines(lines, font, FONT_SIZE, LINE);
+    // Bare `line` blocks from the in-cell walk lose row/keep; still keep icon + first line together.
+    if (side.beside && y < MARGIN + Math.max(side.beside.h, FONT_SIZE)) newPage();
+    if (mixed) drawWeightedLines(lines, FONT_SIZE, LINE, false, side.indent, side.beside);
+    else if (hdrRow(b)) drawLines(lines, bold, FONT_SIZE, LINE, undefined, true, undefined, side.indent, side.beside);
+    else drawLines(lines, font, FONT_SIZE, LINE, undefined, false, undefined, side.indent, side.beside);
     if (b.kind === 'p') y -= 4;
   }
+  flushPendingLineIcon();
 
   // Internal links go to the top of the heading's first line; one whose heading was not drawn stays text.
   xrefLinks.forEach(({ page: at, rect, id }) => {
