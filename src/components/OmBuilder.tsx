@@ -72,6 +72,8 @@ import {
   serverKnownKey,
 } from '@/lib/om-open-context';
 import { applyLocalMediaMirror, saveLocalMediaMirror } from '@/lib/om-local-media';
+import { applyMediaChangeMaterializingGaps } from '@/lib/om-outline-gap-media';
+import { displayDensifiedFromState } from '@/lib/om-major-headings';
 import {
   persistOmDraftLocal,
   isOmAutosaveOn,
@@ -1086,20 +1088,6 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     setFields((prev) => ({ ...prev, [id]: value }));
   }, []);
 
-  const onMediaChange = useCallback((key: string, media: SectionMedia) => {
-    setMediaMap((prev) => {
-      const next = { ...prev, [key]: media };
-      mediaMapRef.current = next;
-      try {
-        // The open manual's number, not the shared last-opened context (another tab may have changed it).
-        if (openDocNumber) saveLocalMediaMirror(openDocNumber, next);
-      } catch {
-        
-      }
-      return next;
-    });
-  }, [openDocNumber]);
-
   const handleDocumentNumberChange = useCallback((n: string) => {
     setCtx((prev) => {
       if (!prev) return prev;
@@ -1136,6 +1124,27 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       ctx?.wspTemplateId,
     ]
   );
+
+  // Shared media-change path: first owner edit of Hardware (etc.) with gap media
+  // materializes merged list under owner and clears gap in the same write.
+  const onMediaChange = useCallback((key: string, media: SectionMedia) => {
+    const numbers = displayDensifiedFromState({
+      tpl,
+      customSections,
+      sectionOverrides,
+    }).numbers;
+    setMediaMap((prev) => {
+      const next = applyMediaChangeMaterializingGaps(prev, key, media, tpl, numbers);
+      mediaMapRef.current = next;
+      try {
+        // The open manual's number, not the shared last-opened context (another tab may have changed it).
+        if (openDocNumber) saveLocalMediaMirror(openDocNumber, next);
+      } catch {
+        
+      }
+      return next;
+    });
+  }, [openDocNumber, tpl, customSections, sectionOverrides]);
   const deleteSection = useCallback((id: string) => {
     const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
     const e = hideSectionsEdit(tpl, st, [id]);
@@ -1244,26 +1253,29 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         const majorN = parseInt(anchor.split('.')[0], 10) || major;
         const pid = !anchor.includes('.') ? majorBodyFieldId(majorN) : fieldIdFromSectionNum(anchor);
         const align = textAlignOf(data.align);
+        const numbers = displayDensifiedFromState({
+          tpl,
+          customSections,
+          sectionOverrides,
+        }).numbers;
         setMediaMap((prev) => {
           const cur = prev[pid] || emptyMedia();
           const boxes = sectionTextBoxes(cur);
           const rest = { ...cur };
           delete rest.textBox;
-          const next: MediaMap = {
-            ...prev,
-            [pid]: {
-              ...rest,
-              textBoxes: [
-                ...boxes,
-                {
-                  id: 'tb' + Date.now(),
-                  content: data.content || '',
-                  align,
-                  border: data.border !== false,
-                },
-              ],
-            },
+          const edited: SectionMedia = {
+            ...rest,
+            textBoxes: [
+              ...boxes,
+              {
+                id: 'tb' + Date.now(),
+                content: data.content || '',
+                align,
+                border: data.border !== false,
+              },
+            ],
           };
+          const next = applyMediaChangeMaterializingGaps(prev, pid, edited, tpl, numbers);
           mediaMapRef.current = next;
           return next;
         });

@@ -82,6 +82,9 @@ function concatMedia(a: SectionMedia, b: SectionMedia): SectionMedia {
   const blockOrder = [...(a.blockOrder || []), ...(b.blockOrder || [])].filter(
     (ref, i, arr) => arr.findIndex((r) => r.kind === ref.kind && r.id === ref.id) === i
   );
+  // #154 imagesJoined: owner (a) wins when defined; else gap (b).
+  const imagesJoined =
+    a.imagesJoined !== undefined ? a.imagesJoined : b.imagesJoined !== undefined ? b.imagesJoined : undefined;
   return {
     images: byId(a.images, b.images),
     tables: byId(a.tables, b.tables),
@@ -96,6 +99,7 @@ function concatMedia(a: SectionMedia, b: SectionMedia): SectionMedia {
         ? { bodyAlign: b.bodyAlign }
         : {}),
     ...(a.pageFlow || b.pageFlow ? { pageFlow: a.pageFlow || b.pageFlow } : {}),
+    ...(imagesJoined === true ? { imagesJoined: true } : imagesJoined === false ? { imagesJoined: false } : {}),
   };
 }
 
@@ -140,4 +144,34 @@ export function remapSeedIndexesOffGaps(
   numbers: NumberOverrides
 ): MediaMap {
   return absorbOutlineGapMedia(mediaMap, tpl, numbers);
+}
+
+/**
+ * Shared media-change write path (not open).
+ *
+ * When the edited key is the densified owner of an outline gap that still holds
+ * media in storage, persist `media` (the view/edited list) under the owner and
+ * clear the gap key in the same map update. Chosen over routing ops back to the
+ * gap key so new books and edits converge on the owner key (Hardware s8) and
+ * print absorb of an empty gap stays the identity.
+ *
+ * Open must never call this — absorb remains display-only until the first edit.
+ */
+export function applyMediaChangeMaterializingGaps(
+  prev: MediaMap,
+  key: string,
+  media: SectionMedia,
+  tpl: GapTpl,
+  numbers: NumberOverrides
+): MediaMap {
+  const out: MediaMap = { ...prev, [key]: media };
+  for (const gap of outlineGapMajors(tpl)) {
+    const gapId = majorBodyFieldId(gap);
+    if (gapId === key) continue;
+    const ownerId = densifiedOwnerFieldId(tpl, gap, numbers);
+    if (ownerId !== key) continue;
+    if (!mediaHasPayload(getMedia(prev, gapId))) continue;
+    delete out[gapId];
+  }
+  return out;
 }

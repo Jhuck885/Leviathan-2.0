@@ -6,6 +6,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   absorbOutlineGapMedia,
+  applyMediaChangeMaterializingGaps,
   densifiedOwnerFieldId,
   outlineGapMajors,
   remapSeedIndexesOffGaps,
@@ -76,4 +77,135 @@ describe('om-outline-gap-media', () => {
     // remapSeedIndexesOffGaps is the same pure function
     expect(remapSeedIndexesOffGaps(stored, tpl, {})).toEqual(view);
   });
+
+  it('concatMedia keeps imagesJoined: owner wins when defined, else gap (#154)', () => {
+    const ownerFalse: MediaMap = {
+      s8: { ...emptyMedia(), imagesJoined: false, images: [{ id: 'o', dataUrl: 'o.png', caption: '' }] },
+      s7: { ...emptyMedia(), imagesJoined: true, images: [{ id: 'g', dataUrl: 'g.png', caption: '' }] },
+    };
+    const absorbedOwner = absorbOutlineGapMedia(ownerFalse, tpl, {});
+    expect(absorbedOwner.s8?.imagesJoined).toBe(false);
+    expect((absorbedOwner.s8?.images || []).map((i) => i.id).sort()).toEqual(['g', 'o']);
+
+    const ownerUndef: MediaMap = {
+      s8: { ...emptyMedia(), images: [{ id: 'o', dataUrl: 'o.png', caption: '' }] },
+      s7: { ...emptyMedia(), imagesJoined: true, images: [{ id: 'g', dataUrl: 'g.png', caption: '' }] },
+    };
+    const absorbedGap = absorbOutlineGapMedia(ownerUndef, tpl, {});
+    expect(absorbedGap.s8?.imagesJoined).toBe(true);
+
+    const bothUndef: MediaMap = {
+      s8: { ...emptyMedia(), images: [{ id: 'o', dataUrl: 'o.png', caption: '' }] },
+      s7: { ...emptyMedia(), images: [{ id: 'g', dataUrl: 'g.png', caption: '' }] },
+    };
+    expect(absorbOutlineGapMedia(bothUndef, tpl, {}).s8?.imagesJoined).toBeUndefined();
+  });
+
+  it('first owner edit materializes merged list under s8 and clears s7 in one write', () => {
+    const gapTable = createWetS7AttachmentIndex();
+    const ownerTable = {
+      id: 'hw-keep',
+      title: 'KEEP',
+      headers: ['A'],
+      rows: [['1']],
+      colWidths: [100],
+    };
+    const stored: MediaMap = {
+      s7: { ...emptyMedia(), tables: [gapTable] },
+      s8: { ...emptyMedia(), tables: [ownerTable] },
+    };
+    const view = absorbOutlineGapMedia(stored, tpl, {});
+    // Simulate delete of absorbed gap table from Hardware view
+    const afterDelete = {
+      ...view.s8!,
+      tables: (view.s8?.tables || []).filter((t) => t.id !== gapTable.id),
+    };
+    const written = applyMediaChangeMaterializingGaps(stored, 's8', afterDelete, tpl, {});
+    expect(written.s7).toBeUndefined();
+    expect(written.s8?.tables?.map((t) => t.id)).toEqual(['hw-keep']);
+    // save+reopen: absorb of written must not resurrect gap or duplicate
+    const reopened = absorbOutlineGapMedia(written, tpl, {});
+    expect(reopened.s7).toBeUndefined();
+    expect(reopened.s8?.tables?.map((t) => t.id)).toEqual(['hw-keep']);
+  });
+
+  it('move of an absorbed item survives save+reopen with no duplicate rows', () => {
+    const gapTable = createWetS7AttachmentIndex();
+    const ownerTable = {
+      id: 'hw-a',
+      title: 'A',
+      headers: ['A'],
+      rows: [['1']],
+      colWidths: [100],
+    };
+    const stored: MediaMap = {
+      s7: { ...emptyMedia(), tables: [gapTable] },
+      s8: { ...emptyMedia(), tables: [ownerTable] },
+    };
+    const view = absorbOutlineGapMedia(stored, tpl, {});
+    // Move: put absorbed gap table first (was concat owner-then-gap)
+    const moved = {
+      ...view.s8!,
+      tables: [...(view.s8?.tables || [])].reverse(),
+    };
+    expect(moved.tables!.map((t) => t.id)).toEqual([gapTable.id, 'hw-a']);
+    const written = applyMediaChangeMaterializingGaps(stored, 's8', moved, tpl, {});
+    expect(written.s7).toBeUndefined();
+    const reopened = absorbOutlineGapMedia(written, tpl, {});
+    expect(reopened.s7).toBeUndefined();
+    expect(reopened.s8?.tables?.map((t) => t.id)).toEqual([gapTable.id, 'hw-a']);
+    // no duplicates
+    const ids = reopened.s8?.tables?.map((t) => t.id) || [];
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('reorder of an absorbed item survives save+reopen with no duplicate rows', () => {
+    const gapImg = { id: 'gap-img', dataUrl: 'g.png', caption: 'G' };
+    const ownerImg = { id: 'own-img', dataUrl: 'o.png', caption: 'O' };
+    const stored: MediaMap = {
+      s7: {
+        ...emptyMedia(),
+        images: [gapImg],
+        blockOrder: [{ kind: 'image' as const, id: 'gap-img' }],
+      },
+      s8: {
+        ...emptyMedia(),
+        images: [ownerImg],
+        blockOrder: [{ kind: 'image' as const, id: 'own-img' }],
+      },
+    };
+    const view = absorbOutlineGapMedia(stored, tpl, {});
+    // Reorder blockOrder: gap image before owner
+    const reordered = {
+      ...view.s8!,
+      blockOrder: [
+        { kind: 'image' as const, id: 'gap-img' },
+        { kind: 'image' as const, id: 'own-img' },
+      ],
+    };
+    const written = applyMediaChangeMaterializingGaps(stored, 's8', reordered, tpl, {});
+    expect(written.s7).toBeUndefined();
+    const reopened = absorbOutlineGapMedia(written, tpl, {});
+    expect(reopened.s7).toBeUndefined();
+    expect(reopened.s8?.blockOrder?.map((r) => r.id)).toEqual(['gap-img', 'own-img']);
+    expect(reopened.s8?.images?.map((i) => i.id).sort()).toEqual(['gap-img', 'own-img']);
+    const ids = reopened.s8?.images?.map((i) => i.id) || [];
+    expect(new Set(ids).size).toBe(ids.length);
+  });
+
+  it('open+close produces zero writes (materialize not invoked; absorb stays pure)', () => {
+    const stored: MediaMap = {
+      s7: { ...emptyMedia(), tables: [createWetS7AttachmentIndex()] },
+      s8: emptyMedia(),
+    };
+    const snapshot = JSON.parse(JSON.stringify(stored)) as MediaMap;
+    // Open: view absorb only
+    const view = absorbOutlineGapMedia(stored, tpl, {});
+    expect(view.s8?.tables?.length).toBe(1);
+    // Close without edit: never call applyMediaChangeMaterializingGaps
+    expect(stored).toEqual(snapshot);
+    // Stored still has s7; no write occurred
+    expect(stored.s7?.tables?.length).toBe(1);
+  });
+
 });
