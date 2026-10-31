@@ -299,7 +299,6 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
   const fixedIds = fixed.map(([id]) => id);
   const type = (ctx.projectType || '').toUpperCase();
   const isPs = type === 'PS';
-  const isTrt = type === 'TRT';
   const majorColor = brandTableBlue(ctx.projectType);
   const accentColor = brandAccentColor(ctx.projectType);
 
@@ -315,7 +314,7 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
     fixed,
     mediaMap
   );
-  return { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, isTrt, majorColor, accentColor, customSections };
+  return { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, majorColor, accentColor, customSections };
 }
 
 /** The "Table M-N" caption of each grid table, keyed `sectionKey::tableId`, as the printed manual numbers them. */
@@ -329,7 +328,9 @@ export function buildDocumentTableCaptions(
 
 export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const { ctx, cover, revisionRows, fields } = opts;
-  const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, isTrt, majorColor, accentColor, customSections } = printModel(opts);
+  const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, majorColor, accentColor, customSections } = printModel(opts);
+  // Local only for standard verbiage / HMI plate — not alwaysShow / printModel.
+  const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
   // Display-only: gap-key media (WSP s7) under densified owner (Hardware). Never persist.
   const mediaMap = absorbOutlineGapMedia(opts.mediaMap, tpl, overrides.numbers);
 
@@ -728,7 +729,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
         (useHmi && id === HMI_SECTION_ID)
     );
     const customMajorHasMedia = !!(majorCustom && sectionHasMedia(mediaMap, majorCustom.id));
-    const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
+    const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n);
     // Outline-gap majors (not in sectionGroups): never print a phantom heading.
     // Gap media is absorbed into the densified owner (absorbOutlineGapMedia). This
     // replaces the old isTrt-only alwaysShow exception for WSP gap 7 — one shared path.
@@ -739,9 +740,9 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       });
       return false;
     }
-    // Non-gap without a fixed L1 (e.g. forceFixed mismatch): keep main's content/alwaysShow
-    // gate so TOC majors still print under TRT alwaysShow. Real hasFixedL1 majors always
-    // print when empty (#160 TOC/body parity).
+    // Non-gap without a fixed L1 (e.g. forceFixed mismatch): keep content/alwaysShow
+    // gate (n===1 / HMI / pack). Real hasFixedL1 majors always print when empty
+    // (#160 TOC/body parity).
     if (
       !hasFixedL1 &&
       !hasContent &&
