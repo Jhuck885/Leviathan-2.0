@@ -1,8 +1,7 @@
 /**
- * Permanent: body L1 titles are a subset of TOC L1 titles for every builder.
- * Empty existing (TOC/outline) majors always print. The WSP-TRT phantom
- * "Section 7" (outline gap, not in TOC) is a known pre-existing main exception
- * kept by the isTrt emit gate — listed explicitly below.
+ * Permanent: body L1 titles equal TOC L1 titles for every builder (no exceptions).
+ * Empty existing (TOC/outline) majors always print. Outline-gap phantoms never emit;
+ * their media absorbs under the densified owner (Hardware).
  *
  * @vitest-environment node
  */
@@ -13,7 +12,7 @@ import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
-type Builder = { name: string; ctx: Record<string, unknown>; knownBodyExtraTitles?: string[] };
+type Builder = { name: string; ctx: Record<string, unknown> };
 
 const BUILDERS: Builder[] = [
   {
@@ -86,7 +85,6 @@ const BUILDERS: Builder[] = [
     },
   },
   {
-    // Known pre-existing exception: body prints phantom "Section 7" not in TOC.
     name: 'WSP-TRT blank',
     ctx: {
       documentNumber: 'MCI-TRT-9999997-WSP-REV0',
@@ -99,7 +97,6 @@ const BUILDERS: Builder[] = [
       revision: '0',
       revisionLabel: 'REV0',
     },
-    knownBodyExtraTitles: ['Section 7'],
   },
 ];
 
@@ -163,8 +160,7 @@ describe('empty existing majors: body L1 titles ⊆ TOC L1 titles', () => {
   for (const b of BUILDERS) {
     it(`${b.name}: body L1 titles are a subset of TOC L1 titles`, () => {
       const { tocTitles, bodyTitles } = printSurfaces(b.ctx);
-      const allowed = new Set([...(b.knownBodyExtraTitles || []), ...tocTitles]);
-      const extras = bodyTitles.filter((t) => !allowed.has(t));
+      const extras = bodyTitles.filter((t) => !tocTitles.includes(t));
       expect(extras, `${b.name} body titles not in TOC: ${extras.join(', ')}`).toEqual([]);
       // Every TOC L1 title still appears in the body (empty majors print).
       for (const t of tocTitles) {
@@ -173,11 +169,12 @@ describe('empty existing majors: body L1 titles ⊆ TOC L1 titles', () => {
     });
   }
 
-  it('WSP-TRT blank: known phantom Section 7 is the only body-extra', () => {
+  it('WSP-TRT blank: no phantom Section 7; body L1 titles ⊆ TOC (strict)', () => {
     const b = BUILDERS.find((x) => x.name === 'WSP-TRT blank')!;
-    const { tocTitles, bodyTitles } = printSurfaces(b.ctx);
-    const extras = bodyTitles.filter((t) => !tocTitles.includes(t));
-    expect(extras).toEqual(['Section 7']);
+    const { tocTitles, bodyTitles, html } = printSurfaces(b.ctx);
+    expect(html).not.toMatch(/Section 7\.0 Section 7/);
+    expect(bodyTitles.filter((t) => !tocTitles.includes(t))).toEqual([]);
+    expect(bodyTitles).toEqual(expect.arrayContaining(tocTitles));
   });
 
   it('WSP-PS blank: no phantom Section 7; empty 4/11/12 print', () => {

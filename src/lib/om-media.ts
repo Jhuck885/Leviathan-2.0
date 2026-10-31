@@ -696,7 +696,11 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
     ...(Array.isArray(m.pageFlow) ? { pageFlow: m.pageFlow } : {}),
     ...(m.safetyLegend === true ? { safetyLegend: true } : {}),
-    ...(m.imagesJoined === true ? { imagesJoined: true } : {}),
+    ...(m.imagesJoined === true
+      ? { imagesJoined: true }
+      : m.imagesJoined === false
+        ? { imagesJoined: false }
+        : {}),
   };
 }
 
