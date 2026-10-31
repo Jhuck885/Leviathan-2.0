@@ -28,6 +28,7 @@ import { join } from 'node:path';
 import { renderSafetyAlertHtml } from '@/lib/om-safety';
 import { renderSectionTableHtml } from '@/lib/om-preview-media';
 import { blocksFromHtmlForTests, writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
 import { toggleWrappedBold, isWrappedBold } from '@/lib/om-rich-text';
 import { mergeDown, tableMergeLayout } from '@/lib/om-table-merge';
 
@@ -269,8 +270,8 @@ describe('shared alert-level list (no hardcoding)', () => {
   });
 });
 
-describe('text-PDF walks in-cell alerts (icon + label + message)', () => {
-  it('emits img, label, and message blocks instead of dropping the icon in a flattened row', async () => {
+describe('text-PDF walks in-cell alerts (icon + hanging text column)', () => {
+  it('emits img + one mixed line (WARNING: + message), not a separate label block', async () => {
     const html = renderSectionTableHtml(
       {
         id: 't1',
@@ -284,9 +285,11 @@ describe('text-PDF walks in-cell alerts (icon + label + message)', () => {
     const blocks = blocksFromHtmlForTests(html);
     const kinds = blocks.map((b) => b.kind);
     expect(kinds).toContain('img');
-    expect(kinds).toContain('label');
-    const label = blocks.find((b) => b.kind === 'label');
-    expect(label && 'text' in label ? label.text : '').toMatch(/WARNING/);
+    // Bare path: om-safety-text → one weighted line (no separate label kind).
+    expect(kinds).not.toContain('label');
+    const line = blocks.find((b) => b.kind === 'line' && 'text' in b && /WARNING:/.test(b.text));
+    expect(line && 'text' in line ? line.text : '').toMatch(/^WARNING:/);
+    expect(line && 'words' in line ? line.words.some((w) => w.regular?.some(Boolean)) : false).toBe(true);
     const joined = blocks
       .filter((b) => 'text' in b)
       .map((b) => ('text' in b ? b.text : ''))
@@ -367,5 +370,112 @@ describe('bare alert page-break style (tall row)', () => {
     const style = parse(html).querySelector('.om-safety-alert')!.getAttribute('style') || '';
     expect(style).toMatch(/page-break-inside:\s*auto\s*!important/);
     expect(style).toMatch(/break-inside:\s*auto\s*!important/);
+  });
+});
+
+
+describe('text-PDF cell alert geometry (hanging indent like print)', () => {
+  /**
+   * Fails on main (stacked icon→label→message at MARGIN): line-2 x is MARGIN (54), not label x.
+   * Passes on this head: icon ~FONT_SIZE*1.2 beside line 1; wrapped lines share the label x.
+   */
+  it('puts wrapped line 2 at the WARNING: label x; icon height is about one text line', async () => {
+    const TWO_LINE =
+      'Risk of injury from rotating fan blades. Remove all power to the fans before opening the fan grill and wait until all motion stops.';
+    const html = renderSectionTableHtml(
+      {
+        id: 't1',
+        title: 'Table 5-1 - Filter Fans',
+        headers: ['Item', 'Procedure'],
+        rows: [
+          ['Filter Fans', `Inspect monthly.\n${serializeCellAlert('WARNING', TWO_LINE)}\nReplace filters as required.`],
+          ['Intake Screen', 'Inspect monthly. Clean when dusty.'],
+        ],
+        variant: 'info',
+      },
+      '#00468B'
+    );
+    const bytes = await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null) });
+    const pdf = await PDFDocument.load(bytes);
+    const page = pdf.getPages()[0];
+    const contents = page.node.get(PDFName.of('Contents'));
+    const refs =
+      contents instanceof PDFRef
+        ? [contents]
+        : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
+    const ops = refs
+      .map((r) => Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1'))
+      .join('\n');
+    const fromHex = (hex: string) => [...Buffer.from(hex, 'hex')].map((b) => String.fromCharCode(b)).join('');
+    const texts: { x: number; y: number; text: string }[] = [];
+    for (const m of ops.matchAll(/1 0 0 1 ([\d.-]+) ([\d.-]+) Tm\s*<([0-9A-Fa-f]*)> Tj/g)) {
+      texts.push({ x: +m[1], y: +m[2], text: fromHex(m[3]) });
+    }
+    const cms = [...ops.matchAll(/([\d.-]+) 0 0 ([\d.-]+) ([\d.-]+) ([\d.-]+) cm/g)].map((m) => ({
+      a: +m[1],
+      b: +m[2],
+      x: +m[3],
+      y: +m[4],
+    }));
+    // Icon drawn at ~one text line (FONT_SIZE 10 * 1.2 = 12).
+    const icon = cms.find((c) => Math.abs(c.a - 12) < 0.5 && Math.abs(c.b - 12) < 0.5);
+    expect(icon, 'expected ~12pt lineIcon cm').toBeTruthy();
+
+    const warn = texts.find((t) => t.text.startsWith('WARNING'));
+    expect(warn, 'WARNING: run missing').toBeTruthy();
+    const ys = [...new Set(texts.map((t) => t.y))].sort((a, b) => b - a);
+    const line2y = ys.find((y) => y < warn!.y - 1);
+    expect(line2y, 'expected a wrapped second line below WARNING').toBeTruthy();
+    const line2 = texts.filter((t) => t.y === line2y);
+    expect(line2.length).toBeGreaterThan(0);
+    // Wrapped lines hang under WARNING:, not under the icon at MARGIN (54).
+    expect(Math.abs(line2[0].x - warn!.x)).toBeLessThan(0.5);
+    expect(warn!.x).toBeGreaterThan(54 + 10); // past icon column
+  });
+
+  it('no-alert table text-PDF stays byte-identical to main under a fixed clock', async () => {
+    const RealDate = Date;
+    const fixed = new RealDate('2026-10-19T12:00:00Z');
+    class FakeDate extends RealDate {
+      constructor(...args: unknown[]) {
+        if (args.length) super(...(args as [string | number | Date]));
+        else super(fixed.getTime());
+      }
+      static now() {
+        return fixed.getTime();
+      }
+    }
+    // @ts-expect-error test clock
+    globalThis.Date = FakeDate;
+    try {
+      const html = renderSectionTableHtml(
+        {
+          id: 't1',
+          title: 'Table 5-1 - Filter Fans',
+          headers: ['Item', 'Procedure'],
+          rows: [
+            ['Filter Fans', 'Inspect monthly.\nReplace filters as required.'],
+            ['Intake Screen', 'Inspect monthly. Clean when dusty.'],
+          ],
+          variant: 'info',
+        },
+        '#00468B'
+      );
+      const bytes = await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null) });
+      // Locked against main @ 13fddfb with the same FakeDate + fixture (re-hash if fixture changes).
+      expect(sha(bytes)).toBe('4319dfbe9db2daf562f2eb407f6cef42cc0ad0891f263f8af74948183ba9d01e');
+    } finally {
+      globalThis.Date = RealDate;
+    }
+  });
+
+  it('section alerts still emit a separate label block (unchanged path)', () => {
+    const html = renderSafetyAlertHtml({ id: 'a', type: 'WARNING', message: 'Typed section alert' });
+    const blocks = blocksFromHtmlForTests(html);
+    expect(blocks.some((b) => b.kind === 'label')).toBe(true);
+    expect(blocks.some((b) => b.kind === 'img' && !('lineIcon' in b && b.lineIcon))).toBe(true);
+    // No om-safety-text on section alerts → no mixed hanging line for the label.
+    const label = blocks.find((b) => b.kind === 'label');
+    expect(label && 'text' in label ? label.text : '').toMatch(/WARNING/);
   });
 });
