@@ -50,6 +50,7 @@ import { selectOmTemplate } from '@/lib/om-template-select';
 import { WET_DEEP_BLUE } from '@/lib/brand-logos';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { displayDensifiedFromState, canvasStepsFromState } from '@/lib/om-major-headings';
+import { absorbOutlineGapMedia } from '@/lib/om-outline-gap-media';
 import {
   type SectionOverrides,
   buildEffectiveToc,
@@ -434,9 +435,18 @@ export function OmBuilderCanvas(props: {
   );
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
+  const displayNumbers = useMemo(
+    () => displayDensifiedFromState({ tpl, customSections, sectionOverrides }).numbers,
+    [tpl, customSections, sectionOverrides]
+  );
+  // Display-only: gap-key media under densified owner. Never write this map back on open.
+  const viewMediaMap = useMemo(
+    () => absorbOutlineGapMedia(mediaMap, tpl, displayNumbers),
+    [mediaMap, tpl, displayNumbers]
+  );
   // Sections where print skips a section legend because the template's 1.3 legend prints there,
   // and sections that never print (so a legend flag there never prints), from the same print walk.
-  const legendInputKey = JSON.stringify(legendCoverageInput({ ctx, fields, fixed: tpl.fixed, customSections, mediaMap, sectionOverrides }));
+  const legendInputKey = JSON.stringify(legendCoverageInput({ ctx, fields, fixed: tpl.fixed, customSections, mediaMap: viewMediaMap, sectionOverrides }));
   const { covered: templateLegendIds, dropped: legendDroppedIds } = useMemo(
     () => legendPlacement(JSON.parse(legendInputKey)),
     [legendInputKey]
@@ -453,10 +463,6 @@ export function OmBuilderCanvas(props: {
     [customSections]
   );
   // Display densify for shown numbers (print/TOC/canvas share this map). Stored overrides stay pure.
-  const displayNumbers = useMemo(
-    () => displayDensifiedFromState({ tpl, customSections, sectionOverrides }).numbers,
-    [tpl, customSections, sectionOverrides]
-  );
   const displayOverrides = useMemo(
     () => ({ ...sectionOverrides, numbers: displayNumbers }),
     [sectionOverrides, displayNumbers]
@@ -490,8 +496,8 @@ export function OmBuilderCanvas(props: {
     [tpl, displayOverrides, customSections]
   );
   const pdfBySec = useMemo(
-    () => pdfPageCountsBySection(mediaMap, tpl.fixed, customsFlat, sectionOverrides),
-    [mediaMap, tpl, customsFlat, sectionOverrides]
+    () => pdfPageCountsBySection(viewMediaMap, tpl.fixed, customsFlat, sectionOverrides),
+    [viewMediaMap, tpl, customsFlat, sectionOverrides]
   );
   const pdfBefore = useMemo(() => {
     const out: Record<string, number> = {};
@@ -515,7 +521,7 @@ export function OmBuilderCanvas(props: {
     <SoloPageCard
       page={page}
       afterNum={pageAnchorNum(String(page.insertAfter || ''), Object.values(customSections).flat())}
-      media={getMedia(mediaMap, page.id)}
+      media={getMedia(viewMediaMap, page.id)}
       projectType={ctx.projectType}
       onMediaChange={(next) => onMediaChange(page.id, next)}
       onPatch={(patch) =>
@@ -579,7 +585,7 @@ export function OmBuilderCanvas(props: {
           customSections={customSections}
           sectionOverrides={sectionOverrides}
           sectionGroups={tpl.sectionGroups}
-          mediaMap={mediaMap}
+          mediaMap={viewMediaMap}
           cover={cover}
           revisionRows={revisionRows}
           documentNumber={ctx.documentNumber}
@@ -596,7 +602,7 @@ export function OmBuilderCanvas(props: {
         sectionOverrides={sectionOverrides}
         sectionGroups={tpl.sectionGroups}
         extraMajors={extraMajors}
-        mediaMap={mediaMap}
+        mediaMap={viewMediaMap}
         cover={cover}
         revisionRows={revisionRows}
         documentNumber={ctx.documentNumber}
@@ -760,7 +766,7 @@ export function OmBuilderCanvas(props: {
                     onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
                     onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
                     canMoveCustom={(id, dir) => canMove(major, id, dir)}
-                    mediaMap={mediaMap}
+                    mediaMap={viewMediaMap}
                     onMediaChange={onMediaChange}
                     projectType={ctx.projectType}
                     onAddSection={(data) => handleAddSection(major, data)}
@@ -852,7 +858,7 @@ export function OmBuilderCanvas(props: {
                 onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
                     onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
                 canMoveCustom={(id, dir) => canMove(major, id, dir)}
-                mediaMap={mediaMap}
+                mediaMap={viewMediaMap}
                 onMediaChange={onMediaChange}
                 projectType={ctx.projectType}
                 onAddSection={(data) => handleAddSection(major, data)}
@@ -878,7 +884,7 @@ export function OmBuilderCanvas(props: {
                   value={fields[id] || ''}
                   onChange={(v) => setField(id, v)}
                   rows={id === 's6_1' || id === 's5_1' ? 6 : 3}
-                  mediaMap={mediaMap}
+                  mediaMap={viewMediaMap}
                   onMediaChange={onMediaChange}
                   projectType={ctx.projectType}
                   major={major}
@@ -959,7 +965,7 @@ export function OmBuilderCanvas(props: {
                         onChange={(v) => setField(majorId, v)}
                         rows={3}
                         placeholder={isPackSection ? 'Optional intro notes' : `Optional intro under Section ${major}`}
-                        mediaMap={mediaMap}
+                        mediaMap={viewMediaMap}
                         onMediaChange={onMediaChange}
                         projectType={ctx.projectType}
                         major={major}
@@ -1004,7 +1010,7 @@ export function OmBuilderCanvas(props: {
                             onMoveCustom={(id, dir) => handleMoveCustom(major, id, dir)}
                     onChangeLevel={(id, level) => handleChangeLevel(major, id, level)}
                             canMoveCustom={(id, dir) => canMove(major, id, dir)}
-                            mediaMap={mediaMap}
+                            mediaMap={viewMediaMap}
                             onMediaChange={onMediaChange}
                             projectType={ctx.projectType}
                             onAddSection={(data) => handleAddSection(major, data)}

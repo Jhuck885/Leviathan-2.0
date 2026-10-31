@@ -27,6 +27,8 @@ import {
   createPcnRevisionTable,
 } from '@/lib/om-presets/pcn-tables';
 import { lockSession, lockDivision } from '@/lib/om-division-lock';
+import { getOmTemplate } from '@/lib/om-template';
+import { remapSeedIndexesOffGaps } from '@/lib/om-outline-gap-media';
 import {
   type WetTemplateId,
   isWetTemplateId,
@@ -412,6 +414,17 @@ export function initialOmMedia(
       tables: [...(existing.tables || []), indexTable],
     };
   }
+
+  // New books: seed gap-key indexes onto densified owners (WSP s7 → Hardware s8).
+  // Existing drafts keep stored keys; print absorbs at render time (zero writes on open).
+  const tpl = getOmTemplate(type, {
+    wetTemplateId: wetTemplateId || undefined,
+    psTemplateId: psTemplateId || undefined,
+    docType: docType || undefined,
+    documentNumber: documentNumber || undefined,
+    blankDocument: !!blankDocument,
+  });
+  map = remapSeedIndexesOffGaps(map, tpl, {});
 
   return stripRedundantTocTitles(map);
 }

@@ -40,6 +40,7 @@ import {
 } from './om-section-overrides';
 import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers } from './om-section-numbering';
 import { majorEmitStepsFromState } from './om-major-headings';
+import { absorbOutlineGapMedia } from './om-outline-gap-media';
 import { headingMark, resolveXrefPlaceholders, templateParentForDisplay, xrefPlaceholder } from './om-xref';
 import { pdfPageCountsBySection, pdfPagesInsertedBefore } from './om-toc-paginate';
 import { resolvedTableWidth } from './om-table-col-widths';
@@ -322,12 +323,15 @@ export function buildDocumentTableCaptions(
   opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'customSections' | 'mediaMap' | 'sectionOverrides'>
 ): Map<string, string> {
   const m = printModel(opts);
-  return buildPrintTableCaptionMap(opts.mediaMap, m.fixedIds, m.customSections, m.overrides.numbers);
+  const mediaMap = absorbOutlineGapMedia(opts.mediaMap, m.tpl, m.overrides.numbers);
+  return buildPrintTableCaptionMap(mediaMap, m.fixedIds, m.customSections, m.overrides.numbers);
 }
 
 export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
-  const { ctx, cover, revisionRows, fields, mediaMap } = opts;
+  const { ctx, cover, revisionRows, fields } = opts;
   const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, isTrt, majorColor, accentColor, customSections } = printModel(opts);
+  // Display-only: gap-key media (WSP s7) under densified owner (Hardware). Never persist.
+  const mediaMap = absorbOutlineGapMedia(opts.mediaMap, tpl, overrides.numbers);
 
   const getVal = (id: string) => {
     if (isHidden(id, overrides)) return '';
@@ -686,12 +690,6 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const majorFields = fixed.filter(
       ([id, lvl]) => (lvl === 1 ? id === 's' + n : id.startsWith('s' + n + '_') || id === 's' + n)
     );
-    const hasContent = majorFields.some(
-      ([id]) =>
-        getVal(id) ||
-        sectionHasMedia(mediaMap, id) ||
-        (useHmi && id === HMI_SECTION_ID)
-    );
     const majorIdEarly = majorBodyFieldId(n);
     const templateShownNum = majorOfSectionNum(
       (overrides.numbers?.[majorIdEarly] || '').trim() || String(n),
@@ -723,10 +721,27 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const underThisMajor = customs.filter(
       (s) => s.level !== 1 && majorOfSectionNum(s.sectionNum, templateShownNum) === templateShownNum
     );
+    const hasContent = majorFields.some(
+      ([id]) =>
+        getVal(id) ||
+        sectionHasMedia(mediaMap, id) ||
+        (useHmi && id === HMI_SECTION_ID)
+    );
     const customMajorHasMedia = !!(majorCustom && sectionHasMedia(mediaMap, majorCustom.id));
     const alwaysShow = isCp ? false : n === 1 || useHmi || tpl.isPackMajor(n) || isTrt;
-    // Non-TOC gap majors (!hasFixedL1): main's emit gate byte-identical (incl. isTrt).
-    // Real TOC/outline majors (hasFixedL1) always print when empty — TOC/body parity.
+    // Outline-gap majors (not in sectionGroups): never print a phantom heading.
+    // Gap media is absorbed into the densified owner (absorbOutlineGapMedia). This
+    // replaces the old isTrt-only alwaysShow exception for WSP gap 7 — one shared path.
+    const isOutlineGap = !tpl.sectionGroups.some((g) => g.major === n);
+    if (isOutlineGap && !hasFixedL1) {
+      majorFields.forEach(([id]) => {
+        if (!isHidden(id, overrides)) printsHere.add(id);
+      });
+      return false;
+    }
+    // Non-gap without a fixed L1 (e.g. forceFixed mismatch): keep main's content/alwaysShow
+    // gate so TOC majors still print under TRT alwaysShow. Real hasFixedL1 majors always
+    // print when empty (#160 TOC/body parity).
     if (
       !hasFixedL1 &&
       !hasContent &&
@@ -735,7 +750,6 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       !majorCustom &&
       !customMajorHasMedia
     ) {
-      // A flag on any shown section here counts as content, so the major prints once flagged.
       majorFields.forEach(([id]) => {
         if (!isHidden(id, overrides)) printsHere.add(id);
       });
