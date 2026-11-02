@@ -13,7 +13,8 @@ export function renderFiguresHtml(
   sectionKey: string,
   mediaMap: MediaMap,
   figureNums: Map<string, number>,
-  side: FigurePlacement
+  side: FigurePlacement,
+  priorNums?: Map<string, number>,
 ): string {
   const media = getMedia(mediaMap, sectionKey);
   let images = figuresOn(media.images, side);
@@ -25,7 +26,7 @@ export function renderFiguresHtml(
   if (!images.length) return '';
   let html = '';
   images.forEach((img) => {
-    html += renderOneFigureHtml(sectionKey, img, figureNums);
+    html += renderOneFigureHtml(sectionKey, img, figureNums, priorNums);
   });
   return html;
 }
@@ -43,13 +44,6 @@ export function renderFiguresHtml(
 const FIGURE_PREFIX_RE = /^figure\s*[–—-]\s*(\d+)\b/i;
 const UNIT_CONT =
   /^\s*(?:\d|"|%|°|(?:inch|inches|in|mm|cm|m|ft|feet|volt|volts|amp|amps|psi|bar|kg|lb|lbs|gpm|hp|v|a)s?\b)/i;
-
-/** Prior (images[] array-order) figure numbers for the active document render. */
-let activePriorFigureNums: Map<string, number> | undefined;
-
-export function setActivePriorFigureNums(m?: Map<string, number>): void {
-  activePriorFigureNums = m;
-}
 
 export function stripFigureNumberPrefix(
   caption: string,
@@ -87,7 +81,7 @@ export function renderOneFigureHtml(
   priorNums?: Map<string, number>,
 ): string {
   const n = lookupFigureNum(figureNums, sectionKey, img.id);
-  const priorIndex = lookupFigureNum(priorNums ?? activePriorFigureNums, sectionKey, img.id) || undefined;
+  const priorIndex = lookupFigureNum(priorNums, sectionKey, img.id) || undefined;
   const w = clampFigureWidth(img.widthPercent);
   const src = checkImageSrc(img.dataUrl);
   const captionRest = stripFigureNumberPrefix(img.caption || '', n || undefined, priorIndex);

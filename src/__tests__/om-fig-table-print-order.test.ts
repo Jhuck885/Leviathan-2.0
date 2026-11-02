@@ -12,6 +12,7 @@ import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import {
   assignFigureNumbers,
+  assignFigureNumbersByArrayOrder,
   getMedia,
   imagesInPrintOrder,
   joinAfterImagesForOrder,
@@ -22,7 +23,7 @@ import {
 } from '@/lib/om-media';
 import { buildFigureMap, buildPrintTableCaptionMap } from '@/lib/om-preview-media';
 import { buildTableCaptionMap, stripTableNumberPrefix, tablesInPrintOrder } from '@/lib/om-table-numbering';
-import { renderOneFigureHtml, stripFigureNumberPrefix } from '@/lib/om-figure-html';
+import { renderFiguresHtml, renderOneFigureHtml, stripFigureNumberPrefix } from '@/lib/om-figure-html';
 import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
 import { persistableDraftFingerprint, persistableDraftsEqual } from '@/lib/om-persist-baseline';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
@@ -82,6 +83,14 @@ function tableCaps(html: string): { label: string; at: number }[] {
   while ((m = re.exec(html))) {
     out.push({ label: `Table ${m[1]}${m[2] ? ' – ' + m[2].trim() : ''}`, at: m.index });
   }
+  return out;
+}
+
+function captionTexts(html: string): string[] {
+  const out: string[] = [];
+  const re = /class="om-figure-caption"[^>]*>Figure – (\d+)\s+([^<]*)</g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) out.push(`Figure – ${m[1]} ${m[2].trim()}`.trim());
   return out;
 }
 
@@ -150,7 +159,7 @@ describe('imagesInPrintOrder / assignFigureNumbers', () => {
     expect(moved.images!.map((i) => i.id)).toEqual(['lift', 'boost']);
     expect(imagesInPrintOrder(moved).map((i) => i.id)).toEqual(['boost', 'lift']);
 
-    const figs = buildFigureMap({ c11: moved }, [], { 1: [{ id: 'c11' }] });
+    const figs = buildFigureMap({ c11: moved }, [], { 1: [{ id: 'c11' }] }).figureNums;
     expect(figs.get('c11::boost')).toBe(1);
     expect(figs.get('c11::lift')).toBe(2);
 
@@ -373,6 +382,79 @@ describe('stripFigureNumberPrefix is render-only', () => {
     // No spaces: strips only when assigned/prior matches.
     expect(stripFigureNumberPrefix('Figure–4 Lift')).toBe('Figure–4 Lift');
     expect(stripFigureNumberPrefix('Figure–4 Lift', 4)).toBe('Lift');
+  });
+});
+
+
+describe('prior figure nums are per-render, not module ambient', () => {
+  it('sequential books: book 2 strips only from its own assigned/prior (no leak from book 1)', () => {
+    // Book 1: four figures so image `d` has prior index 4; stale "Figure – 4 Lift" strips.
+    const book1: MediaMap = {
+      c11: {
+        images: [
+          { id: 'a', dataUrl: TINY, caption: 'A', placement: 'after' },
+          { id: 'b', dataUrl: TINY, caption: 'B', placement: 'after' },
+          { id: 'c', dataUrl: TINY, caption: 'C', placement: 'after' },
+          { id: 'd', dataUrl: TINY, caption: 'Figure – 4 Lift', placement: 'after' },
+        ],
+        tables: [],
+        alerts: [],
+      },
+    };
+    const html1 = blankManual(book1);
+    expect(captionTexts(html1)).toEqual([
+      'Figure – 1 A',
+      'Figure – 2 B',
+      'Figure – 3 C',
+      'Figure – 4 Lift',
+    ]);
+
+    // Book 2: same image id `d`, caption still carries "Figure – 4 Other", but only one
+    // image so book 2's own prior is 1 (not 4). Must not strip via book 1 leftovers.
+    const book2: MediaMap = {
+      c11: {
+        images: [
+          { id: 'd', dataUrl: TINY, caption: 'Figure – 4 Other', placement: 'after' },
+        ],
+        tables: [],
+        alerts: [],
+      },
+    };
+
+    // Full document path (production): passes book 2's own prior explicitly.
+    const html2 = blankManual(book2);
+    expect(captionTexts(html2)).toEqual(['Figure – 1 Figure – 4 Other']);
+
+    // Production-shaped call that omits priorNums (as 15d8101 did). After book 1, the
+    // old module ambient prior for `d` was 4 and wrongly stripped to "Other". With no
+    // ambient state, omitting priorNums must keep the caption intact.
+    const assigned2 = assignFigureNumbers(['c11'], book2);
+    const leaked = renderFiguresHtml('c11', book2, assigned2, 'after');
+    expect(captionTexts(leaked)).toEqual(['Figure – 1 Figure – 4 Other']);
+    expect(renderOneFigureHtml('c11', book2.c11!.images![0], assigned2)).toContain(
+      'Figure – 1 Figure – 4 Other',
+    );
+
+    // Book 2's own prior still strips when explicitly passed (stale array-order 1).
+    const book2Stale: MediaMap = {
+      c11: {
+        images: [
+          { id: 'd', dataUrl: TINY, caption: 'Figure – 1 Overview', placement: 'after' },
+        ],
+        tables: [],
+        alerts: [],
+      },
+    };
+    const assignedStale = assignFigureNumbers(['c11'], book2Stale);
+    const priorStale = assignFigureNumbersByArrayOrder(['c11'], book2Stale);
+    expect(priorStale.get('c11::d')).toBe(1);
+    const ok = renderOneFigureHtml(
+      'c11',
+      book2Stale.c11!.images![0],
+      assignedStale,
+      priorStale,
+    );
+    expect(captionTexts(ok)).toEqual(['Figure – 1 Overview']);
   });
 });
 

@@ -314,7 +314,7 @@ describe('L1 intercalate: Table M-N keys off shown major (not template id)', () 
       tplOf(b).fixed.map(([id]) => id),
       buckets,
       overrides.numbers
-    );
+    ).figureNums;
     const insId = Object.values(buckets).flat().find((s) => s.level === 1)!.id;
     const nIns = figs.get(`${insId}::ins-fig`);
     const nS2 = figs.get('s2::probe-fig');
@@ -359,7 +359,7 @@ describe('L1 intercalate: Table M-N + figures follow shown major (every builder)
         tpl.fixed.map(([id]) => id),
         buckets,
         overrides.numbers
-      );
+      ).figureNums;
       expect(figs2.get(`${insId}::ins-fig`)!, b.name).toBeLessThan(figs2.get('s2::probe-fig')!);
     });
   }
