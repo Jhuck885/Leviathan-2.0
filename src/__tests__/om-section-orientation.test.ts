@@ -205,6 +205,7 @@ describe('print window', () => {
   });
   it('the landscape CSS: a named 11 x 8.5 page, a full-width root in print, a page break on each side', () => {
     expect(LANDSCAPE_PRINT_CSS).toMatch(/@page landscape \{ size: 11in 8\.5in; margin: 0\.55in 0\.5in 0\.55in 0\.5in; \}/);
+    expect(LANDSCAPE_PRINT_CSS).toMatch(/\n  #om-root \{ max-width: none !important; \}\n/);
     expect(LANDSCAPE_PRINT_CSS).toMatch(/@media print \{ #om-root \{ max-width: none !important; \} \}/);
     expect(LANDSCAPE_PRINT_CSS).toMatch(/table\.om-print-shell\.om-print-landscape \{ page: landscape; page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; \}/);
     expect(LANDSCAPE_PRINT_CSS).toMatch(/table\.om-print-shell\.om-print-landscape \+ table\.om-print-shell \{ page-break-before: always !important; break-before: page !important; \}/);

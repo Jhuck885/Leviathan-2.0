@@ -475,10 +475,16 @@ function collectBodyPrintRuns(root: Element): { landscape: boolean; blocks: Node
 /** Print CSS added only for a book with landscape sections: the named landscape page and a full-width root. */
 export const LANDSCAPE_PRINT_CSS = `
   @page landscape { size: ${PRINT_PAGE.landscape.size}; margin: ${PRINT_PAGE.landscape.margin}; }
+  #om-root { max-width: none !important; }
   @media print { #om-root { max-width: none !important; } }
   table.om-print-shell.om-print-landscape { page: landscape; page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   table.om-print-shell.om-print-landscape + table.om-print-shell { page-break-before: always !important; break-before: page !important; }
 `;
+
+/** True when export HTML already marks a landscape section (before print shells are built). */
+export function htmlHasLandscapeSection(html: string): boolean {
+  return /\bom-landscape\b|data-om-orient\s*=\s*["']landscape["']/.test(html || '');
+}
 
 export function installTheadRunningHeader(doc: Document): void {
   const root = doc.getElementById('om-root');
@@ -501,10 +507,15 @@ export function installTheadRunningHeader(doc: Document): void {
   let landscapeCss: HTMLStyleElement | null = null;
   if (bodyRuns.some((run) => run.blocks.length && run.landscape)) {
     // In place before the keep checks: a landscape run's page box is read from @page landscape.
-    landscapeCss = doc.createElement('style');
-    landscapeCss.id = 'om-landscape-print-css';
+    // Reuse a sheet already written with the print document (Generate PDF injects it at parse time)
+    // so named @page landscape exists before the first layout / print negotiation.
+    landscapeCss = doc.getElementById('om-landscape-print-css') as HTMLStyleElement | null;
+    if (!landscapeCss) {
+      landscapeCss = doc.createElement('style');
+      landscapeCss.id = 'om-landscape-print-css';
+      doc.head.appendChild(landscapeCss);
+    }
     landscapeCss.textContent = LANDSCAPE_PRINT_CSS;
-    doc.head.appendChild(landscapeCss);
   }
   // Each run's keep-together tables are checked against the page that run prints on.
   bodyRuns.forEach((run) => releaseOverPageKeeps(root, run.blocks, headerCell, printRunPageBox(doc, run.landscape)));
@@ -746,16 +757,25 @@ export async function exportOmPdf(
   // Non-blocking: references to hidden or deleted sections are counted, export goes on.
   const xrefNote = missingXrefNotice(countMissingXrefs(htmlBody));
   const xrefLead = xrefNote ? xrefNote + '\n\n' : '';
+  const landAtParse = htmlHasLandscapeSection(htmlBody);
   const hint =
     '<div class="om-acrobat-hint"><strong>Save as PDF</strong><br/>' +
     'Print dialog → Destination = <strong>Save as PDF</strong> (Chrome or Edge). ' +
-    'Microsoft Print to PDF drops clickable links.' +
+    'Microsoft Print to PDF drops clickable links' +
+    (landAtParse
+      ? ' and forces every page to one paper size (landscape sections need Save as PDF, or the orientation-safe PDF that downloads with this export).'
+      : '.') +
     (xrefNote ? `<br/><strong class="om-xref-notice">Cross-references:</strong> ${xrefNote}` : '') +
     '</div>';
   const body = absolutizeAssetUrls(htmlBody);
+  // Named @page landscape must exist from first parse — some print destinations negotiate
+  // paper size before prepareOmPrintDocument can append the landscape sheet.
+  const landTag = landAtParse
+    ? `<style id="om-landscape-print-css">${LANDSCAPE_PRINT_CSS}</style>`
+    : '';
   w.document.open();
   w.document.write(
-    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${baseName.replace(/</g, '')}</title><style>${PRINT_CSS}</style></head><body>${hint}<div id="om-root">${body}</div></body></html>`
+    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8" /><title>${baseName.replace(/</g, '')}</title><style>${PRINT_CSS}</style>${landTag}</head><body>${hint}<div id="om-root">${body}</div></body></html>`
   );
   w.document.close();
 
@@ -845,6 +865,22 @@ export async function exportOmPdf(
     if (root) repeatMergedCellsAtPageBreaks(root);
   } catch (err) {
     console.warn('Merged cell page split failed', err);
+  }
+
+  // Landscape sections: also download a MediaBox-correct PDF. Microsoft Print to PDF (and any
+  // destination that ignores named @page sizes) otherwise forces every page to one Letter size.
+  // Same HTML builder / prepareOmPrintDocument path — one print engine; this is the guaranteed file.
+  if (w.document.querySelector('table.om-print-shell.om-print-landscape')) {
+    try {
+      const bytes = await writeOmPdfBytes(htmlBody, baseName, {
+        linkColor: isWetProject(type) ? WET_DEEP_BLUE : undefined,
+        headingColor: isWetProject(type) ? brandHeadingColor(type) : undefined,
+        bodyFontSize: bodyPxFromHtml(htmlBody),
+      });
+      downloadPdfBytes(bytes, `${baseName}-LANDSCAPE.pdf`);
+    } catch (err) {
+      console.warn('Landscape orientation-safe PDF download failed', err);
+    }
   }
 
   w.focus();
