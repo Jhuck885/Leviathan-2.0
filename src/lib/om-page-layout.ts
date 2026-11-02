@@ -6,8 +6,8 @@
 // changed: the printed book and the PDF do not depend on anything here.
 // Keep PRINT_STEPS in step with exportOmPdf: a test reads both and fails when they drift.
 
-import { buildPrintCss } from './om-pdf-export';
-import { prepareOmPrintDocument } from './om-pdf-export';
+import { buildPrintCss, prepareOmPrintDocument } from './om-pdf-export';
+import { bodyPxFromHtml } from './om-body-typo';
 import { brandTableBlue, brandPageRule, isWetProject } from './brand-logos';
 import { applyMeasuredTocPages } from './om-toc-paginate';
 import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
@@ -145,7 +145,7 @@ export async function layoutPrintPages(
     }
     doc.open();
     doc.write(
-      `<!DOCTYPE html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="${attrText(LAYOUT_FRAME_CSP)}" /><base href="${attrText(document.baseURI)}" /><meta charset="utf-8" /><style>${buildPrintCss(brandTableBlue(type), type)}</style></head><body><div id="om-root">${absolutize(stripBase(htmlBody))}</div></body></html>`
+      `<!DOCTYPE html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="${attrText(LAYOUT_FRAME_CSP)}" /><base href="${attrText(document.baseURI)}" /><meta charset="utf-8" /><style>${buildPrintCss(brandTableBlue(type), type, bodyPxFromHtml(htmlBody))}</style></head><body><div id="om-root">${absolutize(stripBase(htmlBody))}</div></body></html>`
     );
     doc.close();
     if (opts.isCancelled?.()) {

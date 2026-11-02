@@ -1,5 +1,6 @@
 'use client';
 
+import { OM_BODY_CSS_VAR, OM_BODY_TYPO } from '@/lib/om-body-typo';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import {
@@ -59,6 +60,8 @@ type Props = {
   alignButtons?: boolean;
   /** The text's own size in px: Larger and Smaller step up and down from it. */
   baseSize?: number;
+  /** When true (default), font-size tracks --om-body-px. Set false for titles/chrome. */
+  trackBodySize?: boolean;
   /**
    * Bold by default (a page's title): a pressed Bold button, and Bold on a selection sets it regular.
    * False once part of it is regular: then only the bold marks are bold.
@@ -513,6 +516,7 @@ export function RichTextArea({
   className,
   compact = false,
   baseSize,
+  trackBodySize = true,
   boldDefault,
   toolbarSlot,
   xrefButton = true,
@@ -1472,10 +1476,17 @@ export function RichTextArea({
           const el = lineEls(root)[caretLineIndex];
           if (el) placeCaret(el, Math.max(0, (el.textContent || '').length - visibleRichText(after).length));
         }}
-        style={{ minHeight: Math.max(70, rows * 22) }}
+        style={{
+          minHeight: Math.max(70, rows * 22),
+          ...(trackBodySize
+            ? { fontSize: `var(${OM_BODY_CSS_VAR}, ${OM_BODY_TYPO.bodyPx}px)` }
+            : {}),
+        }}
         className={
           className ||
-          'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'
+          (trackBodySize
+            ? 'w-full py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white'
+            : 'w-full text-[13px] py-2 pr-2.5 border border-mci-border rounded focus:outline-none focus:border-mci-red bg-white')
         }
       />
     </div>

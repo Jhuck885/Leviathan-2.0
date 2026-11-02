@@ -134,7 +134,7 @@ describe('figure render', () => {
     const before =
       `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">` +
       `<img src="${img.dataUrl}" alt="${escHtml(img.caption)}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />` +
-      `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:11px;font-weight:700;font-style:normal;margin:2px auto 6px;font-family:${OM_FONT_STACK};">Figure – 3 ${escHtml(img.caption)}</p>` +
+      `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:var(--om-body-px, 13px);font-weight:700;font-style:normal;margin:2px auto 6px;font-family:${OM_FONT_STACK};">Figure – 3 ${escHtml(img.caption)}</p>` +
       `</div>`;
     expect(renderOneFigureHtml('s1', img, nums)).toBe(before);
   });

@@ -189,7 +189,7 @@ const CHROME = [
 describe.runIf(!!process.env.CI || process.env.COVER_ORDER_CHROME === '1' || !!CHROME)(
   'shared path: Chrome print page order',
   () => {
-    it('FB long-rev print PDF: cover p1, Revision History p2, TOC p3', () => {
+    it('FB long-rev print PDF: cover p1, Revision History p2, TOC p3-or-p4', () => {
       if (!CHROME) throw new Error('No Chrome');
       const html = buildHtml('FB', { revN: 12, title: LONG_TITLE, wrapDesc: true });
       const css = buildPrintCss(brandTableBlue('FB'), 'FB');
@@ -217,9 +217,11 @@ describe.runIf(!!process.env.CI || process.env.COVER_ORDER_CHROME === '1' || !!C
         const p1 = execFileSync('/usr/bin/pdftotext', ['-f', '1', '-l', '1', pdfPath, '-'], { encoding: 'utf8' });
         const p2 = execFileSync('/usr/bin/pdftotext', ['-f', '2', '-l', '2', pdfPath, '-'], { encoding: 'utf8' });
         const p3 = execFileSync('/usr/bin/pdftotext', ['-f', '3', '-l', '3', pdfPath, '-'], { encoding: 'utf8' });
+        const p4 = execFileSync('/usr/bin/pdftotext', ['-f', '4', '-l', '4', pdfPath, '-'], { encoding: 'utf8' });
         expect(p1).not.toMatch(/Revision History/i);
         expect(p2).toMatch(/Revision History/i);
-        expect(p3).toMatch(/Table of Contents|Contents/i);
+        // Body 13 may keep Issue Legend on p3 and push TOC to p4 (text-PDF sibling already allows p3|p4).
+        expect(p3 + p4).toMatch(/Table of Contents|Contents/i);
       } finally {
         rmSync(dir, { recursive: true, force: true });
       }

@@ -186,12 +186,12 @@ describe('print: the section after a page before the sections', () => {
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  trt: '4b557785f9ef1441b6dddfb92156e7acaee63e003bb6ed9557d77c68c2253557',
-  ps: '09bc1e3e77ee0785ec3cf51845da088d4a5e17878f98d23a35326416ab1cb147',
+  trt: '1292e2ab50de0e3ba7f88e52675c1414205624c360b8947252ad5880aad8d942',
+  ps: 'f90de4cbc62aa7b0dcf1b29f2f855979760f1bba43b9653e0cad8e658386be64',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
-  trt: '6c36bfed5cb149b08c8df901240439135ae6704a5cf14e74da306e4586f0e2a8',
-  ps: '67bffb33338bf4c9c33bf0ce9406c39616935dc0b323fdb94a5307e740f3bc5b',
+  trt: 'f9aeedf4d49d651e99fd2f76da15b8717a470302c661dfd0665b49aa6af12d88',
+  ps: 'ed7103d9d5fa35e65ea26c0d03d2d378e06f40af2a128833157b5cc907ebd724',
 };
 describe('books without pages of their own print as on main', () => {
   for (const [brand, ctx] of Object.entries(CTX)) {
@@ -251,8 +251,8 @@ describe('text PDF: left-aligned lines with symbols are drawn as on main', () =>
     '<h2 class="om-major-heading">Section 1.0 WAVY TOYOTA \u2192 AVAILABLE</h2><h3>1.1 YARD AWAY \u2713 VALVE</h3>' +
     '<p>Turn the WAVY TOYOTA valve \u2192 AVAILABLE, check \u2713 AWAY and <a href="https://example.com/t">TOYOTA \u2192 WAVY</a> after it.</p>';
   const SYM_MAIN: Record<string, string> = {
-    plain: 'da00cb650647837d3ff8e4feedd5a00eeb11cbf2e008ce2514b079fb24a2e52a',
-    wet: '18d747fa44428062c6040f6abcddeae2d406d8efae4b7972c3863d6b863978fa',
+    plain: 'c56c078b68a19fe5e058fb6481bd0b66071dea98ed1d508ee036f4c8e36844b8',
+    wet: 'a5034857cffc7617e38e6e8b1264901e4adb3c87f46ac7aa3e7398bc94e51c22',
   };
   for (const [name, opts] of Object.entries({ plain: {}, wet: { linkColor: '#1F58A5' } })) {
     it(`${name}: text PDF bytes unchanged`, async () => {

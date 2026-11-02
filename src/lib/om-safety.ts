@@ -7,6 +7,7 @@ import {
   SAFETY_ALERT_TYPES,
   OM_FONT_STACK,
 } from './om-media';
+import { bodyFontSizeCss } from './om-body-typo';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from './om-safety-icons';
 import { escHtml, formatInlineMarks, formatRichText } from './om-rich-text';
 import { legendOverrideFor, resolveSafetyLegend } from './om-safety-legend';
@@ -89,7 +90,7 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
       `display:flex;align-items:flex-start !important;gap:6px;` +
       `width:auto;max-width:100%;box-sizing:border-box;` +
       `border:none !important;margin:6px 0 8px;padding:0;` +
-      `font-family:${OM_FONT_STACK};font-size:11px;background:transparent;` +
+      `font-family:${OM_FONT_STACK};font-size:${bodyFontSizeCss()};background:transparent;` +
       `page-break-inside:auto !important;break-inside:auto !important;` +
       `">` +
       `<div class="om-safety-icon" style="padding:0;border:none !important;flex-shrink:0;align-self:flex-start;line-height:0;">${bareIcon}</div>` +
@@ -107,7 +108,7 @@ function alertBoxHtml(icon: string, label: string, bodyHtml: string, opts?: Aler
     `display:grid;grid-template-columns:48px ${SAFETY_LABEL_COL_PX}px 1fr;` +
     `width:calc(100% - 2px);max-width:calc(100% - 2px);box-sizing:border-box;` +
     `border:1px solid ${LINE};margin:12px 0 14px;` +
-    `font-family:${OM_FONT_STACK};font-size:11px;background:#fff;` +
+    `font-family:${OM_FONT_STACK};font-size:${bodyFontSizeCss()};background:#fff;` +
     `page-break-inside:avoid;break-inside:avoid;` +
     `">` +
     `<div class="om-safety-icon" style="` +

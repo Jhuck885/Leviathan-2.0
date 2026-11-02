@@ -4,6 +4,7 @@ import { sectionTextBoxes, textAlignOf } from '@/lib/om-media';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import { selectOmTemplate } from '@/lib/om-template-select';
+import { persistableBodyFontSize } from './om-body-typo';
 import {
   type OmCoverData,
   type RevisionRow,
@@ -51,6 +52,8 @@ export interface OmBuilderContext {
   masterName?: string;
   /** Redacted Master GET carries role after the label was stripped (PLAN §2c). */
   role?: 'master' | 'working' | 'document';
+  /** Per-book body text size (px). Omitted at default so open never dirties. */
+  bodyFontSize?: number;
 }
 
 export type FieldMap = Record<string, string>;
@@ -168,6 +171,10 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     // Must survive normalizeContext so the builder header and NAME field show it after open.
     ...(typeof raw.masterName === 'string' && raw.masterName.trim()
       ? { masterName: raw.masterName.trim() }
+      : {}),
+    // Persist only a non-default body size; opening never invents the field.
+    ...(persistableBodyFontSize(raw.bodyFontSize)
+      ? { bodyFontSize: persistableBodyFontSize(raw.bodyFontSize) }
       : {}),
   };
 }
@@ -522,6 +529,9 @@ export function applyDraftToState(
       psTemplateId: ctx.psTemplateId,
       wspTemplateId: ctx.wspTemplateId,
       blankDocument: ctx.blankDocument,
+      ...(persistableBodyFontSize(ctx.bodyFontSize)
+        ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
+        : {}),
     },
   };
 }

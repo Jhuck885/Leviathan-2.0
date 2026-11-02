@@ -169,7 +169,7 @@ describe('backup text PDF links', () => {
     const blue = await writeOmPdfBytes(html, 'x', { loadSymbolFont, linkColor: '#1F58A5' });
     // The fixture really splits lines into coloured runs, with a symbol-font run on a linked line.
     expect((await drawn(blue)).filter((x) => near(x.rgb, DEEP)).map((x) => x.s)).toEqual(
-      expect.arrayContaining(['Start', 'x.', 'VAT Type;', 'Today AV', 'Ünïcode link', 'a link whose text Will Wrap', 'Across The Line end of the page']),
+      expect.arrayContaining(['Start', 'x.', 'VAT Type;', 'Today AV', 'Ünïcode link', 'a link whose text Will Wrap Across The Line end of the page']),
     );
     const [a, b] = [await glyphsOf(plain), await glyphsOf(blue)];
     expect(a.filter((g) => g.includes('DejaVuSans'))).toHaveLength(3);

@@ -20,6 +20,7 @@ import { glueHeadingToFollowingContent } from './om-print-keep-head';
 import { PRINT_PAGE, printPageBox, releaseOverPageKeeps, releaseOversizedRows, type PrintPageBox } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 import { COVER_SPACING } from './om-cover-spacing';
+import { OM_BODY_TYPO, OM_BODY_CSS_VAR, resolveBodyPx, bodyPxFromHtml } from './om-body-typo';
 
 
 const OM_PRINT_FONT = "'Century Gothic', sans-serif";
@@ -75,19 +76,21 @@ function wetPrintCss(projectType: string): string {
 `;
 }
 
-export function buildPrintCss(brandBlue: string, projectType = ''): string {
+export function buildPrintCss(brandBlue: string, projectType = '', bodyFontSize?: number): string {
   const blue = brandBlue || '#00468B';
   const logoH = HEADER_LOGO_HEIGHT;
   const rule = brandPageRule(projectType);
   const dataTable = 'table:not(.om-print-shell):not(.om-cover-frame)';
   const cs = COVER_SPACING;
+  const bodyPx = resolveBodyPx(bodyFontSize);
   return `
   @page { size: ${PRINT_PAGE.portrait.size}; margin: ${PRINT_PAGE.portrait.margin}; }
   @page :first { margin: 0.5in 0.5in 0.5in 0.5in; }
   * { box-sizing: border-box; }
+  :root, #om-root { ${OM_BODY_CSS_VAR}: ${bodyPx}px; }
   html, body {
     margin: 0; padding: 0; background: #fff; color: #111;
-    font-family: ${OM_PRINT_FONT}; font-size: 11px; line-height: 1.45;
+    font-family: ${OM_PRINT_FONT}; font-size: ${bodyPx}px; line-height: ${OM_BODY_TYPO.lineHeight};
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
   ${acrobatTypeCss()}
@@ -636,7 +639,7 @@ export async function exportOmPdf(
 
   const type = resolveProjectType(projectType, filename, htmlBody);
   const brandBlue = brandTableBlue(type);
-  const PRINT_CSS = buildPrintCss(brandBlue, type);
+  const PRINT_CSS = buildPrintCss(brandBlue, type, bodyPxFromHtml(htmlBody));
 
   // PDFs saved to Blob come back from drafts as references; fetch their bytes first.
   // Hidden sections are left out of SECTION-PACKS.pdf, as they are out of the TOC.
@@ -673,6 +676,7 @@ export async function exportOmPdf(
       linkColor: isWetProject(type) ? WET_DEEP_BLUE : undefined,
       headingColor: isWetProject(type) ? brandHeadingColor(type) : undefined,
       onSymbolsBlanked: () => (blanked = true),
+      bodyFontSize: bodyPxFromHtml(htmlBody),
     });
     downloadPdfBytes(bytes, `${baseName}-TEXT.pdf`);
     throw new Error(

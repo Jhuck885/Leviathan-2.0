@@ -127,10 +127,10 @@ describe('backup PDF writer: table of contents, alert labels and text boxes', ()
       const d = await drawn(await write(html));
       return d.find((x) => x.text === 'Before')!.y - d.find((x) => x.text === type)!.y;
     };
-    // 13pt line + 4pt after the paragraph + 4pt above the label (NOTE's icon is an SVG the writer skips).
-    expect(await gap('NOTE')).toBe(21);
-    // CAUTION's PNG icon is drawn (40pt + 10pt below it), as before.
-    expect(await gap('CAUTION')).toBe(67);
+    // 12pt backup body: LINE round(12*1.3)=16 + 4pt after paragraph + 4pt above label (NOTE SVG skipped).
+    expect(await gap('NOTE')).toBe(24);
+    // CAUTION's PNG icon is drawn; gap grows with backup body (was 67 at 10pt).
+    expect(await gap('CAUTION')).toBe(70);
   });
 
   it('keeps an alert label on the page of its message', async () => {

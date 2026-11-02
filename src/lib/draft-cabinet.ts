@@ -49,6 +49,7 @@ import { preserveLinkCtx, masterLockLabel, withoutLinkCtx, WORKING_OF_KEY, MASTE
 import { masterPublicSummary, publishedOnYmd } from './master-public-view';
 import { isWetBrandedMaster } from './om-brand-resolve';
 import { prisma } from './prisma';
+import { applyBodyFontSizeOnBookPayload } from './om-body-typo';
 
 const NO_DIVISION_MESSAGE =
   'This manual has no division (PS, TRT, CP, FB or ENG), so it cannot be copied to a number. Open it and set its division first.';
@@ -402,6 +403,8 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     }
     body = { ...body, ctx: nextCtx };
   }
+  applyBodyFontSizeOnBookPayload(body);
+
   const payload: Record<string, unknown> = {
     ...body,
     documentNumber,
@@ -849,6 +852,7 @@ export async function renameBook(opts: {
 export async function moveBook(email: string, from: string, body: Record<string, unknown>) {
   const to = String(body.documentNumber || '').trim();
   if (!to) throw new Error('documentNumber required');
+  applyBodyFontSizeOnBookPayload(body);
   const payload: Record<string, unknown> = {
     ...body,
     documentNumber: to,
