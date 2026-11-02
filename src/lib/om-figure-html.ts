@@ -31,13 +31,27 @@ export function renderFiguresHtml(
 }
 
 
-/** Render-only: drop a leading literal "Figure – N" / "Figure - N" so numbers do not print twice. Never write back to stored captions. */
-const FIGURE_PREFIX_RE = /^figure\s*[–—-]\s*\d+\b/i;
+/**
+ * Render-only: drop a leading literal "Figure – N" / "Figure - N" so numbers do not
+ * print twice. Never write back to stored captions.
+ *
+ * Keep year-like / user caption text (e.g. "Figure – 2020 Catalog"). Strip only when
+ * N equals the figure number being assigned, or N is a plausible figure index (1–999)
+ * — never drop the caption words after the prefix.
+ */
+const FIGURE_PREFIX_RE = /^figure\s*[–—-]\s*(\d+)\b/i;
+/** Printed figure indexes stay well below years like 2020. */
+const MAX_PLAUSIBLE_FIGURE_INDEX = 999;
 
-export function stripFigureNumberPrefix(caption: string): string {
+export function stripFigureNumberPrefix(caption: string, assignedNum?: number): string {
   const t = (caption || '').trim();
   const m = t.match(FIGURE_PREFIX_RE);
   if (!m) return t;
+  const num = Number(m[1]);
+  if (!Number.isFinite(num)) return t;
+  const matchesAssigned = assignedNum != null && assignedNum > 0 && num === assignedNum;
+  const plausibleIndex = num >= 1 && num <= MAX_PLAUSIBLE_FIGURE_INDEX;
+  if (!matchesAssigned && !plausibleIndex) return t;
   return t.slice(m[0].length).replace(/^\s*[–—:\-]\s*/, '').trim();
 }
 
@@ -58,7 +72,7 @@ export function renderOneFigureHtml(
   }
   const w = clampFigureWidth(img.widthPercent);
   const src = checkImageSrc(img.dataUrl);
-  const captionRest = stripFigureNumberPrefix(img.caption || '');
+  const captionRest = stripFigureNumberPrefix(img.caption || '', n || undefined);
   const picture = src.ok
     ? `<img src="${imageSrcAttr(src.src)}" alt="${escHtml(stripScriptMarks(captionRest))}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`
     : imageUnavailableHtml(`width:${w}%;max-width:${w}%;margin:0 auto 6px;font-family:${OM_FONT_STACK};`);

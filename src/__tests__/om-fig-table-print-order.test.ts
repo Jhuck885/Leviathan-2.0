@@ -248,6 +248,63 @@ describe('tablesInPrintOrder / buildTableCaptionMap', () => {
   });
 });
 
+
+describe('orphans missing from blockOrder still number and are never dropped', () => {
+  it('imagesJoined: after-image absent from blockOrder numbers last and still prints', () => {
+    const media: SectionMedia = {
+      images: [
+        { id: 'inOrder', dataUrl: TINY, caption: 'In blockOrder', placement: 'after' },
+        { id: 'orphan', dataUrl: TINY, caption: 'Missing from blockOrder', placement: 'after' },
+      ],
+      tables: [],
+      alerts: [],
+      imagesJoined: true,
+      // Only one image joined; orphan stays in images[] only.
+      blockOrder: [{ kind: 'image', id: 'inOrder' }],
+    };
+    expect(imagesInPrintOrder(media).map((i) => i.id)).toEqual(['inOrder', 'orphan']);
+    const figs = assignFigureNumbers(['c11'], { c11: media });
+    expect(figs.get('c11::inOrder')).toBe(1);
+    expect(figs.get('c11::orphan')).toBe(2);
+    expect(figs.size).toBe(2);
+
+    const html = blankManual({ c11: media });
+    const nums = figNums(html);
+    expect(nums.map((f) => [f.n, f.caption])).toEqual([
+      [1, 'In blockOrder'],
+      [2, 'Missing from blockOrder'],
+    ]);
+  });
+
+  it('table absent from blockOrder numbers last (M-N) and is never dropped', () => {
+    const media: SectionMedia = {
+      images: [],
+      alerts: [],
+      tables: [
+        { id: 'listed', title: 'Listed', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' },
+        { id: 'orphan', title: 'Orphan', headers: ['B'], rows: [['2']], colWidths: [100], variant: 'grid' },
+      ],
+      // ensureBlockOrder will also append missing tables; pin listed first explicitly.
+      blockOrder: [{ kind: 'table', id: 'listed' }],
+    };
+    expect(tablesInPrintOrder(media).map((t) => t.id)).toEqual(['listed', 'orphan']);
+    const caps = buildTableCaptionMap({ c11: media }, ['c11'], { 1: [{ id: 'c11' }] });
+    expect(caps.get('c11::listed')).toMatch(/^Table 1-1\b/);
+    expect(caps.get('c11::orphan')).toMatch(/^Table 1-2\b/);
+    expect(caps.get('c11::listed')).toContain('Listed');
+    expect(caps.get('c11::orphan')).toContain('Orphan');
+    expect(caps.size).toBe(2);
+
+    const html = blankManual({ c11: media });
+    const printed = tableCaps(html).filter((t) => t.label.includes('Listed') || t.label.includes('Orphan'));
+    expect(printed).toHaveLength(2);
+    expect(printed[0].label).toMatch(/Table 1-1/);
+    expect(printed[0].label).toContain('Listed');
+    expect(printed[1].label).toMatch(/Table 1-2/);
+    expect(printed[1].label).toContain('Orphan');
+  });
+});
+
 describe('stripFigureNumberPrefix is render-only', () => {
   it('strips a leading Figure – N from the printed caption but leaves the stored string alone', () => {
     expect(stripFigureNumberPrefix('Figure – 4 Lift Assembly')).toBe('Lift Assembly');
@@ -260,6 +317,23 @@ describe('stripFigureNumberPrefix is render-only', () => {
     expect(html).toContain('Figure – 1 Lift Assembly');
     expect(html).not.toContain('Figure – 1 Figure – 4');
     expect(stored).toBe('Figure – 4 Lift Assembly'); // unchanged
+  });
+
+  it('keeps year-like captions; strips only when N is assigned or a plausible figure index', () => {
+    expect(stripFigureNumberPrefix('Figure – 2020 Catalog')).toBe('Figure – 2020 Catalog');
+    expect(stripFigureNumberPrefix('Figure - 2024 Release Notes')).toBe('Figure - 2024 Release Notes');
+    // Assigned match still strips even if large (defensive; real books stay << 1000).
+    expect(stripFigureNumberPrefix('Figure – 2020 Catalog', 2020)).toBe('Catalog');
+    expect(stripFigureNumberPrefix('Figure – 1 Overview', 1)).toBe('Overview');
+  });
+
+  it('does not strip Figure followed by real words, other dashes, or odd spacing', () => {
+    expect(stripFigureNumberPrefix('Figure Lift Assembly')).toBe('Figure Lift Assembly');
+    expect(stripFigureNumberPrefix('Figure: Overview')).toBe('Figure: Overview');
+    expect(stripFigureNumberPrefix('Fig. – 1 Title')).toBe('Fig. – 1 Title');
+    expect(stripFigureNumberPrefix('figure — Overview')).toBe('figure — Overview'); // em dash, no digits
+    expect(stripFigureNumberPrefix('FIGURE  3  Title')).toBe('FIGURE  3  Title'); // spaces, no dash
+    expect(stripFigureNumberPrefix('Figure–4 Lift')).toBe('Lift'); // no spaces, plausible index
   });
 });
 
