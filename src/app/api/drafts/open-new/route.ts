@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { storeNewNumberedBook } from '@/lib/draft-cabinet';
 import { SupersededBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
+import { BodyFontSizeError } from '@/lib/om-body-typo';
 
 export const runtime = 'nodejs';
 
@@ -22,6 +23,9 @@ export async function POST(req: NextRequest) {
     const saved = await storeNewNumberedBook(session.user.email, body && typeof body === 'object' ? body : {}, { existingRow });
     return NextResponse.json(saved);
   } catch (err) {
+    if (err instanceof BodyFontSizeError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     if (err instanceof RegisterGateError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

@@ -121,6 +121,7 @@ import {
   defaultOpenSubs,
   applyDraftToState,
 } from '@/lib/om-builder-model';
+import { persistableBodyFontSize } from '@/lib/om-body-typo';
 import {
   createDraftSaveRequestHandler,
   HELD_SAVE_MESSAGE,
@@ -566,6 +567,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             psTemplateId: ctx.psTemplateId,
             wspTemplateId: ctx.wspTemplateId,
             blankDocument: ctx.blankDocument,
+            ...(persistableBodyFontSize(ctx.bodyFontSize)
+              ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
+              : {}),
           },
         });
         setRestoreAllUndo((undo) => restoreUndoAfterSave(undo, { silent, kept, sent: { customs: customSections, overrides: sectionOverrides } }));
@@ -798,6 +802,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             psTemplateId: ctx.psTemplateId,
             wspTemplateId: ctx.wspTemplateId,
             blankDocument: ctx.blankDocument,
+            ...(persistableBodyFontSize(ctx.bodyFontSize)
+              ? { bodyFontSize: persistableBodyFontSize(ctx.bodyFontSize) }
+              : {}),
           },
         });
         if (now === baseline) return;

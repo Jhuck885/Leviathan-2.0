@@ -6,6 +6,7 @@ import { copyBookToNewNumber } from '@/lib/draft-cabinet';
 import { NumberTargetError } from '@/lib/om-number-target';
 import { RegisterGateError } from '@/lib/register-new-book';
 import { BookAccessError } from '@/lib/book-access';
+import { BodyFontSizeError } from '@/lib/om-body-typo';
 
 export const runtime = 'nodejs';
 
@@ -33,6 +34,9 @@ export async function POST(req: NextRequest) {
     });
     return NextResponse.json({ ...saved, from, to });
   } catch (err) {
+    if (err instanceof BodyFontSizeError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
+    }
     if (err instanceof BookAccessError) return NextResponse.json(err.body, { status: err.status });
     if (err instanceof NumberTargetError) {
       return NextResponse.json({ error: err.message }, { status: 400 });

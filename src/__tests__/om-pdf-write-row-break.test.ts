@@ -48,14 +48,15 @@ describe('backup PDF writer: table rows across page breaks', () => {
   it('a row taller than a page splits where it falls (no blank foot, no blank page)', async () => {
     const pages = await pageTexts(await write(paras(30) + row(70)));
     expect(pageOf(pages, 'RowStart')).toBe(1);
-    expect(pageOf(pages, 'RowEnd')).toBe(2);
+    // Larger backup body (12pt) packs fewer lines/page than the prior 10pt baseline.
+    expect(pageOf(pages, 'RowEnd')).toBe(3);
   });
 
   it('a header row is not left alone at the foot of a page', async () => {
     const table = '<table><thead><tr><th>HeadRow Problem</th><th>Remedy</th></tr></thead><tbody>' +
       '<tr><td>FirstRow Problem</td><td>Remedy text.</td></tr></tbody></table>';
     let moved = 0;
-    for (let n = 36; n <= 42; n += 1) {
+    for (let n = 28; n <= 50; n += 1) {
       const pages = await pageTexts(await write(paras(n) + table));
       const head = pageOf(pages, 'HeadRow');
       expect({ n, head, first: pageOf(pages, 'FirstRow') }).toEqual({ n, head, first: head });

@@ -5,6 +5,7 @@ import {
   OM_FONT_STACK,
   orderedImageIds,
 } from './om-media';
+import { bodyFontSizeCss } from './om-body-typo';
 import { escHtml, formatScriptMarks, stripScriptMarks } from './om-rich-text';
 import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
 import { figuresOn, type FigurePlacement } from './om-figure-placement';
@@ -91,7 +92,7 @@ export function renderOneFigureHtml(
   return (
     `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">` +
     picture +
-    `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:11px;font-weight:700;font-style:normal;margin:2px auto 6px;font-family:${OM_FONT_STACK};">Figure – ${n} ${formatScriptMarks(escHtml(captionRest))}</p>` +
+    `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:${bodyFontSizeCss()};font-weight:700;font-style:normal;margin:2px auto 6px;font-family:${OM_FONT_STACK};">Figure – ${n} ${formatScriptMarks(escHtml(captionRest))}</p>` +
     `</div>`
   );
 }
