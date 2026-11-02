@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
   OM_BODY_TYPO,
+  BODY_FONT_SIZE_MESSAGE,
+  BodyFontSizeError,
+  applyBodyFontSizeOnWrite,
+  assertBodyFontSizeAllowed,
   backupBodyPt,
   bodyFontSizeCss,
   bodyPxFromHtml,
@@ -79,5 +83,43 @@ describe('OM_BODY_TYPO', () => {
       bodyFontSize: 14,
     });
     expect(withCustom?.bodyFontSize).toBe(14);
+  });
+});
+
+describe('server bodyFontSize allowlist', () => {
+  it('allows absent, undefined, null, and empty string (default)', () => {
+    expect(() => assertBodyFontSizeAllowed(undefined)).not.toThrow();
+    expect(() => assertBodyFontSizeAllowed(null)).not.toThrow();
+    expect(() => assertBodyFontSizeAllowed('')).not.toThrow();
+  });
+
+  it('allows every allowlist value including the default', () => {
+    for (const px of OM_BODY_TYPO.choicesPx) {
+      expect(() => assertBodyFontSizeAllowed(px)).not.toThrow();
+      expect(() => assertBodyFontSizeAllowed(String(px))).not.toThrow();
+    }
+  });
+
+  it('rejects values outside the allowlist with BodyFontSizeError / plain message', () => {
+    for (const bad of [999, 15, 10, 0, -1, 12.5, 'nope', true, {}, []]) {
+      expect(() => assertBodyFontSizeAllowed(bad)).toThrow(BodyFontSizeError);
+      try {
+        assertBodyFontSizeAllowed(bad);
+      } catch (err) {
+        expect(err).toBeInstanceOf(BodyFontSizeError);
+        expect((err as BodyFontSizeError).status).toBe(400);
+        expect((err as Error).message).toBe(BODY_FONT_SIZE_MESSAGE);
+      }
+    }
+  });
+
+  it('applyBodyFontSizeOnWrite keeps non-default allowlisted sizes and drops default / absent', () => {
+    expect(applyBodyFontSizeOnWrite({ bodyFontSize: 14 }).bodyFontSize).toBe(14);
+    expect(applyBodyFontSizeOnWrite({ bodyFontSize: 11 }).bodyFontSize).toBe(11);
+    const dropped = applyBodyFontSizeOnWrite({ bodyFontSize: 13, other: 1 });
+    expect(dropped.bodyFontSize).toBeUndefined();
+    expect(dropped.other).toBe(1);
+    expect(applyBodyFontSizeOnWrite({ projectType: 'PS' }).bodyFontSize).toBeUndefined();
+    expect(() => applyBodyFontSizeOnWrite({ bodyFontSize: 999 })).toThrow(BodyFontSizeError);
   });
 });

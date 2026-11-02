@@ -7,12 +7,9 @@ const PAGE_H = 792;
 const MARGIN = 54;
 /** Default body pt at OM_BODY_TYPO.bodyPx; callers may override via writeOmPdfBytes opts. */
 const FONT_SIZE = backupBodyPt();
-/** Line step ~1.3× body (was 13 with 10pt). */
-const LINE = Math.round(FONT_SIZE * 1.3);
 const TITLE_SIZE = 14;
 // The title of a page of its own: bold and centred at the print title's 14px.
 const SOLO_TITLE_SIZE = 10.5;
-const SOLO_TITLE_LINE = LINE;
 
 /**
  * Symbol-menu characters Helvetica (WinAnsi) cannot encode. They are drawn with an embedded,

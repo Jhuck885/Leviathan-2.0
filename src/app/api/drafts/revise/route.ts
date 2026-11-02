@@ -13,6 +13,7 @@ import { isLaterRevision } from '@/lib/revision-order';
 import { looseNumberKey } from '@/lib/loose-number';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, SUPERSEDED_CODE } from '@/lib/draft-number-guard';
+import { BodyFontSizeError } from '@/lib/om-body-typo';
 import { categoryFor, nameForDocType, revisionKind } from '@/lib/register-new-book';
 
 export const runtime = 'nodejs';
@@ -160,6 +161,9 @@ export async function POST(req: NextRequest) {
           { status: 500 }
         );
       }
+    }
+    if (err instanceof BodyFontSizeError) {
+      return NextResponse.json({ error: err.message }, { status: err.status });
     }
     if (err instanceof RegisterRevisionError) {
       return NextResponse.json(

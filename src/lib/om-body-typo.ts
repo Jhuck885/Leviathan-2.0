@@ -68,6 +68,49 @@ export function persistableBodyFontSize(raw: unknown): OmBodySizePx | undefined 
   return n;
 }
 
+/** Plain 400 message when a write sends a bodyFontSize outside the allowlist. */
+export const BODY_FONT_SIZE_MESSAGE = 'bodyFontSize must be 11, 12, 13, 14, or 16.';
+
+/** Thrown on write paths when bodyFontSize is present but not allowlisted. */
+export class BodyFontSizeError extends Error {
+  readonly status = 400 as const;
+  constructor(message = BODY_FONT_SIZE_MESSAGE) {
+    super(message);
+    this.name = 'BodyFontSizeError';
+  }
+}
+
+/**
+ * Server write-path check. Absent / undefined / null / '' → allowed (default).
+ * Anything else must be one of OM_BODY_TYPO.choicesPx or the write is refused.
+ */
+export function assertBodyFontSizeAllowed(raw: unknown): void {
+  if (raw === undefined || raw === null || raw === '') return;
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
+  if (!isOmBodySizePx(n)) throw new BodyFontSizeError();
+}
+
+/**
+ * Validate ctx.bodyFontSize on a write, then keep only a non-default allowlisted value
+ * (same open-clean rule as persistableBodyFontSize). Mutates and returns ctx.
+ */
+export function applyBodyFontSizeOnWrite(ctx: Record<string, unknown>): Record<string, unknown> {
+  if (!Object.prototype.hasOwnProperty.call(ctx, 'bodyFontSize')) return ctx;
+  assertBodyFontSizeAllowed(ctx.bodyFontSize);
+  const kept = persistableBodyFontSize(ctx.bodyFontSize);
+  if (kept === undefined) delete ctx.bodyFontSize;
+  else ctx.bodyFontSize = kept;
+  return ctx;
+}
+
+/** When body.ctx is an object, run applyBodyFontSizeOnWrite on it. */
+export function applyBodyFontSizeOnBookPayload(body: Record<string, unknown>): void {
+  const ctx = body.ctx;
+  if (!ctx || typeof ctx !== 'object' || Array.isArray(ctx)) return;
+  applyBodyFontSizeOnWrite(ctx as Record<string, unknown>);
+}
+
+
 /** CSS custom property name used by print HTML inline body styles. */
 export const OM_BODY_CSS_VAR = '--om-body-px';
 
