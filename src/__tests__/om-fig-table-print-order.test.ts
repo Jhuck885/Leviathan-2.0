@@ -1,0 +1,359 @@
+/**
+ * Figure (global) and table (M-N) numbers follow PRINT order:
+ * before-body first, then after-body in blockOrder when imagesJoined, else array order.
+ * Caption "Figure – N" strip is render-only; open never rewrites images[]/tables[]/captions.
+ *
+ * @vitest-environment jsdom
+ */
+import { describe, expect, it, vi } from 'vitest';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
+import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { emptySectionOverrides } from '@/lib/om-section-overrides';
+import { getOmTemplate } from '@/lib/om-template';
+import {
+  assignFigureNumbers,
+  getMedia,
+  imagesInPrintOrder,
+  joinAfterImagesForOrder,
+  mediaMapForDraftSave,
+  moveMediaBlock,
+  type MediaMap,
+  type SectionMedia,
+} from '@/lib/om-media';
+import { buildFigureMap, buildPrintTableCaptionMap } from '@/lib/om-preview-media';
+import { buildTableCaptionMap, stripTableNumberPrefix, tablesInPrintOrder } from '@/lib/om-table-numbering';
+import { renderOneFigureHtml, stripFigureNumberPrefix } from '@/lib/om-figure-html';
+import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
+import { persistableDraftFingerprint, persistableDraftsEqual } from '@/lib/om-persist-baseline';
+import { writeOmPdfBytes } from '@/lib/om-pdf-write';
+import { PDFDocument, PDFName, PDFArray, decodePDFRawStream, type PDFRawStream } from 'pdf-lib';
+
+type Opts = Parameters<typeof buildOmDocumentHtml>[0];
+
+const TINY =
+  'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
+
+const blankCtx = {
+  documentNumber: 'MCI-TRT-9999997-OMM-REV0',
+  projectType: 'TRT',
+  projectNumber: '9999997',
+  client: 'Fig order test',
+  description: '9999997',
+  docType: 'OMM',
+  wetTemplateId: 'blank',
+  blankDocument: true,
+} as Opts['ctx'];
+
+function blankManual(mediaMap: MediaMap): string {
+  const tpl = getOmTemplate('TRT', {
+    wetTemplateId: 'blank',
+    blankDocument: true,
+    documentNumber: blankCtx.documentNumber,
+    docType: 'OMM',
+  });
+  return buildOmDocumentHtml({
+    ctx: blankCtx,
+    cover: emptyCover(),
+    revisionRows: defaultRevisionRows(blankCtx),
+    fields: {},
+    fixed: tpl.fixed,
+    customSections: {
+      1: [{ id: 'c11', sectionNum: '1.1', title: 'Purpose', content: 'Body text here', level: 2 }],
+    } as Opts['customSections'],
+    mediaMap,
+    sectionOverrides: emptySectionOverrides(),
+  });
+}
+
+function figNums(html: string): { n: number; caption: string; at: number }[] {
+  const out: { n: number; caption: string; at: number }[] = [];
+  const re = /Figure – (\d+)\s+([^<]*)</g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    out.push({ n: parseInt(m[1], 10), caption: m[2].trim(), at: m.index });
+  }
+  return out;
+}
+
+function tableCaps(html: string): { label: string; at: number }[] {
+  const out: { label: string; at: number }[] = [];
+  const re = /Table (\d+-\d+)(?:\s*[–-]\s*([^<]*))?/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(html))) {
+    out.push({ label: `Table ${m[1]}${m[2] ? ' – ' + m[2].trim() : ''}`, at: m.index });
+  }
+  return out;
+}
+
+async function pdfDrawnText(html: string): Promise<string> {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-10-21T12:00:00Z'));
+  try {
+    const bytes = await writeOmPdfBytes(html, 'T', {
+      loadSymbolFont: () => Promise.resolve(null),
+    });
+    const pdf = await PDFDocument.load(bytes);
+    let text = '';
+    pdf.getPages().forEach((page) => {
+      const c = page.node.Contents();
+      const refs = c instanceof PDFArray ? c.asArray() : [page.node.get(PDFName.of('Contents'))];
+      refs.forEach((r) => {
+        const ops = Buffer.from(
+          decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()
+        ).toString('latin1');
+        for (const m of ops.matchAll(/<([0-9A-Fa-f]*)> Tj/g)) {
+          text += Buffer.from(m[1], 'hex').toString('latin1');
+        }
+        text += '\n';
+      });
+    });
+    return text;
+  } finally {
+    vi.useRealTimers();
+  }
+}
+
+describe('imagesInPrintOrder / assignFigureNumbers', () => {
+  it('before-body figures number before after-body, even when images[] lists after first', () => {
+    const media: SectionMedia = {
+      images: [
+        { id: 'a', dataUrl: TINY, caption: 'After first in array', placement: 'after' },
+        { id: 'b', dataUrl: TINY, caption: 'Before', placement: 'before' },
+        { id: 'c', dataUrl: TINY, caption: 'After second', placement: 'after' },
+      ],
+      tables: [],
+      alerts: [],
+    };
+    expect(imagesInPrintOrder(media).map((i) => i.id)).toEqual(['b', 'a', 'c']);
+    const map = assignFigureNumbers(['s1'], { s1: media });
+    expect(map.get('s1::b')).toBe(1);
+    expect(map.get('s1::a')).toBe(2);
+    expect(map.get('s1::c')).toBe(3);
+  });
+
+  it('moveBlock swap of two after-body figures renumbers to match visual/print order', () => {
+    const media: SectionMedia = {
+      images: [
+        { id: 'lift', dataUrl: TINY, caption: 'Lift Assembly', placement: 'after' },
+        { id: 'boost', dataUrl: TINY, caption: 'Booster Assembly', placement: 'after' },
+      ],
+      tables: [],
+      alerts: [],
+    };
+    // Array order still lift then boost, but blockOrder swaps them (Cortex bug).
+    const joined = joinAfterImagesForOrder(media);
+    const swapped = moveMediaBlock(joined, 0, 1); // boost, lift
+    expect(swapped.map((r) => r.id)).toEqual(['boost', 'lift']);
+    const moved: SectionMedia = { ...media, imagesJoined: true, blockOrder: swapped };
+
+    // images[] unchanged (open never rewrites)
+    expect(moved.images!.map((i) => i.id)).toEqual(['lift', 'boost']);
+    expect(imagesInPrintOrder(moved).map((i) => i.id)).toEqual(['boost', 'lift']);
+
+    const figs = buildFigureMap({ c11: moved }, [], { 1: [{ id: 'c11' }] });
+    expect(figs.get('c11::boost')).toBe(1);
+    expect(figs.get('c11::lift')).toBe(2);
+
+    const html = blankManual({ c11: moved });
+    const nums = figNums(html);
+    expect(nums.map((f) => f.caption)).toEqual(['Booster Assembly', 'Lift Assembly']);
+    expect(nums.map((f) => f.n)).toEqual([1, 2]);
+    expect(nums[0].at).toBeLessThan(nums[1].at);
+  });
+
+  it('without imagesJoined, after-body numbers follow images[] (byte-identical path)', () => {
+    const media: SectionMedia = {
+      images: [
+        { id: 'lift', dataUrl: TINY, caption: 'Lift', placement: 'after' },
+        { id: 'boost', dataUrl: TINY, caption: 'Booster', placement: 'after' },
+      ],
+      tables: [],
+      alerts: [],
+      // Legacy image refs present but imagesJoined not set — print ignores them for order.
+      blockOrder: [
+        { kind: 'image', id: 'boost' },
+        { kind: 'image', id: 'lift' },
+      ],
+    };
+    expect(imagesInPrintOrder(media).map((i) => i.id)).toEqual(['lift', 'boost']);
+    const figs = assignFigureNumbers(['c11'], { c11: media });
+    expect(figs.get('c11::lift')).toBe(1);
+    expect(figs.get('c11::boost')).toBe(2);
+  });
+});
+
+describe('tablesInPrintOrder / buildTableCaptionMap', () => {
+  it('moveBlock swap of two tables renumbers M-N to match visual order', () => {
+    const media: SectionMedia = {
+      images: [],
+      alerts: [],
+      tables: [
+        {
+          id: 'tA',
+          title: 'Alpha',
+          headers: ['A'],
+          rows: [['1']],
+          colWidths: [100],
+          variant: 'grid',
+        },
+        {
+          id: 'tB',
+          title: 'Bravo',
+          headers: ['B'],
+          rows: [['2']],
+          colWidths: [100],
+          variant: 'grid',
+        },
+      ],
+      blockOrder: [
+        { kind: 'table', id: 'tB' },
+        { kind: 'table', id: 'tA' },
+      ],
+    };
+    expect(tablesInPrintOrder(media).map((t) => t.id)).toEqual(['tB', 'tA']);
+    // tables[] still Alpha then Bravo
+    expect(media.tables!.map((t) => t.id)).toEqual(['tA', 'tB']);
+
+    const caps = buildTableCaptionMap({ c11: media }, ['c11'], { 1: [{ id: 'c11' }] });
+    expect(caps.get('c11::tB')).toMatch(/^Table 1-1\b/);
+    expect(caps.get('c11::tA')).toMatch(/^Table 1-2\b/);
+    expect(caps.get('c11::tB')).toContain('Bravo');
+    expect(caps.get('c11::tA')).toContain('Alpha');
+
+    const html = blankManual({ c11: media });
+    const printed = tableCaps(html).filter((t) => t.label.includes('Alpha') || t.label.includes('Bravo'));
+    expect(printed[0].label).toMatch(/Table 1-1/);
+    expect(printed[0].label).toContain('Bravo');
+    expect(printed[1].label).toMatch(/Table 1-2/);
+    expect(printed[1].label).toContain('Alpha');
+    expect(printed[0].at).toBeLessThan(printed[1].at);
+  });
+
+  it('when blockOrder matches tables[] order, captions match array-order numbering', () => {
+    const media: SectionMedia = {
+      images: [],
+      alerts: [],
+      tables: [
+        { id: 'tA', title: 'Alpha', headers: ['A'], rows: [['1']], colWidths: [100], variant: 'grid' },
+        { id: 'tB', title: 'Bravo', headers: ['B'], rows: [['2']], colWidths: [100], variant: 'grid' },
+      ],
+      blockOrder: [
+        { kind: 'table', id: 'tA' },
+        { kind: 'table', id: 'tB' },
+      ],
+    };
+    const caps = buildPrintTableCaptionMap({ c11: media }, [], { 1: [{ id: 'c11' }] });
+    expect(caps.get('c11::tA')).toMatch(/^Table 1-1/);
+    expect(caps.get('c11::tB')).toMatch(/^Table 1-2/);
+  });
+});
+
+describe('stripFigureNumberPrefix is render-only', () => {
+  it('strips a leading Figure – N from the printed caption but leaves the stored string alone', () => {
+    expect(stripFigureNumberPrefix('Figure – 4 Lift Assembly')).toBe('Lift Assembly');
+    expect(stripFigureNumberPrefix('Figure - 3 Booster')).toBe('Booster');
+    expect(stripFigureNumberPrefix('Lift Assembly')).toBe('Lift Assembly');
+    expect(stripTableNumberPrefix('Table 1-2 – Alpha')).toBe('Alpha');
+
+    const stored = 'Figure – 4 Lift Assembly';
+    const html = renderOneFigureHtml('c11', { id: 'x', dataUrl: TINY, caption: stored }, new Map([['c11::x', 1]]));
+    expect(html).toContain('Figure – 1 Lift Assembly');
+    expect(html).not.toContain('Figure – 1 Figure – 4');
+    expect(stored).toBe('Figure – 4 Lift Assembly'); // unchanged
+  });
+});
+
+describe('open never rewrites media order or captions', () => {
+  it('opening a book with imagesJoined + swapped blockOrder leaves fingerprint identical', () => {
+    const media: SectionMedia = {
+      images: [
+        { id: 'lift', dataUrl: TINY, caption: 'Lift', placement: 'after' },
+        { id: 'boost', dataUrl: TINY, caption: 'Booster', placement: 'after' },
+      ],
+      tables: [],
+      alerts: [],
+      imagesJoined: true,
+      blockOrder: [
+        { kind: 'image', id: 'boost' },
+        { kind: 'image', id: 'lift' },
+      ],
+    };
+    const ctx = {
+      documentNumber: 'MCI-TRT-9999997-OMM-REV0',
+      projectType: 'TRT',
+      docType: 'OMM',
+      wetTemplateId: 'blank',
+      blankDocument: true,
+      client: 'E2E',
+      description: 'open-clean-fig-order',
+    } as OmBuilderContext;
+    let mediaMap: MediaMap = {};
+    const slice = applyDraftToState(
+      ctx,
+      {
+        fields: { s1: 'x' },
+        customSections: {},
+        mediaMap: { c11: media },
+        cover: emptyCover(),
+        revisionRows: defaultRevisionRows(ctx as never),
+        ctx,
+      } as unknown as LoadedDraft,
+      {
+        setFields: () => {},
+        setMediaMap: (v) => {
+          mediaMap = v;
+        },
+        setCustomSections: () => {},
+        setCover: () => {},
+        setRevisionRows: () => {},
+        setCtx: () => {},
+        setSectionOverrides: () => {},
+      }
+    );
+    expect(persistableDraftsEqual(slice, { ...slice, mediaMap })).toBe(true);
+    expect(persistableDraftFingerprint(slice)).toBe(
+      persistableDraftFingerprint({ ...slice, mediaMap: slice.mediaMap })
+    );
+    const opened = getMedia(mediaMap, 'c11');
+    expect(opened.images.map((i) => i.id)).toEqual(['lift', 'boost']);
+    expect(opened.images[0].caption).toBe('Lift');
+    expect(opened.imagesJoined).toBe(true);
+    expect(opened.blockOrder?.map((r) => r.id)).toEqual(['boost', 'lift']);
+    const saved = mediaMapForDraftSave({ c11: opened });
+    expect(saved.c11?.images?.map((i) => i.id)).toEqual(['lift', 'boost']);
+    expect(saved.c11?.images?.[0].caption).toBe('Lift');
+  });
+});
+
+describe('print HTML and text PDF share the renumbered order', () => {
+  it('swapped after-body figures: PDF text shows Figure 1 Booster before Figure 2 Lift', async () => {
+    const media: SectionMedia = {
+      images: [
+        { id: 'lift', dataUrl: TINY, caption: 'Lift Assembly', placement: 'after' },
+        { id: 'boost', dataUrl: TINY, caption: 'Booster Assembly', placement: 'after' },
+      ],
+      tables: [],
+      alerts: [],
+      imagesJoined: true,
+      blockOrder: [
+        { kind: 'image', id: 'boost' },
+        { kind: 'image', id: 'lift' },
+      ],
+    };
+    const html = blankManual({ c11: media });
+    const nums = figNums(html);
+    expect(nums.map((f) => [f.n, f.caption])).toEqual([
+      [1, 'Booster Assembly'],
+      [2, 'Lift Assembly'],
+    ]);
+    const pdfText = await pdfDrawnText(html);
+    const i1 = pdfText.indexOf('Figure');
+    expect(i1).toBeGreaterThan(-1);
+    // Prefer matching the caption order in the PDF stream
+    const boostAt = pdfText.indexOf('Booster Assembly');
+    const liftAt = pdfText.indexOf('Lift Assembly');
+    expect(boostAt).toBeGreaterThan(-1);
+    expect(liftAt).toBeGreaterThan(-1);
+    expect(boostAt).toBeLessThan(liftAt);
+  }, 60000);
+});

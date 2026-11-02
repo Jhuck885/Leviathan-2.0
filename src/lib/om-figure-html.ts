@@ -30,6 +30,17 @@ export function renderFiguresHtml(
   return html;
 }
 
+
+/** Render-only: drop a leading literal "Figure – N" / "Figure - N" so numbers do not print twice. Never write back to stored captions. */
+const FIGURE_PREFIX_RE = /^figure\s*[–—-]\s*\d+\b/i;
+
+export function stripFigureNumberPrefix(caption: string): string {
+  const t = (caption || '').trim();
+  const m = t.match(FIGURE_PREFIX_RE);
+  if (!m) return t;
+  return t.slice(m[0].length).replace(/^\s*[–—:\-]\s*/, '').trim();
+}
+
 export function renderOneFigureHtml(
   sectionKey: string,
   img: { id: string; dataUrl?: string; caption?: string; widthPercent?: number },
@@ -47,13 +58,14 @@ export function renderOneFigureHtml(
   }
   const w = clampFigureWidth(img.widthPercent);
   const src = checkImageSrc(img.dataUrl);
+  const captionRest = stripFigureNumberPrefix(img.caption || '');
   const picture = src.ok
-    ? `<img src="${imageSrcAttr(src.src)}" alt="${escHtml(stripScriptMarks(img.caption || ''))}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`
+    ? `<img src="${imageSrcAttr(src.src)}" alt="${escHtml(stripScriptMarks(captionRest))}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`
     : imageUnavailableHtml(`width:${w}%;max-width:${w}%;margin:0 auto 6px;font-family:${OM_FONT_STACK};`);
   return (
     `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">` +
     picture +
-    `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:11px;font-weight:700;font-style:normal;margin:2px auto 6px;font-family:${OM_FONT_STACK};">Figure – ${n} ${formatScriptMarks(escHtml(img.caption || ''))}</p>` +
+    `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:11px;font-weight:700;font-style:normal;margin:2px auto 6px;font-family:${OM_FONT_STACK};">Figure – ${n} ${formatScriptMarks(escHtml(captionRest))}</p>` +
     `</div>`
   );
 }
