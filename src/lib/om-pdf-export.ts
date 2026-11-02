@@ -594,7 +594,10 @@ export function mountOmPreviewPrint(host: HTMLElement, htmlBody: string, project
       livePrint.id = 'om-preview-print-css';
       document.head.appendChild(livePrint);
     }
-    livePrint.textContent = scopePrintCssToPreview(printCss.textContent);
+    // Drop builder chrome on .om-preview (Tailwind p-6/border) so print box matches Generate.
+    livePrint.textContent =
+      scopePrintCssToPreview(printCss.textContent) +
+      '\n.om-preview{padding:0!important;margin:0!important;border:none!important;border-radius:0!important;max-width:none!important;}';
   } else if (livePrint) {
     livePrint.remove();
   }

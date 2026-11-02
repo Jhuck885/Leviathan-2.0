@@ -171,8 +171,10 @@ describe('FB/ps-go-by custom L3 landscape + after-text figure', () => {
     document.body.appendChild(host);
     mountOmPreviewPrint(host, body, 'FB');
     const prevCss = document.getElementById('om-preview-print-css')?.textContent || '';
-    expect(prevCss).toBe(scopePrintCssToPreview(expected));
+    const scoped = scopePrintCssToPreview(expected);
+    expect(prevCss.startsWith(scoped)).toBe(true);
     expect(prevCss).toContain(`@page { size: ${PRINT_PAGE.portrait.size}`);
+    expect(prevCss).toMatch(/\.om-preview\s*\{[^}]*padding:\s*0/);
     expect(prevCss).toMatch(/font-size:\s*\d+px/);
     expect(document.getElementById('om-landscape-print-css')!.textContent).toBe(LANDSCAPE_PRINT_CSS);
     const prevLand = host.querySelector('table.om-print-shell.om-print-landscape');
