@@ -48,6 +48,7 @@ describe('landscape width comes from the print page boxes', () => {
   it('print CSS keeps the same @page rules, now read from those constants', () => {
     expect(buildPrintCss('#00468B')).toContain('\n  @page { size: letter; margin: 0.55in 0.5in 0.55in 0.5in; }\n  @page :first {');
     expect(LANDSCAPE_PRINT_CSS).toContain('\n  @page landscape { size: 11in 8.5in; margin: 0.55in 0.5in 0.55in 0.5in; }\n');
+    expect(LANDSCAPE_PRINT_CSS).toContain('\n  #om-root { max-width: none !important; }\n');
   });
 });
 

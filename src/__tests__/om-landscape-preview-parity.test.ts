@@ -15,6 +15,7 @@ import { getOmTemplate } from '@/lib/om-template';
 import {
   buildPrintCss,
   exportOmPdf,
+  htmlHasLandscapeSection,
   LANDSCAPE_PRINT_CSS,
   mountOmPreviewPrint,
   prepareOmPrintDocument,
@@ -199,5 +200,47 @@ describe('FB/ps-go-by custom L3 landscape + after-text figure', () => {
       return { w: Math.round(w), h: Math.round(h), land: w > h };
     });
     expect(sizes.some((s) => s.land && s.w === 792 && s.h === 612)).toBe(true);
+  });
+
+  it('Generate PDF writes landscape @page CSS at parse time and downloads orientation-safe PDF', async () => {
+    const body = html().replace(/<img [^>]*>/g, '');
+    expect(htmlHasLandscapeSection(body)).toBe(true);
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    const win = frame.contentWindow!;
+    const writes: string[] = [];
+    const origWrite = win.document.write.bind(win.document);
+    win.document.write = ((...args: string[]) => {
+      writes.push(args.join(''));
+      return origWrite(...args);
+    }) as typeof win.document.write;
+    const downloaded: string[] = [];
+    const click = HTMLAnchorElement.prototype.click;
+    HTMLAnchorElement.prototype.click = function () {
+      if (this.download) downloaded.push(this.download);
+      return click.apply(this, []);
+    };
+    // jsdom lacks blob URLs; stub so downloadPdfBytes can finish like a real browser.
+    const urlObj = URL as unknown as { createObjectURL?: (b: Blob) => string; revokeObjectURL?: (u: string) => void };
+    const hadCreate = urlObj.createObjectURL;
+    const hadRevoke = urlObj.revokeObjectURL;
+    urlObj.createObjectURL = () => 'blob:land-test';
+    urlObj.revokeObjectURL = () => {};
+    const w = { document: win.document, alert: () => {}, focus: () => {}, close: () => {}, print: () => {} };
+    vi.stubGlobal('open', () => w);
+    try {
+      await exportOmPdf(body, 'MCI-FB-9999997-L3LAND-OMM-REV0.pdf', undefined, 'FB', overrides);
+      expect(writes.some((s) => s.includes('id="om-landscape-print-css"') && s.includes('@page landscape'))).toBe(
+        true
+      );
+      expect(win.document.getElementById('om-landscape-print-css')!.textContent).toBe(LANDSCAPE_PRINT_CSS);
+      expect(downloaded.some((n) => n.endsWith('-LANDSCAPE.pdf'))).toBe(true);
+    } finally {
+      HTMLAnchorElement.prototype.click = click;
+      if (hadCreate) urlObj.createObjectURL = hadCreate;
+      else delete urlObj.createObjectURL;
+      if (hadRevoke) urlObj.revokeObjectURL = hadRevoke;
+      else delete urlObj.revokeObjectURL;
+    }
   });
 });
