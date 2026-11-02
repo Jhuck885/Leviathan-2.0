@@ -458,8 +458,8 @@ describe.skipIf(!CHROME && !process.env.CI)('table rows across page breaks, prin
           const c = p.node.Contents();
           const streams = c instanceof PDFArray ? c.asArray().map((r) => pdf.context.lookup(r)) : [c];
           const text = streams.map((st) => Buffer.from(decodePDFRawStream(st as PDFRawStream).decode()).toString('latin1')).join('\n');
-          // Table text is 11px (8.25pt); the headings after the table are larger.
-          const ys = [...new Set(outsideFrame(text, (_x, size) => Math.abs(size - 8.25) < 0.5).map((o) => `${o.why}@${Math.round(o.y)}`))];
+          // Table text is 13px (default body); the headings after the table are larger.
+          const ys = [...new Set(outsideFrame(text, (_x, size) => Math.abs(size - 9.75) < 0.5).map((o) => `${o.why}@${Math.round(o.y)}`))];
           return ys.map((y) => `p${i + 1} ${y}`);
         });
         expect({ key: l.key, released: l.released.length, cuts: l.cuts > 0, outside: bad }).toEqual({ key: l.key, released: 24, cuts: true, outside: [] });

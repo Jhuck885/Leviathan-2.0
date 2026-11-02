@@ -26,6 +26,7 @@ import type { SectionOverrides } from '@/lib/om-section-overrides';
 import type { SectionSearchHit } from '@/lib/om-section-text';
 import type { MediaMap } from '@/lib/om-media';
 import type { OmCoverData, RevisionRow } from '@/lib/om-front-matter';
+import { OM_BODY_TYPO, type OmBodySizePx } from '@/lib/om-body-typo';
 
 type Props = {
   fixed: FixedSection[];
@@ -60,6 +61,10 @@ type Props = {
   savedAt?: () => string;
   onOpenedWorking?: (workingNumber: string) => void;
   onPublished?: (masterNumber: string) => void;
+  /** Current book body text size (px). */
+  bodyFontSize?: number;
+  /** Apply a new body text size for the whole book. */
+  onBodyFontSizeChange?: (px: OmBodySizePx) => void;
 };
 
 type Status = { src: string; text: string; failed: boolean } | null;
@@ -127,6 +132,8 @@ export function OmBuilderToolsSlot({
   savedAt = () => '',
   onOpenedWorking,
   onPublished,
+  bodyFontSize = OM_BODY_TYPO.bodyPx,
+  onBodyFontSizeChange,
 }: Props) {
   const email = useContext(SessionEmailContext);
   const [badgeKind, setBadgeKind] = useState<BadgeKind | null>(null);
@@ -280,6 +287,26 @@ export function OmBuilderToolsSlot({
           ) : null}
         </span>
         <span className="flex-1" />
+        {onBodyFontSizeChange ? (
+          <label
+            className="hidden sm:inline-flex items-center gap-1.5 shrink-0 text-[12px] text-[#4A4A4A]"
+            title="Body text size for the whole book (builder, preview, and print)"
+          >
+            <span className="whitespace-nowrap">Body text size</span>
+            <select
+              data-testid="om-body-font-size"
+              className="h-8 md:h-7 rounded border border-gray-300 bg-white px-1.5 text-[12px] text-[#1C1C1C] focus:outline-none focus:ring-2 focus:ring-[#1565A3]"
+              value={bodyFontSize}
+              onChange={(e) => onBodyFontSizeChange(Number(e.target.value) as OmBodySizePx)}
+            >
+              {OM_BODY_TYPO.choicesPx.map((px) => (
+                <option key={px} value={px}>
+                  {px}px{px === OM_BODY_TYPO.bodyPx ? ' (default)' : ''}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <OmDocToolsBar entries={entries} onJump={jumpSection} onJumpHit={jumpToHit} onExpandAll={expandAll} />
         {documentNumber && docCtx ? (
           <PublishMasterControls

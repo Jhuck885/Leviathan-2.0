@@ -13,6 +13,7 @@ import {
   pageHeaderHtml,
   emptyCover,
 } from './om-front-matter';
+import { OM_BODY_TYPO, bodyFontSizeCss, resolveBodyPx } from './om-body-typo';
 import {
   getOmTemplate,
   majorBodyFieldId,
@@ -70,6 +71,8 @@ export interface OmDocContext {
   psTemplateId?: string;
   wspTemplateId?: string;
   blankDocument?: boolean;
+  /** Per-book body text size (px). Omitted when default (OM_BODY_TYPO.bodyPx). */
+  bodyFontSize?: number;
 }
 
 export interface CustomSec {
@@ -173,7 +176,7 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, ink: string, 
   const pdfs = getMedia(mediaMap, sectionKey).pdfs || [];
   if (!pdfs.length) return '';
   let html =
-    `<div class="om-pdf-pack-note" style="margin:12px 0;padding:10px 12px;border:1px solid ${accent};background:#f0f6fb;font-size:11px;font-family:Century Gothic,CenturyGothic,sans-serif;">`;
+    `<div class="om-pdf-pack-note" style="margin:12px 0;padding:10px 12px;border:1px solid ${accent};background:#f0f6fb;font-size:${bodyFontSizeCss()};font-family:Century Gothic,CenturyGothic,sans-serif;">`;
   html +=
     `<p style="margin:0 0 6px;font-weight:700;color:${ink};">Attached PDF pack — appended in full after this section in the final O&M:</p>`;
   html += '<ul style="margin:0;padding-left:18px;">';
@@ -329,6 +332,7 @@ export function buildDocumentTableCaptions(
 export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const { ctx, cover, revisionRows, fields } = opts;
   const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, majorColor, accentColor, customSections } = printModel(opts);
+  const bodyPx = resolveBodyPx(ctx.bodyFontSize);
   // Local only for standard verbiage / HMI plate — not alwaysShow / printModel.
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
   // Display-only: gap-key media (WSP s7) under densified owner (Hardware). Never persist.
@@ -374,7 +378,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     html += renderTocPageEnd();
   }
 
-  html += `<div class="om-body" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;">`;
+  html += `<div class="om-body" data-om-body-px="${bodyPx}" style="font-family:'Century Gothic',CenturyGothic,AppleGothic,sans-serif;font-size:${bodyPx}px;line-height:${OM_BODY_TYPO.lineHeight};">`;
 
   const emittedNums = new Set<string>();
   const xrefHeadings: { ids: string[]; num: string }[] = [];

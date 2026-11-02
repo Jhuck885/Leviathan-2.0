@@ -44,7 +44,7 @@ export const ROW_BREAK_PRINT_CSS =
   buildPrintCss(ROW_BREAK_BLUE) +
   `
   #om-root table.om-grid th, #om-root table.om-grid td, #om-root table.om-grid .om-indent, #om-root table.om-grid p {
-    font-family: monospace !important; font-size: 11px !important; line-height: 14px !important;
+    font-family: monospace !important; font-size: 13px !important; line-height: 17px !important;
     white-space: nowrap !important;
   }
   #om-root h6.om-mark { display: inline !important; font: inherit !important; margin: 0 !important; padding: 0 !important; }`;
