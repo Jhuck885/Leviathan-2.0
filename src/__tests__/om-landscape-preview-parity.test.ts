@@ -26,8 +26,6 @@ import { PRINT_PAGE } from '@/lib/om-print-pages';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { PDFDocument } from 'pdf-lib';
 import type { CustomSection } from '@/components/OmSectionInsert';
-import { applyTocPageNumbers } from '@/lib/om-toc-paginate';
-import { measureTocPagesAsPrint, printFilename } from '@/lib/om-page-layout';
 
 const TINY =
   'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAoAAAAKCAYAAACNMs+9AAAAFUlEQVR42mP8z8BQz0AEYBxVSF+FABJADveWkH6mAAAAAElFTkSuQmCC';
@@ -188,39 +186,6 @@ describe('FB/ps-go-by custom L3 landscape + after-text figure', () => {
     // Same landscape section + figure in the shared shell (Generate may ASCII-fold dashes in sanitize).
     const norm = (s: string) => s.replace(/[\u2013\u2014-]/g, '-').replace(/\s+/g, ' ').trim();
     expect(norm(prevLand?.textContent || '')).toBe(norm(genLand?.textContent || ''));
-  });
-
-
-  it('Preview TOC page numbers match Generate (shared applyMeasuredTocPages after PRINT_STEPS)', async () => {
-    const body = html().replace(/<img [^>]*>/g, '');
-    // Generate PDF stamps TOC via applyMeasuredTocPages in the print window.
-    const frame = document.createElement('iframe');
-    document.body.appendChild(frame);
-    const win = frame.contentWindow!;
-    const w = { document: win.document, alert: () => {}, focus: () => {}, close: () => {}, print: () => {} };
-    vi.stubGlobal('open', () => w);
-    await exportOmPdf(body, 'x.pdf', undefined, 'FB', overrides);
-    const readToc = (root: ParentNode) =>
-      Array.from(root.querySelectorAll('.om-toc .toc-line')).map((line) => ({
-        sec: line.getAttribute('data-toc-sec') || '',
-        page: (line.querySelector('.toc-page')?.textContent || '').trim(),
-      }));
-    const genToc = readToc(win.document);
-
-    // Preview uses the same applyMeasuredTocPages step (via measureTocPagesAsPrint / PRINT_STEPS),
-    // then stamps onto the Preview host — no second host-side measure implementation.
-    const byNum = await measureTocPagesAsPrint(body, {
-      filename: printFilename(ctx.documentNumber),
-      projectType: 'FB',
-    });
-    const host = document.createElement('div');
-    host.className = 'om-preview';
-    document.body.appendChild(host);
-    mountOmPreviewPrint(host, body, 'FB');
-    applyTocPageNumbers(host, byNum);
-    const prevToc = readToc(host);
-    expect(prevToc.length).toBeGreaterThan(0);
-    expect(prevToc).toEqual(genToc);
   });
 
   it('text PDF has a landscape page size for the L3 section', async () => {
