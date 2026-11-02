@@ -17,6 +17,7 @@ import {
   parseCellBody,
   cellHasAlertMarker,
 } from './om-media';
+import { bodyFontSizeCss, tableTitleFontSizeCss } from './om-body-typo';
 import { renderOneFigureHtml } from './om-figure-html';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
@@ -174,9 +175,9 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
   const ownTitle = tbl.numbered === false ? stripTableNumberPrefix(tbl.title || '') : tbl.title;
   const title = (assignedTitle || ownTitle || '').trim();
   if (title) {
-    html += `<p class="om-table-title" style="text-align:center;font-size:12px;font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${formatScriptMarks(esc(title))}</p>`;
+    html += `<p class="om-table-title" style="text-align:center;font-size:${tableTitleFontSizeCss()};font-weight:700;margin:0 0 8px;font-family:${OM_FONT_STACK};">${formatScriptMarks(esc(title))}</p>`;
   }
-  html += `<table class="om-table om-grid${checklist ? ' om-tbl-checklist' : ''}" style="width:${widthCss};margin:6px auto 12px;border-collapse:collapse;font-size:11px;table-layout:fixed;font-family:${OM_FONT_STACK};${checklist ? `border:1px solid ${TABLE_LINE}` : 'border:0'};outline:0;">`;
+  html += `<table class="om-table om-grid${checklist ? ' om-tbl-checklist' : ''}" style="width:${widthCss};margin:6px auto 12px;border-collapse:collapse;font-size:${bodyFontSizeCss()};table-layout:fixed;font-family:${OM_FONT_STACK};${checklist ? `border:1px solid ${TABLE_LINE}` : 'border:0'};outline:0;">`;
   html += `<colgroup>`;
   widths.forEach((w) => {
     html += `<col style="width:${w}%;" />`;

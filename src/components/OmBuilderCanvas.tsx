@@ -76,6 +76,7 @@ import { customsBetween } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
 import { displaySubGroupLabel, subgroupTitleOnly, titleFromTemplateLabel } from '@/lib/om-subgroup-label';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
+import { OM_BODY_CSS_VAR, OM_BODY_TYPO, resolveBodyPx } from '@/lib/om-body-typo';
 import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
 import { inertFragment } from '@/lib/om-inert-html';
 
@@ -148,6 +149,7 @@ export function SoloPageCard({
         >
           <RichTextArea
             rows={1}
+            trackBodySize={false}
             baseSize={14}
             boldDefault={!page.titleBoldMarks}
             toolbarSlot={{ el: slotEl, shown: titleActive }}
@@ -626,15 +628,28 @@ export function OmBuilderCanvas(props: {
         savedAt={savedAt}
         onOpenedWorking={onOpenedWorking}
         onPublished={onPublished}
+        bodyFontSize={resolveBodyPx(ctx.bodyFontSize)}
+        onBodyFontSizeChange={(px) =>
+          setCtx((prev) => {
+            if (!prev) return prev;
+            const next = { ...prev };
+            if (px === OM_BODY_TYPO.bodyPx) delete next.bodyFontSize;
+            else next.bodyFontSize = px;
+            return next;
+          })
+        }
       />
       {/* A docked navigation pane sets --om-nav-ml so the column centres beside it; unset, the margin stays auto. */}
       <div
         id={CANVAS_ROOT_ID}
         className="mx-auto px-3.5 py-4"
         style={
-          isTrt
-            ? ({ maxWidth: OM_CANVAS_MAX_PX, marginLeft: 'var(--om-nav-ml, auto)', '--om-link-color': WET_DEEP_BLUE } as CSSProperties)
-            : { maxWidth: OM_CANVAS_MAX_PX, marginLeft: 'var(--om-nav-ml, auto)' }
+          {
+            maxWidth: OM_CANVAS_MAX_PX,
+            marginLeft: 'var(--om-nav-ml, auto)',
+            [OM_BODY_CSS_VAR]: `${resolveBodyPx(ctx.bodyFontSize)}px`,
+            ...(isTrt ? { '--om-link-color': WET_DEEP_BLUE } : {}),
+          } as CSSProperties
         }
       >
         {checkPanel}

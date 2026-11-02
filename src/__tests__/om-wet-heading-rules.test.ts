@@ -108,25 +108,24 @@ const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-head
 // sha256 of main 0a7d02a's output for the same inputs (print CSS, running header, document HTML, text PDF).
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: 'c4c35cadcc57d19f0a6b55d93cee5cb8ddfbaef66b00403f9929cf8ea52c0076',
+    css: 'e402586ce78afaa2aff7fa5943fe8259aa26e8d091c521fb2c45fcf64f3437ff',
     header: 'ebcee828acbcdcc686d3b5414367e43b403c4c3025c8fa09674946b003cc7f9b',
-    // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-    html: '3ffa1dcb4efc9237b21f0d82abd8f85304e2e261b9833a410bb66ae59394283f',
-    pdf: 'ef9eb245802fc3e2548e37c53627158064ca28120ecb8681f591ec2ed7f9150b',
+    // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11).
+    html: '8f8a25c897819262900983a116a09c07803ceb7c85aeb28ff96ded24632613ca',
+    pdf: 'bcfe9701649563b8a82db18e07f64bb4904793ab8ed0b3556fce75b9641505b4',
   },
   mci: {
-    css: '5c596795341ada2c3b5f1ecad824f779f39160972d9d29d20faaf850a4aaf691',
+    css: '3bafcbec16437e1b416332137866878dcc13b5f617a1d48e17868b3b80bd98cf',
     header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
-    html: 'da056e27cb934f94f170190d12ca54132026d25601697bbb105eeb61625e7b40', // empty major headings now print
-    pdf: '36d16da3babad37ca49bb3b68b8c996ea8b8c1acf9e5b3b3c1f15f8abd9d6b4a',
+    html: '62a37f871cc7d9714dd616e5766703d9a1e1c0e8a8f05ab4346e59c88b80da19', // OM_BODY_TYPO body 13px
+    pdf: '41b9b31908fdbbe791d79d451c01b2fb6ba8f492e97b0674d9d26f060fc784ae',
   },
   floboy: {
-    // Rebased 2026-10-28: FloBoy print accents → FTX_BRAND_BLUE; primary PNG logo (VERT).
-    // css/pdf unchanged; header/html moved with logo path.
-    css: 'c4c35cadcc57d19f0a6b55d93cee5cb8ddfbaef66b00403f9929cf8ea52c0076',
+    // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11). FloBoy accents/logo unchanged.
+    css: 'e402586ce78afaa2aff7fa5943fe8259aa26e8d091c521fb2c45fcf64f3437ff',
     header: '4171796624b14fea83435001602c094ce02309d6bb43366667469a8e929a938f',
-    html: 'db3c5581eed0bc1783ef4d33ae58f87385d2ffb487b406fe50be9cd6db5d24e4', // always-emit empty fixed headings
-    pdf: 'd64fd90248b8c5878f1ef58eb0c2706564951ba7d2ecd03e9fe965a39a73a320',
+    html: '88935e572f7276130cbbb502336496944655646ab9b4b3bf6ecdac7eae81ac4d',
+    pdf: '9087c426dccccaf2a3c18e8d2b26f7c4640869b313b7f25b49491c4eb9e2e6bc',
   },
 };
 

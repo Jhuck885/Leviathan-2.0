@@ -5,20 +5,24 @@ import type { MediaMap, SectionPdfAttachment } from './om-media';
 import type { FixedSection } from './om-template';
 import { isHidden, resolveSectionNum, type SectionOverrides } from './om-section-overrides';
 import { measurePrintPages } from './om-print-pages';
+import { OM_BODY_TYPO, OM_BODY_CSS_VAR, resolveBodyPx } from './om-body-typo';
 
 const PAGE_H = Math.round((11 - 0.55 - 0.55) * 96);
 const RUNNING_HEADER = 34 + 18;
 const BODY_H = PAGE_H - RUNNING_HEADER;
 
-export const MEASURE_CSS = `
+/** TOC/body measure CSS. Body root tracks book size; hang/heading chrome stay fixed. */
+export function measureCss(bodyFontSize?: number): string {
+  const bodyPx = resolveBodyPx(bodyFontSize);
+  return `
 .om-toc-measuring {
   width: 7.5in !important;
   max-width: 7.5in !important;
   padding: 0 !important;
   box-sizing: border-box !important;
   font-family: "Century Gothic", CenturyGothic, sans-serif !important;
-  font-size: 11px !important;
-  line-height: 1.45 !important;
+  font-size: ${bodyPx}px !important;
+  line-height: ${OM_BODY_TYPO.lineHeight} !important;
 }
 .om-toc-measuring .om-body .om-page-header,
 .om-toc-measuring .om-major-section > .om-page-header { display: none !important; }
@@ -41,6 +45,10 @@ export const MEASURE_CSS = `
 .om-toc-measuring .hmi-plate img { max-height: 3.8in !important; width: auto !important; }
 .om-toc-measuring .om-cover-art img { max-height: 5.15in !important; max-width: 92% !important; }
 `;
+}
+
+/** Default measure CSS at OM_BODY_TYPO.bodyPx (tests + callers that omit a size). */
+export const MEASURE_CSS = measureCss();
 
 type Unit = {
   height: number;
@@ -366,7 +374,11 @@ export function applyMeasuredTocPages(root: HTMLElement): Record<string, number>
   root.classList.add('om-toc-measuring');
   const style = doc.createElement('style');
   style.setAttribute('data-om-toc-measure', '1');
-  style.textContent = MEASURE_CSS;
+  const raw = (typeof getComputedStyle === 'function'
+    ? getComputedStyle(root).getPropertyValue(OM_BODY_CSS_VAR)
+    : '').trim();
+  const measuredPx = resolveBodyPx(raw ? parseFloat(raw) : undefined);
+  style.textContent = measureCss(measuredPx);
   (doc.head || doc.documentElement).appendChild(style);
 
   try {

@@ -231,15 +231,16 @@ describe('sub/superscript marks: backup text PDF', () => {
     expect(ops.map((o) => o.text).join('')).toBe('H2O2 per ft2 at 70 \u00B0F');
     const base = ops[0].y;
     const [h, two, o] = ops;
-    expect(h).toMatchObject({ text: 'H', size: 10 });
-    expect(two).toMatchObject({ text: '2', size: 7 });
-    expect(two.y).toBeCloseTo(base - 1.5, 5);
-    // No gap and no overlap: the 2 starts where the H ends (Helvetica H = 7.22 at 10pt).
-    expect(two.x).toBeCloseTo(h.x + 7.22, 5);
-    expect(o.x).toBeCloseTo(two.x + 3.892, 5);
+    expect(h).toMatchObject({ text: 'H', size: 12 });
+    expect(two.text).toBe('2');
+    expect(two.size).toBeCloseTo(12 * 0.7, 10);
+    expect(two.y).toBeCloseTo(base - 1.8, 5);
+    // No gap and no overlap: the 2 starts where the H ends (Helvetica H = 8.664 at 12pt).
+    expect(two.x).toBeCloseTo(h.x + 8.664, 5);
+    expect(o.x).toBeCloseTo(two.x + 4.6704, 5);
     const sup = ops.find((op) => op.text === '2' && op.y > base)!;
-    expect(sup.size).toBe(7);
-    expect(sup.y).toBeCloseTo(base + 3.5, 5);
+    expect(sup.size).toBeCloseTo(12 * 0.7, 10);
+    expect(sup.y).toBeCloseTo(base + 4.2, 5);
     // cp1252: the degree sign is still the WinAnsi byte.
     expect(ops[ops.length - 1].text).toBe(' at 70 \u00B0F');
   });
@@ -253,24 +254,24 @@ describe('sub/superscript marks: backup text PDF', () => {
     const ops = await textOps(await writePdf(tbl + fig));
     const lines = new Map<number, string>();
     ops.forEach((op) => {
-      const key = [...lines.keys()].find((y) => Math.abs(y - op.y) < 4) ?? op.y;
+      const key = [...lines.keys()].find((y) => Math.abs(y - op.y) < 5) ?? op.y;
       lines.set(key, (lines.get(key) || '') + op.text);
     });
     expect([...lines.values()]).toEqual(['Dosing H2O2', 'Area (ft2) | Chem', '12 in2 | Na2S2O5', 'Figure \u2013 1 KMnO4 feed']);
-    expect(ops.filter((op) => op.size === 7).map((op) => op.text).join('')).toBe('2222225' + '4');
+    expect(ops.filter((op) => Math.abs(op.size - 12 * 0.7) < 1e-9).map((op) => op.text).join('')).toBe('2222225' + '4');
   });
 
   it('places the mark after the text as drawn (no kerning), so they do not overlap in a viewer', async () => {
-    // Helvetica kerns "To" by -1.2pt at 10pt, but drawText does not kern: T 6.11 + o 5.56.
+    // Helvetica kerns "To" by -1.44pt at 12pt, but drawText does not kern: T 7.332 + o 6.672.
     const ops = await textOps(await writePdf(formatRichText('To{sub}2{/sub}')));
     expect(ops[0]).toMatchObject({ text: 'To', x: 54 });
-    expect(ops[1].x).toBeCloseTo(54 + 6.11 + 5.56, 5);
+    expect(ops[1].x).toBeCloseTo(54 + 7.332 + 6.672, 5);
   });
 
   it('a line with no marks is drawn as one string, as before', async () => {
     const ops = await textOps(await writePdf(formatRichText('Dose H2O2 per ft\u00B2')));
     expect(ops).toHaveLength(1);
-    expect(ops[0]).toMatchObject({ size: 10, text: 'Dose H2O2 per ft\u00B2' });
+    expect(ops[0]).toMatchObject({ size: 12, text: 'Dose H2O2 per ft\u00B2' });
   });
 
   it('WET link colour on a marked line: linked pieces in the link colour, same glyphs, sizes and positions', async () => {
@@ -324,16 +325,16 @@ describe('sub/superscript marks: backup text PDF', () => {
   it('wraps a long marked line inside the margins', async () => {
     const long = Array.from({ length: 40 }, () => H2O2).join(' ');
     const ops = await textOps(await writePdf(formatRichText(long)));
-    const ys = [...new Set(ops.filter((o) => o.size === 10).map((o) => o.y))];
+    const ys = [...new Set(ops.filter((o) => o.size === 12).map((o) => o.y))];
     expect(ys.length).toBeGreaterThan(1);
-    const right = Math.max(...ops.map((o) => o.x + (o.size === 7 ? 3.892 : 0)));
+    const right = Math.max(...ops.map((o) => o.x + (Math.abs(o.size - 12 * 0.7) < 1e-9 ? 4.6704 : 0)));
     expect(right).toBeLessThanOrEqual(612 - 54);
   });
 
   it('wraps a marked line by its drawn width, with marks at their smaller size', async () => {
-    // 19 x x2222 words: 567.6pt wide at full size, 440.9pt as drawn (2 at 7pt), inside the 504pt column.
-    const ops = await textOps(await writePdf(formatRichText(Array.from({ length: 19 }, () => 'x{sub}2222{/sub}').join(' '))));
-    expect(new Set(ops.filter((o) => o.size === 10).map((o) => o.y)).size).toBe(1);
+    // 18 x x2222 words: ~644pt wide at full size, ~501pt as drawn (2 at 8.4pt), inside the 504pt column.
+    const ops = await textOps(await writePdf(formatRichText(Array.from({ length: 18 }, () => 'x{sub}2222{/sub}').join(' '))));
+    expect(new Set(ops.filter((o) => o.size === 12).map((o) => o.y)).size).toBe(1);
   });
 
   it('a link on a marked line covers its text as drawn, without kerning', async () => {
@@ -344,10 +345,10 @@ describe('sub/superscript marks: backup text PDF', () => {
       .get(PDFName.of('Rect'))
       .asArray()
       .map((n) => n.asNumber());
-    // H 7.22 + 2 at 7pt 3.892 + O 7.78 + space 2.78 after the 54pt margin
-    expect(rect[0]).toBeCloseTo(54 + 7.22 + 3.892 + 7.78 + 2.78, 3);
-    // T 6.11 + o 5.56 + space 2.78 + T 6.11 + o 5.56, unkerned (kerned "To To" is 2.4pt shorter)
-    expect(rect[2] - rect[0]).toBeCloseTo(26.12, 3);
+    // H 8.664 + 2 at 8.4pt 4.6704 + O 9.336 + space 3.336 after the 54pt margin (12pt body)
+    expect(rect[0]).toBeCloseTo(54 + 8.664 + 4.6704 + 9.336 + 3.336, 3);
+    // T 7.332 + o 6.672 + space 3.336 + T 7.332 + o 6.672, unkerned (scaled from 10pt 26.12)
+    expect(rect[2] - rect[0]).toBeCloseTo(31.344, 3);
   });
 });
 

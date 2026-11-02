@@ -417,9 +417,9 @@ describe('text-PDF cell alert geometry (hanging indent like print)', () => {
       x: +m[3],
       y: +m[4],
     }));
-    // Icon drawn at ~one text line (FONT_SIZE 10 * 1.2 = 12).
-    const icon = cms.find((c) => Math.abs(c.a - 12) < 0.5 && Math.abs(c.b - 12) < 0.5);
-    expect(icon, 'expected ~12pt lineIcon cm').toBeTruthy();
+    // Icon drawn at ~one text line (backupBodyPt 12 * 1.2 = 14.4).
+    const icon = cms.find((c) => Math.abs(c.a - 14.4) < 0.5 && Math.abs(c.b - 14.4) < 0.5);
+    expect(icon, 'expected ~14.4pt lineIcon cm').toBeTruthy();
 
     const warn = texts.find((t) => t.text.startsWith('WARNING'));
     expect(warn, 'WARNING: run missing').toBeTruthy();
@@ -483,7 +483,7 @@ describe('text-PDF cell alert geometry (hanging indent like print)', () => {
       let icon: { x: number; y: number; w: number } | null = null;
       for (let i = 0; i < cms.length; i += 1) {
         const c = cms[i];
-        if (Math.abs(c.a - 12) > 0.5 || Math.abs(c.b - 12) > 0.5) continue;
+        if (Math.abs(c.a - 14.4) > 0.5 || Math.abs(c.b - 14.4) > 0.5) continue;
         for (let j = i - 1; j >= 0; j -= 1) {
           if (Math.abs(cms[j].a - 1) < 0.01 && Math.abs(cms[j].b - 1) < 0.01 && cms[j].x >= 50) {
             icon = { x: cms[j].x, y: cms[j].y, w: c.a };
@@ -501,7 +501,7 @@ describe('text-PDF cell alert geometry (hanging indent like print)', () => {
       const { texts, icon } = parsePage(pageOps(pi));
       const warn = texts.find((t) => t.text.startsWith('WARNING'));
       if (!warn) continue;
-      expect(icon, `expected ~12pt lineIcon on same page as WARNING (page ${pi})`).toBeTruthy();
+      expect(icon, `expected ~14.4pt lineIcon on same page as WARNING (page ${pi})`).toBeTruthy();
       found = { page: pi, warn, icon: icon! };
       break;
     }
@@ -540,7 +540,7 @@ describe('text-PDF cell alert geometry (hanging indent like print)', () => {
       );
       const bytes = await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null) });
       // Locked against main @ 13fddfb with the same FakeDate + fixture (re-hash if fixture changes).
-      expect(sha(bytes)).toBe('4319dfbe9db2daf562f2eb407f6cef42cc0ad0891f263f8af74948183ba9d01e');
+      expect(sha(bytes)).toBe('d900f6e59567404dffecceda5f9b72178c1e38ee405ae4799ef396321ada7a4c');
     } finally {
       globalThis.Date = RealDate;
     }

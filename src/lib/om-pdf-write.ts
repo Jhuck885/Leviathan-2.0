@@ -1,11 +1,14 @@
 import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import { safeLinkHref } from './om-rich-text';
+import { backupBodyPt, bodyPxFromHtml } from './om-body-typo';
 
 const PAGE_W = 612;
 const PAGE_H = 792;
 const MARGIN = 54;
-const LINE = 13;
-const FONT_SIZE = 10;
+/** Default body pt at OM_BODY_TYPO.bodyPx; callers may override via writeOmPdfBytes opts. */
+const FONT_SIZE = backupBodyPt();
+/** Line step ~1.3× body (was 13 with 10pt). */
+const LINE = Math.round(FONT_SIZE * 1.3);
 const TITLE_SIZE = 14;
 // The title of a page of its own: bold and centred at the print title's 14px.
 const SOLO_TITLE_SIZE = 10.5;
@@ -538,13 +541,16 @@ export type WriteOmPdfOptions = {
   linkColor?: string;
   /** Colour of level 1 headings as #RRGGBB (WET books); default: drawn like the other text. */
   headingColor?: string;
+  /** Body text size (px); backup writer scales pt from OM_BODY_TYPO. Omit → read data-om-body-px / default. */
+  bodyFontSize?: number;
 };
 
 export async function writeOmPdfBytes(htmlBody: string, title: string, opts: WriteOmPdfOptions = {}): Promise<Uint8Array> {
   const blocks = blocksFromHtml(htmlBody);
   const linkInk = inkOf(opts.linkColor);
   const headingInk = inkOf(opts.headingColor);
-  if (!blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) return renderPdf(blocks, title, null, linkInk, headingInk);
+  const bodyPt = backupBodyPt(opts.bodyFontSize ?? bodyPxFromHtml(htmlBody));
+  if (!blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) return renderPdf(blocks, title, null, linkInk, headingInk, bodyPt);
   let bytes: Uint8Array | null = null;
   try {
     bytes = await (opts.loadSymbolFont || fetchSymbolFont)();
@@ -554,14 +560,14 @@ export async function writeOmPdfBytes(htmlBody: string, title: string, opts: Wri
   if (bytes) {
     try {
       // Any error here, including a subset that fails inside save(), rebuilds the PDF without the symbol font.
-      return await renderPdf(blocks, title, bytes, linkInk, headingInk);
+      return await renderPdf(blocks, title, bytes, linkInk, headingInk, bodyPt);
     } catch (err) {
       console.warn('Backup PDF was rebuilt without the symbol font after an error; arrows and check marks print as spaces.', err);
     }
   }
   // Without the font, print them as spaces, exactly as before.
   opts.onSymbolsBlanked?.();
-  return renderPdf(blocksFromHtml(htmlBody, true), title, null, linkInk, headingInk);
+  return renderPdf(blocksFromHtml(htmlBody, true), title, null, linkInk, headingInk, bodyPt);
 }
 
 type Ink = ReturnType<typeof rgb>;
@@ -578,8 +584,12 @@ async function renderPdf(
   title: string,
   symbolFontBytes: Uint8Array | null,
   linkInk: Ink | null = null,
-  headingInk: Ink | null = null
+  headingInk: Ink | null = null,
+  bodyPt: number = FONT_SIZE
 ): Promise<Uint8Array> {
+  const FONT_SIZE = bodyPt;
+  const LINE = Math.round(FONT_SIZE * 1.3);
+  const SOLO_TITLE_LINE = LINE;
   const pdf = await PDFDocument.create();
   pdf.setTitle(withoutSymbolFontChars(winAnsi(title || 'O&M')));
   const font = await pdf.embedFont(StandardFonts.Helvetica);

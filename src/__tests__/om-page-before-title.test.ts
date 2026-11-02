@@ -145,8 +145,9 @@ describe('page before the sections: text PDF title', () => {
     const plain = await drawn(await writeOmPdfBytes(mk('IMPORTANT NOTICE', false), 'T'));
     const bold = await drawn(await writeOmPdfBytes(mk('IMPORTANT NOTICE', true), 'T'));
     expect(plain[0].font).toMatch(/^Helvetica-\d+$/);
-    // Same line top; the baseline sits the 0.5pt of the larger size lower.
-    expect(bold[0]).toMatchObject({ text: 'IMPORTANT NOTICE', size: 10.5, y: plain[0].y - 0.5 });
+    // Same line top; baseline shifts by (solo title 10.5pt − body backup pt). Body backup
+    // is 12pt (was 10): title is 1.5pt smaller, so its baseline sits 1.5pt higher.
+    expect(bold[0]).toMatchObject({ text: 'IMPORTANT NOTICE', size: 10.5, y: plain[0].y + 1.5 });
     expect(bold[0].font).toMatch(/^Helvetica-Bold-\d+$/);
     const f = await (await PDFDocument.create()).embedFont(StandardFonts.HelveticaBold);
     const width = Array.from('IMPORTANT NOTICE').reduce((w, c) => w + f.widthOfTextAtSize(c, 10.5), 0);

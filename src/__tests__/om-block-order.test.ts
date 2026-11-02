@@ -39,17 +39,17 @@ const sha = (s: string) => createHash('sha256').update(asMainLinkText(asMainWetC
 const MAIN_HASHES: Record<string, string> = {
   // Alert label column is 96px (was 158px); with SAFETY_LABEL_COL_PX at 158 the earlier hashes return.
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
-  psStock: '9228cf7662b7b830fa3b349da3b9f48d6a47a4e79d47017e06e25bbff55a3bdd',
-  psRich: '29b60f9ffadfb770094552c4d9ea3e0f9373bd748327a4176d346b72384aaff1',
-  trtStock: '8553c561c7edfac629c8620cb2363198b953e3566b9c333a4d0ede3c800d0ef7',
-  trtCustom11OverHidden11: '5e34bddb12e2762e306d92939038b8eca84acb8419c6d457d393bee2b33111ee',
-  wsp: '68b761238a11162c07cc64b143b176bde58595bf3c8473bde94ccc1d54df5d50', // empty majors print (WSP densify; phantom 7 still skipped when empty),
+  psStock: 'bf4a38749779187234805d2d8678930077fb9e6fb723a104a96a847a987806e0',
+  psRich: '50055c7444b2760fbf21efacf76d0114e9cdc0e5c7aa0022cc71bc9a8854ce07',
+  trtStock: '16a33d88f70fef6b281982d57336c011c0044bbb4f60aedf9f2cf7172c1ecd2c',
+  trtCustom11OverHidden11: '4a8fbe6044ee8d5e91b1b6a73b887917b95acee6b7e67e226a055f9e6f919f23',
+  wsp: 'd1de1b5be8576ebeaa477618aaf0997f628ff7f974737cf515099484ab583120', // empty majors print (WSP densify; phantom 7 still skipped when empty),
   richFormat: '41a31363308015d70c1e6ca949a98f940bfefaf80ec7ee3e728ac364d599aa26',
   richDisplay: '6c41775e671a0a57aff386dfb2be288bf90a8c038cdf30709d5268cf3f243416',
   // Border-off text boxes print with no side padding (text on the body text edges); nothing else differs.
   // After-body figures listed in blockOrder now print in that slot (was: always figure-after, ignore image refs).
-  trtGoByMedia: '1f48e699e20becede817f2070219c14867ffdb4d966c06c3f9fd8022fbbd332a',
-  trtBlankMedia: '3ca709311039f5b11d847a8b6dd4de766379b6b2aaa77c84b9c4600b82552830',
+  trtGoByMedia: '9289966b034867ca19d2cd8d3470ddeabf6e37760a0bb982b9d1e60bfc14702e',
+  trtBlankMedia: '67204f57362f6646ac0fed6358d7a1e0350df39fe51c8c2ab29f849e41e94f3d',
 };
 
 type Opts = Parameters<typeof buildOmDocumentHtml>[0];
