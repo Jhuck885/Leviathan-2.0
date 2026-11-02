@@ -255,6 +255,11 @@ function stampToc(root: HTMLElement, byNum: Record<string, number>, firstBodyPag
   });
 }
 
+/** Stamp `.toc-page` from a measured map (same writer Generate PDF uses via applyMeasuredTocPages). */
+export function applyTocPageNumbers(root: HTMLElement, byNum: Record<string, number>): void {
+  const pages = Object.values(byNum);
+  stampToc(root, byNum, pages.length ? Math.min(...pages) : 1);
+}
 
 /**
  * Page count for one pack, as read once at attach time. Returns null when it

@@ -77,9 +77,9 @@ import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@
 import { displaySubGroupLabel, subgroupTitleOnly, titleFromTemplateLabel } from '@/lib/om-subgroup-label';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { OM_BODY_CSS_VAR, OM_BODY_TYPO, resolveBodyPx } from '@/lib/om-body-typo';
-import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
-import { inertFragment } from '@/lib/om-inert-html';
+import { applyTocPageNumbers, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
 import { mountOmPreviewPrint } from '@/lib/om-pdf-export';
+import { measureTocPagesAsPrint, printFilename } from '@/lib/om-page-layout';
 
 type FieldMap = Record<string, string>;
 
@@ -372,65 +372,39 @@ export function OmBuilderCanvas(props: {
     // Same print CSS + shells as Generate PDF (prepareOmPrintDocument).
     mountOmPreviewPrint(root, previewHtml, ctx.projectType);
     let cancel = false;
-    const run = () => {
-      if (!cancel && previewRef.current) setCounted(applyMeasuredTocPages(previewRef.current));
-    };
-    const imgs = Array.from(root.querySelectorAll('img'));
-    let pending = 0;
-    const finish = () => {
-      pending -= 1;
-      if (pending <= 0) run();
-    };
-    const pendingImgs: HTMLImageElement[] = [];
-    imgs.forEach((img) => {
-      if (img.complete) return;
-      pending += 1;
-      pendingImgs.push(img);
-      img.addEventListener('load', finish);
-      img.addEventListener('error', finish);
+    // TOC page numbers: same applyMeasuredTocPages step Generate PDF runs after PRINT_STEPS
+    // (measureTocPagesAsPrint), then stamp onto the Preview host — not a second host measure.
+    const filename = printFilename(ctx.documentNumber);
+    void measureTocPagesAsPrint(previewHtml, {
+      filename,
+      projectType: ctx.projectType,
+      isCancelled: () => cancel,
+    }).then((byNum) => {
+      if (cancel || !previewRef.current) return;
+      applyTocPageNumbers(previewRef.current, byNum);
+      setCounted(byNum);
     });
-    run();
     return () => {
       cancel = true;
-      pendingImgs.forEach((img) => {
-        img.removeEventListener('load', finish);
-        img.removeEventListener('error', finish);
-      });
     };
-  }, [showPreview, previewHtml, previewRef, ctx.projectType]);
+  }, [showPreview, previewHtml, previewRef, ctx.projectType, ctx.documentNumber]);
 
   const updateCount = useCallback(async () => {
     setCounting(true);
-    const host = document.createElement('div');
-    host.id = 'om-toc-measure-host';
-    host.style.cssText =
-      'position:fixed;left:-12000px;top:0;width:7.5in;visibility:hidden;pointer-events:none;';
     try {
-      host.appendChild(inertFragment(buildPreviewHTML()));
-      document.body.appendChild(host);
-      const imgs = Array.from(host.querySelectorAll('img'));
-      await Promise.race([
-        Promise.all(
-          imgs.map(
-            (img) =>
-              img.complete
-                ? Promise.resolve()
-                : new Promise((resolve) => {
-                    img.addEventListener('load', () => resolve(null), { once: true });
-                    img.addEventListener('error', () => resolve(null), { once: true });
-                  })
-          )
-        ),
-        new Promise((resolve) => setTimeout(resolve, 2500)),
-      ]);
-      setCounted(applyMeasuredTocPages(host));
+      const html = buildPreviewHTML();
+      const byNum = await measureTocPagesAsPrint(html, {
+        filename: printFilename(ctx.documentNumber),
+        projectType: ctx.projectType,
+      });
+      setCounted(byNum);
+      if (showPreview && previewRef.current) applyTocPageNumbers(previewRef.current, byNum);
     } catch (err) {
       console.warn('TOC count failed', err);
     } finally {
-      host.remove();
       setCounting(false);
     }
-  }, [buildPreviewHTML]);
+  }, [buildPreviewHTML, ctx.documentNumber, ctx.projectType, showPreview, previewRef]);
 
   // One template per book setup: a new one on every render would re-run everything keyed on it
   // (the navigation pane's section text and its page layout among them).

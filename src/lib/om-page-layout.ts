@@ -117,24 +117,25 @@ export type PageLayout = {
   dispose: () => void;
 };
 
+
 /**
- * Lay out `htmlBody` (buildOmDocumentHtml, as Generate PDF gets it) as it prints. Resolves null
- * when it was cancelled (`isCancelled`) or there is nothing to lay out.
+ * Run Generate PDF's print-window steps through TOC stamp (PRINT_STEPS), in a hidden
+ * iframe. Preview Document and the page-thumb layout both use this so TOC page numbers
+ * come from the same applyMeasuredTocPages call Generate PDF uses — one shared source.
  */
-export async function layoutPrintPages(
+export async function runPrintStepsThroughToc(
   htmlBody: string,
   opts: { filename: string; projectType?: string; isCancelled?: () => boolean }
-): Promise<PageLayout | null> {
+): Promise<{ root: HTMLElement; doc: Document; dispose: () => void; tocByNum: Record<string, number> } | null> {
   if (typeof document === 'undefined' || !htmlBody || htmlBody.length < 10) return null;
   const type = resolvePrintProjectType(opts.projectType, opts.filename, htmlBody);
   const frame = document.createElement('iframe');
-  // No scripts run in it (and its policy, first in its head, loads only this app's own files); same
-  // origin so the layout can be read.
   frame.setAttribute('sandbox', 'allow-same-origin');
   frame.setAttribute('aria-hidden', 'true');
   frame.setAttribute('tabindex', '-1');
   frame.title = 'Page layout (hidden)';
-  frame.style.cssText = 'position:fixed;left:-30000px;top:0;width:1200px;height:900px;border:0;visibility:hidden;pointer-events:none;';
+  frame.style.cssText =
+    'position:fixed;left:-30000px;top:0;width:1200px;height:900px;border:0;visibility:hidden;pointer-events:none;';
   document.body.appendChild(frame);
   const dispose = () => frame.remove();
   try {
@@ -171,8 +172,48 @@ export async function layoutPrintPages(
     step('Acrobat sanitize', () => sanitizePrintForAcrobat(doc));
     step('row check', () => void releaseOversizedRows(root));
     step('merged cells', () => void repeatMergedCellsAtPageBreaks(root));
-    step('TOC pages', () => void applyMeasuredTocPages(root));
+    let tocByNum: Record<string, number> = {};
+    step('TOC pages', () => {
+      tocByNum = applyMeasuredTocPages(root);
+    });
     step('merged cells', () => void repeatMergedCellsAtPageBreaks(root));
+    return { root, doc, dispose, tocByNum };
+  } catch (err) {
+    dispose();
+    throw err;
+  }
+}
+
+/**
+ * Preview Document: TOC page numbers from the same applyMeasuredTocPages step Generate PDF
+ * runs after PRINT_STEPS (not a second measure on the builder host).
+ */
+export async function measureTocPagesAsPrint(
+  htmlBody: string,
+  opts: { filename: string; projectType?: string; isCancelled?: () => boolean }
+): Promise<Record<string, number>> {
+  const laid = await runPrintStepsThroughToc(htmlBody, opts);
+  if (!laid) return {};
+  try {
+    return laid.tocByNum;
+  } finally {
+    laid.dispose();
+  }
+}
+
+/**
+ * Lay out `htmlBody` (buildOmDocumentHtml, as Generate PDF gets it) as it prints. Resolves null
+ * when it was cancelled (`isCancelled`) or there is nothing to lay out.
+ */
+export async function layoutPrintPages(
+  htmlBody: string,
+  opts: { filename: string; projectType?: string; isCancelled?: () => boolean }
+): Promise<PageLayout | null> {
+  const type = resolvePrintProjectType(opts.projectType, opts.filename, htmlBody);
+  const laid = await runPrintStepsThroughToc(htmlBody, opts);
+  if (!laid) return null;
+  const { root, doc, dispose } = laid;
+  try {
     const measured = measurePrintPages(root, '*');
     const split = new Set(measured.split);
     const css = printedCssText(printSheets(doc));
