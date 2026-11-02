@@ -78,6 +78,7 @@ import { displaySubGroupLabel, subgroupTitleOnly, titleFromTemplateLabel } from 
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
 import { inertFragment } from '@/lib/om-inert-html';
+import { mountOmPreviewPrint } from '@/lib/om-pdf-export';
 
 type FieldMap = Record<string, string>;
 
@@ -356,9 +357,16 @@ export function OmBuilderCanvas(props: {
   const previewHtml = showPreview ? buildPreviewHTML() : '';
 
   useLayoutEffect(() => {
-    if (!showPreview) return;
     const root = previewRef.current;
+    if (!showPreview) {
+      if (root) while (root.firstChild) root.removeChild(root.firstChild);
+      const live = document.getElementById('om-landscape-print-css');
+      if (live) live.remove();
+      return;
+    }
     if (!root) return;
+    // Same print shells / landscape CSS as Generate PDF (prepareOmPrintDocument).
+    mountOmPreviewPrint(root, previewHtml);
     let cancel = false;
     const run = () => {
       if (!cancel && previewRef.current) setCounted(applyMeasuredTocPages(previewRef.current));
@@ -1132,7 +1140,6 @@ export function OmBuilderCanvas(props: {
             ref={previewRef}
             className="om-preview bg-white border border-mci-border rounded-md p-6 mt-6 mb-4"
             style={{ fontFamily: OM_FONT_STACK }}
-            dangerouslySetInnerHTML={{ __html: previewHtml }}
           />
         )}
       </div>
