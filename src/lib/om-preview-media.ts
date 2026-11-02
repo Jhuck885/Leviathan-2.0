@@ -3,6 +3,7 @@ import {
   type SectionTable,
   type SectionTextBox,
   assignFigureNumbers,
+  assignFigureNumbersByArrayOrder,
   tableHeaderBlue,
   getMedia,
   equalColWidths,
@@ -17,7 +18,7 @@ import {
   parseCellBody,
   cellHasAlertMarker,
 } from './om-media';
-import { renderOneFigureHtml } from './om-figure-html';
+import { renderOneFigureHtml, setActivePriorFigureNums } from './om-figure-html';
 import { MAJOR_SECTION_COUNT } from './om-template';
 import { renderSafetyAlertHtml, renderSafetyLegendHtml } from './om-safety';
 import { escHtml, visibleRichText, formatRichText, formatInlineMarks, formatScriptMarks } from './om-rich-text';
@@ -399,6 +400,7 @@ export function buildFigureMap(
 ): Map<string, number> {
   const keys = includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor, numberOverrides), mediaMap);
   lastTableCaptions = buildPrintTableCaptionMap(mediaMap, fixedIds, customByMajor, numberOverrides);
+  setActivePriorFigureNums(assignFigureNumbersByArrayOrder(keys, mediaMap));
   return assignFigureNumbers(keys, mediaMap);
 }
 

@@ -306,25 +306,62 @@ describe('orphans missing from blockOrder still number and are never dropped', (
 });
 
 describe('stripFigureNumberPrefix is render-only', () => {
-  it('strips a leading Figure – N from the printed caption but leaves the stored string alone', () => {
-    expect(stripFigureNumberPrefix('Figure – 4 Lift Assembly')).toBe('Lift Assembly');
-    expect(stripFigureNumberPrefix('Figure - 3 Booster')).toBe('Booster');
+  it('strips a leading Figure – N only when N matches assigned or prior; leaves stored string alone', () => {
+    // No assigned/prior → keep (range fallback removed).
+    expect(stripFigureNumberPrefix('Figure – 4 Lift Assembly')).toBe('Figure – 4 Lift Assembly');
+    expect(stripFigureNumberPrefix('Figure - 3 Booster')).toBe('Figure - 3 Booster');
     expect(stripFigureNumberPrefix('Lift Assembly')).toBe('Lift Assembly');
     expect(stripTableNumberPrefix('Table 1-2 – Alpha')).toBe('Alpha');
 
+    // Assigned match strips.
+    expect(stripFigureNumberPrefix('Figure – 4 Lift Assembly', 4)).toBe('Lift Assembly');
+    // Prior (stale array-order) match strips when assigned differs.
+    expect(stripFigureNumberPrefix('Figure – 4 Lift Assembly', 1, 4)).toBe('Lift Assembly');
+
     const stored = 'Figure – 4 Lift Assembly';
-    const html = renderOneFigureHtml('c11', { id: 'x', dataUrl: TINY, caption: stored }, new Map([['c11::x', 1]]));
+    const prior = new Map([['c11::x', 4]]);
+    const html = renderOneFigureHtml(
+      'c11',
+      { id: 'x', dataUrl: TINY, caption: stored },
+      new Map([['c11::x', 1]]),
+      prior,
+    );
     expect(html).toContain('Figure – 1 Lift Assembly');
     expect(html).not.toContain('Figure – 1 Figure – 4');
     expect(stored).toBe('Figure – 4 Lift Assembly'); // unchanged
   });
 
-  it('keeps year-like captions; strips only when N is assigned or a plausible figure index', () => {
+  it('keeps year-like / non-matching captions; strips on assigned or prior only', () => {
     expect(stripFigureNumberPrefix('Figure – 2020 Catalog')).toBe('Figure – 2020 Catalog');
     expect(stripFigureNumberPrefix('Figure - 2024 Release Notes')).toBe('Figure - 2024 Release Notes');
+    // Non-matching N keeps text.
+    expect(stripFigureNumberPrefix('Figure – 9 Other', 1, 2)).toBe('Figure – 9 Other');
     // Assigned match still strips even if large (defensive; real books stay << 1000).
     expect(stripFigureNumberPrefix('Figure – 2020 Catalog', 2020)).toBe('Catalog');
     expect(stripFigureNumberPrefix('Figure – 1 Overview', 1)).toBe('Overview');
+  });
+
+  it("Figure – 3 Booster strips when 3 is assigned or prior array-order number", () => {
+    expect(stripFigureNumberPrefix('Figure – 3 Booster', 3)).toBe('Booster');
+    expect(stripFigureNumberPrefix('Figure - 3 Booster', 1, 3)).toBe('Booster');
+    expect(stripFigureNumberPrefix('Figure – 3 Booster', 1, 2)).toBe('Figure – 3 Booster');
+  });
+
+  it('refuses to strip when a unit/measurement follows the number (valve case)', () => {
+    expect(stripFigureNumberPrefix('Figure – 12 inch valve', 5)).toBe('Figure – 12 inch valve');
+    expect(stripFigureNumberPrefix('Figure – 12 inch valve', 12)).toBe('Figure – 12 inch valve');
+    expect(stripFigureNumberPrefix('Figure – 12 inch valve', 12, 12)).toBe('Figure – 12 inch valve');
+    expect(stripFigureNumberPrefix('Figure – 6 in flange', 6)).toBe('Figure – 6 in flange');
+    expect(stripFigureNumberPrefix('Figure – 90° elbow', 90)).toBe('Figure – 90° elbow');
+    expect(stripFigureNumberPrefix('Figure – 5 psi relief', 5)).toBe('Figure – 5 psi relief');
+    expect(stripFigureNumberPrefix('Figure – 2 gpm orifice', 2)).toBe('Figure – 2 gpm orifice');
+    expect(stripFigureNumberPrefix('Figure – 10 hp motor', 10)).toBe('Figure – 10 hp motor');
+    expect(stripFigureNumberPrefix('Figure – 24 V supply', 24)).toBe('Figure – 24 V supply');
+    expect(stripFigureNumberPrefix('Figure – 5 A fuse', 5)).toBe('Figure – 5 A fuse');
+    expect(stripFigureNumberPrefix('Figure – 50 % open', 50)).toBe('Figure – 50 % open');
+    expect(stripFigureNumberPrefix('Figure – 3" valve', 3)).toBe('Figure – 3" valve');
+    expect(stripFigureNumberPrefix('Figure – 100 mm pipe', 100)).toBe('Figure – 100 mm pipe');
+    expect(stripFigureNumberPrefix('Figure – 2 ft riser', 2)).toBe('Figure – 2 ft riser');
   });
 
   it('does not strip Figure followed by real words, other dashes, or odd spacing', () => {
@@ -333,7 +370,9 @@ describe('stripFigureNumberPrefix is render-only', () => {
     expect(stripFigureNumberPrefix('Fig. – 1 Title')).toBe('Fig. – 1 Title');
     expect(stripFigureNumberPrefix('figure — Overview')).toBe('figure — Overview'); // em dash, no digits
     expect(stripFigureNumberPrefix('FIGURE  3  Title')).toBe('FIGURE  3  Title'); // spaces, no dash
-    expect(stripFigureNumberPrefix('Figure–4 Lift')).toBe('Lift'); // no spaces, plausible index
+    // No spaces: strips only when assigned/prior matches.
+    expect(stripFigureNumberPrefix('Figure–4 Lift')).toBe('Figure–4 Lift');
+    expect(stripFigureNumberPrefix('Figure–4 Lift', 4)).toBe('Lift');
   });
 });
 

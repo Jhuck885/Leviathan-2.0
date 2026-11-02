@@ -980,6 +980,25 @@ export function assignFigureNumbers(
   return out;
 }
 
+/** Pre-print-order figure indexes: walk each section's images[] array order (legacy numbering). */
+export function assignFigureNumbersByArrayOrder(
+  orderedKeys: string[],
+  map: MediaMap
+): Map<string, number> {
+  const out = new Map<string, number>();
+  let n = 0;
+  orderedKeys.forEach((sectionKey) => {
+    const media = map[sectionKey];
+    if (!media) return;
+    (media.images || []).forEach((img) => {
+      if (!img?.id) return;
+      n += 1;
+      out.set(`${sectionKey}::${img.id}`, n);
+    });
+  });
+  return out;
+}
+
 export function newImageId(): string {
   return 'img_' + Date.now() + '_' + Math.random().toString(36).slice(2, 7);
 }
