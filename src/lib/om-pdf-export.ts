@@ -476,7 +476,7 @@ function collectBodyPrintRuns(root: Element): { landscape: boolean; blocks: Node
 export const LANDSCAPE_PRINT_CSS = `
   @page landscape { size: ${PRINT_PAGE.landscape.size}; margin: ${PRINT_PAGE.landscape.margin}; }
   @media print { #om-root { max-width: none !important; } }
-  table.om-print-shell.om-print-landscape { page: landscape; page-break-before: always !important; break-before: page !important; }
+  table.om-print-shell.om-print-landscape { page: landscape; page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
   table.om-print-shell.om-print-landscape + table.om-print-shell { page-break-before: always !important; break-before: page !important; }
 `;
 
@@ -526,6 +526,98 @@ export function installTheadRunningHeader(doc: Document): void {
     majorBreaks = fillShell(doc, table, run.blocks, majorBreaks);
     root.appendChild(table);
   });
+}
+
+/** True when this document already has the shared portrait print stylesheet. */
+function hasOmPrintCss(doc: Document): boolean {
+  if (doc.getElementById('om-print-css')) return true;
+  return Array.from(doc.querySelectorAll('head style')).some((s) =>
+    /@page\s*\{[^}]*\bsize\s*:/.test(s.textContent || '')
+  );
+}
+
+/**
+ * Installs buildPrintCss as #om-print-css when missing. Generate PDF and the page-thumb
+ * layout write it first; Preview relies on this so both paths share one stylesheet.
+ */
+export function ensureOmPrintCss(doc: Document, projectType?: string): void {
+  if (hasOmPrintCss(doc)) return;
+  const root = doc.getElementById('om-root');
+  const htmlBody = root?.innerHTML || '';
+  const type = resolveProjectType(projectType, '', htmlBody);
+  const style = doc.createElement('style');
+  style.id = 'om-print-css';
+  style.textContent = buildPrintCss(brandTableBlue(type), type, bodyPxFromHtml(htmlBody));
+  doc.head.appendChild(style);
+}
+
+/**
+ * Scope the shared print CSS so it styles .om-preview on the builder page without
+ * rewriting the editor chrome (html/body and :root apply under .om-preview only).
+ * @page rules stay global — they only affect printed pages.
+ */
+export function scopePrintCssToPreview(css: string): string {
+  return css
+    .replace(/(^|[,\n])(\s*)html\s*,\s*body\s*\{/g, '$1$2.om-preview, .om-preview #om-root {')
+    .replace(/(^|[,\n])(\s*):root\s*,\s*#om-root\s*\{/g, '$1$2.om-preview, .om-preview #om-root {')
+    .replace(/(^|[,\n])(\s*):root\s*\{/g, '$1$2.om-preview {')
+    .replace(/(^|[,\n])(\s*)#om-root\s*\{/g, '$1$2.om-preview #om-root {');
+}
+
+/**
+ * Shared print install used by Generate PDF, the page-thumb layout, and Preview Document.
+ * Ensures buildPrintCss (#om-print-css), builds om-print-shell / om-print-landscape tables,
+ * and injects LANDSCAPE_PRINT_CSS when needed. One path — no per-division branches.
+ */
+export function prepareOmPrintDocument(doc: Document, projectType?: string): void {
+  ensureOmPrintCss(doc, projectType);
+  installTheadRunningHeader(doc);
+}
+
+/**
+ * Preview Document: install the same print CSS + shells as Generate PDF into `host`.
+ * Opens a book never writes; this is render-only. Uses prepareOmPrintDocument (not a copy).
+ */
+export function mountOmPreviewPrint(host: HTMLElement, htmlBody: string, projectType?: string): void {
+  const doc = document.implementation.createHTMLDocument('om-preview-print');
+  const root = doc.createElement('div');
+  root.id = 'om-root';
+  root.innerHTML = htmlBody;
+  doc.body.appendChild(root);
+  prepareOmPrintDocument(doc, projectType);
+  // Live print CSS (scoped) + landscape CSS — same sheets Generate PDF prints with.
+  const printCss = doc.getElementById('om-print-css');
+  let livePrint = document.getElementById('om-preview-print-css');
+  if (printCss?.textContent) {
+    if (!livePrint) {
+      livePrint = document.createElement('style');
+      livePrint.id = 'om-preview-print-css';
+      document.head.appendChild(livePrint);
+    }
+    // Screen: scoped so builder chrome stays intact. Print: exact same unscoped
+    // buildPrintCss as Generate PDF (@media print) so page breaks/orientation match.
+    livePrint.textContent =
+      scopePrintCssToPreview(printCss.textContent) +
+      '\n@media print {\n' +
+      printCss.textContent +
+      '\n.om-preview{padding:0!important;margin:0!important;border:none!important;border-radius:0!important;max-width:none!important;}\n}\n';
+  } else if (livePrint) {
+    livePrint.remove();
+  }
+  const land = doc.getElementById('om-landscape-print-css');
+  let live = document.getElementById('om-landscape-print-css');
+  if (land) {
+    if (!live) {
+      live = document.createElement('style');
+      live.id = 'om-landscape-print-css';
+      document.head.appendChild(live);
+    }
+    live.textContent = land.textContent;
+  } else if (live) {
+    live.remove();
+  }
+  while (host.firstChild) host.removeChild(host.firstChild);
+  host.appendChild(document.importNode(root, true));
 }
 
 /** Content box of the printed page a body run lands on: the landscape page for a landscape run. */
@@ -690,7 +782,7 @@ export async function exportOmPdf(
     }
   }
 
-  installTheadRunningHeader(w.document);
+  prepareOmPrintDocument(w.document);
 
   try {
     paintLevel1BrandBlue(w.document, brandBlue, brandHeadingColor(type));

@@ -79,6 +79,7 @@ import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { OM_BODY_CSS_VAR, OM_BODY_TYPO, resolveBodyPx } from '@/lib/om-body-typo';
 import { applyMeasuredTocPages, pdfPageCountsBySection, pdfPagesInsertedBefore } from '@/lib/om-toc-paginate';
 import { inertFragment } from '@/lib/om-inert-html';
+import { mountOmPreviewPrint } from '@/lib/om-pdf-export';
 
 type FieldMap = Record<string, string>;
 
@@ -358,9 +359,18 @@ export function OmBuilderCanvas(props: {
   const previewHtml = showPreview ? buildPreviewHTML() : '';
 
   useLayoutEffect(() => {
-    if (!showPreview) return;
     const root = previewRef.current;
+    if (!showPreview) {
+      if (root) while (root.firstChild) root.removeChild(root.firstChild);
+      const live = document.getElementById('om-landscape-print-css');
+      if (live) live.remove();
+      const printCss = document.getElementById('om-preview-print-css');
+      if (printCss) printCss.remove();
+      return;
+    }
     if (!root) return;
+    // Same print CSS + shells as Generate PDF (prepareOmPrintDocument).
+    mountOmPreviewPrint(root, previewHtml, ctx.projectType);
     let cancel = false;
     const run = () => {
       if (!cancel && previewRef.current) setCounted(applyMeasuredTocPages(previewRef.current));
@@ -387,7 +397,7 @@ export function OmBuilderCanvas(props: {
         img.removeEventListener('error', finish);
       });
     };
-  }, [showPreview, previewHtml, previewRef]);
+  }, [showPreview, previewHtml, previewRef, ctx.projectType]);
 
   const updateCount = useCallback(async () => {
     setCounting(true);
@@ -1147,7 +1157,6 @@ export function OmBuilderCanvas(props: {
             ref={previewRef}
             className="om-preview bg-white border border-mci-border rounded-md p-6 mt-6 mb-4"
             style={{ fontFamily: OM_FONT_STACK }}
-            dangerouslySetInnerHTML={{ __html: previewHtml }}
           />
         )}
       </div>

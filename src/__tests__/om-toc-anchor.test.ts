@@ -104,7 +104,7 @@ describe('layoutPrintPages', () => {
 
   it('the running header step is guarded like the others', () => {
     const src = readFileSync('src/lib/om-page-layout.ts', 'utf8');
-    expect(src).toMatch(/step\('running header', \(\) => installTheadRunningHeader\(doc\)\)/);
-    expect(src).not.toMatch(/^\s*installTheadRunningHeader\(doc\);/m);
+    expect(src).toMatch(/step\('running header', \(\) => prepareOmPrintDocument\(doc\)\)/);
+    expect(src).not.toMatch(/^\s*prepareOmPrintDocument\(doc\);/m);
   });
 });

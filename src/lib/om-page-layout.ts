@@ -6,9 +6,8 @@
 // changed: the printed book and the PDF do not depend on anything here.
 // Keep PRINT_STEPS in step with exportOmPdf: a test reads both and fails when they drift.
 
-import { buildPrintCss } from './om-pdf-export';
+import { buildPrintCss, prepareOmPrintDocument } from './om-pdf-export';
 import { bodyPxFromHtml } from './om-body-typo';
-import { installTheadRunningHeader } from './om-pdf-export';
 import { brandTableBlue, brandPageRule, isWetProject } from './brand-logos';
 import { applyMeasuredTocPages } from './om-toc-paginate';
 import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
@@ -23,7 +22,7 @@ import { buildPageModel, clonePage, printedCssText, printSheets, type PageModel 
 /** exportOmPdf's print-window steps, in order (pinned against om-pdf-export.ts by a test). */
 export const PRINT_STEPS = [
   'pruneMntResiduals|restorePsFromMntBleed',
-  'installTheadRunningHeader',
+  'prepareOmPrintDocument',
   'paintLevel1BrandBlue',
   'paintOmTextColors',
   'sanitizePrintForAcrobat',
@@ -166,7 +165,7 @@ export async function layoutPrintPages(
     }
     if (isMntFilterExport(opts.filename, htmlBody)) step('MNT prune', () => pruneMntResiduals(doc));
     else if (type === 'PS') step('PS restore', () => restorePsFromMntBleed(doc));
-    step('running header', () => installTheadRunningHeader(doc));
+    step('running header', () => prepareOmPrintDocument(doc));
     step('level 1 colour', () => paintLevel1BrandBlue(doc, brandTableBlue(type), brandHeadingColor(type)));
     step('text colour', () => paintOmTextColors(doc));
     step('Acrobat sanitize', () => sanitizePrintForAcrobat(doc));
