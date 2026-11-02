@@ -13,11 +13,16 @@ import {
 } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import {
+  buildPrintCss,
   exportOmPdf,
   LANDSCAPE_PRINT_CSS,
   mountOmPreviewPrint,
   prepareOmPrintDocument,
+  scopePrintCssToPreview,
 } from '@/lib/om-pdf-export';
+import { brandTableBlue } from '@/lib/brand-logos';
+import { bodyPxFromHtml } from '@/lib/om-body-typo';
+import { PRINT_PAGE } from '@/lib/om-print-pages';
 import { writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { PDFDocument } from 'pdf-lib';
 import type { CustomSection } from '@/components/OmSectionInsert';
@@ -123,7 +128,8 @@ describe('FB/ps-go-by custom L3 landscape + after-text figure', () => {
     const host = document.createElement('div');
     host.className = 'om-preview';
     document.body.appendChild(host);
-    mountOmPreviewPrint(host, html().replace(/<img [^>]*>/g, ''));
+    const body = html().replace(/<img [^>]*>/g, '');
+    mountOmPreviewPrint(host, body, 'FB');
     const root = host.querySelector('#om-root');
     expect(root).toBeTruthy();
     const land = host.querySelector('table.om-print-shell.om-print-landscape');
@@ -135,6 +141,46 @@ describe('FB/ps-go-by custom L3 landscape + after-text figure', () => {
     expect(document.getElementById('om-landscape-print-css')!.textContent).toBe(LANDSCAPE_PRINT_CSS);
     // Shared function path: prepareOmPrintDocument is what mount calls
     expect(prepareOmPrintDocument).toBeTypeOf('function');
+  });
+
+  it('Preview and Generate PDF share buildPrintCss (page-orientation parity)', async () => {
+    const body = html().replace(/<img [^>]*>/g, '');
+    const expected = buildPrintCss(brandTableBlue('FB'), 'FB', bodyPxFromHtml(body));
+    // Generate PDF window gets #om-print-css = buildPrintCss
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    const win = frame.contentWindow!;
+    const w = { document: win.document, alert: () => {}, focus: () => {}, close: () => {}, print: () => {} };
+    vi.stubGlobal('open', () => w);
+    await exportOmPdf(body, 'x.pdf', undefined, 'FB', overrides);
+    const genCss =
+      win.document.getElementById('om-print-css')?.textContent ||
+      Array.from(win.document.querySelectorAll('head style'))
+        .map((s) => s.textContent || '')
+        .find((s) => s.includes('@page { size:')) ||
+      '';
+    expect(genCss).toBe(expected);
+    expect(genCss).toContain(`@page { size: ${PRINT_PAGE.portrait.size}`);
+    expect(win.document.getElementById('om-landscape-print-css')!.textContent).toBe(LANDSCAPE_PRINT_CSS);
+    const genLand = win.document.querySelector('table.om-print-shell.om-print-landscape');
+    expect(genLand?.textContent).toContain('Station Nameplate Schema');
+
+    // Preview installs the same stylesheet (scoped under .om-preview) + same landscape CSS/shell
+    const host = document.createElement('div');
+    host.className = 'om-preview';
+    document.body.appendChild(host);
+    mountOmPreviewPrint(host, body, 'FB');
+    const prevCss = document.getElementById('om-preview-print-css')?.textContent || '';
+    expect(prevCss).toBe(scopePrintCssToPreview(expected));
+    expect(prevCss).toContain(`@page { size: ${PRINT_PAGE.portrait.size}`);
+    expect(prevCss).toMatch(/font-size:\s*\d+px/);
+    expect(document.getElementById('om-landscape-print-css')!.textContent).toBe(LANDSCAPE_PRINT_CSS);
+    const prevLand = host.querySelector('table.om-print-shell.om-print-landscape');
+    expect(prevLand?.textContent).toContain('Station Nameplate Schema');
+    expect(prevLand?.textContent).toContain('Part Number Breakdown');
+    // Same landscape section + figure in the shared shell (Generate may ASCII-fold dashes in sanitize).
+    const norm = (s: string) => s.replace(/[\u2013\u2014-]/g, '-').replace(/\s+/g, ' ').trim();
+    expect(norm(prevLand?.textContent || '')).toBe(norm(genLand?.textContent || ''));
   });
 
   it('text PDF has a landscape page size for the L3 section', async () => {

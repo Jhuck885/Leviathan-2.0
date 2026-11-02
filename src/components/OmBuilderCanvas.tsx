@@ -364,11 +364,13 @@ export function OmBuilderCanvas(props: {
       if (root) while (root.firstChild) root.removeChild(root.firstChild);
       const live = document.getElementById('om-landscape-print-css');
       if (live) live.remove();
+      const printCss = document.getElementById('om-preview-print-css');
+      if (printCss) printCss.remove();
       return;
     }
     if (!root) return;
-    // Same print shells / landscape CSS as Generate PDF (prepareOmPrintDocument).
-    mountOmPreviewPrint(root, previewHtml);
+    // Same print CSS + shells as Generate PDF (prepareOmPrintDocument).
+    mountOmPreviewPrint(root, previewHtml, ctx.projectType);
     let cancel = false;
     const run = () => {
       if (!cancel && previewRef.current) setCounted(applyMeasuredTocPages(previewRef.current));
@@ -395,7 +397,7 @@ export function OmBuilderCanvas(props: {
         img.removeEventListener('error', finish);
       });
     };
-  }, [showPreview, previewHtml, previewRef]);
+  }, [showPreview, previewHtml, previewRef, ctx.projectType]);
 
   const updateCount = useCallback(async () => {
     setCounting(true);
