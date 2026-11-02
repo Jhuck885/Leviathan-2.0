@@ -594,10 +594,13 @@ export function mountOmPreviewPrint(host: HTMLElement, htmlBody: string, project
       livePrint.id = 'om-preview-print-css';
       document.head.appendChild(livePrint);
     }
-    // Drop builder chrome on .om-preview (Tailwind p-6/border) so print box matches Generate.
+    // Screen: scoped so builder chrome stays intact. Print: exact same unscoped
+    // buildPrintCss as Generate PDF (@media print) so page breaks/orientation match.
     livePrint.textContent =
       scopePrintCssToPreview(printCss.textContent) +
-      '\n.om-preview{padding:0!important;margin:0!important;border:none!important;border-radius:0!important;max-width:none!important;}';
+      '\n@media print {\n' +
+      printCss.textContent +
+      '\n.om-preview{padding:0!important;margin:0!important;border:none!important;border-radius:0!important;max-width:none!important;}\n}\n';
   } else if (livePrint) {
     livePrint.remove();
   }

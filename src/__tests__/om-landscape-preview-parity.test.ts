@@ -173,6 +173,9 @@ describe('FB/ps-go-by custom L3 landscape + after-text figure', () => {
     const prevCss = document.getElementById('om-preview-print-css')?.textContent || '';
     const scoped = scopePrintCssToPreview(expected);
     expect(prevCss.startsWith(scoped)).toBe(true);
+    // Print path uses the same unscoped buildPrintCss as Generate (inside @media print).
+    expect(prevCss).toContain('@media print');
+    expect(prevCss).toContain(expected.trim().slice(0, 80));
     expect(prevCss).toContain(`@page { size: ${PRINT_PAGE.portrait.size}`);
     expect(prevCss).toMatch(/\.om-preview\s*\{[^}]*padding:\s*0/);
     expect(prevCss).toMatch(/font-size:\s*\d+px/);
