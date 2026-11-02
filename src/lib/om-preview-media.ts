@@ -3,6 +3,7 @@ import {
   type SectionTable,
   type SectionTextBox,
   assignFigureNumbers,
+  assignFigureNumbersByArrayOrder,
   tableHeaderBlue,
   getMedia,
   equalColWidths,
@@ -241,7 +242,8 @@ export function renderMediaHtml(
   projectType: string,
   tableCaptions?: Map<string, string>,
   safetyLegend?: unknown,
-  renderTextBox?: (box: SectionTextBox) => string
+  renderTextBox?: (box: SectionTextBox) => string,
+  priorNums?: Map<string, number>,
 ): string {
   const captions = tableCaptions || lastTableCaptions;
   const media = getMedia(mediaMap, sectionKey);
@@ -272,7 +274,7 @@ export function renderMediaHtml(
       // on the figure-after slot (freeze parity for books with no image moves).
       if (!orderedImages.has(ref.id)) return;
       const img = media.images.find((row) => row.id === ref.id);
-      if (img) html += renderOneFigureHtml(sectionKey, img, figureNums);
+      if (img) html += renderOneFigureHtml(sectionKey, img, figureNums, priorNums);
       return;
     }
     if (ref.kind === 'box') {
@@ -397,10 +399,13 @@ export function buildFigureMap(
   fixedIds: string[],
   customByMajor: Record<number, { id: string }[]>,
   numberOverrides?: Record<string, string>
-): Map<string, number> {
+): { figureNums: Map<string, number>; priorNums: Map<string, number> } {
   const keys = includeStoredFigureKeys(orderedMediaKeys(fixedIds, customByMajor, numberOverrides), mediaMap);
   lastTableCaptions = buildPrintTableCaptionMap(mediaMap, fixedIds, customByMajor, numberOverrides);
-  return assignFigureNumbers(keys, mediaMap);
+  return {
+    figureNums: assignFigureNumbers(keys, mediaMap),
+    priorNums: assignFigureNumbersByArrayOrder(keys, mediaMap),
+  };
 }
 
 /** The "Table M-N" caption of every grid table, keyed `sectionKey::tableId`, exactly as buildFigureMap sets them for print. */

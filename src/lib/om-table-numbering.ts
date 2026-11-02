@@ -1,6 +1,6 @@
 
 
-import { type MediaMap, type SectionTable, getMedia } from './om-media';
+import { type MediaMap, type SectionTable, getMedia, ensureBlockOrder } from './om-media';
 
 export function isGridTable(t: SectionTable): boolean {
   return (t.variant || 'grid') === 'grid';
@@ -110,6 +110,33 @@ export function nextTableCaptionForMajor(
   return nextTableCaption(captionMajor, mediaMap, keys);
 }
 
+
+/**
+ * Tables in PRINT order for M-N numbering: ensureBlockOrder table refs (matches
+ * renderMediaHtml). When blockOrder matches tables[] this is byte-identical to
+ * walking tables[]. Does not mutate tables[] / titles.
+ */
+export function tablesInPrintOrder(m: Parameters<typeof ensureBlockOrder>[0] | undefined): SectionTable[] {
+  if (!m) return [];
+  const tables = ((m as { tables?: SectionTable[] }).tables || []).filter((t): t is SectionTable => !!t && !!t.id);
+  if (!tables.length) return [];
+  const byId = new Map(tables.map((t) => [t.id, t]));
+  const order = ensureBlockOrder(m).filter((ref) => ref.kind === 'table');
+  const out: SectionTable[] = [];
+  const seen = new Set<string>();
+  for (const ref of order) {
+    const t = byId.get(ref.id);
+    if (!t || seen.has(t.id)) continue;
+    seen.add(t.id);
+    out.push(t);
+  }
+  for (const t of tables) {
+    if (seen.has(t.id)) continue;
+    out.push(t);
+  }
+  return out;
+}
+
 export function buildTableCaptionMap(
   mediaMap: MediaMap,
   orderedKeys: string[],
@@ -121,7 +148,7 @@ export function buildTableCaptionMap(
   orderedKeys.forEach((sectionKey) => {
     const major = majorFromMediaKey(sectionKey, customByMajor, numberOverrides);
     if (!major) return;
-    (getMedia(mediaMap, sectionKey).tables || []).forEach((tbl) => {
+    tablesInPrintOrder(getMedia(mediaMap, sectionKey)).forEach((tbl) => {
       if (!isNumberedTable(tbl)) return;
       const next = (counters.get(major) || 0) + 1;
       counters.set(major, next);

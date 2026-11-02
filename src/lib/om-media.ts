@@ -930,6 +930,39 @@ export function equalColWidths(count: number): number[] {
   return widths;
 }
 
+
+/**
+ * Figures in PRINT order for numbering: before-body first (images[] order among
+ * before), then after-body — blockOrder when imagesJoined, else images[] after order.
+ * Does not mutate images[] / captions (open never writes).
+ */
+export function imagesInPrintOrder(m: SectionMedia | undefined): SectionImage[] {
+  if (!m) return [];
+  const images = (m.images || []).filter((img): img is SectionImage => !!img && !!img.id);
+  const before = images.filter((img) => img.placement === 'before');
+  const after = images.filter((img) => img.placement !== 'before');
+  const joinedIds = orderedImageIds(m);
+  if (!joinedIds.size) {
+    return [...before, ...after];
+  }
+  const byId = new Map(after.map((img) => [img.id, img]));
+  const orderedAfter: SectionImage[] = [];
+  const seen = new Set<string>();
+  for (const ref of ensureBlockOrder(m)) {
+    if (ref.kind !== 'image' || !joinedIds.has(ref.id) || seen.has(ref.id)) continue;
+    const img = byId.get(ref.id);
+    if (!img) continue;
+    seen.add(ref.id);
+    orderedAfter.push(img);
+  }
+  // Any after-body not in the joined set stays on the figure-after slot (images[] order).
+  for (const img of after) {
+    if (seen.has(img.id)) continue;
+    orderedAfter.push(img);
+  }
+  return [...before, ...orderedAfter];
+}
+
 export function assignFigureNumbers(
   orderedKeys: string[],
   map: MediaMap
@@ -939,8 +972,26 @@ export function assignFigureNumbers(
   orderedKeys.forEach((sectionKey) => {
     const media = map[sectionKey];
     if (!media) return;
+    imagesInPrintOrder(media).forEach((img) => {
+      n += 1;
+      out.set(`${sectionKey}::${img.id}`, n);
+    });
+  });
+  return out;
+}
+
+/** Pre-print-order figure indexes: walk each section's images[] array order (legacy numbering). */
+export function assignFigureNumbersByArrayOrder(
+  orderedKeys: string[],
+  map: MediaMap
+): Map<string, number> {
+  const out = new Map<string, number>();
+  let n = 0;
+  orderedKeys.forEach((sectionKey) => {
+    const media = map[sectionKey];
+    if (!media) return;
     (media.images || []).forEach((img) => {
-      if (!img) return;
+      if (!img?.id) return;
       n += 1;
       out.set(`${sectionKey}::${img.id}`, n);
     });
