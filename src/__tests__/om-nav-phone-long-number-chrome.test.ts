@@ -40,15 +40,7 @@ import { canvasKeyFor } from '@/lib/om-nav-pane';
 window.__key = canvasKeyFor;
 function App({ c }) {
   const t = getOmTemplate(c.projectType, { wetTemplateId: c.wetTemplateId, psTemplateId: c.psTemplateId, docType: c.docType, documentNumber: c.documentNumber });
-  // Empty plh-goby packs to ~7 print pages once keep-head chains empty majors; fill every field so
-  // Pages still has >8 buttons and the phone-wide path is exercised (content unchanged vs empty, only denser).
-  const [fields, setFields] = useState(() => {
-    const empty = t.emptyFieldMap();
-    const filler = Array.from({ length: 12 }, (_, i) =>
-      'Phone fixture body line ' + (i + 1) + ': pumps, valves, HMI alarms, and maintenance notes for pagination.'
-    ).join(' ');
-    return Object.fromEntries(Object.keys(empty).map((k) => [k, filler]));
-  });
+  const [fields, setFields] = useState(t.emptyFieldMap());
   const [so, setSo] = useState(emptySectionOverrides());
   const [openMajors, setOpenMajors] = useState({ 2: true, 5: true });
   const [openSubs, setOpenSubs] = useState({ '2.1': true, '2.2': true });
