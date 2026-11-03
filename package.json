@@ -27,7 +27,8 @@
     "zod": "^3.24.1",
     "clsx": "^2.1.1",
     "tailwind-merge": "^2.6.0",
-    "pdf-lib": "^1.17.1"
+    "pdf-lib": "^1.17.1",
+    "pdfjs-dist": "^4.10.38"
   },
   "devDependencies": {
     "@eslint/eslintrc": "^3.3.7",

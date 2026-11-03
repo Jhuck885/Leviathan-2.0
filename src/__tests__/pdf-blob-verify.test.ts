@@ -143,4 +143,26 @@ describe('client upload + verify', () => {
     expect(await uploadPdfToBlob(file)).toEqual({ pathname: 'om-pdfs/a-y.pdf', size: 10 });
     warn.mockRestore();
   });
+
+  it('forwards onUploadProgress into @vercel/blob/client upload', async () => {
+    const onUploadProgress = vi.fn();
+    uploadMock.mockImplementationOnce(async (_path, _body, opts) => {
+      opts?.onUploadProgress?.({ loaded: 5, total: 10, percentage: 50 });
+      return { pathname: 'om-pdfs/a-z.pdf' };
+    });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"ok":true}', { status: 200 })));
+    expect(await uploadPdfToBlob(file, { onUploadProgress })).toEqual({
+      pathname: 'om-pdfs/a-z.pdf',
+      size: 10,
+    });
+    expect(onUploadProgress).toHaveBeenCalledWith({ loaded: 5, total: 10, percentage: 50 });
+    expect(uploadMock.mock.calls[0][2]).toEqual(
+      expect.objectContaining({
+        access: 'private',
+        handleUploadUrl: '/api/pdf-blobs/upload',
+        contentType: 'application/pdf',
+        onUploadProgress,
+      })
+    );
+  });
 });
