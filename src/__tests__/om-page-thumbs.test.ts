@@ -248,10 +248,13 @@ describe('om-page-layout follows Generate PDF', () => {
     const ordered = steps.filter((s, i) => s !== steps[i - 1]);
     expect(ordered).toEqual([...PRINT_STEPS]);
     const mine = readFileSync(join(__dirname, '../lib/om-page-layout.ts'), 'utf8');
-    const fnBody = mine.slice(mine.indexOf('export async function layoutPrintPages'));
+    // Shared PRINT_STEPS live in runPrintStepsThroughToc (layoutPrintPages + measureTocPagesAsPrint).
+    const fnBody = mine.slice(mine.indexOf('export async function runPrintStepsThroughToc'));
     const myCalls = Array.from(fnBody.matchAll(new RegExp(`\\b(${names.join('|')})\\(`, 'g')), (m) => m[1]);
     const mySteps = myCalls.map((c) => PRINT_STEPS.find((s) => s.split('|').includes(c))!).filter((s, i, a) => s !== a[i - 1]);
     expect(mySteps).toEqual([...PRINT_STEPS]);
+    expect(mine).toMatch(/layoutPrintPages[\s\S]*runPrintStepsThroughToc\(/);
+    expect(mine).toMatch(/measureTocPagesAsPrint[\s\S]*runPrintStepsThroughToc\(/);
   });
 
   it('resolves the project type as exportOmPdf does', () => {
