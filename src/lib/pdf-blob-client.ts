@@ -4,14 +4,28 @@ import { PDF_BLOB_PREFIX, PDF_NOT_A_PDF, hasPdfMagic } from './pdf-blob-config';
 /** Pathnames uploaded in this browser session that no saved draft can reference yet. */
 const uploadedThisSession = new Set<string>();
 
+/** Progress event from @vercel/blob/client upload (loaded / total / percentage). */
+export type PdfUploadProgress = { loaded: number; total: number; percentage: number };
+
+export type UploadPdfToBlobOptions = {
+  onUploadProgress?: (event: PdfUploadProgress) => void;
+  /** Forwarded to @vercel/blob/client upload — abort cancels the in-flight PUT. */
+  abortSignal?: AbortSignal;
+};
+
 /** Upload a PDF to the private store via the auth-gated token route. Throws with a readable message. */
-export async function uploadPdfToBlob(file: File): Promise<SectionPdfBlobRef> {
+export async function uploadPdfToBlob(
+  file: File,
+  opts: UploadPdfToBlobOptions = {}
+): Promise<SectionPdfBlobRef> {
   const { upload } = await import('@vercel/blob/client');
   const safe = file.name.replace(/[^A-Za-z0-9._-]+/g, '_').replace(/\.pdf$/i, '').slice(0, 80) || 'pack';
   const res = await upload(`${PDF_BLOB_PREFIX}${safe}.pdf`, file, {
     access: 'private',
     handleUploadUrl: '/api/pdf-blobs/upload',
     contentType: 'application/pdf',
+    onUploadProgress: opts.onUploadProgress,
+    abortSignal: opts.abortSignal,
   });
   uploadedThisSession.add(res.pathname);
   try {
@@ -76,6 +90,8 @@ type UploadAndSaveDeps = {
   upload?: (file: File) => Promise<SectionPdfBlobRef>;
   schedule?: (fn: () => void) => void;
   requestSave?: () => void;
+  onUploadProgress?: (event: PdfUploadProgress) => void;
+  abortSignal?: AbortSignal;
 };
 
 /**
@@ -84,7 +100,12 @@ type UploadAndSaveDeps = {
  * after the caller has put the attachment into the media map. No save on failure.
  */
 export async function uploadPdfAndScheduleSave(file: File, deps: UploadAndSaveDeps = {}): Promise<SectionPdfBlobRef> {
-  const ref = await (deps.upload || uploadPdfToBlob)(file);
+  const ref = await (deps.upload
+    ? deps.upload(file)
+    : uploadPdfToBlob(file, {
+        onUploadProgress: deps.onUploadProgress,
+        abortSignal: deps.abortSignal,
+      }));
   const requestSave = deps.requestSave || (() => window.dispatchEvent(new Event(DRAFT_SAVE_EVENT)));
   (deps.schedule || ((fn) => window.setTimeout(fn, 0)))(requestSave);
   return ref;
