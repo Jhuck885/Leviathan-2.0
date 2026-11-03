@@ -576,7 +576,8 @@ export function prepareOmPrintDocument(doc: Document, projectType?: string): voi
 
 /**
  * Preview Document: install the same print CSS + shells as Generate PDF into `host`.
- * Opens a book never writes; this is render-only. Uses prepareOmPrintDocument (not a copy).
+ * Opens a book never writes; this is render-only. Uses prepareOmPrintDocument +
+ * sanitizePrintForAcrobat (dash/ASCII fold) — same print prep Generate PDF uses.
  */
 export function mountOmPreviewPrint(host: HTMLElement, htmlBody: string, projectType?: string): void {
   const doc = document.implementation.createHTMLDocument('om-preview-print');
@@ -585,6 +586,8 @@ export function mountOmPreviewPrint(host: HTMLElement, htmlBody: string, project
   root.innerHTML = htmlBody;
   doc.body.appendChild(root);
   prepareOmPrintDocument(doc, projectType);
+  // Same Acrobat text fold Generate PDF runs (en/em dash → ASCII "-") so Preview matches print.
+  sanitizePrintForAcrobat(doc);
   // Live print CSS (scoped) + landscape CSS — same sheets Generate PDF prints with.
   const printCss = doc.getElementById('om-print-css');
   let livePrint = document.getElementById('om-preview-print-css');
