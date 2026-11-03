@@ -659,9 +659,11 @@ function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], m
         el.classList?.contains('om-table-block') ||
         el.querySelector?.('.om-table-block, table.om-grid, table.om-table')
       );
+      const holdsFigure = !!(el.classList?.contains('om-figure') || el.querySelector?.('.om-figure'));
       if (el.matches?.('.om-table-keep') || el.querySelector?.('.om-table-keep')) {
         row.className = 'om-shell-keep';
-      } else if (holdsTable || el.classList?.contains('om-figure')) {
+      } else if (holdsTable || holdsFigure) {
+        // Tables and figures may span pages: flow the shell row, keep the heading via break-after.
         row.className = 'om-shell-flow';
       } else if (el.classList?.contains('om-keep-head') || el.tagName === 'P') {
         row.className = 'om-shell-keep';

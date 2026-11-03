@@ -1,19 +1,14 @@
-
+/**
+ * Keep a printed heading with the first content that follows it.
+ *
+ * Headings that would otherwise sit alone at the foot of a page (a parent before its first child,
+ * or a title before a table or figure) are wrapped with that following block in `.om-keep-head`.
+ * The print shell then keeps short wraps whole, and flowing wraps (tables / figures) still honor
+ * `break-after: avoid` on the heading so the title moves onto the next page with the first rows.
+ */
 
 function isHeadingEl(el: Element): boolean {
   return el.tagName === 'H2' || el.tagName === 'H3' || el.tagName === 'H4';
-}
-
-function isBlockedFollower(node: Node): boolean {
-  if (node.nodeType !== 1) return false;
-  const el = node as Element;
-  // A table kept on one page takes its heading along with it.
-  if (el.matches('.om-table-keep') || el.querySelector('.om-table-keep')) return false;
-  return (
-    el.tagName === 'TABLE' ||
-    el.classList.contains('om-table-block') ||
-    el.classList.contains('om-figure')
-  );
 }
 
 function isEmptyBlock(node: Node): boolean {
@@ -32,8 +27,8 @@ const KEEP_HEAD_PRINT_CSS = `
 #om-root h4.om-sub-heading,
 #om-root .om-major-heading,
 #om-root .om-sub-heading {
-  page-break-after: auto !important;
-  break-after: auto !important;
+  page-break-after: avoid !important;
+  break-after: avoid !important;
   page-break-inside: avoid !important;
   break-inside: avoid !important;
 }
@@ -60,6 +55,11 @@ function ensureKeepHeadStyle(doc: Document): void {
   (doc.head || doc.documentElement).appendChild(style);
 }
 
+/**
+ * Wrap each heading with every consecutive heading that follows it and with the first non-heading
+ * block after that chain (paragraph, table, figure, …). Empty blocks between them are skipped.
+ * A heading with nothing after it still gets a wrap so the keep-with-next CSS applies.
+ */
 export function glueHeadingToFollowingContent(doc: Document, blocks: Node[]): Node[] {
   ensureKeepHeadStyle(doc);
   const out: Node[] = [];
@@ -72,20 +72,23 @@ export function glueHeadingToFollowingContent(doc: Document, blocks: Node[]): No
     const wrap = doc.createElement('div');
     wrap.className = 'om-keep-head';
     wrap.appendChild(node);
+    let last = i;
     let j = i + 1;
-    while (j < blocks.length && isEmptyBlock(blocks[j])) {
+    while (j < blocks.length && isEmptyBlock(blocks[j]!)) j += 1;
+    // Parent before first child: keep the chain of headings in one wrap.
+    while (j < blocks.length && blocks[j]!.nodeType === 1 && isHeadingEl(blocks[j]! as Element)) {
+      wrap.appendChild(blocks[j]!);
+      last = j;
       j += 1;
+      while (j < blocks.length && isEmptyBlock(blocks[j]!)) j += 1;
     }
+    // First real content after the heading chain (body, table, figure, …).
     if (j < blocks.length) {
-      const follow = blocks[j];
-      if (follow.nodeType === 1 && (isHeadingEl(follow as Element) || isBlockedFollower(follow))) {
-        out.push(wrap);
-        continue;
-      }
-      wrap.appendChild(follow);
-      i = j;
+      wrap.appendChild(blocks[j]!);
+      last = j;
     }
     out.push(wrap);
+    i = last;
   }
   return out;
 }
