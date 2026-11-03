@@ -33,9 +33,9 @@ describe('renderPdfFirstPageThumb', () => {
       asObjectUrl: false,
       createCanvas: (w, h) => {
         const c = createCanvas(w, h) as Canvas & {
-          toDataURL: (type?: string, _q?: number) => string;
+          toDataURL: (type?: string) => string;
         };
-        c.toDataURL = (type = 'image/png', _q = 0.72) => {
+        c.toDataURL = (type = 'image/png') => {
           const mime = type.includes('jpeg') ? 'image/jpeg' : 'image/png';
           const buf = mime === 'image/jpeg' ? c.toBuffer('image/jpeg') : c.toBuffer('image/png');
           return `data:${mime};base64,${buf.toString('base64')}`;
