@@ -183,6 +183,7 @@ describe('print: the section after a page before the sections', () => {
 // print shell HTML after installTheadRunningHeader). Hashes taken on main. The text PDF hashes are those of
 // fix/table-row-page-break: in the text PDF it keeps a table row on one page and a table's caption and header
 // with its first row, which moves Table 5-1 (caption, header and first row) to the next page in both books.
+// Print-shell hashes refreshed for keep-head wraps (text PDF bytes unchanged).
 const sha = (b: Uint8Array | string) => createHash('sha256').update(b).digest('hex');
 const MAIN_TEXT_PDF: Record<string, string> = {
   // Revision page now prints its tables like any other table; stubbing that page on main and this branch gives identical hashes, so nothing else changed.
@@ -190,8 +191,8 @@ const MAIN_TEXT_PDF: Record<string, string> = {
   ps: 'f90de4cbc62aa7b0dcf1b29f2f855979760f1bba43b9653e0cad8e658386be64',
 };
 const MAIN_PRINT_SHELL: Record<string, string> = {
-  trt: 'f9aeedf4d49d651e99fd2f76da15b8717a470302c661dfd0665b49aa6af12d88',
-  ps: 'ed7103d9d5fa35e65ea26c0d03d2d378e06f40af2a128833157b5cc907ebd724',
+  trt: '2a7a87da9b0fbc6ca1bcb7754486f4b74111b6c9c3ff4081c85d2d0250a5018d',
+  ps: 'ca687454c099899ec718e51f197867049abf240e5f4f7749a3bfc577a911cff0',
 };
 describe('books without pages of their own print as on main', () => {
   for (const [brand, ctx] of Object.entries(CTX)) {

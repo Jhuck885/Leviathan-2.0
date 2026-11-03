@@ -263,11 +263,13 @@ describe('keepTogether', () => {
     expect(sha(manual(odd))).toBe(MAIN_HASH);
   });
 
-  it('without the option the table flows apart from its heading as before', () => {
+  it('without the option the heading still stays with its table; the table shell flows', () => {
+    // keep-head glues the heading to the table even when keepTogether is off; the option only
+    // forces om-table-keep / om-shell-keep (whole table on one page when it fits).
     const doc = printShell(checklistTable());
     const row = rowOf(doc, '.om-table-block');
     expect(row.className).toBe('om-shell-flow');
-    expect(row.textContent).not.toContain('Inspection Checklist');
+    expect(row.textContent).toContain('Inspection Checklist');
   });
 });
 
