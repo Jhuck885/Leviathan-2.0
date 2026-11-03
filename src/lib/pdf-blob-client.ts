@@ -9,6 +9,8 @@ export type PdfUploadProgress = { loaded: number; total: number; percentage: num
 
 export type UploadPdfToBlobOptions = {
   onUploadProgress?: (event: PdfUploadProgress) => void;
+  /** Forwarded to @vercel/blob/client upload — abort cancels the in-flight PUT. */
+  abortSignal?: AbortSignal;
 };
 
 /** Upload a PDF to the private store via the auth-gated token route. Throws with a readable message. */
@@ -23,6 +25,7 @@ export async function uploadPdfToBlob(
     handleUploadUrl: '/api/pdf-blobs/upload',
     contentType: 'application/pdf',
     onUploadProgress: opts.onUploadProgress,
+    abortSignal: opts.abortSignal,
   });
   uploadedThisSession.add(res.pathname);
   try {
@@ -88,6 +91,7 @@ type UploadAndSaveDeps = {
   schedule?: (fn: () => void) => void;
   requestSave?: () => void;
   onUploadProgress?: (event: PdfUploadProgress) => void;
+  abortSignal?: AbortSignal;
 };
 
 /**
@@ -98,7 +102,10 @@ type UploadAndSaveDeps = {
 export async function uploadPdfAndScheduleSave(file: File, deps: UploadAndSaveDeps = {}): Promise<SectionPdfBlobRef> {
   const ref = await (deps.upload
     ? deps.upload(file)
-    : uploadPdfToBlob(file, { onUploadProgress: deps.onUploadProgress }));
+    : uploadPdfToBlob(file, {
+        onUploadProgress: deps.onUploadProgress,
+        abortSignal: deps.abortSignal,
+      }));
   const requestSave = deps.requestSave || (() => window.dispatchEvent(new Event(DRAFT_SAVE_EVENT)));
   (deps.schedule || ((fn) => window.setTimeout(fn, 0)))(requestSave);
   return ref;

@@ -1,6 +1,6 @@
 'use client';
 
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { packPageCount } from '@/lib/om-toc-paginate';
 import {
   type SectionMedia,
@@ -40,14 +40,63 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
   const [pending, setPending] = useState<PendingUpload | null>(null);
   /** Session-only thumbs keyed by attachment id — never written into drafts. */
   const [thumbs, setThumbs] = useState<Record<string, string>>({});
+  const thumbsRef = useRef<Record<string, string>>({});
+  const uploadAbortRef = useRef<AbortController | null>(null);
+  const cancelledRef = useRef(false);
   const pdfs = media.pdfs || [];
   const isPack = isPdfPackSection(sectionId);
+
+  useEffect(() => {
+    thumbsRef.current = thumbs;
+  }, [thumbs]);
+
+  // Revoke blob: object URLs on unmount so session thumbs do not leak.
+  useEffect(() => {
+    return () => {
+      for (const u of Object.values(thumbsRef.current)) {
+        if (typeof u === 'string' && u.startsWith('blob:')) {
+          try { URL.revokeObjectURL(u); } catch { /* ignore */ }
+        }
+      }
+    };
+  }, []);
+
+  function revokeThumbUrl(url: string | undefined) {
+    if (url && url.startsWith('blob:')) {
+      try { URL.revokeObjectURL(url); } catch { /* ignore */ }
+    }
+  }
 
   function scheduleThumb(id: string, dataUrl: string) {
     void renderPdfFirstPageThumb(dataUrl).then((url) => {
       if (!url) return;
-      setThumbs((prev) => (prev[id] ? prev : { ...prev, [id]: url }));
+      setThumbs((prev) => {
+        if (prev[id]) {
+          revokeThumbUrl(url); // lost the race; drop the new one
+          return prev;
+        }
+        return { ...prev, [id]: url };
+      });
     });
+  }
+
+  function cancelUpload() {
+    cancelledRef.current = true;
+    uploadAbortRef.current?.abort();
+    uploadAbortRef.current = null;
+    setPending(null);
+    setBusy(false);
+  }
+
+  function isAbortError(err: unknown): boolean {
+    if (!err) return false;
+    if (typeof DOMException !== 'undefined' && err instanceof DOMException && err.name === 'AbortError') {
+      return true;
+    }
+    if (err instanceof Error && (err.name === 'AbortError' || /aborted|AbortError/i.test(err.message))) {
+      return true;
+    }
+    return cancelledRef.current;
   }
 
   async function attachOne(file: File, currentPdfs: SectionPdfAttachment[]): Promise<SectionPdfAttachment[] | null> {
@@ -71,6 +120,9 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     }
 
     const pendingKey = newPdfId();
+    cancelledRef.current = false;
+    const ac = new AbortController();
+    uploadAbortRef.current = ac;
     setPending({
       key: pendingKey,
       fileName: file.name,
@@ -85,6 +137,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       reader.onerror = () => reject(new Error('Could not read PDF file.'));
       reader.readAsDataURL(file);
     });
+    if (cancelledRef.current || ac.signal.aborted) return null;
 
     let pageCount: number | null = null;
     try {
@@ -96,6 +149,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     } catch {
       pageCount = null; // unknown: the pack shows a warning instead of counting 0
     }
+    if (cancelledRef.current || ac.signal.aborted) return null;
 
     setPending((p) =>
       p && p.key === pendingKey
@@ -108,6 +162,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     let blob: SectionPdfAttachment['blob'];
     try {
       blob = await uploadPdfAndScheduleSave(file, {
+        abortSignal: ac.signal,
         onUploadProgress: (ev) => {
           const pct = Math.max(0, Math.min(100, Math.round(ev.percentage)));
           setPending((p) =>
@@ -118,6 +173,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
         },
       });
     } catch (err) {
+      if (isAbortError(err)) return null;
       if (err instanceof PdfInvalidError) {
         alert(err.message);
         return null;
@@ -132,6 +188,8 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
         `${err instanceof Error ? err.message : 'PDF upload failed.'}\n\nThe PDF is attached for this session only; re-attach it after reload.`
       );
     }
+    if (cancelledRef.current || ac.signal.aborted) return null;
+    uploadAbortRef.current = null;
 
     const att: SectionPdfAttachment = {
       id: newPdfId(),
@@ -185,24 +243,41 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     void attachFiles(list);
   }
 
+  /** Nested dragenter/leave counter so moving over children does not clear the target. */
+  const dragDepth = useRef(0);
+
+  function onDragEnter(e: React.DragEvent) {
+    if (!ATTACH_PDF_ENABLED) return;
+    e.preventDefault();
+    e.stopPropagation();
+    dragDepth.current += 1;
+    // Always set true — do not gate on dragOver (stale closure vs nested enter/leave).
+    setDragOver(true);
+  }
+
   function onDragOver(e: React.DragEvent) {
     if (!ATTACH_PDF_ENABLED) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!dragOver) setDragOver(true);
+    e.dataTransfer.dropEffect = 'copy';
+    setDragOver(true);
   }
 
   function onDragLeave(e: React.DragEvent) {
     e.preventDefault();
     e.stopPropagation();
-    // Only clear when leaving the drop target itself (not a child).
-    if (e.currentTarget === e.target) setDragOver(false);
+    // relatedTarget still inside zone → nested move; keep depth, do not clear.
+    const related = e.relatedTarget as Node | null;
+    if (related && e.currentTarget.contains(related)) return;
+    dragDepth.current = Math.max(0, dragDepth.current - 1);
+    if (dragDepth.current === 0) setDragOver(false);
   }
 
   function onDrop(e: React.DragEvent) {
     if (!ATTACH_PDF_ENABLED) return;
     e.preventDefault();
     e.stopPropagation();
+    dragDepth.current = 0;
     setDragOver(false);
     const list = e.dataTransfer?.files;
     if (!list?.length) return;
@@ -214,6 +289,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     void deleteUnsavedPdfBlob(removed?.blob?.pathname); // best-effort; never blocks the UI
     setThumbs((prev) => {
       if (!prev[id]) return prev;
+      revokeThumbUrl(prev[id]);
       const next = { ...prev };
       delete next[id];
       return next;
@@ -229,13 +305,15 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
 
   return (
     <div
+      data-pdf-attach-zone
+      data-drag-over={dragOver ? 'true' : 'false'}
       className={`mt-2 space-y-2 rounded border border-dashed px-2 py-2 transition-colors ${
         dragOver
-          ? 'border-[#00468B] bg-[#00468B]/10'
+          ? 'border-[#1565A3] bg-[#1565A3]/10'
           : 'border-transparent'
       }`}
       onDragOver={onDragOver}
-      onDragEnter={onDragOver}
+      onDragEnter={onDragEnter}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
     >
@@ -268,6 +346,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
         return (
           <div
             key={p.id}
+            data-pdf-card
             className={`flex items-center gap-2 border rounded px-2.5 py-2 ${
               ready
                 ? 'border-[#00468B]/40 bg-[#00468B]/5'
@@ -313,7 +392,10 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       })}
 
       {pending && (
-        <div className="flex items-center gap-2 border rounded px-2.5 py-2 border-[#00468B]/30 bg-white">
+        <div
+          data-pdf-upload-pending
+          className="flex items-center gap-2 border rounded px-2.5 py-2 border-[#00468B]/30 bg-white"
+        >
           <div
             className="h-12 w-9 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 flex items-center justify-center"
             aria-hidden
@@ -322,7 +404,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-[12px] font-semibold text-gray-800 truncate">{pending.fileName}</div>
-            <div className="text-[10px] text-gray-500">
+            <div className="text-[10px] text-gray-500" data-pdf-upload-label>
               {formatBytes(pending.byteSize)} · {pending.label}
             </div>
             <div className="mt-1 h-1.5 w-full rounded bg-gray-200 overflow-hidden" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pending.percent ?? undefined} aria-label="Upload progress">
@@ -334,6 +416,14 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
               />
             </div>
           </div>
+          <button
+            type="button"
+            data-pdf-upload-cancel
+            onClick={cancelUpload}
+            className="text-[10px] font-semibold text-[#1565A3] border border-[#1565A3]/40 px-2 py-0.5 rounded shrink-0 hover:bg-[#EEF4FA]"
+          >
+            Cancel
+          </button>
         </div>
       )}
 
@@ -356,7 +446,12 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
           {busy ? (pending?.label || 'Reading PDF…') : '+ Attach PDF'}
         </button>
         {ATTACH_PDF_ENABLED && (
-          <span className="text-[10px] text-gray-400">or drop PDFs here</span>
+          <span
+            data-pdf-drop-hint
+            className={`text-[10px] ${dragOver ? 'font-semibold text-[#1565A3]' : 'text-[#4A4A4A]'}`}
+          >
+            {dragOver ? 'Drop PDFs to attach' : 'or drop PDFs here'}
+          </span>
         )}
         {!ATTACH_PDF_ENABLED && (
           <span className="text-[10px] text-gray-400">Coming with Windows host</span>
