@@ -6,6 +6,12 @@ const nextConfig: NextConfig = {
   outputFileTracingIncludes: {
     '/api/om/publish-attach': [
       './node_modules/@sparticuz/chromium/**/*',
+      './public/fonts/adventor/**/*',
+    ],
+    '/api/om/publish-attach-probe': [
+      './node_modules/@sparticuz/chromium/**/*',
+      './public/fonts/adventor/**/*',
+      './fixtures/publish-attach-probe/**/*',
     ],
   },
   images: {
