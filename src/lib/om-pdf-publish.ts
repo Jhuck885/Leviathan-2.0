@@ -161,6 +161,8 @@ export type PublishResult = {
   errors: string[];
   /** 1-based published start page per pdf id (real counts after load). */
   startPageByPdfId: Record<string, number>;
+  /** Real pack page counts per insert, same order/keys as planned inserts (after load). */
+  insertPageCounts: { afterPageIndex: number; pageCount: number }[];
 };
 
 /**
@@ -182,6 +184,7 @@ export async function assemblePublishedPdf(
       fileCount: 0,
       errors: ['Book body PDF is empty.'],
       startPageByPdfId,
+      insertPageCounts: [],
     };
   }
 
@@ -196,6 +199,7 @@ export async function assemblePublishedPdf(
       fileCount: 0,
       errors: [`Book body PDF could not be read: ${msg}`],
       startPageByPdfId,
+      insertPageCounts: [],
     };
   }
 
@@ -207,6 +211,7 @@ export async function assemblePublishedPdf(
       fileCount: 0,
       errors: ['Book body PDF has no pages.'],
       startPageByPdfId,
+      insertPageCounts: [],
     };
   }
 
@@ -245,7 +250,7 @@ export async function assemblePublishedPdf(
   }
 
   if (errors.length) {
-    return { ok: false, pageCount: 0, fileCount, errors, startPageByPdfId };
+    return { ok: false, pageCount: 0, fileCount, errors, startPageByPdfId, insertPageCounts: [] };
   }
 
   const out = await PDFDocument.create();
@@ -254,18 +259,22 @@ export async function assemblePublishedPdf(
 
   let bodyIdx = 0;
   let publishedPage = 1;
+  const insertPageCounts: { afterPageIndex: number; pageCount: number }[] = [];
   for (const block of sorted) {
     const after = Math.min(bodyCount - 1, Math.max(-1, block.insert.afterPageIndex));
     while (bodyIdx <= after) {
       out.addPage(bodyPages[bodyIdx++]);
       publishedPage += 1;
     }
+    let packPages = 0;
     for (const { att, src, indices } of block.loaded) {
       startPageByPdfId[att.id] = publishedPage;
       const copied = await out.copyPages(src, indices);
       copied.forEach((p) => out.addPage(p));
       publishedPage += indices.length;
+      packPages += indices.length;
     }
+    insertPageCounts.push({ afterPageIndex: block.insert.afterPageIndex, pageCount: packPages });
   }
   while (bodyIdx < bodyPages.length) {
     out.addPage(bodyPages[bodyIdx++]);
@@ -280,7 +289,55 @@ export async function assemblePublishedPdf(
     fileCount,
     errors,
     startPageByPdfId,
+    insertPageCounts,
   };
+}
+
+
+/**
+ * Map a 1-based BODY page to its 1-based page in the published file after packs
+ * are spliced (packs whose afterPageIndex is strictly before this body page).
+ */
+export function publishedPageForBodyPage(
+  bodyPage: number,
+  inserts: { afterPageIndex: number; pageCount: number }[]
+): number {
+  const p = Math.max(1, Math.floor(bodyPage));
+  let extra = 0;
+  for (const ins of inserts) {
+    if (ins.afterPageIndex < p - 1) extra += Math.max(0, ins.pageCount);
+  }
+  return p + extra;
+}
+
+/**
+ * Stamp TOC page cells from text-body section starts + the same pack inserts the
+ * published file uses. Does not use data-pdf-before (that over-counts when a later
+ * section heading shares the body page where an earlier pack section ends).
+ * Hand overrides (data-toc-override digits) stay.
+ */
+export function stampTocPublishedPages(
+  root: HTMLElement,
+  sectionStartPages: Record<string, number>,
+  inserts: { afterPageIndex: number; pageCount: number }[]
+): void {
+  const lines = Array.from(root.querySelectorAll('.om-toc .toc-line'));
+  const starts = Object.values(sectionStartPages).filter((n) => n > 0);
+  let prev = starts.length ? Math.min(...starts) : 1;
+  lines.forEach((line) => {
+    const key = line.getAttribute('data-toc-sec') || '';
+    const override = (line.getAttribute('data-toc-override') || '').trim();
+    const body =
+      sectionStartPages[key] ||
+      sectionStartPages[key.replace(/\./g, '_')] ||
+      0;
+    let n = prev;
+    if (/^\d+$/.test(override)) n = parseInt(override, 10);
+    else if (body > 0) n = publishedPageForBodyPage(body, inserts);
+    const pageEl = line.querySelector('.toc-page');
+    if (pageEl) pageEl.textContent = String(n);
+    prev = n;
+  });
 }
 
 /**

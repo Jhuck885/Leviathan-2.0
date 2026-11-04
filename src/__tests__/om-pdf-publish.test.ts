@@ -9,6 +9,7 @@ import {
   planPackInserts,
   sectionKeyToNum,
   stampAttachIndexPages,
+  publishedPageForBodyPage,
   type PackInsert,
 } from '@/lib/om-pdf-publish';
 import { emptyMedia, type MediaMap, type SectionPdfAttachment } from '@/lib/om-media';
@@ -178,6 +179,20 @@ describe('collectDeclaredPdfAttachments', () => {
     const declared = collectDeclaredPdfAttachments(map);
     expect(declared.map((p) => p.id)).toEqual(['m']);
     expect(listUnpublishableAttachments(declared).some((e) => /Gone\.pdf/.test(e))).toBe(true);
+  });
+});
+
+
+describe('publishedPageForBodyPage', () => {
+  it('shifts by packs whose insert is strictly before the body page', () => {
+    const inserts = [
+      { afterPageIndex: 9, pageCount: 3 }, // after body page 10
+      { afterPageIndex: 14, pageCount: 1 }, // after body page 15
+    ];
+    expect(publishedPageForBodyPage(10, inserts)).toBe(10); // packs after 10 not yet
+    expect(publishedPageForBodyPage(11, inserts)).toBe(14); // +3
+    expect(publishedPageForBodyPage(15, inserts)).toBe(18); // +3
+    expect(publishedPageForBodyPage(16, inserts)).toBe(20); // +3+1
   });
 });
 

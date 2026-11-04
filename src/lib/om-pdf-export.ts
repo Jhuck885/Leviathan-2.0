@@ -11,6 +11,7 @@ import {
   listUnpublishableAttachments,
   planPackInserts,
   stampAttachIndexPages,
+  stampTocPublishedPages,
 } from './om-pdf-publish';
 import { brandHeadingColor, brandPageRule, brandTableBlue, HEADER_LOGO_HEIGHT, isWetProject, WET_DEEP_BLUE } from './brand-logos';
 import { applyMeasuredTocPages, withoutHiddenSections } from './om-toc-paginate';
@@ -884,50 +885,34 @@ export async function exportOmPdf(
   }
 
   // One published PDF with attachments spliced after each section (shared path; all templates).
+  // Body bytes come from writeOmPdfBytes (not the print window), so TOC/Index use text-body
+  // section starts + the same pack splice plan — and no browser print dialog after download.
   if (ready.length && hydrated.mediaMap) {
     try {
-      const rootEl = w.document.getElementById('om-root');
-      const measured = rootEl ? measurePrintPages(rootEl, '[data-sec]') : null;
-      const chromePages = measured?.settled ? measured.pageCount : 0;
       const packsBySection = collectOrderedPdfAttachmentsBySection(hydrated.mediaMap);
-
-      // Draft body → plan inserts → draft assemble (real pack page counts) → stamp Index
-      // into HTML with those starts → write the body that ships → final assemble.
-      const writeOpts = {
+      const sectionStarts: Record<string, number> = {};
+      const writeOptsBase = {
         linkColor: isWetProject(type) ? WET_DEEP_BLUE : undefined,
         headingColor: isWetProject(type) ? brandHeadingColor(type) : undefined,
         bodyFontSize: bodyPxFromHtml(htmlBody),
+        onSectionPage: (sec: string, page: number) => {
+          if (!sectionStarts[sec]) sectionStarts[sec] = page;
+        },
       };
-      const draftBodyBytes = await writeOmPdfBytes(htmlBody, baseName, writeOpts);
-      const textBodyPages = (await PDFDocument.load(draftBodyBytes)).getPageCount();
-      const sectionStarts = Object.keys(measuredByNum).length > 0 ? measuredByNum : {};
-      const bodyPageCount =
-        textBodyPages || chromePages || Math.max(1, ...Object.values(measuredByNum), 1);
-      const { inserts } = planPackInserts({
-        sectionStartPages: sectionStarts,
+      const clearStarts = () => {
+        for (const k of Object.keys(sectionStarts)) delete sectionStarts[k];
+      };
+
+      // Draft (blank TOC/Index) → real pack starts → stamp TOC+Index → converge (TOC digits can shift pages).
+      clearStarts();
+      let bodyBytes = await writeOmPdfBytes(htmlBody, baseName, writeOptsBase);
+      let bodyPageCount = (await PDFDocument.load(bodyBytes)).getPageCount();
+      let { inserts } = planPackInserts({
+        sectionStartPages: { ...sectionStarts },
         bodyPageCount,
         packsBySection,
       });
-      const draftPub = await assemblePublishedPdf(draftBodyBytes, inserts);
-      if (!draftPub.ok || !draftPub.bytes) {
-        packErrors = draftPub.errors.length ? draftPub.errors : ['Publish failed.'];
-        w.alert(
-          xrefLead +
-            'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
-            packErrors.join('\n')
-        );
-        try { w.close(); } catch { /* ignore */ }
-        return { packsMerged: false, packPages: 0, packErrors };
-      }
-
-      const stampHost = w.document.createElement('div');
-      stampHost.innerHTML = htmlBody;
-      stampAttachIndexPages(stampHost, draftPub.startPageByPdfId);
-      if (rootEl) stampAttachIndexPages(rootEl, draftPub.startPageByPdfId);
-      const stampedHtml = stampHost.innerHTML;
-
-      const bodyBytes = await writeOmPdfBytes(stampedHtml, baseName, writeOpts);
-      const published = await assemblePublishedPdf(bodyBytes, inserts);
+      let published = await assemblePublishedPdf(bodyBytes, inserts);
       if (!published.ok || !published.bytes) {
         packErrors = published.errors.length ? published.errors : ['Publish failed.'];
         w.alert(
@@ -938,7 +923,37 @@ export async function exportOmPdf(
         try { w.close(); } catch { /* ignore */ }
         return { packsMerged: false, packPages: 0, packErrors };
       }
-      if (rootEl) stampAttachIndexPages(rootEl, published.startPageByPdfId);
+
+      const stampHost = w.document.createElement('div');
+      let stampedHtml = '';
+      for (let pass = 0; pass < 3; pass++) {
+        stampHost.innerHTML = htmlBody;
+        stampTocPublishedPages(stampHost, sectionStarts, published.insertPageCounts);
+        stampAttachIndexPages(stampHost, published.startPageByPdfId);
+        const nextHtml = stampHost.innerHTML;
+        if (nextHtml === stampedHtml) break;
+        stampedHtml = nextHtml;
+        clearStarts();
+        bodyBytes = await writeOmPdfBytes(stampedHtml, baseName, writeOptsBase);
+        bodyPageCount = (await PDFDocument.load(bodyBytes)).getPageCount();
+        ({ inserts } = planPackInserts({
+          sectionStartPages: { ...sectionStarts },
+          bodyPageCount,
+          packsBySection,
+        }));
+        published = await assemblePublishedPdf(bodyBytes, inserts);
+        if (!published.ok || !published.bytes) {
+          packErrors = published.errors.length ? published.errors : ['Publish failed.'];
+          w.alert(
+            xrefLead +
+              'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
+              packErrors.join('\n')
+          );
+          try { w.close(); } catch { /* ignore */ }
+          return { packsMerged: false, packPages: 0, packErrors };
+        }
+      }
+
       downloadPdfBytes(published.bytes, `${baseName}.pdf`);
       packsMerged = true;
       packPages = published.pageCount;
@@ -946,9 +961,10 @@ export async function exportOmPdf(
         xrefLead +
           `Published PDF downloaded: ${baseName}.pdf (${packPages} pages, ${ready.length} attached file${ready.length === 1 ? '' : 's'} inlined after their sections).\n` +
           'Page numbers, the TOC, and the Attachment Index count those pages.\n\n' +
-          'A print dialog also opens for a branded layout proof (Save as PDF). Use the published file as the book.\n\n' +
-          ACROBAT_PRINT_HINT
+          'Use the published file as the book.'
       );
+      try { w.close(); } catch { /* ignore */ }
+      return { packsMerged, packPages, packErrors };
     } catch (err) {
       packErrors = [err instanceof Error ? err.message : String(err)];
       w.alert(

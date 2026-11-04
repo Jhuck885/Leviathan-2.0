@@ -77,7 +77,8 @@ describe('builder print attach publish (freeze extension)', () => {
     const doc = frame.contentDocument as Document;
     const alerts: string[] = [];
     const print = vi.fn();
-    const fake = { document: doc, print, focus: () => {}, close: () => {}, alert: (m: string) => alerts.push(m) };
+    const close = vi.fn();
+    const fake = { document: doc, print, focus: () => {}, close, alert: (m: string) => alerts.push(m) };
     const open = vi.spyOn(window, 'open').mockReturnValue(fake as unknown as Window);
     try {
       const result = await withoutPrintDelays(() =>
@@ -91,6 +92,10 @@ describe('builder print attach publish (freeze extension)', () => {
       expect(out.getPageCount()).toBeGreaterThanOrEqual(3);
       expect(alerts.some((a) => /Published PDF downloaded/i.test(a))).toBe(true);
       expect(alerts.some((a) => /SECTION-PACKS/i.test(a))).toBe(false);
+      // Cheaky: published body does not need the print window — no dialog after download.
+      expect(print).not.toHaveBeenCalled();
+      expect(alerts.some((a) => /print dialog/i.test(a))).toBe(false);
+      expect(fake.close).toHaveBeenCalled();
     } finally {
       open.mockRestore();
       frame.remove();
@@ -217,4 +222,117 @@ describe('builder print attach publish (freeze extension)', () => {
     });
     expect(sizes.some((s) => s[0] === 792 && s[1] === 612)).toBe(true);
   }, 120_000);
+
+  it('TOC and Attachment Index page numbers equal actual pages in the published file', async () => {
+    const book = await printBook(PRINT_CASES['fb-omm']);
+    const a = att('a', await makePdf(2), 2, 'S8-A.pdf');
+    const b = att('b', await makePdf(1), 1, 'S8-B.pdf');
+    const c = att('c', await makePdf(1), 1, 'S9-C.pdf');
+    const mediaMap: MediaMap = {
+      ...book.mediaMap,
+      s8: { ...emptyMedia(), ...(book.mediaMap.s8 || {}), pdfs: [a, b] },
+      s9: { ...emptyMedia(), ...(book.mediaMap.s9 || {}), pdfs: [c] },
+    };
+    const html = atRevisionDate(() => buildOmDocumentHtml({ ...book, mediaMap }));
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    const doc = frame.contentDocument as Document;
+    const print = vi.fn();
+    const open = vi.spyOn(window, 'open').mockReturnValue({
+      document: doc,
+      print,
+      focus: () => {},
+      close: vi.fn(),
+      alert: () => {},
+    } as unknown as Window);
+    try {
+      const result = await withoutPrintDelays(() =>
+        exportOmPdf(html, printFilename(String(book.ctx.documentNumber)), mediaMap, 'FB', book.sectionOverrides)
+      );
+      expect(result.packsMerged).toBe(true);
+      expect(print).not.toHaveBeenCalled();
+      expect(saved.bytes).toHaveLength(1);
+
+      // Rebuild the stamp the exporter uses: text-body section starts + pack splice starts.
+      const { writeOmPdfBytes } = await import('@/lib/om-pdf-write');
+      const {
+        collectOrderedPdfAttachmentsBySection,
+        planPackInserts,
+        assemblePublishedPdf,
+        stampAttachIndexPages,
+        stampTocPublishedPages,
+        publishedPageForBodyPage,
+      } = await import('@/lib/om-pdf-publish');
+
+      const sectionStarts: Record<string, number> = {};
+      const bodyBytes = await writeOmPdfBytes(html, 'T', {
+        loadSymbolFont: () => Promise.resolve(null),
+        onSectionPage: (sec, page) => {
+          if (!sectionStarts[sec]) sectionStarts[sec] = page;
+        },
+      });
+      // Converge once like export (stamp TOC+Index, rewrite)
+      const packsBySection = collectOrderedPdfAttachmentsBySection(mediaMap);
+      let bodyPageCount = (await PDFDocument.load(bodyBytes)).getPageCount();
+      let { inserts } = planPackInserts({
+        sectionStartPages: { ...sectionStarts },
+        bodyPageCount,
+        packsBySection,
+      });
+      let published = await assemblePublishedPdf(bodyBytes, inserts);
+      expect(published.ok).toBe(true);
+      const host = document.createElement('div');
+      host.innerHTML = html;
+      stampTocPublishedPages(host, sectionStarts, published.insertPageCounts);
+      stampAttachIndexPages(host, published.startPageByPdfId!);
+
+      for (const k of Object.keys(sectionStarts)) delete sectionStarts[k];
+      const stampedBytes = await writeOmPdfBytes(host.innerHTML, 'T', {
+        loadSymbolFont: () => Promise.resolve(null),
+        onSectionPage: (sec, page) => {
+          if (!sectionStarts[sec]) sectionStarts[sec] = page;
+        },
+      });
+      bodyPageCount = (await PDFDocument.load(stampedBytes)).getPageCount();
+      ({ inserts } = planPackInserts({
+        sectionStartPages: { ...sectionStarts },
+        bodyPageCount,
+        packsBySection,
+      }));
+      published = await assemblePublishedPdf(stampedBytes, inserts);
+      expect(published.ok).toBe(true);
+      host.innerHTML = html;
+      stampTocPublishedPages(host, sectionStarts, published.insertPageCounts);
+      stampAttachIndexPages(host, published.startPageByPdfId!);
+
+      const insertCounts = published.insertPageCounts;
+
+      // TOC: every auto line equals published page of that section start.
+      host.querySelectorAll('.om-toc .toc-line').forEach((line) => {
+        const sec = line.getAttribute('data-toc-sec') || '';
+        const override = (line.getAttribute('data-toc-override') || '').trim();
+        if (/^\d+$/.test(override)) return;
+        const bodyStart = sectionStarts[sec];
+        if (!bodyStart) return;
+        const expected = publishedPageForBodyPage(bodyStart, insertCounts);
+        const got = Number((line.querySelector('.toc-page')?.textContent || '').trim());
+        expect(got, `TOC ${sec}`).toBe(expected);
+      });
+      // Index: every stamped pack start equals assemblePublishedPdf starts.
+      host.querySelectorAll('.om-attach-line[data-pdf-id]').forEach((line) => {
+        if (line.getAttribute('data-attach-missing') === '1') return;
+        const id = line.getAttribute('data-pdf-id') || '';
+        const expected = published.startPageByPdfId![id];
+        if (!expected) return;
+        const got = Number((line.querySelector('.om-attach-page')?.textContent || '').trim());
+        expect(got, `Index ${id}`).toBe(expected);
+      });
+
+      // Exported bytes match the converged assemble page count.
+      expect((await PDFDocument.load(saved.bytes[0])).getPageCount()).toBe(published.pageCount);
+    } finally {
+      open.mockRestore();
+      frame.remove();
+    }
+  }, 180_000);
 });

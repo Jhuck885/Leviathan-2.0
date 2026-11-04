@@ -102,7 +102,7 @@ const SCRIPT_RISE: Record<Exclude<Mark, ''>, number> = { sub: -0.15, sup: 0.35 }
 type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 
 type Block =
-  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; hdr?: true; keep?: true; major?: true }
+  | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; sec?: string; row?: true; head?: true; hdr?: true; keep?: true; major?: true }
   | { kind: 'img'; src: string; /** Bare in-cell alert icon: draw at ~one text line, not figure size. */ lineIcon?: true }
   | { kind: 'gap'; pt?: number; line?: true }
   /** Start of a landscape section (true) or the end of one (false). */
@@ -145,12 +145,16 @@ function linkHref(a: Element): string | null {
   return a.classList.contains('om-xref') && XREF_HREF.test(raw) ? raw : safeLinkHref(raw);
 }
 
-/** A heading block, with the cross-reference anchors it holds (none: the block is unchanged). */
+/** A heading block, with the cross-reference anchors and data-sec it holds. */
 function headingBlock(kind: TextKind, el: Element, strip: boolean): Block | null {
   const words = wordsOf(el, strip);
+  if (!words.length) return null;
   const anchors = Array.from(el.querySelectorAll('span[id^="om-x-"]')).map((s) => s.id);
-  if (!words.length || !anchors.length) return textBlock(kind, words);
-  return { kind, text: words.map((w) => w.text).join(' '), words, anchors };
+  const sec = (el.getAttribute('data-sec') || '').trim();
+  const block: Block = { kind, text: words.map((w) => w.text).join(' '), words };
+  if (anchors.length) block.anchors = anchors;
+  if (sec) block.sec = sec;
+  return block;
 }
 
 function pushTextChars(chars: Char[], node: Node, strip: boolean) {
@@ -543,6 +547,8 @@ export type WriteOmPdfOptions = {
   headingColor?: string;
   /** Body text size (px); backup writer scales pt from OM_BODY_TYPO. Omit → read data-om-body-px / default. */
   bodyFontSize?: number;
+  /** First body page (1-based) where a data-sec heading is drawn. Used by Publish TOC/Index. */
+  onSectionPage?: (sec: string, page: number) => void;
 };
 
 export async function writeOmPdfBytes(htmlBody: string, title: string, opts: WriteOmPdfOptions = {}): Promise<Uint8Array> {
@@ -550,7 +556,8 @@ export async function writeOmPdfBytes(htmlBody: string, title: string, opts: Wri
   const linkInk = inkOf(opts.linkColor);
   const headingInk = inkOf(opts.headingColor);
   const bodyPt = backupBodyPt(opts.bodyFontSize ?? bodyPxFromHtml(htmlBody));
-  if (!blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) return renderPdf(blocks, title, null, linkInk, headingInk, bodyPt);
+  const onSectionPage = opts.onSectionPage;
+  if (!blocks.some((b) => 'text' in b && SYMBOL_FONT_RE.test(b.text))) return renderPdf(blocks, title, null, linkInk, headingInk, bodyPt, onSectionPage);
   let bytes: Uint8Array | null = null;
   try {
     bytes = await (opts.loadSymbolFont || fetchSymbolFont)();
@@ -560,14 +567,14 @@ export async function writeOmPdfBytes(htmlBody: string, title: string, opts: Wri
   if (bytes) {
     try {
       // Any error here, including a subset that fails inside save(), rebuilds the PDF without the symbol font.
-      return await renderPdf(blocks, title, bytes, linkInk, headingInk, bodyPt);
+      return await renderPdf(blocks, title, bytes, linkInk, headingInk, bodyPt, onSectionPage);
     } catch (err) {
       console.warn('Backup PDF was rebuilt without the symbol font after an error; arrows and check marks print as spaces.', err);
     }
   }
   // Without the font, print them as spaces, exactly as before.
   opts.onSymbolsBlanked?.();
-  return renderPdf(blocksFromHtml(htmlBody, true), title, null, linkInk, headingInk, bodyPt);
+  return renderPdf(blocksFromHtml(htmlBody, true), title, null, linkInk, headingInk, bodyPt, onSectionPage);
 }
 
 type Ink = ReturnType<typeof rgb>;
@@ -585,7 +592,8 @@ async function renderPdf(
   symbolFontBytes: Uint8Array | null,
   linkInk: Ink | null = null,
   headingInk: Ink | null = null,
-  bodyPt: number = FONT_SIZE
+  bodyPt: number = FONT_SIZE,
+  onSectionPage?: (sec: string, page: number) => void
 ): Promise<Uint8Array> {
   const FONT_SIZE = bodyPt;
   const LINE = Math.round(FONT_SIZE * 1.3);
@@ -687,7 +695,7 @@ async function renderPdf(
     }
   };
 
-  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false, baseInk?: Ink, indent = 0, beside: { img: PDFImage; w: number; h: number } | null = null) => {
+  const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false, baseInk?: Ink, indent = 0, beside: { img: PDFImage; w: number; h: number } | null = null, sec?: string) => {
     lines.forEach((line, n) => {
       // Parked lineIcon: break on max(icon, line) then draw after the break so icon stays with line 1.
       const need = n === 0 && beside ? Math.max(size, beside.h) : size;
@@ -696,7 +704,10 @@ async function renderPdf(
         page.drawImage(beside.img, { x: MARGIN, y: y - beside.h, width: beside.w, height: beside.h });
       }
       left = center ? centred(lineWidth(line, used, size)) : MARGIN + indent;
-      if (!n) anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
+      if (!n) {
+        anchors?.forEach((id) => anchorAt.set(id, { page, top: y }));
+        if (sec && onSectionPage) onSectionPage(sec, pdf.getPageCount());
+      }
       const text = line.map((w) => w.text).join(' ');
       const color = baseInk || rgb(0.07, 0.07, 0.07);
       // A centred line starts each run where the one before it ends as drawn (Tj does not kern), as centred()
@@ -939,14 +950,14 @@ async function renderPdf(
     if (b.kind === 'h2') {
       flushPendingLineIcon();
       y -= 10;
-      drawLines(wrap(b.words, bold, 12, maxW, fonts), bold, 12, 16, b.anchors, false, (b.major && headingInk) || undefined);
+      drawLines(wrap(b.words, bold, 12, maxW, fonts), bold, 12, 16, b.anchors, false, (b.major && headingInk) || undefined, 0, null, b.sec);
       y -= 2;
       continue;
     }
     if (b.kind === 'h3') {
       flushPendingLineIcon();
       y -= 6;
-      drawLines(wrap(b.words, bold, 11, maxW, fonts), bold, 11, 15, b.anchors);
+      drawLines(wrap(b.words, bold, 11, maxW, fonts), bold, 11, 15, b.anchors, false, undefined, 0, null, b.sec);
       continue;
     }
     if (b.kind === 'title') {
