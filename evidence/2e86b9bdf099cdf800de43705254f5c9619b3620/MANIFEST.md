@@ -3,7 +3,7 @@
 - **Branch:** `lev2-inline-publish`
 - **Base:** `main` @ `98a0ca926a44141fc75f4b9b63aa6b112b72ae89`
 - **Evidence dir:** `evidence/2e86b9bdf099cdf800de43705254f5c9619b3620/`
-- **Commit:** `c73fcdbacecd4f70f60c2ed4c73d4490a6723957`
+- **Commit:** `ba43658523e66e9fced13936f215c9c8ae27ef08`
 - **When:** 2026-11-04 ~1:35 PM CT (America/Chicago)
 - **Book:** local open-new FloBoy OMM only (`9999997…` project numbers). Never Cortex / FB-CTX / protected books.
 - **Server:** `http://127.0.0.1:3591` (local Next only)
