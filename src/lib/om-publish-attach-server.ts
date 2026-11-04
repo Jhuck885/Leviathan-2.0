@@ -17,7 +17,6 @@ import {
   renderHtmlToPdf,
   wrapPrintDocument,
 } from './om-chromium-pdf';
-import { prepareOmPrintDocument } from './om-pdf-export';
 import { injectPackSectionEndBreaks } from './om-pack-breaks';
 import { sectionStartsFromPdfBytes } from './om-pdf-sec-starts';
 import {
@@ -90,8 +89,11 @@ export type PublishAttachFail = { ok: false; errors: string[] };
  * running header) before print. Attach-publish must match when the client sent
  * raw buildOmDocumentHtml without that shell.
  */
-export function ensurePreparedPrintHtml(htmlBody: string, projectType?: string): string {
+export async function ensurePreparedPrintHtml(htmlBody: string, projectType?: string): Promise<string> {
   if (/\bom-print-shell\b/.test(htmlBody)) return htmlBody;
+  // Dynamic import avoids cycle: this module → om-pdf-export → om-publish-attach-client
+  // (vitest mock factory for attach-publish loads this module while initializing).
+  const { prepareOmPrintDocument } = await import('./om-pdf-export');
   const dom = new JSDOM(
     `<!DOCTYPE html><html><head></head><body><div id="om-root">${htmlBody}</div></body></html>`
   );
@@ -233,7 +235,7 @@ async function publishAttachBookInner(input: PublishAttachInput): Promise<Publis
   // sent raw HTML (evidence / non-prepared callers). Prepared UI HTML is left alone.
   try {
     const typeGuess = /MCI[\u2013\u2014-]([A-Z]{2,3})/i.exec(input.title || '')?.[1];
-    htmlBody = ensurePreparedPrintHtml(htmlBody, typeGuess);
+    htmlBody = await ensurePreparedPrintHtml(htmlBody, typeGuess);
   } catch (err) {
     return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
   }

@@ -10,10 +10,10 @@ describe('ensurePreparedPrintHtml', () => {
     const html = atRevisionDate(() => buildOmDocumentHtml({ ...book }));
     expect(html.includes('om-print-shell')).toBe(false);
     expect(html.includes('om-page-header')).toBe(true);
-    const prepared = ensurePreparedPrintHtml(html, 'FB');
+    const prepared = await ensurePreparedPrintHtml(html, 'FB');
     expect(prepared.includes('om-print-shell')).toBe(true);
     expect(prepared.includes('om-print-thead-header')).toBe(true);
     // idempotent
-    expect(ensurePreparedPrintHtml(prepared, 'FB')).toBe(prepared);
+    expect(await ensurePreparedPrintHtml(prepared, 'FB')).toBe(prepared);
   });
 });
