@@ -2,11 +2,36 @@
  * Read §OMSEC§N§ markers from a Chromium-rendered body PDF (server's own output).
  * Loads each page's text once; does not keep attachment PDFs in memory.
  */
-import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import { pathToFileURL } from 'node:url';
+import { join } from 'node:path';
+import { existsSync } from 'node:fs';
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs';
 
 const MARK_RE = /§OMSEC§([0-9A-Za-z._-]+)§/g;
 
+let workerConfigured = false;
+
+function ensurePdfjsWorker(): void {
+  if (workerConfigured) return;
+  const candidates = [
+    join(process.cwd(), 'public/pdfjs/pdf.worker.min.mjs'),
+    join(process.cwd(), 'node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs'),
+    join(process.cwd(), 'node_modules/pdfjs-dist/build/pdf.worker.mjs'),
+  ];
+  for (const abs of candidates) {
+    if (existsSync(abs)) {
+      GlobalWorkerOptions.workerSrc = pathToFileURL(abs).href;
+      workerConfigured = true;
+      return;
+    }
+  }
+  // Last resort: relative name (local vitest with traced worker next to the chunk).
+  GlobalWorkerOptions.workerSrc = './pdf.worker.mjs';
+  workerConfigured = true;
+}
+
 export async function sectionStartsFromPdfBytes(pdfBytes: Uint8Array): Promise<Record<string, number>> {
+  ensurePdfjsWorker();
   const data = pdfBytes.buffer.slice(pdfBytes.byteOffset, pdfBytes.byteOffset + pdfBytes.byteLength);
   const loading = getDocument({ data: data as ArrayBuffer, useSystemFonts: true, isEvalSupported: false });
   const pdf = await loading.promise;

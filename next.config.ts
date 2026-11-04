@@ -7,10 +7,16 @@ const nextConfig: NextConfig = {
     '/api/om/publish-attach': [
       './node_modules/@sparticuz/chromium/**/*',
       './public/fonts/adventor/**/*',
+      './public/pdfjs/**/*',
+      './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+      './node_modules/pdfjs-dist/build/pdf.worker.mjs',
     ],
     '/api/om/publish-attach-probe': [
       './node_modules/@sparticuz/chromium/**/*',
       './public/fonts/adventor/**/*',
+      './public/pdfjs/**/*',
+      './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+      './node_modules/pdfjs-dist/build/pdf.worker.mjs',
       './fixtures/publish-attach-probe/**/*',
     ],
   },
