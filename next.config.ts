@@ -2,6 +2,12 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
+  outputFileTracingIncludes: {
+    '/api/om/publish-attach': [
+      './node_modules/@sparticuz/chromium/**/*',
+    ],
+  },
   images: {
     
     unoptimized: true,

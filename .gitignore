@@ -38,3 +38,7 @@ next-env.d.ts
 prisma/*.db
 prisma/*.db-journal
 .pw
+
+# local evidence packs (keep outside PR tree)
+/evidence/
+.bin/

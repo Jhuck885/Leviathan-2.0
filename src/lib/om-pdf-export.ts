@@ -5,14 +5,10 @@ import {
 } from './om-media';
 import { hydratePdfBlobs } from './pdf-blob-client';
 import {
-  assemblePublishedPdf,
   collectDeclaredPdfAttachments,
-  collectOrderedPdfAttachmentsBySection,
   listUnpublishableAttachments,
-  planPackInserts,
-  stampAttachIndexPages,
-  stampTocPublishedPages,
 } from './om-pdf-publish';
+import { buildPackRefs, requestAttachPublish } from './om-publish-attach-client';
 import { brandHeadingColor, brandPageRule, brandTableBlue, HEADER_LOGO_HEIGHT, isWetProject, WET_DEEP_BLUE } from './brand-logos';
 import { applyMeasuredTocPages, withoutHiddenSections } from './om-toc-paginate';
 import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
@@ -22,10 +18,9 @@ import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { OM_PRINT_TABLE_BORDER_CSS } from './om-print-table-css';
 import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
-import { PDFDocument } from 'pdf-lib';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
-import { PRINT_PAGE, printPageBox, releaseOverPageKeeps, releaseOversizedRows, measurePrintPages, type PrintPageBox } from './om-print-pages';
+import { PRINT_PAGE, printPageBox, releaseOverPageKeeps, releaseOversizedRows, type PrintPageBox } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 import { COVER_SPACING } from './om-cover-spacing';
 import { OM_BODY_TYPO, OM_BODY_CSS_VAR, resolveBodyPx, bodyPxFromHtml } from './om-body-typo';
@@ -33,10 +28,6 @@ import { OM_BODY_TYPO, OM_BODY_CSS_VAR, resolveBodyPx, bodyPxFromHtml } from './
 
 const OM_PRINT_FONT = "'Century Gothic', sans-serif";
 
-const ACROBAT_PRINT_HINT =
-  'To save the PDF:\n\n' +
-  'Print dialog \u2192 Destination = Save as PDF (Chrome or Edge)\n\n' +
-  'Note: Microsoft Print to PDF drops clickable links.';
 
 function resolveProjectType(
   projectType: string | undefined,
@@ -734,47 +725,66 @@ export async function exportOmPdf(
     return { packsMerged: false, packPages: 0, packErrors };
   }
 
-  const w = window.open('', '_blank');
-  if (!w) {
-    // Pop-up blocked: still try to publish one file when there are attachments (text body + splice).
-    if (ready.length && hydrated.mediaMap) {
-      try {
-        const bodyBytes = await writeOmPdfBytes(htmlBody, baseName, {
-          linkColor: isWetProject(type) ? WET_DEEP_BLUE : undefined,
-          headingColor: isWetProject(type) ? brandHeadingColor(type) : undefined,
-          bodyFontSize: bodyPxFromHtml(htmlBody),
-        });
-        const bodyDoc = await PDFDocument.load(bodyBytes);
-        const packsBySection = collectOrderedPdfAttachmentsBySection(hydrated.mediaMap);
-        const { inserts } = planPackInserts({
-          sectionStartPages: {},
-          bodyPageCount: bodyDoc.getPageCount(),
-          packsBySection,
-        });
-        const published = await assemblePublishedPdf(bodyBytes, inserts);
-        if (!published.ok || !published.bytes) {
-          packErrors = published.errors;
-          window.alert(
-            'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
-              packErrors.join('\n')
-          );
-          return { packsMerged: false, packPages: 0, packErrors };
-        }
-        downloadPdfBytes(published.bytes, `${baseName}.pdf`);
-        throw new Error(
-          'Pop-up blocked. Allow pop-ups, then click Generate PDF again for the branded layout.\n\n' +
-            `One published PDF was downloaded (${ready.length} attached file${ready.length === 1 ? '' : 's'} inlined).`
-        );
-      } catch (err) {
-        if (err instanceof Error && /Pop-up blocked/.test(err.message)) throw err;
-        packErrors.push(err instanceof Error ? err.message : String(err));
-        window.alert(
-          'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
-            packErrors.join('\n')
-        );
-        return { packsMerged: false, packPages: 0, packErrors };
-      }
+  // Attach path: prepare print DOM (same PREPARE steps), then server Chromium + splice.
+  // No print() / print dialog; no Save as PDF / Microsoft Print to PDF hint on this path.
+  const useAttachPublish = !!(ready.length && hydrated.mediaMap);
+
+  const openPrepareWindow = (allowHiddenFrame: boolean): Window => {
+    const opened = window.open('', '_blank');
+    if (opened) return opened;
+    if (!allowHiddenFrame) {
+      throw new Error('Pop-up blocked');
     }
+    const iframe = document.createElement('iframe');
+    iframe.setAttribute('title', 'om-publish-prepare');
+    iframe.style.cssText =
+      'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+    document.body.appendChild(iframe);
+    const iw = iframe.contentWindow;
+    if (!iw) {
+      try {
+        iframe.remove();
+      } catch {
+        /* ignore */
+      }
+      throw new Error(
+        'Pop-up blocked and prepare iframe failed. Allow pop-ups, then click Generate PDF again.'
+      );
+    }
+    (iw as Window & { __omPrepareFrame?: HTMLIFrameElement }).__omPrepareFrame = iframe;
+    return iw;
+  };
+
+  const closePrepareWindow = (win: Window) => {
+    const frame = (win as Window & { __omPrepareFrame?: HTMLIFrameElement }).__omPrepareFrame;
+    if (frame) {
+      try {
+        frame.remove();
+      } catch {
+        /* ignore */
+      }
+      return;
+    }
+    try {
+      win.close();
+    } catch {
+      /* ignore */
+    }
+  };
+
+  let w: Window | null = null;
+  try {
+    w = openPrepareWindow(useAttachPublish);
+  } catch (err) {
+    if (useAttachPublish) {
+      packErrors = [err instanceof Error ? err.message : String(err)];
+      window.alert(
+        'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
+          packErrors.join('\n')
+      );
+      return { packsMerged: false, packPages: 0, packErrors };
+    }
+    // No-attach + pop-up blocked: plain text fallback (unchanged).
     let blanked = false;
     const bytes = await writeOmPdfBytes(htmlBody, baseName, {
       linkColor: isWetProject(type) ? WET_DEEP_BLUE : undefined,
@@ -793,12 +803,16 @@ export async function exportOmPdf(
   // Non-blocking: references to hidden or deleted sections are counted, export goes on.
   const xrefNote = missingXrefNotice(countMissingXrefs(htmlBody));
   const xrefLead = xrefNote ? xrefNote + '\n\n' : '';
-  const hint =
-    '<div class="om-acrobat-hint"><strong>Save as PDF</strong><br/>' +
-    'Print dialog → Destination = <strong>Save as PDF</strong> (Chrome or Edge). ' +
-    'Microsoft Print to PDF drops clickable links.' +
-    (xrefNote ? `<br/><strong class="om-xref-notice">Cross-references:</strong> ${xrefNote}` : '') +
-    '</div>';
+  // Designer Should: drop Save as PDF / Microsoft Print to PDF lines on the attach path.
+  const hint = useAttachPublish
+    ? xrefNote
+      ? `<div class="om-acrobat-hint"><strong class="om-xref-notice">Cross-references:</strong> ${xrefNote}</div>`
+      : ''
+    : '<div class="om-acrobat-hint"><strong>Save as PDF</strong><br/>' +
+      'Print dialog → Destination = <strong>Save as PDF</strong> (Chrome or Edge). ' +
+      'Microsoft Print to PDF drops clickable links.' +
+      (xrefNote ? `<br/><strong class="om-xref-notice">Cross-references:</strong> ${xrefNote}` : '') +
+      '</div>';
   const body = absolutizeAssetUrls(htmlBody);
   w.document.open();
   w.document.write(
@@ -811,7 +825,7 @@ export async function exportOmPdf(
 
   const root = w.document.getElementById('om-root');
   if (!root || (root.textContent || '').trim().length < 20) {
-    w.close();
+    closePrepareWindow(w);
     throw new Error('Document content is empty. Click Preview Document first, then Generate PDF.');
   }
 
@@ -869,10 +883,9 @@ export async function exportOmPdf(
   } catch (err) {
     console.warn('Merged cell page split failed', err);
   }
-  let measuredByNum: Record<string, number> = {};
   try {
     const rootEl = w.document.getElementById('om-root');
-    if (rootEl) measuredByNum = applyMeasuredTocPages(rootEl) || {};
+    if (rootEl) applyMeasuredTocPages(rootEl);
   } catch (err) {
     console.warn('TOC page measure failed', err);
   }
@@ -884,95 +897,36 @@ export async function exportOmPdf(
     console.warn('Merged cell page split failed', err);
   }
 
-  // One published PDF with attachments spliced after each section (shared path; all templates).
-  // Body bytes come from writeOmPdfBytes (not the print window), so TOC/Index use text-body
-  // section starts + the same pack splice plan — and no browser print dialog after download.
-  if (ready.length && hydrated.mediaMap) {
+  if (useAttachPublish && hydrated.mediaMap) {
     try {
-      const packsBySection = collectOrderedPdfAttachmentsBySection(hydrated.mediaMap);
-      const sectionStarts: Record<string, number> = {};
-      const writeOptsBase = {
-        linkColor: isWetProject(type) ? WET_DEEP_BLUE : undefined,
-        headingColor: isWetProject(type) ? brandHeadingColor(type) : undefined,
-        bodyFontSize: bodyPxFromHtml(htmlBody),
-        onSectionPage: (sec: string, page: number) => {
-          if (!sectionStarts[sec]) sectionStarts[sec] = page;
-        },
-      };
-      const clearStarts = () => {
-        for (const k of Object.keys(sectionStarts)) delete sectionStarts[k];
-      };
-
-      // Draft (blank TOC/Index) → real pack starts → stamp TOC+Index → converge (TOC digits can shift pages).
-      clearStarts();
-      let bodyBytes = await writeOmPdfBytes(htmlBody, baseName, writeOptsBase);
-      let bodyPageCount = (await PDFDocument.load(bodyBytes)).getPageCount();
-      let { inserts } = planPackInserts({
-        sectionStartPages: { ...sectionStarts },
-        bodyPageCount,
-        packsBySection,
+      const preparedHtml = (w.document.getElementById('om-root') as HTMLElement).innerHTML;
+      const packs = await buildPackRefs(hydrated.mediaMap);
+      const published = await requestAttachPublish({
+        title: baseName,
+        printCss: PRINT_CSS,
+        htmlBody: preparedHtml,
+        packs,
       });
-      let published = await assemblePublishedPdf(bodyBytes, inserts);
-      if (!published.ok || !published.bytes) {
-        packErrors = published.errors.length ? published.errors : ['Publish failed.'];
-        w.alert(
-          xrefLead +
-            'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
-            packErrors.join('\n')
-        );
-        try { w.close(); } catch { /* ignore */ }
-        return { packsMerged: false, packPages: 0, packErrors };
-      }
-
-      const stampHost = w.document.createElement('div');
-      let stampedHtml = '';
-      for (let pass = 0; pass < 3; pass++) {
-        stampHost.innerHTML = htmlBody;
-        stampTocPublishedPages(stampHost, sectionStarts, published.insertPageCounts);
-        stampAttachIndexPages(stampHost, published.startPageByPdfId);
-        const nextHtml = stampHost.innerHTML;
-        if (nextHtml === stampedHtml) break;
-        stampedHtml = nextHtml;
-        clearStarts();
-        bodyBytes = await writeOmPdfBytes(stampedHtml, baseName, writeOptsBase);
-        bodyPageCount = (await PDFDocument.load(bodyBytes)).getPageCount();
-        ({ inserts } = planPackInserts({
-          sectionStartPages: { ...sectionStarts },
-          bodyPageCount,
-          packsBySection,
-        }));
-        published = await assemblePublishedPdf(bodyBytes, inserts);
-        if (!published.ok || !published.bytes) {
-          packErrors = published.errors.length ? published.errors : ['Publish failed.'];
-          w.alert(
-            xrefLead +
-              'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
-              packErrors.join('\n')
-          );
-          try { w.close(); } catch { /* ignore */ }
-          return { packsMerged: false, packPages: 0, packErrors };
-        }
-      }
-
-      downloadPdfBytes(published.bytes, `${baseName}.pdf`);
       packsMerged = true;
       packPages = published.pageCount;
-      w.alert(
+      const alertFn = typeof w.alert === 'function' ? w.alert.bind(w) : window.alert.bind(window);
+      alertFn(
         xrefLead +
           `Published PDF downloaded: ${baseName}.pdf (${packPages} pages, ${ready.length} attached file${ready.length === 1 ? '' : 's'} inlined after their sections).\n` +
           'Page numbers, the TOC, and the Attachment Index count those pages.\n\n' +
           'Use the published file as the book.'
       );
-      try { w.close(); } catch { /* ignore */ }
+      closePrepareWindow(w);
       return { packsMerged, packPages, packErrors };
     } catch (err) {
       packErrors = [err instanceof Error ? err.message : String(err)];
-      w.alert(
+      const alertFn = typeof w.alert === 'function' ? w.alert.bind(w) : window.alert.bind(window);
+      alertFn(
         xrefLead +
           'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
           packErrors.join('\n')
       );
-      try { w.close(); } catch { /* ignore */ }
+      closePrepareWindow(w);
       return { packsMerged: false, packPages: 0, packErrors };
     }
   }

@@ -10,7 +10,7 @@
  * - Unavailable / missing PDFs still get a row and are flagged in print.
  * - Page cell: hand override wins; else the published start page (stamped at Generate PDF).
  *   Missing linked rows use '?' so the gap is visible. No invented book page numbers before publish.
- * - Hidden sections: their Index simply does not print (same as SECTION-PACKS exclusion).
+ * - Hidden sections: their Index simply does not print (same exclusion as the published body).
  */
 
 import {

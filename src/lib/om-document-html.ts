@@ -186,6 +186,12 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, ink: string, 
     html += `<li style="margin:2px 0;">${esc(p.fileName)}${pages}</li>`;
   });
   html += '</ul></div>';
+  // Placement: section with attachments ends its page; packs splice after; next section is fresh.
+  const key = String(sectionKey || '').replace(/[^a-zA-Z0-9_.-]/g, '');
+  html +=
+    `<div class="om-pack-section-end" data-pack-section="${key}" ` +
+    `style="page-break-after:always;break-after:page;height:0;margin:0;padding:0;border:0;line-height:0;font-size:0;" ` +
+    `aria-hidden="true"></div>`;
   return html;
 }
 

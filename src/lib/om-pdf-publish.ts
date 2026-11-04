@@ -172,7 +172,9 @@ export type PublishResult = {
  */
 export async function assemblePublishedPdf(
   bodyBytes: Uint8Array,
-  inserts: PackInsert[]
+  inserts: PackInsert[],
+  /** Preloaded pack bytes by attachment id — load each pack once; skips dataUrl decode. */
+  bytesByPdfId?: Record<string, Uint8Array>
 ): Promise<PublishResult> {
   const errors: string[] = [];
   const startPageByPdfId: Record<string, number> = {};
@@ -224,8 +226,14 @@ export async function assemblePublishedPdf(
     for (const att of ins.pdfs) {
       fileCount += 1;
       try {
-        if (!pdfHasPayload(att)) throw new Error('No file data in this session. Re-attach it.');
-        const bytes = dataUrlToUint8Array(att.dataUrl!);
+        const pre = bytesByPdfId?.[att.id];
+        let bytes: Uint8Array;
+        if (pre && pre.byteLength) {
+          bytes = pre;
+        } else {
+          if (!pdfHasPayload(att)) throw new Error('No file data in this session. Re-attach it.');
+          bytes = dataUrlToUint8Array(att.dataUrl!);
+        }
         const src = await PDFDocument.load(bytes, { ignoreEncryption: true });
         if (src.isEncrypted) {
           throw new Error(

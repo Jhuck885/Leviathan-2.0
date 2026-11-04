@@ -46,3 +46,30 @@ export async function checkStoredPdf(pathname: string): Promise<StoredPdfStatus>
   if (hasPdfMagic(await readHead(got.stream))) return 'pdf';
   return (await blobExists(pathname)) ? 'not-pdf' : 'missing';
 }
+
+/** Read an entire private Blob into memory (caller must free / not keep duplicates). */
+export async function readBlobBytes(pathname: string): Promise<Uint8Array | null> {
+  const got = await get(pathname, { access: 'private' });
+  if (!got || !got.stream) return null;
+  const reader = got.stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (!value) continue;
+      chunks.push(value);
+      total += value.length;
+    }
+  } finally {
+    await reader.cancel().catch(() => {});
+  }
+  const out = new Uint8Array(total);
+  let off = 0;
+  for (const c of chunks) {
+    out.set(c, off);
+    off += c.length;
+  }
+  return out;
+}
