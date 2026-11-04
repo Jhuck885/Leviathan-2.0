@@ -15,6 +15,7 @@ import {
 } from '@/lib/om-media';
 import { PdfInvalidError, deleteUnsavedPdfBlob, uploadPdfAndScheduleSave } from '@/lib/pdf-blob-client';
 import { renderPdfFirstPageThumb } from '@/lib/pdf-first-page-thumb';
+import { mediaWithReconciledAttachIndex } from '@/lib/om-attach-index';
 import { isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
 
@@ -104,13 +105,16 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
   }
 
   function commitPdfs(nextPdfs: SectionPdfAttachment[]) {
-    onChange({
-      ...media,
-      images: media.images || [],
-      tables: media.tables || [],
-      alerts: media.alerts || [],
-      pdfs: nextPdfs,
-    });
+    // Keep Attachment Index rows in sync with pdfs[] (hand rows kept; every PDF listed).
+    onChange(
+      mediaWithReconciledAttachIndex({
+        ...media,
+        images: media.images || [],
+        tables: media.tables || [],
+        alerts: media.alerts || [],
+        pdfs: nextPdfs,
+      })
+    );
   }
 
   function cancelUpload() {
@@ -342,13 +346,13 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
           const updated = await attachOne(file, nextPdfs);
           if (!updated) continue;
           nextPdfs = updated;
-          mediaBase = {
+          mediaBase = mediaWithReconciledAttachIndex({
             ...mediaBase,
             images: mediaBase.images || [],
             tables: mediaBase.tables || [],
             alerts: mediaBase.alerts || [],
             pdfs: nextPdfs,
-          };
+          });
           onChange(mediaBase);
         } catch (err) {
           console.error(err);

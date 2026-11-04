@@ -1,0 +1,179 @@
+/**
+ * Attachment Index ↔ section media.pdfs[] (PR2 / cutsheet PR-C).
+ *
+ * Policy (kept hand rows; derived rows added; never silent-drop):
+ * - Hand-typed Index rows (no rowPdfIds link) are kept forever.
+ * - Every PDF in this section's pdfs[] gets a linked data row, in pdfs[] order.
+ * - When a PDF is removed from pdfs[], its linked row becomes a hand row (pdfId cleared)
+ *   so the label is not lost; the user can delete the row if they want.
+ * - Unavailable / missing PDFs still get a row and are flagged in print.
+ * - Page cell: hand override wins; otherwise 'X' (book page numbers come in PR3).
+ *   Missing linked rows use '?' so the gap is visible. No invented book page numbers.
+ * - Hidden sections: their Index simply does not print (same as SECTION-PACKS exclusion).
+ */
+
+import {
+  type SectionMedia,
+  type SectionPdfAttachment,
+  type SectionTable,
+  defaultAttachmentIndexTable,
+  isTableLocked,
+  newTableId,
+  pdfIsAvailable,
+  stampPdfNameLooksOk,
+  syncedRowKinds,
+} from './om-media';
+
+/** Parallel to rows: attachment id for toc data rows; null = hand-typed. Length always matches rows. */
+export function syncedRowPdfIds(tbl: Pick<SectionTable, 'rows' | 'rowPdfIds'>): (string | null)[] {
+  const n = (tbl.rows || []).length;
+  const raw = tbl.rowPdfIds || [];
+  const out: (string | null)[] = [];
+  for (let i = 0; i < n; i++) {
+    const id = raw[i];
+    out.push(typeof id === 'string' && id ? id : null);
+  }
+  return out;
+}
+
+/** Stamp-style label for a new Index row; falls back to the file stem. */
+export function stampIndexLabel(fileName: string): string {
+  const raw = (fileName || '').trim() || 'Attached PDF';
+  const stem = raw.replace(/\.pdf$/i, '');
+  if (stampPdfNameLooksOk(raw)) {
+    const parts = stem.split('-').filter(Boolean);
+    if (parts.length >= 3) {
+      const manufacturer = parts[0];
+      const partNumber = parts[1];
+      const description = parts.slice(2).join('-');
+      return `${manufacturer} – ${partNumber} – ${description}`;
+    }
+  }
+  return stem;
+}
+
+/** True when the page cell is still the auto placeholder (not a hand override). */
+export function isAutoIndexPage(page: string | undefined | null): boolean {
+  const p = (page || '').trim();
+  return !p || p === 'X' || p === '?';
+}
+
+export type AttachIndexFlag = 'ok' | 'missing';
+
+export function attachmentIndexFlag(
+  pdf: SectionPdfAttachment | undefined | null
+): AttachIndexFlag {
+  if (!pdf || !pdfIsAvailable(pdf)) return 'missing';
+  return 'ok';
+}
+
+export function attachmentIndexPageCell(
+  pdf: SectionPdfAttachment | undefined | null,
+  handPage?: string | null
+): string {
+  if (handPage != null && !isAutoIndexPage(handPage)) return handPage;
+  return attachmentIndexFlag(pdf) === 'missing' ? '?' : 'X';
+}
+
+/**
+ * Ensure every pdf in `pdfs` has a linked data row; keep all existing hand rows.
+ * Does not invent book page numbers. Empty unlinked placeholder rows are dropped
+ * once at least one linked row exists (cleans the default blank row on first attach).
+ */
+export function reconcileAttachmentIndex(
+  tbl: SectionTable,
+  pdfs: SectionPdfAttachment[]
+): SectionTable {
+  if (tbl.variant !== 'toc') return tbl;
+
+  const list = Array.isArray(pdfs) ? pdfs : [];
+  const pdfById = new Map(list.map((p) => [p.id, p]));
+
+  let rows = (tbl.rows || []).map((r) => r.slice());
+  let kinds = syncedRowKinds({ rows, rowKinds: tbl.rowKinds });
+  let rowPdfIds = syncedRowPdfIds({ rows, rowPdfIds: tbl.rowPdfIds });
+
+  // Orphaned links (PDF removed from pdfs[]) become hand rows — label kept.
+  rowPdfIds = rowPdfIds.map((id) => (id && pdfById.has(id) ? id : null));
+
+  const linked = new Set(rowPdfIds.filter((id): id is string => !!id));
+
+  // Append a linked row for every PDF not yet represented, in pdfs[] order.
+  for (const p of list) {
+    if (linked.has(p.id)) continue;
+    rows.push([stampIndexLabel(p.fileName), attachmentIndexPageCell(p)]);
+    kinds.push('data');
+    rowPdfIds.push(p.id);
+    linked.add(p.id);
+  }
+
+  // Drop blank unlinked data placeholders when we have real linked rows.
+  if (linked.size > 0) {
+    const keep: number[] = [];
+    for (let i = 0; i < rows.length; i++) {
+      const title = ((rows[i] || [])[0] || '').trim();
+      const isBlankHand = kinds[i] === 'data' && !rowPdfIds[i] && !title;
+      if (!isBlankHand) keep.push(i);
+    }
+    if (keep.length !== rows.length) {
+      rows = keep.map((i) => rows[i]);
+      kinds = keep.map((i) => kinds[i]);
+      rowPdfIds = keep.map((i) => rowPdfIds[i]);
+    }
+  }
+
+  // Refresh auto page cells for linked rows (hand overrides stay).
+  for (let i = 0; i < rows.length; i++) {
+    const id = rowPdfIds[i];
+    if (!id) continue;
+    const page = (rows[i] || [])[1];
+    rows[i] = [
+      (rows[i] || [])[0] || '',
+      attachmentIndexPageCell(pdfById.get(id), page),
+    ];
+  }
+
+  const next: SectionTable = {
+    ...tbl,
+    rows,
+    rowKinds: kinds,
+    rowPdfIds,
+  };
+  // Omit empty parallel array noise when nothing is linked.
+  if (!rowPdfIds.some(Boolean)) delete next.rowPdfIds;
+  return next;
+}
+
+/**
+ * Apply reconcile to the section's unlocked Attachment Index (create one if needed).
+ * Locked indexes are left alone in stored media; print still overlays via render.
+ */
+export function mediaWithReconciledAttachIndex(media: SectionMedia): SectionMedia {
+  const pdfs = media.pdfs || [];
+  const tables = [...(media.tables || [])];
+  const unlocked = tables.findIndex((t) => t.variant === 'toc' && !isTableLocked(t));
+
+  if (unlocked >= 0) {
+    tables[unlocked] = reconcileAttachmentIndex(tables[unlocked], pdfs);
+    return { ...media, tables, pdfs };
+  }
+
+  // No editable index: create one when there are attachments so every PDF gets a row.
+  if (pdfs.length > 0) {
+    const draft = { id: newTableId(), ...defaultAttachmentIndexTable('') };
+    tables.push(reconcileAttachmentIndex(draft, pdfs));
+    return { ...media, tables, pdfs };
+  }
+
+  return { ...media, tables, pdfs };
+}
+
+/** Print/builder display title for a linked row; flags missing attachments. */
+export function attachmentIndexDisplayTitle(
+  title: string,
+  pdf: SectionPdfAttachment | undefined | null
+): string {
+  const base = (title || '').trim() || (pdf ? stampIndexLabel(pdf.fileName) : 'Attached PDF');
+  if (attachmentIndexFlag(pdf) === 'missing') return `${base} [missing]`;
+  return base;
+}

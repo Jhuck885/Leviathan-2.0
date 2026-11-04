@@ -1,5 +1,6 @@
 import {
   type MediaMap,
+  type SectionPdfAttachment,
   type SectionTable,
   type SectionTextBox,
   assignFigureNumbers,
@@ -18,6 +19,11 @@ import {
   parseCellBody,
   cellHasAlertMarker,
 } from './om-media';
+import {
+  attachmentIndexDisplayTitle,
+  reconcileAttachmentIndex,
+  syncedRowPdfIds,
+} from './om-attach-index';
 import { bodyFontSizeCss, tableTitleFontSizeCss } from './om-body-typo';
 import { renderOneFigureHtml } from './om-figure-html';
 import { MAJOR_SECTION_COUNT } from './om-template';
@@ -92,10 +98,16 @@ function cellHtml(
   return html;
 }
 
-function renderTocAttachmentLine(title: string, page: string): string {
+function renderTocAttachmentLine(
+  title: string,
+  page: string,
+  opts?: { pdfId?: string | null; missing?: boolean }
+): string {
   const pageStr = (page || '').trim() || 'X';
+  const pdfAttr = opts?.pdfId ? ` data-pdf-id="${esc(opts.pdfId)}"` : '';
+  const missingAttr = opts?.missing ? ' data-attach-missing="1"' : '';
   return (
-    `<div class="om-attach-line" style="` +
+    `<div class="om-attach-line"${pdfAttr}${missingAttr} style="` +
     `display:table;width:calc(100% - 2px);table-layout:fixed;` +
     `font-size:12px;line-height:1.6;` +
     `padding:2px 0;color:#111;font-family:${OM_FONT_STACK};` +
@@ -115,21 +127,40 @@ function isRedundantSectionTitle(title: string): boolean {
   return false;
 }
 
-function renderTocTable(tbl: SectionTable): string {
-  const kinds = syncedRowKinds(tbl);
-  const rows = tbl.rows.filter((row, i) => kinds[i] === 'data' && (row[0] || '').trim());
-  if (!rows.length) return '';
+function renderTocTable(tbl: SectionTable, pdfs?: SectionPdfAttachment[]): string {
+  // Reconcile at print so every attached PDF is listed even if the stored index lagged.
+  const effective = Array.isArray(pdfs) ? reconcileAttachmentIndex(tbl, pdfs) : tbl;
+  const kinds = syncedRowKinds(effective);
+  const pdfIds = syncedRowPdfIds(effective);
+  const pdfById = new Map((pdfs || []).map((p) => [p.id, p]));
+  const rowIndexes: number[] = [];
+  effective.rows.forEach((row, i) => {
+    if (kinds[i] !== 'data') return;
+    const linked = pdfIds[i];
+    const title = (row[0] || '').trim();
+    // Linked rows always print (even when title empty / file missing); hand rows need a title.
+    if (!linked && !title) return;
+    rowIndexes.push(i);
+  });
+  if (!rowIndexes.length) return '';
 
   let html = `<div class="om-attach-index" style="margin:8px 0 18px;font-family:${OM_FONT_STACK};">`;
-  const title = (tbl.title || '').trim();
-  if (title && !isRedundantSectionTitle(title)) {
-    html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;font-family:${OM_FONT_STACK};">${esc(visibleRichText(title))}</p>`;
+  const heading = (effective.title || '').trim();
+  if (heading && !isRedundantSectionTitle(heading)) {
+    html += `<p style="font-size:12px;font-weight:700;margin:0 0 10px;color:#111;font-family:${OM_FONT_STACK};">${esc(visibleRichText(heading))}</p>`;
   }
-  rows.forEach((row) => {
-    const name = (row[0] || '').trim();
-    const page = visibleRichText(row[1] || '');
+  rowIndexes.forEach((i) => {
+    const row = effective.rows[i] || [];
+    const pdfId = pdfIds[i];
+    const pdf = pdfId ? pdfById.get(pdfId) : undefined;
+    const nameRaw = (row[0] || '').trim();
     // Attachment Index text prints plain: marker text pasted in from a table cell is dropped.
-    html += renderTocAttachmentLine(visibleRichText(name), page);
+    const title = pdfId
+      ? attachmentIndexDisplayTitle(visibleRichText(nameRaw), pdf ?? null)
+      : visibleRichText(nameRaw);
+    const page = visibleRichText(row[1] || '');
+    const missing = !!(pdfId && title.includes('[missing]'));
+    html += renderTocAttachmentLine(title, page, { pdfId, missing });
   });
   html += `</div>`;
   return html;
@@ -222,8 +253,14 @@ export function renderStandaloneTableHtml(tbl: SectionTable, projectType: string
 }
 
 /** One table as it prints in a section body (Attachment Index, info table, or grid table with its caption). */
-export function renderSectionTableHtml(tbl: SectionTable, blue: string, caption?: string, legend?: unknown): string {
-  if (tbl.variant === 'toc') return renderTocTable(tbl);
+export function renderSectionTableHtml(
+  tbl: SectionTable,
+  blue: string,
+  caption?: string,
+  legend?: unknown,
+  pdfs?: SectionPdfAttachment[]
+): string {
+  if (tbl.variant === 'toc') return renderTocTable(tbl, pdfs);
   if (tbl.variant === 'info') return renderGridTable(tbl, blue, undefined, legend);
   return renderGridTable(tbl, blue, caption, legend);
 }
@@ -285,7 +322,7 @@ export function renderMediaHtml(
     }
     const tbl = media.tables.find((t) => t.id === ref.id);
     if (!tbl) return;
-    html += renderSectionTableHtml(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`), safetyLegend);
+    html += renderSectionTableHtml(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`), safetyLegend, media.pdfs);
   });
 
   return html;

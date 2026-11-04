@@ -41,6 +41,7 @@ import {
   isTableLocked,
   withTableLocked,
 } from '@/lib/om-media';
+import { syncedRowPdfIds } from '@/lib/om-attach-index';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
 import { SectionFigureCards } from './SectionFigureCards';
 import { OmSafetyAlertRow } from './OmSafetyAlertRow';
@@ -412,9 +413,11 @@ export function SectionMediaControls({
     if (existing) {
       emit({
         ...media,
-        tables: media.tables.map((t) =>
-          t.id === existing.id ? { ...t, rows: [...t.rows, blankRow(t)] } : t
-        ),
+        tables: media.tables.map((t) => {
+          if (t.id !== existing.id) return t;
+          const rowPdfIds = [...syncedRowPdfIds(t), null];
+          return { ...t, rows: [...t.rows, blankRow(t)], rowPdfIds };
+        }),
       });
       return;
     }
@@ -435,11 +438,15 @@ export function SectionMediaControls({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id) return t;
-        return {
+        const next: SectionTable = {
           ...t,
           rows: [...t.rows, blankRow(t)],
           rowKinds: [...syncedRowKinds(t), 'data'],
         };
+        if (t.variant === 'toc' || (t.rowPdfIds && t.rowPdfIds.length)) {
+          next.rowPdfIds = [...syncedRowPdfIds(t), null];
+        }
+        return next;
       }),
     });
   }
@@ -449,11 +456,15 @@ export function SectionMediaControls({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id) return t;
-        return {
+        const next: SectionTable = {
           ...t,
           rows: [...t.rows, headerRowCells(t.headers.length, '')],
           rowKinds: [...syncedRowKinds(t), 'title'],
         };
+        if (t.variant === 'toc' || (t.rowPdfIds && t.rowPdfIds.length)) {
+          next.rowPdfIds = [...syncedRowPdfIds(t), null];
+        }
+        return next;
       }),
     });
   }
@@ -470,11 +481,15 @@ export function SectionMediaControls({
       ...media,
       tables: media.tables.map((t) => {
         if (t.id !== id) return t;
-        return {
+        const next: SectionTable = {
           ...t,
           rows: [...t.rows, headerRowCells(t.headers.length, '')],
           rowKinds: [...syncedRowKinds(t), 'header'],
         };
+        if (t.variant === 'toc' || (t.rowPdfIds && t.rowPdfIds.length)) {
+          next.rowPdfIds = [...syncedRowPdfIds(t), null];
+        }
+        return next;
       }),
     });
   }
@@ -488,10 +503,16 @@ export function SectionMediaControls({
         const nextRows = t.rows.filter((_, i) => i !== rowIdx);
         const nextKinds = syncedRowKinds(t).filter((_, i) => i !== rowIdx);
         const nextAlign = (t.cellAlign || []).filter((_, i) => i !== rowIdx);
+        const nextPdfIds = syncedRowPdfIds(t).filter((_, i) => i !== rowIdx);
         if (!nextRows.length) {
-          return { ...t, rows: [blankRow(t)], rowKinds: ['data'], cellAlign: [] };
+          const blank: SectionTable = { ...t, rows: [blankRow(t)], rowKinds: ['data'], cellAlign: [] };
+          if (t.variant === 'toc') blank.rowPdfIds = [null];
+          else delete blank.rowPdfIds;
+          return blank;
         }
-        return { ...t, rows: nextRows, rowKinds: nextKinds, cellAlign: nextAlign };
+        const next: SectionTable = { ...t, rows: nextRows, rowKinds: nextKinds, cellAlign: nextAlign };
+        if (t.variant === 'toc' || (t.rowPdfIds && t.rowPdfIds.length)) next.rowPdfIds = nextPdfIds;
+        return next;
       }),
     });
   }
@@ -669,7 +690,7 @@ export function SectionMediaControls({
   function renderLockedTable(tbl: SectionTable, index: number) {
     const html = tablePrint?.page
       ? renderPageTableHtml(tbl, headerBlue)
-      : renderSectionTableHtml(tbl, headerBlue, tablePrint?.captionFor?.(tbl.id));
+      : renderSectionTableHtml(tbl, headerBlue, tablePrint?.captionFor?.(tbl.id), undefined, media.pdfs);
     return (
       <div key={tbl.id} data-table-locked={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
