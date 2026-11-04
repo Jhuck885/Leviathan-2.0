@@ -1,0 +1,31 @@
+[11/4/2026, 1:31:59 PM CT] PASS login — 200
+[11/4/2026, 1:31:59 PM CT] PASS open-new FB templateBookPayload — 200 MCI–FB-99999972IJHAP1–E2EP32IJHAP–PR3INLINE–OMM–REV0.1
+[11/4/2026, 1:31:59 PM CT] opened MCI–FB-99999972IJHAP1–E2EP32IJHAP–PR3INLINE–OMM–REV0.1
+[11/4/2026, 1:34:45 PM CT] dialog alert: Published PDF downloaded: MCI–FB-99999972IJHAP1–E2EP32IJHAP–PR3INLINE–OMM–REV0.1.pdf (20 pages, 3 attached files inlined after their sections).
+Page numbers, the TOC, and the Attachment Index count those pages.
+
+A print dialog also opens for a branded layout proof (Save as PDF). Use the published fi
+[11/4/2026, 1:34:45 PM CT] PASS published download — MCI–FB-99999972IJHAP1–E2EP32IJHAP–PR3INLINE–OMM–REV0.1.pdf 102912b
+[11/4/2026, 1:34:45 PM CT] PASS not SECTION-PACKS filename — MCI–FB-99999972IJHAP1–E2EP32IJHAP–PR3INLINE–OMM–REV0.1.pdf
+[11/4/2026, 1:34:47 PM CT] PASS alert has no SECTION-PACKS — Published PDF downloaded: MCI–FB-99999972IJHAP1–E2EP32IJHAP–PR3INLINE–OMM–REV0.1.pdf (20 pages, 3 attached files inlined after their sections).
+Page numbers, the TOC, and the Attachment Index count those pages.
+
+A print dialog also opens for a branded layout proof (Save as PDF). Use the published fi
+[11/4/2026, 1:34:47 PM CT] PASS alert has no two-file / not-inside copy — Published PDF downloaded: MCI–FB-99999972IJHAP1–E2EP32IJHAP–PR3INLINE–OMM–REV0.1.pdf (20 pages, 3 attached files inlined after their sections).
+Page numbers, the TOC, and the Attachment Index count those pages.
+
+A print dialog also opens for a branded layout proof (Save as PDF). Use the published fi
+[11/4/2026, 1:34:47 PM CT] PASS alert mentions published PDF — Published PDF downloaded: MCI–FB-99999972IJHAP1–E2EP32IJHAP–PR3INLINE–OMM–REV0.1.pdf (20 pages, 3 attached files inlined after their sections).
+Page numbers, the TOC, and the Attachment Index count those pages.
+
+A print dialog also opens for a branded layout proof (Save as PDF). Use the published fi
+[11/4/2026, 1:34:49 PM CT] PASS pdftoppm pages — 20
+[11/4/2026, 1:34:49 PM CT] PASS published contains VFD cutsheet label — label scan
+[11/4/2026, 1:34:49 PM CT] PASS published page count >= body+3 packs — 20
+[11/4/2026, 1:34:49 PM CT] PASS Index stamped (no bare X on cutsheet row) — stamped or absent
+[11/4/2026, 1:34:49 PM CT] PASS Index shows numeric page for cutsheet — scan
+[11/4/2026, 1:34:49 PM CT] PASS open-new fail-loud book — 200
+[11/4/2026, 1:35:26 PM CT] FAIL fail-loud alert
+[11/4/2026, 1:35:26 PM CT] PASS fail-loud no download — false
+[11/4/2026, 1:35:26 PM CT] PASS fail-loud no SECTION-PACKS
+[11/4/2026, 1:35:26 PM CT] done

@@ -178,7 +178,7 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, ink: string, 
   let html =
     `<div class="om-pdf-pack-note" style="margin:12px 0;padding:10px 12px;border:1px solid ${accent};background:#f0f6fb;font-size:${bodyFontSizeCss()};font-family:Century Gothic,CenturyGothic,sans-serif;">`;
   html +=
-    `<p style="margin:0 0 6px;font-weight:700;color:${ink};">Attached PDF pack — downloads as a separate SECTION-PACKS.pdf file; not printed inside this document:</p>`;
+    `<p style="margin:0 0 6px;font-weight:700;color:${ink};">Attached PDF pack — included in the published PDF after this section:</p>`;
   html += '<ul style="margin:0;padding-left:18px;">';
   pdfs.forEach((p) => {
     const pages =

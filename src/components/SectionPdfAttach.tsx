@@ -495,7 +495,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
           {ATTACH_PDF_ENABLED ? (
             <>
               <strong>PDF pack section.</strong> Attach vendor / drawing / appendix PDFs here.
-              Generate PDF downloads these as a separate …-SECTION-PACKS.pdf file (order 6 → 11); they are not inside the printed O&M.
+              Generate PDF publishes one file with these pages inline after this section (order 6 → 11).
               Large files stay in this browser session only — re-attach after reload if you Save Draft.
             </>
           ) : (
@@ -563,11 +563,11 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
                   const n = packPageCount(p);
                   return n === null ? '' : ` · ${n} page${n === 1 ? '' : 's'}`;
                 })()}
-                {ready ? ' · ready to merge' : ' · re-attach required (not in draft storage)'}
+                {ready ? ' · attached' : ' · re-attach required (not in draft storage)'}
               </div>
               {ready && packPageCount(p) === null && (
                 <div className="text-[10px] font-semibold text-red-700">
-                  Page count could not be read. TOC page numbers after this section may be wrong; re-attach or check this PDF.
+                  Page count could not be read. Published page numbers after this section may be wrong; re-attach or check this PDF.
                 </div>
               )}
               {!stampOk && (

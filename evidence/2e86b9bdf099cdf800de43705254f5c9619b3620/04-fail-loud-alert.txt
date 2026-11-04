@@ -1,0 +1,3 @@
+Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:
+
+Missing-Cutsheet.pdf: no file data in this session. Re-attach it.

@@ -8,8 +8,8 @@
  *   so the label is not lost; re-attaching a PDF with the same label re-links that row (page kept).
  * - No Index is ever auto-created; a locked Index is left alone in storage and reconciled at print.
  * - Unavailable / missing PDFs still get a row and are flagged in print.
- * - Page cell: hand override wins; otherwise 'X' (book page numbers come in PR3).
- *   Missing linked rows use '?' so the gap is visible. No invented book page numbers.
+ * - Page cell: hand override wins; else the published start page (stamped at Generate PDF).
+ *   Missing linked rows use '?' so the gap is visible. No invented book page numbers before publish.
  * - Hidden sections: their Index simply does not print (same as SECTION-PACKS exclusion).
  */
 
