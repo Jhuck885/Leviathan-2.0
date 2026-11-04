@@ -10,6 +10,9 @@ import { createRoot, type Root } from 'react-dom/client';
 import { RichTextArea } from '@/components/RichTextArea';
 import { parseCellChoices, serializeCell } from '@/lib/om-media';
 import { formatRichText, keepFieldText } from '@/lib/om-rich-text';
+import { blocksFromHtmlForTests } from '@/lib/om-pdf-write';
+import { renderSectionTableHtml } from '@/lib/om-preview-media';
+import type { SectionTable } from '@/lib/om-media';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -37,32 +40,99 @@ describe('cell serialize/parse keeps consecutive empty lines', () => {
   });
 });
 
-describe('formatRichText keeps consecutive empty lines', () => {
-  it('emits one om-blank per empty line between text', () => {
+describe('formatRichText blank runs (SG CLEAR)', () => {
+  const PARA =
+    '<div class="om-blank" style="height:4px;margin:0;padding:0;line-height:0;"></div>';
+  const LINE =
+    '<div class="om-blank om-blank-line" style="height:1.2em;margin:0;padding:0;line-height:1.2;"></div>';
+
+  it('body blank runs still collapse to one 4px spacer (main parity)', () => {
+    // Default path = body / callouts. Pin so flipping keepBlankRuns for body is one-line.
     const one = formatRichText('A\n\nB');
     const two = formatRichText('A\n\n\nB');
     const three = formatRichText('A\n\n\n\nB');
-    const blanks = (html: string) => (html.match(/om-blank/g) || []).length;
-    expect(blanks(one)).toBe(1);
-    expect(blanks(two)).toBe(2);
-    expect(blanks(three)).toBe(3);
+    expect(one).toContain(PARA);
+    expect(one).not.toContain('om-blank-line');
+    expect((one.match(/om-blank/g) || []).length).toBe(1);
+    // Consecutive empties collapse — same markup as a single empty.
+    expect(two).toBe(one);
+    expect(three).toBe(one);
   });
 
-  it('single empty line between text is unchanged (print freeze parity)', () => {
-    const html = formatRichText('A\n\nB');
-    expect(html).toContain('om-blank');
+  it('cell with 2 empty lines: one 4px spacer + one 1.2em line (Designer)', () => {
+    // 3 Enters between text → 2 empty lines. keepBlankRuns from cell render path.
+    const html = formatRichText('Line one\n\n\nLine two', { keepBlankRuns: true });
+    expect(html).toContain(PARA);
+    expect(html).toContain(LINE);
+    expect((html.match(/om-blank-line/g) || []).length).toBe(1);
+    expect(html.indexOf(PARA)).toBeLessThan(html.indexOf(LINE));
+  });
+
+  it('cell with 3 empty lines: one 4px spacer + two 1.2em lines (Designer)', () => {
+    const html = formatRichText('A\n\n\n\nB', { keepBlankRuns: true });
+    expect(html.split(PARA).length - 1).toBe(1);
+    expect((html.match(/om-blank-line/g) || []).length).toBe(2);
+  });
+
+  it('trailing-only Enters in a cell print nothing extra', () => {
+    // keepFieldText strips trailing newlines (#146 guard); cell path too.
+    expect(formatRichText('Line one\n\n\n', { keepBlankRuns: true })).not.toContain('om-blank');
+    expect(formatRichText('\n\n\n', { keepBlankRuns: true })).toBe('');
+    expect(keepFieldText('Line one\n\n\n')).toBe('Line one');
+  });
+
+  it('single empty line with keepBlankRuns stays the existing 4px om-blank', () => {
+    const html = formatRichText('A\n\nB', { keepBlankRuns: true });
+    expect(html).toContain(PARA);
+    expect(html).not.toContain('om-blank-line');
     expect((html.match(/om-blank/g) || []).length).toBe(1);
-    expect(html).toContain('>A<');
-    expect(html).toContain('>B<');
+  });
+});
+
+describe('om-pdf-write maps om-blank spacers to matching gaps', () => {
+  it('cell keepBlankRuns: first blank → 4pt gap; additional → line gap', () => {
+    const html = formatRichText('A\n\n\nB', { keepBlankRuns: true });
+    const blocks = blocksFromHtmlForTests(html);
+    const gaps = blocks.filter((b) => b.kind === 'gap');
+    expect(gaps).toHaveLength(2);
+    expect(gaps[0]).toEqual({ kind: 'gap' });
+    expect(gaps[1]).toEqual({ kind: 'gap', line: true });
   });
 
-  it('keepFieldText still strips trailing newlines (print freeze parity)', () => {
-    expect(keepFieldText('A\n\n\n')).toBe('A');
+  it('default body collapse: single 4pt gap only', () => {
+    const html = formatRichText('A\n\n\nB');
+    const gaps = blocksFromHtmlForTests(html).filter((b) => b.kind === 'gap');
+    expect(gaps).toEqual([{ kind: 'gap' }]);
+  });
+});
+
+
+describe('om-preview-media cell path passes keepBlankRuns', () => {
+  it('table cell with 2 empty lines emits 4px + 1.2em spacers', () => {
+    const tbl = {
+      id: 't1',
+      title: 'Probe',
+      headers: ['Cause'],
+      rows: [['Line one\n\n\nLine two']],
+      colWidths: [100],
+    } as SectionTable;
+    const html = renderSectionTableHtml(tbl, '#00468B');
+    expect(html).toContain('om-blank-line');
+    expect(html).toContain('height:4px');
+    expect(html).toContain('height:1.2em');
+    expect((html.match(/om-blank-line/g) || []).length).toBe(1);
   });
 
-  it('formatRichText still prints consecutive empties that sit between text', () => {
-    // Trailing-only empties are stripped by keepFieldText; internal ones print.
-    expect((formatRichText('A\n\n\nB').match(/om-blank/g) || []).length).toBe(2);
+  it('table cell trailing-only Enters print no blank spacers', () => {
+    const tbl = {
+      id: 't2',
+      title: 'Probe',
+      headers: ['Cause'],
+      rows: [['Line one\n\n\n']],
+      colWidths: [100],
+    } as SectionTable;
+    const html = renderSectionTableHtml(tbl, '#00468B');
+    expect(html).not.toContain('om-blank');
   });
 });
 

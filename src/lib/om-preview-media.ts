@@ -46,7 +46,7 @@ function cellBodyHtml(
   // No marker: identical to the pre-alert path (freeze byte-identity).
   if (!cellHasAlertMarker(rest)) {
     return rest.trim()
-      ? formatRichText(rest, { linkColor, ...(align === 'left' ? {} : { align }) })
+      ? formatRichText(rest, { linkColor, keepBlankRuns: true, ...(align === 'left' ? {} : { align }) })
       : '';
   }
   const parts = parseCellBody(rest);
@@ -55,7 +55,7 @@ function cellBodyHtml(
     if (part.kind === 'text') {
       const t = part.text;
       if (!t.trim()) return;
-      html += formatRichText(t, { linkColor, ...(align === 'left' ? {} : { align }) });
+      html += formatRichText(t, { linkColor, keepBlankRuns: true, ...(align === 'left' ? {} : { align }) });
       return;
     }
     html += renderSafetyAlertHtml(
@@ -79,7 +79,7 @@ function cellHtml(
   if (!choices.length) {
     // Match prior fallback when rest is empty after trim and there are no choices.
     if (!cellHasAlertMarker(rest) && !body) {
-      return formatRichText(s, { linkColor, ...(align === 'left' ? {} : { align }) });
+      return formatRichText(s, { linkColor, keepBlankRuns: true, ...(align === 'left' ? {} : { align }) });
     }
     return body;
   }
