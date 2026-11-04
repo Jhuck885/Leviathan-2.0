@@ -255,9 +255,9 @@ export type FormatRichTextOptions = {
   
   fallbackAlign?: 'left' | 'center' | 'right' | 'justify';
 
-  /** When true (table cells only), keep consecutive empty lines in print:
+  /** When true (body text + table cells), keep consecutive empty lines in print:
    *  first blank = existing 4px om-blank; each additional = 1.2em om-blank-line.
-   *  Default false collapses a blank run to one 4px spacer (body/callouts, main parity). */
+   *  Default false collapses a blank run to one 4px spacer (safety callouts stay here). */
   keepBlankRuns?: boolean;
 };
 
@@ -1366,7 +1366,7 @@ export function formatRichText(
   const blankLineHtml =
     '<div class="om-blank om-blank-line" style="height:1.2em;margin:0;padding:0;line-height:1.2;"></div>';
   if (keepRuns) {
-    // Cells: first empty = 4px para spacer; each additional = full 1.2em line.
+    // Body + cells: first empty = 4px para spacer; each additional = full 1.2em line.
     let blankRun = 0;
     lines.forEach((line) => {
       if (!line.trim()) {
@@ -1383,7 +1383,7 @@ export function formatRichText(
     });
     return out.join('');
   }
-  // Default (body, safety callouts): collapse a blank run to one 4px spacer — main parity.
+  // Default (safety callouts): collapse a blank run to one 4px spacer — main parity.
   let blank = false;
   lines.forEach((line) => {
     if (!line.trim()) {

@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
 /**
  * Empty lines (several Enter presses in a row) must survive cell serialize/parse,
- * body rich-text Enter, and print formatting. Fails on main where serializeCell and
- * parseCellChoices strip trailing newlines and formatRichText collapses blank runs.
+ * body rich-text Enter, and print formatting. Cells + body keep consecutive empties;
+ * safety callouts still collapse blank runs.
  */
 import { afterEach, describe, expect, it } from 'vitest';
 import { act, createElement } from 'react';
@@ -10,6 +10,7 @@ import { createRoot, type Root } from 'react-dom/client';
 import { RichTextArea } from '@/components/RichTextArea';
 import { parseCellChoices, serializeCell } from '@/lib/om-media';
 import { formatRichText, keepFieldText } from '@/lib/om-rich-text';
+import { renderSafetyAlertHtml } from '@/lib/om-safety';
 import { blocksFromHtmlForTests } from '@/lib/om-pdf-write';
 import { renderSectionTableHtml } from '@/lib/om-preview-media';
 import type { SectionTable } from '@/lib/om-media';
@@ -46,15 +47,38 @@ describe('formatRichText blank runs (SG CLEAR)', () => {
   const LINE =
     '<div class="om-blank om-blank-line" style="height:1.2em;margin:0;padding:0;line-height:1.2;"></div>';
 
-  it('body blank runs still collapse to one 4px spacer (main parity)', () => {
-    // Default path = body / callouts. Pin so flipping keepBlankRuns for body is one-line.
+  it('body blank runs keep 2 and 3 empties (first 4px, extras 1.2em)', () => {
+    // Body path now passes keepBlankRuns (om-document-html bodyPara).
+    const one = formatRichText('A\n\nB', { keepBlankRuns: true });
+    const two = formatRichText('A\n\n\nB', { keepBlankRuns: true });
+    const three = formatRichText('A\n\n\n\nB', { keepBlankRuns: true });
+    expect(one).toContain(PARA);
+    expect(one).not.toContain('om-blank-line');
+    expect((one.match(/om-blank/g) || []).length).toBe(1);
+    expect(two).toContain(PARA);
+    expect(two).toContain(LINE);
+    expect((two.match(/om-blank-line/g) || []).length).toBe(1);
+    expect(three.split(PARA).length - 1).toBe(1);
+    expect((three.match(/om-blank-line/g) || []).length).toBe(2);
+  });
+
+  it('single body gap stays byte-identical to the existing 4px om-blank', () => {
+    // First blank only — same markup as pre-#172 / cells-only single gap.
+    const body = formatRichText('A\n\nB', { keepBlankRuns: true });
+    const collapsed = formatRichText('A\n\nB');
+    expect(body).toBe(collapsed);
+    expect(body).toContain(PARA);
+    expect(body).not.toContain('om-blank-line');
+  });
+
+  it('safety callouts still collapse blank runs (default path)', () => {
+    // om-safety renderSafetyAlertHtml uses formatRichText without keepBlankRuns.
     const one = formatRichText('A\n\nB');
     const two = formatRichText('A\n\n\nB');
     const three = formatRichText('A\n\n\n\nB');
     expect(one).toContain(PARA);
     expect(one).not.toContain('om-blank-line');
     expect((one.match(/om-blank/g) || []).length).toBe(1);
-    // Consecutive empties collapse — same markup as a single empty.
     expect(two).toBe(one);
     expect(three).toBe(one);
   });
@@ -99,10 +123,18 @@ describe('om-pdf-write maps om-blank spacers to matching gaps', () => {
     expect(gaps[1]).toEqual({ kind: 'gap', line: true });
   });
 
-  it('default body collapse: single 4pt gap only', () => {
+  it('callout/default collapse: single 4pt gap only', () => {
     const html = formatRichText('A\n\n\nB');
     const gaps = blocksFromHtmlForTests(html).filter((b) => b.kind === 'gap');
     expect(gaps).toEqual([{ kind: 'gap' }]);
+  });
+
+  it('body keepBlankRuns: first blank → 4pt gap; additional → line gap', () => {
+    const html = formatRichText('A\n\n\nB', { keepBlankRuns: true });
+    const gaps = blocksFromHtmlForTests(html).filter((b) => b.kind === 'gap');
+    expect(gaps).toHaveLength(2);
+    expect(gaps[0]).toEqual({ kind: 'gap' });
+    expect(gaps[1]).toEqual({ kind: 'gap', line: true });
   });
 });
 
@@ -133,6 +165,19 @@ describe('om-preview-media cell path passes keepBlankRuns', () => {
     } as SectionTable;
     const html = renderSectionTableHtml(tbl, '#00468B');
     expect(html).not.toContain('om-blank');
+  });
+});
+
+describe('safety callout HTML still collapses (om-safety)', () => {
+  it('renderSafetyAlertHtml collapses consecutive empties in the message', () => {
+    const html = renderSafetyAlertHtml({
+      id: 'a1',
+      type: 'WARNING',
+      message: 'Stay clear\n\n\nOf moving parts',
+    });
+    expect(html).toContain('om-blank');
+    expect(html).not.toContain('om-blank-line');
+    expect((html.match(/om-blank/g) || []).length).toBe(1);
   });
 });
 
