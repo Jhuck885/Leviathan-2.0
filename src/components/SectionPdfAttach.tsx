@@ -568,7 +568,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
               )}
               {!stampOk && (
                 <div data-pdf-stamp-warn className="text-[10px] text-amber-800 bg-amber-50">
-                  Filename doesn't match Manufacturer-PartNumber-Description.pdf. You can still attach it.
+                  {"Filename doesn't match Manufacturer-PartNumber-Description.pdf. You can still attach it."}
                 </div>
               )}
             </div>
