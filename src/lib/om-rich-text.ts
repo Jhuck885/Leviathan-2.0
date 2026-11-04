@@ -254,9 +254,16 @@ export type FormatRichTextOptions = {
   align?: 'left' | 'center' | 'right' | 'justify';
   
   fallbackAlign?: 'left' | 'center' | 'right' | 'justify';
+
+  /** When true (table cells only), keep consecutive empty lines in print:
+   *  first blank = existing 4px om-blank; each additional = 1.2em om-blank-line.
+   *  Default false collapses a blank run to one 4px spacer (body/callouts, main parity). */
+  keepBlankRuns?: boolean;
 };
 
 export function keepFieldText(s: string): string {
+  // Trailing newlines still strip so print freeze stays byte-identical for
+  // ordinary fields. Consecutive empty lines BETWEEN text survive via formatRichText.
   return String(s || '')
     .replace(/\r\n|\r/g, '\n')
     .replace(/[ \t\u00a0]+$/gm, '')
@@ -1349,17 +1356,41 @@ export function formatRichText(
   const fallback = opts.fallbackAlign === 'center' || opts.fallbackAlign === 'right' || opts.fallbackAlign === 'justify'
     ? opts.fallbackAlign
     : 'left';
+  const keepRuns = !!opts.keepBlankRuns;
   const lines = keepFieldText(raw)
     .replace(/\r\n|\r/g, '\n')
     .split('\n');
   const out: string[] = [];
+  const blankParaHtml =
+    '<div class="om-blank" style="height:4px;margin:0;padding:0;line-height:0;"></div>';
+  const blankLineHtml =
+    '<div class="om-blank om-blank-line" style="height:1.2em;margin:0;padding:0;line-height:1.2;"></div>';
+  if (keepRuns) {
+    // Cells: first empty = 4px para spacer; each additional = full 1.2em line.
+    let blankRun = 0;
+    lines.forEach((line) => {
+      if (!line.trim()) {
+        if (!out.length) return;
+        blankRun += 1;
+        out.push(blankRun === 1 ? blankParaHtml : blankLineHtml);
+        return;
+      }
+      blankRun = 0;
+      const { lead, rest } = splitLead(line);
+      const marked = splitLineAlign(rest);
+      const align = forced || (marked.align !== 'left' ? marked.align : fallback);
+      out.push(renderSpecLine(lead + marked.text, linkColor, align, opts.xref));
+    });
+    return out.join('');
+  }
+  // Default (body, safety callouts): collapse a blank run to one 4px spacer — main parity.
   let blank = false;
   lines.forEach((line) => {
     if (!line.trim()) {
       blank = true;
       return;
     }
-    if (blank && out.length) out.push('<div class="om-blank" style="height:4px;margin:0;padding:0;line-height:0;"></div>');
+    if (blank && out.length) out.push(blankParaHtml);
     blank = false;
     const { lead, rest } = splitLead(line);
     const marked = splitLineAlign(rest);

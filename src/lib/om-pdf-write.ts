@@ -104,7 +104,7 @@ type TextKind = 'h1' | 'h2' | 'h3' | 'p' | 'toc' | 'line' | 'label' | 'title';
 type Block =
   | { kind: TextKind; text: string; words: Word[]; anchors?: string[]; row?: true; head?: true; hdr?: true; keep?: true; major?: true }
   | { kind: 'img'; src: string; /** Bare in-cell alert icon: draw at ~one text line, not figure size. */ lineIcon?: true }
-  | { kind: 'gap'; pt?: number }
+  | { kind: 'gap'; pt?: number; line?: true }
   /** Start of a landscape section (true) or the end of one (false). */
   | { kind: 'orient'; landscape: boolean }
   /** A page of its own (.om-solo-page) starts, or a page placed after a section ends: the next block starts a page. */
@@ -337,7 +337,10 @@ function blocksFromHtml(html: string, strip = false): Block[] {
       return;
     }
     if (isBlankLine(el)) {
-      if (out.length) out.push({ kind: 'gap' });
+      // Match HTML formatRichText: first empty = 4pt para gap; additional = full text line.
+      if (out.length) {
+        out.push(el.classList.contains('om-blank-line') ? { kind: 'gap', line: true } : { kind: 'gap' });
+      }
       return;
     }
     // Space of its own height (data-pdf-gap, in points) in the text PDF only.
@@ -897,7 +900,8 @@ async function renderPdf(
     }
     if (b.kind === 'gap') {
       flushPendingLineIcon();
-      y -= b.pt ?? 4;
+      // line: true → full body LINE (matches om-blank-line 1.2em in HTML print).
+      y -= b.line ? LINE : (b.pt ?? 4);
       continue;
     }
     if (b.kind === 'break') {
