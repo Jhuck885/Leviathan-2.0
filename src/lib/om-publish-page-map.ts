@@ -80,7 +80,8 @@ export function tocPrintedPage(tocText: string, label: string): number | null {
     // Do not match "8.0 …" inside a longer section major like "18.0 …".
     if (idx > 0 && /\d/.test(line[idx - 1]!)) continue;
     const after = line.slice(idx + label.length);
-    const m = after.match(/^\s*(\d{1,3})(?=\s|$)/);
+    // Page digit may be glued to the next token (`7[[OMSEC` / `7[[OMSEC:1]]`).
+    const m = after.match(/^\s*(\d{1,3})(?!\.\d)/);
     if (m) return parseInt(m[1], 10);
   }
   return null;
