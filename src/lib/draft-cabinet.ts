@@ -1124,6 +1124,12 @@ export async function storeNewNumberedBook(email: string, body: Record<string, u
     delete payload.savedBy;
     delete payload.fromMaster;
   }
+  if (!fromMaster) {
+    // VERT 2026-11-04: a new book from a template starts with no stock Attachment Index (TOC).
+    // Marker on the new book only; books stored before this keep their stock rows at open.
+    const raw = payload.ctx && typeof payload.ctx === 'object' ? (payload.ctx as Record<string, unknown>) : {};
+    payload = { ...payload, ctx: { ...raw, noStockAttachIndex: true } };
+  }
   const ctx = payload.ctx && typeof payload.ctx === 'object' ? (payload.ctx as Record<string, unknown>) : {};
   let existing: unknown;
   try {

@@ -305,7 +305,8 @@ export function initialOmMedia(
   psTemplateId?: string | null,
   wetTemplateId?: string | null,
   docType?: string | null,
-  documentNumber?: string | null
+  documentNumber?: string | null,
+  opts: { stockAttachIndex?: boolean } = {}
 ): MediaMap {
   let map: MediaMap = draftMedia && typeof draftMedia === 'object' ? { ...draftMedia } : {};
   if (isPcnDocType(docType, documentNumber)) {
@@ -402,7 +403,8 @@ export function initialOmMedia(
       : housing
         ? createHousingAttachmentIndexes()
         : createAllAttachmentIndexes();
-  for (const [sectionId, indexTable] of Object.entries(indexes)) {
+  // New books (ctx.noStockAttachIndex) start with no stock Index; the user adds one by hand.
+  for (const [sectionId, indexTable] of Object.entries(opts.stockAttachIndex === false ? {} : indexes)) {
     const existing = getMedia(map, sectionId);
     if (hasTocVariant(existing.tables)) continue;
     map[sectionId] = {

@@ -81,6 +81,11 @@ export interface SectionTable {
   numbered?: boolean;
   /** Locked in the builder: shown as a plain fixed table, no editing controls. Print is not affected. */
   locked?: boolean;
+  /**
+   * Attachment Index (toc) only: parallel to `rows`, the pdf attachment id for a data row.
+   * null / absent = hand-typed row. Length is kept in sync with rows (see syncedRowPdfIds).
+   */
+  rowPdfIds?: (string | null)[];
 }
 
 export type TableOptions = Pick<SectionTable, 'titleAlign' | 'tableStyle' | 'keepTogether' | 'numbered'>;
@@ -652,7 +657,25 @@ export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): Sec
     align[index] = align[j];
     align[j] = ta;
   }
-  return mergesForRowSwap({ ...tbl, rows, rowKinds: kinds, ...(align.length ? { cellAlign: align } : {}) }, Math.min(index, j));
+  const pdfIds = (tbl.rowPdfIds || []).slice();
+  if (pdfIds.length || tbl.variant === 'toc') {
+    while (pdfIds.length < rows.length) pdfIds.push(null);
+    const tp = pdfIds[index];
+    pdfIds[index] = pdfIds[j];
+    pdfIds[j] = tp;
+  }
+  return mergesForRowSwap(
+    {
+      ...tbl,
+      rows,
+      rowKinds: kinds,
+      ...(align.length ? { cellAlign: align } : {}),
+      ...(tbl.variant === 'toc' || (tbl.rowPdfIds && tbl.rowPdfIds.length)
+        ? { rowPdfIds: pdfIds.slice(0, rows.length) }
+        : {}),
+    },
+    Math.min(index, j)
+  );
 }
 
 export function addTableColumn(tbl: SectionTable, label = 'Column'): SectionTable {
