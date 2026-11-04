@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { BlobNotFoundError, del, head, issueSignedToken, presignUrl } from '@vercel/blob';
 import { authOptions } from '@/lib/auth';
+import { PDF_ATTACH_REMOVE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 import {
   PDF_BLOB_DELETE_MAX_AGE_MS,
   PDF_BLOB_NOT_CONFIGURED,
@@ -68,14 +69,28 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/** Best-effort delete of a section PDF that was removed before any draft referenced it. */
+/** Best-effort delete of a section PDF that was removed before any draft referenced it. Owner-only. */
 export async function DELETE(req: NextRequest) {
-  const g = await gate(req);
-  if (!g.ok) return g.res;
+  // Owner gate runs before blob config / pathname so a non-owner always gets 403
+  // (including when Blob is not configured for this session).
+  const session = await getServerSession(authOptions);
+  if (!session?.user?.email) {
+    return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
+  }
+  if (!isOwner(session.user.email)) {
+    return NextResponse.json({ error: PDF_ATTACH_REMOVE_FORBIDDEN_MESSAGE }, { status: 403 });
+  }
+  if (!pdfBlobConfigured()) {
+    return NextResponse.json({ error: PDF_BLOB_NOT_CONFIGURED }, { status: 503 });
+  }
+  const pathname = req.nextUrl.searchParams.get('pathname');
+  if (!isValidPdfBlobPathname(pathname)) {
+    return NextResponse.json({ error: 'Invalid PDF pathname' }, { status: 400 });
+  }
   try {
     let uploadedAt: Date;
     try {
-      uploadedAt = (await head(g.pathname)).uploadedAt;
+      uploadedAt = (await head(pathname)).uploadedAt;
     } catch (err) {
       if (err instanceof BlobNotFoundError) {
         return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
@@ -86,7 +101,7 @@ export async function DELETE(req: NextRequest) {
     if (Date.now() - new Date(uploadedAt).getTime() > PDF_BLOB_DELETE_MAX_AGE_MS) {
       return NextResponse.json({ error: 'PDF is too old to delete here' }, { status: 409 });
     }
-    await del(g.pathname);
+    await del(pathname);
     return NextResponse.json({ ok: true });
   } catch (err) {
     console.error('DELETE /api/pdf-blobs/file', err);

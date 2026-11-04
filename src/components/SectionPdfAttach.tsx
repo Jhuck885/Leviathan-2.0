@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useContext, useEffect, useRef, useState } from 'react';
 import { packPageCount } from '@/lib/om-toc-paginate';
 import {
   type SectionMedia,
@@ -11,12 +11,20 @@ import {
   formatBytes,
   isPdfPackSection,
   pdfIsAvailable,
+  stampPdfNameLooksOk,
 } from '@/lib/om-media';
 import { PdfInvalidError, deleteUnsavedPdfBlob, uploadPdfAndScheduleSave } from '@/lib/pdf-blob-client';
 import { renderPdfFirstPageThumb } from '@/lib/pdf-first-page-thumb';
-
+import { isOwner } from '@/lib/owner';
+import { SessionEmailContext } from '@/lib/session-email-context';
 
 const ATTACH_PDF_ENABLED = true;
+
+const moveBtnClass =
+  'text-[10px] font-semibold px-1.5 py-0.5 rounded border border-gray-300 bg-white disabled:opacity-40 disabled:cursor-not-allowed';
+
+const cardBtnClass =
+  'text-[10px] font-semibold px-2 py-0.5 rounded border shrink-0 border-gray-300 bg-white text-gray-700 hover:bg-gray-50 disabled:opacity-50';
 
 interface Props {
   sectionId: string;
@@ -35,6 +43,8 @@ type PendingUpload = {
 
 export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const replaceInputRef = useRef<HTMLInputElement>(null);
+  const replaceTargetIdRef = useRef<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [pending, setPending] = useState<PendingUpload | null>(null);
@@ -43,8 +53,11 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
   const thumbsRef = useRef<Record<string, string>>({});
   const uploadAbortRef = useRef<AbortController | null>(null);
   const cancelledRef = useRef(false);
+  const [renamingId, setRenamingId] = useState<string | null>(null);
+  const [renameDraft, setRenameDraft] = useState('');
   const pdfs = media.pdfs || [];
   const isPack = isPdfPackSection(sectionId);
+  const canRemove = isOwner(useContext(SessionEmailContext));
 
   useEffect(() => {
     thumbsRef.current = thumbs;
@@ -80,6 +93,26 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     });
   }
 
+  function replaceThumb(id: string, dataUrl: string) {
+    void renderPdfFirstPageThumb(dataUrl).then((url) => {
+      if (!url) return;
+      setThumbs((prev) => {
+        revokeThumbUrl(prev[id]);
+        return { ...prev, [id]: url };
+      });
+    });
+  }
+
+  function commitPdfs(nextPdfs: SectionPdfAttachment[]) {
+    onChange({
+      ...media,
+      images: media.images || [],
+      tables: media.tables || [],
+      alerts: media.alerts || [],
+      pdfs: nextPdfs,
+    });
+  }
+
   function cancelUpload() {
     cancelledRef.current = true;
     uploadAbortRef.current?.abort();
@@ -99,25 +132,88 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     return cancelledRef.current;
   }
 
-  async function attachOne(file: File, currentPdfs: SectionPdfAttachment[]): Promise<SectionPdfAttachment[] | null> {
+  async function readFileAsDataUrl(file: File): Promise<string> {
+    return new Promise<string>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result || ''));
+      reader.onerror = () => reject(new Error('Could not read PDF file.'));
+      reader.readAsDataURL(file);
+    });
+  }
+
+  async function pageCountOf(dataUrl: string): Promise<number | null> {
+    try {
+      const { PDFDocument } = await import('pdf-lib');
+      const bytes = dataUrlToUint8Array(dataUrl);
+      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+      const n = doc.getPageCount();
+      return n > 0 ? n : null;
+    } catch {
+      return null;
+    }
+  }
+
+  async function uploadBlobFor(
+    file: File,
+    pendingKey: string,
+    ac: AbortController
+  ): Promise<SectionPdfAttachment['blob'] | undefined> {
+    setPending((p) =>
+      p && p.key === pendingKey
+        ? { ...p, percent: 0, label: 'Uploading…' }
+        : p
+    );
+    try {
+      return await uploadPdfAndScheduleSave(file, {
+        abortSignal: ac.signal,
+        onUploadProgress: (ev) => {
+          const pct = Math.max(0, Math.min(100, Math.round(ev.percentage)));
+          setPending((p) =>
+            p && p.key === pendingKey
+              ? { ...p, percent: pct, label: `Uploading… ${pct}%` }
+              : p
+          );
+        },
+      });
+    } catch (err) {
+      if (isAbortError(err)) throw err;
+      if (err instanceof PdfInvalidError) throw err;
+      setPending((p) =>
+        p && p.key === pendingKey
+          ? { ...p, percent: null, label: 'Attached for this session…' }
+          : p
+      );
+      alert(
+        `${err instanceof Error ? err.message : 'PDF upload failed.'}\n\nThe PDF is attached for this session only; re-attach it after reload.`
+      );
+      return undefined;
+    }
+  }
+
+  function validatePdfFile(file: File): boolean {
     const isPdf =
       file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
       alert('Please select a PDF file.');
-      return null;
+      return false;
     }
     if (file.size > PDF_ATTACH_MAX_BYTES) {
       alert(
         `PDF is too large (${formatBytes(file.size)}). Max for this browser session is ${formatBytes(PDF_ATTACH_MAX_BYTES)}.\n\nFor multi‑hundred‑page books with many large packs, final assembly will run on the Windows server (disk + server merge), not in the browser.`
       );
-      return null;
+      return false;
     }
     if (file.size > PDF_ATTACH_WARN_BYTES) {
       const ok = confirm(
         `This PDF is ${formatBytes(file.size)}. Large PDFs take longer to upload and to merge into Generate PDF.\n\nContinue?`
       );
-      if (!ok) return null;
+      if (!ok) return false;
     }
+    return true;
+  }
+
+  async function attachOne(file: File, currentPdfs: SectionPdfAttachment[]): Promise<SectionPdfAttachment[] | null> {
+    if (!validatePdfFile(file)) return null;
 
     const pendingKey = newPdfId();
     cancelledRef.current = false;
@@ -131,62 +227,22 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       label: 'Reading PDF…',
     });
 
-    const dataUrl = await new Promise<string>((resolve, reject) => {
-      const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result || ''));
-      reader.onerror = () => reject(new Error('Could not read PDF file.'));
-      reader.readAsDataURL(file);
-    });
+    const dataUrl = await readFileAsDataUrl(file);
     if (cancelledRef.current || ac.signal.aborted) return null;
 
-    let pageCount: number | null = null;
-    try {
-      const { PDFDocument } = await import('pdf-lib');
-      const bytes = dataUrlToUint8Array(dataUrl);
-      const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
-      const n = doc.getPageCount();
-      pageCount = n > 0 ? n : null;
-    } catch {
-      pageCount = null; // unknown: the pack shows a warning instead of counting 0
-    }
+    const pageCount = await pageCountOf(dataUrl);
     if (cancelledRef.current || ac.signal.aborted) return null;
 
-    setPending((p) =>
-      p && p.key === pendingKey
-        ? { ...p, percent: 0, label: 'Uploading…' }
-        : p
-    );
-
-    // Store the PDF in Blob so Save Draft keeps a reference; on failure keep
-    // session-only bytes (previous behaviour) and say so.
     let blob: SectionPdfAttachment['blob'];
     try {
-      blob = await uploadPdfAndScheduleSave(file, {
-        abortSignal: ac.signal,
-        onUploadProgress: (ev) => {
-          const pct = Math.max(0, Math.min(100, Math.round(ev.percentage)));
-          setPending((p) =>
-            p && p.key === pendingKey
-              ? { ...p, percent: pct, label: `Uploading… ${pct}%` }
-              : p
-          );
-        },
-      });
+      blob = await uploadBlobFor(file, pendingKey, ac);
     } catch (err) {
       if (isAbortError(err)) return null;
       if (err instanceof PdfInvalidError) {
         alert(err.message);
         return null;
       }
-      // Session-only fallback — no Blob progress; keep the pending card as reading/attached.
-      setPending((p) =>
-        p && p.key === pendingKey
-          ? { ...p, percent: null, label: 'Attached for this session…' }
-          : p
-      );
-      alert(
-        `${err instanceof Error ? err.message : 'PDF upload failed.'}\n\nThe PDF is attached for this session only; re-attach it after reload.`
-      );
+      throw err;
     }
     if (cancelledRef.current || ac.signal.aborted) return null;
     uploadAbortRef.current = null;
@@ -201,6 +257,75 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     };
     scheduleThumb(att.id, dataUrl);
     return [...currentPdfs, att];
+  }
+
+  async function replaceOne(id: string, file: File) {
+    if (!validatePdfFile(file)) return;
+    const idx = pdfs.findIndex((p) => p.id === id);
+    if (idx < 0) return;
+
+    const pendingKey = newPdfId();
+    cancelledRef.current = false;
+    const ac = new AbortController();
+    uploadAbortRef.current = ac;
+    setBusy(true);
+    setPending({
+      key: pendingKey,
+      fileName: file.name,
+      byteSize: file.size,
+      percent: null,
+      label: 'Reading PDF…',
+    });
+
+    try {
+      const dataUrl = await readFileAsDataUrl(file);
+      if (cancelledRef.current || ac.signal.aborted) return;
+
+      const pageCount = await pageCountOf(dataUrl);
+      if (cancelledRef.current || ac.signal.aborted) return;
+
+      let blob: SectionPdfAttachment['blob'];
+      try {
+        blob = await uploadBlobFor(file, pendingKey, ac);
+      } catch (err) {
+        if (isAbortError(err)) return;
+        if (err instanceof PdfInvalidError) {
+          alert(err.message);
+          return;
+        }
+        throw err;
+      }
+      if (cancelledRef.current || ac.signal.aborted) return;
+      uploadAbortRef.current = null;
+
+      const prev = pdfs[idx];
+      // Drop the previous unsaved blob when the pathname changes (best-effort).
+      if (prev.blob?.pathname && prev.blob.pathname !== blob?.pathname) {
+        void deleteUnsavedPdfBlob(prev.blob.pathname);
+      }
+
+      const next = pdfs.slice();
+      next[idx] = {
+        ...prev,
+        id: prev.id, // keep attachment id + position
+        fileName: file.name,
+        dataUrl,
+        byteSize: file.size,
+        pageCount,
+        ...(blob ? { blob } : { blob: undefined }),
+      };
+      // Clear prior blob ref when session-only fallback left no blob.
+      if (!blob) delete next[idx].blob;
+
+      replaceThumb(prev.id, dataUrl);
+      commitPdfs(next);
+    } catch (err) {
+      console.error(err);
+      alert(err instanceof Error ? err.message : 'Failed to replace PDF.');
+    } finally {
+      setPending(null);
+      setBusy(false);
+    }
   }
 
   async function attachFiles(fileList: FileList | File[]) {
@@ -238,9 +363,22 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
 
   function onFile(e: React.ChangeEvent<HTMLInputElement>) {
     const list = e.target.files;
+    // Copy before clearing — FileList is live and empties when value is reset.
+    const files = list && list.length ? Array.from(list) : [];
     e.target.value = '';
-    if (!list?.length) return;
-    void attachFiles(list);
+    if (!files.length) return;
+    void attachFiles(files);
+  }
+
+  function onReplaceFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const list = e.target.files;
+    const id = replaceTargetIdRef.current;
+    // Copy before clearing — FileList is live and empties when value is reset.
+    const files = list && list.length ? Array.from(list) : [];
+    e.target.value = '';
+    replaceTargetIdRef.current = null;
+    if (!files.length || !id) return;
+    void replaceOne(id, files[0]);
   }
 
   /** Nested dragenter/leave counter so moving over children does not clear the target. */
@@ -284,8 +422,34 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     void attachFiles(list);
   }
 
+  function movePdf(index: number, dir: -1 | 1) {
+    const j = index + dir;
+    if (j < 0 || j >= pdfs.length) return;
+    const next = pdfs.slice();
+    const tmp = next[index];
+    next[index] = next[j];
+    next[j] = tmp;
+    commitPdfs(next);
+  }
+
+  function startRename(p: SectionPdfAttachment) {
+    setRenamingId(p.id);
+    setRenameDraft(p.fileName);
+  }
+
+  function applyRename(id: string) {
+    const name = renameDraft.trim();
+    setRenamingId(null);
+    if (!name) return;
+    const next = pdfs.map((p) => (p.id === id ? { ...p, fileName: name } : p));
+    commitPdfs(next);
+  }
+
   function remove(id: string) {
+    if (!canRemove) return;
     const removed = pdfs.find((p) => p.id === id);
+    if (!removed) return;
+    if (!confirm(`Remove "${removed.fileName}" from this section?`)) return;
     void deleteUnsavedPdfBlob(removed?.blob?.pathname); // best-effort; never blocks the UI
     setThumbs((prev) => {
       if (!prev[id]) return prev;
@@ -294,13 +458,12 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       delete next[id];
       return next;
     });
-    onChange({
-      ...media,
-      images: media.images || [],
-      tables: media.tables || [],
-      alerts: media.alerts || [],
-      pdfs: pdfs.filter((p) => p.id !== id),
-    });
+    commitPdfs(pdfs.filter((p) => p.id !== id));
+  }
+
+  function startReplace(id: string) {
+    replaceTargetIdRef.current = id;
+    replaceInputRef.current?.click();
   }
 
   return (
@@ -340,13 +503,16 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
         </div>
       )}
 
-      {pdfs.map((p) => {
+      {pdfs.map((p, index) => {
         const ready = pdfIsAvailable(p);
         const thumb = thumbs[p.id];
+        const stampOk = stampPdfNameLooksOk(p.fileName);
+        const renaming = renamingId === p.id;
         return (
           <div
             key={p.id}
             data-pdf-card
+            data-pdf-id={p.id}
             className={`flex items-center gap-2 border rounded px-2.5 py-2 ${
               ready
                 ? 'border-[#00468B]/40 bg-[#00468B]/5'
@@ -365,7 +531,28 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
               )}
             </div>
             <div className="flex-1 min-w-0">
-              <div className="text-[12px] font-semibold text-gray-800 truncate">{p.fileName}</div>
+              {renaming ? (
+                <form
+                  className="flex items-center gap-1"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    applyRename(p.id);
+                  }}
+                >
+                  <input
+                    data-pdf-rename-input
+                    autoFocus
+                    value={renameDraft}
+                    onChange={(e) => setRenameDraft(e.target.value)}
+                    onBlur={() => applyRename(p.id)}
+                    className="w-full text-[12px] font-semibold text-gray-800 border border-[#1565A3] rounded px-1.5 py-0.5"
+                  />
+                </form>
+              ) : (
+                <div className="text-[12px] font-semibold text-gray-800 truncate" data-pdf-name>
+                  {p.fileName}
+                </div>
+              )}
               <div className="text-[10px] text-gray-500">
                 {formatBytes(p.byteSize)}
                 {(() => {
@@ -379,14 +566,63 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
                   Page count could not be read. TOC page numbers after this section may be wrong; re-attach or check this PDF.
                 </div>
               )}
+              {!stampOk && (
+                <div data-pdf-stamp-warn className="text-[10px] text-amber-800 bg-amber-50">
+                  {"Filename doesn't match Manufacturer-PartNumber-Description.pdf. You can still attach it."}
+                </div>
+              )}
             </div>
+            <span className="inline-flex items-center gap-0.5 shrink-0" data-pdf-move>
+              <button
+                type="button"
+                title="Move up"
+                disabled={index <= 0 || busy}
+                onClick={() => movePdf(index, -1)}
+                className={moveBtnClass}
+                data-pdf-move-up
+              >
+                ↑
+              </button>
+              <button
+                type="button"
+                title="Move down"
+                disabled={index >= pdfs.length - 1 || busy}
+                onClick={() => movePdf(index, 1)}
+                className={moveBtnClass}
+                data-pdf-move-down
+              >
+                ↓
+              </button>
+            </span>
             <button
               type="button"
-              onClick={() => remove(p.id)}
-              className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0 hover:bg-red-50"
+              disabled={busy || renaming}
+              onClick={() => startRename(p)}
+              className={cardBtnClass}
+              data-pdf-rename
             >
-              Remove
+              Rename
             </button>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => startReplace(p.id)}
+              className={cardBtnClass}
+              data-pdf-replace
+            >
+              Replace
+            </button>
+            {canRemove && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => remove(p.id)}
+                data-pdf-remove
+                className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0 hover:bg-red-50 disabled:opacity-50 disabled:pointer-events-none"
+              >
+                Remove
+              </button>
+            )}
           </div>
         );
       })}
@@ -464,6 +700,15 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
           className="hidden"
           disabled={!ATTACH_PDF_ENABLED}
           onChange={onFile}
+        />
+        <input
+          ref={replaceInputRef}
+          type="file"
+          accept="application/pdf,.pdf"
+          className="hidden"
+          data-pdf-replace-input
+          disabled={!ATTACH_PDF_ENABLED}
+          onChange={onReplaceFile}
         />
       </div>
     </div>

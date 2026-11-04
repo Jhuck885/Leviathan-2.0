@@ -29,6 +29,7 @@ vi.mock('@vercel/blob/client', () => ({ handleUpload: handleUploadMock }));
 import { DELETE, GET } from '@/app/api/pdf-blobs/file/route';
 import { POST } from '@/app/api/pdf-blobs/upload/route';
 import { PDF_BLOB_DELETE_MAX_AGE_MS, hasPdfMagic, isValidPdfBlobPathname } from '@/lib/pdf-blob-config';
+import { OWNER_EMAIL, PDF_ATTACH_REMOVE_FORBIDDEN_MESSAGE } from '@/lib/owner';
 import {
   _fetchPdfDataUrlForTest,
   _trackUploadedForTest,
@@ -105,6 +106,7 @@ describe('GET /api/pdf-blobs/file', () => {
   });
 
   it('refuses library/ and other prefixes before touching the store', async () => {
+    session.email = OWNER_EMAIL; // DELETE owner-gates before pathname
     for (const p of ['library/cutsheet.pdf', 'library/om-pdfs/a.pdf']) {
       expect((await GET(fileReq(p))).status).toBe(400);
       expect((await DELETE(fileReq(p))).status).toBe(400);
@@ -134,10 +136,12 @@ describe('GET /api/pdf-blobs/file', () => {
 describe('DELETE /api/pdf-blobs/file (G2)', () => {
   const delReq = (p: string) => fileReq(p);
 
-  it('requires a session, the token, and an om-pdfs/ pathname', async () => {
+  it('requires a session, owner, the token, and an om-pdfs/ pathname', async () => {
     session.email = null;
     expect((await DELETE(delReq('om-pdfs/a.pdf'))).status).toBe(401);
     session.email = 'writer@motorcontrols.com';
+    expect((await DELETE(delReq('other/a.pdf'))).status).toBe(403);
+    session.email = OWNER_EMAIL;
     expect((await DELETE(delReq('other/a.pdf'))).status).toBe(400);
     delete process.env.BLOB_READ_WRITE_TOKEN;
     expect((await DELETE(delReq('om-pdfs/a.pdf'))).status).toBe(503);
@@ -145,6 +149,7 @@ describe('DELETE /api/pdf-blobs/file (G2)', () => {
   });
 
   it('deletes a fresh blob', async () => {
+    session.email = OWNER_EMAIL;
     headMock.mockResolvedValueOnce({ uploadedAt: new Date(Date.now() - 5 * 60 * 1000) });
     const res = await DELETE(delReq('om-pdfs/a.pdf'));
     expect(res.status).toBe(200);
@@ -153,15 +158,26 @@ describe('DELETE /api/pdf-blobs/file (G2)', () => {
   });
 
   it('refuses an old blob with 409 and does not delete it', async () => {
+    session.email = OWNER_EMAIL;
     headMock.mockResolvedValueOnce({ uploadedAt: new Date(Date.now() - PDF_BLOB_DELETE_MAX_AGE_MS - 60_000) });
     expect((await DELETE(delReq('om-pdfs/a.pdf'))).status).toBe(409);
     expect(delMock).not.toHaveBeenCalled();
   });
 
   it('returns 404 for a missing blob', async () => {
+    session.email = OWNER_EMAIL;
     headMock.mockRejectedValueOnce(new NotFound('missing'));
     expect((await DELETE(delReq('om-pdfs/a.pdf'))).status).toBe(404);
     expect(delMock).not.toHaveBeenCalled();
+  });
+
+  it('refuses a non-owner with 403 and does not delete', async () => {
+    session.email = 'writer@motorcontrols.com';
+    const res = await DELETE(delReq('om-pdfs/a.pdf'));
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: PDF_ATTACH_REMOVE_FORBIDDEN_MESSAGE });
+    expect(delMock).not.toHaveBeenCalled();
+    expect(headMock).not.toHaveBeenCalled();
   });
 });
 
