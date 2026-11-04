@@ -491,7 +491,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
           {ATTACH_PDF_ENABLED ? (
             <>
               <strong>PDF pack section.</strong> Attach vendor / drawing / appendix PDFs here.
-              Merged into the final O&M after Sections 1–5 (order 6 → 11).
+              Generate PDF downloads these as a separate …-SECTION-PACKS.pdf file (order 6 → 11); they are not inside the printed O&M.
               Large files stay in this browser session only — re-attach after reload if you Save Draft.
             </>
           ) : (
