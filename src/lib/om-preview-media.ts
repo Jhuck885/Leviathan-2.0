@@ -20,7 +20,7 @@ import {
   cellHasAlertMarker,
 } from './om-media';
 import {
-  attachmentIndexDisplayTitle,
+  attachmentIndexPrintTitle,
   reconcileAttachmentIndex,
   syncedRowPdfIds,
 } from './om-attach-index';
@@ -156,7 +156,7 @@ function renderTocTable(tbl: SectionTable, pdfs?: SectionPdfAttachment[]): strin
     const nameRaw = (row[0] || '').trim();
     // Attachment Index text prints plain: marker text pasted in from a table cell is dropped.
     const title = pdfId
-      ? attachmentIndexDisplayTitle(visibleRichText(nameRaw), pdf ?? null)
+      ? attachmentIndexPrintTitle(visibleRichText(nameRaw), pdf ?? null)
       : visibleRichText(nameRaw);
     const page = visibleRichText(row[1] || '');
     const missing = !!(pdfId && title.includes('[missing]'));

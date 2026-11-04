@@ -177,3 +177,18 @@ export function attachmentIndexDisplayTitle(
   if (attachmentIndexFlag(pdf) === 'missing') return `${base} [missing]`;
   return base;
 }
+
+/**
+ * Print/export title for a linked row: label in UPPERCASE to match the all-caps stock Index.
+ * Display only; the stored label and builder text are unchanged. The [missing] flag stays as is.
+ */
+export function attachmentIndexPrintTitle(
+  title: string,
+  pdf: SectionPdfAttachment | undefined | null
+): string {
+  const base = (title || '').trim() || (pdf ? stampIndexLabel(pdf.fileName) : 'Attached PDF');
+  const upper = base.toUpperCase();
+  if (attachmentIndexFlag(pdf) === 'missing') return `${upper} [missing]`;
+  return upper;
+}
+
