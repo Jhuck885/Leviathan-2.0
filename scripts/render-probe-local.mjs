@@ -31,7 +31,7 @@ const launchMs = Date.now() - tLaunch;
 
 const page = await browser.newPage();
 const tRender = Date.now();
-await page.setContent(html, { waitUntil: 'networkidle0', timeout: 120_000 });
+await page.setContent(html, { waitUntil: 'load', timeout: 120_000 });
 await page.evaluate(async () => {
   if (document.fonts?.ready) await document.fonts.ready;
 });

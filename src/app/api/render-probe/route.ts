@@ -57,7 +57,7 @@ export async function GET() {
 
     const page = await browser.newPage();
     const tRender = Date.now();
-    await page.setContent(html, { waitUntil: 'networkidle0', timeout: 120_000 });
+    await page.setContent(html, { waitUntil: 'load', timeout: 120_000 });
     await page.evaluate(async () => {
       const fonts = (document as Document & { fonts?: { ready: Promise<unknown> } }).fonts;
       if (fonts?.ready) await fonts.ready;
