@@ -713,6 +713,16 @@ export function pdfIsAvailable(p: SectionPdfAttachment): boolean {
   return pdfHasPayload(p) || !!p.blob?.pathname;
 }
 
+
+/** Soft Stamp convention: Manufacturer-PartNumber-Description.pdf (≥3 hyphen segments). */
+export function stampPdfNameLooksOk(fileName: string): boolean {
+  const n = (fileName || '').trim();
+  if (!/\.pdf$/i.test(n)) return false;
+  const stem = n.replace(/\.pdf$/i, '');
+  const parts = stem.split('-');
+  return parts.length >= 3 && parts.every((part) => part.length > 0);
+}
+
 function maybeKeepDataUrl(dataUrl: string | undefined): string {
   if (!dataUrl) return '';
   if (dataUrl.length > DRAFT_DATAURL_MAX_CHARS) return '';
