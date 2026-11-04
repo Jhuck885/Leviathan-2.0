@@ -130,7 +130,7 @@ describe('reconcileAttachmentIndex', () => {
 });
 
 describe('mediaWithReconciledAttachIndex', () => {
-  it('creates an Attachment Index when attaching to a section that has none', () => {
+  it('never creates an Attachment Index in a section that has none', () => {
     const media: SectionMedia = {
       images: [],
       tables: [],
@@ -138,10 +138,7 @@ describe('mediaWithReconciledAttachIndex', () => {
       pdfs: [pdf('p1', 'MCI-AA-Brochure.pdf')],
     };
     const next = mediaWithReconciledAttachIndex(media);
-    const toc = next.tables.find((t) => t.variant === 'toc');
-    expect(toc).toBeTruthy();
-    expect(syncedRowPdfIds(toc!)).toEqual(['p1']);
-    expect(toc!.rows[0][0]).toContain('MCI');
+    expect(next.tables.find((t) => t.variant === 'toc')).toBeUndefined();
   });
 
   it('leaves a locked index alone in stored media (print still overlays)', () => {
@@ -154,12 +151,10 @@ describe('mediaWithReconciledAttachIndex', () => {
       pdfs: [pdf('p1', 'New-Part-File.pdf')],
     };
     const next = mediaWithReconciledAttachIndex(media);
-    // Locked table unchanged; a new unlocked index holds the derived row.
+    // Locked table unchanged and no second Index; print overlays the locked one.
+    expect(next.tables).toHaveLength(1);
     expect(isTableLocked(next.tables[0])).toBe(true);
     expect(next.tables[0].rows).toEqual([['LOCKED HAND', 'X']]);
-    const unlocked = next.tables.find((t) => t.variant === 'toc' && !isTableLocked(t));
-    expect(unlocked).toBeTruthy();
-    expect(syncedRowPdfIds(unlocked!)).toContain('p1');
   });
 });
 

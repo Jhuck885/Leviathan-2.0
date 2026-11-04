@@ -5,7 +5,8 @@
  * - Hand-typed Index rows (no rowPdfIds link) are kept forever.
  * - Every PDF in this section's pdfs[] gets a linked data row, in pdfs[] order.
  * - When a PDF is removed from pdfs[], its linked row becomes a hand row (pdfId cleared)
- *   so the label is not lost; the user can delete the row if they want.
+ *   so the label is not lost; re-attaching a PDF with the same label re-links that row (page kept).
+ * - No Index is ever auto-created; a locked Index is left alone in storage and reconciled at print.
  * - Unavailable / missing PDFs still get a row and are flagged in print.
  * - Page cell: hand override wins; otherwise 'X' (book page numbers come in PR3).
  *   Missing linked rows use '?' so the gap is visible. No invented book page numbers.
@@ -16,9 +17,7 @@ import {
   type SectionMedia,
   type SectionPdfAttachment,
   type SectionTable,
-  defaultAttachmentIndexTable,
   isTableLocked,
-  newTableId,
   pdfIsAvailable,
   stampPdfNameLooksOk,
   syncedRowKinds,
@@ -98,9 +97,21 @@ export function reconcileAttachmentIndex(
 
   const linked = new Set(rowPdfIds.filter((id): id is string => !!id));
 
-  // Append a linked row for every PDF not yet represented, in pdfs[] order.
+  // Every PDF not yet represented: re-link an unlinked hand row with the same label
+  // (keeps its page override; stops remove/re-attach from growing rows), else append, in pdfs[] order.
   for (const p of list) {
     if (linked.has(p.id)) continue;
+    const key = normalizeIndexLabel(stampIndexLabel(p.fileName));
+    const match = key
+      ? rows.findIndex(
+          (r, i) => kinds[i] === 'data' && !rowPdfIds[i] && normalizeIndexLabel((r || [])[0] || '') === key
+        )
+      : -1;
+    if (match >= 0) {
+      rowPdfIds[match] = p.id;
+      linked.add(p.id);
+      continue;
+    }
     rows.push([stampIndexLabel(p.fileName), attachmentIndexPageCell(p)]);
     kinds.push('data');
     rowPdfIds.push(p.id);
@@ -145,7 +156,7 @@ export function reconcileAttachmentIndex(
 }
 
 /**
- * Apply reconcile to the section's unlocked Attachment Index (create one if needed).
+ * Apply reconcile to the section's unlocked Attachment Index. Never creates an Index.
  * Locked indexes are left alone in stored media; print still overlays via render.
  */
 export function mediaWithReconciledAttachIndex(media: SectionMedia): SectionMedia {
@@ -158,13 +169,8 @@ export function mediaWithReconciledAttachIndex(media: SectionMedia): SectionMedi
     return { ...media, tables, pdfs };
   }
 
-  // No editable index: create one when there are attachments so every PDF gets a row.
-  if (pdfs.length > 0) {
-    const draft = { id: newTableId(), ...defaultAttachmentIndexTable('') };
-    tables.push(reconcileAttachmentIndex(draft, pdfs));
-    return { ...media, tables, pdfs };
-  }
-
+  // No editable Index: never create one (a locked Index is reconciled at print only;
+  // auto-creating an Index in a section without one is held pending a product decision).
   return { ...media, tables, pdfs };
 }
 
@@ -192,3 +198,14 @@ export function attachmentIndexPrintTitle(
   return upper;
 }
 
+
+/** Label key for matching a PDF to a hand row: case, whitespace and dash style ignored. */
+export function normalizeIndexLabel(label: string): string {
+  return (label || '')
+    .replace(/<[^>]*>/g, '')
+    .toLowerCase()
+    .replace(/[\u2010-\u2015\u2212-]/g, '-')
+    .replace(/\s*-\s*/g, '-')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
