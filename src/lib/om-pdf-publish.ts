@@ -113,6 +113,15 @@ export function planPackInserts(opts: {
       return compareSectionNums(a.sectionNum, b.sectionNum);
     });
 
+  const unresolved = ranked.filter((s) => !(s.start > 0));
+  if (unresolved.length) {
+    const labels = unresolved.map((s) => s.sectionNum || s.sectionKey).join(', ');
+    throw new Error(
+      `Publish stopped. Could not find section ${labels} in the branded body to place attachments. ` +
+        `Never append packs at the end when the placement anchor is missing.`
+    );
+  }
+
   const inserts: PackInsert[] = [];
   const startPageByPdfId: Record<string, number> = {};
   let packsBefore = 0;
@@ -123,16 +132,25 @@ export function planPackInserts(opts: {
     const next = ranked[i + 1];
     // Body page (1-based) where this section's content ends = page before the next
     // measured heading, or the last body page when this is the last pack section.
-    let sectionEndBody = bodyPageCount;
+    let sectionEndBody = 0;
     if (next && next.start > 0) sectionEndBody = Math.max(1, next.start - 1);
     else {
       // Look for any later measured heading after this section's start.
       const later = Object.entries(opts.sectionStartPages)
-        .filter(([, p]) => p > (cur.start || 0))
+        .filter(([, p]) => p > cur.start)
         .sort((a, b) => a[1] - b[1]);
       if (later.length) sectionEndBody = Math.max(1, later[0][1] - 1);
+      else sectionEndBody = bodyPageCount;
     }
-    if (sectionEndBody < 1) sectionEndBody = Math.max(1, bodyPageCount);
+    if (!(sectionEndBody > 0) || sectionEndBody < cur.start) {
+      throw new Error(
+        `Publish stopped. Could not resolve the end page for section ${cur.sectionNum || cur.sectionKey} ` +
+          `to place attachments (start=${cur.start}, end=${sectionEndBody}, bodyPages=${bodyPageCount}).`
+      );
+    }
+    if (bodyPageCount < 1) {
+      throw new Error('Publish stopped. Branded body has no pages.');
+    }
     const afterPageIndex = Math.min(bodyPageCount - 1, Math.max(0, sectionEndBody - 1));
 
     inserts.push({ afterPageIndex, sectionKey: cur.sectionKey, pdfs: cur.pdfs });

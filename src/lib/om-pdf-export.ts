@@ -913,7 +913,7 @@ export async function exportOmPdf(
       alertFn(
         xrefLead +
           `Published PDF downloaded: ${baseName}.pdf (${packPages} pages, ${ready.length} attached file${ready.length === 1 ? '' : 's'} inlined after their sections).\n` +
-          'Page numbers, the TOC, and the Attachment Index count those pages.\n\n' +
+          'Attachment pages are counted in the table of contents and the Attachment Index.\n\n' +
           'Use the published file as the book.'
       );
       closePrepareWindow(w);

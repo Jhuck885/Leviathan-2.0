@@ -82,7 +82,6 @@ vi.mock('@/lib/om-publish-attach-client', async () => {
         }),
         bytesByPdfId,
         returnBytes: true,
-        origin: 'http://localhost:3000',
       });
       if (!result.ok || !result.pdfBytes) {
         const msg = !result.ok ? result.errors.join('\n') : 'Publish failed.';
