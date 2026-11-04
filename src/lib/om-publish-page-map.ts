@@ -60,22 +60,30 @@ function pageOf(pages: string[], needle: string, from = 0): number {
  * immediately before another section number, an Index label, or end.
  */
 export function tocPrintedPage(tocText: string, label: string): number | null {
-  const flat = tocText.replace(/\s+/g, ' ').trim();
-  const idx = flat.toLowerCase().indexOf(label.toLowerCase());
-  if (idx < 0) return null;
-  const after = flat.slice(idx + label.length);
-  const m = after.match(/^\s+(\d{1,3})/);
-  if (!m) return null;
-  const digits = m[1];
-  const restBase = after.slice(m[0].length);
-  // Shortest digit run whose remainder is the next "N.0" title, Index label, or end.
-  // Handles Chromium glue: "Datasheets 511.0 APPENDIX" → page 5, not 51.
-  for (let len = 1; len <= digits.length; len++) {
-    const n = digits.slice(0, len);
-    const rest = digits.slice(len) + restBase;
-    if (/^(?:\d{1,2}\.\d+|[A-Z\[]|$)/.test(rest)) return parseInt(n, 10);
+  const lab = label.toLowerCase();
+  // Prefer same-line page digit within ~48 chars of the label (real TOC rows).
+  for (const line of tocText.split(/\n/)) {
+    const idx = line.toLowerCase().indexOf(lab);
+    if (idx < 0) continue;
+    const after = line.slice(idx + label.length);
+    if (after.length > 64) continue; // glued mega-line — use normalized fallback
+    const m = after.match(/^\s*\.{0,80}\s*(\d{1,3})\s*$/);
+    if (m) return parseInt(m[1], 10);
   }
-  return parseInt(digits, 10);
+  // Chromium/pdfjs often glues "Components 20" + "9.0 Inst" → "Components 209.0 Inst".
+  // Insert a break before OM section numbers 1.0–11.x that follow a page digit.
+  const flat = tocText.replace(/\s+/g, ' ').trim();
+  const normalized = flat.replace(/(\d)((?:[1-9]|1[0-1])\.\d+\s+[A-Za-z\[])/g, '$1\n$2');
+  for (const line of normalized.split(/\n/)) {
+    const idx = line.toLowerCase().indexOf(lab);
+    if (idx < 0) continue;
+    // Do not match "8.0 …" inside a longer section major like "18.0 …".
+    if (idx > 0 && /\d/.test(line[idx - 1]!)) continue;
+    const after = line.slice(idx + label.length);
+    const m = after.match(/^\s*(\d{1,3})(?=\s|$)/);
+    if (m) return parseInt(m[1], 10);
+  }
+  return null;
 }
 
 export function indexPrintedPage(indexText: string, label: string): number | null {
