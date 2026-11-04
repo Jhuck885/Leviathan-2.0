@@ -820,7 +820,7 @@ export async function exportOmPdf(
   }
 
   if (packsMerged) {
-    w.alert(xrefLead + `Section packs downloaded: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\n\n` + ACROBAT_PRINT_HINT);
+    w.alert(xrefLead + `Attached PDFs downloaded as a separate file: ${baseName}-SECTION-PACKS.pdf (${packPages} pages).\nThey are NOT inside the printed O&M; keep both files together.\n\n` + ACROBAT_PRINT_HINT);
   } else if (packErrors.length) {
     w.alert(
       xrefLead +
