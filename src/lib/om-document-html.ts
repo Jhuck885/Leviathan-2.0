@@ -457,6 +457,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       ...(align ? { align } : {}),
       fallbackAlign: fallback,
       xref: xrefPlaceholder,
+      keepBlankRuns: true,
     });
 
   const oneTextBoxHtml = (box: SectionTextBox) => {
