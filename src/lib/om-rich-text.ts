@@ -257,6 +257,8 @@ export type FormatRichTextOptions = {
 };
 
 export function keepFieldText(s: string): string {
+  // Trailing newlines still strip so print freeze stays byte-identical for
+  // ordinary fields. Consecutive empty lines BETWEEN text survive via formatRichText.
   return String(s || '')
     .replace(/\r\n|\r/g, '\n')
     .replace(/[ \t\u00a0]+$/gm, '')
@@ -1353,14 +1355,15 @@ export function formatRichText(
     .replace(/\r\n|\r/g, '\n')
     .split('\n');
   const out: string[] = [];
-  let blank = false;
+  const blankHtml =
+    '<div class="om-blank" style="height:4px;margin:0;padding:0;line-height:0;"></div>';
   lines.forEach((line) => {
     if (!line.trim()) {
-      blank = true;
+      // One spacer per empty line so several Enter presses survive print.
+      // Leading empties still skip (nothing to separate yet).
+      if (out.length) out.push(blankHtml);
       return;
     }
-    if (blank && out.length) out.push('<div class="om-blank" style="height:4px;margin:0;padding:0;line-height:0;"></div>');
-    blank = false;
     const { lead, rest } = splitLead(line);
     const marked = splitLineAlign(rest);
     const align = forced || (marked.align !== 'left' ? marked.align : fallback);

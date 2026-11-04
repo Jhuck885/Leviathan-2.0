@@ -496,15 +496,20 @@ export function parseCellChoices(text: string): { choices: CellChoice[]; rest: s
     if (match) choices.push({ on: match[1] === 'on', label: match[2] });
     else rest.push(line);
   });
-  return { choices, rest: rest.join('\n').replace(/^\n+|\n+$/g, '') };
+  const joined = rest.join('\n');
+  // Plain cells: keep every empty line (including several trailing Enter presses).
+  // Choice cells: keep the old trim so the \n before {check:} stays a separator only.
+  if (choices.length) return { choices, rest: joined.replace(/^\n+|\n+$/g, '') };
+  return { choices, rest: joined };
 }
 
 export function serializeCell(rest: string, choices: CellChoice[]): string {
   const lines = choices.map((choice) => `{check:${choice.on ? 'on' : 'off'}}${choice.label}`);
-  const body = String(rest || '').replace(/\n+$/g, '');
-  if (!lines.length) return body;
-  if (!body.trim()) return lines.join('\n');
-  return `${body}\n${lines.join('\n')}`;
+  const body = String(rest || '');
+  if (!lines.length) return body; // keep trailing empty lines (Enter at end of a cell)
+  const trimmed = body.replace(/\n+$/g, '');
+  if (!trimmed.trim()) return lines.join('\n');
+  return `${trimmed}\n${lines.join('\n')}`;
 }
 
 /** One in-cell safety alert stored as `{alert:TYPE}message{/alert}` inside the cell string. */
