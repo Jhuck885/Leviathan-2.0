@@ -97,7 +97,7 @@ describe('SERVER_PUBLISH_FONT Adventor switch', () => {
   it('is Adventor by default (VERT approved 2026-11-04)', () => {
     expect(SERVER_PUBLISH_FONT).toBe('adventor');
     expect(serverPublishUsesAdventor()).toBe(true);
-    const faces = serverAdventorFontFaceCss('https://example.com');
+    const faces = serverAdventorFontFaceCss();
     expect(faces).toContain("@font-face");
     expect(faces).toContain(OM_ADVENTOR_FAMILY);
     expect(faces).toContain('data:font/otf;base64,');
@@ -113,7 +113,7 @@ describe('SERVER_PUBLISH_FONT Adventor switch', () => {
 
   it('flips off with mode century-gothic (one-line revert path)', () => {
     expect(serverPublishUsesAdventor('century-gothic')).toBe(false);
-    expect(serverAdventorFontFaceCss('https://example.com', 'century-gothic')).toBe('');
+    expect(serverAdventorFontFaceCss('century-gothic')).toBe('');
     expect(serverPublishFontStack('century-gothic')).toBe("'Century Gothic', CenturyGothic, sans-serif");
     const override = serverPublishFontOverrideCss('century-gothic');
     expect(override).toContain('Century Gothic');
@@ -126,7 +126,6 @@ describe('SERVER_PUBLISH_FONT Adventor switch', () => {
       title: 't',
       printCss: sharedCss,
       bodyHtml: '<p>hi</p>',
-      origin: 'https://example.com',
     });
     expect(doc).toContain('@font-face');
     expect(doc).toContain(OM_ADVENTOR_FAMILY);
@@ -205,5 +204,33 @@ describe('SECTION-PACKS comment removed', () => {
     const { join } = await import('node:path');
     const src = readFileSync(join(process.cwd(), 'src/lib/om-attach-index.ts'), 'utf8');
     expect(src).not.toMatch(/SECTION-PACKS/);
+  });
+});
+
+describe('planPackInserts fail-loud anchors', () => {
+  it('throws when a pack section start page cannot be resolved (never append)', () => {
+    const pdfs = [asAtt('a', new Uint8Array([1]), 1)];
+    expect(() =>
+      planPackInserts({
+        sectionStartPages: {}, // empty — the 81369de failure mode
+        bodyPageCount: 23,
+        packsBySection: [{ sectionKey: 's8', sectionNum: '8', pdfs }],
+      })
+    ).toThrow(/Could not find section/);
+  });
+
+  it('throws when only some pack sections are missing starts', () => {
+    const a = [asAtt('a', new Uint8Array([1]), 1)];
+    const b = [asAtt('b', new Uint8Array([1]), 1)];
+    expect(() =>
+      planPackInserts({
+        sectionStartPages: { '8': 10 },
+        bodyPageCount: 20,
+        packsBySection: [
+          { sectionKey: 's8', sectionNum: '8', pdfs: a },
+          { sectionKey: 's9', sectionNum: '9', pdfs: b },
+        ],
+      })
+    ).toThrow(/Could not find section 9/);
   });
 });

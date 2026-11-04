@@ -86,7 +86,6 @@ export async function requestAttachPublish(opts: {
       title: opts.title,
       printCss: opts.printCss,
       packs: opts.packs,
-      origin: typeof window !== 'undefined' ? window.location.origin : undefined,
       ...html,
     }),
   });

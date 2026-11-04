@@ -3,7 +3,7 @@
  * Two-pass TOC/Index from the server's own PDF. No footer page-number stamping.
  * Packs are loaded once into bytesByPdfId and reused across assemble passes.
  */
-import { put, issueSignedToken, presignUrl } from '@vercel/blob';
+import { put, issueSignedToken, presignUrl, del } from '@vercel/blob';
 import { JSDOM } from 'jsdom';
 import {
   assemblePublishedPdf,
@@ -23,11 +23,14 @@ import {
   assertPdfByteCap,
   assertPublishHtmlSize,
   assertPublishPageCaps,
+  PublishByteBudget,
+  withPublishDeadline,
 } from './om-publish-caps';
 import { readBlobBytes } from './pdf-blob-server';
 import {
   isValidPdfBlobPathname,
   isValidPublishHtmlPathname,
+  isValidPublishPdfPathname,
   OM_PUBLISH_PDF_PREFIX,
   PDF_BLOB_URL_TTL_MS,
   pdfBlobConfigured,
@@ -52,7 +55,6 @@ export type PublishAttachInput = {
   /** When HTML was uploaded because it exceeded the inline cap. */
   htmlPathname?: string;
   packs: PublishAttachPackRef[];
-  origin?: string;
   /**
    * Test/local override: preloaded pack bytes by id. When set, Blob pathnames are not read.
    * Production always leaves this unset so packs load once from Blob.
@@ -95,7 +97,10 @@ function stampHtmlBody(
   return root.innerHTML;
 }
 
-async function loadHtmlBody(input: PublishAttachInput): Promise<string> {
+async function loadHtmlBody(
+  input: PublishAttachInput,
+  budget: PublishByteBudget
+): Promise<string> {
   if (input.htmlPathname) {
     if (!isValidPublishHtmlPathname(input.htmlPathname)) {
       throw new Error('Publish stopped. Invalid print-HTML Blob pathname.');
@@ -103,17 +108,21 @@ async function loadHtmlBody(input: PublishAttachInput): Promise<string> {
     const bytes = await readBlobBytes(input.htmlPathname);
     if (!bytes?.byteLength) throw new Error('Publish stopped. Print HTML Blob is missing or empty.');
     assertPublishHtmlSize(bytes.byteLength);
+    budget.add(bytes.byteLength, 'Print HTML');
     return Buffer.from(bytes).toString('utf8');
   }
   const html = input.htmlBody || '';
   if (!html || html.length < 20) throw new Error('Publish stopped. Prepared HTML is empty.');
-  assertPublishHtmlSize(Buffer.byteLength(html, 'utf8'));
+  const byteLength = Buffer.byteLength(html, 'utf8');
+  assertPublishHtmlSize(byteLength);
+  budget.add(byteLength, 'Print HTML');
   return html;
 }
 
 /** Load each pack once; fail loud on any missing/bad file. */
 async function loadPackBytesOnce(
-  packs: PublishAttachPackRef[]
+  packs: PublishAttachPackRef[],
+  budget: PublishByteBudget
 ): Promise<{ bytesByPdfId: Record<string, Uint8Array>; errors: string[] }> {
   const bytesByPdfId: Record<string, Uint8Array> = {};
   const errors: string[] = [];
@@ -125,6 +134,7 @@ async function loadPackBytesOnce(
       const bytes = await readBlobBytes(p.pathname);
       if (!bytes?.byteLength) throw new Error('Attachment Blob is missing or empty. Re-attach it.');
       assertPdfByteCap(bytes.byteLength, p.fileName);
+      budget.add(bytes.byteLength, p.fileName);
       bytesByPdfId[p.id] = bytes;
     } catch (err) {
       errors.push(`${p.fileName}: ${err instanceof Error ? err.message : String(err)}`);
@@ -156,13 +166,47 @@ function packsBySectionFromRefs(
   return Array.from(byKey.values());
 }
 
-export async function publishAttachBook(input: PublishAttachInput): Promise<PublishAttachOk | PublishAttachFail> {
+/** Delete a temporary print-HTML blob only (om-publish-html/). Never library/ or om-pdfs/. */
+export async function deletePublishHtmlBlob(pathname: string | undefined): Promise<void> {
+  if (!pathname || !isValidPublishHtmlPathname(pathname)) return;
+  if (!pdfBlobConfigured()) return;
+  try {
+    await del(pathname);
+  } catch (err) {
+    console.warn('[om-publish] print-HTML blob cleanup failed', pathname, err);
+  }
+}
+
+/**
+ * Cleanup path for finished attach-publish PDFs under om-published/ only.
+ * Refuses in production (VERCEL_ENV=production). Never touches library/ or om-pdfs/.
+ */
+export async function cleanupPublishedPdfBlob(pathname: string): Promise<{ ok: boolean; error?: string }> {
+  if (process.env.VERCEL_ENV === 'production' || process.env.NODE_ENV === 'production') {
+    return { ok: false, error: 'Published PDF cleanup is disabled in production.' };
+  }
+  if (!isValidPublishPdfPathname(pathname)) {
+    return { ok: false, error: 'Invalid published PDF pathname.' };
+  }
+  if (!pdfBlobConfigured()) {
+    return { ok: false, error: 'Blob is not configured.' };
+  }
+  try {
+    await del(pathname);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
+}
+
+async function publishAttachBookInner(input: PublishAttachInput): Promise<PublishAttachOk | PublishAttachFail> {
   const packs = input.packs || [];
   assertPublishPageCaps({ bodyPages: 0, totalPages: 0, packFiles: packs.length });
+  const budget = new PublishByteBudget();
 
   let htmlBody: string;
   try {
-    htmlBody = await loadHtmlBody(input);
+    htmlBody = await loadHtmlBody(input, budget);
   } catch (err) {
     return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
   }
@@ -181,14 +225,31 @@ export async function publishAttachBook(input: PublishAttachInput): Promise<Publ
         errors: missing.map((p) => `${p.fileName}: no file data in this session. Re-attach it.`),
       };
     }
+    for (const p of packs) {
+      try {
+        assertPdfByteCap(bytesByPdfId[p.id].byteLength, p.fileName);
+        budget.add(bytesByPdfId[p.id].byteLength, p.fileName);
+      } catch (err) {
+        return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
+      }
+    }
   } else {
-    const loaded = await loadPackBytesOnce(packs);
+    const loaded = await loadPackBytesOnce(packs, budget);
     if (loaded.errors.length) return { ok: false, errors: loaded.errors };
     bytesByPdfId = loaded.bytesByPdfId;
   }
 
   const packsBySection = packsBySectionFromRefs(packs);
-  const { browser, launchMs } = await launchPublishBrowser();
+  let browser: Awaited<ReturnType<typeof launchPublishBrowser>>['browser'];
+  let launchMs = 0;
+  try {
+    const launched = await launchPublishBrowser();
+    browser = launched.browser;
+    launchMs = launched.launchMs;
+  } catch (err) {
+    return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
+  }
+
   let renderMs = 0;
   let fontStack = "'Century Gothic', CenturyGothic, sans-serif";
   let adventorEnabled = false;
@@ -199,7 +260,6 @@ export async function publishAttachBook(input: PublishAttachInput): Promise<Publ
         title: input.title,
         printCss: input.printCss,
         bodyHtml: body,
-        origin: input.origin,
       });
       const rendered = await renderHtmlToPdf({ htmlDocument: doc, browser });
       renderMs += rendered.renderMs;
@@ -211,11 +271,16 @@ export async function publishAttachBook(input: PublishAttachInput): Promise<Publ
     // Pass 1: draft TOC/Index → measure section starts from server PDF → plan + assemble.
     let pass = await runPass(htmlBody);
     let sectionStarts = await sectionStartsFromPdfBytes(pass.bytes);
-    let { inserts } = planPackInserts({
-      sectionStartPages: sectionStarts,
-      bodyPageCount: pass.pageCount,
-      packsBySection,
-    });
+    let inserts;
+    try {
+      ({ inserts } = planPackInserts({
+        sectionStartPages: sectionStarts,
+        bodyPageCount: pass.pageCount,
+        packsBySection,
+      }));
+    } catch (err) {
+      return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
+    }
     let published = await assemblePublishedPdf(pass.bytes, inserts, bytesByPdfId);
     if (!published.ok || !published.bytes) {
       return { ok: false, errors: published.errors.length ? published.errors : ['Publish failed.'] };
@@ -235,11 +300,15 @@ export async function publishAttachBook(input: PublishAttachInput): Promise<Publ
       const marked = injectSecMarkers(injectPackSectionEndBreaks(stamped, sectionKeys));
       pass = await runPass(marked);
       sectionStarts = await sectionStartsFromPdfBytes(pass.bytes);
-      ({ inserts } = planPackInserts({
-        sectionStartPages: sectionStarts,
-        bodyPageCount: pass.pageCount,
-        packsBySection,
-      }));
+      try {
+        ({ inserts } = planPackInserts({
+          sectionStartPages: sectionStarts,
+          bodyPageCount: pass.pageCount,
+          packsBySection,
+        }));
+      } catch (err) {
+        return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
+      }
       published = await assemblePublishedPdf(pass.bytes, inserts, bytesByPdfId);
       if (!published.ok || !published.bytes) {
         return { ok: false, errors: published.errors.length ? published.errors : ['Publish failed.'] };
@@ -252,6 +321,7 @@ export async function publishAttachBook(input: PublishAttachInput): Promise<Publ
       packFiles: packs.length,
     });
     assertPdfByteCap(published.bytes!.byteLength, 'Published PDF');
+    budget.add(published.bytes!.byteLength, 'Published PDF');
 
     const fileCount = packs.length;
     let url: string | undefined;
@@ -285,7 +355,7 @@ export async function publishAttachBook(input: PublishAttachInput): Promise<Publ
       pdfBytes = undefined;
     }
 
-        return {
+    return {
       ok: true,
       pageCount: published.pageCount,
       fileCount,
@@ -303,9 +373,21 @@ export async function publishAttachBook(input: PublishAttachInput): Promise<Publ
     return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
   } finally {
     try {
-      await browser.close();
+      await browser!.close();
     } catch {
       /* ignore */
     }
+  }
+}
+
+export async function publishAttachBook(
+  input: PublishAttachInput
+): Promise<PublishAttachOk | PublishAttachFail> {
+  try {
+    const result = await withPublishDeadline(publishAttachBookInner(input));
+    return result;
+  } finally {
+    // Always attempt to drop the temporary print-HTML upload (never om-pdfs/ / library/).
+    await deletePublishHtmlBlob(input.htmlPathname);
   }
 }

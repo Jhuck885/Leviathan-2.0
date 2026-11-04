@@ -49,11 +49,9 @@ function adventorDir(): string {
 
 /**
  * @font-face for the server Chromium document.
- * Prefers base64 data URLs (works with page.setContent; no network).
- * Falls back to origin `/fonts/adventor/…` when files are not on disk.
+ * Always embeds Adventor from public/fonts/adventor as data: URLs (no network).
  */
 export function serverAdventorFontFaceCss(
-  origin = '',
   mode: ServerPublishFont = SERVER_PUBLISH_FONT
 ): string {
   if (!serverPublishUsesAdventor(mode)) return '';
@@ -61,14 +59,13 @@ export function serverAdventorFontFaceCss(
   const faces: string[] = [];
   for (const { file, weight, style } of ADVENTOR_FILES) {
     const abs = join(dir, file);
-    let src: string;
-    if (existsSync(abs)) {
-      const b64 = readFileSync(abs).toString('base64');
-      src = `url('data:font/otf;base64,${b64}') format('opentype')`;
-    } else {
-      const base = `${origin.replace(/\/$/, '')}/fonts/adventor`;
-      src = `url('${base}/${file}') format('opentype')`;
+    if (!existsSync(abs)) {
+      throw new Error(
+        `Publish stopped. Adventor font missing on server: ${file}. Deploy public/fonts/adventor.`
+      );
     }
+    const b64 = readFileSync(abs).toString('base64');
+    const src = `url('data:font/otf;base64,${b64}') format('opentype')`;
     faces.push(
       `@font-face{font-family:'${OM_ADVENTOR_FAMILY}';src:${src};font-weight:${weight};font-style:${style};font-display:block;}`
     );
@@ -98,8 +95,8 @@ export function serverPublishFontOverrideCss(mode: ServerPublishFont = SERVER_PU
 export const OM_ADVENTOR_ENABLED = SERVER_PUBLISH_FONT === 'adventor';
 
 /** @deprecated */
-export function adventorFontFaceCss(origin = ''): string {
-  return serverAdventorFontFaceCss(origin);
+export function adventorFontFaceCss(): string {
+  return serverAdventorFontFaceCss();
 }
 
 /** @deprecated */

@@ -23,7 +23,6 @@ type Body = {
   htmlBody?: string;
   htmlPathname?: string;
   packs?: PublishAttachPackRef[];
-  origin?: string;
   /** When true, this request is the HTML client-upload token handshake. */
   uploadHtml?: boolean;
 };
@@ -87,18 +86,12 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const origin =
-    (typeof b.origin === 'string' && b.origin) ||
-    req.headers.get('origin') ||
-    `${req.nextUrl.protocol}//${req.nextUrl.host}`;
-
   const result = await publishAttachBook({
     title,
     printCss,
     htmlBody: typeof b.htmlBody === 'string' ? b.htmlBody : undefined,
     htmlPathname: typeof b.htmlPathname === 'string' ? b.htmlPathname : undefined,
     packs,
-    origin,
   });
 
   if (!result.ok) {
