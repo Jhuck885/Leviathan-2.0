@@ -2,6 +2,15 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  // Probe-only: keep Chromium out of the webpack bundle; trace fixture into the probe route.
+  serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
+  outputFileTracingIncludes: {
+    '/api/render-probe': [
+      './fixtures/render-probe/**/*',
+      './node_modules/@sparticuz/chromium/**/*',
+    ],
+  },
+
   images: {
     
     unoptimized: true,
