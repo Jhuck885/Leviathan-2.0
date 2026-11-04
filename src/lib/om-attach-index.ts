@@ -155,6 +155,21 @@ export function reconcileAttachmentIndex(
   return next;
 }
 
+
+/**
+ * Which Attachment Index in this section receives attached PDFs (#175).
+ * First unlocked toc; if every toc is locked, the first toc (print overlay only).
+ * Returns -1 when the section has no Index (never auto-create).
+ */
+export function attachIndexFillTargetIndex(
+  tables: Array<Pick<SectionTable, 'variant'> & Partial<SectionTable>> | SectionTable[]
+): number {
+  const list = tables || [];
+  const unlocked = list.findIndex((t) => t.variant === 'toc' && !isTableLocked(t as SectionTable));
+  if (unlocked >= 0) return unlocked;
+  return list.findIndex((t) => t.variant === 'toc');
+}
+
 /**
  * Apply reconcile to the section's unlocked Attachment Index. Never creates an Index.
  * Locked indexes are left alone in stored media; print still overlays via render.

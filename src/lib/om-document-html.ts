@@ -853,7 +853,14 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       const tableIds = new Set((custom.tables || []).map((t) => t.id));
       const imageIds = new Set((custom.images || []).map((img) => img.id));
       const alertIds = new Set((custom.alerts || []).map((a) => a.id));
-      const tables = (fixed.tables || []).filter((t) => !tableIds.has(t.id));
+      // #175: when the custom twin already has an Attachment Index, do not also
+      // print the fixed Index (pdfs:[] would orphan linked labels into a second block).
+      const customHasToc = (custom.tables || []).some((t) => t.variant === 'toc');
+      const tables = (fixed.tables || []).filter((t) => {
+        if (tableIds.has(t.id)) return false;
+        if (customHasToc && t.variant === 'toc') return false;
+        return true;
+      });
       const images = (fixed.images || []).filter((img) => !imageIds.has(img.id));
       const alerts = (fixed.alerts || []).filter((a) => !alertIds.has(a.id));
       if (!tables.length && !images.length && !alerts.length) return;

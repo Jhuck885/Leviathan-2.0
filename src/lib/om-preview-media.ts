@@ -20,6 +20,7 @@ import {
   cellHasAlertMarker,
 } from './om-media';
 import {
+  attachIndexFillTargetIndex,
   attachmentIndexPrintTitle,
   reconcileAttachmentIndex,
   syncedRowPdfIds,
@@ -299,6 +300,12 @@ export function renderMediaHtml(
   });
   let html = legendHere && legendAfter < 0 ? renderSafetyLegendHtml(safetyLegend) : '';
 
+  // #175: attached PDFs fill exactly one Index (first unlocked, else first toc).
+  const fillTargetId = (() => {
+    const idx = attachIndexFillTargetIndex(media.tables || []);
+    return idx >= 0 ? media.tables[idx].id : null;
+  })();
+
   order.forEach((ref, i) => {
     if (ref.kind === 'alert') {
       const al = media.alerts.find((a) => a.id === ref.id);
@@ -322,7 +329,9 @@ export function renderMediaHtml(
     }
     const tbl = media.tables.find((t) => t.id === ref.id);
     if (!tbl) return;
-    html += renderSectionTableHtml(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`), safetyLegend, media.pdfs);
+    const pdfsForTable =
+      tbl.variant === 'toc' && fillTargetId && tbl.id === fillTargetId ? media.pdfs : undefined;
+    html += renderSectionTableHtml(tbl, blue, captions.get(`${sectionKey}::${tbl.id}`), safetyLegend, pdfsForTable);
   });
 
   return html;

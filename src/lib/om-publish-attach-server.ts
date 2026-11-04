@@ -17,6 +17,7 @@ import {
   renderHtmlToPdf,
   wrapPrintDocument,
 } from './om-chromium-pdf';
+import { prepareOmPrintDocument } from './om-pdf-export';
 import { injectPackSectionEndBreaks } from './om-pack-breaks';
 import { sectionStartsFromPdfBytes } from './om-pdf-sec-starts';
 import {
@@ -82,6 +83,23 @@ export type PublishAttachOk = {
 };
 
 export type PublishAttachFail = { ok: false; errors: string[] };
+
+
+/**
+ * Chrome / Generate PDF always runs prepareOmPrintDocument (om-print-shell thead
+ * running header) before print. Attach-publish must match when the client sent
+ * raw buildOmDocumentHtml without that shell.
+ */
+export function ensurePreparedPrintHtml(htmlBody: string, projectType?: string): string {
+  if (/\bom-print-shell\b/.test(htmlBody)) return htmlBody;
+  const dom = new JSDOM(
+    `<!DOCTYPE html><html><head></head><body><div id="om-root">${htmlBody}</div></body></html>`
+  );
+  prepareOmPrintDocument(dom.window.document, projectType);
+  const root = dom.window.document.getElementById('om-root');
+  if (!root) throw new Error('Publish stopped. Prepared HTML root is missing.');
+  return root.innerHTML;
+}
 
 function stampHtmlBody(
   htmlBody: string,
@@ -207,6 +225,15 @@ async function publishAttachBookInner(input: PublishAttachInput): Promise<Publis
   let htmlBody: string;
   try {
     htmlBody = await loadHtmlBody(input, budget);
+  } catch (err) {
+    return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
+  }
+
+  // Match Chrome print: install om-print-shell running header when the client
+  // sent raw HTML (evidence / non-prepared callers). Prepared UI HTML is left alone.
+  try {
+    const typeGuess = /MCI[\u2013\u2014-]([A-Z]{2,3})/i.exec(input.title || '')?.[1];
+    htmlBody = ensurePreparedPrintHtml(htmlBody, typeGuess);
   } catch (err) {
     return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
   }
