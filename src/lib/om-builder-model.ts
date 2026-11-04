@@ -54,6 +54,8 @@ export interface OmBuilderContext {
   role?: 'master' | 'working' | 'document';
   /** Per-book body text size (px). Omitted at default so open never dirties. */
   bodyFontSize?: number;
+  /** Set on books stored by open-new (template, not Master): no stock Attachment Index at open. */
+  noStockAttachIndex?: true;
 }
 
 export type FieldMap = Record<string, string>;
@@ -172,6 +174,7 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
     ...(typeof raw.masterName === 'string' && raw.masterName.trim()
       ? { masterName: raw.masterName.trim() }
       : {}),
+    ...(raw.noStockAttachIndex === true ? { noStockAttachIndex: true as const } : {}),
     // Persist only a non-default body size; opening never invents the field.
     ...(persistableBodyFontSize(raw.bodyFontSize)
       ? { bodyFontSize: persistableBodyFontSize(raw.bodyFontSize) }
@@ -359,6 +362,10 @@ export function applyDraftToState(
     const fromDraft = String((draft?.ctx as { masterName?: unknown } | undefined)?.masterName || '').trim();
     if (fromDraft) ctx = { ...ctx, masterName: fromDraft };
   }
+  // New-book marker lives on the stored book (draft.ctx); the launch context may not carry it.
+  if ((draft?.ctx as { noStockAttachIndex?: unknown } | undefined)?.noStockAttachIndex === true && !ctx.noStockAttachIndex) {
+    ctx = { ...ctx, noStockAttachIndex: true };
+  }
   // Non-owner Master public view strips manualStatus; keep role so bookRole stays master.
   const draftRole =
     (draft as { role?: unknown } | null)?.role ??
@@ -491,7 +498,8 @@ export function applyDraftToState(
     ctx.psTemplateId,
     ctx.wetTemplateId,
     ctx.docType,
-    ctx.documentNumber
+    ctx.documentNumber,
+    { stockAttachIndex: !ctx.noStockAttachIndex }
   );
   setters.setMediaMap(nextMediaEarly);
   const nextCustoms: Record<number, CustomSection[]> =
