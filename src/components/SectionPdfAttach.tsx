@@ -448,6 +448,8 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
   function remove(id: string) {
     if (!canRemove) return;
     const removed = pdfs.find((p) => p.id === id);
+    if (!removed) return;
+    if (!confirm(`Remove "${removed.fileName}" from this section?`)) return;
     void deleteUnsavedPdfBlob(removed?.blob?.pathname); // best-effort; never blocks the UI
     setThumbs((prev) => {
       if (!prev[id]) return prev;
@@ -565,8 +567,8 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
                 </div>
               )}
               {!stampOk && (
-                <div data-pdf-stamp-warn className="text-[10px] text-amber-800">
-                  Name does not match Manufacturer-PartNumber-Description.pdf (Stamp). Soft warning only — attach still works.
+                <div data-pdf-stamp-warn className="text-[10px] text-amber-800 bg-amber-50">
+                  Filename doesn't match Manufacturer-PartNumber-Description.pdf. You can still attach it.
                 </div>
               )}
             </div>
@@ -613,9 +615,10 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
             {canRemove && (
               <button
                 type="button"
+                disabled={busy}
                 onClick={() => remove(p.id)}
                 data-pdf-remove
-                className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0 hover:bg-red-50"
+                className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0 hover:bg-red-50 disabled:opacity-50 disabled:pointer-events-none"
               >
                 Remove
               </button>

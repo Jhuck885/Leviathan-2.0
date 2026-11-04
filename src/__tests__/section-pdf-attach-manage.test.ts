@@ -153,6 +153,8 @@ describe('SectionPdfAttach card manage', () => {
     ]);
     const warns = host.querySelectorAll('[data-pdf-stamp-warn]');
     expect(warns.length).toBe(1);
-    expect(warns[0].textContent || '').toMatch(/Manufacturer-PartNumber-Description/);
+    expect(warns[0].textContent || '').toBe(
+      "Filename doesn't match Manufacturer-PartNumber-Description.pdf. You can still attach it."
+    );
   });
 });
