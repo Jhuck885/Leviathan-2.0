@@ -14,8 +14,8 @@ import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
 const FONT = new Uint8Array(readFileSync('public' + SYMBOL_FONT_URL));
 const loadFont = () => Promise.resolve(FONT);
-const DRAWN = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u2713'];
-const WINANSI = ['\u00B0', '\u00B5', '\u00A9', '\u2122'];
+const DRAWN = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u2713', '\u0394'];
+const WINANSI = ['\u00B0', '\u00B5', '\u00A9', '\u2122', '\u00D8'];
 
 type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
 const ctxs: Record<string, Ctx> = {
@@ -109,7 +109,8 @@ afterEach(() => vi.restoreAllMocks());
 
 describe('backup PDF writer: output unchanged without Symbol-font characters', () => {
   it.each(Object.keys(ctxs))('%s stock manual', async (k) => {
-    const html = stockHtml(ctxs[k]);
+    // Main printed the WET PM table's \u0394 as a space; it is now drawn, so compare with it blanked.
+    const html = stockHtml(ctxs[k]).replace(/\u0394/g, ' ');
     expect(DRAWN.some((c) => html.includes(c))).toBe(false);
     const loader = vi.fn(loadFont);
     expect(sha(await write(mainPrintedOnly(html), loader))).toBe(MAIN[k]);
@@ -141,7 +142,7 @@ describe('backup PDF writer: Symbol-menu characters print as themselves', () => 
     expect(text).toContain('<30B0432035B56D20A9204D434999>');
   });
 
-  it('draws arrows and the check mark with an embedded, subset symbol font; the rest stays Helvetica', async () => {
+  it('draws arrows, the check mark and delta with an embedded, subset symbol font; the rest stays Helvetica', async () => {
     const loader = vi.fn(loadFont);
     const html = `<p>Flow ${DRAWN.join(' ')} at 0\u00B0C</p><table><tr><td>Valve \u2192 open</td><td>\u2713</td></tr></table><h3 class="om-sub-heading">Up \u2191</h3>`;
     const { fonts, text } = await inspect(await write(html, loader));
@@ -156,7 +157,7 @@ describe('backup PDF writer: Symbol-menu characters print as themselves', () => 
     // Every symbol run uses the symbol font resource.
     const symKeys = fonts.filter((f) => f.composite).map((f) => f.key);
     const symRuns = symKeys.reduce((n, key) => n + text.split(`${key} `).length - 1, 0);
-    expect(symRuns).toBe(10); // 7 in the paragraph, 2 in the table row, 1 in the heading
+    expect(symRuns).toBe(11); // 8 in the paragraph, 2 in the table row, 1 in the heading
   });
 
   it('embeds the font file only once per PDF and keeps link annotations', async () => {
@@ -177,7 +178,7 @@ describe('backup PDF writer: Symbol-menu characters print as themselves', () => 
     const html = `<p>Flow ${DRAWN.join(' ')} end</p>`;
     const failed = await write(html, () => Promise.reject(new Error('offline')));
     const missing = await write(html, () => Promise.resolve(null));
-    const blank = await write(html.replace(/[\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/g, ' '));
+    const blank = await write(html.replace(/[\u2190\u2191\u2192\u2193\u2197\u2198\u2713\u0394]/g, ' '));
     expect(sha(failed)).toBe(sha(blank));
     expect(sha(missing)).toBe(sha(blank));
     expect(warn).toHaveBeenCalled();

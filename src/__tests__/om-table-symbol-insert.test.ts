@@ -101,6 +101,23 @@ describe('table Symbol dropdown', () => {
     expect(state.media.tables[0].rows[0][1]).toBe('a1');
   });
 
+  it('offers delta and diameter and inserts each exact codepoint into a cell', async () => {
+    const { state, blocks } = await mount();
+    const opts = [...symbolSelect(blocks()[0]).options].map((o) => o.value);
+    expect(opts).toEqual(expect.arrayContaining(['\u0394', '\u00D8']));
+    const cell = cellField(blocks()[0], 'a1');
+    await focus(cell);
+    cell.setSelectionRange(2, 2);
+    await pick(symbolSelect(blocks()[0]), '\u0394');
+    expect(state.media.tables[0].rows[0][1]).toBe('a1\u0394');
+    const cell2 = cellField(blocks()[0], 'a1\u0394');
+    await focus(cell2);
+    cell2.setSelectionRange(3, 3);
+    await pick(symbolSelect(blocks()[0]), '\u00D8');
+    expect(state.media.tables[0].rows[0][1]).toBe('a1\u0394\u00D8');
+    expect(Array.from(state.media.tables[0].rows[0][1]).slice(-2).map((c) => c.codePointAt(0))).toEqual([0x394, 0xd8]);
+  });
+
   it('shows the message when nothing was clicked yet', async () => {
     const { blocks } = await mount();
     await pick(symbolSelect(blocks()[0]), '\u00B0');

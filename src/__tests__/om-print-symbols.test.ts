@@ -11,7 +11,7 @@ import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
-const SYMBOLS = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u00B0', '\u2713', '\u00B5', '\u00A9', '\u2122'];
+const SYMBOLS = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u00B0', '\u2713', '\u00B5', '\u00A9', '\u2122', '\u0394', '\u00D8'];
 
 /** The print text rule as it was on main f060d90, before Symbol-menu characters were kept. */
 function legacyAscii(s: string): string {
