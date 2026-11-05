@@ -1,7 +1,7 @@
 /**
  * Automated checks on a finished attach-publish PDF (pdfjs text per page).
  * Asserts section-local pack placement, TOC digits, Index digits, and no logo alt text.
- * After markers are stripped from the deliverable, section anchors fall back to heading text.
+ * Deliverable PDFs have nonce markers stripped; section anchors use heading text.
  */
 import { pdfTextByPage } from './om-pdf-sec-starts';
 
@@ -71,20 +71,20 @@ function pageOf(pages: string[], needle: string, from = 0): number {
 }
 
 export type SectionAnchorOpts = {
-  /** Real publish nonce — only then may OMSEC markers count. Omit on clean PDFs. */
+  /** Real publish nonce — only then may OMSEC markers count. Omit when matching headings only. */
   nonce?: string;
   /**
    * 1-based floor: first match at or after this page (previous section start).
-   * Stops a later "see 9.0" cross-reference from winning.
+   * Used by deliverable asserts when walking sections in order.
    */
   afterPage?: number;
 };
 
 /**
- * Section start page. Markers only when `opts.nonce` is the real publish nonce.
- * Clean re-render checks must omit nonce so wrong-nonce body text cannot match.
- * Heading match prefers print form `Section N.0 …` (after the running header),
- * then the first non-TOC match at/after `afterPage` (not the last "N.0" on the book).
+ * Section start page for deliverable / evidence asserts (not the publish clean-pass gate).
+ * Markers only when `opts.nonce` is the real publish nonce.
+ * Prefers real print headings with a capitalized title; ignores "see Section N.0" /
+ * "see N.0" cross-refs; falls back onto TOC-shared pages for mini books.
  */
 export function sectionAnchorPage(
   pages: string[],
@@ -96,65 +96,70 @@ export function sectionAnchorPage(
   if (marked > 0) return marked;
 
   const heading = sectionKey.includes('.') ? sectionKey : `${sectionKey}.0`;
-  const headingRe = new RegExp(`(^|[^0-9.])${escapeRe(heading)}([^0-9]|$)`);
-  // Print majors render as "Section 6.0 Pumps…" after the running header.
-  const sectionHeadingRe = new RegExp(
-    `Section\\s+${escapeRe(heading)}([^0-9]|$)`,
-    'i'
-  );
   const afterIdx = Math.max(0, (opts?.afterPage ?? 1) - 1);
 
   function pageLooksLikeToc(text: string): boolean {
     const flat = text.replace(/\s+/g, ' ');
-    // Real TOC rows, plus Chromium-glued "Introduction 13.0 Description" forms.
     const majors = flat.match(/(?:^|[^0-9.])(?:[1-9]|1[0-1])\.0\s+[A-Za-z\[]/g);
     const glued = flat.match(/\d(?:[1-9]|1[0-1])\.0\s+[A-Za-z\[]/g);
     return (majors?.length ?? 0) + (glued?.length ?? 0) >= 3;
   }
 
-  function isSectionHeading(text: string): boolean {
-    const flat = text.replace(/\s+/g, ' ');
-    return sectionHeadingRe.test(flat);
+  /** True when match at `idx` sits in a "see / refer to …" cross-ref. */
+  function isXrefBefore(flat: string, idx: number): boolean {
+    const before = flat.slice(Math.max(0, idx - 36), idx).toLowerCase();
+    // "see 9.0", "see Section 9.0", "refer to Section 9.0", …
+    return /(?:\bsee|\brefer(?:\s+to)?)(?:\s+section)?\s+$/.test(before);
   }
 
-  function matchesHeadingLoose(text: string): boolean {
+  function matchesRealHeading(text: string): boolean {
     const flat = text.replace(/\s+/g, ' ');
-    // Boundary-aware label match — bare includes("3.0 description") also hits glued
-    // TOC "13.0 Description" and must not.
+
+    // Print majors: "Section 9.0 Datasheets" (capitalized title). Skips "… Section 9.0 below".
+    const secRe = new RegExp(`Section\\s+${escapeRe(heading)}\\s+([A-Za-z\\[])`, 'gi');
+    let m: RegExpExecArray | null;
+    while ((m = secRe.exec(flat))) {
+      const titleCh = m[1] ?? '';
+      if (titleCh !== titleCh.toUpperCase()) continue;
+      if (isXrefBefore(flat, m.index)) continue;
+      return true;
+    }
+
     if (label) {
       const labRe = new RegExp(
-        `(^|[^0-9.])${escapeRe(label).replace(/\s+/g, '\\s+')}([^0-9]|$)`,
+        `(^|[^0-9.])(${escapeRe(label).replace(/\s+/g, '\\s+')})([^0-9]|$)`,
         'i'
       );
-      if (labRe.test(flat)) return true;
+      const lm = labRe.exec(flat);
+      if (lm) {
+        const tokenIdx = lm.index + (lm[1] ? lm[1].length : 0);
+        if (!isXrefBefore(flat, tokenIdx)) return true;
+      }
     }
-    return headingRe.test(flat);
+
+    // Loose "9.0 Title" with capitalized title; skip xref "see 9.0 …".
+    const looseRe = new RegExp(`(^|[^0-9.])(${escapeRe(heading)})\\s+([A-Za-z\\[])`, 'g');
+    while ((m = looseRe.exec(flat))) {
+      const titleCh = m[3] ?? '';
+      if (titleCh !== titleCh.toUpperCase()) continue;
+      const tokenIdx = m.index + (m[1] ? m[1].length : 0);
+      if (isXrefBefore(flat, tokenIdx)) continue;
+      return true;
+    }
+    return false;
   }
 
-  // 1) First print-form "Section N.0 …" at/after afterPage, skipping TOC pages.
+  // 1) First real heading at/after afterPage, skipping TOC-like pages.
   for (let i = afterIdx; i < pages.length; i++) {
-    if (pageLooksLikeToc(pages[i])) continue;
-    if (isSectionHeading(pages[i])) return i + 1;
+    if (pageLooksLikeToc(pages[i]!)) continue;
+    if (matchesRealHeading(pages[i]!)) return i + 1;
   }
 
-  // 2) First loose non-TOC match at/after afterPage (not last — avoids later xrefs).
+  // 2) Mini books: TOC + body share a page — allow TOC-like pages.
   for (let i = afterIdx; i < pages.length; i++) {
-    if (pageLooksLikeToc(pages[i])) continue;
-    if (matchesHeadingLoose(pages[i])) return i + 1;
+    if (matchesRealHeading(pages[i]!)) return i + 1;
   }
 
-  // 3) Print-form "Section N.0" even on TOC-like pages (shared first page in mini books).
-  for (let i = afterIdx; i < pages.length; i++) {
-    if (isSectionHeading(pages[i])) return i + 1;
-  }
-
-  // 4) Last resort loose match — still skip TOC-like pages when any exist, so a
-  //    TOC row cannot steal a later section's start (M2/M3 page-map asserts).
-  const anyToc = pages.some((p) => pageLooksLikeToc(p));
-  for (let i = afterIdx; i < pages.length; i++) {
-    if (anyToc && pageLooksLikeToc(pages[i])) continue;
-    if (matchesHeadingLoose(pages[i])) return i + 1;
-  }
   return -1;
 }
 

@@ -16,13 +16,13 @@ import {
   stripSecMarkersFromHtml,
   newOmsecPublishNonce,
   isOmsecNonceMarkerToken,
+  markedCleanLayoutDiffs,
   launchPublishBrowser,
   renderHtmlToPdf,
   wrapPrintDocument,
 } from './om-chromium-pdf';
 import { injectPackSectionEndBreaks } from './om-pack-breaks';
 import { pdfTextByPage, sectionStartsFromPdfBytes } from './om-pdf-sec-starts';
-import { sectionAnchorPage } from './om-publish-page-map';
 import {
   assertPdfByteCap,
   assertPublishHtmlSize,
@@ -358,9 +358,10 @@ async function publishAttachBookInner(
     // Strip nonce-scoped markers from the deliverable once the page map is built:
     // re-render stamped HTML without markers, keep inserts from the marked pass so
     // splice anchors / TOC / Index digits stay put. Fail loud if body page count
-    // or any section start page moves. Bare / wrong-nonce [[OMSEC:…]] user text is preserved.
+    // changes or any page's text (minus nonce markers) differs — no section-start
+    // text matching on the clean pass. Bare / wrong-nonce [[OMSEC:…]] user text is preserved.
     const markedBodyPages = pass.pageCount;
-    const markedSectionStarts = { ...sectionStarts };
+    const markedPages = await pdfTextByPage(pass.bytes);
     const cleanSource = stamped || htmlBody;
     const cleanHtml = injectPackSectionEndBreaks(
       stripSecMarkersFromHtml(cleanSource, omsecNonce),
@@ -377,30 +378,14 @@ async function publishAttachBookInner(
       };
     }
     {
-      // Clean PDF has no real markers — never scan for nonce-shaped user text.
-      // Compare against the real-nonce page map via print headings only, walking
-      // majors in order so a later "see 9.0" xref cannot steal §9's start page.
       const cleanPages = await pdfTextByPage(pass.bytes);
-      const moved: string[] = [];
-      const majors = Object.keys(markedSectionStarts)
-        .filter((k) => /^\d+$/.test(k))
-        .sort((a, b) => Number(a) - Number(b));
-      let afterPage = 1;
-      for (const key of majors) {
-        const markedPage = markedSectionStarts[key]!;
-        const cleanPage = sectionAnchorPage(cleanPages, key, undefined, { afterPage });
-        if (cleanPage !== markedPage) {
-          moved.push(`§${key}: marked p${markedPage} → clean p${cleanPage}`);
-        }
-        if (cleanPage > 0) afterPage = cleanPage;
-        else if (markedPage > 0) afterPage = markedPage;
-      }
-      if (moved.length) {
+      const layoutDiffs = markedCleanLayoutDiffs(markedPages, cleanPages, omsecNonce);
+      if (layoutDiffs.length) {
         return {
           ok: false,
           errors: [
-            `Publish stopped. Removing section map markers moved section start pages ` +
-              `(${moved.join('; ')}). Retry Generate PDF.`,
+            `Publish stopped. Removing section map markers changed the body layout ` +
+              `(${layoutDiffs.join('; ')}). Retry Generate PDF.`,
           ],
         };
       }

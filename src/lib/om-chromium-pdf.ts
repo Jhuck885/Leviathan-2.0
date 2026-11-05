@@ -153,6 +153,36 @@ export function stripSecMarkersFromHtml(htmlBody: string, nonce: string): string
   return htmlBody.replace(spanRe, '').replace(tokenRe, '');
 }
 
+/** Remove only this publish's [[OMSEC:<nonce>:…]] tokens from extracted PDF page text. */
+export function stripOmsecNonceFromPageText(text: string, nonce: string): string {
+  const safeNonce = String(nonce).replace(/[^A-Za-z0-9_-]/g, '');
+  if (!safeNonce) return text;
+  const tokenRe = new RegExp(`\\[\\[OMSEC:${safeNonce}:[0-9A-Za-z._-]+\\]\\]`, 'g');
+  return text.replace(tokenRe, '');
+}
+
+/**
+ * Clean-pass layout check without guessing section starts from page text.
+ * Marked pages (nonce markers removed) must equal clean pages, page for page.
+ * Returns human-readable mismatch labels (empty = parity).
+ */
+export function markedCleanLayoutDiffs(
+  markedPages: string[],
+  cleanPages: string[],
+  nonce: string
+): string[] {
+  if (markedPages.length !== cleanPages.length) {
+    return [`page count ${markedPages.length} → ${cleanPages.length}`];
+  }
+  const diffs: string[] = [];
+  for (let i = 0; i < markedPages.length; i++) {
+    const marked = stripOmsecNonceFromPageText(markedPages[i] ?? '', nonce);
+    const clean = cleanPages[i] ?? '';
+    if (marked !== clean) diffs.push(`p${i + 1}`);
+  }
+  return diffs;
+}
+
 const BRANDING_MIME: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
