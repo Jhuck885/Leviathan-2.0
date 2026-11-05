@@ -3,23 +3,44 @@
  */
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
-import { injectSecMarkers, stripSecMarkersFromHtml } from '@/lib/om-chromium-pdf';
+import {
+  injectSecMarkers,
+  stripSecMarkersFromHtml,
+  newOmsecPublishNonce,
+  isOmsecNonceMarkerToken,
+} from '@/lib/om-chromium-pdf';
 import { pdfTextByPage } from '@/lib/om-pdf-sec-starts';
 import { publishAttachBook } from '@/lib/om-publish-attach-server';
+import { assertPublishedPdfPageMap } from '@/lib/om-publish-page-map';
 
 describe('stripSecMarkersFromHtml', () => {
-  it('removes marker spans and bare tokens', () => {
-    const marked = injectSecMarkers('<h2 data-sec="6">6.0 Pumps</h2><p>Body</p>');
-    expect(marked).toMatch(/\[\[OMSEC:6\]\]/);
-    const clean = stripSecMarkersFromHtml(marked);
-    expect(clean).not.toMatch(/OMSEC/);
+  it('removes only this publish nonce spans; keeps bare [[OMSEC:n]] user text', () => {
+    const nonce = newOmsecPublishNonce();
+    const other = newOmsecPublishNonce();
+    const marked = injectSecMarkers('<h2 data-sec="6">6.0 Pumps</h2><p>Body</p>', nonce);
+    expect(marked).toMatch(new RegExp(`\\[\\[OMSEC:${nonce}:6\\]\\]`));
+    expect(marked).not.toMatch(/\[\[OMSEC:6\]\]/);
+    const withUser = marked + '<p>USERTXT [[OMSEC:9]] ENDTXT</p>';
+    const clean = stripSecMarkersFromHtml(withUser, nonce);
+    expect(clean).not.toMatch(new RegExp(`OMSEC:${nonce}`));
+    expect(clean).toContain('USERTXT [[OMSEC:9]] ENDTXT');
     expect(clean).toContain('data-sec="6"');
     expect(clean).toContain('6.0 Pumps');
+    // A different publish's nonce token is not stripped by this nonce.
+    const foreign = `[[OMSEC:${other}:3]]`;
+    expect(stripSecMarkersFromHtml(`<p>${foreign}</p>`, nonce)).toContain(foreign);
+  });
+
+  it('isOmsecNonceMarkerToken distinguishes bare vs nonce', () => {
+    const nonce = 'AbCdEfGhIjKl';
+    expect(isOmsecNonceMarkerToken('USERTXT [[OMSEC:9]] ENDTXT')).toBe(false);
+    expect(isOmsecNonceMarkerToken(`x [[OMSEC:${nonce}:6]] y`, nonce)).toBe(true);
+    expect(isOmsecNonceMarkerToken(`x [[OMSEC:${nonce}:6]] y`)).toBe(true);
   });
 });
 
-describe('publishAttachBook strips OMSEC from deliverable', () => {
-  it('published PDF text layer has 0 OMSEC', async () => {
+describe('publishAttachBook strips nonce OMSEC from deliverable', () => {
+  it('published PDF text layer has 0 nonce-scoped OMSEC', async () => {
     const doc = await PDFDocument.create();
     const font = await doc.embedFont(StandardFonts.Helvetica);
     const p = doc.addPage([612, 792]);
@@ -54,9 +75,112 @@ describe('publishAttachBook strips OMSEC from deliverable', () => {
     }
     const pages = await pdfTextByPage(result.pdfBytes);
     const joined = pages.join('\n');
-    expect(joined).not.toMatch(/\[\[OMSEC:/);
-    expect((joined.match(/OMSEC/g) || []).length).toBe(0);
+    expect(joined).not.toMatch(/\[\[OMSEC:[A-Za-z0-9_-]+:/);
     expect(joined).toMatch(/1\.0/);
     expect(joined).toMatch(/PACK-ONE/);
   }, 180_000);
+});
+
+/**
+ * Fail-first M2: typed/pasted bare marker text in a body section must print
+ * verbatim and must not affect pack placement, TOC, or Index.
+ */
+describe('M2 bare [[OMSEC:n]] user text is not a real marker', () => {
+  it('types USERTXT [[OMSEC:9]] ENDTXT into §3; text survives; pack stays after its section; TOC/Index digits right', async () => {
+    async function labeledPdf(label: string, pages = 1): Promise<Uint8Array> {
+      const doc = await PDFDocument.create();
+      const font = await doc.embedFont(StandardFonts.Helvetica);
+      for (let i = 0; i < pages; i++) {
+        const p = doc.addPage([612, 792]);
+        p.drawText(label, { x: 72, y: 720, size: 18, font, color: rgb(0, 0, 0) });
+        p.drawText(`pack-page-${i + 1}`, { x: 72, y: 690, size: 12, font });
+      }
+      return doc.save();
+    }
+
+    const pack9 = await labeledPdf('PACK9-BODY-UNIQUE', 1);
+
+    const htmlBody =
+      `<div class="om-toc">` +
+      `<div class="toc-line" data-toc-sec="1"><span class="toc-title">1.0 Introduction</span><span class="toc-page">1</span></div>` +
+      `<div class="toc-line" data-toc-sec="3"><span class="toc-title">3.0 Description</span><span class="toc-page">1</span></div>` +
+      `<div class="toc-line" data-toc-sec="9"><span class="toc-title">9.0 Datasheets</span><span class="toc-page">1</span></div>` +
+      `<div class="toc-line" data-toc-sec="11"><span class="toc-title">11.0 APPENDIX</span><span class="toc-page">1</span></div>` +
+      `</div>` +
+      `<div class="om-attach-index">` +
+      `<div class="om-attach-line" data-pdf-id="p9"><span class="om-attach-name">Pack Sec9 File</span><span class="om-attach-page">X</span></div>` +
+      `</div>` +
+      `<h2 data-sec="1">1.0 Introduction</h2><p>Intro body.</p>` +
+      `<div style="page-break-before:always"></div>` +
+      `<h2 data-sec="3">3.0 Description</h2>` +
+      `<p>USERTXT [[OMSEC:9]] ENDTXT</p>` +
+      `<div style="page-break-before:always"></div>` +
+      `<h2 data-sec="9">9.0 Datasheets</h2><p>Datasheets body.</p>` +
+      `<div class="om-pdf-pack-note"><p>pack note 9</p></div>` +
+      `<div style="page-break-before:always"></div>` +
+      `<h2 data-sec="11">11.0 APPENDIX</h2><p>Appendix body.</p>`;
+
+    const result = await publishAttachBook({
+      title: 'MCI-FB-9999997-OMSEC-USERTEXT-OMM-REV0.1',
+      printCss:
+        '@page{size:letter;margin:0.6in} body{font-size:12pt} .toc-line,.om-attach-line{display:flex;gap:8px}',
+      htmlBody,
+      packs: [
+        {
+          id: 'p9',
+          fileName: 'Pack-Sec9.pdf',
+          sectionKey: 's9',
+          sectionNum: '9',
+          pathname: 'om-pdfs/test-p9.pdf',
+          pageCount: 1,
+        },
+      ],
+      bytesByPdfId: { p9: pack9 },
+      returnBytes: true,
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok || !result.pdfBytes) {
+      throw new Error(result.ok ? 'no bytes' : result.errors.join('; '));
+    }
+
+    const pages = await pdfTextByPage(result.pdfBytes);
+    const joined = pages.join('\n');
+
+    // Typed marker text survives in the PDF text layer.
+    expect(joined).toMatch(/USERTXT\s*\[\[OMSEC:9\]\]\s*ENDTXT/);
+    // No nonce-scoped markers leaked.
+    expect(joined).not.toMatch(/\[\[OMSEC:[A-Za-z0-9_-]+:/);
+
+    const issues = await assertPublishedPdfPageMap(result.pdfBytes, {
+      forbidText: ['Logo'],
+      toc: [
+        { label: '1.0 Introduction', sectionKey: '1' },
+        { label: '3.0 Description', sectionKey: '3' },
+        { label: '9.0 Datasheets', sectionKey: '9' },
+        { label: '11.0 APPENDIX', sectionKey: '11' },
+      ],
+      attachments: [
+        {
+          firstPageNeedle: 'PACK9-BODY-UNIQUE',
+          sectionKey: '9',
+          nextSectionKey: '11',
+          indexLabel: 'Pack Sec9 File',
+          sectionLabel: '9.0 Datasheets',
+          nextSectionLabel: '11.0 APPENDIX',
+        },
+      ],
+    });
+    expect(issues, JSON.stringify(issues, null, 2)).toEqual([]);
+
+    // Attachment must not sit inside §3 (after the typed "[[OMSEC:9]]").
+    const userPage = pages.findIndex((t) => /USERTXT/.test(t) && /\[\[OMSEC:9\]\]/.test(t));
+    const packPage = pages.findIndex((t) => /PACK9-BODY-UNIQUE/.test(t));
+    const sec9Page = pages.findIndex((t) => /9\.0\s+Datasheets/.test(t) && !/toc/i.test(t));
+    expect(userPage).toBeGreaterThanOrEqual(0);
+    expect(packPage).toBeGreaterThanOrEqual(0);
+    // Pack follows the real §9 heading, not the typed marker in §3.
+    expect(packPage).toBeGreaterThan(userPage);
+    expect(packPage).toBeGreaterThan(sec9Page >= 0 ? sec9Page : userPage);
+  }, 300_000);
 });

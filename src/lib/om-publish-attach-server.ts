@@ -14,12 +14,15 @@ import {
 import {
   injectSecMarkers,
   stripSecMarkersFromHtml,
+  newOmsecPublishNonce,
+  isOmsecNonceMarkerToken,
   launchPublishBrowser,
   renderHtmlToPdf,
   wrapPrintDocument,
 } from './om-chromium-pdf';
 import { injectPackSectionEndBreaks } from './om-pack-breaks';
 import { pdfTextByPage, sectionStartsFromPdfBytes } from './om-pdf-sec-starts';
+import { sectionAnchorPage } from './om-publish-page-map';
 import {
   assertPdfByteCap,
   assertPublishHtmlSize,
@@ -247,7 +250,9 @@ async function publishAttachBookInner(
 
   const sectionKeys = Array.from(new Set(packs.map((p) => p.sectionKey).filter(Boolean)));
   htmlBody = injectPackSectionEndBreaks(htmlBody, sectionKeys);
-  htmlBody = injectSecMarkers(htmlBody);
+  // Per-publish crypto nonce — page map + strip match only these spans.
+  const omsecNonce = newOmsecPublishNonce();
+  htmlBody = injectSecMarkers(htmlBody, omsecNonce);
 
   let bytesByPdfId: Record<string, Uint8Array>;
   if (input.bytesByPdfId && Object.keys(input.bytesByPdfId).length) {
@@ -305,7 +310,7 @@ async function publishAttachBookInner(
 
     // Pass 1: draft TOC/Index → measure section starts from server PDF → plan + assemble.
     let pass = await runPass(htmlBody);
-    let sectionStarts = await sectionStartsFromPdfBytes(pass.bytes);
+    let sectionStarts = await sectionStartsFromPdfBytes(pass.bytes, omsecNonce);
     let inserts;
     try {
       ({ inserts } = planPackInserts({
@@ -332,9 +337,9 @@ async function publishAttachBookInner(
       );
       if (nextHtml === stamped) break;
       stamped = nextHtml;
-      const marked = injectSecMarkers(injectPackSectionEndBreaks(stamped, sectionKeys));
+      const marked = injectSecMarkers(injectPackSectionEndBreaks(stamped, sectionKeys), omsecNonce);
       pass = await runPass(marked);
-      sectionStarts = await sectionStartsFromPdfBytes(pass.bytes);
+      sectionStarts = await sectionStartsFromPdfBytes(pass.bytes, omsecNonce);
       try {
         ({ inserts } = planPackInserts({
           sectionStartPages: sectionStarts,
@@ -350,12 +355,17 @@ async function publishAttachBookInner(
       }
     }
 
-    // Strip [[OMSEC:n]] from the deliverable once the page map is built: re-render
-    // stamped HTML without markers, keep inserts from the marked pass so splice
-    // anchors / TOC / Index digits stay put. Fail loud if body page count moves.
+    // Strip nonce-scoped markers from the deliverable once the page map is built:
+    // re-render stamped HTML without markers, keep inserts from the marked pass so
+    // splice anchors / TOC / Index digits stay put. Fail loud if body page count
+    // or any section start page moves. Bare [[OMSEC:n]] user text is preserved.
     const markedBodyPages = pass.pageCount;
+    const markedSectionStarts = { ...sectionStarts };
     const cleanSource = stamped || htmlBody;
-    const cleanHtml = injectPackSectionEndBreaks(stripSecMarkersFromHtml(cleanSource), sectionKeys);
+    const cleanHtml = injectPackSectionEndBreaks(
+      stripSecMarkersFromHtml(cleanSource, omsecNonce),
+      sectionKeys
+    );
     pass = await runPass(cleanHtml);
     if (pass.pageCount !== markedBodyPages) {
       return {
@@ -366,13 +376,34 @@ async function publishAttachBookInner(
         ],
       };
     }
+    {
+      const cleanPages = await pdfTextByPage(pass.bytes);
+      const moved: string[] = [];
+      for (const [key, markedPage] of Object.entries(markedSectionStarts)) {
+        // Compare major section keys only (skip dotted aliases written alongside).
+        if (!/^\d+$/.test(key)) continue;
+        const cleanPage = sectionAnchorPage(cleanPages, key);
+        if (cleanPage !== markedPage) {
+          moved.push(`§${key}: marked p${markedPage} → clean p${cleanPage}`);
+        }
+      }
+      if (moved.length) {
+        return {
+          ok: false,
+          errors: [
+            `Publish stopped. Removing section map markers moved section start pages ` +
+              `(${moved.join('; ')}). Retry Generate PDF.`,
+          ],
+        };
+      }
+    }
     published = await assemblePublishedPdf(pass.bytes, inserts, bytesByPdfId);
     if (!published.ok || !published.bytes) {
       return { ok: false, errors: published.errors.length ? published.errors : ['Publish failed.'] };
     }
     {
       const pages = await pdfTextByPage(published.bytes);
-      const leaked = pages.some((t) => /\[\[OMSEC:/.test(t));
+      const leaked = pages.some((t) => isOmsecNonceMarkerToken(t, omsecNonce));
       if (leaked) {
         return {
           ok: false,

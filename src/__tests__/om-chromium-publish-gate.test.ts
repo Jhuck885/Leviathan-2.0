@@ -7,6 +7,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   injectSecMarkers,
+  newOmsecPublishNonce,
   inlinePublicAssetUrls,
   isAllowedPublishRequestUrl,
   renderHtmlToPdf,
@@ -78,11 +79,13 @@ describeChrome('chromium publish render gate', () => {
   }, 120_000);
 
   it('sec markers survive PDF text extraction and measure section starts', async () => {
+    const nonce = newOmsecPublishNonce();
     const body =
       injectSecMarkers(
         `<h2 data-sec="1">1.0 Introduction</h2><p>Body one.</p>` +
           `<div style="page-break-before:always"></div>` +
-          `<h2 data-sec="8">8.0 Drawings</h2><p>Body eight.</p>`
+          `<h2 data-sec="8">8.0 Drawings</h2><p>Body eight.</p>`,
+        nonce
       );
     const doc = wrapPrintDocument({
       title: 'markers',
@@ -90,7 +93,7 @@ describeChrome('chromium publish render gate', () => {
       bodyHtml: body,
     });
     const result = await renderHtmlToPdf({ htmlDocument: doc });
-    const starts = await sectionStartsFromPdfBytes(result.bytes);
+    const starts = await sectionStartsFromPdfBytes(result.bytes, nonce);
     expect(starts['1'] || starts['1.0']).toBeTruthy();
     expect(starts['8'] || starts['8.0']).toBeTruthy();
     expect(starts['1']).toBeLessThan(starts['8'] || starts['8.0'] || 99);
@@ -193,7 +196,7 @@ describeChrome('chromium publish render gate', () => {
     const texts = await pdfTextByPage(result.pdfBytes);
     expect(texts.join(' ')).toMatch(/\[missing\][^0-9]{0,40}\?/);
     // Deliverable text layer must not leak page-map markers.
-    expect(texts.join('\n')).not.toMatch(/\[\[OMSEC:/);
+    expect(texts.join('\n')).not.toMatch(/\[\[OMSEC:[A-Za-z0-9_-]+:/);
   }, 300_000);
 });
 

@@ -19,6 +19,7 @@ import {
   serverPublishUsesAdventor,
 } from './om-font-adventor';
 import { PACK_SECTION_END_CSS } from './om-pack-breaks';
+import { randomBytes } from 'node:crypto';
 
 export type ChromiumPdfResult = {
   bytes: Uint8Array;
@@ -91,11 +92,35 @@ async function launchBrowser(): Promise<{ browser: Browser; launchMs: number }> 
 }
 
 /**
- * Invisible-to-eye but PDF-text-extractable section markers.
- * Chromium strips font-size:0 / opacity:0 / overflow:hidden text from the PDF
- * text layer — those styles MUST NOT be used here or placement/TOC collapse.
+ * Per-publish nonce for section map markers. Crypto-random, server-side only —
+ * never derived from document content — so pasted "[[OMSEC:n]]" user text cannot
+ * match the page map or the strip pass.
  */
-export function injectSecMarkers(htmlBody: string): string {
+export function newOmsecPublishNonce(): string {
+  return randomBytes(12).toString('base64url');
+}
+
+/** True when text contains a real nonce-scoped marker (not bare [[OMSEC:n]]). */
+export function isOmsecNonceMarkerToken(text: string, nonce?: string): boolean {
+  if (nonce) {
+    const safe = String(nonce).replace(/[^A-Za-z0-9_-]/g, '');
+    if (!safe) return false;
+    return new RegExp(String.raw`\[\[OMSEC:${safe}:[0-9A-Za-z._-]+\]\]`).test(text);
+  }
+  return /\[\[OMSEC:[A-Za-z0-9_-]+:[0-9A-Za-z._-]+\]\]/.test(text);
+}
+
+/**
+ * Invisible-to-eye but PDF-text-extractable section markers.
+ * Format: [[OMSEC:<nonce>:<sec>]]. Chromium strips font-size:0 / opacity:0 /
+ * overflow:hidden text from the PDF text layer — those styles MUST NOT be used
+ * here or placement/TOC collapse.
+ */
+export function injectSecMarkers(htmlBody: string, nonce: string): string {
+  const safeNonce = String(nonce).replace(/[^A-Za-z0-9_-]/g, '');
+  if (!safeNonce) {
+    throw new Error('Publish stopped. Section map nonce is missing.');
+  }
   return htmlBody.replace(
     /(<[^>]*\bdata-sec="([^"]+)"[^>]*>)(\s*<span class="om-sec-marker"[^>]*>\[\[OMSEC:[^\]]+\]\]<\/span>)?/gi,
     (full, open: string, sec: string, existing?: string) => {
@@ -105,19 +130,27 @@ export function injectSecMarkers(htmlBody: string): string {
       if (!safe) return open;
       // ASCII token survives Adventor and pdfjs; 1pt near-white still extracts.
       return (
-        `${open}<span class="om-sec-marker" data-om-marker="${safe}" ` +
+        `${open}<span class="om-sec-marker" data-om-marker="${safe}" data-om-nonce="${safeNonce}" ` +
         `style="font-size:1pt;line-height:1px;color:rgba(255,255,255,0.01);` +
-        `letter-spacing:0;word-spacing:0;">[[OMSEC:${safe}]]</span>`
+        `letter-spacing:0;word-spacing:0;">[[OMSEC:${safeNonce}:${safe}]]</span>`
       );
     }
   );
 }
 
-/** Remove [[OMSEC:n]] marker spans after the page map is measured. */
-export function stripSecMarkersFromHtml(htmlBody: string): string {
-  return htmlBody
-    .replace(/<span\b[^>]*\bom-sec-marker\b[^>]*>\s*\[\[OMSEC:[^\]]+\]\]\s*<\/span>/gi, '')
-    .replace(/\[\[OMSEC:[0-9A-Za-z._-]+\]\]/g, '');
+/**
+ * Remove only this publish's nonce marker spans after the page map is measured.
+ * Bare [[OMSEC:n]] user text (no nonce) is left verbatim.
+ */
+export function stripSecMarkersFromHtml(htmlBody: string, nonce: string): string {
+  const safeNonce = String(nonce).replace(/[^A-Za-z0-9_-]/g, '');
+  if (!safeNonce) return htmlBody;
+  const spanRe = new RegExp(
+    `<span\\b[^>]*\\bom-sec-marker\\b[^>]*>\\s*\\[\\[OMSEC:${safeNonce}:[^\\]]+\\]\\]\\s*<\\/span>`,
+    'gi'
+  );
+  const tokenRe = new RegExp(`\\[\\[OMSEC:${safeNonce}:[0-9A-Za-z._-]+\\]\\]`, 'g');
+  return htmlBody.replace(spanRe, '').replace(tokenRe, '');
 }
 
 const BRANDING_MIME: Record<string, string> = {

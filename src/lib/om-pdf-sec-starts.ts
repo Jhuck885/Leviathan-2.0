@@ -1,14 +1,11 @@
 /**
- * Read [[OMSEC:N]] markers from a Chromium-rendered body PDF (server's own output).
- * Loads each page's text once; does not keep attachment PDFs in memory.
+ * Read [[OMSEC:<nonce>:<sec>]] markers from a Chromium-rendered body PDF.
+ * Only nonce-scoped tokens count — bare [[OMSEC:n]] user text is ignored.
  */
 import { pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { existsSync } from 'node:fs';
 import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs';
-
-/** Must match injectSecMarkers token. */
-const MARK_RE = /\[\[OMSEC:([0-9A-Za-z._-]+)\]\]/g;
 
 let workerConfigured = false;
 
@@ -30,7 +27,20 @@ function ensurePdfjsWorker(): void {
   workerConfigured = true;
 }
 
-export async function sectionStartsFromPdfBytes(pdfBytes: Uint8Array): Promise<Record<string, number>> {
+function escapeRe(s: string): string {
+  return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+}
+
+export async function sectionStartsFromPdfBytes(
+  pdfBytes: Uint8Array,
+  nonce: string
+): Promise<Record<string, number>> {
+  const safeNonce = String(nonce).replace(/[^A-Za-z0-9_-]/g, '');
+  if (!safeNonce) {
+    throw new Error('Publish stopped. Section map nonce is missing.');
+  }
+  const markRe = new RegExp(`\\[\\[OMSEC:${escapeRe(safeNonce)}:([0-9A-Za-z._-]+)\\]\\]`, 'g');
+
   ensurePdfjsWorker();
   const data = pdfBytes.buffer.slice(pdfBytes.byteOffset, pdfBytes.byteOffset + pdfBytes.byteLength);
   const loading = getDocument({ data: data as ArrayBuffer, useSystemFonts: true, isEvalSupported: false });
@@ -40,9 +50,9 @@ export async function sectionStartsFromPdfBytes(pdfBytes: Uint8Array): Promise<R
     const page = await pdf.getPage(i);
     const content = await page.getTextContent();
     const text = content.items.map((it) => ('str' in it ? String(it.str) : '')).join('');
-    MARK_RE.lastIndex = 0;
+    markRe.lastIndex = 0;
     let m: RegExpExecArray | null;
-    while ((m = MARK_RE.exec(text))) {
+    while ((m = markRe.exec(text))) {
       const sec = m[1];
       const dotted = sec.replace(/_/g, '.');
       if (!starts[sec]) starts[sec] = i;

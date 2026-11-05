@@ -31,7 +31,7 @@ export type PublishPageMapExpect = {
   attachments: AttachmentExpect[];
   toc: TocExpect[];
   forbidText?: string[];
-  /** When true (default), published text must not contain [[OMSEC:…]]. */
+  /** When true (default), published text must not contain nonce-scoped [[OMSEC:<nonce>:…]]. Bare [[OMSEC:n]] user text is allowed. */
   requireOmsecStripped?: boolean;
 };
 
@@ -41,14 +41,22 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** Page (1-based) of first [[OMSEC:key]] marker. */
-export function omsecPage(pages: string[], sectionKey: string): number {
-  const token = `[[OMSEC:${sectionKey}]]`;
-  const dotted = sectionKey.includes('.')
-    ? `[[OMSEC:${sectionKey.replace(/\./g, '_')}]]`
-    : '';
+/** True for nonce-scoped markers [[OMSEC:<nonce>:<sec>]] (not bare [[OMSEC:n]]). */
+const NONCE_OMSEC_RE = /\[\[OMSEC:[A-Za-z0-9_-]+:[0-9A-Za-z._-]+\]\]/;
+
+/** Page (1-based) of first nonce-scoped [[OMSEC:<nonce>:key]] marker. */
+export function omsecPage(pages: string[], sectionKey: string, nonce?: string): number {
+  const safeKey = String(sectionKey).replace(/[^0-9A-Za-z._-]/g, '');
+  const altKey = safeKey.includes('.') ? safeKey.replace(/\./g, '_') : '';
+  const noncePart = nonce
+    ? String(nonce).replace(/[^A-Za-z0-9_-]/g, '')
+    : '[A-Za-z0-9_-]+';
+  if (!noncePart) return -1;
+  const re = new RegExp(
+    `\\[\\[OMSEC:${noncePart}:(${escapeRe(safeKey)}${altKey ? '|' + escapeRe(altKey) : ''})\\]\\]`
+  );
   for (let i = 0; i < pages.length; i++) {
-    if (pages[i].includes(token) || (dotted && pages[i].includes(dotted))) return i + 1;
+    if (re.test(pages[i])) return i + 1;
   }
   return -1;
 }
@@ -157,10 +165,10 @@ export async function assertPublishedPdfPageMap(
   const issues: PageMapIssue[] = [];
   const tocBlob = pages.slice(0, Math.min(8, pages.length)).join('\n');
 
-  if (expect.requireOmsecStripped !== false && /\[\[OMSEC:/.test(all)) {
+  if (expect.requireOmsecStripped !== false && NONCE_OMSEC_RE.test(all)) {
     issues.push({
       kind: 'omsec-leak',
-      detail: 'Published PDF text layer still contains [[OMSEC:…]] markers.',
+      detail: 'Published PDF text layer still contains nonce-scoped [[OMSEC:<nonce>:…]] markers.',
     });
   }
 
