@@ -910,10 +910,13 @@ export async function exportOmPdf(
       packsMerged = true;
       packPages = published.pageCount;
       const alertFn = typeof w.alert === 'function' ? w.alert.bind(w) : window.alert.bind(window);
+      const attachNames = ready.map((p) => p.fileName).filter(Boolean);
       alertFn(
         xrefLead +
-          `Published PDF downloaded: ${baseName}.pdf (${packPages} pages, ${ready.length} attached file${ready.length === 1 ? '' : 's'} inlined after their sections).\n` +
-          'Attachment pages are counted in the table of contents and the Attachment Index.\n\n' +
+          `Published PDF downloaded: ${baseName}.pdf.\n` +
+          `Contents: branded body plus ${ready.length} attached file${ready.length === 1 ? '' : 's'} ` +
+          `inlined after their sections (${packPages} pages total).\n` +
+          `Attachment list: ${attachNames.length ? attachNames.join(', ') : '(none)'}.\n\n` +
           'Use the published file as the book.'
       );
       closePrepareWindow(w);

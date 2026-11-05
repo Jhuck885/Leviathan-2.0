@@ -182,6 +182,8 @@ describe('builder print attach publish (freeze extension)', () => {
       // Body pages + 2 pack pages
       expect(out.getPageCount()).toBeGreaterThanOrEqual(3);
       expect(alerts.some((a) => /Published PDF downloaded/i.test(a))).toBe(true);
+      expect(alerts.some((a) => /Attachment list:/i.test(a))).toBe(true);
+      expect(alerts.every((a) => !/Attachment pages are counted/i.test(a))).toBe(true);
       expect(alerts.some((a) => /SECTION-PACKS/i.test(a))).toBe(false);
       // Cheaky: published body does not need the print window — no dialog after download.
       expect(print).not.toHaveBeenCalled();

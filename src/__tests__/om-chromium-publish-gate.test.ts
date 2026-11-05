@@ -44,6 +44,14 @@ describe('publish request allowlist', () => {
     expect(out.startsWith('<img src="data:image/png;base64,')).toBe(true);
     expect(out).not.toContain(logo);
   });
+
+  it('inlines absolute app-origin branding URLs (Generate PDF absolutize path)', () => {
+    const logo = 'http://127.0.0.1:3520/branding/MCI_FLOBOY_Primary_Logo.png';
+    const out = inlinePublicAssetUrls(`<img src="${logo}" alt="Logo" />`);
+    expect(out).toMatch(/^<img src="data:image\/png;base64,/);
+    expect(out).not.toContain('127.0.0.1');
+    expect(out).not.toContain('/branding/');
+  });
 });
 
 describeChrome('chromium publish render gate', () => {
@@ -57,6 +65,8 @@ describeChrome('chromium publish render gate', () => {
         `<img src="http://169.254.169.254/latest/meta-data/" alt="y" />` +
         `<link rel="stylesheet" href="https://evil.example/x.css" />` +
         `<style>@import url("https://evil.example/y.css");</style>`,
+      // Intentional non-data imgs to prove the request gate aborts them.
+      assertImagesInlined: false,
     });
     const result = await renderHtmlToPdf({ htmlDocument: html });
     expect(result.pageCount).toBeGreaterThanOrEqual(1);

@@ -11,7 +11,7 @@ import {
   publishAttachBook,
   type PublishAttachPackRef,
 } from '@/lib/om-publish-attach-server';
-import { OM_PUBLISH_MAX_HTML_BYTES } from '@/lib/om-publish-caps';
+import { OM_PUBLISH_MAX_HTML_BYTES, isPublishDeadlineError } from '@/lib/om-publish-caps';
 
 export const runtime = 'nodejs';
 /** Hobby max; Chromium + two-pass must finish inside this. */
@@ -86,17 +86,30 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const result = await publishAttachBook({
-    title,
-    printCss,
-    htmlBody: typeof b.htmlBody === 'string' ? b.htmlBody : undefined,
-    htmlPathname: typeof b.htmlPathname === 'string' ? b.htmlPathname : undefined,
-    packs,
-  });
+  let result;
+  try {
+    result = await publishAttachBook({
+      title,
+      printCss,
+      htmlBody: typeof b.htmlBody === 'string' ? b.htmlBody : undefined,
+      htmlPathname: typeof b.htmlPathname === 'string' ? b.htmlPathname : undefined,
+      packs,
+    });
+  } catch (err) {
+    // Belt-and-suspenders: deadline should already be {ok:false}, but never leave a bare 500
+    // with Chromium still rendering.
+    const msg = err instanceof Error ? err.message : String(err);
+    console.error('POST /api/om/publish-attach', err);
+    return NextResponse.json(
+      { ok: false, error: msg, errors: [msg], deadline: isPublishDeadlineError(err) },
+      { status: 422 }
+    );
+  }
 
   if (!result.ok) {
+    const deadline = result.errors.some((e) => isPublishDeadlineError(new Error(e)));
     return NextResponse.json(
-      { ok: false, error: result.errors.join('\n'), errors: result.errors },
+      { ok: false, error: result.errors.join('\n'), errors: result.errors, deadline },
       { status: 422 }
     );
   }

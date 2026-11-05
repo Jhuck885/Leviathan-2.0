@@ -3,8 +3,8 @@
  * Vercel: @sparticuz/chromium. Local box: /usr/bin/google-chrome (or CHROME_PATH).
  * No footer page-number stamping — WET footer CSS stays as-is.
  */
-import { existsSync, readFileSync } from 'node:fs';
-import { join, extname } from 'node:path';
+import { existsSync, readFileSync, realpathSync } from 'node:fs';
+import { extname, resolve, relative, sep, basename } from 'node:path';
 import type { Browser, HTTPRequest, Page } from 'puppeteer-core';
 import {
   assertPdfByteCap,
@@ -122,27 +122,186 @@ const BRANDING_MIME: Record<string, string> = {
   '.webp': 'image/webp',
 };
 
+const FONT_MIME: Record<string, string> = {
+  '.otf': 'font/otf',
+  '.ttf': 'font/ttf',
+  '.woff': 'font/woff',
+  '.woff2': 'font/woff2',
+};
+
+const ALLOWED_IMAGE_EXTS = new Set(Object.keys(BRANDING_MIME));
+const ALLOWED_FONT_EXTS = new Set(Object.keys(FONT_MIME));
+
+/** Known logo / font files under public/ (basename allowlist). */
+export const PUBLISH_ASSET_BASENAME_ALLOWLIST = new Set([
+  'MCI_FLOBOY_Primary_Logo.png',
+  'MCI_FLOWTRONEX_Primary_Logo.png',
+  'MCI_Primary_Red_Logo.png',
+  'WET_Primary_Logo.png',
+  'WET_Primary_Logo_2026.png',
+  'WET_Primary_Logo_2026_header.png',
+  'texgyreadventor-regular.otf',
+  'texgyreadventor-bold.otf',
+  'texgyreadventor-italic.otf',
+  'texgyreadventor-bolditalic.otf',
+  'DejaVuSans.ttf',
+]);
+
+function publicAssetsRoot(): string {
+  return resolve(process.cwd(), 'public');
+}
+
 /**
- * Rewrite /branding/… and /om-presets/… img/src to data: URLs from public/ on disk.
- * Fail loud when a referenced branding file is missing (broken logo must not print alt text).
+ * Extract a public-relative path from a relative or absolute (http/https) asset URL.
+ * Only branding | om-presets | fonts prefixes. Rejects traversal / odd schemes early.
+ */
+export function extractPublicAssetRelPath(raw: string): string | null {
+  let s = String(raw || '').trim();
+  if (!s || s.startsWith('data:') || s.startsWith('blob:')) return null;
+  s = s.split('#')[0].split('?')[0];
+  try {
+    if (/^https?:\/\//i.test(s) || s.startsWith('//')) {
+      const u = new URL(s.startsWith('//') ? `http:${s}` : s);
+      s = u.pathname;
+    }
+  } catch {
+    return null;
+  }
+  let decoded = s;
+  try {
+    decoded = decodeURIComponent(s);
+  } catch {
+    return null;
+  }
+  // Reject null bytes and backslashes after decode.
+  if (!decoded || decoded.includes('\0') || decoded.includes('\\')) return null;
+  if (!decoded.startsWith('/')) return null;
+  const rel = decoded.replace(/^\/+/, '');
+  if (!/^(branding|om-presets|fonts)\//i.test(rel)) return null;
+  // Soft reject obvious traversal before resolve (resolve also collapses, but we fail loud).
+  if (rel.split('/').some((p) => p === '..')) return null;
+  return rel;
+}
+
+export type ResolvedPublicAsset = { absPath: string; relPath: string; mime: string };
+
+/**
+ * Resolve a branding/fonts/om-presets URL to a real file under public/.
+ * Uses path.resolve + realpath; result MUST stay under the public root.
+ * Image/font extensions only; logos/fonts prefer the fixed basename allowlist.
+ */
+export function resolveConfinedPublicAsset(rawUrl: string): ResolvedPublicAsset {
+  const rel = extractPublicAssetRelPath(rawUrl);
+  if (!rel) {
+    throw new Error(
+      `Publish stopped. Branding asset path rejected: ${String(rawUrl).slice(0, 120)}. ` +
+        `Only /branding, /om-presets, and /fonts under public/ are allowed.`
+    );
+  }
+  const root = publicAssetsRoot();
+  const rootReal = realpathSync(root);
+  const candidate = resolve(root, rel);
+  // path.resolve collapses .. — reject anything that did not stay under public/.
+  if (candidate !== rootReal && !candidate.startsWith(rootReal + sep)) {
+    throw new Error(
+      `Publish stopped. Branding asset escaped public/: ${String(rawUrl).slice(0, 120)}.`
+    );
+  }
+  if (!existsSync(candidate)) {
+    throw new Error(
+      `Publish stopped. Branding asset missing on server: /${rel}. Re-deploy public/branding assets.`
+    );
+  }
+  let real: string;
+  try {
+    real = realpathSync(candidate);
+  } catch {
+    throw new Error(
+      `Publish stopped. Branding asset unreadable: /${rel}.`
+    );
+  }
+  const afterRel = relative(rootReal, real);
+  if (
+    !afterRel ||
+    afterRel.startsWith('..') ||
+    afterRel.startsWith('/') ||
+    /^[A-Za-z]:/.test(afterRel)
+  ) {
+    throw new Error(
+      `Publish stopped. Branding asset escaped public/ (symlink or resolve): ${String(rawUrl).slice(0, 120)}.`
+    );
+  }
+  const ext = extname(real).toLowerCase();
+  const underBrandingOrFonts =
+    afterRel.startsWith(`branding${sep}`) || afterRel.startsWith(`fonts${sep}`);
+  const underPresets = afterRel.startsWith(`om-presets${sep}`);
+  if (underBrandingOrFonts) {
+    if (!ALLOWED_IMAGE_EXTS.has(ext) && !ALLOWED_FONT_EXTS.has(ext)) {
+      throw new Error(
+        `Publish stopped. Branding asset extension not allowed: /${afterRel.replace(/\\/g, '/')}.`
+      );
+    }
+    const base = basename(real);
+    if (!PUBLISH_ASSET_BASENAME_ALLOWLIST.has(base)) {
+      throw new Error(
+        `Publish stopped. Branding asset not on the publish allowlist: ${base}.`
+      );
+    }
+  } else if (underPresets) {
+    if (!ALLOWED_IMAGE_EXTS.has(ext)) {
+      throw new Error(
+        `Publish stopped. Preset asset extension not allowed: /${afterRel.replace(/\\/g, '/')}.`
+      );
+    }
+  } else {
+    throw new Error(
+      `Publish stopped. Branding asset outside allowed trees: /${afterRel.replace(/\\/g, '/')}.`
+    );
+  }
+  const mime =
+    BRANDING_MIME[ext] || FONT_MIME[ext] || 'application/octet-stream';
+  return { absPath: real, relPath: afterRel.replace(/\\/g, '/'), mime };
+}
+
+function readPublicAssetAsDataUrl(rawUrl: string): string {
+  const { absPath, mime } = resolveConfinedPublicAsset(rawUrl);
+  const b64 = readFileSync(absPath).toString('base64');
+  return `data:${mime};base64,${b64}`;
+}
+
+/**
+ * Rewrite relative or absolute /branding|/om-presets img src to data: URLs from disk.
+ * Absolute app origins (Generate PDF absolutizeAssetUrls) are accepted and confined.
+ * Fail loud when a referenced branding file is missing or escapes public/.
  */
 export function inlinePublicAssetUrls(html: string): string {
   return html.replace(
-    /(src=["'])(\/(?:branding|om-presets)\/[^"']+)(["'])/gi,
-    (_m, pre: string, path: string, post: string) => {
-      const rel = path.replace(/^\//, '').split('?')[0];
-      const abs = join(process.cwd(), 'public', rel);
-      if (!existsSync(abs)) {
-        throw new Error(
-          `Publish stopped. Branding asset missing on server: ${path}. Re-deploy public/branding assets.`
-        );
-      }
-      const ext = extname(abs).toLowerCase();
-      const mime = BRANDING_MIME[ext] || 'application/octet-stream';
-      const b64 = readFileSync(abs).toString('base64');
-      return `${pre}data:${mime};base64,${b64}${post}`;
+    /(src=["'])([^"']+)(["'])/gi,
+    (full, pre: string, src: string, post: string) => {
+      if (/^(data:|blob:)/i.test(src)) return full;
+      const rel = extractPublicAssetRelPath(src);
+      if (!rel) return full;
+      const data = readPublicAssetAsDataUrl(src);
+      return `${pre}${data}${post}`;
     }
   );
+}
+
+/** Every <img> in final server HTML must be data: or blob: (no network fetches under the gate). */
+export function assertFinalPublishImagesInlined(html: string): void {
+  const re = /<img\b[^>]*\bsrc=["']([^"']+)["']/gi;
+  let m: RegExpExecArray | null;
+  const bad: string[] = [];
+  while ((m = re.exec(html))) {
+    const src = m[1];
+    if (!/^(data:|blob:)/i.test(src)) bad.push(src.slice(0, 160));
+  }
+  if (bad.length) {
+    throw new Error(
+      `Publish stopped. ${bad.length} image(s) in print HTML are not data:/blob: ` +
+        `(request gate would block them): ${bad.join('; ')}`
+    );
+  }
 }
 
 /** Allowlisted schemes for Chromium request interception during publish render. */
@@ -159,6 +318,8 @@ export function wrapPrintDocument(opts: {
   title: string;
   printCss: string;
   bodyHtml: string;
+  /** When true (default), require every <img> src to be data:/blob: after inlining. */
+  assertImagesInlined?: boolean;
 }): string {
   // Adventor @font-face ONLY from disk as data: (never from request origin).
   const adventorFaces = serverAdventorFontFaceCss();
@@ -167,6 +328,9 @@ export function wrapPrintDocument(opts: {
   const bodyHtml = inlinePublicAssetUrls(opts.bodyHtml);
   // Also rewrite any absolute-path url() in printCss that points at branding/fonts.
   const printCss = inlineCssPublicUrls(opts.printCss);
+  if (opts.assertImagesInlined !== false) {
+    assertFinalPublishImagesInlined(bodyHtml);
+  }
   return (
     `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"/>` +
     `<title>${opts.title.replace(/</g, '')}</title>` +
@@ -178,23 +342,13 @@ export function wrapPrintDocument(opts: {
 
 function inlineCssPublicUrls(css: string): string {
   return css.replace(
-    /url\(\s*(['"]?)(\/(?:branding|fonts|om-presets)\/[^'")\s]+)\1\s*\)/gi,
-    (_m, _q: string, path: string) => {
-      const rel = path.replace(/^\//, '').split('?')[0];
-      const abs = join(process.cwd(), 'public', rel);
-      if (!existsSync(abs)) {
-        throw new Error(
-          `Publish stopped. CSS asset missing on server: ${path}.`
-        );
-      }
-      const ext = extname(abs).toLowerCase();
-      let mime = BRANDING_MIME[ext] || 'application/octet-stream';
-      if (ext === '.otf') mime = 'font/otf';
-      if (ext === '.ttf') mime = 'font/ttf';
-      if (ext === '.woff') mime = 'font/woff';
-      if (ext === '.woff2') mime = 'font/woff2';
-      const b64 = readFileSync(abs).toString('base64');
-      return `url('data:${mime};base64,${b64}')`;
+    /url\(\s*(['"]?)([^)')\s]+)\1\s*\)/gi,
+    (full, _q: string, raw: string) => {
+      if (/^(data:|blob:)/i.test(raw)) return full;
+      const rel = extractPublicAssetRelPath(raw);
+      if (!rel) return full;
+      const data = readPublicAssetAsDataUrl(raw);
+      return `url('${data}')`;
     }
   );
 }

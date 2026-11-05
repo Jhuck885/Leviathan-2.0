@@ -25,6 +25,7 @@ import {
   assertPublishPageCaps,
   PublishByteBudget,
   withPublishDeadline,
+  isPublishDeadlineError,
 } from './om-publish-caps';
 import { readBlobBytes } from './pdf-blob-server';
 import {
@@ -219,7 +220,10 @@ export async function cleanupPublishedPdfBlob(pathname: string): Promise<{ ok: b
   }
 }
 
-async function publishAttachBookInner(input: PublishAttachInput): Promise<PublishAttachOk | PublishAttachFail> {
+async function publishAttachBookInner(
+  input: PublishAttachInput,
+  browserRef?: { current: { close: () => Promise<void> } | null }
+): Promise<PublishAttachOk | PublishAttachFail> {
   const packs = input.packs || [];
   assertPublishPageCaps({ bodyPages: 0, totalPages: 0, packFiles: packs.length });
   const budget = new PublishByteBudget();
@@ -275,6 +279,7 @@ async function publishAttachBookInner(input: PublishAttachInput): Promise<Publis
     const launched = await launchPublishBrowser();
     browser = launched.browser;
     launchMs = launched.launchMs;
+    if (browserRef) browserRef.current = browser;
   } catch (err) {
     return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
   }
@@ -401,6 +406,7 @@ async function publishAttachBookInner(input: PublishAttachInput): Promise<Publis
   } catch (err) {
     return { ok: false, errors: [err instanceof Error ? err.message : String(err)] };
   } finally {
+    if (browserRef) browserRef.current = null;
     try {
       await browser!.close();
     } catch {
@@ -412,9 +418,30 @@ async function publishAttachBookInner(input: PublishAttachInput): Promise<Publis
 export async function publishAttachBook(
   input: PublishAttachInput
 ): Promise<PublishAttachOk | PublishAttachFail> {
+  const browserRef: { current: { close: () => Promise<void> } | null } = { current: null };
   try {
-    const result = await withPublishDeadline(publishAttachBookInner(input));
-    return result;
+    return await withPublishDeadline(
+      publishAttachBookInner(input, browserRef),
+      undefined,
+      async () => {
+        const b = browserRef.current;
+        browserRef.current = null;
+        if (b) {
+          try {
+            await b.close();
+          } catch {
+            /* ignore */
+          }
+        }
+      }
+    );
+  } catch (err) {
+    // Deadline (and unexpected throws): fail-loud object, not an uncaught 500.
+    const msg = err instanceof Error ? err.message : String(err);
+    if (!isPublishDeadlineError(err)) {
+      console.error('[om-publish] publishAttachBook', err);
+    }
+    return { ok: false, errors: [msg] };
   } finally {
     // Always attempt to drop the temporary print-HTML upload (never om-pdfs/ / library/).
     await deletePublishHtmlBlob(input.htmlPathname);

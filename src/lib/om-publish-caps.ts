@@ -77,19 +77,33 @@ export class PublishByteBudget {
   }
 }
 
-export async function withPublishDeadline<T>(work: Promise<T>, ms = OM_PUBLISH_DEADLINE_MS): Promise<T> {
+export function publishDeadlineError(ms = OM_PUBLISH_DEADLINE_MS): Error {
+  return new Error(
+    `Publish stopped. Attach-publish exceeded the ${Math.round(ms / 1000)}s deadline. ` +
+      `Try fewer or smaller attachments, then Generate PDF again.`
+  );
+}
+
+export function isPublishDeadlineError(err: unknown): boolean {
+  const msg = err instanceof Error ? err.message : String(err || '');
+  return /exceeded the \d+s deadline/i.test(msg);
+}
+
+export async function withPublishDeadline<T>(
+  work: Promise<T>,
+  ms = OM_PUBLISH_DEADLINE_MS,
+  onTimeout?: () => void | Promise<void>
+): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
   try {
     return await Promise.race([
       work,
       new Promise<T>((_, reject) => {
         timer = setTimeout(() => {
-          reject(
-            new Error(
-              `Publish stopped. Attach-publish exceeded the ${Math.round(ms / 1000)}s deadline. ` +
-                `Try fewer or smaller attachments, then Generate PDF again.`
-            )
-          );
+          void Promise.resolve()
+            .then(() => onTimeout?.())
+            .catch(() => undefined)
+            .finally(() => reject(publishDeadlineError(ms)));
         }, ms);
       }),
     ]);
