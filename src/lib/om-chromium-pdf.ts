@@ -19,6 +19,7 @@ import {
   serverPublishUsesAdventor,
 } from './om-font-adventor';
 import { PACK_SECTION_END_CSS } from './om-pack-breaks';
+import { withLandscapePrintCss } from './om-print-pages';
 import { randomBytes } from 'node:crypto';
 
 export type ChromiumPdfResult = {
@@ -397,7 +398,9 @@ export function wrapPrintDocument(opts: {
   const hideHint = `.om-acrobat-hint{display:none !important;}`;
   const bodyHtml = inlinePublicAssetUrls(opts.bodyHtml);
   // Also rewrite any absolute-path url() in printCss that points at branding/fonts.
-  const printCss = inlineCssPublicUrls(opts.printCss);
+  // Client Publish sends PRINT_CSS only + #om-root.innerHTML (no #om-landscape-print-css).
+  // Re-attach LANDSCAPE_PRINT_CSS when the prepared body has an om-print-landscape shell.
+  const printCss = inlineCssPublicUrls(withLandscapePrintCss(opts.printCss, bodyHtml));
   if (opts.assertImagesInlined !== false) {
     assertFinalPublishImagesInlined(bodyHtml);
   }

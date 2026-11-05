@@ -42,6 +42,26 @@ export const PRINT_PAGE = {
   landscape: { size: '11in 8.5in', margin: '0.55in 0.5in 0.55in 0.5in' },
 } as const;
 
+/** Print CSS added only for a book with landscape sections: the named landscape page and a full-width root. */
+export const LANDSCAPE_PRINT_CSS = `
+  @page landscape { size: ${PRINT_PAGE.landscape.size}; margin: ${PRINT_PAGE.landscape.margin}; }
+  @media print { #om-root { max-width: none !important; } }
+  table.om-print-shell.om-print-landscape { page: landscape; page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
+  table.om-print-shell.om-print-landscape + table.om-print-shell { page-break-before: always !important; break-before: page !important; }
+`;
+
+/**
+ * Server Publish wraps printCss + #om-root body. The client sends PRINT_CSS only and the
+ * prepared body (innerHTML), so #om-landscape-print-css never arrives. Re-attach the same
+ * LANDSCAPE_PRINT_CSS when the body already has an om-print-landscape shell.
+ * Idempotent when @page landscape is already in printCss (client print / double wrap).
+ */
+export function withLandscapePrintCss(printCss: string, bodyHtml: string): string {
+  if (!/\bom-print-landscape\b/.test(bodyHtml)) return printCss;
+  if (/@page\s+landscape\b/.test(printCss)) return printCss;
+  return `${printCss}\n${LANDSCAPE_PRINT_CSS}`;
+}
+
 /** Content width (px) of a printed page from its @page size and margin shorthand. */
 export function printPageContentWidth(page: { size: string; margin: string }): number {
   const [t, r = t, b = t, l = r] = page.margin.trim().split(/\s+/).map((v) => cssLengthPx(v) ?? 0);
