@@ -41,3 +41,20 @@ export const PDF_BLOB_DELETE_MAX_AGE_MS = 60 * 60 * 1000;
  * cover drafts kept in one browser for days before Save Draft.
  */
 export const PDF_BLOB_ORPHAN_GRACE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Finished attach-publish PDFs (signed-URL download). */
+export const OM_PUBLISH_PDF_PREFIX = 'om-published/';
+/** Temporary print-HTML for attach-publish when too large to inline. */
+export const OM_PUBLISH_HTML_PREFIX = 'om-publish-html/';
+
+export function isValidPublishPdfPathname(pathname: string | null | undefined): boolean {
+  if (!pathname || typeof pathname !== 'string') return false;
+  if (!pathname.startsWith(OM_PUBLISH_PDF_PREFIX) || pathname.length > 300) return false;
+  return /^om-published\/[A-Za-z0-9._/-]+\.pdf$/.test(pathname);
+}
+
+export function isValidPublishHtmlPathname(pathname: string | null | undefined): boolean {
+  if (!pathname || typeof pathname !== 'string') return false;
+  if (!pathname.startsWith(OM_PUBLISH_HTML_PREFIX) || pathname.length > 300) return false;
+  return /^om-publish-html\/[A-Za-z0-9._/-]+\.html$/.test(pathname);
+}

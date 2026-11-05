@@ -8,9 +8,9 @@
  *   so the label is not lost; re-attaching a PDF with the same label re-links that row (page kept).
  * - No Index is ever auto-created; a locked Index is left alone in storage and reconciled at print.
  * - Unavailable / missing PDFs still get a row and are flagged in print.
- * - Page cell: hand override wins; otherwise 'X' (book page numbers come in PR3).
- *   Missing linked rows use '?' so the gap is visible. No invented book page numbers.
- * - Hidden sections: their Index simply does not print (same as SECTION-PACKS exclusion).
+ * - Page cell: hand override wins; else the published start page (stamped at Generate PDF).
+ *   Missing linked rows use '?' so the gap is visible. No invented book page numbers before publish.
+ * - Hidden sections: their Index simply does not print (same exclusion as the published body).
  */
 
 import {
@@ -153,6 +153,21 @@ export function reconcileAttachmentIndex(
   // Omit empty parallel array noise when nothing is linked.
   if (!rowPdfIds.some(Boolean)) delete next.rowPdfIds;
   return next;
+}
+
+
+/**
+ * Which Attachment Index in this section receives attached PDFs (#175).
+ * First unlocked toc; if every toc is locked, the first toc (print overlay only).
+ * Returns -1 when the section has no Index (never auto-create).
+ */
+export function attachIndexFillTargetIndex(
+  tables: Array<Pick<SectionTable, 'variant'> & Partial<SectionTable>> | SectionTable[]
+): number {
+  const list = tables || [];
+  const unlocked = list.findIndex((t) => t.variant === 'toc' && !isTableLocked(t as SectionTable));
+  if (unlocked >= 0) return unlocked;
+  return list.findIndex((t) => t.variant === 'toc');
 }
 
 /**

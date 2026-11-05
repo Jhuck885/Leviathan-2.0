@@ -2,6 +2,16 @@ import type { NextConfig } from 'next';
 
 const nextConfig: NextConfig = {
   reactStrictMode: true,
+  serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
+  outputFileTracingIncludes: {
+    '/api/om/publish-attach': [
+      './node_modules/@sparticuz/chromium/**/*',
+      './public/fonts/adventor/**/*',
+      './public/pdfjs/**/*',
+      './node_modules/pdfjs-dist/legacy/build/pdf.worker.mjs',
+      './node_modules/pdfjs-dist/build/pdf.worker.mjs',
+    ],
+  },
   images: {
     
     unoptimized: true,

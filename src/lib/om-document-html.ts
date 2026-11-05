@@ -178,7 +178,7 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, ink: string, 
   let html =
     `<div class="om-pdf-pack-note" style="margin:12px 0;padding:10px 12px;border:1px solid ${accent};background:#f0f6fb;font-size:${bodyFontSizeCss()};font-family:Century Gothic,CenturyGothic,sans-serif;">`;
   html +=
-    `<p style="margin:0 0 6px;font-weight:700;color:${ink};">Attached PDF pack — downloads as a separate SECTION-PACKS.pdf file; not printed inside this document:</p>`;
+    `<p style="margin:0 0 6px;font-weight:700;color:${ink};">Attached PDF pack — included in the published PDF after this section:</p>`;
   html += '<ul style="margin:0;padding-left:18px;">';
   pdfs.forEach((p) => {
     const pages =
@@ -186,6 +186,12 @@ function renderPdfPackNote(sectionKey: string, mediaMap: MediaMap, ink: string, 
     html += `<li style="margin:2px 0;">${esc(p.fileName)}${pages}</li>`;
   });
   html += '</ul></div>';
+  // Placement: section with attachments ends its page; packs splice after; next section is fresh.
+  const key = String(sectionKey || '').replace(/[^a-zA-Z0-9_.-]/g, '');
+  html +=
+    `<div class="om-pack-section-end" data-pack-section="${key}" ` +
+    `style="page-break-after:always;break-after:page;height:0;margin:0;padding:0;border:0;line-height:0;font-size:0;" ` +
+    `aria-hidden="true"></div>`;
   return html;
 }
 
@@ -860,7 +866,14 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       const tableIds = new Set((custom.tables || []).map((t) => t.id));
       const imageIds = new Set((custom.images || []).map((img) => img.id));
       const alertIds = new Set((custom.alerts || []).map((a) => a.id));
-      const tables = (fixed.tables || []).filter((t) => !tableIds.has(t.id));
+      // #175: when the custom twin already has an Attachment Index, do not also
+      // print the fixed Index (pdfs:[] would orphan linked labels into a second block).
+      const customHasToc = (custom.tables || []).some((t) => t.variant === 'toc');
+      const tables = (fixed.tables || []).filter((t) => {
+        if (tableIds.has(t.id)) return false;
+        if (customHasToc && t.variant === 'toc') return false;
+        return true;
+      });
       const images = (fixed.images || []).filter((img) => !imageIds.has(img.id));
       const alerts = (fixed.alerts || []).filter((a) => !alertIds.has(a.id));
       if (!tables.length && !images.length && !alerts.length) return;
