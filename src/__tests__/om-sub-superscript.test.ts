@@ -6,6 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
 import { RichTextArea } from '@/components/RichTextArea';
 import { SectionMediaControls } from '@/components/SectionMediaControls';
+import { findTableField, selectTableField } from './rich-cell-helpers';
 import {
   applyRichStyle,
   canonicalizeRichText,
@@ -516,19 +517,15 @@ async function mountTable(tbl: SectionTable = table()) {
   return { host, state, cellButton };
 }
 
-async function selectField(el: HTMLInputElement | HTMLTextAreaElement, start: number, end: number) {
-  await act(async () => {
-    el.focus();
-    el.setSelectionRange(start, end);
-    el.dispatchEvent(new Event('select', { bubbles: true }));
-  });
+async function selectField(el: HTMLElement, start: number, end: number) {
+  await selectTableField(el, start, end);
 }
 
 describe('sub/superscript: table cell controls', () => {
   it('x\u2082 / x\u00B2 act on the last cell, header, title row or table title clicked', async () => {
     const { host, state, cellButton } = await mountTable();
     const tbl = () => state.media.tables[0];
-    const data = [...host.querySelectorAll<HTMLTextAreaElement>('table textarea')].find((t) => t.value === 'KMnO4')!;
+    const data = findTableField(host, 'KMnO4');
     await selectField(data, 4, 5);
     expect(cellButton('sub').title).toContain('Ctrl+,');
     expect(cellButton('sup').title).toContain('Ctrl+.');
@@ -558,7 +555,7 @@ describe('sub/superscript: table cell controls', () => {
 
   it('Ctrl+, / Ctrl+. work inside a cell', async () => {
     const { host, state } = await mountTable();
-    const cell = [...host.querySelectorAll<HTMLTextAreaElement>('table textarea')].find((t) => t.value === '12 in2')!;
+    const cell = findTableField(host, '12 in2');
     await selectField(cell, 5, 6);
     await fire(cell, 'keydown', { key: '.', ctrlKey: true });
     expect(state.media.tables[0].rows[1][0]).toBe('12 in{sup}2{/sup}');
@@ -585,7 +582,7 @@ describe('sub/superscript: table cell controls', () => {
     expect(state.media.tables[0]).toEqual(table());
     // no inline hint text any more
     expect(host.textContent).not.toContain(hint);
-    const data = [...host.querySelectorAll<HTMLTextAreaElement>('table textarea')].find((t) => t.value === 'KMnO4')!;
+    const data = findTableField(host, 'KMnO4');
     await selectField(data, 0, 0);
     for (const kind of ['sub', 'sup'] as const) {
       expect(cellButton(kind).disabled).toBe(false);
@@ -606,7 +603,7 @@ describe('sub/superscript: table cell controls', () => {
 
   it('a lit cell x\u2082 uses the action-blue pressed look, not red', async () => {
     const { host, cellButton } = await mountTable();
-    const data = [...host.querySelectorAll<HTMLTextAreaElement>('table textarea')].find((t) => t.value === 'KMnO4')!;
+    const data = findTableField(host, 'KMnO4');
     await selectField(data, 4, 5);
     await fire(cellButton('sub'), 'click');
     expect(cellButton('sub').getAttribute('aria-pressed')).toBe('true');
@@ -634,7 +631,7 @@ describe('sub/superscript: table cell controls', () => {
     expect(cellButton('sub')).toBeNull();
     expect(cellButton('sup')).toBeNull();
     expect(host.querySelector('[data-cell-script-group]')).toBeNull();
-    const cell = [...host.querySelectorAll<HTMLTextAreaElement | HTMLInputElement>('table textarea, table input[type=text]')].find((t) => t.value === 'KMnO4')!;
+    const cell = findTableField(host, 'KMnO4');
     await selectField(cell, 4, 5);
     const ev = new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true, cancelable: true });
     await act(async () => {

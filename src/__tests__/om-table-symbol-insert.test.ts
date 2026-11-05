@@ -66,9 +66,10 @@ async function focus(el: HTMLElement) {
 
 const symbolSelect = (block: HTMLElement) => block.querySelector<HTMLSelectElement>('select[aria-label=Symbol]')!;
 const titleInput = (block: HTMLElement) => block.querySelector<HTMLInputElement>('input[type=text]')!;
-const cellField = (block: HTMLElement, text: string) =>
-  [...block.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('table input[type=text], table textarea')].find((el) => el.value === text)!;
+const cellField = (block: HTMLElement, text: string) => findTableField(block, text);
 const hint = (block: HTMLElement) => block.querySelector('[role=status]')?.textContent || '';
+
+import { findTableField, setFieldSelection } from './rich-cell-helpers';
 
 describe('table Symbol dropdown', () => {
   it('inserts into the table title at its caret', async () => {
@@ -95,7 +96,7 @@ describe('table Symbol dropdown', () => {
     const cell = cellField(b, 'b1');
     await focus(cell);
     expect(hint(blocks()[1])).toBe('');
-    cell.setSelectionRange(2, 2);
+    setFieldSelection(cell, 2, 2);
     await pick(symbolSelect(blocks()[1]), '\u2713');
     expect(state.media.tables[1].rows[0][1]).toBe('b1\u2713');
     expect(state.media.tables[0].rows[0][1]).toBe('a1');
@@ -107,12 +108,12 @@ describe('table Symbol dropdown', () => {
     expect(opts).toEqual(expect.arrayContaining(['\u0394', '\u00D8']));
     const cell = cellField(blocks()[0], 'a1');
     await focus(cell);
-    cell.setSelectionRange(2, 2);
+    setFieldSelection(cell, 2, 2);
     await pick(symbolSelect(blocks()[0]), '\u0394');
     expect(state.media.tables[0].rows[0][1]).toBe('a1\u0394');
     const cell2 = cellField(blocks()[0], 'a1\u0394');
     await focus(cell2);
-    cell2.setSelectionRange(3, 3);
+    setFieldSelection(cell2, 3, 3);
     await pick(symbolSelect(blocks()[0]), '\u00D8');
     expect(state.media.tables[0].rows[0][1]).toBe('a1\u0394\u00D8');
     expect(Array.from(state.media.tables[0].rows[0][1]).slice(-2).map((c) => c.codePointAt(0))).toEqual([0x394, 0xd8]);

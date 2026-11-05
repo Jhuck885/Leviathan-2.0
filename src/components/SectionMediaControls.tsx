@@ -72,6 +72,8 @@ import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src'
 import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
 import { renderPageTableHtml, renderSectionTableHtml } from '@/lib/om-preview-media';
 import { useTablePrintContext } from './om-table-print-context';
+import { OmRichCell } from './OmRichCell';
+import { richCellHandle } from '@/lib/om-cell-rich';
 
 function GrowingCell({
   value,
@@ -115,7 +117,7 @@ function GrowingCell({
       cancelAnimationFrame(frame);
     };
   }, []);
-  return (
+  const plainField = () => (
     <textarea
       ref={ref}
       rows={1}
@@ -123,6 +125,16 @@ function GrowingCell({
       onChange={(e) => onChange(wrapBoldIf(e.target.value, bold))}
       className={`${className}${bold ? ' font-bold' : ''}`}
       style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none', textAlign: style?.textAlign }}
+    />
+  );
+  // Sub/superscript shows as it prints, as in body text; the plain field only if the text would not read back exactly.
+  return (
+    <OmRichCell
+      value={shown}
+      onChange={(next) => onChange(wrapBoldIf(next, bold))}
+      className={`${className}${bold ? ' font-bold' : ''}`}
+      style={{ textAlign: style?.textAlign }}
+      fallback={plainField}
     />
   );
 }
@@ -248,16 +260,34 @@ export function SectionMediaControls({
     target?.focus();
   });
   // Last table cell field the user was in, so the table's Symbol dropdown inserts at its caret.
-  const lastCellRef = useRef<{ tableId: string; el: HTMLInputElement | HTMLTextAreaElement } | null>(null);
+  const lastCellRef = useRef<{ tableId: string; el: HTMLElement } | null>(null);
   // Table whose Symbol dropdown was used before any of its cells or its title was clicked.
   const [symbolHint, setSymbolHint] = useState<string | null>(null);
   // Table whose x₂ / x² are enabled: the one holding the last cell or title clicked.
   const [scriptTable, setScriptTable] = useState<string | null>(null);
 
-  function rememberCell(tableId: string, target: EventTarget) {
+  // A plain text field (title, header) or a rich cell editor, read and written the same way.
+  function cellField(target: EventTarget | null) {
+    const rich = richCellHandle(target);
+    if (rich) {
+      const sel = rich.selection();
+      return { el: target as HTMLElement, value: rich.value(), start: sel.start, end: sel.end, write: rich.write };
+    }
     const el = target as HTMLInputElement | HTMLTextAreaElement;
-    if (el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text')) {
-      lastCellRef.current = { tableId, el };
+    if (!(el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text'))) return null;
+    return {
+      el,
+      value: el.value,
+      start: el.selectionStart ?? el.value.length,
+      end: el.selectionEnd ?? el.value.length,
+      write: (text: string, start: number, end: number) => typeIntoField(el, text, start, end),
+    };
+  }
+
+  function rememberCell(tableId: string, target: EventTarget) {
+    const field = cellField(target);
+    if (field) {
+      lastCellRef.current = { tableId, el: field.el };
       setScriptTable(tableId);
     }
   }
@@ -272,32 +302,32 @@ export function SectionMediaControls({
   const [cellScript, setCellScript] = useState<{ tableId: string; kind: RichScript } | null>(null);
 
   function readCellScript(tableId: string, target: EventTarget) {
-    const el = target as HTMLInputElement | HTMLTextAreaElement;
-    if (!(el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text'))) return;
-    const kind = fieldScriptAt(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0);
+    const field = cellField(target);
+    if (!field) return;
+    const kind = fieldScriptAt(field.value, field.start, field.end);
     setCellScript(kind ? { tableId, kind } : null);
   }
 
   /** x₂ / x² on the selection of the last cell or title of this table that was clicked. */
   function toggleCellScript(tableId: string, kind: RichScript) {
     const cell = lastCellRef.current;
-    if (!cell || cell.tableId !== tableId || !cell.el.isConnected) {
+    const field = cell && cell.tableId === tableId && cell.el.isConnected ? cellField(cell.el) : null;
+    if (!field) {
       // The remembered field is gone (row or column removed): disable again, with the reason as the tooltip.
       setScriptTable(null);
       return;
     }
     setSymbolHint(null);
-    const { el } = cell;
-    const next = toggleFieldScript(el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, kind);
-    typeIntoField(el, next.text, next.start, next.end);
-    readCellScript(tableId, el);
+    const next = toggleFieldScript(field.value, field.start, field.end, kind);
+    field.write(next.text, next.start, next.end);
+    readCellScript(tableId, field.el);
   }
 
   function onCellKeyDown(tableId: string, e: KeyboardEvent) {
     const kind = scriptForKey(e);
     if (!kind) return;
     const el = e.target as HTMLElement;
-    if (!(el instanceof HTMLTextAreaElement || (el instanceof HTMLInputElement && el.type === 'text'))) return;
+    if (!cellField(el)) return;
     e.preventDefault();
     rememberCell(tableId, el);
     toggleCellScript(tableId, kind);
@@ -305,20 +335,15 @@ export function SectionMediaControls({
 
   function insertCellSymbol(tableId: string, symbol: string) {
     const cell = lastCellRef.current;
-    if (!cell || cell.tableId !== tableId || !cell.el.isConnected) {
+    const field = cell && cell.tableId === tableId && cell.el.isConnected ? cellField(cell.el) : null;
+    if (!field) {
       // Nothing in this table was clicked last (or it was in another table): say so instead of doing nothing.
       setSymbolHint(tableId);
       return;
     }
     setSymbolHint(null);
-    const { el } = cell;
-    const next = insertSymbolText(el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, symbol);
-    // Set the value the way typing does, so the field's own onChange saves it.
-    const proto = el instanceof HTMLTextAreaElement ? HTMLTextAreaElement.prototype : HTMLInputElement.prototype;
-    Object.getOwnPropertyDescriptor(proto, 'value')?.set?.call(el, next.text);
-    el.dispatchEvent(new Event('input', { bubbles: true }));
-    el.focus();
-    el.setSelectionRange(next.caret, next.caret);
+    const next = insertSymbolText(field.value, field.start, field.end, symbol);
+    field.write(next.text, next.caret, next.caret);
   }
   const fileRef = useRef<HTMLInputElement>(null);
   const [showTableEditor, setShowTableEditor] = useState(false);

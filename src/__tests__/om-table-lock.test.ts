@@ -91,7 +91,7 @@ function expectEditor(host: Element) {
   expect(host.querySelectorAll('input[type="range"]').length).toBeGreaterThan(0);
   expect(host.querySelectorAll('button[aria-label="Cell options"]').length).toBeGreaterThan(0);
   expect(host.querySelectorAll('button[aria-label="Row options"]').length).toBeGreaterThan(0);
-  expect(host.querySelectorAll('textarea').length).toBeGreaterThan(0);
+  expect(host.querySelectorAll('textarea, [data-om-rich-cell]').length).toBeGreaterThan(0);
   expect(host.querySelector('[data-testid="table-locked-chip"]')).toBeNull();
 }
 function expectLocked(host: Element) {
@@ -101,7 +101,7 @@ function expectLocked(host: Element) {
   expect(host.querySelectorAll('input[type="range"]').length).toBe(0);
   expect(host.querySelectorAll('[aria-haspopup], button[aria-label$="options"]').length).toBe(0);
   // read-only: no form fields at all (choices print as drawn boxes)
-  expect(host.querySelectorAll('textarea, input, select').length).toBe(0);
+  expect(host.querySelectorAll('textarea, input, select, [contenteditable]').length).toBe(0);
   const chip = host.querySelector('[data-testid="table-locked-chip"]');
   expect(chip?.textContent).toContain('Locked');
   // MoveButtons stay: lock blocks content edits, not reordering among section blocks.
