@@ -421,10 +421,12 @@ export function OmBuilderCanvas(props: {
   );
   const fixedNumById = Object.fromEntries(tpl.fixed.map(([id, , num]) => [id, num]));
   const fixedTitleById = Object.fromEntries(tpl.fixed.map(([id, , , title]) => [id, title]));
-  const displayNumbers = useMemo(
-    () => displayDensifiedFromState({ tpl, customSections, sectionOverrides }).numbers,
+  const densified = useMemo(
+    () => displayDensifiedFromState({ tpl, customSections, sectionOverrides }),
     [tpl, customSections, sectionOverrides]
   );
+  const displayNumbers = densified.numbers;
+  const densifiedCustoms = densified.customSections;
   // Display-only: gap-key media under densified owner. Never write this map back on open.
   const viewMediaMap = useMemo(
     () => absorbOutlineGapMedia(mediaMap, tpl, displayNumbers),
@@ -743,9 +745,12 @@ export function OmBuilderCanvas(props: {
 
           return ordered.map(({ major, shown, subs, customOnly: onlyCustom }) => {
             if (onlyCustom) {
-              const onlySections = customsForCustomOnlyStep(
-                customSections[major] || [],
-                shown
+              // Filter on the same densified numbers the steps (and nav/TOC) use; keep stored rows.
+              const shownIds = new Set(
+                customsForCustomOnlyStep(densifiedCustoms[major] || [], shown).map((s) => s.id)
+              );
+              const onlySections = customsForCustomOnlyStep(customSections[major] || []).filter((s) =>
+                shownIds.has(s.id)
               );
               return (
                 <div key={'extra-' + major + '-' + (shown ?? 'x')}>
