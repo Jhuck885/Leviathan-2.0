@@ -11,7 +11,7 @@ import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 
-const SYMBOLS = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u00B0', '\u2713', '\u00B5', '\u00A9', '\u2122'];
+const SYMBOLS = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u00B0', '\u2713', '\u00B5', '\u00A9', '\u2122', '\u0394', '\u00D8'];
 
 /** The print text rule as it was on main f060d90, before Symbol-menu characters were kept. */
 function legacyAscii(s: string): string {
@@ -82,7 +82,7 @@ describe('stock manuals in the print window', () => {
     ps: { sha: '05076bc284dd906f9c4feba156c69af97ad016f425dd72f7fbef9170536e5ea6', symbols: '\u00B0' },
     psHousing: { sha: '2b15aa400511a1b68fb6c62e2eeffa744721eced1093b004d9517f9a80737af5', symbols: '' },
     psWtp: { sha: '8459b49292a60f2406dfaadeb5f3d62a0de5c13a7ea7d65c177fcaed1f00ce6d', symbols: '\u00B0' },
-    trt: { sha: '28b9bafee427fc933d1ad4184c7a78424be87da80902f5ac0e9abfc7b9699796', symbols: '\u00B0' },
+    trt: { sha: '28b9bafee427fc933d1ad4184c7a78424be87da80902f5ac0e9abfc7b9699796', symbols: '\u00B0\u0394' },
     trtMmf: { sha: '1331b33f9e29191c8ac0209f2effd1b23d14ef8db81809f06694e506744f93ff', symbols: '' },
   };
   type Ctx = Parameters<typeof buildOmDocumentHtml>[0]['ctx'];
@@ -110,7 +110,8 @@ describe('stock manuals in the print window', () => {
     if (!MAIN[k].symbols) expect(sha(out)).toBe(MAIN[k].sha);
     else {
       expect(sha(out)).not.toBe(MAIN[k].sha);
-      expect(sha(out.replace(/\u00B0/g, ' deg'))).toBe(MAIN[k].sha);
+      // Main printed \u00B0 as ' deg' and the WET PM table's \u0394 as a space.
+      expect(sha(out.replace(/\u00B0/g, ' deg').replace(/\u0394/g, ' '))).toBe(MAIN[k].sha);
     }
   });
 });
