@@ -20,7 +20,8 @@ import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { OM_RICH_PRINT_CSS } from './om-rich-text';
 import { writeOmPdfBytes, downloadPdfBytes } from './om-pdf-write';
 import { glueHeadingToFollowingContent } from './om-print-keep-head';
-import { PRINT_PAGE, printPageBox, releaseOverPageKeeps, releaseOversizedRows, type PrintPageBox } from './om-print-pages';
+import { PRINT_PAGE, LANDSCAPE_PRINT_CSS, printPageBox, releaseOverPageKeeps, releaseOversizedRows, type PrintPageBox } from './om-print-pages';
+export { LANDSCAPE_PRINT_CSS } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 import { COVER_SPACING } from './om-cover-spacing';
 import { OM_BODY_TYPO, OM_BODY_CSS_VAR, resolveBodyPx, bodyPxFromHtml } from './om-body-typo';
@@ -471,13 +472,6 @@ function collectBodyPrintRuns(root: Element): { landscape: boolean; blocks: Node
   return filled.length ? filled : runs.slice(0, 1);
 }
 
-/** Print CSS added only for a book with landscape sections: the named landscape page and a full-width root. */
-export const LANDSCAPE_PRINT_CSS = `
-  @page landscape { size: ${PRINT_PAGE.landscape.size}; margin: ${PRINT_PAGE.landscape.margin}; }
-  @media print { #om-root { max-width: none !important; } }
-  table.om-print-shell.om-print-landscape { page: landscape; page-break-before: always !important; break-before: page !important; page-break-after: always !important; break-after: page !important; }
-  table.om-print-shell.om-print-landscape + table.om-print-shell { page-break-before: always !important; break-before: page !important; }
-`;
 
 export function installTheadRunningHeader(doc: Document): void {
   const root = doc.getElementById('om-root');
