@@ -427,6 +427,16 @@ export function OmBuilderCanvas(props: {
   );
   const displayNumbers = densified.numbers;
   const densifiedCustoms = densified.customSections;
+  // id -> number the nav/TOC show; canvas labels only (stored rows keep their sectionNum).
+  const displayNums = useMemo(() => {
+    const out: Record<string, string> = {};
+    Object.values(densifiedCustoms).forEach((list) =>
+      (list || []).forEach((c) => {
+        out[c.id] = c.sectionNum;
+      })
+    );
+    return out;
+  }, [densifiedCustoms]);
   // Display-only: gap-key media under densified owner. Never write this map back on open.
   const viewMediaMap = useMemo(
     () => absorbOutlineGapMedia(mediaMap, tpl, displayNumbers),
@@ -777,6 +787,7 @@ export function OmBuilderCanvas(props: {
                     previewFrom={insertPreviewFrom}
                     afterSection={pagesAt}
                     beforeSection={pagesBefore}
+                    displayNums={displayNums}
                   />
                   <OmSectionInsert
                     major={shown && shown > 0 ? shown : major}
@@ -803,8 +814,10 @@ export function OmBuilderCanvas(props: {
             }))
             .filter((sub) => sub.fields.length > 0 || groupNeedsParentBody(sub.key, [], tpl.fixed));
 
+          // Place by the renumbered copy the nav/TOC use; paint and edit the stored rows by id.
+          const storedById = new Map((customSections[major] || []).map((c) => [c.id, c]));
           const majorCustoms = underTemplateMajorCustoms(
-            customSections[major] || [],
+            densifiedCustoms[major] || [],
             major,
             displayNumbers
           );
@@ -839,10 +852,11 @@ export function OmBuilderCanvas(props: {
           const paintedCustomIds = new Set<string>();
 
           const renderSlice = (afterNum: string, beforeNum: string | null) => {
-            const slice = customsBetween(majorCustoms, afterNum, beforeNum).filter((s) => {
-              if (paintedCustomIds.has(s.id)) return false;
+            const slice = customsBetween(majorCustoms, afterNum, beforeNum).flatMap((s) => {
+              const stored = storedById.get(s.id);
+              if (!stored || paintedCustomIds.has(s.id)) return [];
               paintedCustomIds.add(s.id);
-              return true;
+              return [stored];
             });
             if (!slice.length) return null;
             return (
@@ -869,6 +883,7 @@ export function OmBuilderCanvas(props: {
                 previewFrom={insertPreviewFrom}
                 afterSection={pagesAt}
                     beforeSection={pagesBefore}
+                    displayNums={displayNums}
               />
             );
           };
@@ -1021,6 +1036,7 @@ export function OmBuilderCanvas(props: {
                             previewFrom={insertPreviewFrom}
                             afterSection={pagesAt}
                     beforeSection={pagesBefore}
+                    displayNums={displayNums}
                           />
                         );
                       })()}

@@ -6,7 +6,8 @@ import { emptyCover } from '@/lib/om-front-matter';
 import { getOmTemplate } from '@/lib/om-template';
 import { RO_TEMPLATE_ID } from '@/lib/om-wet-templates';
 import { roTemplateDraft, type RoTemplateSnapshot } from '@/lib/om-ro-template';
-import { majorHeadingsFromState } from '@/lib/om-major-headings';
+import { displayDensifiedFromState, majorHeadingsFromState } from '@/lib/om-major-headings';
+import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
 import snap from '@/lib/om-presets/wet-ro-template.json';
 import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
 import type { SectionOverrides } from '@/lib/om-section-overrides';
@@ -50,7 +51,7 @@ describe('RO Template book on the builder canvas', () => {
       mediaMap: draft.mediaMap, onMediaChange: noop, cover: emptyCover(), setCover: noop, revisionRows: [], setRevisionRows: noop,
       sectionOverrides: draft.sectionOverrides, setSectionOverrides: noop, setCtx: noop,
       handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
-      extraMajors: [], openMajors: open, openSubs: {}, setOpenMajors: noop, setOpenSubs: noop,
+      extraMajors: [], openMajors: open, openSubs: new Proxy({}, { get: () => true }), setOpenMajors: noop, setOpenSubs: noop,
       toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
       showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
       saveBusy: false, pdfBusy: false, draftStatus: '',
@@ -67,5 +68,28 @@ describe('RO Template book on the builder canvas', () => {
     expect([...host.querySelectorAll('textarea,input,[data-om-rich-cell]')].some(
       (e) => ((e as HTMLTextAreaElement).value ?? e.textContent) === 'Surface Area'
     )).toBe(true);
+
+    // Card numbers equal the nav/TOC numbers (same renumbered copy), for every custom section.
+    const shown = displayDensifiedFromState({ tpl, customSections: draft.customSections, sectionOverrides: draft.sectionOverrides });
+    const wrong: string[] = [];
+    let checked = 0;
+    Object.values(shown.customSections).flat().forEach((c) => {
+      if (c.box || c.sectionNum === '0') return;
+      const card = host.querySelector(`[data-om-section="${c.id}"]`);
+      if (!card) return void wrong.push(`${c.title}: no card (nav ${c.sectionNum})`);
+      checked++;
+      const label = card.querySelector('.font-mono')?.textContent?.replace(/^SECTION\s+/, '').trim();
+      if (label !== displaySectionNum(c.sectionNum)) wrong.push(`${c.title}: card ${label} vs nav ${c.sectionNum}`);
+    });
+    expect(checked).toBeGreaterThan(50);
+    // Cards run in nav order.
+    const byId = new Map(Object.values(shown.customSections).flat().map((c) => [c.id, c.sectionNum]));
+    const order = [...host.querySelectorAll('[data-om-section]')]
+      .map((el) => byId.get(el.getAttribute('data-om-section') || ''))
+      .filter((n): n is string => !!n);
+    for (let i = 1; i < order.length; i++) {
+      if (compareSectionNums(order[i - 1], order[i]) > 0) wrong.push(`order: ${order[i - 1]} before ${order[i]}`);
+    }
+    expect(wrong).toEqual([]);
   });
 });

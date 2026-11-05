@@ -52,6 +52,8 @@ interface Props {
   /** Pages placed after / before a section: its number, and its id (a page stores the id once the number changed). */
   afterSection?: (sectionNum: string, id: string) => ReactNode;
   beforeSection?: (sectionNum: string, id: string) => ReactNode;
+  /** Displayed number by custom id (same renumbered copy as nav/TOC). Display only; edits keep sectionNum. */
+  displayNums?: Record<string, string>;
   /** Sections where the template's 1.3 legend already prints (templateLegendCoverage). */
   templateLegendIds?: Set<string>;
   /** Sections that never print, so a legend flag there never prints (legendPlacement). */
@@ -79,6 +81,7 @@ export function CustomSectionsBlock({
   previewFrom,
   afterSection,
   beforeSection,
+  displayNums,
   templateLegendIds,
   legendDroppedIds,
 }: Props) {
@@ -105,6 +108,7 @@ export function CustomSectionsBlock({
     />
   );
 
+
   function handleDelete(id: string) {
     const target = sections.find((s) => s.id === id);
     if (!target) return;
@@ -114,8 +118,8 @@ export function CustomSectionsBlock({
         : 0;
     const msg =
       childCount > 0
-        ? `Delete section ${target.sectionNum} "${target.title}" and ${childCount} subsection(s)? TOC and numbering will update.`
-        : `Delete section ${target.sectionNum} "${target.title}"? TOC and numbering will update.`;
+        ? `Delete section ${numOf(target)} "${target.title}" and ${childCount} subsection(s)? TOC and numbering will update.`
+        : `Delete section ${numOf(target)} "${target.title}"? TOC and numbering will update.`;
     if (!window.confirm(msg)) return;
     if (onDeleteCustom) onDeleteCustom(id);
     else onChange(sections.filter((s) => s.id !== id));
@@ -151,6 +155,8 @@ export function CustomSectionsBlock({
     onChange(sections.map((s) => (s.id === id ? { ...s, content } : s)));
   }
 
+  const numOf = (s: { id: string; sectionNum: string }) => displayNums?.[s.id] ?? s.sectionNum;
+
   function commitRename(id: string) {
     const next = titleDraft.trim() || 'Untitled';
     onChange(sections.map((s) => (s.id === id ? { ...s, title: next } : s)));
@@ -162,13 +168,13 @@ export function CustomSectionsBlock({
   const inWide = useContext(LandscapeCanvasContext);
   if (!sections.length) return null;
 
-  const ordered = [...sections].sort((a, b) => compareSectionNums(a.sectionNum, b.sectionNum));
+  const ordered = [...sections].sort((a, b) => compareSectionNums(numOf(a), numOf(b)));
 
   return (
     <>
       {ordered.map((s) => {
         const isMajor = s.level === 1;
-        const shownNum = displaySectionNum(s.sectionNum);
+        const shownNum = displaySectionNum(numOf(s));
         const ownLandscape = !s.box && !!landscapeIds?.includes(s.id);
         const parentLandscape = s.box || ownLandscape ? null : landscapeFrom?.(s.sectionNum) ?? null;
         // Prints on landscape pages: the card is as wide as that page on the canvas.
@@ -367,7 +373,7 @@ export function CustomSectionsBlock({
                   mediaMap,
                   sections || [],
                   s.id,
-                  parseInt(String(s.sectionNum || '').split('.')[0], 10) || major
+                  parseInt(String(numOf(s) || '').split('.')[0], 10) || major
                 )}
                 templateLegend={!!templateLegendIds?.has(s.id)}
                 legendDropped={!!legendDroppedIds?.has(s.id)}
@@ -420,6 +426,7 @@ export function CustomSectionsBlock({
                   onOpenChange={(open) => setAddSectionFor(open ? s.id : null)}
                   major={major}
                   contextNum={s.sectionNum}
+                  contextLabel={numOf(s)}
                   fixedNums={fixedNums}
                   existing={sections}
                   previewFrom={previewFrom}
