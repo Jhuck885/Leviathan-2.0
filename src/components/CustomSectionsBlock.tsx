@@ -22,6 +22,7 @@ import {
   tableHeaderBlue,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
+import { useTablePrintContext } from './om-table-print-context';
 
 interface Props {
   major: number;
@@ -156,6 +157,7 @@ export function CustomSectionsBlock({
   }
 
   const numOf = (s: { id: string; sectionNum: string }) => displayNums?.[s.id] ?? s.sectionNum;
+  const nextCaptionFor = useTablePrintContext()?.nextCaptionFor;
 
   function commitRename(id: string) {
     const next = titleDraft.trim() || 'Untitled';
@@ -368,13 +370,17 @@ export function CustomSectionsBlock({
               <SectionMediaControls
                 media={media}
                 headerBlue={headerBlue}
-                nextTableTitle={nextTableCaptionForMajor(
-                  major,
-                  mediaMap,
-                  sections || [],
-                  s.id,
-                  parseInt(String(numOf(s) || '').split('.')[0], 10) || major
-                )}
+                nextTableTitle={
+                  nextCaptionFor
+                    ? () => nextCaptionFor(s.id)
+                    : nextTableCaptionForMajor(
+                        major,
+                        mediaMap,
+                        sections || [],
+                        s.id,
+                        parseInt(String(numOf(s) || '').split('.')[0], 10) || major
+                      )
+                }
                 templateLegend={!!templateLegendIds?.has(s.id)}
                 legendDropped={!!legendDroppedIds?.has(s.id)}
                 renderTextBox={(box, leading) => renderBoxEditor(s.id, media, box, leading)}
@@ -425,8 +431,7 @@ export function CustomSectionsBlock({
                   open
                   onOpenChange={(open) => setAddSectionFor(open ? s.id : null)}
                   major={major}
-                  contextNum={s.sectionNum}
-                  contextLabel={numOf(s)}
+                  contextNum={numOf(s)}
                   fixedNums={fixedNums}
                   existing={sections}
                   previewFrom={previewFrom}

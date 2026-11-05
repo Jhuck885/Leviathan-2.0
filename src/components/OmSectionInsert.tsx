@@ -47,8 +47,6 @@ interface Props {
   onAdd: (section: AddSectionPayload) => void;
   
   contextNum?: string;
-  /** Number shown in the button label when it differs from the stored contextNum. */
-  contextLabel?: string;
   variant?: 'block' | 'inline';
   /**
    * Opened from outside (the Section / Data modifiers menu): the form shows while true and its own
@@ -119,7 +117,6 @@ export function OmSectionInsert({
   major,
   onAdd,
   contextNum,
-  contextLabel,
   variant = 'block',
   open: openProp,
   onOpenChange,
@@ -312,7 +309,7 @@ export function OmSectionInsert({
         onClick={() => setOpen(true)}
         className="w-full flex items-center justify-center gap-2 px-3.5 py-2 bg-gray-50 border border-dashed border-gray-300 rounded text-[11px] font-semibold text-[#1565A3] hover:bg-blue-50 hover:border-[#1565A3]"
       >
-        + Add Section{contextNum ? ` after ${contextLabel ?? contextNum}` : ` under Section ${major}`}
+        + Add Section{contextNum ? ` after ${contextNum}` : ` under Section ${major}`}
       </button>
     );
 
@@ -335,7 +332,7 @@ export function OmSectionInsert({
   const panel = (
     <div className="bg-white border border-[#1565A3] rounded-md p-3.5 space-y-3">
       <div className="text-[11px] font-bold uppercase tracking-wider text-[#1565A3]">
-        Add section{contextNum ? ` after ${contextLabel ?? contextNum}` : ` under Section ${major}`}
+        Add section{contextNum ? ` after ${contextNum}` : ` under Section ${major}`}
       </div>
 
       <div className="flex flex-wrap gap-1.5">

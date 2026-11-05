@@ -469,11 +469,12 @@ export function OmBuilderCanvas(props: {
   const insertPreviewFrom = useMemo(
     () => ({
       fixed: tpl.fixed,
-      customs: Object.values(customSections).flat(),
+      // The shown (nav) numbers and the customs renumbered with them: one numbering, same as handleAddSection plans in.
+      customs: Object.values(densifiedCustoms).flat(),
       numberOverrides: displayNumbers,
       hiddenIds: sectionOverrides.hidden || [],
     }),
-    [tpl.fixed, customSections, displayNumbers, sectionOverrides.hidden]
+    [tpl.fixed, densifiedCustoms, displayNumbers, sectionOverrides.hidden]
   );
   // Subsections of a landscape section print landscape with it; their toggle shows that (inherited).
   const landscapeNums = useMemo(

@@ -3,6 +3,7 @@ import type { FixedSection, SectionLevel } from './om-template';
 import { changeCustomLevel } from './om-change-level';
 import { zipCustomSections } from './om-custom-buckets';
 import { mergeHidden } from './om-hide-sections';
+import { displayDensifiedFromState, type MajorHeadingInput } from './om-major-headings';
 import { deleteCustomAndResequence, insertCustomAfter, moveCustomSibling, reflowSectionNumbers } from './om-section-numbering';
 
 /** The builder's sections as an edit starts: every custom section, the shown numbers and the hidden ids. */
@@ -78,6 +79,19 @@ export function addCustomEdit(
   });
   if (result.refused) return { refused: result.refused };
   return edit(st, result.customs, result.numberOverrides);
+}
+
+/**
+ * Add a custom section in the numbering the canvas and nav show: "after X" means after X in nav order.
+ * Plans on the renumbered copy, then the edit writes the reflowed numbers back like every insert.
+ */
+export function addCustomShownEdit(
+  state: MajorHeadingInput,
+  opts: { major: number; contextNum: string; level: SectionLevel; title: string; content?: string }
+): BuilderEdit | { refused: string } {
+  const shown = displayDensifiedFromState(state);
+  const st = builderEditState(shown.customSections, { numbers: shown.numbers, hidden: state.sectionOverrides.hidden });
+  return addCustomEdit(state.tpl.fixed, st, opts);
 }
 
 /** Change a custom section's level. */
