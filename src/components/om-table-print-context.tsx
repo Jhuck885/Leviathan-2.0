@@ -9,6 +9,8 @@ import { createContext, useContext } from 'react';
 export type TablePrintContextValue = {
   page?: boolean;
   captionFor?: (tableId: string) => string | undefined;
+  /** The caption print would give a new grid table added at the end of `sectionKey` (print's own numbering). */
+  nextCaptionFor?: (sectionKey: string) => string;
 };
 
 export const TablePrintContext = createContext<TablePrintContextValue | null>(null);

@@ -25,7 +25,7 @@ import {
   emptyCover,
   defaultRevisionRows,
 } from '@/lib/om-front-matter';
-import { buildDocumentTableCaptions, buildOmDocumentHtml } from '@/lib/om-document-html';
+import { buildDocumentTableCaptions, buildOmDocumentHtml, nextDocumentTableCaption } from '@/lib/om-document-html';
 import { listXrefTargets, resolveXref, xrefFullPage, type XrefModel } from '@/lib/om-xref';
 import { jumpToXref, openCanvasMajor } from '@/lib/om-xref-jump';
 import { OmCheckPanel } from './OmCheckPanel';
@@ -43,7 +43,7 @@ import {
 import { canMoveCustomSibling } from '@/lib/om-section-numbering';
 import { rebucketCustomSections, builderExtraMajors, isSoloPage } from '@/lib/om-custom-buckets';
 import {
-  addCustomEdit,
+  addCustomShownEdit,
   changeLevelEdit,
   deleteCustomEdit,
   hideSectionsEdit,
@@ -1288,7 +1288,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         });
         return;
       }
-      const e = addCustomEdit(tpl.fixed, builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden }), {
+      const e = addCustomShownEdit({ tpl, customSections, sectionOverrides }, {
         major,
         contextNum,
         level: data.level,
@@ -1404,9 +1404,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     [mediaMap]
   );
   const tablePrintValue = useMemo<TablePrintContextValue>(() => {
-    if (!ctx || !anyTableLocked) return {};
-    const captions = buildDocumentTableCaptions({ ctx, fields, fixed: tpl.fixed, customSections, mediaMap, sectionOverrides });
-    return { captionFor: captionLookup(captions) };
+    if (!ctx) return {};
+    const docOpts = { ctx, fields, fixed: tpl.fixed, customSections, sectionOverrides };
+    // Lazy: run only when a new table is opened, so the canvas numbers it exactly as print will.
+    const nextCaptionFor = (sectionKey: string) => nextDocumentTableCaption({ ...docOpts, mediaMap }, sectionKey);
+    if (!anyTableLocked) return { nextCaptionFor };
+    const captions = buildDocumentTableCaptions({ ...docOpts, mediaMap });
+    return { captionFor: captionLookup(captions), nextCaptionFor };
   }, [ctx, anyTableLocked, fields, tpl.fixed, customSections, mediaMap, sectionOverrides]);
 
   const buildPreviewHTML = (): string => {
