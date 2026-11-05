@@ -31,8 +31,10 @@ export type PublishPageMapExpect = {
   attachments: AttachmentExpect[];
   toc: TocExpect[];
   forbidText?: string[];
-  /** When true (default), published text must not contain nonce-scoped [[OMSEC:<nonce>:…]]. Bare [[OMSEC:n]] user text is allowed. */
+  /** When true (default) and `omsecNonce` is set, published text must not contain that nonce's markers. Wrong-nonce / bare user text is allowed. */
   requireOmsecStripped?: boolean;
+  /** Real publish nonce for leak checks / marker anchors. Omit when unknown. */
+  omsecNonce?: string;
 };
 
 export type PageMapIssue = { kind: string; detail: string };
@@ -41,19 +43,18 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
-/** True for nonce-scoped markers [[OMSEC:<nonce>:<sec>]] (not bare [[OMSEC:n]]). */
-const NONCE_OMSEC_RE = /\[\[OMSEC:[A-Za-z0-9_-]+:[0-9A-Za-z._-]+\]\]/;
-
-/** Page (1-based) of first nonce-scoped [[OMSEC:<nonce>:key]] marker. */
+/**
+ * Page (1-based) of first [[OMSEC:<nonce>:key]] for THIS publish nonce.
+ * Without a nonce, returns -1 — never match arbitrary nonce-shaped user text.
+ */
 export function omsecPage(pages: string[], sectionKey: string, nonce?: string): number {
+  const safeNonce = String(nonce ?? '').replace(/[^A-Za-z0-9_-]/g, '');
+  if (!safeNonce) return -1;
   const safeKey = String(sectionKey).replace(/[^0-9A-Za-z._-]/g, '');
+  if (!safeKey) return -1;
   const altKey = safeKey.includes('.') ? safeKey.replace(/\./g, '_') : '';
-  const noncePart = nonce
-    ? String(nonce).replace(/[^A-Za-z0-9_-]/g, '')
-    : '[A-Za-z0-9_-]+';
-  if (!noncePart) return -1;
   const re = new RegExp(
-    `\\[\\[OMSEC:${noncePart}:(${escapeRe(safeKey)}${altKey ? '|' + escapeRe(altKey) : ''})\\]\\]`
+    `\\[\\[OMSEC:${escapeRe(safeNonce)}:(${escapeRe(safeKey)}${altKey ? '|' + escapeRe(altKey) : ''})\\]\\]`
   );
   for (let i = 0; i < pages.length; i++) {
     if (re.test(pages[i])) return i + 1;
@@ -69,49 +70,92 @@ function pageOf(pages: string[], needle: string, from = 0): number {
   return -1;
 }
 
+export type SectionAnchorOpts = {
+  /** Real publish nonce — only then may OMSEC markers count. Omit on clean PDFs. */
+  nonce?: string;
+  /**
+   * 1-based floor: first match at or after this page (previous section start).
+   * Stops a later "see 9.0" cross-reference from winning.
+   */
+  afterPage?: number;
+};
+
 /**
- * Section start page: OMSEC marker when present, else visible heading text.
- * Heading fallback skips TOC-like pages (many "N.0 …" rows) so the body
- * heading wins over the TOC line that shares the same label.
+ * Section start page. Markers only when `opts.nonce` is the real publish nonce.
+ * Clean re-render checks must omit nonce so wrong-nonce body text cannot match.
+ * Heading match prefers print form `Section N.0 …` (after the running header),
+ * then the first non-TOC match at/after `afterPage` (not the last "N.0" on the book).
  */
 export function sectionAnchorPage(
   pages: string[],
   sectionKey: string,
-  label?: string
+  label?: string,
+  opts?: SectionAnchorOpts
 ): number {
-  const marked = omsecPage(pages, sectionKey);
+  const marked = omsecPage(pages, sectionKey, opts?.nonce);
   if (marked > 0) return marked;
 
   const heading = sectionKey.includes('.') ? sectionKey : `${sectionKey}.0`;
   const headingRe = new RegExp(`(^|[^0-9.])${escapeRe(heading)}([^0-9]|$)`);
-  const labelNeedle = (label ?? '').toLowerCase();
+  // Print majors render as "Section 6.0 Pumps…" after the running header.
+  const sectionHeadingRe = new RegExp(
+    `Section\\s+${escapeRe(heading)}([^0-9]|$)`,
+    'i'
+  );
+  const afterIdx = Math.max(0, (opts?.afterPage ?? 1) - 1);
 
   function pageLooksLikeToc(text: string): boolean {
     const flat = text.replace(/\s+/g, ' ');
-    // Real TOC pages list several OM section majors; body pages rarely do.
+    // Real TOC rows, plus Chromium-glued "Introduction 13.0 Description" forms.
     const majors = flat.match(/(?:^|[^0-9.])(?:[1-9]|1[0-1])\.0\s+[A-Za-z\[]/g);
-    return (majors?.length ?? 0) >= 3;
+    const glued = flat.match(/\d(?:[1-9]|1[0-1])\.0\s+[A-Za-z\[]/g);
+    return (majors?.length ?? 0) + (glued?.length ?? 0) >= 3;
   }
 
-  function matchesHeading(text: string): boolean {
+  function isSectionHeading(text: string): boolean {
     const flat = text.replace(/\s+/g, ' ');
-    if (labelNeedle && flat.toLowerCase().includes(labelNeedle)) return true;
+    return sectionHeadingRe.test(flat);
+  }
+
+  function matchesHeadingLoose(text: string): boolean {
+    const flat = text.replace(/\s+/g, ' ');
+    // Boundary-aware label match — bare includes("3.0 description") also hits glued
+    // TOC "13.0 Description" and must not.
+    if (label) {
+      const labRe = new RegExp(
+        `(^|[^0-9.])${escapeRe(label).replace(/\s+/g, '\\s+')}([^0-9]|$)`,
+        'i'
+      );
+      if (labRe.test(flat)) return true;
+    }
     return headingRe.test(flat);
   }
 
-  // Prefer the last non-TOC match (body heading after the TOC listing).
-  let last = -1;
-  for (let i = 0; i < pages.length; i++) {
+  // 1) First print-form "Section N.0 …" at/after afterPage, skipping TOC pages.
+  for (let i = afterIdx; i < pages.length; i++) {
     if (pageLooksLikeToc(pages[i])) continue;
-    if (matchesHeading(pages[i])) last = i + 1;
+    if (isSectionHeading(pages[i])) return i + 1;
   }
-  if (last > 0) return last;
 
-  // Fallback: last match even on TOC-like pages (single-page mini books).
-  for (let i = 0; i < pages.length; i++) {
-    if (matchesHeading(pages[i])) last = i + 1;
+  // 2) First loose non-TOC match at/after afterPage (not last — avoids later xrefs).
+  for (let i = afterIdx; i < pages.length; i++) {
+    if (pageLooksLikeToc(pages[i])) continue;
+    if (matchesHeadingLoose(pages[i])) return i + 1;
   }
-  return last;
+
+  // 3) Print-form "Section N.0" even on TOC-like pages (shared first page in mini books).
+  for (let i = afterIdx; i < pages.length; i++) {
+    if (isSectionHeading(pages[i])) return i + 1;
+  }
+
+  // 4) Last resort loose match — still skip TOC-like pages when any exist, so a
+  //    TOC row cannot steal a later section's start (M2/M3 page-map asserts).
+  const anyToc = pages.some((p) => pageLooksLikeToc(p));
+  for (let i = afterIdx; i < pages.length; i++) {
+    if (anyToc && pageLooksLikeToc(pages[i])) continue;
+    if (matchesHeadingLoose(pages[i])) return i + 1;
+  }
+  return -1;
 }
 
 /**
@@ -165,11 +209,14 @@ export async function assertPublishedPdfPageMap(
   const issues: PageMapIssue[] = [];
   const tocBlob = pages.slice(0, Math.min(8, pages.length)).join('\n');
 
-  if (expect.requireOmsecStripped !== false && NONCE_OMSEC_RE.test(all)) {
-    issues.push({
-      kind: 'omsec-leak',
-      detail: 'Published PDF text layer still contains nonce-scoped [[OMSEC:<nonce>:…]] markers.',
-    });
+  if (expect.requireOmsecStripped !== false && expect.omsecNonce) {
+    const safe = String(expect.omsecNonce).replace(/[^A-Za-z0-9_-]/g, '');
+    if (safe && new RegExp(`\\[\\[OMSEC:${safe}:`).test(all)) {
+      issues.push({
+        kind: 'omsec-leak',
+        detail: 'Published PDF text layer still contains this publish\'s [[OMSEC:<nonce>:…]] markers.',
+      });
+    }
   }
 
   for (const bad of expect.forbidText ?? ['Logo']) {
@@ -178,8 +225,10 @@ export async function assertPublishedPdfPageMap(
     }
   }
 
+  let tocAfter = 1;
   for (const t of expect.toc) {
-    const headingPage = sectionAnchorPage(pages, t.sectionKey, t.label);
+    const headingPage = sectionAnchorPage(pages, t.sectionKey, t.label, { afterPage: tocAfter });
+    if (headingPage > 0) tocAfter = headingPage;
     if (headingPage < 0) {
       issues.push({
         kind: 'heading-missing',
@@ -210,7 +259,9 @@ export async function assertPublishedPdfPageMap(
       continue;
     }
 
-    const sectionStart = sectionAnchorPage(pages, att.sectionKey, att.sectionLabel);
+    const sectionStart = sectionAnchorPage(pages, att.sectionKey, att.sectionLabel, {
+      afterPage: 1,
+    });
     if (sectionStart < 0) {
       issues.push({
         kind: 'section-missing',
