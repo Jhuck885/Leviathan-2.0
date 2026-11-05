@@ -13,12 +13,13 @@ import {
 } from './om-pdf-publish';
 import {
   injectSecMarkers,
+  stripSecMarkersFromHtml,
   launchPublishBrowser,
   renderHtmlToPdf,
   wrapPrintDocument,
 } from './om-chromium-pdf';
 import { injectPackSectionEndBreaks } from './om-pack-breaks';
-import { sectionStartsFromPdfBytes } from './om-pdf-sec-starts';
+import { pdfTextByPage, sectionStartsFromPdfBytes } from './om-pdf-sec-starts';
 import {
   assertPdfByteCap,
   assertPublishHtmlSize,
@@ -346,6 +347,37 @@ async function publishAttachBookInner(
       published = await assemblePublishedPdf(pass.bytes, inserts, bytesByPdfId);
       if (!published.ok || !published.bytes) {
         return { ok: false, errors: published.errors.length ? published.errors : ['Publish failed.'] };
+      }
+    }
+
+    // Strip [[OMSEC:n]] from the deliverable once the page map is built: re-render
+    // stamped HTML without markers, keep inserts from the marked pass so splice
+    // anchors / TOC / Index digits stay put. Fail loud if body page count moves.
+    const markedBodyPages = pass.pageCount;
+    const cleanSource = stamped || htmlBody;
+    const cleanHtml = injectPackSectionEndBreaks(stripSecMarkersFromHtml(cleanSource), sectionKeys);
+    pass = await runPass(cleanHtml);
+    if (pass.pageCount !== markedBodyPages) {
+      return {
+        ok: false,
+        errors: [
+          `Publish stopped. Removing section map markers changed the body page count ` +
+            `(${markedBodyPages} → ${pass.pageCount}). Retry Generate PDF.`,
+        ],
+      };
+    }
+    published = await assemblePublishedPdf(pass.bytes, inserts, bytesByPdfId);
+    if (!published.ok || !published.bytes) {
+      return { ok: false, errors: published.errors.length ? published.errors : ['Publish failed.'] };
+    }
+    {
+      const pages = await pdfTextByPage(published.bytes);
+      const leaked = pages.some((t) => /\[\[OMSEC:/.test(t));
+      if (leaked) {
+        return {
+          ok: false,
+          errors: ['Publish stopped. Section map markers remained in the published PDF text layer.'],
+        };
       }
     }
 

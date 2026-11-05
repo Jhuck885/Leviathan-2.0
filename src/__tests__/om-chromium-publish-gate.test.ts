@@ -192,6 +192,8 @@ describeChrome('chromium publish render gate', () => {
     const { pdfTextByPage } = await import('@/lib/om-pdf-sec-starts');
     const texts = await pdfTextByPage(result.pdfBytes);
     expect(texts.join(' ')).toMatch(/\[missing\][^0-9]{0,40}\?/);
+    // Deliverable text layer must not leak page-map markers.
+    expect(texts.join('\n')).not.toMatch(/\[\[OMSEC:/);
   }, 300_000);
 });
 

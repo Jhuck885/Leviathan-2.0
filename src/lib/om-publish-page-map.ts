@@ -1,6 +1,7 @@
 /**
  * Automated checks on a finished attach-publish PDF (pdfjs text per page).
  * Asserts section-local pack placement, TOC digits, Index digits, and no logo alt text.
+ * After markers are stripped from the deliverable, section anchors fall back to heading text.
  */
 import { pdfTextByPage } from './om-pdf-sec-starts';
 
@@ -13,6 +14,10 @@ export type AttachmentExpect = {
   nextSectionKey: string;
   /** Optional: Attachment Index label for this file. */
   indexLabel?: string;
+  /** Optional visible heading label for this section (used when OMSEC is stripped). */
+  sectionLabel?: string;
+  /** Optional visible heading label for the next section. */
+  nextSectionLabel?: string;
 };
 
 export type TocExpect = {
@@ -26,6 +31,8 @@ export type PublishPageMapExpect = {
   attachments: AttachmentExpect[];
   toc: TocExpect[];
   forbidText?: string[];
+  /** When true (default), published text must not contain [[OMSEC:…]]. */
+  requireOmsecStripped?: boolean;
 };
 
 export type PageMapIssue = { kind: string; detail: string };
@@ -52,6 +59,51 @@ function pageOf(pages: string[], needle: string, from = 0): number {
     if (pages[i].toLowerCase().includes(n)) return i + 1;
   }
   return -1;
+}
+
+/**
+ * Section start page: OMSEC marker when present, else visible heading text.
+ * Heading fallback skips TOC-like pages (many "N.0 …" rows) so the body
+ * heading wins over the TOC line that shares the same label.
+ */
+export function sectionAnchorPage(
+  pages: string[],
+  sectionKey: string,
+  label?: string
+): number {
+  const marked = omsecPage(pages, sectionKey);
+  if (marked > 0) return marked;
+
+  const heading = sectionKey.includes('.') ? sectionKey : `${sectionKey}.0`;
+  const headingRe = new RegExp(`(^|[^0-9.])${escapeRe(heading)}([^0-9]|$)`);
+  const labelNeedle = (label ?? '').toLowerCase();
+
+  function pageLooksLikeToc(text: string): boolean {
+    const flat = text.replace(/\s+/g, ' ');
+    // Real TOC pages list several OM section majors; body pages rarely do.
+    const majors = flat.match(/(?:^|[^0-9.])(?:[1-9]|1[0-1])\.0\s+[A-Za-z\[]/g);
+    return (majors?.length ?? 0) >= 3;
+  }
+
+  function matchesHeading(text: string): boolean {
+    const flat = text.replace(/\s+/g, ' ');
+    if (labelNeedle && flat.toLowerCase().includes(labelNeedle)) return true;
+    return headingRe.test(flat);
+  }
+
+  // Prefer the last non-TOC match (body heading after the TOC listing).
+  let last = -1;
+  for (let i = 0; i < pages.length; i++) {
+    if (pageLooksLikeToc(pages[i])) continue;
+    if (matchesHeading(pages[i])) last = i + 1;
+  }
+  if (last > 0) return last;
+
+  // Fallback: last match even on TOC-like pages (single-page mini books).
+  for (let i = 0; i < pages.length; i++) {
+    if (matchesHeading(pages[i])) last = i + 1;
+  }
+  return last;
 }
 
 /**
@@ -105,6 +157,13 @@ export async function assertPublishedPdfPageMap(
   const issues: PageMapIssue[] = [];
   const tocBlob = pages.slice(0, Math.min(8, pages.length)).join('\n');
 
+  if (expect.requireOmsecStripped !== false && /\[\[OMSEC:/.test(all)) {
+    issues.push({
+      kind: 'omsec-leak',
+      detail: 'Published PDF text layer still contains [[OMSEC:…]] markers.',
+    });
+  }
+
   for (const bad of expect.forbidText ?? ['Logo']) {
     if (new RegExp(`(^|\\s)${escapeRe(bad)}(\\s|$)`).test(all)) {
       issues.push({ kind: 'alt-text', detail: `Extracted text contains image alt '${bad}'.` });
@@ -112,11 +171,11 @@ export async function assertPublishedPdfPageMap(
   }
 
   for (const t of expect.toc) {
-    const headingPage = omsecPage(pages, t.sectionKey);
+    const headingPage = sectionAnchorPage(pages, t.sectionKey, t.label);
     if (headingPage < 0) {
       issues.push({
         kind: 'heading-missing',
-        detail: `OMSEC marker for '${t.sectionKey}' ('${t.label}') not found.`,
+        detail: `Heading for '${t.sectionKey}' ('${t.label}') not found.`,
       });
       continue;
     }
@@ -128,7 +187,7 @@ export async function assertPublishedPdfPageMap(
     if (printed !== headingPage) {
       issues.push({
         kind: 'toc-page',
-        detail: `TOC '${t.label}' prints ${printed} but heading (OMSEC:${t.sectionKey}) is on page ${headingPage}.`,
+        detail: `TOC '${t.label}' prints ${printed} but heading '${t.sectionKey}' is on page ${headingPage}.`,
       });
     }
   }
@@ -143,11 +202,11 @@ export async function assertPublishedPdfPageMap(
       continue;
     }
 
-    const sectionStart = omsecPage(pages, att.sectionKey);
+    const sectionStart = sectionAnchorPage(pages, att.sectionKey, att.sectionLabel);
     if (sectionStart < 0) {
       issues.push({
         kind: 'section-missing',
-        detail: `OMSEC:${att.sectionKey} not found.`,
+        detail: `Section ${att.sectionKey} heading not found.`,
       });
       continue;
     }
@@ -166,17 +225,9 @@ export async function assertPublishedPdfPageMap(
         detail: `Pack '${att.firstPageNeedle}' at p${packStart} does not follow section ${att.sectionKey} (p${sectionStart}).`,
       });
     }
-    // Prefer: no later section OMSEC between sectionStart and packStart.
-    const nextBeforePack = omsecPage(pages, att.nextSectionKey);
-    // Find if next section marker appears before pack
-    let nextKeyTooEarly = false;
-    for (let i = sectionStart; i < packStart - 1; i++) {
-      if (pages[i].includes(`[[OMSEC:${att.nextSectionKey}]]`)) {
-        nextKeyTooEarly = true;
-        break;
-      }
-    }
-    if (nextKeyTooEarly || (nextBeforePack > 0 && nextBeforePack < packStart)) {
+
+    const nextBeforePack = sectionAnchorPage(pages, att.nextSectionKey, att.nextSectionLabel);
+    if (nextBeforePack > 0 && nextBeforePack < packStart) {
       issues.push({
         kind: 'placement-before-next',
         detail:
@@ -186,14 +237,9 @@ export async function assertPublishedPdfPageMap(
       continue;
     }
 
-    const nextStart = omsecPage(
-      pages.map((t, i) => (i + 1 >= packStart ? t : '')),
-      att.nextSectionKey
-    );
-    // omsecPage on sliced strings: rebuild from packStart
     let nextAfterPack = -1;
     for (let i = packStart - 1; i < pages.length; i++) {
-      if (pages[i].includes(`[[OMSEC:${att.nextSectionKey}]]`)) {
+      if (sectionAnchorPage([pages[i]], att.nextSectionKey, att.nextSectionLabel) === 1) {
         nextAfterPack = i + 1;
         break;
       }
@@ -201,7 +247,7 @@ export async function assertPublishedPdfPageMap(
     if (nextAfterPack < 0) {
       issues.push({
         kind: 'next-section-missing',
-        detail: `OMSEC:${att.nextSectionKey} not found after pack start ${packStart}.`,
+        detail: `Next section ${att.nextSectionKey} not found after pack start ${packStart}.`,
       });
       continue;
     }
@@ -212,8 +258,6 @@ export async function assertPublishedPdfPageMap(
         detail: `Next section ${att.nextSectionKey} at p${nextAfterPack}; expected p${packLast + 1}.`,
       });
     }
-    // Also: pack must start on the page after section body ends.
-    // With page-break after section, section last body == packStart - 1.
     if (packStart - 1 < sectionStart) {
       issues.push({
         kind: 'placement-gap',
@@ -232,8 +276,6 @@ export async function assertPublishedPdfPageMap(
         });
       }
     }
-
-    void nextStart;
   }
 
   return issues;

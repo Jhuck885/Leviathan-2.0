@@ -92,6 +92,43 @@ describe('planPackInserts + TOC/Index offsets', () => {
     expect(startPageByPdfId.b).toBe(16);
     expect(startPageByPdfId.c).toBe(21);
   });
+
+  it('non-adjacent packs (s6 + s9): each pack follows its section and precedes the next heading', () => {
+    // Fail-first for M1: ending at the next *pack* section deferred the s6 pack past 7.0/8.0.
+    const s6 = [asAtt('a', new Uint8Array([1]), 2, 'S6-A.pdf')];
+    const s9 = [asAtt('c', new Uint8Array([1]), 1, 'S9-C.pdf')];
+    const sectionStartPages = { '6': 10, '7': 11, '8': 12, '9': 15, '10': 18 };
+    const { inserts, startPageByPdfId } = planPackInserts({
+      sectionStartPages,
+      bodyPageCount: 20,
+      packsBySection: [
+        { sectionKey: 's6', sectionNum: '6', pdfs: s6 },
+        { sectionKey: 's9', sectionNum: '9', pdfs: s9 },
+      ],
+    });
+    expect(inserts.map((i) => i.sectionKey)).toEqual(['s6', 's9']);
+    // s6 ends on the page before 7.0 (not before 9.0).
+    expect(inserts[0]).toEqual(expect.objectContaining({ sectionKey: 's6', afterPageIndex: 9 }));
+    // s9 ends on the page before 10.0.
+    expect(inserts[1]).toEqual(expect.objectContaining({ sectionKey: 's9', afterPageIndex: 16 }));
+    // Pack pages sit immediately after their section body.
+    expect(startPageByPdfId.a).toBe(11);
+    expect(startPageByPdfId.c).toBe(20);
+
+    const insertCounts = [
+      { afterPageIndex: inserts[0].afterPageIndex, pageCount: 2 },
+      { afterPageIndex: inserts[1].afterPageIndex, pageCount: 1 },
+    ];
+    // TOC digits match published pages (section heading body page + prior pack offsets).
+    expect(publishedPageForBodyPage(10, insertCounts)).toBe(10); // 6.0
+    expect(publishedPageForBodyPage(11, insertCounts)).toBe(13); // 7.0 after s6's 2 pages
+    expect(publishedPageForBodyPage(12, insertCounts)).toBe(14); // 8.0
+    expect(publishedPageForBodyPage(15, insertCounts)).toBe(17); // 9.0
+    expect(publishedPageForBodyPage(18, insertCounts)).toBe(21); // 10.0 after both packs
+    // Index digits = pack start pages.
+    expect(startPageByPdfId.a).toBe(11);
+    expect(startPageByPdfId.c).toBe(20);
+  });
 });
 
 describe('assemblePublishedPdf', () => {

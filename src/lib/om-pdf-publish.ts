@@ -129,13 +129,12 @@ export function planPackInserts(opts: {
 
   for (let i = 0; i < ranked.length; i++) {
     const cur = ranked[i];
-    const next = ranked[i + 1];
-    // Body page (1-based) where this section's content ends = page before the next
-    // measured heading, or the last body page when this is the last pack section.
+    // Body page (1-based) where this section ends = page before the next section
+    // heading of ANY kind (not only the next section that has attachments).
+    // Using the next pack-bearing section alone deferred packs past intervening
+    // headings (e.g. s6 pack printed after 7.0/8.0 when only s6+s9 had packs).
     let sectionEndBody = 0;
-    if (next && next.start > 0) sectionEndBody = Math.max(1, next.start - 1);
-    else {
-      // Look for any later measured heading after this section's start.
+    {
       const later = Object.entries(opts.sectionStartPages)
         .filter(([, p]) => p > cur.start)
         .sort((a, b) => a[1] - b[1]);

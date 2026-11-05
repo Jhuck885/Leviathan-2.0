@@ -113,6 +113,13 @@ export function injectSecMarkers(htmlBody: string): string {
   );
 }
 
+/** Remove [[OMSEC:n]] marker spans after the page map is measured. */
+export function stripSecMarkersFromHtml(htmlBody: string): string {
+  return htmlBody
+    .replace(/<span\b[^>]*\bom-sec-marker\b[^>]*>\s*\[\[OMSEC:[^\]]+\]\]\s*<\/span>/gi, '')
+    .replace(/\[\[OMSEC:[0-9A-Za-z._-]+\]\]/g, '');
+}
+
 const BRANDING_MIME: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
