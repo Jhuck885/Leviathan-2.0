@@ -15,17 +15,17 @@ const SOLO_TITLE_SIZE = 10.5;
  * Symbol-menu characters Helvetica (WinAnsi) cannot encode. They are drawn with an embedded,
  * subset copy of DejaVu Sans (public/fonts/dejavu, license alongside); all other text keeps Helvetica.
  */
-export const SYMBOL_FONT_CHARS: readonly string[] = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u2713'];
+export const SYMBOL_FONT_CHARS: readonly string[] = ['\u2190', '\u2193', '\u2191', '\u2192', '\u2197', '\u2198', '\u2713', '\u0394'];
 export const SYMBOL_FONT_URL = '/fonts/dejavu/DejaVuSans.ttf';
 
 const SYMBOL_FONT_SET = new Set(SYMBOL_FONT_CHARS);
-const SYMBOL_FONT_RE = /[\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/;
-const SYMBOL_FONT_RE_G = /[\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/g;
+const SYMBOL_FONT_RE = /[\u2190\u2191\u2192\u2193\u2197\u2198\u2713\u0394]/;
+const SYMBOL_FONT_RE_G = /[\u2190\u2191\u2192\u2193\u2197\u2198\u2713\u0394]/g;
 // Helvetica's WinAnsi (cp1252) characters print as themselves: U+00A1-U+00FF (accents, ×, ¼, ², degree,
 // micro, copyright) and the 0x80-0x9F extras (€ ‚ ƒ „ … † ‡ ˆ ‰ Š ‹ Œ Ž ‘ ’ “ ” • – — ˜ ™ š › œ ž Ÿ).
 // No u flag, as before: each UTF-16 unit of an astral character still becomes one space.
 const UNPRINTABLE_RE =
-  /[^\t\n\r\x20-\x7e\u00a1-\u00ff\u20ac\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u017d\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u017e\u0178\u2190\u2191\u2192\u2193\u2197\u2198\u2713]/g;
+  /[^\t\n\r\x20-\x7e\u00a1-\u00ff\u20ac\u201a\u0192\u201e\u2026\u2020\u2021\u02c6\u2030\u0160\u2039\u0152\u017d\u2018\u2019\u201c\u201d\u2022\u2013\u2014\u02dc\u2122\u0161\u203a\u0153\u017e\u0178\u2190\u2191\u2192\u2193\u2197\u2198\u2713\u0394]/g;
 
 // Vulgar fractions outside cp1252 print as n/d (¼ ½ ¾ are cp1252 and stay). After a digit a space
 // keeps the whole number apart: "1⅛" prints "1 1/8", not "11/8".

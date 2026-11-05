@@ -1,6 +1,6 @@
 
 
-import { type MediaMap, type SectionTextBox, getMedia, sectionTextBoxes, pageFlowOf, orderedTextBoxIds } from './om-media';
+import { type MediaMap, type SectionTextBox, type SectionTable, getMedia, sectionTextBoxes, pageFlowOf, orderedTextBoxIds } from './om-media';
 import { renderMediaHtml, buildFigureMap, renderStandaloneTableHtml, buildPrintTableCaptionMap } from './om-preview-media';
 import { renderFiguresHtml, renderOneFigureHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
 import {
@@ -333,6 +333,19 @@ export function buildDocumentTableCaptions(
   const m = printModel(opts);
   const mediaMap = absorbOutlineGapMedia(opts.mediaMap, m.tpl, m.overrides.numbers);
   return buildPrintTableCaptionMap(mediaMap, m.fixedIds, m.customSections, m.overrides.numbers);
+}
+
+const NEXT_TABLE_PROBE = '__next_table__';
+
+/** The caption print gives a new grid table appended to `sectionKey`: buildDocumentTableCaptions with that table in place. */
+export function nextDocumentTableCaption(
+  opts: Parameters<typeof buildDocumentTableCaptions>[0],
+  sectionKey: string
+): string {
+  const cur = getMedia(opts.mediaMap || {}, sectionKey);
+  const probe: SectionTable = { id: NEXT_TABLE_PROBE, title: '', headers: [], rows: [], variant: 'grid' };
+  const mediaMap = { ...(opts.mediaMap || {}), [sectionKey]: { ...cur, tables: [...cur.tables, probe] } };
+  return buildDocumentTableCaptions({ ...opts, mediaMap }).get(`${sectionKey}::${NEXT_TABLE_PROBE}`) || '';
 }
 
 export function buildOmDocumentHtml(opts: OmDocumentOpts): string {

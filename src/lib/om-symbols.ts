@@ -11,6 +11,8 @@ export const OM_SYMBOLS: ReadonlyArray<{ name: string; value: string }> = [
   { name: 'Right', value: '\u2192' },
   { name: 'Up-right', value: '\u2197' },
   { name: 'Down-right', value: '\u2198' },
+  { name: 'Delta (change)', value: '\u0394' },
+  { name: 'Diameter', value: '\u00D8' },
 ];
 
 /** Plain-text insert at a selection (used for table cells); returns the new text and caret. */

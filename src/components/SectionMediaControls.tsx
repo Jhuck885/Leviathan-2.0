@@ -146,7 +146,7 @@ interface Props {
   onChange: (next: SectionMedia) => void;
   showHmiPlateAdd?: boolean;
   onAddHmiPlate?: () => void;
-  nextTableTitle?: string;
+  nextTableTitle?: string | (() => string);
   
   tablesOnly?: boolean;
   
@@ -378,7 +378,8 @@ export function SectionMediaControls({
   function openNewTable(kind: 'grid' | 'info' = tablesOnly ? 'info' : 'grid') {
     const draft = defaultTable();
     draft.variant = kind;
-    if (kind === 'grid' && !tablesOnly && nextTableTitle) draft.title = nextTableTitle;
+    const nextTitle = typeof nextTableTitle === 'function' ? nextTableTitle() : nextTableTitle;
+    if (kind === 'grid' && !tablesOnly && nextTitle) draft.title = nextTitle;
     setTableDraft(draft);
     setShowTableEditor(true);
   }
@@ -393,7 +394,7 @@ export function SectionMediaControls({
     });
     const tbl: SectionTable = {
       id: newTableId(),
-      title: tableDraft.variant === 'info' ? (tableDraft.title || '').trim() : (tableDraft.title || nextTableTitle || '').trim(),
+      title: tableDraft.variant === 'info' ? (tableDraft.title || '').trim() : (tableDraft.title || (typeof nextTableTitle === 'function' ? nextTableTitle() : nextTableTitle) || '').trim(),
       headers,
       rows,
       colWidths:

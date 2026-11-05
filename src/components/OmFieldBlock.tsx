@@ -19,6 +19,7 @@ import {
   tableHeaderBlue,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
+import { useTablePrintContext } from './om-table-print-context';
 import { resolvedTableWidth, TABLE_WIDTH_MAX, TABLE_WIDTH_MIN } from '@/lib/om-table-col-widths';
 import { FTX_STANDARD_VERBIAGE } from '@/lib/om-presets/ftx-standard-verbiage';
 import { resolvePurposeText } from '@/lib/om-presets/ftx-verb-sec1';
@@ -203,13 +204,11 @@ export function OmFieldBlock({
   const [editingTitle, setEditingTitle] = useState(false);
   const [titleDraft, setTitleDraft] = useState(sectionTitle || '');
   const shownMajor = parseInt(String(sectionNum || '').split('.')[0], 10) || major;
-  const nextTableTitle = nextTableCaptionForMajor(
-    major,
-    mediaMap,
-    existingCustoms || [],
-    id,
-    shownMajor
-  );
+  const nextCaptionFor = useTablePrintContext()?.nextCaptionFor;
+  // Print numbers new tables when the builder provides it; the bucket count is the fallback off the builder.
+  const nextTableTitle = nextCaptionFor
+    ? () => nextCaptionFor(id)
+    : nextTableCaptionForMajor(major, mediaMap, existingCustoms || [], id, shownMajor);
 
   useEffect(() => {
     setTitleDraft(sectionTitle || '');

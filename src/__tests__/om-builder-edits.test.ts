@@ -105,7 +105,7 @@ describe('OmBuilder wiring', () => {
   it.each([
     ['deleteSection', 'hideSectionsEdit'],
     ['hideIds', 'hideSectionsEdit'],
-    ['handleAddSection', 'addCustomEdit'],
+    ['handleAddSection', 'addCustomShownEdit'],
     ['handleChangeLevel', 'changeLevelEdit'],
     ['handleDeleteCustom', 'deleteCustomEdit'],
     ['handleMoveCustom', 'moveCustomEdit'],
