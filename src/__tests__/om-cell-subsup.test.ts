@@ -72,6 +72,15 @@ describe('table cells show sub/superscript as it prints (as body text does)', ()
     expect(state.changes).toBe(0);
   });
 
+  it('a rich cell keeps the browser focus ring, as the fallback textarea does (WCAG 2.4.7)', async () => {
+    const { host } = await mount();
+    const cell = findTableField(host, SURFACE) as HTMLElement;
+    expect(cell.tagName).not.toBe('TEXTAREA');
+    expect(cell.style.outline).toBe('');
+    expect(cell.getAttribute('style') ?? '').not.toMatch(/outline/);
+    expect(cell.className).not.toMatch(/outline-none/);
+  });
+
   it('typing in the cell saves the exact stored string, marks kept', async () => {
     const { host, cell } = await mount();
     const el = findTableField(host, SURFACE);

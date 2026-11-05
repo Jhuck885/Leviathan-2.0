@@ -137,7 +137,7 @@ export function OmRichCell({
       suppressContentEditableWarning
       data-om-rich-cell="1"
       className={className}
-      style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', outline: 'none', minHeight: '1.6em', ...style }}
+      style={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word', minHeight: '1.6em', ...style }}
       onKeyUp={() => selection()}
       onMouseUp={() => selection()}
       onBeforeInput={(e) => {
