@@ -1,7 +1,7 @@
 
 
 import { brandTableBlue, WET_DEEP_BLUE } from './brand-logos';
-import { mergesForColumnDelete, mergesForRowSwap, type TableMerge } from './om-table-merge';
+import { mergesForColumnDelete, mergesForRowDelete, mergesForRowSwap, type TableMerge } from './om-table-merge';
 
 
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
@@ -86,6 +86,21 @@ export interface SectionTable {
    * null / absent = hand-typed row. Length is kept in sync with rows (see syncedRowPdfIds).
    */
   rowPdfIds?: (string | null)[];
+  /**
+   * Optional per-cell image dataUrls, parallel to `rows`. Same storage as figures (draft dataUrl).
+   * Absent on existing tables and never backfilled on open. Not stored in images[].
+   */
+  cellImages?: (string | null)[][];
+}
+
+/** Print cap for a screenshot in a table cell, the same as HMI plates. */
+export const CELL_IMAGE_MAX_HEIGHT = '3.8in';
+
+const IMAGE_HEADER_RE = /^\s*image\s*$/i;
+const NO_HEADER_RE = /^\s*no\.?\s*$/i;
+
+export function isImageColumnHeader(header: string | undefined): boolean {
+  return IMAGE_HEADER_RE.test(header || '');
 }
 
 export type TableOptions = Pick<SectionTable, 'titleAlign' | 'tableStyle' | 'keepTogether' | 'numbered'>;
@@ -664,7 +679,14 @@ export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): Sec
     pdfIds[index] = pdfIds[j];
     pdfIds[j] = tp;
   }
-  return mergesForRowSwap(
+  const images = tbl.cellImages ? tbl.cellImages.slice() : undefined;
+  if (images) {
+    while (images.length < rows.length) images.push([]);
+    const ti = images[index];
+    images[index] = images[j];
+    images[j] = ti;
+  }
+  const swapped = mergesForRowSwap(
     {
       ...tbl,
       rows,
@@ -673,22 +695,27 @@ export function moveTableRow(tbl: SectionTable, index: number, dir: -1 | 1): Sec
       ...(tbl.variant === 'toc' || (tbl.rowPdfIds && tbl.rowPdfIds.length)
         ? { rowPdfIds: pdfIds.slice(0, rows.length) }
         : {}),
+      ...(images ? { cellImages: images } : {}),
     },
     Math.min(index, j)
   );
+  return images ? withCellImages(swapped, swapped.cellImages) : swapped;
 }
 
 export function addTableColumn(tbl: SectionTable, label = 'Column'): SectionTable {
   const headers = [...tbl.headers, label];
   const rows = tbl.rows.map((row) => [...row, '']);
   const cellAlign = tbl.cellAlign?.map((row) => [...(row || []), 'left' as const]);
-  return {
+  const images = tbl.cellImages?.map((row) => [...(row || []), null]);
+  const next: SectionTable = {
     ...tbl,
     headers,
     rows,
     colWidths: equalColWidths(headers.length),
     ...(cellAlign ? { cellAlign } : {}),
+    ...(images ? { cellImages: images } : {}),
   };
+  return images ? withCellImages(next, images) : next;
 }
 
 export function dropTableColumn(tbl: SectionTable, index: number): SectionTable {
@@ -698,13 +725,133 @@ export function dropTableColumn(tbl: SectionTable, index: number): SectionTable 
   const headers = tbl.headers.filter((_, i) => i !== index);
   const rows = tbl.rows.map((row) => row.filter((_, i) => i !== index));
   const cellAlign = tbl.cellAlign?.map((row) => (row || []).filter((_, i) => i !== index));
-  return {
+  const images = tbl.cellImages?.map((row) => (row || []).filter((_, i) => i !== index));
+  const next: SectionTable = {
     ...tbl,
     headers,
     rows,
     colWidths: equalColWidths(headers.length),
     ...(cellAlign ? { cellAlign } : {}),
+    ...(images ? { cellImages: images } : {}),
   };
+  return images ? withCellImages(next, images) : next;
+}
+
+export function tableCellImage(tbl: Pick<SectionTable, 'cellImages'>, row: number, col: number): string {
+  const src = tbl.cellImages?.[row]?.[col];
+  return typeof src === 'string' && src.length ? src : '';
+}
+
+/** A grid sized to the table's rows and headers, or undefined when no images are stored. */
+export function syncedCellImages(tbl: SectionTable): (string | null)[][] | undefined {
+  if (!tbl.cellImages) return undefined;
+  const cols = Math.max(tbl.headers.length, 1);
+  const grid = tbl.rows.map((_, ri) => {
+    const src = tbl.cellImages?.[ri] || [];
+    return Array.from({ length: cols }, (_, ci) => {
+      const v = src[ci];
+      return typeof v === 'string' && v.length ? v : null;
+    });
+  });
+  if (!grid.some((row) => row.some(Boolean))) return undefined;
+  return grid;
+}
+
+/** Sets or removes cellImages; omitted when the grid is empty so existing tables stay unchanged. */
+export function withCellImages(tbl: SectionTable, grid: (string | null)[][] | undefined): SectionTable {
+  const cols = Math.max(tbl.headers.length, 1);
+  const padded =
+    grid &&
+    tbl.rows.map((_, ri) => {
+      const src = grid[ri] || [];
+      return Array.from({ length: cols }, (_, ci) => {
+        const v = src[ci];
+        return typeof v === 'string' && v.length ? v : null;
+      });
+    });
+  const used = !!(padded && padded.some((row) => row.some(Boolean)));
+  if (!used) {
+    if (!tbl.cellImages) return tbl;
+    const next = { ...tbl };
+    delete next.cellImages;
+    return next;
+  }
+  return { ...tbl, cellImages: padded };
+}
+
+export function setTableCellImage(tbl: SectionTable, row: number, col: number, dataUrl: string | null): SectionTable {
+  const cols = Math.max(tbl.headers.length, 1);
+  if (row < 0 || row >= tbl.rows.length || col < 0 || col >= cols) return tbl;
+  const grid = (syncedCellImages(tbl) || tbl.rows.map(() => Array.from({ length: cols }, () => null))).map((r) => r.slice());
+  grid[row][col] = dataUrl && dataUrl.length ? dataUrl : null;
+  return withCellImages(tbl, grid);
+}
+
+export function blankTableRow(tbl: SectionTable): string[] {
+  const cols = Math.max(tbl.headers.length, 1);
+  const blank = Array.from({ length: cols }, () => '');
+  if (tbl.variant === 'toc' && cols >= 2) blank[cols - 1] = 'X';
+  return blank;
+}
+
+function nextNoValue(tbl: SectionTable): string {
+  if (!NO_HEADER_RE.test(tbl.headers[0] || '')) return '';
+  const kinds = syncedRowKinds(tbl);
+  let max = 0;
+  let any = false;
+  tbl.rows.forEach((row, i) => {
+    if (kinds[i] !== 'data') return;
+    const n = parseInt(String(row[0] || '').trim(), 10);
+    if (!Number.isFinite(n)) return;
+    any = true;
+    if (n > max) max = n;
+  });
+  if (any) return String(max + 1);
+  return String(tbl.rows.filter((_, i) => kinds[i] === 'data').length + 1);
+}
+
+/** Append a data, header, or title row, keeping cellImages / rowKinds / rowPdfIds in sync. */
+export function appendTableRow(tbl: SectionTable, kind: TableRowKind = 'data'): SectionTable {
+  const row = kind === 'data' ? blankTableRow(tbl) : headerRowCells(tbl.headers.length, '');
+  if (kind === 'data') {
+    const no = nextNoValue(tbl);
+    if (no) row[0] = no;
+  }
+  const next: SectionTable = {
+    ...tbl,
+    rows: [...tbl.rows, row],
+    rowKinds: [...syncedRowKinds(tbl), kind],
+  };
+  if (tbl.variant === 'toc' || (tbl.rowPdfIds && tbl.rowPdfIds.length)) {
+    const pdfIds = (tbl.rowPdfIds || []).slice();
+    while (pdfIds.length < tbl.rows.length) pdfIds.push(null);
+    pdfIds.push(null);
+    next.rowPdfIds = pdfIds;
+  }
+  if (!tbl.cellImages) return next;
+  const images = (tbl.cellImages || []).slice();
+  images.push(Array.from({ length: Math.max(tbl.headers.length, 1) }, () => null));
+  return withCellImages(next, images);
+}
+
+export function removeTableRowAt(tbl: SectionTable, rowIdx: number): SectionTable {
+  if (rowIdx < 0 || rowIdx >= tbl.rows.length) return tbl;
+  tbl = mergesForRowDelete(tbl, rowIdx);
+  const nextRows = tbl.rows.filter((_, i) => i !== rowIdx);
+  const nextKinds = syncedRowKinds(tbl).filter((_, i) => i !== rowIdx);
+  const nextAlign = (tbl.cellAlign || []).filter((_, i) => i !== rowIdx);
+  const nextPdfIds = (tbl.rowPdfIds || []).filter((_, i) => i !== rowIdx);
+  const nextImages = tbl.cellImages ? tbl.cellImages.filter((_, i) => i !== rowIdx) : undefined;
+  if (!nextRows.length) {
+    const blank: SectionTable = { ...tbl, rows: [blankTableRow(tbl)], rowKinds: ['data'], cellAlign: [] };
+    if (tbl.variant === 'toc') blank.rowPdfIds = [null];
+    else delete blank.rowPdfIds;
+    delete blank.cellImages;
+    return blank;
+  }
+  const next: SectionTable = { ...tbl, rows: nextRows, rowKinds: nextKinds, cellAlign: nextAlign };
+  if (tbl.variant === 'toc' || (tbl.rowPdfIds && tbl.rowPdfIds.length)) next.rowPdfIds = nextPdfIds;
+  return nextImages ? withCellImages(next, nextImages) : next;
 }
 
 export function getMedia(map: MediaMap, key: string): SectionMedia {
@@ -817,7 +964,19 @@ export async function shrinkCoverImage<T extends { systemImageDataUrl?: string }
   return { ...cover, systemImageDataUrl: next };
 }
 
+function persistTableCellImages(t: SectionTable): SectionTable {
+  if (!t.cellImages) return t;
+  const grid = t.cellImages.map((row) =>
+    (row || []).map((v) => {
+      const kept = maybeKeepDataUrl(v || '');
+      return kept || null;
+    })
+  );
+  return withCellImages(t, grid);
+}
+
 export function mediaMapForDraftSave(map: MediaMap): MediaMap {
+
   const out: MediaMap = {};
   Object.keys(map).forEach((key) => {
     const m = getMedia(map, key);
@@ -829,7 +988,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         placement: img.placement,
         dataUrl: maybeKeepDataUrl(img.dataUrl),
       })),
-      tables: m.tables,
+      tables: (m.tables || []).map(persistTableCellImages),
       alerts: m.alerts,
       hmiPlates: (m.hmiPlates || []).map((p) => ({
         id: p.id,
@@ -901,6 +1060,21 @@ export async function shrinkMediaMapForSave(map: MediaMap): Promise<MediaMap> {
         })
       );
     });
+    (media.tables || []).forEach((tbl, ti) => {
+      if (!tbl.cellImages) return;
+      const grid = tbl.cellImages.map((row) => (row || []).slice());
+      media.tables[ti] = { ...tbl, cellImages: grid };
+      grid.forEach((row) => {
+        row.forEach((src, ci) => {
+          if (!src) return;
+          jobs.push(
+            fitServerImage(src).then((dataUrl) => {
+              row[ci] = dataUrl || null;
+            })
+          );
+        });
+      });
+    });
   });
   await Promise.all(jobs);
   return out;
@@ -916,6 +1090,13 @@ export function dropOversizedDraftImages(map: MediaMap, budget = SERVER_BODY_BUD
     });
     (media.hmiPlates || []).forEach((plate) => {
       if (plate.dataUrl) ranked.push({ len: plate.dataUrl.length, clear: () => { plate.dataUrl = ''; } });
+    });
+    (media.tables || []).forEach((tbl) => {
+      (tbl.cellImages || []).forEach((row) => {
+        (row || []).forEach((src, ci) => {
+          if (src) ranked.push({ len: src.length, clear: () => { row[ci] = null; } });
+        });
+      });
     });
   });
   ranked.sort((a, b) => b.len - a.len);
@@ -1067,6 +1248,18 @@ export function defaultTable(): Omit<SectionTable, 'id'> {
       ['', '', ''],
       ['', '', ''],
     ],
+    variant: 'grid',
+  };
+}
+
+/** Numbered grid: No. | Screen | Image | Description. No cellImages until the first upload. */
+export function defaultImageTable(): Omit<SectionTable, 'id'> {
+  const headers = ['No.', 'Screen', 'Image', 'Description'];
+  return {
+    title: '',
+    headers,
+    colWidths: [8, 18, 48, 26],
+    rows: [['1', '', '', '']],
     variant: 'grid',
   };
 }

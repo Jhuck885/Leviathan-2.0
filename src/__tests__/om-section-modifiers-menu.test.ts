@@ -40,7 +40,7 @@ const key = (el: Element, k: string) =>
 const focused = () => (document.activeElement?.textContent || '').trim();
 
 const SECTION_LIST = ['Page before', 'Text box', 'Page after', 'Add section', 'Attachment index (TOC)'];
-const DATA_LIST = ['Safety alert', 'Safety legend', 'Figure', 'Data table', 'Info table'];
+const DATA_LIST = ['Safety alert', 'Safety legend', 'Figure', 'Data table', 'Info table', 'Image table'];
 
 function controls(extra: Record<string, unknown> = {}, onChange: (m: SectionMedia) => void = () => {}) {
   const calls: string[] = [];
@@ -137,6 +137,14 @@ describe('Section / Data modifiers button and menu', () => {
       const t = seen.at(-1)!.tables.at(-1) as SectionTable;
       expect(t.variant || 'grid').toBe(variant);
     }
+
+    // Image table inserts immediately as a numbered grid with the screenshot columns.
+    await chooseSectionItem(host, 'Image table');
+    const imageTbl = seen.at(-1)!.tables.at(-1) as SectionTable;
+    expect(imageTbl.variant || 'grid').toBe('grid');
+    expect(imageTbl.headers).toEqual(['No.', 'Screen', 'Image', 'Description']);
+    expect(imageTbl.cellImages).toBeUndefined();
+    expect(imageTbl.rows[0][0]).toBe('1');
 
     // Attachment index (TOC) adds the index table (to the section's media as passed in: no tables)
     await chooseSectionItem(host, 'Attachment index (TOC)');
@@ -248,7 +256,7 @@ describe('Section / Data modifiers button and menu', () => {
     expect(focused()).toBe('Page before');
     const menu = host.querySelector('[role="menu"]')!;
     await key(menu, 'ArrowUp');
-    expect(focused()).toBe('Info table');
+    expect(focused()).toBe('Image table');
     await key(menu, 'Home');
     expect(focused()).toBe('Page before');
     for (let i = 0; i < 5; i += 1) await key(menu, 'ArrowDown');
@@ -256,7 +264,7 @@ describe('Section / Data modifiers button and menu', () => {
     await key(menu, 'ArrowUp');
     expect(focused()).toBe('Attachment index (TOC)');
     await key(menu, 'End');
-    expect(focused()).toBe('Info table');
+    expect(focused()).toBe('Image table');
     await key(menu, 'ArrowDown');
     expect(focused()).toBe('Page before');
     await key(menu, 'Escape');

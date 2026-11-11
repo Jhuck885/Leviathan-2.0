@@ -374,8 +374,8 @@ function blocksFromHtml(html: string, strip = false): Block[] {
         ...(head ? { head: true as const } : {}),
         ...(hdr ? { hdr: true as const } : {}),
       };
-      const hasInCellAlert = cells.some((c) => c.querySelector('.om-safety-alert'));
-      if (!hasInCellAlert) {
+      const hasInCellMedia = cells.some((c) => c.querySelector('.om-safety-alert, img'));
+      if (!hasInCellMedia) {
         const words: Word[] = [];
         cells
           .map((c) => wordsOf(c, strip))
@@ -387,10 +387,10 @@ function blocksFromHtml(html: string, strip = false): Block[] {
         if (words.length) push({ kind: 'p', text: words.map((w) => w.text).join(' '), words, ...rowFlags });
         return;
       }
-      // In-cell alerts: walk each cell so icon (img), label, and message are not dropped by flatten.
+      // In-cell alerts or cell images: walk each cell so img / icon / label are not dropped by flatten.
       cells.forEach((cell, i) => {
         if (i) push({ kind: 'p', text: '|', words: [{ text: '|', href: null }], ...rowFlags });
-        if (!cell.querySelector('.om-safety-alert')) {
+        if (!cell.querySelector('.om-safety-alert, img')) {
           const w = wordsOf(cell, strip);
           if (w.length) push({ kind: 'p', text: w.map((x) => x.text).join(' '), words: w, ...rowFlags });
           return;
