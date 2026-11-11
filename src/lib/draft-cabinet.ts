@@ -50,6 +50,7 @@ import { masterPublicSummary, publishedOnYmd } from './master-public-view';
 import { isWetBrandedMaster } from './om-brand-resolve';
 import { prisma } from './prisma';
 import { applyBodyFontSizeOnBookPayload } from './om-body-typo';
+import { sanitizeBookImages } from './om-media';
 
 const NO_DIVISION_MESSAGE =
   'This manual has no division (PS, TRT, CP, FB or ENG), so it cannot be copied to a number. Open it and set its division first.';
@@ -404,6 +405,7 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
     body = { ...body, ctx: nextCtx };
   }
   applyBodyFontSizeOnBookPayload(body);
+  body = sanitizeBookImages(body);
 
   const payload: Record<string, unknown> = {
     ...body,
@@ -853,6 +855,7 @@ export async function moveBook(email: string, from: string, body: Record<string,
   const to = String(body.documentNumber || '').trim();
   if (!to) throw new Error('documentNumber required');
   applyBodyFontSizeOnBookPayload(body);
+  body = sanitizeBookImages(body);
   const payload: Record<string, unknown> = {
     ...body,
     documentNumber: to,

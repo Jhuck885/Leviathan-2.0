@@ -1,7 +1,7 @@
 
 
-import type { MediaMap, SectionPdfAttachment } from './om-media';
-import { sectionTextBoxes } from './om-media';
+import type { MediaMap, SectionPdfAttachment, SectionTable } from './om-media';
+import { sectionTextBoxes, withCellImages } from './om-media';
 
 export type DraftLike = {
   fields?: Record<string, string>;
@@ -56,10 +56,12 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
     (f.hmiPlates || []).forEach((p) => {
       if (!hmiPlates.some((x) => x.id === p.id) && hasPayload(p.dataUrl)) hmiPlates.push(p);
     });
-    const tables =
+    const tables = fillTableCellImages(
       (b.tables && b.tables.length ? b.tables : null) ||
-      (f.tables && f.tables.length ? f.tables : null) ||
-      [];
+        (f.tables && f.tables.length ? f.tables : null) ||
+        [],
+      f.tables
+    );
     const alerts =
       (b.alerts && b.alerts.length ? b.alerts : null) ||
       (f.alerts && f.alerts.length ? f.alerts : null) ||
@@ -102,7 +104,47 @@ function fillPdfBytes(
   });
 }
 
+function tableRowKey(row: string[] | undefined): string {
+  return (row || []).join('\0');
+}
+
+function fillTableCellImages(current: SectionTable[], previous: SectionTable[] | undefined): SectionTable[] {
+  return (current || []).map((t) => {
+    // Legacy tables with no cellImages field stay unchanged (no backfill on open).
+    if (!t.cellImages) return t;
+    const match = (previous || []).find((x) => x.id === t.id);
+    if (!match?.cellImages) return t;
+    const prevKeys = (match.rows || []).map(tableRowKey);
+    const curKeys = (t.rows || []).map(tableRowKey);
+    const prevCounts = new Map<string, number>();
+    prevKeys.forEach((k) => prevCounts.set(k, (prevCounts.get(k) || 0) + 1));
+    const sameShape = curKeys.length === prevKeys.length && curKeys.every((k, i) => k === prevKeys[i]);
+    const cols = Math.max(t.headers.length, 1);
+    const grid = t.rows.map((_, ri) => {
+      let prevRow: (string | null)[] | undefined;
+      if (sameShape) {
+        prevRow = match.cellImages?.[ri];
+      } else {
+        const key = curKeys[ri];
+        if (key && prevCounts.get(key) === 1) {
+          prevRow = match.cellImages?.[prevKeys.indexOf(key)];
+        }
+      }
+      return Array.from({ length: cols }, (_, ci) => {
+        const cur = t.cellImages?.[ri]?.[ci];
+        if (typeof cur === 'string' && cur.length) return cur;
+        if (cur === null) return null;
+        if (!prevRow) return cur ?? '';
+        const prev = prevRow[ci];
+        return typeof prev === 'string' && prev.length ? prev : cur ?? '';
+      });
+    });
+    return withCellImages(t, grid);
+  });
+}
+
 function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | undefined): MediaMap {
+
   const out: MediaMap = { ...(newer || {}) };
   if (!older) return out;
   Object.keys(out).forEach((key) => {
@@ -122,6 +164,7 @@ function fillMissingPictureBytes(newer: MediaMap | undefined, older: MediaMap | 
         const match = (previous.hmiPlates || []).find((item) => item.id === plate.id);
         return match && hasPayload(match.dataUrl) ? { ...plate, dataUrl: match.dataUrl } : plate;
       }),
+      ...(current.tables ? { tables: fillTableCellImages(current.tables, previous.tables) } : {}),
     };
   });
   return out;

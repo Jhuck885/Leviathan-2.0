@@ -18,7 +18,10 @@ import {
   parseCellChoices,
   parseCellBody,
   cellHasAlertMarker,
+  tableCellImage,
+  CELL_IMAGE_MAX_HEIGHT,
 } from './om-media';
+import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
 import {
   attachIndexFillTargetIndex,
   attachmentIndexPrintTitle,
@@ -97,6 +100,18 @@ function cellHtml(
   });
   html += `</div>`;
   return html;
+}
+
+function cellImageHtml(src: string): string {
+  if (!src) return '';
+  const check = checkImageSrc(src);
+  if (check.ok) {
+    return (
+      `<img class="om-cell-image" src="${imageSrcAttr(check.src)}" alt=""` +
+      ` style="max-width:100%;width:auto;height:auto;max-height:${CELL_IMAGE_MAX_HEIGHT};display:block;margin:0 auto 4px;" />`
+    );
+  }
+  return imageUnavailableHtml('min-height:80px;margin-bottom:4px;');
 }
 
 function renderTocAttachmentLine(
@@ -239,7 +254,8 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
       if (merged?.covered.has(`${ri}:${ci}`)) return;
       const span = merged?.span.get(`${ri}:${ci}`);
       const align = tableCellAlign(tbl, ri, ci);
-      html += `<td${span ? ` class="om-merged" rowspan="${span}"` : ''} style="${cellCss}text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${cellHtml(cell, blue, align, legend)}</td>`;
+      const image = cellImageHtml(tableCellImage(tbl, ri, ci));
+      html += `<td${span ? ` class="om-merged" rowspan="${span}"` : ''} style="${cellCss}text-align:${align};font-weight:400;color:#111;font-family:${OM_FONT_STACK};white-space:normal;overflow-wrap:break-word;height:auto;vertical-align:top;background:#fff;">${image}${cellHtml(cell, blue, align, legend)}</td>`;
     });
     html += `</tr>`;
   });

@@ -15,8 +15,15 @@ import {
   newTableId,
   newAlertId,
   defaultTable,
+  defaultImageTable,
   defaultAttachmentIndexTable,
   equalColWidths,
+  appendTableRow,
+  removeTableRowAt,
+  setTableCellImage,
+  tableCellImage,
+  isImageColumn,
+  CELL_IMAGE_MAX_HEIGHT,
   DEFAULT_FIGURE_WIDTH_PCT,
   compressImageToDataUrl,
   ensureBlockOrder,
@@ -25,7 +32,6 @@ import {
   moveMediaBlock,
   syncedRowKinds,
   withTableOptions,
-  headerRowCells,
   moveTableRow,
   tableCellAlign,
   alignTableColumn,
@@ -53,7 +59,7 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders, columnMenuLabel } from './OmTableColSliders';
 import { TableMenu, type TableMenuItem } from './TableMenu';
-import { canMergeDown, mergeDown, mergesForRowDelete, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
+import { canMergeDown, mergeDown, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import {
   fieldScriptAt,
@@ -68,7 +74,7 @@ import {
 } from '@/lib/om-rich-text';
 import { SCRIPT_CELL_HINT, ScriptGlyph, typeIntoField } from './OmScriptButtons';
 import { OM_DISABLED_TIP, OM_TOGGLE_IDLE, OM_TOGGLE_PRESSED } from './om-toggle-style';
-import { UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
+import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
 import { renderPageTableHtml, renderSectionTableHtml } from '@/lib/om-preview-media';
 import { useTablePrintContext } from './om-table-print-context';
@@ -346,6 +352,8 @@ export function SectionMediaControls({
     field.write(next.text, next.caret, next.caret);
   }
   const fileRef = useRef<HTMLInputElement>(null);
+  const cellImageFileRef = useRef<HTMLInputElement>(null);
+  const cellImageTarget = useRef<{ id: string; ri: number; ci: number } | null>(null);
   const [showTableEditor, setShowTableEditor] = useState(false);
   const [tableDraft, setTableDraft] = useState<Omit<SectionTable, 'id'>>(defaultTable);
   const [showAlertEditor, setShowAlertEditor] = useState(false);
@@ -409,6 +417,13 @@ export function SectionMediaControls({
     setShowTableEditor(true);
   }
 
+  function addImageTable() {
+    const draft = defaultImageTable();
+    const nextTitle = typeof nextTableTitle === 'function' ? nextTableTitle() : nextTableTitle;
+    if (nextTitle) draft.title = nextTitle;
+    emit({ ...media, tables: [...media.tables, { id: newTableId(), ...draft }] });
+  }
+
   function saveTable() {
     const headers = tableDraft.headers.map((h) => h.trim() || 'Column');
     const cols = headers.length;
@@ -462,36 +477,14 @@ export function SectionMediaControls({
   function addTableRow(id: string) {
     emit({
       ...media,
-      tables: media.tables.map((t) => {
-        if (t.id !== id) return t;
-        const next: SectionTable = {
-          ...t,
-          rows: [...t.rows, blankRow(t)],
-          rowKinds: [...syncedRowKinds(t), 'data'],
-        };
-        if (t.variant === 'toc' || (t.rowPdfIds && t.rowPdfIds.length)) {
-          next.rowPdfIds = [...syncedRowPdfIds(t), null];
-        }
-        return next;
-      }),
+      tables: media.tables.map((t) => (t.id === id ? appendTableRow(t, 'data') : t)),
     });
   }
 
   function addTableTitle(id: string) {
     emit({
       ...media,
-      tables: media.tables.map((t) => {
-        if (t.id !== id) return t;
-        const next: SectionTable = {
-          ...t,
-          rows: [...t.rows, headerRowCells(t.headers.length, '')],
-          rowKinds: [...syncedRowKinds(t), 'title'],
-        };
-        if (t.variant === 'toc' || (t.rowPdfIds && t.rowPdfIds.length)) {
-          next.rowPdfIds = [...syncedRowPdfIds(t), null];
-        }
-        return next;
-      }),
+      tables: media.tables.map((t) => (t.id === id ? appendTableRow(t, 'title') : t)),
     });
   }
 
@@ -505,42 +498,45 @@ export function SectionMediaControls({
   function addTableHeader(id: string) {
     emit({
       ...media,
-      tables: media.tables.map((t) => {
-        if (t.id !== id) return t;
-        const next: SectionTable = {
-          ...t,
-          rows: [...t.rows, headerRowCells(t.headers.length, '')],
-          rowKinds: [...syncedRowKinds(t), 'header'],
-        };
-        if (t.variant === 'toc' || (t.rowPdfIds && t.rowPdfIds.length)) {
-          next.rowPdfIds = [...syncedRowPdfIds(t), null];
-        }
-        return next;
-      }),
+      tables: media.tables.map((t) => (t.id === id ? appendTableRow(t, 'header') : t)),
     });
   }
 
   function removeTableRow(id: string, rowIdx: number) {
     emit({
       ...media,
-      tables: media.tables.map((t) => {
-        if (t.id !== id) return t;
-        t = mergesForRowDelete(t, rowIdx);
-        const nextRows = t.rows.filter((_, i) => i !== rowIdx);
-        const nextKinds = syncedRowKinds(t).filter((_, i) => i !== rowIdx);
-        const nextAlign = (t.cellAlign || []).filter((_, i) => i !== rowIdx);
-        const nextPdfIds = syncedRowPdfIds(t).filter((_, i) => i !== rowIdx);
-        if (!nextRows.length) {
-          const blank: SectionTable = { ...t, rows: [blankRow(t)], rowKinds: ['data'], cellAlign: [] };
-          if (t.variant === 'toc') blank.rowPdfIds = [null];
-          else delete blank.rowPdfIds;
-          return blank;
-        }
-        const next: SectionTable = { ...t, rows: nextRows, rowKinds: nextKinds, cellAlign: nextAlign };
-        if (t.variant === 'toc' || (t.rowPdfIds && t.rowPdfIds.length)) next.rowPdfIds = nextPdfIds;
-        return next;
-      }),
+      tables: media.tables.map((t) => (t.id === id ? removeTableRowAt(t, rowIdx) : t)),
     });
+  }
+
+  function setCellImage(id: string, ri: number, ci: number, dataUrl: string | null) {
+    emit({
+      ...media,
+      tables: media.tables.map((t) => (t.id === id ? setTableCellImage(t, ri, ci, dataUrl) : t)),
+    });
+  }
+
+  function pickCellImage(id: string, ri: number, ci: number) {
+    cellImageTarget.current = { id, ri, ci };
+    cellImageFileRef.current?.click();
+  }
+
+  async function onCellImageSelected(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    const target = cellImageTarget.current;
+    cellImageTarget.current = null;
+    if (!file || !file.type.startsWith('image/') || !target) return;
+    try {
+      const dataUrl = await uploadImageDataUrl(await compressImageToDataUrl(file));
+      if (!dataUrl) {
+        alert(UPLOAD_IMAGE_UNREADABLE);
+        return;
+      }
+      setCellImage(target.id, target.ri, target.ci, dataUrl);
+    } catch {
+      alert('Could not read image.');
+    }
   }
 
   function liftBanner(id: string, above: boolean) {
@@ -1091,8 +1087,46 @@ export function SectionMediaControls({
                     function writeCell(rest: string, choices: typeof parsed.choices) {
                       updateTableCell(tbl.id, ri, ci, serializeCell(rest, choices));
                     }
+                    const showImageField = isImageColumn(tbl, ci) || !!tableCellImage(tbl, ri, ci);
+                    const cellImg = tableCellImage(tbl, ri, ci);
+                    const cellImgSrc = safeImageSrc(cellImg);
                     return (
                     <td key={ci} rowSpan={span} className="border border-gray-200 p-0 align-top">
+                      {showImageField ? (
+                        <div className="px-1 pt-1">
+                          {cellImg && !cellImgSrc ? (
+                            <div className="text-[10px] text-center border border-dashed border-gray-400 bg-gray-50 text-gray-600 px-1 py-3 mb-0.5">
+                              {IMAGE_UNAVAILABLE_TEXT}
+                            </div>
+                          ) : cellImgSrc ? (
+                            // eslint-disable-next-line @next/next/no-img-element
+                            <img
+                              src={cellImgSrc}
+                              alt=""
+                              className="om-cell-image max-w-full h-auto mx-auto mb-0.5"
+                              style={{ maxHeight: CELL_IMAGE_MAX_HEIGHT }}
+                            />
+                          ) : null}
+                          <span className="flex flex-wrap justify-center gap-1 py-0.5">
+                            <button
+                              type="button"
+                              onClick={() => pickCellImage(tbl.id, ri, ci)}
+                              className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
+                            >
+                              {cellImg ? 'Replace image' : '+ Upload image'}
+                            </button>
+                            {cellImg ? (
+                              <button
+                                type="button"
+                                onClick={() => setCellImage(tbl.id, ri, ci, null)}
+                                className="text-[10px] text-red-600 px-1"
+                              >
+                                Remove
+                              </button>
+                            ) : null}
+                          </span>
+                        </div>
+                      ) : null}
                       {(() => {
                         const bodyParts = parseCellBody(parsed.rest);
                         const hasAlert = bodyParts.some((p) => p.kind === 'alert');
@@ -1462,11 +1496,13 @@ export function SectionMediaControls({
                   { label: 'Figure', onSelect: () => fileRef.current?.click(), ...unavailable(busyReason) },
                   { label: 'Data table', onSelect: () => openNewTable('grid'), ...unavailable(noTables) },
                   { label: 'Info table', onSelect: () => openNewTable('info'), ...unavailable(noTables) },
+                  { label: 'Image table', onSelect: addImageTable, ...unavailable(noTables) },
                   // Only the HMI section has plates (not one of the menu's listed items).
                   ...(showHmiPlateAdd && onAddHmiPlate ? [{ label: 'Add HMI plate', onSelect: onAddHmiPlate, ...unavailable(busyReason) }] : []),
                 ]}
               />
               <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onFileSelected} />
+              <input ref={cellImageFileRef} type="file" accept="image/*" className="hidden" onChange={onCellImageSelected} />
             </>
           )}
         </div>
