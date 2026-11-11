@@ -138,14 +138,13 @@ describe('Section / Data modifiers button and menu', () => {
       expect(t.variant || 'grid').toBe(variant);
     }
 
-    // Image table inserts immediately as a grid with Image and Description.
+    // Image table inserts immediately as a numbered grid with the screenshot columns.
     await chooseSectionItem(host, 'Image table');
     const imageTbl = seen.at(-1)!.tables.at(-1) as SectionTable;
     expect(imageTbl.variant || 'grid').toBe('grid');
-    expect(imageTbl.headers).toEqual(['Image', 'Description']);
-    expect(imageTbl.imageCols).toEqual([true, false]);
+    expect(imageTbl.headers).toEqual(['No.', 'Screen', 'Image', 'Description']);
     expect(imageTbl.cellImages).toBeUndefined();
-    expect(imageTbl.rows).toEqual([['', '']]);
+    expect(imageTbl.rows[0][0]).toBe('1');
 
     // Attachment index (TOC) adds the index table (to the section's media as passed in: no tables)
     await chooseSectionItem(host, 'Attachment index (TOC)');
