@@ -55,7 +55,7 @@ describe('placeholder key', () => {
     expect(printedDocNumber(N)).toBe(N);
     expect(pageHeaderHtml('PS', U)).not.toContain('UNNUMBERED');
     expect(pageHeaderHtml('PS', U)).toContain('O&amp;M Manual');
-    expect(pageHeaderHtml('PS', N)).toContain(N);
+    expect(pageHeaderHtml('PS', N).replace(/<wbr>/g, '')).toContain(N);
     const ctx = normalizeContext({ documentNumber: U, projectType: 'PS', docType: 'OMM', psTemplateId: 'ps-go-by' })!;
     const tpl = getOmTemplate('PS', { psTemplateId: 'ps-go-by', documentNumber: U });
     const html = buildOmDocumentHtml({

@@ -18,7 +18,7 @@ describe('FloBoy Cortex cover + FTX colour routing (designer rev2.2)', () => {
     const stored = 'FLOBOY-CORTEX-OMM-REV0.1';
     expect(printedDocNumber(stored)).toBe(stored);
     expect(printedDocNumber(stored)).not.toMatch(/REV.*REV/i);
-    expect(pageHeaderHtml('FB', stored)).toContain(stored);
+    expect(pageHeaderHtml('FB', stored).replace(/<wbr>/g, '')).toContain(stored);
   });
 
   it('legacy MCI-FB cover number equals header (full stored number)', () => {
@@ -68,7 +68,7 @@ describe('FloBoy Cortex packaged number (VERT 2026-10-28 17:14 CT)', () => {
   it('cover and header use the same printedDocNumber (with REV)', () => {
     const stored = 'FLOBOY-CORTEX-OMM-REV0.1';
     expect(printedDocNumber(stored)).toBe(stored);
-    expect(pageHeaderHtml('FB', stored)).toContain(stored);
+    expect(pageHeaderHtml('FB', stored).replace(/<wbr>/g, '')).toContain(stored);
     expect(stored).toMatch(/^FLOBOY-CORTEX-OMM-REV/);
   });
 

@@ -1,4 +1,5 @@
 import { OM_SYMBOLS } from './om-symbols';
+import { applyHeaderDocNumberBreaks } from './om-unnumbered';
 
 /** Non-ASCII characters offered by the editor's Symbol menu; they print as shown. */
 export const PRINT_SYMBOL_CHARS: readonly string[] = Array.from(
@@ -81,4 +82,6 @@ export function sanitizePrintForAcrobat(doc: Document): void {
   });
 
   root.querySelectorAll(FLATTEN_SEL).forEach((el) => flattenToText(el));
+  // Flatten drops <wbr>; put hyphen breaks back so a long header number wraps at a hyphen.
+  root.querySelectorAll('.om-doc-number').forEach((el) => applyHeaderDocNumberBreaks(el));
 }

@@ -1,6 +1,6 @@
 
 
-import { printedDocNumber } from './om-unnumbered';
+import { headerDocNumberInnerHtml, printedDocNumber } from './om-unnumbered';
 import { equalColWidths, OM_FONT_STACK, syncedRowKinds, tableHeaderBlue, type SectionTable } from './om-media';
 import {
   brandHeaderLogoDataUrl,
@@ -261,13 +261,12 @@ export function pageFooterHtml(): string {
 export function pageHeaderHtml(projectType: string, documentNumber: string, wetTemplateId?: string | null): string {
   const logo = brandHeaderLogoDataUrl(brandProjectType({ projectType, documentNumber, wetTemplateId }));
   const h = HEADER_LOGO_HEIGHT;
-  const title = printedDocNumber(documentNumber);
   return (
     '<div class="om-page-header" style="' +
     'margin-bottom:14px;padding-bottom:8px;border-bottom:' +
     brandPageRule(projectType) +
     ';' +
-    'overflow:hidden;">' +
+    'overflow:visible;">' +
     '<img src="' +
     logo +
     '" alt="Logo" crossorigin="anonymous" style="height:' +
@@ -277,8 +276,8 @@ export function pageHeaderHtml(projectType: string, documentNumber: string, wetT
     'display:block;margin-left:42%;text-align:right;' +
     'font-size:' + HEADER_DOC_NUMBER_PT + 'pt;color:#1C1C1C;font-weight:700;' +
     'font-family:Courier New,Courier,monospace;' +
-    'line-height:1.3;white-space:normal;word-break:break-word;">' +
-    esc(title) +
+    'line-height:1.3;white-space:normal;word-break:keep-all;overflow-wrap:normal;hyphens:none;">' +
+    headerDocNumberInnerHtml(documentNumber) +
     '</span>' +
     '<div style="clear:both;"></div>' +
     '</div>'
