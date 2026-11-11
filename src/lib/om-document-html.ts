@@ -996,7 +996,10 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
     if (isPs && n === 1 && !wsp) {
       const warrantyKids = ['s1_7_1', 's1_7_2'];
+      const warrantyParentHidden =
+        isHidden(parentSlotId('1.7'), overrides) || isHidden('s1_7', overrides);
       if (
+        !warrantyParentHidden &&
         warrantyKids.some(
           (k) => !isHidden(k, overrides) && (getVal(k) || sectionHasMedia(mediaMap, k))
         )

@@ -1,0 +1,154 @@
+// @vitest-environment node
+// Deleting the Warranty parent heading (canvas Delete on 1.7 / parent:1.7 / s1_7)
+// must hide that heading and its template kids, and must leave a moved/copied
+// custom section with the same title elsewhere untouched.
+import { describe, expect, it } from 'vitest';
+import { getOmTemplate } from '@/lib/om-template';
+import { idsForSectionHide, isHiddenParentGroup } from '@/lib/om-hide-sections';
+import { addCustomEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
+import { buildEffectiveToc, emptySectionOverrides } from '@/lib/om-section-overrides';
+import type { CustomSection } from '@/components/OmSectionInsert';
+
+const tpl = getOmTemplate('FB', {
+  psTemplateId: 'ps-go-by',
+  documentNumber: 'FB-9999997-OMM-REV0',
+  docType: 'OMM',
+} as never);
+
+const MOVED_BODY = 'Moved copy body — must stay';
+
+function bookWithMovedCopy() {
+  const inserted = addCustomEdit(tpl.fixed, builderEditState({}, { numbers: {}, hidden: [] }), {
+    major: 1,
+    contextNum: '1.4',
+    level: 2,
+    title: 'Warranty (moved copy)',
+    content: MOVED_BODY,
+  });
+  if ('refused' in inserted) throw new Error('insert refused');
+  const customs = zipBuilderEdit({}, inserted, tpl.fixed);
+  const copy = Object.values(customs)
+    .flat()
+    .find((s) => s.title === 'Warranty (moved copy)' && s.content === MOVED_BODY);
+  if (!copy) throw new Error('moved copy missing after insert');
+  return { customs, numbers: inserted.numbers, copy };
+}
+
+function hideParent(id: string) {
+  const book = bookWithMovedCopy();
+  const e = hideSectionsEdit(tpl, builderEditState(book.customs, { numbers: book.numbers, hidden: [] }), [id]);
+  const nextCustoms = zipBuilderEdit(book.customs, e, tpl.fixed);
+  const toc = buildEffectiveToc(
+    tpl.officialToc,
+    tpl.fixed,
+    { ...emptySectionOverrides(), hidden: e.hidden, numbers: e.numbers },
+    nextCustoms as never,
+    tpl.parentHeadings
+  );
+  return { e, nextCustoms, toc, copy: book.copy };
+}
+
+describe('deleting a template parent heading (Warranty 1.7)', () => {
+  it('idsForSectionHide expands s1_7 / parent:1.7 to the slot and template kids, not customs or other leaves', () => {
+    for (const id of ['s1_7', 'parent:1.7'] as const) {
+      const ids = idsForSectionHide(tpl.fixed, id);
+      expect(ids).toEqual(expect.arrayContaining(['s1_7', 'parent:1.7', 's1_7_1', 's1_7_2']));
+      expect(ids).not.toContain('c-warranty-copy');
+      expect(ids).not.toContain('s1_6');
+    }
+    expect(idsForSectionHide(tpl.fixed, 's1_7_1')).toEqual(['s1_7_1']);
+  });
+
+  it.each(['s1_7', 'parent:1.7'])(
+    'hideSectionsEdit(%s) drops 1.7 from the TOC and leaves the moved copy',
+    (id) => {
+      const { e, nextCustoms, toc, copy } = hideParent(id);
+      expect(e.hidden).toEqual(expect.arrayContaining(['s1_7', 'parent:1.7', 's1_7_1', 's1_7_2']));
+      const kept = Object.values(nextCustoms)
+        .flat()
+        .find((s) => s.id === copy.id) as CustomSection | undefined;
+      expect(kept).toMatchObject({
+        id: copy.id,
+        title: 'Warranty (moved copy)',
+        content: MOVED_BODY,
+      });
+      const warrantyHeading = toc.filter((r) => r.title === 'Warranty and Limitations');
+      expect(warrantyHeading).toEqual([]);
+      const movedRow = toc.filter((r) => r.id === copy.id || r.title === 'Warranty (moved copy)');
+      expect(movedRow.map((r) => r.id)).toEqual([copy.id]);
+      expect(toc.some((r) => r.id === 'parent:1.7' || r.id === 's1_7' || r.id === 's1_7_1' || r.id === 's1_7_2')).toBe(
+        false
+      );
+    }
+  );
+
+
+  it('does not delete or rewrite a custom that reuses the Warranty title', () => {
+    const inserted = addCustomEdit(tpl.fixed, builderEditState({}, { numbers: {}, hidden: [] }), {
+      major: 1,
+      contextNum: '1.4',
+      level: 2,
+      title: 'Warranty and Limitations',
+      content: MOVED_BODY,
+    });
+    if ('refused' in inserted) throw new Error('insert refused');
+    const customs = zipBuilderEdit({}, inserted, tpl.fixed);
+    const copy = Object.values(customs)
+      .flat()
+      .find((s) => s.title === 'Warranty and Limitations' && s.content === MOVED_BODY);
+    if (!copy) throw new Error('same-title copy missing');
+    const e = hideSectionsEdit(tpl, builderEditState(customs, { numbers: inserted.numbers, hidden: [] }), ['s1_7']);
+    expect(e.hidden).toEqual(expect.arrayContaining(['s1_7', 'parent:1.7', 's1_7_1', 's1_7_2']));
+    expect(e.hidden).not.toContain(copy.id);
+    const kept = Object.values(zipBuilderEdit(customs, e, tpl.fixed))
+      .flat()
+      .find((s) => s.id === copy.id);
+    expect(kept).toMatchObject({ id: copy.id, title: 'Warranty and Limitations', content: MOVED_BODY });
+  });
+
+
+  it.each([
+    ['FB', { psTemplateId: 'ps-go-by', documentNumber: 'FB-9999997-OMM-REV0', docType: 'OMM' }],
+    ['PS', { psTemplateId: 'ps-go-by', documentNumber: 'PS-9999997-OMM-REV0', docType: 'OMM' }],
+    ['TRT', { wetTemplateId: 'ro-template', documentNumber: 'TRT-9999997-OMM-REV0', docType: 'OMM' }],
+  ] as const)('hideSectionsEdit(s1_7) is the same on %s (shared path, no book-type branch)', (projectType, opts) => {
+    const other = getOmTemplate(projectType, opts as never);
+    const inserted = addCustomEdit(other.fixed, builderEditState({}, { numbers: {}, hidden: [] }), {
+      major: 1,
+      contextNum: '1.4',
+      level: 2,
+      title: 'Warranty (moved copy)',
+      content: MOVED_BODY,
+    });
+    if ('refused' in inserted) throw new Error('insert refused');
+    const customs = zipBuilderEdit({}, inserted, other.fixed);
+    const copy = Object.values(customs)
+      .flat()
+      .find((s) => s.title === 'Warranty (moved copy)');
+    if (!copy) throw new Error('moved copy missing');
+    const e = hideSectionsEdit(other, builderEditState(customs, { numbers: inserted.numbers, hidden: [] }), ['s1_7']);
+    expect(e.hidden).toEqual(expect.arrayContaining(['s1_7', 'parent:1.7', 's1_7_1', 's1_7_2']));
+    expect(e.hidden).not.toContain(copy.id);
+    const kept = Object.values(zipBuilderEdit(customs, e, other.fixed))
+      .flat()
+      .find((s) => s.id === copy.id);
+    expect(kept).toMatchObject({ id: copy.id, title: 'Warranty (moved copy)', content: MOVED_BODY });
+    const toc = buildEffectiveToc(
+      other.officialToc,
+      other.fixed,
+      { ...emptySectionOverrides(), hidden: e.hidden, numbers: e.numbers },
+      zipBuilderEdit(customs, e, other.fixed) as never,
+      other.parentHeadings
+    );
+    expect(toc.some((r) => r.title === 'Warranty and Limitations' || r.id === 'parent:1.7' || r.id === 's1_7_1')).toBe(
+      false
+    );
+    expect(toc.some((r) => r.id === copy.id || r.title === 'Warranty (moved copy)')).toBe(true);
+  });
+
+  it('isHiddenParentGroup is true for either stored parent id so the canvas can drop the leftover group', () => {
+    expect(isHiddenParentGroup('1.7', ['s1_7'])).toBe(true);
+    expect(isHiddenParentGroup('1.7', ['parent:1.7'])).toBe(true);
+    expect(isHiddenParentGroup('1.7', ['s1_7_1'])).toBe(false);
+  });
+});
