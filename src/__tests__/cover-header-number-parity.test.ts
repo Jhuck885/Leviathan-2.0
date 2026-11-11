@@ -25,7 +25,7 @@ describe('cover number === header number (every builder)', () => {
       expect(want).not.toMatch(/REV.*REV/i);
 
       const header = pageHeaderHtml(c.projectType, c.documentNumber);
-      expect(header).toContain(want);
+      expect(header.replace(/<wbr>/g, "")).toContain(want);
 
       const cover = renderCoverPageHtml(
         {
