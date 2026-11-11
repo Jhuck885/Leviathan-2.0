@@ -4,9 +4,12 @@
 // custom section with the same title elsewhere untouched.
 import { describe, expect, it } from 'vitest';
 import { getOmTemplate } from '@/lib/om-template';
+import { isParentBodyDuplicate } from '@/lib/om-section-numbering';
 import { idsForSectionHide, isHiddenParentGroup } from '@/lib/om-hide-sections';
 import { addCustomEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
 import { buildEffectiveToc, emptySectionOverrides } from '@/lib/om-section-overrides';
+import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
+import { emptyCover } from '@/lib/om-front-matter';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
 const tpl = getOmTemplate('FB', {
@@ -151,4 +154,102 @@ describe('deleting a template parent heading (Warranty 1.7)', () => {
     expect(isHiddenParentGroup('1.7', ['parent:1.7'])).toBe(true);
     expect(isHiddenParentGroup('1.7', ['s1_7_1'])).toBe(false);
   });
+
+  it("a level-2 custom at 1.5 titled exactly 'Warranty and Limitations' is not the 1.7 parent body", () => {
+    expect(
+      isParentBodyDuplicate(
+        { id: 'c-moved', sectionNum: '1.5', title: 'Warranty and Limitations', level: 2 },
+        tpl.parentHeadings
+      )
+    ).toBe(false);
+    expect(
+      isParentBodyDuplicate(
+        { id: 'c-parent-body', sectionNum: '1.7', title: 'Warranty and Limitations', level: 2 },
+        tpl.parentHeadings
+      )
+    ).toBe(true);
+    expect(
+      isParentBodyDuplicate(
+        { id: 'c-shown', sectionNum: '1.8', title: 'Warranty and Limitations', level: 2 },
+        tpl.parentHeadings,
+        { '1.7': '1.8' }
+      )
+    ).toBe(true);
+    expect(
+      isParentBodyDuplicate(
+        { id: 'c-shown-elsewhere', sectionNum: '1.5', title: 'Warranty and Limitations', level: 2 },
+        tpl.parentHeadings,
+        { '1.7': '1.8' }
+      )
+    ).toBe(false);
+  });
+
+  it("hide + reopen keeps a 1.5 custom titled exactly 'Warranty and Limitations' and does not absorb it into s1_7", () => {
+    const inserted = addCustomEdit(tpl.fixed, builderEditState({}, { numbers: {}, hidden: [] }), {
+      major: 1,
+      contextNum: '1.4',
+      level: 2,
+      title: 'Warranty and Limitations',
+      content: MOVED_BODY,
+    });
+    if ('refused' in inserted) throw new Error('insert refused');
+    const customs = zipBuilderEdit({}, inserted, tpl.fixed);
+    const copy = Object.values(customs)
+      .flat()
+      .find((s) => s.title === 'Warranty and Limitations' && s.content === MOVED_BODY);
+    if (!copy) throw new Error('moved copy missing');
+    expect(copy.sectionNum).toMatch(/^1\./);
+    expect(copy.sectionNum).not.toBe('1.7');
+
+    const e = hideSectionsEdit(tpl, builderEditState(customs, { numbers: inserted.numbers, hidden: [] }), ['s1_7']);
+    expect(e.hidden).toEqual(expect.arrayContaining(['s1_7', 'parent:1.7', 's1_7_1', 's1_7_2']));
+    expect(e.hidden).not.toContain(copy.id);
+    const afterHide = zipBuilderEdit(customs, e, tpl.fixed);
+    const kept = Object.values(afterHide)
+      .flat()
+      .find((s) => s.id === copy.id);
+    expect(kept).toMatchObject({ id: copy.id, title: 'Warranty and Limitations', content: MOVED_BODY });
+
+    const ctx = {
+      projectType: 'FB',
+      docType: 'OMM',
+      psTemplateId: 'ps-go-by',
+      documentNumber: 'FB-9999997-OMM-REV0',
+      client: 'E2E',
+      description: 'same-title',
+    } as OmBuilderContext;
+    let openedCustoms: Record<number, CustomSection[]> = {};
+    let openedFields: Record<string, string> = {};
+    applyDraftToState(
+      ctx,
+      {
+        fields: { s1: 'intro' },
+        customSections: afterHide,
+        sectionOverrides: { ...emptySectionOverrides(), hidden: e.hidden, numbers: e.numbers },
+        mediaMap: {},
+        cover: emptyCover(),
+        revisionRows: [{ rev: '0', date: '2026-01-01', description: 'seed', by: 'test' }],
+        ctx,
+      } as unknown as LoadedDraft,
+      {
+        setFields: (v) => {
+          openedFields = v;
+        },
+        setMediaMap: () => {},
+        setCustomSections: (v) => {
+          openedCustoms = v;
+        },
+        setCover: () => {},
+        setRevisionRows: () => {},
+        setCtx: () => {},
+        setSectionOverrides: () => {},
+      }
+    );
+    const afterOpen = Object.values(openedCustoms)
+      .flat()
+      .find((s) => s.id === copy.id);
+    expect(afterOpen).toMatchObject({ id: copy.id, title: 'Warranty and Limitations', content: MOVED_BODY });
+    expect((openedFields['s1_7'] || '').trim()).not.toBe(MOVED_BODY);
+  });
+
 });

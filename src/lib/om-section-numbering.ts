@@ -219,7 +219,7 @@ function collectSiblings(
   customs.forEach((s) => {
     if (s.box || s.page || isSoloPage(s)) return;
     if (s.id === 'c_gap_5_11') return;
-    if (isParentBodyDuplicate(s, parentTitles)) return;
+    if (isParentBodyDuplicate(s, parentTitles, shownParentByTemplate(parentTitles, numberOverrides))) return;
     if (seen.has('c:' + s.id)) return;
     if (depthOf(s.sectionNum) !== depth) return;
     if (parent && !isDirectChildOf(s.sectionNum, parent)) return;
@@ -232,16 +232,41 @@ function collectSiblings(
 }
 
 
+/**
+ * True when `section` is the stored body of a template parent heading (same title *and*
+ * sitting at that parent's own number — template num, or the number it is shown as).
+ * A same-title custom at another position (e.g. Warranty copied to 1.5 while 1.7 remains)
+ * is a real section and must not be absorbed into the parent.
+ * `shownParentByTemplate` maps template parent num → displayed num (e.g. { '1.7': '1.8' }).
+ */
 export function isParentBodyDuplicate(
   section: { id: string; title?: string; level?: number; sectionNum: string },
-  parentTitles: Record<string, string>
+  parentTitles: Record<string, string>,
+  shownParentByTemplate?: Record<string, string>
 ): boolean {
   if (section.id === 'c_gap_5_11') return true;
   const title = (section.title || '').replace(/^\d+(?:\.\d+)*\s+/, '').trim().toLowerCase();
   if (!title) return false;
   if ((section.level || depthOf(section.sectionNum)) === 1) return false;
   if (depthOf(section.sectionNum) !== 2) return false;
-  return Object.values(parentTitles).some((t) => (t || '').trim().toLowerCase() === title);
+  const parentNum = parentNumForTitle(section.title || '', parentTitles);
+  if (!parentNum) return false;
+  const num = String(section.sectionNum || '').trim();
+  const shown = (shownParentByTemplate?.[parentNum] || '').trim();
+  return num === parentNum || (!!shown && num === shown);
+}
+
+/** Displayed numbers for reserved parent headings, keyed by template num. */
+export function shownParentByTemplate(
+  parentTitles: Record<string, string>,
+  numberOverrides?: Record<string, string> | null
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const tn of Object.keys(parentTitles || {})) {
+    const shown = (numberOverrides?.[parentSlotId(tn)] || '').trim();
+    if (shown) out[tn] = shown;
+  }
+  return out;
 }
 
 export function parentNumForTitle(title: string, parentTitles: Record<string, string>): string {
@@ -358,7 +383,7 @@ export function sectionRowsInOrder(
   customs.forEach((s) => {
     if (s.id === 'c_gap_5_11') return;
     if (s.box || s.page || isSoloPage(s)) return;
-    if (isParentBodyDuplicate(s, parentTitles)) return;
+    if (isParentBodyDuplicate(s, parentTitles, shownParentByTemplate(parentTitles, numberOverrides))) return;
     const num = shown(s.id, s.sectionNum);
     const depth = s.level === 1 ? 1 : depthOf(num) || s.level;
     if (!depth) return;

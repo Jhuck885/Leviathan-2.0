@@ -8,6 +8,7 @@ import {
   compareSectionNums,
   displaySectionNum,
   isParentBodyDuplicate,
+  shownParentByTemplate,
   parentSlotId,
   reflowSectionNumbers,
 } from './om-section-numbering';
@@ -91,7 +92,7 @@ function collectRows(model: XrefModel): Row[] {
   });
 
   healed.customs.forEach((s) => {
-    if (s.box || isSoloPage(s) || isParentBodyDuplicate(s, model.parentHeadings)) return;
+    if (s.box || isSoloPage(s) || isParentBodyDuplicate(s, model.parentHeadings, shownParentByTemplate(model.parentHeadings, model.overrides?.numbers))) return;
     rows.push({
       id: s.id,
       num: String(s.sectionNum),

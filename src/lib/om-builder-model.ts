@@ -18,7 +18,7 @@ import {
   normalizeSectionOverrides,
 } from '@/lib/om-section-overrides';
 import { rebucketCustomSections, refileCustomBuckets, isSoloPage } from '@/lib/om-custom-buckets';
-import { isParentBodyDuplicate, parentNumForTitle } from '@/lib/om-section-numbering';
+import { isParentBodyDuplicate, parentNumForTitle, shownParentByTemplate } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum } from '@/lib/om-parent-body';
 import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { looksLikeWrittenSpec, docTypeNameFor } from '@/lib/om-wsp-detect';
@@ -431,7 +431,7 @@ export function applyDraftToState(
         }
         return;
       }
-      if (isParentBodyDuplicate(s, tplForNumbers.parentHeadings)) {
+      if (isParentBodyDuplicate(s, tplForNumbers.parentHeadings, shownParentByTemplate(tplForNumbers.parentHeadings, nextOverrides.numbers))) {
         const parentNum = parentNumForTitle(s.title || '', tplForNumbers.parentHeadings);
         const pid = parentNum ? fieldIdFromSectionNum(parentNum) : '';
         if (pid && (s.content || '').trim()) fieldPatches[pid] = s.content;

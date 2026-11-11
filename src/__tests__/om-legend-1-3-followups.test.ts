@@ -150,7 +150,9 @@ describe('templateLegendCoverage', () => {
 const s21Text = { ...FIELDS, s2_1: 'Two one intro body' };
 const stock13Hidden = overrides({ hidden: stock13 });
 const warrantyDup = { 1: [{ id: 'cw', sectionNum: '1.8', title: 'Warranty and Limitations', content: 'Warranty dup body', level: 2 }] } as Opts['customSections'];
-const warrantyHidden = overrides({ hidden: ['s1_7_1', 's1_7_2'] });
+const warrantyNums = { 'parent:1.7': '1.8' };
+const warrantyShown = overrides({ numbers: warrantyNums });
+const warrantyHidden = overrides({ hidden: ['s1_7_1', 's1_7_2'], numbers: warrantyNums });
 const psFields = {};
 
 describe('legend placement follows what prints', () => {
@@ -228,7 +230,7 @@ describe('legend placement follows what prints', () => {
   });
 
   it('should: a title-duplicate custom prints with its parent intro, and is dropped when the parent is (PS go-by 1.7)', () => {
-    const shown = { ctx: psCtx, fields: psFields, customSections: warrantyDup, mediaMap: { cw: L } };
+    const shown = { ctx: psCtx, fields: psFields, customSections: warrantyDup, mediaMap: { cw: L }, sectionOverrides: warrantyShown };
     const shownHtml = print(shown);
     expect(shownHtml).toContain('Warranty dup body');
     expect(legends(shownHtml)).toBe(legends(print({ ...shown, mediaMap: {} })) + 1);
@@ -341,9 +343,9 @@ describe('builder notice follows print', () => {
   });
 
   it('should: a title-duplicate custom section card follows its parent intro (PS go-by 1.7)', async () => {
-    await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup });
+    await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, sectionOverrides: warrantyShown });
     expect(await legendButtons(sectionEl('cw'))).toBe(1);
-    await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, mediaMap: { cw: L } });
+    await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, mediaMap: { cw: L }, sectionOverrides: warrantyShown });
     expect(cardText('cw')).toContain('prints here');
     await mount({ ctx: psCtx, fields: psFields, customSections: warrantyDup, sectionOverrides: warrantyHidden });
     expect(sectionEl('cw')).toBeTruthy();
