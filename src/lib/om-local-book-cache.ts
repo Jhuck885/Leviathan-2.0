@@ -308,16 +308,32 @@ export function clearBlankUnsaved(store: Pick<Storage, 'removeItem'>, doc: strin
   }
 }
 
-/** Pictures (images and HMI plates) that carry their image data. */
+/** Pictures (figures, HMI plates, and table cell images) that carry their image data. */
 export function pictureCount(map: unknown): number {
   let n = 0;
   if (!map || typeof map !== 'object') return 0;
-  Object.values(map as Record<string, { images?: { dataUrl?: string }[]; hmiPlates?: { dataUrl?: string }[] }>).forEach((m) => {
+  Object.values(
+    map as Record<
+      string,
+      {
+        images?: { dataUrl?: string }[];
+        hmiPlates?: { dataUrl?: string }[];
+        tables?: { cellImages?: (string | null)[][] }[];
+      }
+    >
+  ).forEach((m) => {
     (m?.images || []).forEach((i) => {
       if (i?.dataUrl) n++;
     });
     (m?.hmiPlates || []).forEach((p) => {
       if (p?.dataUrl) n++;
+    });
+    (m?.tables || []).forEach((t) => {
+      (t.cellImages || []).forEach((row) => {
+        (row || []).forEach((src) => {
+          if (typeof src === 'string' && src.length) n++;
+        });
+      });
     });
   });
   return n;

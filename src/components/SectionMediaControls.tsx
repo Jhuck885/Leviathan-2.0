@@ -22,7 +22,7 @@ import {
   removeTableRowAt,
   setTableCellImage,
   tableCellImage,
-  isImageColumnHeader,
+  isImageColumn,
   CELL_IMAGE_MAX_HEIGHT,
   DEFAULT_FIGURE_WIDTH_PCT,
   compressImageToDataUrl,
@@ -1087,7 +1087,7 @@ export function SectionMediaControls({
                     function writeCell(rest: string, choices: typeof parsed.choices) {
                       updateTableCell(tbl.id, ri, ci, serializeCell(rest, choices));
                     }
-                    const showImageField = isImageColumnHeader(tbl.headers[ci]) || !!tableCellImage(tbl, ri, ci);
+                    const showImageField = isImageColumn(tbl, ci) || !!tableCellImage(tbl, ri, ci);
                     const cellImg = tableCellImage(tbl, ri, ci);
                     const cellImgSrc = safeImageSrc(cellImg);
                     return (

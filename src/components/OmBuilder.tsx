@@ -510,17 +510,21 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             isOwner(emailRef.current) &&
             bookRole(ctx.documentNumber, ctx) === 'master';
           setDraftStatus(
-            masterLive
-              ? 'Saved: live for everyone.'
-              : onDrive
-                ? silent
-                  ? 'AutoSaved to Google Drive'
-                  : 'Draft saved to Google Drive.'
-                : silent
-                  ? 'AutoSaved'
-                  : 'Draft saved. Open this number again any time.'
+            !allPicturesSent
+              ? silent
+                ? 'AutoSaved text. Pictures stayed in this browser.'
+                : 'Book text saved. Pictures were too large for one upload and stayed in this browser.'
+              : masterLive
+                ? 'Saved: live for everyone.'
+                : onDrive
+                  ? silent
+                    ? 'AutoSaved to Google Drive'
+                    : 'Draft saved to Google Drive.'
+                  : silent
+                    ? 'AutoSaved'
+                    : 'Draft saved. Open this number again any time.'
           );
-          clearDraftStatusLater(silent ? 4000 : 8000);
+          clearDraftStatusLater(!allPicturesSent || !silent ? 8000 : 4000);
           return resultFromServerReply({ ok: res.ok, status: res.status, data });
         }
         // An HTTP-OK reply with data.ok false is not a server save either: browser-only.
