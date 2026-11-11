@@ -36,14 +36,14 @@ function imageTable(id = 'timg'): SectionTable {
 }
 
 describe('image table model', () => {
-  it('defaultImageTable is a numbered grid with the four columns and no cellImages', () => {
+  it('defaultImageTable is a grid with Image and Description only, and no cellImages', () => {
     const d = defaultImageTable();
     expect(d.variant).toBe('grid');
-    expect(d.headers).toEqual(['No.', 'Screen', 'Image', 'Description']);
-    expect(d.rows).toEqual([['1', '', '', '']]);
+    expect(d.headers).toEqual(['Image', 'Description']);
+    expect(d.rows).toEqual([['', '']]);
     expect(d).not.toHaveProperty('cellImages');
-    expect(d.imageCols).toEqual([false, false, true, false]);
-    expect(d.colWidths).toEqual([8, 18, 48, 26]);
+    expect(d.imageCols).toEqual([true, false]);
+    expect(d.colWidths).toEqual([65, 35]);
   });
 
   it('row and column add/remove/move keep cellImages aligned; absent stays absent', () => {
@@ -54,43 +54,47 @@ describe('image table model', () => {
     expect(moveTableRow(plain, 0, 1)).not.toHaveProperty('cellImages');
     expect(removeTableRowAt(plain, 0)).not.toHaveProperty('cellImages');
 
-    let t = setTableCellImage(imageTable(), 0, 2, PIXEL);
-    expect(t.cellImages?.[0]?.[2]).toBe(PIXEL);
+    let t = setTableCellImage(imageTable(), 0, 0, PIXEL);
+    expect(t.cellImages?.[0]?.[0]).toBe(PIXEL);
+    t.rows[0][1] = 'Home';
     t = appendTableRow(t);
     expect(t.rows).toHaveLength(2);
-    expect(t.rows[1][0]).toBe('2');
+    expect(t.rows[1]).toEqual(['', '']);
     expect(t.cellImages).toHaveLength(2);
-    expect(t.cellImages?.[1]?.[2]).toBeFalsy();
-    expect(t.cellImages?.[0]?.[2]).toBe(PIXEL);
+    expect(t.cellImages?.[1]?.[0]).toBeFalsy();
+    expect(t.cellImages?.[0]?.[0]).toBe(PIXEL);
 
-    t = setTableCellImage(t, 1, 2, PIXEL);
+    t = setTableCellImage(t, 1, 0, PIXEL);
+    t.rows[1][1] = 'Alarms';
     const moved = moveTableRow(t, 0, 1);
-    expect(moved.rows[0][0]).toBe('2');
-    expect(moved.cellImages?.[0]?.[2]).toBe(PIXEL);
-    expect(moved.rows[1][0]).toBe('1');
-    expect(moved.cellImages?.[1]?.[2]).toBe(PIXEL);
+    expect(moved.rows[0][1]).toBe('Alarms');
+    expect(moved.cellImages?.[0]?.[0]).toBe(PIXEL);
+    expect(moved.rows[1][1]).toBe('Home');
+    expect(moved.cellImages?.[1]?.[0]).toBe(PIXEL);
 
-    const dropped = dropTableColumn(moved, 2);
-    expect(dropped.headers).toEqual(['No.', 'Screen', 'Description']);
+    const dropped = dropTableColumn(moved, 0);
+    expect(dropped.headers).toEqual(['Description']);
     expect((dropped.cellImages || []).every((row) => (row || []).every((v) => !v))).toBe(true);
 
-    t = setTableCellImage(imageTable(), 0, 2, PIXEL);
+    t = setTableCellImage(imageTable(), 0, 0, PIXEL);
     t = addTableColumn(t, 'Notes');
     expect(t.headers.at(-1)).toBe('Notes');
-    expect(t.cellImages?.[0]?.[2]).toBe(PIXEL);
-    expect(t.cellImages?.[0]?.[4] ?? t.cellImages?.[0]?.[3]).toBeFalsy();
+    expect(t.imageCols).toEqual([true, false, false]);
+    expect(t.cellImages?.[0]?.[0]).toBe(PIXEL);
+    expect(t.cellImages?.[0]?.[1]).toBeFalsy();
+    expect(t.cellImages?.[0]?.[2]).toBeFalsy();
     expect((t.cellImages?.[0] || []).length).toBe(t.headers.length);
 
-    const removed = removeTableRowAt(setTableCellImage(appendTableRow(imageTable()), 0, 2, PIXEL), 0);
+    const removed = removeTableRowAt(setTableCellImage(appendTableRow(imageTable()), 0, 0, PIXEL), 0);
     expect(removed.rows).toHaveLength(1);
     expect((removed.cellImages || []).every((row) => (row || []).every((v) => !v))).toBe(true);
   });
 
   it('setTableCellImage keeps an explicit null when the last image is cleared', () => {
-    const t = setTableCellImage(imageTable(), 0, 2, PIXEL);
-    const cleared = setTableCellImage(t, 0, 2, null);
+    const t = setTableCellImage(imageTable(), 0, 0, PIXEL);
+    const cleared = setTableCellImage(t, 0, 0, null);
     expect(cleared.cellImages).toBeDefined();
-    expect(cleared.cellImages?.[0]?.[2]).toBeNull();
+    expect(cleared.cellImages?.[0]?.[0]).toBeNull();
   });
 });
 
@@ -104,36 +108,36 @@ describe('image table persist and size budget', () => {
   });
 
   it('mediaMapForDraftSave keeps a cell image and dropOversizedDraftImages can clear it', () => {
-    const tbl = setTableCellImage({ id: newTableId(), ...defaultImageTable() }, 0, 2, PIXEL);
+    const tbl = setTableCellImage({ id: newTableId(), ...defaultImageTable() }, 0, 0, PIXEL);
     const saved = mediaMapForDraftSave({ s1: emptyMedia([tbl]) });
-    expect(saved.s1.tables[0].cellImages?.[0]?.[2]).toBe(PIXEL);
+    expect(saved.s1.tables[0].cellImages?.[0]?.[0]).toBe(PIXEL);
 
-    const bulky = setTableCellImage(tbl, 0, 2, `data:image/png;base64,${'A'.repeat(4000)}`);
+    const bulky = setTableCellImage(tbl, 0, 0, `data:image/png;base64,${'A'.repeat(4000)}`);
     const dropped = dropOversizedDraftImages({ s1: emptyMedia([bulky]) }, 100);
-    expect(dropped.s1.tables[0].cellImages?.[0]?.[2]).toBeFalsy();
+    expect(dropped.s1.tables[0].cellImages?.[0]?.[0]).toBeFalsy();
   });
 
   it('shrinkMediaMapForSave walks cell images without inventing the field on other tables', async () => {
     // JPEG under the server budget is kept as-is (no canvas decode), so this stays a unit test.
     const jpeg = 'data:image/jpeg;base64,AAAA';
-    const withImg = setTableCellImage({ id: 'timg', ...defaultImageTable() }, 0, 2, jpeg);
+    const withImg = setTableCellImage({ id: 'timg', ...defaultImageTable() }, 0, 0, jpeg);
     const plain: SectionTable = { id: 'tplain', headers: ['A'], rows: [['1']], variant: 'grid' };
     const out = await shrinkMediaMapForSave({ s1: emptyMedia([withImg, plain]) });
-    expect(out.s1.tables[0].cellImages?.[0]?.[2]).toBe(jpeg);
+    expect(out.s1.tables[0].cellImages?.[0]?.[0]).toBe(jpeg);
     expect(out.s1.tables[1]).not.toHaveProperty('cellImages');
   });
 
   it('draft load fills missing cell image bytes from the older copy', () => {
-    const withImg = setTableCellImage({ id: 'timg', ...defaultImageTable() }, 0, 2, PIXEL);
-    const stripped = { ...withImg, cellImages: [['', '', '', '']] };
+    const withImg = setTableCellImage({ id: 'timg', ...defaultImageTable() }, 0, 0, PIXEL);
+    const stripped = { ...withImg, cellImages: [['', '']] };
     const merged = mergeMediaMaps({ s1: emptyMedia([stripped]) }, { s1: emptyMedia([withImg]) });
-    expect(merged.s1.tables[0].cellImages?.[0]?.[2]).toBe(PIXEL);
+    expect(merged.s1.tables[0].cellImages?.[0]?.[0]).toBe(PIXEL);
 
     const loaded = resolveDraftForLoad(
       { mediaMap: { s1: emptyMedia([stripped]) }, savedAt: '2026-11-11T12:00:00.000Z' },
       { mediaMap: { s1: emptyMedia([withImg]) }, savedAt: '2026-11-11T11:00:00.000Z' }
     );
-    expect(loaded?.mediaMap?.s1.tables[0].cellImages?.[0]?.[2]).toBe(PIXEL);
+    expect(loaded?.mediaMap?.s1.tables[0].cellImages?.[0]?.[0]).toBe(PIXEL);
   });
 });
 
@@ -155,7 +159,7 @@ describe('image table render and text-PDF', () => {
   });
 
   it('an image cell renders a capped img and keeps the Table M-N caption; text-PDF emits the image', () => {
-    const tbl = setTableCellImage({ id: 'timg', ...defaultImageTable(), title: 'HMI Screenshots' }, 0, 2, PIXEL);
+    const tbl = setTableCellImage({ id: 'timg', ...defaultImageTable(), title: 'HMI Screenshots' }, 0, 0, PIXEL);
     const caption = applyTableNumber(tbl.title || '', 12, 1);
     const html = renderSectionTableHtml(tbl, '#00468B', caption);
     expect(html).toContain('Table 12-1');
@@ -163,7 +167,7 @@ describe('image table render and text-PDF', () => {
     expect(html).toContain('class="om-cell-image"');
     expect(html).toContain('max-height:3.8in');
     expect(html).toContain(PIXEL);
-    expect(html).toMatch(/<thead>[\s\S]*No\./);
+    expect(html).toMatch(/<thead>[\s\S]*Image/);
 
     const blocks = blocksFromHtmlForTests(html);
     const imgs = blocks.filter((b) => b.kind === 'img');
@@ -181,12 +185,12 @@ describe('M1 pictureCount includes cell images', () => {
       pdfs: [],
       hmiPlates: [],
     };
-    const tbl = setTableCellImage(imageTable(), 0, 2, PIXEL);
+    const tbl = setTableCellImage(imageTable(), 0, 0, PIXEL);
     const map: MediaMap = { s1: { ...fig, tables: [tbl] } };
     expect(pictureCount(map)).toBe(2);
     expect(pictureCount({ s1: fig })).toBe(1);
 
-    const bulky = setTableCellImage(tbl, 0, 2, `data:image/png;base64,${'A'.repeat(8000)}`);
+    const bulky = setTableCellImage(tbl, 0, 0, `data:image/png;base64,${'A'.repeat(8000)}`);
     const live: MediaMap = { s1: emptyMedia([bulky]) };
     expect(pictureCount(live)).toBe(1);
     const sent = dropOversizedDraftImages(structuredClone(live), 100);
@@ -197,26 +201,26 @@ describe('M1 pictureCount includes cell images', () => {
 
 describe('M2 removed cell images stay removed', () => {
   it('keeps an explicit null after Remove and does not restore it on merge or load', () => {
-    const withImg = setTableCellImage(imageTable(), 0, 2, PIXEL);
-    const removed = setTableCellImage(withImg, 0, 2, null);
+    const withImg = setTableCellImage(imageTable(), 0, 0, PIXEL);
+    const removed = setTableCellImage(withImg, 0, 0, null);
     expect(removed.cellImages).toBeDefined();
-    expect(removed.cellImages?.[0]?.[2]).toBeNull();
+    expect(removed.cellImages?.[0]?.[0]).toBeNull();
 
     const merged = mergeMediaMaps({ s1: emptyMedia([removed]) }, { s1: emptyMedia([withImg]) });
-    expect(merged.s1.tables[0].cellImages?.[0]?.[2]).toBeNull();
+    expect(merged.s1.tables[0].cellImages?.[0]?.[0]).toBeNull();
 
     const loaded = resolveDraftForLoad(
       { mediaMap: { s1: emptyMedia([withImg]) }, savedAt: '2026-11-11T11:00:00.000Z' },
       { mediaMap: { s1: emptyMedia([removed]) }, savedAt: '2026-11-11T12:00:00.000Z' }
     );
-    expect(loaded?.mediaMap?.s1.tables[0].cellImages?.[0]?.[2]).toBeNull();
+    expect(loaded?.mediaMap?.s1.tables[0].cellImages?.[0]?.[0]).toBeNull();
   });
 
   it('still fills a budget-stripped hole and leaves a legacy table without cellImages unchanged', () => {
-    const withImg = setTableCellImage(imageTable(), 0, 2, PIXEL);
-    const stripped: SectionTable = { ...withImg, cellImages: [['', '', '', '']] };
+    const withImg = setTableCellImage(imageTable(), 0, 0, PIXEL);
+    const stripped: SectionTable = { ...withImg, cellImages: [['', '']] };
     const merged = mergeMediaMaps({ s1: emptyMedia([stripped]) }, { s1: emptyMedia([withImg]) });
-    expect(merged.s1.tables[0].cellImages?.[0]?.[2]).toBe(PIXEL);
+    expect(merged.s1.tables[0].cellImages?.[0]?.[0]).toBe(PIXEL);
 
     const plain: SectionTable = { id: 'plain', headers: ['A', 'B'], rows: [['1', '2']], variant: 'grid' };
     const olderWithImg: SectionTable = { ...plain, id: 'plain', cellImages: [[PIXEL, null]] };
@@ -228,58 +232,62 @@ describe('M2 removed cell images stay removed', () => {
 
 describe('S2 cell-image fill follows a stable row identity', () => {
   it('does not fill by index when row count differs and fills a uniquely matched moved row', () => {
-    const base = setTableCellImage(imageTable(), 0, 2, PIXEL);
-    const older = appendTableRow(setTableCellImage(base, 0, 2, PIXEL));
-    older.rows[1] = ['2', 'Alarms', '', 'Alarm list'];
-    older.cellImages = [[null, null, PIXEL, null], [null, null, PIXEL, null]];
-    older.cellImages[1][2] = `data:image/png;base64,BBB`;
+    const older = appendTableRow(setTableCellImage(imageTable(), 0, 0, PIXEL));
+    older.rows[0][1] = 'Home screen';
+    older.rows[1] = ['', 'Alarm list'];
+    older.cellImages = [[PIXEL, null], [`data:image/png;base64,BBB`, null]];
 
     // Newer copy dropped the first row (now only Alarms) and budget-stripped the image.
     const newer: SectionTable = {
       ...older,
-      rows: [['2', 'Alarms', '', 'Alarm list']],
-      cellImages: [['', '', '', '']],
+      rows: [['', 'Alarm list']],
+      cellImages: [['', '']],
     };
     const merged = mergeMediaMaps({ s1: emptyMedia([newer]) }, { s1: emptyMedia([older]) });
     // Must not attach the Home/first-row image (PIXEL) to the Alarms row.
-    expect(merged.s1.tables[0].cellImages?.[0]?.[2]).toBe(`data:image/png;base64,BBB`);
+    expect(merged.s1.tables[0].cellImages?.[0]?.[0]).toBe(`data:image/png;base64,BBB`);
     expect(merged.s1.tables[0].rows).toHaveLength(1);
 
     // No unique row text match and different counts: do not fill.
     const unmatched: SectionTable = {
       ...older,
-      rows: [['9', 'Other', '', '']],
-      cellImages: [['', '', '', '']],
+      rows: [['', 'Other']],
+      cellImages: [['', '']],
     };
     const skipped = mergeMediaMaps({ s1: emptyMedia([unmatched]) }, { s1: emptyMedia([older]) });
-    expect(skipped.s1.tables[0].cellImages?.[0]?.[2]).toBeFalsy();
+    expect(skipped.s1.tables[0].cellImages?.[0]?.[0]).toBeFalsy();
   });
 });
 
 describe('S3 image column identity', () => {
-  it('keeps the upload column after the Image header is renamed', () => {
+  it("keeps the upload column after a fresh table Image header is renamed to Photo", () => {
     const t = imageTable();
-    expect(isImageColumn(t, 2)).toBe(true);
+    expect(t.headers).toEqual(['Image', 'Description']);
+    expect(t.imageCols).toEqual([true, false]);
+    expect(isImageColumn(t, 0)).toBe(true);
     expect(isImageColumn(t, 1)).toBe(false);
-    const renamed: SectionTable = { ...t, headers: ['No.', 'Screen', 'Screenshot', 'Description'] };
-    expect(isImageColumn(renamed, 2)).toBe(true);
-    expect(isImageColumn(renamed, 3)).toBe(false);
+    // Fresh table: no cellImages yet. Identity must follow imageCols, not the header text.
+    const renamed: SectionTable = { ...t, headers: ['Photo', 'Description'] };
+    expect(isImageColumn(renamed, 0)).toBe(true);
+    expect(isImageColumn(renamed, 1)).toBe(false);
     const added = addTableColumn(renamed, 'Notes');
-    expect(isImageColumn(added, 2)).toBe(true);
+    expect(added.imageCols).toEqual([true, false, false]);
+    expect(isImageColumn(added, 0)).toBe(true);
     expect(isImageColumn(added, added.headers.length - 1)).toBe(false);
-    const dropped = dropTableColumn(added, 0);
-    expect(dropped.headers[1]).toBe('Screenshot');
-    expect(isImageColumn(dropped, 1)).toBe(true);
+    const dropped = dropTableColumn(added, 1);
+    expect(dropped.headers[0]).toBe('Photo');
+    expect(dropped.imageCols).toEqual([true, false]);
+    expect(isImageColumn(dropped, 0)).toBe(true);
   });
 });
 
 describe('tighten image validation', () => {
   it('draft persist and book sanitize keep allowed pictures and drop disallowed data URLs', () => {
-    const ok = setTableCellImage(imageTable(), 0, 2, PIXEL);
-    const bad = setTableCellImage(imageTable('tbad'), 0, 2, 'data:image/svg+xml;base64,PHN2Zy8+');
+    const ok = setTableCellImage(imageTable(), 0, 0, PIXEL);
+    const bad = setTableCellImage(imageTable('tbad'), 0, 0, 'data:image/svg+xml;base64,PHN2Zy8+');
     const saved = mediaMapForDraftSave({ s1: emptyMedia([ok, bad]) });
-    expect(saved.s1.tables[0].cellImages?.[0]?.[2]).toBe(PIXEL);
-    expect(saved.s1.tables[1].cellImages?.[0]?.[2]).toBeFalsy();
+    expect(saved.s1.tables[0].cellImages?.[0]?.[0]).toBe(PIXEL);
+    expect(saved.s1.tables[1].cellImages?.[0]?.[0]).toBeFalsy();
 
     const body = {
       mediaMap: {
@@ -288,7 +296,7 @@ describe('tighten image validation', () => {
       cover: { systemImageDataUrl: 'data:image/svg+xml;base64,PHN2Zy8+' },
     };
     const clean = sanitizeBookImages(body);
-    expect((clean.mediaMap as MediaMap).s1.tables[0].cellImages?.[0]?.[2]).toBeFalsy();
+    expect((clean.mediaMap as MediaMap).s1.tables[0].cellImages?.[0]?.[0]).toBeFalsy();
     expect((clean.cover as { systemImageDataUrl?: string }).systemImageDataUrl).toBeFalsy();
   });
 });

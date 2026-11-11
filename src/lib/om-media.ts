@@ -1334,16 +1334,16 @@ export function defaultTable(): Omit<SectionTable, 'id'> {
   };
 }
 
-/** Numbered grid: No. | Screen | Image | Description. No cellImages until the first upload. */
+/** Grid: Image | Description. No cellImages until the first upload. */
 export function defaultImageTable(): Omit<SectionTable, 'id'> {
-  const headers = ['No.', 'Screen', 'Image', 'Description'];
+  const headers = ['Image', 'Description'];
   return {
     title: '',
     headers,
-    colWidths: [8, 18, 48, 26],
-    rows: [['1', '', '', '']],
+    colWidths: [65, 35],
+    rows: [['', '']],
     variant: 'grid',
-    imageCols: [false, false, true, false],
+    imageCols: [true, false],
   };
 }
 
