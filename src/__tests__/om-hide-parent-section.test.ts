@@ -9,7 +9,9 @@ import { idsForSectionHide, isHiddenParentGroup } from '@/lib/om-hide-sections';
 import { addCustomEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } from '@/lib/om-builder-edits';
 import { buildEffectiveToc, emptySectionOverrides } from '@/lib/om-section-overrides';
 import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
-import { emptyCover } from '@/lib/om-front-matter';
+import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
+import { removedItems, restoreRemoved } from '@/lib/om-restore-removed';
+import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
 const tpl = getOmTemplate('FB', {
@@ -19,6 +21,36 @@ const tpl = getOmTemplate('FB', {
 } as never);
 
 const MOVED_BODY = 'Moved copy body — must stay';
+
+const FB_CTX = {
+  projectType: 'FB',
+  docType: 'OMM',
+  psTemplateId: 'ps-go-by',
+  documentNumber: 'FB-9999997-OMM-REV0',
+  client: 'E2E',
+  description: 'same-title',
+} as OmBuilderContext;
+
+function titleOf(id: string): string {
+  const hit = tpl.fixed.find(([f]) => f === id);
+  if (hit) return hit[3];
+  const num = id.startsWith('parent:') ? id.slice(7) : id.replace(/^s/, '').replace(/_/g, '.');
+  return tpl.parentHeadings[num] || id;
+}
+
+function printHtml(customs: Record<number, CustomSection[]>, hidden: string[], numbers: Record<string, string>) {
+  return buildOmDocumentHtml({
+    ctx: FB_CTX as never,
+    cover: emptyCover(),
+    revisionRows: defaultRevisionRows(FB_CTX as never),
+    fields: Object.fromEntries(tpl.fixed.map(([id]) => [id, 'Body of ' + id])),
+    fixed: tpl.fixed,
+    customSections: customs as never,
+    mediaMap: {},
+    sectionOverrides: { ...emptySectionOverrides(), hidden, numbers },
+  });
+}
+
 
 function bookWithMovedCopy() {
   const inserted = addCustomEdit(tpl.fixed, builderEditState({}, { numbers: {}, hidden: [] }), {
@@ -250,6 +282,87 @@ describe('deleting a template parent heading (Warranty 1.7)', () => {
       .find((s) => s.id === copy.id);
     expect(afterOpen).toMatchObject({ id: copy.id, title: 'Warranty and Limitations', content: MOVED_BODY });
     expect((openedFields['s1_7'] || '').trim()).not.toBe(MOVED_BODY);
+  });
+
+
+  it('hide then restore via the single 1.7 list row brings heading + kids back on canvas, print, and nav; Restore all still works', () => {
+    const inserted = addCustomEdit(tpl.fixed, builderEditState({}, { numbers: {}, hidden: [] }), {
+      major: 1,
+      contextNum: '1.4',
+      level: 2,
+      title: 'Warranty and Limitations',
+      content: MOVED_BODY,
+    });
+    if ('refused' in inserted) throw new Error('insert refused');
+    const customs = zipBuilderEdit({}, inserted, tpl.fixed);
+    const copy = Object.values(customs)
+      .flat()
+      .find((s) => s.title === 'Warranty and Limitations' && s.content === MOVED_BODY);
+    if (!copy) throw new Error('same-title copy missing');
+
+    const e = hideSectionsEdit(tpl, builderEditState(customs, { numbers: inserted.numbers, hidden: [] }), ['s1_7']);
+    expect(e.hidden).toEqual(expect.arrayContaining(['s1_7', 'parent:1.7', 's1_7_1', 's1_7_2']));
+    expect(e.hidden).not.toContain(copy.id);
+    expect(isHiddenParentGroup('1.7', e.hidden)).toBe(true);
+
+    const list = removedItems(tpl.fixed, e.hidden, titleOf);
+    const warrantyRows = list.filter((i) => i.num === '1.7');
+    expect(warrantyRows).toHaveLength(1);
+    expect(warrantyRows[0]).toMatchObject({ num: '1.7', title: 'Warranty and Limitations' });
+    expect(new Set(list.map((i) => i.num)).size).toBe(list.length);
+
+    const layout = {
+      fixed: tpl.fixed,
+      customs: Object.values(zipBuilderEdit(customs, e, tpl.fixed)).flat(),
+      numberOverrides: e.numbers,
+      parentTitles: tpl.parentHeadings,
+    };
+    const viaRow = restoreRemoved(layout, e.hidden, [warrantyRows[0].id]);
+    expect(viaRow.hidden).not.toEqual(expect.arrayContaining(['s1_7', 'parent:1.7', 's1_7_1', 's1_7_2']));
+    expect(viaRow.hidden).not.toContain(copy.id);
+    expect(isHiddenParentGroup('1.7', viaRow.hidden)).toBe(false);
+
+    const restoredCustoms = zipBuilderEdit(customs, { ...e, hidden: viaRow.hidden, numbers: viaRow.numberOverrides, customs: viaRow.customs }, tpl.fixed);
+    const kept = Object.values(restoredCustoms)
+      .flat()
+      .find((s) => s.id === copy.id);
+    expect(kept).toMatchObject({ id: copy.id, title: 'Warranty and Limitations', content: MOVED_BODY });
+
+    const toc = buildEffectiveToc(
+      tpl.officialToc,
+      tpl.fixed,
+      { ...emptySectionOverrides(), hidden: viaRow.hidden, numbers: viaRow.numberOverrides },
+      restoredCustoms as never,
+      tpl.parentHeadings
+    );
+    expect(toc.some((r) => r.id === copy.id && r.title === 'Warranty and Limitations')).toBe(true);
+    expect(toc.some((r) => (r.id === 'parent:1.7' || r.id === 's1_7') && r.title === 'Warranty and Limitations')).toBe(true);
+    expect(toc.some((r) => r.id === 's1_7_1' || /Limitation of Liability/i.test(r.title))).toBe(true);
+    expect(toc.some((r) => r.id === 's1_7_2' || /Exclusions/i.test(r.title))).toBe(true);
+
+    const html = printHtml(restoredCustoms, viaRow.hidden, viaRow.numberOverrides);
+    expect(html).toMatch(/Section\s+1\.\d+\s+Warranty and Limitations/);
+    expect(html).toMatch(/Limitation of Liability/);
+    expect(html).toMatch(/Exclusions/);
+    expect(html).toContain(MOVED_BODY);
+
+    const viaAll = restoreRemoved(
+      layout,
+      e.hidden,
+      list.filter((i) => !i.heading).map((i) => i.id)
+    );
+    expect(isHiddenParentGroup('1.7', viaAll.hidden)).toBe(false);
+    expect(viaAll.hidden).not.toEqual(expect.arrayContaining(['s1_7', 'parent:1.7', 's1_7_1', 's1_7_2']));
+    const allToc = buildEffectiveToc(
+      tpl.officialToc,
+      tpl.fixed,
+      { ...emptySectionOverrides(), hidden: viaAll.hidden, numbers: viaAll.numberOverrides },
+      zipBuilderEdit(customs, { ...e, hidden: viaAll.hidden, numbers: viaAll.numberOverrides, customs: viaAll.customs }, tpl.fixed) as never,
+      tpl.parentHeadings
+    );
+    expect(allToc.some((r) => r.id === 'parent:1.7' || r.id === 's1_7')).toBe(true);
+    expect(allToc.some((r) => r.id === 's1_7_1')).toBe(true);
+    expect(allToc.some((r) => r.id === copy.id)).toBe(true);
   });
 
 });

@@ -168,7 +168,8 @@ export function restoreClosure(ids: string[], hiddenIds: string[], fixed: FixedS
       if (out.has(other)) return;
       const o = templateNumOf(other, fixed);
       if (!o) return;
-      if (num.startsWith(o + '.') || o.startsWith(num + '.')) out.add(other);
+      // Same template num (s1_7 and parent:1.7) or a dotted prefix (parent/child).
+      if (o === num || num.startsWith(o + '.') || o.startsWith(num + '.')) out.add(other);
     });
   });
   return hiddenIds.filter((id) => out.has(id));
@@ -407,7 +408,32 @@ export function removedItems(fixed: FixedSection[], hiddenIds: string[], titleOf
     seen.add(id);
     items.push({ id, num, title: titleOf(id), depth: depthOf(num) || 2, heading: true });
   });
-  return items.sort((a, b) => compareSectionNums(a.num, b.num) || (a.heading ? -1 : b.heading ? 1 : 0));
+  items.sort((a, b) => compareSectionNums(a.num, b.num) || (a.heading ? -1 : b.heading ? 1 : 0));
+  // sN and parent:N share a template num: one list row (the reserved-parent heading when all kids are off the page).
+  const hiddenSet = new Set(hiddenIds);
+  const reserved = inferReservedParents(fixed);
+  const nums: string[] = [];
+  const byNum = new Map<string, RemovedItem[]>();
+  items.forEach((item) => {
+    const group = byNum.get(item.num);
+    if (group) group.push(item);
+    else {
+      byNum.set(item.num, [item]);
+      nums.push(item.num);
+    }
+  });
+  return nums.map((num) => {
+    const group = byNum.get(num) as RemovedItem[];
+    const kids = fixed.filter(([, , n]) => n.startsWith(num + '.'));
+    const allKidsHidden = kids.length > 0 && kids.every(([id]) => hiddenSet.has(id));
+    if (reserved.includes(num) && allKidsHidden) {
+      const id = parentSlotId(num);
+      const titled = group.find((g) => g.id === id) || group[0];
+      return { id, num, title: titleOf(id) || titled.title, depth: depthOf(num) || titled.depth || 2, heading: true };
+    }
+    if (group.length === 1) return group[0];
+    return group.find((g) => g.heading || g.id === parentSlotId(num)) || group[0];
+  });
 }
 
 /** The overrides with removedUnder set, or without the field when there is no record. */
