@@ -10,7 +10,7 @@ import { addCustomEdit, builderEditState, hideSectionsEdit, zipBuilderEdit } fro
 import { buildEffectiveToc, emptySectionOverrides } from '@/lib/om-section-overrides';
 import { applyDraftToState, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
-import { removedItems, restoreRemoved } from '@/lib/om-restore-removed';
+import { removedItems, removedSectionCount, restoreRemoved } from '@/lib/om-restore-removed';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import type { CustomSection } from '@/components/OmSectionInsert';
 
@@ -363,6 +363,34 @@ describe('deleting a template parent heading (Warranty 1.7)', () => {
     expect(allToc.some((r) => r.id === 'parent:1.7' || r.id === 's1_7')).toBe(true);
     expect(allToc.some((r) => r.id === 's1_7_1')).toBe(true);
     expect(allToc.some((r) => r.id === copy.id)).toBe(true);
+  });
+
+
+  it('removed counts match main: a parent heading with kids counts the sections once (aliases do not inflate "N removed.")', () => {
+    const kids13 = tpl.fixed.filter(([, , n]) => n.startsWith('1.3.')).map(([id]) => id);
+    expect(kids13.length).toBeGreaterThan(0);
+    const list13 = removedItems(tpl.fixed, kids13, titleOf);
+    expect(list13.filter((i) => i.heading).map((i) => i.id)).toEqual(['parent:1.3']);
+    expect(list13.filter((i) => !i.heading).map((i) => i.id)).toEqual(kids13);
+    // Main: Restore removed (n) and "n removed." are both the section count (kids), not hidden ids plus a heading.
+    expect(list13.filter((i) => !i.heading).length).toBe(kids13.length);
+    expect(removedSectionCount(tpl.fixed, kids13)).toBe(kids13.length);
+
+    const inserted = addCustomEdit(tpl.fixed, builderEditState({}, { numbers: {}, hidden: [] }), {
+      major: 1,
+      contextNum: '1.4',
+      level: 2,
+      title: 'Warranty and Limitations',
+      content: MOVED_BODY,
+    });
+    if ('refused' in inserted) throw new Error('insert refused');
+    const customs = zipBuilderEdit({}, inserted, tpl.fixed);
+    const e = hideSectionsEdit(tpl, builderEditState(customs, { numbers: inserted.numbers, hidden: [] }), ['s1_7']);
+    expect(e.hidden).toEqual(expect.arrayContaining(['s1_7', 'parent:1.7', 's1_7_1', 's1_7_2']));
+    const list17 = removedItems(tpl.fixed, e.hidden, titleOf);
+    expect(list17.filter((i) => i.num === '1.7')).toHaveLength(1);
+    expect(list17.filter((i) => !i.heading).map((i) => i.id).sort()).toEqual(['s1_7_1', 's1_7_2']);
+    expect(removedSectionCount(tpl.fixed, e.hidden)).toBe(2);
   });
 
 });

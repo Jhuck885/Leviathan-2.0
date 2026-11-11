@@ -436,6 +436,15 @@ export function removedItems(fixed: FixedSection[], hiddenIds: string[], titleOf
   });
 }
 
+/**
+ * How many removed sections the Restore list and "N removed." count: heading rows are listed
+ * for context but not counted, and sN / parent:N aliases count once (same as on main when a
+ * body-less parent is off the page because its kids were removed).
+ */
+export function removedSectionCount(fixed: FixedSection[], hiddenIds: string[]): number {
+  return removedItems(fixed, hiddenIds, () => '').filter((item) => !item.heading).length;
+}
+
 /** The overrides with removedUnder set, or without the field when there is no record. */
 export function withRemovedUnder<T extends { removedUnder?: RemovedUnder }>(overrides: T, removedUnder: RemovedUnder | undefined): T {
   const out = { ...overrides };
