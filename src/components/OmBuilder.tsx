@@ -1158,10 +1158,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     const layout = { fixed: tpl.fixed, customs: st.customs, numberOverrides: st.numbers, parentTitles: tpl.parentHeadings };
     const removedAfter = recordRemoved(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedAfter);
     const removedUnder = recordRemovedUnder(layout, sectionOverrides.hidden, e.hidden, sectionOverrides.removedUnder);
+    setHiddenSectionIds(e.hidden);
     setCustomSections((cur) => zipBuilderEdit(cur, e, tpl.fixed));
     setSectionOverrides((prev) =>
       withRemovedUnder(withRemovedAfter({ ...prev, hidden: e.hidden, numbers: e.numbers }, removedAfter), removedUnder)
     );
+    markBuilderEdited();
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
   const hideIds = useCallback((ids: string[]) => {
     const st = builderEditState(customSections, { numbers: sectionOverrides.numbers, hidden: sectionOverrides.hidden });
@@ -1174,6 +1176,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     setSectionOverrides((prev) =>
       withRemovedUnder(withRemovedAfter({ ...prev, hidden: e.hidden, numbers: e.numbers }, removedAfter), removedUnder)
     );
+    markBuilderEdited();
   }, [tpl, customSections, sectionOverrides.hidden, sectionOverrides.numbers, sectionOverrides.removedAfter, sectionOverrides.removedUnder]);
   useEffect(() => {
     if (!restoreAllUndo) return;

@@ -39,7 +39,7 @@ import {
   isLandscape,
   isSubsectionNum,
 } from './om-section-overrides';
-import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers } from './om-section-numbering';
+import { compareSectionNums, displaySectionNum, isParentBodyDuplicate, parentNumForTitle, parentSlotId, reflowSectionNumbers, shownParentByTemplate } from './om-section-numbering';
 import { majorEmitStepsFromState } from './om-major-headings';
 import { absorbOutlineGapMedia } from './om-outline-gap-media';
 import { headingMark, resolveXrefPlaceholders, templateParentForDisplay, xrefPlaceholder } from './om-xref';
@@ -289,6 +289,11 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
     tpl.parentHeadings
   );
   const overrides = { ...overridesIn, numbers: healedNumbers.numberOverrides };
+  // Position for parent-body customs: stored shown num or post-reflow shown num.
+  const parentShown = shownParentByTemplate(tpl.parentHeadings, {
+    ...(overridesIn.numbers || {}),
+    ...(overrides.numbers || {}),
+  });
   const safetyLegend = overrides.safetyLegend;
   const home = new Map<string, number>();
   Object.entries(opts.customSections || {}).forEach(([k, list]) => {
@@ -297,7 +302,7 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
   });
   const keptCustoms: Record<number, CustomSec[]> = {};
   healedNumbers.customs.forEach((s) => {
-    if (isParentBodyDuplicate(s, tpl.parentHeadings)) return;
+    if (isParentBodyDuplicate(s, tpl.parentHeadings, parentShown)) return;
     const major = home.has(s.id)
       ? (home.get(s.id) as number)
       : parseInt(String(s.sectionNum).split('.')[0], 10) || 0;
@@ -323,7 +328,7 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
     fixed,
     mediaMap
   );
-  return { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, majorColor, accentColor, customSections };
+  return { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, majorColor, accentColor, customSections, parentShown };
 }
 
 /** The "Table M-N" caption of each grid table, keyed `sectionKey::tableId`, as the printed manual numbers them. */
@@ -350,7 +355,7 @@ export function nextDocumentTableCaption(
 
 export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const { ctx, cover, revisionRows, fields } = opts;
-  const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, majorColor, accentColor, customSections } = printModel(opts);
+  const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, majorColor, accentColor, customSections, parentShown } = printModel(opts);
   const bodyPx = resolveBodyPx(ctx.bodyFontSize);
   // Local only for standard verbiage / HMI plate — not alwaysShow / printModel.
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
@@ -545,7 +550,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       ? Object.values(opts.customSections).flat()
       : []) as CustomSec[];
     extra.forEach((s) => {
-      if (!isParentBodyDuplicate(s, tpl.parentHeadings)) return;
+      if (!isParentBodyDuplicate(s, tpl.parentHeadings, parentShown)) return;
       if (parentNumForTitle(s.title, tpl.parentHeadings) !== parentNum) return;
       noteCovered(s.id);
       printsHere.add(s.id);
@@ -832,7 +837,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       });
 
     underThisMajor.forEach((s) => {
-      if (isParentBodyDuplicate(s, tpl.parentHeadings)) return;
+      if (isParentBodyDuplicate(s, tpl.parentHeadings, parentShown)) return;
       bodyItems.push({ kind: 'custom', section: s });
     });
 
@@ -996,7 +1001,10 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
 
     if (isPs && n === 1 && !wsp) {
       const warrantyKids = ['s1_7_1', 's1_7_2'];
+      const warrantyParentHidden =
+        isHidden(parentSlotId('1.7'), overrides) || isHidden('s1_7', overrides);
       if (
+        !warrantyParentHidden &&
         warrantyKids.some(
           (k) => !isHidden(k, overrides) && (getVal(k) || sectionHasMedia(mediaMap, k))
         )

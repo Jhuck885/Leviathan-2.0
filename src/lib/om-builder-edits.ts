@@ -2,7 +2,7 @@ import type { CustomSection } from '@/components/OmSectionInsert';
 import type { FixedSection, SectionLevel } from './om-template';
 import { changeCustomLevel } from './om-change-level';
 import { zipCustomSections } from './om-custom-buckets';
-import { mergeHidden } from './om-hide-sections';
+import { idsForSectionHide, mergeHidden } from './om-hide-sections';
 import { displayDensifiedFromState, type MajorHeadingInput } from './om-major-headings';
 import { deleteCustomAndResequence, insertCustomAfter, moveCustomSibling, reflowSectionNumbers } from './om-section-numbering';
 
@@ -55,7 +55,7 @@ export function hideSectionsEdit(
   st: BuilderEditState,
   ids: string[]
 ): BuilderEdit {
-  const hidden = mergeHidden(st.hidden, ids);
+  const hidden = mergeHidden(st.hidden, ids.flatMap((id) => idsForSectionHide(tpl.fixed, id)));
   const flowed = reflowSectionNumbers(tpl.fixed, st.customs, st.numbers, hidden, tpl.parentHeadings);
   return edit(st, flowed.customs, flowed.numberOverrides, hidden);
 }

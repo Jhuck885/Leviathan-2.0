@@ -27,3 +27,40 @@ export function idsExceptIntroduction(fixed: FixedSection[]): string[] {
 export function mergeHidden(current: string[], add: string[]): string[] {
   return Array.from(new Set([...(current || []), ...add]));
 }
+
+/**
+ * Ids to hide when the user deletes a section.
+ * A synthetic parent heading (canvas id s1_7 or slot parent:1.7, with kids s1_7_1 / s1_7_2
+ * and no fixed row of its own) also hides its template descendants. Custom sections are
+ * not included — a moved/copied section with the same title keeps its own id.
+ * A real fixed leaf (s1_7_1) hides only itself.
+ */
+export function idsForSectionHide(fixed: FixedSection[], id: string): string[] {
+  const ids = new Set<string>([id]);
+  const templateNum = templateNumForParentHide(fixed, id);
+  if (!templateNum) return [id];
+  ids.add('parent:' + templateNum);
+  ids.add('s' + templateNum.replace(/\./g, '_'));
+  const prefix = templateNum + '.';
+  for (const [fid, , num] of fixed) {
+    if (num === templateNum || num.startsWith(prefix)) ids.add(fid);
+  }
+  return Array.from(ids);
+}
+
+function templateNumForParentHide(fixed: FixedSection[], id: string): string | null {
+  if (id.startsWith('parent:')) return id.slice('parent:'.length);
+  if (!id.startsWith('s')) return null;
+  if (fixed.some(([fid]) => fid === id)) return null;
+  const num = id.slice(1).replace(/_/g, '.');
+  if (!/^\d+(\.\d+)+$/.test(num)) return null;
+  const prefix = num + '.';
+  return fixed.some(([, , n]) => n === num || n.startsWith(prefix)) ? num : null;
+}
+
+/** True when the subgroup's parent heading was deleted (either canvas id or parent slot). */
+export function isHiddenParentGroup(key: string, hidden: string[] | undefined | null): boolean {
+  const k = String(key || '').trim();
+  if (!k || !Array.isArray(hidden)) return false;
+  return hidden.includes('parent:' + k) || hidden.includes('s' + k.replace(/\./g, '_'));
+}
