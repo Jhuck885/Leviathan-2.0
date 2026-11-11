@@ -62,7 +62,7 @@ describe('verbatim number parity (field / cover / header)', () => {
       const want = printedDocNumber(n);
       expect(want).toBe(n);
       const header = pageHeaderHtml('PS', n);
-      expect(header).toContain(want);
+      expect(header.replace(/<wbr>/g, "")).toContain(want);
       const cover = renderCoverPageHtml(
         { documentNumber: n, projectType: 'PS', projectNumber: '9999997', client: '', description: '' },
         { ...emptyCover(), projectTitle: 'Site', systemSpecs: '', numberLineAbove: 'SHOULD_NOT_PRINT', numberLineBelow: 'SHOULD_NOT_PRINT' }

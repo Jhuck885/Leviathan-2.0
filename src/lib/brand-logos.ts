@@ -10,6 +10,10 @@ export { FTX_LOGO_DATA, WET_LOGO_DATA };
 export const HEADER_LOGO_HEIGHT = 34;
 
 
+/** Running-header document number size. Every O&M builder and book type, builder HTML and print CSS. */
+export const HEADER_DOC_NUMBER_PT = 11;
+
+
 export const COVER_LOGO_HEIGHT = 48;
 
 

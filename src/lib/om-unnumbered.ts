@@ -52,6 +52,37 @@ export function printedDocNumber(documentNumber: string | null | undefined): str
   return displayDocNumber(documentNumber) || 'O&M Manual';
 }
 
+const HEADER_DOC_HYPHEN = /[\u002d\u2013\u2014\u2212]/;
+
+function escHeaderDocNumber(s: string): string {
+  return String(s || '')
+    .replace(/&/g, '&' + 'amp;')
+    .replace(/</g, '&' + 'lt;')
+    .replace(/>/g, '&' + 'gt;')
+    .replace(/"/g, '&' + 'quot;');
+}
+
+/**
+ * Running-header document number as HTML: the printed number, escaped, with a
+ * `<wbr>` after each hyphen so a long number wraps at a hyphen only. The stored
+ * number is unchanged; `textContent` has no extra characters.
+ */
+export function headerDocNumberInnerHtml(documentNumber: string | null | undefined): string {
+  const title = printedDocNumber(documentNumber);
+  let out = '';
+  for (let i = 0; i < title.length; i++) {
+    const ch = title[i];
+    out += escHeaderDocNumber(ch);
+    if (HEADER_DOC_HYPHEN.test(ch) && i < title.length - 1) out += '<wbr>';
+  }
+  return out;
+}
+
+/** Replace an `.om-doc-number` element's children with hyphen-break HTML from its text. */
+export function applyHeaderDocNumberBreaks(el: Element): void {
+  el.innerHTML = headerDocNumberInnerHtml(el.textContent || '');
+}
+
 /**
  * On-screen names for specific unnumbered books, keyed by their placeholder key. Display only:
  * the stored number, ctx and content are untouched, and print output still uses the stored fields.

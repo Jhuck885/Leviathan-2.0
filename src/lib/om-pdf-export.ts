@@ -9,7 +9,7 @@ import {
   listUnpublishableAttachments,
 } from './om-pdf-publish';
 import { buildPackRefs, requestAttachPublish } from './om-publish-attach-client';
-import { brandHeadingColor, brandPageRule, brandTableBlue, HEADER_LOGO_HEIGHT, isWetProject, WET_DEEP_BLUE } from './brand-logos';
+import { brandHeadingColor, brandPageRule, brandTableBlue, HEADER_DOC_NUMBER_PT, HEADER_LOGO_HEIGHT, isWetProject, WET_DEEP_BLUE } from './brand-logos';
 import { applyMeasuredTocPages, withoutHiddenSections } from './om-toc-paginate';
 import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
 import type { SectionOverrides } from './om-section-overrides';
@@ -109,7 +109,13 @@ export function buildPrintCss(brandBlue: string, projectType = '', bodyFontSize?
   }
   #om-root .om-doc-number {
     font-family: ${OM_PRINT_FONT} !important;
-    white-space: nowrap !important;
+    font-size: ${HEADER_DOC_NUMBER_PT}pt !important;
+    white-space: normal !important;
+    word-break: keep-all !important;
+    overflow-wrap: normal !important;
+    hyphens: none !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
   }
   .om-cover {
     /* Hard break on the page wrapper — never pair with overflow:hidden (Chromium). */
@@ -189,9 +195,10 @@ export function buildPrintCss(brandBlue: string, projectType = '', bodyFontSize?
     overflow: visible !important; height: auto !important;
   }
   table.om-print-shell > thead > tr > td {
-    height: ${logoH + 18}px !important;
+    height: auto !important;
+    min-height: ${logoH + 18}px !important;
     padding: 0 0 6px 0 !important;
-    overflow: hidden !important;
+    overflow: visible !important;
     background: #fff !important;
   }
   table.om-print-shell > tbody > tr.om-shell-keep { page-break-inside: avoid !important; break-inside: avoid !important; }
@@ -199,23 +206,25 @@ export function buildPrintCss(brandBlue: string, projectType = '', bodyFontSize?
   .om-print-thead-header {
     display: flex !important; justify-content: space-between !important; align-items: center !important;
     box-sizing: border-box !important;
-    height: ${logoH + 14}px !important; min-height: ${logoH + 14}px !important;
-    padding: 0 0 8px 0 !important; border-bottom: ${rule} !important; overflow: hidden !important; background: #fff !important;
+    height: auto !important; min-height: ${logoH + 14}px !important;
+    padding: 0 0 8px 0 !important; border-bottom: ${rule} !important; overflow: visible !important; background: #fff !important;
     -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important;
   }
+  .om-print-thead-header > div { display: none !important; }
   .om-print-thead-header img { height: ${logoH}px !important; width: auto !important; max-width: 42% !important; float: none !important; display: block !important; flex: 0 0 auto !important; }
   .om-print-thead-header span,
   .om-print-thead-header .om-doc-number {
     float: none !important; display: block !important; flex: 1 1 auto !important;
-    margin: 0 0 0 10px !important; max-width: none !important; width: auto !important;
-    font-size: 7.5px !important; color: #333 !important; line-height: 1.15 !important;
+    margin: 0 0 0 10px !important; max-width: none !important; width: auto !important; min-width: 0 !important;
+    font-size: ${HEADER_DOC_NUMBER_PT}pt !important; color: #333 !important; line-height: 1.15 !important;
     text-align: right !important; font-weight: 600 !important;
-    white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important;
+    white-space: normal !important; word-break: keep-all !important; overflow-wrap: normal !important;
+    hyphens: none !important; overflow: visible !important; text-overflow: clip !important;
     font-family: ${OM_PRINT_FONT} !important;
   }
   .om-print-thead-header::after { content: none !important; display: none !important; }
   .om-page-header { display: none !important; }
-  .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; margin-bottom: 14px !important; padding-bottom: 8px !important; border-bottom: ${rule} !important; overflow: hidden !important; }
+  .om-revision .om-page-header, .om-toc .om-page-header { display: block !important; margin-bottom: 14px !important; padding-bottom: 8px !important; border-bottom: ${rule} !important; overflow: visible !important; }
   .om-revision .om-page-header img, .om-toc .om-page-header img { height: ${logoH}px !important; width: auto !important; max-width: 48% !important; }
   ${dataTable} {
     border-collapse: collapse !important; border-spacing: 0 !important; table-layout: fixed !important;
