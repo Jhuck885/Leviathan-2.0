@@ -26,7 +26,7 @@ import { OmNavPane, CANVAS_ROOT_ID } from './OmNavPane';
 import { useNavPaneFlag } from '@/lib/om-nav-pane-state';
 import { OmStripToIntro } from './OmStripToIntro';
 import { OmRestoreRemoved } from './OmRestoreRemoved';
-import type { RemovedItem } from '@/lib/om-restore-removed';
+import { removedSectionCount, type RemovedItem } from '@/lib/om-restore-removed';
 import { OmTocPanel } from './OmTocPanel';
 import {
   type MediaMap,
@@ -74,6 +74,7 @@ import {
 import { isOrphanPage, pageAnchorKeys, pageAnchorNum, pageIsAt } from '@/lib/om-page-anchors';
 import { customsBetween } from '@/lib/om-section-numbering';
 import { fieldIdFromSectionNum, groupNeedsParentBody, impliedParentNum } from '@/lib/om-parent-body';
+import { isHiddenParentGroup } from '@/lib/om-hide-sections';
 import { displaySubGroupLabel, subgroupTitleOnly, titleFromTemplateLabel } from '@/lib/om-subgroup-label';
 import type { OmBuilderContext } from '@/lib/om-builder-model';
 import { OM_BODY_CSS_VAR, OM_BODY_TYPO, resolveBodyPx } from '@/lib/om-body-typo';
@@ -703,7 +704,7 @@ export function OmBuilderCanvas(props: {
         />
 
         <OmStripToIntro
-          hiddenCount={sectionOverrides.hidden.length}
+          hiddenCount={removedSectionCount(tpl.fixed, sectionOverrides.hidden)}
           onKeepIntro={() => hideIds(idsExceptIntroduction(tpl.fixed))}
           onRemoveAll={() => hideIds(idsForAllSections(tpl.fixed, tpl.majorSectionCount))}
           hiddenIds={sectionOverrides.hidden}
@@ -809,11 +810,21 @@ export function OmBuilderCanvas(props: {
             sectionOverrides
           );
           const filteredSubs = subs
-            .map((sub) => ({
-              ...sub,
-              fields: sub.fields.filter(([id]) => id !== majorId && !isHidden(id, sectionOverrides)),
-            }))
-            .filter((sub) => sub.fields.length > 0 || groupNeedsParentBody(sub.key, [], tpl.fixed));
+            .map((sub) => {
+              const parentHidden = isHiddenParentGroup(sub.key, sectionOverrides.hidden);
+              return {
+                ...sub,
+                fields: sub.fields.filter(
+                  ([id]) => id !== majorId && !isHidden(id, sectionOverrides) && !parentHidden
+                ),
+              };
+            })
+            .filter(
+              (sub) =>
+                sub.fields.length > 0 ||
+                (!isHiddenParentGroup(sub.key, sectionOverrides.hidden) &&
+                  groupNeedsParentBody(sub.key, [], tpl.fixed))
+            );
 
           // Place by the renumbered copy the nav/TOC use; paint and edit the stored rows by id.
           const storedById = new Map((customSections[major] || []).map((c) => [c.id, c]));
