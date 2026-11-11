@@ -6,6 +6,7 @@ import {
   brandHeaderLogoDataUrl,
   brandLogoDataUrl,
   brandPageRule,
+  HEADER_DOC_NUMBER_PT,
   HEADER_LOGO_HEIGHT,
 } from './brand-logos';
 import { coverJobTitle } from './om-cover-title';
@@ -274,7 +275,7 @@ export function pageHeaderHtml(projectType: string, documentNumber: string, wetT
     'px;width:auto;max-width:40%;float:left;display:block;border:0;" />' +
     '<span class="om-doc-number" style="' +
     'display:block;margin-left:42%;text-align:right;' +
-    'font-size:8px;color:#1C1C1C;font-weight:700;' +
+    'font-size:' + HEADER_DOC_NUMBER_PT + 'pt;color:#1C1C1C;font-weight:700;' +
     'font-family:Courier New,Courier,monospace;' +
     'line-height:1.3;white-space:normal;word-break:break-word;">' +
     esc(title) +

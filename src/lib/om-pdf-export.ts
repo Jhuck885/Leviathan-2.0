@@ -9,7 +9,7 @@ import {
   listUnpublishableAttachments,
 } from './om-pdf-publish';
 import { buildPackRefs, requestAttachPublish } from './om-publish-attach-client';
-import { brandHeadingColor, brandPageRule, brandTableBlue, HEADER_LOGO_HEIGHT, isWetProject, WET_DEEP_BLUE } from './brand-logos';
+import { brandHeadingColor, brandPageRule, brandTableBlue, HEADER_DOC_NUMBER_PT, HEADER_LOGO_HEIGHT, isWetProject, WET_DEEP_BLUE } from './brand-logos';
 import { applyMeasuredTocPages, withoutHiddenSections } from './om-toc-paginate';
 import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
 import type { SectionOverrides } from './om-section-overrides';
@@ -109,6 +109,7 @@ export function buildPrintCss(brandBlue: string, projectType = '', bodyFontSize?
   }
   #om-root .om-doc-number {
     font-family: ${OM_PRINT_FONT} !important;
+    font-size: ${HEADER_DOC_NUMBER_PT}pt !important;
     white-space: nowrap !important;
   }
   .om-cover {
@@ -208,7 +209,7 @@ export function buildPrintCss(brandBlue: string, projectType = '', bodyFontSize?
   .om-print-thead-header .om-doc-number {
     float: none !important; display: block !important; flex: 1 1 auto !important;
     margin: 0 0 0 10px !important; max-width: none !important; width: auto !important;
-    font-size: 7.5px !important; color: #333 !important; line-height: 1.15 !important;
+    font-size: ${HEADER_DOC_NUMBER_PT}pt !important; color: #333 !important; line-height: 1.15 !important;
     text-align: right !important; font-weight: 600 !important;
     white-space: nowrap !important; word-break: normal !important; overflow-wrap: normal !important;
     font-family: ${OM_PRINT_FONT} !important;

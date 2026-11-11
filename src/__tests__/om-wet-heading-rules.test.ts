@@ -105,26 +105,26 @@ const colorsOf = (html: string, re: RegExp) => [...new Set([...html.matchAll(re)
 const headingColors = (html: string) => colorsOf(html, /<strong style="color:(#[0-9A-Fa-f]{6});">Section \d+(?:\.0)? /g);
 const h2Colors = (html: string) => colorsOf(html, /<h2 [^>]*class="om-major-heading" style="[^"]*color:(#[0-9A-Fa-f]{6})/g);
 
-// sha256 of main 0a7d02a's output for the same inputs (print CSS, running header, document HTML, text PDF).
+// sha256 of print CSS, running header, document HTML, text PDF. Rebaselined for header doc-number 11 pt; text PDF unchanged.
 const MAIN: Record<'ftx' | 'mci' | 'floboy', Record<'css' | 'header' | 'html' | 'pdf', string>> = {
   ftx: {
-    css: 'e402586ce78afaa2aff7fa5943fe8259aa26e8d091c521fb2c45fcf64f3437ff',
-    header: 'ebcee828acbcdcc686d3b5414367e43b403c4c3025c8fa09674946b003cc7f9b',
+    css: 'd19463e98d3e6ef2cd772a17f137a9e6b1148a5605e678bad3df16275d8e0689',
+    header: '7bbaf7e80596ec940ce3a9ba48106367452e427c50163958fc7ac900fa371ae6',
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11).
-    html: '8f8a25c897819262900983a116a09c07803ceb7c85aeb28ff96ded24632613ca',
+    html: 'ac9dd446d0358f4f6ddea2c0b51c28ae01d2bea3fa536e0bbec5f4f5a4ff1ae2',
     pdf: 'bcfe9701649563b8a82db18e07f64bb4904793ab8ed0b3556fce75b9641505b4',
   },
   mci: {
-    css: '3bafcbec16437e1b416332137866878dcc13b5f617a1d48e17868b3b80bd98cf',
-    header: 'ec98916ea70c5d050e43df3c0ebb6534e67a3805f4b274e8d5ff78398da19ea6',
-    html: '62a37f871cc7d9714dd616e5766703d9a1e1c0e8a8f05ab4346e59c88b80da19', // OM_BODY_TYPO body 13px
+    css: 'cbe9992bfb75a6d3e920c3eb471c26f9472ee6286cd324d61e01a8b2c6328259',
+    header: '512d492d0d59eb6529719869ef11c9e8a725cb5ebff7d48982e9c896d2a5370f',
+    html: 'f57c8230b1d98ff47a5a1d85817d9cad6036f680babe0d3f685fe9557fedec02', // OM_BODY_TYPO body 13px
     pdf: '41b9b31908fdbbe791d79d451c01b2fb6ba8f492e97b0674d9d26f060fc784ae',
   },
   floboy: {
     // Rebaselined for OM_BODY_TYPO body 13px (+2 from 11). FloBoy accents/logo unchanged.
-    css: 'e402586ce78afaa2aff7fa5943fe8259aa26e8d091c521fb2c45fcf64f3437ff',
-    header: '4171796624b14fea83435001602c094ce02309d6bb43366667469a8e929a938f',
-    html: '88935e572f7276130cbbb502336496944655646ab9b4b3bf6ecdac7eae81ac4d',
+    css: 'd19463e98d3e6ef2cd772a17f137a9e6b1148a5605e678bad3df16275d8e0689',
+    header: '42123b65f526cdc78a1877e8f353ec660118e6604d8b0cc3969bbb74896ba95e',
+    html: '6c69c71dace2ca581f4237fae5d149c56de2d65c27a2432e83d2a692effaab52',
     pdf: '9087c426dccccaf2a3c18e8d2b26f7c4640869b313b7f25b49491c4eb9e2e6bc',
   },
 };
