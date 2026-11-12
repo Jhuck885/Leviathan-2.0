@@ -16,6 +16,7 @@ vi.mock('@/lib/om-pdf-write', async (importOriginal) => ({
 }));
 
 import { brandTableBlue } from '@/lib/brand-logos';
+import { brandProjectType } from '@/lib/om-brand-resolve';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { pageHeaderHtml } from '@/lib/om-front-matter';
 import { isMntFilterExport } from '@/lib/om-mnt-prune';
@@ -59,7 +60,7 @@ async function textPdf(html: string, filename: string, book: PrintBook): Promise
   saved.bytes = [];
   const open = vi.spyOn(window, 'open').mockReturnValue(null);
   try {
-    await expect(exportOmPdf(html, filename, book.mediaMap, book.ctx.projectType, book.sectionOverrides)).rejects.toThrow(/Pop-up blocked/);
+    await expect(exportOmPdf(html, filename, book.mediaMap, book.ctx.projectType, book.sectionOverrides, brandProjectType(book.ctx))).rejects.toThrow(/Pop-up blocked/);
   } finally {
     open.mockRestore();
   }
@@ -77,7 +78,7 @@ async function printWindow(html: string, filename: string, book: PrintBook) {
   const fake = { document: doc, print, focus: () => {}, close: () => {}, alert: (m: string) => alerts.push(m) };
   const open = vi.spyOn(window, 'open').mockReturnValue(fake as unknown as Window);
   try {
-    const result = await exportOmPdf(html, filename, book.mediaMap, book.ctx.projectType, book.sectionOverrides);
+    const result = await exportOmPdf(html, filename, book.mediaMap, book.ctx.projectType, book.sectionOverrides, brandProjectType(book.ctx));
     expect(print).toHaveBeenCalledTimes(1);
     return { dom: doc.documentElement.outerHTML, alerts, result };
   } finally {
@@ -87,9 +88,9 @@ async function printWindow(html: string, filename: string, book: PrintBook) {
 }
 
 /** The Pages panel layout: the hidden frame's document after its print passes. */
-async function layoutFrame(html: string, filename: string, projectType: string) {
+async function layoutFrame(html: string, filename: string, projectType: string, brandType?: string) {
   let dom = '';
-  const layout = await layoutPrintPages(html, { filename, projectType });
+  const layout = await layoutPrintPages(html, { filename, projectType, brandType });
   if (!layout) return { dom: '', css: '', footRule: '', pages: -1 };
   const frame = document.querySelector<HTMLIFrameElement>('iframe[title="Page layout (hidden)"]');
   dom = frame?.contentDocument?.documentElement.outerHTML ?? '';
@@ -105,11 +106,12 @@ async function freeze(key: string): Promise<Frozen> {
   const docNumber = String(book.ctx.documentNumber || '');
   const filename = printFilename(docNumber);
   const type = resolvePrintProjectType(book.ctx.projectType, filename, html);
+  const brand = resolvePrintProjectType(brandProjectType(book.ctx), filename, html);
   const majors = Array.from(new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2.om-major-heading')).map((h) =>
     (h.textContent || '').replace(/\s+/g, ' ').trim()
   );
   const win = await withoutPrintDelays(() => printWindow(html, filename, book));
-  const layout = await withoutPrintDelays(() => layoutFrame(html, filename, book.ctx.projectType));
+  const layout = await withoutPrintDelays(() => layoutFrame(html, filename, book.ctx.projectType, brandProjectType(book.ctx)));
   const pdf = await textPdf(html, filename, book);
   return {
     printType: type,
@@ -117,7 +119,7 @@ async function freeze(key: string): Promise<Frozen> {
     majors,
     html: hashed(key, 'html', html),
     header: hashed(key, 'header', pageHeaderHtml(book.ctx.projectType, docNumber, book.ctx.wetTemplateId)),
-    css: hashed(key, 'css', buildPrintCss(brandTableBlue(type), type)),
+    css: hashed(key, 'css', buildPrintCss(brandTableBlue(brand), brand)),
     printDom: hashed(key, 'printDom', win.dom),
     printAlerts: win.alerts,
     packErrors: win.result.packErrors,

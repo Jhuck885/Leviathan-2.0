@@ -3,7 +3,16 @@ import { describe, expect, it } from 'vitest';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { OmCoverPanel } from '@/components/OmCoverPanel';
-import { brandHeaderLogoDataUrl, brandLogoDataUrl } from '@/lib/brand-logos';
+import {
+  brandHeaderLogoDataUrl,
+  brandLogoDataUrl,
+  FTX_BRAND_BLUE,
+  PAGE_RULE,
+  WET_BRAND_BLUE,
+  WET_DEEP_BLUE,
+  WET_HEADING_TEAL,
+  WET_PAGE_RULE,
+} from '@/lib/brand-logos';
 import { brandProjectType, isWetBrandedMaster, WET_BRANDED_MASTER_DOC_NUMBERS } from '@/lib/om-brand-resolve';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { normalizeContext } from '@/lib/om-builder-model';
@@ -90,14 +99,23 @@ describe('the WET master (real ctx shape: PS, ps-go-by, Master, unnumbered)', ()
     expect(count(html, FTX_HEADER)).toBe(0);
   });
 
-  it('differs from the same book under another key only in the logos', () => {
+  // Brand = logos, colours and rules (VERT 2026-11-12: "ship has the standard color for wet wrong").
+  // Outline, numbering and content stay the saved PS go-by book's.
+  it('differs from the same book under another key only in the brand: logos, colours and rules', () => {
     const other = normalizeContext({ ...wetMasterCtx(), documentNumber: OTHER_UNNUMBERED })!;
     const ps = printHtml(other);
     expect(count(ps, FTX_COVER)).toBeGreaterThan(0);
-    const master = printHtml(ctx)
+    const raw = printHtml(ctx);
+    expect(raw).toContain(WET_DEEP_BLUE);
+    expect(raw.toUpperCase()).not.toContain(FTX_BRAND_BLUE);
+    const master = raw
       .split(`src="${WET_HEADER}"`).join(`src="${FTX_HEADER}"`)
       .split(`src="${WET_COVER}"`).join(`src="${FTX_COVER}"`)
-      .split(WET_MASTER_KEY).join(OTHER_UNNUMBERED);
+      .split(WET_MASTER_KEY).join(OTHER_UNNUMBERED)
+      .split(WET_DEEP_BLUE).join(FTX_BRAND_BLUE)
+      .split(WET_HEADING_TEAL).join(FTX_BRAND_BLUE)
+      .split(WET_BRAND_BLUE).join(FTX_BRAND_BLUE)
+      .split(WET_PAGE_RULE).join(PAGE_RULE);
     expect(master).toBe(ps);
   });
 });

@@ -43,6 +43,8 @@ interface Props {
   mediaMap: MediaMap;
   onMediaChange: (sectionId: string, media: SectionMedia) => void;
   projectType: string;
+  /** Brand for colours (brandProjectType); defaults to projectType. */
+  brandType?: string;
   onAddSection: (data: Omit<CustomSection, 'id' | 'content'> & { content?: string }) => void;
   previewFrom?: {
     fixed: FixedSection[];
@@ -78,6 +80,7 @@ export function CustomSectionsBlock({
   mediaMap,
   onMediaChange,
   projectType,
+  brandType,
   onAddSection,
   previewFrom,
   afterSection,
@@ -86,7 +89,7 @@ export function CustomSectionsBlock({
   templateLegendIds,
   legendDroppedIds,
 }: Props) {
-  const headerBlue = tableHeaderBlue(projectType);
+  const headerBlue = tableHeaderBlue(brandType || projectType);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [addSectionFor, setAddSectionFor] = useState<string | null>(null);
   const [titleDraft, setTitleDraft] = useState('');

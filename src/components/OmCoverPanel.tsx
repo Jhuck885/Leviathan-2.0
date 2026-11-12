@@ -45,6 +45,8 @@ interface Props {
   projectType?: string;
   /** The saved WET template, so the logo agrees with print for a WET book with no saved type. */
   wetTemplateId?: string;
+  /** The Master a Working copy was made from: the brand follows it (read only). */
+  workingOf?: string;
   projectNumber?: string;
   onDocumentNumberChange?: (next: string) => void;
   /** When Master, Document number hint explains Masters stay unnumbered. */
@@ -78,16 +80,14 @@ export function OmCoverPanel({
   documentNumber,
   projectType,
   wetTemplateId,
+  workingOf,
   manualStatus,
   role,
   readOnly = false,
 }: Props) {
   const isMaster = bookRole(documentNumber, { manualStatus, role }) === 'master';
   const fileRef = useRef<HTMLInputElement>(null);
-  const type = resolveDivisionProjectType(projectType, documentNumber);
-  const defaultJobTitle = defaultCoverJobTitleFor(
-    resolveDivisionProjectType(projectType, documentNumber)
-  );
+  const defaultJobTitle = defaultCoverJobTitleFor(resolveDivisionProjectType(projectType, documentNumber));
   const projectTitleValue =
     cover.projectTitle === null ? '' : cover.projectTitle || defaultJobTitle;
 
@@ -139,10 +139,10 @@ export function OmCoverPanel({
 
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
   const logoW = clampLogoWidth(cover.logoWidthPercent ?? DEFAULT_LOGO_WIDTH_PCT);
-  const logoBrand = brandProjectType({ projectType, documentNumber, wetTemplateId });
+  const logoBrand = brandProjectType({ projectType, documentNumber, wetTemplateId, workingOf });
   const logo = coverLogoSrc(cover, logoBrand);
   const label = brandLabel(logoBrand);
-  const tableBlue = brandTableBlue(type);
+  const tableBlue = brandTableBlue(logoBrand);
 
   return (
     <div className="space-y-3">

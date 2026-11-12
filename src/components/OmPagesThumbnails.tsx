@@ -22,6 +22,7 @@ type Props = {
   revision: unknown;
   filename: string;
   projectType?: string;
+  brandType?: string;
   /** Section in view in the canvas (data-sec number): its page is the current page. */
   currentSec?: string | null;
   /** Go to the page's section (or front matter) in the canvas. */
@@ -30,7 +31,7 @@ type Props = {
   thumbWidth?: number;
 };
 
-export default function OmPagesThumbnails({ active, getHtml, revision, filename, projectType, currentSec, onJump, thumbWidth = 110 }: Props) {
+export default function OmPagesThumbnails({ active, getHtml, revision, filename, projectType, brandType, currentSec, onJump, thumbWidth = 110 }: Props) {
   const [layout, setLayout] = useState<PageLayout | null>(null);
   const [state, setState] = useState<'idle' | 'busy' | 'error'>('idle');
   const [focusIdx, setFocusIdx] = useState(0);
@@ -47,7 +48,7 @@ export default function OmPagesThumbnails({ active, getHtml, revision, filename,
     const t = window.setTimeout(async () => {
       setState('busy');
       try {
-        const next = await layoutPrintPages(getHtmlRef.current(), { filename, projectType, isCancelled: () => cancelled });
+        const next = await layoutPrintPages(getHtmlRef.current(), { filename, projectType, brandType, isCancelled: () => cancelled });
         if (cancelled) {
           next?.dispose();
           return;
@@ -66,7 +67,7 @@ export default function OmPagesThumbnails({ active, getHtml, revision, filename,
       cancelled = true;
       window.clearTimeout(t);
     };
-  }, [active, revision, filename, projectType]);
+  }, [active, revision, filename, projectType, brandType]);
 
   useEffect(() => () => layoutRef.current?.dispose(), []);
 
