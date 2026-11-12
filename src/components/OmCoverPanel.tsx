@@ -286,7 +286,7 @@ export function OmCoverPanel({
               {logo.uploaded
                 ? `This book's own logo. Remove goes back to the official ${label} logo.`
                 : `Official ${label} logo. Replace Logo to use this book's own.`}{' '}
-              Size is width as percent of the page (20–90).
+              Enter width as percent of the page (20–90).
             </p>
             )}
           </div>
