@@ -4,7 +4,6 @@ import { headerDocNumberInnerHtml, printedDocNumber } from './om-unnumbered';
 import { equalColWidths, OM_FONT_STACK, syncedRowKinds, tableHeaderBlue, type SectionTable } from './om-media';
 import {
   brandHeaderLogoDataUrl,
-  brandLogoDataUrl,
   brandPageRule,
   HEADER_DOC_NUMBER_PT,
   HEADER_LOGO_HEIGHT,
@@ -18,6 +17,7 @@ import { renderPageTableHtml, renderStandaloneTableHtml } from './om-preview-med
 import { resolvedTableWidth } from './om-table-col-widths';
 import { isWrappedBold, unwrapBold, wrapBoldIf } from './om-rich-text';
 import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
+import { coverLogoSrc } from './om-cover-logo';
 
 export interface OmCoverData {
   /** null = cleared (print nothing). '' / omit = unset (template default). */
@@ -26,6 +26,11 @@ export interface OmCoverData {
   systemImageDataUrl: string;
   systemImageWidthPercent: number;
   logoWidthPercent: number;
+  /**
+   * This book's own cover logo (Replace). Absent or '' (Remove): the brand default prints, as
+   * before uploads existed. Sized by logoWidthPercent either way.
+   */
+  logoDataUrl?: string;
   numberLineAbove?: string;
   numberLineBelow?: string;
   gapBeforeBanner?: number;
@@ -301,7 +306,7 @@ export function renderCoverPageHtml(
   },
   cover: OmCoverData
 ): string {
-  const logo = brandLogoDataUrl(brandProjectType(ctx));
+  const logo = coverLogoSrc(cover, brandProjectType(ctx));
   const title = coverJobTitle({
     projectType: ctx.projectType,
     documentNumber: ctx.documentNumber,
@@ -335,10 +340,16 @@ export function renderCoverPageHtml(
 
   // 1. Logo — width from logo-size %, height capped at logoMaxHeightPt.
   html += `<div class="om-cover-logo" style="margin:0;flex:none;max-height:${s.logoMaxHeightPt}pt;">`;
-  html += (
-    `<img src="${logo}" alt="Logo" crossorigin="anonymous" style="` +
-    `width:${logoW}%;max-width:100%;max-height:${s.logoMaxHeightPt}pt;height:auto;display:inline-block;" />`
-  );
+  if (logo.broken) {
+    html += imageUnavailableHtml(`width:${logoW}%;max-width:100%;margin:0 auto;padding:8px;font-family:${OM_FONT_STACK};`);
+  } else {
+    // The brand default prints its source as before; an upload is escaped like every stored image.
+    const src = logo.uploaded ? imageSrcAttr(logo.src) : logo.src;
+    html += (
+      `<img src="${src}" alt="Logo" crossorigin="anonymous" style="` +
+      `width:${logoW}%;max-width:100%;max-height:${s.logoMaxHeightPt}pt;height:auto;display:inline-block;" />`
+    );
+  }
   html += `</div>`;
 
   // 2. Banner (fixed 24pt above). Stored gapBeforeBanner ignored (steppers deleted).
