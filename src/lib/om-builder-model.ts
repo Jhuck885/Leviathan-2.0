@@ -56,6 +56,12 @@ export interface OmBuilderContext {
   bodyFontSize?: number;
   /** Set on books stored by open-new (template, not Master): no stock Attachment Index at open. */
   noStockAttachIndex?: true;
+  /**
+   * The Master a Working copy was made from (ctx.workingOf). Read for the brand only. It is a
+   * server-owned link key (preserveLinkCtx keeps the stored value on every save) and is not in
+   * ctxPersist, so carrying it never dirties or rewrites a book.
+   */
+  workingOf?: string;
 }
 
 export type FieldMap = Record<string, string>;
@@ -175,6 +181,7 @@ export function normalizeContext(raw: Record<string, unknown>): OmBuilderContext
       ? { masterName: raw.masterName.trim() }
       : {}),
     ...(raw.noStockAttachIndex === true ? { noStockAttachIndex: true as const } : {}),
+    ...(typeof raw.workingOf === 'string' && raw.workingOf.trim() ? { workingOf: raw.workingOf.trim() } : {}),
     // Persist only a non-default body size; opening never invents the field.
     ...(persistableBodyFontSize(raw.bodyFontSize)
       ? { bodyFontSize: persistableBodyFontSize(raw.bodyFontSize) }

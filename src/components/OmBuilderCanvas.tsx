@@ -48,6 +48,7 @@ import { majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { legendCoverageInput, legendPlacement } from '@/lib/om-document-html';
 import { selectOmTemplate } from '@/lib/om-template-select';
 import { WET_DEEP_BLUE } from '@/lib/brand-logos';
+import { brandProjectType } from '@/lib/om-brand-resolve';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { displayDensifiedFromState, canvasStepsFromState } from '@/lib/om-major-headings';
 import { absorbOutlineGapMedia } from '@/lib/om-outline-gap-media';
@@ -91,6 +92,7 @@ export function SoloPageCard({
   page,
   media,
   projectType,
+  brandType,
   onMediaChange,
   onPatch,
   onRemove,
@@ -100,6 +102,8 @@ export function SoloPageCard({
   page: CustomSection;
   media: SectionMedia;
   projectType: string;
+  /** Brand for colours (brandProjectType); defaults to projectType. */
+  brandType?: string;
   onMediaChange: (next: SectionMedia) => void;
   onPatch: (patch: Partial<CustomSection>) => void;
   onRemove: () => void;
@@ -229,7 +233,7 @@ export function SoloPageCard({
                 <SectionMediaControls
                   editorOnly
                   tablesOnly
-                  headerBlue={tableHeaderBlue(projectType)}
+                  headerBlue={tableHeaderBlue(brandType || projectType)}
                   media={{ ...emptyMedia(), tables: [table], blockOrder: [{ kind: 'table', id: table.id }] }}
                   onChange={(next) => {
                     const updated = (next.tables || [])[0];
@@ -247,7 +251,7 @@ export function SoloPageCard({
       ))}
       <SectionMediaControls
         media={{ ...emptyMedia(), alerts: media.alerts || [] }}
-        headerBlue={tableHeaderBlue(projectType)}
+        headerBlue={tableHeaderBlue(brandType || projectType)}
         sectionItems={[
           { label: 'Page before', onSelect: () => onAddBeside('before') },
           {
@@ -371,7 +375,7 @@ export function OmBuilderCanvas(props: {
     }
     if (!root) return;
     // Same print CSS + shells as Generate PDF (prepareOmPrintDocument).
-    mountOmPreviewPrint(root, previewHtml, ctx.projectType);
+    mountOmPreviewPrint(root, previewHtml, brandProjectType(ctx));
     let cancel = false;
     // TOC page numbers: same applyMeasuredTocPages step Generate PDF runs after PRINT_STEPS
     // (measureTocPagesAsPrint), then stamp onto the Preview host — not a second host measure.
@@ -451,6 +455,9 @@ export function OmBuilderCanvas(props: {
     [legendInputKey]
   );
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
+  // Brand colours follow the same resolver as the logos (division still drives the outline).
+  const brandType = brandProjectType(ctx);
+  const isWetBrand = brandType === 'TRT';
   const isCp = (ctx.projectType || '').toUpperCase() === 'CP';
   const wetLabel =
     tpl.wetTemplateLabel ||
@@ -523,6 +530,7 @@ export function OmBuilderCanvas(props: {
       afterNum={pageAnchorNum(String(page.insertAfter || ''), Object.values(customSections).flat())}
       media={getMedia(viewMediaMap, page.id)}
       projectType={ctx.projectType}
+      brandType={brandType}
       onMediaChange={(next) => onMediaChange(page.id, next)}
       onPatch={(patch) =>
         setCustomSections((prev) => {
@@ -593,6 +601,7 @@ export function OmBuilderCanvas(props: {
           setOpenSubs={setOpenSubs}
           buildPreviewHTML={buildPreviewHTML}
           projectType={ctx.projectType}
+          brandType={brandType}
         />
       ) : null}
       <OmBuilderToolsSlot
@@ -646,7 +655,7 @@ export function OmBuilderCanvas(props: {
             maxWidth: OM_CANVAS_MAX_PX,
             marginLeft: 'var(--om-nav-ml, auto)',
             [OM_BODY_CSS_VAR]: `${resolveBodyPx(ctx.bodyFontSize)}px`,
-            ...(isTrt ? { '--om-link-color': WET_DEEP_BLUE } : {}),
+            ...(isWetBrand ? { '--om-link-color': WET_DEEP_BLUE } : {}),
           } as CSSProperties
         }
       >
@@ -662,6 +671,7 @@ export function OmBuilderCanvas(props: {
             documentNumber={ctx.documentNumber}
             projectType={ctx.projectType}
             wetTemplateId={ctx.wetTemplateId}
+            workingOf={ctx.workingOf}
             projectNumber={ctx.projectNumber}
             manualStatus={ctx.manualStatus}
             role={ctx.role}
@@ -785,6 +795,7 @@ export function OmBuilderCanvas(props: {
                     mediaMap={viewMediaMap}
                     onMediaChange={onMediaChange}
                     projectType={ctx.projectType}
+                    brandType={brandType}
                     onAddSection={(data) => handleAddSection(major, data)}
                     previewFrom={insertPreviewFrom}
                     afterSection={pagesAt}
@@ -891,6 +902,7 @@ export function OmBuilderCanvas(props: {
                 mediaMap={viewMediaMap}
                 onMediaChange={onMediaChange}
                 projectType={ctx.projectType}
+                brandType={brandType}
                 onAddSection={(data) => handleAddSection(major, data)}
                 previewFrom={insertPreviewFrom}
                 afterSection={pagesAt}
@@ -918,6 +930,7 @@ export function OmBuilderCanvas(props: {
                   mediaMap={viewMediaMap}
                   onMediaChange={onMediaChange}
                   projectType={ctx.projectType}
+                  brandType={brandType}
                   major={major}
                   sectionNum={num}
                   fixedNums={tpl.fixedNumsForMajor(major)}
@@ -999,6 +1012,7 @@ export function OmBuilderCanvas(props: {
                         mediaMap={viewMediaMap}
                         onMediaChange={onMediaChange}
                         projectType={ctx.projectType}
+                        brandType={brandType}
                         major={major}
                         sectionNum={(displayNumbers[majorId] || '').trim() || String(major)}
                         pageAnchor={String(major)}
@@ -1044,6 +1058,7 @@ export function OmBuilderCanvas(props: {
                             mediaMap={viewMediaMap}
                             onMediaChange={onMediaChange}
                             projectType={ctx.projectType}
+                            brandType={brandType}
                             onAddSection={(data) => handleAddSection(major, data)}
                             previewFrom={insertPreviewFrom}
                             afterSection={pagesAt}

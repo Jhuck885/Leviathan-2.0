@@ -695,15 +695,18 @@ export async function exportOmPdf(
   filename: string,
   mediaMap?: MediaMap,
   projectType?: string,
-  sectionOverrides?: SectionOverrides | null
+  sectionOverrides?: SectionOverrides | null,
+  /** Brand (colours, rules) when it differs from the division: brandProjectType(ctx). */
+  brandType?: string
 ): Promise<{ packsMerged: boolean; packPages: number; packErrors: string[] }> {
   if (!htmlBody || htmlBody.length < 10) {
     throw new Error('Nothing to export — document is empty.');
   }
 
   const type = resolveProjectType(projectType, filename, htmlBody);
-  const brandBlue = brandTableBlue(type);
-  const PRINT_CSS = buildPrintCss(brandBlue, type, bodyPxFromHtml(htmlBody));
+  const brand = brandType ? resolveProjectType(brandType, filename, htmlBody) : type;
+  const brandBlue = brandTableBlue(brand);
+  const PRINT_CSS = buildPrintCss(brandBlue, brand, bodyPxFromHtml(htmlBody));
 
   // PDFs saved to Blob come back from drafts as references; fetch their bytes first.
   // Hidden sections are left out of the published attachment pages, as they are out of the TOC.
@@ -790,8 +793,8 @@ export async function exportOmPdf(
     // No-attach + pop-up blocked: plain text fallback (unchanged).
     let blanked = false;
     const bytes = await writeOmPdfBytes(htmlBody, baseName, {
-      linkColor: isWetProject(type) ? WET_DEEP_BLUE : undefined,
-      headingColor: isWetProject(type) ? brandHeadingColor(type) : undefined,
+      linkColor: isWetProject(brand) ? WET_DEEP_BLUE : undefined,
+      headingColor: isWetProject(brand) ? brandHeadingColor(brand) : undefined,
       onSymbolsBlanked: () => (blanked = true),
       bodyFontSize: bodyPxFromHtml(htmlBody),
     });
@@ -849,7 +852,7 @@ export async function exportOmPdf(
   prepareOmPrintDocument(w.document);
 
   try {
-    paintLevel1BrandBlue(w.document, brandBlue, brandHeadingColor(type));
+    paintLevel1BrandBlue(w.document, brandBlue, brandHeadingColor(brand));
   } catch (err) {
     console.warn('Level 1 color paint failed', err);
   }

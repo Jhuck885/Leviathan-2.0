@@ -32,6 +32,7 @@ import { OmCheckPanel } from './OmCheckPanel';
 import { CANVAS_ROOT_ID } from './OmNavPane';
 import { XrefContext, type XrefContextValue } from './om-xref-context';
 import { exportOmPdf } from '@/lib/om-pdf-export';
+import { brandProjectType } from '@/lib/om-brand-resolve';
 import { markPdfBlobsSaved } from '@/lib/pdf-blob-client';
 import { getOmTemplate, emptyFieldMap, majorBodyFieldId, type SectionLevel } from '@/lib/om-template';
 import { customSubsections, levelChangeConfirmText } from '@/lib/om-change-level';
@@ -1448,7 +1449,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     try {
       const html = buildPreviewHTML();
       const safeName = (displayDocNumber(ctx.documentNumber) || (isPlaceholderDocNumber(ctx.documentNumber) ? 'OM-Unnumbered' : 'OM')).replace(/[^a-zA-Z0-9._\-\u2013\u2014 ]/g, '_');
-      await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType, sectionOverrides);
+      await exportOmPdf(html, `${safeName}.pdf`, mediaMap, ctx.projectType, sectionOverrides, brandProjectType(ctx));
     } catch (err) {
       console.error(err);
       alert(err instanceof Error ? err.message : 'Generate PDF failed');

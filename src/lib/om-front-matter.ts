@@ -258,13 +258,19 @@ export function pageFooterHtml(): string {
   return '';
 }
 
-export function pageHeaderHtml(projectType: string, documentNumber: string, wetTemplateId?: string | null): string {
-  const logo = brandHeaderLogoDataUrl(brandProjectType({ projectType, documentNumber, wetTemplateId }));
+export function pageHeaderHtml(
+  projectType: string,
+  documentNumber: string,
+  wetTemplateId?: string | null,
+  workingOf?: string | null
+): string {
+  const brand = brandProjectType({ projectType, documentNumber, wetTemplateId, workingOf });
+  const logo = brandHeaderLogoDataUrl(brand);
   const h = HEADER_LOGO_HEIGHT;
   return (
     '<div class="om-page-header" style="' +
     'margin-bottom:14px;padding-bottom:8px;border-bottom:' +
-    brandPageRule(projectType) +
+    brandPageRule(brand) +
     ';' +
     'overflow:visible;">' +
     '<img src="' +
@@ -298,6 +304,7 @@ export function renderCoverPageHtml(
     description: string;
     docType?: string;
     wetTemplateId?: string;
+    workingOf?: string;
   },
   cover: OmCoverData
 ): string {
@@ -655,11 +662,12 @@ export function renderRevisionPageHtml(
     projectType: string;
     description: string;
     wetTemplateId?: string | null;
+    workingOf?: string | null;
   },
   rows: RevisionRow[],
   cover?: RevisionCover | null
 ): string {
-  const blue = tableHeaderBlue(ctx.projectType);
+  const blue = tableHeaderBlue(brandProjectType(ctx));
 
   let html =
     `<div class="om-page om-revision" style="` +
@@ -670,7 +678,7 @@ export function renderRevisionPageHtml(
     `--om-table-blue:${blue};` +
     `">`;
   html += `<style>${OM_GRID_STYLE}</style>`;
-  html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
+  html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId, ctx.workingOf);
 
   html += `<h2 style="text-align:center;font-size:13px;font-weight:700;margin:0 0 10px;color:#111;">Revision History</h2>`;
   // Both tables print as every other table does (the same renderer as a full-page table).
@@ -693,7 +701,8 @@ export function renderTocPageStart(
   projectType: string,
   _description: string,
   documentNumber: string,
-  wetTemplateId?: string | null
+  wetTemplateId?: string | null,
+  workingOf?: string | null
 ): string {
   let html =
     `<div class="om-page om-toc" style="` +
@@ -702,7 +711,7 @@ export function renderTocPageStart(
     `font-family:${OM_FONT_STACK};width:100%;box-sizing:border-box;` +
     `padding:8px 0 16px;color:#111;background:#fff;` +
     `">`;
-  html += pageHeaderHtml(projectType, documentNumber, wetTemplateId);
+  html += pageHeaderHtml(projectType, documentNumber, wetTemplateId, workingOf);
   html += `<h2 style="text-align:center;font-size:14px;font-weight:700;letter-spacing:0.06em;text-transform:uppercase;margin:0 0 16px;color:#111;">Table of Contents</h2>`;
   return html;
 }

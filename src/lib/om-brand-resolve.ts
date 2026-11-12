@@ -20,24 +20,30 @@ export function namesWetOutline(wetTemplateId: unknown): boolean {
   return id !== 'blank' && isWetTemplateId(id);
 }
 
-/**
- * The project type the logos follow. Same as the division rules (a division in the number wins,
- * then the saved projectType, then PS), except that a book with no division in its number brands
- * as WET (TRT) when it is a listed WET master, or when its template is a WET outline and it has
- * no saved projectType. A saved "PS" with a WET template id is not rebranded: that id can be left
- * over from a division switch on a genuine PS book.
- */
-export function brandProjectType(ctx: {
+/** The brand inputs of a book's ctx. `workingOf` is read only; nothing here writes it. */
+export interface BrandCtx {
   projectType?: string | null;
   documentNumber?: string | null;
   wetTemplateId?: string | null;
-}): string {
+  workingOf?: string | null;
+}
+
+/**
+ * The project type the brand follows: logos, colours, rules and the WET print CSS, in the builder
+ * and in every print path. The outline, numbering and content steps follow the division instead.
+ * Same as the division rules (a division in the number wins, then the saved projectType, then PS),
+ * except that a book with no division in its number brands as WET (TRT) when it is a listed WET
+ * master or a Working copy of one, or when its template is a WET outline and it has no saved
+ * projectType. A saved "PS" with a WET template id is not rebranded: that id can be left over from
+ * a division switch on a genuine PS book.
+ */
+export function brandProjectType(ctx: BrandCtx): string {
   const doc = String(ctx.documentNumber || '');
   const fromDoc = projectTypeFromDocumentNumber(doc);
   if (fromDoc) return fromDoc;
   const explicit = String(ctx.projectType || '').trim().toUpperCase();
   if (explicit && explicit !== 'PS') return explicit;
-  if (isWetBrandedMaster(doc)) return 'TRT';
+  if (isWetBrandedMaster(doc) || isWetBrandedMaster(ctx.workingOf)) return 'TRT';
   if (!explicit && namesWetOutline(ctx.wetTemplateId)) return 'TRT';
   return explicit || 'PS';
 }

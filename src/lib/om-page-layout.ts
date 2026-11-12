@@ -125,10 +125,11 @@ export type PageLayout = {
  */
 export async function runPrintStepsThroughToc(
   htmlBody: string,
-  opts: { filename: string; projectType?: string; isCancelled?: () => boolean }
+  opts: { filename: string; projectType?: string; brandType?: string; isCancelled?: () => boolean }
 ): Promise<{ root: HTMLElement; doc: Document; dispose: () => void; tocByNum: Record<string, number> } | null> {
   if (typeof document === 'undefined' || !htmlBody || htmlBody.length < 10) return null;
   const type = resolvePrintProjectType(opts.projectType, opts.filename, htmlBody);
+  const brand = opts.brandType ? resolvePrintProjectType(opts.brandType, opts.filename, htmlBody) : type;
   const frame = document.createElement('iframe');
   frame.setAttribute('sandbox', 'allow-same-origin');
   frame.setAttribute('aria-hidden', 'true');
@@ -146,7 +147,7 @@ export async function runPrintStepsThroughToc(
     }
     doc.open();
     doc.write(
-      `<!DOCTYPE html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="${attrText(LAYOUT_FRAME_CSP)}" /><base href="${attrText(document.baseURI)}" /><meta charset="utf-8" /><style>${buildPrintCss(brandTableBlue(type), type, bodyPxFromHtml(htmlBody))}</style></head><body><div id="om-root">${absolutize(stripBase(htmlBody))}</div></body></html>`
+      `<!DOCTYPE html><html lang="en"><head><meta http-equiv="Content-Security-Policy" content="${attrText(LAYOUT_FRAME_CSP)}" /><base href="${attrText(document.baseURI)}" /><meta charset="utf-8" /><style>${buildPrintCss(brandTableBlue(brand), brand, bodyPxFromHtml(htmlBody))}</style></head><body><div id="om-root">${absolutize(stripBase(htmlBody))}</div></body></html>`
     );
     doc.close();
     if (opts.isCancelled?.()) {
@@ -167,7 +168,7 @@ export async function runPrintStepsThroughToc(
     if (isMntFilterExport(opts.filename, htmlBody)) step('MNT prune', () => pruneMntResiduals(doc));
     else if (type === 'PS') step('PS restore', () => restorePsFromMntBleed(doc));
     step('running header', () => prepareOmPrintDocument(doc));
-    step('level 1 colour', () => paintLevel1BrandBlue(doc, brandTableBlue(type), brandHeadingColor(type)));
+    step('level 1 colour', () => paintLevel1BrandBlue(doc, brandTableBlue(brand), brandHeadingColor(brand)));
     step('text colour', () => paintOmTextColors(doc));
     step('Acrobat sanitize', () => sanitizePrintForAcrobat(doc));
     step('row check', () => void releaseOversizedRows(root));
@@ -190,7 +191,7 @@ export async function runPrintStepsThroughToc(
  */
 export async function measureTocPagesAsPrint(
   htmlBody: string,
-  opts: { filename: string; projectType?: string; isCancelled?: () => boolean }
+  opts: { filename: string; projectType?: string; brandType?: string; isCancelled?: () => boolean }
 ): Promise<Record<string, number>> {
   const laid = await runPrintStepsThroughToc(htmlBody, opts);
   if (!laid) return {};
@@ -207,9 +208,10 @@ export async function measureTocPagesAsPrint(
  */
 export async function layoutPrintPages(
   htmlBody: string,
-  opts: { filename: string; projectType?: string; isCancelled?: () => boolean }
+  opts: { filename: string; projectType?: string; brandType?: string; isCancelled?: () => boolean }
 ): Promise<PageLayout | null> {
   const type = resolvePrintProjectType(opts.projectType, opts.filename, htmlBody);
+  const brand = opts.brandType ? resolvePrintProjectType(opts.brandType, opts.filename, htmlBody) : type;
   const laid = await runPrintStepsThroughToc(htmlBody, opts);
   if (!laid) return null;
   const { root, doc, dispose } = laid;
@@ -220,7 +222,7 @@ export async function layoutPrintPages(
     return {
       model: buildPageModel(root, measured),
       css,
-      footRule: isWetProject(type) ? brandPageRule(type) : '',
+      footRule: isWetProject(brand) ? brandPageRule(brand) : '',
       pageContent: (k, into) => clonePage(root, k, measured.pages, split, into),
       dispose,
     };

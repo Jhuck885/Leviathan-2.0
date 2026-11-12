@@ -95,6 +95,7 @@ type Props = {
   /** The book as Generate PDF gets it, for the Pages tab (off when absent). */
   buildPreviewHTML?: () => string;
   projectType?: string;
+  brandType?: string;
 };
 
 function useViewportMode(): NavPaneMode {
@@ -206,6 +207,7 @@ export function OmNavPane({
   setOpenSubs,
   buildPreviewHTML,
   projectType,
+  brandType,
 }: Props) {
   const xref = useXrefContext();
   const open = useNavPaneOpen();
@@ -828,6 +830,7 @@ export function OmNavPane({
               revision={pagesRevision}
               filename={printFilename(documentNumber)}
               projectType={projectType}
+              brandType={brandType}
               currentSec={secForTarget(current, targets)}
               onJump={goPage}
             />

@@ -27,6 +27,7 @@ import { isFlowtronexFamily, renderHmiPlatesHtml, HMI_SECTION_ID } from './om-pr
 import { FTX_STANDARD_VERBIAGE } from './om-presets/ftx-standard-verbiage';
 import { WET_STANDARD_VERBIAGE } from './om-presets/wet-standard-verbiage';
 import { brandAccentColor, brandHeadingColor, brandTableBlue } from './brand-logos';
+import { brandProjectType } from './om-brand-resolve';
 import { escHtml, formatRichText, formatRichTitle, keepFieldText } from './om-rich-text';
 import {
   type SectionOverrides,
@@ -71,6 +72,8 @@ export interface OmDocContext {
   psTemplateId?: string;
   wspTemplateId?: string;
   blankDocument?: boolean;
+  /** Master this Working copy was made from (server-owned link key; read for brand only). */
+  workingOf?: string;
   /** Per-book body text size (px). Omitted when default (OM_BODY_TYPO.bodyPx). */
   bodyFontSize?: number;
 }
@@ -313,8 +316,10 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
   const fixedIds = fixed.map(([id]) => id);
   const type = (ctx.projectType || '').toUpperCase();
   const isPs = type === 'PS';
-  const majorColor = brandTableBlue(ctx.projectType);
-  const accentColor = brandAccentColor(ctx.projectType);
+  // Brand (logo, colours, rules) follows the same resolver as the logos; outline follows ctx.projectType.
+  const brandType = brandProjectType(ctx);
+  const majorColor = brandTableBlue(brandType);
+  const accentColor = brandAccentColor(brandType);
 
   // Saved buckets can hold a custom under its shown major or a since-hidden major.
   const filedCustoms = refileCustomBuckets(keptCustoms, {
@@ -328,7 +333,7 @@ function printModel(opts: Pick<OmDocumentOpts, 'ctx' | 'fields' | 'fixed' | 'cus
     fixed,
     mediaMap
   );
-  return { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, majorColor, accentColor, customSections, parentShown };
+  return { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, brandType, majorColor, accentColor, customSections, parentShown };
 }
 
 /** The "Table M-N" caption of each grid table, keyed `sectionKey::tableId`, as the printed manual numbers them. */
@@ -355,7 +360,7 @@ export function nextDocumentTableCaption(
 
 export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   const { ctx, cover, revisionRows, fields } = opts;
-  const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, majorColor, accentColor, customSections, parentShown } = printModel(opts);
+  const { wsp, isCp, tpl, baseFixed, overrides, safetyLegend, fixed, fixedIds, isPs, brandType, majorColor, accentColor, customSections, parentShown } = printModel(opts);
   const bodyPx = resolveBodyPx(ctx.bodyFontSize);
   // Local only for standard verbiage / HMI plate — not alwaysShow / printModel.
   const isTrt = (ctx.projectType || '').toUpperCase() === 'TRT';
@@ -397,7 +402,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
   html += renderRevisionPageHtml(ctx, revisionRows, cover);
 
   if (!overrides.omitToc) {
-    html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber, ctx.wetTemplateId);
+    html += renderTocPageStart(ctx.projectType, ctx.description, ctx.documentNumber, ctx.wetTemplateId, ctx.workingOf);
     html += renderEffectiveToc(effectiveToc, majorColor, overrides.pages, pdfBySec);
     html += renderTocPageEnd();
   }
@@ -435,7 +440,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     emittedNums.add(num);
     opts.headingIds?.set(num, [...(opts.headingIds.get(num) || []), ...ids]);
     // Level 1 headings take the brand heading color (WET teal); links and the TOC keep majorColor.
-    const color = level === 1 ? brandHeadingColor(ctx.projectType) : '#111111';
+    const color = level === 1 ? brandHeadingColor(brandType) : '#111111';
     const shown = displaySectionNum(num);
     let label = boldSectionLabel(shown, stripLeadingNum(num, title), color);
     if (ids.length) {
@@ -557,10 +562,10 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'before', priorNums);
       if ((s.content || '').trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
       html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after', priorNums);
-      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+      html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
     });
     html += renderFiguresHtml(pid, mediaMap, figureNums, 'after', priorNums);
-    html += renderMediaHtml(pid, afterMedia(pid), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+    html += renderMediaHtml(pid, afterMedia(pid), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
     html += renderPdfPackNote(pid, mediaMap, majorColor, accentColor);
   };
 
@@ -582,7 +587,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       const plates = getMedia(mediaMap, id).hmiPlates || [];
       html += renderHmiPlatesHtml(plates, safetyLegend);
     }
-    html += renderMediaHtml(id, afterMedia(id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+    html += renderMediaHtml(id, afterMedia(id), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
     html += renderPdfPackNote(id, mediaMap, majorColor, accentColor);
   };
 
@@ -595,7 +600,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     if (s.content.trim()) html += bodyPara(s.content, undefined, bodyAlignOf(s.id));
     emitTextBox(s.id);
     html += renderFiguresHtml(s.id, mediaMap, figureNums, 'after', priorNums);
-    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+    html += renderMediaHtml(s.id, afterMedia(s.id), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
     html += renderPdfPackNote(s.id, mediaMap, majorColor, accentColor);
   };
 
@@ -645,7 +650,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
         return;
       }
       const table = (getMedia(mediaMap, s.id).tables || []).find((row) => row.id === item.id);
-      if (item.kind === 'table' && table) inner += renderStandaloneTableHtml(table, ctx.projectType);
+      if (item.kind === 'table' && table) inner += renderStandaloneTableHtml(table, brandType);
       if (item.kind === 'image') {
         const img = (getMedia(mediaMap, s.id).images || []).find((row) => row.id === item.id);
         if (img) inner += renderOneFigureHtml(s.id, img, figureNums, priorNums);
@@ -656,7 +661,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       ...mediaMap,
       [s.id]: { ...getMedia(mediaMap, s.id), tables: [] },
     };
-    inner += renderMediaHtml(s.id, alertsOnly, figureNums, ctx.projectType, undefined, safetyLegend, undefined, priorNums);
+    inner += renderMediaHtml(s.id, alertsOnly, figureNums, brandType, undefined, safetyLegend, undefined, priorNums);
     return (
       `<div class="om-solo-page${mid ? ' om-solo-page-mid' : ''}" style="page-break-before:always;break-before:page;` +
       `${mid ? 'page-break-after:always;break-after:page;' : ''}">${inner || '<p>&nbsp;</p>'}</div>`
@@ -795,7 +800,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const shownMajor = (overrides.numbers?.[majorId] || '').trim() || String(n);
     emitPagesBefore(String(n), majorCustom?.id);
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
-    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
+    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId, ctx.workingOf);
     addHeading(1, shownMajor, majorTitle, majorCustom ? [majorId, majorCustom.id] : [majorId]);
     renderedMajors.add(n);
     printsHere.add(majorId);
@@ -806,7 +811,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       if (majorVal) html += bodyPara(majorVal, undefined, bodyAlignOf(majorId));
       emitTextBox(majorId);
       html += renderFiguresHtml(majorId, mediaMap, figureNums, 'after', priorNums);
-      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+      html += renderMediaHtml(majorId, afterMedia(majorId), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
       html += renderPdfPackNote(majorId, mediaMap, majorColor, accentColor);
     }
 
@@ -820,7 +825,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       } else if (sectionHasMedia(mediaMap, majorCustom.id)) {
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'before', priorNums);
         html += renderFiguresHtml(majorCustom.id, mediaMap, figureNums, 'after', priorNums);
-        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+        html += renderMediaHtml(majorCustom.id, afterMedia(majorCustom.id), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
       }
     }
 
@@ -888,7 +893,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       };
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'before', priorNums);
       html += renderFiguresHtml(fixedId, overlay, figureNums, 'after', priorNums);
-      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, ctx.projectType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
+      html += renderMediaHtml(fixedId, mediaMapAfterFiguresOnly(overlay, fixedId), figureNums, brandType, undefined, safetyLegend, oneTextBoxHtml, priorNums);
     };
 
     const emittedParents = new Set<string>();
@@ -1045,7 +1050,7 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
     const anchorNum = heading?.sectionNum || String(shown ?? n);
     emitPagesBefore(anchorNum, heading?.id);
     html += `<div class="om-major-section" style="page-break-before:always;break-before:page;">`;
-    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId);
+    html += pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId, ctx.workingOf);
     if (heading) {
       emitPagesBefore(heading.sectionNum);
       renderCustom(heading);

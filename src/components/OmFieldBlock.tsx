@@ -38,6 +38,8 @@ interface Props {
   mediaMap: MediaMap;
   onMediaChange: (key: string, media: SectionMedia) => void;
   projectType: string;
+  /** Brand for colours (brandProjectType); defaults to projectType. */
+  brandType?: string;
   major: number;
   sectionNum: string;
   /** What Page before / Page after store; defaults to sectionNum. A major card passes its template number. */
@@ -146,6 +148,7 @@ export function OmFieldBlock({
   mediaMap,
   onMediaChange,
   projectType,
+  brandType,
   major,
   sectionNum,
   pageAnchor,
@@ -364,7 +367,7 @@ export function OmFieldBlock({
           duplicate figure-card ↑↓ so one control owns order. Before-body figures stay here. */}
       <SectionMediaControls
         media={media}
-        headerBlue={tableHeaderBlue(projectType)}
+        headerBlue={tableHeaderBlue(brandType || projectType)}
         nextTableTitle={nextTableTitle}
         onChange={(m) => onMediaChange(id, m)}
         renderTextBox={renderBoxEditor}
