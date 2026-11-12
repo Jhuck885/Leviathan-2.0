@@ -980,6 +980,7 @@ export function sanitizeBookImages<T extends Record<string, unknown>>(body: T): 
   if (next.cover && typeof next.cover === 'object' && !Array.isArray(next.cover)) {
     const cover = { ...(next.cover as Record<string, unknown>) };
     if ('systemImageDataUrl' in cover) cover.systemImageDataUrl = maybeKeepDataUrl(String(cover.systemImageDataUrl || ''));
+    if ('logoDataUrl' in cover) cover.logoDataUrl = maybeKeepDataUrl(String(cover.logoDataUrl || ''));
     next.cover = cover;
   }
   return next as T;

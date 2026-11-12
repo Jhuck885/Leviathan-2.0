@@ -16,11 +16,8 @@ import {
 } from '@/lib/om-front-matter';
 import { DEFAULT_COVER_BANNER } from '@/lib/om-cover-banner';
 import { clampFigureWidth, FIGURE_WIDTH_MIN, FIGURE_WIDTH_MAX, compressImageToDataUrl } from '@/lib/om-media';
-import {
-  brandLogoDataUrl,
-  brandTableBlue,
-  brandingFromProjectType,
-} from '@/lib/brand-logos';
+import { brandTableBlue, brandingFromProjectType } from '@/lib/brand-logos';
+import { coverLogoSrc, withCoverLogo, withoutCoverLogo } from '@/lib/om-cover-logo';
 import { resolveDivisionProjectType } from '@/lib/om-cover-panel-brand';
 import { defaultCoverJobTitleFor } from '@/domain/config/project-types';
 import { brandProjectType } from '@/lib/om-brand-resolve';
@@ -90,40 +87,45 @@ export function OmCoverPanel({
 }: Props) {
   const isMaster = bookRole(documentNumber, { manualStatus, role }) === 'master';
   const fileRef = useRef<HTMLInputElement>(null);
-  const type = resolveDivisionProjectType(projectType, documentNumber);
-  const defaultJobTitle = defaultCoverJobTitleFor(
-    resolveDivisionProjectType(projectType, documentNumber)
-  );
+  const defaultJobTitle = defaultCoverJobTitleFor(resolveDivisionProjectType(projectType, documentNumber));
   const projectTitleValue =
     cover.projectTitle === null ? '' : cover.projectTitle || defaultJobTitle;
 
-  async function onImagePick(e: React.ChangeEvent<HTMLInputElement>) {
+  const logoFileRef = useRef<HTMLInputElement>(null);
+
+  /** One upload path for the system image and the cover logo: checks, compresses, keeps upload formats. */
+  async function readPickedImage(e: React.ChangeEvent<HTMLInputElement>): Promise<string> {
     const file = e.target.files?.[0];
     e.target.value = '';
-    if (!file) return;
+    if (!file) return '';
     if (!file.type.startsWith('image/')) {
       alert('Please select an image file.');
-      return;
+      return '';
     }
     if (file.size > 25 * 1024 * 1024) {
       alert('Image is larger than 25MB. Please use a smaller file.');
-      return;
+      return '';
     }
     try {
       const dataUrl = await uploadImageDataUrl(
         await compressImageToDataUrl(file, { maxEdge: 1600, quality: 0.8 })
       );
-      if (!dataUrl) {
-        alert(UPLOAD_IMAGE_UNREADABLE);
-        return;
-      }
-      onCoverChange({
-        ...cover,
-        systemImageDataUrl: dataUrl,
-      });
+      if (!dataUrl) alert(UPLOAD_IMAGE_UNREADABLE);
+      return dataUrl;
     } catch {
       alert('Could not read that image.');
+      return '';
     }
+  }
+
+  async function onImagePick(e: React.ChangeEvent<HTMLInputElement>) {
+    const dataUrl = await readPickedImage(e);
+    if (dataUrl) onCoverChange({ ...cover, systemImageDataUrl: dataUrl });
+  }
+
+  async function onLogoPick(e: React.ChangeEvent<HTMLInputElement>) {
+    const dataUrl = await readPickedImage(e);
+    if (dataUrl) onCoverChange(withCoverLogo(cover, dataUrl));
   }
 
   const revisionTable = revisionHistoryTable(revisionRows, cover);
@@ -138,7 +140,7 @@ export function OmCoverPanel({
   const imgW = clampFigureWidth(cover.systemImageWidthPercent);
   const logoW = clampLogoWidth(cover.logoWidthPercent ?? DEFAULT_LOGO_WIDTH_PCT);
   const logoBrand = brandProjectType({ projectType, documentNumber, wetTemplateId, workingOf });
-  const logoSrc = brandLogoDataUrl(logoBrand);
+  const logo = coverLogoSrc(cover, logoBrand);
   const label = brandLabel(logoBrand);
   const tableBlue = brandTableBlue(logoBrand);
 
@@ -206,46 +208,88 @@ export function OmCoverPanel({
 
           <div>
             <label className="text-[11px] font-semibold text-gray-600 block mb-1">
-              Cover logo size (%)
+              Cover logo
             </label>
-            <div className="flex flex-wrap items-center gap-3">
-              {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img
-                src={logoSrc}
-                alt={`${label} logo preview`}
-                className="object-contain border border-gray-200 bg-white rounded p-1"
-                style={{ width: Math.min(180, logoW * 2.4), height: 'auto', maxHeight: 52 }}
-              />
-              <div className="flex items-center gap-2">
-                <input
-                  type="number"
-                  min={LOGO_WIDTH_MIN}
-                  max={LOGO_WIDTH_MAX}
-                  value={logoW}
-                  onChange={(e) =>
-                    onCoverChange({
-                      ...cover,
-                      logoWidthPercent: clampLogoWidth(Number(e.target.value)),
-                    })
-                  }
-                  readOnly={readOnly}
-                  disabled={readOnly}
-                  className={
-                    readOnly
-                      ? 'w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-200 rounded text-right bg-[#F5F5F5] text-[#4A4A4A]'
-                      : 'w-16 text-[13px] font-mono px-2 py-1.5 border border-gray-300 rounded text-right'
-                  }
+            <div className="flex flex-wrap items-start gap-3">
+              {logo.broken ? (
+                <div
+                  className="flex items-center justify-center border border-dashed border-gray-400 bg-gray-100 text-[10px] font-bold text-gray-600 rounded px-3"
+                  style={{ width: 180, height: 52 }}
+                >
+                  {IMAGE_UNAVAILABLE_TEXT}
+                </div>
+              ) : (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img
+                  src={logo.src}
+                  alt={logo.uploaded ? 'Cover logo preview' : `${label} logo preview`}
+                  className="object-contain border border-gray-200 bg-white rounded p-1"
+                  style={{ width: Math.min(180, logoW * 2.4), height: 'auto', maxHeight: 52 }}
                 />
-                <span className="text-[11px] text-gray-500">%</span>
+              )}
+              {readOnly ? null : (
+              <div className="flex flex-col gap-2">
+                <button
+                  type="button"
+                  data-testid="cover-logo-replace"
+                  onClick={() => logoFileRef.current?.click()}
+                  className="text-[11px] font-semibold px-2.5 py-1 rounded border border-gray-300 bg-white text-gray-700 hover:border-[#00468B]"
+                >
+                  Replace Logo
+                </button>
+                {logo.uploaded && (
+                  <button
+                    type="button"
+                    data-testid="cover-logo-remove"
+                    onClick={() => onCoverChange(withoutCoverLogo(cover))}
+                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-600"
+                  >
+                    Remove
+                  </button>
+                )}
+                <input
+                  ref={logoFileRef}
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={onLogoPick}
+                />
               </div>
+              )}
+            </div>
+            <div className="mt-2 flex items-center gap-2">
+              <span className="text-[10px] text-gray-500">Logo size</span>
+              <input
+                type="number"
+                data-testid="cover-logo-size"
+                min={LOGO_WIDTH_MIN}
+                max={LOGO_WIDTH_MAX}
+                value={logoW}
+                onChange={(e) =>
+                  onCoverChange({
+                    ...cover,
+                    logoWidthPercent: clampLogoWidth(Number(e.target.value)),
+                  })
+                }
+                readOnly={readOnly}
+                disabled={readOnly}
+                className={
+                  readOnly
+                    ? 'w-16 text-[11px] font-mono px-1.5 py-0.5 border border-gray-200 rounded text-right bg-[#F5F5F5] text-[#4A4A4A]'
+                    : 'w-16 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right'
+                }
+              />
+              <span className="text-[10px] text-gray-500">%</span>
             </div>
             {readOnly ? null : (
             <p className="text-[10px] text-gray-400 mt-1">
-              Official {label} logo. Enter width as percent of the page (20–90).
+              {logo.uploaded
+                ? `This book's own logo. Remove goes back to the official ${label} logo.`
+                : `Official ${label} logo. Replace Logo to use this book's own.`}{' '}
+              Enter width as percent of the page (20–90).
             </p>
             )}
           </div>
-
 
           <div>
             <label className="text-[11px] font-semibold text-gray-600 block mb-1">

@@ -9,11 +9,12 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { OmCoverPanel } from '@/components/OmCoverPanel';
 import { OmFieldBlock } from '@/components/OmFieldBlock';
-import { FTX_BRAND_BLUE, PAGE_RULE, WET_DEEP_BLUE, WET_HEADING_TEAL, WET_PAGE_RULE, brandTableBlue } from '@/lib/brand-logos';
+import { FTX_BRAND_BLUE, PAGE_RULE, WET_DEEP_BLUE, WET_HEADING_TEAL, WET_PAGE_RULE, brandLogoDataUrl, brandTableBlue } from '@/lib/brand-logos';
 import { brandProjectType } from '@/lib/om-brand-resolve';
 import { normalizeContext } from '@/lib/om-builder-model';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
-import { defaultRevisionRows, emptyCover, pageHeaderHtml } from '@/lib/om-front-matter';
+import { defaultRevisionRows, emptyCover, pageHeaderHtml, renderCoverPageHtml } from '@/lib/om-front-matter';
+import { coverLogoSrc } from '@/lib/om-cover-logo';
 import { emptySectionOverrides } from '@/lib/om-section-overrides';
 import { getOmTemplate } from '@/lib/om-template';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
@@ -84,6 +85,9 @@ describe('print: WET colours for the master and its Working copy', () => {
       expect(html).toContain(WET_PAGE_RULE);
       expect(html.toUpperCase()).not.toContain(FTX_BRAND_BLUE);
       expect(pageHeaderHtml(ctx.projectType, ctx.documentNumber, ctx.wetTemplateId, ctx.workingOf)).toContain(WET_PAGE_RULE);
+      // Default cover logo (om-cover-logo.ts coverLogoSrc, no upload): the WET mark.
+      expect(renderCoverPageHtml(ctx, emptyCover())).toContain(`src="${brandLogoDataUrl('TRT')}"`);
+      expect(coverLogoSrc(emptyCover(), brandProjectType(ctx)).src).toBe(brandLogoDataUrl('TRT'));
     });
   }
 

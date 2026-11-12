@@ -107,7 +107,7 @@ export type LoadedDraft = {
   createdAt?: string;
 };
 
-function draftHasPayload(draft: LoadedDraft | null): boolean {
+export function draftHasPayload(draft: LoadedDraft | null): boolean {
   if (!draft) return false;
   if (filledFieldCount(draft.fields) > 0) return true;
   if (draft.customSections && typeof draft.customSections === 'object') {
@@ -134,6 +134,7 @@ function draftHasPayload(draft: LoadedDraft | null): boolean {
     if (String(c.projectTitle || '').trim()) return true;
     if (String(c.systemSpecs || '').trim()) return true;
     if (String(c.systemImageDataUrl || '').trim()) return true;
+    if (String(c.logoDataUrl || '').trim()) return true;
     const banner = String(c.bannerTitle || '').trim();
     if (banner && banner.toUpperCase() !== 'TITLE') return true;
   }
