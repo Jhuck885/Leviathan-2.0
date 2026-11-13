@@ -82,7 +82,7 @@ async function click(el: Element | null | undefined) {
   });
 }
 const byText = (host: Element, text: string) => [...host.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === text);
-const EDIT_BUTTONS = ['+ Row', '+ Column', '+ Header', '+ Title row', 'Remove count', 'Delete table', 'Lock table'];
+const EDIT_BUTTONS = ['Table Functions', 'Remove count', 'Delete table', 'Lock table'];
 const MOVE_BUTTONS = ['↑', '↓'];
 function expectEditor(host: Element) {
   const shown = buttons(host);
