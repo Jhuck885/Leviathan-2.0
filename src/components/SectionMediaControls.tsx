@@ -773,42 +773,18 @@ export function SectionMediaControls({
             }
             className="flex-1 min-w-0 text-[11px] font-semibold bg-transparent border-0 focus:outline-none"
           />
-          <button
-            type="button"
-            onClick={() => addTableRow(tbl.id)}
-            className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
-          >
-            + Row
-          </button>
-          {!isToc ? (
-            <button
-              type="button"
-              onClick={() => updateTable(tbl.id, addTableColumn(tbl))}
-              className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
-            >
-              + Column
-            </button>
-          ) : null}
-          {!isToc && tbl.variant !== 'info' ? (
-            <button
-              type="button"
-              onClick={() => addTableHeader(tbl.id)}
-              className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
-              title="Insert a procedure header you can move between steps"
-            >
-              + Header
-            </button>
-          ) : null}
-          {!isToc ? (
-            <button
-              type="button"
-              onClick={() => addTableTitle(tbl.id)}
-              className="text-[10px] font-semibold px-2 py-0.5 rounded border border-[#1565A3] text-[#1565A3]"
-              title="Merged row, centered, for a title inside the table"
-            >
-              + Title row
-            </button>
-          ) : null}
+          <TableMenu
+            label="Table Functions"
+            text="Table Functions"
+            items={[
+              { label: '+ Row', onSelect: () => addTableRow(tbl.id) },
+              ...(!isToc ? [{ label: '+ Column', onSelect: () => updateTable(tbl.id, addTableColumn(tbl)) }] : []),
+              ...(!isToc && tbl.variant !== 'info'
+                ? [{ label: '+ Header', title: 'Insert a procedure header you can move between steps', onSelect: () => addTableHeader(tbl.id) }]
+                : []),
+              ...(!isToc ? [{ label: '+ Title row', title: 'Merged row, centered, for a title inside the table', onSelect: () => addTableTitle(tbl.id) }] : []),
+            ]}
+          />
           {!isToc && tbl.variant !== 'info' && !keepColumnHeaders ? (
             <button
               type="button"

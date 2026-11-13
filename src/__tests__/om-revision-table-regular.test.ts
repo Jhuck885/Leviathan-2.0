@@ -250,13 +250,19 @@ describe('builder: the regular table editor', () => {
     const { host, state } = await mount(deep(OLD_COVER), rows);
     const sec = section(host);
     const shown = buttons(sec);
-    ['+ Row', '+ Column', '+ Header', '+ Title row'].forEach((b) => expect(shown, b).toContain(b));
+    expect(shown).toContain('Table Functions');
+    const fns = [...sec.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'Table Functions')!;
+    await act(async () => {
+      fns.click();
+    });
+    const menuItems = [...document.querySelectorAll('[role=menu] button')].map((b) => (b.textContent || '').trim());
+    expect(menuItems).toEqual(['+ Row', '+ Column', '+ Header', '+ Title row']);
     expect(sec.querySelectorAll('button[aria-label="Cell options"]').length).toBeGreaterThan(0);
     expect(sec.querySelector('select[aria-label="Symbol"]')).toBeTruthy();
     const text = sec.textContent || '';
     expect([...sec.querySelectorAll('textarea')].map((t) => (t as HTMLTextAreaElement).value)).toContain('Client comments <incorporated> & fixed');
     expect(text).not.toContain('undefined');
-    const add = [...sec.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === '+ Row')!;
+    const add = [...document.querySelectorAll<HTMLButtonElement>('[role=menu] button')].find((b) => (b.textContent || '').trim() === '+ Row')!;
     await act(async () => {
       add.click();
       await new Promise((r) => setTimeout(r, 0));
