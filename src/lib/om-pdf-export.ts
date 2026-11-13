@@ -25,6 +25,7 @@ export { LANDSCAPE_PRINT_CSS } from './om-print-pages';
 import { countMissingXrefs, missingXrefNotice } from './om-xref';
 import { COVER_SPACING } from './om-cover-spacing';
 import { OM_BODY_TYPO, OM_BODY_CSS_VAR, resolveBodyPx, bodyPxFromHtml } from './om-body-typo';
+import { pageBreakRow } from './om-page-break';
 
 
 const OM_PRINT_FONT = "'Century Gothic', sans-serif";
@@ -681,6 +682,8 @@ function fillShell(doc: Document, table: HTMLTableElement, bodyBlocks: Node[], m
         if (majorBreaks > 0 || afterSoloPage) row.classList.add('om-major-break');
         majorBreaks += 1;
       }
+      // A page break on a section, figure or table: its row starts a new page as a major's does.
+      else if (pageBreakRow(bodyBlocks, i)) row.classList.add('om-major-break');
     }
     td.appendChild(node);
     row.appendChild(td);

@@ -10,6 +10,7 @@ import {
   FIGURE_SIZE_PRESETS,
   FIGURE_WIDTH_MIN,
   FIGURE_WIDTH_MAX,
+  withStartOnNewPage,
 } from '@/lib/om-media';
 import {
   figurePlacement,
@@ -20,6 +21,8 @@ import {
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
 import { stripScriptMarks } from '@/lib/om-rich-text';
 import { ScriptTextInput } from './OmScriptButtons';
+import { TableMenu } from './TableMenu';
+import { OmPageBreakMarker } from './OmPageBreakMarker';
 
 function FigureSizeControl({
   value,
@@ -194,6 +197,9 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove, le
         const missing = !img.dataUrl || img.dataUrl.length < 32;
         return (
           <div key={img.id} className="border border-dashed border-gray-300 rounded p-2 bg-gray-50 space-y-2">
+            {img.startOnNewPage === true ? (
+              <OmPageBreakMarker onClear={() => onChange({ ...media, images: media.images.map((i) => (i.id === img.id ? withStartOnNewPage(i, false) : i)) })} />
+            ) : null}
             <div className="flex items-start gap-2">
               {leading ? <div className="shrink-0 pt-0.5">{leading}</div> : null}
               {missing ? (
@@ -277,6 +283,21 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove, le
                   >
                     {savedId === img.id ? 'Saved' : 'Save'}
                   </button>
+                  <TableMenu
+                    label="Figure options"
+                    items={[
+                      {
+                        kind: 'check',
+                        label: 'Page break (start on a new page)',
+                        checked: img.startOnNewPage === true,
+                        onSelect: () =>
+                          onChange({
+                            ...media,
+                            images: media.images.map((i) => (i.id === img.id ? withStartOnNewPage(i, i.startOnNewPage !== true) : i)),
+                          }),
+                      },
+                    ]}
+                  />
                   <button
                     type="button"
                     onClick={() => remove(img.id)}

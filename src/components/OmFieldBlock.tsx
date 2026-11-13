@@ -7,6 +7,7 @@ import { SectionPdfAttach } from './SectionPdfAttach';
 import { HmiPlateEditor, appendEmptyHmiPlate } from './HmiPlateEditor';
 import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { RichTextArea } from './RichTextArea';
+import { OmPageBreakMarker } from './OmPageBreakMarker';
 import { LandscapeCanvasContext, OmLandscapeBadge, landscapeCanvasStyle, landscapeToggleTitle } from './OmLandscapeBadge';
 import {
   type MediaMap,
@@ -17,6 +18,7 @@ import {
   orderedTextBoxIds,
   sectionTextBoxes,
   tableHeaderBlue,
+  withStartOnNewPage,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
 import { useTablePrintContext } from './om-table-print-context';
@@ -249,6 +251,8 @@ export function OmFieldBlock({
   };
 
   const shownNum = displaySectionNum(sectionNum);
+  // A level 1 section always starts a new page, so its Page break is shown on and locked.
+  const isMajorCard = !String(sectionNum || '').includes('.');
   const displayLabel = sectionTitle ? `${shownNum} ${sectionTitle}` : label;
 
   const commitMedia = (m: SectionMedia) =>
@@ -265,6 +269,9 @@ export function OmFieldBlock({
       className={wide ? 'rounded-md border border-blue-300 bg-white px-[13px] py-3' : undefined}
       style={wide ? landscapeCanvasStyle(LANDSCAPE_FRAME_PX) : undefined}
     >
+      {media.startOnNewPage === true && !isMajorCard ? (
+        <OmPageBreakMarker onClear={() => onMediaChange(id, withStartOnNewPage(media, false))} />
+      ) : null}
       <div className="flex flex-wrap items-center gap-2 mb-1">
         {isFixed && onRename && editingTitle ? (
           <div className="flex items-center gap-1.5 flex-1 min-w-0">
@@ -371,6 +378,7 @@ export function OmFieldBlock({
         nextTableTitle={nextTableTitle}
         onChange={(m) => onMediaChange(id, m)}
         renderTextBox={renderBoxEditor}
+        sectionBreak={{ locked: isMajorCard }}
         sectionItems={[
           {
             label: 'Page before',

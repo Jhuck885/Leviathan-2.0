@@ -3,6 +3,7 @@
 import { type MediaMap, type SectionTextBox, type SectionTable, getMedia, sectionTextBoxes, pageFlowOf, orderedTextBoxIds } from './om-media';
 import { renderMediaHtml, buildFigureMap, renderStandaloneTableHtml, buildPrintTableCaptionMap } from './om-preview-media';
 import { renderFiguresHtml, renderOneFigureHtml, mediaMapAfterFiguresOnly } from './om-figure-html';
+import { PAGE_BREAK_CLASS } from './om-page-break';
 import {
   type OmCoverData,
   type RevisionRow,
@@ -447,6 +448,8 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
       label = headingMark(xrefHeadings.length) + label;
       xrefHeadings.push({ ids, num });
     }
+    // A page break set on the section (level 1 always starts a page): the print shell breaks before it.
+    const brk = level > 1 && ids.some((id) => getMedia(mediaMap, id).startOnNewPage === true) ? ` ${PAGE_BREAK_CLASS}` : '';
     if (level === 1) {
       html +=
         `<h2 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-major-heading" style="` +
@@ -455,20 +458,20 @@ export function buildOmDocumentHtml(opts: OmDocumentOpts): string {
         `">${label}</h2>`;
     } else if (level === 2) {
       html +=
-        `<h3 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading" style="` +
+        `<h3 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading${brk}" style="` +
         `color:#111111;font-weight:700;font-size:13px;line-height:1.25;` +
         `margin:8px 0 2px 0;padding:0;` +
         `">${label}</h3>`;
     } else if (level === 4) {
       // One step below level 3; an h4 like level 3, so heading and keep-with-next rules apply.
       html +=
-        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading om-sub-heading-4" style="` +
+        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading om-sub-heading-4${brk}" style="` +
         `color:#111111;font-weight:700;font-size:11px;line-height:1.25;` +
         `margin:6px 0 2px 0;padding:0;` +
         `">${label}</h4>`;
     } else {
       html +=
-        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading" style="` +
+        `<h4 id="${sectionAnchor(num)}" data-sec="${esc(num)}" class="om-sub-heading${brk}" style="` +
         `color:#111111;font-weight:700;font-size:12px;line-height:1.25;` +
         `margin:6px 0 2px 0;padding:0;` +
         `">${label}</h4>`;

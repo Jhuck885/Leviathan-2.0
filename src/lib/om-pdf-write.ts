@@ -1,6 +1,7 @@
 import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont, type PDFPage, type PDFImage } from 'pdf-lib';
 import { safeLinkHref } from './om-rich-text';
 import { backupBodyPt, bodyPxFromHtml } from './om-body-typo';
+import { PAGE_BREAK_CLASS } from './om-page-break';
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -254,6 +255,13 @@ function blocksFromHtml(html: string, strip = false): Block[] {
     const tag = el.tagName.toLowerCase();
     if (tag === 'script' || tag === 'style') return;
     if (el.classList?.contains('om-page-header')) return;
+    // A page break on a section, figure or table starts a new page, as in print (not on a page of its
+    // own, which starts one already). Headings just before the item go with it, as print keeps them.
+    if (el.classList?.contains(PAGE_BREAK_CLASS) && !(typeof el.closest === 'function' && el.closest('.om-solo-page'))) {
+      let at = out.length;
+      while (at > 0 && (out[at - 1].kind === 'h2' || out[at - 1].kind === 'h3')) at -= 1;
+      out.splice(at, 0, { kind: 'break' });
+    }
     // Front-matter pages (cover / revision / TOC) each start a new page, matching print
     // page-break-after on .om-page. Skip the first so the cover still opens page 1.
     if (el.classList?.contains('om-page') && out.length) {

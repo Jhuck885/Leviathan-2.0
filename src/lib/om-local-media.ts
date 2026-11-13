@@ -44,7 +44,8 @@ export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): voi
           (m.pdfs && m.pdfs.length) ||
           (m.textBoxes && m.textBoxes.some((box) => (box.content || '').trim())) ||
           (m.textBox && (m.textBox.content || '').trim()) ||
-          (m.bodyAlign && m.bodyAlign !== 'left');
+          (m.bodyAlign && m.bodyAlign !== 'left') ||
+          m.startOnNewPage === true;
         if (has) slim[k] = m;
       });
       localStorage.setItem(mediaKey(documentNumber), JSON.stringify(slim));

@@ -49,6 +49,8 @@ export interface SectionImage {
   widthPercent?: number;
   
   placement?: 'before' | 'after';
+  /** Page break: the figure starts on a new page in print and both PDFs (absent: off). */
+  startOnNewPage?: boolean;
 }
 
 
@@ -78,6 +80,8 @@ export interface SectionTable {
   tableStyle?: 'checklist';
   /** Start the table, with its heading, on a new page when it does not fit (absent: flows across pages). */
   keepTogether?: boolean;
+  /** Page break: the table starts on a new page in print and both PDFs (absent: off). */
+  startOnNewPage?: boolean;
   /** false: no "Table M-N" caption and no number used; later tables close up (absent: numbered). */
   numbered?: boolean;
   /** Locked in the builder: shown as a plain fixed table, no editing controls. Print is not affected. */
@@ -126,7 +130,7 @@ function syncedImageCols(tbl: SectionTable, headers = tbl.headers): boolean[] | 
   return Array.from({ length: n }, (_, i) => tbl.imageCols![i] === true);
 }
 
-export type TableOptions = Pick<SectionTable, 'titleAlign' | 'tableStyle' | 'keepTogether' | 'numbered'>;
+export type TableOptions = Pick<SectionTable, 'titleAlign' | 'tableStyle' | 'keepTogether' | 'numbered' | 'startOnNewPage'>;
 
 /** Sets table options; an option set to undefined is removed so the table prints as it did without it. */
 export function withTableOptions(tbl: SectionTable, patch: TableOptions): SectionTable {
@@ -319,6 +323,16 @@ export interface SectionMedia {
    * ignored for print; those stay on the figure-after slot until this is true.
    */
   imagesJoined?: boolean;
+  /** Page break: the section (from its heading) starts on a new page in print and both PDFs (absent: off). */
+  startOnNewPage?: boolean;
+}
+
+/** Turns the page break on or off for a section, figure or table; off removes the flag, so the item stores what it did before. */
+export function withStartOnNewPage<T extends { startOnNewPage?: boolean }>(item: T, on: boolean): T {
+  const next = { ...item };
+  if (on) next.startOnNewPage = true;
+  else delete next.startOnNewPage;
+  return next;
 }
 
 export type PageBlock = { kind: 'body' | 'box' | 'table' | 'image'; id: string };
@@ -907,6 +921,7 @@ export function getMedia(map: MediaMap, key: string): SectionMedia {
     ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
     ...(Array.isArray(m.pageFlow) ? { pageFlow: m.pageFlow } : {}),
     ...(m.safetyLegend === true ? { safetyLegend: true } : {}),
+    ...(m.startOnNewPage === true ? { startOnNewPage: true } : {}),
     ...(m.imagesJoined === true
       ? { imagesJoined: true }
       : m.imagesJoined === false
@@ -1069,6 +1084,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         caption: img.caption || '',
         widthPercent: img.widthPercent,
         placement: img.placement,
+        ...(img.startOnNewPage === true ? { startOnNewPage: true } : {}),
         dataUrl: maybeKeepDataUrl(img.dataUrl),
       })),
       tables: (m.tables || []).map(persistTableCellImages),
@@ -1103,6 +1119,7 @@ export function mediaMapForDraftSave(map: MediaMap): MediaMap {
         : {}),
       ...(m.bodyAlign && m.bodyAlign !== 'left' ? { bodyAlign: textAlignOf(m.bodyAlign) } : {}),
       ...(m.safetyLegend === true ? { safetyLegend: true } : {}),
+      ...(m.startOnNewPage === true ? { startOnNewPage: true } : {}),
     };
   });
   return out;

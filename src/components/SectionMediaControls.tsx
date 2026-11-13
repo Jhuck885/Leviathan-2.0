@@ -46,6 +46,7 @@ import {
   mapCellBodyText,
   isTableLocked,
   withTableLocked,
+  withStartOnNewPage,
 } from '@/lib/om-media';
 import { syncedRowPdfIds } from '@/lib/om-attach-index';
 import { OmNewTableHeaders, resizeTableDraft } from './OmNewTableHeaders';
@@ -59,6 +60,7 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders, columnMenuLabel } from './OmTableColSliders';
 import { TableMenu, type TableMenuItem } from './TableMenu';
+import { OmPageBreakMarker } from './OmPageBreakMarker';
 import { canMergeDown, mergeDown, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import {
@@ -180,6 +182,8 @@ interface Props {
    * after, add section), listed first under Section modifiers; the Attachment Index follows them.
    */
   sectionItems?: TableMenuItem[];
+  /** A real section: its menu gets Page break (stored on this media). locked: level 1, which always starts a page. */
+  sectionBreak?: { locked?: boolean };
   /** The template already prints the safety legend here (under 1.3), so no section legend. */
   templateLegend?: boolean;
   /** This section never prints (another section has its number, or every section under it is hidden), so a legend here never prints. */
@@ -245,6 +249,7 @@ export function SectionMediaControls({
   keepTable = false,
   keepColumnHeaders = false,
   sectionItems = [],
+  sectionBreak,
   templateLegend = false,
   legendDropped = false,
   renderTextBox,
@@ -715,6 +720,7 @@ export function SectionMediaControls({
       : renderSectionTableHtml(tbl, headerBlue, tablePrint?.captionFor?.(tbl.id), undefined, media.pdfs);
     return (
       <div key={tbl.id} data-table-locked={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
+        {tbl.startOnNewPage === true ? <div className="px-2"><OmPageBreakMarker /></div> : null}
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
           <MoveButtons index={index} />
           <div className="flex-1" />
@@ -755,6 +761,11 @@ export function SectionMediaControls({
     const merged = tableMergeLayout(tbl);
     return (
       <div key={tbl.id} className="border border-gray-300 rounded overflow-x-auto">
+        {tbl.startOnNewPage === true ? (
+          <div className="px-2">
+            <OmPageBreakMarker onClear={() => updateTable(tbl.id, withTableOptions(tbl, { startOnNewPage: undefined }))} />
+          </div>
+        ) : null}
         <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
           <MoveButtons index={index} />
           <input
@@ -810,6 +821,12 @@ export function SectionMediaControls({
                   label: 'Keep on one page',
                   checked: tbl.keepTogether === true,
                   onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { keepTogether: tbl.keepTogether === true ? undefined : true })),
+                },
+                {
+                  kind: 'check',
+                  label: 'Page break (start on a new page)',
+                  checked: tbl.startOnNewPage === true,
+                  onSelect: () => updateTable(tbl.id, withTableOptions(tbl, { startOnNewPage: tbl.startOnNewPage === true ? undefined : true })),
                 },
                 ...(tbl.variant !== 'info' && !tablesOnly
                   ? [
@@ -1448,6 +1465,17 @@ export function SectionMediaControls({
                 items={[
                   { kind: 'header', label: 'Section modifiers' },
                   ...sectionItems,
+                  ...(sectionBreak
+                    ? [
+                        {
+                          kind: 'check' as const,
+                          label: 'Page break (start on a new page)',
+                          checked: sectionBreak.locked === true || media.startOnNewPage === true,
+                          onSelect: () => emit(withStartOnNewPage(media, media.startOnNewPage !== true)),
+                          ...(sectionBreak.locked ? { disabled: true, reason: 'Level 1 sections always start on a new page.' } : {}),
+                        },
+                      ]
+                    : []),
                   {
                     label: 'Attachment index (TOC)',
                     onSelect: addAttachmentIndex,
