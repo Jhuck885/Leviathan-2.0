@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { BULLET_OPTIONS } from '@/lib/om-rich-text';
 import { OM_SYMBOL_GROUPS, OM_SYMBOLS } from '@/lib/om-symbols';
 import {
@@ -262,6 +262,7 @@ export function FormatMenu({
     side: 'right' | 'left';
   } | null>(null);
   const [capped, setCapped] = useState(false);
+  const [flyCapped, setFlyCapped] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const flyRef = useRef<HTMLDivElement>(null);
@@ -298,16 +299,26 @@ export function FormatMenu({
     }
   };
 
-  const close = (refocusBtn: boolean) => {
-    clearOpen();
-    clearClose();
+  // Stable: only touches refs + setState, so the dismiss effect can list it
+  // without re-binding (and without closing/reopening) on every render.
+  const close = useCallback((refocusBtn: boolean) => {
+    if (openTimer.current) {
+      clearTimeout(openTimer.current);
+      openTimer.current = null;
+    }
+    pendingOpenRef.current = null;
+    if (closeTimer.current) {
+      clearTimeout(closeTimer.current);
+      closeTimer.current = null;
+    }
     setFlyout(null);
     setOpen(false);
     setPos(null);
     setFlyPos(null);
     setCapped(false);
+    setFlyCapped(false);
     if (refocusBtn) btnRef.current?.focus();
-  };
+  }, []);
 
   const run = (action: FormatAction) => {
     close(false);
@@ -375,7 +386,7 @@ export function FormatMenu({
       document.removeEventListener('scroll', onScroll, true);
       document.removeEventListener('mousemove', onMove);
     };
-  }, [open, onDismiss]);
+  }, [open, onDismiss, close]);
 
   useEffect(
     () => () => {
@@ -436,6 +447,7 @@ export function FormatMenu({
   useLayoutEffect(() => {
     if (!flyout || !open || !flyRef.current || !menuRef.current) {
       setFlyPos(null);
+      setFlyCapped(false);
       return;
     }
     const anchor = menuRef.current.querySelector<HTMLElement>(`button[data-submenu="${flyout}"]`);
@@ -451,6 +463,7 @@ export function FormatMenu({
       ceiling: stickyChromeCeiling(),
     });
     setFlyPos(placed);
+    setFlyCapped(natural > placed.maxHeight);
     flyRef.current.style.maxHeight = `${placed.maxHeight}px`;
     if (focusFirstRef.current) {
       focusFirstRef.current = false;
@@ -543,12 +556,13 @@ export function FormatMenu({
           aria-label="Symbols"
           data-testid="format-symbols-flyout"
           data-placement={flyPos?.side}
-          className="fixed z-[80] min-w-[200px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+          className="fixed z-[80] min-w-[200px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg [scrollbar-width:thin]"
           style={{
             top: flyPos?.top ?? -9999,
             left: flyPos?.left ?? -9999,
             maxHeight: flyPos?.maxHeight,
           }}
+          data-capped={flyCapped ? 'true' : undefined}
           onKeyDown={onMenuKey}
           onMouseEnter={() => {
             clearClose();
@@ -586,6 +600,13 @@ export function FormatMenu({
               </div>
             );
           })}
+          {flyCapped ? (
+            <div
+              aria-hidden
+              data-testid="format-flyout-scroll-hint"
+              className="pointer-events-none sticky bottom-0 -mb-1 h-6 bg-gradient-to-t from-white via-white/90 to-transparent"
+            />
+          ) : null}
         </div>
       );
     }
@@ -613,12 +634,13 @@ export function FormatMenu({
         aria-label={flyout === 'lists' ? 'Lists' : 'Align'}
         data-testid={`format-${flyout}-flyout`}
         data-placement={flyPos?.side}
-        className="fixed z-[80] min-w-[200px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg"
+        className="fixed z-[80] min-w-[200px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg [scrollbar-width:thin]"
         style={{
           top: flyPos?.top ?? -9999,
           left: flyPos?.left ?? -9999,
           maxHeight: flyPos?.maxHeight,
         }}
+        data-capped={flyCapped ? 'true' : undefined}
         onKeyDown={onMenuKey}
         onMouseEnter={() => {
           clearClose();
@@ -644,6 +666,13 @@ export function FormatMenu({
             <span className="flex-1 min-w-0">{it.label}</span>
           </button>
         ))}
+          {flyCapped ? (
+            <div
+              aria-hidden
+              data-testid="format-flyout-scroll-hint"
+              className="pointer-events-none sticky bottom-0 -mb-1 h-6 bg-gradient-to-t from-white via-white/90 to-transparent"
+            />
+          ) : null}
       </div>
     );
   };

@@ -169,6 +169,60 @@ describe('placeFormatFlyout', () => {
   });
 });
 
+
+  it('fits-below: uses full height at anchor.top when it fits under the bottom margin', () => {
+    const anchor = { top: 200, bottom: 228, left: 320, right: 588 };
+    const height = 400;
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height },
+      viewport: VP,
+      ceiling: CEILING,
+    });
+    expect(p.maxHeight).toBe(height);
+    expect(p.top).toBe(anchor.top);
+    expect(p.top).toBeGreaterThanOrEqual(CEILING);
+    expect(p.top + p.maxHeight).toBeLessThanOrEqual(VP.height - 4);
+  });
+
+  it('slides-up: keeps full height and shifts up when aligned-to-row would clip', () => {
+    // 400px content fits in the 800px band (floor 96 … vh-4), but not from
+    // anchor.top=700 (that would overflow the bottom by ~200px).
+    const anchor = { top: 700, bottom: 728, left: 320, right: 588 };
+    const height = 400;
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height },
+      viewport: VP,
+      ceiling: CEILING,
+    });
+    const floor = CEILING;
+    const expectedTop = VP.height - 4 - height; // 496
+    expect(p.maxHeight).toBe(height);
+    expect(p.top).toBe(expectedTop);
+    expect(p.top).toBeGreaterThanOrEqual(floor);
+    expect(p.top).toBeLessThan(anchor.top);
+    expect(p.top + p.maxHeight).toBe(VP.height - 4);
+  });
+
+  it('too-tall-scrolls: caps to the floor…bottom band and pins to the floor', () => {
+    const viewport = { width: 1280, height: 480 };
+    const height = 500;
+    const anchor = { top: 300, bottom: 328, left: 320, right: 588 };
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height },
+      viewport,
+      ceiling: CEILING,
+    });
+    const floor = CEILING;
+    const room = viewport.height - 4 - floor; // 380
+    expect(room).toBeLessThan(height);
+    expect(p.maxHeight).toBe(room);
+    expect(p.top).toBe(floor);
+    expect(p.top + p.maxHeight).toBe(viewport.height - 4);
+  });
+
 describe('pointerInFlyoutSafeTriangle', () => {
   it('contains a point on the diagonal toward a right-hand flyout', () => {
     const origin = { x: 100, y: 200 };

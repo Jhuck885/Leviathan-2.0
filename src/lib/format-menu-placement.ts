@@ -4,7 +4,10 @@
  * Never above the sticky chrome ceiling; never cover the trigger.
  * When the chosen side is short, cap max-height and scroll inside.
  * Flyouts open to the right and flip left only when they do not fit within
- * FORMAT_FLYOUT_EDGE of the viewport.
+ * FORMAT_FLYOUT_EDGE of the viewport. Vertically they use the full space
+ * between the sticky chrome floor and the viewport bottom (minus margin):
+ * if the content fits, top is clamped so the full height is visible;
+ * only then is maxHeight capped and the flyout scrolled.
  */
 
 export type Size = { width: number; height: number };
@@ -127,22 +130,19 @@ export function placeFormatFlyout({
   let left = side === 'right' ? anchor.right + gap : anchor.left - gap - menuSize.width;
   left = Math.max(edge, Math.min(left, viewport.width - menuSize.width - edge));
 
-  const spaceBelow = viewport.height - margin - anchor.top;
-  const spaceAbove = anchor.bottom - floor;
-  const growUp = spaceAbove > spaceBelow && spaceAbove > 0;
-  const available = Math.max(0, growUp ? anchor.bottom - gap - floor : spaceBelow);
-  const maxHeight = Math.max(0, Math.min(menuSize.height, available));
-
+  const room = viewport.height - margin - floor;
   let top: number;
-  if (growUp) {
-    top = anchor.bottom - gap - maxHeight;
-    if (top < floor) top = floor;
+  let maxHeight: number;
+  if (menuSize.height <= room) {
+    // Full content fits between the floor and the bottom margin: use it, and
+    // slide so the box stays in that band, preferring alignment with the row.
+    maxHeight = menuSize.height;
+    const maxTop = viewport.height - margin - maxHeight;
+    top = Math.min(Math.max(anchor.top, floor), maxTop);
   } else {
-    top = anchor.top;
-    if (top < floor) top = floor;
-    if (top + maxHeight > viewport.height - margin) {
-      top = Math.max(floor, viewport.height - margin - maxHeight);
-    }
+    // Taller than the open band: pin to the floor, cap, and scroll inside.
+    maxHeight = Math.max(0, room);
+    top = floor;
   }
 
   return { top, left, maxHeight, side };
