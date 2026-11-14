@@ -27,7 +27,8 @@ export type MenuPlacement = {
 export type FlyoutPlacement = {
   top: number;
   left: number;
-  maxHeight: number;
+  /** Set only when the flyout is taller than the open band and must scroll. */
+  maxHeight: number | null;
   side: 'right' | 'left';
 };
 
@@ -132,12 +133,13 @@ export function placeFormatFlyout({
 
   const room = viewport.height - margin - floor;
   let top: number;
-  let maxHeight: number;
+  let maxHeight: number | null;
   if (menuSize.height <= room) {
-    // Full content fits between the floor and the bottom margin: use it, and
-    // slide so the box stays in that band, preferring alignment with the row.
-    maxHeight = menuSize.height;
-    const maxTop = viewport.height - margin - maxHeight;
+    // Full content fits: no maxHeight (caller must not set max-height or
+    // overflow — capping to scrollHeight would clip the 2px border and show
+    // a hairline scrollbar). Slide so the box stays in the open band.
+    maxHeight = null;
+    const maxTop = viewport.height - margin - menuSize.height;
     top = Math.min(Math.max(anchor.top, floor), maxTop);
   } else {
     // Taller than the open band: pin to the floor, cap, and scroll inside.
@@ -161,6 +163,16 @@ export function pointInTriangle(p: Point, a: Point, b: Point, c: Point): boolean
   const u = (v2x * v1y - v1x * v2y) / den;
   const v = (v0x * v2y - v2x * v0y) / den;
   return u >= 0 && v >= 0 && u + v <= 1;
+}
+
+
+/** True when the flyout is at (or within 1px of) the end of its scroll range. */
+export function formatFlyoutScrolledToEnd(el: {
+  scrollTop: number;
+  clientHeight: number;
+  scrollHeight: number;
+}): boolean {
+  return el.scrollTop + el.clientHeight >= el.scrollHeight - 1;
 }
 
 /**

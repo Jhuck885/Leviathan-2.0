@@ -6,8 +6,10 @@ import { OM_SYMBOL_GROUPS, OM_SYMBOLS } from '@/lib/om-symbols';
 import {
   FORMAT_FLYOUT_CLOSE_MS,
   FORMAT_FLYOUT_OPEN_MS,
+  formatFlyoutScrolledToEnd,
   placeFormatFlyout,
   placeFormatMenu,
+  type FlyoutPlacement,
   pointerInFlyoutSafeTriangle,
   stickyChromeCeiling,
 } from '@/lib/format-menu-placement';
@@ -255,14 +257,10 @@ export function FormatMenu({
   const [pos, setPos] = useState<{ top: number; left: number; maxHeight: number; side: 'below' | 'above' } | null>(
     null
   );
-  const [flyPos, setFlyPos] = useState<{
-    top: number;
-    left: number;
-    maxHeight: number;
-    side: 'right' | 'left';
-  } | null>(null);
+  const [flyPos, setFlyPos] = useState<FlyoutPlacement | null>(null);
   const [capped, setCapped] = useState(false);
   const [flyCapped, setFlyCapped] = useState(false);
+  const [flyAtEnd, setFlyAtEnd] = useState(false);
   const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const flyRef = useRef<HTMLDivElement>(null);
@@ -317,6 +315,7 @@ export function FormatMenu({
     setFlyPos(null);
     setCapped(false);
     setFlyCapped(false);
+    setFlyAtEnd(false);
     if (refocusBtn) btnRef.current?.focus();
   }, []);
 
@@ -448,6 +447,7 @@ export function FormatMenu({
     if (!flyout || !open || !flyRef.current || !menuRef.current) {
       setFlyPos(null);
       setFlyCapped(false);
+      setFlyAtEnd(false);
       return;
     }
     const anchor = menuRef.current.querySelector<HTMLElement>(`button[data-submenu="${flyout}"]`);
@@ -463,8 +463,12 @@ export function FormatMenu({
       ceiling: stickyChromeCeiling(),
     });
     setFlyPos(placed);
-    setFlyCapped(natural > placed.maxHeight);
-    flyRef.current.style.maxHeight = `${placed.maxHeight}px`;
+    const capped = placed.maxHeight != null;
+    setFlyCapped(capped);
+    // Only constrain when capped. Applying maxHeight=scrollHeight clips the
+    // 2px border (border-box) and would show a hairline scrollbar.
+    flyRef.current.style.maxHeight = capped ? `${placed.maxHeight}px` : '';
+    setFlyAtEnd(capped && formatFlyoutScrolledToEnd(flyRef.current));
     if (focusFirstRef.current) {
       focusFirstRef.current = false;
       focusRow(flyRef.current.querySelector<HTMLButtonElement>('button'));
@@ -556,14 +560,17 @@ export function FormatMenu({
           aria-label="Symbols"
           data-testid="format-symbols-flyout"
           data-placement={flyPos?.side}
-          className="fixed z-[80] min-w-[200px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg [scrollbar-width:thin]"
+          className={`fixed z-[80] min-w-[200px] rounded-md border border-gray-200 bg-white py-1 shadow-lg${
+            flyCapped ? ' overflow-y-auto [scrollbar-width:thin]' : ''
+          }`}
           style={{
             top: flyPos?.top ?? -9999,
             left: flyPos?.left ?? -9999,
-            maxHeight: flyPos?.maxHeight,
+            ...(flyCapped && flyPos?.maxHeight != null ? { maxHeight: flyPos.maxHeight } : {}),
           }}
           data-capped={flyCapped ? 'true' : undefined}
           onKeyDown={onMenuKey}
+          onScroll={(e) => setFlyAtEnd(formatFlyoutScrolledToEnd(e.currentTarget))}
           onMouseEnter={() => {
             clearClose();
             leaveOriginRef.current = null;
@@ -600,7 +607,7 @@ export function FormatMenu({
               </div>
             );
           })}
-          {flyCapped ? (
+          {flyCapped && !flyAtEnd ? (
             <div
               aria-hidden
               data-testid="format-flyout-scroll-hint"
@@ -634,14 +641,17 @@ export function FormatMenu({
         aria-label={flyout === 'lists' ? 'Lists' : 'Align'}
         data-testid={`format-${flyout}-flyout`}
         data-placement={flyPos?.side}
-        className="fixed z-[80] min-w-[200px] overflow-y-auto rounded-md border border-gray-200 bg-white py-1 shadow-lg [scrollbar-width:thin]"
+        className={`fixed z-[80] min-w-[200px] rounded-md border border-gray-200 bg-white py-1 shadow-lg${
+          flyCapped ? ' overflow-y-auto [scrollbar-width:thin]' : ''
+        }`}
         style={{
           top: flyPos?.top ?? -9999,
           left: flyPos?.left ?? -9999,
-          maxHeight: flyPos?.maxHeight,
+          ...(flyCapped && flyPos?.maxHeight != null ? { maxHeight: flyPos.maxHeight } : {}),
         }}
         data-capped={flyCapped ? 'true' : undefined}
         onKeyDown={onMenuKey}
+        onScroll={(e) => setFlyAtEnd(formatFlyoutScrolledToEnd(e.currentTarget))}
         onMouseEnter={() => {
           clearClose();
           leaveOriginRef.current = null;
@@ -666,7 +676,7 @@ export function FormatMenu({
             <span className="flex-1 min-w-0">{it.label}</span>
           </button>
         ))}
-          {flyCapped ? (
+          {flyCapped && !flyAtEnd ? (
             <div
               aria-hidden
               data-testid="format-flyout-scroll-hint"

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   FORMAT_FLYOUT_EDGE,
+  formatFlyoutScrolledToEnd,
   placeFormatFlyout,
   placeFormatMenu,
   pointInTriangle,
@@ -167,8 +168,6 @@ describe('placeFormatFlyout', () => {
     expect(p.side).toBe('right');
     expect(p.left).toBe(anchor.right + 2);
   });
-});
-
 
   it('fits-below: uses full height at anchor.top when it fits under the bottom margin', () => {
     const anchor = { top: 200, bottom: 228, left: 320, right: 588 };
@@ -179,10 +178,10 @@ describe('placeFormatFlyout', () => {
       viewport: VP,
       ceiling: CEILING,
     });
-    expect(p.maxHeight).toBe(height);
+    expect(p.maxHeight).toBeNull();
     expect(p.top).toBe(anchor.top);
     expect(p.top).toBeGreaterThanOrEqual(CEILING);
-    expect(p.top + p.maxHeight).toBeLessThanOrEqual(VP.height - 4);
+    expect(p.top + height).toBeLessThanOrEqual(VP.height - 4);
   });
 
   it('slides-up: keeps full height and shifts up when aligned-to-row would clip', () => {
@@ -198,11 +197,22 @@ describe('placeFormatFlyout', () => {
     });
     const floor = CEILING;
     const expectedTop = VP.height - 4 - height; // 496
-    expect(p.maxHeight).toBe(height);
+    expect(p.maxHeight).toBeNull();
     expect(p.top).toBe(expectedTop);
     expect(p.top).toBeGreaterThanOrEqual(floor);
     expect(p.top).toBeLessThan(anchor.top);
-    expect(p.top + p.maxHeight).toBe(VP.height - 4);
+    expect(p.top + height).toBe(VP.height - 4);
+  });
+
+  it('uncapped leaves maxHeight unset so the caller applies no max-height or overflow', () => {
+    const anchor = { top: 200, bottom: 228, left: 320, right: 588 };
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height: 160 },
+      viewport: VP,
+      ceiling: CEILING,
+    });
+    expect(p.maxHeight).toBeNull();
   });
 
   it('too-tall-scrolls: caps to the floor…bottom band and pins to the floor', () => {
@@ -220,8 +230,9 @@ describe('placeFormatFlyout', () => {
     expect(room).toBeLessThan(height);
     expect(p.maxHeight).toBe(room);
     expect(p.top).toBe(floor);
-    expect(p.top + p.maxHeight).toBe(viewport.height - 4);
+    expect(p.top + room).toBe(viewport.height - 4);
   });
+});
 
 describe('pointerInFlyoutSafeTriangle', () => {
   it('contains a point on the diagonal toward a right-hand flyout', () => {
@@ -245,5 +256,15 @@ describe('stickyChromeCeiling', () => {
       },
     };
     expect(stickyChromeCeiling(doc)).toBe(96);
+  });
+});
+
+describe('formatFlyoutScrolledToEnd', () => {
+  it('is true at the true end and within 1px, false when scrolled back up', () => {
+    const size = { clientHeight: 374, scrollHeight: 487 };
+    expect(formatFlyoutScrolledToEnd({ ...size, scrollTop: 113 })).toBe(true);
+    expect(formatFlyoutScrolledToEnd({ ...size, scrollTop: 112 })).toBe(true); // 486 >= 486
+    expect(formatFlyoutScrolledToEnd({ ...size, scrollTop: 111 })).toBe(false);
+    expect(formatFlyoutScrolledToEnd({ ...size, scrollTop: 0 })).toBe(false);
   });
 });

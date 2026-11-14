@@ -460,5 +460,52 @@ describe('FormatMenu', () => {
     expect(actions).toEqual(['bold']);
   });
 
+  it('hides the flyout fade cue at the scroll end and shows it again when scrolled up', async () => {
+    const innerH = Object.getOwnPropertyDescriptor(window, 'innerHeight');
+    const protoH = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollHeight');
+    Object.defineProperty(window, 'innerHeight', { configurable: true, value: 280 });
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get(this: HTMLElement) {
+        if (this.matches?.('[data-testid$="-flyout"]')) return 500;
+        return protoH?.get?.call(this) ?? 0;
+      },
+    });
+    try {
+      await act(async () => trigger().click());
+      await hoverOpen('symbols');
+      const fly = flyout('symbols')!;
+      expect(fly).not.toBeNull();
+      expect(fly.getAttribute('data-capped')).toBe('true');
+      expect(document.querySelector('[data-testid="format-flyout-scroll-hint"]')).not.toBeNull();
+
+      Object.defineProperty(fly, 'clientHeight', { configurable: true, value: 200 });
+      Object.defineProperty(fly, 'scrollHeight', { configurable: true, value: 500 });
+      let top = 0;
+      Object.defineProperty(fly, 'scrollTop', {
+        configurable: true,
+        get: () => top,
+        set: (v: number) => {
+          top = v;
+        },
+      });
+
+      top = 300; // 300 + 200 >= 500 - 1
+      await act(async () => {
+        fly.dispatchEvent(new Event('scroll', { bubbles: true }));
+      });
+      expect(document.querySelector('[data-testid="format-flyout-scroll-hint"]')).toBeNull();
+
+      top = 10;
+      await act(async () => {
+        fly.dispatchEvent(new Event('scroll', { bubbles: true }));
+      });
+      expect(document.querySelector('[data-testid="format-flyout-scroll-hint"]')).not.toBeNull();
+    } finally {
+      if (innerH) Object.defineProperty(window, 'innerHeight', innerH);
+      else delete (window as { innerHeight?: number }).innerHeight;
+      if (protoH) Object.defineProperty(HTMLElement.prototype, 'scrollHeight', protoH);
+    }
+  });
 
 });
