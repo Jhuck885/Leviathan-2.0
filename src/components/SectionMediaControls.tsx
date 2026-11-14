@@ -59,12 +59,12 @@ import { SafetyLegendPreview } from './SafetyLegendPreview';
 import { SAFETY_ICON_DATA, SAFETY_ICON_SIZE_PX } from '@/lib/om-safety-icons';
 import { OmTableColSliders, columnMenuLabel } from './OmTableColSliders';
 import { TableMenu, type TableMenuItem } from './TableMenu';
+import { FormatMenu, type FormatAction } from './FormatMenu';
 import { canMergeDown, mergeDown, tableMergeLayout, unmergeCell } from '@/lib/om-table-merge';
 import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths';
 import {
   fieldScriptAt,
   isWrappedBold,
-  SCRIPT_TITLE,
   scriptForKey,
   toggleFieldScript,
   toggleWrappedBold,
@@ -72,10 +72,9 @@ import {
   wrapBoldIf,
   type RichScript,
 } from '@/lib/om-rich-text';
-import { SCRIPT_CELL_HINT, ScriptGlyph, typeIntoField } from './OmScriptButtons';
-import { OM_DISABLED_TIP, OM_TOGGLE_IDLE, OM_TOGGLE_PRESSED } from './om-toggle-style';
+import { typeIntoField } from './OmScriptButtons';
 import { IMAGE_UNAVAILABLE_TEXT, safeImageSrc, UPLOAD_IMAGE_UNREADABLE, uploadImageDataUrl } from '@/lib/om-image-src';
-import { insertSymbolText, OM_SYMBOLS } from '@/lib/om-symbols';
+import { insertSymbolText } from '@/lib/om-symbols';
 import { renderPageTableHtml, renderSectionTableHtml } from '@/lib/om-preview-media';
 import { useTablePrintContext } from './om-table-print-context';
 import { OmRichCell } from './OmRichCell';
@@ -265,11 +264,9 @@ export function SectionMediaControls({
     );
     target?.focus();
   });
-  // Last table cell field the user was in, so the table's Symbol dropdown inserts at its caret.
-  const lastCellRef = useRef<{ tableId: string; el: HTMLElement } | null>(null);
-  // Table whose Symbol dropdown was used before any of its cells or its title was clicked.
-  const [symbolHint, setSymbolHint] = useState<string | null>(null);
-  // Table whose x₂ / x² are enabled: the one holding the last cell or title clicked.
+  // Last table cell field the user was in, so Format › Symbols / Text style acts at its caret.
+  const lastCellRef = useRef<{ tableId: string; el: HTMLElement; start: number; end: number } | null>(null);
+  // Table whose Format › Text style / Symbols are enabled: the one holding the last cell or title clicked.
   const [scriptTable, setScriptTable] = useState<string | null>(null);
 
   // A plain text field (title, header) or a rich cell editor, read and written the same way.
@@ -293,15 +290,13 @@ export function SectionMediaControls({
   function rememberCell(tableId: string, target: EventTarget) {
     const field = cellField(target);
     if (field) {
-      lastCellRef.current = { tableId, el: field.el };
+      lastCellRef.current = { tableId, el: field.el, start: field.start, end: field.end };
       setScriptTable(tableId);
     }
   }
 
   function rememberField(tableId: string, target: EventTarget) {
     rememberCell(tableId, target);
-    // Any table field focus clears the hint, including one left up on another table.
-    setSymbolHint(null);
   }
 
   // The x₂ / x² button lit for the field last selected in a table.
@@ -318,14 +313,16 @@ export function SectionMediaControls({
   function toggleCellScript(tableId: string, kind: RichScript) {
     const cell = lastCellRef.current;
     const field = cell && cell.tableId === tableId && cell.el.isConnected ? cellField(cell.el) : null;
-    if (!field) {
+    if (!cell || !field) {
       // The remembered field is gone (row or column removed): disable again, with the reason as the tooltip.
       setScriptTable(null);
       return;
     }
-    setSymbolHint(null);
-    const next = toggleFieldScript(field.value, field.start, field.end, kind);
+    const start = cell.start ?? field.start;
+    const end = cell.end ?? field.end;
+    const next = toggleFieldScript(field.value, start, end, kind);
     field.write(next.text, next.start, next.end);
+    lastCellRef.current = { tableId, el: field.el, start: next.start, end: next.end };
     readCellScript(tableId, field.el);
   }
 
@@ -342,14 +339,12 @@ export function SectionMediaControls({
   function insertCellSymbol(tableId: string, symbol: string) {
     const cell = lastCellRef.current;
     const field = cell && cell.tableId === tableId && cell.el.isConnected ? cellField(cell.el) : null;
-    if (!field) {
-      // Nothing in this table was clicked last (or it was in another table): say so instead of doing nothing.
-      setSymbolHint(tableId);
-      return;
-    }
-    setSymbolHint(null);
-    const next = insertSymbolText(field.value, field.start, field.end, symbol);
+    if (!cell || !field) return;
+    const start = cell.start ?? field.start;
+    const end = cell.end ?? field.end;
+    const next = insertSymbolText(field.value, start, end, symbol);
     field.write(next.text, next.caret, next.caret);
+    lastCellRef.current = { tableId, el: field.el, start: next.caret, end: next.caret };
   }
   const fileRef = useRef<HTMLInputElement>(null);
   const cellImageFileRef = useRef<HTMLInputElement>(null);
@@ -824,60 +819,35 @@ export function SectionMediaControls({
               ]}
             />
           ) : null}
-          <select
-            defaultValue=""
-            aria-label="Symbol"
-            title="Insert a symbol at the cursor in the last cell or title of this table you clicked"
-            onChange={(e) => {
-              const picked = e.currentTarget.value;
-              e.currentTarget.value = '';
-              if (picked) insertCellSymbol(tbl.id, picked);
+          <FormatMenu
+            compact
+            mode={isToc ? 'symbols-only' : 'script-symbols'}
+            disabledReason={scriptTable === tbl.id ? null : 'Click in a cell first'}
+            active={{
+              bold: false,
+              italic: false,
+              underline: false,
+              sub: scriptTable === tbl.id && cellScript?.tableId === tbl.id && cellScript.kind === 'sub',
+              sup: scriptTable === tbl.id && cellScript?.tableId === tbl.id && cellScript.kind === 'sup',
+              listMark: null,
+              align: 'left',
             }}
-            className="text-[10px] h-6 px-1 rounded border border-gray-300 bg-white text-gray-800"
-          >
-            <option value="">Symbol</option>
-            {OM_SYMBOLS.map((s) => (
-              <option key={s.name} value={s.value}>
-                {s.name} {s.value}
-              </option>
-            ))}
-          </select>
-          {/* Attachment Index tables print their text plain, so they get no x₂ / x² (nor the shortcuts). */}
-          {!isToc ? (
-          <span
-            data-cell-script-group={tbl.id}
-            data-tip={scriptTable === tbl.id ? undefined : SCRIPT_CELL_HINT}
-            className={`relative inline-flex items-center gap-2${scriptTable === tbl.id ? '' : ` ${OM_DISABLED_TIP}`}`}
-          >
-          {(['sub', 'sup'] as const).map((kind) => {
-            const ready = scriptTable === tbl.id;
-            const on = ready && cellScript?.tableId === tbl.id && cellScript.kind === kind;
-            return (
-              <button
-                key={kind}
-                type="button"
-                data-cell-script={kind}
-                aria-pressed={on}
-                aria-label={kind === 'sub' ? 'Subscript' : 'Superscript'}
-                disabled={!ready}
-                title={ready ? `${SCRIPT_TITLE[kind]}, in the last cell or title of this table you clicked` : undefined}
-                onMouseDown={(e) => e.preventDefault()}
-                onClick={() => toggleCellScript(tbl.id, kind)}
-                className={`inline-flex items-center justify-center h-6 w-6 text-[10px] rounded border disabled:opacity-40 disabled:cursor-not-allowed ${
-                  on ? OM_TOGGLE_PRESSED : OM_TOGGLE_IDLE
-                }`}
-              >
-                <ScriptGlyph kind={kind} />
-              </button>
-            );
-          })}
-          </span>
-          ) : null}
-          {symbolHint === tbl.id ? (
-            <span role="status" className="text-[10px] text-amber-800">
-              Click a cell or the title of this table first, then pick the symbol.
-            </span>
-          ) : null}
+            onRemember={() => {
+              const cell = lastCellRef.current;
+              if (cell && cell.tableId === tbl.id && cell.el.isConnected) {
+                const field = cellField(cell.el);
+                if (field) lastCellRef.current = { tableId: tbl.id, el: field.el, start: field.start, end: field.end };
+              }
+            }}
+            onDismiss={() => {
+              const cell = lastCellRef.current;
+              if (cell && cell.tableId === tbl.id && cell.el.isConnected) (cell.el as HTMLElement).focus?.();
+            }}
+            onAction={(action: FormatAction) => {
+              if (action === 'sub' || action === 'sup') toggleCellScript(tbl.id, action);
+              else if (typeof action === 'object' && 'symbol' in action) insertCellSymbol(tbl.id, action.symbol);
+            }}
+          />
           <button
             type="button"
             data-lock-table={tbl.id}

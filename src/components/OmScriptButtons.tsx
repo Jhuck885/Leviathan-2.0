@@ -1,26 +1,9 @@
 'use client';
 
 import { useEffect, useRef, useState, type RefObject } from 'react';
-import { fieldScriptAt, SCRIPT_TITLE, scriptForKey, toggleFieldScript, type RichScript } from '@/lib/om-rich-text';
-import { OM_TOGGLE_IDLE, OM_TOGGLE_PRESSED } from './om-toggle-style';
-
-/** Tooltip of a table's x₂ / x² while they are disabled (no cell or title of that table clicked yet). */
-export const SCRIPT_CELL_HINT = 'Select text in a cell or the title of this table first.';
-
-/** The x₂ / x² button face: an x with a small lowered or raised 2. */
-export function ScriptGlyph({ kind }: { kind: RichScript }) {
-  return (
-    <span aria-hidden="true" className="font-serif italic leading-none">
-      x
-      <span
-        className="not-italic font-sans"
-        style={{ fontSize: '70%', position: 'relative', ...(kind === 'sub' ? { bottom: '-0.35em' } : { top: '-0.5em' }) }}
-      >
-        2
-      </span>
-    </span>
-  );
-}
+import { fieldScriptAt, scriptForKey, toggleFieldScript, type RichScript } from '@/lib/om-rich-text';
+import { insertSymbolText } from '@/lib/om-symbols';
+import { FormatMenu, type FormatAction, type FormatActive } from './FormatMenu';
 
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
@@ -33,66 +16,23 @@ export function typeIntoField(el: Field, text: string, start: number, end: numbe
   el.setSelectionRange(start, end);
 }
 
-/** x₂ / x² on a field's selection (or caret). */
+/** Subscript or superscript on a field's selection (or caret). */
 export function toggleScriptInField(el: Field, kind: RichScript) {
   const next = toggleFieldScript(el.value, el.selectionStart ?? el.value.length, el.selectionEnd ?? el.value.length, kind);
   typeIntoField(el, next.text, next.start, next.end);
 }
 
-/** x₂ / x² buttons for one plain text field (a figure caption), with its Ctrl+, / Ctrl+. shortcut. */
-export function FieldScriptButtons({ fieldRef }: { fieldRef: RefObject<Field | null> }) {
-  const [on, setOn] = useState<RichScript | null>(null);
-  useEffect(() => {
-    const el = fieldRef.current;
-    if (!el) return;
-    const read = () => setOn(fieldScriptAt(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0));
-    const off = () => setOn(null);
-    const key = (e: Event) => {
-      const kind = scriptForKey(e as KeyboardEvent);
-      if (!kind) return;
-      e.preventDefault();
-      toggleScriptInField(el, kind);
-      read();
-    };
-    const events = ['select', 'keyup', 'mouseup', 'focus', 'input'] as const;
-    events.forEach((name) => el.addEventListener(name, read));
-    el.addEventListener('blur', off);
-    el.addEventListener('keydown', key);
-    return () => {
-      events.forEach((name) => el.removeEventListener(name, read));
-      el.removeEventListener('blur', off);
-      el.removeEventListener('keydown', key);
-    };
-  }, [fieldRef]);
-  return (
-    <span className="inline-flex items-center gap-1">
-      {(['sub', 'sup'] as const).map((kind) => (
-        <button
-          key={kind}
-          type="button"
-          data-field-script={kind}
-          aria-pressed={on === kind}
-          aria-label={kind === 'sub' ? 'Subscript' : 'Superscript'}
-          title={SCRIPT_TITLE[kind]}
-          onMouseDown={(e) => e.preventDefault()}
-          onClick={() => {
-            const el = fieldRef.current;
-            if (!el) return;
-            toggleScriptInField(el, kind);
-            setOn(fieldScriptAt(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0));
-          }}
-          className={`inline-flex items-center justify-center h-6 w-6 text-[10px] rounded border ${
-            on === kind ? OM_TOGGLE_PRESSED : OM_TOGGLE_IDLE
-          }`}
-        >
-          <ScriptGlyph kind={kind} />
-        </button>
-      ))}
-    </span>
-  );
-}
+const idleActive = (): FormatActive => ({
+  bold: false,
+  italic: false,
+  underline: false,
+  sub: false,
+  sup: false,
+  listMark: null,
+  align: 'left',
+});
 
-/** A one-line text field (figure caption) with its x₂ / x² buttons beside it. */
+/** A one-line text field (figure caption) with compact Format (Text style + Symbols) beside it. */
 export function ScriptTextInput({
   value,
   onChange,
@@ -104,18 +44,107 @@ export function ScriptTextInput({
   placeholder?: string;
   className: string;
 }) {
-  const ref = useRef<HTMLInputElement>(null);
+  const ref = useRef<Field | null>(null);
+  const selRef = useRef<{ start: number; end: number } | null>(null);
+  const [on, setOn] = useState<RichScript | null>(null);
+  const [armed, setArmed] = useState(false);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const read = () => {
+      const start = el.selectionStart ?? 0;
+      const end = el.selectionEnd ?? 0;
+      selRef.current = { start, end };
+      setOn(fieldScriptAt(el.value, start, end));
+    };
+    const key = (e: Event) => {
+      const kind = scriptForKey(e as KeyboardEvent);
+      if (!kind) return;
+      e.preventDefault();
+      toggleScriptInField(el, kind);
+      read();
+    };
+    const events = ['select', 'keyup', 'mouseup', 'focus', 'input'] as const;
+    events.forEach((name) => el.addEventListener(name, read));
+    el.addEventListener('keydown', key);
+    return () => {
+      events.forEach((name) => el.removeEventListener(name, read));
+      el.removeEventListener('keydown', key);
+    };
+  }, []);
+
+  const applyAtSel = (fn: (el: Field, start: number, end: number) => void) => {
+    const el = ref.current;
+    if (!el) return;
+    const snap = selRef.current;
+    const start = snap?.start ?? el.selectionStart ?? el.value.length;
+    const end = snap?.end ?? el.selectionEnd ?? start;
+    el.focus();
+    el.setSelectionRange(start, end);
+    fn(el, start, end);
+    selRef.current = { start: el.selectionStart ?? start, end: el.selectionEnd ?? end };
+    setOn(fieldScriptAt(el.value, el.selectionStart ?? 0, el.selectionEnd ?? 0));
+  };
+
   return (
-    <span className="flex items-center gap-1">
+    <span
+      className="flex items-center gap-1"
+      onFocus={(e) => {
+        // Arm only when the caption/title field itself is focused — not when Format is opened from a cold start.
+        const t = e.target as HTMLElement;
+        if (t === ref.current || t.tagName === 'INPUT' || t.tagName === 'TEXTAREA') setArmed(true);
+      }}
+      onBlur={(e) => {
+        const to = e.relatedTarget as Node | null;
+        if (to && e.currentTarget.contains(to)) return;
+        setArmed(false);
+      }}
+    >
       <input
-        ref={ref}
+        ref={ref as RefObject<HTMLInputElement | null>}
         type="text"
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
         className={className}
       />
-      <FieldScriptButtons fieldRef={ref} />
+      <FormatMenu
+        compact
+        mode="script-symbols"
+        disabledReason={armed ? null : 'Click in the text first'}
+        active={{ ...idleActive(), sub: on === 'sub', sup: on === 'sup' }}
+        onRemember={() => {
+          const el = ref.current;
+          if (!el) return;
+          selRef.current = {
+            start: el.selectionStart ?? el.value.length,
+            end: el.selectionEnd ?? el.value.length,
+          };
+        }}
+        onDismiss={() => {
+          const el = ref.current;
+          if (!el) return;
+          el.focus();
+          const snap = selRef.current;
+          if (snap) el.setSelectionRange(snap.start, snap.end);
+        }}
+        onAction={(action: FormatAction) => {
+          if (action === 'sub' || action === 'sup') {
+            applyAtSel((el, start, end) => {
+              const next = toggleFieldScript(el.value, start, end, action);
+              typeIntoField(el, next.text, next.start, next.end);
+            });
+            return;
+          }
+          if (typeof action === 'object' && 'symbol' in action) {
+            applyAtSel((el, start, end) => {
+              const next = insertSymbolText(el.value, start, end, action.symbol);
+              typeIntoField(el, next.text, next.caret, next.caret);
+            });
+          }
+        }}
+      />
     </span>
   );
 }

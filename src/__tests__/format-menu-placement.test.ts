@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FORMAT_FLYOUT_EDGE,
   placeFormatFlyout,
   placeFormatMenu,
+  pointInTriangle,
+  pointerInFlyoutSafeTriangle,
   stickyChromeCeiling,
 } from '@/lib/format-menu-placement';
 
@@ -139,7 +142,7 @@ describe('placeFormatFlyout', () => {
     expect(p.top).toBeGreaterThanOrEqual(CEILING);
   });
 
-  it('flips left when there is more room on the left', () => {
+  it('flips left only when the flyout does not fit within 8px of the viewport', () => {
     const anchor = { top: 200, bottom: 228, left: 1100, right: 1260 };
     const p = placeFormatFlyout({
       anchor,
@@ -149,6 +152,30 @@ describe('placeFormatFlyout', () => {
     });
     expect(p.side).toBe('left');
     expect(p.left + 200).toBeLessThanOrEqual(anchor.left);
+    expect(p.left).toBeGreaterThanOrEqual(FORMAT_FLYOUT_EDGE);
+  });
+
+  it('stays right when the left has more room but the flyout still fits within 8px', () => {
+    // right edge 1000: 1000 + 2 + 200 = 1202, viewport-8 = 1272, fits.
+    const anchor = { top: 200, bottom: 228, left: 800, right: 1000 };
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height: 160 },
+      viewport: VP,
+      ceiling: CEILING,
+    });
+    expect(p.side).toBe('right');
+    expect(p.left).toBe(anchor.right + 2);
+  });
+});
+
+describe('pointerInFlyoutSafeTriangle', () => {
+  it('contains a point on the diagonal toward a right-hand flyout', () => {
+    const origin = { x: 100, y: 200 };
+    const flyout = { top: 180, bottom: 400, left: 300, right: 500 };
+    expect(pointerInFlyoutSafeTriangle({ x: 200, y: 250 }, origin, flyout, 'right')).toBe(true);
+    expect(pointerInFlyoutSafeTriangle({ x: 200, y: 40 }, origin, flyout, 'right')).toBe(false);
+    expect(pointInTriangle({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 })).toBe(true);
   });
 });
 

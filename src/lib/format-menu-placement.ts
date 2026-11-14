@@ -3,12 +3,16 @@
  * Below by default; flip up only when there is strictly more *positive* room above.
  * Never above the sticky chrome ceiling; never cover the trigger.
  * When the chosen side is short, cap max-height and scroll inside.
+ * Flyouts open to the right and flip left only when they do not fit within
+ * FORMAT_FLYOUT_EDGE of the viewport.
  */
 
 export type Size = { width: number; height: number };
 export type Viewport = { width: number; height: number };
 export type TriggerBox = { top: number; bottom: number; left: number; width: number };
 export type AnchorBox = { top: number; bottom: number; left: number; right: number };
+export type Point = { x: number; y: number };
+export type Box = { top: number; bottom: number; left: number; right: number };
 
 export type MenuPlacement = {
   top: number;
@@ -28,6 +32,12 @@ const DEFAULT_GAP = 2;
 const DEFAULT_MARGIN = 4;
 /** Floor for a usable capped menu when the chosen side would otherwise be 0px. */
 export const FORMAT_MENU_MIN_HEIGHT = 120;
+/** Viewport edge used when deciding whether a flyout fits on the right, and when clamping it. */
+export const FORMAT_FLYOUT_EDGE = 8;
+/** Hover-intent: open a flyout after this delay. */
+export const FORMAT_FLYOUT_OPEN_MS = 150;
+/** Hover-intent: close a flyout after this delay, unless the pointer is in the safe triangle. */
+export const FORMAT_FLYOUT_CLOSE_MS = 300;
 
 /** Bottom edge of the sticky app header + File strip (viewport coords). */
 export function stickyChromeCeiling(
@@ -98,6 +108,7 @@ export function placeFormatFlyout({
   ceiling,
   gap = DEFAULT_GAP,
   margin = DEFAULT_MARGIN,
+  edge = FORMAT_FLYOUT_EDGE,
 }: {
   anchor: AnchorBox;
   menuSize: Size;
@@ -105,15 +116,16 @@ export function placeFormatFlyout({
   ceiling: number;
   gap?: number;
   margin?: number;
+  edge?: number;
 }): FlyoutPlacement {
   const floor = Math.max(ceiling, margin);
-  const spaceRight = viewport.width - margin - (anchor.right + gap);
-  const spaceLeft = anchor.left - gap - margin;
-  const side: 'right' | 'left' = spaceLeft > spaceRight ? 'left' : 'right';
+  // Prefer the right. Flip left only when the flyout would not fit within
+  // `edge` pixels of the viewport's right side.
+  const fitsRight = anchor.right + gap + menuSize.width <= viewport.width - edge;
+  const side: 'right' | 'left' = fitsRight ? 'right' : 'left';
 
-  let left =
-    side === 'right' ? anchor.right + gap : anchor.left - gap - menuSize.width;
-  left = Math.max(margin, Math.min(left, viewport.width - menuSize.width - margin));
+  let left = side === 'right' ? anchor.right + gap : anchor.left - gap - menuSize.width;
+  left = Math.max(edge, Math.min(left, viewport.width - menuSize.width - edge));
 
   const spaceBelow = viewport.height - margin - anchor.top;
   const spaceAbove = anchor.bottom - floor;
@@ -134,4 +146,34 @@ export function placeFormatFlyout({
   }
 
   return { top, left, maxHeight, side };
+}
+
+/** Inclusive barycentric point-in-triangle test. */
+export function pointInTriangle(p: Point, a: Point, b: Point, c: Point): boolean {
+  const v0x = c.x - a.x;
+  const v0y = c.y - a.y;
+  const v1x = b.x - a.x;
+  const v1y = b.y - a.y;
+  const v2x = p.x - a.x;
+  const v2y = p.y - a.y;
+  const den = v0x * v1y - v1x * v0y;
+  if (den === 0) return false;
+  const u = (v2x * v1y - v1x * v2y) / den;
+  const v = (v0x * v2y - v2x * v0y) / den;
+  return u >= 0 && v >= 0 && u + v <= 1;
+}
+
+/**
+ * True when `pointer` is inside the triangle from `origin` (where the pointer
+ * left the parent row) to the flyout's near edge, so a diagonal move toward
+ * the flyout must not close it.
+ */
+export function pointerInFlyoutSafeTriangle(
+  pointer: Point,
+  origin: Point,
+  flyout: Box,
+  side: 'right' | 'left'
+): boolean {
+  const x = side === 'right' ? flyout.left : flyout.right;
+  return pointInTriangle(pointer, origin, { x, y: flyout.top }, { x, y: flyout.bottom });
 }

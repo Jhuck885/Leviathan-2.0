@@ -365,8 +365,7 @@ async function mountEditor(initial: string) {
   });
   const editor = host.querySelector<HTMLElement>('[contenteditable=true]')!;
   const line = () => editor.querySelector<HTMLElement>('[data-om-line]')!;
-  const button = (kind: 'sub' | 'sup') => host.querySelector<HTMLButtonElement>(`button[data-script-button=${kind}]`)!;
-  return { host, editor, line, state, button };
+  return { host, editor, line, state };
 }
 
 function selectIn(el: HTMLElement, start: number, end: number) {
@@ -399,49 +398,58 @@ async function fire(el: Element, type: string, init: KeyboardEventInit | MouseEv
   });
 }
 
-// Pressed toggle: 1px #1565A3 border, #EEF4FA fill, #1565A3 glyph (style guide). Never the red danger look.
-function expectPressedLook(b: HTMLElement) {
-  const c = b.className.split(/\s+/);
-  expect(c).toEqual(expect.arrayContaining(['border', 'border-[#1565A3]', 'bg-[#EEF4FA]', 'text-[#1565A3]']));
-  expect(b.className).not.toMatch(/red|bg-white|border-gray-300/);
+const formatTrigger = (rootEl: ParentNode) =>
+  rootEl.querySelector<HTMLButtonElement>('[data-testid=format-menu-trigger]')!;
+const formatMenu = () => document.querySelector('[data-testid=format-menu]') as HTMLElement | null;
+const formatItem = (id: string) =>
+  document.querySelector<HTMLButtonElement>(`[data-format-id="${id}"]`);
+
+async function openFormat(rootEl: ParentNode) {
+  const trigger = formatTrigger(rootEl);
+  await fire(trigger, 'mousedown');
+  await act(async () => trigger.click());
+  return formatMenu()!;
 }
-function expectIdleLook(b: HTMLElement) {
-  expect(b.className).not.toMatch(/red|#1565A3|#EEF4FA/);
+
+async function clickFormatItem(rootEl: ParentNode, id: 'sub' | 'sup') {
+  await openFormat(rootEl);
+  const item = formatItem(id)!;
+  await act(async () => item.click());
 }
 
 describe('sub/superscript: text toolbar', () => {
-  it('has x\u2082 and x\u00B2 buttons with tooltips naming the shortcut', async () => {
-    const { button } = await mountEditor('H2O');
-    expect(button('sub').title).toBe(SCRIPT_TITLE.sub);
-    expect(button('sup').title).toBe(SCRIPT_TITLE.sup);
-    expect(button('sub').getAttribute('aria-pressed')).toBe('false');
+  it('Format › Text style lists Subscript and Superscript with their shortcuts', async () => {
+    const { host, editor } = await mountEditor('H2O');
+    await fire(editor, 'focus');
+    const menu = await openFormat(host);
+    expect(menu.textContent).toContain('Text style');
+    expect(menu.textContent).not.toMatch(/\bScript\b/);
+    expect(formatItem('sub')!.textContent).toContain('Ctrl+,');
+    expect(formatItem('sup')!.textContent).toContain('Ctrl+.');
+    expect(formatItem('sub')!.getAttribute('aria-checked')).toBe('false');
   });
 
-  it('x\u2082 makes the selection subscript, lights up, x\u00B2 switches it, x\u00B2 again turns it off', async () => {
-    const { line, state, button, editor } = await mountEditor('H2O2');
+  it('Subscript makes the selection subscript, lights the check, Superscript switches it, again turns it off', async () => {
+    const { host, line, state, editor } = await mountEditor('H2O2');
     selectIn(line(), 1, 2);
     await fire(editor, 'mouseup');
-    await fire(button('sub'), 'mousedown');
-    await fire(button('sub'), 'click');
+    await clickFormatItem(host, 'sub');
     expect(state.value).toBe('H{sub}2{/sub}O2');
     expect(line().querySelector('sub.om-sub')?.textContent).toBe('2');
-    expect(button('sub').getAttribute('aria-pressed')).toBe('true');
-    expect(button('sup').getAttribute('aria-pressed')).toBe('false');
-    expectPressedLook(button('sub'));
-    expect(button('sup').className).not.toContain('#1565A3');
-    await fire(button('sup'), 'mousedown');
-    await fire(button('sup'), 'click');
+    await openFormat(host);
+    expect(formatItem('sub')!.getAttribute('aria-checked')).toBe('true');
+    expect(formatItem('sup')!.getAttribute('aria-checked')).toBe('false');
+    expect(formatItem('sub')!.textContent).toContain('✓');
+    await act(async () => formatItem('sup')!.click());
     expect(state.value).toBe('H{sup}2{/sup}O2');
-    expect(button('sup').getAttribute('aria-pressed')).toBe('true');
-    expectPressedLook(button('sup'));
-    await fire(button('sup'), 'mousedown');
-    await fire(button('sup'), 'click');
+    await openFormat(host);
+    expect(formatItem('sup')!.getAttribute('aria-checked')).toBe('true');
+    await act(async () => formatItem('sup')!.click());
     expect(state.value).toBe('H2O2');
-    expect(button('sup').getAttribute('aria-pressed')).toBe('false');
   });
 
-  it('lights up when the selection sits inside one subscript text node (double-click, Shift+Arrow)', async () => {
-    const { line, button, editor } = await mountEditor('KMnO{sub}4{/sub} ft{sup}2{/sup}');
+  it('lights the check when the selection sits inside one subscript text node', async () => {
+    const { host, line, editor } = await mountEditor('KMnO{sub}4{/sub} ft{sup}2{/sup}');
     const four = line().querySelector('sub')!.firstChild as Text;
     const r = document.createRange();
     r.setStart(four, 0);
@@ -449,14 +457,21 @@ describe('sub/superscript: text toolbar', () => {
     window.getSelection()!.removeAllRanges();
     window.getSelection()!.addRange(r);
     await fire(editor, 'keyup', { key: 'ArrowRight', shiftKey: true });
-    expect(button('sub').getAttribute('aria-pressed')).toBe('true');
-    expect(button('sup').getAttribute('aria-pressed')).toBe('false');
+    await openFormat(host);
+    expect(formatItem('sub')!.getAttribute('aria-checked')).toBe('true');
+    expect(formatItem('sup')!.getAttribute('aria-checked')).toBe('false');
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
     const two = line().querySelector('sup')!.firstChild as Text;
     r.setStart(two, 0);
     r.setEnd(two, 1);
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(r);
     await fire(editor, 'mouseup');
-    expect(button('sup').getAttribute('aria-pressed')).toBe('true');
-    expect(button('sub').getAttribute('aria-pressed')).toBe('false');
+    await openFormat(host);
+    expect(formatItem('sup')!.getAttribute('aria-checked')).toBe('true');
+    expect(formatItem('sub')!.getAttribute('aria-checked')).toBe('false');
   });
 
   it('Ctrl+, and Ctrl+. toggle them from the keyboard; Ctrl+= does nothing', async () => {
@@ -473,17 +488,14 @@ describe('sub/superscript: text toolbar', () => {
   });
 
   it('the Format menu has Subscript and Superscript too', async () => {
-    const { host, line, state } = await mountEditor('in2');
+    const { host, line, state, editor } = await mountEditor('in2');
     selectIn(line(), 2, 3);
-    const format = host.querySelector<HTMLSelectElement>('select[aria-label=Format]')!;
-    await fire(format, 'mousedown');
-    await act(async () => {
-      format.value = 'sup';
-      format.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await fire(editor, 'mouseup');
+    await clickFormatItem(host, 'sup');
     expect(state.value).toBe('in{sup}2{/sup}');
   });
 });
+
 
 const table = (): SectionTable => ({
   id: 'tA',
@@ -513,43 +525,47 @@ async function mountTable(tbl: SectionTable = table()) {
     root = createRoot(host);
     root.render(createElement(Harness));
   });
-  const cellButton = (kind: 'sub' | 'sup') => host.querySelector<HTMLButtonElement>(`button[data-cell-script=${kind}]`)!;
-  return { host, state, cellButton };
+  return { host, state };
 }
 
 async function selectField(el: HTMLElement, start: number, end: number) {
   await selectTableField(el, start, end);
 }
 
+function tableBlock(host: HTMLElement) {
+  const lock = [...host.querySelectorAll('button')].find((b) => (b.textContent || '').trim() === 'Lock table');
+  return lock!.closest('.overflow-x-auto') as HTMLElement;
+}
+
 describe('sub/superscript: table cell controls', () => {
-  it('x\u2082 / x\u00B2 act on the last cell, header, title row or table title clicked', async () => {
-    const { host, state, cellButton } = await mountTable();
+  it('Format › Subscript / Superscript act on the last cell, header, title row or table title clicked', async () => {
+    const { host, state } = await mountTable();
     const tbl = () => state.media.tables[0];
+    const block = tableBlock(host);
     const data = findTableField(host, 'KMnO4');
     await selectField(data, 4, 5);
-    expect(cellButton('sub').title).toContain('Ctrl+,');
-    expect(cellButton('sup').title).toContain('Ctrl+.');
-    await fire(cellButton('sub'), 'click');
+    await clickFormatItem(block, 'sub');
     expect(tbl().rows[1][1]).toBe('KMnO{sub}4{/sub}');
-    expect(cellButton('sub').getAttribute('aria-pressed')).toBe('true');
-    await fire(cellButton('sup'), 'click');
+    await openFormat(block);
+    expect(formatItem('sub')!.getAttribute('aria-checked')).toBe('true');
+    await act(async () => formatItem('sup')!.click());
     expect(tbl().rows[1][1]).toBe('KMnO{sup}4{/sup}');
-    await fire(cellButton('sup'), 'click');
+    await clickFormatItem(block, 'sup');
     expect(tbl().rows[1][1]).toBe('KMnO4');
 
     const header = [...host.querySelectorAll<HTMLInputElement>('th input[type=text]')].find((i) => i.value === 'Area ft2')!;
     await selectField(header, 7, 8);
-    await fire(cellButton('sup'), 'click');
+    await clickFormatItem(block, 'sup');
     expect(tbl().headers[0]).toBe('Area ft{sup}2{/sup}');
 
     const titleRow = [...host.querySelectorAll<HTMLInputElement>('input[type=text]')].find((i) => i.value === 'Title T1')!;
     await selectField(titleRow, 7, 8);
-    await fire(cellButton('sub'), 'click');
+    await clickFormatItem(block, 'sub');
     expect(tbl().rows[0][0]).toBe('Title T{sub}1{/sub}');
 
     const title = [...host.querySelectorAll<HTMLInputElement>('input[type=text]')].find((i) => i.value === 'Dosing H2O2')!;
     await selectField(title, 8, 9);
-    await fire(cellButton('sub'), 'click');
+    await clickFormatItem(block, 'sub');
     expect(tbl().title).toBe('Dosing H{sub}2{/sub}O2');
   });
 
@@ -561,78 +577,78 @@ describe('sub/superscript: table cell controls', () => {
     expect(state.media.tables[0].rows[1][0]).toBe('12 in{sup}2{/sup}');
   });
 
-  it('x\u2082 / x\u00B2 are disabled, with the reason as the tooltip, until a cell or title of this table is clicked', async () => {
-    const { host, cellButton, state } = await mountTable();
-    const hint = 'Select text in a cell or the title of this table first.';
-    for (const kind of ['sub', 'sup'] as const) {
-      expect(cellButton(kind).disabled).toBe(true);
-      expect(cellButton(kind).title).toBe('');
-      expect(cellButton(kind).getAttribute('aria-pressed')).toBe('false');
-    }
-    // the reason is the group's styled tooltip (muted 11 px #4A4A4A help text)
-    const group = cellButton('sub').closest<HTMLElement>('[data-cell-script-group]')!;
-    expect(group.dataset.tip).toBe(hint);
-    expect(group.className).toContain('after:content-[attr(data-tip)]');
-    expect(group.className).toContain('after:text-[11px]');
-    expect(group.className).toContain('after:text-[#4A4A4A]');
-    // it opens leftwards from the buttons, so the table box (overflow-x-auto) does not cut it off on the right
-    expect(group.className).toContain('after:right-0');
-    expect(group.className).not.toContain('after:left-0');
-    await fire(cellButton('sub'), 'click');
+  it('Text style and Symbols are disabled, with the reason, until a cell or title of this table is clicked', async () => {
+    const { host, state } = await mountTable();
+    const block = tableBlock(host);
+    const menu = await openFormat(block);
+    expect(menu.textContent).toContain('Click in a cell first');
+    expect(formatItem('sub')!.getAttribute('aria-disabled')).toBe('true');
+    expect(formatItem('sup')!.getAttribute('aria-disabled')).toBe('true');
+    await act(async () => formatItem('sub')!.click());
     expect(state.media.tables[0]).toEqual(table());
-    // no inline hint text any more
-    expect(host.textContent).not.toContain(hint);
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
     const data = findTableField(host, 'KMnO4');
     await selectField(data, 0, 0);
-    for (const kind of ['sub', 'sup'] as const) {
-      expect(cellButton(kind).disabled).toBe(false);
-      expect(cellButton(kind).title).toBe(`${SCRIPT_TITLE[kind]}, in the last cell or title of this table you clicked`);
-    }
-    expect(group.dataset.tip).toBeUndefined();
-    expect(group.className).not.toContain('after:content');
-    expect(host.textContent).not.toContain(hint);
+    const menu2 = await openFormat(block);
+    expect(formatItem('sub')!.getAttribute('aria-disabled')).toBeNull();
+    expect(menu2.textContent).not.toContain('Click in a cell first');
   });
 
-  it('the table title alone enables x\u2082 / x\u00B2 too', async () => {
-    const { host, cellButton } = await mountTable();
+  it('the table title alone enables Subscript / Superscript too', async () => {
+    const { host } = await mountTable();
     const title = [...host.querySelectorAll<HTMLInputElement>('input[type=text]')].find((i) => i.value === 'Dosing H2O2')!;
     await selectField(title, 0, 0);
-    expect(cellButton('sub').disabled).toBe(false);
-    expect(cellButton('sup').disabled).toBe(false);
+    await openFormat(tableBlock(host));
+    expect(formatItem('sub')!.getAttribute('aria-disabled')).toBeNull();
+    expect(formatItem('sup')!.getAttribute('aria-disabled')).toBeNull();
   });
 
-  it('a lit cell x\u2082 uses the action-blue pressed look, not red', async () => {
-    const { host, cellButton } = await mountTable();
-    const data = findTableField(host, 'KMnO4');
-    await selectField(data, 4, 5);
-    await fire(cellButton('sub'), 'click');
-    expect(cellButton('sub').getAttribute('aria-pressed')).toBe('true');
-    expectPressedLook(cellButton('sub'));
-    expectIdleLook(cellButton('sup'));
+  it('figure captions keep Format disabled until the caption is clicked', async () => {
+    const { host } = await mountTable();
+    const caption = [...host.querySelectorAll<HTMLInputElement>('input[type=text]')].find((i) => i.value === 'Tank H2O')!;
+    const wrap = caption.parentElement as HTMLElement;
+    await openFormat(wrap);
+    const symbols = document.querySelector('button[data-submenu=symbols]') as HTMLButtonElement;
+    expect(symbols.getAttribute('aria-disabled')).toBe('true');
+    expect(symbols.textContent).toContain('Click in the text first');
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
+    await selectField(caption, 6, 7);
+    await openFormat(wrap);
+    const symbols2 = document.querySelector('button[data-submenu=symbols]') as HTMLButtonElement;
+    expect(symbols2.getAttribute('aria-disabled')).not.toBe('true');
   });
 
-  it('figure captions have their own x\u2082 / x\u00B2', async () => {
+  it('figure captions use compact Format for Subscript / Superscript and keep the shortcuts', async () => {
     const { host, state } = await mountTable();
     const caption = [...host.querySelectorAll<HTMLInputElement>('input[type=text]')].find((i) => i.value === 'Tank H2O')!;
     await selectField(caption, 6, 7);
-    const sub = caption.parentElement!.querySelector<HTMLButtonElement>('button[data-field-script=sub]')!;
-    expect(sub.title).toBe(SCRIPT_TITLE.sub);
-    await fire(sub, 'click');
+    const wrap = caption.parentElement as HTMLElement;
+    await clickFormatItem(wrap, 'sub');
     expect(state.media.images[0].caption).toBe('Tank H{sub}2{/sub}O');
-    expect(sub.getAttribute('aria-pressed')).toBe('true');
-    expectPressedLook(sub);
+    await openFormat(wrap);
+    expect(formatItem('sub')!.getAttribute('aria-checked')).toBe('true');
+    await act(async () => {
+      document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    });
     await fire(caption, 'keydown', { key: ',', ctrlKey: true });
     expect(state.media.images[0].caption).toBe('Tank H2O');
   });
 
-  it('Attachment Index tables have no x\u2082 / x\u00B2 and ignore the shortcuts (their text prints plain)', async () => {
+  it('Attachment Index tables have Symbols but no Sub/Sup and ignore the shortcuts (their text prints plain)', async () => {
     const toc: SectionTable = { ...table(), variant: 'toc', rowKinds: undefined, rows: [['12 in2', 'KMnO4']] };
-    const { host, state, cellButton } = await mountTable(toc);
-    expect(cellButton('sub')).toBeNull();
-    expect(cellButton('sup')).toBeNull();
-    expect(host.querySelector('[data-cell-script-group]')).toBeNull();
+    const { host, state } = await mountTable(toc);
+    const block = tableBlock(host);
     const cell = findTableField(host, 'KMnO4');
     await selectField(cell, 4, 5);
+    const menu = await openFormat(block);
+    expect(menu.getAttribute('data-mode')).toBe('symbols-only');
+    expect(formatItem('sub')).toBeNull();
+    expect(formatItem('sup')).toBeNull();
+    expect(menu.querySelector('button[data-submenu=symbols]')).not.toBeNull();
     const ev = new KeyboardEvent('keydown', { key: ',', ctrlKey: true, bubbles: true, cancelable: true });
     await act(async () => {
       cell.dispatchEvent(ev);
