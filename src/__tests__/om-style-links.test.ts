@@ -220,6 +220,21 @@ describe('style keys next to a link only change the style', () => {
   });
 });
 
+
+async function pickSymbol(host: HTMLElement, name: string) {
+  const trigger = host.querySelector<HTMLButtonElement>('[data-testid=format-menu-trigger]')!;
+  await fire(trigger, 'mousedown');
+  await act(async () => trigger.click());
+  const symbols = document.querySelector('button[data-submenu=symbols]') as HTMLButtonElement;
+  expect(symbols).not.toBeNull();
+  expect(symbols.getAttribute('aria-disabled')).not.toBe('true');
+  await act(async () => symbols.click());
+  const fly = document.querySelector('[data-testid=format-symbols-flyout]');
+  expect(fly).not.toBeNull();
+  const btn = [...(fly?.querySelectorAll('button') || [])].find((b) => b.getAttribute('aria-label') === name)!;
+  await act(async () => btn.click());
+}
+
 describe('Enter and Insert Symbol next to a link', () => {
   const LINE = 'See [site](https://example.com/a) now and [desk](tel:+1-555-123-4567) end';
 
@@ -239,20 +254,12 @@ describe('Enter and Insert Symbol next to a link', () => {
 
   it('a symbol after a link goes after it, and one inside a label joins the label', async () => {
     const { host, lines, state } = await mount('Visit [MCI site](https://example.com) today');
-    const symbol = host.querySelector<HTMLSelectElement>('select[aria-label=Symbol]')!;
-    const pick = async (value: string) => {
-      await fire(symbol, 'mousedown');
-      await act(async () => {
-        symbol.value = value;
-        symbol.dispatchEvent(new Event('change', { bubbles: true }));
-      });
-    };
     const end = (lines()[0].textContent || '').indexOf(' today');
     selectText(lines()[0], end, end);
-    await pick('\u00A9');
+    await pickSymbol(host, 'Copyright');
     expect(state.value).toBe('Visit [MCI site](https://example.com)\u00A9 today');
     selectText(lines()[0], 9, 9);
-    await pick('\u2122');
+    await pickSymbol(host, 'Trademark');
     expect(state.value).toBe('Visit [MCI\u2122 site](https://example.com)\u00A9 today');
     expectStable(state.value);
   });
@@ -371,14 +378,9 @@ describe('style keys, Enter and Symbol on escaped link text in the editor', () =
 
   it('Enter after the link and a symbol inside it', async () => {
     const { host, editor, lines, state } = await mount(RAW);
-    const symbol = host.querySelector<HTMLSelectElement>('select[aria-label=Symbol]')!;
     const at = (lines()[0].textContent || '').indexOf(' {x}');
     selectText(lines()[0], at, at);
-    await fire(symbol, 'mousedown');
-    await act(async () => {
-      symbol.value = '\u00A9';
-      symbol.dispatchEvent(new Event('change', { bubbles: true }));
-    });
+    await pickSymbol(host, 'Copyright');
     expect(state.value).toBe('See [Spec [rev B&#93;\u00A9 &#123;x&#125;](https://example.com/spec) now');
     const end = (lines()[0].textContent || '').indexOf(' now');
     selectText(lines()[0], end, end);
