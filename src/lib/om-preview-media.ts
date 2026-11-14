@@ -22,6 +22,7 @@ import {
   CELL_IMAGE_MAX_HEIGHT,
 } from './om-media';
 import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
+import { pageBreakClass } from './om-page-break';
 import {
   attachIndexFillTargetIndex,
   attachmentIndexPrintTitle,
@@ -217,7 +218,7 @@ function renderGridTable(tbl: SectionTable, blue: string, assignedTitle?: string
 
   const tableWidth = resolvedTableWidth(tbl.widthPct);
   const widthCss = tableWidth >= 100 ? 'calc(100% - 2px)' : `${tableWidth}%`;
-  let html = `<div class="om-table-block${tbl.keepTogether === true ? ' om-table-keep' : ''}" style="margin:12px 0 18px;overflow:visible;">`;
+  let html = `<div class="om-table-block${tbl.keepTogether === true ? ' om-table-keep' : ''}${pageBreakClass(tbl)}" style="margin:12px 0 18px;overflow:visible;">`;
 
   // An unnumbered table prints its own title (any old number taken off) and no "Table M-N".
   const ownTitle = tbl.numbered === false ? stripTableNumberPrefix(tbl.title || '') : tbl.title;

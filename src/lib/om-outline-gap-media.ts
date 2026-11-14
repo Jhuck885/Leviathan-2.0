@@ -100,6 +100,7 @@ function concatMedia(a: SectionMedia, b: SectionMedia): SectionMedia {
         : {}),
     ...(a.pageFlow || b.pageFlow ? { pageFlow: a.pageFlow || b.pageFlow } : {}),
     ...(imagesJoined === true ? { imagesJoined: true } : imagesJoined === false ? { imagesJoined: false } : {}),
+    ...(a.startOnNewPage === true || b.startOnNewPage === true ? { startOnNewPage: true } : {}),
   };
 }
 

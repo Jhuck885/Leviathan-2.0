@@ -9,6 +9,7 @@ import { bodyFontSizeCss } from './om-body-typo';
 import { escHtml, formatScriptMarks, stripScriptMarks } from './om-rich-text';
 import { checkImageSrc, imageSrcAttr, imageUnavailableHtml } from './om-image-src';
 import { figuresOn, type FigurePlacement } from './om-figure-placement';
+import { pageBreakClass } from './om-page-break';
 
 export function renderFiguresHtml(
   sectionKey: string,
@@ -77,7 +78,7 @@ function lookupFigureNum(map: Map<string, number> | undefined, sectionKey: strin
 
 export function renderOneFigureHtml(
   sectionKey: string,
-  img: { id: string; dataUrl?: string; caption?: string; widthPercent?: number },
+  img: { id: string; dataUrl?: string; caption?: string; widthPercent?: number; startOnNewPage?: boolean },
   figureNums: Map<string, number>,
   priorNums?: Map<string, number>,
 ): string {
@@ -90,7 +91,7 @@ export function renderOneFigureHtml(
     ? `<img src="${imageSrcAttr(src.src)}" alt="${escHtml(stripScriptMarks(captionRest))}" style="width:${w}%;max-width:${w}%;height:auto;display:block;margin:0 auto 6px;" />`
     : imageUnavailableHtml(`width:${w}%;max-width:${w}%;margin:0 auto 6px;font-family:${OM_FONT_STACK};`);
   return (
-    `<div class="om-figure" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">` +
+    `<div class="om-figure${pageBreakClass(img)}" style="margin:12px 0 16px;text-align:center;page-break-inside:avoid;break-inside:avoid;">` +
     picture +
     `<p class="om-figure-caption" style="display:block;width:100%;text-align:center;font-size:${bodyFontSizeCss()};font-weight:700;font-style:normal;margin:2px auto 6px;font-family:${OM_FONT_STACK};">Figure – ${n} ${formatScriptMarks(escHtml(captionRest))}</p>` +
     `</div>`

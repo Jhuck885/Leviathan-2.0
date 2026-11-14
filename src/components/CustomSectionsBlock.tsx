@@ -5,6 +5,7 @@ import { OmSectionInsert, type CustomSection } from './OmSectionInsert';
 import { SectionMediaControls } from './SectionMediaControls';
 import { SectionFigureCards } from './SectionFigureCards';
 import { RichTextArea } from './RichTextArea';
+import { OmPageBreakMarker } from './OmPageBreakMarker';
 import { TextBoxEditor } from './OmFieldBlock';
 import { LandscapeCanvasContext, OmLandscapeBadge, landscapeCanvasStyle, landscapeToggleTitle } from './OmLandscapeBadge';
 import { compareSectionNums, displaySectionNum } from '@/lib/om-section-numbering';
@@ -20,6 +21,7 @@ import {
   orderedTextBoxIds,
   sectionTextBoxes,
   tableHeaderBlue,
+  withStartOnNewPage,
 } from '@/lib/om-media';
 import { nextTableCaptionForMajor } from '@/lib/om-table-numbering';
 import { useTablePrintContext } from './om-table-print-context';
@@ -200,6 +202,11 @@ export function CustomSectionsBlock({
           >
             {/* Full pages around this section print portrait: inside a widened card they keep the portrait width. */}
             <LandscapeCanvasContext.Provider value={inWide || wide}>{beforeSection?.(s.sectionNum, s.id)}</LandscapeCanvasContext.Provider>
+            {!s.box && !isMajor && media.startOnNewPage === true ? (
+              <div className="px-3.5">
+                <OmPageBreakMarker onClear={() => onMediaChange(s.id, withStartOnNewPage(media, false))} />
+              </div>
+            ) : null}
             <div
               className="text-white px-3.5 py-2.5 flex items-center justify-between gap-2"
               style={{ backgroundColor: barBg }}
@@ -387,6 +394,7 @@ export function CustomSectionsBlock({
                 templateLegend={!!templateLegendIds?.has(s.id)}
                 legendDropped={!!legendDroppedIds?.has(s.id)}
                 renderTextBox={(box, leading) => renderBoxEditor(s.id, media, box, leading)}
+                sectionBreak={{ locked: isMajor }}
                 sectionItems={[
                   {
                     label: 'Page before',
