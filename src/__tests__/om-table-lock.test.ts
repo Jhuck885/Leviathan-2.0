@@ -87,7 +87,7 @@ const MOVE_BUTTONS = ['↑', '↓'];
 function expectEditor(host: Element) {
   const shown = buttons(host);
   [...EDIT_BUTTONS, ...MOVE_BUTTONS].forEach((b) => expect(shown, b).toContain(b));
-  expect(host.querySelector('select[aria-label="Symbol"]')).toBeTruthy();
+  expect(host.querySelector('[data-testid="format-menu-trigger"]')).toBeTruthy();
   expect(host.querySelectorAll('input[type="range"]').length).toBeGreaterThan(0);
   expect(host.querySelectorAll('button[aria-label="Cell options"]').length).toBeGreaterThan(0);
   expect(host.querySelectorAll('button[aria-label="Row options"]').length).toBeGreaterThan(0);

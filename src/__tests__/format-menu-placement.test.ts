@@ -1,7 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
+  FORMAT_FLYOUT_EDGE,
+  formatFlyoutScrolledToEnd,
   placeFormatFlyout,
   placeFormatMenu,
+  pointInTriangle,
+  pointerInFlyoutSafeTriangle,
   stickyChromeCeiling,
 } from '@/lib/format-menu-placement';
 
@@ -139,7 +143,7 @@ describe('placeFormatFlyout', () => {
     expect(p.top).toBeGreaterThanOrEqual(CEILING);
   });
 
-  it('flips left when there is more room on the left', () => {
+  it('flips left only when the flyout does not fit within 8px of the viewport', () => {
     const anchor = { top: 200, bottom: 228, left: 1100, right: 1260 };
     const p = placeFormatFlyout({
       anchor,
@@ -149,6 +153,94 @@ describe('placeFormatFlyout', () => {
     });
     expect(p.side).toBe('left');
     expect(p.left + 200).toBeLessThanOrEqual(anchor.left);
+    expect(p.left).toBeGreaterThanOrEqual(FORMAT_FLYOUT_EDGE);
+  });
+
+  it('stays right when the left has more room but the flyout still fits within 8px', () => {
+    // right edge 1000: 1000 + 2 + 200 = 1202, viewport-8 = 1272, fits.
+    const anchor = { top: 200, bottom: 228, left: 800, right: 1000 };
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height: 160 },
+      viewport: VP,
+      ceiling: CEILING,
+    });
+    expect(p.side).toBe('right');
+    expect(p.left).toBe(anchor.right + 2);
+  });
+
+  it('fits-below: uses full height at anchor.top when it fits under the bottom margin', () => {
+    const anchor = { top: 200, bottom: 228, left: 320, right: 588 };
+    const height = 400;
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height },
+      viewport: VP,
+      ceiling: CEILING,
+    });
+    expect(p.maxHeight).toBeNull();
+    expect(p.top).toBe(anchor.top);
+    expect(p.top).toBeGreaterThanOrEqual(CEILING);
+    expect(p.top + height).toBeLessThanOrEqual(VP.height - 4);
+  });
+
+  it('slides-up: keeps full height and shifts up when aligned-to-row would clip', () => {
+    // 400px content fits in the 800px band (floor 96 … vh-4), but not from
+    // anchor.top=700 (that would overflow the bottom by ~200px).
+    const anchor = { top: 700, bottom: 728, left: 320, right: 588 };
+    const height = 400;
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height },
+      viewport: VP,
+      ceiling: CEILING,
+    });
+    const floor = CEILING;
+    const expectedTop = VP.height - 4 - height; // 496
+    expect(p.maxHeight).toBeNull();
+    expect(p.top).toBe(expectedTop);
+    expect(p.top).toBeGreaterThanOrEqual(floor);
+    expect(p.top).toBeLessThan(anchor.top);
+    expect(p.top + height).toBe(VP.height - 4);
+  });
+
+  it('uncapped leaves maxHeight unset so the caller applies no max-height or overflow', () => {
+    const anchor = { top: 200, bottom: 228, left: 320, right: 588 };
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height: 160 },
+      viewport: VP,
+      ceiling: CEILING,
+    });
+    expect(p.maxHeight).toBeNull();
+  });
+
+  it('too-tall-scrolls: caps to the floor…bottom band and pins to the floor', () => {
+    const viewport = { width: 1280, height: 480 };
+    const height = 500;
+    const anchor = { top: 300, bottom: 328, left: 320, right: 588 };
+    const p = placeFormatFlyout({
+      anchor,
+      menuSize: { width: 200, height },
+      viewport,
+      ceiling: CEILING,
+    });
+    const floor = CEILING;
+    const room = viewport.height - 4 - floor; // 380
+    expect(room).toBeLessThan(height);
+    expect(p.maxHeight).toBe(room);
+    expect(p.top).toBe(floor);
+    expect(p.top + room).toBe(viewport.height - 4);
+  });
+});
+
+describe('pointerInFlyoutSafeTriangle', () => {
+  it('contains a point on the diagonal toward a right-hand flyout', () => {
+    const origin = { x: 100, y: 200 };
+    const flyout = { top: 180, bottom: 400, left: 300, right: 500 };
+    expect(pointerInFlyoutSafeTriangle({ x: 200, y: 250 }, origin, flyout, 'right')).toBe(true);
+    expect(pointerInFlyoutSafeTriangle({ x: 200, y: 40 }, origin, flyout, 'right')).toBe(false);
+    expect(pointInTriangle({ x: 0, y: 0 }, { x: 0, y: 0 }, { x: 1, y: 0 }, { x: 0, y: 1 })).toBe(true);
   });
 });
 
@@ -164,5 +256,15 @@ describe('stickyChromeCeiling', () => {
       },
     };
     expect(stickyChromeCeiling(doc)).toBe(96);
+  });
+});
+
+describe('formatFlyoutScrolledToEnd', () => {
+  it('is true at the true end and within 1px, false when scrolled back up', () => {
+    const size = { clientHeight: 374, scrollHeight: 487 };
+    expect(formatFlyoutScrolledToEnd({ ...size, scrollTop: 113 })).toBe(true);
+    expect(formatFlyoutScrolledToEnd({ ...size, scrollTop: 112 })).toBe(true); // 486 >= 486
+    expect(formatFlyoutScrolledToEnd({ ...size, scrollTop: 111 })).toBe(false);
+    expect(formatFlyoutScrolledToEnd({ ...size, scrollTop: 0 })).toBe(false);
   });
 });

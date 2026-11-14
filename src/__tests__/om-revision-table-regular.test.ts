@@ -258,9 +258,13 @@ describe('builder: the regular table editor', () => {
     const menuItems = [...document.querySelectorAll('[role=menu] button')].map((b) => (b.textContent || '').trim());
     expect(menuItems).toEqual(['+ Row', '+ Column', '+ Header', '+ Title row']);
     expect(sec.querySelectorAll('button[aria-label="Cell options"]').length).toBeGreaterThan(0);
-    expect(sec.querySelector('select[aria-label="Symbol"]')).toBeTruthy();
+    expect(sec.querySelector('[data-testid="format-menu-trigger"]')).toBeTruthy();
     const text = sec.textContent || '';
-    expect([...sec.querySelectorAll('textarea')].map((t) => (t as HTMLTextAreaElement).value)).toContain('Client comments <incorporated> & fixed');
+    const cellText = [
+      ...[...sec.querySelectorAll('textarea')].map((el) => (el as HTMLTextAreaElement).value),
+      ...[...sec.querySelectorAll('[data-om-rich-cell]')].map((el) => el.textContent || ''),
+    ];
+    expect(cellText).toContain('Client comments <incorporated> & fixed');
     expect(text).not.toContain('undefined');
     const add = [...document.querySelectorAll<HTMLButtonElement>('[role=menu] button')].find((b) => (b.textContent || '').trim() === '+ Row')!;
     await act(async () => {

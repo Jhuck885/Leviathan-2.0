@@ -22,7 +22,6 @@ import {
   visibleRichText,
   xrefToken,
   type RichScript,
-  SCRIPT_TITLE,
   scriptForKey,
   richAllBold,
   setRichBold,
@@ -37,13 +36,10 @@ import {
   type ColorSavedSel,
 } from '@/lib/om-font-color-apply';
 import { createLink, linkAtRange, unlinkKeepText, updateLink } from '@/lib/om-rich-link-edit';
-import { OM_SYMBOLS } from '@/lib/om-symbols';
 import { displaySectionNum } from '@/lib/om-section-numbering';
 import { XREF_MISSING_TEXT } from '@/lib/om-xref';
 import { xrefJumpHint } from '@/lib/om-xref-jump';
 import { useXrefContext, type XrefContextValue } from './om-xref-context';
-import { ScriptGlyph } from './OmScriptButtons';
-import { OM_TOGGLE_PRESSED } from './om-toggle-style';
 import { FormatMenu, type FormatAction, type FormatActive, type FormatAlign } from './FormatMenu';
 
 const CARET_KEYS = new Set(['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End', 'PageUp', 'PageDown']);
@@ -532,8 +528,9 @@ export function RichTextArea({
   const xref = useXrefContext();
   const [xrefOpen, setXrefOpen] = useState(false);
   const [xrefQuery, setXrefQuery] = useState('');
-  // Lights the x₂ or x² button while the caret or selection is in that kind of text.
+  // Lights Subscript / Superscript in Format › Text style while the caret or selection is in that kind of text.
   const [script, setScript] = useState<RichScript | null>(null);
+  const [canSymbol, setCanSymbol] = useState(false);
   const [, setSelTick] = useState(0);
   const readScript = () => {
     const root = rootRef.current;
@@ -1161,11 +1158,16 @@ export function RichTextArea({
         <FormatMenu
           compact={compact}
           active={readFormatActive(rootRef.current, script, boldPressed, boldDefault)}
+          disabledReason={canSymbol ? null : 'Click in the text first'}
           onRemember={() => {
             const sel = window.getSelection();
             const range = sel && sel.rangeCount ? sel.getRangeAt(0) : null;
+            const root = rootRef.current;
             if (range && !range.collapsed && String(range).length) rememberRange();
             else rememberCaret();
+            if ((range && root && root.contains(range.startContainer)) || savedSelRef.current) {
+              setCanSymbol(true);
+            }
           }}
           onDismiss={() => {
             rootRef.current?.focus({ preventScroll: true });
@@ -1173,6 +1175,10 @@ export function RichTextArea({
           }}
           onAction={(action: FormatAction) => {
             rootRef.current?.focus({ preventScroll: true });
+            if (typeof action === 'object' && 'symbol' in action) {
+              insertSymbol(action.symbol);
+              return;
+            }
             if (typeof action === 'object' && 'bullet' in action) {
               applyBullet(action.bullet);
               return;
@@ -1210,43 +1216,6 @@ export function RichTextArea({
             B
           </button>
         ) : null}
-        {(['sub', 'sup'] as const).map((kind) => (
-          <button
-            key={kind}
-            type="button"
-            data-script-button={kind}
-            aria-pressed={script === kind}
-            aria-label={kind === 'sub' ? 'Subscript' : 'Superscript'}
-            title={SCRIPT_TITLE[kind]}
-            className={`${
-              script === kind ? `inline-flex items-center justify-center rounded border font-semibold ${OM_TOGGLE_PRESSED}` : btn
-            } ${compact ? 'h-6 w-6 text-[10px]' : 'h-7 w-7 text-[11px]'}`}
-            onMouseDown={(e) => {
-              e.preventDefault();
-            }}
-            onClick={() => applyScript(kind)}
-          >
-            <ScriptGlyph kind={kind} />
-          </button>
-        ))}
-        <select
-          defaultValue=""
-          aria-label="Symbol"
-          onMouseDown={rememberCaret}
-          onChange={(e) => {
-            const picked = e.currentTarget.value;
-            e.currentTarget.value = '';
-            if (picked) insertSymbol(picked);
-          }}
-          className="text-[11px] h-7 px-2 rounded border border-gray-300 bg-white text-gray-800"
-        >
-          <option value="">Symbol</option>
-          {OM_SYMBOLS.map((s) => (
-            <option key={s.name} value={s.value}>
-              {s.name} {s.value}
-            </option>
-          ))}
-        </select>
         {xref && xrefButton ? (
           <span className="relative inline-flex">
             <button
@@ -1357,9 +1326,14 @@ export function RichTextArea({
         data-placeholder={placeholder || ''}
         onFocus={() => {
           focusedRef.current = true;
+          setCanSymbol(true);
           syncBold();
         }}
-        onBlur={() => {
+        onBlur={(e) => {
+          const to = e.relatedTarget as Node | null;
+          if (to instanceof Element && to.closest('[data-testid="format-menu"], [data-testid="format-menu-trigger"], [data-testid="format-lists-flyout"], [data-testid="format-align-flyout"], [data-testid="format-symbols-flyout"]')) {
+            return;
+          }
           focusedRef.current = false;
           exitMarkRef.current = null;
           setScript(null);

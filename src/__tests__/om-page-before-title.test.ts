@@ -401,12 +401,13 @@ const select = async (ed: HTMLElement, a: number, b: number) => {
 /** The page-before card's shared toolbar slot, else the toolbar above the field. */
 const toolbarOf = (ed: HTMLElement) => ed.closest('[id^="om-sec-"]')?.querySelector<HTMLElement>('[data-om-toolbar-slot]') ?? ed.parentElement!;
 const pick = async (ed: HTMLElement, value: string) => {
-  const s = toolbarOf(ed).querySelector<HTMLSelectElement>('select[aria-label="Format"]')!;
+  const s = toolbarOf(ed).querySelector<HTMLButtonElement>('[data-testid="format-menu-trigger"]')!;
   await act(async () => {
     s.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
-    s.value = value;
-    s.dispatchEvent(new Event('change', { bubbles: true }));
+    s.click();
   });
+  const item = document.querySelector<HTMLButtonElement>(`[data-format-id="${value}"]`)!;
+  await act(async () => item.click());
 };
 
 describe('builder: title toolbar', () => {
@@ -434,7 +435,7 @@ describe('builder: title toolbar', () => {
     const bold = () => toolbarOf(title).querySelector<HTMLButtonElement>('button[aria-label="Bold"]')!;
     expect(bold().getAttribute('aria-pressed')).toBe('true');
     expect(bold().className).toContain('border-[#1565A3] bg-[#EEF4FA] text-[#1565A3]');
-    expect(toolbarOf(title).querySelector('option[value="bold"]')!.textContent).toBe('Bold \u2713');
+    expect(toolbarOf(title).querySelector('[data-testid="format-menu-trigger"]')).not.toBeNull();
     await select(title, 10, 16);
     await act(async () => {
       bold().dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
@@ -464,7 +465,7 @@ describe('builder: title toolbar', () => {
     expect(seen.filter((x) => 'titleBoldMarks' in x && x.titleBoldMarks)).toEqual([]);
     expect(title.textContent).toBe('IMPORTANT NOTICE');
     await select(body, 0, 0);
-    expect(toolbarOf(body).querySelector('select[aria-label="Format"]')).not.toBeNull();
+    expect(toolbarOf(body).querySelector('[data-testid="format-menu-trigger"]')).not.toBeNull();
     expect(toolbarOf(body).querySelector('button[aria-label="Bold"]')).toBeNull();
   });
 
@@ -477,8 +478,8 @@ describe('builder: title toolbar', () => {
     expect(slot.previousElementSibling!.textContent).toContain('Page before the sections');
     expect(slot.nextElementSibling!.contains(title)).toBe(true);
     expect(slot.className).toBe('min-h-[32px]');
-    const formats = () => host.querySelectorAll('select[aria-label="Format"]');
-    const showing = () => (slot.querySelector('button[aria-label="Bold"]') ? 'title' : slot.querySelector('select[aria-label="Format"]') ? 'body' : 'none');
+    const formats = () => host.querySelectorAll('[data-testid="format-menu-trigger"]');
+    const showing = () => (slot.querySelector('button[aria-label="Bold"]') ? 'title' : slot.querySelector('[data-testid="format-menu-trigger"]') ? 'body' : 'none');
     // Nothing focused: the page text controls, in the slot, and no other toolbar anywhere.
     expect(showing()).toBe('body');
     expect(formats().length).toBe(1);
@@ -493,12 +494,12 @@ describe('builder: title toolbar', () => {
     expect(bar.className).toBe('flex items-center gap-1.5 mb-1 flex-wrap');
     expect(bar.querySelector('label')!.className).toContain('h-7 px-1.5');
     // Focus moving from the title to its own controls keeps them.
-    const fmt = slot.querySelector<HTMLSelectElement>('select[aria-label="Format"]')!;
+    const fmt = slot.querySelector<HTMLButtonElement>('[data-testid="format-menu-trigger"]')!;
     await act(async () => {
       fmt.focus();
     });
     expect(showing()).toBe('title');
-    expect(slot.querySelector('select[aria-label="Format"]')).toBe(fmt);
+    expect(slot.querySelector('[data-testid="format-menu-trigger"]')).toBe(fmt);
     await act(async () => {
       body.focus();
     });
@@ -518,7 +519,7 @@ describe('builder: title toolbar', () => {
     // Pages after a section keep their own toolbars, above each field, with no slot.
     const after = await mountLive(page({ insertAfter: '2', title: 'After' }), []);
     expect(after.querySelector('[data-om-toolbar-slot]')).toBeNull();
-    expect(after.querySelectorAll('select[aria-label="Format"]').length).toBe(1);
+    expect(after.querySelectorAll('[data-testid="format-menu-trigger"]').length).toBe(1);
   });
 
   it('N1: typing a marked title back to all bold clears the marks flag', async () => {
