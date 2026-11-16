@@ -761,7 +761,7 @@ export function SectionMediaControls({
             <OmPageBreakMarker onClear={() => updateTable(tbl.id, withTableOptions(tbl, { startOnNewPage: undefined }))} />
           </div>
         ) : null}
-        <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5 bg-gray-100 border-b [&>input]:min-w-[8rem]">
           <MoveButtons index={index} />
           <input
             type="text"
