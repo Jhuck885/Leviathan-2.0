@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const { getMock, handleUploadMock, delMock, headMock, issueMock, presignMock, NotFound, session } = vi.hoisted(() => ({
+const { getMock, handleUploadMock, delMock, headMock, issueMock, presignMock, NotFound, session, savedBooks } = vi.hoisted(() => ({
   headMock: vi.fn(),
   NotFound: class BlobNotFoundError extends Error {},
   getMock: vi.fn(),
@@ -10,6 +10,7 @@ const { getMock, handleUploadMock, delMock, headMock, issueMock, presignMock, No
   issueMock: vi.fn(),
   presignMock: vi.fn(),
   session: { email: null as string | null },
+  savedBooks: { rows: [] as unknown[] },
 }));
 
 vi.mock('next-auth', () => ({
@@ -25,6 +26,10 @@ vi.mock('@vercel/blob', () => ({
   BlobNotFoundError: NotFound,
 }));
 vi.mock('@vercel/blob/client', () => ({ handleUpload: handleUploadMock }));
+vi.mock('@/lib/prisma', () => ({
+  isDatabaseConfigured: () => true,
+  prisma: { omManualDraft: { findMany: async () => savedBooks.rows } },
+}));
 
 import { DELETE, GET } from '@/app/api/pdf-blobs/file/route';
 import { POST } from '@/app/api/pdf-blobs/upload/route';
@@ -154,6 +159,26 @@ describe('DELETE /api/pdf-blobs/file (G2)', () => {
     const res = await DELETE(delReq('om-pdfs/a.pdf'));
     expect(res.status).toBe(200);
     expect(headMock).toHaveBeenCalledWith('om-pdfs/a.pdf');
+    expect(delMock).toHaveBeenCalledWith('om-pdfs/a.pdf');
+  });
+
+  it('keeps a fresh blob that a saved book already names (409)', async () => {
+    session.email = OWNER_EMAIL;
+    savedBooks.rows = [{ id: 'd1', fields: { s1: '<a href="om-pdfs/a.pdf">spec</a>' } }];
+    headMock.mockResolvedValueOnce({ uploadedAt: new Date(Date.now() - 5 * 60 * 1000) });
+    const res = await DELETE(delReq('om-pdfs/a.pdf'));
+    savedBooks.rows = [];
+    expect(res.status).toBe(409);
+    expect(delMock).not.toHaveBeenCalled();
+  });
+
+  it('deletes a fresh blob when saved books name only other PDFs', async () => {
+    session.email = OWNER_EMAIL;
+    savedBooks.rows = [{ id: 'd1', mediaMap: { s1: { pdf: 'om-pdfs/b.pdf' } } }];
+    headMock.mockResolvedValueOnce({ uploadedAt: new Date(Date.now() - 5 * 60 * 1000) });
+    const res = await DELETE(delReq('om-pdfs/a.pdf'));
+    savedBooks.rows = [];
+    expect(res.status).toBe(200);
     expect(delMock).toHaveBeenCalledWith('om-pdfs/a.pdf');
   });
 

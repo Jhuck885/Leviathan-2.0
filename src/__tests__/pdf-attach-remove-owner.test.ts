@@ -19,6 +19,11 @@ vi.mock('@vercel/blob', () => ({
   presignUrl: vi.fn(),
 }));
 
+vi.mock('@/lib/prisma', () => ({
+  isDatabaseConfigured: () => true,
+  prisma: { omManualDraft: { findMany: async () => [] } },
+}));
+
 import { DELETE } from '@/app/api/pdf-blobs/file/route';
 import { OWNER_EMAIL, PDF_ATTACH_REMOVE_FORBIDDEN_MESSAGE } from '@/lib/owner';
 

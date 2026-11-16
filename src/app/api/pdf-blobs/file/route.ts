@@ -7,11 +7,13 @@ import {
   PDF_BLOB_DELETE_MAX_AGE_MS,
   PDF_BLOB_NOT_CONFIGURED,
   PDF_BLOB_URL_TTL_MS,
+  PDF_IN_USE_MESSAGE,
   PDF_NOT_A_PDF,
   isValidPdfBlobPathname,
   pdfBlobConfigured,
 } from '@/lib/pdf-blob-config';
 import { checkStoredPdf } from '@/lib/pdf-blob-server';
+import { isPdfReferenced } from '@/lib/pdf-blob-references';
 
 export const runtime = 'nodejs';
 
@@ -69,7 +71,7 @@ export async function GET(req: NextRequest) {
   }
 }
 
-/** Best-effort delete of a section PDF that was removed before any draft referenced it. Owner-only. */
+/** Best-effort delete of a section PDF that no saved book references yet. Owner-only. */
 export async function DELETE(req: NextRequest) {
   // Owner gate runs before blob config / pathname so a non-owner always gets 403
   // (including when Blob is not configured for this session).
@@ -100,6 +102,10 @@ export async function DELETE(req: NextRequest) {
     // Server-side limit: only fresh uploads (never yet referenced by a saved draft) may be deleted.
     if (Date.now() - new Date(uploadedAt).getTime() > PDF_BLOB_DELETE_MAX_AGE_MS) {
       return NextResponse.json({ error: 'PDF is too old to delete here' }, { status: 409 });
+    }
+    // A saved book may already point at it (e.g. saved from another tab): keep it.
+    if (await isPdfReferenced(pathname)) {
+      return NextResponse.json({ error: PDF_IN_USE_MESSAGE }, { status: 409 });
     }
     await del(pathname);
     return NextResponse.json({ ok: true });
