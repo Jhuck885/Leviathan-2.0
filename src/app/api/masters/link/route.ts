@@ -5,6 +5,7 @@ import { readMasterWorkingNumber, readWorkingLinkState } from '@/lib/om-master-o
 import { isOwner } from '@/lib/owner';
 import { isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
+import { errorResponse } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -79,10 +80,6 @@ export async function GET(req: NextRequest) {
     }
     return NextResponse.json({ error: 'workingNumber or masterNumber required' }, { status: 400 });
   } catch (err) {
-    console.error('GET /api/masters/link', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to read link' },
-      { status: 500 }
-    );
+    return errorResponse('GET /api/masters/link', err, 'Failed to read link');
   }
 }
