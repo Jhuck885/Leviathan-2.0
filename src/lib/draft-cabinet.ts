@@ -51,6 +51,7 @@ import { isWetBrandedMaster } from './om-brand-resolve';
 import { prisma } from './prisma';
 import { applyBodyFontSizeOnBookPayload } from './om-body-typo';
 import { sanitizeBookImages } from './om-media';
+import { PublicError } from './public-error';
 
 const NO_DIVISION_MESSAGE =
   'This manual has no division (PS, TRT, CP, FB or ENG), so it cannot be copied to a number. Open it and set its division first.';
@@ -358,7 +359,7 @@ export type SaveBookOptions = {
 
 export async function saveBook(email: string, body: Record<string, unknown>, opts: SaveBookOptions = {}) {
   const documentNumber = String(body.documentNumber || '').trim();
-  if (!documentNumber) throw new Error('documentNumber required');
+  if (!documentNumber) throw new PublicError('documentNumber required');
   // The stored book, read at most once and only when a rule below needs it.
   let stored: Record<string, unknown> | null | undefined;
   const storedBook = async () => (stored === undefined ? (stored = await loadBook(documentNumber)) : stored);
@@ -459,7 +460,8 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   }
 
   if (!drive && !database) {
-    throw new Error(driveError || 'This book was not stored. Sign in and try Save Draft again.');
+    if (driveError) console.error('Drive save failed', driveError);
+    throw new PublicError('This book was not stored. Sign in and try Save Draft again.');
   }
 
   const source = drive && database ? 'both' : drive ? 'drive' : 'server';
@@ -853,7 +855,7 @@ export async function renameBook(opts: {
  */
 export async function moveBook(email: string, from: string, body: Record<string, unknown>) {
   const to = String(body.documentNumber || '').trim();
-  if (!to) throw new Error('documentNumber required');
+  if (!to) throw new PublicError('documentNumber required');
   applyBodyFontSizeOnBookPayload(body);
   body = sanitizeBookImages(body);
   const payload: Record<string, unknown> = {
@@ -905,7 +907,8 @@ export async function moveBook(email: string, from: string, body: Record<string,
   }
 
   if (!driveSaved && !database) {
-    throw new Error(driveError || 'This book was not stored. Sign in and try Save Draft again.');
+    if (driveError) console.error('Drive save failed', driveError);
+    throw new PublicError('This book was not stored. Sign in and try Save Draft again.');
   }
 
   const source = driveSaved && database ? 'both' : driveSaved ? 'drive' : 'server';
@@ -942,16 +945,16 @@ export async function copyBookForward(opts: {
 }) {
   const from = opts.from.trim();
   const to = opts.to.trim();
-  if (!from || !to) throw new Error('Both document numbers are required.');
-  if (from === to) throw new Error('The next revision needs a different document number.');
+  if (!from || !to) throw new PublicError('Both document numbers are required.');
+  if (from === to) throw new PublicError('The next revision needs a different document number.');
 
   const current = await loadBook(from);
   if (!current) {
-    throw new Error(`No saved book for ${from}. Save Draft once, then issue the revision.`);
+    throw new PublicError(`No saved book for ${from}. Save Draft once, then issue the revision.`);
   }
   const already = await loadBook(to);
   if (already) {
-    throw new Error(`${to} already has a book. Open that number or pick a different revision.`);
+    throw new PublicError(`${to} already has a book. Open that number or pick a different revision.`);
   }
 
   const prevCtx =
@@ -1000,17 +1003,17 @@ export async function copyBookForward(opts: {
 export async function copyBookToNewNumber(opts: { from: string; to: string; email: string }) {
   const from = opts.from.trim();
   const to = opts.to.trim();
-  if (!from || !to) throw new Error('Both document numbers are required.');
-  if (from === to) throw new Error('The new number has to be different from the open book.');
+  if (!from || !to) throw new PublicError('Both document numbers are required.');
+  if (from === to) throw new PublicError('The new number has to be different from the open book.');
 
   const current = await loadBook(from);
   // A Working book is the owner's: for anyone else it answers as a number with no book.
   if (!current || !bookAccess(opts.email, from, current, 'read').ok) {
-    throw new Error(`No saved book for ${from}. Save Draft once, then copy.`);
+    throw new PublicError(`No saved book for ${from}. Save Draft once, then copy.`);
   }
   const already = await loadBook(to);
   if (already) {
-    throw new Error(`${to} already has a book. Open that number or pick a different one.`);
+    throw new PublicError(`${to} already has a book. Open that number or pick a different one.`);
   }
 
   const prevCtx =
