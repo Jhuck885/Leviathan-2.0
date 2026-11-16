@@ -18,6 +18,7 @@ import { docTypeNameFor } from '@/lib/om-wsp-detect';
 import { syncStoredDivisionFromDocumentNumber } from '@/lib/om-sync-division-storage';
 import { isStaleWetProjectPhrase } from '@/lib/om-replace-wet-leak';
 import { RenameDocumentDialog, saveSameNumberParameters } from './RenameDocumentDialog';
+import { DocNumberText } from './DocNumberText';
 
 export type DocCtx = {
   documentNumber: string;
@@ -183,7 +184,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
             </div>
           ) : (
           <div className="flex flex-wrap items-center gap-2">
-            <div className="text-[13px] font-medium font-mono break-all">{ctx.documentNumber}</div>
+            <DocNumberText className="block text-[13px] font-medium font-mono" value={ctx.documentNumber} />
             <button
               type="button"
               onClick={() => setRenameOpen(true)}
