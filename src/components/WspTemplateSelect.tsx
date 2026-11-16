@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useSession } from 'next-auth/react';
 import {
   WSP_OFFICIAL_TEMPLATES,
@@ -17,6 +17,7 @@ type Props = {
 };
 
 export function WspTemplateSelect({ value, onChange, projectType, required = true }: Props) {
+  const selectId = useId();
   const { data } = useSession();
   const email = data?.user?.email || '';
   const [tick, setTick] = useState(0);
@@ -39,10 +40,11 @@ export function WspTemplateSelect({ value, onChange, projectType, required = tru
 
   return (
     <div className="mt-3.5 max-w-lg">
-      <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
+      <label htmlFor={selectId} className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">
         Written Specs Template {required ? <span className="text-mci-red">*</span> : null}
       </label>
       <select
+        id={selectId}
         value={value}
         onChange={(e) => onChange(e.target.value)}
         className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red bg-white"
