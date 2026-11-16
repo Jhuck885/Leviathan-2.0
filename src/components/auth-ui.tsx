@@ -109,6 +109,22 @@ export function SuccessNotice({ children, className = 'mb-4' }: { children: Reac
   );
 }
 
+/** Resend wait as m:ss. */
+export function formatWait(seconds: number): string {
+  return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
+
+export function EnvelopeBadge() {
+  return (
+    <div aria-hidden="true" className="h-10 w-10 rounded-full bg-[#EEF4FA] text-[#1565A3] flex items-center justify-center mb-3">
+      <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <rect x="3" y="5" width="18" height="14" rx="2" />
+        <path d="M3 7l9 6 9-6" />
+      </svg>
+    </div>
+  );
+}
+
 export function FieldError({ id, children }: { id: string; children: ReactNode }) {
   return (
     <p id={id} className="-mt-3 mb-4 text-[12px] text-[#C41230]">

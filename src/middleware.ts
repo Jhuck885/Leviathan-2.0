@@ -9,6 +9,6 @@ export default withAuth({
 
 export const config = {
   matcher: [
-    '/((?!login|register|forgot-password|reset-password|api/auth|api/health|api/pdf-blobs/sweep|_next/static|_next/image|favicon.ico|branding|om-presets|fonts/).*)',
+    '/((?!login|register|forgot-password|reset-password|verify-email|api/auth|api/health|api/pdf-blobs/sweep|_next/static|_next/image|favicon.ico|branding|om-presets|fonts/).*)',
   ],
 };

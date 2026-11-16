@@ -112,7 +112,7 @@ export async function sendMail(msg: MailMessage, fetchImpl: typeof fetch = fetch
   }
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
@@ -253,7 +253,8 @@ export async function resetPasswordWithToken(
     if (!token) return null;
     const user = await tx.user.findUnique({ where: { id: token.userId }, select: { id: true, email: true } });
     if (!user) return null;
-    await tx.user.update({ where: { id: user.id }, data: { passwordHash, passwordChangedAt: now } });
+    // A reset link also proves the inbox, so it finishes a pending sign-up too.
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash, passwordChangedAt: now, emailVerifyPending: false } });
     await tx.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: now } });
     return user.email;
   });
