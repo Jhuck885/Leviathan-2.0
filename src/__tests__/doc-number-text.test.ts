@@ -15,6 +15,8 @@ describe('document number wrapping', () => {
     const html = renderToStaticMarkup(createElement(DocNumberText, { value: num }));
     expect(html.replace(/<[^>]+>/g, '')).toBe(num);
     expect(html.match(/<wbr\/?>/g)).toHaveLength(6);
-    expect(html).toContain('<span class="whitespace-nowrap">REV0.1</span>');
+    expect(html).toContain('OMM–<wbr/>REV0.1');
+    expect(html).not.toContain('nowrap');
+    expect(html).toContain('overflow-wrap:anywhere');
   });
 });
