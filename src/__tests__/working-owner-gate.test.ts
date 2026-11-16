@@ -147,7 +147,7 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 
 import { GET as LIST, POST as SAVE } from '@/app/api/drafts/route';
 import { GET as GET_BOOK } from '@/app/api/drafts/[documentNumber]/route';
-import { POST as DRIVE_SAVE } from '@/app/api/drafts/drive/route';
+import * as DRIVE_ROUTE from '@/app/api/drafts/drive/route';
 import { POST as RENAME } from '@/app/api/drafts/rename/route';
 import { POST as COPY } from '@/app/api/drafts/copy/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
@@ -220,7 +220,6 @@ const save = (n: string, ctx: Record<string, unknown> = {}, marker = 'edit', bas
     fields: { marker },
     ...(baseUpdatedAt ? { baseUpdatedAt } : {}),
   }));
-const driveSave = (n: string) => DRIVE_SAVE(req('/api/drafts/drive', { documentNumber: n, ctx: { documentNumber: n }, fields: { marker: 'edit' } }));
 const rename = (from: string, to: string, ctx?: Record<string, unknown>) => RENAME(req('/api/drafts/rename', { from, to, ctx }));
 const copy = (from: string, to: string) => COPY(req('/api/drafts/copy', { from, to }));
 const listNumbers = async () => {
@@ -382,75 +381,10 @@ describe('Save Draft', () => {
   });
 });
 
-describe('Drive save', () => {
-  it('anyone else: a Working book and a key with no book get one answer (403, same body); a Master 403; Drive untouched', async () => {
-    const w = await driveSave(WORKING);
-    const n = await driveSave(NEW_KEY);
-    const answer = { status: n.status, body: await n.json() };
-    expect({ status: w.status, body: await w.json() }).toEqual(answer);
-    expect(answer).toEqual({ status: 403, body: { error: OWNER_ONLY_START_MESSAGE, code: OWNER_ONLY_START_CODE } });
-    const m = await driveSave(MASTER);
-    expect(m.status).toBe(403);
-    expect((await m.json()).code).toBe(MASTER_READ_ONLY_CODE);
-    expect(drive.save).not.toHaveBeenCalled();
-  });
-
-  it('a loose spelling with a Drive copy answers as a key with no book', async () => {
-    driveLooseCopies();
-    const w = await driveSave(WORKING.toLowerCase());
-    const n = await driveSave('UNNUMBERED-xxxxxxxxxxxxxxxxxxxx'.toLowerCase());
-    expect({ status: w.status, body: await w.json() }).toEqual({ status: n.status, body: await n.json() });
-    expect(w.status).toBe(403);
-    expect(drive.save).not.toHaveBeenCalled();
-  });
-
-  it('the owner saves to Drive as before', async () => {
-    who.email = OWNER_EMAIL;
-    expect((await driveSave(WORKING)).status).toBe(200);
-    expect(drive.save).toHaveBeenCalledTimes(1);
-  });
-
-  it('owner Drive POST preserves link keys from the stored book (preserveLinkCtx)', async () => {
-    who.email = OWNER_EMAIL;
-    const M = 'UNNUMBERED-linkmasterxxxxxxxxxxxx';
-    const W = 'UNNUMBERED-linkworkingxxxxxxxxxxx';
-    seed(M, 'Master');
-    const row = db.rows.get(M)!;
-    row.ctx = { ...(row.ctx as object), masterName: 'Link Master', masterOf: W, publishedAt: '2026-01-01T00:00:00.000Z' };
-    seed(W, 'Working');
-    const wrow = db.rows.get(W)!;
-    wrow.ctx = { ...(wrow.ctx as object), workingOf: M };
-
-    drive.save.mockClear();
-    // Client omits workingOf and tries to clear the link.
-    const res = await DRIVE_SAVE(
-      req('/api/drafts/drive', {
-        documentNumber: W,
-        ctx: { documentNumber: W, projectType: 'PS', client: 'Forged' },
-        fields: { marker: 'drive-edit' },
-      })
-    );
-    expect(res.status).toBe(200);
-    expect(drive.save).toHaveBeenCalled();
-    const arg = drive.save.mock.calls[0][0] as { body: { ctx: Record<string, unknown> } };
-    expect(arg.body.ctx.workingOf).toBe(M);
-    expect(arg.body.ctx.client).toBe('Forged');
-
-    drive.save.mockClear();
-    // Client tries to demote a Master / inject workingOf — link keys stay server-owned.
-    const mres = await DRIVE_SAVE(
-      req('/api/drafts/drive', {
-        documentNumber: M,
-        ctx: { documentNumber: M, projectType: 'PS', manualStatus: 'Working', workingOf: W },
-        fields: { marker: 'drive-master' },
-      })
-    );
-    expect(mres.status).toBe(200);
-    const marg = drive.save.mock.calls[0][0] as { body: { ctx: Record<string, unknown> } };
-    expect(marg.body.ctx.manualStatus).toBe('Master');
-    expect(marg.body.ctx.workingOf).toBeUndefined();
-    expect(marg.body.ctx.masterOf).toBe(W);
-    expect(marg.body.ctx.masterName).toBe('Link Master');
+describe('Drive cabinet route', () => {
+  it('is read-only: books are written through Save Draft only', () => {
+    expect(typeof DRIVE_ROUTE.GET).toBe('function');
+    expect('POST' in DRIVE_ROUTE).toBe(false);
   });
 });
 
@@ -531,7 +465,6 @@ describe('every write path answers a Working book as a key with no book', () => 
   const answer = async (res: Response, key: string) => ({ status: res.status, body: JSON.stringify(await res.json()).split(key).join('<key>') });
   const paths: [string, (k: string) => Promise<Response>][] = [
     ['Save Draft', (k) => save(k)],
-    ['Drive save', (k) => driveSave(k)],
     ['same-key rename', (k) => rename(k, k, { client: 'X' })],
     ['Assign number', (k) => rename(k, 'MCI-PS-9999997-E2E3-OMM-REV0')],
     ['Copy', (k) => copy(k, 'MCI-PS-9999997-E2E-COPYX-OMM-REV0')],
@@ -557,11 +490,10 @@ describe('every write path answers a Working book as a key with no book', () => 
 });
 
 describe('the WET master is never written by these paths', () => {
-  it('anyone else: save, Drive save, rename, Assign number, loose spellings: refused and untouched', async () => {
+  it('anyone else: save, rename, Assign number, loose spellings: refused and untouched', async () => {
     const before = JSON.stringify(db.rows.get(WET));
     for (const n of [WET, WET.toLowerCase(), WET.replace('-', '\u2013')]) {
       expect((await save(n, { manualStatus: 'Working' })).status).not.toBe(200);
-      expect((await driveSave(n)).status).not.toBe(200);
       expect((await rename(n, n, { manualStatus: 'Working' })).status).not.toBe(200);
       expect((await rename(n, 'MCI-PS-9999997-E2E-WET-OMM-REV0')).status).not.toBe(200);
     }
