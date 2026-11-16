@@ -5,6 +5,7 @@ import { storeNewNumberedBook } from '@/lib/draft-cabinet';
 import { SupersededBookError } from '@/lib/draft-number-guard';
 import { RegisterGateError } from '@/lib/register-new-book';
 import { BodyFontSizeError } from '@/lib/om-body-typo';
+import { errorResponse, readJsonBody } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const existingRow = new URL(req.url).searchParams.get('row') === 'existing';
     const saved = await storeNewNumberedBook(session.user.email, body && typeof body === 'object' ? body : {}, { existingRow });
     return NextResponse.json(saved);
@@ -32,7 +33,6 @@ export async function POST(req: NextRequest) {
     if (err instanceof SupersededBookError) {
       return NextResponse.json({ error: err.message, code: err.code }, { status: 409 });
     }
-    console.error('POST /api/drafts/open-new', err);
-    return NextResponse.json({ error: 'The book was not stored. Try again.' }, { status: 500 });
+    return errorResponse('POST /api/drafts/open-new', err, 'The book was not stored. Try again.');
   }
 }
