@@ -90,8 +90,9 @@ function unkernedWidth(text: string, font: PDFFont, size: number): number {
 /**
  * `marks`: sub/superscript of each character of a word ('' for none); left out when the word has none.
  * `regular`: per character, set regular in a title that is otherwise bold (only where some are).
+ * `under`: the word is underlined ({u} in the text); left out when it is not.
  */
-type Word = { text: string; href: string | null; marks?: Mark[]; regular?: boolean[] };
+type Word = { text: string; href: string | null; marks?: Mark[]; regular?: boolean[]; under?: true };
 
 type Mark = '' | 'sub' | 'sup';
 
@@ -114,7 +115,7 @@ type Block =
 function splitWords(chars: Char[]): Word[] {
   const words: Word[] = [];
   let cur: Word | null = null;
-  chars.forEach(({ c, href, mark, regular }) => {
+  chars.forEach(({ c, href, mark, regular, under }) => {
     if (/\s/.test(c)) {
       cur = null;
       return;
@@ -127,6 +128,7 @@ function splitWords(chars: Char[]): Word[] {
     cur.text += c;
     cur.marks?.push(mark || '');
     if (href && !cur.href) cur.href = href;
+    if (under) cur.under = true;
     if (regular !== undefined) (cur.regular = cur.regular || []).push(regular);
   });
   return words;
@@ -136,7 +138,7 @@ function plainWords(text: string): Word[] {
   return splitWords([...text].map((c) => ({ c, href: null })));
 }
 
-type Char = { c: string; href: string | null; mark?: Mark; regular?: boolean };
+type Char = { c: string; href: string | null; mark?: Mark; regular?: boolean; under?: true };
 
 // A cross-reference from the export HTML: <a class="om-xref" href="#om-x-…"> to a heading's <span id="om-x-…">.
 const XREF_HREF = /^#om-x-[A-Za-z0-9_-]+$/;
@@ -160,7 +162,12 @@ function pushTextChars(chars: Char[], node: Node, strip: boolean) {
   const text = winAnsi(node.nodeValue || '');
   const script = node.parentElement?.closest('sub, sup');
   const mark: Mark = script ? (script.tagName.toLowerCase() as Mark) : '';
-  for (const c of strip ? withoutSymbolFontChars(text) : text) chars.push(mark ? { c, href, mark } : { c, href });
+  const under = !!node.parentElement?.closest('u, .om-u');
+  for (const c of strip ? withoutSymbolFontChars(text) : text) {
+    const ch: Char = mark ? { c, href, mark } : { c, href };
+    if (under) ch.under = true;
+    chars.push(ch);
+  }
 }
 
 function pushElementChars(chars: Char[], el: Element, strip: boolean) {
@@ -695,6 +702,33 @@ async function renderPdf(
     }
   };
 
+  // Underlined words: a rule under each run of them (and the spaces between), measured as linkWords measures.
+  const underlineWords = (line: Word[], used: PDFFont, size: number, baseline: number, ink: Ink) => {
+    let i = 0;
+    while (i < line.length) {
+      if (!line[i].under) {
+        i += 1;
+        continue;
+      }
+      let j = i;
+      while (j + 1 < line.length && line[j + 1].under) j += 1;
+      const marked = hasMarks(line);
+      const before = line.slice(0, i).map((w) => w.text).join(' ');
+      const x =
+        left +
+        (i ? (marked ? drawnWidth(line.slice(0, i), used, size, fonts) + used.widthOfTextAtSize(' ', size) : measure(before + ' ', used, size, fonts)) : 0);
+      const width = marked
+        ? drawnWidth(line.slice(i, j + 1), used, size, fonts)
+        : measure(line.slice(i, j + 1).map((w) => w.text).join(' '), used, size, fonts);
+      underlineAt(x, x + width, baseline, size, ink);
+      i = j + 1;
+    }
+  };
+  const underlineAt = (x0: number, x1: number, baseline: number, size: number, ink: Ink) => {
+    const at = baseline - size * 0.12;
+    page.drawLine({ start: { x: x0, y: at }, end: { x: x1, y: at }, thickness: Math.max(0.5, size * 0.06), color: ink });
+  };
+
   const drawLines = (lines: Word[][], used: PDFFont, size: number, gap: number, anchors?: string[], center = false, baseInk?: Ink, indent = 0, beside: { img: PDFImage; w: number; h: number } | null = null) => {
     lines.forEach((line, n) => {
       // Parked lineIcon: break on max(icon, line) then draw after the break so icon stays with line 1.
@@ -774,6 +808,7 @@ async function renderPdf(
         });
       } else draw(text, left, color);
       linkWords(line, used, size, y - size);
+      underlineWords(line, used, size, y - size, color);
       y -= gap;
     });
     left = MARGIN;
@@ -824,7 +859,6 @@ async function renderPdf(
             x += unkernedWidth(r.text, runFont, at);
           });
         });
-        if (!w.href) return;
         const pieceWidth = (pc: TitlePiece, n: number) => {
           const text = n === pieces.length - 1 ? pc.text.trimEnd() : pc.text;
           const used = pc.regular ? font : bold;
@@ -833,6 +867,9 @@ async function renderPdf(
           const sym = fonts.symbol;
           return runsOf(text).reduce((m, r) => m + unkernedWidth(r.text, r.symbol ? sym : used, at), 0);
         };
+        // An underlined word: under the word, and on under the space when the next word is underlined too.
+        if (w.under) underlineAt(start, line[k + 1]?.under ? x : start + pieces.reduce((m, pc, n) => m + pieceWidth(pc, n), 0), y - size, size, ink);
+        if (!w.href) return;
         const end = start + pieces.reduce((m, pc, n) => m + pieceWidth(pc, n), 0);
         const rect = [start, y - size - size * 0.25, end, y - size + size * 0.95];
         if (w.href.startsWith('#')) {

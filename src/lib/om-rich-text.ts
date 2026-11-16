@@ -387,6 +387,39 @@ export function wrapBoldIf(raw: string, on: boolean): string {
   const plain = unwrapBold(raw);
   return on ? `${BOLD_OPEN}${plain}${BOLD_CLOSE}` : plain;
 }
+
+// A table cell's own Underline option, next to its Bold option: the cell text wrapped in {u}…{/u},
+// inside the {b}…{/b} wrap when the cell is bold too ("{b}{u}text{/u}{/b}"), so either toggles alone.
+const UNDERLINE_OPEN = '{u}';
+const UNDERLINE_CLOSE = '{/u}';
+const UNDERLINE_WRAP = /^\{u\}([\s\S]*)\{\/u\}$/;
+
+function insideBold(raw: string): string {
+  return isWrappedBold(raw) ? unwrapBold(raw) : String(raw || '');
+}
+
+export function isWrappedUnderline(raw: string): boolean {
+  return UNDERLINE_WRAP.test(insideBold(raw).trim());
+}
+
+/** The text with its whole-text {u} wrap taken off (a {b} wrap around it stays). */
+export function unwrapUnderline(raw: string): string {
+  const text = String(raw || '');
+  if (!isWrappedUnderline(text)) return text;
+  const inner = insideBold(text).trim().match(UNDERLINE_WRAP)![1];
+  return isWrappedBold(text) ? `${BOLD_OPEN}${inner}${BOLD_CLOSE}` : inner;
+}
+
+export function wrapUnderlineIf(raw: string, on: boolean): string {
+  const bold = isWrappedBold(raw);
+  const plain = insideBold(unwrapUnderline(raw));
+  const inner = on ? `${UNDERLINE_OPEN}${plain}${UNDERLINE_CLOSE}` : plain;
+  return bold ? `${BOLD_OPEN}${inner}${BOLD_CLOSE}` : inner;
+}
+
+export function toggleWrappedUnderline(raw: string): string {
+  return wrapUnderlineIf(raw, !isWrappedUnderline(raw));
+}
 // Subscript and superscript ({sub}2{/sub}, {sup}2{/sup}): smaller and lowered or raised, with
 // line-height 0 so a line that has them keeps its height. The text inside is plain characters, so
 // "H{sub}2{/sub}O" reads and searches as "H2O".
