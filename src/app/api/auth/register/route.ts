@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { InvalidJsonError, readJsonBody } from '@/lib/api-errors';
 import {
   createUser,
   isCompanyEmail,
@@ -30,7 +31,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const email = String(body.email || '').trim();
     const password = String(body.password || '');
     const name = body.name ? String(body.name).trim() : undefined;
@@ -69,6 +70,7 @@ export async function POST(req: NextRequest) {
       message: 'Account created. You can sign in now.',
     });
   } catch (err) {
+    if (err instanceof InvalidJsonError) return NextResponse.json({ error: err.message }, { status: 400 });
     const msg = err instanceof Error ? err.message : '';
     const known =
       msg === REGISTER_REFUSED_MESSAGE || msg.startsWith('Password must') || msg.startsWith('Email must');

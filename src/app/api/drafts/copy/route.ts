@@ -7,6 +7,7 @@ import { NumberTargetError } from '@/lib/om-number-target';
 import { RegisterGateError } from '@/lib/register-new-book';
 import { BookAccessError } from '@/lib/book-access';
 import { BodyFontSizeError } from '@/lib/om-body-typo';
+import { errorResponse, readJsonBody, PublicError } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -18,7 +19,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const from = String(body.from || '').trim();
     const to = String(body.to || '').trim();
     if (!parseDocumentNumber(to)) {
@@ -45,9 +46,9 @@ export async function POST(req: NextRequest) {
     if (err instanceof RegisterGateError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error('POST /api/drafts/copy', err);
-    const message = err instanceof Error ? err.message : 'Could not copy the book.';
-    const status = /already/i.test(message) ? 409 : 500;
-    return NextResponse.json({ error: message }, { status });
+    if (err instanceof PublicError && /already/i.test(err.message)) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    return errorResponse('POST /api/drafts/copy', err, 'Could not copy the book.');
   }
 }

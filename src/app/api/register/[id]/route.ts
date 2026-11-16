@@ -6,6 +6,7 @@ import { isDatabaseConfigured } from '@/lib/prisma';
 import { getPrismaDocumentRegisterRepository } from '@/repositories/implementations/prisma-document-register-repository';
 import { BookMatchAmbiguousError } from '@/repositories/implementations/prisma-om-manual-repository';
 import { deleteBook } from '@/lib/draft-cabinet';
+import { errorResponse } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -39,11 +40,7 @@ export async function DELETE(_req: NextRequest, context: Ctx) {
     await deleteBook(row.documentNumber, { rowId: row.id });
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error('DELETE /api/register/[id]', err);
-    const status = err instanceof BookMatchAmbiguousError ? 409 : 500;
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to delete' },
-      { status }
-    );
+    if (err instanceof BookMatchAmbiguousError) return NextResponse.json({ error: err.message }, { status: 409 });
+    return errorResponse('DELETE /api/register/[id]', err, 'Failed to delete');
   }
 }
