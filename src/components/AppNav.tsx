@@ -39,7 +39,7 @@ export function AppNav() {
   const closeToast = useCallback(() => setToast(false), []);
 
   return (
-    <header className="bg-mci-charcoal border-b-[3px] border-mci-red relative sm:sticky top-0 z-50">
+    <header className="bg-mci-charcoal border-b-[3px] border-mci-red sticky top-0 z-50">
       <div className="max-w-[960px] mx-auto px-3.5 py-2 sm:py-0 sm:h-14 flex flex-wrap sm:flex-nowrap items-center gap-y-2 gap-x-2 sm:gap-4">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
