@@ -21,6 +21,7 @@ import { getPrismaDocumentRegisterRepository } from '@/repositories/implementati
 import { RegisterGateError } from '@/lib/register-new-book';
 import { assertBookAccess, BookAccessError, MasterKeepsKeyError, MasterStaleError } from '@/lib/book-access';
 import { BodyFontSizeError } from '@/lib/om-body-typo';
+import { errorResponse, readJsonBody } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -32,7 +33,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const from = String(body.from || '').trim();
     const to = String(body.to || '').trim();
     const ctxPatch =
@@ -116,10 +117,6 @@ export async function POST(req: NextRequest) {
     if (err instanceof RegisterGateError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error('POST /api/drafts/rename', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Rename failed' },
-      { status: 500 }
-    );
+    return errorResponse('POST /api/drafts/rename', err, 'Rename failed');
   }
 }
