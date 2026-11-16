@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { makeWorkingCopy } from '@/lib/om-master-ops';
 import { MasterLinkError } from '@/lib/om-master-link';
 import { isOwner } from '@/lib/owner';
+import { errorResponse, readJsonBody } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -20,7 +21,7 @@ export async function POST(req: NextRequest) {
     );
   }
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const result = await makeWorkingCopy({
       email: session.user.email,
       masterNumber: String(body.masterNumber || ''),
@@ -30,10 +31,6 @@ export async function POST(req: NextRequest) {
     if (err instanceof MasterLinkError) {
       return NextResponse.json({ error: err.message, code: err.code, ...err.extra }, { status: err.status });
     }
-    console.error('POST /api/masters/working-copy', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to make Working copy' },
-      { status: 500 }
-    );
+    return errorResponse('POST /api/masters/working-copy', err, 'Failed to make Working copy');
   }
 }

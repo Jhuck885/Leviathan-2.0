@@ -1,6 +1,7 @@
 
 
 import type { DocumentRegisterEntry } from '@/domain/types';
+import { PublicError } from '@/lib/public-error';
 import type { DocumentRegisterRepository } from '../document-register-repository';
 
 const STORAGE_KEY = 'mci_doc_register';
@@ -40,7 +41,7 @@ export class LocalDocumentRegisterRepository implements DocumentRegisterReposito
 
     
     if (register.some((r) => r.documentNumber === entry.documentNumber && r.status === 'Current')) {
-      throw new Error(`${entry.documentNumber} is already in the register as Current.`);
+      throw new PublicError(`${entry.documentNumber} is already in the register as Current.`);
     }
 
     const now = new Date().toISOString();
