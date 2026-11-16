@@ -925,7 +925,7 @@ export function SectionMediaControls({
             />
           )}
         />
-        <div className="flex justify-[safe_center] bg-white">
+        <div className="flex [justify-content:safe_center] bg-white">
         <table
           onFocus={(e) => rememberField(tbl.id, e.target)}
           onSelect={(e) => readCellScript(tbl.id, e.target)}
