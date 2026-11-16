@@ -58,3 +58,6 @@ export function isValidPublishHtmlPathname(pathname: string | null | undefined):
   if (!pathname.startsWith(OM_PUBLISH_HTML_PREFIX) || pathname.length > 300) return false;
   return /^om-publish-html\/[A-Za-z0-9._/-]+\.html$/.test(pathname);
 }
+
+/** Owner delete refused because a saved book already points at the PDF. */
+export const PDF_IN_USE_MESSAGE = 'This PDF is used by a saved book, so it was kept.';

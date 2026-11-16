@@ -3,6 +3,7 @@ import { getServerSession } from 'next-auth';
 import { del, list } from '@vercel/blob';
 import { authOptions } from '@/lib/auth';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
+import { loadDraftsForBlobScan } from '@/lib/pdf-blob-references';
 import { isRegisterAdmin } from '@/lib/register-admin';
 import { PDF_BLOB_NOT_CONFIGURED, pdfBlobConfigured } from '@/lib/pdf-blob-config';
 import {
@@ -18,29 +19,12 @@ import {
 export const runtime = 'nodejs';
 export const maxDuration = 60;
 
-async function loadDrafts(): Promise<unknown[]> {
-  if (!isDatabaseConfigured()) throw new Error('Database is not configured');
-  const out: unknown[] = [];
-  let cursor: string | undefined;
-  for (;;) {
-    const rows = await prisma.omManualDraft.findMany({
-      select: { id: true, ctx: true, fields: true, customSections: true, mediaMap: true, cover: true, revisionRows: true },
-      orderBy: { id: 'asc' },
-      take: 200,
-      ...(cursor ? { skip: 1, cursor: { id: cursor } } : {}),
-    });
-    out.push(...rows);
-    if (rows.length < 200) return out;
-    cursor = rows[rows.length - 1].id;
-  }
-}
-
 const deps: SweepDeps = {
   listPage: async (cursor) => {
     const res = await list({ prefix: SWEEP_PREFIX, cursor, limit: 1000 });
     return { blobs: res.blobs, cursor: res.cursor, hasMore: res.hasMore };
   },
-  loadDrafts,
+  loadDrafts: loadDraftsForBlobScan,
   del: (paths) => del(paths),
   // Throws when the database or the SweepAudit table is missing; runSweep then refuses real deletes.
   audit: {
