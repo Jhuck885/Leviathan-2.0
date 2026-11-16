@@ -360,6 +360,8 @@ export type SaveBookOptions = {
 export async function saveBook(email: string, body: Record<string, unknown>, opts: SaveBookOptions = {}) {
   const documentNumber = String(body.documentNumber || '').trim();
   if (!documentNumber) throw new PublicError('documentNumber required');
+  // Templates are written only through the templates API, which checks who made them.
+  if (isTemplateKey(documentNumber)) throw new PublicError(TEMPLATE_SAVE_MESSAGE, 400);
   // The stored book, read at most once and only when a rule below needs it.
   let stored: Record<string, unknown> | null | undefined;
   const storedBook = async () => (stored === undefined ? (stored = await loadBook(documentNumber)) : stored);
@@ -757,6 +759,8 @@ export async function renameBook(opts: {
 }) {
   const from = opts.from.trim();
   const to = opts.to.trim();
+  // Templates are changed only through the templates API, which checks who made them.
+  if (isTemplateKey(from) || isTemplateKey(to)) throw new PublicError(TEMPLATE_RENAME_MESSAGE, 400);
   let current = await loadBook(from);
   if (!current && isDatabaseConfigured()) {
     // The exact number has no book; a differently spelled one ('mci-ps-…', en dashes) may.
@@ -776,6 +780,7 @@ export async function renameBook(opts: {
   // From here on only the stored number is used: database deletes match it exactly, so the
   // caller's spelling ('pcn-12' for PCN-12) would leave the old row behind.
   const src = stored;
+  if (isTemplateKey(src)) throw new PublicError(TEMPLATE_RENAME_MESSAGE, 400);
   // A same-number save (caller sent from === to) keeps the stored number as it is.
   const dest = from === to ? src : to;
   // A Master keeps its key, for everyone (a same-number save is a save, checked by saveBook).
@@ -1170,40 +1175,62 @@ export function templateNumber(id: string): string {
   return 'TEMPLATE::' + String(id || '').trim();
 }
 
+export const TEMPLATE_SAVE_MESSAGE = 'Templates are saved from the template menu, not with Save Draft.';
+export const TEMPLATE_RENAME_MESSAGE = 'Templates cannot be renamed or given a document number.';
+
+/** A template's storage key (trimmed, any case). */
+export function isTemplateKey(key: string): boolean {
+  return key.trim().toUpperCase().startsWith('TEMPLATE::');
+}
+
+/** A template stored under another account: only the account that made it can replace it. */
+export class TemplateOwnerError extends Error {
+  readonly status = 403;
+  constructor() {
+    super('This template belongs to another account.');
+    this.name = 'TemplateOwnerError';
+  }
+}
+
 export async function saveTemplateRecord(email: string, row: Record<string, unknown>) {
   if (!isDatabaseConfigured()) {
     throw new Error('Templates cannot be stored until the server database is available.');
   }
   const id = String(row.id || '').trim();
   if (!id) throw new Error('template id required');
+  const caller = String(email || '').trim().toLowerCase();
+  const stored = await getPrismaOmManualRepository().getFull(templateNumber(id));
+  if (stored) {
+    // The account that first stored it; the saved owner field only when that is missing.
+    const storedOwner = String(stored.createdBy || stored.ctx?.ownerEmail || '').trim().toLowerCase();
+    // A template with no recorded owner can be replaced only by the app owner.
+    if (storedOwner ? storedOwner !== caller : !isOwner(email)) throw new TemplateOwnerError();
+  }
   const snap =
     row.snapshot && typeof row.snapshot === 'object'
       ? (row.snapshot as Record<string, unknown>)
       : {};
-  await writeServer(
-    templateNumber(id),
-    {
-      documentNumber: templateNumber(id),
-      ctx: {
-        id,
-        name: row.name,
-        hint: row.hint,
-        division: row.division,
-        kind: row.kind,
-        baseTemplateId: row.baseTemplateId,
-        ownerEmail: row.ownerEmail || email,
-        createdAt: row.createdAt,
-      },
-      fields: (snap.fields as Record<string, string>) || {},
-      customSections: (snap.customSections as Record<string, unknown>) || {},
-      mediaMap: (snap.mediaMap as Record<string, unknown>) || {},
-      sectionOverrides: snap.sectionOverrides || { hidden: [], titles: {}, numbers: {} },
-      cover: {},
-      revisionRows: [],
+  const payload = sanitizeBookImages({
+    documentNumber: templateNumber(id),
+    ctx: {
+      id,
+      name: row.name,
+      hint: row.hint,
+      division: row.division,
+      kind: row.kind,
+      baseTemplateId: row.baseTemplateId,
+      // Always the signed-in account; a value sent by the browser is ignored.
+      ownerEmail: email,
+      createdAt: row.createdAt,
     },
-    email,
-    'template'
-  );
+    fields: (snap.fields as Record<string, string>) || {},
+    customSections: (snap.customSections as Record<string, unknown>) || {},
+    mediaMap: (snap.mediaMap as Record<string, unknown>) || {},
+    sectionOverrides: snap.sectionOverrides || { hidden: [], titles: {}, numbers: {} },
+    cover: {},
+    revisionRows: [],
+  });
+  await writeServer(templateNumber(id), payload, email, 'template');
   return { ok: true, id };
 }
 

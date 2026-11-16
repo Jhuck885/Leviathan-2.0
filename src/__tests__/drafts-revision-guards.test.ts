@@ -175,13 +175,13 @@ describe('prod repro: revise backwards, revise from Superseded, save into Supers
 });
 
 describe('what stays allowed', () => {
-  it('saving the Current revision, a book not on the register, an unnumbered manual and a template', async () => {
+  it('saving the Current revision, a book not on the register and an unnumbered manual', async () => {
     await issueToB();
     // A book stored before Save Draft needed a register row.
     const notReg = 'MCI-TRT-9999997-NOTREG-OMM-REV0.1';
     const t = new Date('2026-01-01T00:00:00Z');
     db.rows.set(notReg, { id: 'old', documentNumber: notReg, ctx: { documentNumber: notReg }, fields: { marker: 'old' }, createdAt: t, updatedAt: t });
-    for (const n of [num('B'), notReg, U, 'TEMPLATE::user:x']) {
+    for (const n of [num('B'), notReg, U]) {
       // Unnumbered books are the owner's.
       who.email = n === U ? 'jhuckabee@motorcontrols.com' : 'writer@motorcontrols.com';
       expect((await save(n, 'ok ' + n)).status).toBe(200);

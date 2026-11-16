@@ -94,6 +94,7 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 }));
 
 import { POST } from '@/app/api/drafts/rename/route';
+import { TEMPLATE_RENAME_MESSAGE } from '@/lib/draft-cabinet';
 
 const A = 'MCI-PS-9999997-E2E-OMM-REV0';
 const B = 'MCI-PS-9999996-E2E-OMM-REV0';
@@ -153,6 +154,32 @@ beforeEach(() => {
 });
 
 describe('POST /api/drafts/rename', () => {
+  it('refuses to move a template key (any case or spacing): 400, nothing written', async () => {
+    const T = 'TEMPLATE::tpl-1';
+    seed(T, 't');
+    db.rows.set(T, { ...db.rows.get(T)!, createdBy: 'other@motorcontrols.com', ctx: { documentNumber: T, ownerEmail: 'other@motorcontrols.com' } });
+    const before = snap(T);
+    for (const from of [T, '  template::tpl-1 ', 'Template::tpl-1']) {
+      const res = await rename(from, B);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ error: TEMPLATE_RENAME_MESSAGE });
+    }
+    expect(snap(T)).toBe(before);
+    expect(db.rows.has(B)).toBe(false);
+    expect(drive.save).not.toHaveBeenCalled();
+    expect(drive.del).not.toHaveBeenCalled();
+  });
+
+  it('refuses a template key as the new number: 400, nothing written', async () => {
+    seed(A, 'a');
+    const before = snap(A);
+    const res = await rename(A, 'TEMPLATE::tpl-2');
+    expect(res.status).toBe(400);
+    expect(snap(A)).toBe(before);
+    expect(db.rows.has('TEMPLATE::tpl-2')).toBe(false);
+    expect(drive.save).not.toHaveBeenCalled();
+  });
+
   it('moves a book to a free number', async () => {
     seed(A, 'a');
     const res = await rename(A, B);
