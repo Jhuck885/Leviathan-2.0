@@ -6,6 +6,7 @@ import { SupersededBookError, UnregisteredBookError } from '@/lib/draft-number-g
 import { RegisterGateError } from '@/lib/register-new-book';
 import { BookAccessError, MasterStaleError } from '@/lib/book-access';
 import { BodyFontSizeError } from '@/lib/om-body-typo';
+import { errorResponse, readJsonBody } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -19,11 +20,7 @@ export async function GET() {
     const listed = await listBooks(session.user.email);
     return NextResponse.json(listed);
   } catch (err) {
-    console.error('GET /api/drafts', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to load drafts' },
-      { status: 500 }
-    );
+    return errorResponse('GET /api/drafts', err, 'Failed to load drafts');
   }
 }
 
@@ -33,7 +30,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   }
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const saved = await saveBook(session.user.email, body, { requireRegisterRow: true });
     return NextResponse.json({ draft: body, ...saved });
   } catch (err) {
@@ -50,10 +47,6 @@ export async function POST(req: NextRequest) {
     if (err instanceof RegisterGateError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
-    console.error('POST /api/drafts', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to save draft' },
-      { status: 500 }
-    );
+    return errorResponse('POST /api/drafts', err, 'Failed to save draft');
   }
 }

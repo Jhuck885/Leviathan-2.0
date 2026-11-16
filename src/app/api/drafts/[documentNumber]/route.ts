@@ -9,6 +9,7 @@ import { BOOK_DELETE_FORBIDDEN_MESSAGE, isOwner } from '@/lib/owner';
 import { bookAccess, MISSING_BOOK_BODY } from '@/lib/book-access';
 import { masterPublicView, needsMasterPublicView } from '@/lib/master-public-view';
 import { BookMatchAmbiguousError } from '@/repositories/implementations/prisma-om-manual-repository';
+import { errorResponse } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -41,11 +42,7 @@ export async function GET(_req: NextRequest, { params }: Params) {
     }
     return NextResponse.json({ draft, database: true });
   } catch (err) {
-    console.error('GET /api/drafts/[id]', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to load draft' },
-      { status: 500 }
-    );
+    return errorResponse('GET /api/drafts/[id]', err, 'Failed to load draft');
   }
 }
 
@@ -87,10 +84,7 @@ export async function DELETE(_req: NextRequest, { params }: Params) {
     }
     return NextResponse.json({ ok: true });
   } catch (err) {
-    console.error('DELETE /api/drafts/[id]', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to delete draft' },
-      { status: err instanceof BookMatchAmbiguousError ? 409 : 500 }
-    );
+    if (err instanceof BookMatchAmbiguousError) return NextResponse.json({ error: err.message }, { status: 409 });
+    return errorResponse('DELETE /api/drafts/[id]', err, 'Failed to delete draft');
   }
 }
