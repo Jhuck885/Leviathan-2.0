@@ -140,6 +140,7 @@ import { isOwner } from '@/lib/owner';
 import { bookRole, looksPlaceholder } from '@/lib/om-book-role';
 import { skipSilentMasterServerSave } from '@/lib/om-master-silent-save';
 import { workingOf } from '@/lib/om-master-link';
+import { stickyTopOffset } from '@/lib/om-section-text';
 
 export type { OmBuilderContext };
 
@@ -1437,7 +1438,13 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
 
   const generatePreview = () => {
     setShowPreview(true);
-    setTimeout(() => previewRef.current?.scrollIntoView({ behavior: 'smooth' }), 50);
+    // Land the preview's top (the cover banner) just under the sticky app header and document strip.
+    setTimeout(() => {
+      const el = previewRef.current;
+      if (!el) return;
+      el.style.scrollMarginTop = stickyTopOffset() + 'px';
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 50);
   };
 
   const generatePdf = async () => {
