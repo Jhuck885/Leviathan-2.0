@@ -17,6 +17,7 @@ import {
   type Reservation,
   recordSignInSuccess,
 } from './auth-throttle';
+import { UNVERIFIED_ERROR } from './email-verification-shared';
 
 const DAY = 24 * 60 * 60;
 
@@ -68,6 +69,8 @@ export const authOptions: NextAuthOptions = {
 
         const user = await verifyUserCredentials(email, password);
         if (!user) return null;
+        // Only someone with the right password learns the account is waiting on its email link.
+        if (user.pending) throw new Error(UNVERIFIED_ERROR);
         try {
           await recordSignInSuccess(keys);
         } catch (err) {

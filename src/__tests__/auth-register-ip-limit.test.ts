@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 const t = vi.hoisted(() => ({ reserve: vi.fn() }));
 vi.mock('@/lib/prisma', () => ({ prisma: { user: { findUnique: vi.fn(), create: vi.fn() } }, isDatabaseConfigured: () => true }));
+vi.mock('next/server', async (orig) => ({ ...(await orig<object>()), after: vi.fn() }));
 vi.mock('@/lib/auth-throttle', async (orig) => ({ ...(await orig<object>()), reserveAttemptDetailed: t.reserve }));
 
 import { POST } from '@/app/api/auth/register/route';
@@ -21,7 +22,7 @@ const post = async (headers: Record<string, string>) => {
 describe('register IP limit', () => {
   it('counts each attempt against the client IP', async () => {
     t.reserve.mockReset().mockResolvedValue({ ok: true });
-    await post({ 'x-forwarded-for': '203.0.113.9' });
+    expect((await post({ 'x-forwarded-for': '203.0.113.9' })).status).toBe(200);
     expect(t.reserve).toHaveBeenCalledTimes(1);
     const [[key, policy]] = t.reserve.mock.calls[0][0];
     expect(key).toMatch(/^registerip:/);

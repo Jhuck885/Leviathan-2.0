@@ -55,7 +55,7 @@ export function releasedState(prev: ThrottleState, policy: ThrottlePolicy): Thro
   return { failures, windowStart: prev.windowStart, lockedUntil };
 }
 
-export type ThrottleKeyKind = 'email' | 'ip' | 'emailip' | 'resetemail' | 'resetip' | 'pwchangeuserip' | 'registerip';
+export type ThrottleKeyKind = 'email' | 'ip' | 'emailip' | 'resetemail' | 'resetip' | 'pwchangeuserip' | 'registerip' | 'verifyemail' | 'verifyip';
 
 export function hashKey(kind: ThrottleKeyKind, value: string): string {
   return `${kind}:${createHash('sha256').update(`${kind}:${value}`).digest('hex')}`;

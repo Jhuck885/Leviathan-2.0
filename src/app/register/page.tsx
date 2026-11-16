@@ -2,20 +2,20 @@
 
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { AuthHeader } from '@/components/AuthHeader';
 import { PasswordRules } from '@/components/PasswordRules';
 import { FormError } from '@/components/auth-ui';
+import { CheckEmailToFinish } from '@/components/VerifyEmailResend';
 import { validatePassword } from '@/lib/password-policy';
 
 export default function RegisterPage() {
-  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<{ email: string; wait: number } | null>(null);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -47,7 +47,11 @@ export default function RegisterPage() {
         setBusy(false);
         return;
       }
-      router.replace('/login?registered=1');
+      const wait = Number(data?.resendAfterSeconds);
+      setSent({ email: email.trim().toLowerCase(), wait: Number.isFinite(wait) && wait >= 0 ? Math.floor(wait) : 60 });
+      setPassword('');
+      setConfirm('');
+      setBusy(false);
     } catch {
       setError('Could not reach the server. Try again.');
       setBusy(false);
@@ -59,6 +63,9 @@ export default function RegisterPage() {
       <AuthHeader />
 
       <main className="flex-1 flex items-center justify-center p-6">
+        {sent ? (
+          <CheckEmailToFinish key="sent" email={sent.email} initialWait={sent.wait} onDifferent={() => setSent(null)} />
+        ) : (
         <form
           onSubmit={onSubmit}
           className="w-full max-w-md bg-white border border-mci-border rounded-lg shadow-sm p-8"
@@ -136,6 +143,7 @@ export default function RegisterPage() {
             </Link>
           </p>
         </form>
+        )}
       </main>
     </div>
   );
