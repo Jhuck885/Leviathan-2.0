@@ -19,13 +19,6 @@ body {
   background: #f5f5f5;
 }
 
-/* Phones: the app header (the only sticky <header>) scrolls away so the builder's
-   document strip is the one pinned bar. OmBuilderToolsSlot reads this through
-   the header's computed position. */
-@media (max-width: 639px) {
-  header.sticky { position: relative; }
-}
-
 .doc-number {
   font-family: 'Courier New', Courier, monospace;
   font-weight: 700;
@@ -39,6 +32,13 @@ body {
 }
 .nav-scroll::-webkit-scrollbar {
   display: none;
+}
+
+/* Phones: the app header (the only sticky <header>) scrolls away so the builder's
+   document strip is the one pinned bar. OmBuilderToolsSlot reads this through
+   the header's computed position. */
+@media (max-width: 639px) {
+  header.sticky { position: relative; }
 }
 
 
