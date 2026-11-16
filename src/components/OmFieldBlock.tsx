@@ -115,6 +115,7 @@ export function TextBoxEditor({
           step={1}
           value={width}
           onChange={(e) => onChange({ ...box, widthPct: resolvedTableWidth(Number(e.target.value)) })}
+          aria-label="Box width"
           className="flex-1 min-w-0 accent-[#00468B]"
         />
         <span className="w-10 text-right text-[10px] font-mono text-gray-700">{width}%</span>

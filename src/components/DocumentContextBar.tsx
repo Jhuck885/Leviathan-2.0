@@ -7,7 +7,7 @@ import {
   withoutManualStatus,
   type ManualStatus,
 } from '@/lib/om-unnumbered';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useId, useState } from 'react';
 import { isOwner } from '@/lib/owner';
 import { bookRole } from '@/lib/om-book-role';
 import { ManualStatusBadge, type BadgeKind } from './ManualStatusBadge';
@@ -48,6 +48,7 @@ type Props = {
 
 export function DocumentContextBar({ ctx, onCtxChange }: Props) {
   const [renameOpen, setRenameOpen] = useState(false);
+  const fieldId = useId();
   const [client, setClient] = useState(ctx.client || '');
   const [description, setDescription] = useState(ctx.description || '');
   const [projectNumber, setProjectNumber] = useState(ctx.projectNumber || '');
@@ -204,10 +205,11 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           </div>
         </div>
         <div>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
+          <label htmlFor={`${fieldId}-client`} className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
             Client
           </label>
           <input
+            id={`${fieldId}-client`}
             type="text"
             value={client}
             onChange={(e) => setClient(e.target.value)}
@@ -219,10 +221,11 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           />
         </div>
         <div>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
+          <label htmlFor={`${fieldId}-description`} className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
             Description
           </label>
           <input
+            id={`${fieldId}-description`}
             type="text"
             value={description}
             onChange={(e) => setDescription(e.target.value)}
@@ -234,10 +237,11 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           />
         </div>
         <div>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
+          <label htmlFor={`${fieldId}-project`} className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
             Project number
           </label>
           <input
+            id={`${fieldId}-project`}
             type="text"
             value={projectNumber}
             onChange={(e) => setProjectNumber(e.target.value)}

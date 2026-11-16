@@ -80,6 +80,7 @@ function FigureSizeControl({
           step={1}
           value={w}
           onChange={(e) => setPct(Number(e.target.value))}
+          aria-label="Image size"
           className="flex-1 min-w-[120px] h-1.5 accent-[#1565A3]"
         />
         <input
@@ -94,6 +95,7 @@ function FigureSizeControl({
           }}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={(e) => commit(e.target.value)}
+          aria-label="Image size (%)"
           onKeyDown={(e) => {
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
           }}
@@ -265,6 +267,7 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove, le
                     update(img.id, { caption });
                   }}
                   placeholder="e.g. Personal Protective Equipment"
+                  ariaLabel="Figure caption"
                   className="flex-1 min-w-0 text-xs px-2 py-1 border border-gray-300 rounded"
                 />
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
