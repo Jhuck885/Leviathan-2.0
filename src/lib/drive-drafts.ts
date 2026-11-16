@@ -90,21 +90,67 @@ async function accessToken(): Promise<string> {
 
 type DriveFile = { id: string; name: string; modifiedTime?: string; size?: string };
 
-async function listDraftFiles(token: string): Promise<DriveFile[]> {
+/** Drive returns at most this many files per page. */
+const DRIVE_PAGE_SIZE = 1000;
+/** Upper bound on pages read for one listing (a runaway guard, far above the folder's size). */
+const DRIVE_MAX_PAGES = 50;
+/** How many draft files are read at once when the cabinet is listed. */
+const DRIVE_READ_CONCURRENCY = 8;
+
+function isDraftFile(f: DriveFile): boolean {
+  return /-DRAFT\.json$/i.test(f.name) && !/TEMPLATE-SNAPSHOT/i.test(f.name);
+}
+
+/** A string literal for a Drive query: backslashes and single quotes escaped. */
+export function driveQueryString(value: string): string {
+  return "'" + String(value).replace(/\\/g, '\\\\').replace(/'/g, "\\'") + "'";
+}
+
+/** Every file in the Drafts folder matching `extra`, newest first, across all result pages. */
+async function listFolderFiles(token: string, extra = ''): Promise<DriveFile[]> {
   const q = encodeURIComponent(
-    `'${DRIVE_DRAFTS_FOLDER_ID}' in parents and trashed=false`
+    `${driveQueryString(DRIVE_DRAFTS_FOLDER_ID)} in parents and trashed=false${extra ? ` and ${extra}` : ''}`
   );
-  const res = await fetch(
-    `https://www.googleapis.com/drive/v3/files?q=${q}&fields=files(id,name,modifiedTime,size)&pageSize=100&orderBy=modifiedTime desc`,
-    { headers: { Authorization: `Bearer ${token}` } }
-  );
-  const data = (await res.json()) as { files?: DriveFile[]; error?: { message?: string } };
-  if (!res.ok) {
-    throw new Error(data.error?.message || 'Drive list failed');
+  const files: DriveFile[] = [];
+  let pageToken = '';
+  for (let page = 0; page < DRIVE_MAX_PAGES; page++) {
+    const res = await fetch(
+      `https://www.googleapis.com/drive/v3/files?q=${q}&fields=nextPageToken,files(id,name,modifiedTime,size)` +
+        `&pageSize=${DRIVE_PAGE_SIZE}&orderBy=modifiedTime desc` +
+        (pageToken ? `&pageToken=${encodeURIComponent(pageToken)}` : ''),
+      { headers: { Authorization: `Bearer ${token}` } }
+    );
+    const data = (await res.json()) as {
+      files?: DriveFile[];
+      nextPageToken?: string;
+      error?: { message?: string };
+    };
+    if (!res.ok) {
+      throw new Error(data.error?.message || 'Drive list failed');
+    }
+    files.push(...(data.files || []));
+    if (!data.nextPageToken) return files;
+    pageToken = data.nextPageToken;
   }
-  return (data.files || []).filter(
-    (f) => /-DRAFT\.json$/i.test(f.name) && !/TEMPLATE-SNAPSHOT/i.test(f.name)
-  );
+  throw new Error('Drive list failed: too many pages');
+}
+
+async function listDraftFiles(token: string): Promise<DriveFile[]> {
+  return (await listFolderFiles(token)).filter(isDraftFile);
+}
+
+/** Runs `fn` over `items` with at most `limit` running at once; results keep the input order. */
+async function mapLimited<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>): Promise<R[]> {
+  const out = new Array<R>(items.length);
+  let next = 0;
+  const worker = async () => {
+    while (next < items.length) {
+      const i = next++;
+      out[i] = await fn(items[i]);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, worker));
+  return out;
 }
 
 function newestFile(files: DriveFile[]): DriveFile | null {
@@ -114,9 +160,12 @@ function newestFile(files: DriveFile[]): DriveFile | null {
 
 async function findDraftFile(token: string, documentNumber: string): Promise<DriveFile | null> {
   const name = draftFileName(documentNumber);
-  const files = await listDraftFiles(token);
-  const exactName = files.filter((f) => f.name === name);
+  // The exact file name first, by query: no full listing for the usual case.
+  const exactName = (await listFolderFiles(token, `name = ${driveQueryString(name)}`)).filter(
+    (f) => f.name === name && isDraftFile(f)
+  );
   if (exactName.length) return newestFile(exactName);
+  const files = await listDraftFiles(token);
   const key = docKey(documentNumber);
   if (!key) return null;
   const exactKey = files.filter((f) => docKey(f.name.replace(/-DRAFT\.json$/i, '')) === key);
@@ -192,9 +241,10 @@ export async function loadDraftFromDrive(
 export async function listDraftsFromDrive(): Promise<DriveDraftSummary[]> {
   const token = await accessToken();
   const files = await listDraftFiles(token);
+  const raws = await mapLimited(files, DRIVE_READ_CONCURRENCY, (f) => readFileJson(token, f.id));
   const out: DriveDraftSummary[] = [];
-  for (const f of files) {
-    const raw = await readFileJson(token, f.id);
+  for (const [i, f] of files.entries()) {
+    const raw = raws[i];
     const ctx =
       raw && typeof raw.ctx === 'object' && raw.ctx
         ? (raw.ctx as Record<string, unknown>)
