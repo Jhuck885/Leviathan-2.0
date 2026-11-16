@@ -531,7 +531,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
                 // eslint-disable-next-line @next/next/no-img-element
                 <img src={thumb} alt="" className="h-full w-full object-cover" />
               ) : (
-                <span className="text-[9px] font-semibold text-gray-400">PDF</span>
+                <span className="text-[9px] font-semibold text-gray-600">PDF</span>
               )}
             </div>
             <div className="flex-1 min-w-0">
@@ -622,7 +622,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
                 disabled={busy}
                 onClick={() => remove(p.id)}
                 data-pdf-remove
-                className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded shrink-0 hover:bg-red-50 disabled:opacity-50 disabled:pointer-events-none"
+                className="text-[10px] text-red-700 border border-red-200 px-2 py-0.5 rounded shrink-0 hover:bg-red-50 disabled:opacity-50 disabled:pointer-events-none"
               >
                 Remove
               </button>
@@ -640,7 +640,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
             className="h-12 w-9 shrink-0 overflow-hidden rounded border border-gray-200 bg-gray-50 flex items-center justify-center"
             aria-hidden
           >
-            <span className="text-[9px] font-semibold text-gray-400">PDF</span>
+            <span className="text-[9px] font-semibold text-gray-600">PDF</span>
           </div>
           <div className="flex-1 min-w-0">
             <div className="text-[12px] font-semibold text-gray-800 truncate">{pending.fileName}</div>
@@ -694,7 +694,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
           </span>
         )}
         {!ATTACH_PDF_ENABLED && (
-          <span className="text-[10px] text-gray-400">Coming with Windows host</span>
+          <span className="text-[10px] text-gray-600">Coming with Windows host</span>
         )}
         <input
           ref={inputRef}

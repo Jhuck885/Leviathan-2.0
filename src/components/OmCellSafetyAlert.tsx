@@ -78,7 +78,7 @@ export function OmCellSafetyAlert({
         }}
         className="flex-1 min-w-0 text-[11px] leading-snug px-1 py-0.5 border-0 bg-transparent focus:outline-none focus:bg-amber-50/50 resize-y"
       />
-      <button type="button" className="text-red-600 text-[10px] shrink-0 px-1" onClick={onRemove}>
+      <button type="button" className="text-red-700 text-[10px] shrink-0 px-1" onClick={onRemove}>
         Remove
       </button>
       {followsLegend ? (

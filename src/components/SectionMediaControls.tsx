@@ -880,7 +880,7 @@ export function SectionMediaControls({
           <button
             type="button"
             onClick={() => removeTable(tbl.id)}
-            className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600"
+            className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-700"
           >
             Delete table
           </button>
@@ -1086,7 +1086,7 @@ export function SectionMediaControls({
                               <button
                                 type="button"
                                 onClick={() => setCellImage(tbl.id, ri, ci, null)}
-                                className="text-[10px] text-red-600 px-1"
+                                className="text-[10px] text-red-700 px-1"
                               >
                                 Remove
                               </button>

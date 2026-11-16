@@ -337,7 +337,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
   };
 
   if (loading) {
-    return <div className="text-sm text-gray-400 py-4">Loading drafts…</div>;
+    return <div className="text-sm text-gray-600 py-4">Loading drafts…</div>;
   }
 
   return (
@@ -418,11 +418,11 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       </div>
                     </div>
                     {bookRole(d.documentNumber, d) === 'master' && !String(d.masterName || '').trim() && canDelete ? (
-                      <div className="text-[10px] text-gray-400 mt-0.5">Name it to show it in the picker.</div>
+                      <div className="text-[10px] text-gray-600 mt-0.5">Name it to show it in the picker.</div>
                     ) : null}
                     <div className="text-[12px] font-medium mt-1">{d.client || '\u2014'}</div>
                     <div className="text-[11px] text-gray-500">{d.description || '\u2014'}</div>
-                    <div className="text-[10px] text-gray-400 mt-1">
+                    <div className="text-[10px] text-gray-600 mt-1">
                       {bookRole(d.documentNumber, d) === 'master'
                         ? (masterPublishedLabel(d) || formatWhen(d.updatedAt))
                         : `${formatSize(d.sizeBytes)} · ${formatWhen(d.updatedAt)}`}
@@ -475,7 +475,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                       type="button"
                       disabled={deleting}
                       onClick={() => removeDraft(d)}
-                      className="text-[12px] font-semibold text-red-600 px-3 py-2"
+                      className="text-[12px] font-semibold text-red-700 px-3 py-2"
                     >
                       Delete
                     </button>
@@ -537,9 +537,9 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                         </div>
                       </div>
                       {bookRole(d.documentNumber, d) === 'master' && !String(d.masterName || '').trim() && canDelete ? (
-                        <div className="text-[10px] text-gray-400 mt-0.5">Name it to show it in the picker.</div>
+                        <div className="text-[10px] text-gray-600 mt-0.5">Name it to show it in the picker.</div>
                       ) : null}
-                      <div className="text-[10px] text-gray-400 mt-0.5">
+                      <div className="text-[10px] text-gray-600 mt-0.5">
                         {bookRole(d.documentNumber, d) === 'master'
                           ? (masterPublishedLabel(d) || `${d.projectType || '\u2014'} · Rev ${d.revision || '\u2014'} · draft`)
                           : (
@@ -564,7 +564,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                         ? (masterPublishedLabel(d) || formatWhen(d.updatedAt) || '\u2014')
                         : formatWhen(d.updatedAt)}
                       {bookRole(d.documentNumber, d) === 'master' && !d.updatedBy && !d.createdBy ? null : (
-                        <div className="text-[10px] text-gray-400">{shortEmail(d.updatedBy || d.createdBy)}</div>
+                        <div className="text-[10px] text-gray-600">{shortEmail(d.updatedBy || d.createdBy)}</div>
                       )}
                     </td>
                     <td className="py-2.5 align-top text-right whitespace-nowrap">
@@ -613,7 +613,7 @@ export function DraftsList({ compact = false }: { compact?: boolean }) {
                           type="button"
                           disabled={deleting}
                           onClick={() => removeDraft(d)}
-                          className="text-[11px] font-semibold text-red-600 hover:text-red-800 px-2 py-1 disabled:opacity-50"
+                          className="text-[11px] font-semibold text-red-700 hover:text-red-800 px-2 py-1 disabled:opacity-50"
                         >
                           Delete
                         </button>

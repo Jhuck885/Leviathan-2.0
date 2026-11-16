@@ -39,7 +39,7 @@ export function SafetyLegendEditor({
           className="text-xs font-semibold text-gray-800 flex items-center gap-1"
           aria-expanded={open}
         >
-          <span className="text-gray-400">{open ? '\u25be' : '\u25b8'}</span>
+          <span className="text-gray-600">{open ? '\u25be' : '\u25b8'}</span>
           Safety legend
           {changed && <span className="ml-1 text-[10px] font-normal text-gray-500">(edited)</span>}
         </button>
