@@ -22,6 +22,13 @@ describe('xref jump lands below the sticky strip', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(sec.style.scrollMarginTop).toBe('');
   });
+  it('a sticky strip still in the flow under a header that scrolls away counts from its sticky top', () => {
+    document.body.innerHTML = '<header></header><div id="om-doc-strip" style="position:sticky;top:0px"></div>';
+    // At the top of a phone page: header 132px in the flow, strip 45px under it.
+    vi.spyOn(document.getElementById('om-doc-strip')!, 'getBoundingClientRect').mockReturnValue({ ...rect(177), top: 132, height: 45 } as DOMRect);
+    expect(stickyTopOffset()).toBe(45 + STICKY_JUMP_GAP_PX);
+  });
+
   it('falls back to the header, then to 64px', () => {
     document.body.innerHTML = '<header></header>';
     vi.spyOn(document.querySelector('header')!, 'getBoundingClientRect').mockReturnValue(rect(56));

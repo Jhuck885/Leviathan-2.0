@@ -20,6 +20,15 @@ describe('Check review notes', () => {
     expect(checkPasses(checkBook(b))).toBe(checkPasses(checkBook(book({ systemImageDataUrl: 'data:image/png;base64,iVBORw0KGgo=' }))));
   });
 
+  it('tells an image the cover can\'t show apart from no image, as the cover print does', () => {
+    for (const bad of ['   ', 'data:text/html;base64,PGI+', 'https://example.com/a.png']) {
+      const [n] = reviewNotes(book({ systemImageDataUrl: bad }));
+      expect(n).toEqual(expect.objectContaining({ kind: 'cover-image', blocking: false }));
+      expect(n.message).toContain('Image could not be displayed');
+    }
+    expect(reviewNotes(book({ systemImageDataUrl: '' }))[0].message).toContain('No system image');
+  });
+
   it('says nothing once a system image is set', () => {
     expect(reviewNotes(book({ systemImageDataUrl: 'data:image/png;base64,iVBORw0KGgo=' }))).toEqual([]);
   });
