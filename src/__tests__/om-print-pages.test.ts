@@ -9,13 +9,21 @@ import { applyMeasuredTocPages } from '@/lib/om-toc-paginate';
 const PAGE = { width: 720, height: 950.4, firstHeight: 960 };
 const rect = (left: number, height = 10) => ({ left, top: 0, right: left + 10, bottom: height, width: 10, height, x: left, y: 0, toJSON: () => ({}) }) as DOMRect;
 
+/**
+ * What a method runs right now. When it is already a spy, its current implementation: vitest 4
+ * re-uses an existing spy on a second spyOn, so the spy itself would call back into itself.
+ */
+function currentImpl<F extends (...args: never[]) => unknown>(fn: F): F {
+  return (vi.isMockFunction(fn) ? (fn.getMockImplementation() ?? fn) : fn) as F;
+}
+
 // Columns are `width` wide with the 400px gap measurePrintPages puts between them. data-col may
 // list several columns ("4,5": an element split across two pages). `override` can replace the
 // columns of any element (layout that depends on the current DOM).
 function fakeLayout(width = 720, override?: (el: Element) => number[] | null) {
   const STEP = width + 400;
   const boxes: string[] = [];
-  const add = document.body.appendChild.bind(document.body);
+  const add = currentImpl(document.body.appendChild).bind(document.body);
   vi.spyOn(document.body, 'appendChild').mockImplementation(<T extends Node>(n: T): T => {
     if (n instanceof HTMLElement && n.style.columnWidth) boxes.push(n.style.height);
     return add(n);
@@ -150,7 +158,7 @@ describe('repeated table headers', () => {
     );
     fakeLayout();
     const inserted: HTMLElement[] = [];
-    const real = Node.prototype.insertBefore;
+    const real = currentImpl(Node.prototype.insertBefore);
     vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
       if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head')) inserted.push(n);
       return real.call(this, n, ref) as T;
@@ -169,7 +177,7 @@ describe('repeated table headers', () => {
     );
     fakeLayout();
     const inserted: HTMLElement[] = [];
-    const real = Node.prototype.insertBefore;
+    const real = currentImpl(Node.prototype.insertBefore);
     vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
       if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head')) inserted.push(n);
       return real.call(this, n, ref) as T;
@@ -188,7 +196,7 @@ describe('sub-pixel fragments in the page count', () => {
   // data-solo="c:h" makes an element one rect h px tall in column c.
   function withTails() {
     const STEP = 720 + 400;
-    const real = Element.prototype.getClientRects;
+    const real = currentImpl(Element.prototype.getClientRects);
     vi.spyOn(Element.prototype, 'getClientRects').mockImplementation(function (this: Element) {
       const solo = this.getAttribute('data-solo');
       const base = Array.from(solo ? [] : (real.call(this) as unknown as DOMRect[]));
@@ -232,7 +240,7 @@ describe('table header alone at the foot of a page', () => {
     );
     fakeLayout();
     const moved: string[] = [];
-    const real = CSSStyleDeclaration.prototype.setProperty;
+    const real = currentImpl(CSSStyleDeclaration.prototype.setProperty);
     vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
       real.apply(this, a);
       if (a[0] === 'break-before' && a[1] === 'column') moved.push(this.cssText);
@@ -292,7 +300,7 @@ describe('split table row', () => {
     );
     fakeLayout();
     const gaps: [string, string][] = [];
-    const real = Node.prototype.insertBefore;
+    const real = currentImpl(Node.prototype.insertBefore);
     vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
       if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-gap')) gaps.push([n.style.height, ref?.nodeType === 3 ? ref.textContent || '' : (ref as Element).tagName]);
       return real.call(this, n, ref) as T;
@@ -362,7 +370,8 @@ describe('second measuring pass', () => {
     const filled = (toc: Element) => [...toc.querySelectorAll('.toc-page')].some((e) => e.textContent !== '0');
     fakeLayout(816, (el) => (el.classList.contains('om-toc') ? (filled(el) ? [0, 1] : [0]) : null));
     const toc = root.querySelector('.om-toc')!;
-    const realRect = toc.getBoundingClientRect.bind(toc);
+    const tocRect = currentImpl(toc.getBoundingClientRect);
+    const realRect = () => tocRect.call(toc);
     vi.spyOn(toc, 'getBoundingClientRect').mockImplementation(() => ({ ...realRect(), height: filled(toc) ? 1100 : 400 }) as DOMRect);
     applyMeasuredTocPages(root);
     expect([...root.querySelectorAll('.toc-page')].map((e) => e.textContent)).toEqual(['4', '5', '7', '7']);
@@ -377,7 +386,7 @@ describe('forced breaks inside a measured block', () => {
     root.querySelector('tr.om-major-break')!.insertAdjacentHTML('beforebegin', '<tr class="om-end" data-col="1" style="color: rgb(8, 8, 8)"><td>end</td></tr>');
     fakeLayout();
     const set: string[] = [];
-    const real = CSSStyleDeclaration.prototype.setProperty;
+    const real = currentImpl(CSSStyleDeclaration.prototype.setProperty);
     vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
       real.apply(this, a);
       if (a[1] === 'column' && /rgb\((9, 9, 9|8, 8, 8)\)/.test(this.cssText)) set.push(`${this.color} ${a[0]}`);
@@ -404,7 +413,7 @@ function overrideRects(pick: (el: Element) => DOMRect[] | null) {
 
 function insertedGaps(): HTMLElement[] {
   const out: HTMLElement[] = [];
-  const real = Node.prototype.insertBefore;
+  const real = currentImpl(Node.prototype.insertBefore);
   vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
     if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-gap')) out.push(n);
     return real.call(this, n, ref) as T;
@@ -485,7 +494,7 @@ describe('bottom margin at the foot of a page', () => {
       return null;
     });
     const set: string[] = [];
-    const real = CSSStyleDeclaration.prototype.setProperty;
+    const real = currentImpl(CSSStyleDeclaration.prototype.setProperty);
     vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
       real.apply(this, a);
       if (a[0] === 'margin-bottom' && a[2] === 'important') set.push(`${a[1]} ${a[2]}`);
@@ -531,7 +540,7 @@ describe('bottom margin at the foot of a page', () => {
       return null;
     });
     const set: string[] = [];
-    const real = CSSStyleDeclaration.prototype.setProperty;
+    const real = currentImpl(CSSStyleDeclaration.prototype.setProperty);
     vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
       real.apply(this, a);
       if (a[0] === 'margin-bottom' && a[2] === 'important') set.push(`${a[1]} ${a[2]}`);
@@ -561,7 +570,7 @@ describe('bottom margin at the foot of a page', () => {
       if (el.classList.contains('om-table-block') || el.parentElement?.classList.contains('om-table-block')) return [rectAt(3, 500, 396.4), rectAt(4, 0, 889)];
       return null;
     });
-    const real = CSSStyleDeclaration.prototype.setProperty;
+    const real = currentImpl(CSSStyleDeclaration.prototype.setProperty);
     vi.spyOn(CSSStyleDeclaration.prototype, 'setProperty').mockImplementation(function (this: CSSStyleDeclaration, ...a: [string, string | null, string?]) {
       real.apply(this, a);
       if (a[0] === 'margin-bottom' && a[1] === '0') dropped = true;
@@ -591,7 +600,7 @@ describe('repeated header of a collapsed 1px grid', () => {
     );
     fakeLayout();
     const inserted: HTMLElement[] = [];
-    const real = Node.prototype.insertBefore;
+    const real = currentImpl(Node.prototype.insertBefore);
     vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
       if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head')) inserted.push(n);
       return real.call(this, n, ref) as T;
@@ -639,7 +648,7 @@ describe('header copy over a borderless row (checklist table)', () => {
       return { ...rect(0, ruled ? 20.94 : 20.94 - lost), toJSON: () => ({}) } as DOMRect;
     });
     const inserted: HTMLElement[] = [];
-    const real = Node.prototype.insertBefore;
+    const real = currentImpl(Node.prototype.insertBefore);
     vi.spyOn(Node.prototype, 'insertBefore').mockImplementation(function <T extends Node>(this: Node, n: T, ref: Node | null): T {
       if (n instanceof HTMLElement && n.hasAttribute('data-om-pp-head')) inserted.push(n);
       return real.call(this, n, ref) as T;
