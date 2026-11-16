@@ -92,16 +92,26 @@ const STRIP = 'om-doc-strip';
 const stripBottom = () => document.getElementById(STRIP)?.getBoundingClientRect().bottom ?? 0;
 const isMac = () => typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
-/** The strip sticks under the app header at its measured height (--appnav-h). */
+/**
+ * The strip sticks under the app header at its measured height (--appnav-h). On phones the app
+ * header scrolls away (it is not sticky there), so the strip sticks to the top on its own.
+ */
 function useAppNavHeight() {
   useEffect(() => {
     const header = document.querySelector('header');
     if (!header) return;
-    const set = () => document.documentElement.style.setProperty('--appnav-h', `${header.getBoundingClientRect().height}px`);
+    const set = () => {
+      const sticky = getComputedStyle(header).position === 'sticky';
+      document.documentElement.style.setProperty('--appnav-h', sticky ? `${header.getBoundingClientRect().height}px` : '0px');
+    };
     set();
     const ro = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(set);
     ro?.observe(header);
-    return () => ro?.disconnect();
+    window.addEventListener('resize', set);
+    return () => {
+      ro?.disconnect();
+      window.removeEventListener('resize', set);
+    };
   }, []);
 }
 

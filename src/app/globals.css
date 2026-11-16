@@ -49,6 +49,13 @@ body {
   display: none;
 }
 
+/* Phones: the app header (the only sticky <header>) scrolls away so the builder's
+   document strip is the one pinned bar. OmBuilderToolsSlot reads this through
+   the header's computed position. */
+@media (max-width: 639px) {
+  header.sticky { position: relative; }
+}
+
 
 [data-om-line] strong,
 [data-om-line] b,
