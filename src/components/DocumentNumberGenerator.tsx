@@ -1129,10 +1129,10 @@ export function DocumentNumberGenerator() {
                       )}
                       <td className="text-[11px] text-gray-600 px-2 py-2">{idx + 1}</td>
                       <td className="px-2 py-2 font-mono text-[11px] font-bold text-mci-red">{r.documentNumber}</td>
-                      <td className="px-2 py-2 text-[10px]">{r.status}</td>
-                      <td className="px-2 py-2 text-xs">{r.client || '\u2014'}</td>
-                      <td className="px-2 py-2 text-xs max-w-[140px] truncate">{r.description || '\u2014'}</td>
-                      <td className="px-2 py-2 text-[10px]">{r.projectType}</td>
+                      <td data-label="Status" className="px-2 py-2 text-[10px]">{r.status}</td>
+                      <td data-label="Client" className="px-2 py-2 text-xs">{r.client || '\u2014'}</td>
+                      <td data-label="Description" className="px-2 py-2 text-xs max-w-[140px] truncate">{r.description || '\u2014'}</td>
+                      <td data-label="Type" className="px-2 py-2 text-[10px]">{r.projectType}</td>
                       <td className="px-2 py-2 whitespace-nowrap">
                         {(r.category === 'om' || isEngineeringOmm(r.category, r.docType)) && r.status === 'Current' && (
                           <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white mr-1 hover:bg-[#0F4F82] disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'O&M'}</button>

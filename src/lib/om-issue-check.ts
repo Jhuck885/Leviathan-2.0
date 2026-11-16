@@ -14,6 +14,7 @@ import { selectOmTemplate } from './om-template-select';
 import { resolveXref, type XrefModel } from './om-xref';
 import { parentSlotId } from './om-section-numbering';
 import { XREF_TOKEN } from './om-rich-text';
+import { checkImageSrc } from './om-image-src';
 import { cellIndexText, sectionTextBoxes, type MediaMap, type SectionMedia } from './om-media';
 import { renderLoadedBook } from './drafts-import/open-render';
 import type { LoadedBook } from './drafts-import/open-check';
@@ -417,16 +418,12 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
  */
 export function reviewNotes(stored: CheckableBook): CheckFinding[] {
   const cover = (stored.cover && typeof stored.cover === 'object' ? stored.cover : {}) as Record<string, unknown>;
-  if (str(cover.systemImageDataUrl).trim()) return [];
-  return [
-    {
-      kind: 'cover-image',
-      blocking: false,
-      target: 'cover',
-      where: 'Cover',
-      message: 'No system image. The cover prints an empty "System image" box until one is added.',
-    },
-  ];
+  // Same test the cover print uses (om-front-matter): a usable image, none, or one it can't show.
+  if (checkImageSrc(cover.systemImageDataUrl).ok) return [];
+  const message = cover.systemImageDataUrl
+    ? 'The system image can\'t be shown. The cover prints "Image could not be displayed" until it is replaced.'
+    : 'No system image. The cover prints an empty "System image" box until one is added.';
+  return [{ kind: 'cover-image', blocking: false, target: 'cover', where: 'Cover', message }];
 }
 
 /** Same save: both stamps parse to the same instant. */

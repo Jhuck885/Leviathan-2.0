@@ -30,7 +30,8 @@ body {
   .om-register-table tr { display: block; width: 100%; }
   .om-register-table thead { display: none; }
   .om-register-table tr { padding: 8px 0; border-bottom: 1px solid #E5E7EB; }
-  .om-register-table td { display: inline-block; padding: 2px 6px; max-width: none; vertical-align: middle; }
+  .om-register-table td { display: inline-block; box-sizing: border-box; padding: 2px 6px; max-width: 100%; vertical-align: middle; }
+  .om-register-table td[data-label]::before { content: attr(data-label); margin-right: 4px; color: #4B5563; font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
   .om-register-table td.font-mono { display: block; width: 100%; overflow-wrap: anywhere; }
 }
 
