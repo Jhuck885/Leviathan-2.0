@@ -247,6 +247,11 @@ describe('om-page-layout follows Generate PDF', () => {
     const steps = calls.map((c) => PRINT_STEPS.find((s) => s.split('|').includes(c))!);
     const ordered = steps.filter((s, i) => s !== steps[i - 1]);
     expect(ordered).toEqual([...PRINT_STEPS]);
+    // Every step exportOmPdf runs on the print document must be listed: a call taking the print
+    // document or root that PRINT_STEPS does not name fails here (waiting for images changes nothing).
+    const NOT_A_STEP = new Set(['waitForImages']);
+    const onPrintDom = new Set(Array.from(body.matchAll(/\b([A-Za-z_]\w*)\((?:w\.document|rootEl|doc|root)\b/g), (m) => m[1]));
+    expect([...onPrintDom].filter((c) => !NOT_A_STEP.has(c) && !names.includes(c))).toEqual([]);
     const mine = readFileSync(join(__dirname, '../lib/om-page-layout.ts'), 'utf8');
     // Shared PRINT_STEPS live in runPrintStepsThroughToc (layoutPrintPages + measureTocPagesAsPrint).
     const fnBody = mine.slice(mine.indexOf('export async function runPrintStepsThroughToc'));
