@@ -27,7 +27,7 @@ function fakeLayout(): PageLayout & { dispose: ReturnType<typeof vi.fn> } {
     css: '',
     footRule: '',
     pageContent: (_k: number, into: Document) => into.createDocumentFragment(),
-    dispose: vi.fn(),
+    dispose: vi.fn<() => void>(),
   };
 }
 
