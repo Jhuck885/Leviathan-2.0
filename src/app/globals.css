@@ -11,6 +11,9 @@
   --mci-grey: #4A4A4A;
   --mci-border: #E0E0E0;
   --mci-white: #FFFFFF;
+  /* Edge of every text field, select and number box: at least 3:1 on white, #F9FAFB,
+     #F0F2F5 and the red tint (WCAG 1.4.11). */
+  --field-border: #767F8A;
 }
 
 body {
@@ -67,4 +70,41 @@ body {
 .om-xref-chip[data-xref-state='missing'] {
   color: #c41230;
   text-decoration: underline wavy #c41230;
+}
+
+/* One field edge for the whole app (light-grey borders on fields measured 1.2-1.7:1).
+   Specificity is one class (:not(.om-field-plain)) plus the element, so it beats a plain
+   border-colour utility but not focus:/hover: states. Fields with a colour of their own
+   (invalid red, warning amber, selected blue), no border, or aria-invalid keep it.
+   Add .om-field-plain to opt a field out. */
+:is(
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="submit"], [type="button"], [type="image"], [type="reset"])),
+  select,
+  textarea
+):where(:not(
+  [aria-invalid="true"],
+  [class~="border-transparent"],
+  [class~="border-0"],
+  [class~="border-none"],
+  [class~="border-red-200"],
+  [class~="border-red-300"],
+  [class~="border-red-400"],
+  [class~="border-red-500"],
+  [class~="border-red-600"],
+  [class~="border-amber-200"],
+  [class~="border-amber-300"],
+  [class~="border-amber-400"],
+  [class~="border-blue-300"],
+  [class~="border-blue-600"],
+  [class~="border-mci-red"],
+  [class~="border-[#C41230]"],
+  [class~="border-[#1565A3]"],
+  [class~="border-[#00468B]"],
+  [class~="border-[#FECACA]"],
+  [class~="border-[#F5C0C9]"],
+  [class~="border-[#BBF7D0]"],
+  [class~="border-[#B7D9C3]"],
+  [class~="border-[#C9DCEE]"]
+)):not(.om-field-plain) {
+  border-color: var(--field-border);
 }
