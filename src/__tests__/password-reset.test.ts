@@ -29,7 +29,7 @@ import {
   resetLink,
   resetPasswordWithToken,
 } from '@/lib/password-reset';
-import { emailThrottleKey, emailIpThrottleKey, ipThrottleKey } from '@/lib/auth-throttle';
+import { IP_POLICY, emailThrottleKey, emailIpThrottleKey, ipThrottleKey } from '@/lib/auth-throttle';
 import { authOptions } from '@/lib/auth';
 import { POST as forgotPOST } from '@/app/api/auth/forgot-password/route';
 import * as resetRoute from '@/app/api/auth/reset-password/route';
@@ -240,13 +240,13 @@ describe('forgot password: reset', () => {
 
   it('reset submits share the sign-in IP throttle, reserved before the token is checked', async () => {
     const raw = tokenOf((await requestLink()).link);
-    for (let i = 0; i < 20; i++) await resetPasswordWithToken(`bad-token-${i}`, NEW_PW, IP, t0);
+    for (let i = 0; i < IP_POLICY.maxFailures; i++) await resetPasswordWithToken(`bad-token-${i}`, NEW_PW, IP, t0);
     const locked = await resetPasswordWithToken(raw, NEW_PW, IP, t0);
     expect(locked).toMatchObject({ ok: false, status: 429 });
     if (!locked.ok) expect(locked.error).toMatch(/^Too many attempts\. Try again in \d+ minutes?\.$/);
-    expect(h.fake!.throttleRows.get(ipThrottleKey(IP))?.failures).toBe(20);
+    expect(h.fake!.throttleRows.get(ipThrottleKey(IP))?.failures).toBe(IP_POLICY.maxFailures);
     expect(await isResetTokenUsable(raw, t0)).toBe(true);
-  });
+  }, 30_000);
 
   it('the link check is a POST with the token in the body; it names the account', async () => {
     const raw = tokenOf((await requestLink(okFetch(), new Date())).link); // the route uses the real clock

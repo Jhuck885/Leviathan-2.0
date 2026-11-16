@@ -1,9 +1,11 @@
-// Sign-in throttle kept in Postgres (AuthThrottle). Each attempt is counted
-// against two keys, both hashed so the table holds no raw emails or addresses:
-//   email+IP  5 per 15 min  -> that pair is locked for 15 min
-//   IP       20 per 15 min  -> that IP is locked for 15 min
-// There is no lock on the email alone, so attempts from elsewhere cannot lock the
-// account's owner out of signing in from their own address.
+// Sign-in throttle kept in Postgres (AuthThrottle). Keys are hashed so the table holds no
+// raw emails or addresses. Each attempt is counted against:
+//   email+IP   5 per 15 min  -> that pair is locked for 15 min
+//   IP       100 per 15 min  -> that IP is locked for 15 min (shared office/VPN addresses)
+//   email     40 per 15 min  -> that email is locked for 15 min, but only for addresses that
+//                              have not signed in to it in the last 30 days
+// An address that signed in to the account recently (a known address) skips the email cap,
+// so attempts from elsewhere cannot lock the owner out from their usual address.
 // The attempt is reserved (counted) in one transaction BEFORE the password is
 // checked, so parallel requests cannot run more checks than the limits allow.
 import { createHash } from 'node:crypto';
@@ -17,7 +19,11 @@ export interface ThrottlePolicy {
 
 const MIN = 60 * 1000;
 export const EMAIL_IP_POLICY: ThrottlePolicy = { maxFailures: 5, windowMs: 15 * MIN, lockMs: 15 * MIN };
-export const IP_POLICY: ThrottlePolicy = { maxFailures: 20, windowMs: 15 * MIN, lockMs: 15 * MIN };
+export const IP_POLICY: ThrottlePolicy = { maxFailures: 100, windowMs: 15 * MIN, lockMs: 15 * MIN };
+/** Per-email cap, counted and checked only for addresses that are not known for the account. */
+export const EMAIL_SOFT_POLICY: ThrottlePolicy = { maxFailures: 40, windowMs: 15 * MIN, lockMs: 15 * MIN };
+/** How long a successful sign-in keeps its address known for that account. */
+export const KNOWN_ADDRESS_MS = 30 * 24 * 60 * MIN;
 /** Server PDF renders (Generate PDF) per signed-in user: 30 an hour. */
 export const PUBLISH_USER_POLICY: ThrottlePolicy = { maxFailures: 30, windowMs: 60 * MIN, lockMs: 15 * MIN };
 /** Upload tokens (section PDFs and large print HTML) per signed-in user: 300 an hour. */
@@ -60,7 +66,7 @@ export function releasedState(prev: ThrottleState, policy: ThrottlePolicy): Thro
 }
 
 export type ThrottleKeyKind =
-  | 'email' | 'ip' | 'emailip' | 'resetemail' | 'resetip' | 'pwchangeuserip' | 'registerip' | 'verifyemail' | 'verifyip'
+  | 'email' | 'ip' | 'emailip' | 'emailipknown' | 'resetemail' | 'resetip' | 'pwchangeuserip' | 'registerip' | 'verifyemail' | 'verifyip'
   | 'publishuser' | 'uploaduser';
 
 export function hashKey(kind: ThrottleKeyKind, value: string): string {
@@ -100,6 +106,8 @@ export interface ThrottleKeys {
   emailIp: string;
   email: string;
   ip: string | null;
+  /** Marks this address as known for the account (last successful sign-in from it). */
+  known: string;
 }
 
 export function throttleKeys(normalizedEmail: string, ip: string): ThrottleKeys {
@@ -107,18 +115,31 @@ export function throttleKeys(normalizedEmail: string, ip: string): ThrottleKeys 
     emailIp: emailIpThrottleKey(normalizedEmail, ip),
     email: emailThrottleKey(normalizedEmail),
     ip: ip ? ipThrottleKey(ip) : null,
+    known: hashKey('emailipknown', `${normalizedEmail}|${ip}`),
   };
 }
 
-function keyPolicies(keys: ThrottleKeys): Array<[string, ThrottlePolicy]> {
-  const list: Array<[string, ThrottlePolicy]> = [[keys.emailIp, EMAIL_IP_POLICY]];
-  if (keys.ip) list.push([keys.ip, IP_POLICY]);
-  // Fixed lock order across requests avoids deadlocks.
-  return list.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));
+/**
+ * Known-address rows reuse the table's columns: failures > 0 means a sign-in succeeded from
+ * this address, windowStart is when. A missing or fresh row (failures 0) is not known.
+ */
+export function isKnownAddress(row: ThrottleState | null | undefined, now: Date): boolean {
+  return !!row && row.failures > 0 && now.getTime() - new Date(row.windowStart).getTime() < KNOWN_ADDRESS_MS;
 }
 
-/** The login form's [key, policy] list, for other password checks that share its throttle. */
-export const signInKeyPolicies = keyPolicies;
+function byKey(a: [string, ThrottlePolicy], b: [string, ThrottlePolicy]): number {
+  return a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0;
+}
+
+/** The [key, policy] list that always applies (the email cap is added only for unknown addresses). */
+function baseKeyPolicies(keys: ThrottleKeys): Array<[string, ThrottlePolicy]> {
+  const list: Array<[string, ThrottlePolicy]> = [[keys.emailIp, EMAIL_IP_POLICY]];
+  if (keys.ip) list.push([keys.ip, IP_POLICY]);
+  return list;
+}
+
+/** The keys every sign-in password check counts against; the email cap is added per address. */
+export const signInKeyPolicies = baseKeyPolicies;
 
 /** Row-level operations inside one transaction. */
 export interface ThrottleTx {
@@ -174,7 +195,35 @@ export async function reserveSignInAttempt(
   now = new Date(),
   store: ThrottleStore = prismaThrottleStore
 ): Promise<boolean> {
-  return reserveAttempt(keyPolicies(keys), now, store);
+  return (await reserveSignInAttemptDetailed(keys, [], now, store)).ok;
+}
+
+/**
+ * Count one password check for the login form and every other check that shares its throttle
+ * (`extra` adds that check's own keys). The email cap applies only when this address is not
+ * known for the account. Nothing is counted when any applicable key is locked.
+ */
+export async function reserveSignInAttemptDetailed(
+  keys: ThrottleKeys,
+  extra: Array<[string, ThrottlePolicy]> = [],
+  now = new Date(),
+  store: ThrottleStore = prismaThrottleStore
+): Promise<Reservation> {
+  const base = [...baseKeyPolicies(keys), ...extra];
+  // Fixed lock order across requests avoids deadlocks.
+  const allKeys = [...new Set([...base.map(([k]) => k), keys.email, keys.known])].sort();
+  return store.transaction(async (tx) => {
+    const rows = await tx.lockRows(allKeys, now);
+    const known = isKnownAddress(rows.get(keys.known), now);
+    const list = (known ? base : [...base, [keys.email, EMAIL_SOFT_POLICY] as [string, ThrottlePolicy]]).sort(byKey);
+    const locked = list.map(([k]) => rows.get(k)).filter((r) => isLocked(r, now));
+    if (locked.length) {
+      const until = Math.max(...locked.map((r) => new Date(r!.lockedUntil!).getTime()));
+      return { ok: false, retryAfterMs: Math.max(0, until - now.getTime()) };
+    }
+    for (const [k, policy] of list) await tx.save(k, nextFailureState(rows.get(k), now, policy));
+    return { ok: true };
+  });
 }
 
 /** Count one attempt against each [key, policy]; false (nothing counted) when any is locked. */
@@ -222,17 +271,24 @@ export function lockoutMessage(minutes: number): string {
 /** Prefix of the sign-in error code for a lock; the client turns it into lockoutMessage. */
 export const LOCKED_ERROR_PREFIX = 'LOCKED:';
 
-/** After a successful sign-in: clear the email and email+IP rows, hand the IP its attempt back. */
+/**
+ * After a successful password check: clear the email+IP row, mark this address as known for the
+ * account, and hand back the attempts this check counted (the IP's, and the email cap's when the
+ * address was not yet known). The email cap is not cleared, so others' failures still count.
+ */
 export async function recordSignInSuccess(
   keys: ThrottleKeys,
   now = new Date(),
   store: ThrottleStore = prismaThrottleStore
 ): Promise<void> {
-  await store.remove([keys.emailIp, keys.email]);
-  const ip = keys.ip;
-  if (!ip) return;
+  await store.remove([keys.emailIp]);
+  const lockKeys = [keys.email, keys.known, ...(keys.ip ? [keys.ip] : [])].sort();
   await store.transaction(async (tx) => {
-    const row = (await tx.lockRows([ip], now)).get(ip);
-    if (row) await tx.save(ip, releasedState(row, IP_POLICY));
+    const rows = await tx.lockRows(lockKeys, now);
+    const email = rows.get(keys.email);
+    if (!isKnownAddress(rows.get(keys.known), now) && email) await tx.save(keys.email, releasedState(email, EMAIL_SOFT_POLICY));
+    await tx.save(keys.known, { failures: 1, windowStart: now, lockedUntil: null });
+    const ip = keys.ip ? rows.get(keys.ip) : undefined;
+    if (keys.ip && ip) await tx.save(keys.ip, releasedState(ip, IP_POLICY));
   });
 }

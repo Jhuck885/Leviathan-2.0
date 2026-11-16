@@ -125,7 +125,8 @@ describe('changePassword', () => {
     const [, ...rest] = changeThrottleEntries('u1', EMAIL, IP).reverse();
     expect(h.fake!.throttleRows.has(changeThrottleEntries('u1', EMAIL, IP).at(-1)![0])).toBe(false);
     expect(rest.length).toBeGreaterThan(0);
-    expect(h.fake!.throttleRows.has(emailThrottleKey(EMAIL))).toBe(false);
+    // The earlier wrong password stays on the email cap; the successful check's own attempt was handed back.
+    expect(h.fake!.throttleRows.get(emailThrottleKey(EMAIL))?.failures).toBe(1);
     expect(h.fake!.throttleRows.has(emailIpThrottleKey(EMAIL, IP))).toBe(false);
   });
 });
