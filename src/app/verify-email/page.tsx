@@ -22,7 +22,7 @@ import {
   rememberAuthEmail,
 } from '@/components/auth-ui';
 import { ResendVerifyButton } from '@/components/VerifyEmailResend';
-import { VERIFY_TOKEN_TTL_HOURS } from '@/lib/email-verification-shared';
+import { VERIFY_TOKEN_TTL_HOURS, VERIFY_WRONG_PASSWORD_MESSAGE } from '@/lib/email-verification-shared';
 
 /** Bad, expired or used link: ask for a new one by email. */
 function BadLink() {
@@ -35,7 +35,15 @@ function BadLink() {
       <Muted>
         {sent
           ? 'If this email has an account waiting to be confirmed, a new link is on its way. Check your inbox.'
-          : `Confirmation links work once and expire after ${VERIFY_TOKEN_TTL_HOURS} hours. Already confirmed? Sign in.`}
+          : (
+            <>
+              Confirmation links work once and expire after {VERIFY_TOKEN_TTL_HOURS} hours. Already confirmed?{' '}
+              <Link href="/login" className={LINK_CLS}>
+                Sign in
+              </Link>
+              .
+            </>
+          )}
       </Muted>
       <label htmlFor="verify-resend-email" className={LABEL_CLS}>
         Work email
@@ -121,7 +129,7 @@ function ConfirmForm() {
       if (!res.ok) {
         if (data.invalidToken) setState('bad');
         else if (res.status === 429) setLockout(data.error || 'Too many attempts. Try again later.');
-        else if (data.wrongPassword) setFieldError('Password is incorrect');
+        else if (data.wrongPassword) setFieldError(VERIFY_WRONG_PASSWORD_MESSAGE);
         else setError(data.error || 'Could not confirm your email. Try again.');
         setBusy(false);
         return;

@@ -1,6 +1,9 @@
 -- Verify email on signup: additive schema step. Run once on the Lev2 DB BEFORE
 -- the code that reads it is deployed. Safe to re-run. Changes no existing values:
 -- the new User column defaults to false, so every existing account stays active.
+-- Before running: confirm the app's DB role owns "User" and "PasswordResetToken" (or holds
+-- matching GRANTs on them), since the new table is given the same owner as "User" below.
+-- The role running this script must be allowed to ALTER ... OWNER to that role.
 BEGIN;
 ALTER TABLE public."User" ADD COLUMN IF NOT EXISTS "emailVerifyPending" BOOLEAN NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS public."EmailVerificationToken" (
