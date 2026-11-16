@@ -361,7 +361,7 @@ export async function saveBook(email: string, body: Record<string, unknown>, opt
   const documentNumber = String(body.documentNumber || '').trim();
   if (!documentNumber) throw new PublicError('documentNumber required');
   // Templates are written only through the templates API, which checks who made them.
-  if (documentNumber.toUpperCase().startsWith('TEMPLATE::')) throw new PublicError(TEMPLATE_SAVE_MESSAGE, 400);
+  if (isTemplateKey(documentNumber)) throw new PublicError(TEMPLATE_SAVE_MESSAGE, 400);
   // The stored book, read at most once and only when a rule below needs it.
   let stored: Record<string, unknown> | null | undefined;
   const storedBook = async () => (stored === undefined ? (stored = await loadBook(documentNumber)) : stored);
@@ -759,6 +759,8 @@ export async function renameBook(opts: {
 }) {
   const from = opts.from.trim();
   const to = opts.to.trim();
+  // Templates are changed only through the templates API, which checks who made them.
+  if (isTemplateKey(from) || isTemplateKey(to)) throw new PublicError(TEMPLATE_RENAME_MESSAGE, 400);
   let current = await loadBook(from);
   if (!current && isDatabaseConfigured()) {
     // The exact number has no book; a differently spelled one ('mci-ps-…', en dashes) may.
@@ -778,6 +780,7 @@ export async function renameBook(opts: {
   // From here on only the stored number is used: database deletes match it exactly, so the
   // caller's spelling ('pcn-12' for PCN-12) would leave the old row behind.
   const src = stored;
+  if (isTemplateKey(src)) throw new PublicError(TEMPLATE_RENAME_MESSAGE, 400);
   // A same-number save (caller sent from === to) keeps the stored number as it is.
   const dest = from === to ? src : to;
   // A Master keeps its key, for everyone (a same-number save is a save, checked by saveBook).
@@ -1173,6 +1176,12 @@ export function templateNumber(id: string): string {
 }
 
 export const TEMPLATE_SAVE_MESSAGE = 'Templates are saved from the template menu, not with Save Draft.';
+export const TEMPLATE_RENAME_MESSAGE = 'Templates cannot be renamed or given a document number.';
+
+/** A template's storage key (trimmed, any case). */
+export function isTemplateKey(key: string): boolean {
+  return key.trim().toUpperCase().startsWith('TEMPLATE::');
+}
 
 /** A template stored under another account: only the account that made it can replace it. */
 export class TemplateOwnerError extends Error {
