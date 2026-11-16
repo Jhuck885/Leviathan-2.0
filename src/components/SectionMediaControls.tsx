@@ -235,6 +235,16 @@ function blankRow(tbl: SectionTable): string[] {
   return blank;
 }
 
+
+/** Narrowest editor column, in px: room for a three-digit step number and its padding. */
+const MIN_EDIT_COL_PX = 36;
+const MENU_COL_PX = 44;
+/** On narrow screens the table scrolls sideways instead of squeezing a column below MIN_EDIT_COL_PX. */
+export function tableMinWidthPx(widths: number[]): number | undefined {
+  const narrowest = Math.min(...widths.filter((w) => w > 0));
+  if (!Number.isFinite(narrowest)) return undefined;
+  return Math.min(Math.ceil((MIN_EDIT_COL_PX * 100) / narrowest) + MENU_COL_PX, 1600);
+}
 export function SectionMediaControls({
   media: rawMedia,
   headerBlue = FLOWTRONEX_TABLE_BLUE,
@@ -915,13 +925,13 @@ export function SectionMediaControls({
             />
           )}
         />
-        <div className="flex justify-center bg-white">
+        <div className="flex [justify-content:safe_center] bg-white">
         <table
           onFocus={(e) => rememberField(tbl.id, e.target)}
           onSelect={(e) => readCellScript(tbl.id, e.target)}
           onKeyDown={isToc ? undefined : (e) => onCellKeyDown(tbl.id, e)}
           className="text-[11px] border-collapse"
-          style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%` }}
+          style={{ tableLayout: 'fixed', width: `${resolvedTableWidth(tbl.widthPct)}%`, minWidth: tableMinWidthPx(widths) }}
         >
           <colgroup>
             {widths.map((w, i) => (
