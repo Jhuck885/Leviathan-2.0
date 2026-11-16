@@ -22,6 +22,18 @@ body {
   background: #f5f5f5;
 }
 
+/* Generator register on phones: each row becomes a card so the number,
+   description and actions fit without sideways scrolling. */
+@media (max-width: 639px) {
+  .om-register-table,
+  .om-register-table tbody,
+  .om-register-table tr { display: block; width: 100%; }
+  .om-register-table thead { display: none; }
+  .om-register-table tr { padding: 8px 0; border-bottom: 1px solid #E5E7EB; }
+  .om-register-table td { display: inline-block; padding: 2px 6px; max-width: none; vertical-align: middle; }
+  .om-register-table td.font-mono { display: block; width: 100%; overflow-wrap: anywhere; }
+}
+
 .doc-number {
   font-family: 'Courier New', Courier, monospace;
   font-weight: 700;

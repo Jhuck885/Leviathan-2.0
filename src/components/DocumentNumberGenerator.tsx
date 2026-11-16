@@ -766,7 +766,7 @@ export function DocumentNumberGenerator() {
           <div className="text-[10px] font-bold text-white/90 tracking-widest uppercase px-3.5 flex items-center border-r border-white/20 shrink-0">
             Format
           </div>
-          <div className="font-mono text-xs text-white font-semibold px-3.5 flex items-center flex-1 overflow-hidden whitespace-nowrap">
+          <div className="font-mono text-xs text-white font-semibold px-3.5 flex flex-wrap sm:flex-nowrap items-center flex-1 min-w-0 py-1.5 sm:py-0 overflow-hidden whitespace-nowrap">
             {formatParts.map((p, i) => (
               <span key={p.label}>
                 {i > 0 && <span className="text-white/85 mx-0.5">{formatSep(i)}</span>}
@@ -1110,7 +1110,7 @@ export function DocumentNumberGenerator() {
             <div className="py-8 text-center text-gray-600 text-sm">No documents in the shared register yet.</div>
           ) : (
             <div className="overflow-x-auto nav-scroll">
-              <table className="w-full border-collapse text-left">
+              <table className="om-register-table w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b-2 border-gray-100">
                     {canRemoveRows && <th className="py-1.5 px-2 font-bold text-center" aria-label="Select" />}
