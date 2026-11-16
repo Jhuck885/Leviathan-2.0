@@ -138,7 +138,7 @@ export function SoloPageCard({
         <span className="text-[10px] font-semibold text-gray-500">
           {page.insertAfter && page.insertAfter !== 'front' ? `Page after ${afterNum || page.insertAfter}` : 'Page before the sections'}
         </span>
-        <button type="button" onClick={onRemove} className="text-[10px] font-semibold text-red-600">
+        <button type="button" onClick={onRemove} className="text-[10px] font-semibold text-red-700">
           Remove page
         </button>
       </div>
@@ -1145,7 +1145,7 @@ export function OmBuilderCanvas(props: {
                                 resolveSectionNum(id, templateNum, displayOverrides),
                               parentHeadings: tpl.parentHeadings,
                             })}
-                            <span className="text-gray-400">{openSubs[sub.key] ? '\u25be' : '\u25b8'}</span>
+                            <span className="text-gray-600">{openSubs[sub.key] ? '\u25be' : '\u25b8'}</span>
                           </div>
                           {openSubs[sub.key] && (
                             <div className="px-3.5 py-3 space-y-3">

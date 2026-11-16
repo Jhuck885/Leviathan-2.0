@@ -3,7 +3,7 @@ import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { isTemplateNumber, loadBook } from '@/lib/draft-cabinet';
 import { looksPlaceholder } from '@/lib/om-book-role';
-import { SAVE_FIRST_CODE, SAVE_FIRST_MESSAGE, checkBook, checkPasses, sameSaveStamp } from '@/lib/om-issue-check';
+import { SAVE_FIRST_CODE, SAVE_FIRST_MESSAGE, checkBook, checkPasses, sameSaveStamp, reviewNotes } from '@/lib/om-issue-check';
 import { seededAbcPhrases } from '@/lib/om-template-placeholders';
 
 export const runtime = 'nodejs';
@@ -38,7 +38,7 @@ export async function GET(req: NextRequest) {
       return NextResponse.json({ error: SAVE_FIRST_MESSAGE, code: SAVE_FIRST_CODE }, { status: 409 });
     }
     const findings = checkBook({ ...book, documentNumber }, { abcPhrases: await seededAbcPhrases() });
-    return NextResponse.json({ ok: checkPasses(findings), findings, savedAt: book.savedAt });
+    return NextResponse.json({ ok: checkPasses(findings), findings, notes: reviewNotes(book), savedAt: book.savedAt });
   } catch (err) {
     console.error('GET /api/drafts/check', err);
     return NextResponse.json({ error: 'Check failed. Try again.' }, { status: 500 });

@@ -38,7 +38,7 @@ export function OmNewTableHeaders({
       <div className="space-y-1.5">
         {cols.map((h, i) => (
           <div key={i} className="flex items-center gap-1.5">
-            <span className="text-[10px] text-gray-400 w-5 text-right">{i + 1}.</span>
+            <span className="text-[10px] text-gray-600 w-5 text-right">{i + 1}.</span>
             <input
               type="text"
               value={h}
@@ -56,7 +56,7 @@ export function OmNewTableHeaders({
                 onChange(cols.filter((_, xi) => xi !== i));
               }}
               disabled={cols.length <= 1}
-              className="text-[10px] text-red-600 px-1.5 py-0.5 disabled:opacity-30"
+              className="text-[10px] text-red-700 px-1.5 py-0.5 disabled:opacity-30"
               title="Remove column"
             >
               ×

@@ -12,7 +12,7 @@ export type CheckResult =
   | { kind: 'idle' }
   | { kind: 'busy' }
   | { kind: 'error'; message: string }
-  | { kind: 'done'; findings: CheckFinding[] };
+  | { kind: 'done'; findings: CheckFinding[]; notes?: CheckFinding[] };
 type Result = CheckResult;
 
 /**
@@ -24,16 +24,16 @@ export async function requestCheck(opts: {
   savedAt: string;
   unsaved?: boolean;
   fetcher?: typeof fetch;
-}): Promise<{ kind: 'error'; message: string } | { kind: 'done'; findings: CheckFinding[] }> {
+}): Promise<{ kind: 'error'; message: string } | { kind: 'done'; findings: CheckFinding[]; notes?: CheckFinding[] }> {
   if (opts.unsaved) return { kind: 'error', message: SAVE_FIRST_MESSAGE };
   try {
     const q = new URLSearchParams({ n: opts.documentNumber, savedAt: opts.savedAt });
     const res = await (opts.fetcher || fetch)('/api/drafts/check?' + q.toString(), { cache: 'no-store' });
-    const data = (await res.json().catch(() => ({}))) as { findings?: CheckFinding[]; error?: string };
+    const data = (await res.json().catch(() => ({}))) as { findings?: CheckFinding[]; notes?: CheckFinding[]; error?: string };
     if (!res.ok || !Array.isArray(data.findings)) {
       return { kind: 'error', message: data.error || `Check failed (${res.status}).` };
     }
-    return { kind: 'done', findings: data.findings };
+    return { kind: 'done', findings: data.findings, notes: Array.isArray(data.notes) ? data.notes : [] };
   } catch {
     return { kind: 'error', message: 'Check could not reach the server. Try again.' };
   }
@@ -117,6 +117,21 @@ export function OmCheckPanel(props: {
                 </button>
                 <span>{f.message}</span>
                 {f.excerpt ? <span className="ml-1 text-gray-500">“{f.excerpt}”</span> : null}
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {result.kind === 'done' && result.notes?.length ? (
+        <div className="mt-2" data-testid="om-check-review">
+          <p className="font-semibold text-amber-900">To review (does not block):</p>
+          <ul className="mt-1 space-y-1">
+            {result.notes.map((f, i) => (
+              <li key={i} data-testid="om-check-note" data-kind={f.kind} data-target={f.target}>
+                <button type="button" className="underline text-[#00468B] mr-1" onClick={() => onJump(f.target)}>
+                  {f.where}
+                </button>
+                <span>{f.message}</span>
               </li>
             ))}
           </ul>

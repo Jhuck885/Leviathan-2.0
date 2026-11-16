@@ -174,7 +174,7 @@ export function OmCoverPanel({
                     : COVER_NUMBER_EXAMPLE
               }
             />
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-gray-600 mt-1">
               {isMaster
                 ? 'Masters stay unnumbered. Each document made from it gets its own number.'
                 : isPlaceholderDocNumber(documentNumber)
@@ -203,7 +203,7 @@ export function OmCoverPanel({
               }
             />
             {readOnly ? null : (
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-gray-600 mt-1">
               You own this line. Backspace works. Empty field prints TITLE.
             </p>
             )}
@@ -245,7 +245,7 @@ export function OmCoverPanel({
                     type="button"
                     data-testid="cover-logo-remove"
                     onClick={() => onCoverChange(withoutCoverLogo(cover))}
-                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-600"
+                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-700"
                   >
                     Remove
                   </button>
@@ -286,7 +286,7 @@ export function OmCoverPanel({
               <span className="text-[10px] text-gray-500">%</span>
             </div>
             {readOnly ? null : (
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-gray-600 mt-1">
               {logo.uploaded
                 ? `This book's own logo. Remove goes back to the official ${label} logo.`
                 : `Official ${label} logo. Replace Logo to use this book's own.`}{' '}
@@ -315,7 +315,7 @@ export function OmCoverPanel({
               className={readOnly ? RO_FIELD : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red'}
             />
             {readOnly ? null : (
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-gray-600 mt-1">
               Template default shows when unset. Clear the field to print nothing on the cover.
             </p>
             )}
@@ -358,7 +358,7 @@ export function OmCoverPanel({
                   style={{ maxWidth: 180, maxHeight: 120 }}
                 />
               ) : (
-                <div className="w-[180px] h-[100px] border border-dashed border-gray-300 rounded flex items-center justify-center text-[11px] text-gray-400">
+                <div className="w-[180px] h-[100px] border border-dashed border-gray-300 rounded flex items-center justify-center text-[11px] text-gray-600">
                   No image
                 </div>
               )}
@@ -375,7 +375,7 @@ export function OmCoverPanel({
                   <button
                     type="button"
                     onClick={() => onCoverChange({ ...cover, systemImageDataUrl: '' })}
-                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-600"
+                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-700"
                   >
                     Remove
                   </button>

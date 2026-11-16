@@ -698,7 +698,7 @@ export function RenameDocumentDialog({
 
         <div className="space-y-3 px-4 py-4">
           <div>
-            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+            <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
               Current number
             </label>
             <div className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 font-mono text-[12px] text-gray-700 break-all">
@@ -718,7 +718,7 @@ export function RenameDocumentDialog({
 
           {mode === 'admin' && adminPlan ? (
             <div>
-              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+              <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                 Confirm number change
               </label>
               <div className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 font-mono text-[12px] text-gray-700 break-all">
@@ -766,7 +766,7 @@ export function RenameDocumentDialog({
           ) : mode === 'admin' ? (
             <>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                   New document number
                 </label>
                 <input
@@ -792,13 +792,13 @@ export function RenameDocumentDialog({
               </div>
               {adminEdits && adminEdits.length ? (
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                     Number edits
                   </label>
                   <ul className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 text-[11px] text-gray-600 space-y-1">
                     {adminEdits.map((e, i) => (
                       <li key={i} className="break-all">
-                        <span className="text-gray-400">{formatEditTime(e.at)} · {e.by}</span>
+                        <span className="text-gray-600">{formatEditTime(e.at)} · {e.by}</span>
                         <br />
                         <span className="font-mono">{e.from}</span> → <span className="font-mono">{e.to}</span>
                       </li>
@@ -810,7 +810,7 @@ export function RenameDocumentDialog({
           ) : mode === 'revise' ? (
             <>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                   Next revision
                 </label>
                 <select
@@ -835,7 +835,7 @@ export function RenameDocumentDialog({
                 </select>
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                   New number
                 </label>
                 <div className="rounded border border-gray-200 bg-gray-50 px-2.5 py-2 font-mono text-[12px] text-gray-800 break-all">
@@ -843,7 +843,7 @@ export function RenameDocumentDialog({
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                   What changed
                 </label>
                 <input
@@ -853,7 +853,7 @@ export function RenameDocumentDialog({
                   placeholder="Shown on the revision history"
                   className="w-full rounded border border-gray-300 px-2.5 py-1.5 text-[13px] focus:border-mci-red focus:outline-none"
                 />
-                <p className="mt-1 text-[10px] text-gray-400">
+                <p className="mt-1 text-[10px] text-gray-600">
                   The book is copied forward. This number stays on the register as Superseded. The new number becomes Current.
                 </p>
               </div>
@@ -861,7 +861,7 @@ export function RenameDocumentDialog({
           ) : (
             <>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                   {unnumbered ? 'Document number' : 'Corrected document number'}
                 </label>
                 <input
@@ -917,7 +917,7 @@ export function RenameDocumentDialog({
                     </button>
                   </p>
                 ) : null}
-                <p className="mt-1 text-[10px] text-gray-400">
+                <p className="mt-1 text-[10px] text-gray-600">
                   Change the client, project number, or description without touching the document number.
                   {owner
                     ? ' As owner you can also correct the document number in place on a Current book (same revision; audited).'
@@ -926,7 +926,7 @@ export function RenameDocumentDialog({
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                     Project number
                   </label>
                   <input
@@ -937,7 +937,7 @@ export function RenameDocumentDialog({
                   />
                 </div>
                 <div>
-                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                     Client
                   </label>
                   <input
@@ -949,7 +949,7 @@ export function RenameDocumentDialog({
                 </div>
               </div>
               <div>
-                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                <label className="mb-1 block text-[10px] font-bold uppercase tracking-wider text-gray-600">
                   Description
                 </label>
                 <input
