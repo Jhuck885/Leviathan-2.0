@@ -79,7 +79,7 @@ export function OmStripToIntro(props: {
         ) : props.hiddenCount > 0 ? (
           <span className="text-[11px] text-gray-500">{props.hiddenCount} removed.</span>
         ) : (
-          <span className="text-[11px] text-gray-500">Confirm before delete. Unused sections leave the page.</span>
+          <span className="text-[11px] text-gray-600">Confirm before delete. Unused sections leave the page.</span>
         )}
       </div>
       {props.restoreSlot ? (
@@ -87,7 +87,7 @@ export function OmStripToIntro(props: {
       ) : props.hiddenItems && props.onRestore ? (
         <OmRemovedDrawer items={props.hiddenItems} onRestore={props.onRestore} />
       ) : props.hiddenCount > 0 ? (
-        <p className="text-[11px] text-gray-400 mt-1">Removed sections stay off the page. They are not listed here.</p>
+        <p className="text-[11px] text-gray-600 mt-1">Removed sections stay off the page. They are not listed here.</p>
       ) : null}
     </div>
   );

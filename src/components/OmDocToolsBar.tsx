@@ -257,7 +257,7 @@ export function OmDocToolsBar({ entries, onJump, onJumpHit, onExpandAll }: Props
                     <button type="button" onClick={() => onJump(e.key, e.major)} className="w-full text-left px-2 py-1.5 hover:bg-gray-50 flex items-center gap-2">
                       <span className="font-mono text-[11px] font-semibold shrink-0">{e.sectionNum}</span>
                       <span className="truncate flex-1">{e.title || 'Untitled'}</span>
-                      <span className="text-[10px] text-gray-400">{e.wordCount} words</span>
+                      <span className="text-[10px] text-gray-600">{e.wordCount} words</span>
                     </button>
                   </li>
                 ))}

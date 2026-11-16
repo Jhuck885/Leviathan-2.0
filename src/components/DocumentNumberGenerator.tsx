@@ -83,7 +83,7 @@ import {
 const EM = '\u2013';
 
 /** Same classes for the × and its spacer, so rows keep one width whether or not the × is shown. */
-const DELETE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400';
+const DELETE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-600';
 
 export function DocumentNumberGenerator() {
   const [projectType, setProjectType] = useState<ProjectTypeCode | null>(null);
@@ -763,17 +763,17 @@ export function DocumentNumberGenerator() {
           <span className="text-white text-sm font-medium">Document Number Generator</span>
         </div>
         <div className="bg-mci-red flex items-stretch min-h-[34px]">
-          <div className="text-[10px] font-bold text-white/70 tracking-widest uppercase px-3.5 flex items-center border-r border-white/20 shrink-0">
+          <div className="text-[10px] font-bold text-white/90 tracking-widest uppercase px-3.5 flex items-center border-r border-white/20 shrink-0">
             Format
           </div>
           <div className="font-mono text-xs text-white font-semibold px-3.5 flex items-center flex-1 overflow-hidden whitespace-nowrap">
             {formatParts.map((p, i) => (
               <span key={p.label}>
-                {i > 0 && <span className="text-white/40 mx-0.5">{formatSep(i)}</span>}
+                {i > 0 && <span className="text-white/85 mx-0.5">{formatSep(i)}</span>}
                 {p.filled ? (
                   <span className="text-white font-bold">{p.value}</span>
                 ) : (
-                  <span className="text-white/30 italic">[{p.label}]</span>
+                  <span className="text-white/85 italic">[{p.label}]</span>
                 )}
               </span>
             ))}
@@ -1035,7 +1035,7 @@ export function DocumentNumberGenerator() {
           </div>
           <div className="bg-mci-charcoal rounded-md px-5 py-4 mb-3 flex items-center justify-between relative overflow-hidden">
             <div className="absolute left-0 top-0 bottom-0 w-1 bg-mci-red" />
-            <span className={`font-mono text-[15px] font-bold tracking-wide flex-1 pr-3 break-all ${fullNumber ? 'text-white' : 'text-gray-500 font-normal text-sm'}`}>
+            <span className={`font-mono text-[15px] font-bold tracking-wide flex-1 pr-3 break-all ${fullNumber ? 'text-white' : 'text-gray-300 font-normal text-sm'}`}>
               {fullNumber || 'Complete all selections above'}
             </span>
             {fullNumber && (
@@ -1090,7 +1090,7 @@ export function DocumentNumberGenerator() {
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <span className="text-[13px] font-bold uppercase tracking-wider text-mci-charcoal">Document Register</span>
-              <span className="text-xs text-gray-400 font-semibold bg-gray-100 px-2 py-0.5 rounded-full">{register.length}</span>
+              <span className="text-xs text-gray-600 font-semibold bg-gray-100 px-2 py-0.5 rounded-full">{register.length}</span>
             </div>
             {register.length > 0 && (
               <div className="flex gap-1.5">
@@ -1126,7 +1126,7 @@ export function DocumentNumberGenerator() {
                           <input type="checkbox" checked={selected.has(r.id)} disabled={deletingSelected} onChange={() => toggleSelected(r.id)} aria-label={`Select ${r.documentNumber}`} />
                         </td>
                       )}
-                      <td className="text-[11px] text-gray-300 px-2 py-2">{idx + 1}</td>
+                      <td className="text-[11px] text-gray-600 px-2 py-2">{idx + 1}</td>
                       <td className="px-2 py-2 font-mono text-[11px] font-bold text-mci-red">{r.documentNumber}</td>
                       <td className="px-2 py-2 text-[10px]">{r.status}</td>
                       <td className="px-2 py-2 text-xs">{r.client || '\u2014'}</td>

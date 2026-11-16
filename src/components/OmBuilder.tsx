@@ -1465,7 +1465,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   if (!checked) {
     return (
       <div className="flex items-center justify-center py-24">
-        <p className="text-sm text-gray-400">Loading…</p>
+        <p className="text-sm text-gray-600">Loading…</p>
       </div>
     );
   }

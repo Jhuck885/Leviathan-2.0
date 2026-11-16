@@ -227,7 +227,7 @@ export function OmBuilderToolsSlot({
   // The save status takes the save tone; other messages keep their own colour.
   const statusColor =
     status?.text === 'Unsaved changes'
-      ? 'text-gray-400 transition-colors duration-300 motion-reduce:transition-none'
+      ? 'text-gray-600 transition-colors duration-300 motion-reduce:transition-none'
       : saveToneClass(status?.src === 'draft' ? draftTone : null, normalColor);
   return (
     <div

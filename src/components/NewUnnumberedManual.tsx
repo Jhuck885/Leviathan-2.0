@@ -57,7 +57,7 @@ function NewUnnumberedManualCard() {
 
   return (
     <div className="bg-white border border-mci-border rounded-md p-4">
-      <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">No number yet</div>
+      <div className="text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1">No number yet</div>
       <div className="text-sm font-semibold text-mci-charcoal">O&amp;M manual without a number</div>
       <p className="text-[12px] text-gray-500 mt-1">
         Save and edit now; assign the document number later. No register entry is created.

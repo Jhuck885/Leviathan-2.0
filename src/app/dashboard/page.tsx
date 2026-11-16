@@ -12,7 +12,7 @@ export default function DashboardPage() {
       <main className="max-w-[960px] mx-auto px-3.5 py-6 pb-16">
         <div className="mb-5">
           <h1 className="text-lg font-bold text-mci-charcoal">Dashboard</h1>
-          <p className="text-sm text-gray-500 mt-0.5">
+          <p className="text-sm text-gray-600 mt-0.5">
             Open a saved draft or start a new O&amp;M document.
           </p>
         </div>
@@ -37,7 +37,7 @@ export default function DashboardPage() {
             href="/om-builder"
             className="bg-white border border-mci-border rounded-md p-4 hover:border-mci-red/50 hover:shadow-sm transition-shadow"
           >
-            <div className="text-[10px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+            <div className="text-[10px] font-bold uppercase tracking-wider text-gray-600 mb-1">
               Continue
             </div>
             <div className="text-sm font-semibold text-mci-charcoal">O&amp;M Builder</div>
