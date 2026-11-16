@@ -38,7 +38,11 @@ export function safeCallbackPath(raw: string | null | undefined): string {
   try {
     const url = new URL(value, PROBE_ORIGIN);
     if (url.origin !== PROBE_ORIGIN) return DEFAULT_AFTER_SIGN_IN;
-    return url.pathname + url.search + url.hash;
+    const path = url.pathname + url.search + url.hash;
+    // The path as the browser will use it (dot segments resolved) must pass the same check.
+    const pathDecoded = decodeAll(path);
+    if (!isLocalPath(path) || pathDecoded === null || !isLocalPath(pathDecoded)) return DEFAULT_AFTER_SIGN_IN;
+    return path;
   } catch {
     return DEFAULT_AFTER_SIGN_IN;
   }

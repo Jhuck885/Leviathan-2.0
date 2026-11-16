@@ -9,6 +9,8 @@ describe('return path after sign-in', () => {
     expect(safeCallbackPath('/register#row-3')).toBe('/register#row-3');
     expect(safeCallbackPath('/')).toBe('/');
     expect(safeCallbackPath('/om-builder?next=%2Fdashboard')).toBe('/om-builder?next=%2Fdashboard');
+    expect(safeCallbackPath('/a/../dashboard')).toBe('/dashboard');
+    expect(safeCallbackPath('/./om-builder')).toBe('/om-builder');
   });
 
   it('uses /dashboard when the value is missing or empty', () => {
@@ -48,6 +50,16 @@ describe('return path after sign-in', () => {
     '/%09/example.com',
     '/%00',
     '/%E0%A4%A',
+    '/a/..//example.com',
+    '/.//example.com',
+    '/%2e%2e//example.com',
+    '/%2E%2E//example.com',
+    '/%2e//example.com',
+    '/a/b/../..//example.com',
+    '/././/example.com',
+    '/../..//example.com',
+    '/a/%2e%2e//example.com',
+    '/.%2e//example.com',
   ])('falls back to /dashboard for %j', (value) => {
     expect(safeCallbackPath(value)).toBe('/dashboard');
   });
