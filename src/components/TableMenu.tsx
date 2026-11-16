@@ -263,7 +263,7 @@ export function TableMenu({
               setOpen(true);
             }
           }}
-          className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-5 min-w-5 px-1 text-[10px] leading-none'} rounded border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
+          className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-6 min-w-6 px-1 text-[10px] leading-none'} rounded border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
         >
           {text ? (
             <>
