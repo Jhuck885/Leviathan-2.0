@@ -38,11 +38,13 @@ export function ScriptTextInput({
   onChange,
   placeholder,
   className,
+  ariaLabel,
 }: {
   value: string;
   onChange: (next: string) => void;
   placeholder?: string;
   className: string;
+  ariaLabel?: string;
 }) {
   const ref = useRef<Field | null>(null);
   const selRef = useRef<{ start: number; end: number } | null>(null);
@@ -107,6 +109,7 @@ export function ScriptTextInput({
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        aria-label={ariaLabel}
         className={className}
       />
       <FormatMenu
