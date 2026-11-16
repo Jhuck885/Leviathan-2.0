@@ -82,8 +82,9 @@ async function issueLink(user: { id: string; email: string }, now: Date, fetchIm
  * Background part of a sign-up. The route has already answered with the generic
  * message, so nothing here changes what the requester sees or how long it takes.
  * - New approved email: create a pending account and email a link.
- * - Pending account and the same password: email a fresh link (a resend).
- * - Anything else (active account, not approved, other password): nothing.
+ * - Pending account: email a fresh link to its inbox, whatever password was sent. Confirming
+ *   still needs the account's own password; whoever reads the inbox can reset it to finish.
+ * - Anything else (active account, not approved): nothing.
  */
 export async function processRegistration(
   input: { email: string; password: string; name?: string },
@@ -101,7 +102,7 @@ export async function processRegistration(
     });
     if (existing) {
       if (!existing.emailVerifyPending) return;
-      if (!(await verifyPassword(input.password, existing.passwordHash))) return;
+      // The pending row keeps its password either way; the link only goes to the inbox.
       if (await reserveSend(email, ip, now)) await issueLink(existing, now, fetchImpl);
       return;
     }

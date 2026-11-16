@@ -27,6 +27,7 @@ import {
   VERIFY_INVALID_MESSAGE,
   VERIFY_RESEND_COOLDOWN_SECONDS,
   VERIFY_RESEND_MESSAGE,
+  VERIFY_WRONG_PASSWORD_MESSAGE,
 } from '@/lib/email-verification-shared';
 import { processResetRequest, resetPasswordWithToken } from '@/lib/password-reset';
 import { authOptions } from '@/lib/auth';
@@ -154,12 +155,21 @@ describe('sign-up: the emailed link', () => {
     expect(h.fake!.users.size).toBe(1);
   });
 
-  it('signing up again for a pending account: other password does nothing; same password sends a fresh link', async () => {
+  it('signing up again for a pending account with another password: a fresh link goes to its inbox, the password stays', async () => {
     const first = await signUpLink();
     const hash = userBy(NEW)!.passwordHash;
-    const other = await signUp(NEW, 'Other#pass26');
-    expect(other).not.toHaveBeenCalled();
+    const other = tokenOf(lastLink(await signUp(NEW, 'Other#pass26')).link);
     expect(userBy(NEW)!.passwordHash).toBe(hash);
+    expect((await checkVerifyToken(first, t0)).usable).toBe(false);
+    // The link still needs the account's own password; the other one gets the reset hint.
+    const wrong = await confirmEmailWithToken(other, 'Other#pass26', IP, t0);
+    expect(wrong).toMatchObject({ ok: false, status: 400, wrongPassword: true, error: VERIFY_WRONG_PASSWORD_MESSAGE });
+    expect(VERIFY_WRONG_PASSWORD_MESSAGE).toContain('Reset it below to finish setting up.');
+    expect(userBy(NEW)!.emailVerifyPending).toBe(true);
+  });
+
+  it('signing up again for a pending account with the same password sends a fresh link', async () => {
+    const first = await signUpLink();
     const again = tokenOf(lastLink(await signUp()).link);
     expect(again).not.toBe(first);
     expect((await checkVerifyToken(first, t0)).usable).toBe(false);
