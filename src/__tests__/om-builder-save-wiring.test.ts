@@ -138,6 +138,28 @@ const save = async () => {
   return r as unknown as SaveResult;
 };
 
+type JsdomVirtualConsole = { on(e: 'jsdomError', f: (err: Error) => void): void; off(e: 'jsdomError', f: (err: Error) => void): void };
+/**
+ * Counts page navigations (jsdom reports each as "Not implemented: navigation") from jsdom's own
+ * error channel, which the test's console no longer receives under vitest 4.
+ */
+const navigations = () => {
+  const vc = (window as unknown as { _virtualConsole: JsdomVirtualConsole })._virtualConsole;
+  const quiet = vi.spyOn(console, 'error').mockImplementation(() => {});
+  let n = 0;
+  const onError = (err: Error) => {
+    if (/Not implemented: navigation/.test(err.message)) n++;
+  };
+  vc.on('jsdomError', onError);
+  return {
+    count: () => n,
+    restore: () => {
+      vc.off('jsdomError', onError);
+      quiet.mockRestore();
+    },
+  };
+};
+
 beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
@@ -463,13 +485,7 @@ describe('PR #79 r5 S2: an owed save belongs to the person who was signed in', (
 });
 
 describe('PR #79 r5 S1: the hold lifts after the book was saved elsewhere', () => {
-  const reloads = () => {
-    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-    return {
-      count: () => spy.mock.calls.filter((c) => /Not implemented: navigation/.test(String(c[0]?.message || c[0]))).length,
-      restore: () => spy.mockRestore(),
-    };
-  };
+  const reloads = () => navigations();
 
   it('server copy newer than this tab\'s held save: no reload, a warning, the work stays; Save Draft then saves it', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
@@ -582,13 +598,7 @@ const editLocalCopy = (doc: string, value: string) => {
 };
 const fieldOf = (p: unknown) => ((p as { fields?: Record<string, string> }).fields || {}).r0aField;
 const notice = () => document.querySelector('[data-testid="om-newer-elsewhere"]');
-const reloadSpy = () => {
-  const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
-  return {
-    count: () => spy.mock.calls.filter((c) => /Not implemented: navigation/.test(String(c[0]?.message || c[0]))).length,
-    restore: () => spy.mockRestore(),
-  };
-};
+const reloadSpy = () => navigations();
 // With Date faked, Date.now stands still: wait by rounds, not by the clock.
 const untilRounds = async (cond: () => boolean, what: string, rounds = 200) => {
   for (let i = 0; i < rounds && !cond(); i++) await flush(20);

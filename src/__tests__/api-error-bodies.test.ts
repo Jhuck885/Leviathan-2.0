@@ -11,7 +11,12 @@ const cabinet = vi.hoisted(() => ({
 
 vi.mock('next-auth', () => ({ getServerSession: async () => ({ user: { email: 'writer@motorcontrols.com' } }) }));
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
-vi.mock('@/lib/draft-cabinet', () => cabinet);
+vi.mock('@/lib/draft-cabinet', () => ({
+  ...cabinet,
+  TemplateOwnerError: class TemplateOwnerError extends Error {
+    readonly status = 403;
+  },
+}));
 
 import { errorResponse, INVALID_JSON_MESSAGE, InvalidJsonError, PublicError, readJsonBody } from '@/lib/api-errors';
 import { GET as LIST_DRAFTS, POST as SAVE_DRAFT } from '@/app/api/drafts/route';
