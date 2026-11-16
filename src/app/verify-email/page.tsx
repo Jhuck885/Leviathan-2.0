@@ -38,7 +38,8 @@ function BadLink() {
           : (
             <>
               Confirmation links work once and expire after {VERIFY_TOKEN_TTL_HOURS} hours. Already confirmed?{' '}
-              <Link href="/login" className={LINK_CLS}>
+              {/* Underlined: inside running text, colour alone would not set it apart. */}
+              <Link href="/login" className={LINK_CLS + ' underline'}>
                 Sign in
               </Link>
               .
@@ -129,7 +130,10 @@ function ConfirmForm() {
       if (!res.ok) {
         if (data.invalidToken) setState('bad');
         else if (res.status === 429) setLockout(data.error || 'Too many attempts. Try again later.');
-        else if (data.wrongPassword) setFieldError(VERIFY_WRONG_PASSWORD_MESSAGE);
+        else if (data.wrongPassword) {
+          setFieldError(VERIFY_WRONG_PASSWORD_MESSAGE);
+          passwordRef.current?.focus();
+        }
         else setError(data.error || 'Could not confirm your email. Try again.');
         setBusy(false);
         return;
