@@ -4,6 +4,7 @@ import { FormEvent, useEffect, useRef, useState, Suspense } from 'react';
 import { signIn } from 'next-auth/react';
 import Link from 'next/link';
 import { useRouter, useSearchParams } from 'next/navigation';
+import { safeCallbackPath } from '@/lib/safe-callback';
 import {
   AuthHeading,
   AuthPage,
@@ -29,7 +30,7 @@ type FieldErrors = { email?: string; password?: string };
 function LoginForm() {
   const router = useRouter();
   const search = useSearchParams();
-  const callbackUrl = search.get('callbackUrl') || '/dashboard';
+  const callbackUrl = safeCallbackPath(search.get('callbackUrl'));
   const justRegistered = search.get('registered') === '1';
   const justReset = search.get('reset') === '1';
   const [email, setEmail] = useState('');
