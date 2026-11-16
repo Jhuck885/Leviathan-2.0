@@ -360,6 +360,8 @@ export type SaveBookOptions = {
 export async function saveBook(email: string, body: Record<string, unknown>, opts: SaveBookOptions = {}) {
   const documentNumber = String(body.documentNumber || '').trim();
   if (!documentNumber) throw new PublicError('documentNumber required');
+  // Templates are written only through the templates API, which checks who made them.
+  if (documentNumber.toUpperCase().startsWith('TEMPLATE::')) throw new PublicError(TEMPLATE_SAVE_MESSAGE, 400);
   // The stored book, read at most once and only when a rule below needs it.
   let stored: Record<string, unknown> | null | undefined;
   const storedBook = async () => (stored === undefined ? (stored = await loadBook(documentNumber)) : stored);
@@ -1170,6 +1172,8 @@ export function templateNumber(id: string): string {
   return 'TEMPLATE::' + String(id || '').trim();
 }
 
+export const TEMPLATE_SAVE_MESSAGE = 'Templates are saved from the template menu, not with Save Draft.';
+
 /** A template stored under another account: only the account that made it can replace it. */
 export class TemplateOwnerError extends Error {
   readonly status = 403;
@@ -1188,8 +1192,10 @@ export async function saveTemplateRecord(email: string, row: Record<string, unkn
   const caller = String(email || '').trim().toLowerCase();
   const stored = await getPrismaOmManualRepository().getFull(templateNumber(id));
   if (stored) {
-    const storedOwner = String(stored.ctx?.ownerEmail || stored.createdBy || '').trim().toLowerCase();
-    if (storedOwner && storedOwner !== caller) throw new TemplateOwnerError();
+    // The account that first stored it; the saved owner field only when that is missing.
+    const storedOwner = String(stored.createdBy || stored.ctx?.ownerEmail || '').trim().toLowerCase();
+    // A template with no recorded owner can be replaced only by the app owner.
+    if (storedOwner ? storedOwner !== caller : !isOwner(email)) throw new TemplateOwnerError();
   }
   const snap =
     row.snapshot && typeof row.snapshot === 'object'

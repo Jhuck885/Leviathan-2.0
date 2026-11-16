@@ -22,6 +22,9 @@ vi.mock('@/repositories/implementations/prisma-om-manual-repository', () => ({
 }));
 
 import { POST } from '@/app/api/templates/route';
+import { POST as SAVE_DRAFT } from '@/app/api/drafts/route';
+import { saveBook, TEMPLATE_SAVE_MESSAGE } from '@/lib/draft-cabinet';
+import { OWNER_EMAIL } from '@/lib/owner';
 
 const ID = 'user:9999997-template-a';
 const KEY = 'TEMPLATE::' + ID;
@@ -95,5 +98,65 @@ describe('template writes', () => {
     const images = ((store.rows.get(KEY)?.mediaMap as Record<string, { images: { id: string; dataUrl: string }[] }>)['1.1']).images;
     expect(images.find((i) => i.id === 'ok')?.dataUrl).toBe(PNG);
     expect(images.find((i) => i.id === 'bad')?.dataUrl).toBe('');
+  });
+});
+
+describe('who may replace a stored template', () => {
+  const seed = (row: Record<string, unknown>) =>
+    store.rows.set(KEY, { documentNumber: KEY, status: 'template', ctx: { id: ID }, fields: { marker: 'stored' }, ...row });
+  const marker = () => (store.rows.get(KEY)?.fields as { marker: string }).marker;
+
+  it('the account that stored it first decides, before the saved owner field', async () => {
+    seed({ createdBy: 'author@motorcontrols.com', ctx: { id: ID, ownerEmail: 'other@motorcontrols.com' } });
+    who.email = 'other@motorcontrols.com';
+    expect((await post(template())).status).toBe(403);
+    expect(marker()).toBe('stored');
+    who.email = 'author@motorcontrols.com';
+    expect((await post(template())).status).toBe(200);
+    expect(marker()).toBe('one');
+  });
+
+  it('the saved owner field decides when the first account is not recorded', async () => {
+    seed({ ctx: { id: ID, ownerEmail: 'author@motorcontrols.com' } });
+    who.email = 'other@motorcontrols.com';
+    expect((await post(template())).status).toBe(403);
+    who.email = 'author@motorcontrols.com';
+    expect((await post(template())).status).toBe(200);
+  });
+
+  it('a template with no recorded owner: anyone else is refused (403)', async () => {
+    seed({});
+    const res = await post(template());
+    expect(res.status).toBe(403);
+    expect(marker()).toBe('stored');
+  });
+
+  it('a template with no recorded owner: the app owner can replace it', async () => {
+    seed({});
+    who.email = OWNER_EMAIL;
+    expect((await post(template())).status).toBe(200);
+    expect(marker()).toBe('one');
+  });
+});
+
+describe('Save Draft never writes a template', () => {
+  it.each([KEY, 'template::' + ID, '  ' + KEY])('refuses %j with a 400 and leaves the template as it was', async (key) => {
+    expect((await post(template())).status).toBe(200);
+    const before = JSON.stringify(store.rows.get(KEY));
+    who.email = 'other@motorcontrols.com';
+    const res = await SAVE_DRAFT(
+      new Request('http://localhost/api/drafts', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ documentNumber: key, ctx: { ownerEmail: 'other@motorcontrols.com' }, fields: { marker: 'x' } }),
+      }) as unknown as NextRequest
+    );
+    expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: TEMPLATE_SAVE_MESSAGE });
+    expect(JSON.stringify(store.rows.get(KEY))).toBe(before);
+  });
+
+  it('saveBook itself refuses a template key', async () => {
+    await expect(saveBook(OWNER_EMAIL, { documentNumber: KEY })).rejects.toMatchObject({ status: 400 });
   });
 });
