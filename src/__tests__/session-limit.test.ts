@@ -18,6 +18,12 @@ describe('session lifetime', () => {
     expect(isPastSessionLimit({ authAt: now - 30 * DAY_MS - 1 } as JWT, now)).toBe(true);
   });
 
+  it('a token without a sign-in time (from before the limit) is ended once, even with a fresh iat', () => {
+    const now = Date.UTC(2026, 10, 16);
+    expect(isPastSessionLimit({ iat: Math.floor(now / 1000) } as JWT, now)).toBe(true);
+    expect(isPastSessionLimit({} as JWT, now)).toBe(true);
+  });
+
   it('the jwt callback ends a session past the limit before any database check', async () => {
     const jwt = authOptions.callbacks!.jwt!;
     const token = { email: 'w@motorcontrols.com', authAt: Date.now() - 31 * DAY_MS } as JWT;

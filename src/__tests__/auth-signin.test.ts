@@ -122,6 +122,21 @@ describe('session lifetime and password-change invalidation', () => {
     err.mockRestore();
   });
 
+  it('a session past 30 days since sign-in ends even while the database is down (checked first)', async () => {
+    m.changedAt.mockReset();
+    m.changedAt.mockRejectedValue(new Error('db down'));
+    vi.setSystemTime(2_000 + 30 * 86400_000 + 1);
+    await expect(jwt({ token: { email: 'a@motorcontrols.com', authAt: 2_000 } })).rejects.toThrow('Session ended');
+    expect(m.changedAt).not.toHaveBeenCalled();
+  });
+
+  it('a token with no sign-in time is ended once, without a database lookup', async () => {
+    m.changedAt.mockReset();
+    m.changedAt.mockResolvedValue({ exists: true, changedAtMs: null });
+    await expect(jwt({ token: { email: 'a@motorcontrols.com', iat: 9 } })).rejects.toThrow('Session ended');
+    expect(m.changedAt).not.toHaveBeenCalled();
+  });
+
   it('accounts with no recorded change keep working; older tokens fall back to iat', () => {
     expect(isTokenStale({ authAt: 1 }, null)).toBe(false);
     expect(isTokenStale({ iat: 100 }, 100_001)).toBe(true);
