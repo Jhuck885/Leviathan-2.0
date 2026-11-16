@@ -77,7 +77,7 @@ export function OmStripToIntro(props: {
             </button>
           </span>
         ) : props.hiddenCount > 0 ? (
-          <span className="text-[11px] text-gray-500">{props.hiddenCount} removed.</span>
+          <span className="text-[11px] text-gray-600">{props.hiddenCount} removed.</span>
         ) : (
           <span className="text-[11px] text-gray-600">Confirm before delete. Unused sections leave the page.</span>
         )}
