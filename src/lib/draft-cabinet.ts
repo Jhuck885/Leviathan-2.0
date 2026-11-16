@@ -1167,40 +1167,52 @@ export function templateNumber(id: string): string {
   return 'TEMPLATE::' + String(id || '').trim();
 }
 
+/** A template stored under another account: only the account that made it can replace it. */
+export class TemplateOwnerError extends Error {
+  readonly status = 403;
+  constructor() {
+    super('This template belongs to another account.');
+    this.name = 'TemplateOwnerError';
+  }
+}
+
 export async function saveTemplateRecord(email: string, row: Record<string, unknown>) {
   if (!isDatabaseConfigured()) {
     throw new Error('Templates cannot be stored until the server database is available.');
   }
   const id = String(row.id || '').trim();
   if (!id) throw new Error('template id required');
+  const caller = String(email || '').trim().toLowerCase();
+  const stored = await getPrismaOmManualRepository().getFull(templateNumber(id));
+  if (stored) {
+    const storedOwner = String(stored.ctx?.ownerEmail || stored.createdBy || '').trim().toLowerCase();
+    if (storedOwner && storedOwner !== caller) throw new TemplateOwnerError();
+  }
   const snap =
     row.snapshot && typeof row.snapshot === 'object'
       ? (row.snapshot as Record<string, unknown>)
       : {};
-  await writeServer(
-    templateNumber(id),
-    {
-      documentNumber: templateNumber(id),
-      ctx: {
-        id,
-        name: row.name,
-        hint: row.hint,
-        division: row.division,
-        kind: row.kind,
-        baseTemplateId: row.baseTemplateId,
-        ownerEmail: row.ownerEmail || email,
-        createdAt: row.createdAt,
-      },
-      fields: (snap.fields as Record<string, string>) || {},
-      customSections: (snap.customSections as Record<string, unknown>) || {},
-      mediaMap: (snap.mediaMap as Record<string, unknown>) || {},
-      sectionOverrides: snap.sectionOverrides || { hidden: [], titles: {}, numbers: {} },
-      cover: {},
-      revisionRows: [],
+  const payload = sanitizeBookImages({
+    documentNumber: templateNumber(id),
+    ctx: {
+      id,
+      name: row.name,
+      hint: row.hint,
+      division: row.division,
+      kind: row.kind,
+      baseTemplateId: row.baseTemplateId,
+      // Always the signed-in account; a value sent by the browser is ignored.
+      ownerEmail: email,
+      createdAt: row.createdAt,
     },
-    email,
-    'template'
-  );
+    fields: (snap.fields as Record<string, string>) || {},
+    customSections: (snap.customSections as Record<string, unknown>) || {},
+    mediaMap: (snap.mediaMap as Record<string, unknown>) || {},
+    sectionOverrides: snap.sectionOverrides || { hidden: [], titles: {}, numbers: {} },
+    cover: {},
+    revisionRows: [],
+  });
+  await writeServer(templateNumber(id), payload, email, 'template');
   return { ok: true, id };
 }
 
