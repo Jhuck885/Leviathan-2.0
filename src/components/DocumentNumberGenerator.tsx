@@ -1107,7 +1107,7 @@ export function DocumentNumberGenerator() {
             <p role="alert" className="text-xs text-mci-red mb-2">{launchError.message}</p>
           ) : null}
           {register.length === 0 ? (
-            <div className="py-8 text-center text-gray-300 text-sm">No documents in the shared register yet.</div>
+            <div className="py-8 text-center text-gray-600 text-sm">No documents in the shared register yet.</div>
           ) : (
             <div className="overflow-x-auto nav-scroll">
               <table className="w-full border-collapse text-left">
