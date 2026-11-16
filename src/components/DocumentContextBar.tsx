@@ -133,7 +133,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
     <>
       <div className="bg-white border border-mci-border rounded-md p-3.5 mb-4 grid grid-cols-2 gap-2.5">
         <div>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
             Document Number
           </label>
           {unnumbered ? (
@@ -166,7 +166,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
               ) : null}
               {owner && bookRole(ctx.documentNumber, ctx) === 'master' ? (
                 <div className="w-full mt-1">
-                  <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
+                  <label className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
                     Name
                   </label>
                   <input
@@ -176,7 +176,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
                     className="w-full max-w-md text-[13px] px-2 py-1 rounded border border-gray-300 focus:outline-none focus:ring-2 focus:ring-[#1565A3]"
                     aria-label="Master name"
                   />
-                  <p className="text-[10px] text-gray-400 mt-0.5">
+                  <p className="text-[10px] text-gray-600 mt-0.5">
                     Saving the name goes live for everyone. It does not change the key.
                   </p>
                 </div>
@@ -197,7 +197,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           )}
         </div>
         <div>
-          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
+          <label className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
             Document Type
           </label>
           <div className="text-[13px] font-medium">
@@ -205,7 +205,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           </div>
         </div>
         <div>
-          <label htmlFor={`${fieldId}-client`} className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
+          <label htmlFor={`${fieldId}-client`} className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
             Client
           </label>
           <input
@@ -221,7 +221,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           />
         </div>
         <div>
-          <label htmlFor={`${fieldId}-description`} className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
+          <label htmlFor={`${fieldId}-description`} className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
             Description
           </label>
           <input
@@ -237,7 +237,7 @@ export function DocumentContextBar({ ctx, onCtxChange }: Props) {
           />
         </div>
         <div>
-          <label htmlFor={`${fieldId}-project`} className="text-[10px] font-bold uppercase tracking-wider text-gray-400 block mb-0.5">
+          <label htmlFor={`${fieldId}-project`} className="text-[10px] font-bold uppercase tracking-wider text-gray-600 block mb-0.5">
             Project number
           </label>
           <input

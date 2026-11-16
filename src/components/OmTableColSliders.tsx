@@ -94,7 +94,7 @@ export function OmTableColSliders({
                 <button
                   type="button"
                   onClick={() => onRemoveColumn(i)}
-                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-200 text-red-600 bg-white"
+                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-200 text-red-700 bg-white"
                 >
                   Remove
                 </button>

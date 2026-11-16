@@ -771,7 +771,7 @@ export function SectionMediaControls({
             <OmPageBreakMarker onClear={() => updateTable(tbl.id, withTableOptions(tbl, { startOnNewPage: undefined }))} />
           </div>
         ) : null}
-        <div className="flex items-center gap-2 px-2 py-1.5 bg-gray-100 border-b">
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 px-2 py-1.5 bg-gray-100 border-b [&>input]:min-w-[8rem]">
           <MoveButtons index={index} />
           <input
             type="text"
@@ -890,7 +890,7 @@ export function SectionMediaControls({
           <button
             type="button"
             onClick={() => removeTable(tbl.id)}
-            className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600"
+            className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-700"
           >
             Delete table
           </button>
@@ -1096,7 +1096,7 @@ export function SectionMediaControls({
                               <button
                                 type="button"
                                 onClick={() => setCellImage(tbl.id, ri, ci, null)}
-                                className="text-[10px] text-red-600 px-1"
+                                className="text-[10px] text-red-700 px-1"
                               >
                                 Remove
                               </button>

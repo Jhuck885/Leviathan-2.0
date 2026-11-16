@@ -16,6 +16,7 @@ import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
 import { brandHeadingColor } from './brand-logos';
 import { sanitizePrintForAcrobat } from './om-print-acrobat';
 import { measurePrintPages, releaseOversizedRows } from './om-print-pages';
+import { collapseSpillBeforeBreaks } from './om-print-break-spill';
 import { displayDocNumber, isPlaceholderDocNumber } from './om-unnumbered';
 import { buildPageModel, clonePage, printedCssText, printSheets, type PageModel } from './om-page-thumbs';
 
@@ -27,6 +28,7 @@ export const PRINT_STEPS = [
   'paintOmTextColors',
   'sanitizePrintForAcrobat',
   'releaseOversizedRows',
+  'collapseSpillBeforeBreaks',
   'repeatMergedCellsAtPageBreaks',
   'applyMeasuredTocPages',
   'repeatMergedCellsAtPageBreaks',
@@ -172,6 +174,7 @@ export async function runPrintStepsThroughToc(
     step('text colour', () => paintOmTextColors(doc));
     step('Acrobat sanitize', () => sanitizePrintForAcrobat(doc));
     step('row check', () => void releaseOversizedRows(root));
+    step('blank page check', () => void collapseSpillBeforeBreaks(root));
     step('merged cells', () => void repeatMergedCellsAtPageBreaks(root));
     let tocByNum: Record<string, number> = {};
     step('TOC pages', () => {

@@ -73,7 +73,7 @@ export function OmSafetyAlertRow({
           className="w-full text-[11px] leading-snug px-2.5 py-1.5 border-0 bg-transparent focus:outline-none focus:bg-amber-50/50 resize-y"
         />
         <div className="flex items-start p-1">
-          <button type="button" className="text-red-600 text-[10px]" onClick={onRemove}>
+          <button type="button" className="text-red-700 text-[10px]" onClick={onRemove}>
             Remove
           </button>
         </div>

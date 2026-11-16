@@ -32,7 +32,7 @@ export const REQUIRED_CONTEXT: readonly (readonly [string, string])[] = [
   ['projectNumber', 'Project number'],
 ];
 
-export type CheckFindingKind = 'required' | 'banner' | 'placeholder' | 'xref';
+export type CheckFindingKind = 'required' | 'banner' | 'placeholder' | 'xref' | 'cover-image';
 
 export type CheckFinding = {
   kind: CheckFindingKind;
@@ -409,6 +409,24 @@ export function checkBook(stored: CheckableBook, opts: CheckOptions = {}): Check
   });
   xrefPlaces.forEach((p) => addXrefs(findings, p, model));
   return findings;
+}
+
+/**
+ * Things worth a look that never block issuing, listed apart from checkBook's findings. Today: a
+ * cover with no system image, which prints a dashed "System image" box.
+ */
+export function reviewNotes(stored: CheckableBook): CheckFinding[] {
+  const cover = (stored.cover && typeof stored.cover === 'object' ? stored.cover : {}) as Record<string, unknown>;
+  if (str(cover.systemImageDataUrl).trim()) return [];
+  return [
+    {
+      kind: 'cover-image',
+      blocking: false,
+      target: 'cover',
+      where: 'Cover',
+      message: 'No system image. The cover prints an empty "System image" box until one is added.',
+    },
+  ];
 }
 
 /** Same save: both stamps parse to the same instant. */

@@ -165,7 +165,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                     className="w-full border border-gray-200 bg-black object-contain max-h-40"
                   />
                 ) : (
-                  <div className="w-full h-24 border border-dashed border-gray-300 rounded flex items-center justify-center text-[10px] text-gray-400 bg-gray-50">
+                  <div className="w-full h-24 border border-dashed border-gray-300 rounded flex items-center justify-center text-[10px] text-gray-600 bg-gray-50">
                     No screenshot
                   </div>
                 )}
@@ -181,7 +181,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                     <button
                       type="button"
                       onClick={() => update(p.id, { dataUrl: '' })}
-                      className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600"
+                      className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-700"
                     >
                       Clear
                     </button>
@@ -258,7 +258,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
                     <button
                       type="button"
                       onClick={() => removeAlert(p.id, al.id)}
-                      className="text-[10px] text-red-600 px-2 border-l border-gray-200 shrink-0 hover:bg-red-50"
+                      className="text-[10px] text-red-700 px-2 border-l border-gray-200 shrink-0 hover:bg-red-50"
                     >
                       Remove
                     </button>
@@ -346,7 +346,7 @@ export function HmiPlateEditor({ plates, onChange, hideAddButton = false }: Prop
               <button
                 type="button"
                 onClick={() => remove(p.id)}
-                className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-600"
+                className="text-[10px] px-2 py-0.5 rounded border border-red-200 text-red-700"
               >
                 Delete plate
               </button>
