@@ -777,6 +777,7 @@ export function SectionMediaControls({
                   ? 'Optional label'
                   : 'Table title…'
             }
+            aria-label="Table title"
             className="flex-1 min-w-0 text-[11px] font-semibold bg-transparent border-0 focus:outline-none"
           />
           <TableMenu
@@ -948,6 +949,7 @@ export function SectionMediaControls({
                       )
                     }
                     placeholder={kinds[0] === 'title' ? 'Centered title…' : 'Procedure name…'}
+                    aria-label={kinds[0] === 'title' ? 'Table title row' : 'Procedure name row'}
                     className={`w-full text-center font-bold px-2 py-1.5 focus:outline-none ${
                       kinds[0] === 'title' ? 'text-gray-900 bg-white' : 'bg-transparent text-white'
                     }`}
@@ -981,6 +983,7 @@ export function SectionMediaControls({
                       const headers = tbl.headers.map((x, xi) => (xi === i ? wrapBoldIf(e.target.value, isWrappedBold(h)) : x));
                       updateTable(tbl.id, { ...tbl, headers });
                     }}
+                    aria-label={`Header cell ${i + 1}`}
                     className="w-full bg-transparent text-white text-center font-bold focus:outline-none"
                   />
                 </th>
@@ -1012,6 +1015,7 @@ export function SectionMediaControls({
                         value={unwrapBold(row[0] || '')}
                         onChange={(e) => updateHeaderLabel(tbl.id, ri, wrapBoldIf(e.target.value, isWrappedBold(row[0] || '')))}
                         placeholder={titleRow ? 'Centered title…' : 'Procedure name…'}
+                        aria-label={titleRow ? 'Table title row' : 'Procedure name row'}
                         className={`w-full text-center font-bold px-2 py-1.5 focus:outline-none ${titleRow ? 'text-gray-900 bg-white' : 'bg-transparent text-white'}`}
                       />
                     </td>
