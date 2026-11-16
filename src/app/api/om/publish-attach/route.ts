@@ -65,10 +65,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(result);
     } catch (err) {
       console.error('POST /api/om/publish-attach upload', err);
-      return NextResponse.json(
-        { error: err instanceof Error ? err.message : 'Upload token failed' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Upload token failed' }, { status: 400 });
     }
   }
 
@@ -98,8 +95,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     // Belt-and-suspenders: deadline should already be {ok:false}, but never leave a bare 500
     // with Chromium still rendering.
-    const msg = err instanceof Error ? err.message : String(err);
     console.error('POST /api/om/publish-attach', err);
+    const msg =
+      isPublishDeadlineError(err) && err instanceof Error ? err.message : 'Publish stopped. The server could not build the PDF. Try again.';
     return NextResponse.json(
       { ok: false, error: msg, errors: [msg], deadline: isPublishDeadlineError(err) },
       { status: 422 }

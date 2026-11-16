@@ -452,7 +452,7 @@ describe('a row and a book are never left one without the other', () => {
       db.failDelete = 1;
       const res = await revise();
       expect(res.status).toBe(500);
-      expect((await res.json()).error).toBe('register write failed');
+      expect((await res.json()).error).toBe('Could not issue the revision.');
       expect(db.rows.has(NEXT)).toBe(false);
     });
 
