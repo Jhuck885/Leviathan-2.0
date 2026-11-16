@@ -16,6 +16,8 @@ model User {
   name         String?
   passwordHash String
   passwordChangedAt DateTime?
+  /// True from sign-up until the emailed link is used. Rows that existed before this column default to false (active).
+  emailVerifyPending Boolean @default(false)
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
 }
@@ -78,6 +80,19 @@ model OmManualDraft {
 
 // Password reset links. Only the SHA-256 of the token is stored.
 model PasswordResetToken {
+  id        String    @id @default(cuid())
+  tokenHash String    @unique
+  userId    String
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
+}
+
+// Sign-up email links: same shape as PasswordResetToken, kept apart so a link
+// for one purpose can never be used for the other.
+model EmailVerificationToken {
   id        String    @id @default(cuid())
   tokenHash String    @unique
   userId    String

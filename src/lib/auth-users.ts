@@ -84,6 +84,8 @@ export async function createUser(opts: {
   email: string;
   password: string;
   name?: string;
+  /** New sign-ups start pending until the emailed link is used. */
+  pending?: boolean;
 }) {
   if (!isDatabaseConfigured()) {
     throw new Error('DATABASE_URL is not configured. Cannot register users yet.');
@@ -112,6 +114,7 @@ export async function createUser(opts: {
         name,
         passwordHash,
         passwordChangedAt: new Date(),
+        ...(opts.pending ? { emailVerifyPending: true } : {}),
       },
     });
   } catch (err) {
@@ -154,7 +157,7 @@ async function refuseAfterDummyCompare(password: string): Promise<null> {
 export async function verifyUserCredentials(
   email: string,
   password: string
-): Promise<{ email: string; name: string } | null> {
+): Promise<{ email: string; name: string; pending: boolean } | null> {
   const e = normalizeEmail(email);
   if (!canRegisterOrSignIn(e).ok) return refuseAfterDummyCompare(password);
   if (!isDatabaseConfigured()) return refuseAfterDummyCompare(password);
@@ -168,6 +171,8 @@ export async function verifyUserCredentials(
   return {
     email: user.email,
     name: user.name || user.email.split('@')[0],
+    // Right password, but the sign-up email link has not been used yet.
+    pending: user.emailVerifyPending === true,
   };
 }
 

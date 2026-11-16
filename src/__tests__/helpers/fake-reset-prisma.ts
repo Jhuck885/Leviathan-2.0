@@ -1,7 +1,7 @@
-// In-memory users + reset tokens + throttle rows for forgot-password tests.
+// In-memory users + reset and sign-up tokens + throttle rows for forgot-password and sign-up email tests.
 import { makeFakeThrottlePrisma } from './fake-throttle-prisma';
 
-type User = { id: string; email: string; passwordHash: string; passwordChangedAt: Date | null };
+type User = { id: string; email: string; name?: string | null; passwordHash: string; passwordChangedAt: Date | null; emailVerifyPending?: boolean };
 type Token = { id: string; tokenHash: string; userId: string; expiresAt: Date; usedAt: Date | null; createdAt: Date };
 type Where = Record<string, unknown>;
 
@@ -21,17 +21,19 @@ export function makeFakeResetPrisma() {
   const throttle = makeFakeThrottlePrisma();
   const users = new Map<string, User>();
   const tokens: Token[] = [];
+  const verifyTokens: Token[] = [];
   let n = 0;
   /** The database clock (now() in SQL). Tests pin it. */
   const clock = { now: () => new Date() };
   const rawTokenSql = {
     async $executeRaw(strings: TemplateStringsArray, ...v: unknown[]) {
       const sql = strings.join('?');
-      if (!sql.includes('UPDATE "PasswordResetToken"')) throw new Error('unexpected SQL ' + sql);
+      const table = sql.includes('UPDATE "PasswordResetToken"') ? tokens : sql.includes('UPDATE "EmailVerificationToken"') ? verifyTokens : null;
+      if (!table) throw new Error('unexpected SQL ' + sql);
       // UPDATE ... SET usedAt = now() WHERE tokenHash = $1 AND usedAt IS NULL AND expiresAt > now()
       const now = clock.now();
       let count = 0;
-      for (const t of tokens) {
+      for (const t of table) {
         if (t.tokenHash === v[0] && t.usedAt === null && t.expiresAt.getTime() > now.getTime()) {
           t.usedAt = now;
           count++;
@@ -41,11 +43,34 @@ export function makeFakeResetPrisma() {
       return count;
     },
   };
+  const tokenTable = (list: Token[]) => ({
+    async create({ data }: { data: Omit<Token, 'id' | 'usedAt' | 'createdAt'> }) {
+      const t = { id: `t${++n}`, usedAt: null, createdAt: new Date(), ...data };
+      list.push(t);
+      return { ...t };
+    },
+    async findUnique({ where }: { where: { tokenHash: string } }) {
+      const t = list.find((x) => x.tokenHash === where.tokenHash);
+      return t ? { ...t } : null;
+    },
+    async updateMany({ where, data }: { where: Where; data: Partial<Token> }) {
+      let count = 0;
+      for (const t of list) if (matches(t, where)) { Object.assign(t, data); count++; }
+      return { count };
+    },
+  });
   const api = {
     user: {
       async findUnique({ where }: { where: { email?: string; id?: string } }) {
         for (const u of users.values()) if (u.email === where.email || u.id === where.id) return { ...u };
         return null;
+      },
+      async create({ data }: { data: Omit<User, 'id'> }) {
+        await new Promise((r) => setTimeout(r, 1));
+        if ([...users.values()].some((u) => u.email === data.email)) throw Object.assign(new Error('Unique constraint'), { code: 'P2002' });
+        const u = { id: `u${++n}`, emailVerifyPending: false, ...data };
+        users.set(u.id, u);
+        return { ...u };
       },
       async update({ where, data }: { where: { id: string }; data: Partial<User> }) {
         const u = [...users.values()].find((x) => x.id === where.id);
@@ -54,22 +79,8 @@ export function makeFakeResetPrisma() {
         return { ...u };
       },
     },
-    passwordResetToken: {
-      async create({ data }: { data: Omit<Token, 'id' | 'usedAt' | 'createdAt'> }) {
-        const t = { id: `t${++n}`, usedAt: null, createdAt: new Date(), ...data };
-        tokens.push(t);
-        return { ...t };
-      },
-      async findUnique({ where }: { where: { tokenHash: string } }) {
-        const t = tokens.find((x) => x.tokenHash === where.tokenHash);
-        return t ? { ...t } : null;
-      },
-      async updateMany({ where, data }: { where: Where; data: Partial<Token> }) {
-        let count = 0;
-        for (const t of tokens) if (matches(t, where)) { Object.assign(t, data); count++; }
-        return { count };
-      },
-    },
+    passwordResetToken: tokenTable(tokens),
+    emailVerificationToken: tokenTable(verifyTokens),
   };
   const prisma = {
     ...throttle.prisma,
@@ -81,10 +92,10 @@ export function makeFakeResetPrisma() {
           ...api,
           authThrottle: throttle.prisma.authThrottle,
           $executeRaw: (strings: TemplateStringsArray, ...v: unknown[]) =>
-            strings.join('?').includes('"PasswordResetToken"') ? rawTokenSql.$executeRaw(strings, ...v) : tx.$executeRaw(strings, ...v),
+            /"(PasswordResetToken|EmailVerificationToken)"/.test(strings.join('?')) ? rawTokenSql.$executeRaw(strings, ...v) : tx.$executeRaw(strings, ...v),
         })
       );
     },
   };
-  return { prisma, users, tokens, throttleRows: throttle.rows, clock };
+  return { prisma, users, tokens, verifyTokens, throttleRows: throttle.rows, clock };
 }
