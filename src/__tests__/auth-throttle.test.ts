@@ -9,7 +9,6 @@ vi.mock('@/lib/prisma', async () => {
 
 import {
   EMAIL_IP_POLICY,
-  EMAIL_POLICY,
   IP_POLICY,
   clientIpFromHeaders,
   emailThrottleKey,
@@ -35,9 +34,9 @@ function fail(times: number, policy = EMAIL_IP_POLICY, start: ThrottleState | nu
 }
 
 describe('sign-in throttle', () => {
-  it('limits: email+IP 5, email 50, IP 20, all per 15 minutes', () => {
-    expect([EMAIL_IP_POLICY.maxFailures, EMAIL_POLICY.maxFailures, IP_POLICY.maxFailures]).toEqual([5, 50, 20]);
-    for (const p of [EMAIL_IP_POLICY, EMAIL_POLICY, IP_POLICY]) expect([p.windowMs, p.lockMs]).toEqual([15 * MIN, 15 * MIN]);
+  it('limits: email+IP 5, IP 20, both per 15 minutes', () => {
+    expect([EMAIL_IP_POLICY.maxFailures, IP_POLICY.maxFailures]).toEqual([5, 20]);
+    for (const p of [EMAIL_IP_POLICY, IP_POLICY]) expect([p.windowMs, p.lockMs]).toEqual([15 * MIN, 15 * MIN]);
   });
 
   it('locks on the 5th attempt within 15 minutes, for 15 minutes', () => {
@@ -94,17 +93,31 @@ describe('reserve before verify (store)', () => {
     expect(fake.current!.rows.get(keys.emailIp)?.failures).toBe(5);
   });
 
-  it('another IP is not locked out by the email+IP lock (email cap is 50)', async () => {
+  it('another IP is not locked out by the email+IP lock', async () => {
     fake.current!.rows.clear();
     const bad = throttleKeys('vert@motorcontrols.com', '203.0.113.7');
     for (let i = 0; i < 10; i++) await reserveSignInAttempt(bad, t0);
     expect(await reserveSignInAttempt(throttleKeys('vert@motorcontrols.com', '198.51.100.9'), t0)).toBe(true);
   });
 
-  it('the email cap locks the email from every IP after 50 attempts', async () => {
+  it('attempts on one email from many IPs never lock that email out from another IP', async () => {
     fake.current!.rows.clear();
-    for (let i = 0; i < 50; i++) await reserveSignInAttempt(throttleKeys('v@motorcontrols.com', `10.0.${i}.1`), t0);
-    expect(await reserveSignInAttempt(throttleKeys('v@motorcontrols.com', '10.9.9.9'), t0)).toBe(false);
+    // 100 attempts: twice the old email-only cap of 50.
+    for (let i = 0; i < 20; i++) {
+      for (let j = 0; j < 5; j++) await reserveSignInAttempt(throttleKeys('v@motorcontrols.com', `10.0.${i}.1`), t0);
+    }
+    expect(await reserveSignInAttempt(throttleKeys('v@motorcontrols.com', '10.9.9.9'), t0)).toBe(true);
+    // Each of those pairs is locked, and nothing keyed on the email alone was written.
+    expect(await reserveSignInAttempt(throttleKeys('v@motorcontrols.com', '10.0.7.1'), t0)).toBe(false);
+    expect(fake.current!.rows.has(throttleKeys('v@motorcontrols.com', '10.0.7.1').email)).toBe(false);
+  });
+
+  it('the email+IP pair locks after 5 attempts, from that IP only', async () => {
+    fake.current!.rows.clear();
+    const keys = throttleKeys('w@motorcontrols.com', '203.0.113.9');
+    for (let i = 0; i < 5; i++) expect(await reserveSignInAttempt(keys, t0)).toBe(true);
+    expect(await reserveSignInAttempt(keys, t0)).toBe(false);
+    expect(await reserveSignInAttempt(throttleKeys('w@motorcontrols.com', '203.0.113.10'), t0)).toBe(true);
   });
 
   it('success clears email and email+IP rows, gives the IP its attempt back, and tolerates missing rows', async () => {
