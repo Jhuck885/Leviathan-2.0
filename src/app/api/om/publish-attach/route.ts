@@ -12,6 +12,7 @@ import {
   type PublishAttachPackRef,
 } from '@/lib/om-publish-attach-server';
 import { OM_PUBLISH_MAX_HTML_BYTES, isPublishDeadlineError } from '@/lib/om-publish-caps';
+import { takeUserLimit } from '@/lib/user-rate-limit';
 
 export const runtime = 'nodejs';
 /** Hobby max; Chromium + two-pass must finish inside this. */
@@ -49,6 +50,8 @@ export async function POST(req: NextRequest) {
     if (!pdfBlobConfigured()) {
       return NextResponse.json({ error: PDF_BLOB_NOT_CONFIGURED }, { status: 503 });
     }
+    const limited = await takeUserLimit('upload', session.user.email);
+    if (limited) return NextResponse.json({ error: limited }, { status: 429 });
     try {
       const result = await handleUpload({
         body: body as HandleUploadBody,
@@ -81,6 +84,11 @@ export async function POST(req: NextRequest) {
       { error: 'Publish stopped. This route is for books with attachments only.' },
       { status: 400 }
     );
+  }
+
+  const limited = await takeUserLimit('publish', session.user.email);
+  if (limited) {
+    return NextResponse.json({ ok: false, error: limited, errors: [limited] }, { status: 429 });
   }
 
   let result;

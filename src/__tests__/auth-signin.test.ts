@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   verify: vi.fn(),
@@ -80,8 +80,15 @@ describe('credentials sign-in', () => {
 });
 
 describe('session lifetime and password-change invalidation', () => {
-  it('15-day rolling session refreshed daily', () => {
-    expect(authOptions.session).toMatchObject({ strategy: 'jwt', maxAge: 15 * 86400, updateAge: 86400 });
+  // These tokens use small epoch times; keep "now" just after them so the 30-day limit is not hit.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('7-day rolling session refreshed daily', () => {
+    expect(authOptions.session).toMatchObject({ strategy: 'jwt', maxAge: 7 * 86400, updateAge: 86400 });
   });
 
   it('stamps authAt at sign-in', async () => {

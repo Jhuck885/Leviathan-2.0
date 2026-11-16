@@ -1,8 +1,9 @@
 // Sign-in throttle kept in Postgres (AuthThrottle). Each attempt is counted
-// against three keys, all hashed so the table holds no raw emails or addresses:
+// against two keys, both hashed so the table holds no raw emails or addresses:
 //   email+IP  5 per 15 min  -> that pair is locked for 15 min
-//   email    50 per 15 min  -> that email is locked for 15 min (spread-out guessing)
 //   IP       20 per 15 min  -> that IP is locked for 15 min
+// There is no lock on the email alone, so attempts from elsewhere cannot lock the
+// account's owner out of signing in from their own address.
 // The attempt is reserved (counted) in one transaction BEFORE the password is
 // checked, so parallel requests cannot run more checks than the limits allow.
 import { createHash } from 'node:crypto';
@@ -16,8 +17,11 @@ export interface ThrottlePolicy {
 
 const MIN = 60 * 1000;
 export const EMAIL_IP_POLICY: ThrottlePolicy = { maxFailures: 5, windowMs: 15 * MIN, lockMs: 15 * MIN };
-export const EMAIL_POLICY: ThrottlePolicy = { maxFailures: 50, windowMs: 15 * MIN, lockMs: 15 * MIN };
 export const IP_POLICY: ThrottlePolicy = { maxFailures: 20, windowMs: 15 * MIN, lockMs: 15 * MIN };
+/** Server PDF renders (Generate PDF) per signed-in user: 30 an hour. */
+export const PUBLISH_USER_POLICY: ThrottlePolicy = { maxFailures: 30, windowMs: 60 * MIN, lockMs: 15 * MIN };
+/** Upload tokens (section PDFs and large print HTML) per signed-in user: 300 an hour. */
+export const UPLOAD_USER_POLICY: ThrottlePolicy = { maxFailures: 300, windowMs: 60 * MIN, lockMs: 15 * MIN };
 /** Register attempts per IP: 10 an hour, counted per request. */
 export const REGISTER_IP_POLICY: ThrottlePolicy = { maxFailures: 10, windowMs: 60 * MIN, lockMs: 15 * MIN };
 
@@ -55,7 +59,9 @@ export function releasedState(prev: ThrottleState, policy: ThrottlePolicy): Thro
   return { failures, windowStart: prev.windowStart, lockedUntil };
 }
 
-export type ThrottleKeyKind = 'email' | 'ip' | 'emailip' | 'resetemail' | 'resetip' | 'pwchangeuserip' | 'registerip' | 'verifyemail' | 'verifyip';
+export type ThrottleKeyKind =
+  | 'email' | 'ip' | 'emailip' | 'resetemail' | 'resetip' | 'pwchangeuserip' | 'registerip' | 'verifyemail' | 'verifyip'
+  | 'publishuser' | 'uploaduser';
 
 export function hashKey(kind: ThrottleKeyKind, value: string): string {
   return `${kind}:${createHash('sha256').update(`${kind}:${value}`).digest('hex')}`;
@@ -105,10 +111,7 @@ export function throttleKeys(normalizedEmail: string, ip: string): ThrottleKeys 
 }
 
 function keyPolicies(keys: ThrottleKeys): Array<[string, ThrottlePolicy]> {
-  const list: Array<[string, ThrottlePolicy]> = [
-    [keys.emailIp, EMAIL_IP_POLICY],
-    [keys.email, EMAIL_POLICY],
-  ];
+  const list: Array<[string, ThrottlePolicy]> = [[keys.emailIp, EMAIL_IP_POLICY]];
   if (keys.ip) list.push([keys.ip, IP_POLICY]);
   // Fixed lock order across requests avoids deadlocks.
   return list.sort((a, b) => (a[0] < b[0] ? -1 : a[0] > b[0] ? 1 : 0));

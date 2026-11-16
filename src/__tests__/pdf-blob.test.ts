@@ -12,6 +12,7 @@ const { getMock, handleUploadMock, delMock, headMock, issueMock, presignMock, No
   session: { email: null as string | null },
 }));
 
+vi.mock('@/lib/user-rate-limit', () => ({ takeUserLimit: async () => null }));
 vi.mock('next-auth', () => ({
   getServerSession: async () => (session.email ? { user: { email: session.email } } : null),
 }));

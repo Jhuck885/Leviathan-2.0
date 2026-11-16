@@ -15,6 +15,7 @@ import {
 } from '@/lib/om-media';
 import { PdfInvalidError, deleteUnsavedPdfBlob, uploadPdfAndScheduleSave } from '@/lib/pdf-blob-client';
 import { renderPdfFirstPageThumb } from '@/lib/pdf-first-page-thumb';
+import { attachOverPublishCapNotice } from '@/lib/om-publish-caps';
 import { mediaWithReconciledAttachIndex } from '@/lib/om-attach-index';
 import { isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
@@ -207,7 +208,10 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       );
       return false;
     }
-    if (file.size > PDF_ATTACH_WARN_BYTES) {
+    const overPublishCap = attachOverPublishCapNotice(file.size);
+    if (overPublishCap) {
+      if (!confirm(overPublishCap)) return false;
+    } else if (file.size > PDF_ATTACH_WARN_BYTES) {
       const ok = confirm(
         `This PDF is ${formatBytes(file.size)}. Large PDFs take longer to upload and to merge into Generate PDF.\n\nContinue?`
       );

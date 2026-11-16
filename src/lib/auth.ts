@@ -20,6 +20,15 @@ import {
 import { UNVERIFIED_ERROR } from './email-verification-shared';
 
 const DAY = 24 * 60 * 60;
+/** A session ends after this long without use (rolling: each day of use extends it). */
+export const SESSION_IDLE_MAX_AGE_S = 7 * DAY;
+/** However much it is used, a session ends this long after sign-in. */
+export const SESSION_ABSOLUTE_MAX_MS = 30 * DAY * 1000;
+
+/** True once a session is older than the absolute limit (authAt is stamped at sign-in). */
+export function isPastSessionLimit(token: JWT, nowMs = Date.now()): boolean {
+  return typeof token.authAt === 'number' && nowMs - token.authAt > SESSION_ABSOLUTE_MAX_MS;
+}
 
 /**
  * A session is stale when the password changed after it signed in.
@@ -86,7 +95,7 @@ export const authOptions: NextAuthOptions = {
   ],
   session: {
     strategy: 'jwt',
-    maxAge: 15 * DAY,
+    maxAge: SESSION_IDLE_MAX_AGE_S,
     updateAge: DAY,
   },
   pages: {
@@ -102,6 +111,8 @@ export const authOptions: NextAuthOptions = {
         return token;
       }
       if (!token.email) return token;
+      // next-auth clears the session cookie when the jwt callback throws.
+      if (isPastSessionLimit(token)) throw new Error('Session ended');
       let account: Awaited<ReturnType<typeof getPasswordChangedAt>>;
       try {
         account = await getPasswordChangedAt(token.email);
