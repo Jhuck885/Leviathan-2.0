@@ -32,7 +32,8 @@ type Props = {
 /**
  * "Manual not found": the builder (and its bar) is gone, so Export working copy is offered here.
  * Mid-session it exports the manual still in memory; at boot, this browser's copy of it. With no
- * copy that has section text, Export is disabled with the reason and the "saved here" line is left out.
+ * copy that has section text, Export is not offered, Dashboard is the primary action and the
+ * "saved here" line is left out.
  * When workingUnavailable is set, show the belongs-to message and Open Master instead (no Export).
  */
 export function OmMissingManual({ documentNumber, live, workingUnavailable = null }: Props) {
@@ -86,28 +87,28 @@ export function OmMissingManual({ documentNumber, live, workingUnavailable = nul
         <p className="text-sm text-gray-600 mb-2">{missingManualMessage(documentNumber)}</p>
         {canExport ? <p className="text-sm text-gray-600 mb-6">{MISSING_ON_SERVER_MESSAGE}</p> : <div className="mb-4" />}
         <div className="flex flex-wrap items-center justify-center gap-2">
-          <button
-            type="button"
-            onClick={onExport}
-            disabled={!canExport}
-            title={canExport ? EXPORT_WORKING_COPY_TITLE : NO_LOCAL_COPY_REASON}
-            aria-describedby={canExport ? undefined : 'om-missing-export-reason'}
-            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-[#1565A3] text-white border border-[#1565A3] hover:bg-[#0F4F82] disabled:opacity-50 disabled:cursor-default"
-          >
-            {EXPORT_WORKING_COPY_LABEL}
-          </button>
+          {canExport ? (
+            <button
+              type="button"
+              onClick={onExport}
+              title={EXPORT_WORKING_COPY_TITLE}
+              className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-[#1565A3] text-white border border-[#1565A3] hover:bg-[#0F4F82]"
+            >
+              {EXPORT_WORKING_COPY_LABEL}
+            </button>
+          ) : null}
           <Link
             href="/dashboard"
-            className="inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded border border-gray-300 bg-white text-mci-charcoal hover:bg-gray-50"
+            className={
+              canExport
+                ? 'inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded border border-gray-300 bg-white text-mci-charcoal hover:bg-gray-50'
+                : 'inline-flex items-center gap-2 text-sm font-semibold px-4 py-2 rounded bg-[#1565A3] text-white border border-[#1565A3] hover:bg-[#0F4F82]'
+            }
           >
             ← Dashboard
           </Link>
         </div>
-        {canExport ? null : (
-          <p id="om-missing-export-reason" className="text-xs text-gray-500 mt-3">
-            {NO_LOCAL_COPY_REASON}
-          </p>
-        )}
+        {canExport ? null : <p className="text-xs text-gray-600 mt-3">{NO_LOCAL_COPY_REASON}</p>}
         {msg ? (
           <p role="status" className="text-xs text-gray-600 mt-3">
             {msg}
