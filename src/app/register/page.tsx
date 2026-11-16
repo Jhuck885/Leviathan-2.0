@@ -75,20 +75,22 @@ export default function RegisterPage() {
             @motorcontrols.com email required. Choose your own password.
           </p>
 
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
+          <label htmlFor="register-name" className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Name (optional)
           </label>
           <input
+            id="register-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2"
           />
 
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
+          <label htmlFor="register-email" className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Work email
           </label>
           <input
+            id="register-email"
             type="email"
             required
             autoComplete="username"
@@ -98,10 +100,11 @@ export default function RegisterPage() {
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2"
           />
 
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
+          <label htmlFor="register-password" className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Password
           </label>
           <input
+            id="register-password"
             type="password"
             required
             autoComplete="new-password"
@@ -112,10 +115,11 @@ export default function RegisterPage() {
           />
           <PasswordRules id="password-rules" password={password} />
 
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
+          <label htmlFor="register-confirm" className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Confirm password
           </label>
           <input
+            id="register-confirm"
             type="password"
             required
             autoComplete="new-password"
