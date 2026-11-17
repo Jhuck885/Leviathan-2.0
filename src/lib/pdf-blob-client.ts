@@ -1,5 +1,5 @@
-import type { MediaMap, SectionPdfAttachment, SectionPdfBlobRef } from './om-media';
-import { PDF_BLOB_PREFIX, PDF_NOT_A_PDF, hasPdfMagic } from './pdf-blob-config';
+import type { MediaMap, SectionPdfBlobRef } from './om-media';
+import { PDF_BLOB_PREFIX } from './pdf-blob-config';
 
 /** Pathnames uploaded in this browser session that no saved draft can reference yet. */
 const uploadedThisSession = new Set<string>();
@@ -152,7 +152,12 @@ export function _trackUploadedForTest(pathname: string): void {
   uploadedThisSession.add(pathname);
 }
 
-async function fetchPdfDataUrl(pathname: string, doFetch: typeof fetch = fetch): Promise<string> {
+/**
+ * Ask the server whether a stored PDF is there and starts with %PDF. The server range-reads
+ * only the first bytes; no PDF bytes reach the browser. Throws the same per-file message
+ * Generate PDF has always shown for a missing or broken stored file.
+ */
+async function checkStoredPdfBlob(pathname: string, doFetch: typeof fetch = fetch): Promise<void> {
   const res = await doFetch('/api/pdf-blobs/file?pathname=' + encodeURIComponent(pathname), {
     cache: 'no-store',
   });
@@ -160,46 +165,32 @@ async function fetchPdfDataUrl(pathname: string, doFetch: typeof fetch = fetch):
   if (!res.ok || typeof data.url !== 'string') {
     throw new Error(data.error || `PDF download failed (${res.status})`);
   }
-  // Direct download from Blob via the short-lived signed URL (no function size cap).
-  const file = await doFetch(data.url, { cache: 'no-store' });
-  if (!file.ok) throw new Error(`PDF download failed (${file.status})`);
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  if (!hasPdfMagic(bytes)) throw new Error(PDF_NOT_A_PDF);
-  let bin = '';
-  for (let i = 0; i < bytes.length; i += 0x8000) {
-    bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
-  }
-  return 'data:application/pdf;base64,' + btoa(bin);
 }
 
-export { fetchPdfDataUrl as _fetchPdfDataUrlForTest };
+export { checkStoredPdfBlob as _checkStoredPdfBlobForTest };
 
 /**
- * Fill in bytes for PDFs that only have a blob reference (e.g. after draft load).
- * Local bytes are never replaced. Returns per-file errors instead of throwing.
+ * Before Generate PDF: confirm every PDF that only has a blob reference (e.g. after draft
+ * load) is stored on the server. Packs with local bytes are not checked. Returns per-file
+ * errors and the ids that failed, instead of throwing.
  */
-export async function hydratePdfBlobs(
+export async function checkPdfBlobs(
   mediaMap: MediaMap,
-  fetchDataUrl: (pathname: string) => Promise<string> = fetchPdfDataUrl
-): Promise<{ mediaMap: MediaMap; errors: string[] }> {
+  check: (pathname: string) => Promise<void> = checkStoredPdfBlob
+): Promise<{ errors: string[]; failedIds: Set<string> }> {
   const errors: string[] = [];
-  const out: MediaMap = { ...mediaMap };
-  for (const [key, media] of Object.entries(mediaMap || {})) {
+  const failedIds = new Set<string>();
+  for (const media of Object.values(mediaMap || {})) {
     if (!media?.pdfs?.length) continue;
-    const pdfs: SectionPdfAttachment[] = [];
     for (const p of media.pdfs) {
-      if ((p.dataUrl && p.dataUrl.length > 32) || !p.blob) {
-        pdfs.push(p);
-        continue;
-      }
+      if ((p.dataUrl && p.dataUrl.length > 32) || !p.blob) continue;
       try {
-        pdfs.push({ ...p, dataUrl: await fetchDataUrl(p.blob.pathname) });
+        await check(p.blob.pathname);
       } catch (err) {
         errors.push(`${p.fileName}: ${err instanceof Error ? err.message : String(err)}`);
-        pdfs.push(p);
+        failedIds.add(p.id);
       }
     }
-    out[key] = { ...media, pdfs };
   }
-  return { mediaMap: out, errors };
+  return { errors, failedIds };
 }

@@ -99,6 +99,7 @@ export async function POST(req: NextRequest) {
       htmlBody: typeof b.htmlBody === 'string' ? b.htmlBody : undefined,
       htmlPathname: typeof b.htmlPathname === 'string' ? b.htmlPathname : undefined,
       packs,
+      ownerEmail: session.user.email,
     });
   } catch (err) {
     // Belt-and-suspenders: deadline should already be {ok:false}, but never leave a bare 500

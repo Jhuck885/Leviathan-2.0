@@ -1,6 +1,6 @@
 /**
  * Browser side of attach-publish: upload oversized HTML, POST packs by Blob pathname,
- * download the finished PDF via signed URL (or local pdfBase64).
+ * download the finished PDF natively from the store (or local pdfBase64).
  */
 import { upload } from '@vercel/blob/client';
 import { OM_PUBLISH_MAX_HTML_BYTES } from './om-publish-caps';
@@ -12,6 +12,11 @@ import {
 } from './om-pdf-publish';
 import { pdfHasPayload, type MediaMap, type SectionPdfAttachment } from './om-media';
 import { downloadPdfBytes } from './om-pdf-write';
+import {
+  publishedPdfDownloadHref,
+  publishedPdfFileName,
+  startNativeDownload,
+} from './om-published-download';
 import type { PublishAttachPackRef } from './om-publish-attach-server';
 
 export type ServerPublishResult = {
@@ -101,6 +106,7 @@ export async function requestAttachPublish(opts: {
     launchMs?: number;
     renderMs?: number;
     url?: string;
+    pathname?: string;
     pdfBase64?: string;
   };
   try {
@@ -118,13 +124,15 @@ export async function requestAttachPublish(opts: {
     throw new Error(msg);
   }
 
-  if (data.url) {
-    const fileRes = await fetch(data.url);
-    if (!fileRes.ok) {
-      throw new Error(`Publish stopped. Signed download failed (HTTP ${fileRes.status}).`);
+  if (data.url && data.pathname) {
+    // The browser's download manager streams the stored PDF to disk; the page never holds it.
+    // Check it is there first so a failed download still stops loud, as before.
+    const href = publishedPdfDownloadHref(data.pathname, opts.title);
+    const check = await fetch(href, { method: 'HEAD', cache: 'no-store' });
+    if (!check.ok) {
+      throw new Error(`Publish stopped. Signed download failed (HTTP ${check.status}).`);
     }
-    const buf = new Uint8Array(await fileRes.arrayBuffer());
-    downloadPdfBytes(buf, `${opts.title}.pdf`);
+    startNativeDownload(href, publishedPdfFileName(opts.title));
   } else if (data.pdfBase64) {
     const bin = atob(data.pdfBase64);
     const bytes = new Uint8Array(bin.length);

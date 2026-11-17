@@ -4,7 +4,6 @@
 // a plain `it(...)` in the fix PR.
 import { describe, it, expect } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
-import { mergePdfPacks } from '@/lib/om-pdf-merge';
 import {
   mediaMapForDraftSave,
   emptyMedia,
@@ -26,14 +25,6 @@ function toDataUrl(b: Uint8Array): string {
 }
 function att(id: string, b: Uint8Array, pageCount?: number): SectionPdfAttachment {
   return { id, fileName: id + '.pdf', dataUrl: toDataUrl(b), byteSize: b.length, pageCount };
-}
-/** Valid PDF with an /Encrypt dictionary added to the trailer (pdf-lib cannot encrypt). */
-async function encryptedPdf(): Promise<Uint8Array> {
-  const s = Buffer.from(await pdfBytes(2)).toString('latin1').replace(
-    '/Root',
-    '/Encrypt << /Filter /Standard /V 1 /R 2 /O (x) /U (y) /P -4 >> /Root'
-  );
-  return new Uint8Array(Buffer.from(s, 'latin1'));
 }
 
 describe('pain point 1: section PDF attach does not survive save/reload', () => {
@@ -63,32 +54,8 @@ describe('pain point 1: section PDF attach does not survive save/reload', () => 
   });
 });
 
-describe('pain point 2: mergePdfPacks', () => {
-  it('sanity: merges two good packs in order', async () => {
-    const r = await mergePdfPacks([att('a', await pdfBytes(2)), att('b', await pdfBytes(3))]);
-    expect(r.ok).toBe(true);
-    expect(r.pageCount).toBe(5);
-  });
-
-  it('reports an error for an encrypted PDF instead of merging it silently (om-pdf-merge.ts:59)', async () => {
-    const r = await mergePdfPacks([att('enc', await encryptedPdf())]);
-    expect(r.errors.length).toBeGreaterThan(0);
-  });
-
-  it('flags a truncated PDF instead of silently merging only part of it (om-pdf-merge.ts:59-63)', async () => {
-    // 2-page pack cut at 70%: pdf-lib recovers 1 page, no error. Today: ok:true, pageCount:3, errors:[].
-    const good = await pdfBytes(2);
-    const r = await mergePdfPacks([att('good', good), att('trunc', good.slice(0, Math.floor(good.length * 0.7)))]);
-    expect(r.errors.length > 0 || r.pageCount === 4).toBe(true);
-  });
-
-  it('does not report ok when one of the packs failed (om-pdf-merge.ts:74-80)', async () => {
-    const corrupt = new Uint8Array(Buffer.from('not a pdf at all, just junk bytes here'));
-    const r = await mergePdfPacks([att('good', await pdfBytes(2)), att('bad', corrupt)]);
-    expect(r.errors.length).toBe(1);
-    expect(r.ok).toBe(false);
-  });
-});
+// Pain point 2 (mergePdfPacks) was removed with dead om-pdf-merge.ts; publish splices packs
+// server-side (om-publish-attach-server.ts), covered by builder-print-attach-publish.test.ts.
 
 describe('pain point 3: TOC page offsets from PDF packs', () => {
   const fixed: FixedSection[] = [
