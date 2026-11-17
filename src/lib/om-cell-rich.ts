@@ -1,24 +1,65 @@
 import { escHtml, SUB_STYLE, SUP_STYLE } from './om-rich-text';
 
-// A table cell keeps its text as typed, {sub}/{sup} marks included (see toggleFieldScript). The cell
-// editor draws those marks as the body editor does (displayLineHtml / serializeRichNode): <sub>/<sup>
-// on screen, the same marks read back. Nothing else is parsed, so every other character stays literal.
+// A table cell keeps its text as typed, its marks included (see toggleFieldScript, toggleFieldStyle). The
+// cell editor draws {b}/{u}/{sub}/{sup} as the body editor does (displayLineHtml / serializeRichNode):
+// <strong>/<u>/<sub>/<sup> on screen, the same marks read back. Nothing else is parsed, so every other
+// character stays literal.
 
-const PAIR = /\{(sub|sup)\}([\s\S]*?)\{\/\1\}/g;
+const MARK = /\{(\/?)(b|u|sub|sup)\}/g;
 const ZWSP = '\u200B';
+const TAG: Record<string, string> = { b: 'strong', u: 'u', sub: 'sub', sup: 'sup' };
+const SCRIPTS = new Set(['sub', 'sup']);
 
-/** Editor HTML for a cell's raw text: only well-formed lower-case {sub}/{sup} pairs are drawn. */
+function openTag(kind: string): string {
+  if (kind === 'b') return '<strong class="om-b" style="font-weight:700">';
+  if (kind === 'u') return '<u class="om-u" style="text-decoration:underline;text-underline-offset:2px">';
+  return `<${kind} class="om-${kind}" style="${kind === 'sub' ? SUB_STYLE : SUP_STYLE}">`;
+}
+
+/**
+ * Indexes of the marks drawn as tags: well-nested lower-case pairs only (a {sub}/{sup} never inside
+ * another one, as the reader expects). Any other mark stays literal text.
+ */
+function drawnMarks(s: string): Set<number> {
+  const drawn = new Set<number>();
+  const open: { kind: string; at: number }[] = [];
+  for (const m of s.matchAll(MARK)) {
+    const at = m.index ?? 0;
+    const kind = m[2];
+    if (!m[1]) {
+      if (SCRIPTS.has(kind) && open.some((o) => SCRIPTS.has(o.kind))) continue;
+      if (open.some((o) => o.kind === kind)) continue;
+      open.push({ kind, at });
+      continue;
+    }
+    const top = open[open.length - 1];
+    if (!top || top.kind !== kind) continue;
+    open.pop();
+    drawn.add(top.at);
+    drawn.add(at);
+  }
+  return drawn;
+}
+
+/** Editor HTML for a cell's raw text: only well-nested lower-case {b}/{u}/{sub}/{sup} pairs are drawn. */
 export function cellEditorHtml(raw: string): string {
   const s = String(raw ?? '');
+  const drawn = drawnMarks(s);
   let html = '';
   let last = 0;
-  for (const m of s.matchAll(PAIR)) {
-    html += escHtml(s.slice(last, m.index));
-    const tag = m[1];
-    // An empty pair (x² on a caret) gets a zero-width space so the caret can sit inside it.
-    const inner = m[2] ? escHtml(m[2]) : ZWSP;
-    html += `<${tag} class="om-${tag}" style="${tag === 'sub' ? SUB_STYLE : SUP_STYLE}">${inner}</${tag}>`;
-    last = (m.index ?? 0) + m[0].length;
+  for (const m of s.matchAll(MARK)) {
+    const at = m.index ?? 0;
+    if (!drawn.has(at)) continue;
+    const kind = m[2];
+    const text = s.slice(last, at);
+    if (m[1]) {
+      // An empty {sub}/{sup} pair (x² on a caret) gets a zero-width space so the caret can sit inside it.
+      html += text ? escHtml(text) : SCRIPTS.has(kind) && html.endsWith(openTag(kind)) ? ZWSP : '';
+      html += `</${TAG[kind]}>`;
+    } else {
+      html += escHtml(text) + openTag(kind);
+    }
+    last = at + m[0].length;
   }
   html += escHtml(s.slice(last));
   // A last empty line needs a break to show (pre-wrap); it reads back as nothing.
@@ -52,14 +93,15 @@ export function readCellEditor(root: HTMLElement): { raw: string; spans: Map<Nod
     // Lines the browser wraps in a div (Enter in some editors) read back as new lines.
     if ((tag === 'div' || tag === 'p') && !first) raw += '\n';
     const script = (tag === 'sub' || tag === 'sup') && !inScript ? tag : null;
-    if (script) raw += `{${script}}`;
+    const mark = script || (tag === 'strong' || tag === 'b' ? 'b' : tag === 'u' ? 'u' : null);
+    if (mark) raw += `{${mark}}`;
     const inner = raw.length;
     const was = inScript;
     if (script) inScript = true;
     [...el.childNodes].forEach((c, i) => visit(c, i === 0));
     inScript = was;
     const innerEnd = raw.length;
-    if (script) raw += `{/${script}}`;
+    if (mark) raw += `{/${mark}}`;
     spans.set(node, { start, inner, innerEnd, end: raw.length });
   };
   [...root.childNodes].forEach((c, i) => visit(c, i === 0));

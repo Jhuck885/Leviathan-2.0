@@ -1069,6 +1069,228 @@ export function applyRichStyle(
   return serializeRichRuns(runsFromChars(chars));
 }
 
+// Two private-use characters mark a selection while its raw offsets go through the body's character model.
+const SEL_START = '\uE000';
+const SEL_END = '\uE001';
+const SEL_MARKS = /[\uE000\uE001]/;
+// A brace token ({b}, {xref:…}, {color:#…}) is never cut: an offset inside one moves to its edge.
+const BRACE_TOKEN = /\{[^{}\n]{0,80}\}/g;
+
+/** One line of toggleFieldStyle (the body styles each line on its own; print draws each line on its own). */
+function toggleLineStyle(
+  value: string,
+  start: number,
+  end: number,
+  kind: 'b' | 'u'
+): { text: string; start: number; end: number } {
+  const raw = String(value || '');
+  let lo = Math.max(0, Math.min(raw.length, Math.min(start, end)));
+  let hi = Math.max(0, Math.min(raw.length, Math.max(start, end)));
+  const unchanged = { text: raw, start: lo, end: hi };
+  if (lo === hi || SEL_MARKS.test(raw)) return unchanged;
+  for (const m of raw.matchAll(BRACE_TOKEN)) {
+    const a = m.index ?? 0;
+    const b = a + m[0].length;
+    if (lo > a && lo < b) lo = a;
+    if (hi > a && hi < b) hi = b;
+  }
+  // Character offsets of the selection in the body's model, read with the two marks in place.
+  const marked = richChars(parseRichRuns(raw.slice(0, lo) + SEL_START + raw.slice(lo, hi) + SEL_END + raw.slice(hi)));
+  const from = marked.findIndex((c) => c.ch === SEL_START);
+  const endAt = marked.findIndex((c) => c.ch === SEL_END);
+  const plain = richChars(parseRichRuns(raw));
+  const rest = marked.filter((c) => !SEL_MARKS.test(c.ch));
+  // The marks must not change how the text reads (a link or token they would break): then no change.
+  if (from < 0 || endAt < from || rest.length !== plain.length || rest.some((c, n) => c.ch !== plain[n].ch)) {
+    return unchanged;
+  }
+  const to = endAt - 1;
+  if (to <= from) return unchanged;
+  const text = applyRichStyle(raw, from, to, kind);
+  // The same selection in the new text: each mark takes the style of the character it sits against.
+  const chars = richChars(parseRichRuns(text));
+  const styleOfChar = (c: RichChar | undefined): Omit<RichChar, 'ch'> => {
+    if (!c) return { b: false, i: false, u: false, color: null, size: null };
+    const { ch: _skip, ...style } = c;
+    void _skip;
+    return style;
+  };
+  const withSel: RichChar[] = [
+    ...chars.slice(0, from),
+    { ...styleOfChar(chars[from] ?? chars[from - 1]), ch: SEL_START },
+    ...chars.slice(from, to),
+    { ...styleOfChar(chars[to - 1] ?? chars[to]), ch: SEL_END },
+    ...chars.slice(to),
+  ];
+  const back = serializeRichRuns(runsFromChars(withSel));
+  const a = back.indexOf(SEL_START);
+  const b = back.indexOf(SEL_END);
+  if (a < 0 || b < a || back.replace(SEL_START, '').replace(SEL_END, '') !== text) {
+    return { text, start: Math.min(lo, text.length), end: Math.min(hi, text.length) };
+  }
+  return { text, start: a, end: b - 1 };
+}
+
+/**
+ * Bold or Underline on the selected part of a plain field (a table cell), as in body text: applyRichStyle,
+ * the body's own selected-character path, line by line as the body does, so a selection toggles exactly as
+ * a body selection does (on unless all of it already has it). A caret (no selection) changes nothing, as in
+ * the body. `start`/`end` and the returned selection are raw offsets into the stored text, marks included.
+ * When something changes, every line of the field is written in the body's form (its marks closed on the
+ * line), as the body editor writes its lines, so the field prints as the editor shows it.
+ */
+export function toggleFieldStyle(
+  value: string,
+  start: number,
+  end: number,
+  kind: 'b' | 'u'
+): { text: string; start: number; end: number } {
+  const raw = String(value || '');
+  const lo = Math.max(0, Math.min(raw.length, Math.min(start, end)));
+  const hi = Math.max(0, Math.min(raw.length, Math.max(start, end)));
+  // A caret, or a highlight of spaces only, changes nothing (no invisible marks).
+  if (lo === hi || !fieldHasText(raw.slice(lo, hi))) return { text: raw, start: lo, end: hi };
+  const lines = raw.split('\n');
+  const out: string[] = [];
+  let first: { line: number; at: number } | null = null;
+  let last: { line: number; at: number } | null = null;
+  let changed = false;
+  let at = 0;
+  lines.forEach((line, n) => {
+    const a = Math.max(lo, at) - at;
+    const b = Math.min(hi, at + line.length) - at;
+    at += line.length + 1;
+    if (b <= a) {
+      out.push(line);
+      return;
+    }
+    const r = toggleLineStyle(line, a, b, kind);
+    if (r.text !== line) changed = true;
+    out.push(r.text);
+    if (!first) first = { line: n, at: r.start };
+    last = { line: n, at: r.end };
+  });
+  if (!changed || !first || !last) return { text: raw, start: lo, end: hi };
+  // Untouched lines are written in the body's form too (marks closed on their line).
+  const touched = new Set(out.map((line, n) => (line !== lines[n] ? n : -1)));
+  const final = out.map((line, n) => (touched.has(n) ? line : canonicalizeRichText(line)));
+  const offset = (p: { line: number; at: number }) =>
+    final.slice(0, p.line).reduce((sum, line) => sum + line.length + 1, 0) + p.at;
+  return { text: final.join('\n'), start: offset(first), end: offset(last) };
+}
+
+function fieldVisibleChars(value: string): RichChar[] {
+  return String(value || '')
+    .split('\n')
+    .flatMap((line) => richChars(parseRichRuns(line)))
+    .filter((c) => c.ch.trim());
+}
+
+/** Every visible character of the field has the style, line by line as it prints (false when it has none). */
+export function fieldAllStyled(value: string, kind: 'b' | 'u'): boolean {
+  const chars = fieldVisibleChars(value);
+  return chars.length > 0 && chars.every((c) => c[kind]);
+}
+
+/** The field shows some text (marks, {br} line breaks and spaces alone do not count). */
+export function fieldHasText(value: string): boolean {
+  return fieldVisibleChars(String(value || '').replace(/\{br\}/gi, ' ')).length > 0;
+}
+
+const BOLD_UNDERLINE_MARK = /^\{\/?[bu]\}$/;
+// Tokens splitRichTextAt carries over a cut as print reads them: bold, underline, sub/superscript, colour, size.
+const SPLITTABLE_MARK = /^\{(?:\/?(?:b|u|sub|sup)|\/color|color:\s*#[0-9A-Fa-f]{3,8}\s*|\/size|size:\s*\d{1,2}\s*)\}$/;
+
+/** The line's {b}/{u} marks open and close on it (print reads each line on its own). */
+function boldUnderlineBalanced(line: string): boolean {
+  const depth: Record<string, number> = { b: 0, u: 0 };
+  for (const m of line.matchAll(/\{(\/?)([bu])\}/g)) {
+    depth[m[2]] += m[1] ? -1 : 1;
+    if (depth[m[2]] < 0) return false;
+  }
+  return depth.b === 0 && depth.u === 0;
+}
+
+/**
+ * Enter in a plain field (a table cell) whose line carries {b}/{u}: the line is cut as the body cuts it
+ * (splitRichTextAt), so a bold or underline run is closed on this line and opened again on the next, and
+ * the field prints as it shows. Sub/superscript, colour and size marks on the line are carried over too.
+ * A {b}/{u} pair the field holds across lines (the old whole-cell Bold on a multi-line cell) is first written
+ * line by line as print reads it (as toggleFieldStyle does), so no half of a pair is left on its own.
+ * Null when the plain cut changes nothing in how it reads (no {b}/{u} on the line) or the line has any
+ * other token ({br}, a link, an alert, ...), which the plain cut keeps byte for byte. A selection is replaced.
+ */
+export function splitFieldLineAt(value: string, start: number, end: number): { text: string; caret: number } | null {
+  const raw = String(value || '');
+  const lo = Math.max(0, Math.min(raw.length, Math.min(start, end)));
+  const hi = Math.max(0, Math.min(raw.length, Math.max(start, end)));
+  const base = raw.slice(0, lo) + raw.slice(hi);
+  const lineStart = base.lastIndexOf('\n', lo - 1) + 1;
+  const lineEnd = base.indexOf('\n', lo) < 0 ? base.length : base.indexOf('\n', lo);
+  const line = base.slice(lineStart, lineEnd);
+  const tokens = [...line.matchAll(BRACE_TOKEN)];
+  const plainCut = (t: string) => SEL_MARKS.test(t) || /\]\(/.test(t) || [...t.matchAll(BRACE_TOKEN)].some((m) => !SPLITTABLE_MARK.test(m[0]));
+  if (!tokens.some((m) => BOLD_UNDERLINE_MARK.test(m[0])) || plainCut(line)) return null;
+  // The other lines: one holding half of a {b}/{u} pair is written as print reads it, others stay as they are.
+  const others = (t: string | null) =>
+    t === null ? [] : t.split('\n').map((l) => (boldUnderlineBalanced(l) ? l : plainCut(l) ? null : canonicalizeRichText(l)));
+  const above = others(lineStart > 0 ? base.slice(0, lineStart - 1) : null);
+  const below = others(lineEnd < base.length ? base.slice(lineEnd + 1) : null);
+  if ([...above, ...below].some((l) => l === null)) return null;
+  let at = lo - lineStart;
+  for (const m of tokens) {
+    const a = m.index ?? 0;
+    if (at > a && at < a + m[0].length) at = a;
+  }
+  const marked = richChars(parseRichRuns(line.slice(0, at) + SEL_START + line.slice(at)));
+  const visible = marked.findIndex((c) => c.ch === SEL_START);
+  const plain = richChars(parseRichRuns(line));
+  const same = (x: RichChar[], y: RichChar[]) =>
+    x.length === y.length &&
+    x.every(
+      (c, n) =>
+        c.ch === y[n].ch &&
+        c.b === y[n].b &&
+        c.u === y[n].u &&
+        c.i === y[n].i &&
+        c.color === y[n].color &&
+        c.size === y[n].size &&
+        (c.script || null) === (y[n].script || null)
+    );
+  if (visible < 0 || !same(marked.filter((c) => c.ch !== SEL_START), plain)) return null;
+  const { before, after } = splitRichTextAt(line, visible);
+  if (!same([...richChars(parseRichRuns(before)), ...richChars(parseRichRuns(after))], plain)) return null;
+  // The caret goes inside the marks reopened on the new line, so typing carries the run on.
+  const reopened = /^(?:\{(?:b|u|sub|sup|color:[^}]*|size:[^}]*)\})*/.exec(after)?.[0].length ?? 0;
+  const head = [...above, before].join('\n') + '\n';
+  const tail = below.length ? '\n' + below.join('\n') : '';
+  return { text: head + after + tail, caret: head.length + reopened };
+}
+
+/** One line with all of its visible text in the style (on) or none of it (off), as setRichBold does for bold. */
+function setLineStyle(raw: string, kind: 'b' | 'u', on: boolean): string {
+  const chars = richChars(parseRichRuns(raw));
+  if (!chars.some((c) => c.ch.trim())) return raw;
+  if (on ? chars.every((c) => c[kind]) : !chars.some((c) => c[kind])) return raw;
+  // applyRichStyle turns a mixed range all on, and an all-on one all off.
+  const allOn = chars.every((c) => c[kind]) ? raw : applyRichStyle(raw, 0, Number.MAX_SAFE_INTEGER, kind);
+  return on ? allOn : applyRichStyle(allOn, 0, Number.MAX_SAFE_INTEGER, kind);
+}
+
+/**
+ * Bold / Underline on the whole field, decided once for all of it as the body's Bold button does
+ * (richAllBold / setRichBold): on unless every visible character already has it, then every line to that.
+ */
+export function toggleWholeFieldStyle(value: string, kind: 'b' | 'u'): string {
+  const raw = String(value || '');
+  const on = !fieldAllStyled(raw, kind);
+  const lines = raw.split('\n');
+  const out = lines.map((line) => setLineStyle(line, kind, on));
+  if (out.every((line, n) => line === lines[n])) return raw;
+  // As toggleFieldStyle: every line in the body's form (its marks closed on the line).
+  return out.map((line, n) => (line !== lines[n] ? line : canonicalizeRichText(line))).join('\n');
+}
+
 // Positions of `[`, `]` and `)` for each markdown link `[label](url)`.
 export type MarkdownLinkSpan = { start: number; close: number; end: number };
 

@@ -70,8 +70,10 @@ import {
   isWrappedUnderline,
   scriptForKey,
   toggleFieldScript,
-  toggleWrappedBold,
-  toggleWrappedUnderline,
+  fieldAllStyled,
+  fieldHasText,
+  toggleFieldStyle,
+  toggleWholeFieldStyle,
   unwrapBold,
   unwrapUnderline,
   wrapBoldIf,
@@ -100,14 +102,20 @@ function GrowingCell({
   const ref = useRef<HTMLTextAreaElement>(null);
   const bold = isWrappedBold(value);
   const underline = isWrappedUnderline(value);
-  // Bold markers are taken off only when the cell is bold as a whole; bold pieces inside an underlined
-  // cell ({u}{b}a{/b} x {b}c{/b}{/u}) stay in the text being edited.
+  // The plain field (text the rich editor would not read back exactly) shows the text without its
+  // whole-cell wraps, drawn by its class; an edit puts them back as they were. The rich editor draws
+  // every {b}/{u} as it prints, whole-cell or part, so it edits the stored text as it is.
   const shown = bold ? unwrapBold(unwrapUnderline(value)) : unwrapUnderline(value);
-  // The editor shows the text without its whole-cell wraps; an edit puts them back as they were.
   const rewrap = (next: string) => wrapBoldIf(wrapUnderlineIf(next, underline), bold);
   const cellClass = `${className}${bold ? ' font-bold' : ''}${underline ? ' underline underline-offset-2' : ''}`;
-  // Ctrl/Cmd+U: the cell's Underline option, as Bold is the cell's own option.
-  const onUnderlineKey = () => onChange(toggleWrappedUnderline(value));
+  // Ctrl/Cmd+B / U in the plain field: on the selection, as in body text. The selection is in the shown
+  // text; the stored text holds it at the same place after its opening wraps, when it holds it unchanged.
+  const onPlainStyleKey = (kind: 'b' | 'u', start: number, end: number) => {
+    const lead = value.indexOf(shown);
+    if (lead < 0 || start === end) return;
+    const next = toggleFieldStyle(value, start + lead, end + lead, kind);
+    if (next.text !== value) onChange(next.text);
+  };
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -143,22 +151,23 @@ function GrowingCell({
       value={shown}
       onChange={(e) => onChange(rewrap(e.target.value))}
       onKeyDown={(e) => {
-        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'u') {
+        const k = e.key.toLowerCase();
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && (k === 'b' || k === 'u')) {
           e.preventDefault();
-          onUnderlineKey();
+          onPlainStyleKey(k, e.currentTarget.selectionStart ?? 0, e.currentTarget.selectionEnd ?? 0);
         }
       }}
       className={cellClass}
       style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none', textAlign: style?.textAlign }}
     />
   );
-  // Sub/superscript shows as it prints, as in body text; the plain field only if the text would not read back exactly.
+  // Bold, underline and sub/superscript show as they print, as in body text; the plain field only if the
+  // text would not read back exactly.
   return (
     <OmRichCell
-      value={shown}
-      onChange={(next) => onChange(rewrap(next))}
-      onUnderline={onUnderlineKey}
-      className={cellClass}
+      value={value}
+      onChange={onChange}
+      className={className}
       style={{ textAlign: style?.textAlign }}
       fallback={plainField}
     />
@@ -172,16 +181,16 @@ function insertCellAlert(rest: string, type: SafetyAlertType): string {
   return body ? `${body}\n${marker}` : marker;
 }
 
-function cellRestIsBold(rest: string): boolean {
-  const texts = parseCellBody(rest).filter((p) => p.kind === 'text' && p.text.trim());
-  if (!texts.length) return false;
-  return texts.every((p) => p.kind === 'text' && isWrappedBold(p.text));
+// Cell options › Bold / Underline: checked when every character of the cell's text has it, as it prints.
+/** The cell has text to bold or underline (an empty cell's Bold / Underline are greyed out, as in body text). */
+function cellRestHasText(rest: string): boolean {
+  return parseCellBody(rest).some((p) => p.kind === 'text' && fieldHasText(p.text));
 }
 
-function cellRestIsUnderlined(rest: string): boolean {
+function cellRestHas(rest: string, kind: 'b' | 'u'): boolean {
   const texts = parseCellBody(rest).filter((p) => p.kind === 'text' && p.text.trim());
   if (!texts.length) return false;
-  return texts.every((p) => p.kind === 'text' && isWrappedUnderline(p.text));
+  return texts.every((p) => p.kind === 'text' && fieldAllStyled(p.text, kind));
 }
 
 interface Props {
@@ -374,6 +383,44 @@ export function SectionMediaControls({
     e.preventDefault();
     rememberCell(tableId, el);
     toggleCellScript(tableId, kind);
+  }
+
+  // The words highlighted in a cell as its Cell options button is pressed (mouse) or reached (keyboard):
+  // the menu takes the focus, so the highlight is read before it does.
+  // The cell's text is kept with it, so a highlight is never applied to text edited since.
+  const cellOptionsSel = useRef<{ key: string; el: HTMLElement; start: number; end: number; value: string } | null>(null);
+  function armCellOptions(key: string, e: { target: EventTarget; type: string; relatedTarget?: EventTarget | null }) {
+    const btn = (e.target as HTMLElement).closest?.('button[aria-label="Cell options"]');
+    if (!btn) return;
+    const td = btn.closest('td');
+    const from = (e.type === 'focus' ? e.relatedTarget : btn.ownerDocument.activeElement) as HTMLElement | null;
+    const field = from && td?.contains(from) ? cellField(from) : null;
+    if (field && field.start !== field.end) {
+      cellOptionsSel.current = { key, el: field.el, start: field.start, end: field.end, value: field.value };
+    } else if (field || e.type !== 'focus' || cellOptionsSel.current?.key !== key) {
+      // Nothing highlighted in the cell (or not reached from it): no saved highlight. Only the focus coming
+      // back from the menu itself keeps the one saved as it opened.
+      cellOptionsSel.current = null;
+    }
+  }
+
+  /**
+   * Cell options › Bold / Underline with part of the cell's text highlighted: that part only, as Bold does
+   * in body text. Returns false when nothing in this cell was highlighted (the option then sets the whole cell),
+   * true when it was (styled, or left alone when the cell's text changed since).
+   */
+  function styleCellSelection(key: string, kind: 'b' | 'u'): boolean {
+    const sel = cellOptionsSel.current;
+    cellOptionsSel.current = null;
+    if (!sel || sel.key !== key || !sel.el.isConnected) return false;
+    const field = cellField(sel.el);
+    if (!field) return false;
+    // The text changed since the words were highlighted: those words are not known any more, so nothing
+    // is styled (not the whole cell either).
+    if (field.value !== sel.value) return true;
+    const next = toggleFieldStyle(field.value, sel.start, sel.end, kind);
+    if (next.text !== field.value) field.write(next.text, next.start, next.end);
+    return true;
   }
 
   function insertCellSymbol(tableId: string, symbol: string) {
@@ -1093,7 +1140,13 @@ export function SectionMediaControls({
                     const cellImg = tableCellImage(tbl, ri, ci);
                     const cellImgSrc = safeImageSrc(cellImg);
                     return (
-                    <td key={ci} rowSpan={span} className="border border-gray-200 p-0 align-top">
+                    <td
+                      key={ci}
+                      rowSpan={span}
+                      className="border border-gray-200 p-0 align-top"
+                      onMouseDownCapture={(e) => armCellOptions(`${tbl.id}:${ri}:${ci}`, e)}
+                      onFocusCapture={(e) => armCellOptions(`${tbl.id}:${ri}:${ci}`, e)}
+                    >
                       {showImageField ? (
                         <div className="px-1 pt-1">
                           {cellImg && !cellImgSrc ? (
@@ -1242,16 +1295,20 @@ export function SectionMediaControls({
                             {
                               kind: 'check',
                               label: 'Bold',
-                              checked: cellRestIsBold(parsed.rest),
+                              checked: cellRestHas(parsed.rest, 'b'),
+                              ...(cellRestHasText(parsed.rest) ? {} : { disabled: true, reason: 'Type text in the cell first' }),
                               onSelect: () =>
-                                writeCell(mapCellBodyText(parsed.rest, toggleWrappedBold), parsed.choices),
+                                styleCellSelection(`${tbl.id}:${ri}:${ci}`, 'b') ||
+                                writeCell(mapCellBodyText(parsed.rest, (t) => toggleWholeFieldStyle(t, 'b')), parsed.choices),
                             },
                             {
                               kind: 'check',
                               label: 'Underline',
-                              checked: cellRestIsUnderlined(parsed.rest),
+                              checked: cellRestHas(parsed.rest, 'u'),
+                              ...(cellRestHasText(parsed.rest) ? {} : { disabled: true, reason: 'Type text in the cell first' }),
                               onSelect: () =>
-                                writeCell(mapCellBodyText(parsed.rest, toggleWrappedUnderline), parsed.choices),
+                                styleCellSelection(`${tbl.id}:${ri}:${ci}`, 'u') ||
+                                writeCell(mapCellBodyText(parsed.rest, (t) => toggleWholeFieldStyle(t, 'u')), parsed.choices),
                             },
                             { kind: 'separator' },
                             ...(['left', 'center', 'right'] as const).map((a) => ({

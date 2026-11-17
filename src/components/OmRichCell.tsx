@@ -9,13 +9,14 @@ import {
   RICH_CELL_KEY,
   type RichCellHandle,
 } from '@/lib/om-cell-rich';
+import { splitFieldLineAt, toggleFieldStyle } from '@/lib/om-rich-text';
 
 type Snap = { raw: string; start: number; end: number };
 
 /**
- * A table cell's text editor: sub/superscript shows as it prints (as in body text), the stored text
- * keeps its {sub}/{sup} marks byte for byte. A value that would not read back exactly stays in the
- * plain field (`fallback`), so no stored text is ever rewritten.
+ * A table cell's text editor: bold, underline and sub/superscript show as they print (as in body text),
+ * the stored text keeps its {b}/{u}/{sub}/{sup} marks byte for byte. A value that would not read back
+ * exactly stays in the plain field (`fallback`), so no stored text is ever rewritten.
  */
 export function OmRichCell({
   value,
@@ -23,12 +24,9 @@ export function OmRichCell({
   className,
   style,
   fallback,
-  onUnderline,
 }: {
   value: string;
   onChange: (next: string) => void;
-  /** Ctrl/Cmd+U: the cell's own Underline option (no inline marks in a cell). */
-  onUnderline?: () => void;
   className: string;
   style?: CSSProperties;
   fallback: () => React.ReactNode;
@@ -115,6 +113,15 @@ export function OmRichCell({
     select(snap.start, snap.end);
   }
 
+  // A new line inside a bold or underline run closes the run on this line and reopens it on the next (as
+  // body text does, splitRichTextAt), so the new line prints as it shows.
+  function newLine() {
+    const { start, end } = selection();
+    const cut = splitFieldLineAt(current(), start, end);
+    if (cut) write(cut.text, cut.caret, cut.caret);
+    else splice('\n');
+  }
+
   function splice(text: string) {
     const { start, end } = selection();
     const raw = current();
@@ -153,7 +160,7 @@ export function OmRichCell({
         }
         if (kind === 'insertParagraph' || kind === 'insertLineBreak') {
           e.preventDefault();
-          splice('\n');
+          newLine();
           return;
         }
         // Snapshot before a typing burst, so Ctrl+Z steps back a word or so at a time.
@@ -173,6 +180,13 @@ export function OmRichCell({
         onChangeRef.current(raw);
       }}
       onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+          // Enter / Shift+Enter: one new line, written here (the browser would add its own blocks). Not the
+          // Enter that commits an IME word (keyCode 229 in Safari, where isComposing is already false).
+          e.preventDefault();
+          newLine();
+          return;
+        }
         const mod = e.ctrlKey || e.metaKey;
         if (!mod || e.altKey) return;
         const k = e.key.toLowerCase();
@@ -182,12 +196,14 @@ export function OmRichCell({
         } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
           e.preventDefault();
           restore(redo.current, undo.current);
-        } else if (k === 'u' && onUnderline) {
-          // Underline is the cell's own option, next to Bold: it wraps the whole cell, not a selection.
+        } else if (k === 'b' || k === 'u') {
+          // Bold / Underline on the selection, as in body text (a caret alone changes nothing).
           e.preventDefault();
-          onUnderline();
-        } else if (k === 'b' || k === 'i' || k === 'u') {
-          // No inline bold/italic/underline in a cell (bold is the cell's own option): keep the text plain.
+          const { start, end } = selection();
+          const next = toggleFieldStyle(current(), start, end, k);
+          if (next.text !== current()) write(next.text, next.start, next.end);
+        } else if (k === 'i') {
+          // No italic in a cell: keep the browser from adding its own.
           e.preventDefault();
         }
       }}
