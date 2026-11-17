@@ -9,6 +9,7 @@ import {
   PDF_PACK_SECTION_IDS,
   getMedia,
   pdfHasPayload,
+  pdfIsAvailable,
   type MediaMap,
   type SectionPdfAttachment,
 } from './om-media';
@@ -53,7 +54,7 @@ export function collectDeclaredPdfAttachments(mediaMap: MediaMap): SectionPdfAtt
 
 /**
  * Attachments grouped by section, in pack-section order then remaining keys.
- * Only pdfs with payload; duplicates by id skipped (first wins).
+ * Only pdfs with session bytes or a stored file; duplicates by id skipped (first wins).
  */
 export function collectOrderedPdfAttachmentsBySection(
   mediaMap: MediaMap
@@ -63,7 +64,7 @@ export function collectOrderedPdfAttachmentsBySection(
   const add = (key: string) => {
     const pdfs: SectionPdfAttachment[] = [];
     (getMedia(mediaMap, key).pdfs || []).forEach((p) => {
-      if (seen.has(p.id) || !pdfHasPayload(p)) return;
+      if (seen.has(p.id) || !pdfIsAvailable(p)) return;
       seen.add(p.id);
       pdfs.push(p);
     });
@@ -391,14 +392,18 @@ export function stampAttachIndexPages(
   });
 }
 
-/** List every attachment that cannot be published (no payload / hydrate error). */
+/**
+ * List every attachment that cannot be published: no session bytes and no stored file
+ * (e.g. an imported book listing a PDF), or a stored file the server check rejected.
+ */
 export function listUnpublishableAttachments(
   attachments: SectionPdfAttachment[],
-  hydrateErrors: string[] = []
+  checkErrors: string[] = [],
+  failedIds: ReadonlySet<string> = new Set()
 ): string[] {
-  const errors = [...hydrateErrors];
+  const errors = [...checkErrors];
   attachments.forEach((p) => {
-    if (!pdfHasPayload(p)) {
+    if (!pdfIsAvailable(p) || failedIds.has(p.id)) {
       errors.push(`${p.fileName}: no file data in this session. Re-attach it.`);
     }
   });

@@ -1,9 +1,9 @@
 import {
   type MediaMap,
   type SectionPdfAttachment,
-  pdfHasPayload,
+  pdfIsAvailable,
 } from './om-media';
-import { hydratePdfBlobs } from './pdf-blob-client';
+import { checkPdfBlobs } from './pdf-blob-client';
 import {
   collectDeclaredPdfAttachments,
   listUnpublishableAttachments,
@@ -712,19 +712,23 @@ export async function exportOmPdf(
   const brandBlue = brandTableBlue(brand);
   const PRINT_CSS = buildPrintCss(brandBlue, brand, bodyPxFromHtml(htmlBody));
 
-  // PDFs saved to Blob come back from drafts as references; fetch their bytes first.
+  // PDFs saved to Blob come back from drafts as references. The server checks each stored
+  // file is there (no bytes come to the browser); publish reads them server-side by pathname.
   // Hidden sections are left out of the published attachment pages, as they are out of the TOC.
   const visibleMedia = mediaMap ? withoutHiddenSections(mediaMap, sectionOverrides) : undefined;
-  const hydrated = visibleMedia ? await hydratePdfBlobs(visibleMedia) : { mediaMap, errors: [] as string[] };
-  // Declared = every listed attachment (incl. missing bytes). Ready = has session payload.
-  const declared: SectionPdfAttachment[] = hydrated.mediaMap
-    ? collectDeclaredPdfAttachments(hydrated.mediaMap)
+  const checked = visibleMedia
+    ? await checkPdfBlobs(visibleMedia)
+    : { errors: [] as string[], failedIds: new Set<string>() };
+  const packMedia = visibleMedia ?? mediaMap;
+  // Declared = every listed attachment (incl. missing files). Ready = session bytes or stored file.
+  const declared: SectionPdfAttachment[] = packMedia
+    ? collectDeclaredPdfAttachments(packMedia)
     : [];
-  const ready = declared.filter(pdfHasPayload);
+  const ready = declared.filter((p) => pdfIsAvailable(p) && !checked.failedIds.has(p.id));
   const baseName = (filename || 'O&M').replace(/\.pdf$/i, '');
   let packsMerged = false;
   let packPages = 0;
-  let packErrors: string[] = listUnpublishableAttachments(declared, hydrated.errors);
+  let packErrors: string[] = listUnpublishableAttachments(declared, checked.errors, checked.failedIds);
 
   // Fail loud before opening a print window: never produce a PDF missing an attachment.
   if (declared.length && packErrors.length) {
@@ -737,7 +741,7 @@ export async function exportOmPdf(
 
   // Attach path: prepare print DOM (same PREPARE steps), then server Chromium + splice.
   // No print() / print dialog; no Save as PDF / Microsoft Print to PDF hint on this path.
-  const useAttachPublish = !!(ready.length && hydrated.mediaMap);
+  const useAttachPublish = !!(ready.length && packMedia);
 
   const openPrepareWindow = (allowHiddenFrame: boolean): Window => {
     const opened = window.open('', '_blank');
@@ -916,10 +920,10 @@ export async function exportOmPdf(
     console.warn('Merged cell page split failed', err);
   }
 
-  if (useAttachPublish && hydrated.mediaMap) {
+  if (useAttachPublish && packMedia) {
     try {
       const preparedHtml = (w.document.getElementById('om-root') as HTMLElement).innerHTML;
-      const packs = await buildPackRefs(hydrated.mediaMap);
+      const packs = await buildPackRefs(packMedia);
       const published = await requestAttachPublish({
         title: baseName,
         printCss: PRINT_CSS,
