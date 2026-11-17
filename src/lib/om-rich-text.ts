@@ -405,8 +405,22 @@ const UNDERLINE_OPEN = '{u}';
 const UNDERLINE_CLOSE = '{/u}';
 const UNDERLINE_WRAP = /^\{u\}([\s\S]*)\{\/u\}$/;
 
+// For the underline helpers only: the text is bold as a whole when its opening {b} closes at its final {/b}.
+// "{b}a{/b}x{b}c{/b}" is two bold pieces, not one wrap. (isWrappedBold keeps main's broader reading.)
+function boldWrapsWhole(raw: string): boolean {
+  const text = canonicalBoldUnderline(raw).trim();
+  if (!BOLD_WRAP.test(text)) return false;
+  const marks = /\{(\/?)b\}/g;
+  let depth = 0;
+  for (let m = marks.exec(text); m; m = marks.exec(text)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return m.index + m[0].length === text.length;
+  }
+  return false;
+}
+
 function insideBold(raw: string): string {
-  return isWrappedBold(raw) ? unwrapBold(raw) : canonicalBoldUnderline(raw);
+  return boldWrapsWhole(raw) ? unwrapBold(raw) : canonicalBoldUnderline(raw);
 }
 
 export function isWrappedUnderline(raw: string): boolean {
@@ -418,13 +432,12 @@ export function unwrapUnderline(raw: string): string {
   const text = canonicalBoldUnderline(raw);
   if (!isWrappedUnderline(text)) return text;
   const inner = insideBold(text).trim().match(UNDERLINE_WRAP)![1];
-  return isWrappedBold(text) ? `${BOLD_OPEN}${inner}${BOLD_CLOSE}` : inner;
+  return boldWrapsWhole(text) ? `${BOLD_OPEN}${inner}${BOLD_CLOSE}` : inner;
 }
 
 export function wrapUnderlineIf(raw: string, on: boolean): string {
-  const bold = isWrappedBold(raw);
-  // Inside a whole-text underline, bold pieces stay unless the text is bold as a whole.
-  const plain = bold ? insideBold(unwrapUnderline(raw)) : unwrapUnderline(raw);
+  const bold = boldWrapsWhole(raw);
+  const plain = insideBold(unwrapUnderline(raw));
   const inner = on ? `${UNDERLINE_OPEN}${plain}${UNDERLINE_CLOSE}` : plain;
   return bold ? `${BOLD_OPEN}${inner}${BOLD_CLOSE}` : inner;
 }

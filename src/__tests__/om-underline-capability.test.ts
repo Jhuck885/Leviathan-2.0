@@ -389,18 +389,6 @@ describe('Editing an underlined cell keeps bold pieces inside it', () => {
   type Edit = (el: HTMLElement) => void;
   const atEnd: Edit = (el) => el.appendChild(document.createTextNode(' 2'));
   const atStart: Edit = (el) => el.insertBefore(document.createTextNode('z '), el.firstChild);
-  // Change the text "x" (between the two bold pieces) to "y".
-  const xToY: Edit = (el) => {
-    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
-    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-      const t = n as Text;
-      if (t.data.includes('x')) {
-        t.data = t.data.replace('x', 'y');
-        return;
-      }
-    }
-    throw new Error('no x in ' + el.innerHTML);
-  };
   async function mountCell(cell: string) {
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -438,17 +426,64 @@ describe('Editing an underlined cell keeps bold pieces inside it', () => {
     unmount();
     return out;
   }
-  const PIECES = '{u}{b}a{/b}x{b}c{/b}{/u}';
-  const SHOWN = '{b}a{/b}x{b}c{/b}';
+  // Replace the first `from` in the cell's text with `to`.
+  const change = (from: string, to: string): Edit => (el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const t = n as Text;
+      if (t.data.includes(from)) {
+        t.data = t.data.replace(from, to);
+        return;
+      }
+    }
+    throw new Error(`no ${from} in ${el.innerHTML}`);
+  };
+  async function underlineOffOn(cell: string, shown: string, how: 'menu' | 'key') {
+    const seen: string[] = [];
+    // With the underline off, the cell editor shows the text as main does for two bold pieces (out of scope).
+    for (const field of [shown, unwrapBold(shown)]) {
+      const m = await mountCell(seen.length ? seen[0] : cell);
+      const el = findTableField(m.host, field);
+      expect(el, `field showing ${field}`).toBeTruthy();
+      if (how === 'key') await fire(el, 'keydown', { key: 'u', ctrlKey: true });
+      else {
+        await act(async () => el.closest('td')!.querySelector<HTMLButtonElement>('button[aria-label="Cell options"]')!.click());
+        const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent?.replace('✓', '').trim() === 'Underline')!;
+        await act(async () => item.click());
+      }
+      seen.push(m.stored());
+      unmount();
+    }
+    return seen;
+  }
 
-  it('two bold pieces in a whole-cell underline: an edit in the middle, at the start and at the end keeps both', async () => {
-    expect(await editCell(PIECES, SHOWN, xToY)).toBe('{u}{b}a{/b}y{b}c{/b}{/u}');
-    expect(await editCell(PIECES, SHOWN, atStart)).toBe('{u}z {b}a{/b}x{b}c{/b}{/u}');
-    expect(await editCell(PIECES, SHOWN, atEnd)).toBe('{u}{b}a{/b}x{b}c{/b} 2{/u}');
+  const CASES = [
+    { cell: '{u}{b}a{/b}x{b}c{/b}{/u}', shown: '{b}a{/b}x{b}c{/b}' },
+    { cell: '{u}{b}a{/b}{b}c{/b}{/u}', shown: '{b}a{/b}{b}c{/b}' },
+  ];
+  CASES.forEach(({ cell, shown }) => {
+    const inU = (s: string) => `{u}${s}{/u}`;
+    it(`${cell}: edits inside the first bold piece, at the start and at the end keep both pieces`, async () => {
+      expect(await editCell(cell, shown, change('a', 'aa'))).toBe(inU(shown.replace('a', 'aa')));
+      expect(await editCell(cell, shown, atStart)).toBe(inU(`z ${shown}`));
+      expect(await editCell(cell, shown, atEnd)).toBe(inU(`${shown} 2`));
+      expect(await editCell(cell, shown, change('c', 'cc'))).toBe(inU(shown.replace('c', 'cc')));
+    });
+
+    it(`${cell}: Underline off then on (menu and Ctrl+U) gives the cell back, bold pieces kept`, async () => {
+      expect(toggleWrappedUnderline(cell)).toBe(shown);
+      expect(toggleWrappedUnderline(toggleWrappedUnderline(cell))).toBe(cell);
+      expect(await underlineOffOn(cell, shown, 'menu')).toEqual([shown, cell]);
+      expect(await underlineOffOn(cell, shown, 'key')).toEqual([shown, cell]);
+    });
+  });
+
+  it('{u}{b}a{/b}x{b}c{/b}{/u}: an edit in the middle (x to y) keeps both pieces', async () => {
+    expect(await editCell(CASES[0].cell, CASES[0].shown, change('x', 'y'))).toBe('{u}{b}a{/b}y{b}c{/b}{/u}');
   });
 
   it('the same pieces in a cell that is also bold as a whole keep their marks on edit', async () => {
-    expect(await editCell(`{b}${PIECES}{/b}`, SHOWN, xToY)).toBe(`{b}{u}{b}a{/b}y{b}c{/b}{/u}{/b}`);
+    expect(await editCell(`{b}${CASES[0].cell}{/b}`, CASES[0].shown, change('x', 'y'))).toBe('{b}{u}{b}a{/b}y{b}c{/b}{/u}{/b}');
   });
 
   it('bold-only, {b}{u}…{/u}{/b}, {u}{b}…{/b}{/u} and {u}-only cells edit as before', async () => {
@@ -460,19 +495,9 @@ describe('Editing an underlined cell keeps bold pieces inside it', () => {
     expect(await editCell('{u}Gate valve{/u}', 'Gate valve', atStart)).toBe('{u}z Gate valve{/u}');
   });
 
-  it('Underline off (menu or Ctrl+U) on that cell keeps both bold pieces', async () => {
-    expect(toggleWrappedUnderline(PIECES)).toBe(SHOWN);
-    const menu = await mountCell(PIECES);
-    const field = findTableField(menu.host, SHOWN);
-    await act(async () => field.closest('td')!.querySelector<HTMLButtonElement>('button[aria-label="Cell options"]')!.click());
-    const under = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent?.replace('✓', '').trim() === 'Underline')!;
-    await act(async () => under.click());
-    expect(menu.stored()).toBe(SHOWN);
-    unmount();
-    const key = await mountCell(PIECES);
-    await fire(findTableField(key.host, SHOWN), 'keydown', { key: 'u', ctrlKey: true });
-    expect(key.stored()).toBe(SHOWN);
-    unmount();
+  it('main\'s Bold reading of two bold pieces with no underline is unchanged', () => {
+    expect(isWrappedBold('{b}a{/b}x{b}c{/b}')).toBe(true);
+    expect(toggleWrappedBold('{b}a{/b}x{b}c{/b}')).toBe('a{/b}x{b}c');
   });
 });
 
