@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const { getMock, headMock, delMock, uploadMock, NotFound, session } = vi.hoisted(() => ({
+const { getMock, headMock, delMock, uploadMock, limitMock, NotFound, session } = vi.hoisted(() => ({
+  limitMock: vi.fn(),
   getMock: vi.fn(),
   headMock: vi.fn(),
   delMock: vi.fn(),
@@ -16,7 +17,9 @@ vi.mock('next-auth', () => ({
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@vercel/blob', () => ({ get: getMock, head: headMock, del: delMock, BlobNotFoundError: NotFound }));
 vi.mock('@vercel/blob/client', () => ({ upload: uploadMock }));
+vi.mock('@/lib/user-rate-limit', () => ({ takeUserLimit: limitMock }));
 
+import { PDFDocument } from 'pdf-lib';
 import { POST } from '@/app/api/pdf-blobs/verify/route';
 import { PdfInvalidError, uploadPdfAndScheduleSave, uploadPdfToBlob, verifyUploadedPdf } from '@/lib/pdf-blob-client';
 
@@ -27,7 +30,8 @@ const stream = (text: string) => new Blob([text]).stream();
 beforeEach(() => {
   session.email = 'writer@motorcontrols.com';
   process.env.BLOB_READ_WRITE_TOKEN = 'test-token';
-  [getMock, headMock, delMock, uploadMock].forEach((m) => m.mockReset());
+  [getMock, headMock, delMock, uploadMock, limitMock].forEach((m) => m.mockReset());
+  limitMock.mockResolvedValue(null);
 });
 afterEach(() => {
   delete process.env.BLOB_READ_WRITE_TOKEN;
@@ -35,6 +39,15 @@ afterEach(() => {
 });
 
 describe('POST /api/pdf-blobs/verify', () => {
+  it('is limited per user like the upload token, before reading the file', async () => {
+    limitMock.mockResolvedValue('Too many uploads in the last hour. Try again in 15 minutes.');
+    const res = await POST(req({ pathname: 'om-pdfs/a-x.pdf' }));
+    expect(res.status).toBe(429);
+    expect(limitMock).toHaveBeenCalledWith('upload', 'writer@motorcontrols.com');
+    expect(getMock).not.toHaveBeenCalled();
+    expect(headMock).not.toHaveBeenCalled();
+  });
+
   it('requires a signed-in user', async () => {
     session.email = null;
     expect((await POST(req({ pathname: 'om-pdfs/a.pdf' }))).status).toBe(401);
@@ -45,6 +58,31 @@ describe('POST /api/pdf-blobs/verify', () => {
     getMock.mockResolvedValueOnce({ statusCode: 206, stream: stream('%PDF-1.7\n...') });
     const res = await POST(req({ pathname: 'om-pdfs/a.pdf' }));
     expect(res.status).toBe(200);
+    expect(delMock).not.toHaveBeenCalled();
+  });
+
+  it('returns the page count read on the server', async () => {
+    const doc = await PDFDocument.create();
+    doc.addPage();
+    doc.addPage([792, 612]);
+    doc.addPage();
+    const bytes = await doc.save();
+    getMock
+      .mockResolvedValueOnce({ statusCode: 206, stream: new Blob([bytes.slice(0, 16) as BlobPart]).stream() })
+      .mockResolvedValueOnce({ statusCode: 200, stream: new Blob([bytes as BlobPart]).stream() });
+    const res = await POST(req({ pathname: 'om-pdfs/three.pdf' }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, pageCount: 3 });
+    expect(getMock.mock.calls[1][0]).toBe('om-pdfs/three.pdf');
+  });
+
+  it('a PDF whose pages cannot be counted still passes, with no count', async () => {
+    getMock
+      .mockResolvedValueOnce({ statusCode: 206, stream: stream('%PDF-1.7\n...') })
+      .mockResolvedValueOnce({ statusCode: 200, stream: stream('%PDF-1.7\nbroken') });
+    const res = await POST(req({ pathname: 'om-pdfs/broken.pdf' }));
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, pageCount: null });
     expect(delMock).not.toHaveBeenCalled();
   });
 
@@ -71,10 +109,30 @@ describe('client upload + verify', () => {
 
   it('a valid PDF returns the blob reference', async () => {
     uploadMock.mockResolvedValueOnce({ pathname: 'om-pdfs/a-x.pdf' });
-    const fetchMock = vi.fn(async () => new Response('{"ok":true}', { status: 200 }));
+    const fetchMock = vi.fn(async () => new Response('{"ok":true,"pageCount":7}', { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
-    expect(await uploadPdfToBlob(file)).toEqual({ pathname: 'om-pdfs/a-x.pdf', size: 10 });
+    const onPageCount = vi.fn();
+    expect(await uploadPdfToBlob(file, { onPageCount })).toEqual({ pathname: 'om-pdfs/a-x.pdf', size: 10 });
     expect(fetchMock).toHaveBeenCalledWith('/api/pdf-blobs/verify', expect.objectContaining({ method: 'POST' }));
+    expect(onPageCount).toHaveBeenCalledWith(7);
+  });
+
+  it('the scheduled save path hands the server page count back', async () => {
+    const onPageCount = vi.fn();
+    uploadMock.mockResolvedValueOnce({ pathname: 'om-pdfs/a-c.pdf' });
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('{"ok":true,"pageCount":2}', { status: 200 })));
+    const ref = await uploadPdfAndScheduleSave(file, { schedule: (fn) => fn(), requestSave: vi.fn(), onPageCount });
+    expect(ref).toEqual({ pathname: 'om-pdfs/a-c.pdf', size: 10 });
+    expect(onPageCount).toHaveBeenCalledWith(2);
+  });
+
+  it('verify gives the count only when it is a positive whole number', async () => {
+    const f = (body: string) => vi.fn(async () => new Response(body, { status: 200 })) as unknown as typeof fetch;
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f('{"ok":true,"pageCount":12}'), noWait)).resolves.toBe(12);
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f('{"ok":true,"pageCount":null}'), noWait)).resolves.toBeNull();
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f('{"ok":true}'), noWait)).resolves.toBeNull();
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f('{"ok":true,"pageCount":0}'), noWait)).resolves.toBeNull();
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f('not json'), noWait)).resolves.toBeNull();
   });
 
   it('a non-PDF throws PdfInvalidError (no reference)', async () => {
@@ -110,7 +168,7 @@ describe('client upload + verify', () => {
 
   it('404 then 200 passes after a retry', async () => {
     const f = seq(404, 200);
-    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f, noWait)).resolves.toBeUndefined();
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f, noWait)).resolves.toBeNull();
     expect(f).toHaveBeenCalledTimes(2);
   });
 
@@ -118,7 +176,7 @@ describe('client upload + verify', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
     const wait = vi.fn(async (ms: number) => void ms);
     const f = seq(404);
-    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f, wait)).resolves.toBeUndefined();
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', f, wait)).resolves.toBeNull();
     expect(f).toHaveBeenCalledTimes(3);
     expect(wait.mock.calls.map((c) => c[0])).toEqual([500, 1000]);
     expect(warn.mock.calls[0][0]).not.toContain('om-pdfs');
@@ -127,8 +185,8 @@ describe('client upload + verify', () => {
 
   it('a 502 or a network error still passes', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
-    await expect(verifyUploadedPdf('om-pdfs/a.pdf', seq(502), noWait)).resolves.toBeUndefined();
-    await expect(verifyUploadedPdf('om-pdfs/a.pdf', seq('net'), noWait)).resolves.toBeUndefined();
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', seq(502), noWait)).resolves.toBeNull();
+    await expect(verifyUploadedPdf('om-pdfs/a.pdf', seq('net'), noWait)).resolves.toBeNull();
     warn.mockRestore();
   });
 

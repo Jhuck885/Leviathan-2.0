@@ -11,6 +11,8 @@ export type UploadPdfToBlobOptions = {
   onUploadProgress?: (event: PdfUploadProgress) => void;
   /** Forwarded to @vercel/blob/client upload — abort cancels the in-flight PUT. */
   abortSignal?: AbortSignal;
+  /** Page count the server read from the stored file (null when the check could not count). */
+  onPageCount?: (pageCount: number | null) => void;
 };
 
 /** Upload a PDF to the private store via the auth-gated token route. Throws with a readable message. */
@@ -29,7 +31,8 @@ export async function uploadPdfToBlob(
   });
   uploadedThisSession.add(res.pathname);
   try {
-    await verifyUploadedPdf(res.pathname);
+    const pageCount = await verifyUploadedPdf(res.pathname);
+    opts.onPageCount?.(pageCount);
   } catch (err) {
     if (err instanceof PdfInvalidError) uploadedThisSession.delete(res.pathname);
     throw err;
@@ -48,7 +51,9 @@ export class PdfInvalidError extends Error {
 }
 
 /**
- * Ask the server to check the %PDF header of a just-uploaded blob (deleted there if invalid).
+ * Ask the server to check the %PDF header of a just-uploaded blob (deleted there if invalid)
+ * and count its pages, so the browser never reads the file. Resolves to the page count, or
+ * null when the server could not give one.
  * Only a 415 rejects the attach. A 404 is retried (the blob may not be readable yet); a
  * persistent 404, any other status or a network error lets the attach proceed, since the
  * file route still checks %PDF when the PDF is read.
@@ -57,12 +62,13 @@ export async function verifyUploadedPdf(
   pathname: string,
   doFetch: typeof fetch = fetch,
   wait: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms))
-): Promise<void> {
+): Promise<number | null> {
   const delays = [500, 1000];
   for (let attempt = 0; ; attempt++) {
     let status: number;
+    let res: Response;
     try {
-      const res = await doFetch('/api/pdf-blobs/verify', {
+      res = await doFetch('/api/pdf-blobs/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ pathname }),
@@ -70,16 +76,20 @@ export async function verifyUploadedPdf(
       status = res.status;
     } catch {
       console.warn('PDF verify unavailable (network error); attaching anyway.');
-      return;
+      return null;
     }
-    if (status >= 200 && status < 300) return;
+    if (status >= 200 && status < 300) {
+      const data = (await res.json().catch(() => ({}))) as { pageCount?: unknown };
+      const n = data?.pageCount;
+      return typeof n === 'number' && Number.isInteger(n) && n > 0 ? n : null;
+    }
     if (status === 415) throw new PdfInvalidError();
     if (status === 404 && attempt < delays.length) {
       await wait(delays[attempt]);
       continue;
     }
     console.warn('PDF verify returned ' + status + '; attaching anyway.');
-    return;
+    return null;
   }
 }
 
@@ -92,6 +102,7 @@ type UploadAndSaveDeps = {
   requestSave?: () => void;
   onUploadProgress?: (event: PdfUploadProgress) => void;
   abortSignal?: AbortSignal;
+  onPageCount?: (pageCount: number | null) => void;
 };
 
 /**
@@ -105,6 +116,7 @@ export async function uploadPdfAndScheduleSave(file: File, deps: UploadAndSaveDe
     : uploadPdfToBlob(file, {
         onUploadProgress: deps.onUploadProgress,
         abortSignal: deps.abortSignal,
+        onPageCount: deps.onPageCount,
       }));
   const requestSave = deps.requestSave || (() => window.dispatchEvent(new Event(DRAFT_SAVE_EVENT)));
   (deps.schedule || ((fn) => window.setTimeout(fn, 0)))(requestSave);

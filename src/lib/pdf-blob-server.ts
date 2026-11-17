@@ -73,3 +73,20 @@ export async function readBlobBytes(pathname: string): Promise<Uint8Array | null
   }
   return out;
 }
+
+/**
+ * Page count of a stored PDF, read on the server with the same pdf-lib load the attach screen
+ * used in the browser (encrypted files still counted). Null when it cannot be read or counted.
+ */
+export async function countStoredPdfPages(pathname: string): Promise<number | null> {
+  try {
+    const bytes = await readBlobBytes(pathname);
+    if (!bytes) return null;
+    const { PDFDocument } = await import('pdf-lib');
+    const doc = await PDFDocument.load(bytes, { ignoreEncryption: true });
+    const n = doc.getPageCount();
+    return n > 0 ? n : null;
+  } catch {
+    return null;
+  }
+}

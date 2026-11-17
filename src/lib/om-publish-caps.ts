@@ -9,6 +9,12 @@ export const OM_PUBLISH_MAX_HTML_BYTES = 4_000_000; // under Vercel 4.5 MB body;
 export const OM_PUBLISH_MAX_PDF_BYTES = 80_000_000; // assembled output / single pack ceiling
 /** Running total across HTML + every pack + assembled output. */
 export const OM_PUBLISH_MAX_BYTES_TOTAL = 100_000_000;
+/**
+ * Largest total of attached PDFs one book can hold (decimal bytes). Generate's budget counts
+ * the HTML, every pack and the published output (about the packs again), so about 45 MB of
+ * attachments is what fits under OM_PUBLISH_MAX_BYTES_TOTAL. Also the per-file upload cap.
+ */
+export const OM_ATTACH_MAX_TOTAL_BYTES = 45_000_000;
 /** Whole publish (all Chromium passes + splice) must finish under this. */
 export const OM_PUBLISH_DEADLINE_MS = 270_000;
 
@@ -59,18 +65,6 @@ export function assertPdfByteCap(byteLength: number, label: string): void {
       `${label} is ${(byteLength / 1_000_000).toFixed(1)} MB (max ${OM_PUBLISH_MAX_PDF_BYTES / 1_000_000} MB).`
     );
   }
-}
-
-/**
- * Shown when a PDF is attached that Generate PDF could not include (the upload limit is higher,
- * for books assembled elsewhere). Null when the PDF fits. Sizes match the publish error's MB.
- */
-export function attachOverPublishCapNotice(byteLength: number): string | null {
-  if (byteLength <= OM_PUBLISH_MAX_PDF_BYTES) return null;
-  return (
-    `This PDF is ${(byteLength / 1_000_000).toFixed(1)} MB. Generate PDF takes attached PDFs up to ` +
-    `${OM_PUBLISH_MAX_PDF_BYTES / 1_000_000} MB each, so it would stop at this one.\n\nAttach it anyway?`
-  );
 }
 
 /** Accumulate loaded bytes; fail before the next load would exceed the total. */

@@ -26,6 +26,7 @@ vi.mock('@/lib/pdf-blob-client', () => ({
 
 vi.mock('@/lib/pdf-first-page-thumb', () => ({
   renderPdfFirstPageThumb: vi.fn(async () => null),
+  renderPdfFileFirstPageThumb: vi.fn(async () => null),
 }));
 
 let root: Root | null = null;

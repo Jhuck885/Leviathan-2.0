@@ -14,6 +14,7 @@ import {
   type SectionMedia,
   type SectionTextBox,
   getMedia,
+  totalAttachedPdfBytes,
   appendOrderedTextBox,
   orderedTextBoxIds,
   sectionTextBoxes,
@@ -418,7 +419,12 @@ export function OmFieldBlock({
         }
       />
       {isPackMajor(major, projectType) && (
-        <SectionPdfAttach sectionId={id} media={media} onChange={commitMedia} />
+        <SectionPdfAttach
+          sectionId={id}
+          media={media}
+          onChange={commitMedia}
+          bookPdfBytes={totalAttachedPdfBytes(mediaMap)}
+        />
       )}
       {addSectionOpen ? (
       <div className="mt-1.5 flex flex-wrap gap-2">

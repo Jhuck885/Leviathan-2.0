@@ -6,6 +6,7 @@ import {
   type SectionMedia,
   type SectionPdfAttachment,
   PDF_ATTACH_MAX_BYTES,
+  PDF_ATTACH_MAX_TOTAL_BYTES,
   PDF_ATTACH_WARN_BYTES,
   newPdfId,
   formatBytes,
@@ -14,8 +15,7 @@ import {
   stampPdfNameLooksOk,
 } from '@/lib/om-media';
 import { PdfInvalidError, deleteUnsavedPdfBlob, uploadPdfAndScheduleSave } from '@/lib/pdf-blob-client';
-import { renderPdfFirstPageThumb } from '@/lib/pdf-first-page-thumb';
-import { attachOverPublishCapNotice } from '@/lib/om-publish-caps';
+import { renderPdfFileFirstPageThumb, renderPdfFirstPageThumb } from '@/lib/pdf-first-page-thumb';
 import { mediaWithReconciledAttachIndex } from '@/lib/om-attach-index';
 import { isOwner } from '@/lib/owner';
 import { SessionEmailContext } from '@/lib/session-email-context';
@@ -32,6 +32,8 @@ interface Props {
   sectionId: string;
   media: SectionMedia;
   onChange: (next: SectionMedia) => void;
+  /** Bytes of all PDFs already attached in the book (for the 45 MB per-book limit). */
+  bookPdfBytes?: number;
 }
 
 type PendingUpload = {
@@ -43,7 +45,7 @@ type PendingUpload = {
   label: string;
 };
 
-export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
+export function SectionPdfAttach({ sectionId, media, onChange, bookPdfBytes }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const replaceInputRef = useRef<HTMLInputElement>(null);
   const replaceTargetIdRef = useRef<string | null>(null);
@@ -95,14 +97,35 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     });
   }
 
-  function replaceThumb(id: string, dataUrl: string) {
-    void renderPdfFirstPageThumb(dataUrl).then((url) => {
+  /** Thumbnail from the local file by byte ranges (no whole-file read). */
+  function scheduleFileThumb(id: string, file: File) {
+    void renderPdfFileFirstPageThumb(file).then((url) => {
+      if (!url) return;
+      setThumbs((prev) => {
+        if (prev[id]) {
+          revokeThumbUrl(url); // lost the race; drop the new one
+          return prev;
+        }
+        return { ...prev, [id]: url };
+      });
+    });
+  }
+
+  function replaceThumbFrom(id: string, source: { file: File } | { dataUrl: string }) {
+    const render = 'file' in source
+      ? renderPdfFileFirstPageThumb(source.file)
+      : renderPdfFirstPageThumb(source.dataUrl);
+    void render.then((url) => {
       if (!url) return;
       setThumbs((prev) => {
         revokeThumbUrl(prev[id]);
         return { ...prev, [id]: url };
       });
     });
+  }
+
+  function sectionPdfBytes(): number {
+    return pdfs.reduce((sum, p) => sum + Math.max(0, p.byteSize || 0), 0);
   }
 
   function commitPdfs(nextPdfs: SectionPdfAttachment[]) {
@@ -158,10 +181,26 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     }
   }
 
+  /**
+   * Stored upload: never read in the browser; the page count is the server's (left empty if
+   * the server could not count it). Upload failed: keep the bytes for this session only, as before.
+   */
+  async function sessionBytesIfNeeded(
+    file: File,
+    blob: SectionPdfAttachment['blob'],
+    serverPageCount: number | null
+  ): Promise<{ dataUrl: string; pageCount: number | null } | null> {
+    if (blob) return { dataUrl: '', pageCount: serverPageCount };
+    const dataUrl = await readFileAsDataUrl(file);
+    const pageCount = await pageCountOf(dataUrl);
+    return { dataUrl, pageCount };
+  }
+
   async function uploadBlobFor(
     file: File,
     pendingKey: string,
-    ac: AbortController
+    ac: AbortController,
+    onPageCount: (pageCount: number | null) => void
   ): Promise<SectionPdfAttachment['blob'] | undefined> {
     setPending((p) =>
       p && p.key === pendingKey
@@ -171,6 +210,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     try {
       return await uploadPdfAndScheduleSave(file, {
         abortSignal: ac.signal,
+        onPageCount,
         onUploadProgress: (ev) => {
           const pct = Math.max(0, Math.min(100, Math.round(ev.percentage)));
           setPending((p) =>
@@ -195,23 +235,22 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     }
   }
 
-  function validatePdfFile(file: File): boolean {
+  /** `bookBytesAfter` = every PDF in the book, counting this file in place of any it replaces. */
+  function validatePdfFile(file: File, bookBytesAfter: number): boolean {
     const isPdf =
       file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
     if (!isPdf) {
       alert('Please select a PDF file.');
       return false;
     }
-    if (file.size > PDF_ATTACH_MAX_BYTES) {
+    // One limit for the whole book (a single PDF can't exceed it either); nothing over it is stored.
+    if (file.size > PDF_ATTACH_MAX_BYTES || bookBytesAfter > PDF_ATTACH_MAX_TOTAL_BYTES) {
       alert(
-        `PDF is too large (${formatBytes(file.size)}). Max for this browser session is ${formatBytes(PDF_ATTACH_MAX_BYTES)}.\n\nFor multi‑hundred‑page books with many large packs, final assembly will run on the Windows server (disk + server merge), not in the browser.`
+        `This PDF can't be attached. Attachments are limited to ${mb(PDF_ATTACH_MAX_TOTAL_BYTES, 0)} per book. This book would have ${mb(Math.max(bookBytesAfter, file.size))}.`
       );
       return false;
     }
-    const overPublishCap = attachOverPublishCapNotice(file.size);
-    if (overPublishCap) {
-      if (!confirm(overPublishCap)) return false;
-    } else if (file.size > PDF_ATTACH_WARN_BYTES) {
+    if (file.size > PDF_ATTACH_WARN_BYTES) {
       const ok = confirm(
         `This PDF is ${formatBytes(file.size)}. Large PDFs take longer to upload and to merge into Generate PDF.\n\nContinue?`
       );
@@ -220,8 +259,12 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     return true;
   }
 
-  async function attachOne(file: File, currentPdfs: SectionPdfAttachment[]): Promise<SectionPdfAttachment[] | null> {
-    if (!validatePdfFile(file)) return null;
+  async function attachOne(
+    file: File,
+    currentPdfs: SectionPdfAttachment[],
+    bookBytesBefore: number
+  ): Promise<SectionPdfAttachment[] | null> {
+    if (!validatePdfFile(file, bookBytesBefore + file.size)) return null;
 
     const pendingKey = newPdfId();
     cancelledRef.current = false;
@@ -235,15 +278,11 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       label: 'Reading PDF…',
     });
 
-    const dataUrl = await readFileAsDataUrl(file);
-    if (cancelledRef.current || ac.signal.aborted) return null;
-
-    const pageCount = await pageCountOf(dataUrl);
-    if (cancelledRef.current || ac.signal.aborted) return null;
-
+    // The file goes straight to storage; the server checks it and counts its pages.
+    let serverPageCount: number | null = null;
     let blob: SectionPdfAttachment['blob'];
     try {
-      blob = await uploadBlobFor(file, pendingKey, ac);
+      blob = await uploadBlobFor(file, pendingKey, ac, (n) => (serverPageCount = n));
     } catch (err) {
       if (isAbortError(err)) return null;
       if (err instanceof PdfInvalidError) {
@@ -255,22 +294,26 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     if (cancelledRef.current || ac.signal.aborted) return null;
     uploadAbortRef.current = null;
 
+    const local = await sessionBytesIfNeeded(file, blob, serverPageCount);
+    if (!local || cancelledRef.current || ac.signal.aborted) return null;
+
     const att: SectionPdfAttachment = {
       id: newPdfId(),
       fileName: file.name,
-      dataUrl,
+      dataUrl: local.dataUrl,
       byteSize: file.size,
-      pageCount,
+      pageCount: local.pageCount,
       ...(blob ? { blob } : {}),
     };
-    scheduleThumb(att.id, dataUrl);
+    if (local.dataUrl) scheduleThumb(att.id, local.dataUrl);
+    else scheduleFileThumb(att.id, file);
     return [...currentPdfs, att];
   }
 
   async function replaceOne(id: string, file: File) {
-    if (!validatePdfFile(file)) return;
     const idx = pdfs.findIndex((p) => p.id === id);
     if (idx < 0) return;
+    if (!validatePdfFile(file, (bookPdfBytes ?? sectionPdfBytes()) - (pdfs[idx].byteSize || 0) + file.size)) return;
 
     const pendingKey = newPdfId();
     cancelledRef.current = false;
@@ -286,15 +329,10 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     });
 
     try {
-      const dataUrl = await readFileAsDataUrl(file);
-      if (cancelledRef.current || ac.signal.aborted) return;
-
-      const pageCount = await pageCountOf(dataUrl);
-      if (cancelledRef.current || ac.signal.aborted) return;
-
+      let serverPageCount: number | null = null;
       let blob: SectionPdfAttachment['blob'];
       try {
-        blob = await uploadBlobFor(file, pendingKey, ac);
+        blob = await uploadBlobFor(file, pendingKey, ac, (n) => (serverPageCount = n));
       } catch (err) {
         if (isAbortError(err)) return;
         if (err instanceof PdfInvalidError) {
@@ -305,6 +343,10 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       }
       if (cancelledRef.current || ac.signal.aborted) return;
       uploadAbortRef.current = null;
+
+      const local = await sessionBytesIfNeeded(file, blob, serverPageCount);
+      if (!local || cancelledRef.current || ac.signal.aborted) return;
+      const { dataUrl, pageCount } = local;
 
       const prev = pdfs[idx];
       // Drop the previous unsaved blob when the pathname changes (best-effort).
@@ -325,7 +367,7 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
       // Clear prior blob ref when session-only fallback left no blob.
       if (!blob) delete next[idx].blob;
 
-      replaceThumb(prev.id, dataUrl);
+      replaceThumbFrom(prev.id, dataUrl ? { dataUrl } : { file });
       commitPdfs(next);
     } catch (err) {
       console.error(err);
@@ -345,10 +387,12 @@ export function SectionPdfAttach({ sectionId, media, onChange }: Props) {
     try {
       let nextPdfs = pdfs;
       let mediaBase = media;
+      let bookBytes = bookPdfBytes ?? sectionPdfBytes();
       for (const file of files) {
         try {
-          const updated = await attachOne(file, nextPdfs);
+          const updated = await attachOne(file, nextPdfs, bookBytes);
           if (!updated) continue;
+          bookBytes += file.size;
           nextPdfs = updated;
           mediaBase = mediaWithReconciledAttachIndex({
             ...mediaBase,
@@ -730,4 +774,9 @@ function dataUrlToUint8Array(dataUrl: string): Uint8Array {
   const out = new Uint8Array(bin.length);
   for (let n = 0; n < bin.length; n++) out[n] = bin.charCodeAt(n);
   return out;
+}
+
+/** Decimal megabytes, matching the server's publish-limit messages. */
+function mb(bytes: number, digits = 1): string {
+  return `${(bytes / 1_000_000).toFixed(digits)} MB`;
 }
