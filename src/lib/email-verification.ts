@@ -20,8 +20,7 @@ import {
   lockoutMessage,
   recordSignInSuccess,
   reserveAttempt,
-  reserveAttemptDetailed,
-  signInKeyPolicies,
+  reserveSignInAttemptDetailed,
   throttleKeys,
   type ThrottlePolicy,
 } from './auth-throttle';
@@ -179,7 +178,7 @@ export async function confirmEmailWithToken(
   const user = await usableToken(rawToken, now);
   if (!user) return invalid;
   const keys = throttleKeys(user.email, ip);
-  const reservation = await reserveAttemptDetailed(signInKeyPolicies(keys), now);
+  const reservation = await reserveSignInAttemptDetailed(keys, [], now);
   if (!reservation.ok) {
     const minutes = lockMinutes(reservation.retryAfterMs);
     return { ok: false, status: 429, error: lockoutMessage(minutes), retryAfterMinutes: minutes };

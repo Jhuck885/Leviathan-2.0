@@ -63,10 +63,15 @@ describe('credentials sign-in', () => {
     expect(await authorize('a@motorcontrols.com', GOOD, '198.51.100.9')).toMatchObject({ email: 'a@motorcontrols.com' });
   });
 
-  it('success clears the email counters', async () => {
+  it('success clears the email+IP counter, keeps earlier failures on the email cap, and marks the address known', async () => {
     await authorize('a@motorcontrols.com', 'Wrong#pass1');
     expect(await authorize('a@motorcontrols.com', GOOD)).toMatchObject({ email: 'a@motorcontrols.com' });
-    expect([...m.fake!.rows.keys()].filter((k) => k.startsWith('email'))).toEqual([]);
+    const keys = [...m.fake!.rows.keys()];
+    expect(keys.filter((k) => k.startsWith('emailip:'))).toEqual([]);
+    const email = keys.find((k) => k.startsWith('email:'))!;
+    expect(m.fake!.rows.get(email)?.failures).toBe(1);
+    const known = keys.find((k) => k.startsWith('emailipknown:'))!;
+    expect(m.fake!.rows.get(known)?.failures).toBe(1);
   });
 
   it('a throttle database error refuses quietly (no thrown message, no password check)', async () => {

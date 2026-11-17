@@ -12,8 +12,7 @@ import {
   throttleKeys,
   LOCKED_ERROR_PREFIX,
   lockMinutes,
-  reserveAttemptDetailed,
-  signInKeyPolicies,
+  reserveSignInAttemptDetailed,
   type Reservation,
   recordSignInSuccess,
 } from './auth-throttle';
@@ -73,7 +72,7 @@ export const authOptions: NextAuthOptions = {
         // message (how long to wait) whether or not the account exists.
         let reservation: Reservation;
         try {
-          reservation = await reserveAttemptDetailed(signInKeyPolicies(keys));
+          reservation = await reserveSignInAttemptDetailed(keys);
         } catch (err) {
           console.error('sign-in throttle unavailable', err);
           return null;
