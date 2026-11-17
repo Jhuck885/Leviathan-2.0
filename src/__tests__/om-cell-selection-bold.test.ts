@@ -1,0 +1,292 @@
+// @vitest-environment jsdom
+import { act, createElement, useState } from 'react';
+import { createRoot, type Root } from 'react-dom/client';
+import { afterEach, describe, expect, it } from 'vitest';
+import { SectionMediaControls } from '@/components/SectionMediaControls';
+import { cellEditorHtml, readCellEditor } from '@/lib/om-cell-rich';
+import { fieldAllStyled, formatRichText, toggleFieldStyle, toggleWholeFieldStyle } from '@/lib/om-rich-text';
+import { renderSectionTableHtml } from '@/lib/om-preview-media';
+import { blocksFromHtmlForTests } from '@/lib/om-pdf-write';
+import type { SectionMedia, SectionTable } from '@/lib/om-media';
+import { fieldValue, findTableField, selectTableField } from './rich-cell-helpers';
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let root: Root | null = null;
+afterEach(() => {
+  act(() => root?.unmount());
+  root = null;
+  document.body.innerHTML = '';
+});
+
+const STEP = 'Mixing the Cleaning Chemicals in the day tank';
+const PART = 'Mixing the Cleaning Chemicals';
+
+const steps = (cell = STEP): SectionTable => ({
+  id: 'ts',
+  title: 'Cleaning procedure',
+  headers: ['Step', 'Action'],
+  colWidths: [15, 85],
+  rows: [['1', 'Open the CIP valve'], ['2', cell]],
+  rowKinds: ['data', 'data'],
+  variant: 'grid',
+});
+
+async function mount(tbl: SectionTable = steps()) {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const state = { media: { images: [], alerts: [], tables: [tbl] } as unknown as SectionMedia, changes: 0 };
+  function Harness() {
+    const [media, setMedia] = useState(state.media);
+    return createElement(SectionMediaControls, {
+      media,
+      onChange: (next: SectionMedia) => {
+        state.media = next;
+        state.changes += 1;
+        setMedia(next);
+      },
+    });
+  }
+  await act(async () => {
+    root = createRoot(host);
+    root.render(createElement(Harness));
+  });
+  return { host, state, cell: () => state.media.tables[0].rows[1][1] };
+}
+
+async function key(el: HTMLElement, k: string) {
+  await act(async () => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: k, ctrlKey: true, bubbles: true, cancelable: true }));
+  });
+}
+
+async function cellOption(field: HTMLElement, label: 'Bold' | 'Underline') {
+  const btn = field.closest('td')!.querySelector<HTMLButtonElement>('button[aria-label="Cell options"]')!;
+  // As a mouse press does: mousedown while the cell still has the focus and the highlight, then the click.
+  await act(async () => {
+    btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    btn.focus();
+    btn.click();
+  });
+  const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+    (b) => b.textContent?.replace('✓', '').trim() === label
+  )!;
+  const checked = item.getAttribute('aria-checked') === 'true';
+  await act(async () => item.click());
+  return checked;
+}
+
+const printed = (raw: string) => {
+  const el = document.createElement('div');
+  el.innerHTML = formatRichText(raw, { keepBlankRuns: true });
+  return el;
+};
+
+describe('toggleFieldStyle: Bold / Underline on the selected part of a cell, as in body text', () => {
+  it('bolds only the selection and gives the same selection back', () => {
+    const r = toggleFieldStyle(STEP, 0, PART.length, 'b');
+    expect(r.text).toBe(`{b}${PART}{/b} in the day tank`);
+    expect(r.text.slice(r.start, r.end)).toBe(PART);
+  });
+
+  it('toggles off the same way, back to the exact text', () => {
+    const on = toggleFieldStyle(STEP, 0, PART.length, 'b');
+    expect(toggleFieldStyle(on.text, on.start, on.end, 'b').text).toBe(STEP);
+  });
+
+  it('underline, then bold on the same words, then each off alone', () => {
+    const u = toggleFieldStyle(STEP, 0, PART.length, 'u');
+    expect(u.text).toBe(`{u}${PART}{/u} in the day tank`);
+    const bu = toggleFieldStyle(u.text, u.start, u.end, 'b');
+    expect(bu.text).toBe(`{b}{u}${PART}{/u}{/b} in the day tank`);
+    const b = toggleFieldStyle(bu.text, bu.start, bu.end, 'u');
+    expect(b.text).toBe(`{b}${PART}{/b} in the day tank`);
+    expect(toggleFieldStyle(b.text, b.start, b.end, 'b').text).toBe(STEP);
+  });
+
+  it('a mixed selection turns bold on first (as body text), a word inside a bold run turns off alone', () => {
+    const partly = `{b}Mixing{/b} the Cleaning Chemicals`;
+    expect(toggleFieldStyle(partly, 0, partly.length, 'b').text).toBe(`{b}${PART}{/b}`);
+    const whole = `{b}${PART}{/b}`;
+    const at = whole.indexOf('Cleaning');
+    expect(toggleFieldStyle(whole, at, at + 'Cleaning'.length, 'b').text).toBe('{b}Mixing the {/b}Cleaning{b} Chemicals{/b}');
+  });
+
+  it('a caret (no selection) changes nothing, as in body text', () => {
+    expect(toggleFieldStyle(STEP, 5, 5, 'b')).toEqual({ text: STEP, start: 5, end: 5 });
+    expect(toggleFieldStyle(`{b}${STEP}{/b}`, 5, 5, 'u').text).toBe(`{b}${STEP}{/b}`);
+  });
+
+  it('keeps sub/superscript, symbols and cross-references; never cuts a mark', () => {
+    expect(toggleFieldStyle('Dose H{sub}2{/sub}O at 5 ft{sup}2{/sup}', 5, 19, 'b').text).toBe('Dose {b}H{sub}2{/sub}O{/b} at 5 ft{sup}2{/sup}');
+    const x = 'See {xref:sec-1} first';
+    const r = toggleFieldStyle(x, 6, 10, 'b');
+    expect(r.text).toBe('See {b}{xref:sec-1}{/b} first');
+    expect(toggleFieldStyle('ΔP ≤ 5 psi', 0, 2, 'b').text).toBe('{b}ΔP{/b} ≤ 5 psi');
+  });
+
+  it('a selection that would cut a link changes nothing', () => {
+    const link = 'see [manual](https://example.com) here';
+    expect(toggleFieldStyle(link, 0, 12, 'b').text).toBe(link);
+  });
+
+  it('lines are styled one by one (print draws each line on its own)', () => {
+    const two = `Step one\n${PART}`;
+    const r = toggleFieldStyle(two, 4, two.length, 'b');
+    expect(r.text).toBe(`Step{b} one{/b}\n{b}${PART}{/b}`);
+    expect(r.text.slice(r.start, r.end)).toBe(` one{/b}\n{b}${PART}`);
+    const el = printed(r.text);
+    expect([...el.querySelectorAll('strong')].map((s) => s.textContent)).toEqual([' one', PART]);
+  });
+
+  it('whole-cell toggle (Cell options with no selection) gives what the old whole-cell option gave', () => {
+    expect(toggleWholeFieldStyle(STEP, 'b')).toBe(`{b}${STEP}{/b}`);
+    expect(toggleWholeFieldStyle(`{b}${STEP}{/b}`, 'b')).toBe(STEP);
+    expect(toggleWholeFieldStyle(`{b}${STEP}{/b}`, 'u')).toBe(`{b}{u}${STEP}{/u}{/b}`);
+    expect(toggleWholeFieldStyle(`{u}{b}${STEP}{/b}{/u}`, 'b')).toBe(`{u}${STEP}{/u}`);
+    // Two bold pieces: the whole cell turns bold (old option unwrapped them into broken marks).
+    expect(toggleWholeFieldStyle('{b}a{/b} x {b}c{/b}', 'b')).toBe('{b}a x c{/b}');
+    expect(fieldAllStyled('{b}a{/b} x {b}c{/b}', 'b')).toBe(false);
+    expect(fieldAllStyled(`{b}${STEP}{/b}`, 'b')).toBe(true);
+  });
+});
+
+describe('the cell editor draws bold and underline as they print, and reads them back byte for byte', () => {
+  const VALUES = [
+    STEP,
+    `{b}${STEP}{/b}`,
+    `{b}{u}${STEP}{/u}{/b}`,
+    `{u}{b}${STEP}{/b}{/u}`,
+    `{b}${PART}{/b} in the day tank`,
+    `{u}${PART}{/u} in the {b}day{/b} tank`,
+    '{b}H{sub}2{/sub}O{/b} and ft{sup}2{/sup}',
+    '{b}line one\nline two{/b}',
+    '{b}{/b}empty pair',
+    '{b}a{/b}x{b}c{/b}',
+    '{b}unclosed',
+    'stray {/b} close',
+    '{B}upper case stays literal{/B}',
+  ];
+  for (const v of VALUES) {
+    it(JSON.stringify(v), () => {
+      const el = document.createElement('div');
+      el.innerHTML = cellEditorHtml(v);
+      expect(readCellEditor(el).raw).toBe(v);
+    });
+  }
+
+  it('existing whole-cell bold shows bold and is not changed by showing it', async () => {
+    const { host, state } = await mount(steps(`{b}${STEP}{/b}`));
+    const field = findTableField(host, `{b}${STEP}{/b}`);
+    expect(field.tagName).not.toBe('TEXTAREA');
+    expect(field.querySelector('strong')?.textContent).toBe(STEP);
+    expect(field.textContent).toBe(STEP);
+    expect(state.changes).toBe(0);
+  });
+});
+
+describe('a step cell: Bold / Underline on the highlighted words only (VERT, Nov 17)', () => {
+  it('Ctrl+B bolds the highlighted words, not the whole cell; Ctrl+B again toggles them off', async () => {
+    const { host, cell } = await mount();
+    const field = findTableField(host, STEP);
+    await selectTableField(field, 0, PART.length);
+    await key(field, 'b');
+    expect(cell()).toBe(`{b}${PART}{/b} in the day tank`);
+    const now = findTableField(host, cell());
+    expect(now.querySelector('strong')?.textContent).toBe(PART);
+    expect(now.className).not.toMatch(/font-bold/);
+    // The selection stays on the same words, so the same key turns them off.
+    await key(now, 'b');
+    expect(cell()).toBe(STEP);
+  });
+
+  it('Ctrl+U underlines the highlighted words only, and toggles off', async () => {
+    const { host, cell } = await mount();
+    const field = findTableField(host, STEP);
+    await selectTableField(field, 0, PART.length);
+    await key(field, 'u');
+    expect(cell()).toBe(`{u}${PART}{/u} in the day tank`);
+    await key(findTableField(host, cell()), 'u');
+    expect(cell()).toBe(STEP);
+  });
+
+  it('Cell options › Bold / Underline with words highlighted: those words only', async () => {
+    const { host, cell } = await mount();
+    const field = findTableField(host, STEP);
+    await selectTableField(field, 0, PART.length);
+    await cellOption(field, 'Bold');
+    expect(cell()).toBe(`{b}${PART}{/b} in the day tank`);
+    const bolded = findTableField(host, cell());
+    await selectTableField(bolded, 3, 3 + PART.length);
+    await cellOption(bolded, 'Underline');
+    expect(cell()).toBe(`{b}{u}${PART}{/u}{/b} in the day tank`);
+    const both = findTableField(host, cell());
+    await selectTableField(both, 6, 6 + PART.length);
+    await cellOption(both, 'Bold');
+    expect(cell()).toBe(`{u}${PART}{/u} in the day tank`);
+  });
+
+  it('Cell options › Bold with nothing highlighted still sets the whole cell, and toggles it off', async () => {
+    const { host, cell } = await mount();
+    expect(await cellOption(findTableField(host, STEP), 'Bold')).toBe(false);
+    expect(cell()).toBe(`{b}${STEP}{/b}`);
+    expect(await cellOption(findTableField(host, cell()), 'Bold')).toBe(true);
+    expect(cell()).toBe(STEP);
+  });
+
+  it('a caret with no highlight: Ctrl+B and Ctrl+U change nothing (as in body text)', async () => {
+    const { host, state } = await mount();
+    const field = findTableField(host, STEP);
+    await selectTableField(field, 4, 4);
+    await key(field, 'b');
+    await key(field, 'u');
+    expect(state.changes).toBe(0);
+  });
+
+  it('save and reload: the partial bold comes back drawn the same and unchanged', async () => {
+    const first = await mount();
+    const field = findTableField(first.host, STEP);
+    await selectTableField(field, 0, PART.length);
+    await key(field, 'b');
+    const saved = JSON.parse(JSON.stringify(first.state.media)) as SectionMedia;
+    act(() => root?.unmount());
+    root = null;
+    document.body.innerHTML = '';
+    const again = await mount(saved.tables[0]);
+    const back = findTableField(again.host, `{b}${PART}{/b} in the day tank`);
+    expect(back).toBeTruthy();
+    expect(fieldValue(back)).toBe(`{b}${PART}{/b} in the day tank`);
+    expect(back.querySelector('strong')?.textContent).toBe(PART);
+    expect(again.state.changes).toBe(0);
+  });
+});
+
+describe('print: the highlighted words only', () => {
+  const tableEl = (cell: string) => {
+    const el = document.createElement('div');
+    el.innerHTML = renderSectionTableHtml(steps(cell), '#1565A3');
+    return el;
+  };
+
+  it('print HTML bolds and underlines only the selected words of the step cell', () => {
+    const r = toggleFieldStyle(STEP, 0, PART.length, 'b');
+    const u = toggleFieldStyle(r.text, r.start, r.end, 'u');
+    const td = [...tableEl(u.text).querySelectorAll('tbody td')][3];
+    expect(td.querySelector('strong.om-b u.om-u')?.textContent).toBe(PART);
+    expect([...td.querySelectorAll('strong')].map((s) => s.textContent)).toEqual([PART]);
+    expect(td.textContent).toContain(' in the day tank');
+  });
+
+  it('existing whole-cell bold prints exactly as before (print code unchanged)', () => {
+    const before = renderSectionTableHtml(steps(`{b}${STEP}{/b}`), '#1565A3');
+    expect(before).toContain(`<strong class="om-b" style="font-weight:700">${STEP}</strong>`);
+  });
+
+  it('text PDF: the selected words are the underlined ones; the rest of the row is plain', () => {
+    const u = toggleFieldStyle(STEP, 0, PART.length, 'u');
+    const html = renderSectionTableHtml(steps(u.text), '#1565A3');
+    const words = blocksFromHtmlForTests(html).flatMap((b) => ('words' in b ? b.words : []));
+    expect(words.filter((w) => w.under).map((w) => w.text)).toEqual(PART.split(' '));
+    expect(words.map((w) => w.text).join(' ')).toContain('in the day tank');
+  });
+});

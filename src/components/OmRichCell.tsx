@@ -9,13 +9,14 @@ import {
   RICH_CELL_KEY,
   type RichCellHandle,
 } from '@/lib/om-cell-rich';
+import { toggleFieldStyle } from '@/lib/om-rich-text';
 
 type Snap = { raw: string; start: number; end: number };
 
 /**
- * A table cell's text editor: sub/superscript shows as it prints (as in body text), the stored text
- * keeps its {sub}/{sup} marks byte for byte. A value that would not read back exactly stays in the
- * plain field (`fallback`), so no stored text is ever rewritten.
+ * A table cell's text editor: bold, underline and sub/superscript show as they print (as in body text),
+ * the stored text keeps its {b}/{u}/{sub}/{sup} marks byte for byte. A value that would not read back
+ * exactly stays in the plain field (`fallback`), so no stored text is ever rewritten.
  */
 export function OmRichCell({
   value,
@@ -23,12 +24,9 @@ export function OmRichCell({
   className,
   style,
   fallback,
-  onUnderline,
 }: {
   value: string;
   onChange: (next: string) => void;
-  /** Ctrl/Cmd+U: the cell's own Underline option (no inline marks in a cell). */
-  onUnderline?: () => void;
   className: string;
   style?: CSSProperties;
   fallback: () => React.ReactNode;
@@ -182,12 +180,14 @@ export function OmRichCell({
         } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
           e.preventDefault();
           restore(redo.current, undo.current);
-        } else if (k === 'u' && onUnderline) {
-          // Underline is the cell's own option, next to Bold: it wraps the whole cell, not a selection.
+        } else if (k === 'b' || k === 'u') {
+          // Bold / Underline on the selection, as in body text (a caret alone changes nothing).
           e.preventDefault();
-          onUnderline();
-        } else if (k === 'b' || k === 'i' || k === 'u') {
-          // No inline bold/italic/underline in a cell (bold is the cell's own option): keep the text plain.
+          const { start, end } = selection();
+          const next = toggleFieldStyle(current(), start, end, k);
+          if (next.text !== current()) write(next.text, next.start, next.end);
+        } else if (k === 'i') {
+          // No italic in a cell: keep the browser from adding its own.
           e.preventDefault();
         }
       }}

@@ -24,7 +24,7 @@ import {
 import { renderSectionTableHtml } from '@/lib/om-preview-media';
 import { parseCellChoices, serializeCell, type SectionMedia, type SectionTable } from '@/lib/om-media';
 import { SectionMediaControls } from '@/components/SectionMediaControls';
-import { fieldValue, findTableField } from './rich-cell-helpers';
+import { fieldValue, findTableField, setFieldSelection } from './rich-cell-helpers';
 import { blocksFromHtmlForTests, writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
@@ -65,6 +65,15 @@ function selectWords(el: HTMLElement, words: string) {
   }
   throw new Error('not found: ' + words);
 }
+
+function textNodes(el: HTMLElement): Text[] {
+  const out: Text[] = [];
+  const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) out.push(n as Text);
+  return out;
+}
+const firstText = (el: HTMLElement) => textNodes(el)[0];
+const lastText = (el: HTMLElement) => textNodes(el)[textNodes(el).length - 1];
 
 async function mountEditor(initial: string, props: Record<string, unknown> = {}) {
   const host = document.createElement('div');
@@ -156,22 +165,24 @@ describe('Underline next to Bold: table cells', () => {
     expect(parsed.choices).toEqual([{ on: true, label: 'Open' }]);
   });
 
-  it('Ctrl+U and Cmd+U in a cell call the cell Underline option; Ctrl+B and Ctrl+I still do nothing', async () => {
+  it('Ctrl+U / Cmd+U and Ctrl+B in a cell act on the selection, as in body text; a caret alone or Ctrl+I changes nothing', async () => {
     const host = document.createElement('div');
     document.body.appendChild(host);
-    const onUnderline = vi.fn();
     const onChange = vi.fn();
     await act(async () => {
       root = createRoot(host);
-      root.render(createElement(OmRichCell, { value: 'Pump', onChange, onUnderline, className: 'c', fallback: () => null }));
+      root.render(createElement(OmRichCell, { value: 'Pump station', onChange, className: 'c', fallback: () => null }));
     });
-    const cell = host.querySelector('[data-om-rich-cell]')!;
+    const cell = host.querySelector<HTMLElement>('[data-om-rich-cell]')!;
     await fire(cell, 'keydown', { key: 'u', ctrlKey: true });
-    await fire(cell, 'keydown', { key: 'U', metaKey: true });
     await fire(cell, 'keydown', { key: 'b', ctrlKey: true });
     await fire(cell, 'keydown', { key: 'i', ctrlKey: true });
-    expect(onUnderline).toHaveBeenCalledTimes(2);
     expect(onChange).not.toHaveBeenCalled();
+    await act(async () => setFieldSelection(cell, 0, 4));
+    await fire(cell, 'keydown', { key: 'U', metaKey: true });
+    expect(onChange).toHaveBeenLastCalledWith('{u}Pump{/u} station');
+    await fire(cell, 'keydown', { key: 'b', ctrlKey: true });
+    expect(onChange).toHaveBeenLastCalledWith('{b}{u}Pump{/u}{/b} station');
   });
 });
 
@@ -341,38 +352,40 @@ describe('Underline written outside Bold in a cell ({u}{b}x{/b}{/u})', () => {
 
   it('typing in the cell keeps it bold and underlined', async () => {
     const { host, stored } = await mountCell('{u}{b}Gate valve{/b}{/u}');
-    const el = findTableField(host, 'Gate valve');
+    const el = findTableField(host, '{u}{b}Gate valve{/b}{/u}');
     expect(el).toBeTruthy();
-    expect(el.className).toMatch(/font-bold/);
-    expect(el.className).toMatch(/underline/);
-    el.appendChild(document.createTextNode(' 2'));
+    // Drawn as it prints (bold and underlined text), not by a whole-cell class.
+    expect(el.querySelector('u strong')?.textContent).toBe('Gate valve');
+    lastText(el).appendData(' 2');
     await act(async () => {
       el.dispatchEvent(new Event('input', { bubbles: true }));
     });
-    expect(stored()).toBe('{b}{u}Gate valve 2{/u}{/b}');
+    expect(stored()).toBe('{u}{b}Gate valve 2{/b}{/u}');
   });
 
   it('Cell options shows Bold and Underline ticked; Bold off keeps the underline, with no double wrap', async () => {
     const { host, stored } = await mountCell('{u}{b}Gate valve{/b}{/u}');
-    const items = await cellItems(findTableField(host, 'Gate valve'));
+    const items = await cellItems(findTableField(host, '{u}{b}Gate valve{/b}{/u}'));
     expect(item(items, 'Bold').getAttribute('aria-checked') ?? item(items, 'Bold').textContent).toMatch(/true|✓/);
     expect(item(items, 'Underline').getAttribute('aria-checked') ?? item(items, 'Underline').textContent).toMatch(/true|✓/);
     await act(async () => item(items, 'Bold').click());
     expect(stored()).toBe('{u}Gate valve{/u}');
-    await act(async () => item(await cellItems(findTableField(host, 'Gate valve')), 'Bold').click());
+    await act(async () => item(await cellItems(findTableField(host, '{u}Gate valve{/u}')), 'Bold').click());
     expect(stored()).toBe('{b}{u}Gate valve{/u}{/b}');
   });
 
   it('Underline off (menu or Ctrl+U) keeps the bold', async () => {
     const menu = await mountCell('{u}{b}Gate valve{/b}{/u}');
-    await act(async () => item(await cellItems(findTableField(menu.host, 'Gate valve')), 'Underline').click());
+    await act(async () => item(await cellItems(findTableField(menu.host, '{u}{b}Gate valve{/b}{/u}')), 'Underline').click());
     expect(menu.stored()).toBe('{b}Gate valve{/b}');
     act(() => root?.unmount());
     document.body.innerHTML = '';
     const key = await mountCell('{u}{b}Gate valve{/b}{/u}');
-    await fire(findTableField(key.host, 'Gate valve'), 'keydown', { key: 'u', ctrlKey: true });
+    const field = findTableField(key.host, '{u}{b}Gate valve{/b}{/u}');
+    await act(async () => setFieldSelection(field, 0, '{u}{b}Gate valve{/b}{/u}'.length));
+    await fire(field, 'keydown', { key: 'u', ctrlKey: true });
     expect(key.stored()).toBe('{b}Gate valve{/b}');
-    expect(fieldValue(findTableField(key.host, 'Gate valve'))).toBe('Gate valve');
+    expect(fieldValue(findTableField(key.host, '{b}Gate valve{/b}'))).toBe('{b}Gate valve{/b}');
   });
 });
 
@@ -387,8 +400,9 @@ describe('Editing an underlined cell keeps bold pieces inside it', () => {
     variant: 'grid',
   });
   type Edit = (el: HTMLElement) => void;
-  const atEnd: Edit = (el) => el.appendChild(document.createTextNode(' 2'));
-  const atStart: Edit = (el) => el.insertBefore(document.createTextNode('z '), el.firstChild);
+  // Typing at the end or the start of the cell goes into the text there, inside its marks (as a browser types).
+  const atEnd: Edit = (el) => lastText(el).appendData(' 2');
+  const atStart: Edit = (el) => firstText(el).insertData(0, 'z ');
   async function mountCell(cell: string) {
     const host = document.createElement('div');
     document.body.appendChild(host);
@@ -438,15 +452,18 @@ describe('Editing an underlined cell keeps bold pieces inside it', () => {
     }
     throw new Error(`no ${from} in ${el.innerHTML}`);
   };
-  async function underlineOffOn(cell: string, shown: string, how: 'menu' | 'key') {
+  async function underlineOffOn(cell: string, how: 'menu' | 'key') {
     const seen: string[] = [];
-    // With the underline off, the cell editor shows the text as main does for two bold pieces (out of scope).
-    for (const field of [shown, unwrapBold(shown)]) {
-      const m = await mountCell(seen.length ? seen[0] : cell);
-      const el = findTableField(m.host, field);
-      expect(el, `field showing ${field}`).toBeTruthy();
-      if (how === 'key') await fire(el, 'keydown', { key: 'u', ctrlKey: true });
-      else {
+    for (let n = 0; n < 2; n += 1) {
+      const value = seen.length ? seen[0] : cell;
+      const m = await mountCell(value);
+      const el = findTableField(m.host, value);
+      expect(el, `field showing ${value}`).toBeTruthy();
+      if (how === 'key') {
+        // Ctrl+U on the whole text selected, as in body text.
+        await act(async () => setFieldSelection(el, 0, value.length));
+        await fire(el, 'keydown', { key: 'u', ctrlKey: true });
+      } else {
         await act(async () => el.closest('td')!.querySelector<HTMLButtonElement>('button[aria-label="Cell options"]')!.click());
         const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent?.replace('✓', '').trim() === 'Underline')!;
         await act(async () => item.click());
@@ -456,43 +473,47 @@ describe('Editing an underlined cell keeps bold pieces inside it', () => {
     }
     return seen;
   }
+  const prints = (raw: string) => formatRichText(raw, { keepBlankRuns: true });
 
+  // The editor shows the stored text as it prints: the bold pieces drawn inside the underline.
   const CASES = [
-    { cell: '{u}{b}a{/b}x{b}c{/b}{/u}', shown: '{b}a{/b}x{b}c{/b}' },
-    { cell: '{u}{b}a{/b}{b}c{/b}{/u}', shown: '{b}a{/b}{b}c{/b}' },
+    { cell: '{u}{b}a{/b}x{b}c{/b}{/u}', off: '{b}a{/b}x{b}c{/b}' },
+    { cell: '{u}{b}a{/b}{b}c{/b}{/u}', off: '{b}a{/b}{b}c{/b}' },
   ];
-  CASES.forEach(({ cell, shown }) => {
-    const inU = (s: string) => `{u}${s}{/u}`;
+  CASES.forEach(({ cell, off }) => {
     it(`${cell}: edits inside the first bold piece, at the start and at the end keep both pieces`, async () => {
-      expect(await editCell(cell, shown, change('a', 'aa'))).toBe(inU(shown.replace('a', 'aa')));
-      expect(await editCell(cell, shown, atStart)).toBe(inU(`z ${shown}`));
-      expect(await editCell(cell, shown, atEnd)).toBe(inU(`${shown} 2`));
-      expect(await editCell(cell, shown, change('c', 'cc'))).toBe(inU(shown.replace('c', 'cc')));
+      expect(await editCell(cell, cell, change('a', 'aa'))).toBe(cell.replace('a', 'aa'));
+      expect(await editCell(cell, cell, atStart)).toBe(cell.replace('{b}a', '{b}z a'));
+      expect(await editCell(cell, cell, atEnd)).toBe(cell.replace('c{/b}', 'c 2{/b}'));
+      expect(await editCell(cell, cell, change('c', 'cc'))).toBe(cell.replace('c{/b}', 'cc{/b}'));
     });
 
-    it(`${cell}: Underline off then on (menu and Ctrl+U) gives the cell back, bold pieces kept`, async () => {
-      expect(toggleWrappedUnderline(cell)).toBe(shown);
-      expect(toggleWrappedUnderline(toggleWrappedUnderline(cell))).toBe(cell);
-      expect(await underlineOffOn(cell, shown, 'menu')).toEqual([shown, cell]);
-      expect(await underlineOffOn(cell, shown, 'key')).toEqual([shown, cell]);
+    it(`${cell}: Underline off then on (menu and Ctrl+U) gives the cell back as it prints, bold pieces kept`, async () => {
+      for (const how of ['menu', 'key'] as const) {
+        const [first, back] = await underlineOffOn(cell, how);
+        expect(prints(first)).toBe(prints(off));
+        expect(prints(back)).toBe(prints(cell));
+      }
     });
   });
 
   it('{u}{b}a{/b}x{b}c{/b}{/u}: an edit in the middle (x to y) keeps both pieces', async () => {
-    expect(await editCell(CASES[0].cell, CASES[0].shown, change('x', 'y'))).toBe('{u}{b}a{/b}y{b}c{/b}{/u}');
+    expect(await editCell(CASES[0].cell, CASES[0].cell, change('x', 'y'))).toBe('{u}{b}a{/b}y{b}c{/b}{/u}');
   });
 
   it('the same pieces in a cell that is also bold as a whole keep their marks on edit', async () => {
-    expect(await editCell(`{b}${CASES[0].cell}{/b}`, CASES[0].shown, change('x', 'y'))).toBe('{b}{u}{b}a{/b}y{b}c{/b}{/u}{/b}');
+    const cell = `{b}${CASES[0].cell}{/b}`;
+    // A {b} inside a {b} is not drawn (it stays literal text in the editor); the edit keeps every mark.
+    expect(await editCell(cell, cell, change('x', 'y'))).toBe('{b}{u}{b}a{/b}y{b}c{/b}{/u}{/b}');
   });
 
-  it('bold-only, {b}{u}…{/u}{/b}, {u}{b}…{/b}{/u} and {u}-only cells edit as before', async () => {
-    expect(await editCell('{b}Gate valve{/b}', 'Gate valve')).toBe('{b}Gate valve 2{/b}');
-    expect(await editCell('{b}{u}Gate valve{/u}{/b}', 'Gate valve')).toBe('{b}{u}Gate valve 2{/u}{/b}');
-    expect(await editCell('{u}{b}Gate valve{/b}{/u}', 'Gate valve')).toBe('{b}{u}Gate valve 2{/u}{/b}');
-    expect(await editCell('{u}Gate valve{/u}', 'Gate valve')).toBe('{u}Gate valve 2{/u}');
-    expect(await editCell('{b}{u}Gate valve{/u}{/b}', 'Gate valve', atStart)).toBe('{b}{u}z Gate valve{/u}{/b}');
-    expect(await editCell('{u}Gate valve{/u}', 'Gate valve', atStart)).toBe('{u}z Gate valve{/u}');
+  it('bold-only, {b}{u}…{/u}{/b}, {u}{b}…{/b}{/u} and {u}-only cells edit as before, typed text inside the marks', async () => {
+    expect(await editCell('{b}Gate valve{/b}', '{b}Gate valve{/b}')).toBe('{b}Gate valve 2{/b}');
+    expect(await editCell('{b}{u}Gate valve{/u}{/b}', '{b}{u}Gate valve{/u}{/b}')).toBe('{b}{u}Gate valve 2{/u}{/b}');
+    expect(await editCell('{u}{b}Gate valve{/b}{/u}', '{u}{b}Gate valve{/b}{/u}')).toBe('{u}{b}Gate valve 2{/b}{/u}');
+    expect(await editCell('{u}Gate valve{/u}', '{u}Gate valve{/u}')).toBe('{u}Gate valve 2{/u}');
+    expect(await editCell('{b}{u}Gate valve{/u}{/b}', '{b}{u}Gate valve{/u}{/b}', atStart)).toBe('{b}{u}z Gate valve{/u}{/b}');
+    expect(await editCell('{u}Gate valve{/u}', '{u}Gate valve{/u}', atStart)).toBe('{u}z Gate valve{/u}');
   });
 
   it('main\'s Bold reading of two bold pieces with no underline is unchanged', () => {
