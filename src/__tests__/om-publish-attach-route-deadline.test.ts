@@ -73,6 +73,8 @@ describe('POST /api/om/publish-attach per-user limit', () => {
     await POST(req(baseBody));
     expect(takeUserLimit).toHaveBeenCalledWith('publish', 'user@motorcontrols.com');
     expect(publishAttachBook).toHaveBeenCalledTimes(1);
+    // The stored output goes under the signed-in user's own folder.
+    expect(publishAttachBook.mock.calls[0][0]).toMatchObject({ ownerEmail: 'user@motorcontrols.com' });
   });
 });
 

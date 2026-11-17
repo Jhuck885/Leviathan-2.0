@@ -8,6 +8,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PDFDocument } from 'pdf-lib';
 
 const saved = vi.hoisted(() => ({ bytes: [] as Uint8Array[] }));
+/** Server-side store stand-in: pathname → bytes the publish server reads by pathname. */
+const stored = vi.hoisted(() => ({ blobs: new Map<string, Uint8Array>() }));
 vi.mock('@/lib/om-pdf-write', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/om-pdf-write')>()),
   downloadPdfBytes: vi.fn((bytes: Uint8Array) => saved.bytes.push(bytes)),
@@ -48,7 +50,11 @@ vi.mock('@/lib/om-publish-attach-client', async () => {
             sectionNum: g.sectionNum || sectionKeyToNum(g.sectionKey),
             pathname: p.blob?.pathname || `om-pdfs/test-${p.id}.pdf`,
             pageCount: typeof p.pageCount === 'number' ? p.pageCount : undefined,
-            __bytes: pdfHasPayload(p) ? dataUrlToBytes(p.dataUrl) : undefined,
+            __bytes: pdfHasPayload(p)
+              ? dataUrlToBytes(p.dataUrl)
+              : p.blob?.pathname
+                ? stored.blobs.get(p.blob.pathname)
+                : undefined,
           });
         }
       }
@@ -144,6 +150,7 @@ beforeEach(() => {
   localStorage.clear();
   sessionStorage.clear();
   saved.bytes = [];
+  stored.blobs.clear();
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-10-19T17:00:00Z'));
 });
@@ -181,7 +188,7 @@ describe('builder print attach publish (freeze extension)', () => {
       const out = await PDFDocument.load(saved.bytes[0]);
       // Body pages + 2 pack pages
       expect(out.getPageCount()).toBeGreaterThanOrEqual(3);
-      expect(alerts.some((a) => /Published PDF downloaded/i.test(a))).toBe(true);
+      expect(alerts.some((a) => /Published PDF is downloading: .*\.pdf\. Check your browser's downloads for the finished file\./.test(a))).toBe(true);
       expect(alerts.some((a) => /Attachment list:/i.test(a))).toBe(true);
       expect(alerts.every((a) => !/Attachment pages are counted/i.test(a))).toBe(true);
       expect(alerts.some((a) => /SECTION-PACKS/i.test(a))).toBe(false);
@@ -290,6 +297,101 @@ describe('builder print attach publish (freeze extension)', () => {
     expect(open).not.toHaveBeenCalled();
     expect(alerts.some((a) => /Publish stopped/i.test(a))).toBe(true);
   }, 60_000);
+
+  it('stored PDF missing on the server fails loud with the server reason once, before any window', async () => {
+    const book = await printBook(PRINT_CASES['fb-omm']);
+    const gone: SectionPdfAttachment = {
+      id: 'gone',
+      fileName: 'Gone-Cutsheet.pdf',
+      dataUrl: '',
+      byteSize: 10,
+      pageCount: 1,
+      blob: { pathname: 'om-pdfs/Gone-Cutsheet.pdf', size: 10 },
+    };
+    const mediaMap: MediaMap = {
+      ...book.mediaMap,
+      s8: { ...emptyMedia(), ...(book.mediaMap.s8 || {}), pdfs: [gone] },
+    };
+    const html = atRevisionDate(() => buildOmDocumentHtml({ ...book, mediaMap }));
+    const fetched: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        fetched.push(String(url));
+        return new Response(JSON.stringify({ error: 'PDF not found' }), { status: 404 });
+      })
+    );
+    const alerts: string[] = [];
+    vi.spyOn(window, 'alert').mockImplementation((m: string) => {
+      alerts.push(m);
+    });
+    const open = vi.spyOn(window, 'open');
+    try {
+      const result = await exportOmPdf(
+        html,
+        printFilename(String(book.ctx.documentNumber)),
+        mediaMap,
+        'FB',
+        book.sectionOverrides
+      );
+      expect(result.packsMerged).toBe(false);
+      expect(alerts).toEqual([
+        'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
+          'Gone-Cutsheet.pdf: PDF not found',
+      ]);
+      expect(fetched).toEqual(['/api/pdf-blobs/file?pathname=om-pdfs%2FGone-Cutsheet.pdf']);
+      expect(open).not.toHaveBeenCalled();
+      expect(saved.bytes).toHaveLength(0);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  }, 60_000);
+
+  it('stored PDF publishes by pathname: the browser only asks the server it is there', async () => {
+    const book = await printBook(PRINT_CASES['fb-omm']);
+    const bytes = await makePdf(2);
+    stored.blobs.set('om-pdfs/Stored-Pack.pdf', bytes);
+    const pack: SectionPdfAttachment = {
+      id: 'stored',
+      fileName: 'Stored-Pack.pdf',
+      dataUrl: '',
+      byteSize: bytes.byteLength,
+      pageCount: 2,
+      blob: { pathname: 'om-pdfs/Stored-Pack.pdf', size: bytes.byteLength },
+    };
+    const mediaMap: MediaMap = {
+      ...book.mediaMap,
+      s8: { ...emptyMedia(), ...(book.mediaMap.s8 || {}), pdfs: [pack] },
+    };
+    const html = atRevisionDate(() => buildOmDocumentHtml({ ...book, mediaMap }));
+    const fetched: string[] = [];
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string) => {
+        fetched.push(String(url));
+        return new Response(JSON.stringify({ url: 'https://signed.example/pack' }), { status: 200 });
+      })
+    );
+    const frame = document.createElement('iframe');
+    document.body.appendChild(frame);
+    const fake = { document: frame.contentDocument as Document, print: vi.fn(), focus: () => {}, close: vi.fn(), alert: () => {} };
+    const open = vi.spyOn(window, 'open').mockReturnValue(fake as unknown as Window);
+    try {
+      const result = await withoutPrintDelays(() =>
+        exportOmPdf(html, printFilename(String(book.ctx.documentNumber)), mediaMap, book.ctx.projectType, book.sectionOverrides)
+      );
+      expect(result.packErrors).toEqual([]);
+      expect(result.packsMerged).toBe(true);
+      expect(fetched).toEqual(['/api/pdf-blobs/file?pathname=om-pdfs%2FStored-Pack.pdf']);
+      expect(pack.dataUrl).toBe('');
+      expect(saved.bytes).toHaveLength(1);
+      expect((await PDFDocument.load(saved.bytes[0])).getPageCount()).toBeGreaterThanOrEqual(3);
+    } finally {
+      vi.unstubAllGlobals();
+      open.mockRestore();
+      frame.remove();
+    }
+  }, 180_000);
 
   it('landscape attachment page size is preserved in the published file', async () => {
     const book = await printBook(PRINT_CASES['fb-omm']);

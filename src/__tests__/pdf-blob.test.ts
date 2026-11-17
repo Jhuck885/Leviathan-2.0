@@ -37,10 +37,10 @@ import { POST } from '@/app/api/pdf-blobs/upload/route';
 import { PDF_BLOB_DELETE_MAX_AGE_MS, hasPdfMagic, isValidPdfBlobPathname } from '@/lib/pdf-blob-config';
 import { OWNER_EMAIL, PDF_ATTACH_REMOVE_FORBIDDEN_MESSAGE } from '@/lib/owner';
 import {
-  _fetchPdfDataUrlForTest,
+  _checkStoredPdfBlobForTest,
   _trackUploadedForTest,
+  checkPdfBlobs,
   deleteUnsavedPdfBlob,
-  hydratePdfBlobs,
   markPdfBlobsSaved,
 } from '@/lib/pdf-blob-client';
 import { emptyMedia, type MediaMap } from '@/lib/om-media';
@@ -254,7 +254,7 @@ describe('pdf blob helpers', () => {
     expect(isValidPdfBlobPathname(null)).toBe(false);
   });
 
-  it('hydrates blob-only PDFs, keeps local bytes, and reports fetch errors per file', async () => {
+  it('checks blob-only PDFs on the server, skips local bytes, and reports errors per file', async () => {
     const local = 'data:application/pdf;base64,' + 'A'.repeat(40);
     const map: MediaMap = {
       s6: {
@@ -267,18 +267,16 @@ describe('pdf blob helpers', () => {
         ],
       },
     };
-    const fetcher = vi.fn(async (p: string) => {
+    const before = JSON.stringify(map);
+    const check = vi.fn(async (p: string) => {
       if (p.includes('gone')) throw new Error('PDF not found');
-      return 'data:application/pdf;base64,FETCHED' + 'B'.repeat(40);
     });
-    const { mediaMap, errors } = await hydratePdfBlobs(map, fetcher);
-    const pdfs = mediaMap.s6.pdfs!;
-    expect(pdfs[0].dataUrl).toMatch(/FETCHED/);
-    expect(pdfs[1].dataUrl).toBe('');
-    expect(pdfs[2].dataUrl).toBe(local);
-    expect(pdfs[3].dataUrl).toBe(local);
+    const { errors, failedIds } = await checkPdfBlobs(map, check);
     expect(errors).toEqual(['gone.pdf: PDF not found']);
-    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect([...failedIds]).toEqual(['2']);
+    expect(check.mock.calls.map((c) => c[0])).toEqual(['om-pdfs/ok.pdf', 'om-pdfs/gone.pdf']);
+    // No bytes are pulled into the media map.
+    expect(JSON.stringify(map)).toBe(before);
   });
 
   it('checks the %PDF magic bytes', () => {
@@ -289,23 +287,22 @@ describe('pdf blob helpers', () => {
     expect(hasPdfMagic(new Uint8Array())).toBe(false);
   });
 
-  it('downloads via the signed URL and rejects non-PDF bytes (G1, b)', async () => {
-    const pdf = new TextEncoder().encode('%PDF-1.7 body');
-    const fetcher = vi.fn(async (url: string) =>
-      url.startsWith('/api/')
-        ? new Response(JSON.stringify({ url: 'https://signed.example/x' }), { status: 200 })
-        : new Response(pdf, { status: 200 })
+  it('checks a stored PDF through the server route only, never fetching its bytes (G1, b)', async () => {
+    const fetcher = vi.fn(async () =>
+      new Response(JSON.stringify({ url: 'https://signed.example/x' }), { status: 200 })
     ) as unknown as typeof fetch;
-    const dataUrl = await _fetchPdfDataUrlForTest('om-pdfs/a.pdf', fetcher);
-    expect(dataUrl).toBe('data:application/pdf;base64,' + Buffer.from(pdf).toString('base64'));
-    expect((fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls[1][0]).toBe('https://signed.example/x');
+    await _checkStoredPdfBlobForTest('om-pdfs/a.pdf', fetcher);
+    const calls = (fetcher as unknown as ReturnType<typeof vi.fn>).mock.calls;
+    expect(calls).toHaveLength(1);
+    expect(calls[0][0]).toBe('/api/pdf-blobs/file?pathname=om-pdfs%2Fa.pdf');
 
-    const bad = vi.fn(async (url: string) =>
-      url.startsWith('/api/')
-        ? new Response(JSON.stringify({ url: 'https://signed.example/x' }), { status: 200 })
-        : new Response('<html>', { status: 200 })
+    const notPdf = vi.fn(async () =>
+      new Response(JSON.stringify({ error: 'Stored file is not a PDF (missing %PDF header). Re-attach the original PDF.' }), { status: 415 })
     ) as unknown as typeof fetch;
-    await expect(_fetchPdfDataUrlForTest('om-pdfs/a.pdf', bad)).rejects.toThrow(/not a PDF/);
+    await expect(_checkStoredPdfBlobForTest('om-pdfs/a.pdf', notPdf)).rejects.toThrow(/not a PDF/);
+
+    const gone = vi.fn(async () => new Response('', { status: 404 })) as unknown as typeof fetch;
+    await expect(_checkStoredPdfBlobForTest('om-pdfs/a.pdf', gone)).rejects.toThrow('PDF download failed (404)');
   });
 
   it('deletes only unsaved session uploads, best-effort (G2)', async () => {

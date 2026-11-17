@@ -28,6 +28,8 @@ export const KNOWN_ADDRESS_MS = 30 * 24 * 60 * MIN;
 export const PUBLISH_USER_POLICY: ThrottlePolicy = { maxFailures: 30, windowMs: 60 * MIN, lockMs: 15 * MIN };
 /** Upload tokens (section PDFs and large print HTML) per signed-in user: 300 an hour. */
 export const UPLOAD_USER_POLICY: ThrottlePolicy = { maxFailures: 300, windowMs: 60 * MIN, lockMs: 15 * MIN };
+/** Finished-PDF downloads per signed-in user: 120 an hour (each Generate makes one). */
+export const DOWNLOAD_USER_POLICY: ThrottlePolicy = { maxFailures: 120, windowMs: 60 * MIN, lockMs: 15 * MIN };
 /** Register attempts per IP: 10 an hour, counted per request. */
 export const REGISTER_IP_POLICY: ThrottlePolicy = { maxFailures: 10, windowMs: 60 * MIN, lockMs: 15 * MIN };
 
@@ -67,7 +69,7 @@ export function releasedState(prev: ThrottleState, policy: ThrottlePolicy): Thro
 
 export type ThrottleKeyKind =
   | 'email' | 'ip' | 'emailip' | 'emailipknown' | 'resetemail' | 'resetip' | 'pwchangeuserip' | 'registerip' | 'verifyemail' | 'verifyip'
-  | 'publishuser' | 'uploaduser';
+  | 'publishuser' | 'uploaduser' | 'downloaduser';
 
 export function hashKey(kind: ThrottleKeyKind, value: string): string {
   return `${kind}:${createHash('sha256').update(`${kind}:${value}`).digest('hex')}`;
