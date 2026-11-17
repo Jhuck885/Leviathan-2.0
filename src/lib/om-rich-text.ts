@@ -423,7 +423,8 @@ export function unwrapUnderline(raw: string): string {
 
 export function wrapUnderlineIf(raw: string, on: boolean): string {
   const bold = isWrappedBold(raw);
-  const plain = insideBold(unwrapUnderline(raw));
+  // Inside a whole-text underline, bold pieces stay unless the text is bold as a whole.
+  const plain = bold ? insideBold(unwrapUnderline(raw)) : unwrapUnderline(raw);
   const inner = on ? `${UNDERLINE_OPEN}${plain}${UNDERLINE_CLOSE}` : plain;
   return bold ? `${BOLD_OPEN}${inner}${BOLD_CLOSE}` : inner;
 }

@@ -386,7 +386,22 @@ describe('Editing an underlined cell keeps bold pieces inside it', () => {
     rowKinds: ['data', 'data'],
     variant: 'grid',
   });
-  async function typeInto(cell: string, shown: string) {
+  type Edit = (el: HTMLElement) => void;
+  const atEnd: Edit = (el) => el.appendChild(document.createTextNode(' 2'));
+  const atStart: Edit = (el) => el.insertBefore(document.createTextNode('z '), el.firstChild);
+  // Change the text "x" (between the two bold pieces) to "y".
+  const xToY: Edit = (el) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      const t = n as Text;
+      if (t.data.includes('x')) {
+        t.data = t.data.replace('x', 'y');
+        return;
+      }
+    }
+    throw new Error('no x in ' + el.innerHTML);
+  };
+  async function mountCell(cell: string) {
     const host = document.createElement('div');
     document.body.appendChild(host);
     const state = { media: { images: [], alerts: [], tables: [table(cell)] } as unknown as SectionMedia };
@@ -404,27 +419,60 @@ describe('Editing an underlined cell keeps bold pieces inside it', () => {
       root = createRoot(host);
       root.render(createElement(Harness));
     });
-    const el = findTableField(host, shown);
-    expect(el, `field showing ${shown}`).toBeTruthy();
-    el.appendChild(document.createTextNode(' 2'));
-    await act(async () => {
-      el.dispatchEvent(new Event('input', { bubbles: true }));
-    });
+    return { host, stored: () => state.media.tables[0].rows[1][1] };
+  }
+  function unmount() {
     act(() => root?.unmount());
     root = null;
     document.body.innerHTML = '';
-    return state.media.tables[0].rows[1][1];
   }
+  async function editCell(cell: string, shown: string, edit: Edit = atEnd) {
+    const { host, stored } = await mountCell(cell);
+    const el = findTableField(host, shown);
+    expect(el, `field showing ${shown}`).toBeTruthy();
+    edit(el);
+    await act(async () => {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    const out = stored();
+    unmount();
+    return out;
+  }
+  const PIECES = '{u}{b}a{/b}x{b}c{/b}{/u}';
+  const SHOWN = '{b}a{/b}x{b}c{/b}';
 
-  it('two bold pieces in a whole-cell underline keep both bold markers', async () => {
-    expect(await typeInto('{u}{b}a{/b}x{b}c{/b}{/u}', '{b}a{/b}x{b}c{/b}')).toBe('{u}{b}a{/b}x{b}c{/b} 2{/u}');
+  it('two bold pieces in a whole-cell underline: an edit in the middle, at the start and at the end keeps both', async () => {
+    expect(await editCell(PIECES, SHOWN, xToY)).toBe('{u}{b}a{/b}y{b}c{/b}{/u}');
+    expect(await editCell(PIECES, SHOWN, atStart)).toBe('{u}z {b}a{/b}x{b}c{/b}{/u}');
+    expect(await editCell(PIECES, SHOWN, atEnd)).toBe('{u}{b}a{/b}x{b}c{/b} 2{/u}');
   });
 
-  it('bold-only, {b}{u}…{/u}{/b} and {u}{b}…{/b}{/u} cells edit as before', async () => {
-    expect(await typeInto('{b}Gate valve{/b}', 'Gate valve')).toBe('{b}Gate valve 2{/b}');
-    expect(await typeInto('{b}{u}Gate valve{/u}{/b}', 'Gate valve')).toBe('{b}{u}Gate valve 2{/u}{/b}');
-    expect(await typeInto('{u}{b}Gate valve{/b}{/u}', 'Gate valve')).toBe('{b}{u}Gate valve 2{/u}{/b}');
-    expect(await typeInto('{u}Gate valve{/u}', 'Gate valve')).toBe('{u}Gate valve 2{/u}');
+  it('the same pieces in a cell that is also bold as a whole keep their marks on edit', async () => {
+    expect(await editCell(`{b}${PIECES}{/b}`, SHOWN, xToY)).toBe(`{b}{u}{b}a{/b}y{b}c{/b}{/u}{/b}`);
+  });
+
+  it('bold-only, {b}{u}…{/u}{/b}, {u}{b}…{/b}{/u} and {u}-only cells edit as before', async () => {
+    expect(await editCell('{b}Gate valve{/b}', 'Gate valve')).toBe('{b}Gate valve 2{/b}');
+    expect(await editCell('{b}{u}Gate valve{/u}{/b}', 'Gate valve')).toBe('{b}{u}Gate valve 2{/u}{/b}');
+    expect(await editCell('{u}{b}Gate valve{/b}{/u}', 'Gate valve')).toBe('{b}{u}Gate valve 2{/u}{/b}');
+    expect(await editCell('{u}Gate valve{/u}', 'Gate valve')).toBe('{u}Gate valve 2{/u}');
+    expect(await editCell('{b}{u}Gate valve{/u}{/b}', 'Gate valve', atStart)).toBe('{b}{u}z Gate valve{/u}{/b}');
+    expect(await editCell('{u}Gate valve{/u}', 'Gate valve', atStart)).toBe('{u}z Gate valve{/u}');
+  });
+
+  it('Underline off (menu or Ctrl+U) on that cell keeps both bold pieces', async () => {
+    expect(toggleWrappedUnderline(PIECES)).toBe(SHOWN);
+    const menu = await mountCell(PIECES);
+    const field = findTableField(menu.host, SHOWN);
+    await act(async () => field.closest('td')!.querySelector<HTMLButtonElement>('button[aria-label="Cell options"]')!.click());
+    const under = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) => b.textContent?.replace('✓', '').trim() === 'Underline')!;
+    await act(async () => under.click());
+    expect(menu.stored()).toBe(SHOWN);
+    unmount();
+    const key = await mountCell(PIECES);
+    await fire(findTableField(key.host, SHOWN), 'keydown', { key: 'u', ctrlKey: true });
+    expect(key.stored()).toBe(SHOWN);
+    unmount();
   });
 });
 

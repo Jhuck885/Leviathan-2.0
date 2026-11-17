@@ -75,7 +75,6 @@ import {
   unwrapBold,
   unwrapUnderline,
   wrapBoldIf,
-  wrapUnderlineIf,
   type RichScript,
 } from '@/lib/om-rich-text';
 import { typeIntoField } from './OmScriptButtons';
@@ -104,7 +103,11 @@ function GrowingCell({
   // cell ({u}{b}a{/b} x {b}c{/b}{/u}) stay in the text being edited.
   const shown = bold ? unwrapBold(unwrapUnderline(value)) : unwrapUnderline(value);
   // The editor shows the text without its whole-cell wraps; an edit puts them back as they were.
-  const rewrap = (next: string) => wrapBoldIf(wrapUnderlineIf(next, underline), bold);
+  // The exact wraps taken off for the editor go back on as they were. The edited text is not read again
+  // for a bold wrap: "{b}a{/b}y{b}c{/b}" is two bold pieces, not one. Cells without a whole-cell underline
+  // keep main's Bold rewrap.
+  const rewrap = (next: string) =>
+    underline ? (bold ? `{b}{u}${next}{/u}{/b}` : `{u}${next}{/u}`) : wrapBoldIf(next, bold);
   const cellClass = `${className}${bold ? ' font-bold' : ''}${underline ? ' underline underline-offset-2' : ''}`;
   // Ctrl/Cmd+U: the cell's Underline option, as Bold is the cell's own option.
   const onUnderlineKey = () => onChange(toggleWrappedUnderline(value));
