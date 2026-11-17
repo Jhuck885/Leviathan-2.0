@@ -71,6 +71,7 @@ import {
   scriptForKey,
   toggleFieldScript,
   fieldAllStyled,
+  fieldHasText,
   toggleFieldStyle,
   toggleWholeFieldStyle,
   unwrapBold,
@@ -181,6 +182,11 @@ function insertCellAlert(rest: string, type: SafetyAlertType): string {
 }
 
 // Cell options › Bold / Underline: checked when every character of the cell's text has it, as it prints.
+/** The cell has text to bold or underline (an empty cell's Bold / Underline are greyed out, as in body text). */
+function cellRestHasText(rest: string): boolean {
+  return parseCellBody(rest).some((p) => p.kind === 'text' && fieldHasText(p.text));
+}
+
 function cellRestHas(rest: string, kind: 'b' | 'u'): boolean {
   const texts = parseCellBody(rest).filter((p) => p.kind === 'text' && p.text.trim());
   if (!texts.length) return false;
@@ -381,15 +387,21 @@ export function SectionMediaControls({
 
   // The words highlighted in a cell as its Cell options button is pressed (mouse) or reached (keyboard):
   // the menu takes the focus, so the highlight is read before it does.
-  const cellOptionsSel = useRef<{ key: string; el: HTMLElement; start: number; end: number } | null>(null);
+  // The cell's text is kept with it, so a highlight is never applied to text edited since.
+  const cellOptionsSel = useRef<{ key: string; el: HTMLElement; start: number; end: number; value: string } | null>(null);
   function armCellOptions(key: string, e: { target: EventTarget; type: string; relatedTarget?: EventTarget | null }) {
     const btn = (e.target as HTMLElement).closest?.('button[aria-label="Cell options"]');
     if (!btn) return;
     const td = btn.closest('td');
     const from = (e.type === 'focus' ? e.relatedTarget : btn.ownerDocument.activeElement) as HTMLElement | null;
     const field = from && td?.contains(from) ? cellField(from) : null;
-    if (field && field.start !== field.end) cellOptionsSel.current = { key, el: field.el, start: field.start, end: field.end };
-    else if (e.type !== 'focus' || cellOptionsSel.current?.key !== key) cellOptionsSel.current = null;
+    if (field && field.start !== field.end) {
+      cellOptionsSel.current = { key, el: field.el, start: field.start, end: field.end, value: field.value };
+    } else if (field || e.type !== 'focus' || cellOptionsSel.current?.key !== key) {
+      // Nothing highlighted in the cell (or not reached from it): no saved highlight. Only the focus coming
+      // back from the menu itself keeps the one saved as it opened.
+      cellOptionsSel.current = null;
+    }
   }
 
   /**
@@ -401,7 +413,7 @@ export function SectionMediaControls({
     cellOptionsSel.current = null;
     if (!sel || sel.key !== key || !sel.el.isConnected) return false;
     const field = cellField(sel.el);
-    if (!field) return false;
+    if (!field || field.value !== sel.value) return false;
     const next = toggleFieldStyle(field.value, sel.start, sel.end, kind);
     if (next.text !== field.value) field.write(next.text, next.start, next.end);
     return true;
@@ -1280,6 +1292,7 @@ export function SectionMediaControls({
                               kind: 'check',
                               label: 'Bold',
                               checked: cellRestHas(parsed.rest, 'b'),
+                              ...(cellRestHasText(parsed.rest) ? {} : { disabled: true, reason: 'Type text in the cell first' }),
                               onSelect: () =>
                                 styleCellSelection(`${tbl.id}:${ri}:${ci}`, 'b') ||
                                 writeCell(mapCellBodyText(parsed.rest, (t) => toggleWholeFieldStyle(t, 'b')), parsed.choices),
@@ -1288,6 +1301,7 @@ export function SectionMediaControls({
                               kind: 'check',
                               label: 'Underline',
                               checked: cellRestHas(parsed.rest, 'u'),
+                              ...(cellRestHasText(parsed.rest) ? {} : { disabled: true, reason: 'Type text in the cell first' }),
                               onSelect: () =>
                                 styleCellSelection(`${tbl.id}:${ri}:${ci}`, 'u') ||
                                 writeCell(mapCellBodyText(parsed.rest, (t) => toggleWholeFieldStyle(t, 'u')), parsed.choices),

@@ -9,7 +9,7 @@ import {
   RICH_CELL_KEY,
   type RichCellHandle,
 } from '@/lib/om-cell-rich';
-import { toggleFieldStyle } from '@/lib/om-rich-text';
+import { splitFieldLineAt, toggleFieldStyle } from '@/lib/om-rich-text';
 
 type Snap = { raw: string; start: number; end: number };
 
@@ -113,6 +113,15 @@ export function OmRichCell({
     select(snap.start, snap.end);
   }
 
+  // A new line inside a bold or underline run closes the run on this line and reopens it on the next (as
+  // body text does, splitRichTextAt), so the new line prints as it shows.
+  function newLine() {
+    const { start, end } = selection();
+    const cut = splitFieldLineAt(current(), start, end);
+    if (cut) write(cut.text, cut.caret, cut.caret);
+    else splice('\n');
+  }
+
   function splice(text: string) {
     const { start, end } = selection();
     const raw = current();
@@ -151,7 +160,7 @@ export function OmRichCell({
         }
         if (kind === 'insertParagraph' || kind === 'insertLineBreak') {
           e.preventDefault();
-          splice('\n');
+          newLine();
           return;
         }
         // Snapshot before a typing burst, so Ctrl+Z steps back a word or so at a time.
@@ -171,6 +180,12 @@ export function OmRichCell({
         onChangeRef.current(raw);
       }}
       onKeyDown={(e) => {
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing) {
+          // Enter / Shift+Enter: one new line, written here (the browser would add its own blocks).
+          e.preventDefault();
+          newLine();
+          return;
+        }
         const mod = e.ctrlKey || e.metaKey;
         if (!mod || e.altKey) return;
         const k = e.key.toLowerCase();

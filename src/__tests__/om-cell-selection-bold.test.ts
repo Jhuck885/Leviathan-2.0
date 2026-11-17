@@ -3,12 +3,12 @@ import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SectionMediaControls } from '@/components/SectionMediaControls';
-import { cellEditorHtml, readCellEditor } from '@/lib/om-cell-rich';
+import { cellEditorHtml, readCellEditor, richCellHandle } from '@/lib/om-cell-rich';
 import { fieldAllStyled, formatRichText, toggleFieldStyle, toggleWholeFieldStyle } from '@/lib/om-rich-text';
 import { renderSectionTableHtml } from '@/lib/om-preview-media';
 import { blocksFromHtmlForTests } from '@/lib/om-pdf-write';
 import type { SectionMedia, SectionTable } from '@/lib/om-media';
-import { fieldValue, findTableField, selectTableField } from './rich-cell-helpers';
+import { fieldValue, findTableField, selectTableField, tableFields } from './rich-cell-helpers';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -288,5 +288,141 @@ describe('print: the highlighted words only', () => {
     const words = blocksFromHtmlForTests(html).flatMap((b) => ('words' in b ? b.words : []));
     expect(words.filter((w) => w.under).map((w) => w.text)).toEqual(PART.split(' '));
     expect(words.map((w) => w.text).join(' ')).toContain('in the day tank');
+  });
+});
+
+// SG review of #220 (S1–S3) and VERT's call on S4.
+async function menuItem(field: HTMLElement, label: 'Bold' | 'Underline', opts: { keyboard?: boolean } = {}) {
+  const btn = field.closest('td')!.querySelector<HTMLButtonElement>('button[aria-label="Cell options"]')!;
+  await act(async () => {
+    // Keyboard: Tab from the cell to the button (focus only), then Enter opens the menu (no mousedown).
+    if (!opts.keyboard) btn.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+    btn.focus();
+    btn.click();
+  });
+  return [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find(
+    (b) => b.textContent?.replace('✓', '').trim().startsWith(label)
+  )!;
+}
+
+async function enter(el: HTMLElement, shift = false) {
+  await act(async () => {
+    el.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', shiftKey: shift, bubbles: true, cancelable: true }));
+  });
+}
+
+describe('S1: Enter inside a bold or underline run keeps it on the new line, in the editor and in print', () => {
+  it('Enter inside {b}xy{/b} closes the run on this line and reopens it on the next', async () => {
+    const { host, cell } = await mount(steps('a {b}xy{/b} b'));
+    const field = findTableField(host, 'a {b}xy{/b} b');
+    await selectTableField(field, 'a {b}x'.length, 'a {b}x'.length);
+    await enter(field);
+    expect(cell()).toBe('a {b}x{/b}\n{b}y{/b} b');
+    // The editor draws both halves bold, and print bolds both halves too.
+    const now = findTableField(host, cell());
+    expect([...now.querySelectorAll('strong')].map((s) => s.textContent)).toEqual(['x', 'y']);
+    expect([...printed(cell()).querySelectorAll('strong')].map((s) => s.textContent)).toEqual(['x', 'y']);
+    // Typing goes on in bold on the new line.
+    expect(richCellHandle(now)!.selection()).toEqual({ start: 'a {b}x{/b}\n{b}'.length, end: 'a {b}x{/b}\n{b}'.length });
+  });
+
+  it('Shift+Enter inside bold and underline does the same; a highlight is replaced', async () => {
+    const v = `{b}{u}${PART}{/u}{/b} in the day tank`;
+    const { host, cell } = await mount(steps(v));
+    const field = findTableField(host, v);
+    const at = v.indexOf(' the');
+    await selectTableField(field, at, at + ' the'.length);
+    await enter(field, true);
+    expect(cell()).toBe('{b}{u}Mixing{/u}{/b}\n{b}{u} Cleaning Chemicals{/u}{/b} in the day tank');
+    const lines = printed(cell()).querySelectorAll('strong.om-b u.om-u');
+    expect([...lines].map((s) => s.textContent)).toEqual(['Mixing', ' Cleaning Chemicals']);
+  });
+
+  it('Enter where there is no bold or underline adds a plain new line, byte for byte as before', async () => {
+    const v = 'H{sub}2{/sub}O {b}tank{/b}';
+    const { host, cell } = await mount(steps(v));
+    await selectTableField(findTableField(host, v), 1, 1);
+    await enter(findTableField(host, v));
+    expect(cell()).toBe('H\n{sub}2{/sub}O {b}tank{/b}');
+    const { host: h2, cell: c2 } = await mount(steps(STEP));
+    await selectTableField(findTableField(h2, STEP), 6, 6);
+    await enter(findTableField(h2, STEP));
+    expect(c2()).toBe('Mixing\n the Cleaning Chemicals in the day tank');
+  });
+});
+
+describe('S2: Cell options Bold / Underline on the whole cell decides once for all its lines', () => {
+  it('a mixed multi-line cell turns all bold, then all regular (no line is inverted)', () => {
+    expect(toggleWholeFieldStyle('{b}x{/b}\n\nplain', 'b')).toBe('{b}x{/b}\n\n{b}plain{/b}');
+    expect(toggleWholeFieldStyle('{b}x{/b}\n\n{b}plain{/b}', 'b')).toBe('x\n\nplain');
+    expect(toggleWholeFieldStyle('{u}x{/u}\nplain', 'u')).toBe('{u}x{/u}\n{u}plain{/u}');
+  });
+
+  it('legacy multi-line whole-cell bold (prints line 1 only) turns all bold, as its unticked Bold says', () => {
+    expect(fieldAllStyled('{b}line1\nline2{/b}', 'b')).toBe(false);
+    expect(toggleWholeFieldStyle('{b}line1\nline2{/b}', 'b')).toBe('{b}line1{/b}\n{b}line2{/b}');
+  });
+
+  it('through the menu with nothing highlighted', async () => {
+    const v = '{b}x{/b}\n\nplain';
+    const { host, cell } = await mount(steps(v));
+    expect(await cellOption(findTableField(host, v), 'Bold')).toBe(false);
+    expect(cell()).toBe('{b}x{/b}\n\n{b}plain{/b}');
+  });
+});
+
+describe('S3: a highlight saved for the menu is never applied to other text', () => {
+  it('select, Tab to Cell options, back into the cell, type, Tab again with no highlight: Bold sets the whole cell', async () => {
+    const { host, cell } = await mount();
+    const field = findTableField(host, STEP);
+    await selectTableField(field, 0, PART.length);
+    const btn = field.closest('td')!.querySelector<HTMLButtonElement>('button[aria-label="Cell options"]')!;
+    await act(async () => btn.focus());
+    // Back into the cell (Esc / click), type at the start, caret only.
+    await act(async () => richCellHandle(field)!.write(`XX ${STEP}`, 3, 3));
+    const typed = findTableField(host, `XX ${STEP}`);
+    await selectTableField(typed, 3, 3);
+    const bold = await menuItem(typed, 'Bold', { keyboard: true });
+    await act(async () => bold.click());
+    expect(cell()).toBe(`{b}XX ${STEP}{/b}`);
+  });
+
+  it('the saved highlight is dropped when the cell text changed since it was saved', async () => {
+    const { host, cell } = await mount();
+    const field = findTableField(host, STEP);
+    await selectTableField(field, 0, PART.length);
+    const bold = await menuItem(field, 'Bold', { keyboard: true });
+    // The text changes while the menu is open (e.g. undo in another window of the same book).
+    await act(async () => richCellHandle(field)!.write(`XX ${STEP}`, 0, 0));
+    await act(async () => bold.click());
+    expect(cell()).toBe(`{b}XX ${STEP}{/b}`);
+  });
+});
+
+describe('S4: an empty cell greys out Bold and Underline (as in body text)', () => {
+  it('both items are disabled and choosing them changes nothing; Ctrl+B / Ctrl+U change nothing', async () => {
+    const { host, state } = await mount(steps(''));
+    const field = tableFields(host).find(
+      (el) => fieldValue(el) === '' && el.closest('td')?.querySelector('button[aria-label="Cell options"]')
+    )!;
+    await menuItem(field, 'Bold');
+    for (const label of ['Bold', 'Underline'] as const) {
+      const item = [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')].find((b) =>
+        b.textContent?.replace('✓', '').trim().startsWith(label)
+      )!;
+      expect(item.getAttribute('aria-disabled') === 'true' || (item as HTMLButtonElement).disabled).toBe(true);
+      await act(async () => item.click());
+    }
+    await selectTableField(field, 0, 0);
+    await key(field, 'b');
+    await key(field, 'u');
+    expect(state.changes).toBe(0);
+  });
+
+  it('a cell with text keeps both items enabled', async () => {
+    const { host } = await mount();
+    const item = await menuItem(findTableField(host, STEP), 'Bold');
+    expect(item.getAttribute('aria-disabled')).not.toBe('true');
+    expect((item as HTMLButtonElement).disabled).toBeFalsy();
   });
 });
