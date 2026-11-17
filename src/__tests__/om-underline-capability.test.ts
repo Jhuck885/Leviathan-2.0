@@ -376,6 +376,58 @@ describe('Underline written outside Bold in a cell ({u}{b}x{/b}{/u})', () => {
   });
 });
 
+describe('Editing an underlined cell keeps bold pieces inside it', () => {
+  const table = (cell: string): SectionTable => ({
+    id: 'tp',
+    title: 'Pumps',
+    headers: ['Description', 'Value'],
+    colWidths: [50, 50],
+    rows: [['Model', 'XXX'], ['Valve', cell]],
+    rowKinds: ['data', 'data'],
+    variant: 'grid',
+  });
+  async function typeInto(cell: string, shown: string) {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const state = { media: { images: [], alerts: [], tables: [table(cell)] } as unknown as SectionMedia };
+    function Harness() {
+      const [media, setMedia] = useState(state.media);
+      return createElement(SectionMediaControls, {
+        media,
+        onChange: (next: SectionMedia) => {
+          state.media = next;
+          setMedia(next);
+        },
+      });
+    }
+    await act(async () => {
+      root = createRoot(host);
+      root.render(createElement(Harness));
+    });
+    const el = findTableField(host, shown);
+    expect(el, `field showing ${shown}`).toBeTruthy();
+    el.appendChild(document.createTextNode(' 2'));
+    await act(async () => {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    act(() => root?.unmount());
+    root = null;
+    document.body.innerHTML = '';
+    return state.media.tables[0].rows[1][1];
+  }
+
+  it('two bold pieces in a whole-cell underline keep both bold markers', async () => {
+    expect(await typeInto('{u}{b}a{/b}x{b}c{/b}{/u}', '{b}a{/b}x{b}c{/b}')).toBe('{u}{b}a{/b}x{b}c{/b} 2{/u}');
+  });
+
+  it('bold-only, {b}{u}…{/u}{/b} and {u}{b}…{/b}{/u} cells edit as before', async () => {
+    expect(await typeInto('{b}Gate valve{/b}', 'Gate valve')).toBe('{b}Gate valve 2{/b}');
+    expect(await typeInto('{b}{u}Gate valve{/u}{/b}', 'Gate valve')).toBe('{b}{u}Gate valve 2{/u}{/b}');
+    expect(await typeInto('{u}{b}Gate valve{/b}{/u}', 'Gate valve')).toBe('{b}{u}Gate valve 2{/u}{/b}');
+    expect(await typeInto('{u}Gate valve{/u}', 'Gate valve')).toBe('{u}Gate valve 2{/u}');
+  });
+});
+
 describe('Text PDF: the underline sits exactly under the glyphs as drawn (kerning pairs AV, WA, To, Ty)', () => {
   type Txt = { bold: boolean; size: number; x: number; y: number; text: string };
   type Rule = { x0: number; x1: number; y: number };

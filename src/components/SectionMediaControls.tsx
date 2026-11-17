@@ -100,7 +100,9 @@ function GrowingCell({
   const ref = useRef<HTMLTextAreaElement>(null);
   const bold = isWrappedBold(value);
   const underline = isWrappedUnderline(value);
-  const shown = unwrapBold(unwrapUnderline(value));
+  // Bold markers are taken off only when the cell is bold as a whole; bold pieces inside an underlined
+  // cell ({u}{b}a{/b} x {b}c{/b}{/u}) stay in the text being edited.
+  const shown = bold ? unwrapBold(unwrapUnderline(value)) : unwrapUnderline(value);
   // The editor shows the text without its whole-cell wraps; an edit puts them back as they were.
   const rewrap = (next: string) => wrapBoldIf(wrapUnderlineIf(next, underline), bold);
   const cellClass = `${className}${bold ? ' font-bold' : ''}${underline ? ' underline underline-offset-2' : ''}`;
