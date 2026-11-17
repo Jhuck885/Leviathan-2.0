@@ -61,18 +61,6 @@ export function assertPdfByteCap(byteLength: number, label: string): void {
   }
 }
 
-/**
- * Shown when a PDF is attached that Generate PDF could not include (the upload limit is higher,
- * for books assembled elsewhere). Null when the PDF fits. Sizes match the publish error's MB.
- */
-export function attachOverPublishCapNotice(byteLength: number): string | null {
-  if (byteLength <= OM_PUBLISH_MAX_PDF_BYTES) return null;
-  return (
-    `This PDF is ${(byteLength / 1_000_000).toFixed(1)} MB. Generate PDF takes attached PDFs up to ` +
-    `${OM_PUBLISH_MAX_PDF_BYTES / 1_000_000} MB each, so it would stop at this one.\n\nAttach it anyway?`
-  );
-}
-
 /** Accumulate loaded bytes; fail before the next load would exceed the total. */
 export class PublishByteBudget {
   total = 0;

@@ -58,14 +58,72 @@ export async function renderPdfFirstPageThumb(
   opts: RenderPdfThumbOptions = {}
 ): Promise<string | null> {
   if (!dataUrl || dataUrl.length < 32) return null;
-  const maxWidth = opts.maxWidth ?? 72;
-  const asObjectUrl = opts.asObjectUrl !== false;
-  try {
+  return renderFirstPage(async () => {
     const pdfjs = await loadPdfjs();
     const bytes = dataUrlToUint8Array(dataUrl);
     // Fresh Uint8Array so pdfjs gets a plain ArrayBuffer-backed TypedArray (not SAB).
     const data = Uint8Array.from(bytes);
-    const task = pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false });
+    return { pdfjs, task: pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false }) };
+  }, opts);
+}
+
+/** Bytes pdf.js asks for at a time; only the parts page 1 needs are read from the file. */
+export const PDF_THUMB_RANGE_CHUNK = 64 * 1024;
+
+/** Minimal file source for the range reader (a browser File/Blob, or a test stand-in). */
+export type PdfThumbFileSource = {
+  size: number;
+  slice: (start: number, end: number) => { arrayBuffer: () => Promise<ArrayBuffer> };
+};
+
+/**
+ * Same page-1 thumbnail, read from a local File by byte ranges: pdf.js fetches only the
+ * cross-reference data and the objects page 1 uses, never the whole file into page memory.
+ */
+export async function renderPdfFileFirstPageThumb(
+  file: PdfThumbFileSource,
+  opts: RenderPdfThumbOptions & { onRangeRead?: (begin: number, end: number) => void } = {}
+): Promise<string | null> {
+  if (!file || !(file.size > 32)) return null;
+  return renderFirstPage(async () => {
+    const pdfjs = await loadPdfjs();
+    const length = file.size;
+    const firstEnd = Math.min(length, PDF_THUMB_RANGE_CHUNK);
+    const initial = new Uint8Array(await file.slice(0, firstEnd).arrayBuffer());
+    opts.onRangeRead?.(0, firstEnd);
+    const transport = new pdfjs.PDFDataRangeTransport(length, initial);
+    transport.requestDataRange = (begin: number, end: number) => {
+      const stop = Math.min(end, length);
+      opts.onRangeRead?.(begin, stop);
+      void file
+        .slice(begin, stop)
+        .arrayBuffer()
+        .then((buf) => transport.onDataRange(begin, new Uint8Array(buf)))
+        .catch(() => transport.abort());
+    };
+    const task = pdfjs.getDocument({
+      range: transport,
+      length,
+      rangeChunkSize: PDF_THUMB_RANGE_CHUNK,
+      disableAutoFetch: true,
+      disableStream: true,
+      useSystemFonts: true,
+      isEvalSupported: false,
+    });
+    return { pdfjs, task };
+  }, opts);
+}
+
+type PdfjsModule = Awaited<ReturnType<typeof loadPdfjs>>;
+
+async function renderFirstPage(
+  open: () => Promise<{ pdfjs: PdfjsModule; task: ReturnType<PdfjsModule['getDocument']> }>,
+  opts: RenderPdfThumbOptions
+): Promise<string | null> {
+  const maxWidth = opts.maxWidth ?? 72;
+  const asObjectUrl = opts.asObjectUrl !== false;
+  try {
+    const { task } = await open();
     const doc = await task.promise;
     try {
       const page = await doc.getPage(1);

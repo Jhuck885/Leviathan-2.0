@@ -21,9 +21,25 @@ export function loadLocalMediaMirror(documentNumber: string): MediaMap | null {
   }
 }
 
+/**
+ * The local backup keeps no PDF bytes for stored PDFs (the server holds them). Only a PDF whose
+ * upload failed (kept for this session) keeps its bytes, so it is not lost before it is stored.
+ */
+export function withoutStoredPdfBytes(map: MediaMap): MediaMap {
+  let out: MediaMap | null = null;
+  for (const k of Object.keys(map || {})) {
+    const m = map[k];
+    if (!m?.pdfs?.some((p) => p.blob?.pathname && p.dataUrl)) continue;
+    out = out || { ...map };
+    out[k] = { ...m, pdfs: m.pdfs.map((p) => (p.blob?.pathname && p.dataUrl ? { ...p, dataUrl: '' } : p)) };
+  }
+  return out || map;
+}
+
 export function saveLocalMediaMirror(documentNumber: string, map: MediaMap): void {
   if (typeof window === 'undefined' || !documentNumber) return;
-  const json = JSON.stringify(map || {});
+  map = withoutStoredPdfBytes(map || {});
+  const json = JSON.stringify(map);
   try {
     // When the browser is full, older books' copies the server already holds make room first.
     if (!writeWithRoom(localStorage, () => localStorage.setItem(mediaKey(documentNumber), json), { openDoc: documentNumber })) {

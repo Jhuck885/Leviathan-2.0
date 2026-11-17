@@ -3,6 +3,7 @@
 import { brandTableBlue, WET_DEEP_BLUE } from './brand-logos';
 import { mergesForColumnDelete, mergesForRowDelete, mergesForRowSwap, type TableMerge } from './om-table-merge';
 import { isUploadImageDataUrl } from './om-image-src';
+import { OM_PUBLISH_MAX_BYTES_TOTAL, OM_PUBLISH_MAX_PDF_BYTES } from './om-publish-caps';
 
 
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
@@ -27,7 +28,9 @@ export const FIGURE_SIZE_PRESETS: { label: string; pct: number }[] = [
   { label: '150%', pct: 150 },
 ];
 
-export const PDF_ATTACH_MAX_BYTES = 150 * 1024 * 1024;
+/** Attach-screen limits are the server's publish limits: 80 MB per PDF, 100 MB in total. */
+export const PDF_ATTACH_MAX_BYTES = OM_PUBLISH_MAX_PDF_BYTES;
+export const PDF_ATTACH_MAX_TOTAL_BYTES = OM_PUBLISH_MAX_BYTES_TOTAL;
 export const PDF_ATTACH_WARN_BYTES = 40 * 1024 * 1024;
 export const DRAFT_DATAURL_MAX_CHARS = 2_500_000;
 
@@ -1379,4 +1382,13 @@ export function formatBytes(n: number): string {
   if (n < 1024) return n + ' B';
   if (n < 1024 * 1024) return (n / 1024).toFixed(1) + ' KB';
   return (n / (1024 * 1024)).toFixed(1) + ' MB';
+}
+
+/** Bytes of every PDF attached anywhere in the book (the attach screen's total limit). */
+export function totalAttachedPdfBytes(mediaMap: MediaMap | undefined): number {
+  let total = 0;
+  for (const m of Object.values(mediaMap || {})) {
+    for (const p of m?.pdfs || []) total += Math.max(0, p.byteSize || 0);
+  }
+  return total;
 }

@@ -3,14 +3,17 @@ import { getServerSession } from 'next-auth';
 import { del } from '@vercel/blob';
 import { authOptions } from '@/lib/auth';
 import { PDF_BLOB_NOT_CONFIGURED, PDF_NOT_A_PDF, isValidPdfBlobPathname, pdfBlobConfigured } from '@/lib/pdf-blob-config';
-import { checkStoredPdf } from '@/lib/pdf-blob-server';
+import { checkStoredPdf, countStoredPdfPages } from '@/lib/pdf-blob-server';
 import { assertSweepablePath } from '@/lib/pdf-blob-sweep';
 
 export const runtime = 'nodejs';
+/** Counting pages reads the stored file (up to the 80 MB attach cap) on the server. */
+export const maxDuration = 60;
 
 /**
  * Called by the browser right after a client upload (the token route never sees the bytes).
  * Checks the %PDF header; a stored file that is not a PDF is deleted and reported as 415.
+ * A real PDF also gets its page count here, so the browser never reads the file.
  */
 export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
@@ -29,7 +32,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const status = await checkStoredPdf(pathname);
-    if (status === 'pdf') return NextResponse.json({ ok: true });
+    if (status === 'pdf') return NextResponse.json({ ok: true, pageCount: await countStoredPdfPages(pathname) });
     if (status === 'missing') return NextResponse.json({ error: 'PDF not found' }, { status: 404 });
     assertSweepablePath(pathname);
     await del(pathname);
