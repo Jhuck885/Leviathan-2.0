@@ -106,16 +106,17 @@ describe('attach uploads directly (no browser read of the file)', () => {
     expect(dataThumb).not.toHaveBeenCalled();
   });
 
-  it('counts pages in the browser only when the server could not (same count as before)', async () => {
+  it('leaves the page count empty when the server could not count it, and never reads the file', async () => {
     upload.mockImplementation(async (file: File, deps: { onPageCount?: (n: number | null) => void }) => {
       deps.onPageCount?.(null);
       return { pathname: 'om-pdfs/b-x.pdf', size: file.size };
     });
     const changes = await attach([await pdfFile('B.pdf', 3)]);
     const pdf = changes.at(-1)!.pdfs![0];
-    expect(readAsDataURL).toHaveBeenCalledTimes(1);
-    expect(pdf.pageCount).toBe(3);
+    expect(readAsDataURL).not.toHaveBeenCalled();
+    expect(pdf.pageCount ?? null).toBeNull();
     expect(pdf.dataUrl).toBe('');
+    expect(pdf.blob?.pathname).toBe('om-pdfs/b-x.pdf');
     expect(fileThumb).toHaveBeenCalled();
   });
 
@@ -131,32 +132,39 @@ describe('attach uploads directly (no browser read of the file)', () => {
   });
 });
 
-describe('attach-screen limits match the server', () => {
-  it('rejects a PDF over 80 MB before uploading', async () => {
-    const changes = await attach([sizedFile('Huge.pdf', 80_000_001)]);
+describe('attach limit: 45 MB per book', () => {
+  const LIMIT_ALERT = (mbText: string) =>
+    `This PDF can't be attached. Attachments are limited to 45 MB per book. This book would have ${mbText}.`;
+
+  it('rejects a PDF over 45 MB before uploading, and stores nothing', async () => {
+    const changes = await attach([sizedFile('Huge.pdf', 45_000_001)]);
     expect(upload).not.toHaveBeenCalled();
     expect(changes).toHaveLength(0);
-    expect(window.alert).toHaveBeenCalledWith(
-      'PDF is too large (80.0 MB). Max for one attached PDF is 80 MB.\n\nGenerate PDF takes attached PDFs up to 80 MB each and 100 MB in total. Split the PDF, then attach the parts.'
-    );
+    expect(window.alert).toHaveBeenCalledWith(LIMIT_ALERT('45.0 MB'));
   });
 
-  it('takes a PDF of exactly 80 MB', async () => {
+  it("refuses an 80-150 MB PDF outright (no 'Attach it anyway?' confirm)", async () => {
+    const changes = await attach([sizedFile('Big.pdf', 120_000_000)]);
+    expect(upload).not.toHaveBeenCalled();
+    expect(changes).toHaveLength(0);
+    expect(window.confirm).not.toHaveBeenCalled();
+    expect(window.alert).toHaveBeenCalledWith(LIMIT_ALERT('120.0 MB'));
+  });
+
+  it('takes a PDF of exactly 45 MB', async () => {
     upload.mockImplementation(async (file: File, deps: { onPageCount?: (n: number | null) => void }) => {
       deps.onPageCount?.(1);
       return { pathname: 'om-pdfs/e.pdf', size: file.size };
     });
-    await attach([sizedFile('Edge.pdf', 80_000_000)]);
+    await attach([sizedFile('Edge.pdf', 45_000_000)]);
     expect(upload).toHaveBeenCalledTimes(1);
   });
 
-  it('rejects a PDF that would take the book over 100 MB in total', async () => {
-    const changes = await attach([sizedFile('More.pdf', 20_000_000)], { bookPdfBytes: 90_000_000 });
+  it('rejects a PDF that would take the book over 45 MB in total', async () => {
+    const changes = await attach([sizedFile('More.pdf', 20_000_000)], { bookPdfBytes: 30_000_000 });
     expect(upload).not.toHaveBeenCalled();
     expect(changes).toHaveLength(0);
-    expect(window.alert).toHaveBeenCalledWith(
-      'PDF is too large for this book (20.0 MB). Attached PDFs would total 110.0 MB; max is 100 MB in total.\n\nRemove or split attached PDFs, then attach again.'
-    );
+    expect(window.alert).toHaveBeenCalledWith(LIMIT_ALERT('50.0 MB'));
   });
 
   it('counts earlier files of the same pick toward the total', async () => {
@@ -164,8 +172,9 @@ describe('attach-screen limits match the server', () => {
       deps.onPageCount?.(1);
       return { pathname: `om-pdfs/${file.name}`, size: file.size };
     });
-    await attach([sizedFile('One.pdf', 60_000_000), sizedFile('Two.pdf', 50_000_000)]);
+    await attach([sizedFile('One.pdf', 30_000_000), sizedFile('Two.pdf', 20_000_000)]);
     expect(upload).toHaveBeenCalledTimes(1);
-    expect(window.alert).toHaveBeenCalledWith(expect.stringContaining('would total 110.0 MB'));
+    expect(window.alert).toHaveBeenCalledWith(LIMIT_ALERT('50.0 MB'));
   });
 });
+

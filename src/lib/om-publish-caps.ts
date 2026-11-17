@@ -9,6 +9,12 @@ export const OM_PUBLISH_MAX_HTML_BYTES = 4_000_000; // under Vercel 4.5 MB body;
 export const OM_PUBLISH_MAX_PDF_BYTES = 80_000_000; // assembled output / single pack ceiling
 /** Running total across HTML + every pack + assembled output. */
 export const OM_PUBLISH_MAX_BYTES_TOTAL = 100_000_000;
+/**
+ * Largest total of attached PDFs one book can hold (decimal bytes). Generate's budget counts
+ * the HTML, every pack and the published output (about the packs again), so about 45 MB of
+ * attachments is what fits under OM_PUBLISH_MAX_BYTES_TOTAL. Also the per-file upload cap.
+ */
+export const OM_ATTACH_MAX_TOTAL_BYTES = 45_000_000;
 /** Whole publish (all Chromium passes + splice) must finish under this. */
 export const OM_PUBLISH_DEADLINE_MS = 270_000;
 

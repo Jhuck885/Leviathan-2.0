@@ -3,7 +3,7 @@
 import { brandTableBlue, WET_DEEP_BLUE } from './brand-logos';
 import { mergesForColumnDelete, mergesForRowDelete, mergesForRowSwap, type TableMerge } from './om-table-merge';
 import { isUploadImageDataUrl } from './om-image-src';
-import { OM_PUBLISH_MAX_BYTES_TOTAL, OM_PUBLISH_MAX_PDF_BYTES } from './om-publish-caps';
+import { OM_ATTACH_MAX_TOTAL_BYTES } from './om-publish-caps';
 
 
 export const FLOWTRONEX_TABLE_BLUE = '#00468B';
@@ -28,9 +28,9 @@ export const FIGURE_SIZE_PRESETS: { label: string; pct: number }[] = [
   { label: '150%', pct: 150 },
 ];
 
-/** Attach-screen limits are the server's publish limits: 80 MB per PDF, 100 MB in total. */
-export const PDF_ATTACH_MAX_BYTES = OM_PUBLISH_MAX_PDF_BYTES;
-export const PDF_ATTACH_MAX_TOTAL_BYTES = OM_PUBLISH_MAX_BYTES_TOTAL;
+/** Attachments are limited to 45 MB per book (what Generate PDF can take); one PDF likewise. */
+export const PDF_ATTACH_MAX_BYTES = OM_ATTACH_MAX_TOTAL_BYTES;
+export const PDF_ATTACH_MAX_TOTAL_BYTES = OM_ATTACH_MAX_TOTAL_BYTES;
 export const PDF_ATTACH_WARN_BYTES = 40 * 1024 * 1024;
 export const DRAFT_DATAURL_MAX_CHARS = 2_500_000;
 

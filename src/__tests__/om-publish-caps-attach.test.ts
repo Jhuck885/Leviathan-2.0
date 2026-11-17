@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  OM_ATTACH_MAX_TOTAL_BYTES,
   OM_PUBLISH_MAX_BYTES_TOTAL,
   OM_PUBLISH_MAX_PDF_BYTES,
   assertPdfByteCap,
@@ -7,16 +8,16 @@ import {
 import { PDF_ATTACH_MAX_BYTES, PDF_ATTACH_MAX_TOTAL_BYTES, totalAttachedPdfBytes } from '@/lib/om-media';
 
 describe('attach-screen limits match Generate PDF', () => {
-  it('uses the publish limits: 80 MB per PDF, 100 MB in total', () => {
-    expect(PDF_ATTACH_MAX_BYTES).toBe(OM_PUBLISH_MAX_PDF_BYTES);
-    expect(PDF_ATTACH_MAX_BYTES).toBe(80_000_000);
-    expect(PDF_ATTACH_MAX_TOTAL_BYTES).toBe(OM_PUBLISH_MAX_BYTES_TOTAL);
-    expect(PDF_ATTACH_MAX_TOTAL_BYTES).toBe(100_000_000);
+  it('one shared limit: 45 MB (decimal) per book, and per PDF', () => {
+    expect(OM_ATTACH_MAX_TOTAL_BYTES).toBe(45_000_000);
+    expect(PDF_ATTACH_MAX_BYTES).toBe(OM_ATTACH_MAX_TOTAL_BYTES);
+    expect(PDF_ATTACH_MAX_TOTAL_BYTES).toBe(OM_ATTACH_MAX_TOTAL_BYTES);
   });
 
-  it('so anything the attach screen takes fits the publish per-PDF check', () => {
+  it("so a full book's attachments fit Generate's budget (packs + output about the packs again)", () => {
     expect(() => assertPdfByteCap(PDF_ATTACH_MAX_BYTES, 'A.pdf')).not.toThrow();
-    expect(() => assertPdfByteCap(PDF_ATTACH_MAX_BYTES + 1, 'A.pdf')).toThrow(/max 80 MB/);
+    expect(2 * PDF_ATTACH_MAX_TOTAL_BYTES).toBeLessThan(OM_PUBLISH_MAX_BYTES_TOTAL);
+    expect(PDF_ATTACH_MAX_BYTES).toBeLessThan(OM_PUBLISH_MAX_PDF_BYTES);
   });
 
   it('totals every attached PDF in the book', () => {

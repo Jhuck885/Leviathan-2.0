@@ -32,7 +32,7 @@ interface Props {
   sectionId: string;
   media: SectionMedia;
   onChange: (next: SectionMedia) => void;
-  /** Bytes of all PDFs already attached in the book (for the 100 MB total limit). */
+  /** Bytes of all PDFs already attached in the book (for the 45 MB per-book limit). */
   bookPdfBytes?: number;
 }
 
@@ -182,18 +182,18 @@ export function SectionPdfAttach({ sectionId, media, onChange, bookPdfBytes }: P
   }
 
   /**
-   * Stored upload: no browser read, unless the server could not count the pages (then count
-   * them here, as before). Upload failed: keep the bytes for this session only, as before.
+   * Stored upload: never read in the browser; the page count is the server's (left empty if
+   * the server could not count it). Upload failed: keep the bytes for this session only, as before.
    */
   async function sessionBytesIfNeeded(
     file: File,
     blob: SectionPdfAttachment['blob'],
     serverPageCount: number | null
   ): Promise<{ dataUrl: string; pageCount: number | null } | null> {
-    if (blob && serverPageCount !== null) return { dataUrl: '', pageCount: serverPageCount };
+    if (blob) return { dataUrl: '', pageCount: serverPageCount };
     const dataUrl = await readFileAsDataUrl(file);
     const pageCount = await pageCountOf(dataUrl);
-    return { dataUrl: blob ? '' : dataUrl, pageCount };
+    return { dataUrl, pageCount };
   }
 
   async function uploadBlobFor(
@@ -243,15 +243,10 @@ export function SectionPdfAttach({ sectionId, media, onChange, bookPdfBytes }: P
       alert('Please select a PDF file.');
       return false;
     }
-    if (file.size > PDF_ATTACH_MAX_BYTES) {
+    // One limit for the whole book (a single PDF can't exceed it either); nothing over it is stored.
+    if (file.size > PDF_ATTACH_MAX_BYTES || bookBytesAfter > PDF_ATTACH_MAX_TOTAL_BYTES) {
       alert(
-        `PDF is too large (${mb(file.size)}). Max for one attached PDF is ${mb(PDF_ATTACH_MAX_BYTES, 0)}.\n\nGenerate PDF takes attached PDFs up to ${mb(PDF_ATTACH_MAX_BYTES, 0)} each and ${mb(PDF_ATTACH_MAX_TOTAL_BYTES, 0)} in total. Split the PDF, then attach the parts.`
-      );
-      return false;
-    }
-    if (bookBytesAfter > PDF_ATTACH_MAX_TOTAL_BYTES) {
-      alert(
-        `PDF is too large for this book (${mb(file.size)}). Attached PDFs would total ${mb(bookBytesAfter)}; max is ${mb(PDF_ATTACH_MAX_TOTAL_BYTES, 0)} in total.\n\nRemove or split attached PDFs, then attach again.`
+        `This PDF can't be attached. Attachments are limited to ${mb(PDF_ATTACH_MAX_TOTAL_BYTES, 0)} per book. This book would have ${mb(Math.max(bookBytesAfter, file.size))}.`
       );
       return false;
     }

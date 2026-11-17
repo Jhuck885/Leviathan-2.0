@@ -232,6 +232,8 @@ describe('POST /api/pdf-blobs/upload', () => {
     const json = await res.json();
     expect(json.opts.allowedContentTypes).toEqual(['application/pdf']);
     expect(json.opts.addRandomSuffix).toBe(true);
+    // The store refuses anything over the 45 MB attachment limit (no oversized files kept).
+    expect(json.opts.maximumSizeInBytes).toBe(45_000_000);
   });
 
   it('returns a generic error and logs details server-side (c)', async () => {

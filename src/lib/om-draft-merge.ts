@@ -93,13 +93,17 @@ export function mergeMediaMaps(base: MediaMap | undefined, fill: MediaMap | unde
   return out;
 }
 
-/** Keep local PDF bytes when the chosen entry was stripped (draft storage drops PDF bodies). */
+/**
+ * Keep local PDF bytes when the chosen entry was stripped (draft storage drops PDF bodies).
+ * Only session-only PDFs (no storage key) get bytes back; a stored PDF stays a reference,
+ * so an older local copy that still holds its bytes never puts them back in memory.
+ */
 function fillPdfBytes(
   current: SectionPdfAttachment[] | undefined,
   previous: SectionPdfAttachment[] | undefined
 ): SectionPdfAttachment[] {
   return (current || []).map((p) => {
-    if (hasPayload(p.dataUrl)) return p;
+    if (hasPayload(p.dataUrl) || p.blob?.pathname) return p;
     const match = (previous || []).find((item) => item.id === p.id);
     return match && hasPayload(match.dataUrl) ? { ...p, dataUrl: match.dataUrl } : p;
   });

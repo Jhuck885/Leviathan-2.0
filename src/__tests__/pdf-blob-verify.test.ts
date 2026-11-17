@@ -1,7 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
-const { getMock, headMock, delMock, uploadMock, NotFound, session } = vi.hoisted(() => ({
+const { getMock, headMock, delMock, uploadMock, limitMock, NotFound, session } = vi.hoisted(() => ({
+  limitMock: vi.fn(),
   getMock: vi.fn(),
   headMock: vi.fn(),
   delMock: vi.fn(),
@@ -16,6 +17,7 @@ vi.mock('next-auth', () => ({
 vi.mock('@/lib/auth', () => ({ authOptions: {} }));
 vi.mock('@vercel/blob', () => ({ get: getMock, head: headMock, del: delMock, BlobNotFoundError: NotFound }));
 vi.mock('@vercel/blob/client', () => ({ upload: uploadMock }));
+vi.mock('@/lib/user-rate-limit', () => ({ takeUserLimit: limitMock }));
 
 import { PDFDocument } from 'pdf-lib';
 import { POST } from '@/app/api/pdf-blobs/verify/route';
@@ -28,7 +30,8 @@ const stream = (text: string) => new Blob([text]).stream();
 beforeEach(() => {
   session.email = 'writer@motorcontrols.com';
   process.env.BLOB_READ_WRITE_TOKEN = 'test-token';
-  [getMock, headMock, delMock, uploadMock].forEach((m) => m.mockReset());
+  [getMock, headMock, delMock, uploadMock, limitMock].forEach((m) => m.mockReset());
+  limitMock.mockResolvedValue(null);
 });
 afterEach(() => {
   delete process.env.BLOB_READ_WRITE_TOKEN;
@@ -36,6 +39,15 @@ afterEach(() => {
 });
 
 describe('POST /api/pdf-blobs/verify', () => {
+  it('is limited per user like the upload token, before reading the file', async () => {
+    limitMock.mockResolvedValue('Too many uploads in the last hour. Try again in 15 minutes.');
+    const res = await POST(req({ pathname: 'om-pdfs/a-x.pdf' }));
+    expect(res.status).toBe(429);
+    expect(limitMock).toHaveBeenCalledWith('upload', 'writer@motorcontrols.com');
+    expect(getMock).not.toHaveBeenCalled();
+    expect(headMock).not.toHaveBeenCalled();
+  });
+
   it('requires a signed-in user', async () => {
     session.email = null;
     expect((await POST(req({ pathname: 'om-pdfs/a.pdf' }))).status).toBe(401);

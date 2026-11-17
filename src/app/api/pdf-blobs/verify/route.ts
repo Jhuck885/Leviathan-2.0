@@ -5,9 +5,10 @@ import { authOptions } from '@/lib/auth';
 import { PDF_BLOB_NOT_CONFIGURED, PDF_NOT_A_PDF, isValidPdfBlobPathname, pdfBlobConfigured } from '@/lib/pdf-blob-config';
 import { checkStoredPdf, countStoredPdfPages } from '@/lib/pdf-blob-server';
 import { assertSweepablePath } from '@/lib/pdf-blob-sweep';
+import { takeUserLimit } from '@/lib/user-rate-limit';
 
 export const runtime = 'nodejs';
-/** Counting pages reads the stored file (up to the 80 MB attach cap) on the server. */
+/** Counting pages reads the stored file (up to the 45 MB attach limit) on the server. */
 export const maxDuration = 60;
 
 /**
@@ -19,6 +20,9 @@ export async function POST(req: NextRequest) {
   const session = await getServerSession(authOptions);
   if (!session?.user?.email) return NextResponse.json({ error: 'Unauthorized' }, { status: 401 });
   if (!pdfBlobConfigured()) return NextResponse.json({ error: PDF_BLOB_NOT_CONFIGURED }, { status: 503 });
+  // Counting pages reads the whole stored file, so it is limited per user like the upload token.
+  const limited = await takeUserLimit('upload', session.user.email);
+  if (limited) return NextResponse.json({ error: limited }, { status: 429 });
 
   let pathname: unknown;
   try {
