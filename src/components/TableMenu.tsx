@@ -140,7 +140,7 @@ export function TableMenu({
           it.kind !== 'check' && it.danger ? 'text-[#C41230]' : 'text-[#1C1C1C]'
         }` : `flex w-full items-center gap-2 px-3 py-1 text-left hover:bg-gray-100 focus:bg-gray-100 focus:outline-none disabled:opacity-40 disabled:hover:bg-transparent ${
           reason ? 'cursor-not-allowed text-gray-400' : ''
-        } ${it.kind !== 'check' && it.danger ? 'text-red-600' : ''} ${
+        } ${it.kind !== 'check' && it.danger ? 'text-red-700' : ''} ${
           // the section menu has no check items: no check column, and a clear keyboard focus mark:
           // blue bar and tint on an item that works, a gray bar and no tint on one that is off
           text
@@ -263,7 +263,7 @@ export function TableMenu({
               setOpen(true);
             }
           }}
-          className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-5 min-w-5 px-1 text-[10px] leading-none'} rounded border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
+          className={`inline-flex items-center justify-center ${text ? 'gap-1' : 'h-6 min-w-6 px-1 text-[10px] leading-none'} rounded border focus:outline-none focus-visible:ring-2 focus-visible:ring-[#1565A3] ${trigger} ${className}`}
         >
           {text ? (
             <>

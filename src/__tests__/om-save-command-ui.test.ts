@@ -448,13 +448,13 @@ describe('"Manual not found": Export working copy (.json) primary, Dashboard sec
     expect(body).toMatchObject({ sourceDocumentNumber: doc, fields: { s1_1: 'Kept here' } });
   });
 
-  it('at boot with no copy here: Export is disabled with the reason, and the "saved in this browser" line is not shown', async () => {
+  it('at boot with no copy here: no Export button, Dashboard is the primary action, and the "saved in this browser" line is not shown', async () => {
     const host = await mount(createElement(OmMissingManual, { documentNumber: 'MCI-TRT-9999997-GONE-OMM-REV0', live: null }));
-    const exp = button(host, 'Export working copy (.json)')!;
-    expect(exp.disabled).toBe(true);
-    expect(exp.title).toBe(NO_LOCAL_COPY_REASON);
-    expect(host.textContent).toContain("There's no copy of this manual in this browser.");
+    expect(button(host, 'Export working copy (.json)')).toBeFalsy();
+    expect(host.querySelectorAll('button')).toHaveLength(0);
+    expect(host.textContent).toContain(NO_LOCAL_COPY_REASON);
     expect(host.textContent).not.toContain('Your latest work is saved in this browser');
-    expect(host.querySelector('a[href="/dashboard"]')).not.toBeNull();
+    const dash = host.querySelector('a[href="/dashboard"]')!;
+    expect(dash.className).toContain('bg-[#1565A3]');
   });
 });

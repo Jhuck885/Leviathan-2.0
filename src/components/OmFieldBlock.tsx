@@ -101,7 +101,7 @@ export function TextBoxEditor({
         <button
           type="button"
           onClick={() => onChange(undefined)}
-          className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-200 text-red-600"
+          className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-200 text-red-700"
         >
           Remove box
         </button>
@@ -115,6 +115,7 @@ export function TextBoxEditor({
           step={1}
           value={width}
           onChange={(e) => onChange({ ...box, widthPct: resolvedTableWidth(Number(e.target.value)) })}
+          aria-label="Box width"
           className="flex-1 min-w-0 accent-[#00468B]"
         />
         <span className="w-10 text-right text-[10px] font-mono text-gray-700">{width}%</span>
@@ -336,7 +337,7 @@ export function OmFieldBlock({
               <button
                 type="button"
                 onClick={handleDelete}
-                className="text-[10px] font-semibold px-2 py-0.5 rounded border border-red-200 text-red-600 hover:bg-red-50"
+                className="text-[10px] font-semibold px-2 py-0.5 rounded border border-red-200 text-red-700 hover:bg-red-50"
               >
                 Delete
               </button>

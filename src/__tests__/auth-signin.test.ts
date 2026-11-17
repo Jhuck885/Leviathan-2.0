@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const m = vi.hoisted(() => ({
   verify: vi.fn(),
@@ -63,10 +63,15 @@ describe('credentials sign-in', () => {
     expect(await authorize('a@motorcontrols.com', GOOD, '198.51.100.9')).toMatchObject({ email: 'a@motorcontrols.com' });
   });
 
-  it('success clears the email counters', async () => {
+  it('success clears the email+IP counter, keeps earlier failures on the email cap, and marks the address known', async () => {
     await authorize('a@motorcontrols.com', 'Wrong#pass1');
     expect(await authorize('a@motorcontrols.com', GOOD)).toMatchObject({ email: 'a@motorcontrols.com' });
-    expect([...m.fake!.rows.keys()].filter((k) => k.startsWith('email'))).toEqual([]);
+    const keys = [...m.fake!.rows.keys()];
+    expect(keys.filter((k) => k.startsWith('emailip:'))).toEqual([]);
+    const email = keys.find((k) => k.startsWith('email:'))!;
+    expect(m.fake!.rows.get(email)?.failures).toBe(1);
+    const known = keys.find((k) => k.startsWith('emailipknown:'))!;
+    expect(m.fake!.rows.get(known)?.failures).toBe(1);
   });
 
   it('a throttle database error refuses quietly (no thrown message, no password check)', async () => {
@@ -80,8 +85,15 @@ describe('credentials sign-in', () => {
 });
 
 describe('session lifetime and password-change invalidation', () => {
-  it('15-day rolling session refreshed daily', () => {
-    expect(authOptions.session).toMatchObject({ strategy: 'jwt', maxAge: 15 * 86400, updateAge: 86400 });
+  // These tokens use small epoch times; keep "now" just after them so the 30-day limit is not hit.
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(10_000);
+  });
+  afterEach(() => vi.useRealTimers());
+
+  it('7-day rolling session refreshed daily', () => {
+    expect(authOptions.session).toMatchObject({ strategy: 'jwt', maxAge: 7 * 86400, updateAge: 86400 });
   });
 
   it('stamps authAt at sign-in', async () => {
@@ -113,6 +125,21 @@ describe('session lifetime and password-change invalidation', () => {
     const t = { email: 'a@motorcontrols.com', authAt: 2_000 };
     await expect(jwt({ token: t })).resolves.toBe(t);
     err.mockRestore();
+  });
+
+  it('a session past 30 days since sign-in ends even while the database is down (checked first)', async () => {
+    m.changedAt.mockReset();
+    m.changedAt.mockRejectedValue(new Error('db down'));
+    vi.setSystemTime(2_000 + 30 * 86400_000 + 1);
+    await expect(jwt({ token: { email: 'a@motorcontrols.com', authAt: 2_000 } })).rejects.toThrow('Session ended');
+    expect(m.changedAt).not.toHaveBeenCalled();
+  });
+
+  it('a token with no sign-in time is ended once, without a database lookup', async () => {
+    m.changedAt.mockReset();
+    m.changedAt.mockResolvedValue({ exists: true, changedAtMs: null });
+    await expect(jwt({ token: { email: 'a@motorcontrols.com', iat: 9 } })).rejects.toThrow('Session ended');
+    expect(m.changedAt).not.toHaveBeenCalled();
   });
 
   it('accounts with no recorded change keep working; older tokens fall back to iat', () => {

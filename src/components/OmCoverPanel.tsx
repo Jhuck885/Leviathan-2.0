@@ -2,7 +2,7 @@
 
 import { displayDocNumber, isPlaceholderDocNumber } from '@/lib/om-unnumbered';
 import { bookRole } from '@/lib/om-book-role';
-import { useRef } from 'react';
+import { useId, useRef } from 'react';
 import {
   type OmCoverData,
   type RevisionRow,
@@ -85,6 +85,7 @@ export function OmCoverPanel({
   role,
   readOnly = false,
 }: Props) {
+  const fieldId = useId();
   const isMaster = bookRole(documentNumber, { manualStatus, role }) === 'master';
   const fileRef = useRef<HTMLInputElement>(null);
   const defaultJobTitle = defaultCoverJobTitleFor(resolveDivisionProjectType(projectType, documentNumber));
@@ -152,10 +153,11 @@ export function OmCoverPanel({
         </div>
         <div className="px-3.5 py-3 space-y-3">
           <div>
-            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+            <label htmlFor={`${fieldId}-docnum`} className="text-[11px] font-semibold text-gray-600 block mb-1">
               Document number
             </label>
             <input
+              id={`${fieldId}-docnum`}
               type="text"
               value={displayDocNumber(documentNumber)}
               readOnly
@@ -172,7 +174,7 @@ export function OmCoverPanel({
                     : COVER_NUMBER_EXAMPLE
               }
             />
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-gray-600 mt-1">
               {isMaster
                 ? 'Masters stay unnumbered. Each document made from it gets its own number.'
                 : isPlaceholderDocNumber(documentNumber)
@@ -182,10 +184,11 @@ export function OmCoverPanel({
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+            <label htmlFor={`${fieldId}-banner`} className="text-[11px] font-semibold text-gray-600 block mb-1">
               Cover title (banner)
             </label>
             <input
+              id={`${fieldId}-banner`}
               type="text"
               value={cover.bannerTitle ?? DEFAULT_COVER_BANNER}
               onChange={(e) => onCoverChange({ ...cover, bannerTitle: e.target.value })}
@@ -200,7 +203,7 @@ export function OmCoverPanel({
               }
             />
             {readOnly ? null : (
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-gray-600 mt-1">
               You own this line. Backspace works. Empty field prints TITLE.
             </p>
             )}
@@ -242,7 +245,7 @@ export function OmCoverPanel({
                     type="button"
                     data-testid="cover-logo-remove"
                     onClick={() => onCoverChange(withoutCoverLogo(cover))}
-                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-600"
+                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-700"
                   >
                     Remove
                   </button>
@@ -258,8 +261,9 @@ export function OmCoverPanel({
               )}
             </div>
             <div className="mt-2 flex items-center gap-2">
-              <span className="text-[10px] text-gray-500">Logo size</span>
+              <label htmlFor={`${fieldId}-logo-size`} className="text-[10px] text-gray-500">Logo size</label>
               <input
+                id={`${fieldId}-logo-size`}
                 type="number"
                 data-testid="cover-logo-size"
                 min={LOGO_WIDTH_MIN}
@@ -282,7 +286,7 @@ export function OmCoverPanel({
               <span className="text-[10px] text-gray-500">%</span>
             </div>
             {readOnly ? null : (
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-gray-600 mt-1">
               {logo.uploaded
                 ? `This book's own logo. Remove goes back to the official ${label} logo.`
                 : `Official ${label} logo. Replace Logo to use this book's own.`}{' '}
@@ -292,10 +296,11 @@ export function OmCoverPanel({
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+            <label htmlFor={`${fieldId}-project-title`} className="text-[11px] font-semibold text-gray-600 block mb-1">
               Project / site title
             </label>
             <input
+              id={`${fieldId}-project-title`}
               type="text"
               value={projectTitleValue}
               onChange={(e) =>
@@ -310,17 +315,18 @@ export function OmCoverPanel({
               className={readOnly ? RO_FIELD : 'w-full text-[13px] px-2.5 py-2 border border-mci-border rounded focus:outline-none focus:border-mci-red'}
             />
             {readOnly ? null : (
-            <p className="text-[10px] text-gray-400 mt-1">
+            <p className="text-[10px] text-gray-600 mt-1">
               Template default shows when unset. Clear the field to print nothing on the cover.
             </p>
             )}
           </div>
 
           <div>
-            <label className="text-[11px] font-semibold text-gray-600 block mb-1">
+            <label htmlFor={`${fieldId}-specs`} className="text-[11px] font-semibold text-gray-600 block mb-1">
               System specs line
             </label>
             <input
+              id={`${fieldId}-specs`}
               type="text"
               value={cover.systemSpecs}
               onChange={(e) => onCoverChange({ ...cover, systemSpecs: e.target.value })}
@@ -352,7 +358,7 @@ export function OmCoverPanel({
                   style={{ maxWidth: 180, maxHeight: 120 }}
                 />
               ) : (
-                <div className="w-[180px] h-[100px] border border-dashed border-gray-300 rounded flex items-center justify-center text-[11px] text-gray-400">
+                <div className="w-[180px] h-[100px] border border-dashed border-gray-300 rounded flex items-center justify-center text-[11px] text-gray-600">
                   No image
                 </div>
               )}
@@ -369,7 +375,7 @@ export function OmCoverPanel({
                   <button
                     type="button"
                     onClick={() => onCoverChange({ ...cover, systemImageDataUrl: '' })}
-                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-600"
+                    className="text-[11px] px-2.5 py-1 rounded border border-red-200 text-red-700"
                   >
                     Remove
                   </button>
@@ -386,8 +392,9 @@ export function OmCoverPanel({
             </div>
             {cover.systemImageDataUrl && (
               <div className="mt-2 flex items-center gap-2">
-                <span className="text-[10px] text-gray-500">Image size</span>
+                <label htmlFor={`${fieldId}-image-size`} className="text-[10px] text-gray-500">Image size</label>
                 <input
+                id={`${fieldId}-image-size`}
                   type="number"
                   min={FIGURE_WIDTH_MIN}
                   max={FIGURE_WIDTH_MAX}

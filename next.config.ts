@@ -1,5 +1,30 @@
 import type { NextConfig } from 'next';
 
+// Report-only for now: the builder relies on inline styles, data:/blob: pictures and pdf.js workers,
+// so the policy is observed before it is ever enforced.
+const REPORT_ONLY_CSP = [
+  "default-src 'self'",
+  "script-src 'self' 'unsafe-inline'",
+  "style-src 'self' 'unsafe-inline'",
+  "img-src 'self' data: blob: https://*.public.blob.vercel-storage.com",
+  "font-src 'self' data:",
+  "connect-src 'self' https://vercel.com https://*.vercel-storage.com",
+  "worker-src 'self' blob:",
+  "frame-src 'self' blob:",
+  "object-src 'none'",
+  "base-uri 'self'",
+  "form-action 'self'",
+  "frame-ancestors 'none'",
+].join('; ');
+
+const SECURITY_HEADERS = [
+  { key: 'X-Frame-Options', value: 'DENY' },
+  { key: 'Content-Security-Policy', value: "frame-ancestors 'none'" },
+  { key: 'X-Content-Type-Options', value: 'nosniff' },
+  { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
+  { key: 'Content-Security-Policy-Report-Only', value: REPORT_ONLY_CSP },
+];
+
 const nextConfig: NextConfig = {
   reactStrictMode: true,
   serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
@@ -19,6 +44,11 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // Every response. Listed first so the narrower rules below (same key) take precedence.
+        source: '/:path*',
+        headers: SECURITY_HEADERS,
+      },
+      {
         // Static, freely licensed font files (the backup PDF symbol font), outside the sign-in
         // middleware so this header never lands on a login redirect. Cached instead of re-checked on every export.
         // Anything placed in public/fonts becomes public (no sign-in needed).
@@ -35,6 +65,21 @@ const nextConfig: NextConfig = {
       },
       {
         source: '/api/auth/reset-password/:path*',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
+      {
+        // Same for a sign-up confirmation link.
+        source: '/verify-email',
+        headers: [
+          { key: 'Referrer-Policy', value: 'no-referrer' },
+          { key: 'Cache-Control', value: 'no-store' },
+        ],
+      },
+      {
+        source: '/api/auth/verify-email/:path*',
         headers: [
           { key: 'Referrer-Policy', value: 'no-referrer' },
           { key: 'Cache-Control', value: 'no-store' },

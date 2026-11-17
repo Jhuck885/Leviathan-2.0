@@ -1,6 +1,7 @@
 // Forgot-password flow. A reset link carries a random token; only its SHA-256
 // is stored. Links last 30 minutes, work once, and using one voids the others.
 import { createHash, randomBytes } from 'node:crypto';
+import { DEFAULT_APP_BASE_URL, appBaseUrl } from './app-base-url';
 import { prisma, isDatabaseConfigured } from './prisma';
 import { canRegisterOrSignIn, hashPassword, normalizeEmail } from './auth-users';
 import { validatePassword } from './password-policy';
@@ -22,7 +23,6 @@ export const RESET_GENERIC_MESSAGE = 'If that email has an account, a reset link
 /** Every forgot-password answer carries the same resend wait, whatever the email. */
 export const RESET_RESEND_COOLDOWN_SECONDS = 60;
 export const RESET_INVALID_MESSAGE = 'This reset link is invalid or has expired.';
-export const DEFAULT_APP_BASE_URL = 'https://www.mcidocs.xyz';
 export const DEFAULT_EMAIL_FROM = 'Leviathan <no-reply@mcidocs.xyz>';
 
 const MIN = 60 * 1000;
@@ -48,11 +48,7 @@ export function newResetToken(): { raw: string; hash: string } {
   return { raw, hash: hashResetToken(raw) };
 }
 
-/** Links come only from APP_BASE_URL (never the request host). */
-export function appBaseUrl(): string {
-  const raw = (process.env.APP_BASE_URL || '').trim() || DEFAULT_APP_BASE_URL;
-  return raw.replace(/\/+$/, '');
-}
+export { DEFAULT_APP_BASE_URL, appBaseUrl };
 
 /**
  * The token rides in the URL fragment (#token=…), which browsers never send to the server,
@@ -112,7 +108,7 @@ export async function sendMail(msg: MailMessage, fetchImpl: typeof fetch = fetch
   }
 }
 
-function escapeHtml(s: string): string {
+export function escapeHtml(s: string): string {
   return s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 }
 
@@ -253,7 +249,8 @@ export async function resetPasswordWithToken(
     if (!token) return null;
     const user = await tx.user.findUnique({ where: { id: token.userId }, select: { id: true, email: true } });
     if (!user) return null;
-    await tx.user.update({ where: { id: user.id }, data: { passwordHash, passwordChangedAt: now } });
+    // A reset link also proves the inbox, so it finishes a pending sign-up too.
+    await tx.user.update({ where: { id: user.id }, data: { passwordHash, passwordChangedAt: now, emailVerifyPending: false } });
     await tx.passwordResetToken.updateMany({ where: { userId: user.id, usedAt: null }, data: { usedAt: now } });
     return user.email;
   });

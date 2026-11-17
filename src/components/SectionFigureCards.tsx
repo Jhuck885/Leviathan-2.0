@@ -53,7 +53,7 @@ function FigureSizeControl({
 
   return (
     <div>
-      <div className="text-[10px] font-bold uppercase text-gray-400 mb-1">
+      <div className="text-[10px] font-bold uppercase text-gray-600 mb-1">
         Image size (10% – 200%)
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -80,6 +80,7 @@ function FigureSizeControl({
           step={1}
           value={w}
           onChange={(e) => setPct(Number(e.target.value))}
+          aria-label="Image size"
           className="flex-1 min-w-[120px] h-1.5 accent-[#1565A3]"
         />
         <input
@@ -94,6 +95,7 @@ function FigureSizeControl({
           }}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={(e) => commit(e.target.value)}
+          aria-label="Image size (%)"
           onKeyDown={(e) => {
             if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
           }}
@@ -227,7 +229,7 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove, le
               )}
               <div className="flex-1 min-w-0">
                 <div className="flex items-center justify-between gap-2">
-                  <div className="text-[10px] font-bold uppercase text-gray-400">
+                  <div className="text-[10px] font-bold uppercase text-gray-600">
                     Figure caption
                     <span className="ml-2 font-semibold text-[#1565A3] normal-case">
                       {figurePlacement(img) === 'before' ? 'Above text' : 'Below text'}
@@ -265,6 +267,7 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove, le
                     update(img.id, { caption });
                   }}
                   placeholder="e.g. Personal Protective Equipment"
+                  ariaLabel="Figure caption"
                   className="flex-1 min-w-0 text-xs px-2 py-1 border border-gray-300 rounded"
                 />
                 <div className="flex flex-wrap gap-1.5 mt-1.5">
@@ -301,7 +304,7 @@ export function SectionFigureCards({ media, side, onChange, onlyId, hideMove, le
                   <button
                     type="button"
                     onClick={() => remove(img.id)}
-                    className="text-[10px] text-red-600 border border-red-200 px-2 py-0.5 rounded"
+                    className="text-[10px] text-red-700 border border-red-200 px-2 py-0.5 rounded"
                   >
                     Remove
                   </button>

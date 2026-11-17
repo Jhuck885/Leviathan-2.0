@@ -1,10 +1,8 @@
-import { NextRequest, NextResponse } from 'next/server';
-import {
-  createUser,
-  isCompanyEmail,
-  canRegisterOrSignIn,
-  REGISTER_REFUSED_MESSAGE,
-} from '@/lib/auth-users';
+import { after, NextRequest, NextResponse } from 'next/server';
+import { InvalidJsonError, readJsonBody } from '@/lib/api-errors';
+import { isCompanyEmail, REGISTER_REFUSED_MESSAGE } from '@/lib/auth-users';
+import { processRegistration } from '@/lib/email-verification';
+import { REGISTER_GENERIC_MESSAGE, VERIFY_RESEND_COOLDOWN_SECONDS } from '@/lib/email-verification-shared';
 import { validatePassword } from '@/lib/password-policy';
 import { isDatabaseConfigured } from '@/lib/prisma';
 import {
@@ -30,7 +28,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const email = String(body.email || '').trim();
     const password = String(body.password || '');
     const name = body.name ? String(body.name).trim() : undefined;
@@ -56,19 +54,17 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
-    if (!canRegisterOrSignIn(email).ok) {
-      return NextResponse.json({ error: REGISTER_REFUSED_MESSAGE }, { status: 400 });
-    }
-
-    const user = await createUser({ email, password, name });
+    // Approval, existing accounts and the email itself are handled after the answer,
+    // so every address that passes the checks above gets the same reply.
+    after(() => processRegistration({ email, password, name }, ip));
 
     return NextResponse.json({
       ok: true,
-      email: user.email,
-      name: user.name,
-      message: 'Account created. You can sign in now.',
+      message: REGISTER_GENERIC_MESSAGE,
+      resendAfterSeconds: VERIFY_RESEND_COOLDOWN_SECONDS,
     });
   } catch (err) {
+    if (err instanceof InvalidJsonError) return NextResponse.json({ error: err.message }, { status: 400 });
     const msg = err instanceof Error ? err.message : '';
     const known =
       msg === REGISTER_REFUSED_MESSAGE || msg.startsWith('Password must') || msg.startsWith('Email must');

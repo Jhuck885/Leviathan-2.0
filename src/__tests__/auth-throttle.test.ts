@@ -9,8 +9,9 @@ vi.mock('@/lib/prisma', async () => {
 
 import {
   EMAIL_IP_POLICY,
-  EMAIL_POLICY,
+  EMAIL_SOFT_POLICY,
   IP_POLICY,
+  KNOWN_ADDRESS_MS,
   clientIpFromHeaders,
   emailThrottleKey,
   emailIpThrottleKey,
@@ -35,9 +36,10 @@ function fail(times: number, policy = EMAIL_IP_POLICY, start: ThrottleState | nu
 }
 
 describe('sign-in throttle', () => {
-  it('limits: email+IP 5, email 50, IP 20, all per 15 minutes', () => {
-    expect([EMAIL_IP_POLICY.maxFailures, EMAIL_POLICY.maxFailures, IP_POLICY.maxFailures]).toEqual([5, 50, 20]);
-    for (const p of [EMAIL_IP_POLICY, EMAIL_POLICY, IP_POLICY]) expect([p.windowMs, p.lockMs]).toEqual([15 * MIN, 15 * MIN]);
+  it('limits: email+IP 5, IP 100, email 40 (unknown addresses only), all per 15 minutes', () => {
+    expect([EMAIL_IP_POLICY.maxFailures, IP_POLICY.maxFailures, EMAIL_SOFT_POLICY.maxFailures]).toEqual([5, 100, 40]);
+    for (const p of [EMAIL_IP_POLICY, IP_POLICY, EMAIL_SOFT_POLICY]) expect([p.windowMs, p.lockMs]).toEqual([15 * MIN, 15 * MIN]);
+    expect(KNOWN_ADDRESS_MS).toBe(30 * 24 * 60 * MIN);
   });
 
   it('locks on the 5th attempt within 15 minutes, for 15 minutes', () => {
@@ -94,27 +96,81 @@ describe('reserve before verify (store)', () => {
     expect(fake.current!.rows.get(keys.emailIp)?.failures).toBe(5);
   });
 
-  it('another IP is not locked out by the email+IP lock (email cap is 50)', async () => {
+  it('another IP is not locked out by the email+IP lock', async () => {
     fake.current!.rows.clear();
     const bad = throttleKeys('vert@motorcontrols.com', '203.0.113.7');
     for (let i = 0; i < 10; i++) await reserveSignInAttempt(bad, t0);
     expect(await reserveSignInAttempt(throttleKeys('vert@motorcontrols.com', '198.51.100.9'), t0)).toBe(true);
   });
 
-  it('the email cap locks the email from every IP after 50 attempts', async () => {
+  it('failures on one email from many new addresses reach the email cap (40), then new addresses wait', async () => {
     fake.current!.rows.clear();
-    for (let i = 0; i < 50; i++) await reserveSignInAttempt(throttleKeys('v@motorcontrols.com', `10.0.${i}.1`), t0);
-    expect(await reserveSignInAttempt(throttleKeys('v@motorcontrols.com', '10.9.9.9'), t0)).toBe(false);
+    const E = 'v@motorcontrols.com';
+    let allowed = 0;
+    for (let i = 0; i < 20; i++) {
+      for (let j = 0; j < 3; j++) if (await reserveSignInAttempt(throttleKeys(E, `10.0.${i}.1`), t0)) allowed++;
+    }
+    expect(allowed).toBe(EMAIL_SOFT_POLICY.maxFailures);
+    expect(await reserveSignInAttempt(throttleKeys(E, '10.9.9.9'), t0)).toBe(false);
+    // The cap ends with its window.
+    expect(await reserveSignInAttempt(throttleKeys(E, '10.9.9.9'), at(15 * MIN))).toBe(true);
   });
 
-  it('success clears email and email+IP rows, gives the IP its attempt back, and tolerates missing rows', async () => {
+  it('an address that signed in to the account recently still signs in past the email cap', async () => {
+    fake.current!.rows.clear();
+    const E = 'owner@motorcontrols.com';
+    const home = throttleKeys(E, '198.51.100.20');
+    expect(await reserveSignInAttempt(home, t0)).toBe(true);
+    await recordSignInSuccess(home, t0);
+    for (let i = 0; i < 50; i++) await reserveSignInAttempt(throttleKeys(E, `10.1.${i}.1`), at(MIN));
+    expect(await reserveSignInAttempt(throttleKeys(E, '10.9.9.9'), at(MIN))).toBe(false);
+    expect(await reserveSignInAttempt(home, at(MIN))).toBe(true);
+    await recordSignInSuccess(home, at(MIN));
+    // Known for 30 days from the last success; after that the address is new again.
+    for (let i = 0; i < 40; i++) await reserveSignInAttempt(throttleKeys(E, `10.2.${i}.1`), at(31 * 24 * 60 * MIN));
+    expect(await reserveSignInAttempt(home, at(31 * 24 * 60 * MIN))).toBe(false);
+  });
+
+  it('a successful sign-in from a new address does not reset the email cap', async () => {
+    fake.current!.rows.clear();
+    const E = 'x@motorcontrols.com';
+    for (let i = 0; i < 10; i++) await reserveSignInAttempt(throttleKeys(E, `10.3.${i}.1`), t0);
+    const k = throttleKeys(E, '198.51.100.30');
+    await reserveSignInAttempt(k, t0);
+    await recordSignInSuccess(k, t0);
+    // Its own counted attempt is handed back; the other 10 stay.
+    expect(fake.current!.rows.get(k.email)?.failures).toBe(10);
+  });
+
+  it('one shared office address allows 100 failed sign-ins across accounts in 15 minutes, then waits', async () => {
+    fake.current!.rows.clear();
+    const office = '203.0.113.50';
+    let allowed = 0;
+    for (let u = 0; u < 25; u++) {
+      for (let j = 0; j < 4; j++) if (await reserveSignInAttempt(throttleKeys(`user${u}@motorcontrols.com`, office), t0)) allowed++;
+    }
+    expect(allowed).toBe(100);
+    expect(await reserveSignInAttempt(throttleKeys('user99@motorcontrols.com', office), t0)).toBe(false);
+  });
+
+  it('the email+IP pair locks after 5 attempts, from that IP only', async () => {
+    fake.current!.rows.clear();
+    const keys = throttleKeys('w@motorcontrols.com', '203.0.113.9');
+    for (let i = 0; i < 5; i++) expect(await reserveSignInAttempt(keys, t0)).toBe(true);
+    expect(await reserveSignInAttempt(keys, t0)).toBe(false);
+    expect(await reserveSignInAttempt(throttleKeys('w@motorcontrols.com', '203.0.113.10'), t0)).toBe(true);
+  });
+
+  it('success clears the email+IP row, hands back the counted attempts, marks the address known, tolerates missing rows', async () => {
     fake.current!.rows.clear();
     const keys = throttleKeys('a@motorcontrols.com', '203.0.113.7');
     await reserveSignInAttempt(keys, t0);
     await reserveSignInAttempt(keys, t0);
     await recordSignInSuccess(keys, t0);
-    expect(fake.current!.rows.has(keys.email)).toBe(false);
+    expect(fake.current!.rows.get(keys.email)?.failures).toBe(1);
     expect(fake.current!.rows.has(keys.emailIp)).toBe(false);
+    expect(fake.current!.rows.get(keys.known)?.failures).toBe(1);
+    expect(keys.known).toMatch(/^emailipknown:[0-9a-f]{64}$/);
     expect(fake.current!.rows.get(keys.ip!)?.failures).toBe(1);
     await expect(Promise.all([recordSignInSuccess(keys, t0), recordSignInSuccess(keys, t0)])).resolves.toBeDefined();
   });

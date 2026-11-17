@@ -15,6 +15,7 @@ import { getPrismaDocumentRegisterRepository } from '@/repositories/implementati
 import { RegisterRevisionError, REVISION_FROM_AMBIGUOUS_CODE, SUPERSEDED_CODE } from '@/lib/draft-number-guard';
 import { BodyFontSizeError } from '@/lib/om-body-typo';
 import { categoryFor, nameForDocType, revisionKind } from '@/lib/register-new-book';
+import { errorResponse, readJsonBody, PublicError } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -27,7 +28,7 @@ export async function POST(req: NextRequest) {
   let to = '';
   let copied = false;
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const from = String(body.from || '').trim();
     const revision = bareRevision(String(body.revision || ''));
     const changeDescription = String(body.changeDescription || '').trim();
@@ -171,9 +172,9 @@ export async function POST(req: NextRequest) {
         { status: err.code === REVISION_FROM_AMBIGUOUS_CODE ? 409 : 404 }
       );
     }
-    console.error('POST /api/drafts/revise', err);
-    const message = err instanceof Error ? err.message : 'Could not issue the revision.';
-    const status = /already/i.test(message) ? 409 : 500;
-    return NextResponse.json({ error: message }, { status });
+    if (err instanceof PublicError && /already/i.test(err.message)) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    return errorResponse('POST /api/drafts/revise', err, 'Could not issue the revision.');
   }
 }

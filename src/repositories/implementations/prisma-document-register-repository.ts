@@ -1,6 +1,7 @@
 
 
 import type { DocumentRegisterEntry, DocumentCategory, DocumentStatus, ProjectTypeCode, RevisionType } from '@/domain/types';
+import { PublicError } from '@/lib/public-error';
 import type { DocumentRegisterRepository } from '../document-register-repository';
 import type { Prisma } from '@prisma/client';
 import { prisma } from '@/lib/prisma';
@@ -143,12 +144,12 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
       where: { documentNumber: entry.documentNumber, status: 'Current' },
     });
     if (existingCurrent) {
-      throw new Error(`${entry.documentNumber} is already in the register as Current.`);
+      throw new PublicError(`${entry.documentNumber} is already in the register as Current.`);
     }
     // The same number spelled with other case or dashes counts too.
     const looseCurrent = (await looseRegisterRows(prisma, entry.documentNumber)).find((r) => r.status === 'Current');
     if (looseCurrent) {
-      throw new Error(`${looseCurrent.documentNumber} is already in the register as Current.`);
+      throw new PublicError(`${looseCurrent.documentNumber} is already in the register as Current.`);
     }
 
     // A document has one Current row. A new revision goes through Revise (issueNextRevision), which
@@ -157,7 +158,7 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
       where: { baseKey: entry.baseKey, status: 'Current' },
     });
     if (currentForDocument) {
-      throw new Error(registerCurrentConflictMessage(currentForDocument.documentNumber));
+      throw new PublicError(registerCurrentConflictMessage(currentForDocument.documentNumber));
     }
 
     const created = await prisma.documentRegisterEntry.create({
@@ -213,19 +214,19 @@ export class PrismaDocumentRegisterRepository implements DocumentRegisterReposit
   }): Promise<DocumentRegisterEntry> {
     const fromNumber = input.fromNumber.trim();
     const toNumber = input.documentNumber.trim();
-    if (!fromNumber || !toNumber) throw new Error('Both document numbers are required.');
-    if (fromNumber === toNumber) throw new Error('The next revision needs a different document number.');
+    if (!fromNumber || !toNumber) throw new PublicError('Both document numbers are required.');
+    if (fromNumber === toNumber) throw new PublicError('The next revision needs a different document number.');
 
     const created = await prisma.$transaction(async (tx) => {
       const toRow = await tx.documentRegisterEntry.findUnique({
         where: { documentNumber: toNumber },
       });
       if (toRow) {
-        throw new Error(`${toNumber} is already in the register.`);
+        throw new PublicError(`${toNumber} is already in the register.`);
       }
       const toLoose = await looseRegisterRows(tx, toNumber);
       if (toLoose.length) {
-        throw new Error(`${toLoose[0].documentNumber} is already in the register.`);
+        throw new PublicError(`${toLoose[0].documentNumber} is already in the register.`);
       }
 
       // Exact first, then ignoring case and dashes, so a differently spelled request still

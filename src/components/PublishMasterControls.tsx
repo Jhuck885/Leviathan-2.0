@@ -252,7 +252,7 @@ export function PublishMasterControls({
                 <p className="text-[13px] text-[#4A4A4A] mb-3">
                   Everyone will be able to see this Master and create documents from it.
                 </p>
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-600 mb-1">
                   Name
                 </label>
                 <input
@@ -261,7 +261,7 @@ export function PublishMasterControls({
                   className="w-full mb-3 px-2 py-1.5 border border-gray-300 rounded text-[13px] focus:outline-none focus:ring-2 focus:ring-[#1565A3]"
                   placeholder="e.g. FloBoy O&M"
                 />
-                <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-400 mb-1">
+                <label className="block text-[11px] font-bold uppercase tracking-wider text-gray-600 mb-1">
                   Division
                 </label>
                 <select

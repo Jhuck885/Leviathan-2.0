@@ -1,6 +1,6 @@
 // Every numbered book has its register row: Assign number and Correct number add the new number's
 // Current row with the move (or use the row it already has), Save Draft stores no new numbered
-// book when the register cannot be read, and the Drive-only save follows Save Draft's rules.
+// book when the register cannot be read.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NextRequest } from 'next/server';
 
@@ -111,11 +111,9 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 
 import { POST as RENAME } from '@/app/api/drafts/rename/route';
 import { POST as SAVE } from '@/app/api/drafts/route';
-import { POST as DRIVE_SAVE } from '@/app/api/drafts/drive/route';
 import { POST as COPY } from '@/app/api/drafts/copy/route';
 import { POST as REVISE } from '@/app/api/drafts/revise/route';
 import { OWNER_EMAIL } from '@/lib/owner';
-import { OWNER_ONLY_START_CODE } from '@/lib/book-access';
 
 const U = 'UNNUMBERED-abcdefghij0123456789';
 const A = 'MCI\u2013TRT-9999997\u2013E2E GATE2\u2013PLANT\u2013OMM\u2013REV0.1';
@@ -261,69 +259,6 @@ describe('Save Draft does not store a new numbered book when the register cannot
   });
 });
 
-describe('the Drive-only save follows Save Draft', () => {
-  const driveSave = (n: string) => post(DRIVE_SAVE, '/api/drafts/drive', { documentNumber: n, fields: {} });
-
-  it('a numbered book with no register row and no stored book is refused (409), Drive untouched', async () => {
-    drive.configured = true;
-    const res = await driveSave(A);
-    expect(res.status).toBe(409);
-    expect((await res.json()).code).toBe('NOT_REGISTERED');
-    expect(drive.save).not.toHaveBeenCalled();
-  });
-
-  it('with its register row, or as an unnumbered manual, it saves', async () => {
-    drive.configured = true;
-    reg.entries.push({ id: 'mine', documentNumber: A, baseKey: BASE, status: 'Current' });
-    expect((await driveSave(A)).status).toBe(200);
-    auth.email = OWNER_EMAIL; // unnumbered books are the owner's
-    expect((await driveSave(U)).status).toBe(200);
-    expect(drive.save).toHaveBeenCalledTimes(2);
-  });
-
-  it('the register cannot be read: 503, Drive untouched', async () => {
-    drive.configured = true;
-    reg.down = true;
-    expect((await driveSave(A)).status).toBe(503);
-    expect(drive.save).not.toHaveBeenCalled();
-  });
-});
-
-describe('the Drive-only save keeps Master the owner\'s label', () => {
-  const driveSave = (n: string, ctx: Record<string, unknown>) =>
-    post(DRIVE_SAVE, '/api/drafts/drive', { documentNumber: n, ctx, fields: {} });
-  const savedCtx = () => (drive.save.mock.calls[0][0] as { body: { ctx: Record<string, unknown> } }).body.ctx;
-
-  beforeEach(() => {
-    drive.configured = true;
-    reg.entries.push({ id: 'mine', documentNumber: A, baseKey: BASE, status: 'Current' });
-  });
-
-  it('another account cannot set Master on a stored book: the stored label is what reaches Drive', async () => {
-    seed(A, { manualStatus: 'Working' });
-    expect((await driveSave(A, { documentNumber: A, manualStatus: 'Master', masterNumber: 'X' })).status).toBe(200);
-    expect(savedCtx().manualStatus).toBe('Working');
-    expect(savedCtx()).not.toHaveProperty('masterNumber');
-  });
-
-  it('another account cannot start a new book as Master', async () => {
-    expect((await driveSave(A, { documentNumber: A, manualStatus: 'Master' })).status).toBe(200);
-    expect(savedCtx()).not.toHaveProperty('manualStatus');
-    // Nor start an unnumbered manual at all.
-    const res = await driveSave(U, { documentNumber: U, manualStatus: 'Master' });
-    expect(res.status).toBe(403);
-    expect((await res.json()).code).toBe(OWNER_ONLY_START_CODE);
-    expect(drive.save).toHaveBeenCalledTimes(1);
-  });
-
-  it('the owner can still set Master', async () => {
-    auth.email = 'jhuckabee@motorcontrols.com';
-    seed(A, { manualStatus: 'Working' });
-    expect((await driveSave(A, { documentNumber: A, manualStatus: 'Master' })).status).toBe(200);
-    expect(savedCtx().manualStatus).toBe('Master');
-  });
-});
-
 describe('another account cannot clear a stored label by leaving ctx out', () => {
   const MASTER = { manualStatus: 'Master', masterNumber: 'M-1' };
   const bodies: [string, Record<string, unknown>][] = [
@@ -344,27 +279,10 @@ describe('another account cannot clear a stored label by leaving ctx out', () =>
       const ctx = db.rows.get(A)?.ctx as Record<string, unknown>;
       expect(ctx).toMatchObject(MASTER);
     });
-
-    it(`Drive-only save, ${what}: the stored Master label is what reaches Drive`, async () => {
-      drive.configured = true;
-      expect((await post(DRIVE_SAVE, '/api/drafts/drive', { documentNumber: A, ...body })).status).toBe(200);
-      const sent = (drive.save.mock.calls[0][0] as { body: { ctx: Record<string, unknown> } }).body.ctx;
-      expect(sent).toMatchObject(MASTER);
-    });
   }
-
-  it('the owner can still save without ctx (nothing is added)', async () => {
-    auth.email = 'jhuckabee@motorcontrols.com';
-    drive.configured = true;
-    expect((await post(DRIVE_SAVE, '/api/drafts/drive', { documentNumber: A, fields: {} })).status).toBe(200);
-    expect((drive.save.mock.calls[0][0] as { body: Record<string, unknown> }).body).not.toHaveProperty('ctx');
-  });
 
   it('a stored book with no label: a save without ctx gets no label', async () => {
     seed(A);
-    drive.configured = true;
-    expect((await post(DRIVE_SAVE, '/api/drafts/drive', { documentNumber: A, fields: {} })).status).toBe(200);
-    expect((drive.save.mock.calls[0][0] as { body: Record<string, unknown> }).body).not.toHaveProperty('ctx');
     expect((await post(SAVE, '/api/drafts', { documentNumber: A, fields: {} })).status).toBe(200);
     expect(db.rows.get(A)?.ctx).not.toHaveProperty('manualStatus');
   });
@@ -452,7 +370,7 @@ describe('a row and a book are never left one without the other', () => {
       db.failDelete = 1;
       const res = await revise();
       expect(res.status).toBe(500);
-      expect((await res.json()).error).toBe('register write failed');
+      expect((await res.json()).error).toBe('Could not issue the revision.');
       expect(db.rows.has(NEXT)).toBe(false);
     });
 

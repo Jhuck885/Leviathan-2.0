@@ -159,9 +159,11 @@ describe('Save Draft needs a register row for a new numbered book', () => {
     expect(stored(num('0.1'))?.fields?.marker).toBe('new');
   });
 
-  it('unnumbered manuals (the owner) and templates need no row', async () => {
+  it('unnumbered manuals (the owner) need no row; a template key is not a Save Draft target', async () => {
     who.email = OWNER_EMAIL;
-    for (const n of [U, 'TEMPLATE::user:x']) expect((await save(n)).status).toBe(200);
+    expect((await save(U)).status).toBe(200);
+    expect((await save('TEMPLATE::user:x')).status).toBe(400);
+    expect(stored('TEMPLATE::user:x')).toBeUndefined();
   });
 
   it('Revise still stores the next revision before its row exists', async () => {

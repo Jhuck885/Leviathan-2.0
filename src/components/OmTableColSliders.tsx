@@ -55,6 +55,7 @@ export function OmTableColSliders({
             step={1}
             value={width}
             onChange={(e) => onTableWidth(Number(e.target.value))}
+            aria-label="Table width"
             className="flex-1 min-w-0 accent-[#00468B]"
           />
           <span className="w-10 text-right text-[10px] font-mono text-gray-700">{width}%</span>
@@ -82,6 +83,7 @@ export function OmTableColSliders({
                     step={1}
                     value={Math.round(widths[i])}
                     onChange={(e) => onChange(setColWidthAt(widths, i, Number(e.target.value)))}
+                    aria-label={`Column: ${columnLabel(h, i)} width`}
                     className="flex-1 min-w-0 accent-[#00468B]"
                   />
                   <span className="w-10 text-right text-[10px] font-mono text-gray-700">{Math.round(widths[i])}%</span>
@@ -92,7 +94,7 @@ export function OmTableColSliders({
                 <button
                   type="button"
                   onClick={() => onRemoveColumn(i)}
-                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-200 text-red-600 bg-white"
+                  className="text-[10px] font-semibold px-1.5 py-0.5 rounded border border-red-200 text-red-700 bg-white"
                 >
                   Remove
                 </button>

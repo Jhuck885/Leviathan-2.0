@@ -9,7 +9,7 @@ import { isSameOriginRequest } from '@/lib/same-origin';
 
 export const runtime = 'nodejs';
 
-const FALLBACK_MAX_AGE = 15 * 24 * 60 * 60;
+const FALLBACK_MAX_AGE = 7 * 24 * 60 * 60;
 
 /** Same rule next-auth's getToken uses to pick the session cookie name. */
 function sessionCookieName(): string {

@@ -83,7 +83,7 @@ import {
 const EM = '\u2013';
 
 /** Same classes for the × and its spacer, so rows keep one width whether or not the × is shown. */
-const DELETE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-400';
+const DELETE_BUTTON_CLASS = 'text-[11px] px-2 py-0.5 rounded border border-gray-200 text-gray-600';
 
 export function DocumentNumberGenerator() {
   const [projectType, setProjectType] = useState<ProjectTypeCode | null>(null);
@@ -763,17 +763,17 @@ export function DocumentNumberGenerator() {
           <span className="text-white text-sm font-medium">Document Number Generator</span>
         </div>
         <div className="bg-mci-red flex items-stretch min-h-[34px]">
-          <div className="text-[10px] font-bold text-white/70 tracking-widest uppercase px-3.5 flex items-center border-r border-white/20 shrink-0">
+          <div className="text-[10px] font-bold text-white/90 tracking-widest uppercase px-3.5 flex items-center border-r border-white/20 shrink-0">
             Format
           </div>
-          <div className="font-mono text-xs text-white font-semibold px-3.5 flex items-center flex-1 overflow-hidden whitespace-nowrap">
+          <div className="font-mono text-xs text-white font-semibold px-3.5 flex flex-wrap sm:flex-nowrap items-center flex-1 min-w-0 py-1.5 sm:py-0 overflow-hidden whitespace-nowrap">
             {formatParts.map((p, i) => (
               <span key={p.label}>
-                {i > 0 && <span className="text-white/40 mx-0.5">{formatSep(i)}</span>}
+                {i > 0 && <span className="text-white/85 mx-0.5">{formatSep(i)}</span>}
                 {p.filled ? (
                   <span className="text-white font-bold">{p.value}</span>
                 ) : (
-                  <span className="text-white/30 italic">[{p.label}]</span>
+                  <span className="text-white/85 italic">[{p.label}]</span>
                 )}
               </span>
             ))}
@@ -879,12 +879,13 @@ export function DocumentNumberGenerator() {
           <div className="max-w-xs">
             {isPcn ? (
               <>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">PCN number</label>
+                <label htmlFor="gen-pcn-number" className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">PCN number</label>
                 <div className="flex">
                   <span className="inline-flex items-center px-2.5 rounded-l border border-r-0 border-mci-border bg-gray-50 font-mono text-sm font-bold text-mci-charcoal">
                     PCN-
                   </span>
                   <input
+                    id="gen-pcn-number"
                     type="text"
                     value={projectNumber}
                     onChange={(e) => setProjectNumber(e.target.value.replace(/^PCN[\s\-–—]*/i, ''))}
@@ -898,8 +899,8 @@ export function DocumentNumberGenerator() {
               </>
             ) : (
               <>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Number</label>
-                <input type="text" value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder="e.g. 0000502" maxLength={15} disabled={!projectType} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-mci-red" />
+                <label htmlFor="gen-project-number" className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Number</label>
+                <input id="gen-project-number" type="text" value={projectNumber} onChange={(e) => setProjectNumber(e.target.value)} placeholder="e.g. 0000502" maxLength={15} disabled={!projectType} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 disabled:text-gray-400 focus:outline-none focus:border-mci-red" />
               </>
             )}
           </div>
@@ -914,12 +915,12 @@ export function DocumentNumberGenerator() {
           </div>
           <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Client Name</label>
-              <input type="text" value={client} onChange={(e) => setClient(e.target.value)} placeholder="e.g. Childress Hall GC" className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red" />
+              <label htmlFor="gen-client" className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Client Name</label>
+              <input id="gen-client" type="text" value={client} onChange={(e) => setClient(e.target.value)} placeholder="e.g. Childress Hall GC" className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red" />
             </div>
             <div>
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Description</label>
-              <input type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Irrigation Pump Station" className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red" />
+              <label htmlFor="gen-description" className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Project Description</label>
+              <input id="gen-description" type="text" value={description} onChange={(e) => setDescription(e.target.value)} placeholder="e.g. Irrigation Pump Station" className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red" />
             </div>
           </div>
         </div>
@@ -942,8 +943,8 @@ export function DocumentNumberGenerator() {
           {category === 'eng' && (
             <div className="grid grid-cols-2 gap-3">
               <div>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Discipline</label>
-                <select value={discipline} onChange={(e) => { setDiscipline(e.target.value); setDocType(''); }} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red">
+                <label htmlFor="gen-discipline" className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Discipline</label>
+                <select id="gen-discipline" value={discipline} onChange={(e) => { setDiscipline(e.target.value); setDocType(''); }} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red">
                   <option value="">Select discipline…</option>
                   {Object.entries(DISCIPLINE_NAMES).map(([k, v]) => (
                     <option key={k} value={k}>{k} – {v}</option>
@@ -951,8 +952,8 @@ export function DocumentNumberGenerator() {
                 </select>
               </div>
               <div>
-                <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Document Type</label>
-                <select value={docType} onChange={(e) => setDocType(e.target.value)} disabled={!discipline} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 focus:outline-none focus:border-mci-red">
+                <label htmlFor="gen-eng-doc-type" className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Document Type</label>
+                <select id="gen-eng-doc-type" value={docType} onChange={(e) => setDocType(e.target.value)} disabled={!discipline} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] disabled:bg-gray-100 focus:outline-none focus:border-mci-red">
                   <option value="">{discipline ? 'Select type…' : 'Select discipline first…'}</option>
                   {engineeringTypesFor(projectType, discipline).map(([c, n]) => (
                     <option key={c} value={c}>{c} – {n}</option>
@@ -966,8 +967,8 @@ export function DocumentNumberGenerator() {
           ) : null}
           {category === 'proc' && (
             <div className="max-w-md">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Procedure Type</label>
-              <select value={docType} onChange={(e) => setDocType(e.target.value)} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red">
+              <label htmlFor="gen-procedure-type" className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">Procedure Type</label>
+              <select id="gen-procedure-type" value={docType} onChange={(e) => setDocType(e.target.value)} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red">
                 <option value="">Select type…</option>
                 {PROCEDURE_TYPES.map(([c, n]) => (
                   <option key={c} value={c}>{c} – {n}</option>
@@ -977,8 +978,8 @@ export function DocumentNumberGenerator() {
           )}
           {category === 'om' && (
             <div className="max-w-lg">
-              <label className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">O&M Document Type</label>
-              <select value={docType} onChange={(e) => setDocType(e.target.value)} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red">
+              <label htmlFor="gen-om-doc-type" className="text-[11px] font-semibold text-gray-500 uppercase tracking-wider block mb-1">O&M Document Type</label>
+              <select id="gen-om-doc-type" value={docType} onChange={(e) => setDocType(e.target.value)} className="w-full text-sm px-2.5 py-2 rounded border border-mci-border h-[38px] focus:outline-none focus:border-mci-red">
                 <option value="">Select type…</option>
                 {OM_DOC_TYPES.map(([c, n]) => (
                   <option key={c} value={c}>{c} – {n}</option>
@@ -1035,7 +1036,7 @@ export function DocumentNumberGenerator() {
           </div>
           <div className="bg-mci-charcoal rounded-md px-5 py-4 mb-3 flex items-center justify-between relative overflow-hidden">
             <div className="absolute left-0 top-0 bottom-0 w-1 bg-mci-red" />
-            <span className={`font-mono text-[15px] font-bold tracking-wide flex-1 pr-3 break-all ${fullNumber ? 'text-white' : 'text-gray-500 font-normal text-sm'}`}>
+            <span className={`font-mono text-[15px] font-bold tracking-wide flex-1 pr-3 break-all ${fullNumber ? 'text-white' : 'text-gray-300 font-normal text-sm'}`}>
               {fullNumber || 'Complete all selections above'}
             </span>
             {fullNumber && (
@@ -1090,7 +1091,7 @@ export function DocumentNumberGenerator() {
           <div className="flex items-center justify-between mb-3">
             <div className="flex items-center gap-2">
               <span className="text-[13px] font-bold uppercase tracking-wider text-mci-charcoal">Document Register</span>
-              <span className="text-xs text-gray-400 font-semibold bg-gray-100 px-2 py-0.5 rounded-full">{register.length}</span>
+              <span className="text-xs text-gray-600 font-semibold bg-gray-100 px-2 py-0.5 rounded-full">{register.length}</span>
             </div>
             {register.length > 0 && (
               <div className="flex gap-1.5">
@@ -1106,10 +1107,10 @@ export function DocumentNumberGenerator() {
             <p role="alert" className="text-xs text-mci-red mb-2">{launchError.message}</p>
           ) : null}
           {register.length === 0 ? (
-            <div className="py-8 text-center text-gray-300 text-sm">No documents in the shared register yet.</div>
+            <div className="py-8 text-center text-gray-600 text-sm">No documents in the shared register yet.</div>
           ) : (
             <div className="overflow-x-auto nav-scroll">
-              <table className="w-full border-collapse text-left">
+              <table className="om-register-table w-full border-collapse text-left">
                 <thead>
                   <tr className="border-b-2 border-gray-100">
                     {canRemoveRows && <th className="py-1.5 px-2 font-bold text-center" aria-label="Select" />}
@@ -1126,12 +1127,12 @@ export function DocumentNumberGenerator() {
                           <input type="checkbox" checked={selected.has(r.id)} disabled={deletingSelected} onChange={() => toggleSelected(r.id)} aria-label={`Select ${r.documentNumber}`} />
                         </td>
                       )}
-                      <td className="text-[11px] text-gray-300 px-2 py-2">{idx + 1}</td>
+                      <td className="text-[11px] text-gray-600 px-2 py-2">{idx + 1}</td>
                       <td className="px-2 py-2 font-mono text-[11px] font-bold text-mci-red">{r.documentNumber}</td>
-                      <td className="px-2 py-2 text-[10px]">{r.status}</td>
-                      <td className="px-2 py-2 text-xs">{r.client || '\u2014'}</td>
-                      <td className="px-2 py-2 text-xs max-w-[140px] truncate">{r.description || '\u2014'}</td>
-                      <td className="px-2 py-2 text-[10px]">{r.projectType}</td>
+                      <td data-label="Status" className="px-2 py-2 text-[10px]">{r.status}</td>
+                      <td data-label="Client" className="px-2 py-2 text-xs">{r.client || '\u2014'}</td>
+                      <td data-label="Description" className="px-2 py-2 text-xs max-w-[140px] truncate">{r.description || '\u2014'}</td>
+                      <td data-label="Type" className="px-2 py-2 text-[10px]">{r.projectType}</td>
                       <td className="px-2 py-2 whitespace-nowrap">
                         {(r.category === 'om' || isEngineeringOmm(r.category, r.docType)) && r.status === 'Current' && (
                           <button type="button" disabled={opening !== null} aria-busy={opening === r.id} onClick={() => launchOnce(r.id, () => openOMFromRegister(r))} className="text-[10px] font-semibold px-2 py-0.5 rounded bg-[#1565A3] text-white mr-1 hover:bg-[#0F4F82] disabled:opacity-35">{opening === r.id ? 'Opening\u2026' : 'O&M'}</button>

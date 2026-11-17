@@ -8,7 +8,7 @@ import {
   lockoutMessage,
   prismaThrottleStore,
   recordSignInSuccess,
-  reserveAttemptDetailed,
+  reserveSignInAttemptDetailed,
   signInKeyPolicies,
   throttleKeys,
   type ThrottlePolicy,
@@ -25,12 +25,16 @@ export const CHANGE_SIGNED_OUT_ERROR = 'Your session has ended. Sign in again.';
 const MIN = 60 * 1000;
 export const CHANGE_USER_IP_POLICY: ThrottlePolicy = { maxFailures: 5, windowMs: 15 * MIN, lockMs: 15 * MIN };
 
+function changeUserIpEntry(userId: string, ip: string): [string, ThrottlePolicy] {
+  return [hashKey('pwchangeuserip', `${userId}|${ip}`), CHANGE_USER_IP_POLICY];
+}
+
 /**
  * Current-password checks count against the same sign-in throttle as the login form
- * (email+IP, email, IP), plus a user-id+IP key.
+ * (email+IP, IP, and the email cap from unknown addresses), plus a user-id+IP key (last).
  */
 export function changeThrottleEntries(userId: string, email: string, ip: string): Array<[string, ThrottlePolicy]> {
-  return [...signInKeyPolicies(throttleKeys(email, ip)), [hashKey('pwchangeuserip', `${userId}|${ip}`), CHANGE_USER_IP_POLICY]];
+  return [...signInKeyPolicies(throttleKeys(email, ip)), changeUserIpEntry(userId, ip)];
 }
 
 export type ChangeResult =
@@ -62,8 +66,7 @@ export async function changePassword(
   if (!user) return { ok: false, status: 401, error: CHANGE_SIGNED_OUT_ERROR };
 
   // Counted before the password check, on the sign-in throttle; a locked key answers with the wait.
-  const entries = changeThrottleEntries(user.id, user.email, ip);
-  const reservation = await reserveAttemptDetailed(entries, now, store);
+  const reservation = await reserveSignInAttemptDetailed(throttleKeys(user.email, ip), [changeUserIpEntry(user.id, ip)], now, store);
   if (!reservation.ok) {
     await dummyPasswordCompare(currentPassword || '');
     const minutes = lockMinutes(reservation.retryAfterMs);
@@ -85,7 +88,7 @@ export async function changePassword(
 
   try {
     await recordSignInSuccess(throttleKeys(user.email, ip), now, store);
-    await store.remove([entries[entries.length - 1][0]]);
+    await store.remove([changeUserIpEntry(user.id, ip)[0]]);
   } catch (err) {
     console.error('password change throttle reset failed', logSafe(err));
   }
