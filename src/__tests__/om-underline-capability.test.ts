@@ -1,9 +1,10 @@
 // @vitest-environment jsdom
 import * as React from 'react';
-import { act, createElement } from 'react';
+import { act, createElement, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { PDFDocument, PDFName, PDFRawStream, PDFRef, decodePDFRawStream } from 'pdf-lib';
+import { createHash } from 'crypto';
+import { PDFDocument, PDFName, PDFRawStream, PDFRef, StandardFonts, decodePDFRawStream, type PDFFont } from 'pdf-lib';
 import { RichTextArea } from '@/components/RichTextArea';
 import { OmRichCell } from '@/components/OmRichCell';
 import {
@@ -21,7 +22,9 @@ import {
   wrapUnderlineIf,
 } from '@/lib/om-rich-text';
 import { renderSectionTableHtml } from '@/lib/om-preview-media';
-import { parseCellChoices, serializeCell, type SectionTable } from '@/lib/om-media';
+import { parseCellChoices, serializeCell, type SectionMedia, type SectionTable } from '@/lib/om-media';
+import { SectionMediaControls } from '@/components/SectionMediaControls';
+import { fieldValue, findTableField } from './rich-cell-helpers';
 import { blocksFromHtmlForTests, writeOmPdfBytes } from '@/lib/om-pdf-write';
 import { buildOmDocumentHtml } from '@/lib/om-document-html';
 import { emptyCover, defaultRevisionRows } from '@/lib/om-front-matter';
@@ -279,9 +282,208 @@ describe('Underline prints', () => {
     expect(b.replace(/[^\n]*\n[^\n]* l\nS\n/g, '').length).toBeGreaterThan(0);
   });
 
-  it('the text PDF of a book without underline is byte for byte the same as before this change', async () => {
+  it('the text PDF of text without underline draws no rules', async () => {
     const plain = '<h2 class="om-major-heading">1.0 Intro</h2><div class="om-indent">Open the {b} valve</div><p><strong>Bold</strong> <a href="https://example.com">link</a></p>';
     const once = await pageText(plain);
     expect(once).not.toMatch(/ l\nS\n/);
+  });
+});
+
+describe('Underline written outside Bold in a cell ({u}{b}x{/b}{/u})', () => {
+  const table = (cell: string): SectionTable => ({
+    id: 'tu',
+    title: 'Pumps',
+    headers: ['Description', 'Value'],
+    colWidths: [50, 50],
+    rows: [['Model', 'XXX'], ['Valve', cell]],
+    rowKinds: ['data', 'data'],
+    variant: 'grid',
+  });
+  async function mountCell(cell: string) {
+    const host = document.createElement('div');
+    document.body.appendChild(host);
+    const state = { media: { images: [], alerts: [], tables: [table(cell)] } as unknown as SectionMedia };
+    function Harness() {
+      const [media, setMedia] = useState(state.media);
+      return createElement(SectionMediaControls, {
+        media,
+        onChange: (next: SectionMedia) => {
+          state.media = next;
+          setMedia(next);
+        },
+      });
+    }
+    await act(async () => {
+      root = createRoot(host);
+      root.render(createElement(Harness));
+    });
+    return { host, stored: () => state.media.tables[0].rows[1][1] };
+  }
+  async function cellItems(field: HTMLElement) {
+    const btn = field.closest('td')!.querySelector<HTMLButtonElement>('button[aria-label="Cell options"]')!;
+    await act(async () => btn.click());
+    return [...document.querySelectorAll<HTMLElement>('[role^="menuitem"]')];
+  }
+  const item = (items: HTMLElement[], label: string) => items.find((b) => b.textContent?.replace('✓', '').trim() === label)!;
+
+  it('reads as bold and underlined, in the canonical order', () => {
+    const v = '{u}{b}Gate valve{/b}{/u}';
+    expect(isWrappedBold(v) && isWrappedUnderline(v)).toBe(true);
+    expect(unwrapBold(unwrapUnderline(v))).toBe('Gate valve');
+    expect(toggleWrappedBold(v)).toBe('{u}Gate valve{/u}');
+    expect(toggleWrappedUnderline(v)).toBe('{b}Gate valve{/b}');
+    expect(wrapBoldIf(v, true)).toBe('{b}{u}Gate valve{/u}{/b}');
+    expect(wrapUnderlineIf(v, true)).toBe('{b}{u}Gate valve{/u}{/b}');
+    // Not one whole-text pair: left as it is.
+    expect(isWrappedBold('{u}{b}a{/b} c {b}d{/b}{/u}')).toBe(false);
+    expect(unwrapBold('{u}{b}a{/b} c {b}d{/b}{/u}')).toBe('{u}{b}a{/b} c {b}d{/b}{/u}');
+  });
+
+  it('typing in the cell keeps it bold and underlined', async () => {
+    const { host, stored } = await mountCell('{u}{b}Gate valve{/b}{/u}');
+    const el = findTableField(host, 'Gate valve');
+    expect(el).toBeTruthy();
+    expect(el.className).toMatch(/font-bold/);
+    expect(el.className).toMatch(/underline/);
+    el.appendChild(document.createTextNode(' 2'));
+    await act(async () => {
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(stored()).toBe('{b}{u}Gate valve 2{/u}{/b}');
+  });
+
+  it('Cell options shows Bold and Underline ticked; Bold off keeps the underline, with no double wrap', async () => {
+    const { host, stored } = await mountCell('{u}{b}Gate valve{/b}{/u}');
+    const items = await cellItems(findTableField(host, 'Gate valve'));
+    expect(item(items, 'Bold').getAttribute('aria-checked') ?? item(items, 'Bold').textContent).toMatch(/true|✓/);
+    expect(item(items, 'Underline').getAttribute('aria-checked') ?? item(items, 'Underline').textContent).toMatch(/true|✓/);
+    await act(async () => item(items, 'Bold').click());
+    expect(stored()).toBe('{u}Gate valve{/u}');
+    await act(async () => item(await cellItems(findTableField(host, 'Gate valve')), 'Bold').click());
+    expect(stored()).toBe('{b}{u}Gate valve{/u}{/b}');
+  });
+
+  it('Underline off (menu or Ctrl+U) keeps the bold', async () => {
+    const menu = await mountCell('{u}{b}Gate valve{/b}{/u}');
+    await act(async () => item(await cellItems(findTableField(menu.host, 'Gate valve')), 'Underline').click());
+    expect(menu.stored()).toBe('{b}Gate valve{/b}');
+    act(() => root?.unmount());
+    document.body.innerHTML = '';
+    const key = await mountCell('{u}{b}Gate valve{/b}{/u}');
+    await fire(findTableField(key.host, 'Gate valve'), 'keydown', { key: 'u', ctrlKey: true });
+    expect(key.stored()).toBe('{b}Gate valve{/b}');
+    expect(fieldValue(findTableField(key.host, 'Gate valve'))).toBe('Gate valve');
+  });
+});
+
+describe('Text PDF: the underline sits exactly under the glyphs as drawn (kerning pairs AV, WA, To, Ty)', () => {
+  type Txt = { bold: boolean; size: number; x: number; y: number; text: string };
+  type Rule = { x0: number; x1: number; y: number };
+  let fontsP: Promise<{ regular: PDFFont; bold: PDFFont }> | null = null;
+  const fonts = () =>
+    (fontsP ??= PDFDocument.create().then(async (d) => ({
+      regular: await d.embedFont(StandardFonts.Helvetica),
+      bold: await d.embedFont(StandardFonts.HelveticaBold),
+    })));
+  // Advance of a string drawn by one Tj: the glyph widths, no kerning.
+  const drawnWidth = (f: PDFFont, s: string, size: number) => Array.from(s).reduce((w, c) => w + f.widthOfTextAtSize(c, size), 0);
+
+  async function draw(html: string) {
+    const bytes = await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null) });
+    const pdf = await PDFDocument.load(bytes);
+    const texts: Txt[] = [];
+    const rules: Rule[] = [];
+    pdf.getPages().forEach((page) => {
+      const contents = page.node.get(PDFName.of('Contents'));
+      const refs = contents instanceof PDFRef ? [contents] : (pdf.context.lookup(contents) as unknown as { asArray(): PDFRef[] }).asArray();
+      const stream = refs.map((r) => Buffer.from(decodePDFRawStream(pdf.context.lookup(r) as PDFRawStream).decode()).toString('latin1')).join('\n');
+      let font = { bold: false, size: 0 };
+      let at = { x: 0, y: 0 };
+      let start = { x: 0, y: 0 };
+      let m: RegExpMatchArray | null;
+      stream.split('\n').forEach((line) => {
+        if ((m = line.match(/^\/(\S+) ([\d.]+) Tf$/))) font = { bold: m[1].startsWith('Helvetica-Bold'), size: Number(m[2]) };
+        else if ((m = line.match(/^1 0 0 1 ([\d.-]+) ([\d.-]+) Tm$/))) at = { x: Number(m[1]), y: Number(m[2]) };
+        else if ((m = line.match(/^<([0-9A-F]*)> Tj$/))) texts.push({ ...font, ...at, text: Buffer.from(m[1], 'hex').toString('latin1') });
+        else if ((m = line.match(/^([\d.-]+) ([\d.-]+) m$/))) start = { x: Number(m[1]), y: Number(m[2]) };
+        else if ((m = line.match(/^([\d.-]+) ([\d.-]+) l$/))) rules.push({ x0: start.x, x1: Number(m[1]), y: start.y });
+      });
+    });
+    return { texts, rules };
+  }
+
+  // The x span of `part` in the drawn line holding it, and the rule drawn under that line.
+  async function check(html: string, line: string, part: string) {
+    const { texts, rules } = await draw(html);
+    const t = texts.find((x) => x.text === line);
+    expect(t, `line "${line}" in ${JSON.stringify(texts.map((x) => x.text))}`).toBeTruthy();
+    const f = t!.bold ? (await fonts()).bold : (await fonts()).regular;
+    const from = t!.text.indexOf(part);
+    const x0 = t!.x + drawnWidth(f, t!.text.slice(0, from), t!.size);
+    const x1 = t!.x + drawnWidth(f, t!.text.slice(0, from + part.length), t!.size);
+    const under = rules.filter((r) => Math.abs(r.y - (t!.y - t!.size * 0.12)) < 0.01);
+    expect(under).toHaveLength(1);
+    expect(under[0].x0).toBeCloseTo(x0, 6);
+    expect(under[0].x1).toBeCloseTo(x1, 6);
+    return { texts, rules };
+  }
+  const u = (t: string) => `<u class="om-u">${t}</u>`;
+  const H = '<h2 class="om-major-heading">1.0 Intro</h2>';
+
+  it('body text', async () => {
+    await check(`${H}<div class="om-indent">AVATAR ${u('WAVE Tower')} Yard</div>`, 'AVATAR WAVE Tower Yard', 'WAVE Tower');
+    await check(`${H}<div class="om-indent">${u('To Ty. AVOW')}</div>`, 'To Ty. AVOW', 'To Ty. AVOW');
+  });
+
+  it('a run wrapped over several lines: each line from its first underlined glyph to its last', async () => {
+    const run = Array.from({ length: 16 }, () => 'WAVE AVATAR').join(' ');
+    const { texts, rules } = await draw(`${H}<div class="om-indent">AVATAR ${u(run)}</div>`);
+    const body = texts.filter((t) => t.text.includes('AVATAR'));
+    expect(body.length).toBeGreaterThanOrEqual(3);
+    const f = (await fonts()).regular;
+    body.forEach((t, n) => {
+      const from = n ? 0 : t.text.indexOf('WAVE');
+      const r = rules.find((x) => Math.abs(x.y - (t.y - t.size * 0.12)) < 0.01)!;
+      expect(r.x0).toBeCloseTo(t.x + drawnWidth(f, t.text.slice(0, from), t.size), 6);
+      expect(r.x1).toBeCloseTo(t.x + drawnWidth(f, t.text, t.size), 6);
+    });
+  });
+
+  it('a table row', async () => {
+    await check(`${H}<table><tr><td>Tower</td><td>AV ${u('WAY')}</td></tr></table>`, 'Tower | AV WAY', 'WAY');
+  });
+
+  it('a centred header row', async () => {
+    const { texts } = await check(`${H}<table><tr><th>${u('WAVE')} Tower</th></tr><tr><td>AV</td></tr></table>`, 'WAVE Tower', 'WAVE');
+    expect(texts.find((t) => t.text === 'WAVE Tower')!.x).toBeGreaterThan(100);
+  });
+
+  it('a heading and a caption', async () => {
+    await check(`<h2 class="om-major-heading">${u('TOWER AVATAR')}</h2><div class="om-indent">x</div>`, 'TOWER AVATAR', 'TOWER AVATAR');
+    await check(`${H}<p class="om-table-title">Figure 1 ${u('WAVE To')} AV</p><table><tr><td>a</td></tr></table>`, 'Figure 1 WAVE To AV', 'WAVE To');
+  });
+
+  it('text without underline is byte for byte what main writes, links included', async () => {
+    // Heading, kerned body, sub/sup, bold, an external link and a cross-reference, a table with a header row,
+    // a caption and a wrapped paragraph. Hashes are of the same input written by main at 352e8fe.
+    const html = [
+      '<h2 class="om-major-heading">1.0 AVATAR Tower</h2>',
+      '<div class="om-indent">AVATAR WAVE To Ty. AVOW with H<sub>2</sub>O and <strong>Bold WAVE</strong> and a <a href="https://example.com/x">WAVE link</a> and a <a href="#s2">To AV xref</a> plus 5 °C ± 2 µm</div>',
+      '<table><tr><th>WAVE Tower</th><th>AV Ty</th></tr><tr><td>Tower</td><td>AV WAY <a href="https://example.com/y">AVATAR</a></td></tr></table>',
+      '<p class="om-table-title">Figure 1 WAVE To AV</p>',
+      '<h3 id="s2">1.1 Tower AVATAR</h3>',
+      `<div class="om-indent">${Array.from({ length: 14 }, () => 'AVATAR WAVE').join(' ')}</div>`,
+    ].join('');
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-10-19T12:00:00Z'));
+    vi.spyOn(Math, 'random').mockReturnValue(0.5);
+    try {
+      const sha = async (linkColor?: string) =>
+        createHash('sha256').update(await writeOmPdfBytes(html, 'T', { loadSymbolFont: () => Promise.resolve(null), linkColor })).digest('hex');
+      expect(await sha()).toBe('e0b1fb12528e255d45e5ec5855af17c23c4d3323b8904dbaafa3320e632b1b06');
+      expect(await sha('#1565A3')).toBe('b16154881100471ee8a22078e2a825009a61d747d091e078c6402f11a34a0a92');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

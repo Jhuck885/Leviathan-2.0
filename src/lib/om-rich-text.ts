@@ -367,18 +367,29 @@ const BOLD_CLOSE = '{/b}';
 const BOLD_WRAP = /^\{b\}([\s\S]*)\{\/b\}$/;
 
 
+// Underline written outside bold ("{u}{b}x{/b}{/u}", typed or from older content) reads as the canonical
+// "{b}{u}x{/u}{/b}", so the cell editor sees both and either toggles alone. Only a whole-text pair with no
+// other {b} inside is reordered; anything else (and all text without that prefix) is left as it is.
+const UNDER_BOLD_WRAP = /^\{u\}\{b\}((?:(?!\{\/?b\})[\s\S])*)\{\/b\}\{\/u\}$/;
+
+function canonicalBoldUnderline(raw: string): string {
+  const text = String(raw || '');
+  const match = text.trim().match(UNDER_BOLD_WRAP);
+  return match ? `${BOLD_OPEN}{u}${match[1]}{/u}${BOLD_CLOSE}` : text;
+}
+
 export function isWrappedBold(raw: string): boolean {
-  return BOLD_WRAP.test(String(raw || '').trim());
+  return BOLD_WRAP.test(canonicalBoldUnderline(raw).trim());
 }
 
 export function unwrapBold(raw: string): string {
-  const text = String(raw || '');
+  const text = canonicalBoldUnderline(raw);
   const match = text.trim().match(BOLD_WRAP);
   return match ? match[1] : text;
 }
 
 export function toggleWrappedBold(raw: string): string {
-  const text = String(raw || '');
+  const text = canonicalBoldUnderline(raw);
   if (isWrappedBold(text)) return unwrapBold(text);
   return `${BOLD_OPEN}${text}${BOLD_CLOSE}`;
 }
@@ -395,7 +406,7 @@ const UNDERLINE_CLOSE = '{/u}';
 const UNDERLINE_WRAP = /^\{u\}([\s\S]*)\{\/u\}$/;
 
 function insideBold(raw: string): string {
-  return isWrappedBold(raw) ? unwrapBold(raw) : String(raw || '');
+  return isWrappedBold(raw) ? unwrapBold(raw) : canonicalBoldUnderline(raw);
 }
 
 export function isWrappedUnderline(raw: string): boolean {
@@ -404,7 +415,7 @@ export function isWrappedUnderline(raw: string): boolean {
 
 /** The text with its whole-text {u} wrap taken off (a {b} wrap around it stays). */
 export function unwrapUnderline(raw: string): string {
-  const text = String(raw || '');
+  const text = canonicalBoldUnderline(raw);
   if (!isWrappedUnderline(text)) return text;
   const inner = insideBold(text).trim().match(UNDERLINE_WRAP)![1];
   return isWrappedBold(text) ? `${BOLD_OPEN}${inner}${BOLD_CLOSE}` : inner;

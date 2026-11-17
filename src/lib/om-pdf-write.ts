@@ -702,8 +702,35 @@ async function renderPdf(
     }
   };
 
-  // Underlined words: a rule under each run of them (and the spaces between), measured as linkWords measures.
-  const underlineWords = (line: Word[], used: PDFFont, size: number, baseline: number, ink: Ink) => {
+  // Where drawLines puts the glyphs of words i..j of a line, as x offsets from the line's left edge. One
+  // text-showing operator draws without kerning, so offsets inside a run are unkerned widths; a symbol-font
+  // line moves to the next run by `advance` exactly as drawLines does (unkerned when centred, the kerned
+  // run width otherwise). A sub/superscript-marked line is drawn piece by piece, so it is measured that way.
+  const drawnSpan = (line: Word[], used: PDFFont, size: number, i: number, j: number, center: boolean): [number, number] => {
+    if (hasMarks(line)) {
+      const x0 = i ? drawnWidth(line.slice(0, i), used, size, fonts) + used.widthOfTextAtSize(' ', size) : 0;
+      return [x0, x0 + drawnWidth(line.slice(i, j + 1), used, size, fonts)];
+    }
+    const text = line.map((w) => w.text).join(' ');
+    const runs = fonts.symbol && SYMBOL_FONT_RE.test(text) ? runsOf(text) : [{ text, symbol: false }];
+    const offsetAt = (pos: number) => {
+      let x = 0;
+      let at = 0;
+      for (const r of runs) {
+        const runFont = r.symbol && fonts.symbol ? fonts.symbol : used;
+        if (pos <= at + r.text.length) return x + unkernedWidth(r.text.slice(0, pos - at), runFont, size);
+        x += center ? unkernedWidth(r.text, runFont, size) : runFont.widthOfTextAtSize(r.text, size);
+        at += r.text.length;
+      }
+      return x;
+    };
+    const start = line.slice(0, i).reduce((n, w) => n + w.text.length + 1, 0);
+    const end = start + line.slice(i, j + 1).map((w) => w.text).join(' ').length;
+    return [offsetAt(start), offsetAt(end)];
+  };
+
+  // Underlined words: a rule under each run of them (and the spaces between), under the glyphs as drawn.
+  const underlineWords = (line: Word[], used: PDFFont, size: number, baseline: number, ink: Ink, center: boolean) => {
     let i = 0;
     while (i < line.length) {
       if (!line[i].under) {
@@ -712,15 +739,8 @@ async function renderPdf(
       }
       let j = i;
       while (j + 1 < line.length && line[j + 1].under) j += 1;
-      const marked = hasMarks(line);
-      const before = line.slice(0, i).map((w) => w.text).join(' ');
-      const x =
-        left +
-        (i ? (marked ? drawnWidth(line.slice(0, i), used, size, fonts) + used.widthOfTextAtSize(' ', size) : measure(before + ' ', used, size, fonts)) : 0);
-      const width = marked
-        ? drawnWidth(line.slice(i, j + 1), used, size, fonts)
-        : measure(line.slice(i, j + 1).map((w) => w.text).join(' '), used, size, fonts);
-      underlineAt(x, x + width, baseline, size, ink);
+      const [x0, x1] = drawnSpan(line, used, size, i, j, center);
+      underlineAt(left + x0, left + x1, baseline, size, ink);
       i = j + 1;
     }
   };
@@ -808,7 +828,7 @@ async function renderPdf(
         });
       } else draw(text, left, color);
       linkWords(line, used, size, y - size);
-      underlineWords(line, used, size, y - size, color);
+      underlineWords(line, used, size, y - size, color, center);
       y -= gap;
     });
     left = MARGIN;
