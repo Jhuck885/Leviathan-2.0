@@ -1148,7 +1148,8 @@ export function toggleFieldStyle(
   const raw = String(value || '');
   const lo = Math.max(0, Math.min(raw.length, Math.min(start, end)));
   const hi = Math.max(0, Math.min(raw.length, Math.max(start, end)));
-  if (lo === hi) return { text: raw, start: lo, end: hi };
+  // A caret, or a highlight of spaces only, changes nothing (no invisible marks).
+  if (lo === hi || !fieldHasText(raw.slice(lo, hi))) return { text: raw, start: lo, end: hi };
   const lines = raw.split('\n');
   const out: string[] = [];
   let first: { line: number; at: number } | null = null;
@@ -1191,18 +1192,33 @@ export function fieldAllStyled(value: string, kind: 'b' | 'u'): boolean {
   return chars.length > 0 && chars.every((c) => c[kind]);
 }
 
-/** The field shows some text (marks and spaces alone do not count). */
+/** The field shows some text (marks, {br} line breaks and spaces alone do not count). */
 export function fieldHasText(value: string): boolean {
-  return fieldVisibleChars(value).length > 0;
+  return fieldVisibleChars(String(value || '').replace(/\{br\}/gi, ' ')).length > 0;
 }
 
 const BOLD_UNDERLINE_MARK = /^\{\/?[bu]\}$/;
+// Tokens splitRichTextAt carries over a cut as print reads them: bold, underline, sub/superscript, colour, size.
+const SPLITTABLE_MARK = /^\{(?:\/?(?:b|u|sub|sup)|\/color|color:\s*#[0-9A-Fa-f]{3,8}\s*|\/size|size:\s*\d{1,2}\s*)\}$/;
+
+/** The line's {b}/{u} marks open and close on it (print reads each line on its own). */
+function boldUnderlineBalanced(line: string): boolean {
+  const depth: Record<string, number> = { b: 0, u: 0 };
+  for (const m of line.matchAll(/\{(\/?)([bu])\}/g)) {
+    depth[m[2]] += m[1] ? -1 : 1;
+    if (depth[m[2]] < 0) return false;
+  }
+  return depth.b === 0 && depth.u === 0;
+}
 
 /**
  * Enter in a plain field (a table cell) whose line carries {b}/{u}: the line is cut as the body cuts it
  * (splitRichTextAt), so a bold or underline run is closed on this line and opened again on the next, and
- * the field prints as it shows. Null when the plain cut changes nothing in how it reads (no {b}/{u} on the
- * line) or the line has any other token, which the plain cut keeps byte for byte. A selection is replaced.
+ * the field prints as it shows. Sub/superscript, colour and size marks on the line are carried over too.
+ * A {b}/{u} pair the field holds across lines (the old whole-cell Bold on a multi-line cell) is first written
+ * line by line as print reads it (as toggleFieldStyle does), so no half of a pair is left on its own.
+ * Null when the plain cut changes nothing in how it reads (no {b}/{u} on the line) or the line has any
+ * other token ({br}, a link, an alert, ...), which the plain cut keeps byte for byte. A selection is replaced.
  */
 export function splitFieldLineAt(value: string, start: number, end: number): { text: string; caret: number } | null {
   const raw = String(value || '');
@@ -1213,7 +1229,14 @@ export function splitFieldLineAt(value: string, start: number, end: number): { t
   const lineEnd = base.indexOf('\n', lo) < 0 ? base.length : base.indexOf('\n', lo);
   const line = base.slice(lineStart, lineEnd);
   const tokens = [...line.matchAll(BRACE_TOKEN)];
-  if (!tokens.length || SEL_MARKS.test(line) || tokens.some((m) => !BOLD_UNDERLINE_MARK.test(m[0]))) return null;
+  const plainCut = (t: string) => SEL_MARKS.test(t) || /\]\(/.test(t) || [...t.matchAll(BRACE_TOKEN)].some((m) => !SPLITTABLE_MARK.test(m[0]));
+  if (!tokens.some((m) => BOLD_UNDERLINE_MARK.test(m[0])) || plainCut(line)) return null;
+  // The other lines: one holding half of a {b}/{u} pair is written as print reads it, others stay as they are.
+  const others = (t: string | null) =>
+    t === null ? [] : t.split('\n').map((l) => (boldUnderlineBalanced(l) ? l : plainCut(l) ? null : canonicalizeRichText(l)));
+  const above = others(lineStart > 0 ? base.slice(0, lineStart - 1) : null);
+  const below = others(lineEnd < base.length ? base.slice(lineEnd + 1) : null);
+  if ([...above, ...below].some((l) => l === null)) return null;
   let at = lo - lineStart;
   for (const m of tokens) {
     const a = m.index ?? 0;
@@ -1223,14 +1246,25 @@ export function splitFieldLineAt(value: string, start: number, end: number): { t
   const visible = marked.findIndex((c) => c.ch === SEL_START);
   const plain = richChars(parseRichRuns(line));
   const same = (x: RichChar[], y: RichChar[]) =>
-    x.length === y.length && x.every((c, n) => c.ch === y[n].ch && c.b === y[n].b && c.u === y[n].u);
+    x.length === y.length &&
+    x.every(
+      (c, n) =>
+        c.ch === y[n].ch &&
+        c.b === y[n].b &&
+        c.u === y[n].u &&
+        c.i === y[n].i &&
+        c.color === y[n].color &&
+        c.size === y[n].size &&
+        (c.script || null) === (y[n].script || null)
+    );
   if (visible < 0 || !same(marked.filter((c) => c.ch !== SEL_START), plain)) return null;
   const { before, after } = splitRichTextAt(line, visible);
   if (!same([...richChars(parseRichRuns(before)), ...richChars(parseRichRuns(after))], plain)) return null;
   // The caret goes inside the marks reopened on the new line, so typing carries the run on.
-  const reopened = /^(?:\{[bu]\})*/.exec(after)?.[0].length ?? 0;
-  const head = base.slice(0, lineStart) + before + '\n';
-  return { text: head + after + base.slice(lineEnd), caret: head.length + reopened };
+  const reopened = /^(?:\{(?:b|u|sub|sup|color:[^}]*|size:[^}]*)\})*/.exec(after)?.[0].length ?? 0;
+  const head = [...above, before].join('\n') + '\n';
+  const tail = below.length ? '\n' + below.join('\n') : '';
+  return { text: head + after + tail, caret: head.length + reopened };
 }
 
 /** One line with all of its visible text in the style (on) or none of it (off), as setRichBold does for bold. */

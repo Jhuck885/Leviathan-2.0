@@ -4,7 +4,14 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it } from 'vitest';
 import { SectionMediaControls } from '@/components/SectionMediaControls';
 import { cellEditorHtml, readCellEditor, richCellHandle } from '@/lib/om-cell-rich';
-import { fieldAllStyled, formatRichText, toggleFieldStyle, toggleWholeFieldStyle } from '@/lib/om-rich-text';
+import {
+  fieldAllStyled,
+  fieldHasText,
+  formatRichText,
+  splitFieldLineAt,
+  toggleFieldStyle,
+  toggleWholeFieldStyle,
+} from '@/lib/om-rich-text';
 import { renderSectionTableHtml } from '@/lib/om-preview-media';
 import { blocksFromHtmlForTests } from '@/lib/om-pdf-write';
 import type { SectionMedia, SectionTable } from '@/lib/om-media';
@@ -387,15 +394,21 @@ describe('S3: a highlight saved for the menu is never applied to other text', ()
     expect(cell()).toBe(`{b}XX ${STEP}{/b}`);
   });
 
-  it('the saved highlight is dropped when the cell text changed since it was saved', async () => {
-    const { host, cell } = await mount();
+  it('the cell text changed since the words were highlighted: Bold styles nothing (not the whole cell)', async () => {
+    const { host, cell, state } = await mount();
     const field = findTableField(host, STEP);
     await selectTableField(field, 0, PART.length);
     const bold = await menuItem(field, 'Bold', { keyboard: true });
-    // The text changes while the menu is open (e.g. undo in another window of the same book).
-    await act(async () => richCellHandle(field)!.write(`XX ${STEP}`, 0, 0));
+    // The text changes while the menu is open, with no focus moving (e.g. the same book changed elsewhere).
+    await act(async () => {
+      field.textContent = `XX ${STEP}`;
+      field.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(cell()).toBe(`XX ${STEP}`);
+    const changes = state.changes;
     await act(async () => bold.click());
-    expect(cell()).toBe(`{b}XX ${STEP}{/b}`);
+    expect(cell()).toBe(`XX ${STEP}`);
+    expect(state.changes).toBe(changes);
   });
 });
 
@@ -424,5 +437,111 @@ describe('S4: an empty cell greys out Bold and Underline (as in body text)', () 
     const item = await menuItem(findTableField(host, STEP), 'Bold');
     expect(item.getAttribute('aria-disabled')).not.toBe('true');
     expect((item as HTMLButtonElement).disabled).toBeFalsy();
+  });
+});
+
+// SG delta review of #220 (M-D1, S-D1, S-D2, N-D2, N-D3).
+/** Each printed character with whether print draws it bold / underlined (line breaks left out). */
+function printedStyles(raw: string): string {
+  const out: string[] = [];
+  const walk = (n: Node, b: boolean, u: boolean) => {
+    if (n.nodeType === 3) {
+      for (const ch of n.textContent || '') out.push(`${ch}${b ? 'B' : '-'}${u ? 'U' : '-'}`);
+      return;
+    }
+    const el = n as HTMLElement;
+    const tag = el.tagName?.toLowerCase();
+    n.childNodes.forEach((c) => walk(c, b || tag === 'strong', u || tag === 'u'));
+  };
+  walk(printed(raw), false, false);
+  // Spaces left out: print trims a line's leading space, as it did before any cut.
+  return out.filter((c) => c[0].trim()).join('|');
+}
+const readCellEditorOf = (raw: string) => {
+  const el = document.createElement('div');
+  el.innerHTML = cellEditorHtml(raw);
+  return readCellEditor(el).raw;
+};
+const editorText = (raw: string) => {
+  const el = document.createElement('div');
+  el.innerHTML = cellEditorHtml(raw);
+  return el.textContent || '';
+};
+
+describe('M-D1: Enter in an old multi-line whole-cell bold cell leaves no literal marks', () => {
+  const LEGACY = '{b}Close valve V1\nOpen valve V2{/b}';
+  const cases: [string, number, string][] = [
+    ['after "Close"', '{b}Close'.length, '{b}Close{/b}\n{b} valve V1{/b}\nOpen valve V2'],
+    ['after "Open"', '{b}Close valve V1\nOpen'.length, '{b}Close valve V1{/b}\nOpen\n valve V2'],
+    ['at the end of line 1', '{b}Close valve V1'.length, '{b}Close valve V1{/b}\n\nOpen valve V2'],
+  ];
+  for (const [where, at, want] of cases) {
+    it(`Enter ${where}: the pair is written line by line as print reads it, then cut`, () => {
+      const cut = splitFieldLineAt(LEGACY, at, at)!;
+      expect(cut.text).toBe(want);
+      expect(editorText(cut.text)).not.toMatch(/[{}]/);
+      expect(readCellEditorOf(cut.text)).toBe(cut.text);
+      // Print: the same characters, bold exactly where print drew them before (line 1 only).
+      expect(printedStyles(cut.text)).toBe(printedStyles(LEGACY));
+    });
+  }
+
+  it('through the cell editor: Enter after "Close" shows no braces and keeps the print', async () => {
+    const { host, cell } = await mount(steps(LEGACY));
+    const field = findTableField(host, LEGACY);
+    await selectTableField(field, '{b}Close'.length, '{b}Close'.length);
+    await enter(field);
+    expect(cell()).toBe('{b}Close{/b}\n{b} valve V1{/b}\nOpen valve V2');
+    expect(findTableField(host, cell()).textContent).not.toMatch(/[{}]/);
+    expect(printedStyles(cell())).toBe(printedStyles(LEGACY));
+  });
+
+  it('a pair across lines next to a {br} or link line is left on the plain cut (byte for byte)', () => {
+    expect(splitFieldLineAt('{b}a{br}b\nx {b}cd{/b}\nc{/b}', '{b}a{br}b\nx {b}c'.length, '{b}a{br}b\nx {b}c'.length)).toBeNull();
+  });
+});
+
+describe('S-D2: Enter in a bold run that holds sub/superscript, colour or size', () => {
+  it('{b}x{sub}2{/sub}|y{/b}: y stays bold in the editor and in print', async () => {
+    const v = '{b}x{sub}2{/sub}y{/b}';
+    const { host, cell } = await mount(steps(v));
+    await selectTableField(findTableField(host, v), '{b}x{sub}2{/sub}'.length, '{b}x{sub}2{/sub}'.length);
+    await enter(findTableField(host, v));
+    expect(cell()).toBe('{b}x{sub}2{/sub}{/b}\n{b}y{/b}');
+    const now = findTableField(host, cell());
+    expect(now.querySelector('strong sub')?.textContent).toBe('2');
+    expect([...now.querySelectorAll('strong')].map((s) => s.textContent)).toEqual(['x2', 'y']);
+    expect([...printed(cell()).querySelectorAll('strong')].map((s) => s.textContent)).toEqual(['x2', 'y']);
+  });
+
+  it('inside a superscript, and with colour / size marks: the cut carries them over', () => {
+    const sup = splitFieldLineAt('{b}m{sup}23{/sup}{/b}', '{b}m{sup}2'.length, '{b}m{sup}2'.length)!;
+    expect(printedStyles(sup.text)).toBe(printedStyles('{b}m{sup}23{/sup}{/b}'));
+    expect(printed(sup.text).querySelectorAll('strong sup').length).toBe(2);
+    const col = splitFieldLineAt('{b}{color:#C00000}ab{/color}{/b}', '{b}{color:#C00000}a'.length, '{b}{color:#C00000}a'.length)!;
+    expect(col.text.split('\n')).toHaveLength(2);
+    expect(col.text.split('\n').every((l) => /\{b\}/.test(l) && /color:#C00000/i.test(l))).toBe(true);
+  });
+
+  it('{br}, links and alerts stay on the plain cut', () => {
+    expect(splitFieldLineAt('{b}a{br}b{/b}', 4, 4)).toBeNull();
+    expect(splitFieldLineAt('[see](https://x.test) {b}ab{/b}', 26, 26)).toBeNull();
+  });
+});
+
+describe('N-D2 / N-D3: spaces and {br} are not text to style', () => {
+  it('Ctrl+B on a highlight of spaces only writes nothing', async () => {
+    expect(toggleFieldStyle('a   b', 1, 4, 'b').text).toBe('a   b');
+    const { host, state } = await mount(steps('a   b'));
+    const field = findTableField(host, 'a   b');
+    await selectTableField(field, 1, 4);
+    await key(field, 'b');
+    expect(state.changes).toBe(0);
+  });
+
+  it('a cell of only {br} has no text (Bold / Underline greyed out)', () => {
+    expect(fieldHasText('{br}')).toBe(false);
+    expect(fieldHasText(' {br} ')).toBe(false);
+    expect(fieldHasText('a{br}')).toBe(true);
   });
 });

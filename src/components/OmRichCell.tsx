@@ -180,8 +180,9 @@ export function OmRichCell({
         onChangeRef.current(raw);
       }}
       onKeyDown={(e) => {
-        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing) {
-          // Enter / Shift+Enter: one new line, written here (the browser would add its own blocks).
+        if (e.key === 'Enter' && !e.ctrlKey && !e.metaKey && !e.altKey && !e.nativeEvent.isComposing && e.nativeEvent.keyCode !== 229) {
+          // Enter / Shift+Enter: one new line, written here (the browser would add its own blocks). Not the
+          // Enter that commits an IME word (keyCode 229 in Safari, where isComposing is already false).
           e.preventDefault();
           newLine();
           return;

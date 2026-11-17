@@ -406,14 +406,18 @@ export function SectionMediaControls({
 
   /**
    * Cell options › Bold / Underline with part of the cell's text highlighted: that part only, as Bold does
-   * in body text. Returns false when nothing in this cell was highlighted (the option then sets the whole cell).
+   * in body text. Returns false when nothing in this cell was highlighted (the option then sets the whole cell),
+   * true when it was (styled, or left alone when the cell's text changed since).
    */
   function styleCellSelection(key: string, kind: 'b' | 'u'): boolean {
     const sel = cellOptionsSel.current;
     cellOptionsSel.current = null;
     if (!sel || sel.key !== key || !sel.el.isConnected) return false;
     const field = cellField(sel.el);
-    if (!field || field.value !== sel.value) return false;
+    if (!field) return false;
+    // The text changed since the words were highlighted: those words are not known any more, so nothing
+    // is styled (not the whole cell either).
+    if (field.value !== sel.value) return true;
     const next = toggleFieldStyle(field.value, sel.start, sel.end, kind);
     if (next.text !== field.value) field.write(next.text, next.start, next.end);
     return true;
