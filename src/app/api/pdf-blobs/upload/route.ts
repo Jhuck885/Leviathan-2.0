@@ -4,6 +4,7 @@ import { handleUpload, type HandleUploadBody } from '@vercel/blob/client';
 import { authOptions } from '@/lib/auth';
 import { PDF_ATTACH_MAX_BYTES } from '@/lib/om-media';
 import { PDF_BLOB_NOT_CONFIGURED, isValidPdfBlobPathname, pdfBlobConfigured } from '@/lib/pdf-blob-config';
+import { takeUserLimit } from '@/lib/user-rate-limit';
 
 export const runtime = 'nodejs';
 
@@ -23,6 +24,9 @@ export async function POST(req: NextRequest) {
   } catch {
     return NextResponse.json({ error: 'Invalid request body' }, { status: 400 });
   }
+
+  const limited = await takeUserLimit('upload', session.user.email);
+  if (limited) return NextResponse.json({ error: limited }, { status: 429 });
 
   try {
     const result = await handleUpload({

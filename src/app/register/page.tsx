@@ -2,20 +2,20 @@
 
 import { FormEvent, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { AuthHeader } from '@/components/AuthHeader';
 import { PasswordRules } from '@/components/PasswordRules';
 import { FormError } from '@/components/auth-ui';
+import { CheckEmailToFinish } from '@/components/VerifyEmailResend';
 import { validatePassword } from '@/lib/password-policy';
 
 export default function RegisterPage() {
-  const router = useRouter();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [sent, setSent] = useState<{ email: string; wait: number } | null>(null);
 
   const onSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -47,7 +47,11 @@ export default function RegisterPage() {
         setBusy(false);
         return;
       }
-      router.replace('/login?registered=1');
+      const wait = Number(data?.resendAfterSeconds);
+      setSent({ email: email.trim().toLowerCase(), wait: Number.isFinite(wait) && wait >= 0 ? Math.floor(wait) : 60 });
+      setPassword('');
+      setConfirm('');
+      setBusy(false);
     } catch {
       setError('Could not reach the server. Try again.');
       setBusy(false);
@@ -59,6 +63,9 @@ export default function RegisterPage() {
       <AuthHeader />
 
       <main className="flex-1 flex items-center justify-center p-6">
+        {sent ? (
+          <CheckEmailToFinish key="sent" email={sent.email} initialWait={sent.wait} onDifferent={() => setSent(null)} />
+        ) : (
         <form
           onSubmit={onSubmit}
           className="w-full max-w-md bg-white border border-mci-border rounded-lg shadow-sm p-8"
@@ -68,20 +75,22 @@ export default function RegisterPage() {
             @motorcontrols.com email required. Choose your own password.
           </p>
 
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
+          <label htmlFor="register-name" className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Name (optional)
           </label>
           <input
+            id="register-name"
             type="text"
             value={name}
             onChange={(e) => setName(e.target.value)}
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2"
           />
 
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
+          <label htmlFor="register-email" className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Work email
           </label>
           <input
+            id="register-email"
             type="email"
             required
             autoComplete="username"
@@ -91,10 +100,11 @@ export default function RegisterPage() {
             className="w-full border border-gray-300 rounded px-3 py-2 text-sm mb-4 focus:outline-none focus:ring-2 focus:ring-[#1565A3] focus:ring-offset-2"
           />
 
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
+          <label htmlFor="register-password" className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Password
           </label>
           <input
+            id="register-password"
             type="password"
             required
             autoComplete="new-password"
@@ -105,10 +115,11 @@ export default function RegisterPage() {
           />
           <PasswordRules id="password-rules" password={password} />
 
-          <label className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
+          <label htmlFor="register-confirm" className="block text-[11px] font-semibold uppercase tracking-wider text-[#4B5563] mb-1">
             Confirm password
           </label>
           <input
+            id="register-confirm"
             type="password"
             required
             autoComplete="new-password"
@@ -136,6 +147,7 @@ export default function RegisterPage() {
             </Link>
           </p>
         </form>
+        )}
       </main>
     </div>
   );

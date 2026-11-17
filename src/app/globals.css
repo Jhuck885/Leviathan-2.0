@@ -11,12 +11,28 @@
   --mci-grey: #4A4A4A;
   --mci-border: #E0E0E0;
   --mci-white: #FFFFFF;
+  /* Edge of every text field, select and number box: at least 3:1 on white, #F9FAFB,
+     #F0F2F5 and the red tint (WCAG 1.4.11). */
+  --field-border: #767F8A;
 }
 
 body {
   font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
   color: #1a1a1a;
   background: #f5f5f5;
+}
+
+/* Generator register on phones: each row becomes a card so the number,
+   description and actions fit without sideways scrolling. */
+@media (max-width: 639px) {
+  .om-register-table,
+  .om-register-table tbody,
+  .om-register-table tr { display: block; width: 100%; }
+  .om-register-table thead { display: none; }
+  .om-register-table tr { padding: 8px 0; border-bottom: 1px solid #E5E7EB; }
+  .om-register-table td { display: inline-block; box-sizing: border-box; padding: 2px 6px; max-width: 100%; vertical-align: middle; }
+  .om-register-table td[data-label]::before { content: attr(data-label); margin-right: 4px; color: #4B5563; font-size: 9px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.05em; }
+  .om-register-table td.font-mono { display: block; width: 100%; overflow-wrap: anywhere; }
 }
 
 .doc-number {
@@ -32,6 +48,13 @@ body {
 }
 .nav-scroll::-webkit-scrollbar {
   display: none;
+}
+
+/* Phones: the app header (the only sticky <header>) scrolls away so the builder's
+   document strip is the one pinned bar. OmBuilderToolsSlot reads this through
+   the header's computed position. */
+@media (max-width: 639px) {
+  header.sticky { position: relative; }
 }
 
 
@@ -67,4 +90,41 @@ body {
 .om-xref-chip[data-xref-state='missing'] {
   color: #c41230;
   text-decoration: underline wavy #c41230;
+}
+
+/* One field edge for the whole app (light-grey borders on fields measured 1.2-1.7:1).
+   Specificity is one class (:not(.om-field-plain)) plus the element, so it beats a plain
+   border-colour utility but not focus:/hover: states. Fields with a colour of their own
+   (invalid red, warning amber, selected blue), no border, or aria-invalid keep it.
+   Add .om-field-plain to opt a field out. */
+:is(
+  input:where(:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"], [type="hidden"], [type="submit"], [type="button"], [type="image"], [type="reset"])),
+  select,
+  textarea
+):where(:not(
+  [aria-invalid="true"],
+  [class~="border-transparent"],
+  [class~="border-0"],
+  [class~="border-none"],
+  [class~="border-red-200"],
+  [class~="border-red-300"],
+  [class~="border-red-400"],
+  [class~="border-red-500"],
+  [class~="border-red-600"],
+  [class~="border-amber-200"],
+  [class~="border-amber-300"],
+  [class~="border-amber-400"],
+  [class~="border-blue-300"],
+  [class~="border-blue-600"],
+  [class~="border-mci-red"],
+  [class~="border-[#C41230]"],
+  [class~="border-[#1565A3]"],
+  [class~="border-[#00468B]"],
+  [class~="border-[#FECACA]"],
+  [class~="border-[#F5C0C9]"],
+  [class~="border-[#BBF7D0]"],
+  [class~="border-[#B7D9C3]"],
+  [class~="border-[#C9DCEE]"]
+)):not(.om-field-plain) {
+  border-color: var(--field-border);
 }

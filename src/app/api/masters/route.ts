@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { getServerSession } from 'next-auth';
 import { authOptions } from '@/lib/auth';
 import { listMasters, MASTER_PICKER_KEYS } from '@/lib/draft-cabinet';
+import { errorResponse } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -25,10 +26,6 @@ export async function GET() {
     });
     return NextResponse.json({ masters: redacted, database });
   } catch (err) {
-    console.error('GET /api/masters', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to load masters' },
-      { status: 500 }
-    );
+    return errorResponse('GET /api/masters', err, 'Failed to load masters');
   }
 }

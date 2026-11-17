@@ -141,6 +141,8 @@ function bundle() {
       stdin: { contents: ENTRY, resolveDir: path.join(ROOT, 'src'), loader: 'tsx' },
       absWorkingDir: ROOT, tsconfig: path.join(ROOT, 'tsconfig.json'), jsx: 'automatic', bundle: true, write: false, format: 'iife',
       define: { 'process.env.NODE_ENV': '"production"' }, logLevel: 'silent',
+      // Node-only branches (e.g. the pdf.js worker path under Node) never run in the page.
+      external: ['node:*'],
     });
     const css = await postcss([tailwindcss({ config: path.join(ROOT, 'tailwind.config.ts') })]).process(
       readFileSync(path.join(ROOT, 'src', 'app', 'globals.css'), 'utf8'), { from: path.join(ROOT, 'src', 'app', 'globals.css') });

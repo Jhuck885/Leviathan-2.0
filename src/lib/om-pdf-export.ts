@@ -12,6 +12,7 @@ import { buildPackRefs, requestAttachPublish } from './om-publish-attach-client'
 import { brandHeadingColor, brandPageRule, brandTableBlue, HEADER_DOC_NUMBER_PT, HEADER_LOGO_HEIGHT, isWetProject, WET_DEEP_BLUE } from './brand-logos';
 import { applyMeasuredTocPages, withoutHiddenSections } from './om-toc-paginate';
 import { repeatMergedCellsAtPageBreaks } from './om-print-merge';
+import { collapseSpillBeforeBreaks } from './om-print-break-spill';
 import type { SectionOverrides } from './om-section-overrides';
 import { isMntFilterExport, pruneMntResiduals, restorePsFromMntBleed } from './om-mnt-prune';
 import { paintLevel1BrandBlue, paintOmTextColors } from './om-level1-color';
@@ -882,6 +883,15 @@ export async function exportOmPdf(
     }
   } catch (err) {
     console.warn('Table row check failed', err);
+  }
+
+  // A row's bottom margin that would fill a page by itself before a forced page break is dropped.
+  // Measured on the print DOM as it prints (after the sanitize), before the cuts and TOC pages below.
+  try {
+    const rootEl = w.document.getElementById('om-root');
+    if (rootEl) collapseSpillBeforeBreaks(rootEl);
+  } catch (err) {
+    console.warn('Blank page check failed', err);
   }
 
   // Measured last, on the print DOM exactly as it prints: the Acrobat sanitize above rewrites

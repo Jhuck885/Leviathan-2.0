@@ -12,13 +12,26 @@ import {
   throttleKeys,
   LOCKED_ERROR_PREFIX,
   lockMinutes,
-  reserveAttemptDetailed,
-  signInKeyPolicies,
+  reserveSignInAttemptDetailed,
   type Reservation,
   recordSignInSuccess,
 } from './auth-throttle';
+import { UNVERIFIED_ERROR } from './email-verification-shared';
 
 const DAY = 24 * 60 * 60;
+/** A session ends after this long without use (rolling: each day of use extends it). */
+export const SESSION_IDLE_MAX_AGE_S = 7 * DAY;
+/** However much it is used, a session ends this long after sign-in. */
+export const SESSION_ABSOLUTE_MAX_MS = 30 * DAY * 1000;
+
+/**
+ * True once a session is older than the absolute limit. authAt is stamped at sign-in; a token
+ * without it predates the limit and is ended once (iat is no use here: each refresh resets it).
+ */
+export function isPastSessionLimit(token: JWT, nowMs = Date.now()): boolean {
+  if (typeof token.authAt !== 'number') return true;
+  return nowMs - token.authAt > SESSION_ABSOLUTE_MAX_MS;
+}
 
 /**
  * A session is stale when the password changed after it signed in.
@@ -59,7 +72,7 @@ export const authOptions: NextAuthOptions = {
         // message (how long to wait) whether or not the account exists.
         let reservation: Reservation;
         try {
-          reservation = await reserveAttemptDetailed(signInKeyPolicies(keys));
+          reservation = await reserveSignInAttemptDetailed(keys);
         } catch (err) {
           console.error('sign-in throttle unavailable', err);
           return null;
@@ -68,6 +81,8 @@ export const authOptions: NextAuthOptions = {
 
         const user = await verifyUserCredentials(email, password);
         if (!user) return null;
+        // Only someone with the right password learns the account is waiting on its email link.
+        if (user.pending) throw new Error(UNVERIFIED_ERROR);
         try {
           await recordSignInSuccess(keys);
         } catch (err) {
@@ -83,7 +98,7 @@ export const authOptions: NextAuthOptions = {
   ],
   session: {
     strategy: 'jwt',
-    maxAge: 15 * DAY,
+    maxAge: SESSION_IDLE_MAX_AGE_S,
     updateAge: DAY,
   },
   pages: {
@@ -99,6 +114,9 @@ export const authOptions: NextAuthOptions = {
         return token;
       }
       if (!token.email) return token;
+      // Before the database lookup, so a database outage (which fails open below) cannot keep
+      // a session past the limit. next-auth clears the session cookie when the jwt callback throws.
+      if (isPastSessionLimit(token)) throw new Error('Session ended');
       let account: Awaited<ReturnType<typeof getPasswordChangedAt>>;
       try {
         account = await getPasswordChangedAt(token.email);

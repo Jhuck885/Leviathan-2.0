@@ -65,7 +65,7 @@ export async function renderPdfFirstPageThumb(
     const bytes = dataUrlToUint8Array(dataUrl);
     // Fresh Uint8Array so pdfjs gets a plain ArrayBuffer-backed TypedArray (not SAB).
     const data = Uint8Array.from(bytes);
-    const task = pdfjs.getDocument({ data, useSystemFonts: true });
+    const task = pdfjs.getDocument({ data, useSystemFonts: true, isEvalSupported: false });
     const doc = await task.promise;
     try {
       const page = await doc.getPage(1);

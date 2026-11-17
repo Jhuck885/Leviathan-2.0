@@ -1312,6 +1312,7 @@ export function RichTextArea({
           <input
             type="color"
             defaultValue={normalizeHex(hex) || '#1C1C1C'}
+            aria-label="Font color"
             onInput={(e) => applyColor(e.currentTarget.value)}
             onChange={(e) => applyColor(e.currentTarget.value)}
             className={compact ? 'w-5 h-4 p-0 border-0 bg-transparent cursor-pointer' : 'w-6 h-5 p-0 border-0 bg-transparent cursor-pointer'}

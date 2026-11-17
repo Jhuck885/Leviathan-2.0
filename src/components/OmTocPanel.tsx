@@ -89,7 +89,7 @@ export function OmTocPanel({
         <button
           type="button"
           onClick={() => onOmit(true)}
-          className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-red-200 text-red-600"
+          className="text-[10px] font-semibold px-2.5 py-0.5 rounded border border-red-200 text-red-700"
         >
           Remove from this document
         </button>
@@ -100,7 +100,7 @@ export function OmTocPanel({
       <div className="max-h-[320px] overflow-auto">
         <table className="w-full text-[11px]">
           <thead className="sticky top-0 bg-white">
-            <tr className="text-center text-[10px] uppercase text-gray-400">
+            <tr className="text-center text-[10px] uppercase text-gray-600">
               <th className="px-3 py-1 font-bold text-center">Section</th>
               <th className="px-2 py-1 font-bold text-center">Counted</th>
               <th className="px-2 py-1 font-bold text-center">Prints</th>
@@ -139,6 +139,7 @@ export function OmTocPanel({
                       value={manual}
                       placeholder="auto"
                       onChange={(e) => onPage(pageKey, e.target.value.replace(/[^\d]/g, ''))}
+                      aria-label={`Page for ${displaySectionNum(entry.num)} ${entry.title}`.replace(/\s+/g, ' ').trim()}
                       className="w-14 text-[11px] font-mono px-1.5 py-0.5 border border-gray-300 rounded text-right"
                     />
                   </td>

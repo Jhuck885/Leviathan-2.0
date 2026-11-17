@@ -243,11 +243,19 @@ export function stickyTopOffset(): number {
   return bottom > 0 ? Math.ceil(bottom) + STICKY_JUMP_GAP_PX : 64;
 }
 
-/** The bottom edge of the sticky document strip (or of the header when there is no strip), 0 if none. */
+/**
+ * Where the bottom of the sticky document strip (or of the header when there is no strip) sits
+ * once it is pinned, 0 if none. A sticky strip still in the flow (at the top of the page on a
+ * phone, under a header that scrolls away) measures from its sticky top, not from where it is now.
+ */
 function stickyChromeBottom(): number {
   if (typeof document === 'undefined') return 0;
   const chrome = document.getElementById('om-doc-strip') || document.querySelector('header');
-  return chrome ? chrome.getBoundingClientRect().bottom : 0;
+  if (!chrome) return 0;
+  const r = chrome.getBoundingClientRect();
+  const cs = getComputedStyle(chrome);
+  const top = parseFloat(cs.top);
+  return cs.position === 'sticky' && Number.isFinite(top) ? top + r.height : r.bottom;
 }
 
 /** The dark bar over a canvas major's card, when `el` is the first section in that card. */

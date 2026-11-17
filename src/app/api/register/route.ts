@@ -5,11 +5,12 @@ import { isDatabaseConfigured } from '@/lib/prisma';
 import { looksPlaceholder } from '@/lib/om-book-role';
 import { bareRevision, buildBaseKey, buildDocumentNumber, parseDocumentNumber } from '@/domain/document-number';
 import { PROJECT_TYPES } from '@/domain/config/project-types';
-import type { ProjectTypeCode } from '@/domain/types';
+import type { DocumentCategory, ProjectTypeCode, RevisionType } from '@/domain/types';
 import {
   getPrismaDocumentRegisterRepository,
   registerCurrentConflictMessage,
 } from '@/repositories/implementations/prisma-document-register-repository';
+import { errorResponse, readJsonBody, PublicError } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 
@@ -71,11 +72,7 @@ export async function GET() {
     const entries = await repo.list();
     return NextResponse.json({ entries, database: true });
   } catch (err) {
-    console.error('GET /api/register', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to list register' },
-      { status: 500 }
-    );
+    return errorResponse('GET /api/register', err, 'Failed to list register');
   }
 }
 
@@ -94,7 +91,7 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const documentNumber = String(body.documentNumber || '').trim();
     if (!documentNumber) {
       return NextResponse.json({ error: 'documentNumber required' }, { status: 400 });
@@ -137,16 +134,16 @@ export async function POST(req: NextRequest) {
     const entry = await repo.add({
       documentNumber,
       baseKey,
-      projectType: body.projectType,
+      projectType: body.projectType as ProjectTypeCode,
       projectTypeName: String(body.projectTypeName || ''),
       projectNumber: String(body.projectNumber || ''),
       client: String(body.client || ''),
       description: String(body.description || ''),
-      category: body.category,
+      category: body.category as DocumentCategory,
       docType: String(body.docType || ''),
       docTypeName: String(body.docTypeName || ''),
       revision,
-      revisionType: body.revisionType,
+      revisionType: body.revisionType as RevisionType,
       revisionLabel: String(body.revisionLabel || ''),
       status: 'Current',
       supersededBy: null,
@@ -155,9 +152,9 @@ export async function POST(req: NextRequest) {
 
     return NextResponse.json({ entry, database: true });
   } catch (err) {
-    const msg = err instanceof Error ? err.message : 'Failed to add';
-    const status = msg.includes('already in the register') || msg.includes('use Revise to issue') ? 409 : 500;
-    console.error('POST /api/register', err);
-    return NextResponse.json({ error: msg }, { status });
+    if (err instanceof PublicError && (err.message.includes('already in the register') || err.message.includes('use Revise to issue'))) {
+      return NextResponse.json({ error: err.message }, { status: 409 });
+    }
+    return errorResponse('POST /api/register', err, 'Failed to add');
   }
 }

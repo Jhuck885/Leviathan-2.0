@@ -8,6 +8,9 @@ import { publishDeadlineError } from '@/lib/om-publish-caps';
 let sessionEmail: string | null = 'user@motorcontrols.com';
 const publishAttachBook = vi.fn();
 
+let limitMessage: string | null = null;
+const takeUserLimit = vi.fn(async () => limitMessage);
+vi.mock('@/lib/user-rate-limit', () => ({ takeUserLimit: (...a: unknown[]) => takeUserLimit(...(a as [])) }));
 vi.mock('next-auth', () => ({
   getServerSession: async () => (sessionEmail ? { user: { email: sessionEmail } } : null),
 }));
@@ -51,6 +54,26 @@ const baseBody = {
 beforeEach(() => {
   sessionEmail = 'user@motorcontrols.com';
   publishAttachBook.mockReset();
+  limitMessage = null;
+  takeUserLimit.mockClear();
+});
+
+describe('POST /api/om/publish-attach per-user limit', () => {
+  it('answers 429 with the wait message and does not render', async () => {
+    limitMessage = 'Too many PDF generations in the last hour. Try again in 15 minutes.';
+    const res = await POST(req(baseBody));
+    expect(res.status).toBe(429);
+    expect(await res.json()).toEqual({ ok: false, error: limitMessage, errors: [limitMessage] });
+    expect(publishAttachBook).not.toHaveBeenCalled();
+    expect(takeUserLimit).toHaveBeenCalledWith('publish', 'user@motorcontrols.com');
+  });
+
+  it('counts the render under the signed-in user', async () => {
+    publishAttachBook.mockResolvedValue({ ok: false, errors: ['x'] });
+    await POST(req(baseBody));
+    expect(takeUserLimit).toHaveBeenCalledWith('publish', 'user@motorcontrols.com');
+    expect(publishAttachBook).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe('POST /api/om/publish-attach deadline', () => {

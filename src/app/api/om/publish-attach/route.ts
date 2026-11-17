@@ -12,6 +12,7 @@ import {
   type PublishAttachPackRef,
 } from '@/lib/om-publish-attach-server';
 import { OM_PUBLISH_MAX_HTML_BYTES, isPublishDeadlineError } from '@/lib/om-publish-caps';
+import { takeUserLimit } from '@/lib/user-rate-limit';
 
 export const runtime = 'nodejs';
 /** Hobby max; Chromium + two-pass must finish inside this. */
@@ -49,6 +50,8 @@ export async function POST(req: NextRequest) {
     if (!pdfBlobConfigured()) {
       return NextResponse.json({ error: PDF_BLOB_NOT_CONFIGURED }, { status: 503 });
     }
+    const limited = await takeUserLimit('upload', session.user.email);
+    if (limited) return NextResponse.json({ error: limited }, { status: 429 });
     try {
       const result = await handleUpload({
         body: body as HandleUploadBody,
@@ -65,10 +68,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json(result);
     } catch (err) {
       console.error('POST /api/om/publish-attach upload', err);
-      return NextResponse.json(
-        { error: err instanceof Error ? err.message : 'Upload token failed' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Upload token failed' }, { status: 400 });
     }
   }
 
@@ -86,6 +86,11 @@ export async function POST(req: NextRequest) {
     );
   }
 
+  const limited = await takeUserLimit('publish', session.user.email);
+  if (limited) {
+    return NextResponse.json({ ok: false, error: limited, errors: [limited] }, { status: 429 });
+  }
+
   let result;
   try {
     result = await publishAttachBook({
@@ -98,8 +103,9 @@ export async function POST(req: NextRequest) {
   } catch (err) {
     // Belt-and-suspenders: deadline should already be {ok:false}, but never leave a bare 500
     // with Chromium still rendering.
-    const msg = err instanceof Error ? err.message : String(err);
     console.error('POST /api/om/publish-attach', err);
+    const msg =
+      isPublishDeadlineError(err) && err instanceof Error ? err.message : 'Publish stopped. The server could not build the PDF. Try again.';
     return NextResponse.json(
       { ok: false, error: msg, errors: [msg], deadline: isPublishDeadlineError(err) },
       { status: 422 }

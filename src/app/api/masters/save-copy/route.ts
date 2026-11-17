@@ -4,6 +4,7 @@ import { authOptions } from '@/lib/auth';
 import { saveCopyAsMaster } from '@/lib/om-master-ops';
 import { MasterLinkError } from '@/lib/om-master-link';
 import { isOwner } from '@/lib/owner';
+import { errorResponse, readJsonBody } from '@/lib/api-errors';
 
 export const runtime = 'nodejs';
 export const maxDuration = 60;
@@ -21,7 +22,7 @@ export async function POST(req: NextRequest) {
     );
   }
   try {
-    const body = await req.json();
+    const body = await readJsonBody(req);
     const result = await saveCopyAsMaster({
       email: session.user.email,
       sourceNumber: String(body.sourceNumber || ''),
@@ -33,10 +34,6 @@ export async function POST(req: NextRequest) {
     if (err instanceof MasterLinkError) {
       return NextResponse.json({ error: err.message, code: err.code, ...err.extra }, { status: err.status });
     }
-    console.error('POST /api/masters/save-copy', err);
-    return NextResponse.json(
-      { error: err instanceof Error ? err.message : 'Failed to save copy as Master' },
-      { status: 500 }
-    );
+    return errorResponse('POST /api/masters/save-copy', err, 'Failed to save copy as Master');
   }
 }
