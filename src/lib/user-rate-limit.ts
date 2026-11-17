@@ -2,6 +2,7 @@
 // AuthThrottle table under hashed keys. A cost guard, not an access control: if the table
 // cannot be reached the request goes ahead and the error is logged.
 import {
+  DOWNLOAD_USER_POLICY,
   PUBLISH_USER_POLICY,
   UPLOAD_USER_POLICY,
   hashKey,
@@ -11,15 +12,16 @@ import {
 } from './auth-throttle';
 import { normalizeEmail } from './auth-users';
 
-export type UserLimitKind = 'publish' | 'upload';
+export type UserLimitKind = 'publish' | 'upload' | 'download';
 
 const POLICIES = {
   publish: ['publishuser', PUBLISH_USER_POLICY],
   upload: ['uploaduser', UPLOAD_USER_POLICY],
+  download: ['downloaduser', DOWNLOAD_USER_POLICY],
 } as const;
 
 export function userLimitMessage(kind: UserLimitKind, minutes: number): string {
-  const what = kind === 'publish' ? 'PDF generations' : 'uploads';
+  const what = kind === 'publish' ? 'PDF generations' : kind === 'download' ? 'PDF downloads' : 'uploads';
   return `Too many ${what} in the last hour. Try again in ${minutes} minute${minutes === 1 ? '' : 's'}.`;
 }
 

@@ -188,7 +188,7 @@ describe('builder print attach publish (freeze extension)', () => {
       const out = await PDFDocument.load(saved.bytes[0]);
       // Body pages + 2 pack pages
       expect(out.getPageCount()).toBeGreaterThanOrEqual(3);
-      expect(alerts.some((a) => /Published PDF downloaded/i.test(a))).toBe(true);
+      expect(alerts.some((a) => /Published PDF is downloading: .*\.pdf\. Check your browser's downloads for the finished file\./.test(a))).toBe(true);
       expect(alerts.some((a) => /Attachment list:/i.test(a))).toBe(true);
       expect(alerts.every((a) => !/Attachment pages are counted/i.test(a))).toBe(true);
       expect(alerts.some((a) => /SECTION-PACKS/i.test(a))).toBe(false);
@@ -298,7 +298,7 @@ describe('builder print attach publish (freeze extension)', () => {
     expect(alerts.some((a) => /Publish stopped/i.test(a))).toBe(true);
   }, 60_000);
 
-  it('stored PDF missing on the server fails loud with the same message, before any window', async () => {
+  it('stored PDF missing on the server fails loud with the server reason once, before any window', async () => {
     const book = await printBook(PRINT_CASES['fb-omm']);
     const gone: SectionPdfAttachment = {
       id: 'gone',
@@ -337,8 +337,7 @@ describe('builder print attach publish (freeze extension)', () => {
       expect(result.packsMerged).toBe(false);
       expect(alerts).toEqual([
         'Publish stopped. Fix or re-attach these PDFs and try Generate PDF again:\n\n' +
-          'Gone-Cutsheet.pdf: PDF not found\n' +
-          'Gone-Cutsheet.pdf: no file data in this session. Re-attach it.',
+          'Gone-Cutsheet.pdf: PDF not found',
       ]);
       expect(fetched).toEqual(['/api/pdf-blobs/file?pathname=om-pdfs%2FGone-Cutsheet.pdf']);
       expect(open).not.toHaveBeenCalled();

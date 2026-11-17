@@ -4,6 +4,7 @@
  * Packs are loaded once into bytesByPdfId and reused across assemble passes.
  */
 import { put, issueSignedToken, presignUrl, del } from '@vercel/blob';
+import { publishedPdfOwnerPrefix } from './om-published-access';
 import { JSDOM } from 'jsdom';
 import {
   assemblePublishedPdf,
@@ -36,7 +37,6 @@ import {
   isValidPdfBlobPathname,
   isValidPublishHtmlPathname,
   isValidPublishPdfPathname,
-  OM_PUBLISH_PDF_PREFIX,
   PDF_BLOB_URL_TTL_MS,
   pdfBlobConfigured,
 } from './pdf-blob-config';
@@ -67,6 +67,8 @@ export type PublishAttachInput = {
   bytesByPdfId?: Record<string, Uint8Array>;
   /** When true, skip Blob put and always return pdfBytes (tests / local parity). */
   returnBytes?: boolean;
+  /** Signed-in user generating the PDF; the stored output is kept under their own folder. */
+  ownerEmail?: string;
 };
 
 export type PublishAttachOk = {
@@ -420,8 +422,11 @@ async function publishAttachBookInner(
     let pdfBytes: Uint8Array | undefined = published.bytes;
 
     if (!input.returnBytes && pdfBlobConfigured()) {
+      if (!input.ownerEmail) {
+        return { ok: false, errors: ['Publish stopped. Sign in again, then try Generate PDF again.'] };
+      }
       const safe = (input.title || 'book').replace(/[^A-Za-z0-9._-]+/g, '_').slice(0, 80);
-      const pathname = `${OM_PUBLISH_PDF_PREFIX}${safe}-${Date.now()}.pdf`;
+      const pathname = `${publishedPdfOwnerPrefix(input.ownerEmail)}${safe}-${Date.now()}.pdf`;
       const stored = await put(pathname, Buffer.from(published.bytes!), {
         access: 'private',
         contentType: 'application/pdf',

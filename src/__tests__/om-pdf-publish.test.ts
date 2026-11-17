@@ -185,6 +185,23 @@ describe('assemblePublishedPdf', () => {
     const errs = listUnpublishableAttachments([missing], []);
     expect(errs.some((e) => /Gone\.pdf/.test(e))).toBe(true);
   });
+
+  it('lists a stored file the server check rejected once, with the server reason', () => {
+    const gone: SectionPdfAttachment = {
+      id: 'g',
+      fileName: 'Gone.pdf',
+      dataUrl: '',
+      byteSize: 10,
+      blob: { pathname: 'om-pdfs/gone.pdf', size: 10 },
+    };
+    expect(listUnpublishableAttachments([gone], ['Gone.pdf: PDF not found'], new Set(['g']))).toEqual([
+      'Gone.pdf: PDF not found',
+    ]);
+    // A failed id with no reason still stops loud with the generic line.
+    expect(listUnpublishableAttachments([gone], [], new Set(['g']))).toEqual([
+      'Gone.pdf: no file data in this session. Re-attach it.',
+    ]);
+  });
 });
 
 describe('collectOrderedPdfAttachmentsBySection', () => {

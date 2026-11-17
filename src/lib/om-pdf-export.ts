@@ -936,7 +936,7 @@ export async function exportOmPdf(
       const attachNames = ready.map((p) => p.fileName).filter(Boolean);
       alertFn(
         xrefLead +
-          `Published PDF downloaded: ${baseName}.pdf.\n` +
+          `Published PDF is downloading: ${baseName}.pdf. Check your browser's downloads for the finished file.\n` +
           `Contents: branded body plus ${ready.length} attached file${ready.length === 1 ? '' : 's'} ` +
           `inlined after their sections (${packPages} pages total).\n` +
           `Attachment list: ${attachNames.length ? attachNames.join(', ') : '(none)'}.\n\n` +

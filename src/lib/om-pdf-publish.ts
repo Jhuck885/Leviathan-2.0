@@ -403,7 +403,9 @@ export function listUnpublishableAttachments(
 ): string[] {
   const errors = [...checkErrors];
   attachments.forEach((p) => {
-    if (!pdfIsAvailable(p) || failedIds.has(p.id)) {
+    // A stored file the check rejected is already listed with the server's reason.
+    const reported = failedIds.has(p.id) && checkErrors.some((e) => e.startsWith(`${p.fileName}: `));
+    if ((!pdfIsAvailable(p) || failedIds.has(p.id)) && !reported) {
       errors.push(`${p.fileName}: no file data in this session. Re-attach it.`);
     }
   });
