@@ -1147,6 +1147,8 @@ export function RichTextArea({
 
   const btn =
     'inline-flex items-center justify-center rounded border border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red font-semibold';
+  // The Underline button beside a title's Bold button: pressed while the selection is underlined.
+  const underlinePressed = boldDefault !== undefined && !!(rootRef.current && selectionHasMark(rootRef.current, 'u.om-u, .om-u'));
 
   const toolbar = (
       <div
@@ -1214,6 +1216,24 @@ export function RichTextArea({
             onClick={() => applyWrap('bold')}
           >
             B
+          </button>
+        ) : null}
+        {boldDefault !== undefined ? (
+          <button
+            type="button"
+            aria-label="Underline"
+            aria-pressed={underlinePressed}
+            title="Underline (Ctrl+U): select words and press to underline them"
+            className={`inline-flex items-center justify-center rounded border underline underline-offset-2 h-7 w-7 text-[12px] ${
+              underlinePressed ? 'border-[#1565A3] bg-[#EEF4FA] text-[#1565A3]' : 'border-gray-300 bg-white text-gray-700 hover:border-mci-red hover:text-mci-red'
+            }`}
+            onMouseDown={(e) => {
+              e.preventDefault();
+              rememberRange();
+            }}
+            onClick={() => applyWrap('underline')}
+          >
+            U
           </button>
         ) : null}
         {xref && xrefButton ? (

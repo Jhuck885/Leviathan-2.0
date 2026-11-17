@@ -67,11 +67,15 @@ import { resolvedColWidths, resolvedTableWidth } from '@/lib/om-table-col-widths
 import {
   fieldScriptAt,
   isWrappedBold,
+  isWrappedUnderline,
   scriptForKey,
   toggleFieldScript,
   toggleWrappedBold,
+  toggleWrappedUnderline,
   unwrapBold,
+  unwrapUnderline,
   wrapBoldIf,
+  wrapUnderlineIf,
   type RichScript,
 } from '@/lib/om-rich-text';
 import { typeIntoField } from './OmScriptButtons';
@@ -95,7 +99,15 @@ function GrowingCell({
 }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   const bold = isWrappedBold(value);
-  const shown = unwrapBold(value);
+  const underline = isWrappedUnderline(value);
+  // Bold markers are taken off only when the cell is bold as a whole; bold pieces inside an underlined
+  // cell ({u}{b}a{/b} x {b}c{/b}{/u}) stay in the text being edited.
+  const shown = bold ? unwrapBold(unwrapUnderline(value)) : unwrapUnderline(value);
+  // The editor shows the text without its whole-cell wraps; an edit puts them back as they were.
+  const rewrap = (next: string) => wrapBoldIf(wrapUnderlineIf(next, underline), bold);
+  const cellClass = `${className}${bold ? ' font-bold' : ''}${underline ? ' underline underline-offset-2' : ''}`;
+  // Ctrl/Cmd+U: the cell's Underline option, as Bold is the cell's own option.
+  const onUnderlineKey = () => onChange(toggleWrappedUnderline(value));
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -129,8 +141,14 @@ function GrowingCell({
       ref={ref}
       rows={1}
       value={shown}
-      onChange={(e) => onChange(wrapBoldIf(e.target.value, bold))}
-      className={`${className}${bold ? ' font-bold' : ''}`}
+      onChange={(e) => onChange(rewrap(e.target.value))}
+      onKeyDown={(e) => {
+        if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'u') {
+          e.preventDefault();
+          onUnderlineKey();
+        }
+      }}
+      className={cellClass}
       style={{ whiteSpace: 'pre-wrap', overflow: 'hidden', wordBreak: 'break-word', resize: 'none', textAlign: style?.textAlign }}
     />
   );
@@ -138,8 +156,9 @@ function GrowingCell({
   return (
     <OmRichCell
       value={shown}
-      onChange={(next) => onChange(wrapBoldIf(next, bold))}
-      className={`${className}${bold ? ' font-bold' : ''}`}
+      onChange={(next) => onChange(rewrap(next))}
+      onUnderline={onUnderlineKey}
+      className={cellClass}
       style={{ textAlign: style?.textAlign }}
       fallback={plainField}
     />
@@ -157,6 +176,12 @@ function cellRestIsBold(rest: string): boolean {
   const texts = parseCellBody(rest).filter((p) => p.kind === 'text' && p.text.trim());
   if (!texts.length) return false;
   return texts.every((p) => p.kind === 'text' && isWrappedBold(p.text));
+}
+
+function cellRestIsUnderlined(rest: string): boolean {
+  const texts = parseCellBody(rest).filter((p) => p.kind === 'text' && p.text.trim());
+  if (!texts.length) return false;
+  return texts.every((p) => p.kind === 'text' && isWrappedUnderline(p.text));
 }
 
 interface Props {
@@ -1220,6 +1245,13 @@ export function SectionMediaControls({
                               checked: cellRestIsBold(parsed.rest),
                               onSelect: () =>
                                 writeCell(mapCellBodyText(parsed.rest, toggleWrappedBold), parsed.choices),
+                            },
+                            {
+                              kind: 'check',
+                              label: 'Underline',
+                              checked: cellRestIsUnderlined(parsed.rest),
+                              onSelect: () =>
+                                writeCell(mapCellBodyText(parsed.rest, toggleWrappedUnderline), parsed.choices),
                             },
                             { kind: 'separator' },
                             ...(['left', 'center', 'right'] as const).map((a) => ({

@@ -23,9 +23,12 @@ export function OmRichCell({
   className,
   style,
   fallback,
+  onUnderline,
 }: {
   value: string;
   onChange: (next: string) => void;
+  /** Ctrl/Cmd+U: the cell's own Underline option (no inline marks in a cell). */
+  onUnderline?: () => void;
   className: string;
   style?: CSSProperties;
   fallback: () => React.ReactNode;
@@ -179,6 +182,10 @@ export function OmRichCell({
         } else if (k === 'y' || (k === 'z' && e.shiftKey)) {
           e.preventDefault();
           restore(redo.current, undo.current);
+        } else if (k === 'u' && onUnderline) {
+          // Underline is the cell's own option, next to Bold: it wraps the whole cell, not a selection.
+          e.preventDefault();
+          onUnderline();
         } else if (k === 'b' || k === 'i' || k === 'u') {
           // No inline bold/italic/underline in a cell (bold is the cell's own option): keep the text plain.
           e.preventDefault();

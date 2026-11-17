@@ -142,7 +142,7 @@ describe('FormatMenu', () => {
   it('ArrowDown/Up move; Escape closes and returns focus to trigger', async () => {
     await act(async () => trigger().click());
     await key(document.activeElement!, 'ArrowDown');
-    expect(focusedLabel()).toMatch(/Italic/);
+    expect(focusedLabel()).toMatch(/Underline/);
     const ev = await key(document.activeElement!, 'Escape');
     expect(menu()).toBeNull();
     expect(document.activeElement).toBe(trigger());

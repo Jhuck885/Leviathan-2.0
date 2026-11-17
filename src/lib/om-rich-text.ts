@@ -367,18 +367,29 @@ const BOLD_CLOSE = '{/b}';
 const BOLD_WRAP = /^\{b\}([\s\S]*)\{\/b\}$/;
 
 
+// Underline written outside bold ("{u}{b}x{/b}{/u}", typed or from older content) reads as the canonical
+// "{b}{u}x{/u}{/b}", so the cell editor sees both and either toggles alone. Only a whole-text pair with no
+// other {b} inside is reordered; anything else (and all text without that prefix) is left as it is.
+const UNDER_BOLD_WRAP = /^\{u\}\{b\}((?:(?!\{\/?b\})[\s\S])*)\{\/b\}\{\/u\}$/;
+
+function canonicalBoldUnderline(raw: string): string {
+  const text = String(raw || '');
+  const match = text.trim().match(UNDER_BOLD_WRAP);
+  return match ? `${BOLD_OPEN}{u}${match[1]}{/u}${BOLD_CLOSE}` : text;
+}
+
 export function isWrappedBold(raw: string): boolean {
-  return BOLD_WRAP.test(String(raw || '').trim());
+  return BOLD_WRAP.test(canonicalBoldUnderline(raw).trim());
 }
 
 export function unwrapBold(raw: string): string {
-  const text = String(raw || '');
+  const text = canonicalBoldUnderline(raw);
   const match = text.trim().match(BOLD_WRAP);
   return match ? match[1] : text;
 }
 
 export function toggleWrappedBold(raw: string): string {
-  const text = String(raw || '');
+  const text = canonicalBoldUnderline(raw);
   if (isWrappedBold(text)) return unwrapBold(text);
   return `${BOLD_OPEN}${text}${BOLD_CLOSE}`;
 }
@@ -386,6 +397,53 @@ export function toggleWrappedBold(raw: string): string {
 export function wrapBoldIf(raw: string, on: boolean): string {
   const plain = unwrapBold(raw);
   return on ? `${BOLD_OPEN}${plain}${BOLD_CLOSE}` : plain;
+}
+
+// A table cell's own Underline option, next to its Bold option: the cell text wrapped in {u}…{/u},
+// inside the {b}…{/b} wrap when the cell is bold too ("{b}{u}text{/u}{/b}"), so either toggles alone.
+const UNDERLINE_OPEN = '{u}';
+const UNDERLINE_CLOSE = '{/u}';
+const UNDERLINE_WRAP = /^\{u\}([\s\S]*)\{\/u\}$/;
+
+// For the underline helpers only: the text is bold as a whole when its opening {b} closes at its final {/b}.
+// "{b}a{/b}x{b}c{/b}" is two bold pieces, not one wrap. (isWrappedBold keeps main's broader reading.)
+function boldWrapsWhole(raw: string): boolean {
+  const text = canonicalBoldUnderline(raw).trim();
+  if (!BOLD_WRAP.test(text)) return false;
+  const marks = /\{(\/?)b\}/g;
+  let depth = 0;
+  for (let m = marks.exec(text); m; m = marks.exec(text)) {
+    depth += m[1] ? -1 : 1;
+    if (depth === 0) return m.index + m[0].length === text.length;
+  }
+  return false;
+}
+
+function insideBold(raw: string): string {
+  return boldWrapsWhole(raw) ? unwrapBold(raw) : canonicalBoldUnderline(raw);
+}
+
+export function isWrappedUnderline(raw: string): boolean {
+  return UNDERLINE_WRAP.test(insideBold(raw).trim());
+}
+
+/** The text with its whole-text {u} wrap taken off (a {b} wrap around it stays). */
+export function unwrapUnderline(raw: string): string {
+  const text = canonicalBoldUnderline(raw);
+  if (!isWrappedUnderline(text)) return text;
+  const inner = insideBold(text).trim().match(UNDERLINE_WRAP)![1];
+  return boldWrapsWhole(text) ? `${BOLD_OPEN}${inner}${BOLD_CLOSE}` : inner;
+}
+
+export function wrapUnderlineIf(raw: string, on: boolean): string {
+  const bold = boldWrapsWhole(raw);
+  const plain = insideBold(unwrapUnderline(raw));
+  const inner = on ? `${UNDERLINE_OPEN}${plain}${UNDERLINE_CLOSE}` : plain;
+  return bold ? `${BOLD_OPEN}${inner}${BOLD_CLOSE}` : inner;
+}
+
+export function toggleWrappedUnderline(raw: string): string {
+  return wrapUnderlineIf(raw, !isWrappedUnderline(raw));
 }
 // Subscript and superscript ({sub}2{/sub}, {sup}2{/sup}): smaller and lowered or raised, with
 // line-height 0 so a line that has them keeps its height. The text inside is plain characters, so
