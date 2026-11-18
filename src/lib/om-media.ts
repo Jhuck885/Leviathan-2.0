@@ -488,6 +488,15 @@ export function orderedImageIds(m: SectionMedia | undefined): Set<string> {
   );
 }
 
+/**
+ * Block order the editor lists, matching print: blockOrder when after-figures
+ * print from it, else the print-native order (after-figures first). Covers a
+ * joined section whose figure was added after the join and never got a ref.
+ */
+export function editorBlockOrder(m: SectionMedia): MediaBlockRef[] {
+  return orderedImageIds(m).size ? ensureBlockOrder(m) : joinAfterImagesForOrder(m);
+}
+
 /** Add a text box and put it (and any existing boxes, on first join) into blockOrder. */
 export function appendOrderedTextBox(m: SectionMedia, box: SectionTextBox): SectionMedia {
   const existing = sectionTextBoxes(m);

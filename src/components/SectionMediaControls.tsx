@@ -27,7 +27,7 @@ import {
   DEFAULT_FIGURE_WIDTH_PCT,
   compressImageToDataUrl,
   ensureBlockOrder,
-  joinAfterImagesForOrder,
+  editorBlockOrder,
   sectionTextBoxes,
   moveMediaBlock,
   syncedRowKinds,
@@ -444,11 +444,9 @@ export function SectionMediaControls({
   const safetyLegend = useSafetyLegend();
   const setSafetyLegend = useSetSafetyLegend();
 
-  // Legacy image refs do not count — only a real move sets imagesJoined.
-  const ordersImages = media.imagesJoined === true;
-  // Until the user moves a figure, show after-figures at the print-native slot
-  // (before alerts/tables) without treating stored image refs as joined.
-  const blockOrder = ordersImages ? ensureBlockOrder(media) : joinAfterImagesForOrder(media);
+  // Same order print uses: after-figures show at the print-native slot until
+  // they print from blockOrder (legacy refs and late-added figures included).
+  const blockOrder = editorBlockOrder(media);
 
   function emit(next: SectionMedia) {
     onChange(withSyncedOrder(next));
@@ -457,7 +455,7 @@ export function SectionMediaControls({
   function moveBlock(index: number, dir: -1 | 1) {
     // First move joins after-figures at print-native order, then swaps only the
     // one block — current print order stays intact aside from that move.
-    const base = ordersImages ? ensureBlockOrder(media) : joinAfterImagesForOrder(media);
+    const base = editorBlockOrder(media);
     onChange({
       ...media,
       imagesJoined: true,
