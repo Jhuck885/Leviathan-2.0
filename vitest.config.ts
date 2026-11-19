@@ -1,5 +1,9 @@
 import { fileURLToPath } from 'node:url';
 import { defineConfig } from 'vitest/config';
+import { CHROME_PRINT_TESTS, chromePrintMode } from './test-support/chrome-print-tests';
+
+// On CI the Chrome print tests run apart (npm run test:chrome); see test-support/chrome-print-tests.ts.
+const mode = chromePrintMode();
 
 export default defineConfig({
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
@@ -7,8 +11,8 @@ export default defineConfig({
   esbuild: { jsx: 'automatic' },
   test: {
     environment: 'node',
-    include: ['src/**/*.test.ts'],
-    exclude: ['src/**/*.evidence.test.ts', 'node_modules/**'],
+    include: mode === 'only' ? CHROME_PRINT_TESTS : ['src/**/*.test.ts'],
+    exclude: ['src/**/*.evidence.test.ts', 'node_modules/**', ...(mode === 'without' ? CHROME_PRINT_TESTS : [])],
     reporters: ['default', './test-support/failures-as-they-happen.ts'],
   },
 });
