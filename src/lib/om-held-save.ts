@@ -61,6 +61,18 @@ export function holdPollOutcome(status: number, knownOnServer: boolean): HoldPol
  */
 export const NEWER_ELSEWHERE_MESSAGE = "Your changes here haven't reached the server. They're still on this screen.";
 
+/**
+ * What showed the newer-copy notice. 'save-command': a save the person or the opening page ran
+ * (Save Draft, Ctrl+S, Leave/rename saves, the sync or owed save on open). 'autosave': the AutoSave
+ * timer or the leaving-page save. 'hold-lift': the server came back while this tab held a save.
+ */
+export type NewerNoticeTrigger = 'save-command' | 'autosave' | 'hold-lift';
+
+/** Only a refused save the person (or the opening page) ran takes focus; the others are announced (role=alert) and leave the caret where it is. */
+export function newerNoticeTakesFocus(trigger: NewerNoticeTrigger): boolean {
+  return trigger === 'save-command';
+}
+
 /** Title of the newer-copy notice (both cases). */
 export const NEWER_COPY_TITLE = 'A newer version was saved in another tab or computer.';
 /** The status line after a save refused for that reason (one line; the notice says the rest). */

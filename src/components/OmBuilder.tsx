@@ -136,6 +136,8 @@ import {
   NEWER_ELSEWHERE_MESSAGE,
   STALE_SAVE_MESSAGE,
   STALE_SAVE_STATUS,
+  newerNoticeTakesFocus,
+  type NewerNoticeTrigger,
   pendingSignInSave,
   markMissingOnServer,
   serverSaveBlocked,
@@ -201,6 +203,8 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
   // this page starts a new book: no version until it opens or saves).
   const serverVersionRef = useRef<{ doc: string; version: string }>({ doc: '', version: '' });
   const newerNoticeRef = useRef<HTMLDivElement | null>(null);
+  // What showed the newer-copy notice: it decides whether the notice takes focus.
+  const newerTriggerRef = useRef<NewerNoticeTrigger>('save-command');
   // Don't save in the Leave dialog: this page's book was discarded, so nothing keeps or sends it again.
   const discardedRef = useRef(false);
   // Opened with changes kept in this browser that the server does not have yet: sent once on open.
@@ -293,11 +297,12 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     }
   }, []);
 
-  // The newer-copy notice takes focus when it appears (screen readers read it; Tab reaches its
-  // buttons next), and the page hides its Unsaved strip while it shows.
+  // The newer-copy notice is role=alert (announced) and the page hides its Unsaved strip while it
+  // shows. It takes focus only after a refused Save Draft / Ctrl+S or the save run on open; after a
+  // refused AutoSave the caret stays in the editor and typing goes on there.
   useEffect(() => {
     window.dispatchEvent(new CustomEvent(OM_NEWER_COPY_EVENT, { detail: newerElsewhere }));
-    if (newerElsewhere) newerNoticeRef.current?.focus({ preventScroll: false });
+    if (newerElsewhere && newerNoticeTakesFocus(newerTriggerRef.current)) newerNoticeRef.current?.focus({ preventScroll: false });
   }, [newerElsewhere]);
   useEffect(() => () => void window.dispatchEvent(new CustomEvent(OM_NEWER_COPY_EVENT, { detail: false })), []);
 
@@ -610,6 +615,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
         // screen and in this browser; the notice offers the newer copy or Save Draft to keep these.
         if (res.status === 409 && data.code === BOOK_STALE_CODE) {
           staleRefusedRef.current = true;
+          if (!newerElsewhereRef.current) newerTriggerRef.current = silent ? 'autosave' : 'save-command';
           setStaleSave(true);
           setNewerElsewhere(true);
           setDraftStatus(STALE_SAVE_STATUS);
@@ -955,6 +961,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
             if (stop) return;
             if (holdLiftAction(heldSinceRef.current, data?.draft?.updatedAt || data?.draft?.savedAt, clock) === 'warn') {
               // Saved elsewhere after this tab's held save: a reload would drop what is on screen.
+              newerTriggerRef.current = 'hold-lift';
               setNewerElsewhere(true);
               setServerHold(null);
               return;
