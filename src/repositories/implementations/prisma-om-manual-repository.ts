@@ -5,6 +5,7 @@ import { NUMBER_EDITS_KEY } from '@/lib/admin-number-edit';
 import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { BookExistsError, isUniqueViolation } from '@/lib/draft-number-guard';
+import { BookStaleError } from '@/lib/book-access';
 import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
 import { keptManualStatus } from '@/lib/om-unnumbered';
 import { revisionRank } from '@/lib/revision-order';
@@ -113,6 +114,12 @@ function approxBytes(value: unknown): number {
   } catch {
     return 0;
   }
+}
+
+/** A stored version stamp as the ISO string the row's updatedAt prints as ('' when none or unreadable). */
+function sameVersion(raw: string | undefined): string {
+  const t = Date.parse(String(raw || '').trim());
+  return Number.isFinite(t) ? new Date(t).toISOString() : '';
 }
 
 function toRecord(row: {
@@ -303,12 +310,17 @@ export class PrismaOmManualRepository implements OmManualRepository {
     return ctx;
   }
 
-  async saveFull(payload: OmDraftPayload): Promise<OmDraftRecord> {
+  /**
+   * `baseVersion`: the stored row's updatedAt the save was based on. When the row has changed since
+   * (another tab or computer saved), BookStaleError and nothing is written. Checked and written in one
+   * transaction with the row locked, so two saves from the same version cannot both land.
+   */
+  async saveFull(payload: OmDraftPayload, opts: { baseVersion?: string } = {}): Promise<OmDraftRecord> {
     if (!isDatabaseConfigured()) {
       throw new Error('DATABASE_URL is not configured.');
     }
     const ctx = await this.keepNumberEdits(payload.documentNumber, payload.ctx || {});
-    const row = await prisma.omManualDraft.upsert({
+    const args = {
       where: { documentNumber: payload.documentNumber },
       create: createData(payload, ctx),
       update: {
@@ -321,6 +333,14 @@ export class PrismaOmManualRepository implements OmManualRepository {
         status: payload.status || 'draft',
         updatedBy: payload.updatedBy ?? null,
       },
+    };
+    const base = sameVersion(opts.baseVersion);
+    if (!base) return toRecord(await prisma.omManualDraft.upsert(args));
+    const row = await prisma.$transaction(async (tx) => {
+      const rows = await tx.$queryRaw<{ updatedAt: Date }[]>`
+        SELECT "updatedAt" FROM "OmManualDraft" WHERE "documentNumber" = ${payload.documentNumber} FOR UPDATE`;
+      if (rows[0] && rows[0].updatedAt.toISOString() !== base) throw new BookStaleError();
+      return tx.omManualDraft.upsert(args);
     });
     return toRecord(row);
   }

@@ -13,6 +13,7 @@ import {
   createEditRevision,
   hasOwedServerSave,
   leaveActionFor,
+  OM_DISCARD_LOCAL_EVENT,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
   type SaveResult,
@@ -190,6 +191,9 @@ export default function OmBuilderClient() {
   };
 
   const onDiscard = () => {
+    // Don't save really discards: the builder drops this book's copy here and any AutoSave still
+    // pending. Leave anyway after a save that did not reach the server keeps the copy in this browser.
+    if (!leaveNotice) window.dispatchEvent(new CustomEvent(OM_DISCARD_LOCAL_EVENT));
     setDirty(false);
     setLeaveOpen(false);
     setLeaveNotice(null);

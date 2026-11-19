@@ -29,7 +29,11 @@ export function isProtectedBook(doc: string): boolean {
 }
 
 /** The per-book copies dropped together (the server-known record is kept: it is tiny and still true). */
+/** The stored version (server updatedAt) this browser's copy of a book was based on. */
+export const BASE_VERSION_PREFIX = 'mci_om_base_';
+
 const COPY_PREFIXES = [
+  BASE_VERSION_PREFIX,
   'mci_om_draft_',
   'mci_om_fields_',
   'mci_om_customs_',
@@ -337,4 +341,19 @@ export function pictureCount(map: unknown): number {
     });
   });
   return n;
+}
+
+/**
+ * Drops everything this browser keeps for one book (full and side copies, pictures, cover image,
+ * the version it was based on, its confirmed and blank-unsaved marks), so the next open loads the
+ * server copy. Owed-save marks are the caller's (clearOwedServerSave).
+ */
+export function dropLocalBookCopy(store: Pick<Storage, 'removeItem'>, doc: string): void {
+  for (const prefix of [...COPY_PREFIXES, SYNCED_PREFIX, BLANK_UNSAVED_PREFIX]) {
+    try {
+      store.removeItem(prefix + doc);
+    } catch {
+      // removing never fails in practice
+    }
+  }
 }

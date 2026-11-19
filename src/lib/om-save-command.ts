@@ -371,5 +371,11 @@ export function copyActionFor(r: SaveResult): CopyAction {
   return { kind: 'stop', message: 'This book did not save. No copy was made. ' + why };
 }
 
+/**
+ * Sent on window when the Leave dialog's Don't save is chosen: the builder drops this book's copy in
+ * this browser and any AutoSave still pending, so the changes are really discarded.
+ */
+export const OM_DISCARD_LOCAL_EVENT = 'mci-om-discard-local';
+
 /** Sent on window after every save the command runs, so the page can clear its unsaved-changes flag. */
 export const OM_SAVE_RESULT_EVENT = 'mci-om-save-result';

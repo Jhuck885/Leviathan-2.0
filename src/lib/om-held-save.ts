@@ -62,6 +62,10 @@ export function holdPollOutcome(status: number, knownOnServer: boolean): HoldPol
 export const NEWER_ELSEWHERE_MESSAGE =
   'This book was saved somewhere else (another tab or computer) after your changes here were kept in this browser. Your changes are still on this screen but not on the server. Save Draft keeps your version and replaces the newer copy; Load the newer copy drops your changes here.';
 
+/** A save the server refused because another tab or computer saved the book after this page loaded it. */
+export const STALE_SAVE_MESSAGE =
+  'A newer version of this book was saved somewhere else (another tab or computer) after this page opened it, so your changes were not saved over it. Your changes are still on this screen and kept in this browser. Save Draft keeps your version and replaces the newer copy; Load the newer copy drops your changes here.';
+
 /**
  * One server reply's clock: its Date header (server time, whole seconds) and when this browser sent
  * the request and got the reply (this browser's clock). The server's updatedAt is server time and
