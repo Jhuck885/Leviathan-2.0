@@ -109,7 +109,7 @@ vi.mock('@/repositories/implementations/prisma-document-register-repository', ()
 import { POST as SAVE } from '@/app/api/drafts/route';
 import { GET as LOAD } from '@/app/api/drafts/[documentNumber]/route';
 import { OWNER_EMAIL } from '@/lib/owner';
-import { BOOK_STALE_CODE, BOOK_STALE_MESSAGE, MASTER_STALE_CODE } from '@/lib/book-access';
+import { BOOK_DELETED_CODE, BOOK_DELETED_MESSAGE, BOOK_STALE_CODE, BOOK_STALE_MESSAGE, MASTER_STALE_CODE } from '@/lib/book-access';
 
 const num = `MCI\u2013TRT-9999997\u2013E2E STALE\u2013PLANT\u2013OMM\u2013REV0.1`;
 const U = 'UNNUMBERED-stalestalestale0123456789';
@@ -168,6 +168,15 @@ describe('a draft save names the version it was based on', () => {
     const kept = await save(num, 'from tab B');
     expect(kept.res.status).toBe(200);
     expect(marker(num)).toBe('from tab B');
+  });
+
+  it('a book deleted since the page opened it is not brought back by a save from that page (404)', async () => {
+    const opened = (await save(num, 'v1')).body.serverVersion;
+    db.rows.delete(num); // the owner deleted the book in another tab
+    const stale = await save(num, 'from the old tab', { baseVersion: opened });
+    expect(stale.res.status).toBe(404);
+    expect(stale.body).toEqual({ error: BOOK_DELETED_MESSAGE, code: BOOK_DELETED_CODE });
+    expect(db.rows.has(num)).toBe(false);
   });
 
   it('the version is not stored in the book', async () => {

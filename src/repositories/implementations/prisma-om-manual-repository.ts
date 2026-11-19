@@ -5,7 +5,7 @@ import { NUMBER_EDITS_KEY } from '@/lib/admin-number-edit';
 import type { OmManualRepository } from '../om-manual-repository';
 import { prisma, isDatabaseConfigured } from '@/lib/prisma';
 import { BookExistsError, isUniqueViolation } from '@/lib/draft-number-guard';
-import { BookStaleError } from '@/lib/book-access';
+import { BookDeletedError, BookStaleError } from '@/lib/book-access';
 import { LOOSE_DASHES, LOOSE_HYPHENS, looseNumberKey } from '@/lib/loose-number';
 import { keptManualStatus } from '@/lib/om-unnumbered';
 import { revisionRank } from '@/lib/revision-order';
@@ -339,7 +339,9 @@ export class PrismaOmManualRepository implements OmManualRepository {
     const row = await prisma.$transaction(async (tx) => {
       const rows = await tx.$queryRaw<{ updatedAt: Date }[]>`
         SELECT "updatedAt" FROM "OmManualDraft" WHERE "documentNumber" = ${payload.documentNumber} FOR UPDATE`;
-      if (rows[0] && rows[0].updatedAt.toISOString() !== base) throw new BookStaleError();
+      // Based on a stored copy that is gone: the book was deleted since, and a deleted book stays deleted.
+      if (!rows[0]) throw new BookDeletedError();
+      if (rows[0].updatedAt.toISOString() !== base) throw new BookStaleError();
       return tx.omManualDraft.upsert(args);
     });
     return toRecord(row);

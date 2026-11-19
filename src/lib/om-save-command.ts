@@ -375,6 +375,8 @@ export function copyActionFor(r: SaveResult): CopyAction {
  * Sent on window when the Leave dialog's Don't save is chosen: the builder drops this book's copy in
  * this browser and any AutoSave still pending, so the changes are really discarded.
  */
+/** The newer-copy notice shows (detail: true) or clears (false); the page hides the Unsaved strip meanwhile. */
+export const OM_NEWER_COPY_EVENT = 'mci-om-newer-copy';
 export const OM_DISCARD_LOCAL_EVENT = 'mci-om-discard-local';
 
 /** Sent on window after every save the command runs, so the page can clear its unsaved-changes flag. */

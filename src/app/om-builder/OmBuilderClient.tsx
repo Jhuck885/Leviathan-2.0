@@ -14,6 +14,7 @@ import {
   hasOwedServerSave,
   leaveActionFor,
   OM_DISCARD_LOCAL_EVENT,
+  OM_NEWER_COPY_EVENT,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
   type SaveResult,
@@ -42,6 +43,13 @@ export default function OmBuilderClient() {
   const [leaveNotice, setLeaveNotice] = useState<{ message: string; offerExport: boolean } | null>(null);
   const [booted, setBooted] = useState(false);
   const [masterOpen, setMasterOpen] = useState(false);
+  // The newer-copy notice already says these changes are not saved: no Unsaved strip beside it.
+  const [newerCopyShown, setNewerCopyShown] = useState(false);
+  useEffect(() => {
+    const on = (e: Event) => setNewerCopyShown(!!(e as CustomEvent<boolean>).detail);
+    window.addEventListener(OM_NEWER_COPY_EVENT, on);
+    return () => window.removeEventListener(OM_NEWER_COPY_EVENT, on);
+  }, []);
   const dirtyRef = useRef(false);
   const editRevRef = useRef(createEditRevision());
 
@@ -211,7 +219,7 @@ export default function OmBuilderClient() {
   return (
     <div className="min-h-screen bg-[#f0f2f5]">
       <AppNav />
-      {dirty && !masterOpen ? (
+      {dirty && !masterOpen && !newerCopyShown ? (
         <div
           data-testid="om-unsaved-strip"
           className="bg-amber-50 border-b border-amber-200 text-center text-[11px] font-semibold text-amber-800 py-1"

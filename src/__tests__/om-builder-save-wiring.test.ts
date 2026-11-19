@@ -17,7 +17,7 @@ import {
 } from '@/lib/om-save-command';
 import { requestSave } from '@/lib/om-open-book-save';
 import { SessionContext } from 'next-auth/react';
-import { NEWER_ELSEWHERE_MESSAGE } from '@/lib/om-held-save';
+import { NEWER_COPY_TITLE, NEWER_ELSEWHERE_MESSAGE } from '@/lib/om-held-save';
 import { OM_AUTOSAVE_EVENT } from '@/lib/om-builder-autosave';
 import { RenameDocumentDialog } from '@/components/RenameDocumentDialog';
 
@@ -501,6 +501,12 @@ describe('PR #79 r5 S1: the hold lifts after the book was saved elsewhere', () =
     expect(document.querySelector('[data-testid="om-newer-elsewhere"]')?.textContent).toContain(NEWER_ELSEWHERE_MESSAGE);
     expect(document.querySelector('[data-testid="om-server-hold"]')).toBeNull();
     expect(nav.count()).toBe(0);
+    // A titled alert that takes focus, with two real buttons (not links); then Keep my version.
+    const box = document.querySelector('[data-testid="om-newer-elsewhere"]') as HTMLElement;
+    expect(box.getAttribute('role')).toBe('alert');
+    expect(document.getElementById(box.getAttribute('aria-labelledby') || '')?.textContent).toBe(NEWER_COPY_TITLE);
+    expect(document.activeElement).toBe(box);
+    expect([...box.querySelectorAll('button')].map((b) => b.textContent)).toEqual(['Load newer copy', 'Keep my version']);
     // The hold is off, but nothing posts by itself over the newer copy.
     await flush(300);
     expect(posts).toHaveLength(0);
@@ -542,7 +548,7 @@ describe('PR #79 r5 S1: the hold lifts after the book was saved elsewhere', () =
       vi.advanceTimersByTime(15000);
     });
     await until(() => !!document.querySelector('[data-testid="om-newer-elsewhere"]'), 'the warning');
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load the newer copy')!;
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load newer copy')!;
     await act(async () => btn.click());
     expect(nav.count()).toBe(1);
     expect(localDraft(X)).toBeNull();
@@ -1073,7 +1079,7 @@ describe('PR #79 r6: owed-save and notice wiring mutants (X5, X6, X9, X10, X11)'
     await showNotice();
     localStorage.setItem('mci_carta_autosave', '1');
     const nav = reloadSpy();
-    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load the newer copy')!;
+    const btn = [...document.querySelectorAll('button')].find((b) => b.textContent === 'Load newer copy')!;
     await act(async () => btn.click());
     expect(localDraft(X)).toBeNull();
     await act(async () => {

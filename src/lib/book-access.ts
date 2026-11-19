@@ -84,6 +84,19 @@ export class BookStaleError extends Error {
   }
 }
 
+export const BOOK_DELETED_MESSAGE =
+  'This book was deleted after this page opened it, so these changes did not bring it back.';
+export const BOOK_DELETED_CODE = 'BOOK_DELETED';
+
+/** A save based on a stored copy that is gone now (the book was deleted since): never recreated. */
+export class BookDeletedError extends Error {
+  readonly code = BOOK_DELETED_CODE;
+  constructor() {
+    super(BOOK_DELETED_MESSAGE);
+    this.name = 'BookDeletedError';
+  }
+}
+
 /** Owner Save Draft on a Master whose row changed since the tab loaded. */
 export class MasterStaleError extends Error {
   readonly code = MASTER_STALE_CODE;
