@@ -3,7 +3,7 @@ import { masterPickerLabel } from '@/lib/om-master-picker-label';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-describe('FloBoy Designer polish (PR2)', () => {
+describe('FloBoy design polish (PR2)', () => {
   it('appends published date only when Master names collide', () => {
     const peers = [
       { name: 'Same Name', publishedOn: '2026-10-01' },

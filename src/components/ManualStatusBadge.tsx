@@ -1,6 +1,6 @@
 'use client';
 
-/** Working / Master badges (Designer spec-rev3 §1). Replaces the Master/Working dropdown. */
+/** Working / Master badges. Replaces the Master/Working dropdown. */
 
 export type BadgeKind = 'working' | 'working-unlinked' | 'working-duplicate' | 'master';
 

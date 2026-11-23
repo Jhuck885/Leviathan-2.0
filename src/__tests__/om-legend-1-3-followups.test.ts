@@ -85,7 +85,7 @@ describe('print', () => {
   });
 
   it('nit 3: under a template 1.3, legend-only stock subsection still emits heading (always-emit) but no second legend', () => {
-    // Empty fields: heading still prints (VERT always-emit); template 1.3 covers the legend.
+    // Empty fields: heading still prints; template 1.3 covers the legend.
     const fields = { ...FIELDS, s1_3_2: '', s2_1_2: '' };
     const html = print({ fields, mediaMap: { s1_3_2: L } });
     expect(legends(html)).toBe(1);

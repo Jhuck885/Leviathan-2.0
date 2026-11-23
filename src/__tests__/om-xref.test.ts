@@ -274,7 +274,7 @@ describe('export HTML', () => {
   });
 
   it('hidden and deleted targets print plain text with no anchor; empty fixed still links (always-emit)', () => {
-    // Empty fixed s4_4 still emits its heading (VERT always-emit), so {xref:s4_4} stays a live link.
+    // Empty fixed s4_4 still emits its heading, so {xref:s4_4} stays a live link.
     const html = exportHtml(ps, { ...fields, s4_4: '', s1_2: 'Ref {xref:s4_4}.' }, {}, { ...emptySectionOverrides(), hidden: ['s3_1', 's11'] });
     expect(xrefLinks(html).map((l) => l.text).sort()).toEqual(['Section 1.3', 'Section 4.4'].sort());
     expect(countMissingXrefs(html)).toBe(3);

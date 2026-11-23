@@ -5,7 +5,7 @@ import { copyContext } from '@/lib/om-copy-reset';
 import { saveUserTemplate, seedDraftFromUserTemplate } from '@/lib/om-user-templates';
 import { manualStatusFields, renumberManualStatus } from '@/lib/om-unnumbered';
 
-// VERT's rule: a new book is Working, never Master. Only the same book on a new number keeps Master.
+// Rule: a new book is Working, never Master. Only the same book on a new number keeps Master.
 const U = 'UNNUMBERED-abcdefghij0123456789';
 const MASTER = 'MCI-PS-9999997-E2E-MASTER-OMM-REV0';
 const NEW = 'MCI-PS-9999997-E2E-NEWJOB-OMM-REV0';

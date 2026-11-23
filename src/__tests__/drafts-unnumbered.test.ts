@@ -793,7 +793,7 @@ describe('Drafts list and template picker past the old 200-row cap (flow audit F
   });
 });
 
-describe('only the renumber path keeps Master; copy and revision of a Master are new books (SG M1)', () => {
+describe('only the renumber path keeps Master; copy and revision of a Master are new books', () => {
   const M = 'MCI-PS-9999997-OMM-REV0';
   const ctxOf = (n: string) => db.rows.get(n)!.ctx as Record<string, unknown>;
   const listed = async () => (await (await LIST()).json()).drafts as Record<string, unknown>[];

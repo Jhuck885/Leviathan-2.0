@@ -330,7 +330,7 @@ async function mountEditor(initial: string) {
 }
 
 describe('typing after a just-typed closing marker', () => {
-  it('an IME composition right after {/sup} goes after the superscript (SuperGrok r3 S1)', async () => {
+  it('an IME composition right after {/sup} goes after the superscript', async () => {
     const { editor, line, state } = await mountEditor('I1 ');
     selectIn(line(), 3, 3);
     await typeKeys(editor, 'x{sup}2{/sup}');
@@ -370,7 +370,7 @@ describe('typing after a just-typed closing marker', () => {
     ['Home then End', async (line: HTMLElement) => { selectIn(line, 0, 0); await selectionChanged(); selectIn(line, 4, 4); await selectionChanged(); }],
     ['a click at the same place', async (line: HTMLElement, editor: HTMLElement) => { await fire(editor, 'mousedown'); selectIn(line, 4, 4); await fire(editor, 'mouseup'); }],
     ['blur and back', async (line: HTMLElement, editor: HTMLElement) => { await act(async () => void editor.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))); selectIn(line, 4, 4); }],
-  ])('after %s, the next character continues the bold, as the browser does (SuperGrok r3 N1)', async (_name, move) => {
+  ])('after %s, the next character continues the bold, as the browser does', async (_name, move) => {
     const { editor, line, state } = await mountEditor('T ');
     selectIn(line(), 2, 2);
     await typeKeys(editor, '{b}bo{/b}');

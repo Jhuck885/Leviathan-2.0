@@ -409,7 +409,7 @@ const withLevel = (tpl: ReturnType<typeof tplOf>, st: State, title: string, next
   return { customs: zipCustomSections(st.customs, r.customs, { fixed: tpl.fixed, numberOverrides: r.numberOverrides, hiddenIds: st.overrides.hidden }), overrides: { ...st.overrides, numbers: r.numberOverrides } };
 };
 
-describe('Restore removed: customs added or changed while a section was removed (SuperGrok r1 M1-M3)', () => {
+describe('Restore removed: customs added or changed while a section was removed', () => {
   const tpl = tplOf(PS);
   const empty = (): State => ({ customs: {}, overrides: emptySectionOverrides() });
   /** The book with the restored section put back, the custom at `num` and every template row at its template number. */
@@ -493,7 +493,7 @@ describe('Restore removed: customs added or changed while a section was removed 
   });
 });
 
-describe('Restore removed list: body-less parent headings get their own row (Designer r3)', () => {
+describe('Restore removed list: body-less parent headings get their own row', () => {
   for (const c of [PS, TRT] as const) {
     const tpl = tplOf(c);
     const empty = (): State => ({ customs: {}, overrides: emptySectionOverrides() });

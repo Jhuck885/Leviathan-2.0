@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// Restore all's Undo (SuperGrok r2 S1): Undo, Restore and Restore all mark the page unsaved (they fire
+// Restore all's Undo: Undo, Restore and Restore all mark the page unsaved (they fire
 // no input event), and the Undo ends on any later change to sections, overrides, text or images.
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
@@ -63,7 +63,7 @@ describe('Restore all Undo: unsaved flag and lifetime', () => {
     }
   });
 
-  it('a Save Draft ends the Undo only when the server kept the book; a failed save and an AutoSave keep it (SuperGrok r4 nit)', () => {
+  it('a Save Draft ends the Undo only when the server kept the book; a failed save and an AutoSave keep it', () => {
     const after = { customs: {}, overrides: {} };
     const undo = { count: 3, after };
     const sent = after;
@@ -74,7 +74,7 @@ describe('Restore all Undo: unsaved flag and lifetime', () => {
     expect(restoreUndoAfterSave(null, { silent: false, kept: true, sent })).toBeNull();
   });
 
-  it('a kept Save Draft that sent the book from before Restore all (in flight when it was clicked) keeps the Undo (SuperGrok r5 S1)', () => {
+  it('a kept Save Draft that sent the book from before Restore all (in flight when it was clicked) keeps the Undo', () => {
     const before = { customs: { 4: [] }, overrides: { hidden: ['s5'] } };
     const after = { customs: { 4: [], 5: [] }, overrides: { hidden: [] } };
     const undo = { count: 2, customs: before.customs, overrides: before.overrides, after };

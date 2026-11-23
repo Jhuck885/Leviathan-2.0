@@ -51,7 +51,7 @@ describe('DELETE /api/pdf-blobs/file owner gate (PR-B)', () => {
   });
 
   it('refuses any other signed-in user with 403', async () => {
-    session.email = 'ship-e2e-local@motorcontrols.com';
+    session.email = 'e2e-local@motorcontrols.com';
     const res = await DELETE(fileReq('om-pdfs/a.pdf'));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: PDF_ATTACH_REMOVE_FORBIDDEN_MESSAGE });
@@ -63,7 +63,7 @@ describe('DELETE /api/pdf-blobs/file owner gate (PR-B)', () => {
 
   it('refuses a non-owner with 403 even when Blob is not configured', async () => {
     delete process.env.BLOB_READ_WRITE_TOKEN;
-    session.email = 'ship-e2e-local@motorcontrols.com';
+    session.email = 'e2e-local@motorcontrols.com';
     const res = await DELETE(fileReq('om-pdfs/a.pdf'));
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: PDF_ATTACH_REMOVE_FORBIDDEN_MESSAGE });
