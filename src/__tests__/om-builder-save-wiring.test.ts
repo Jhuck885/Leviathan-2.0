@@ -14,6 +14,8 @@ import {
   owedServerSaveKey,
   OWED_SAVE_WAITING_MESSAGE,
   type SaveResult,
+  announceServerVersion,
+  beginVersionWrite,
 } from '@/lib/om-save-command';
 import { requestSave } from '@/lib/om-open-book-save';
 import { SessionContext } from 'next-auth/react';
@@ -1391,5 +1393,60 @@ describe('the newer-copy notice takes focus only after a save the person or the 
     await flush(50);
     expect((posts[0] as { baseVersion?: string }).baseVersion).toBe('2026-11-18T09:00:00.000Z');
     expect(document.activeElement).toBe(box());
+  });
+});
+
+
+describe('a same-number field change rewrites the row: the page saves on the version it left (not a false newer-copy refusal)', () => {
+  const V1 = '2026-11-18T09:00:00.000Z';
+  const V2 = '2026-11-18T09:05:00.000Z';
+  const openAt = async (version: string) => {
+    getDraft = { fields: { r0aField: 'server copy' }, ctx: { documentNumber: X, projectType: 'TRT' }, updatedAt: version, serverVersion: version };
+    await open(X);
+  };
+  const lastBase = () => (posts[posts.length - 1] as { baseVersion?: string }).baseVersion;
+
+  it('the next save sends the version the field change left', async () => {
+    await openAt(V1);
+    await act(async () => {
+      announceServerVersion({ documentNumber: X, version: V2, updatedAt: V2 });
+    });
+    await act(async () => {
+      await requestSave({ manual: true });
+    });
+    expect(lastBase()).toBe(V2);
+  });
+
+  it("another book's version is ignored", async () => {
+    await openAt(V1);
+    await act(async () => {
+      announceServerVersion({ documentNumber: X + '.9', version: V2, updatedAt: V2 });
+    });
+    await act(async () => {
+      await requestSave({ manual: true });
+    });
+    expect(lastBase()).toBe(V1);
+  });
+
+  it('a save asked for while the field change is being written waits for it, then goes on the new version', async () => {
+    await openAt(V1);
+    const end = beginVersionWrite();
+    let done = false;
+    const saving = requestSave({ manual: true }).then((r) => {
+      done = true;
+      return r;
+    });
+    await flush(700);
+    expect(posts.length).toBe(0);
+    expect(done).toBe(false);
+    await act(async () => {
+      announceServerVersion({ documentNumber: X, version: V2, updatedAt: V2 });
+      end();
+    });
+    await act(async () => {
+      await saving;
+    });
+    expect(posts.length).toBe(1);
+    expect(lastBase()).toBe(V2);
   });
 });

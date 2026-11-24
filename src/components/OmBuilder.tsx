@@ -96,6 +96,9 @@ import {
   OM_NEWER_COPY_EVENT,
   OM_SAVE_RESULT_EVENT,
   OM_SAVE_START_EVENT,
+  OM_SERVER_VERSION_EVENT,
+  versionWriteRunning,
+  type ServerVersionDetail,
   clearOwedServerSave,
   dropOverwrittenOwedMark,
   hasOwedServerSave,
@@ -296,6 +299,17 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       // No localStorage: the version stays on this page only.
     }
   }, []);
+  // A same-number field change rewrote the stored row: this page's copy is that row, so adopt its version.
+  useEffect(() => {
+    const onVersion = (e: Event) => {
+      const d = (e as CustomEvent<ServerVersionDetail>).detail;
+      if (!d?.version || d.documentNumber !== serverVersionRef.current.doc) return;
+      keepServerVersion(d.documentNumber, d.version);
+      if (d.updatedAt) serverSavedAtRef.current = d.updatedAt;
+    };
+    window.addEventListener(OM_SERVER_VERSION_EVENT, onVersion);
+    return () => window.removeEventListener(OM_SERVER_VERSION_EVENT, onVersion);
+  }, [keepServerVersion]);
 
   // The newer-copy notice is role=alert (announced) and the page hides its Unsaved strip while it
   // shows. It takes focus only after a refused Save Draft / Ctrl+S or the save run on open; after a
@@ -369,6 +383,9 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       if (!ctx) return { kind: 'failed', reason: 'no-context' };
       if (discardedRef.current) return { kind: 'none' };
       if (serverBusyRef.current) return { kind: 'failed', reason: 'busy' };
+      // A field change is rewriting the stored row: an AutoSave now would go on the old version and be
+      // refused as stale. Skip it; the change it leaves behind schedules the next one.
+      if (silent && versionWriteRunning()) return { kind: 'failed', reason: 'busy' };
       if (serverSaveBlocked(missingDocRef.current)) {
         // Refused: keep the work in this browser first, so "saved in this browser" is true.
         persistLocalNow(true);
@@ -836,7 +853,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
     // paused for the server, the save stays in this browser.
     const onSave = createDraftSaveRequestHandler({
       isHeld: () => serverHoldRef.current,
-      isBusy: () => serverBusyRef.current,
+      isBusy: () => serverBusyRef.current || versionWriteRunning(),
       save: () => void postDraftRef.current(false),
       onHeld: () => {
         persistLocalRef.current(true);
@@ -850,7 +867,7 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
       later,
     });
     const saveNow = createSaveNowResponder(
-      () => serverBusyRef.current || saveRunningRef.current,
+      () => serverBusyRef.current || saveRunningRef.current || versionWriteRunning(),
       (req) => runSaveCommandRef.current(req),
       () => persistLocalRef.current(true)
     );

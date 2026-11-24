@@ -381,3 +381,35 @@ export const OM_DISCARD_LOCAL_EVENT = 'mci-om-discard-local';
 
 /** Sent on window after every save the command runs, so the page can clear its unsaved-changes flag. */
 export const OM_SAVE_RESULT_EVENT = 'mci-om-save-result';
+
+/**
+ * A write outside the save command (the same-number field change through /api/drafts/rename) moved
+ * the stored row's version: the open page adopts it, so its next save is not refused as stale.
+ */
+export const OM_SERVER_VERSION_EVENT = 'mci-om-server-version';
+export type ServerVersionDetail = { documentNumber: string; version: string; updatedAt: string };
+
+let versionWrites = 0;
+
+/**
+ * Such a write is running: saves wait for it (the save-now and Save Draft requests treat it as a save
+ * in flight), so none is sent on the version it is about to replace. Call the returned function once.
+ */
+export function beginVersionWrite(): () => void {
+  versionWrites += 1;
+  let ended = false;
+  return () => {
+    if (ended) return;
+    ended = true;
+    versionWrites -= 1;
+  };
+}
+
+export function versionWriteRunning(): boolean {
+  return versionWrites > 0;
+}
+
+export function announceServerVersion(detail: ServerVersionDetail) {
+  if (typeof window === 'undefined' || !detail.version) return;
+  window.dispatchEvent(new CustomEvent<ServerVersionDetail>(OM_SERVER_VERSION_EVENT, { detail }));
+}
