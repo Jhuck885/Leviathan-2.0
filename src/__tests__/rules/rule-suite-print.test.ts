@@ -260,6 +260,7 @@ describe('R8 revision page tables: ALL CAPS, no blank rows, every cell on one li
       expect(cells.length).toBeGreaterThan(2);
       const wrapping = cells.filter((td) => !styleOf(td).includes('white-space:nowrap')).length;
       verdict(wrapping === 0 ? 'no cell wraps' : wrapping === cells.length ? 'every cell wraps' : `${wrapping} of ${cells.length} cells wrap`, 'no cell wraps');
+      expect(p.css).toMatch(/\.om-revision table:not\(\.om-print-shell\):not\(\.om-cover-frame\) td[^{]*\{\s*white-space: nowrap !important;/);
     });
     ruleIt('R8-wording', key, `${label(key)}: the exact status and column words`, async ({ verdict }) => {
       const p = await printed(key);
