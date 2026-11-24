@@ -118,6 +118,8 @@ const session = (email: string) => ({
   status: 'authenticated' as const,
   update: async () => null,
 });
+// The builder with its page's unsaved flag (OmBuilderClient passes it).
+const Builder: (p: { unsaved?: boolean }) => ReturnType<typeof OmBuilder> = OmBuilder;
 const open = async (doc: string, o: { status?: number; email?: string; unsaved?: boolean } = {}) => {
   getStatus = o.status ?? 200;
   window.history.replaceState({}, '', '/om-builder?doc=' + doc);
@@ -127,8 +129,8 @@ const open = async (doc: string, o: { status?: number; email?: string; unsaved?:
     root = createRoot(host);
     root.render(
       o.email
-        ? createElement(SessionContext.Provider, { value: session(o.email) }, createElement(OmBuilder, { unsaved: o.unsaved }))
-        : createElement(OmBuilder, { unsaved: o.unsaved })
+        ? createElement(SessionContext.Provider, { value: session(o.email) }, createElement(Builder, { unsaved: o.unsaved }))
+        : createElement(Builder, { unsaved: o.unsaved })
     );
   });
   await until(() => gets >= 1, 'the open GET');
