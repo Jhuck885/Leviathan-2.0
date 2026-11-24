@@ -1,6 +1,7 @@
-// Zero lost edits (Designer, 21156ed): a typed title with no text yet ('Site Notes', or a renamed
-// template section) is the user's work. On 21156ed the open dropped it on a blank-flagged book, the
-// stored copy beat a local copy that held only it, and Save Draft refused it as empty.
+// SG M1 (21156ed, zero lost edits): on a blank-flagged book, work with no text yet (a heading-only
+// added section, a titled empty table, a renamed section) was dropped on open (the first-open-Blank
+// path) and the next save stored the loss. Anything the user made now keeps the stored book;
+// content alone decides stock text and the blank flag.
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const store = vi.hoisted(() => ({ rows: new Map<string, Record<string, unknown>>(), writes: 0, last: null as Record<string, unknown> | null }));
@@ -23,34 +24,32 @@ vi.mock('@/repositories/implementations/prisma-om-manual-repository', () => ({
 }));
 
 import { saveBook } from '@/lib/draft-cabinet';
-import { applyDraftToState, normalizeContext, type LoadedDraft } from '@/lib/om-builder-model';
+import { applyDraftToState, draftKeepsWork, normalizeContext, type LoadedDraft } from '@/lib/om-builder-model';
 import { blankBookPayload } from '@/lib/om-start-blank';
+import { bodyContentCount, emptiesStoredBody } from '@/lib/book-body-content';
+import { localCopyWins } from '@/lib/om-draft-merge';
+import { fillContextFromStored } from '@/lib/om-open-context';
 import { OWNER_EMAIL } from '@/lib/owner';
 
 process.env.__OWNER__ = OWNER_EMAIL;
-import { resolveDraftForLoad, localCopyWins } from '@/lib/om-draft-merge';
-import { fillContextFromStored } from '@/lib/om-open-context';
-import { WTP_TITLES } from '@/lib/om-presets/ftx-wtp-verbiage';
-import { bodyContentCount, emptiesStoredBody, typedTitleCount } from '@/lib/book-body-content';
-
 const base = { projectNumber: '9999997', client: 'E2E 9999997', description: 'BLANK DOC', revision: '0.1', revisionLabel: 'Initial draft for review' };
-type Page = { ctx: Record<string, unknown>; fields: Record<string, string>; mediaMap: Record<string, unknown>; customSections: Record<string, unknown>; sectionOverrides: Record<string, unknown> };
+type Page = { ctx: Record<string, unknown>; fields: Record<string, string>; mediaMap: Record<string, { tables?: { title?: string }[] }>; customSections: Record<string, unknown>; sectionOverrides: { titles?: Record<string, string> } };
 function open(launch: Record<string, unknown>, draft: unknown): Page {
   const parsed = normalizeContext(launch)!;
   const out = { ctx: parsed } as unknown as Page;
   applyDraftToState(parsed, draft as LoadedDraft, {
     setFields: (v) => (out.fields = v as Record<string, string>),
-    setMediaMap: (v) => (out.mediaMap = v as Record<string, unknown>),
+    setMediaMap: (v) => (out.mediaMap = v as Page['mediaMap']),
     setCustomSections: (v) => (out.customSections = v as Record<string, unknown>),
     setCover: () => {},
     setRevisionRows: () => {},
-    setSectionOverrides: (v) => (out.sectionOverrides = v as unknown as Record<string, unknown>),
+    setSectionOverrides: (v) => (out.sectionOverrides = v as Page['sectionOverrides']),
     setCtx: (v) => (out.ctx = v as unknown as Record<string, unknown>),
   });
   return JSON.parse(JSON.stringify(out));
 }
 const filled = (f: Record<string, string>) => Object.values(f || {}).filter((v) => String(v).trim()).length;
-const titles = (p: Page) => Object.values(p.customSections || {}).flat().map((c) => (c as { title: string }).title);
+/** File > Blank document: the launcher ctx flagged blank, and the blank payload as this browser's copy (startBlankOmSession). */
 function fileBlank(ctx0: Record<string, unknown>) {
   const ctx: Record<string, unknown> = { ...ctx0, blankDocument: true };
   const pt = String(ctx.projectType).toUpperCase();
@@ -62,111 +61,127 @@ const num = (pt: string, kind: string) => `MCI\u2013${pt}-9999997\u2013E2E 99999
 const wsp = (pt: string, wspTemplateId: string) => ({ ...base, documentNumber: num(pt, 'WSP'), projectType: pt, docType: 'WSP', docTypeName: 'Written Specification', wspTemplateId });
 const omm = (projectType: string, extra: Record<string, unknown>) => ({ ...base, documentNumber: num(projectType, 'OMM'), projectType, docType: 'OMM', docTypeName: 'O&M Manual', ...extra });
 const BOOKS: Record<string, Record<string, unknown>> = {
-  'WSP Endurance (PS)': wsp('PS', 'wsp-endurance'),
   'WSP Blank (PS)': wsp('PS', 'wsp-blank'),
+  'WSP Endurance (PS)': wsp('PS', 'wsp-endurance'),
   'WSP TRT': wsp('TRT', 'wsp-trt-blank'),
   'WSP CP': wsp('CP', 'wsp-endurance'),
-  'PS Go-By': omm('PS', { psTemplateId: 'ps-go-by' }),
-  'TRT PLH Go-By (WET)': omm('TRT', { wetTemplateId: 'plh-goby' }),
-  'FB O&M': omm('FB', {}),
+  'PS OMM': omm('PS', { psTemplateId: 'ps-go-by' }),
+  'TRT OMM': omm('TRT', { wetTemplateId: 'plh-goby' }),
+  'ENG OMM': omm('ENG', {}),
+  'FB OMM': omm('FB', {}),
 };
 beforeEach(() => { store.rows.clear(); store.writes = 0; store.last = null; });
 
-const siteNotes = (p: Page): Page => ({ ...p, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'Site Notes', content: '', level: 2, insertAfter: '3' }] } });
-const renamed = (p: Page): Page => ({ ...p, sectionOverrides: { ...p.sectionOverrides, titles: { s1_1: 'Site Notes Scope' } } });
-/** The body OmBuilder.postDraft sends (overrides both top level and in ctx). */
-const body = (key: string, p: Page, replaceWithEmpty: boolean) => ({ documentNumber: key, ctx: { ...p.ctx, sectionOverrides: p.sectionOverrides }, fields: p.fields, customSections: p.customSections, mediaMap: p.mediaMap, sectionOverrides: p.sectionOverrides, cover: {}, revisionRows: [], savedAt: new Date().toISOString(), ...(replaceWithEmpty ? { replaceWithEmpty: true } : {}) });
-/** A number-only open (dashboard, link, reload): the launcher takes the stored book's own details, as OmBuilder does. */
-const reopen = (launch: Record<string, unknown>) => {
-  const key = String(launch.documentNumber);
-  const row = store.rows.get(key) as Record<string, unknown>;
-  return open(fillContextFromStored({ documentNumber: key, num: key }, row.ctx), row);
-};
-const contentRow = (launch: Record<string, unknown>) => ({ id: 'r1', createdAt: '2026-09-14T00:00:00.000Z', updatedAt: '2026-11-24T13:00:00.000Z', documentNumber: launch.documentNumber, ctx: { ...launch }, fields: { s1: 'Stored 9999997 text' }, customSections: {}, mediaMap: {} });
-
-const KINDS = [
-  ['an added section titled Site Notes', siteNotes, (p: Page) => expect(titles(p)).toContain('Site Notes')],
-  ['a template section renamed (title override)', renamed, (p: Page) => expect((p.sectionOverrides.titles as Record<string, string>).s1_1).toBe('Site Notes Scope')],
+// Three things the user made that hold no text yet.
+const ITEMS = [
+  [
+    'a heading-only added section',
+    (p: Page): Page => ({ ...p, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'Pump Room 9999997', content: '', level: 2, insertAfter: '3' }] } }),
+    (p: Page) => expect(Object.values(p.customSections || {}).flat().map((c) => (c as { title: string }).title)).toContain('Pump Room 9999997'),
+  ],
+  [
+    'a titled empty table',
+    (p: Page): Page => ({ ...p, mediaMap: { ...p.mediaMap, s1: { images: [], alerts: [], pdfs: [], hmiPlates: [], tables: [{ id: 't1', title: 'Pump Schedule 9999997', headers: ['', ''], rows: [['', '']] }] } as never } }),
+    (p: Page) => expect(Object.values(p.mediaMap || {}).flatMap((m) => m?.tables || []).map((t) => t.title)).toContain('Pump Schedule 9999997'),
+  ],
+  [
+    'a title override (renamed section)',
+    (p: Page): Page => ({ ...p, sectionOverrides: { ...p.sectionOverrides, titles: { s1: 'Pump Room Scope 9999997' } } }),
+    (p: Page) => expect(p.sectionOverrides.titles?.s1).toBe('Pump Room Scope 9999997'),
+  ],
 ] as const;
 
-describe.each(Object.entries(BOOKS))('Typed title with no text on a blank-flagged %s (zero lost edits)', (_n, launch) => {
-  const key = String(launch.documentNumber);
-  const storedRow = () => store.rows.get(key) as Record<string, unknown>;
+/** The body OmBuilder.postDraft sends (overrides top level and in ctx). */
+const body = (key: string, p: Page, replaceWithEmpty: boolean) => ({ documentNumber: key, ctx: { ...p.ctx, sectionOverrides: p.sectionOverrides }, fields: p.fields, customSections: p.customSections, mediaMap: p.mediaMap, sectionOverrides: p.sectionOverrides, cover: {}, revisionRows: [], ...(replaceWithEmpty ? { replaceWithEmpty: true } : {}) });
+const row = (key: string) => store.rows.get(key) as Record<string, unknown>;
+/** Number-only open (dashboard, link, reload): the launcher takes the stored book's details (OmBuilder), and the stored book's own ctx (Drafts list). */
+const reopens = (key: string, session?: Record<string, unknown>) => [
+  open(fillContextFromStored({ documentNumber: key, num: key }, row(key).ctx), row(key)),
+  open({ ...(row(key).ctx as Record<string, unknown>) }, row(key)),
+  // A reload in the same tab: the launcher ctx this session wrote (mci_om_context) and the stored copy.
+  ...(session ? [open(fillContextFromStored(session, row(key).ctx), row(key))] : []),
+];
+const withText = (launch: Record<string, unknown>) => ({ id: 'r1', createdAt: '2026-09-14T00:00:00.000Z', updatedAt: '2026-11-24T13:00:00.000Z', documentNumber: launch.documentNumber, ctx: { ...launch }, fields: { s1: 'Stored 9999997 text' }, customSections: {}, mediaMap: {} });
 
-  it.each(KINDS)('%s: the server draft keeps it, with no stock text, on every reopen and the next Save Draft', async (_k, edit, kept) => {
+describe.each(Object.entries(BOOKS))('File > Blank document on %s, then work with no text yet (SG M1, zero lost edits)', (_n, launch) => {
+  const key = String(launch.documentNumber);
+  it.each(ITEMS)('%s survives Save Draft, reopen, a second Save Draft and reopen, with no stock text', async (_k, edit, kept) => {
     const { ctx, draft } = fileBlank(launch);
     const page = edit(open(ctx, draft));
     kept(page);
-    store.rows.set(key, contentRow(launch));
+    store.rows.set(key, withText(launch));
     await saveBook(OWNER_EMAIL, body(key, page, true)); // File > Blank's own Save Draft
-    // Number-only open (dashboard, link) and an open with the stored book's own ctx (blank-flagged, as the Drafts list launches it).
-    for (const again of [reopen(launch), open({ ...(storedRow().ctx as Record<string, unknown>) }, storedRow())]) {
+    for (const again of reopens(key, ctx)) {
       kept(again);
       expect(filled(again.fields)).toBe(0);
     }
-    // A normal Save Draft of the reopened page keeps it, still with no stock text.
-    await saveBook(OWNER_EMAIL, body(key, reopen(launch), false));
+    await saveBook(OWNER_EMAIL, body(key, reopens(key, ctx)[2], false));
     expect(store.writes).toBe(2);
-    expect(filled(storedRow().fields as Record<string, string>)).toBe(0);
-    kept(reopen(launch));
-    kept(open({ ...(storedRow().ctx as Record<string, unknown>) }, storedRow()));
-  });
-
-  it.each(KINDS)('%s: the local working copy wins over the stored copy, and opens with it', (_k, edit, kept) => {
-    const { ctx, draft } = fileBlank(launch);
-    const local = { ...body(key, edit(open(ctx, draft)), false), savedAt: '2026-11-24T14:00:00.000Z' };
-    const storedBlank = { ...contentRow(launch), fields: { s1: '' } };
-    const storedText = contentRow(launch);
-    for (const pick of [{}, { blankPending: true }]) {
-      for (const server of [storedBlank, storedText]) {
-        expect(localCopyWins(server as never, local as never, 0, pick)).toBe(true);
-        const page = open(ctx, resolveDraftForLoad(server as never, local as never, 0, pick));
-        kept(page);
-        expect(filled(page.fields)).toBe(0);
-      }
+    for (const again of reopens(key, ctx)) {
+      kept(again);
+      expect(filled(again.fields)).toBe(0);
     }
-    expect(emptiesStoredBody(local as never, storedText as never)).toBe(false);
-  });
-
-  it.each(KINDS)('%s: Save Draft is not refused as empty over a stored copy with text', async (_k, edit, kept) => {
-    const { ctx, draft } = fileBlank(launch);
-    const page = edit(open(ctx, draft));
-    store.rows.set(key, contentRow(launch));
-    await saveBook(OWNER_EMAIL, body(key, page, false));
-    expect(store.writes).toBe(1);
-    kept(open({ ...(storedRow().ctx as Record<string, unknown>) }, storedRow()));
   });
 });
 
-describe('what is not a typed title (unchanged: still not work)', () => {
-  const launch = BOOKS['WSP Endurance (PS)'];
+// A book made on the WSP Blank template (wsp-blank): every open is blank-locked (om-division-lock),
+// so it is never read as a Written Spec here (om-wsp-detect) and took the first-open-Blank path.
+describe('a WSP Blank (wsp-blank) book, no File > Blank', () => {
+  const launch = BOOKS['WSP Blank (PS)'];
   const key = String(launch.documentNumber);
-  it.each([
-    ['an added section left Untitled (the + Add Section default)', (p: Page) => ({ ...p, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'Untitled', content: '', level: 2 }] } })],
-    ['an added section with an empty title', (p: Page) => ({ ...p, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: ' <p></p> ', content: '', level: 2 }] } })],
-    ['a title override left empty', (p: Page) => ({ ...p, sectionOverrides: { ...p.sectionOverrides, titles: { s1_1: '  ' } } })],
-  ])('%s: no body, the guard still refuses it over stored text, and the blank still opens blank', async (_k, edit) => {
+  it.each(ITEMS)('%s survives save, reopen, save and reopen', async (_k, edit, kept) => {
+    const page = edit(open(launch, null));
+    await saveBook(OWNER_EMAIL, body(key, page, false));
+    for (const again of reopens(key, launch)) kept(again);
+    await saveBook(OWNER_EMAIL, body(key, reopens(key, launch)[2], false));
+    for (const again of reopens(key, launch)) {
+      kept(again);
+      expect(filled(again.fields)).toBe(0);
+    }
+  });
+});
+
+// ENG OMM from the register: the launcher always passes blankDocument '1' (om-register-launch).
+describe('ENG OMM opened from the register (blankDocument "1" on every open)', () => {
+  const launch = { ...omm('ENG', {}), blankDocument: '1' };
+  const key = String(launch.documentNumber);
+  it.each(ITEMS)('%s survives save, reopen, save and reopen', async (_k, edit, kept) => {
+    const page = edit(open(launch, null));
+    await saveBook(OWNER_EMAIL, body(key, page, false));
+    const again = open(launch, row(key));
+    kept(again);
+    expect(filled(again.fields)).toBe(0);
+    await saveBook(OWNER_EMAIL, body(key, again, false));
+    kept(open(launch, row(key)));
+  });
+});
+
+describe('draftKeepsWork: anything the user made keeps the stored book on open', () => {
+  it('a heading, any table, a rename, a removed section keep it; the blank payload does not', () => {
+    const blank = blankBookPayload('X', {}) as unknown as LoadedDraft;
+    expect(draftKeepsWork(blank)).toBe(false);
+    expect(draftKeepsWork({ ...blank, customSections: { 3: [{ title: 'Untitled', content: '' }] } })).toBe(true);
+    expect(draftKeepsWork({ ...blank, mediaMap: { s1: { images: [], alerts: [], pdfs: [], hmiPlates: [], tables: [{ id: 't', headers: [], rows: [] }] } } })).toBe(true);
+    expect(draftKeepsWork({ ...blank, sectionOverrides: { titles: { s1: 'Renamed' }, hidden: [], numbers: {} } })).toBe(true);
+    expect(draftKeepsWork({ ...blank, sectionOverrides: undefined, ctx: { sectionOverrides: { titles: {}, hidden: ['s2'], numbers: {} } } })).toBe(true);
+  });
+});
+
+// Unchanged on purpose: the save guard and the load rule stay content-only (an editor that opened
+// empty must not replace a stored book because it carries a heading).
+describe('the save guard and the load rule stay content-only', () => {
+  const launch = BOOKS['WSP Blank (PS)'];
+  const key = String(launch.documentNumber);
+  it.each(ITEMS)('%s alone over a stored book with text: Save Draft is refused, and a newer browser copy does not beat it', async (_k, edit) => {
     const { ctx, draft } = fileBlank(launch);
     const page = edit(open(ctx, draft));
     expect(bodyContentCount(body(key, page, false))).toBe(0);
-    store.rows.set(key, contentRow(launch));
+    store.rows.set(key, withText(launch));
     await expect(saveBook(OWNER_EMAIL, body(key, page, false))).rejects.toThrow(/Not saved/);
-    expect(emptiesStoredBody(body(key, page, false), contentRow(launch))).toBe(true);
-  });
-});
-
-describe('typedTitleCount / bodyContentCount', () => {
-  it('counts a typed added-section title and a title override, top level or in ctx (as stored)', () => {
-    const c = { customSections: { 2: [{ title: 'Site Notes', content: '' }, { title: 'Untitled', content: '' }, { title: 'Has text', content: '<p>x</p>' }] } };
-    expect(typedTitleCount(c)).toBe(1);
-    expect(bodyContentCount(c)).toBe(2);
-    expect(bodyContentCount({ sectionOverrides: { titles: { s1_1: 'Site Notes Scope', s2: '' } } })).toBe(1);
-    expect(bodyContentCount({ ctx: { sectionOverrides: { titles: { s1_1: 'Site Notes Scope' } } } })).toBe(1);
-    expect(bodyContentCount({ sectionOverrides: { titles: {} }, ctx: { sectionOverrides: { titles: {} } } })).toBe(0);
-  });
-
-  it('the PS WTP preset titles the open adds are not typed titles; renaming one is', () => {
-    expect(bodyContentCount({ sectionOverrides: { titles: { ...WTP_TITLES } } })).toBe(0);
-    expect(bodyContentCount({ sectionOverrides: { titles: { ...WTP_TITLES, s3_1: 'Site Start-Up' } } })).toBe(1);
+    expect(emptiesStoredBody(body(key, page, false), withText(launch))).toBe(true);
+    const local = { ...body(key, page, false), savedAt: '2026-11-24T14:00:00.000Z' };
+    expect(localCopyWins(withText(launch) as never, local as never)).toBe(false);
+    // File > Blank still pending: that copy is meant to replace the stored one, so it wins.
+    expect(localCopyWins(withText(launch) as never, local as never, 0, { blankPending: true })).toBe(true);
   });
 });

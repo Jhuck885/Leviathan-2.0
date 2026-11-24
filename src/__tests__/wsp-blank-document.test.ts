@@ -108,7 +108,7 @@ describe.each(Object.entries(WSP))('File > Blank document on %s', (_n, launch) =
   // SG's probes: the blank page also carries an empty leftover when it is saved.
   it.each([
     ['an empty table', (p: Body) => ({ ...p, mediaMap: { ...p.mediaMap, s1: { images: [], tables: [{ id: 't0', headers: [], rows: [] }], alerts: [], hmiPlates: [], pdfs: [] } } })],
-    ['an empty added section', (p: Body) => ({ ...p, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'Untitled', content: '', level: 2 }] } })],
+    ['an empty added section', (p: Body) => ({ ...p, customSections: { 3: [{ id: 'c1', sectionNum: '3.9', title: 'New', content: '', level: 2 }] } })],
   ])('with %s: reopens blank, and the next Save Draft stores no stock text', async (_k, addLeftover) => {
     const { ctx, draft } = fileBlank(launch);
     const page = addLeftover(open(ctx, draft));

@@ -1,7 +1,7 @@
 import type { CustomSection } from '@/components/OmSectionInsert';
 import type { MediaMap } from '@/lib/om-media';
 import { sectionTextBoxes, textAlignOf } from '@/lib/om-media';
-import { bodyContentCount, typedTitleCount } from '@/lib/book-body-content';
+import { bodyContentCount } from '@/lib/book-body-content';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
 import { selectBookTemplate, type BookTemplateInput } from '@/lib/om-template-select';
@@ -101,10 +101,10 @@ export type LoadedDraft = {
 };
 
 /**
- * The book holds work: body content by the one rule (bodyContentCount: text, added sections with
- * text or a typed title, renamed sections, tables with text, pictures, notes, plates, PDFs, text
- * boxes with text), or a filled cover. An empty grid or an untitled empty added section is not work,
- * so a blank book that carries one still opens blank.
+ * The book holds content: body content by the one rule (bodyContentCount: text, added sections and
+ * tables with text, pictures, notes, plates, PDFs, text boxes with text), or a filled cover. Decides
+ * stock text and the blank flag only: a blank book without content gets no stock text and stays
+ * blank. Whether the stored book is kept on open is draftKeepsWork.
  */
 export function draftHasPayload(draft: LoadedDraft | null): boolean {
   if (!draft) return false;
@@ -112,11 +112,37 @@ export function draftHasPayload(draft: LoadedDraft | null): boolean {
   return coverHasWork(draft);
 }
 
-/** A blank book whose only work is typed titles: they are kept, and it still gets no stock text. */
-function titlesOnly(draft: LoadedDraft | null): boolean {
-  if (!draft || coverHasWork(draft)) return false;
-  const titles = typedTitleCount(draft);
-  return titles > 0 && bodyContentCount(draft) === titles;
+const hasEntries = (v: unknown) => !!v && typeof v === 'object' && Object.keys(v as object).length > 0;
+
+/**
+ * The book holds anything the user made, with text or not: content (draftHasPayload), any added
+ * section (a heading with no text yet), any table, picture, note, plate, PDF or text box, or any
+ * section change (a rename, a removed or renumbered section, page numbers, the legend, landscape).
+ * A blank-flagged book with any of these is opened as stored, never dropped as a fresh blank.
+ */
+export function draftKeepsWork(draft: LoadedDraft | null): boolean {
+  if (!draft) return false;
+  if (draftHasPayload(draft)) return true;
+  if (draft.customSections && typeof draft.customSections === 'object') {
+    if (Object.values(draft.customSections as Record<string, unknown>).some((list) => Array.isArray(list) && list.length > 0)) return true;
+  }
+  if (draft.mediaMap && typeof draft.mediaMap === 'object') {
+    const any = (v: unknown) => Array.isArray(v) && v.length > 0;
+    const media = Object.values(draft.mediaMap).some(
+      (m) => !!m && (any(m.images) || any(m.tables) || any(m.alerts) || any(m.hmiPlates) || any(m.pdfs) || sectionTextBoxes(m).length > 0)
+    );
+    if (media) return true;
+  }
+  const o = extractOverrides(draft);
+  return (
+    hasEntries(o.titles) ||
+    o.hidden.length > 0 ||
+    hasEntries(o.numbers) ||
+    hasEntries(o.pages) ||
+    o.omitToc === true ||
+    hasEntries(o.safetyLegend) ||
+    (Array.isArray(o.landscape) && o.landscape.length > 0)
+  );
 }
 
 function coverHasWork(draft: LoadedDraft): boolean {
@@ -278,7 +304,10 @@ export function applyDraftToState(
     blankDocument: parsed.blankDocument,
   });
   const kind = coverDocTypeCode(parsed.documentNumber, parsed.docType);
-  const hasWork = draftHasPayload(draft);
+  // Two rules: anything the user made keeps the stored book (hasWork); only content (text, pictures,
+  // a filled cover) decides stock text and the blank flag (hasContent).
+  const hasWork = draftKeepsWork(draft);
+  const hasContent = draftHasPayload(draft);
   const vms =
     isCpVmsTemplate(parsed.psTemplateId) ||
     ((parsed.projectType || '').toUpperCase() === 'CP' && kind === 'OMM' && parsed.psTemplateId !== 'blank');
@@ -288,10 +317,7 @@ export function applyDraftToState(
   // keeps its WSP template and sections but opens with no stock text, as Blank does on every builder.
   const draftCtxBlank =
     !!draft?.ctx && typeof draft.ctx === 'object' && (draft.ctx as { blankDocument?: unknown }).blankDocument === true;
-  // Typed titles with no text yet ('Site Notes', a renamed section) are work, so they are kept, but
-  // the book stays blank: no stock text comes back around them.
-  const titleOnly = titlesOnly(draft);
-  const wspBlank = incomingWsp && (!hasWork || titleOnly) && (!!parsed.blankDocument || draftCtxBlank);
+  const wspBlank = incomingWsp && !hasContent && (!!parsed.blankDocument || draftCtxBlank);
   let ctx = parsed;
 
   if (!firstOpenBlank && incomingWsp && draft?.ctx && typeof draft.ctx === 'object') {
@@ -350,7 +376,8 @@ export function applyDraftToState(
   }
 
   setters.setCtx(ctx);
-  const noStockText = firstOpenBlank || wspBlank || (titleOnly && !!ctx.blankDocument);
+  // A blank book with no content gets no stock text, whatever headings, empty tables or renames it keeps.
+  const noStockText = firstOpenBlank || wspBlank || (!hasContent && !vms && !!ctx.blankDocument);
   const rawOverrides = firstOpenBlank ? emptySectionOverrides() : extractOverrides(draft);
   const savedOverrides = !!(
     draft &&
