@@ -86,14 +86,16 @@ export function OmSectionRow({
     done.current = false;
     setEditing(true);
   };
-  const finish = (save: boolean) => {
+  // Focus goes back to ⋯ only on Enter / Escape; a blur means focus already went somewhere (a click
+  // into the section text), and it stays there.
+  const finish = (save: boolean, refocus: boolean) => {
     if (done.current) return;
     done.current = true;
     setEditing(false);
     const next = draft.trim();
     // An empty title keeps the old one, for every section type.
     if (save && next && next !== title) onRename?.(next);
-    backToMenu();
+    if (refocus) backToMenu();
   };
   const shownLandscape = !!landscape && (landscape.own || !!landscape.from);
   const levelList: SectionLevel[] = showLevel4 || levels.current >= 3 ? [1, 2, 3, 4] : [1, 2, 3];
@@ -124,12 +126,12 @@ export function OmSectionRow({
               aria-label={`New title for section ${num}`}
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              onBlur={() => finish(true)}
+              onBlur={() => finish(true, false)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') finish(true);
+                if (e.key === 'Enter') finish(true, true);
                 if (e.key === 'Escape') {
                   e.stopPropagation();
-                  finish(false);
+                  finish(false, true);
                 }
               }}
               autoFocus

@@ -991,7 +991,7 @@ export function OmBuilderCanvas(props: {
                   onRename={(t) => t && renameSection(majorId, t)}
                   onDelete={() => {
                     const ids = idsForMajor(tpl.fixed, major);
-                    const subs = majorSubsectionCount(tpl.fixed, major, sectionOverrides, customSections[major]);
+                    const subs = majorSubsectionCount(tpl.fixed, major, sectionOverrides);
                     if (confirmRemoveTemplateSection(displaySectionNum((displayNumbers[majorId] || '').trim() || String(major)), majorTitle, subs)) hideIds(ids);
                   }}
                   trailing={<span aria-hidden className={`text-sm opacity-70 ${openMajors[major] ? 'rotate-180' : ''}`}>▾</span>}

@@ -85,19 +85,26 @@ describe("a template major's \u22ef Delete", () => {
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     await deleteFromBar();
     expect(confirm).toHaveBeenCalledOnce();
-    // Worded with the count of sections that go with it (template subsections still in the book + customs).
-    const subs = majorSubsectionCount(tpl.fixed, MAJOR, draft.sectionOverrides, draft.customSections[MAJOR]);
-    expect(subs).toBeGreaterThan(3);
+    // Worded with the count of sections that go with it: the template subsections still in the book.
+    const subs = majorSubsectionCount(tpl.fixed, MAJOR, draft.sectionOverrides);
+    const tplSubs = tpl.fixed.filter(([id, , n]) => n.startsWith(MAJOR + '.') && !(draft.sectionOverrides.hidden || []).includes(id)).length;
+    expect(subs).toBe(tplSubs);
+    expect(subs).toBeGreaterThan(0);
     expect(confirm.mock.calls[0][0]).toMatch(new RegExp(`^Delete Section 1\\.0 and its ${subs} subsections\\?\n\nIt will drop from the body`));
     expect(shown()).toEqual(before);
     expect(bar()).not.toBeNull();
   });
 
-  it('OK removes the major and every section under it', async () => {
+  it('OK removes the major and every template section under it; its custom sections stay (so they are not in the count)', async () => {
     expect(shown().length).toBeGreaterThan(3);
+    const customIds = (draft.customSections[MAJOR] || []).filter((c) => !c.box).map((c) => c.id);
+    expect(customIds.length).toBeGreaterThan(0);
+    const customsShown = () => customIds.filter((id) => host.querySelector(`[data-om-section="${id}"]`));
+    expect(customsShown()).toEqual(customIds);
     vi.spyOn(window, 'confirm').mockReturnValue(true);
     await deleteFromBar();
     expect(shown()).toEqual([]);
+    expect(customsShown()).toEqual(customIds);
   });
 });
 

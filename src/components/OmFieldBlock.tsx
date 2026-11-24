@@ -312,6 +312,7 @@ export function OmFieldBlock({
       <RichTextArea
         value={value ?? ''}
         onChange={onChange}
+        ariaLabel={isFixed ? `${rowNum} ${sectionTitle || label.replace(/^\d+(\.\d+)*\s*/, '')}`.trim() : displayLabel}
         alignButtons
         rows={id === 's1_4' ? 2 : isHmiSection ? 4 : rows}
         placeholder={

@@ -250,4 +250,41 @@ describe('one section row', () => {
     expect(parts.slice(0, 3)).toEqual(['SECTION 6.0', '\u2014', 'Warranty']);
     expect(h2.querySelector('span.truncate')!.getAttribute('title')).toBe('Section 6.0 \u2014 Warranty');
   });
+
+  it('a rename that ends with a click into another editor leaves focus there, and typing lands in it (not on \u22ef)', async () => {
+    const renamed: string[] = [];
+    const host = await mount(fixedField({ onRename: (t: string) => renamed.push(t) }));
+    const other = document.createElement('textarea');
+    document.body.appendChild(other);
+    await click(find(rowOf(host, 's5_13'), 'More actions for section 5.13'));
+    await click(menuItem('Rename'));
+    const input = rowOf(host, 's5_13').querySelector<HTMLInputElement>('input')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(input, 'Clicked away');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    // The click elsewhere: the other editor takes focus, the title input blurs.
+    await act(async () => {
+      input.focus();
+      other.focus();
+      input.dispatchEvent(new FocusEvent('blur'));
+    });
+    await act(async () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(() => r(undefined)))));
+    expect(renamed).toEqual(['Clicked away']);
+    expect(document.activeElement).toBe(other);
+    // Typing goes to the focused element: the other editor.
+    await act(async () => {
+      const el = document.activeElement as HTMLTextAreaElement;
+      el.value += 'xyz';
+      el.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(other.value).toBe('xyz');
+    other.remove();
+  });
+
+  it('a template section editor is named by number and title, like a custom one', async () => {
+    const host = await mount(fixedField({}));
+    const ed = host.querySelector<HTMLElement>('[data-om-section="s5_13"] [role="textbox"]')!;
+    expect(ed.getAttribute('aria-label')).toBe('5.13 RO Cleaning Log Sheet');
+  });
 });
