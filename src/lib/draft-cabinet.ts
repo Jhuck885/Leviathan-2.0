@@ -679,7 +679,7 @@ export async function listMasters(_email: string): Promise<{ masters: MasterPick
     if (d.projectType && !ctx.projectType) ctx.projectType = d.projectType;
     const named = masterNameOf(ctx) || String(d.masterName || '').trim();
     const fixed = unnumberedDisplayName(d.documentNumber);
-    // Cheaky: unnamed Masters stay out of the picker (no "(unnamed)" fallback).
+    // Unnamed Masters stay out of the picker (no "(unnamed)" fallback).
     if (!named && !fixed) continue;
     const name = named || String(fixed);
     const division =
