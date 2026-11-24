@@ -950,34 +950,24 @@ export function OmBuilder({ unsaved = false }: { unsaved?: boolean } = {}) {
           };
         }
         const paint = (draft: LoadedDraft | null) => {
+          // The open state is taken from the very context the canvas renders (set by applyDraftToState).
+          let shownCtx: OmBuilderContext = parsed;
           const opened = applyDraftToState(parsed, draft, {
             setFields,
             setMediaMap,
             setCustomSections,
             setCover,
             setRevisionRows,
-            setCtx,
+            setCtx: (next) => {
+              shownCtx = next;
+              setCtx(next);
+            },
             setSectionOverrides,
           });
           loadedBaselineRef.current = persistableDraftFingerprint(opened);
           setCreatedAt(draft?.createdAt);
-          const dctx = (draft?.ctx || {}) as {
-            projectType?: string;
-            wetTemplateId?: string;
-            psTemplateId?: string;
-            wspTemplateId?: string;
-            docType?: string;
-            blankDocument?: boolean;
-          };
-          const pt = dctx.projectType || parsed.projectType;
-          const wetId = parsed.wetTemplateId || dctx.wetTemplateId;
-          const psId = parsed.psTemplateId || dctx.psTemplateId;
-          const blank = !!(parsed.blankDocument || dctx.blankDocument);
-          // The book's own kind and number pick the same template the canvas shows (WSP, PCN, MNT).
-          const docType = parsed.docType || dctx.docType;
-          const wspId = parsed.wspTemplateId || dctx.wspTemplateId;
-          setOpenMajors(defaultOpenMajors(pt, wetId, psId, blank, docType, parsed.documentNumber, wspId));
-          setOpenSubs(defaultOpenSubs(pt, wetId, psId, blank, docType, parsed.documentNumber, wspId));
+          setOpenMajors(defaultOpenMajors(shownCtx));
+          setOpenSubs(defaultOpenSubs(shownCtx));
         };
         // Opened by link or reload: wait for the server before showing or saving anything, so a
         // renamed or deleted number is not brought back from a stale local copy.

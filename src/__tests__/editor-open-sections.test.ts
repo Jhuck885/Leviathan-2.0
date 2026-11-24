@@ -3,7 +3,9 @@
 // (section 1 only, no subsections), so the whole Written Spec opened shut while it printed in full.
 import { describe, expect, it } from 'vitest';
 import { applyDraftToState, defaultOpenMajors, defaultOpenSubs, normalizeContext, type LoadedDraft, type OmBuilderContext } from '@/lib/om-builder-model';
-import { selectOmTemplate } from '@/lib/om-template-select';
+import { readFileSync } from 'node:fs';
+import { selectBookTemplate } from '@/lib/om-template-select';
+import { pcnTemplate } from '@/lib/om-template-pcn';
 import { templateBookPayload } from '@/lib/om-register-launch';
 import { wspBlankStoredBook, WSP_BLANK_STORED_CTX } from './fixtures/wsp-blank-stored-shape';
 
@@ -31,7 +33,7 @@ const BOOKS: Record<string, Record<string, unknown>> = {
   'WSP Blank': wsp('PS', 'wsp-blank'),
   'WSP TRT Blank': wsp('TRT', 'wsp-trt-blank'),
   'WSP CP': wsp('CP', 'wsp-endurance'),
-  PCN: { ...base, documentNumber: 'PCN-9999997', projectType: 'PS', docType: 'PCN', docTypeName: 'Project Change Notification', psTemplateId: 'ps-go-by' },
+  PCN: { ...base, documentNumber: num('PS', 'PCN'), projectType: 'PS', docType: 'PCN', docTypeName: 'Project Change Notification', psTemplateId: 'ps-go-by' },
 };
 
 function open(launch: Record<string, unknown>, draft: LoadedDraft | null) {
@@ -41,24 +43,9 @@ function open(launch: Record<string, unknown>, draft: LoadedDraft | null) {
     setFields: () => {}, setMediaMap: () => {}, setCustomSections: () => {}, setCover: () => {},
     setRevisionRows: () => {}, setSectionOverrides: () => {}, setCtx: (v) => (ctx = v),
   });
-  // The template the canvas renders (OmBuilderCanvas) ...
-  const shown = selectOmTemplate(ctx.projectType, {
-    wetTemplateId: ctx.wetTemplateId, psTemplateId: ctx.psTemplateId, blankDocument: ctx.blankDocument,
-    docType: ctx.docType, documentNumber: ctx.documentNumber,
-  });
-  // ... and the open state OmBuilder sets on load, from the same inputs it passes.
-  const dctx = (draft?.ctx || {}) as Record<string, string | boolean | undefined>;
-  const pt = (dctx.projectType as string) || parsed.projectType;
-  const wetId = parsed.wetTemplateId || (dctx.wetTemplateId as string);
-  const psId = parsed.psTemplateId || (dctx.psTemplateId as string);
-  const blank = !!(parsed.blankDocument || dctx.blankDocument);
-  const docType = parsed.docType || (dctx.docType as string);
-  const wspId = parsed.wspTemplateId || (dctx.wspTemplateId as string);
-  return {
-    shown,
-    majors: defaultOpenMajors(pt, wetId, psId, blank, docType, parsed.documentNumber, wspId),
-    subs: defaultOpenSubs(pt, wetId, psId, blank, docType, parsed.documentNumber, wspId),
-  };
+  // The real call sites: OmBuilderCanvas renders selectBookTemplate(ctx); OmBuilder's paint sets the
+  // open state from the same ctx (the one applyDraftToState sets) through the same builder.
+  return { ctx, shown: selectBookTemplate(ctx), majors: defaultOpenMajors(ctx), subs: defaultOpenSubs(ctx) };
 }
 
 function expectAllOpen(r: ReturnType<typeof open>) {
@@ -84,5 +71,35 @@ describe('editor opens every section of the template it shows', () => {
       expect(r.shown.sectionGroups.length).toBe(12);
       expectAllOpen(r);
     }
+  });
+});
+
+describe('call sites use the one shared template builder', () => {
+  const canvas = readFileSync('src/components/OmBuilderCanvas.tsx', 'utf8');
+  const builder = readFileSync('src/components/OmBuilder.tsx', 'utf8');
+  it('the canvas resolves its template with selectBookTemplate, wspTemplateId included', () => {
+    expect(canvas).toContain('selectBookTemplate({');
+    expect(canvas).not.toContain('selectOmTemplate(');
+    expect(canvas.slice(canvas.indexOf('selectBookTemplate({'), canvas.indexOf('}),', canvas.indexOf('selectBookTemplate({')))).toContain('wspTemplateId: ctx.wspTemplateId');
+  });
+  it('the open state is set from the context the canvas gets', () => {
+    expect(builder).toContain('setOpenMajors(defaultOpenMajors(shownCtx))');
+    expect(builder).toContain('setOpenSubs(defaultOpenSubs(shownCtx))');
+  });
+});
+
+describe('WSP, PCN and MNT books open the template of their kind', () => {
+  const kinds: [string, number][] = [['WSP Endurance', 12], ['WSP Blank (as stored: blankDocument true)', 12], ['WSP TRT Blank', 12], ['TRT MNT by number', 5], ['TRT MMF filter', 5]];
+  for (const [name, majors] of kinds) {
+    it(`${name}: ${majors} sections, all open`, () => {
+      const r = open(BOOKS[name], null);
+      expect(r.shown.sectionGroups.length).toBe(majors);
+      expectAllOpen(r);
+    });
+  }
+  it('PCN: the PCN template, all open', () => {
+    const r = open(BOOKS.PCN, null);
+    expect(JSON.stringify(r.shown.fixed)).toBe(JSON.stringify(pcnTemplate().fixed));
+    expectAllOpen(r);
   });
 });

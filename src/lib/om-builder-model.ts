@@ -3,7 +3,7 @@ import type { MediaMap } from '@/lib/om-media';
 import { sectionTextBoxes, textAlignOf } from '@/lib/om-media';
 import { applyLocalMediaMirror } from '@/lib/om-local-media';
 import { initialOmFields, initialOmMedia } from '@/lib/om-defaults';
-import { selectOmTemplate } from '@/lib/om-template-select';
+import { selectBookTemplate, type BookTemplateInput } from '@/lib/om-template-select';
 import { persistableBodyFontSize } from './om-body-typo';
 import {
   type OmCoverData,
@@ -238,69 +238,24 @@ export function migrateCustoms(raw: unknown): Record<number, CustomSection[]> {
   return rebucketCustomSections(out);
 }
 
-function tplOpts(
-  projectType?: string,
-  wetTemplateId?: string,
-  psTemplateId?: string,
-  blank?: boolean,
-  docType?: string,
-  documentNumber?: string,
-  wspTemplateId?: string
-) {
-  return {
-    wetTemplateId,
-    psTemplateId,
-    blankDocument: !!blank || wetTemplateId === 'blank' || psTemplateId === 'blank',
-    docType,
-    documentNumber,
-    wspTemplateId,
-  };
-}
-
-// Default open state: every section of the template the canvas shows. Pass the book's docType,
-// documentNumber and wspTemplateId, or a Written Spec / PCN / MNT book resolves another template
-// and its own sections start collapsed (a blank WSP showed every body shut).
-export function defaultOpenMajors(
-  projectType?: string,
-  wetTemplateId?: string,
-  psTemplateId?: string,
-  blank?: boolean,
-  docType?: string,
-  documentNumber?: string,
-  wspTemplateId?: string
-): Record<number, boolean> {
+// Default open state: every section of the template the canvas shows. Pass the book exactly as the
+// canvas gets it (the context applyDraftToState sets); the same bookTemplateOpts resolve both, so
+// a Written Spec / PCN / MNT book never opens with its own sections collapsed.
+export function defaultOpenMajors(book?: BookTemplateInput | null): Record<number, boolean> {
   const o: Record<number, boolean> = {};
-  selectOmTemplate(
-    projectType,
-    tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType, documentNumber, wspTemplateId)
-  ).sectionGroups.forEach(
-    (g) => {
-      o[g.major] = true;
-    }
-  );
+  selectBookTemplate(book).sectionGroups.forEach((g) => {
+    o[g.major] = true;
+  });
   return o;
 }
 
-export function defaultOpenSubs(
-  projectType?: string,
-  wetTemplateId?: string,
-  psTemplateId?: string,
-  blank?: boolean,
-  docType?: string,
-  documentNumber?: string,
-  wspTemplateId?: string
-): Record<string, boolean> {
+export function defaultOpenSubs(book?: BookTemplateInput | null): Record<string, boolean> {
   const o: Record<string, boolean> = {};
-  selectOmTemplate(
-    projectType,
-    tplOpts(projectType, wetTemplateId, psTemplateId, blank, docType, documentNumber, wspTemplateId)
-  ).sectionGroups.forEach(
-    (g) => {
-      g.subs.forEach((s) => {
-        o[s.key] = true;
-      });
-    }
-  );
+  selectBookTemplate(book).sectionGroups.forEach((g) => {
+    g.subs.forEach((s) => {
+      o[s.key] = true;
+    });
+  });
   return o;
 }
 
@@ -410,14 +365,7 @@ export function applyDraftToState(
   }
   const openedCustoms =
     !firstOpenBlank && draft?.customSections ? migrateCustoms(draft.customSections) : {};
-  const tplForNumbers = selectOmTemplate(ctx.projectType, {
-    wetTemplateId: ctx.wetTemplateId,
-    psTemplateId: ctx.psTemplateId,
-    blankDocument: firstOpenBlank,
-    docType: ctx.docType,
-    documentNumber: ctx.documentNumber,
-    wspTemplateId: ctx.wspTemplateId,
-  });
+  const tplForNumbers = selectBookTemplate(ctx, firstOpenBlank);
   // Load is pure: persisted numbers stay byte-identical to the stored draft.
   // Reflow densify is never written on open — only user actions (insert/delete/move/
   // renumber/level) persist reflowed numbers as that action's result. Display
