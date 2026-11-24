@@ -3,21 +3,93 @@
 // added level-1 section used to have no heading step, so the TOC listed them and the body dropped them.
 // For every builder and book type: every added section the TOC lists prints in the body, in the TOC's
 // order and under the TOC's number, and only the deleted template sections stop printing.
+import { act, createElement } from 'react';
+import { createRoot } from 'react-dom/client';
 import { describe, expect, it } from 'vitest';
+import { OmBuilderCanvas } from '@/components/OmBuilderCanvas';
 import type { CustomSection } from '@/components/OmSectionInsert';
 import {
   DROP_BUILDER_CASES,
   DROP_CASES,
   DROP_MAJOR,
   ZERO_DROP_CASES,
+  allCustomsWithoutStep,
   customsWithoutStep,
   deleteMajor,
   dropBook,
   printOf,
   tocAndBodyCustoms,
+  twoMajorBook,
 } from './fixtures/print-drop-cases';
 
 const ALL_CASES = [...DROP_CASES, ...ZERO_DROP_CASES];
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+type Book = Awaited<ReturnType<typeof twoMajorBook>>;
+const customsOf = (book: Book) =>
+  Object.values((book.customSections || {}) as Record<number, CustomSection[]>)
+    .flat()
+    .filter((c) => !c.box && !c.page && !(book.sectionOverrides?.hidden || []).includes(c.id));
+/** The body's major headings ("Section 1.0 ..."), in order. */
+const majorHeadings = (html: string) =>
+  [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('h2[data-sec], h3[data-sec]')]
+    .map((e) => /^Section (\d+)\.0\b/.exec((e.textContent || '').replace(/\s+/g, ' ').trim())?.[1])
+    .filter((n): n is string => !!n);
+/** The added sections the editor canvas paints, in order (every major open). */
+async function canvasCustoms(book: Book, ids: Set<string>): Promise<string[]> {
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const root = createRoot(host);
+  const noop = () => {};
+  const open = new Proxy({}, { get: () => true });
+  const ctx = book.ctx as unknown as Record<string, unknown>;
+  const props = {
+    ctx, fields: book.fields || {}, setField: noop, customSections: book.customSections || {}, setCustomSections: noop,
+    mediaMap: {}, onMediaChange: noop, cover: book.cover, setCover: noop, revisionRows: [], setRevisionRows: noop,
+    sectionOverrides: book.sectionOverrides, setSectionOverrides: noop, setCtx: noop,
+    handleDocumentNumberChange: noop, handleAddSection: noop, handleDeleteCustom: noop, handleMoveCustom: noop, canMove: () => false,
+    extraMajors: [], openMajors: open, openSubs: open, setOpenMajors: noop, setOpenSubs: noop,
+    toggleMajor: noop, toggleSub: noop, hideIds: noop, renameSection: noop, deleteSection: noop,
+    showPreview: false, previewRef: { current: null }, buildPreviewHTML: () => '', generatePreview: noop, generatePdf: noop, saveDraft: noop,
+    saveBusy: false, pdfBusy: false, draftStatus: '',
+  };
+  await act(async () => root.render(createElement(OmBuilderCanvas as never, props as never)));
+  const seen = [...host.querySelectorAll('[data-om-section]')].map((e) => e.getAttribute('data-om-section') || '').filter((id) => ids.has(id));
+  act(() => root.unmount());
+  host.remove();
+  return seen;
+}
+
+// Majors 1 and 2 both deleted, each with added sections and a later level-1 section (SG's M1), built
+// through the builder's own edits; and major 2 alone deleted in a saved book whose sections were never
+// refiled (S3). One heading per major, every added section printed and painted once, in TOC order.
+describe.each(DROP_BUILDER_CASES)('deleting majors 1 and 2 with added sections (%s)', (caseKey) => {
+  it.each([
+    ['both deleted, through the edits', 'both', false],
+    ['major 2 deleted, sections not refiled', 'two', true],
+  ] as const)('%s', async (_name, deleted, raw) => {
+    const book = await twoMajorBook(caseKey, deleted, raw);
+    const customs = customsOf(book);
+    expect(customs.map((c) => c.title)).toEqual(expect.arrayContaining(['Two M1 A', 'Two M2 A', 'Two M2 Late L1']));
+    expect(allCustomsWithoutStep(book).map((s) => s.title)).toEqual([]);
+    const { html, printedIds } = printOf(book);
+    // No second untitled heading for a major another step already heads.
+    const heads = majorHeadings(html);
+    expect(heads.filter((n, i) => heads.indexOf(n) !== i)).toEqual([]);
+    customs.forEach((c) => expect(printedIds.has(c.id), c.title).toBe(true));
+    const { toc, body } = tocAndBodyCustoms(html, customs);
+    expect(toc.length).toBeGreaterThan(0);
+    expect(body).toEqual(toc);
+    // The editor canvas paints each added section once, and the test's own sections in the TOC's order
+    // (book sections can share a title with a template section, so order is checked on the test's own).
+    const titleOf = new Map(customs.map((c) => [c.id, String(c.title)]));
+    const painted = await canvasCustoms(book, new Set(titleOf.keys()));
+    expect([...painted].sort()).toEqual([...titleOf.keys()].sort());
+    const own = (l: (string | undefined)[]) => l.filter((t) => t?.startsWith('Two '));
+    expect(own(painted.map((id) => titleOf.get(id)))).toEqual(own(toc.map((t) => t.slice(t.indexOf(' ') + 1))));
+    expect(own(toc.map((t) => t.slice(t.indexOf(' ') + 1)))).toHaveLength(5);
+  }, 180_000);
+});
 
 describe.each(DROP_BUILDER_CASES)('print after deleting 1.0 keeps every added section the TOC lists (%s)', (caseKey) => {
   it.each(ALL_CASES.map((c) => [c.name, c] as const))('%s', async (_name, c) => {
